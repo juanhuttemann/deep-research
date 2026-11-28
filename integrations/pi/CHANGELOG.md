@@ -6,6 +6,23 @@ notice when a session starts. Versions before 0.3.0 are listed under
 "Pi extension" in the repository's
 [CHANGELOG](https://github.com/juanhuttemann/deep-research/blob/main/CHANGELOG.md).
 
+## [Unreleased]
+
+### Changed
+
+- A research the agent starts goes as `/research` does when Pi has a UI.
+  The settings screen opens first, with the question as the agent worded
+  it, which you can change, and the settings the agent chose marked
+  `· agent`; then you review the plan (`review_plan: false` skips it when
+  you ask). The run shows above the prompt with its stage in the footer.
+  `/research-stop` ends it, and one run goes at a time across both. Asked
+  in chat, a run went on the agent's wording and settings with no plan to
+  check, and could spend its requests on a project the agent had guessed.
+- The `/research` settings screen shows the question on its first row,
+  and Enter changes it.
+- The agent is told, of a run you cancelled or one refused because another
+  is going, not to start it again unless you ask.
+
 ## [0.3.3] - 2026-11-28
 
 ### Fixed

@@ -7,6 +7,13 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Changed
 
+- Pi extension: a research the agent starts goes as `/research` does when
+  Pi has a UI: the settings screen, with the agent's question editable and
+  its choices marked `· agent`, then the plan review (`review_plan: false`
+  skips it), the view above the prompt, `/research-stop`, and one run at a
+  time across both. Asked in chat, a run went on the agent's wording and
+  settings with no plan to check. `/research`'s screen shows the question
+  too, and a run the user cancelled tells the agent not to retry.
 - Pi extension: `/research-model` filters its list as you type, keeping
   the models whose name holds every word typed, as drsh's own picker does.
   The list of every model Pi knows ran to hundreds of rows, read ten at a

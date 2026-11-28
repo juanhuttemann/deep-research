@@ -77,7 +77,19 @@ function stopped(details: ResearchDetails, why: string): Result {
 	// Every stop here is before the run: the clarifier or the planner was
 	// paid for, the searches were not. "Nothing more was spent" read as
 	// nothing spent at all, beside the tokens the planning had used.
-	return { text: `deep-research run cancelled: ${why}. Web research did not start.`, details, isError: false };
+	return { text: `deep-research run cancelled: ${why}. Web research did not start. ${noRetry}`, details, isError: false };
+}
+
+// noRetry is what the agent is told of a run the user stopped before its
+// search: they meant to stop it, and an agent that read a cancellation as a
+// failure to work around called deep_research again.
+const noRetry = "The user stopped it: do not start or resume it again unless they ask.";
+
+// declined is a run the user stopped before any drsh process started (the
+// settings screen closed): not even the planning was paid for.
+export function declined(question: string, why: string): Result {
+	const details: ResearchDetails = { question, stage: "done", outcome: { status: "cancelled", detail: `${why}; nothing was spent`, artifacts: [] } };
+	return { text: `deep-research run cancelled: ${why}. Nothing was spent and web research did not start. ${noRetry}`, details, isError: false };
 }
 
 // failedStage is a stage that ended without the output it exists for.

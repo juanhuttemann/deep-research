@@ -9,15 +9,15 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { StringEnum } from "@earendil-works/pi-ai";
-import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionContext, ExtensionEditorComponent, type Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type, type TSchema } from "typebox";
-import { checkAnswers, clip, maxAnswerChars, maxAnswers, type Answer } from "./args.ts";
+import { checkAnswers, clip, maxAnswerChars, maxAnswers, type Answer, type NewRun } from "./args.ts";
 import { startBridge, type Bridge } from "./bridge.ts";
 import type { Question } from "./events.ts";
 import { planLines, subTopicNames, tooMany, withSubTopics, type Plan } from "./plan.ts";
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
-import { research, type Hooks, type Request, type Result, type RunRecord } from "./research.ts";
+import { declined, research, type Hooks, type Request, type Result, type RunRecord } from "./research.ts";
 import { runPlain } from "./runner.ts";
 import {
 	completions,
@@ -141,6 +141,18 @@ function showLines(ctx: ExtensionContext, key: string, lines: string[] | undefin
 	});
 }
 
+// Slot is the session's one research slot while a run holds it.
+type Slot = { abort: AbortController; free(): void };
+
+// ToolUpdate is the partial-result callback Pi gives a tool call.
+type ToolUpdate = (u: { content: { type: "text"; text: string }[]; details: ResearchDetails }) => void;
+
+// toRow draws a run's progress in its tool call's row: the details for Pi,
+// the same lines as plain text for the model's partial content.
+function toRow(onUpdate: ToolUpdate | undefined): ((d: ResearchDetails) => void) | undefined {
+	return onUpdate && ((d) => onUpdate({ content: [{ type: "text", text: progressLines(d, plainTheme).join("\n") }], details: d }));
+}
+
 export default function deepResearch(pi: ExtensionAPI) {
 	const bin = process.env.DRSH_BIN || "drsh";
 	let settings: Setting[] = [];
@@ -153,9 +165,9 @@ export default function deepResearch(pi: ExtensionAPI) {
 	// lastRun is the last run of any outcome: /research-resume continues it
 	// when it left a checkpoint.
 	let lastRun: RunRecord | undefined;
-	let commandRun: AbortController | undefined;
-	// commandEnded settles when commandRun's run has wound down.
-	let commandEnded: Promise<void> = Promise.resolve();
+	let activeRun: AbortController | undefined;
+	// activeEnded settles when activeRun's run has wound down.
+	let activeEnded: Promise<void> = Promise.resolve();
 	// session counts session starts. A run stopped by a session switch ends
 	// after the next session has started; recorded there, it became that
 	// session's last run, the one /research-resume picks.
@@ -236,6 +248,28 @@ export default function deepResearch(pi: ExtensionAPI) {
 		pi.appendEntry(runEntry, rec);
 	}
 
+	// editText is Pi's editor dialog, closed when signal aborts. ctx.ui.editor
+	// takes no signal: a run stopped while it was open (/research-stop, Esc
+	// on the tool call) only stopped waiting for it, and the editor stayed on
+	// the screen holding the keys after the run had ended and freed its
+	// slot. In the terminal it is Pi's own editor component, in a dialog
+	// this can close; elsewhere (RPC) the client owns the dialog, and only
+	// the wait ends. Pi's own "externalEditor" setting is not one an
+	// extension can read, so the component's external-editor key opens
+	// $VISUAL or $EDITOR, its fallback, instead.
+	async function editText(ctx: ExtensionContext, title: string, prefill: string, signal?: AbortSignal): Promise<string | undefined> {
+		if (signal?.aborted) return undefined;
+		if (ctx.mode !== "tui") return untilAborted(ctx.ui.editor(title, prefill), signal);
+		let onAbort = () => {};
+		const text = await ctx.ui.custom<string | undefined>((tui, _theme, kb, done) => {
+			onAbort = () => done(undefined);
+			signal?.addEventListener("abort", onAbort, { once: true });
+			return new ExtensionEditorComponent(tui, kb, title, prefill, (v) => done(v), () => done(undefined));
+		});
+		signal?.removeEventListener("abort", onAbort);
+		return text;
+	}
+
 	// askQuestions puts each clarifying question to the user: its options,
 	// another answer typed in, or skip. Esc stops the run, as Ctrl-C at the
 	// terminal's questions does.
@@ -272,10 +306,7 @@ export default function deepResearch(pi: ExtensionAPI) {
 				notice = undefined;
 				if (pick === undefined || pick === stop) return "stop";
 				if (pick === run) return plan;
-				const text = await untilAborted(
-					ctx.ui.editor("Sub-topics, one per line: change, add or delete lines", subTopicNames(plan).join("\n")),
-					signal,
-				);
+				const text = await editText(ctx, "Sub-topics, one per line: change, add or delete lines", subTopicNames(plan).join("\n"), signal);
 				if (text === undefined) continue;
 				const edited = withSubTopics(plan, text);
 				if (!edited.sub_topics?.length) {
@@ -327,7 +358,10 @@ export default function deepResearch(pi: ExtensionAPI) {
 				Type.Array(Type.String(), { description: "Research only these sites, e.g. [\"go.dev\", \"pkg.go.dev\"]. Each is checked first; one that fails is dropped with a reason." }),
 			),
 			review_plan: Type.Optional(
-				Type.Boolean({ description: "Show the user the plan (sub-topics and queries) to edit before searching. Only when the user asks to see or shape the plan." }),
+				Type.Boolean({
+					description:
+						"With Pi's UI the user reviews and can edit the plan (sub-topics and queries) before searching, as /research does. Set false only when the user asks to skip that review. No effect without a UI.",
+				}),
 			),
 			trace: Type.Optional(Type.Boolean({ description: "Also write a trace of every search result and model phase, for comparing models later." })),
 			model: Type.Optional(
@@ -364,7 +398,9 @@ export default function deepResearch(pi: ExtensionAPI) {
 				answers: answers ? { questions: [], answers } : undefined,
 				trace: p.trace === true,
 			},
-			review: p.review_plan === true,
+			// Reviewed unless the user asked to skip it, as /research always
+			// reviews; only a call with the UI has anyone to review it.
+			review: p.review_plan !== false,
 		};
 	}
 
@@ -372,6 +408,91 @@ export default function deepResearch(pi: ExtensionAPI) {
 		if (!d) return new Text(fallback, 0, 0);
 		const lines = d.outcome ? outcomeLines(d, expanded, theme) : progressLines(d, theme);
 		return new Text(lines.join("\n"), 0, 0);
+	}
+
+	// toolHeadless is a deep_research call with no UI (print and JSON
+	// modes): nobody to confirm the settings or review the plan, the
+	// clarifying questions go back to the agent, and the view is the call's
+	// own partial result. It holds no slot: with no dialogs and no view
+	// above the editor two such runs share nothing, and no command could
+	// stop one.
+	async function toolHeadless(
+		ctx: ExtensionContext,
+		req: Request,
+		model: string | undefined,
+		signal: AbortSignal | undefined,
+		onUpdate: ToolUpdate | undefined,
+	): Promise<{ result: Result; bridge?: Bridge }> {
+		const view = liveView(ctx, toRow(onUpdate));
+		try {
+			return await run(ctx, req, model, signal, { update: (d) => view.update(d) });
+		} finally {
+			view.close();
+		}
+	}
+
+	// toolWithUI is a deep_research call as /research runs: it holds the
+	// session's one research slot, so /research-stop ends it as it ends
+	// /research (Esc still does), the user confirms the question and
+	// settings on the same start screen, the agent's choices marked, and
+	// reviews the plan, and the run draws the same view above the editor.
+	// The agent asking for research was the user asking, and the run spends
+	// as much as one they typed: they got no say in what it searched. In the
+	// terminal the call's row shows no progress of its own, which would be
+	// the same view twice; elsewhere (RPC) it still does.
+	async function toolWithUI(
+		ctx: ExtensionContext,
+		req: Request,
+		model: string | undefined,
+		signal: AbortSignal | undefined,
+		onUpdate: ToolUpdate | undefined,
+	): Promise<{ result: Result; bridge?: Bridge }> {
+		const slot = await claim();
+		if (!slot) return { result: busy(req) };
+		const { abort } = slot;
+		const stop = () => abort.abort();
+		if (signal?.aborted) stop();
+		signal?.addEventListener("abort", stop, { once: true });
+		const going = (async () => {
+			let r = req;
+			if (r.kind === "new") {
+				const asked = r.run.question;
+				const confirmed = await confirmRun(ctx, await ensureSettings(), r.run, r.run.values, abort.signal);
+				if (!confirmed) return { result: declined(asked, abort.signal.aborted ? "the run was stopped at the settings screen" : "the user closed the settings screen") };
+				r = { ...r, run: confirmed };
+			}
+			const out = await runWithUI(ctx, r, model, abort.signal, ctx.mode === "tui" ? undefined : toRow(onUpdate));
+			if (r.kind === "new" && req.kind === "new") out.result.text = changes(req.run, r.run) + out.result.text;
+			return out;
+		})();
+		holdUntil(slot, going);
+		try {
+			return await going;
+		} finally {
+			signal?.removeEventListener("abort", stop);
+		}
+	}
+
+	// changes is what the user changed on the start screen that the agent
+	// must know to answer from the run: it asked one question and the report
+	// is on another.
+	function changes(asked: NewRun, ran: NewRun): string {
+		const out: string[] = [];
+		if (ran.question !== asked.question) out.push(`The user changed the question to: ${ran.question}`);
+		const sites = (r: NewRun) => (r.domains ?? []).join(", ");
+		if (sites(ran) !== sites(asked)) out.push(ran.domains?.length ? `The user changed the sites to: ${sites(ran)}` : "The user removed the site restriction.");
+		return out.length ? `${out.join("\n")}\n\n` : "";
+	}
+
+	// busy is a deep_research call refused because a run already holds the
+	// slot: not an error, and nothing the agent should retry on its own.
+	function busy(req: Request): Result {
+		const question = req.kind === "new" ? req.run.question : `resume ${req.checkpoint}`;
+		return {
+			text: "A research run is already going in this session, so this one did not start. Do not call deep_research again on your own: tell the user, who can wait for it or end it with /research-stop.",
+			details: { question, stage: "done", outcome: { status: "cancelled", detail: "another research run is going; this one did not start", artifacts: [] } },
+			isError: false,
+		};
 	}
 
 	function registerTools(s: Setting[]): void {
@@ -384,6 +505,8 @@ export default function deepResearch(pi: ExtensionAPI) {
 			promptGuidelines: [
 				"Use deep_research when the user asks to research, investigate or survey a topic, compare options with sources, or wants a sourced answer that needs many web pages.",
 				"Leave the settings unset unless the user asks for them: the user's configured defaults apply. Use mode deep only when the user asks for thoroughness; mode instant is not fact-checked and only for a fast lookup the user asks for.",
+				"Pass the question as the user asked it, with their constraints; do not add names, authors or projects they did not give. With Pi's UI the user confirms the question and settings and reviews the plan before the search, as /research does.",
+				"A run the user cancelled, or one refused because another research run is going, is not a failure to work around: tell the user, and do not call deep_research again unless they ask.",
 				"When a run reports a checkpoint, offer to resume it rather than starting over.",
 				"For a follow-up question the run's pages may answer, use research_ask instead of a new run.",
 			],
@@ -391,21 +514,8 @@ export default function deepResearch(pi: ExtensionAPI) {
 			async execute(_id, params, signal, onUpdate, ctx) {
 				const p = params as Record<string, unknown>;
 				const req = requestOf(await ensureSettings(), p);
-				let latest: ResearchDetails | undefined;
-				const push = ticker(() => {
-					if (latest) onUpdate?.({ content: [{ type: "text", text: progressLines(latest, plainTheme).join("\n") }], details: latest });
-				}, tickMs, () => latest?.started !== undefined);
-				const hooks: Hooks = {
-					update: (d) => {
-						latest = d;
-						push.call();
-					},
-					ask: ctx.hasUI ? (qs) => askQuestions(ctx, qs, signal) : undefined,
-					review: ctx.hasUI && req.kind === "new" && req.review ? (plan) => reviewPlan(ctx, plan, signal) : undefined,
-				};
-				const { result, bridge } = await run(ctx, req, typeof p.model === "string" ? p.model : undefined, signal, hooks).finally(() =>
-					push.cancel(),
-				);
+				const model = typeof p.model === "string" ? p.model : undefined;
+				const { result, bridge } = ctx.hasUI ? await toolWithUI(ctx, req, model, signal, onUpdate) : await toolHeadless(ctx, req, model, signal, onUpdate);
 				return {
 					content: [{ type: "text", text: result.text }],
 					details: result.details,
@@ -532,65 +642,141 @@ export default function deepResearch(pi: ExtensionAPI) {
 	});
 
 	pi.on("session_shutdown", async () => {
-		commandRun?.abort();
+		activeRun?.abort();
 	});
 
-	// settingsScreen is the start screen: each setting at its value, Start
-	// first.
-	// ←/→ step a row through its choices in place; Enter opens its full
-	// option list, and the cursor comes back to that row. A row the depth
-	// holds (instant) is not changed under it, as drsh's own /mode refuses:
-	// the depth wins, so a value chosen there would do nothing for this run
-	// and come into force unseen if the depth were changed after.
-	async function settingsScreen(ctx: ExtensionContext, s: Setting[], values: Record<string, string>): Promise<Record<string, string> | undefined> {
+	// confirmRun is the start screen for a new run, for /research and a
+	// deep_research call alike: the question, then each setting at its
+	// value, Start first. suggested is what the agent chose, marked on its
+	// rows so the user sees which values are the agent's and not their own
+	// defaults. The question can be changed: an agent's rewording of what
+	// the user asked, with a guessed author added, is what once sent the
+	// planner to the wrong project. undefined when the screen was closed or
+	// signal aborted.
+	async function confirmRun(
+		ctx: ExtensionContext,
+		s: Setting[],
+		run: NewRun,
+		suggested: Record<string, string>,
+		signal: AbortSignal,
+	): Promise<NewRun | undefined> {
+		const chosen = await settingsScreen(ctx, s, { question: run.question, values: run.values, domains: run.domains ?? [], suggested, signal });
+		if (!chosen) return undefined;
+		// Answers the agent gave to the clarifying questions of the question
+		// as it was are not this one's: asked again, they skipped the
+		// questions for a subject the user had just changed.
+		const answers = chosen.question === run.question ? run.answers : undefined;
+		return { ...run, question: chosen.question, values: chosen.values, domains: chosen.domains.length ? chosen.domains : undefined, answers };
+	}
+
+	// settingsScreen is the start screen's loop. Row 0 is the question, then
+	// the sites the run is kept to when it was given any (the agent's, which
+	// may be the wrong project's too), then the settings.
+	// ←/→ step a setting through its choices in place; Enter opens its full
+	// option list (the question's, an editor), and the cursor comes back to
+	// that row. A row the depth holds (instant) is not changed under it, as
+	// drsh's own /mode refuses: the depth wins, so a value chosen there
+	// would do nothing for this run and come into force unseen if the depth
+	// were changed after.
+	async function settingsScreen(
+		ctx: ExtensionContext,
+		s: Setting[],
+		o: { question: string; values: Record<string, string>; domains: string[]; suggested: Record<string, string>; signal: AbortSignal },
+	): Promise<{ question: string; values: Record<string, string>; domains: string[] } | undefined> {
+		let { question, values, domains } = o;
 		let selected = 0;
+		// touched is the settings the user changed here: one stepped away
+		// and back is theirs now, not the agent's.
+		const touched = new Set<string>();
+		const choose = (x: Setting, v: string) => {
+			values = { ...values, [x.key]: v };
+			touched.add(x.key);
+		};
+		const head = o.domains.length ? 2 : 1;
+		const settingRow = (x: Setting, eff: Record<string, string>) => {
+			const row = `${x.label}: ${valueLabel(x, eff[x.key])}`;
+			const asked = o.suggested[x.key];
+			if (asked === undefined || touched.has(x.key)) return row;
+			// The depth can hold what the agent asked for: the value in force
+			// is the row's, the agent's beside it.
+			return eff[x.key] === asked ? `${row} · agent` : `${row} · agent asked ${valueLabel(x, asked)}`;
+		};
 		const rows = () => {
 			const eff = effective(s, values);
-			return s.map((x) => `${x.label}: ${valueLabel(x, eff[x.key])}`);
+			// The row on one line; the question goes to drsh as typed.
+			const top = [`question: ${question.replace(/\s+/g, " ")}`];
+			if (head === 2) top.push(`sites: ${domains.join(", ") || "any (restriction removed)"}`);
+			return [...top, ...s.map((x) => settingRow(x, eff))];
 		};
+		const setting = (row: number) => (row >= head ? s[row - head] : undefined);
 		// heldWhy is why x cannot change now, or undefined when it can.
 		const heldWhy = (x: Setting) => {
 			if (implied(s, values)[x.key] === undefined) return undefined;
-			const by = s.find((y) => y.choices.find((o) => o.value === (values[y.key] ?? y.value))?.implies?.[x.key] !== undefined);
+			const by = s.find((y) => y.choices.find((c) => c.value === (values[y.key] ?? y.value))?.implies?.[x.key] !== undefined);
 			const name = by?.label ?? "depth";
 			const depth = by ? `${valueLabel(by, values[by.key] ?? by.value)} ${name}` : "the depth";
 			return `${depth} holds every option at its least: pick another ${name} to change ${x.label}`;
 		};
 		// describe is the row's help and the note on its value ("≤3").
 		const describe = (row: number) => {
-			const x = s[row];
+			const x = setting(row);
+			if (row === 0) return "What the run researches: Enter to change it";
+			if (!x) return "The only sites the run reads: Enter to change them, one per line, or empty them for any site";
 			const v = effective(s, values)[x.key];
-			const note = x.choices.find((o) => o.value === v)?.note;
+			const note = x.choices.find((c) => c.value === v)?.note;
 			return note ? `${x.help} (${valueLabel(x, v)}: ${note})` : x.help;
 		};
 		// The menu checks heldWhy before stepping; this is the select's guard.
 		const stepRow = (row: number, dir: 1 | -1) => {
-			const x = s[row];
-			if (heldWhy(x) === undefined) values = { ...values, [x.key]: step(x, effective(s, values)[x.key], dir) };
+			const x = setting(row);
+			if (x && heldWhy(x) === undefined) choose(x, step(x, effective(s, values)[x.key], dir));
 		};
 		const title = "deep-research settings";
 		// Outside the terminal (Pi's RPC mode) custom components are not
 		// drawn and custom() answers undefined: the plain select, no arrows.
 		const viaSelect = async (): Promise<MenuResult> => {
 			const r = rows();
-			const pick = await ctx.ui.select(title, [startLabel, ...r]);
+			const pick = await ctx.ui.select(title, [startLabel, ...r], { signal: o.signal });
 			if (pick === undefined) return { kind: "cancel" };
 			return pick === startLabel ? { kind: "start" } : { kind: "edit", row: r.indexOf(pick) };
 		};
-		const viaMenu = () =>
-			ctx.ui.custom<MenuResult | undefined>((_tui, theme, kb, done) => {
-				const held = (row: number) => heldWhy(s[row]);
-				const menu = new SettingsMenu(theme, kb, { title, rows, step: stepRow, held, describe, selected }, (r) => {
+		// A run stopped (/research-stop, the tool call's Esc) while the
+		// screen is open closes it: the stop must not wait on the user.
+		const viaMenu = async () => {
+			let onAbort = () => {};
+			const r = await ctx.ui.custom<MenuResult | undefined>((_tui, theme, kb, done) => {
+				onAbort = () => done({ kind: "cancel" });
+				o.signal.addEventListener("abort", onAbort, { once: true });
+				const held = (row: number) => {
+					const x = setting(row);
+					return x && heldWhy(x);
+				};
+				const menu = new SettingsMenu(theme, kb, { title, rows, step: stepRow, held, describe, selected }, (m) => {
 					selected = menu.selectedLine;
-					done(r);
+					done(m);
 				});
 				return menu;
 			});
+			o.signal.removeEventListener("abort", onAbort);
+			return r;
+		};
 		for (;;) {
+			if (o.signal.aborted) return undefined;
 			const pick = (ctx.mode === "tui" ? await viaMenu() : undefined) ?? (await viaSelect());
-			if (pick.kind === "cancel") return undefined;
-			if (pick.kind === "start") return values;
-			const x = s[pick.row];
+			if (pick.kind === "cancel" || o.signal.aborted) return undefined;
+			if (pick.kind === "start") return { question, values, domains };
+			if (pick.row === 0) {
+				question = await editQuestion(ctx, question, o.signal);
+				continue;
+			}
+			if (pick.row === 1 && head === 2) {
+				const text = await editText(ctx, "Sites the run is kept to, one per line (empty: any site)", domains.join("\n"), o.signal);
+				if (text !== undefined) domains = text.split(/[\s,]+/).filter(Boolean);
+				continue;
+			}
+			// A select answered with something not on it (an RPC client).
+			const x = setting(pick.row);
+			if (!x) continue;
 			// Only the select lets Enter through on a held row: it has no
 			// line of its own to say why.
 			const why = heldWhy(x);
@@ -598,22 +784,32 @@ export default function deepResearch(pi: ExtensionAPI) {
 				ctx.ui.notify(why, "warning");
 				continue;
 			}
-			const opts = x.choices.map((o) => `${o.label}${o.note ? ` — ${o.note}` : ""}`);
-			const v = await ctx.ui.select(`${x.label}: ${x.help}`, opts);
-			if (v !== undefined) values = { ...values, [x.key]: x.choices[opts.indexOf(v)].value };
+			const opts = x.choices.map((c) => `${c.label}${c.note ? ` — ${c.note}` : ""}`);
+			const v = await ctx.ui.select(`${x.label}: ${x.help}`, opts, { signal: o.signal });
+			if (v !== undefined) choose(x, x.choices[opts.indexOf(v)].value);
 		}
+	}
+
+	// editQuestion is the question as the user left it in the editor, its
+	// lines and quotes as typed (a constraint on a line of its own is still
+	// one); the one it had when the editor was closed or emptied.
+	async function editQuestion(ctx: ExtensionContext, question: string, signal: AbortSignal): Promise<string> {
+		const text = await editText(ctx, "The research question", question, signal);
+		const edited = text?.trim();
+		if (text !== undefined && !edited) ctx.ui.notify("A run needs a question: the one it had is kept", "warning");
+		return edited || question;
 	}
 
 	pi.registerCommand("research", {
 		description: "Research a question, with settings and plan review",
 		getArgumentCompletions: (prefix) => (settings.length ? completions(settings, prefix) : null),
-		handler: (args, ctx) => commandRunWith(ctx, (abort) => researchCommand(args, ctx, abort)),
+		handler: (args, ctx) => claimForCommand(ctx, (abort) => researchCommand(args, ctx, abort)),
 	});
 
 	pi.registerCommand("research-resume", {
 		description: "Resume the last stopped research run, or the checkpoint given",
 		handler: (args, ctx) =>
-			commandRunWith(ctx, async (abort) => {
+			claimForCommand(ctx, async (abort) => {
 				const checkpoint = args.trim() || lastRun?.checkpoint;
 				if (checkpoint) return { running: backgroundRun(ctx, abort, { kind: "resume", checkpoint }) };
 				// Stopped before its plan: nothing was spent and drsh kept no
@@ -630,29 +826,60 @@ export default function deepResearch(pi: ExtensionAPI) {
 			}),
 	});
 
-	// commandRunWith runs start holding commandRun, the one /research run
-	// /research-stop ends. start awaits its prompts and hands back the run
-	// it started, unawaited; undefined when it ended before a run.
-	async function commandRunWith(ctx: ExtensionContext, start: (abort: AbortController) => Promise<{ running: Promise<void> } | undefined>): Promise<void> {
+	// claim takes the session's one research slot, activeRun, the run
+	// /research-stop ends, for /research and for a deep_research call with
+	// the UI: two at once fought over the same dialogs and the same view
+	// above the editor. undefined when a run already holds it. free gives
+	// it back; it is safe to call twice.
+	async function claim(): Promise<Slot | undefined> {
 		// A stopped run takes a moment to wind down (drsh's exit, the
-		// bridge closing): a command typed in it was refused as "already
+		// bridge closing): a run asked for in it was refused as "already
 		// going". Wait for it instead.
-		if (commandRun?.signal.aborted) await commandEnded;
-		if (commandRun) {
+		if (activeRun?.signal.aborted) await activeEnded;
+		if (activeRun) return undefined;
+		// Taken before the next await: the settings and the prompts wait on
+		// the user, and a second run asked for in that time passed the check
+		// above and started a run of its own; the first to end then cleared
+		// this while the other went on, past /research-stop.
+		const abort = new AbortController();
+		activeRun = abort;
+		// Each slot settles its own: set only once a run had started, a
+		// caller waiting on a run stopped at its prompts waited on the run
+		// before it, already settled, and was refused while this one wound
+		// down.
+		let settle = () => {};
+		activeEnded = new Promise<void>((r) => (settle = r));
+		return {
+			abort,
+			free: () => {
+				if (activeRun === abort) activeRun = undefined;
+				settle();
+			},
+		};
+	}
+
+	// holdUntil keeps slot until ended settles, then frees it.
+	function holdUntil(slot: Slot, ended: Promise<unknown>): void {
+		void ended.then(
+			() => slot.free(),
+			() => slot.free(),
+		);
+	}
+
+	// claimForCommand runs start holding the slot. start awaits its prompts
+	// and hands back the run it started, unawaited; undefined when it ended
+	// before a run.
+	async function claimForCommand(ctx: ExtensionContext, start: (abort: AbortController) => Promise<{ running: Promise<void> } | undefined>): Promise<void> {
+		const slot = await claim();
+		if (!slot) {
 			ctx.ui.notify("A research run is already going; /research-stop ends it", "warning");
 			return;
 		}
-		// Taken before the first await: the settings and the prompts wait
-		// on the user, and a second /research in that time passed the
-		// check above and started a run of its own; the first to end then
-		// cleared this while the other went on, past /research-stop.
-		const abort = new AbortController();
-		commandRun = abort;
 		let running: Promise<void> | undefined;
 		try {
-			running = (await start(abort))?.running;
+			running = (await start(slot.abort))?.running;
 		} finally {
-			if (!running) commandRun = undefined;
+			if (!running) slot.free();
 		}
 		// The run goes on after the handler returns: Pi runs one submitted
 		// command at a time, and a handler that awaited the whole run left
@@ -660,15 +887,14 @@ export default function deepResearch(pi: ExtensionAPI) {
 		// backgroundRun catches its own failures; the catch is for one in
 		// its cleanup, which would otherwise be an unhandled rejection.
 		if (running) {
-			commandEnded = running
-				.catch((err) => ctx.ui.notify(`research failed: ${(err as Error).message}`, "error"))
-				.finally(() => {
-					if (commandRun === abort) commandRun = undefined;
-				});
+			holdUntil(
+				slot,
+				running.catch((err) => ctx.ui.notify(`research failed: ${(err as Error).message}`, "error")),
+			);
 		}
 	}
 
-	// researchCommand is /research once it holds commandRun: the prompts,
+	// researchCommand is /research once it holds the slot: the prompts,
 	// awaited, then the run, started and handed back unawaited (in an
 	// object: await would unwrap a promise returned bare, and wait for the
 	// whole run again); undefined when the prompts ended it before a run.
@@ -693,37 +919,76 @@ export default function deepResearch(pi: ExtensionAPI) {
 		}
 		const question = parsed.question || (await ctx.ui.input("Research question", "what should the run find out?", { signal: abort.signal }))?.trim();
 		if (!question) return;
-		let values = parsed.values;
-		if (Object.keys(values).length === 0 && parsed.domains.length === 0) {
-			const chosen = await settingsScreen(ctx, s, values);
-			if (!chosen) return;
-			values = chosen;
+		let run: NewRun = { question, values: parsed.values, domains: parsed.domains };
+		// Flags typed with the command are the user's own choice: no screen
+		// to confirm them.
+		if (Object.keys(parsed.values).length === 0 && parsed.domains.length === 0) {
+			const confirmed = await confirmRun(ctx, s, run, {}, abort.signal);
+			if (!confirmed) return;
+			run = confirmed;
 		}
 		// /research-stop while the prompts were open.
 		if (abort.signal.aborted) return;
-		const req: Request = { kind: "new", run: { question, values, domains: parsed.domains }, review: true };
-		return { running: backgroundRun(ctx, abort, req) };
+		return { running: backgroundRun(ctx, abort, { kind: "new", run, review: true }) };
 	}
 
-	// backgroundRun is a /research run from its clarifying questions on (or
-	// a resumed one), with its live view; every failure ends in a notice, so
-	// the promise never rejects.
-	async function backgroundRun(ctx: ExtensionContext, abort: AbortController, req: Request): Promise<void> {
-		const status = ticker(() => {
-			if (!latest) return;
-			showLines(ctx, "deep-research", progressLines(latest, ctx.ui.theme), { cut: true });
-			ctx.ui.setStatus("deep-research", `research: ${statusLabel(latest)}`);
-		}, tickMs, () => latest?.started !== undefined);
+	// liveView is a run's view while it goes: above the editor with the
+	// stage in Pi's footer when there is a UI, for /research and a
+	// deep_research call alike; each update also goes to also, the tool
+	// call's own row where Pi draws no widget. close clears what it drew.
+	function liveView(ctx: ExtensionContext, also?: (d: ResearchDetails) => void): { update(d: ResearchDetails): void; close(): void } {
 		let latest: ResearchDetails | undefined;
+		const tick = ticker(() => {
+			if (!latest) return;
+			if (ctx.hasUI) {
+				showLines(ctx, "deep-research", progressLines(latest, ctx.ui.theme), { cut: true });
+				ctx.ui.setStatus("deep-research", `research: ${statusLabel(latest)}`);
+			}
+			also?.(latest);
+		}, tickMs, () => latest?.started !== undefined);
+		return {
+			update(d) {
+				latest = d;
+				tick.call();
+			},
+			close() {
+				tick.cancel();
+				if (ctx.hasUI) {
+					showLines(ctx, "deep-research", undefined);
+					ctx.ui.setStatus("deep-research", undefined);
+				}
+			},
+		};
+	}
+
+	// runWithUI is a run from its clarifying questions on, its plan reviewed
+	// when the request asks, drawn in the live view: what /research and a
+	// deep_research call with the UI share once the settings are confirmed.
+	async function runWithUI(
+		ctx: ExtensionContext,
+		req: Request,
+		modelName: string | undefined,
+		signal: AbortSignal,
+		also?: (d: ResearchDetails) => void,
+	): Promise<{ result: Result; bridge?: Bridge }> {
+		const view = liveView(ctx, also);
 		try {
-			const { result, bridge } = await run(ctx, req, undefined, abort.signal, {
-				update: (d) => {
-					latest = d;
-					status.call();
-				},
-				ask: (qs) => askQuestions(ctx, qs, abort.signal),
-				review: (plan) => reviewPlan(ctx, plan, abort.signal),
+			return await run(ctx, req, modelName, signal, {
+				update: (d) => view.update(d),
+				ask: (qs) => askQuestions(ctx, qs, signal),
+				review: req.kind === "new" && req.review ? (plan) => reviewPlan(ctx, plan, signal) : undefined,
 			});
+		} finally {
+			view.close();
+		}
+	}
+
+	// backgroundRun is a /research run once its settings are confirmed (or
+	// a resumed one); every failure ends in a notice, so the promise never
+	// rejects.
+	async function backgroundRun(ctx: ExtensionContext, abort: AbortController, req: Request): Promise<void> {
+		try {
+			const { result, bridge } = await runWithUI(ctx, req, undefined, abort.signal);
 			// The usage goes on the run's card: a notice of it passed in a
 			// moment, apart from the run it was for.
 			if (bridge?.usage.totalTokens) {
@@ -735,21 +1000,17 @@ export default function deepResearch(pi: ExtensionAPI) {
 			);
 		} catch (err) {
 			ctx.ui.notify(`research failed: ${(err as Error).message}`, "error");
-		} finally {
-			status.cancel();
-			showLines(ctx, "deep-research", undefined);
-			ctx.ui.setStatus("deep-research", undefined);
 		}
 	}
 
 	pi.registerCommand("research-stop", {
-		description: "Stop the /research run, keeping a checkpoint to resume from",
+		description: "Stop the research run, keeping a checkpoint to resume from",
 		handler: async (_args, ctx) => {
-			if (!commandRun) {
-				ctx.ui.notify("No /research run is going (a run the agent started stops with Esc)", "info");
+			if (!activeRun) {
+				ctx.ui.notify("No research run is going", "info");
 				return;
 			}
-			commandRun.abort();
+			activeRun.abort();
 		},
 	});
 

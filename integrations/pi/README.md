@@ -35,11 +35,21 @@ Ask Pi to research something, and it calls the `deep_research` tool. A run
 takes minutes and makes many model calls, so Pi uses it for questions that
 need sources, not quick lookups.
 
-- **While it runs**, the call shows the phase with a spinner and its clock,
-  what the model is doing, each sub-agent and its search (follow-ups
-  marked), and the searches, pages and sources so far. Once the search is
-  over, the sub-agents fold into one line, and the fact-check shows its
-  tally when it has one.
+With Pi's UI, a run the agent starts goes as [`/research`](#run-it-yourself)
+does:
+
+- **You confirm it first.** The same settings screen opens, with the
+  question as the agent put it on its first row: Enter on it to change it.
+  A setting the agent chose is marked `· agent`, the rest are your
+  defaults. Esc there ends the call before anything is spent, and the agent
+  is told not to start it again.
+- **You answer the clarifying questions and review the plan**, as with
+  `/research`. Ask the agent to skip the review and it passes
+  `review_plan: false`.
+- **While it runs**, the same view as `/research` shows above the prompt:
+  the phase with a spinner and its clock, what the model is doing, each
+  sub-agent and its search (follow-ups marked), and the searches, pages
+  and sources so far.
 - **When it ends**, the call shows the result: the confidence, the claims
   as the run concluded them, the ones the fact-check did not confirm, and
   the folder the run's files are in. Ctrl+O expands it to every claim and
@@ -48,17 +58,26 @@ need sources, not quick lookups.
 
   ![The result of a run: complete, confidence high, 7 claims supported and 1 partial, with the partial claim named and the run's files](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-result.png)
 
-- **Esc stops a run.** It keeps a checkpoint, and resuming from it skips
-  the searches already done.
-- **Clarifying questions**, when the question leaves something open, open
-  as Pi dialogs. In print or JSON mode they go back to the model, which
-  asks you.
+- **Esc or `/research-stop` stops a run.** Stopped once its search has
+  started, it keeps a checkpoint, and `/research-resume` skips the
+  searches already done; stopped before, at the questions or the plan,
+  `/research-resume` asks it again with the same settings.
+- **One run at a time.** While one goes, from `/research` or the agent,
+  another is refused, and the agent is told to tell you rather than retry.
+
+In Pi's RPC mode the screens are the client's plain dialogs, and the
+call's row shows the progress as well.
+
+What stays different from `/research`: the result comes back to the agent
+in the same turn instead of as a message of its own, and in print or JSON
+mode, with no UI, the run goes unattended on the agent's settings, its
+clarifying questions going back to the model, which asks you.
 
 Every run setting drsh has is a tool parameter: depth (instant, quick,
 standard, deep), sub-topics, pages per topic, follow-ups, format, words,
-tables and clarify. `domains`, `trace` and `review_plan` (review and edit
-the plan before any search) are parameters too. The settings come from
-`drsh settings`, so a new setting in drsh appears here with no update.
+tables and clarify. `domains`, `trace` and `review_plan` are parameters
+too. The settings come from `drsh settings`, so a new setting in drsh
+appears here with no update.
 
 For a follow-up, Pi uses the `research_ask` tool: it answers from the pages
 a run already fetched, without searching again. Its answers are not
@@ -68,9 +87,10 @@ fact-checked.
 
 `/research question` runs a research from the prompt.
 
-1. **Settings.** With no flags, the settings screen opens first. ←/→ steps
-   the setting under the cursor through its values, Enter lists them all,
-   and the line under the list says what the setting does. Flags skip it:
+1. **Settings.** With no flags, the settings screen opens first: the
+   question, which Enter changes, then the settings. ←/→ steps the setting
+   under the cursor through its values, Enter lists them all, and the line
+   under the list says what the setting does. Flags skip it:
    `/research --mode quick --follow-ups off --domains a.com,b.org question`.
 
    ![The settings screen: Start, then depth, sub-topics, pages per topic, follow-ups, format, words, tables and clarify, with the help for depth under the list](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-settings.png)
@@ -84,13 +104,13 @@ fact-checked.
 
    ![The plan review: three sub-topics, each with its search, the depth and pages per topic above them, and Run this plan, Edit sub-topics and Cancel below](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-plan.png)
 
-4. **Run.** The run shows above the prompt as the tool's does, and ends in
-   the same result, with the tokens it used. Pi then reports what it found.
+4. **Run.** The run shows above the prompt, and ends in the same result
+   as the tool's, with the tokens it used. Pi then reports what it found.
 
 | Command | What it does |
 | --- | --- |
 | `/research [flags] question` | Runs a research, as above. |
-| `/research-stop` | Ends the `/research` run, keeping a checkpoint. |
+| `/research-stop` | Ends the research run, `/research`'s or the agent's. One stopped after its search began keeps a checkpoint; one stopped before can be asked again with `/research-resume`. |
 | `/research-resume [checkpoint]` | Continues the last stopped, failed or incomplete run, or the checkpoint given, without repeating finished searches. A run stopped before drsh's first checkpoint starts again with the same question, settings and answers, and the plan you approved, edits included. |
 | `/research-model` | Picks the model runs use: Pi's current model (the default), another of Pi's models (a cheaper one, say, for the many calls a run makes), or drsh's own configured model. Type to filter the list. |
 | `/research-doctor` | Checks the model (through Pi), search and the scraper. |

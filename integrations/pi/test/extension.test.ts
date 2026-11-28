@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { getKeybindings } from "@earendil-works/pi-tui";
-import type { Theme } from "@earendil-works/pi-coding-agent";
+import { initTheme, type Theme } from "@earendil-works/pi-coding-agent";
 import type { SettingsMenu } from "../src/menu.ts";
 import { implied, step, valueLabel } from "../src/settings.ts";
 import { fakeDrsh, settings } from "./helpers.ts";
@@ -171,7 +171,7 @@ test("a /research waiting on its prompts holds off a second one", async () => {
 	await first;
 	f.notes.length = 0;
 	await stop("", ctx);
-	assert.ok(f.notes.some((n) => /No \/research run is going/.test(n)), "the slot was not freed when the first ended");
+	assert.ok(f.notes.some((n) => /No research run is going/.test(n)), "the slot was not freed when the first ended");
 });
 
 // research_ask stopped with Esc read as a failure with no reason at all:
@@ -195,13 +195,14 @@ test("a row the depth holds is not changed by the arrows or Enter, and the scree
 	const f = await load(fakeDrsh);
 	const plain = { fg: (_c: string, t: string) => t, bold: (t: string) => t } as unknown as Theme;
 	const [up, down, right, left, enter, esc] = ["\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D", "\r", "\x1b"];
-	// The presses of → that take depth from its default to instant.
+	// The presses of → that take depth from its default to instant. The
+	// first ↓ goes to the question row, the second to depth.
 	const mode = settings().find((x) => x.key === "mode")!;
 	const values = mode.choices.map((o) => o.value);
 	const toInstant = (values.indexOf("instant") - values.indexOf(mode.value) + values.length) % values.length;
 	// The keys pressed on the screen; "snap" takes a copy of it there.
 	const snap = "snap";
-	const keys = [down, ...Array(toInstant).fill(right), down, right, left, snap, enter, snap, up, right, down, right, snap, esc];
+	const keys = [down, down, ...Array(toInstant).fill(right), down, right, left, snap, enter, snap, up, right, down, right, snap, esc];
 	const screens: string[][] = [];
 	let selects = 0;
 	const ctx = {
@@ -281,8 +282,10 @@ test("a tool call sends no ticks while the plan waits on the user", async () => 
 		hasUI: true,
 		ui: {
 			...f.ctx.ui,
+			theme: { fg: (_c: string, t: string) => t, bold: (t: string) => t },
 			setWidget: () => {},
-			select: async () => {
+			select: async (title: string) => {
+				if (title === "deep-research settings") return "▶ Start";
 				const before = updates;
 				await new Promise((r) => setTimeout(r, 600));
 				during = updates - before;
@@ -341,7 +344,7 @@ test("/research returns once its run starts, so /research-stop can end it", asyn
 		}
 		f.notes.length = 0;
 		await f.commands.get("research-stop")!.handler("", ctx);
-		assert.ok(f.notes.some((n) => /No \/research run is going/.test(n)), "the run's slot was not freed when it ended");
+		assert.ok(f.notes.some((n) => /No research run is going/.test(n)), "the run's slot was not freed when it ended");
 	});
 });
 
@@ -519,4 +522,411 @@ test("a /research run's message is drawn as its card, not the text the model rea
 	assert.match(shown, /ctrl\+o to expand/);
 	assert.doesNotMatch(shown, /How to report it/);
 	assert.equal(render({ ...message, details: undefined }, { expanded: false }, theme), undefined, "no details: Pi's own drawing");
+});
+
+// uiCtx is a terminal-less context with Pi's dialogs (as RPC mode has):
+// select answers through pick, the editor through edit, and the view above
+// the editor is kept in widget.
+function uiCtx(f: Awaited<ReturnType<typeof load>>, pick: (title: string, options: string[]) => string | undefined, edit?: () => string | undefined) {
+	const seen = { widget: "", titles: [] as string[], options: new Map<string, string[][]>() };
+	// Loosely typed: a test swaps in its own dialogs (custom, input).
+	const ctx: { ui: Record<string, any>; [k: string]: any } = {
+		...f.ctx,
+		hasUI: true,
+		ui: {
+			...f.ctx.ui,
+			theme: { fg: (_c: string, t: string) => t, bold: (t: string) => t },
+			setWidget: (key: string, lines?: string[]) => void (key === "deep-research" && (seen.widget = lines?.join("\n") ?? "")),
+			input: async () => "a question",
+			editor: async () => edit?.(),
+			select: async (title: string, options: string[]) => {
+				seen.titles.push(title);
+				seen.options.set(title, [...(seen.options.get(title) ?? []), options]);
+				return pick(title, options);
+			},
+		},
+	};
+	return { ctx, seen };
+}
+
+const logged = (log: string) => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]) : []);
+
+// Asked in chat, a research ran on the agent's wording of the question,
+// with a guessed author added, and on settings the user never saw: the
+// planner went to the wrong project, and the run spent its requests before
+// the user could see its plan. /research showed both; the tool call
+// neither. Now it confirms the question and settings, the agent's choices
+// marked, and reviews the plan, as /research does.
+test("a tool call with the UI confirms the agent's question and settings, and reviews the plan", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-confirm-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			let screens = 0;
+			const { ctx, seen } = uiCtx(
+				f,
+				(title, options) => {
+					if (title === "Review the plan") return options[0];
+					// The question row first, then Start.
+					return screens++ === 0 ? options.find((o) => o.startsWith("question:")) : "▶ Start";
+				},
+				() => "Is Go faster than Rust\nfor web servers?",
+			);
+			const r = await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster, per its author X?", mode: "quick" }, undefined, undefined, ctx);
+			const first = seen.options.get("deep-research settings")?.[0] ?? [];
+			assert.ok(first.includes("question: Is Go faster, per its author X?"), first.join("\n"));
+			assert.ok(first.some((o) => /^depth: .*· agent$/.test(o)), `the agent's depth was not marked: ${first.join("\n")}`);
+			assert.ok(!first.some((o) => /^sub-topics: .*· agent/.test(o)), "a default was marked as the agent's");
+			assert.ok(seen.titles.includes("Review the plan"), `the plan was not reviewed: ${seen.titles.join(", ")}`);
+			assert.equal(r.details.outcome.status, "complete");
+			// As typed: a constraint on a line of its own stays one.
+			const asked = "Is Go faster than Rust\nfor web servers?";
+			assert.ok(r.content[0].text.startsWith(`The user changed the question to: ${asked}`), r.content[0].text.slice(0, 200));
+			const plans = logged(log).filter((a) => a.includes("--plan-only"));
+			assert.ok(plans.length === 1 && plans[0].includes(`--prompt=${asked}`), `planned with ${JSON.stringify(plans)}`);
+			assert.ok(plans[0].includes("--mode=quick"), `the agent's depth did not reach drsh: ${JSON.stringify(plans[0])}`);
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// A run the user stopped read to the agent as a failure to work around,
+// and it called deep_research again.
+test("a tool call closed at the settings screen runs nothing and tells the agent not to retry", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-declined-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			const { ctx } = uiCtx(f, () => undefined);
+			const r = await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?" }, undefined, undefined, ctx);
+			assert.equal(r.isError, false);
+			assert.equal(r.details.outcome.status, "cancelled");
+			assert.match(r.content[0].text, /Nothing was spent.*do not start or resume it again unless they ask/s);
+			assert.deepEqual(logged(log).filter((a) => a[0] !== "settings"), [], "drsh ran for a declined run");
+			// Nothing ran, so there is nothing to resume.
+			await f.commands.get("research-resume")!.handler("", ctx);
+			assert.ok(f.notes.some((n) => /No research run in this session yet/.test(n)), JSON.stringify(f.notes));
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// A tool call's run was not the one /research-stop knew: it said no run
+// was going while the agent's went on, and a /research started beside it
+// fought it for the dialogs and the view above the editor.
+test("/research and the tool share one run slot, and /research-stop ends a tool call's run", async () => {
+	await withEnv({ FAKE_HANG: "1", FAKE_QUESTIONS: "none" }, async () => {
+		const f = await load(fakeDrsh);
+		const { ctx, seen } = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
+		const tool = f.tools.get("deep_research")!;
+		const first = tool.execute("1", { question: "Is Go faster?" }, undefined, undefined, ctx);
+		const deadline = Date.now() + 10000;
+		while (!seen.widget.includes("Research") && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+		assert.ok(seen.widget.includes("Research"), "the tool call's run drew no view above the editor");
+		await f.commands.get("research")!.handler("another", ctx);
+		assert.ok(f.notes.some((n) => /already going/.test(n)), `/research was not held off: ${JSON.stringify(f.notes)}`);
+		const second = await tool.execute("2", { question: "Is Rust faster?" }, undefined, undefined, ctx);
+		assert.equal(second.isError, false);
+		assert.match(second.content[0].text, /already going.*Do not call deep_research again/s);
+		await f.commands.get("research-stop")!.handler("", ctx);
+		const r = await first;
+		assert.equal(r.details.outcome.status, "cancelled");
+		assert.equal(seen.widget, "", "the view outlived the run");
+		f.notes.length = 0;
+		await f.commands.get("research-stop")!.handler("", ctx);
+		assert.ok(f.notes.some((n) => /No research run is going/.test(n)), "the slot was not freed when the run ended");
+	});
+});
+
+// review_plan false is the user asking to skip the review: the call still
+// confirms the settings, and searches without showing the plan.
+test("a tool call with review_plan false skips only the plan review", async () => {
+	await withEnv({ FAKE_QUESTIONS: "none" }, async () => {
+		const f = await load(fakeDrsh);
+		const { ctx, seen } = uiCtx(f, () => "▶ Start");
+		const r = await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?", review_plan: false }, undefined, undefined, ctx);
+		assert.equal(r.details.outcome.status, "complete");
+		assert.deepEqual(seen.titles, ["deep-research settings"]);
+	});
+});
+
+// The agent's answers to the clarifying questions of its question were kept
+// when the user changed the question on the start screen: the run skipped
+// the questions for a subject nobody had been asked about.
+test("a question changed on the start screen is asked its own clarifying questions", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-reask-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			let screens = 0;
+			const { ctx } = uiCtx(
+				f,
+				(title, options) => (title === "Review the plan" ? options[0] : screens++ === 0 ? options[1] : "▶ Start"),
+				() => "Is Zig faster?",
+			);
+			const answers = [{ question: "Which workload?", answer: "web servers" }];
+			const r = await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?", answers }, undefined, undefined, ctx);
+			assert.equal(r.details.outcome.status, "complete");
+			const clarified = logged(log).filter((a) => a.includes("--clarify-only"));
+			assert.ok(clarified.length === 1 && clarified[0].includes("--prompt=Is Zig faster?"), JSON.stringify(logged(log)));
+			assert.ok(!logged(log).some((a) => a.some((x) => x.includes("web servers"))), "the old answers reached drsh");
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// The sites the agent kept a run to were not on the start screen: a user
+// who corrected the question to another project still had the run kept to
+// the first one's sites, and could not see it.
+test("the start screen shows the agent's sites, and emptying them lifts the restriction", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-sites-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			let screens = 0;
+			const { ctx, seen } = uiCtx(
+				f,
+				(title, options) => (title === "Review the plan" ? options[0] : screens++ === 0 ? options.find((o) => o.startsWith("sites:")) : "▶ Start"),
+				() => "",
+			);
+			const r = await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?", domains: ["go.dev"] }, undefined, undefined, ctx);
+			const [first, second] = seen.options.get("deep-research settings") ?? [];
+			assert.ok(first.includes("sites: go.dev"), first.join("\n"));
+			assert.ok(second.includes("sites: any (restriction removed)"), second.join("\n"));
+			assert.ok(!logged(log).some((a) => a.some((x) => x.includes("go.dev"))), JSON.stringify(logged(log)));
+			assert.match(r.content[0].text, /^The user removed the site restriction\./);
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// A setting the user stepped away from the agent's value and back still
+// read "· agent", as if they had not chosen it.
+test("a setting the user touched loses the agent's mark", async () => {
+	const f = await load(fakeDrsh);
+	const plain = { fg: (_c: string, t: string) => t, bold: (t: string) => t } as unknown as Theme;
+	const [down, right, left, esc] = ["\x1b[B", "\x1b[C", "\x1b[D", "\x1b"];
+	const screens: string[][] = [];
+	const ctx = {
+		...uiCtx(f, () => undefined).ctx,
+		mode: "tui",
+	};
+	ctx.ui = {
+		...ctx.ui,
+		custom: (<T>(factory: (tui: unknown, theme: Theme, kb: unknown, done: (r: T) => void) => SettingsMenu) =>
+			new Promise<T>((resolve) => {
+				const menu = factory(undefined, plain, getKeybindings(), resolve);
+				screens.push(menu.render(100).map((l) => l.trim()));
+				for (const k of [down, down, right, left]) menu.handleInput(k);
+				screens.push(menu.render(100).map((l) => l.trim()));
+				menu.handleInput(esc);
+			})) as never,
+	};
+	await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?", mode: "quick" }, undefined, undefined, ctx);
+	const depth = (screen: string[]) => screen.find((l) => l.replace(/^→ /, "").startsWith("depth:")) ?? "";
+	assert.match(depth(screens[0]), /quick · agent$/, screens[0].join("\n"));
+	assert.match(depth(screens[1]), /quick$/, screens[1].join("\n"));
+	assert.doesNotMatch(depth(screens[1]), /agent/);
+});
+
+// Pi's editor takes no signal: a run stopped while the question's editor
+// was open stopped waiting on it, and the editor stayed on the screen,
+// holding the keys, after the run had freed its slot.
+test("a stop closes the question's editor in the terminal", async () => {
+	const f = await load(fakeDrsh);
+	const plain = { fg: (_c: string, t: string) => t, bold: (t: string) => t } as unknown as Theme;
+	let editorOpen = false;
+	let closed: unknown = "open";
+	const abort = new AbortController();
+	const ctx = { ...uiCtx(f, () => undefined).ctx, mode: "tui" };
+	let calls = 0;
+	ctx.ui = {
+		...ctx.ui,
+		custom: (<T>(factory: (tui: unknown, theme: Theme, kb: unknown, done: (r: T) => void) => { handleInput?(d: string): void }) =>
+			new Promise<T>((resolve) => {
+				if (calls++ === 0) {
+					const menu = factory(undefined, plain, getKeybindings(), resolve) as SettingsMenu;
+					menu.handleInput("\x1b[B");
+					menu.handleInput("\r");
+					return;
+				}
+				// The editor: Pi's own component, on a stand-in terminal. It
+				// draws in Pi's theme, which Pi sets up at its start.
+				initTheme(undefined, false);
+				const tui = { requestRender() {}, terminal: { rows: 40, columns: 100 } };
+				editorOpen = true;
+				factory(tui, plain, getKeybindings(), (r) => {
+					closed = r;
+					editorOpen = false;
+					resolve(r);
+				});
+				abort.abort();
+			})) as never,
+	};
+	const r = await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?" }, abort.signal, undefined, ctx);
+	assert.equal(editorOpen, false, "the editor stayed open");
+	assert.equal(closed, undefined);
+	assert.equal(r.details.outcome.status, "cancelled");
+	assert.match(r.content[0].text, /stopped at the settings screen/);
+});
+
+// Stopped at its prompts, a /research freed the slot a moment later than
+// the stop: a run asked for in that moment waited on the run before it,
+// settled long since, and was refused as "already going".
+test("a run asked for right after /research is stopped at its prompts starts", async () => {
+	const f = await load(fakeDrsh);
+	const { ctx } = uiCtx(f, () => undefined);
+	ctx.ui = {
+		...ctx.ui,
+		input: (_t: string, _p?: string, o?: { signal?: AbortSignal }) =>
+			new Promise<string | undefined>((r) => o?.signal?.addEventListener("abort", () => setTimeout(() => r(undefined), 50), { once: true })),
+	};
+	const first = f.commands.get("research")!.handler("", ctx);
+	await new Promise((r) => setImmediate(r));
+	// The agent asks while /research waits on its question: refused.
+	const busy = await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?" }, undefined, undefined, ctx);
+	assert.match(busy.content[0].text, /already going/);
+	await f.commands.get("research-stop")!.handler("", ctx);
+	const next = await f.tools.get("deep_research")!.execute("2", { question: "Is Go faster?" }, undefined, undefined, ctx);
+	await first;
+	assert.doesNotMatch(next.content[0].text, /already going/, next.content[0].text);
+	assert.equal(next.details.outcome.status, "cancelled", "it reached its own settings screen, which was closed");
+});
+
+// Esc on a tool call's run, the tool's own signal, ends it as /research-stop
+// does: the slot is freed and /research-resume picks up its checkpoint.
+test("Esc on a tool call's run frees the slot and leaves it to /research-resume", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-esc-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_HANG: "1", FAKE_QUESTIONS: "none", FAKE_LOG: log }, async () => {
+			const f = await load(fakeDrsh);
+			const sent: string[] = [];
+			f.pi.sendMessage = (m: unknown) => void sent.push((m as { content: string }).content);
+			const { ctx, seen } = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
+			const esc = new AbortController();
+			const running = f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?" }, esc.signal, undefined, ctx);
+			const until = async (ok: () => boolean) => {
+				const deadline = Date.now() + 10000;
+				while (!ok() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+			};
+			await until(() => seen.widget.includes("Research"));
+			esc.abort();
+			const r = await running;
+			assert.equal(r.details.outcome.status, "cancelled");
+			const checkpoint = r.details.outcome.checkpoint;
+			assert.ok(checkpoint, JSON.stringify(r.details.outcome));
+			const stop = f.commands.get("research-stop")!.handler;
+			try {
+				await f.commands.get("research-resume")!.handler("", ctx);
+				await until(() => logged(log).some((a) => a.includes(`--resume=${checkpoint}`)) && seen.widget.includes("Research"));
+				assert.ok(logged(log).some((a) => a.includes(`--resume=${checkpoint}`)), JSON.stringify(logged(log)));
+			} finally {
+				await stop("", ctx);
+				await until(() => sent.length > 0);
+			}
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// A plan the user declined in a tool call searched nothing, and the agent
+// was told so, and not to start it again.
+test("a tool call whose plan is declined searches nothing", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-noplan-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			const { ctx } = uiCtx(f, (title) => (title === "Review the plan" ? "Cancel" : "▶ Start"));
+			const r = await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?" }, undefined, undefined, ctx);
+			assert.equal(r.details.outcome.status, "cancelled");
+			assert.match(r.content[0].text, /plan was declined.*Web research did not start.*do not start or resume it again/s);
+			const searched = logged(log).filter((a) => a[0] !== "settings" && !a.includes("--plan-only") && !a.includes("--clarify-only"));
+			assert.deepEqual(searched, [], "a declined plan ran drsh's search");
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// Dismissed clarifying questions in a tool call read to the agent as a
+// failure, and it asked again; nothing may be searched for them either.
+test("a tool call whose clarifying questions are dismissed searches nothing", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-noclarify-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			const { ctx, seen } = uiCtx(f, (title) => (title === "deep-research settings" ? "▶ Start" : undefined));
+			const r = await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?" }, undefined, undefined, ctx);
+			assert.ok(seen.titles.length > 1, "no clarifying question was put to the user");
+			assert.equal(r.details.outcome.status, "cancelled");
+			assert.match(r.content[0].text, /clarifying questions were dismissed.*do not start or resume it again/s);
+			const searched = logged(log).filter((a) => a[0] !== "settings" && !a.includes("--clarify-only"));
+			assert.deepEqual(searched, [], "dismissed questions went on to plan or search");
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// A dialog that failed (an RPC client gone) must not keep the slot: every
+// later research would be refused as "already going".
+test("a tool call whose start screen fails frees the slot", async () => {
+	const f = await load(fakeDrsh);
+	const { ctx } = uiCtx(f, () => undefined);
+	const select = ctx.ui.select;
+	ctx.ui.select = async () => {
+		throw new Error("the dialog went away");
+	};
+	await assert.rejects(f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?" }, undefined, undefined, ctx), /the dialog went away/);
+	ctx.ui.select = select;
+	const r = await f.tools.get("deep_research")!.execute("2", { question: "Is Go faster?" }, undefined, undefined, ctx);
+	assert.doesNotMatch(r.content[0].text, /already going/, r.content[0].text);
+});
+
+// Where a tool call's progress goes: in the terminal only above the editor
+// (in the call's row too, it was the same view twice); in RPC both, its
+// client drawing the row; with no UI only the row, there being no editor.
+test("a tool call's progress goes above the editor, the call's row, or both, by mode", async () => {
+	const plain = { fg: (_c: string, t: string) => t, bold: (t: string) => t } as unknown as Theme;
+	const runIn = async (mode: "tui" | "rpc" | "none") => {
+		const f = await load(fakeDrsh);
+		const { ctx, seen } = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
+		let widgets = 0;
+		const setWidget = ctx.ui.setWidget;
+		ctx.ui.setWidget = (key: string, lines?: unknown) => {
+			if (lines !== undefined) widgets++;
+			return setWidget(key, typeof lines === "function" ? ["drawn"] : lines);
+		};
+		if (mode === "tui") {
+			ctx.mode = "tui";
+			// Enter on the first line: Start, then Run this plan.
+			ctx.ui.custom = <T>(factory: (tui: unknown, theme: Theme, kb: unknown, done: (r: T) => void) => { handleInput(d: string): void }) =>
+				new Promise<T>((resolve) => factory(undefined, plain, getKeybindings(), resolve).handleInput("\r"));
+		}
+		if (mode === "none") ctx.hasUI = false;
+		let rows = 0;
+		const r = await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?" }, undefined, () => rows++, ctx);
+		assert.equal(r.details.outcome.status, "complete", `${mode}: ${r.content[0].text.slice(0, 200)}`);
+		return { rows, widgets, seen };
+	};
+	await withEnv({ FAKE_QUESTIONS: "none" }, async () => {
+		const tui = await runIn("tui");
+		assert.ok(tui.widgets > 0 && tui.rows === 0, `tui: ${tui.widgets} widgets, ${tui.rows} row updates`);
+		const rpc = await runIn("rpc");
+		assert.ok(rpc.widgets > 0 && rpc.rows > 0, `rpc: ${rpc.widgets} widgets, ${rpc.rows} row updates`);
+		const none = await runIn("none");
+		assert.ok(none.widgets === 0 && none.rows > 0, `no UI: ${none.widgets} widgets, ${none.rows} row updates`);
+	});
 });
