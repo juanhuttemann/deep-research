@@ -1,0 +1,77 @@
+# Changelog
+
+Changes to the Pi extension, `@juanhuttemann/pi-deep-research`. Pi shows
+the sections newer than the version you had in its "Extension Updates"
+notice when a session starts. Versions before 0.3.0 are listed under
+"Pi extension" in the repository's
+[CHANGELOG](https://github.com/juanhuttemann/deep-research/blob/main/CHANGELOG.md).
+
+## [0.3.3] - 2026-11-28
+
+### Fixed
+
+- The package ships this changelog, so Pi's "Extension Updates" notice
+  lists what changed in each release. It had none, and Pi said nothing
+  about an update. The notice starts with the next release after this one,
+  since Pi treats this version as the first one it has seen.
+
+## [0.3.2] - 2026-11-28
+
+### Fixed
+
+- A run's card, and the text the agent gets, listed every blocked
+  recommendation and conclusion in the `.json`, including the originals an
+  approved revision had replaced in the report. They now name only what the
+  report names as not established, as drsh picks it.
+
+## [0.3.1] - 2026-11-28
+
+### Changed
+
+- `/research-model` filters its list as you type, keeping the models whose
+  name holds every word typed, as drsh's own picker does. The list of every
+  model Pi knows ran to hundreds of rows, read ten at a time with the
+  arrows.
+
+### Fixed
+
+- A sub-agent's row in the live view ran past a narrow terminal and
+  wrapped, its search continuing mid-word on a line of its own. The view's
+  rows are now cut to the terminal's width.
+
+## [0.3.0] - 2026-11-28
+
+### Changed
+
+- A `/research` run's result is drawn as a card (status, confidence, the
+  claims the fact-check did not confirm, the tokens used, the run's folder)
+  instead of the text sent to the model, which showed the model's
+  instructions and the whole report before the agent said it again. Ctrl+O
+  expands the card.
+- The settings screen says what the setting under the cursor does; the plan
+  review shows the depth, pages per topic, follow-ups and each sub-topic's
+  search, and refuses an edit past drsh's sub-topic limit before the run
+  instead of after it.
+- The live view shows what the model is doing under the phase, marks
+  follow-up sub-topics, folds finished sub-agents into one line once the
+  search is over, shows the fact-check's tally, and counts searches only
+  once the run starts. Pi's footer names the stage in one case
+  (`research: Fact-checking`), and the agent names the run's folder once
+  instead of every full path.
+
+### Fixed
+
+- The run's card and the agent counted the fact-check's raw verdicts, so a
+  run whose claims were made insufficient after the check counted them
+  supported beside the conclusions those claims had failed. They now count
+  each claim as the run concluded it, under `claims:`.
+- During the fact-check the live view still showed the analysis's last line
+  with a second clock; a phase change now clears it, and the repair pass's
+  call reads as revising.
+- After a standard run the agent offered a deep run as the one that
+  "includes a fact-check step", though the run had been checked. It now
+  offers a broader run, a checked one after an instant run, and none after
+  a deep one.
+- A run stopped at its plan said "Nothing more was spent" beside the tokens
+  the planning used; it now says web research did not start. A zero cost is
+  no longer shown as `$0.0000`.

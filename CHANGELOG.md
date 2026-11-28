@@ -14,6 +14,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- Pi extension (0.3.3): the package ships a `CHANGELOG.md` of its own, so
+  Pi's "Extension Updates" notice lists what each release changed. It had
+  none, and Pi said nothing about an update. The notice starts with the
+  release after 0.3.3, the first version Pi records.
 - Pi extension: a sub-agent's row in the live view ran past a narrow
   terminal and wrapped, its search continuing mid-word on a line of its
   own. The view's rows are now cut to the terminal's width.

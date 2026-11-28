@@ -68,6 +68,12 @@ published.
 
 ## 5. Publish the Pi extension
 
+A version bump comes with a section for it at the top of
+`integrations/pi/CHANGELOG.md`, headed `## [X.Y.Z] - date`. Pi shows that
+file's sections newer than the version a user had in its "Extension
+Updates" notice. Without the section, Pi says nothing about the update, and
+`npm test` fails.
+
 When its version was bumped, publish it to npm from a clean checkout of the
 tag. It is `@juanhuttemann/pi-deep-research`, so it needs the npm account
 `juanhuttemann` (`npm login`; `corepack npm@10` stands in for a missing
