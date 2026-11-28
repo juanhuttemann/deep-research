@@ -44,7 +44,9 @@ export interface Digest {
 	figures: Figure[];
 	gaps: string[];
 	sources: number;
-	cited: number;
+	// cited is how many sources the report body links to; undefined when it
+	// links to none, which says nothing about what it cites.
+	cited?: number;
 	error?: string;
 }
 
@@ -123,6 +125,17 @@ function notEstablished(j: RunJSON): Blocked[] {
 
 const statusOrder = ["supported", "partial", "disputed", "contradicted", "insufficient", "unsourced"];
 
+// citedCount is how many sources the report body links to, or undefined
+// when it links to none. drsh marks a source cited when the body contains
+// its URL, so a report written with no links marks every source uncited:
+// drsh's own export then lists them all rather than say none was cited
+// (citedOnly in internal/ui/export.go), and the card said "0 cited" beside
+// a report that cited its one source in its list.
+function citedCount(citations: { cited?: boolean }[]): number | undefined {
+	const n = citations.filter((c) => c.cited).length;
+	return n === 0 ? undefined : n;
+}
+
 export function digest(raw: unknown): Digest {
 	const j = (raw ?? {}) as RunJSON;
 	const all = decided(j);
@@ -153,7 +166,7 @@ export function digest(raw: unknown): Digest {
 		figures,
 		gaps: j.analysis?.gaps ?? [],
 		sources: citations.length,
-		cited: citations.filter((c) => c.cited).length,
+		cited: citedCount(citations),
 		error: j.error || undefined,
 	};
 }
@@ -241,7 +254,7 @@ function digestLines(d: Digest): string[] {
 	if (d.gaps.length) {
 		out.push(`Gaps the run could not close: ${d.gaps.join("; ")}`);
 	}
-	out.push(`Sources: ${d.sources} retrieved, ${d.cited} cited.`);
+	out.push(`Sources: ${d.sources} retrieved${d.cited === undefined ? "" : `, ${d.cited} cited`}.`);
 	return out;
 }
 

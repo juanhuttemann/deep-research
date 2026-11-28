@@ -169,3 +169,19 @@ test("the digest gives the program's figures, and the ones it could not compute"
 	assert.match(text, /NOT COMPUTED, not established: m2 \(memory ratio\): c2 is partial/);
 	assert.match(text, /c5 contradicted: .*122,400/);
 });
+
+// drsh marks a source cited when the report body contains its URL. A report
+// written with no links marked its one source uncited, and the card said
+// "1 sources, 0 cited" beside a report that listed it as its citation;
+// drsh's own export lists every source then rather than claim none was
+// cited. The count is left out when it cannot be told.
+test("a report that links no source does not count its sources as uncited", () => {
+	const j = load("run.json");
+	for (const c of j.citations) c.cited = false;
+	const d = digest(j);
+	assert.equal(d.sources, 2);
+	assert.equal(d.cited, undefined);
+	const text = content({ status: "complete", artifacts: [], digest: d });
+	assert.match(text, /Sources: 2 retrieved\./);
+	assert.doesNotMatch(text, /0 cited/);
+});

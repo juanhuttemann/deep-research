@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { initialState, reduce } from "../src/events.ts";
-import { clock, costText, count, filesLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "../src/render.ts";
+import { clock, costText, count, filesLines, progressLines, type ResearchDetails, sourcesLine, statusLabel, tickMs } from "../src/render.ts";
 
 const plain = { fg: (_c: string, s: string) => s, bold: (s: string) => s, italic: (s: string) => s } as unknown as Theme;
 
@@ -161,4 +161,12 @@ test("a run's files name their folder once; expanded, each path in full", () => 
 	assert.deepEqual(filesLines(paths, false, plain), [`files in ${dir}/`, "  Why-it-went-1f2e .md .pdf .json"]);
 	assert.deepEqual(filesLines(paths, true, plain), paths);
 	assert.deepEqual(filesLines([], false, plain), []);
+});
+
+// The card said "1 sources, 0 cited": one source is a source, and a cited
+// count that cannot be told is left out (see the digest's).
+test("the card counts sources as words read, and cited ones only when known", () => {
+	assert.equal(sourcesLine(1, undefined), "1 source");
+	assert.equal(sourcesLine(3, 1), "3 sources, 1 cited");
+	assert.equal(sourcesLine(2, 2), "2 sources, 2 cited");
 });

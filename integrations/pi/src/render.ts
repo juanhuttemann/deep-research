@@ -265,7 +265,7 @@ export function outcomeLines(d: ResearchDetails, expanded: boolean, t: Theme): s
 		const counts = Object.entries(g.verdicts).map(([k, n]) => `${n} ${k}`);
 		// The claims as the run concluded them: the fact-check's verdicts,
 		// the quote check after it, and the program's arithmetic.
-		lines.push(t.fg("muted", `claims: ${counts.join(", ") || "none checked"} · ${g.sources} sources, ${g.cited} cited`));
+		lines.push(t.fg("muted", `claims: ${counts.join(", ") || "none checked"} · ${sourcesLine(g.sources, g.cited)}`));
 		const shown = expanded ? g.unconfirmed : g.unconfirmed.slice(0, 3);
 		for (const u of shown) {
 			lines.push(`  ${t.fg("warning", u.status)} ${oneLine(u.claim, expanded ? 400 : 100)}`);
@@ -288,4 +288,11 @@ export function outcomeLines(d: ResearchDetails, expanded: boolean, t: Theme): s
 	}
 	lines.push(...filesLines(o.artifacts, expanded, t));
 	return lines;
+}
+
+// sourcesLine is the card's count of sources, and of those the report
+// cites when that can be told (see citedCount in result.ts).
+export function sourcesLine(sources: number, cited: number | undefined): string {
+	const n = `${sources} ${sources === 1 ? "source" : "sources"}`;
+	return cited === undefined ? n : `${n}, ${cited} cited`;
 }

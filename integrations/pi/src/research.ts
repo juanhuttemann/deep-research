@@ -55,8 +55,13 @@ export interface Result {
 	record?: RunRecord;
 }
 
-function questionOf(req: Request): string {
-	return req.kind === "new" ? req.run.question : `resume ${req.checkpoint}`;
+// questionOf is the question a call researches. A resumed run's is in its
+// checkpoint, which drsh refuses to resume without one: named by the path,
+// the card of a resumed run was titled "resume" and a path it wrapped.
+async function questionOf(req: Request): Promise<string> {
+	if (req.kind === "new") return req.run.question;
+	const saved = (await readJSON(req.checkpoint)) as { question?: unknown } | undefined;
+	return typeof saved?.question === "string" && saved.question.trim() ? saved.question : `resume ${req.checkpoint}`;
 }
 
 // stage runs one drsh process, folding its events into the view.
@@ -290,7 +295,7 @@ function beforeRun(r: Result, run: NewRun): Result {
 }
 
 export async function research(c: Call): Promise<Result> {
-	const details: ResearchDetails = { question: questionOf(c.req), model: c.model, stage: "run" };
+	const details: ResearchDetails = { question: await questionOf(c.req), model: c.model, stage: "run" };
 	let args: string[];
 	if (c.req.kind === "resume") {
 		args = resumeArgs(c.req.checkpoint, c.reports);

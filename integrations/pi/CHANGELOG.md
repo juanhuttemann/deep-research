@@ -23,6 +23,17 @@ notice when a session starts. Versions before 0.3.0 are listed under
 - The agent is told, of a run you cancelled or one refused because another
   is going, not to start it again unless you ask.
 
+### Fixed
+
+- A resumed run's card was titled "resume" and the checkpoint's path; it
+  is titled by the run's question, read from the checkpoint, and the agent's
+  resumed call names it under its row.
+- The card said "1 sources, 0 cited" for a report that cites its source
+  only in its citation list: drsh counts a source as cited when the report
+  links to it, and a report with no links says nothing either way. The
+  cited count is left out then, as drsh's own export does, and one source
+  reads "1 source".
+
 ## [0.3.3] - 2026-11-28
 
 ### Fixed

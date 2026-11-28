@@ -533,9 +533,17 @@ export default function deepResearch(pi: ExtensionAPI) {
 				if (Array.isArray(a.domains) && a.domains.length) given.push(`on ${a.domains.join(", ")}`);
 				return new Text(title + theme.fg("accent", String(a.question ?? "")) + (given.length ? theme.fg("muted", ` [${given.join(", ")}]`) : ""), 0, 0);
 			},
-			renderResult(result, { expanded }, theme) {
+			renderResult(result, { expanded }, theme, context) {
 				const first = result.content[0];
-				return renderDetails(result.details as ResearchDetails | undefined, expanded, theme, first?.type === "text" ? first.text : "");
+				const d = result.details as ResearchDetails | undefined;
+				const card = renderDetails(d, expanded, theme, first?.type === "text" ? first.text : "");
+				// A resumed call's row is headed by the checkpoint's path: the
+				// result names the question it went on with.
+				if (!(context?.args as { resume?: unknown } | undefined)?.resume || !d?.outcome || d.question.startsWith("resume ")) return card;
+				const c = new Container();
+				c.addChild(new Text(theme.fg("accent", d.question), 0, 0));
+				c.addChild(card);
+				return c;
 			},
 		});
 

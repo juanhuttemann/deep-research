@@ -252,3 +252,18 @@ test("while the user answers or reviews, the view's clock is stopped, and each s
 	const started = (stage: string) => c.updates.find((u) => u.stage === stage && u.started !== undefined)?.started;
 	for (const stage of ["clarify", "plan", "run"]) assert.ok(started(stage), `the ${stage} stage had no clock`);
 });
+
+// A resumed run was named by its checkpoint's path: its card read "deep
+// research resume" and a path it wrapped, and the run was recorded as
+// "resume …" where /research-resume and research_ask list it.
+test("a resumed run goes by its checkpoint's question", async () => {
+	const dir = tempDir("pi-dr-title-");
+	const cp = join(dir, "old.abc.partial.json");
+	writeFileSync(cp, JSON.stringify({ question: "How do work-stealing schedulers balance tasks?", plan: [{ name: "Queues" }] }));
+	const r = await call({ kind: "resume", checkpoint: cp }, {}).run;
+	assert.equal(r.details.question, "How do work-stealing schedulers balance tasks?");
+	assert.equal(r.record?.question, "How do work-stealing schedulers balance tasks?");
+	// One it cannot read is still named, by its path.
+	const lost = await call({ kind: "resume", checkpoint: "/r/gone.partial.json" }, {}).run;
+	assert.equal(lost.details.question, "resume /r/gone.partial.json");
+});

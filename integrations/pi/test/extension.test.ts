@@ -930,3 +930,27 @@ test("a tool call's progress goes above the editor, the call's row, or both, by 
 		assert.ok(none.widgets === 0 && none.rows > 0, `no UI: ${none.widgets} widgets, ${none.rows} row updates`);
 	});
 });
+
+// A resumed call's row is headed by "deep research resume" and the
+// checkpoint's path: the result under it now names the question.
+test("a resumed tool call's result names the question it went on with", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-resumed-"));
+	try {
+		const cp = join(dir, "old.abc.partial.json");
+		writeFileSync(cp, JSON.stringify({ question: "How do work-stealing schedulers balance tasks?", plan: [{ name: "Queues" }] }));
+		await withEnv({ DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			const tool = f.tools.get("deep_research") as Tool & { renderResult: (...a: unknown[]) => { render(w: number): string[] } };
+			const r = await tool.execute("1", { resume: cp }, undefined, undefined, f.ctx);
+			assert.equal(r.details.outcome.status, "complete");
+			const plain = { fg: (_c: string, t: string) => t, bold: (t: string) => t, italic: (t: string) => t };
+			const lines = tool.renderResult(r, { expanded: false, isPartial: false }, plain, { args: { resume: cp } }).render(120).map((l) => l.trim());
+			assert.equal(lines[0], "How do work-stealing schedulers balance tasks?", lines.join("\n"));
+			// A new run's row already names its question: not again.
+			const fresh = tool.renderResult(r, { expanded: false, isPartial: false }, plain, { args: { question: "q" } }).render(120).map((l) => l.trim());
+			assert.notEqual(fresh[0], "How do work-stealing schedulers balance tasks?");
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});

@@ -21,6 +21,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- Pi extension: a resumed run's card was titled "resume" and its
+  checkpoint's path instead of its question. A report with no links in
+  its body showed "0 cited" for sources it lists as its citations; the
+  count is left out then, as drsh's own export lists them all.
 - Pi extension (0.3.3): the package ships a `CHANGELOG.md` of its own, so
   Pi's "Extension Updates" notice lists what each release changed. It had
   none, and Pi said nothing about an update. The notice starts with the
