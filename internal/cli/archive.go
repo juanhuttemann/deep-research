@@ -71,6 +71,9 @@ func runArchiveSearch(cmd *cobra.Command, args []string) error {
 	if res == nil {
 		return err // cancelled, or the index could not be built
 	}
+	if res.Notice != "" {
+		fmt.Fprintln(cmd.ErrOrStderr(), "note:", res.Notice)
+	}
 	return archiveOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printSearch(w, res) })
 }
 

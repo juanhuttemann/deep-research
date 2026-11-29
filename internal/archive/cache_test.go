@@ -1,0 +1,455 @@
+package archive
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// counting is testDecode that counts its calls: a warm index decodes
+// nothing it already has.
+type counting struct{ n atomic.Int64 }
+
+func (c *counting) decode(data []byte) (Record, error) {
+	c.n.Add(1)
+	return testDecode(data)
+}
+
+func cachedSearch(t *testing.T, a Archive, q string) *SearchResult {
+	t.Helper()
+	res, err := a.Search(context.Background(), q, 10)
+	if err != nil {
+		t.Fatalf("search %q: %v", q, err)
+	}
+	if res.Notice != "" {
+		t.Fatalf("search %q fell back: %s", q, res.Notice)
+	}
+	return res
+}
+
+func TestWarmIndexDecodesOnlyWhatChanged(t *testing.T) {
+	root := t.TempDir()
+	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "quartz vein", "https://a.example/"))
+	writeRun(t, filepath.Join(root, "b.json"), run("q", day(2), "quartz sand", "https://b.example/"))
+	if err := os.WriteFile(filepath.Join(root, "junk.json"), []byte(`{"x":1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := &counting{}
+	a := Archive{Root: root, Decode: c.decode}
+	cachedSearch(t, a, "quartz")
+	if got := c.n.Load(); got != 3 {
+		t.Fatalf("cold search decoded %d files, want 3", got)
+	}
+	res := cachedSearch(t, a, "quartz")
+	if got := c.n.Load(); got != 3 {
+		t.Errorf("warm search decoded %d more files, want none", got-3)
+	}
+	if len(res.Results) != 2 || len(res.Skipped) != 1 || res.Skipped[0].Reason != SkipNotARun {
+		t.Errorf("warm search: %d results, skipped %v", len(res.Results), res.Skipped)
+	}
+}
+
+// A rewrite to the same size with the old mtime put back is still seen:
+// the index trusts digests, never stat.
+func TestSameSizeRewriteWithRestoredMtimeIsSeen(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "a.json")
+	writeRun(t, path, run("q", day(1), "basalt", "https://a.example/"))
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := Archive{Root: root, Decode: testDecode}
+	cachedSearch(t, a, "basalt")
+	writeRun(t, path, run("q", day(1), "gabbro", "https://a.example/"))
+	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.Stat(path); after.Size() != info.Size() {
+		t.Fatalf("fixture sizes differ: %d, %d", info.Size(), after.Size())
+	}
+	if res := cachedSearch(t, a, "gabbro"); len(res.Results) != 1 {
+		t.Errorf("the rewritten text was not found")
+	}
+	if res := cachedSearch(t, a, "basalt"); len(res.Results) != 0 {
+		t.Errorf("the old text is still found")
+	}
+}
+
+func TestDeletedRunLeavesTheIndex(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "a.json")
+	writeRun(t, path, run("q", day(1), "pumice", "https://a.example/"))
+	a := Archive{Root: root, Decode: testDecode}
+	cachedSearch(t, a, "pumice")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if res := cachedSearch(t, a, "pumice"); len(res.Results) != 0 {
+		t.Errorf("a deleted run is still found")
+	}
+	checkConsistent(t, root)
+}
+
+// checkConsistent opens the root's index file and checks that no text row
+// outlived its source.
+func checkConsistent(t *testing.T, root string) {
+	t.Helper()
+	db := indexDB(t, root)
+	for what, q := range map[string]string{
+		"text rows without a source": `SELECT count(*) FROM sources_fts f LEFT JOIN sources s ON s.id = f.rowid WHERE s.id IS NULL`,
+		"sources without text":       `SELECT count(*) FROM sources s LEFT JOIN sources_fts f ON f.rowid = s.id WHERE f.rowid IS NULL`,
+		"sources without a run":      `SELECT count(*) FROM sources s LEFT JOIN artifacts a ON a.path = s.path WHERE a.path IS NULL`,
+	} {
+		var n int
+		if err := db.QueryRow(q).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Errorf("index has %d %s", n, what)
+		}
+	}
+}
+
+// indexDB opens root's index file directly, for a test to look inside.
+func indexDB(t *testing.T, root string) *sql.DB {
+	t.Helper()
+	canonical, err := resolveRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, _, err := openDisk(canonical)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+func indexFile(t *testing.T, root string) string {
+	t.Helper()
+	canonical, err := resolveRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := indexPath(canonical)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// indexedWith counts the indexed sources whose text says word.
+func indexedWith(t *testing.T, root, word string) int {
+	t.Helper()
+	var n int
+	if err := indexDB(t, root).QueryRow(`SELECT count(*) FROM sources_fts WHERE sources_fts MATCH ?`, `body : "`+word+`"`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestDamagedIndexFileFallsBackToMemory(t *testing.T) {
+	root := t.TempDir()
+	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "obsidian", "https://a.example/"))
+	path := indexFile(t, root)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Repeat("not a database ", 100)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Archive{Root: root, Decode: testDecode}.Search(context.Background(), "obsidian", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Results) != 1 || !strings.Contains(res.Notice, path) {
+		t.Fatalf("results %d, notice %q: want the hit and a note naming the file", len(res.Results), res.Notice)
+	}
+	if data, _ := os.ReadFile(path); !strings.HasPrefix(string(data), "not a database") {
+		t.Error("the damaged file was changed; it must be left for the user")
+	}
+}
+
+func TestUnwritableCacheFolderFallsBackToMemory(t *testing.T) {
+	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
+		t.Skip("needs unix permissions that bind this user")
+	}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	was := cacheDir
+	cacheDir = func() (string, error) { return dir, nil }
+	t.Cleanup(func() { cacheDir = was })
+	root := t.TempDir()
+	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "chert", "https://a.example/"))
+	res, err := Archive{Root: root, Decode: testDecode}.Search(context.Background(), "chert", 10)
+	if err != nil || len(res.Results) != 1 || res.Notice == "" {
+		t.Fatalf("err %v, %d results, notice %q: want the hit and a note", err, len(res.Results), res.Notice)
+	}
+}
+
+func TestSQLErrorsAreNotCacheFailures(t *testing.T) {
+	db, err := openMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	_, err = db.Exec(`SELECT * FROM no_such_table`)
+	if err == nil || cacheFailure(err) {
+		t.Fatalf("a bad statement (%v) would fall back to memory, where it fails again", err)
+	}
+}
+
+// The lock is taken before the listing: a second search waits for the
+// first's transaction, then lists the folder as it is after the first
+// commits. A run added while the second waits is in its answer, which it
+// could not be had it listed before waiting.
+func TestSecondSearchWaitsThenListsAfresh(t *testing.T) {
+	root := t.TempDir()
+	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "marl", "https://a.example/"))
+	a := Archive{Root: root, Decode: testDecode}
+	cachedSearch(t, a, "marl")
+	writeRun(t, filepath.Join(root, "a.json"), run("q", day(2), "marl clay", "https://a.example/"))
+	held, release := make(chan struct{}), make(chan struct{})
+	var once, closeOnce sync.Once
+	afterRead = func(string) { once.Do(func() { close(held); <-release }) }
+	free := func() { closeOnce.Do(func() { close(release) }) }
+	first, second := make(chan *SearchResult, 1), make(chan *SearchResult, 1)
+	t.Cleanup(func() { free(); <-first; afterRead = nil })
+	go func() {
+		res, _ := a.Search(context.Background(), "marl", 10)
+		first <- res
+	}()
+	<-held
+	go func() {
+		res, _ := a.Search(context.Background(), "loess", 10)
+		second <- res
+	}()
+	select {
+	case <-second:
+		t.Fatal("the second search did not wait for the first one's transaction")
+	case <-time.After(300 * time.Millisecond):
+	}
+	writeRun(t, filepath.Join(root, "b.json"), run("q", day(3), "loess", "https://b.example/"))
+	free()
+	res := <-first
+	first <- res
+	if res == nil || len(res.Results) != 1 {
+		t.Fatalf("first search: %+v", res)
+	}
+	if res := <-second; res == nil || res.Notice != "" || len(res.Results) != 1 {
+		t.Fatalf("second search: %+v, want the run added while it waited, found on disk", res)
+	}
+	checkConsistent(t, root)
+}
+
+// TestHelperSearch is a second process for TestOtherProcessWaitsForTheLock:
+// it runs one search when the parent sets the environment.
+func TestHelperSearch(t *testing.T) {
+	root := os.Getenv("ARCHIVE_HELPER_ROOT")
+	if root == "" {
+		t.Skip("run by TestOtherProcessWaitsForTheLock")
+	}
+	res, err := Archive{Root: root, Decode: testDecode}.Search(context.Background(), os.Getenv("ARCHIVE_HELPER_QUERY"), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Printf("results=%d notice=%q\n", len(res.Results), res.Notice)
+}
+
+// Another drsh is another process: SQLite's file lock, not anything in
+// this process, must make it wait.
+func TestOtherProcessWaitsForTheLock(t *testing.T) {
+	root := t.TempDir()
+	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "marl", "https://a.example/"))
+	a := Archive{Root: root, Decode: testDecode}
+	cachedSearch(t, a, "marl")
+	writeRun(t, filepath.Join(root, "a.json"), run("q", day(2), "marl clay", "https://a.example/"))
+	held, release := make(chan struct{}), make(chan struct{})
+	var once, closeOnce sync.Once
+	afterRead = func(string) { once.Do(func() { close(held); <-release }) }
+	free := func() { closeOnce.Do(func() { close(release) }) }
+	first := make(chan error, 1)
+	t.Cleanup(func() { free(); <-first; afterRead = nil })
+	go func() {
+		_, err := a.Search(context.Background(), "marl", 10)
+		first <- err
+	}()
+	<-held
+	cache, _ := cacheDir()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperSearch$", "-test.count=1")
+	cmd.Env = append(os.Environ(), "ARCHIVE_HELPER_ROOT="+root, "ARCHIVE_HELPER_QUERY=loess", "ARCHIVE_HELPER_CACHE="+cache)
+	var out strings.Builder
+	cmd.Stdout = &out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		t.Fatalf("the other process did not wait (%v): %s", err, out.String())
+	case <-time.After(400 * time.Millisecond):
+	}
+	writeRun(t, filepath.Join(root, "b.json"), run("q", day(3), "loess", "https://b.example/"))
+	free()
+	err := <-first
+	first <- err
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("other process: %v: %s", err, out.String())
+	}
+	if !strings.Contains(out.String(), `results=1 notice=""`) {
+		t.Fatalf("other process: %s, want the run added while it waited, found on disk", out.String())
+	}
+}
+
+// A search stopped after it has written keeps none of it: the index still
+// holds the runs as they were before, with no stray rows, and the next
+// search brings it up to date.
+func TestStoppedReconciliationRollsBack(t *testing.T) {
+	root := t.TempDir()
+	for _, n := range []string{"a", "b", "c"} {
+		writeRun(t, filepath.Join(root, n+".json"), run("q", day(1), "tuff "+n, "https://"+n+".example/"))
+	}
+	a := Archive{Root: root, Decode: testDecode}
+	cachedSearch(t, a, "tuff")
+	for _, n := range []string{"a", "b", "c"} {
+		writeRun(t, filepath.Join(root, n+".json"), run("q", day(2), "scoria "+n, "https://"+n+".example/"))
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	afterWrite = func(string) { cancel() }
+	_, err := a.Search(ctx, "scoria", 10)
+	afterWrite = nil
+	if err == nil {
+		t.Fatal("a search stopped mid-write succeeded")
+	}
+	if n, m := indexedWith(t, root, "tuff"), indexedWith(t, root, "scoria"); n != 3 || m != 0 {
+		t.Fatalf("after the stop the index has %d old and %d new texts, want 3 and 0", n, m)
+	}
+	checkConsistent(t, root)
+	if res := cachedSearch(t, a, "scoria"); len(res.Results) != 3 {
+		t.Errorf("the next search found %d rewritten runs, want 3", len(res.Results))
+	}
+	checkConsistent(t, root)
+}
+
+func TestIndexFileIsPrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows takes the cache folder's ACL; Go reports no unix modes there")
+	}
+	root := t.TempDir()
+	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "jasper", "https://a.example/"))
+	cachedSearch(t, Archive{Root: root, Decode: testDecode}, "jasper")
+	path := indexFile(t, root)
+	for _, p := range []string{path, filepath.Dir(path)} {
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode().Perm(); got&0o077 != 0 {
+			t.Errorf("%s is %o, want it private", p, got)
+		}
+	}
+}
+
+// A run folder that turns unreadable leaves the answer, and comes back
+// when it is readable again.
+func TestUnreadableChildFolderComesBack(t *testing.T) {
+	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
+		t.Skip("needs unix permissions that bind this user")
+	}
+	root := t.TempDir()
+	child := filepath.Join(root, "pi-run")
+	writeRun(t, filepath.Join(child, "a.json"), run("q", day(1), "flint", "https://a.example/"))
+	a := Archive{Root: root, Decode: testDecode}
+	cachedSearch(t, a, "flint")
+	if err := os.Chmod(child, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(child, 0o755) })
+	res := cachedSearch(t, a, "flint")
+	if len(res.Results) != 0 || len(res.Skipped) != 1 || res.Skipped[0].Reason != SkipUnreadable {
+		t.Fatalf("unreadable: %d results, skipped %v", len(res.Results), res.Skipped)
+	}
+	if err := os.Chmod(child, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if res := cachedSearch(t, a, "flint"); len(res.Results) != 1 {
+		t.Errorf("readable again: %d results, want 1", len(res.Results))
+	}
+}
+
+// An index path that cannot be opened as a database (here a folder stands
+// there) fails the disk attempt wherever it does, and the search goes on in
+// memory and says so. A file made read-only is not this case: the search
+// makes the folder and file private, and writable by their owner, again.
+func TestUnopenableIndexFallsBackToMemory(t *testing.T) {
+	root := t.TempDir()
+	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "agate", "https://a.example/"))
+	if err := os.MkdirAll(indexFile(t, root), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Archive{Root: root, Decode: testDecode}.Search(context.Background(), "agate", 10)
+	if err != nil || len(res.Results) != 1 || res.Notice == "" {
+		t.Fatalf("err %v, %d results, notice %q: want the hit and a note", err, len(res.Results), res.Notice)
+	}
+}
+
+// An index whose own record is not this code's (a schema it does not
+// know) is not read: the search goes on in memory.
+func TestForeignSchemaRecordFallsBackToMemory(t *testing.T) {
+	root := t.TempDir()
+	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "beryl", "https://a.example/"))
+	a := Archive{Root: root, Decode: testDecode}
+	cachedSearch(t, a, "beryl")
+	if _, err := indexDB(t, root).Exec(`UPDATE meta SET value = '999' WHERE key = 'schema'`); err != nil {
+		t.Fatal(err)
+	}
+	res, err := a.Search(context.Background(), "beryl", 10)
+	if err != nil || len(res.Results) != 1 || res.Notice == "" {
+		t.Fatalf("err %v, %d results, notice %q: want the hit and a note", err, len(res.Results), res.Notice)
+	}
+}
+
+// Two searches meeting a missing index both get it: one creates the file
+// through SQLite and the other waits its turn, and neither falls back.
+func TestColdIndexCreatedByTwoSearchesAtOnce(t *testing.T) {
+	root := t.TempDir()
+	for i := range 20 {
+		writeRun(t, filepath.Join(root, fmt.Sprintf("r%d.json", i)), run("q", day(1+i%5), "garnet schist", fmt.Sprintf("https://p%d.example/", i)))
+	}
+	a := Archive{Root: root, Decode: testDecode}
+	var wg sync.WaitGroup
+	results := make([]*SearchResult, 4)
+	for i := range results {
+		wg.Go(func() {
+			res, err := a.Search(context.Background(), "garnet", 50)
+			if err != nil {
+				t.Error(err)
+			}
+			results[i] = res
+		})
+	}
+	wg.Wait()
+	for i, res := range results {
+		if res == nil || res.Notice != "" || len(res.Results) != 20 {
+			t.Errorf("search %d: %+v", i, res)
+		}
+	}
+	checkConsistent(t, root)
+}

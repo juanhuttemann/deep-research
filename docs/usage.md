@@ -889,6 +889,28 @@ fact-check quote taken from it with whether the quote was found in the page,
 the checker's verdict and the run's conclusion on the claim. A run from
 before quotes were tied to sources says so.
 
+The search index is kept in your cache folder
+(`$XDG_CACHE_HOME/deep-research/archive/`, by default
+`~/.cache/deep-research/archive/`, on Linux;
+`~/Library/Caches/deep-research/archive/` on macOS;
+`%LOCALAPPDATA%\deep-research\archive` on Windows), one file per reports
+directory. On Linux and macOS the folder and file are made readable only by
+you, and a search that cannot make them so keeps its index in memory
+instead; on Windows they take the cache folder's access, which is yours by
+default. It holds a copy of the saved text of every run indexed (106 MB for
+312 runs whose `.json` files took 146 MB) and only speeds searches up: each
+search reads and hashes every run file, re-indexes the ones whose contents
+changed and drops the ones that are gone, so an answer is built from the
+files as the search read them. A run rewritten after that read shows up in
+the next search; `show` on an ID from the earlier one then says the capture
+is stale. Deleting the index is safe while no `drsh archive search` is
+running; the next search builds it again, which takes longer (1.6 s for those 312 runs, against 0.3 s once
+built). When the file cannot be used (a full disk, a damaged file, another
+search holding it for more than five seconds), the search builds its index
+in memory instead and says so on stderr; a damaged file is left for you to
+delete. Two searches at once take turns. `show` never uses the index: it
+reads the run's file.
+
 A capture ID names the run's file, the exact version of it and the source.
 Rerunning a question in the same directory replaces its `.json`, and the old
 IDs then answer `stale_capture`: search again. Moving the whole reports

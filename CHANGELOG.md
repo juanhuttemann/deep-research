@@ -15,7 +15,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   quotes, verdicts and claim statuses. Offline: no key, search engine or
   network. `--json` prints one versioned document for programs. A rerun
   that replaces a run's `.json` makes its old capture IDs stale rather than
-  silently pointing at the new run.
+  silently pointing at the new run. The index lives in the user's cache
+  folder, private to them, and can be deleted while no search runs.
 
 ## [0.43.0] - 2026-11-29
 

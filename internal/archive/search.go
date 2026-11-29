@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"slices"
@@ -14,6 +15,9 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // Skip is a candidate file the archive could not use, and why.
@@ -30,6 +34,9 @@ type SearchResult struct {
 	Results []Group `json:"results"`
 	Skipped []Skip  `json:"skipped"`
 	Error   *Error  `json:"error"`
+	// Notice is said on stderr, never in the envelope: the search went on
+	// without its index file, and why.
+	Notice string `json:"-"`
 }
 
 // Group is one page found in one or more runs: its best capture and the
@@ -106,7 +113,14 @@ func (a Archive) Search(ctx context.Context, query string, limit int) (*SearchRe
 	if err != nil {
 		return nil, err
 	}
-	root, err := os.OpenRoot(a.Root)
+	canonical, err := resolveRoot(a.Root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return res, nil
+	}
+	if err != nil {
+		return res, errorf(CodeRootUnreadable, "cannot open %s: %v", a.Root, err)
+	}
+	root, err := os.OpenRoot(canonical)
 	if errors.Is(err, fs.ErrNotExist) {
 		return res, nil
 	}
@@ -114,24 +128,110 @@ func (a Archive) Search(ctx context.Context, query string, limit int) (*SearchRe
 		return res, errorf(CodeRootUnreadable, "cannot open %s: %v", a.Root, err)
 	}
 	defer func() { _ = root.Close() }()
-	paths, skips, err := listRuns(root)
-	if err != nil {
-		return res, errorf(CodeRootUnreadable, "cannot list %s: %v", a.Root, err)
+	err = a.searchDisk(ctx, root, canonical, terms, limit, res)
+	if ctx.Err() != nil {
+		return nil, ctx.Err() // a stop wins over whatever it interrupted
 	}
-	db, err := openMemory()
-	if err != nil {
-		return nil, err
+	if err == nil || !cacheFailure(err) {
+		return answer(res, err)
+	}
+	// The index file failed, wherever in the search it did: once more with
+	// an index in memory, built from the runs as they are now.
+	*res = SearchResult{Archive: Version, Query: query, Root: a.Root, Results: []Group{}, Skipped: []Skip{}}
+	db, merr := openMemory()
+	if merr != nil {
+		return nil, merr
 	}
 	defer func() { _ = db.Close() }()
-	built, err := a.build(ctx, db, root, paths)
-	if err != nil {
+	if merr := a.searchIn(ctx, db, root, "", terms, limit, res, ""); merr != nil {
+		return answer(res, merr)
+	}
+	res.Notice = fallbackNotice(err)
+	return res, nil
+}
+
+// fallbackNotice says why the index file was not used: the deletion advice
+// only when there is a file to delete.
+func fallbackNotice(err error) string {
+	note := fmt.Sprintf("%v; searched without it (built in memory)", err)
+	var ce *cacheError
+	var se *sqlite.Error
+	busy := errors.As(err, &se) && (se.Code()&0xff == sqlite3.SQLITE_BUSY || se.Code()&0xff == sqlite3.SQLITE_LOCKED)
+	// A file another search holds is not damaged, and deleting it under
+	// that search would leave the two on different files.
+	if errors.As(err, &ce) && ce.path != "" && !busy {
+		note += ". The file only speeds searches up: delete it, while no drsh archive search is running, to have it rebuilt."
+	}
+	return note
+}
+
+// answer is res with err, as the caller wants them: an archive *Error
+// travels in the envelope, anything else instead of it.
+func answer(res *SearchResult, err error) (*SearchResult, error) {
+	var ae *Error
+	if err != nil && !errors.As(err, &ae) {
 		return nil, err
+	}
+	return res, err
+}
+
+// searchDisk searches through the index file of the root.
+func (a Archive) searchDisk(ctx context.Context, root *os.Root, canonical string, terms []string, limit int, res *SearchResult) error {
+	db, path, err := openDisk(canonical)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+	if err := a.searchIn(ctx, db, root, canonical, terms, limit, res, path); err != nil {
+		if cacheFailure(err) {
+			return &cacheError{path: path, err: err}
+		}
+		return err
+	}
+	return nil
+}
+
+// searchIn is one search in one transaction on db: the listing, bringing
+// the index up to the files, and the query. On the index file the
+// transaction is BEGIN IMMEDIATE (openDisk's _txlock), taken before the
+// listing, so a second drsh waits for this one rather than writing between
+// its listing and its query, and nothing is kept unless all of it
+// committed. canonicalRoot is checked against the index's own; "" skips
+// the check, for an index in memory.
+func (a Archive) searchIn(ctx context.Context, db *sql.DB, root *os.Root, canonicalRoot string, terms []string, limit int, res *SearchResult, file string) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	// SQLite has created the file by now, under the private folder; it is
+	// made private itself before any text is written to it.
+	if file != "" {
+		if err := makePrivate(file, 0o600); err != nil {
+			return &cacheError{path: file, err: err}
+		}
+	}
+	if err := prepare(ctx, tx, cmp.Or(canonicalRoot, "memory")); err != nil {
+		return err
+	}
+	paths, skips, err := listRuns(root)
+	if err != nil {
+		return errorf(CodeRootUnreadable, "cannot list %s: %v", a.Root, err)
+	}
+	built, err := a.reconcile(ctx, tx, root, paths)
+	if err != nil {
+		return err
+	}
+	groups, err := find(ctx, tx, terms, limit)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
 	}
 	res.Skipped = append(append(res.Skipped, skips...), built...)
-	if res.Results, err = find(ctx, db, terms, limit); err != nil {
-		return nil, err
-	}
-	return res, nil
+	res.Results = groups
+	return nil
 }
 
 func digest(data []byte) string {
@@ -154,7 +254,7 @@ type matched struct{ meta, body int }
 // and how many its text holds: one column-filtered query per term and
 // group, each source counted once per term. A term in the title and one in
 // the text do not add up: a field group must hold half on its own.
-func eligibility(ctx context.Context, db *sql.DB, terms []string) (map[int64]*matched, error) {
+func eligibility(ctx context.Context, db querier, terms []string) (map[int64]*matched, error) {
 	counts := map[int64]*matched{}
 	for _, t := range terms {
 		for _, group := range []string{"{title url}", "body"} {
@@ -184,7 +284,7 @@ func eligibility(ctx context.Context, db *sql.DB, terms []string) (map[int64]*ma
 	return counts, nil
 }
 
-func eachRow(ctx context.Context, db *sql.DB, query string, f func(*sql.Rows) error, args ...any) error {
+func eachRow(ctx context.Context, db querier, query string, f func(*sql.Rows) error, args ...any) error {
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
@@ -244,7 +344,7 @@ func newerFirst(a, b time.Time) int {
 
 // find ranks the eligible sources, groups them by page, cuts to limit
 // pages and builds each page's result.
-func find(ctx context.Context, db *sql.DB, terms []string, limit int) ([]Group, error) {
+func find(ctx context.Context, db querier, terms []string, limit int) ([]Group, error) {
 	counts, err := eligibility(ctx, db, terms)
 	if err != nil {
 		return nil, err
@@ -278,7 +378,7 @@ func find(ctx context.Context, db *sql.DB, terms []string, limit int) ([]Group, 
 // candidates are the eligible sources with their weighted bm25: one query
 // for any term anywhere, filtered here, as a list of rowids could pass
 // SQLite's limit on bound parameters.
-func candidates(ctx context.Context, db *sql.DB, terms []string, counts map[int64]*matched) ([]candidate, error) {
+func candidates(ctx context.Context, db querier, terms []string, counts map[int64]*matched) ([]candidate, error) {
 	var out []candidate
 	err := eachRow(ctx, db, `SELECT f.rowid, bm25(sources_fts, `+rankWeights+`), s.canonical, a.run_date, s.path, s.position
 		FROM sources_fts f JOIN sources s ON s.id = f.rowid JOIN artifacts a ON a.path = s.path
@@ -313,7 +413,7 @@ func parseDate(s sql.NullString) time.Time {
 
 // buildGroup is the result for w's page: w as the best capture, and every
 // other capture of the same canonical URL, matching the query or not.
-func buildGroup(ctx context.Context, db *sql.DB, terms []string, counts map[int64]*matched, w candidate) (Group, error) {
+func buildGroup(ctx context.Context, db querier, terms []string, counts map[int64]*matched, w candidate) (Group, error) {
 	hit, err := loadHit(ctx, db, w.id)
 	if err != nil {
 		return Group{}, err
@@ -354,7 +454,7 @@ type other struct {
 	runDate   time.Time
 }
 
-func loadOthers(ctx context.Context, db *sql.DB, canonical string, except int64) ([]other, error) {
+func loadOthers(ctx context.Context, db querier, canonical string, except int64) ([]other, error) {
 	var out []other
 	err := eachRow(ctx, db, `SELECT s.id, s.capture_id, s.path, s.position, a.run_date
 		FROM sources s JOIN artifacts a ON a.path = s.path WHERE s.canonical = ? AND s.id != ?`,
@@ -372,7 +472,7 @@ func loadOthers(ctx context.Context, db *sql.DB, canonical string, except int64)
 }
 
 // loadHit is source id's result fields and its run.
-func loadHit(ctx context.Context, db *sql.DB, id int64) (Hit, error) {
+func loadHit(ctx context.Context, db querier, id int64) (Hit, error) {
 	var h Hit
 	var path, question string
 	var url, title, query, status, kind, captureID, runTitle, date sql.NullString
@@ -396,7 +496,7 @@ func loadHit(ctx context.Context, db *sql.DB, id int64) (Hit, error) {
 
 // excerpt is the saved text's passage on the terms, from FTS5's snippet():
 // the fragment holding the most of them.
-func excerpt(ctx context.Context, db *sql.DB, terms []string, id int64) (*string, error) {
+func excerpt(ctx context.Context, db querier, terms []string, id int64) (*string, error) {
 	var s string
 	// The matches are marked (control characters no page text keeps) so a
 	// long fragment can be cut around the first one, then unmarked.

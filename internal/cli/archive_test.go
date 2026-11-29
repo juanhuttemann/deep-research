@@ -129,6 +129,10 @@ func mustJSON(t *testing.T, v any) []byte {
 // fails the test: the archive must work without one.
 func archiveRun(t *testing.T, args ...string) (string, string, error) {
 	t.Helper()
+	// The search index goes in the user's cache folder: never the real one.
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("LOCALAPPDATA", t.TempDir())
 	cmd := New(func() (Deps, error) { t.Fatal("archive loaded the config"); return Deps{}, nil })
 	var out, errOut bytes.Buffer
 	cmd.SetOut(&out)

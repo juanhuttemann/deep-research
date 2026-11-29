@@ -13,6 +13,25 @@ import (
 	"unicode/utf8"
 )
 
+// TestMain points the search index at a folder of the test run's own:
+// never the user's cache.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "archive-cache-")
+	if err != nil {
+		panic(err)
+	}
+	// A second process of the lock test shares its parent's cache.
+	if parent := os.Getenv("ARCHIVE_HELPER_CACHE"); parent != "" {
+		dir = parent
+	}
+	cacheDir = func() (string, error) { return dir, nil }
+	code := m.Run()
+	if os.Getenv("ARCHIVE_HELPER_CACHE") == "" {
+		_ = os.RemoveAll(dir)
+	}
+	os.Exit(code)
+}
+
 // testDecode reads a Record written as JSON by writeRun; anything else is
 // not a run. The CLI's decoder, which reads ui.Meta, is tested in cli.
 func testDecode(data []byte) (Record, error) {
