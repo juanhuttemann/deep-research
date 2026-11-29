@@ -6,7 +6,7 @@ notice when a session starts. Versions before 0.3.0 are listed under
 "Pi extension" in the repository's
 [CHANGELOG](https://github.com/juanhuttemann/deep-research/blob/main/CHANGELOG.md).
 
-## [Unreleased]
+## [0.6.1] - 2026-11-29
 
 ### Changed
 
@@ -16,8 +16,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
   saying anything. A SearXNG you configured gets one search alone (`drsh
   doctor --only search`, up to 15s), shown as a spinner that Esc skips;
   skipped or timed out, nothing is offered and the run goes on. Before a
-  run, a hosted engine is neither checked nor offered. Needs a drsh newer than 0.41.0; with an older one, only
-  `/research-doctor` offers it.
+  run, a hosted engine is neither checked nor offered. Needs drsh 0.42.0
+  or later; with an older one, only `/research-doctor` offers it.
 
 ## [0.6.0] - 2026-11-29
 

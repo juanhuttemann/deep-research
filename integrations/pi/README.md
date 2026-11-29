@@ -49,7 +49,7 @@ search fails. A check that runs past 15s or is skipped offers nothing, and
 the run goes on. Before a run, a hosted engine (Exa, Tavily) is neither
 checked nor offered; `/research-doctor` checks
 everything, and offers local search when its search check fails. With a
-drsh from 0.41 or earlier, only `/research-doctor` offers it. "Not now" is
+drsh older than 0.42.0, only `/research-doctor` offers it. "Not now" is
 the default, and "Don't ask again" stops the offer before runs (delete
 `deep-research-pi/no-search-offer` in your cache folder, `~/.cache` on
 Linux, to undo it). Accepted, the

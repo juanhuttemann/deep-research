@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-11-29
+
 ### Changed
 
 - docs/services.md published SearXNG on every interface (`-p 8888:8080`),
