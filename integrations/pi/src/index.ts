@@ -10,7 +10,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { StringEnum } from "@earendil-works/pi-ai";
-import { type ExtensionAPI, type ExtensionContext, ExtensionEditorComponent, type Theme } from "@earendil-works/pi-coding-agent";
+import { type AgentToolResult, type ExtensionAPI, type ExtensionContext, ExtensionEditorComponent, type Theme } from "@earendil-works/pi-coding-agent";
 import { Box, CancellableLoader, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type, type TSchema } from "typebox";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, type Answer, type NewRun } from "./args.ts";
@@ -21,7 +21,7 @@ import { planLines, subTopicNames, tooMany, withSubTopics, type Plan } from "./p
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
 import { declined, research, settingUpSearch, type Hooks, type Request, type Result, type RunRecord } from "./research.ts";
 import { runPlain } from "./runner.ts";
-import { accept, configuredSearxng, neverAgain, offerText, parseSearchSource, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
+import { accept, configuredSearxng, hasSearchOnly, neverAgain, offerText, parseSearchSource, parseVersion, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
 import {
 	completions,
 	describe,
@@ -45,6 +45,9 @@ const modelEntry = "deep-research-model";
 // the user watching. A check cut short offers nothing and the run goes on.
 // drsh doctor takes no SIGINT of its own, so the stop ends it at once.
 const searchCheckMs = 15_000;
+// versionCheckMs bounds the `drsh --version` a local-search handoff reads,
+// which answers at once; past it, the handoff names the full doctor.
+const versionCheckMs = 5_000;
 const runEntry = "deep-research-run";
 
 // Resumed is the model a resume goes on (undefined: the default), and the
@@ -174,9 +177,11 @@ function toRow(onUpdate: ToolUpdate | undefined): ((d: ResearchDetails) => void)
 }
 
 // o.installerBase stands in for where drsh's installer is downloaded from,
-// and o.searchCheckMs for searchCheckMs, in tests.
-export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: string; searchCheckMs?: number } = {}) {
+// and o.searchCheckMs and o.versionCheckMs for searchCheckMs and
+// versionCheckMs, in tests.
+export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: string; searchCheckMs?: number; versionCheckMs?: number } = {}) {
 	const searchCheckLimit = o.searchCheckMs ?? searchCheckMs;
+	const versionCheckLimit = o.versionCheckMs ?? versionCheckMs;
 	// DRSH_BIN is read once, at load; the rest of the lookup on each use, so
 	// a drsh installed mid-session (offerInstall, or by hand) is used from
 	// then on, even where its installer put it off Pi's PATH.
@@ -261,7 +266,15 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// UI nothing is offered. always is the doctor's: the place to set things
 	// up offers each time, from the doctor output it already has. then is
 	// the request's last line, what the agent does once search answers.
-	async function offerLocalSearch(ctx: ExtensionContext, signal: AbortSignal | undefined, then: string | undefined, always = false, doctor?: string): Promise<boolean> {
+	// named is the model the agent's call named, which the run is on rather
+	// than the session's choice.
+	async function offerLocalSearch(
+		ctx: ExtensionContext,
+		signal: AbortSignal | undefined,
+		then: string | undefined,
+		o: { always?: boolean; doctor?: string; named?: string } = {},
+	): Promise<boolean> {
+		const { always = false, doctor } = o;
 		if ((searchOffered && !always) || !ctx.hasUI || signal?.aborted) return false;
 		searchOffered = true;
 		if (!always && existsSync(noSearchOfferFile())) return false;
@@ -280,7 +293,23 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			}
 		}
 		if (pick !== accept) return false;
-		handOff(ctx, setupPrompt(bin(), then));
+		// The version picks the guide and the check its drsh has. A drsh that
+		// does not say, or says no release (a build of any checkout), gets
+		// main's guide and the full doctor, which every drsh has. Bounded:
+		// /research-doctor has no stop of its own to end it.
+		// Waited for no longer than that: a drsh that ignores the stop is
+		// killed by the runner after its grace, which is not waited out.
+		const probeStop = AbortSignal.any([AbortSignal.timeout(versionCheckLimit), ...(signal ? [signal] : [])]);
+		const v = await new Promise<Awaited<ReturnType<typeof runPlain>> | undefined>((resolve) => {
+			runPlain(bin(), ["--version"], { signal: probeStop }).then(resolve, () => resolve(undefined));
+			probeStop.addEventListener("abort", () => resolve(undefined), { once: true });
+		});
+		// Stopped while it ran: nothing is handed over, and the run that
+		// waited ends as stopped.
+		if (signal?.aborted) return false;
+		const version = v?.code === 0 && !v.aborted ? parseVersion(v.stdout) : undefined;
+		const piModel = o.named !== undefined || choice.kind !== "drsh";
+		handOff(ctx, setupPrompt(bin(), { version, searchOnly: hasSearchOnly(version), piModel }, then));
 		return true;
 	}
 
@@ -817,7 +846,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			let ran = model ?? resumed.model;
 			if (r.kind === "new") {
 				const asked = r.run.question;
-				if (await offerLocalSearch(ctx, abort.signal, "Then call deep_research again with the same arguments.")) {
+				if (await offerLocalSearch(ctx, abort.signal, "Then call deep_research again with the same arguments.", { named: model })) {
 					return { result: settingUpSearch(asked) };
 				}
 				const confirmed = await confirmRun(ctx, await ensureSettings(), r.run, r.run.values, model, abort.signal);
@@ -879,6 +908,74 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		};
 	}
 
+	// researchGuidelines are deep_research's rules for the agent, the
+	// stand-in's too: the first call of a session with no drsh went through
+	// a stand-in without them, and the agent widened the user's question
+	// into four it had not asked.
+	const researchGuidelines = [
+
+			"Use deep_research when the user asks to research, investigate or survey a topic, compare options with sources, or wants a sourced answer that needs many web pages.",
+			"Leave the settings unset unless the user asks for them: the user's configured defaults apply. Use mode deep only when the user asks for thoroughness; mode instant is not fact-checked and only for a fast lookup the user asks for.",
+			"Pass the question as the user asked it, with their constraints; do not add names, authors or projects they did not give. With Pi's UI the user confirms the question and settings and reviews the plan before the search, as /research does.",
+			"A run the user cancelled, or one refused because another research run is going, is not a failure to work around: tell the user, and do not call deep_research again unless they ask.",
+			"When a run reports a checkpoint, offer to resume it rather than starting over.",
+			"For a follow-up question the run's pages may answer, use research_ask instead of a new run.",
+	];
+
+	// runResearch is a deep_research call, the real tool's and the
+	// stand-in's once it has drsh.
+	async function runResearch(p: Record<string, unknown>, signal: AbortSignal | undefined, onUpdate: ToolUpdate | undefined, ctx: ExtensionContext) {
+		const req = requestOf(await ensureSettings(), p);
+		const named = typeof p.model === "string" && p.model ? p.model : undefined;
+		// A resume has no start screen: with a UI, a model named with
+		// it would move the run to another provider or price tier
+		// unseen, and the user picks one with /research-resume.
+		// Headless there is nobody to ask, and the caller's model is
+		// the way off a saved one that fails.
+		if (req.kind === "resume" && named && ctx.hasUI) {
+			throw new Error("resume takes no other parameter: leave model unset, and the run resumes on the model it ran on; the user can pick another with /research-resume");
+		}
+		// Before the start screen: a model that cannot answer goes back
+		// to the agent at once, not to the user as a run failing in its
+		// first call.
+		if (named) resolveModel(ctx, named);
+		const { result, bridge } = ctx.hasUI ? await toolWithUI(ctx, req, named, signal, onUpdate) : await toolHeadless(ctx, req, named, signal, onUpdate);
+		return {
+			content: [{ type: "text" as const, text: result.text }],
+			details: result.details,
+			isError: result.isError,
+			usage: bridge?.usage,
+		};
+	}
+
+	// renderResearchCall is a deep_research call's row: the question and the
+	// settings the agent gave, labelled as s names them.
+	function renderResearchCall(s: Setting[], args: unknown, theme: Theme) {
+		const a = args as Record<string, unknown>;
+		const title = theme.fg("toolTitle", theme.bold("deep research "));
+		if (a.resume) return new Text(title + theme.fg("muted", `resume ${a.resume}`), 0, 0);
+		const given = s
+			.filter((x) => a[paramName(x.key)] !== undefined)
+			.map((x) => `${x.label} ${valueLabel(x, String(a[paramName(x.key)]))}`);
+		if (Array.isArray(a.domains) && a.domains.length) given.push(`on ${a.domains.join(", ")}`);
+		return new Text(title + theme.fg("accent", String(a.question ?? "")) + (given.length ? theme.fg("muted", ` [${given.join(", ")}]`) : ""), 0, 0);
+	}
+
+	// renderResearchResult is its card; a resumed call's is headed by the
+	// question the checkpoint went on with.
+	function renderResearchResult(result: AgentToolResult<unknown>, expanded: boolean, theme: Theme, args: unknown) {
+		const first = result.content[0];
+		const d = result.details as ResearchDetails | undefined;
+		const card = renderDetails(d, expanded, theme, first?.type === "text" ? first.text : "");
+		// A resumed call's row is headed by the checkpoint's path: the
+		// result names the question it went on with.
+		if (!(args as { resume?: unknown } | undefined)?.resume || !d?.outcome || d.question.startsWith("resume ")) return card;
+		const c = new Container();
+		c.addChild(new Text(theme.fg("accent", d.question), 0, 0));
+		c.addChild(card);
+		return c;
+	}
+
 	function registerTools(s: Setting[]): void {
 		pi.registerTool({
 			name: "deep_research",
@@ -886,61 +983,11 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			description:
 				"Research a question across the web and return a fact-checked, cited report: plans sub-topics, searches them in parallel, analyzes the evidence, checks every claim against the fetched page text. One run takes minutes and spends model requests: run it once per question, not as a quick lookup.",
 			promptSnippet: "Fact-checked, cited web research on a question (minutes per run)",
-			promptGuidelines: [
-				"Use deep_research when the user asks to research, investigate or survey a topic, compare options with sources, or wants a sourced answer that needs many web pages.",
-				"Leave the settings unset unless the user asks for them: the user's configured defaults apply. Use mode deep only when the user asks for thoroughness; mode instant is not fact-checked and only for a fast lookup the user asks for.",
-				"Pass the question as the user asked it, with their constraints; do not add names, authors or projects they did not give. With Pi's UI the user confirms the question and settings and reviews the plan before the search, as /research does.",
-				"A run the user cancelled, or one refused because another research run is going, is not a failure to work around: tell the user, and do not call deep_research again unless they ask.",
-				"When a run reports a checkpoint, offer to resume it rather than starting over.",
-				"For a follow-up question the run's pages may answer, use research_ask instead of a new run.",
-			],
+			promptGuidelines: researchGuidelines,
 			parameters: schema(s),
-			async execute(_id, params, signal, onUpdate, ctx) {
-				const p = params as Record<string, unknown>;
-				const req = requestOf(await ensureSettings(), p);
-				const named = typeof p.model === "string" && p.model ? p.model : undefined;
-				// A resume has no start screen: with a UI, a model named with
-				// it would move the run to another provider or price tier
-				// unseen, and the user picks one with /research-resume.
-				// Headless there is nobody to ask, and the caller's model is
-				// the way off a saved one that fails.
-				if (req.kind === "resume" && named && ctx.hasUI) {
-					throw new Error("resume takes no other parameter: leave model unset, and the run resumes on the model it ran on; the user can pick another with /research-resume");
-				}
-				// Before the start screen: a model that cannot answer goes back
-				// to the agent at once, not to the user as a run failing in its
-				// first call.
-				if (named) resolveModel(ctx, named);
-				const { result, bridge } = ctx.hasUI ? await toolWithUI(ctx, req, named, signal, onUpdate) : await toolHeadless(ctx, req, named, signal, onUpdate);
-				return {
-					content: [{ type: "text", text: result.text }],
-					details: result.details,
-					isError: result.isError,
-					usage: bridge?.usage,
-				};
-			},
-			renderCall(args, theme) {
-				const a = args as Record<string, unknown>;
-				const title = theme.fg("toolTitle", theme.bold("deep research "));
-				if (a.resume) return new Text(title + theme.fg("muted", `resume ${a.resume}`), 0, 0);
-				const given = s
-					.filter((x) => a[paramName(x.key)] !== undefined)
-					.map((x) => `${x.label} ${valueLabel(x, String(a[paramName(x.key)]))}`);
-				if (Array.isArray(a.domains) && a.domains.length) given.push(`on ${a.domains.join(", ")}`);
-				return new Text(title + theme.fg("accent", String(a.question ?? "")) + (given.length ? theme.fg("muted", ` [${given.join(", ")}]`) : ""), 0, 0);
-			},
-			renderResult(result, { expanded }, theme, context) {
-				const first = result.content[0];
-				const d = result.details as ResearchDetails | undefined;
-				const card = renderDetails(d, expanded, theme, first?.type === "text" ? first.text : "");
-				// A resumed call's row is headed by the checkpoint's path: the
-				// result names the question it went on with.
-				if (!(context?.args as { resume?: unknown } | undefined)?.resume || !d?.outcome || d.question.startsWith("resume ")) return card;
-				const c = new Container();
-				c.addChild(new Text(theme.fg("accent", d.question), 0, 0));
-				c.addChild(card);
-				return c;
-			},
+			execute: (_id, params, signal, onUpdate, ctx) => runResearch(params as Record<string, unknown>, signal, onUpdate, ctx),
+			renderCall: (args, theme) => renderResearchCall(s, args, theme),
+			renderResult: (result, { expanded }, theme, context) => renderResearchResult(result, expanded, theme, context?.args),
 		});
 
 		pi.registerTool({
@@ -984,17 +1031,25 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	}
 
 	// The tools are registered once drsh has said what its settings are; until
-	// then, or when it cannot, a stand-in says what is wrong.
+	// then, or when it cannot, a stand-in says what is wrong. Once it has
+	// drsh (installed from its offer), it runs the call it was given: it
+	// threw "call again", which cost a turn, and the agent took the first
+	// call for a ping. Settings it has none of are the start screen's.
 	function registerStandIn(): void {
 		pi.registerTool({
 			name: "deep_research",
 			label: "Deep research",
-			description: "Fact-checked, cited web research with the deep-research CLI (drsh). Unavailable until drsh is installed.",
-			parameters: Type.Object({ question: Type.Optional(Type.String()) }),
-			async execute(_id, _params, signal, _onUpdate, ctx) {
+			description: "Fact-checked, cited web research with the deep-research CLI (drsh). Offers to install drsh where it is missing.",
+			promptSnippet: "Fact-checked, cited web research on a question (minutes per run)",
+			promptGuidelines: researchGuidelines,
+			parameters: Type.Object({ question: Type.String({ description: "The research question, as the user asked it." }) }),
+			async execute(_id, params, signal, onUpdate, ctx) {
 				await ensureDrsh(ctx, signal);
-				throw new Error("drsh is available now; call deep_research again");
+				if (!params.question) throw new Error("drsh is available now; call deep_research again with the question");
+				return runResearch({ question: params.question }, signal, onUpdate, ctx);
 			},
+			renderCall: (args, theme) => renderResearchCall(settings, args, theme),
+			renderResult: (result, { expanded }, theme, context) => renderResearchResult(result, expanded, theme, context?.args),
 		});
 	}
 
@@ -1522,7 +1577,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				const verdict = r.code === 0 ? "drsh doctor: ready" : "drsh doctor: something is broken (✗ lines)";
 				pi.sendMessage({ customType: "deep-research-doctor", content: `${verdict}\n\n${(r.stdout + r.stderr).trim()}`, display: true });
 				// What it found wanting in search, the agent can set up.
-				await offerLocalSearch(ctx, undefined, undefined, true, r.stdout);
+				await offerLocalSearch(ctx, undefined, undefined, { always: true, doctor: r.stdout });
 			} catch (err) {
 				const e = err as NodeJS.ErrnoException;
 				ctx.ui.notify(e.code === "ENOENT" ? `drsh was not found.\n${installHelp}` : e.message, "error");

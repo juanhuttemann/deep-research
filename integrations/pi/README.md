@@ -21,8 +21,9 @@ and where drsh will go; "Not now" is the default. Where that folder
 (`~/.local/bin`) is not on your `PATH`, "Install drsh and add it to PATH"
 also has the installer add it to your shell's startup file, so `drsh` runs
 from a new terminal too; Pi finds it either way. What the installer did
-about `PATH`, or how to do it yourself, is shown when it is done. `/research` and the
-doctor go on once it is installed; the agent is told to call again. With
+about `PATH`, or how to do it yourself, is shown when it is done. `/research`, the
+doctor and the agent's call go on once it is installed, the call with the
+question it was given. With
 no UI (print or JSON mode) nothing is offered: install it yourself.
 
 ```sh
@@ -58,9 +59,15 @@ the default, and "Don't ask again" stops the offer before runs (delete
 `deep-research-pi/no-search-offer` in your cache folder, `~/.cache` on
 Linux, to undo it). Accepted, the
 agent does it, following deep-research's
-[setup guide](https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md),
-and asks you before anything that needs sudo; the run waits, and is made
-again once `drsh doctor` says search answers.
+[setup guide](https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md)
+for the drsh installed, and asks you before anything that needs sudo; the
+run waits. The request asks the agent to point drsh at it, to check with
+`drsh doctor --only search` (the full doctor's search line, for a drsh
+before 0.42.0 or one that names no release) until it shows your SearXNG
+answering, and then to make the run again; the extension does not check
+that itself. It also says that runs on a Pi model (the session's, or one the agent
+names; not drsh's own, picked with `/research-model`) need no key of
+drsh's, and not to read or copy credentials.
 
 ## Ask Pi
 

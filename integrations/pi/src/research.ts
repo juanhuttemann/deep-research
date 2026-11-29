@@ -111,7 +111,7 @@ export function declined(question: string, why: string): Result {
 export function settingUpSearch(question: string): Result {
 	const details: ResearchDetails = { question, stage: "done", outcome: { status: "cancelled", detail: "held for the local web search the user chose to set up first; nothing was spent", artifacts: [] } };
 	return {
-		text: "deep-research did not start: the user chose to set up local web search first. Their request with the steps follows this result; once `drsh doctor` says search answered, call deep_research again with the same question.",
+		text: "deep-research did not start: the user chose to set up local web search first. Their request with the steps follows this result; once the search check it names prints `✓ search` with the local SearXNG's address, call deep_research again with the same question.",
 		details,
 		isError: false,
 	};

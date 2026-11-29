@@ -554,8 +554,9 @@ function uiCtx(f: Awaited<ReturnType<typeof load>>, pick: (title: string, option
 }
 
 // readOnly is a drsh call that spends and changes nothing: its settings,
-// and the doctor the local-search offer reads.
-const readOnly = (a: string[]) => a[0] === "settings" || a[0] === "doctor";
+// the doctor the local-search offer reads, and its version, which picks
+// the guide and the check handed to the agent.
+const readOnly = (a: string[]) => a[0] === "settings" || a[0] === "doctor" || a[0] === "--version";
 
 const logged = (log: string) => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]) : []);
 
@@ -943,13 +944,27 @@ test("/research-resume asks whether to resume on the run's picked model or the d
 // title prefix, the start screen with Start and the plan with its first
 // option, under env; it returns the call's result, the titles asked, the
 // notices, the prompts handed to the agent and drsh's calls in order.
-async function offerRun(env: Record<string, string>, answers: Record<string, string> = {}, calls = 1, o: { searchCheckMs?: number } = {}) {
+// o.pi runs the session on Pi's model (the fake's default is drsh's own),
+// o.args are the call's other arguments, o.signal its stop.
+async function offerRun(
+	env: Record<string, string>,
+	answers: Record<string, string> = {},
+	calls = 1,
+	o: { searchCheckMs?: number; versionCheckMs?: number; pi?: boolean; args?: Record<string, unknown>; signal?: AbortSignal } = {},
+) {
 	const dir = mkdtempSync(join(tmpdir(), "pi-dr-offer-"));
 	const log = join(dir, "args.log");
 	try {
 		// Runs one level down: "Don't ask again" is saved beside them.
 		return await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: join(dir, "runs"), ...env }, async () => {
 			const f = await load(fakeDrsh, o);
+			// Pi's models, signed in, for the session's or one the call names.
+			Object.assign(f.ctx, { model: { provider: "p", id: "m" }, modelRegistry: { find: (provider: string, id: string) => ({ provider, id }), hasConfiguredAuth: () => true } });
+			if (o.pi) {
+				// No model entry to restore drsh's own: the session is on Pi's.
+				f.ctx.sessionManager.getBranch = () => [];
+				await f.handlers.get("session_start")?.({}, f.ctx);
+			}
 			const widgets: string[] = [];
 			const { ctx, seen } = uiCtx(f, (title, options) => {
 				const a = Object.entries(answers).find(([k]) => title.startsWith(k));
@@ -965,7 +980,7 @@ async function offerRun(env: Record<string, string>, answers: Record<string, str
 				draw(key, lines);
 			};
 			const results = [];
-			for (let i = 0; i < calls; i++) results.push(await f.tools.get("deep_research")!.execute(String(i), { question: "Is Go faster?" }, undefined, undefined, ctx));
+			for (let i = 0; i < calls; i++) results.push(await f.tools.get("deep_research")!.execute(String(i), { question: "Is Go faster?", ...o.args }, o.signal, undefined, ctx));
 			return { results, titles: seen.titles, notes: f.notes, prompts: f.prompts, drsh: logged(log), widgets };
 		});
 	} finally {
@@ -974,6 +989,73 @@ async function offerRun(env: Record<string, string>, answers: Record<string, str
 }
 
 const isCall = (...want: string[]) => (a: string[]) => want.every((w, i) => a[i] === w);
+
+const accepted = { "Web search has nothing": "Set up local search" };
+
+// The setup asked for the full doctor, which failed on drsh's own model
+// key; on Pi's model a run needs none, and an agent went through Pi's
+// credentials for one. Runs on Pi's model are told so, the session's or
+// one the call named.
+test("on Pi's model, the local-search setup says drsh needs no key of its own", async () => {
+	for (const o of [{ pi: true }, { args: { model: "p/m" } }]) {
+		const { prompts } = await offerRun({ FAKE_SEARCH: "public" }, accepted, 1, o);
+		assert.equal(prompts.length, 1, JSON.stringify(o));
+		assert.match(prompts[0].text, /Runs here use Pi's model.*no API key or model of its own/s, JSON.stringify(o));
+		assert.match(prompts[0].text, /doctor --only search/);
+	}
+});
+
+// A version the handoff cannot read (none, no release, or no answer in
+// time) gets main's guide and the full doctor, which every drsh has: a
+// build of an older checkout prints no release and lacks --only.
+test("a drsh whose release is unknown is handed the full doctor and main's guide", async () => {
+	const cases: [Record<string, string>, RegExp][] = [
+		[{ FAKE_VERSION: "fail" }, /blob\/main\//],
+		[{ FAKE_VERSION: "dev" }, /blob\/main\//],
+		[{ FAKE_VERSION: "0.41.0" }, /blob\/v0\.41\.0\//],
+		[{ FAKE_VERSION: "hang" }, /blob\/main\//],
+		// One that ignores the stop is not waited for past the deadline.
+		[{ FAKE_VERSION: "stuck" }, /blob\/main\//],
+	];
+	for (const [env, guide] of cases) {
+		const started = Date.now();
+		const { prompts } = await offerRun({ FAKE_SEARCH: "public", ...env }, accepted, 1, { versionCheckMs: 200 });
+		assert.ok(Date.now() - started < 5000, `${JSON.stringify(env)} took ${Date.now() - started}ms`);
+		assert.equal(prompts.length, 1, JSON.stringify(env));
+		assert.match(prompts[0].text, guide, JSON.stringify(env));
+		assert.match(prompts[0].text, /doctor`, whose search line is the one this setup is for/, JSON.stringify(env));
+		assert.doesNotMatch(prompts[0].text, /--only/, JSON.stringify(env));
+	}
+});
+
+// Stopped while the version was read, the setup was handed over anyway,
+// and the agent set search up for a run the user had stopped.
+test("a call stopped while the handoff reads drsh's version hands nothing over", async () => {
+	const stop = new AbortController();
+	// Stopped once the probe has started, as the fake's log shows (offerRun
+	// sets FAKE_LOG), not after a fixed wait a slow machine could outrun.
+	const poll = setInterval(() => {
+		const log = process.env.FAKE_LOG;
+		if (log && logged(log).some(isCall("--version"))) {
+			clearInterval(poll);
+			stop.abort();
+		}
+	}, 20);
+	const started = Date.now();
+	// Stuck: the stop ends the wait, not the probe.
+	let out: Awaited<ReturnType<typeof offerRun>>;
+	try {
+		out = await offerRun({ FAKE_SEARCH: "public", FAKE_VERSION: "stuck" }, accepted, 1, { signal: stop.signal });
+	} finally {
+		clearInterval(poll);
+	}
+	const { prompts, results, drsh } = out;
+	assert.ok(drsh.some(isCall("--version")), `the probe did not start: ${JSON.stringify(drsh)}`);
+	assert.ok(Date.now() - started < 5000, `took ${Date.now() - started}ms`);
+	assert.equal(prompts.length, 0, JSON.stringify(prompts));
+	assert.equal(results[0].details.outcome.status, "cancelled");
+	assert.doesNotMatch(results[0].content[0].text, /set up local web search first/);
+});
 
 // In a session, an agent with no web search of its own worked out Docker by
 // hand, and did it badly. Offered before the run, once a session, "Not
@@ -989,9 +1071,16 @@ test("a run with no search of its own is offered local search, handed to the age
 	assert.equal(prompts.length, 1, JSON.stringify(prompts));
 	// Steered: read right after the result, before the agent goes on.
 	assert.equal(prompts[0].deliverAs, "steer");
-	assert.ok(prompts[0].text.includes("github.com/juanhuttemann/deep-research/blob/main/docs/services.md"), prompts[0].text);
+	// The guide of the drsh installed, and the search check alone: the full
+	// doctor failed on drsh's own model key, which a run from Pi does not
+	// use, and an agent went through Pi's credentials for one.
+	assert.ok(prompts[0].text.includes("github.com/juanhuttemann/deep-research/blob/v0.42.0/docs/services.md"), prompts[0].text);
 	// The drsh Pi runs, which need not be the one on PATH.
-	assert.ok(prompts[0].text.includes(`${fakeDrsh} doctor`), prompts[0].text);
+	assert.ok(prompts[0].text.includes(`${fakeDrsh} doctor --only search`), prompts[0].text);
+	assert.match(prompts[0].text, /Do not read, print or copy credentials/);
+	// The fake session runs on drsh's own model, whose key is the user's:
+	// not told it needs none (services.test.ts has Pi's model).
+	assert.doesNotMatch(prompts[0].text, /Pi's model/);
 	assert.match(prompts[0].text, /Search needs SearXNG.*Firecrawl.*don't install it.*sudo.*call deep_research again with the same arguments/s);
 	// Held: nothing planned before the setup; the next call runs.
 	assert.equal(drsh.filter((a) => a.includes("--plan-only")).length, 1, JSON.stringify(drsh));
@@ -1523,6 +1612,39 @@ test("with no drsh, accepting the offer installs it and loads the real tools", {
 	});
 });
 
+// The first call of a session with no drsh installed it, then failed with
+// "drsh is available now; call deep_research again": a turn spent, and the
+// agent took the call for a ping. It runs the question it was given, through
+// the start screen, and the stand-in carries the real tool's rules.
+test("with no drsh, the agent's call installs it and runs the question it was given", { skip: unixUser }, async () => {
+	await missingDrsh(installScript, async (home, base) => {
+		const titles: string[] = [];
+		const f = await loadMissing(home, base, async (title, options) => {
+			titles.push(title);
+			if (title.startsWith("deep-research runs drsh")) return "Install drsh";
+			return options.find((o) => o === "▶ Start" || o === "▶ Run this plan");
+		});
+		const standIn = f.tools.get("deep_research")!;
+		const rules = (standIn as { promptGuidelines?: string[] }).promptGuidelines ?? [];
+		assert.ok(rules.some((g) => g.startsWith("Pass the question as the user asked it")), "the stand-in has the real tool's rules");
+		const ctx = { ...f.ctx, ui: { ...f.ctx.ui, theme: { fg: (_c: string, t: string) => t, bold: (t: string) => t } } };
+		const r = await withEnv({ FAKE_QUESTIONS: "none", DEEP_RESEARCH_PI_RUNS: home }, () => standIn.execute("1", { question: "Is Go faster?" }, undefined, undefined, ctx));
+		assert.equal(r.details.outcome.status, "complete", JSON.stringify(r.content));
+		assert.equal(r.details.question, "Is Go faster?");
+		assert.ok(titles.some((t) => t.startsWith("deep-research runs drsh")), titles.join(" | "));
+		assert.ok("topics" in (f.tools.get("deep_research")?.parameters.properties ?? {}), "the real tool from then on");
+	});
+	// The start screen still decides: closed, nothing is planned.
+	await missingDrsh(installScript, async (home, base) => {
+		const log = join(home, "args.log");
+		const f = await loadMissing(home, base, async (title) => (title.startsWith("deep-research runs drsh") ? "Install drsh" : undefined));
+		const ctx = { ...f.ctx, ui: { ...f.ctx.ui, theme: { fg: (_c: string, t: string) => t, bold: (t: string) => t } } };
+		const r = await withEnv({ FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: home }, () => f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?" }, undefined, undefined, ctx));
+		assert.equal(r.details.outcome.status, "cancelled");
+		assert.ok(logged(log).every(readOnly), JSON.stringify(logged(log)));
+	});
+});
+
 // drsh installed from Pi ran from Pi and from no terminal: ~/.local/bin was
 // off PATH, and the installer's note saying so was dropped. Asked to add it,
 // the installer is told to; either way its PATH lines are shown.
@@ -1553,7 +1675,10 @@ test("with no drsh, installing it and adding it to PATH tells the installer and 
 test("callers finding drsh missing at once share one offer and one install", { skip: unixUser }, async () => {
 	await missingDrsh(installScript, async (home, base) => {
 		let asked = 0;
-		const f = await loadMissing(home, base, async () => {
+		// The install offer alone: the agent's call goes on to its start
+		// screen once drsh is in, and closing it ends the call.
+		const f = await loadMissing(home, base, async (title) => {
+			if (!title.startsWith("deep-research runs drsh")) return undefined;
 			asked++;
 			await new Promise((r) => setTimeout(r, 50));
 			return "Install drsh";

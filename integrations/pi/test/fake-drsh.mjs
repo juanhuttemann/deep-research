@@ -24,6 +24,20 @@ const reports = flag("reports") ?? ".";
 // fixture's, a hosted engine, which is neither checked nor offered.
 // FAKE_SOURCE=none is a drsh too old to print search_source.
 const sources = { public: "public_searxng", off: "off", broken: "configured_searxng", ok: "configured_searxng", hosted: "hosted", invalid: "invalid" };
+// FAKE_VERSION is what --version prints after "drsh version ", 0.42.0 by
+// default; FAKE_VERSION=fail exits non-zero, as a drsh that cannot say,
+// hang waits for SIGINT, and stuck ignores it.
+if (args[0] === "--version") {
+	if (process.env.FAKE_VERSION === "fail") process.exit(1);
+	if (process.env.FAKE_VERSION === "hang" || process.env.FAKE_VERSION === "stuck") {
+		process.on("SIGINT", () => process.env.FAKE_VERSION === "hang" && process.exit(130));
+		setInterval(() => {}, 1000);
+		// Pending: nothing below runs.
+		await new Promise(() => {});
+	}
+	process.stdout.write(`drsh version ${process.env.FAKE_VERSION ?? "0.42.0"}\n`);
+	process.exit(0);
+}
 if (args[0] === "settings") {
 	const settings = JSON.parse(readFileSync(join(fixtures, "settings.json"), "utf8"));
 	if (sources[process.env.FAKE_SEARCH]) settings.search_source = sources[process.env.FAKE_SEARCH];

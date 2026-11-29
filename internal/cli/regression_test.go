@@ -1270,3 +1270,29 @@ func TestSettingsSaysWhereSearchesGo(t *testing.T) {
 		t.Errorf("search_source = %q (%v), want %q", got.SearchSource, err, agent.SearchPublic)
 	}
 }
+
+// TestSetupSearchSaysTheModelHasNoKey: a search setup on a machine with no
+// model key listed the model as what a run uses and named a run as the
+// next step, beside two passing checks; an agent read it as ready, and the
+// run would fail on its first call.
+func TestSetupSearchSaysTheModelHasNoKey(t *testing.T) {
+	_, searxng := setupEnv(t)
+	out, err := runLoginCLI(t, "", "setup", "search", "--engine", "searxng", "--url", searxng)
+	if err != nil {
+		t.Fatalf("setup search: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "(no API key yet)") || !strings.Contains(out, "Next: drsh setup, to pick a model") {
+		t.Errorf("the summary does not say the model has no key:\n%s", out)
+	}
+	if strings.Contains(out, "Next: drsh -p") {
+		t.Errorf("a run is the next step with no key:\n%s", out)
+	}
+	t.Setenv("OPENAI_API_KEY", "sk-good")
+	out, err = runLoginCLI(t, "", "setup", "search", "--engine", "searxng", "--url", searxng)
+	if err != nil {
+		t.Fatalf("setup search with a key: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "no API key") || !strings.Contains(out, "Next: drsh -p") {
+		t.Errorf("a keyed model is reported as keyless:\n%s", out)
+	}
+}

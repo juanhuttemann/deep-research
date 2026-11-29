@@ -880,7 +880,9 @@ or `.env`) will override a choice, and says where to remove it.
 ### Without a terminal
 
 A check runs before saving; if it fails, nothing is saved (`--no-check`
-skips it).
+skips it). The summary after `setup search` or `setup scraper` marks an
+OpenAI-compatible model that has no API key yet, and names `drsh setup`
+as the next step in place of a run.
 
 ```bash
 echo "$KEY" | drsh login --provider openrouter --model openrouter/free --key-stdin

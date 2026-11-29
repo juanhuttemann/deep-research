@@ -6,8 +6,29 @@
 // the containers and configs a machine already has) vary too much, and an
 // agent reads what is there and adapts.
 
-// guideURL is the guide the agent follows.
-export const guideURL = "https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md";
+// guideURL is the guide the agent follows: the one for the drsh installed,
+// whose commands and flags it describes, where that is a release; main for
+// a build of the tree, or a drsh that did not say.
+export function guideURL(version?: string): string {
+	const ref = version && /^\d+\.\d+\.\d+$/.test(version) ? `v${version}` : "main";
+	return `https://github.com/juanhuttemann/deep-research/blob/${ref}/docs/services.md`;
+}
+
+// parseVersion is the release out of `drsh --version` ("drsh version
+// 0.42.0"), or undefined for a build of the tree ("dev", a git describe)
+// or output that is not drsh's.
+export function parseVersion(out: string): string | undefined {
+	return out.match(/^drsh version v?(\d+\.\d+\.\d+)\s*$/m)?.[1];
+}
+
+// hasSearchOnly is whether that release has `doctor --only search`
+// (0.42.0). No release is not taken to: a build of an older checkout
+// prints no release either.
+export function hasSearchOnly(version?: string): boolean {
+	if (!version) return false;
+	const [a, b] = version.split(".").map(Number);
+	return a > 0 || b >= 42;
+}
 
 export const notNow = "Not now";
 export const neverAgain = "Don't ask again";
@@ -68,11 +89,30 @@ export function offerText(problem: string): { title: string; options: string[] }
 // setupPrompt is the request handed to the agent once the user accepted.
 // drsh is the binary Pi runs, which need not be the drsh on PATH. then is
 // what comes after (the research the offer held up), if anything.
-export function setupPrompt(drsh: string, then?: string): string {
+//
+// The check is search's alone. A full `drsh doctor` failed on drsh's own
+// model key, which a run from Pi does not use (the extension hands drsh
+// Pi's model for each run), and an agent went looking for one: it printed
+// Pi's auth.json into the conversation and copied the key into drsh's
+// .env. piModel is whether runs here are on Pi's model; with drsh's own
+// (/research-model) its key is the user's to set, not the agent's.
+//
+// The setup command and the Docker line are here, not only in the guide: a
+// pinned guide from an older release puts the command after Firecrawl and
+// lacks the line, and an agent took a socket refused for a group added
+// after login for Docker needing sudo.
+export function setupPrompt(drsh: string, o: { version?: string; searchOnly: boolean; piModel: boolean }, then?: string): string {
+	const check = o.searchOnly
+		? `check it with \`${drsh} doctor --only search\``
+		: `check it with \`${drsh} doctor\`, whose search line is the one this setup is for`;
 	const lines = [
-		`Set up local web search for deep-research on this machine, following ${guideURL}.`,
+		`Set up local web search for deep-research on this machine, following ${guideURL(o.version)}.`,
 		"Search needs SearXNG: if one is already installed here, start and use it rather than installing another. If Firecrawl is installed, start it too, to read pages; don't install it.",
-		`Point drsh (${drsh}) at it and check it with \`${drsh} doctor\`. Ask me before anything that needs sudo.`,
+		`Point drsh (${drsh}) at it with \`${drsh} setup search --engine searxng --url <its address>\`, then ${check}: it must print \`✓ search\` with that SearXNG's address.`,
+		...(o.piModel ? ["Runs here use Pi's model, which the extension hands drsh for each run: drsh needs no API key or model of its own, so leave its model settings alone."] : []),
+		"Do not read, print or copy credentials (Pi's auth.json, API keys in the environment or in config files).",
+		"If Docker refuses its socket (permission denied) and the socket's group is docker, compare `getent group docker` with `id -nG` before asking for sudo: membership added since this session started works through `sg docker -c '…'` without sudo.",
+		"Ask me before anything that needs sudo. This shell cannot type a sudo password, so for such a step give me the one command to run.",
 	];
 	if (then) lines.push(then);
 	return lines.join("\n");

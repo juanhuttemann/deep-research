@@ -28,16 +28,25 @@ owner-only permissions (`0600`) on Unix; the compose file remains `0644`.
 Existing files are left alone. The sections below do the same by hand and
 add Firecrawl.
 
-Follow the three sections in order. Each ends with a command that tells you
-whether that piece works, so you find a problem at the step that caused it.
+For search alone, follow sections 1 and 2; section 3 adds Firecrawl. Each
+step ends with a command that tells you whether that piece works, so you
+find a problem at the step that caused it.
 
 ## Before you start
 
 - Docker with Compose v2 (`docker compose version`).
-- Ports 8888 and 3002 free. To use different ports, change them consistently
-  in the commands below and in `SEARXNG_URL` / `FIRECRAWL_URL`.
-- About 6 GB of disk for images. Firecrawl is the bulk of it (its API image
-  is ~2.7 GB and its browser image ~2 GB); SearXNG is small.
+- Docker access: `docker ps` must list containers (none is fine). On Linux,
+  `permission denied` on `/var/run/docker.sock` with `docker` installed
+  means you may not use the daemon's socket, not that Docker is missing. Where that
+  socket's group is `docker` (`ls -l /var/run/docker.sock`): if `getent
+  group docker` lists you but `id -nG` does not, you were added after this
+  login, and `newgrp docker` (or `sg docker -c '…'` for one command) uses
+  the group without sudo until you log in again. Otherwise `sudo usermod
+  -aG docker $USER` and log in again; that group can do anything as root
+  through Docker ([Docker's notes](https://docs.docker.com/engine/install/linux-postinstall/)).
+  Rootless Docker or Podman needs none of this.
+- Port 8888 free. To use a different port, change it consistently in the
+  commands below and in `SEARXNG_URL`. SearXNG's image is small.
 
 ## 1. Run SearXNG
 
@@ -101,12 +110,66 @@ Expect JSON beginning `{"query": "test", "results": [...`. If you get an HTML
 
 Restart after any change to `settings.yml`: `docker restart searxng`.
 
-## 2. Run Firecrawl
+## 2. Point deep-research at it
+
+```sh
+drsh setup search --engine searxng --url http://localhost:8888
+```
+
+It runs one search and one page read, saves the address, and says what a
+run now uses. `drsh setup search` with no flags asks for the same.
+`drsh doctor --only search` checks search again later, and `drsh doctor`
+checks the whole setup, the model's key included.
+
+Or add the URL to the `.env` that `drsh init` writes in the config
+directory (`~/.config/deep-research/.env`; `init --docker` adds the
+line for you); the environment wins over what setup saved:
+
+```sh
+SEARXNG_URL=http://localhost:8888
+```
+
+You can instead set `searxng_url` in `config.yaml`. Environment variables
+win over that file.
+
+Then run anything, once a model is set up (`drsh setup`; the summary
+above says when it has no key yet):
+
+```sh
+drsh -p "What is the Firecrawl v2 scrape API?" --mode quick
+```
+
+That is all SearXNG alone needs; section 3 adds Firecrawl.
+
+### Confirm it used web search
+
+The summary line at the end of a run counts how sources were obtained:
+
+```
+sources  9 (9 fetched)      tokens  18.1k
+```
+
+`fetched` means the page was read. `snippet only` means the search
+result was used without the page. `unverified` means the model suggested the
+URL with search off and it could not be fetched, and no page the model
+named in its place loaded either — if you see that, `SEARXNG_URL` is `off`.
+`drsh doctor` checks both services directly.
+
+While a run is in progress each result is reported as it is handled, marked
+`ok`, `snippet`, `off-topic` (the result mentioned none of the terms the
+planner named for its sub-topic, so it was not fetched), `dropped`, or
+`not used: budget full` (fetched after the sub-topic had all the sources
+its budget allows, so not cited however the fetch went).
+
+## 3. Add Firecrawl (optional)
 
 Official docs: [Self-hosting](https://docs.firecrawl.dev/contributing/self-host).
 
 Firecrawl runs as several containers — API, a Playwright browser service,
 Redis, RabbitMQ and Postgres — so you drive it from its own repository.
+It needs port 3002 free (or another, changed consistently here and in
+`FIRECRAWL_URL`) and about 6 GB of disk for images: its API image is
+~2.7 GB and its browser image ~2 GB.
 
 ### Get the source and configure it
 
@@ -240,58 +303,19 @@ Expect `{"success":true,"data":{"markdown":"Example Domain...` with
 `"statusCode":200` in the metadata. A connection refused shortly after
 starting usually means the API is still booting; retry before investigating.
 
-## 3. Point deep-research at them
-
-Run `drsh setup search` and `drsh setup scraper` and give them the
-addresses, or script it:
+### Point deep-research at it
 
 ```sh
-drsh setup search --engine searxng --url http://localhost:8888
 drsh setup scraper --scraper firecrawl --url http://localhost:3002
 ```
 
-Or add the URLs to the `.env` that `drsh init` writes in the config
-directory (`~/.config/deep-research/.env`; `init --docker` adds the
-SearXNG line for you); the environment wins over what setup saved:
-
-```sh
-SEARXNG_URL=http://localhost:8888
-FIRECRAWL_URL=http://localhost:3002
-```
-
-You can instead set `searxng_url` and `firecrawl_url` in `config.yaml`.
-Environment variables win over that file.
-
-Then run anything:
-
-```sh
-drsh -p "What is the Firecrawl v2 scrape API?" --mode quick
-```
-
-### Confirm it used web search
-
-The summary line at the end of a run counts how sources were obtained:
-
-```
-sources  9 (9 fetched)      tokens  18.1k
-```
-
-`fetched` means the page was read. `snippet only` means the search
-result was used without the page. `unverified` means the model suggested the
-URL with search off and it could not be fetched, and no page the model
-named in its place loaded either — if you see that, `SEARXNG_URL` is `off`.
-`drsh doctor` checks both services directly.
-
-While a run is in progress each result is reported as it is handled, marked
-`ok`, `snippet`, `off-topic` (the result mentioned none of the terms the
-planner named for its sub-topic, so it was not fetched), `dropped`, or
-`not used: budget full` (fetched after the sub-topic had all the sources
-its budget allows, so not cited however the fetch went).
+or `FIRECRAWL_URL=http://localhost:3002` in the `.env`, or `firecrawl_url`
+in `config.yaml`. `drsh doctor` checks it on its `scraper` line.
 
 ## Using hosted Firecrawl instead
 
 [firecrawl.dev](https://firecrawl.dev) serves the same v2 API, so you can
-skip section 2 and set:
+skip section 3 and set:
 
 ```sh
 FIRECRAWL_URL=https://api.firecrawl.dev
@@ -323,13 +347,14 @@ company and spends its credit; costs are in
 
 | Symptom | Fix |
 | ------- | --- |
+| `permission denied while trying to connect to the docker API` | Docker is installed and you may not use its socket, often for a `docker` group this login does not have yet. See "Docker access" in [Before you start](#before-you-start) |
 | SearXNG returns an HTML `403 Forbidden` for `format=json` | The `search.formats` block is not in effect. Confirm the file you edited is the one mounted at `/etc/searxng/settings.yml`, then `docker restart searxng` |
 | `permission denied` when editing `settings.yml` | The container took ownership. Edit with `sudo`, or recreate the container with `-e FORCE_OWNERSHIP=false` |
 | Firecrawl API container exits; logs show `EAI_AGAIN nuq-postgres` | It was started without its database. Run `docker compose up -d` for the whole stack |
-| Firecrawl API container exits; logs show `password authentication failed for user "postgres"` | Another stack with the same Compose project name supplied the database. Stop it (`docker compose -p firecrawl stop`), set `COMPOSE_PROJECT_NAME` in Firecrawl's `.env` as in section 2, then `docker compose up -d` |
+| Firecrawl API container exits; logs show `password authentication failed for user "postgres"` | Another stack with the same Compose project name supplied the database. Stop it (`docker compose -p firecrawl stop`), set `COMPOSE_PROJECT_NAME` in Firecrawl's `.env` as in section 3, then `docker compose up -d` |
 | Every source is `unverified` | Search is off (`SEARXNG_URL` is `off`) and no URL the model suggested could be fetched: check the network |
 | `no search answered: cannot reach SearXNG at …` | Nothing is listening at `SEARXNG_URL`. Start it (`docker compose up -d`, or `docker start searxng`) or fix the URL; `drsh doctor` checks it |
 | `no search answered (rate-limited)` | Every instance refused. With `auto`, public instances limit bursts; retry later, or run your own SearXNG |
-| Every source is `snippet only` | Search works, scraping does not. Check Firecrawl with the curl in section 2; if hosted, check `FIRECRAWL_API_KEY` |
+| Every source is `snippet only` | Search works, scraping does not. Check Firecrawl with the curl in section 3; if hosted, check `FIRECRAWL_API_KEY` |
 | Sources reported as `blocked` | The target resolved to a private or loopback address and was refused before the request. See [the trust boundary](configuration.md#scraping-trust-boundary) |
 | Settings in `.env` appear to be ignored | Variables already exported in your shell take precedence — `.env` does not overwrite them. Run `env \| grep -E 'OPENAI\|SEARXNG\|FIRECRAWL'` and unset what you do not want |

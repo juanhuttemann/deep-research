@@ -577,15 +577,28 @@ func setupDone(out io.Writer, st loginState, d setupDraft) {
 		return
 	}
 	s := cfg.Describe()
+	// A model with no key was listed as ready beside two checked services,
+	// with a run as the next step: the run then failed on its first call.
+	// Only an OpenAI-compatible endpoint is known to need one here; Claude
+	// may answer through the Claude Code sign-in, which this does not read.
+	noKey := cfg.Provider != "claude" && strings.TrimSpace(cfg.OpenAIAPIKey) == ""
+	unkeyed := ""
+	if noKey {
+		unkeyed = "   (no API key yet)"
+	}
 	fmt.Fprintln(out, "\nA run now uses:")
-	fmt.Fprintf(out, "  %-8s %s · %s\n", "model", s.Provider, s.Model)
+	fmt.Fprintf(out, "  %-8s %s · %s%s\n", "model", s.Provider, s.Model, unkeyed)
 	fmt.Fprintf(out, "  %-8s %s\n", "search", s.Search)
 	fmt.Fprintf(out, "  %-8s %s\n", "pages", s.Pages)
 	if localDocker(d.services) {
 		fmt.Fprintln(out, "\nStart the local search; Docker restarts it from then on:")
 		fmt.Fprintf(out, "  docker compose -f %s up -d\n", filepath.Join(st.dir, "docker-compose.yml"))
 	}
-	fmt.Fprintln(out, "\nNext: drsh -p \"your question\"   (drsh doctor checks the whole setup again)")
+	if noKey {
+		fmt.Fprintln(out, "\nNext: drsh setup, to pick a model and its key   (drsh doctor checks the whole setup)")
+	} else {
+		fmt.Fprintln(out, "\nNext: drsh -p \"your question\"   (drsh doctor checks the whole setup again)")
+	}
 	fmt.Fprintln(out, setup.Dim("A drsh serve already running keeps its old setup until it is restarted."))
 }
 

@@ -6,6 +6,26 @@ notice when a session starts. Versions before 0.3.0 are listed under
 "Pi extension" in the repository's
 [CHANGELOG](https://github.com/juanhuttemann/deep-research/blob/main/CHANGELOG.md).
 
+## [Unreleased]
+
+### Changed
+
+- The local-search request handed to the agent asks it to check search
+  alone (`drsh doctor --only search`, for `✓ search` with the SearXNG's
+  address), says that runs on Pi's model need no key of drsh's, and tells
+  it not to read or copy credentials. It asked for the full `drsh doctor`,
+  which fails on drsh's own model key, one runs on Pi's model do not use,
+  and sent the agent after a key it did not need. A drsh that names no
+  release of 0.42.0 or later is checked by the full doctor's search line.
+  The request names the setup command and how to use a `docker` group
+  added since login without sudo, and the guide is the installed drsh's
+  release.
+- The agent's first `deep_research` call where drsh was missing, once you
+  accept the install, runs the question it was given, through the start screen; it
+  failed with "call deep_research again", which cost a turn. Before drsh is
+  installed the tool carries the same rules as after, among them passing
+  the question as the user asked it.
+
 ## [0.7.0] - 2026-11-29
 
 ### Changed

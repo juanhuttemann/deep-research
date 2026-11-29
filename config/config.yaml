@@ -94,9 +94,12 @@ parallelism: 3
 # goes to a third party. Set one or more of your own instances
 # (comma-separated) to keep queries local, or "off" to let the model supply
 # findings from memory (all unverified).
-# firecrawl_url is optional: with it each result page is scraped for its full
-# text, without it the search snippet is the source. SEARXNG_URL /
-# FIRECRAWL_URL override these. Running both services: docs/services.md.
+# firecrawl_url is optional: with it the scraper defaults to Firecrawl,
+# which reads PDFs and JavaScript pages too; without it, to the built-in
+# reader, which fetches the page's HTML, and a page it cannot read keeps
+# its search snippet. scraper, below, picks another.
+# SEARXNG_URL / FIRECRAWL_URL override these. Running both services:
+# docs/services.md.
 # searxng_url: http://localhost:8888
 # firecrawl_url: http://localhost:3002
 

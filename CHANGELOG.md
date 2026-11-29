@@ -15,6 +15,21 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - Pi extension: where drsh's folder is not on `PATH`, the install offer
   adds "Install drsh and add it to PATH", and after installing shows what
   the installer said about `PATH`, where it showed only what it installed.
+- `drsh setup search` and `setup scraper` say when an OpenAI-compatible
+  model has no API key yet, and name `drsh setup` as the next step: the summary listed the
+  model beside two passing checks and suggested a run, which then failed.
+- docs/services.md: search alone is sections 1 and 2 (SearXNG, then
+  pointing drsh at it); Firecrawl is section 3, optional, and ends with
+  `drsh setup scraper`. "Before you start" tells Docker that is missing
+  from a daemon you may not use yet, and how to use a `docker` group added
+  since login without sudo. The `config.yaml` comment on `firecrawl_url`
+  said pages without it are snippets; the built-in reader fetches them.
+- Pi extension: the local-search request asks the agent to check search
+  alone (the full doctor's search line for a drsh that names no release
+  of 0.42.0 or later), says drsh needs no key for runs on Pi's model,
+  tells it not to touch credentials, and points at the installed drsh's
+  guide; the first call with no drsh, once the user accepts the install,
+  runs its question rather than asking to be called again.
 
 ## [0.42.0] - 2026-11-29
 
