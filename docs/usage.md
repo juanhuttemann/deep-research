@@ -846,6 +846,85 @@ Older records still load, with their string analysis and top-level confidence
 and gaps converted on read; verification data that old records never carried
 stays unknown.
 
+## `archive`
+
+```bash
+drsh archive search "glacier erosion" [--limit 10] [--reports DIR] [--json]
+drsh archive show <capture-id> [--reports DIR] [--json]
+```
+
+Searches the sources saved runs kept: each run's `.json` in the reports
+directory (default `reports`) and in its immediate subdirectories, which is
+where the Pi extension and the bundled skill put one run each. It reads
+files only, so it needs no key, search engine or network, and a run is
+searchable as soon as its `.json` is written.
+
+`search` matches the query's words against each source's title and URL and
+against the text the run saved of it. Common English words are dropped; a
+word of one or two letters ("AI") must stand as a word of its own; a source
+matches when it mentions at least half the words. Results are grouped by
+page: one page cited by several runs is one result, its best match first,
+with up to five other captures of it listed by ID and run date. `--limit`
+(1–100) counts pages.
+
+Each result says whether the run cited the source in its report or only
+retrieved it (unknown for runs from before drsh recorded that), and what
+text it saved: the **page text** read at the time, a
+**search snippet** (the page could not be read and the search engine's
+snippet was kept), text of unknown kind, or none. Dates are the run's date; a run records no
+per-page fetch time. Instant runs are marked as not fact-checked.
+
+`show` prints one capture: the run it came from, the saved text, and each
+fact-check quote taken from it with whether the quote was found in the page,
+the checker's verdict and the run's conclusion on the claim. A run from
+before quotes were tied to sources says so.
+
+A capture ID names the run's file, the exact version of it and the source.
+Rerunning a question in the same directory replaces its `.json`, and the old
+IDs then answer `stale_capture`: search again. Moving the whole reports
+directory keeps IDs; moving one run's file within it does not.
+
+Not searched: checkpoints (`.partial.json`), traces, replays (`replay/`),
+edit histories, `plan.json`, `questions.json` and `options.json` (files
+the skill and the Pi extension write beside a run), hidden files and
+folders, runs that ended with an error, symlinks and anything deeper than
+one subdirectory.
+
+### `--json`
+
+One document on stdout. Arrays are always present; an unknown value is
+`null`.
+
+```json
+{"archive": 1, "query": "…", "root": "reports",
+ "results": [{"url": "<canonical>", "best": {"id": "a1.…", "url": "…", "title": "…",
+   "search_query": "…", "status": "ok", "cited": true, "text_kind": "page_text",
+   "match": {"metadata": false, "page": true, "coverage": 1}, "excerpt": "…",
+   "run": {"path": "…", "question": "…", "title": "…", "run_date": "…",
+           "instant": false, "fact_checked": true}},
+   "other_captures": [{"id": "…", "path": "…", "run_date": "…", "matched": true}],
+   "captures_total": 2}],
+ "skipped": [{"path": "…", "reason": "not_a_run"}],
+ "error": null}
+```
+
+`show` prints `{"archive": 1, "capture": {…}, "error": null}`; the capture
+carries `id`, `path`, `artifact_sha256`, `url`, `canonical_url`, `title`,
+`search_query`, `status`, `cited`, `text_kind`, `text`, `text_sha256`,
+`reader` (always `null`: no run records which tool read the page yet),
+`run`, `passages_available` and `passages` (`quote`, `located`, `verdict`,
+`claim`).
+
+`text_kind` is `page_text`, `search_snippet`, `unknown` or `null` (no
+text). `error.code` is one of `root_unreadable`, `not_found`,
+`stale_capture`, `capture_unreadable`, `invalid_id`; a `skipped` reason is
+one of `unreadable`, `invalid_json`, `not_a_run`, `errored_run`,
+`too_large`. For `search`, a missing reports directory is an empty result,
+exit 0; for `show` it is `not_found`. An `error` exits 1. A usage error (no
+words to search for, a bad `--limit`, a missing argument) exits 1 with
+nothing on stdout and the message on stderr. `--help` prints to stdout as
+usual.
+
 ## `setup`
 
 | To set up or change | Run |

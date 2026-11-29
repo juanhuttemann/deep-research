@@ -1,0 +1,65 @@
+{
+  "archive": 1,
+  "query": "glacier valley",
+  "root": "REPORTS",
+  "results": [
+    {
+      "url": "https://ice.example/fjord",
+      "best": {
+        "id": "a1.cnVuLTEvSG93LWRvLWdsYWNpZXJzLmpzb24.3b08bdfe242482a84ba556945cacd57873a491175d1a5ddf9d9df303ad8ae20d.aHR0cHM6Ly9pY2UuZXhhbXBsZS9mam9yZA",
+        "url": "https://ice.example/fjord",
+        "title": "Fjord formation",
+        "search_query": "fjord glacier erosion",
+        "status": "ok",
+        "cited": true,
+        "text_kind": "page_text",
+        "match": {
+          "metadata": false,
+          "page": true,
+          "coverage": 1
+        },
+        "excerpt": "A fjord forms where a glacier erodes a valley below sea level.",
+        "run": {
+          "path": "run-1/How-do-glaciers.json",
+          "question": "How do glaciers carve fjords?",
+          "title": "Glacial fjords",
+          "run_date": "2026-03-01T10:00:00Z",
+          "instant": false,
+          "fact_checked": true
+        }
+      },
+      "other_captures": [],
+      "captures_total": 1
+    },
+    {
+      "url": "https://snow.example/x",
+      "best": {
+        "id": "a1.cnVuLTEvSG93LWRvLWdsYWNpZXJzLmpzb24.3b08bdfe242482a84ba556945cacd57873a491175d1a5ddf9d9df303ad8ae20d.aHR0cHM6Ly9zbm93LmV4YW1wbGUveA",
+        "url": "https://snow.example/x",
+        "title": "Snow notes",
+        "search_query": null,
+        "status": "degraded",
+        "cited": false,
+        "text_kind": "search_snippet",
+        "match": {
+          "metadata": false,
+          "page": true,
+          "coverage": 0.5
+        },
+        "excerpt": "glacier snippet",
+        "run": {
+          "path": "run-1/How-do-glaciers.json",
+          "question": "How do glaciers carve fjords?",
+          "title": "Glacial fjords",
+          "run_date": "2026-03-01T10:00:00Z",
+          "instant": false,
+          "fact_checked": true
+        }
+      },
+      "other_captures": [],
+      "captures_total": 1
+    }
+  ],
+  "skipped": [],
+  "error": null
+}

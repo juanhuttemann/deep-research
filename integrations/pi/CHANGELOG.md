@@ -6,6 +6,17 @@ notice when a session starts. Versions before 0.3.0 are listed under
 "Pi extension" in the repository's
 [CHANGELOG](https://github.com/juanhuttemann/deep-research/blob/main/CHANGELOG.md).
 
+## [Unreleased]
+
+### Added
+
+- `research_archive` and `/research-archive` search the sources earlier
+  runs saved, offline, through `drsh archive` (drsh 0.44.0 or newer): each
+  page with its run and run date, whether that run cited it, what text was
+  kept, and on `show` the fact-check's quotes with their verdicts and claim
+  statuses. They need no model and work before drsh's settings load. A
+  drsh without the command is asked to `drsh update`.
+
 ## [0.7.1] - 2026-11-29
 
 ### Changed

@@ -126,6 +126,13 @@ For a follow-up, Pi uses the `research_ask` tool: it answers from the pages
 a run already fetched, without searching again. Its answers are not
 fact-checked.
 
+To find what earlier runs read ("did I research this before?"), Pi uses
+`research_archive`: it searches the sources saved runs kept, offline (no
+model, no search), and shows one with its saved text and the fact-check's
+quotes, verdicts and claim statuses. Saved text is what the page said on
+the run's date; for current evidence, start a new run. It needs drsh
+0.44.0 or newer.
+
 ## Run it yourself
 
 `/research question` runs a research from the prompt.
@@ -158,13 +165,17 @@ fact-checked.
 | `/research-stop` | Ends the research run, `/research`'s or the agent's. One stopped after its search began keeps a checkpoint; one stopped before can be asked again with `/research-resume`. |
 | `/research-resume [checkpoint]` | Continues the last stopped, failed or incomplete run, or the checkpoint given, without repeating finished searches. A run stopped before drsh's first checkpoint starts again with the same question, settings and answers, and the plan you approved, edits included. A run on a model picked for it asks whether to resume on that model or your default, and asks before your default stands in for one Pi can no longer use. |
 | `/research-model` | Picks the model runs use: Pi's current model (the default), another of Pi's models (a cheaper one, say, for the many calls a run makes), or drsh's own configured model. Type to filter the list. |
+| `/research-archive query` | Searches the sources earlier runs saved (offline); `/research-archive show <id>` shows one. |
 | `/research-doctor` | Checks the model (through Pi), search and the scraper; first offers a local SearXNG where search has nothing of its own ([Local search](#local-search)). |
 
 ## Files
 
 Each run's files (`.md`, `.pdf`, `.json`, checkpoint) go in
 `~/.cache/deep-research-pi/runs/` (`$DEEP_RESEARCH_PI_RUNS` to change it),
-never into your project. The extension runs `DRSH_BIN` when it is set,
+never into your project. That folder is in your cache, which the system
+may clear: to keep runs searchable with `research_archive`, set
+`$DEEP_RESEARCH_PI_RUNS` to a folder that lasts; the same folder can be
+searched with `drsh archive search --reports DIR`. The extension runs `DRSH_BIN` when it is set,
 else `drsh` on `PATH`, else the one drsh's installer put in
 `~/.local/bin` (`%LOCALAPPDATA%\deep-research` on Windows) when that is
 not on `PATH`.

@@ -5,6 +5,17 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `drsh archive search "<query>"` finds the sources saved runs kept, across
+  the reports directory and its immediate subdirectories (Pi's and the
+  skill's run folders), grouped by page with each run's date; `drsh archive
+  show <capture-id>` shows one with its saved text and the fact-check's
+  quotes, verdicts and claim statuses. Offline: no key, search engine or
+  network. `--json` prints one versioned document for programs. A rerun
+  that replaces a run's `.json` makes its old capture IDs stale rather than
+  silently pointing at the new run.
+
 ## [0.43.0] - 2026-11-29
 
 ### Changed

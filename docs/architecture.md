@@ -537,7 +537,8 @@ its flag, and its effect on the run.
 ## Layering
 
 ```
-cli → { agent, auth, catalog, config, replay, setup, store, ui, update, web }
+cli → { agent, archive, auth, catalog, config, replay, setup, store, ui, update, web }
+archive → tools
 config → { agent, auth }
 setup → { auth, catalog }
 replay → agent
@@ -554,6 +555,15 @@ web → (nothing in this module)
 the run's arithmetic (numbers as a source writes them, the operations, and
 the chart layout both the SVG and the PDF draw), pure and deterministic. Imports go one way only. In particular `tools` must not import `agent`, and
 sequencing must not move into `agent`.
+
+`archive` searches saved runs' `.json` files offline (`drsh archive`).
+It knows the sidecar only through a `Record` and a `Decoder` the CLI hands
+in, built on `ui.DecodeMeta`, so it stays below `ui` and never imports the
+pipeline. It reads files through an `os.Root`, which refuses a path out of the
+root. A symlink it sees, even one inside the root, is skipped, and it reads
+only a file that `Lstat` saw as a regular file and that the opened
+descriptor is: if the entry is swapped after the check, the bytes read are
+still the checked file's or nothing.
 
 `web` passes the run's `--jsonl` lines through unparsed, and the page, not
 the server, reads the result from the `.json` artifact; the server only

@@ -1,6 +1,6 @@
 ---
 name: deep-research
-description: Researches a question across the web with the deep-research CLI and returns a fact-checked, cited report (Markdown, plus JSON with every claim, its verdict and the page text it was checked against). Use when the user asks to research, investigate or survey a topic, compare options with sources, or get a sourced answer that needs many web pages; also to answer follow-up questions about an earlier deep-research run.
+description: Researches a question across the web with the deep-research CLI and returns a fact-checked, cited report (Markdown, plus JSON with every claim, its verdict and the page text it was checked against). Use when the user asks to research, investigate or survey a topic, compare options with sources, or get a sourced answer that needs many web pages; also to answer follow-up questions about an earlier deep-research run, or to look up what earlier runs found about something.
 license: MIT
 compatibility: Requires the drsh binary on PATH, a model configured with drsh setup, and network access.
 ---
@@ -11,6 +11,46 @@ compatibility: Requires the drsh binary on PATH, a model configured with drsh se
 evidence, fact-checks every claim against the fetched page text, and writes a
 report. One run takes minutes and spends model requests; run it once per
 question, not as a quick lookup.
+
+## Looking up earlier runs
+
+When the user asks what earlier runs found ("did I research this before?",
+"what sources did I have on X?"), search the saved runs instead of starting
+one. This needs no model, key, search engine or network, so skip the
+preflight below; it needs drsh 0.44.0 or newer (an older one says `unknown
+command "archive"`: offer `drsh update`).
+
+```bash
+drsh archive search "QUERY" --reports "$HOME/.deep-research/runs" --json
+```
+
+`$HOME/.deep-research/runs` is where this skill keeps each completed run
+(section 3); for runs saved elsewhere, pass that folder. Its immediate
+subdirectories are searched too, no deeper, and only complete runs are
+ever found: a run that ended incomplete or failed is not. Check `error`
+first: when it is not `null`, say what it says rather than reading
+`results`. Each entry of `results` is one page; its
+`best` capture gives the run it came from (`best.run.question`,
+`best.run.run_date`), whether that run's report cited it (`best.cited`,
+`null` when the run did not record it), and what text was kept
+(`best.text_kind`: `page_text`, `search_snippet` when the page could not be
+read, `unknown`, or `null` for none). Report the
+title, URL and run date; say "run date", since no run records when the page
+itself was fetched.
+
+- **A useful hit**: `drsh archive show ID --reports DIR --json`, with
+  `ID` from `best.id` (a source with no web address has `null` there and
+  cannot be shown), gives the saved text (`capture.text`) and the
+  fact-check's quotes from it (`capture.passages[]`), each with its
+  `verdict` and the run's conclusion on the `claim`. Pass on what was not
+  fact-checked (`capture.run.fact_checked: false`) or not located.
+- **Nothing found** (`results: []`): say so, and that only runs saved under
+  that folder are searched; offer a new run.
+- **The user wants current evidence**: saved text is what the page said at
+  the time. Offer a new run, and name the URLs worth reading again in its
+  question.
+- `error.code` `stale_capture`: the run was replaced since the search (a
+  rerun of the same question); search again.
 
 ## 0. The question
 
@@ -105,6 +145,7 @@ dir=$(mktemp -d)
 drsh -p "QUESTION" --jsonl --reports "$dir" > "$dir/events.jsonl"
 ```
 
+
 PowerShell: redirect through `cmd`. Windows PowerShell's own `>` re-encodes
 a program's output (UTF-16 or a byte-order mark), which leaves the first
 line unparseable and mangles non-ASCII text. The same goes for any other
@@ -183,7 +224,27 @@ Every run ends on exactly one line with `"type":"done"`:
 | `failed` | the run errored (`detail` says why) | report `detail`; resume if a checkpoint exists |
 | `cancelled` | interrupted | resume if a checkpoint exists |
 
-`artifacts` lists the `.md`, `.pdf` and `.json` written. The exit status is
+When the status is `complete`, keep the run: move its directory into the
+lasting folder that "Looking up earlier runs" searches, and use the moved
+paths from then on (in the report back, for `ask`). Copy, not `Move-Item`,
+on Windows: the temp folder and the home folder can be on different
+drives, which `Move-Item` cannot cross. If the copy fails, keep using the
+run where it is and say it was not kept. Only complete runs are
+kept; any other run stays where it is, so its checkpoint can still be
+resumed.
+
+```bash
+mkdir -p "$HOME/.deep-research/runs" && kept="$HOME/.deep-research/runs/$(date +%Y%m%d-%H%M%S)-$(basename "$dir")" && mv "$dir" "$kept" && dir="$kept"
+```
+
+```powershell
+$runs = Join-Path $HOME ".deep-research\runs"; New-Item -ItemType Directory -Force $runs | Out-Null
+$kept = Join-Path $runs "$(Get-Date -Format yyyyMMdd-HHmmss)-$(Split-Path $dir -Leaf)"
+Copy-Item -Recurse -ErrorAction Stop -LiteralPath $dir $kept; Remove-Item -Recurse -LiteralPath $dir; $dir = $kept
+```
+
+`artifacts` lists the `.md`, `.pdf` and `.json` written, under the
+directory the run wrote to. The exit status is
 non-zero for `incomplete` and `failed`. A stream that ends without a `done`
 line means the process was killed.
 

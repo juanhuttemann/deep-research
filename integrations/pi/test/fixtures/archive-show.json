@@ -1,0 +1,43 @@
+{
+  "archive": 1,
+  "capture": {
+    "id": "a1.cnVuLTEvSG93LWRvLWdsYWNpZXJzLmpzb24.3b08bdfe242482a84ba556945cacd57873a491175d1a5ddf9d9df303ad8ae20d.aHR0cHM6Ly9pY2UuZXhhbXBsZS9mam9yZA",
+    "path": "run-1/How-do-glaciers.json",
+    "artifact_sha256": "3b08bdfe242482a84ba556945cacd57873a491175d1a5ddf9d9df303ad8ae20d",
+    "url": "https://ice.example/fjord",
+    "canonical_url": "https://ice.example/fjord",
+    "title": "Fjord formation",
+    "search_query": "fjord glacier erosion",
+    "status": "ok",
+    "cited": true,
+    "text_kind": "page_text",
+    "text": "A fjord forms where a glacier erodes a valley below sea level.",
+    "text_sha256": "2db62c13d7a96004734e65a7e13035eccfa764212a3136bea7d16792bb0cfde3",
+    "reader": null,
+    "run": {
+      "path": "run-1/How-do-glaciers.json",
+      "question": "How do glaciers carve fjords?",
+      "title": "Glacial fjords",
+      "run_date": "2026-03-01T10:00:00Z",
+      "instant": false,
+      "fact_checked": true
+    },
+    "passages_available": true,
+    "passages": [
+      {
+        "quote": "a glacier erodes a valley",
+        "located": true,
+        "verdict": {
+          "id": "c1",
+          "status": "supported"
+        },
+        "claim": {
+          "id": "c1",
+          "claim": "Glaciers carve fjords",
+          "status": "supported"
+        }
+      }
+    ]
+  },
+  "error": null
+}

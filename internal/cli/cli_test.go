@@ -897,11 +897,14 @@ func TestSkillFlagsExist(t *testing.T) {
 	}
 }
 
-// hasFlag reports whether the root command or any subcommand defines name.
-func hasFlag(root *cobra.Command, name string) bool {
-	return slices.ContainsFunc(append(root.Commands(), root), func(c *cobra.Command) bool {
-		return c.Flags().Lookup(name) != nil
-	})
+// hasFlag reports whether the root command or any subcommand, at any
+// depth, defines name, as its own flag or one its subcommands inherit
+// (drsh archive's --json and --reports).
+func hasFlag(c *cobra.Command, name string) bool {
+	if c.Flags().Lookup(name) != nil || c.PersistentFlags().Lookup(name) != nil {
+		return true
+	}
+	return slices.ContainsFunc(c.Commands(), func(sub *cobra.Command) bool { return hasFlag(sub, name) })
 }
 
 // serve opens the page with whatever opens a URL where it runs, and with
