@@ -9,9 +9,17 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 - docs/services.md published SearXNG on every interface (`-p 8888:8080`),
   open to anyone on the network; it binds it to `127.0.0.1` now.
-- Pi extension: where `drsh doctor` says search has nothing of its own,
-  the first run of a session offers to have the agent set up a local
-  SearXNG, following docs/services.md.
+- Pi extension: where search has nothing of its own, the first run of a
+  session offers to have the agent set up a local SearXNG, following
+  docs/services.md. Search off or public instances are read from drsh's
+  configuration, so the offer shows at once; before a run, only a
+  configured SearXNG is checked (one search, shown as a spinner Esc
+  skips), and a hosted engine is neither checked nor offered.
+- `drsh settings` prints `search_source` (`off`, `public_searxng`,
+  `configured_searxng`, `hosted` or `invalid`): where a run's searches go,
+  read from the configuration without a request.
+- `drsh doctor --only search` runs the search check alone, without the
+  model and scraper checks.
 - Pi extension: the settings screen shows the model that answers the run,
   marked `· agent` when the agent named one, and lets you pick another for
   that run; a model Pi has no sign-in for is refused before anything runs

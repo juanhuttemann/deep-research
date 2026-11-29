@@ -11,7 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { type ExtensionAPI, type ExtensionContext, ExtensionEditorComponent, type Theme } from "@earendil-works/pi-coding-agent";
-import { Box, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
+import { Box, CancellableLoader, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type, type TSchema } from "typebox";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, type Answer, type NewRun } from "./args.ts";
 import { startBridge, type Bridge } from "./bridge.ts";
@@ -21,7 +21,7 @@ import { planLines, subTopicNames, tooMany, withSubTopics, type Plan } from "./p
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
 import { declined, research, settingUpSearch, type Hooks, type Request, type Result, type RunRecord } from "./research.ts";
 import { runPlain } from "./runner.ts";
-import { accept, neverAgain, offerText, searchProblem, setupPrompt } from "./services.ts";
+import { accept, configuredSearxng, neverAgain, offerText, parseSearchSource, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
 import {
 	completions,
 	describe,
@@ -39,11 +39,12 @@ import {
 import { type MenuResult, pick as pickWithNotice, pickFiltered, SettingsMenu, startLabel } from "./menu.ts";
 
 const modelEntry = "deep-research-model";
-// searchCheckMs bounds the drsh doctor the local-search offer reads: a
-// search that stalls must not hold up the run that asked for long. Doctor
-// prints only once its checks are done, and gives search 40s of its own:
-// cut shorter, a stalled search was never reported, and never offered.
-const searchCheckMs = 60_000;
+// searchCheckMs bounds the search check a configured SearXNG gets before
+// the offer (drsh doctor --only search): one instance, usually on this
+// machine, answers or refuses within seconds, and a run waits on it with
+// the user watching. A check cut short offers nothing and the run goes on.
+// drsh doctor takes no SIGINT of its own, so the stop ends it at once.
+const searchCheckMs = 15_000;
 const runEntry = "deep-research-run";
 
 // Resumed is the model a resume goes on (undefined: the default), and the
@@ -173,8 +174,9 @@ function toRow(onUpdate: ToolUpdate | undefined): ((d: ResearchDetails) => void)
 }
 
 // o.installerBase stands in for where drsh's installer is downloaded from,
-// in tests.
-export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: string } = {}) {
+// and o.searchCheckMs for searchCheckMs, in tests.
+export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: string; searchCheckMs?: number } = {}) {
+	const searchCheckLimit = o.searchCheckMs ?? searchCheckMs;
 	// DRSH_BIN is read once, at load; the rest of the lookup on each use, so
 	// a drsh installed mid-session (offerInstall, or by hand) is used from
 	// then on, even where its installer put it off Pi's PATH.
@@ -263,14 +265,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		if ((searchOffered && !always) || !ctx.hasUI || signal?.aborted) return false;
 		searchOffered = true;
 		if (!always && existsSync(noSearchOfferFile())) return false;
-		if (doctor === undefined) {
-			ctx.ui.setStatus("deep-research", "checking web search…");
-			const bounded = AbortSignal.any([AbortSignal.timeout(searchCheckMs), ...(signal ? [signal] : [])]);
-			// Its model line may fail (Pi answers a run's model calls, not
-			// drsh's own config): only the search line is read.
-			doctor = (await runPlain(bin(), ["doctor"], { signal: bounded }).finally(() => ctx.ui.setStatus("deep-research", undefined))).stdout;
-		}
-		const problem = searchProblem(doctor);
+		const problem = doctor === undefined ? await searchCheck(ctx, signal) : searchProblem(doctor);
 		if (!problem || signal?.aborted) return false;
 		const q = offerText(problem);
 		const pick = await ctx.ui.select(q.title, q.options, { signal });
@@ -287,6 +282,69 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		if (pick !== accept) return false;
 		handOff(ctx, setupPrompt(bin(), then));
 		return true;
+	}
+
+	// searchCheck is why search has nothing of its own, from drsh's
+	// configuration where that says (off, public instances), and from one
+	// search for a configured SearXNG, which may be stopped. A drsh too old
+	// to say where its searches go is not checked: the full doctor it took
+	// before held the run up to a minute in silence. /research-doctor still
+	// offers from its own output.
+	async function searchCheck(ctx: ExtensionContext, signal: AbortSignal | undefined): Promise<string | undefined> {
+		const settingsOut = await runPlain(bin(), ["settings"], { signal }).catch(() => undefined);
+		// Read again, not the session's cached settings: search set up (or
+		// changed) since the session started is what the run will use.
+		const source = settingsOut?.code === 0 ? parseSearchSource(settingsOut.stdout) : undefined;
+		if (source !== configuredSearxng) return source === undefined ? undefined : sourceProblem(source);
+		return probeSearch(ctx, signal);
+	}
+
+	// probeSearch runs drsh doctor --only search, the wait shown where the
+	// user looks: the footer status alone read as a run hung. In the
+	// terminal it is Pi's loader, which Esc skips; nothing else could stop
+	// it from /research, whose command Pi waits on before it reads the next.
+	// Skipped, timed out or failed, it offers nothing and the run goes on.
+	async function probeSearch(ctx: ExtensionContext, signal: AbortSignal | undefined): Promise<string | undefined> {
+		const timeout = AbortSignal.timeout(searchCheckLimit);
+		const check = (skip?: AbortSignal) =>
+			runPlain(bin(), ["doctor", "--only", "search"], { signal: AbortSignal.any([timeout, ...(signal ? [signal] : []), ...(skip ? [skip] : [])]) }).catch(() => undefined);
+		const message = `Checking that your SearXNG answers (drsh doctor --only search, up to ${Math.round(searchCheckLimit / 1000)}s)`;
+		const r = ctx.mode === "tui" ? await withLoader(ctx, message, check) : await withClock(ctx, message, check);
+		if (r?.aborted && timeout.aborted && !signal?.aborted) {
+			ctx.ui.notify(`The search check took over ${Math.round(searchCheckLimit / 1000)}s; the run goes on without it.`, "warning");
+		}
+		return r && !r.aborted ? searchProblem(r.stdout) : undefined;
+	}
+
+	// withLoader runs f under a spinner in place of the editor; Esc aborts
+	// f's signal and closes it. Pi's BorderedLoader is the same, but draws
+	// its hint from Pi's global theme rather than the one it is given.
+	function withLoader<T>(ctx: ExtensionContext, message: string, f: (skip: AbortSignal) => Promise<T | undefined>): Promise<T | undefined> {
+		return ctx.ui.custom<T | undefined>((tui, theme, _kb, done) => {
+			const loader = new CancellableLoader(tui, (s) => theme.fg("accent", s), (s) => theme.fg("muted", s), `${message}…`);
+			loader.onAbort = () => done(undefined);
+			void f(loader.signal).then(done);
+			const box = new Container();
+			box.addChild(loader);
+			box.addChild(new Text(theme.fg("dim", "esc skips the check"), 1, 0));
+			return Object.assign(box, { handleInput: (d: string) => loader.handleInput(d), dispose: () => loader.dispose() });
+		});
+	}
+
+	// withClock runs f with a line above the editor counting its seconds:
+	// outside the terminal there is no loader to draw.
+	async function withClock<T>(ctx: ExtensionContext, message: string, f: () => Promise<T>): Promise<T> {
+		const started = Date.now();
+		// One short line: as lines, which Pi cuts only past ten.
+		const draw = () => ctx.ui.setWidget("deep-research", [`${message}… ${Math.floor((Date.now() - started) / 1000)}s`]);
+		draw();
+		const timer = setInterval(draw, 1000);
+		try {
+			return await f();
+		} finally {
+			clearInterval(timer);
+			ctx.ui.setWidget("deep-research", undefined);
+		}
 	}
 
 	// handOff sends text to the agent as the user's message. Mid-turn (the

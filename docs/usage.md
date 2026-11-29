@@ -590,7 +590,11 @@ structured result: analysis, fact-check, sources and the whole timeline.
 others), and for a count its `flag` and `max`. It is the list the terminal
 and the serve page draw their controls from; a program offering the
 settings should draw from it too, rather than keep its own copy of the
-tiers and counts.
+tiers and counts. Beside the list, `search_source` says where a run's
+searches go, read from the configuration without a request: `off`,
+`public_searxng`, `configured_searxng` (a `searxng_url` of your own, here
+or elsewhere), `hosted` (Exa or Tavily) or `invalid` (a setting the engine
+refuses, such as a hosted engine without its key).
 
 For [Pi](https://pi.dev), [`integrations/pi`](../integrations/pi/README.md)
 is an extension built on this contract: a `deep_research` tool with live
@@ -1003,6 +1007,7 @@ It spends nothing and needs no key.
 ```bash
 drsh doctor
 drsh doctor --domains go.dev,pkg.go.dev   # also check a site list
+drsh doctor --only search                 # the search check alone
 ```
 
 One line per dependency a run has, each from one cheap request that spends
@@ -1016,7 +1021,9 @@ whether the search backend answers a real query, and which instance did;
 whether the scraper can fetch a page; and how many model requests a run at
 each `--mode` tier spends. With `--domains`, one more line per site says
 whether a run could search and read it (see "Researching only your own
-sites"). It exits non-zero when any check fails.
+sites"). It exits non-zero when any check fails. `--only search` prints
+the search line alone, with no model or scraper request, and exits
+non-zero when it fails; it does not combine with `--domains`.
 
 Each line is marked `✓` (fine), `!` (works, at lower quality) or `✗`
 (broken), and an `→` line under a `!` or `✗` gives the next step: the

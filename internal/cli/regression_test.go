@@ -12,6 +12,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1196,5 +1198,75 @@ func TestWebSaveItSavesOnlyThisTabsEdit(t *testing.T) {
 	}
 	if md, _, _ := talks.active(run); md != "Acme is slow." {
 		t.Errorf("after tab B's apply the report is %q", md)
+	}
+}
+
+// The Pi extension's local-search offer waited on a full doctor: the model
+// and scraper checks ran before and after search and added up to 20s each.
+// --only search makes the search request alone.
+func TestDoctorOnlySearchChecksSearchAlone(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("doctor --only search called %s", r.URL)
+	}))
+	defer other.Close()
+	sx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"results":[{"title":"a","url":"https://a.example","content":"x"}]}`)
+	}))
+	defer sx.Close()
+	cfg := agent.Config{OpenAIAPIKey: "k", OpenAIBaseURL: other.URL, OpenAIModel: "m",
+		SearXNGURL: sx.URL, FirecrawlURL: other.URL, ModelCallTimeout: time.Second}
+	deps := Deps{Config: config.Config{Config: cfg}}
+	cmd := New(func() (Deps, error) { return deps, nil })
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"doctor", "--only", "search"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); !strings.HasPrefix(got, "✓ search") || strings.Count(got, "\n") != 1 {
+		t.Errorf("doctor --only search printed:\n%s", got)
+	}
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer down.Close()
+	failing := deps
+	failing.Config.SearXNGURL = down.URL
+	c := New(func() (Deps, error) { return failing, nil })
+	out.Reset()
+	c.SetOut(&out)
+	c.SetErr(io.Discard)
+	c.SetArgs([]string{"doctor", "--only", "search"})
+	if err := c.Execute(); err == nil || !strings.HasPrefix(out.String(), "✗ search") {
+		t.Errorf("a failing search: err = %v, printed:\n%s", err, out.String())
+	}
+	for _, args := range [][]string{{"doctor", "--only", "model"}, {"doctor", "--only", "search", "--domains", "go.dev"}} {
+		c := New(func() (Deps, error) { return deps, nil })
+		c.SetOut(io.Discard)
+		c.SetErr(io.Discard)
+		c.SetArgs(args)
+		if err := c.Execute(); err == nil {
+			t.Errorf("%v was accepted", args)
+		}
+	}
+}
+
+// The extension decides its local-search offer from settings' search_source,
+// with no request: it must say where searches go.
+func TestSettingsSaysWhereSearchesGo(t *testing.T) {
+	deps := Deps{Config: config.Config{Config: agent.Config{SearXNGURL: "auto"}}}
+	cmd := New(func() (Deps, error) { return deps, nil })
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"settings"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		SearchSource string `json:"search_source"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || got.SearchSource != agent.SearchPublic {
+		t.Errorf("search_source = %q (%v), want %q", got.SearchSource, err, agent.SearchPublic)
 	}
 }

@@ -37,3 +37,28 @@ func TestDescribe(t *testing.T) {
 		}
 	}
 }
+
+// The Pi extension decided its local-search offer from a full doctor, whose
+// query against public instances took up to 40s before the offer showed.
+// SearchSource says where searches go from the configuration alone.
+func TestSearchSource(t *testing.T) {
+	cases := []struct {
+		name string
+		cfg  Config
+		want string
+	}{
+		{"off", Config{SearchEngine: "off", SearXNGURL: "auto"}, SearchOff},
+		{"no url", Config{}, SearchOff},
+		{"public", Config{SearXNGURL: "auto"}, SearchPublic},
+		{"public, any case", Config{SearchEngine: "SearXNG", SearXNGURL: "AUTO"}, SearchPublic},
+		{"configured", Config{SearXNGURL: "http://localhost:8888"}, SearchConfigured},
+		{"hosted", Config{SearchEngine: "exa", ExaAPIKey: "k"}, SearchHosted},
+		{"hosted without its key", Config{SearchEngine: "tavily"}, SearchInvalid},
+		{"unknown engine", Config{SearchEngine: "bing"}, SearchInvalid},
+	}
+	for _, tc := range cases {
+		if got := tc.cfg.SearchSource(); got != tc.want {
+			t.Errorf("%s: SearchSource() = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

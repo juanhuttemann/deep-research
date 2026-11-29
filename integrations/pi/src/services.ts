@@ -13,6 +13,34 @@ export const notNow = "Not now";
 export const neverAgain = "Don't ask again";
 export const accept = "Set up local search";
 
+// Search sources, as `drsh settings` names them in search_source: where a
+// run's searches go, read from drsh's configuration with no request.
+export const configuredSearxng = "configured_searxng";
+
+// parseSearchSource is search_source out of `drsh settings`, or undefined
+// from a drsh too old to print it (or output that is not its JSON).
+export function parseSearchSource(json: string): string | undefined {
+	try {
+		const s = (JSON.parse(json) as { search_source?: unknown }).search_source;
+		return typeof s === "string" ? s : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+// sourceProblem is why search has nothing of its own, where the source says
+// so without a query: search off, or the public instances. Those took a
+// full doctor, its query walking public instances for up to 40s, to say
+// what the configuration already did. A hosted engine is the user's own
+// choice and a query would spend its credit; an invalid setting is not a
+// SearXNG to set up (the run says what is wrong with it). A configured
+// SearXNG may be stopped: that one is checked (probeSearch).
+export function sourceProblem(source: string): string | undefined {
+	if (source === "off") return "search is off, so the model names pages from memory";
+	if (source === "public_searxng") return "it uses public SearXNG instances, which often refuse a run's searches";
+	return undefined;
+}
+
 // searchProblem is why search has nothing of its own, read from drsh
 // doctor's search line, or undefined where it has: a SearXNG or a hosted
 // service (Exa, Tavily, with its key) that answered. No search line (a

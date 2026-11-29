@@ -18,20 +18,33 @@ if (process.env.FAKE_LOG) appendFileSync(process.env.FAKE_LOG, JSON.stringify(ar
 const flag = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const reports = flag("reports") ?? ".";
 
+// FAKE_SEARCH picks where searches go (settings' search_source) and
+// doctor's search line: public instances, off, a configured SearXNG that
+// fails or answers, a hosted engine, an invalid setting; by default the
+// fixture's, a hosted engine, which is neither checked nor offered.
+// FAKE_SOURCE=none is a drsh too old to print search_source.
+const sources = { public: "public_searxng", off: "off", broken: "configured_searxng", ok: "configured_searxng", hosted: "hosted", invalid: "invalid" };
 if (args[0] === "settings") {
-	process.stdout.write(readFileSync(join(fixtures, "settings.json"), "utf8"));
+	const settings = JSON.parse(readFileSync(join(fixtures, "settings.json"), "utf8"));
+	if (sources[process.env.FAKE_SEARCH]) settings.search_source = sources[process.env.FAKE_SEARCH];
+	if (process.env.FAKE_SOURCE === "none") delete settings.search_source;
+	process.stdout.write(JSON.stringify(settings));
 	process.exit(0);
 }
-// FAKE_SEARCH picks doctor's search line: public instances, off, or
-// failing; by default a search of its own that answered.
 const searchLines = {
 	public: "! search   https://searx.example answered (9 results) — a public instance: every query goes to a third party you did not pick",
 	off: "✓ search   off — the model suggests URLs and each is fetched; one that cannot be fetched is unverified",
 	broken: "✗ search   unreachable: cannot reach SearXNG at http://localhost:8888",
 };
+// FAKE_DOCTOR_MS holds doctor back that long, as a search that stalls.
+// FAKE_PIDFILE gets doctor's pid, for a test that checks it was stopped.
 if (args[0] === "doctor") {
-	process.stdout.write(`✓ model\n${searchLines[process.env.FAKE_SEARCH] ?? "✓ search"}\n`);
-	process.exit(0);
+	if (process.env.FAKE_PIDFILE) writeFileSync(process.env.FAKE_PIDFILE, String(process.pid));
+	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.env.FAKE_DOCTOR_MS ?? 0));
+	const search = `${searchLines[process.env.FAKE_SEARCH] ?? "✓ search"}\n`;
+	process.stdout.write(args.includes("--only") ? search : `✓ model\n${search}`);
+	// As drsh: a broken check exits non-zero, its lines printed.
+	process.exit(search.startsWith("✗") ? 1 : 0);
 }
 if (args[0] === "ask") {
 	process.stdout.write(`answer to ${args[3]} from ${args[1]}\n`);

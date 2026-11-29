@@ -37,7 +37,7 @@ function fakePi() {
 	};
 	const ctx = {
 		hasUI: false,
-		ui: { notify: (m: string) => notes.push(m), setStatus: () => {} },
+		ui: { notify: (m: string) => notes.push(m), setStatus: () => {}, setWidget: () => {} },
 		sessionManager: { getBranch: () => entries },
 		modelRegistry: {},
 		isIdle: () => true,
@@ -46,13 +46,13 @@ function fakePi() {
 }
 
 // load imports the extension with DRSH_BIN set, which it reads when loaded.
-async function load(bin: string) {
+async function load(bin: string, o: { searchCheckMs?: number } = {}) {
 	const f = fakePi();
 	const was = process.env.DRSH_BIN;
 	process.env.DRSH_BIN = bin;
 	try {
 		const { default: deepResearch } = await import(`../src/index.ts?bin=${encodeURIComponent(bin)}`);
-		deepResearch(f.pi);
+		deepResearch(f.pi, o);
 	} finally {
 		if (was === undefined) delete process.env.DRSH_BIN;
 		else process.env.DRSH_BIN = was;
@@ -943,13 +943,14 @@ test("/research-resume asks whether to resume on the run's picked model or the d
 // title prefix, the start screen with Start and the plan with its first
 // option, under env; it returns the call's result, the titles asked, the
 // notices, the prompts handed to the agent and drsh's calls in order.
-async function offerRun(env: Record<string, string>, answers: Record<string, string> = {}, calls = 1) {
+async function offerRun(env: Record<string, string>, answers: Record<string, string> = {}, calls = 1, o: { searchCheckMs?: number } = {}) {
 	const dir = mkdtempSync(join(tmpdir(), "pi-dr-offer-"));
 	const log = join(dir, "args.log");
 	try {
 		// Runs one level down: "Don't ask again" is saved beside them.
 		return await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: join(dir, "runs"), ...env }, async () => {
-			const f = await load(fakeDrsh);
+			const f = await load(fakeDrsh, o);
+			const widgets: string[] = [];
 			const { ctx, seen } = uiCtx(f, (title, options) => {
 				const a = Object.entries(answers).find(([k]) => title.startsWith(k));
 				if (a) return a[1];
@@ -957,9 +958,15 @@ async function offerRun(env: Record<string, string>, answers: Record<string, str
 			});
 			// A tool call runs mid-turn.
 			ctx.isIdle = () => false;
+			// Every widget drawn above the editor, in order; "" is cleared.
+			const draw = ctx.ui.setWidget;
+			ctx.ui.setWidget = (key: string, lines?: string[]) => {
+				if (key === "deep-research") widgets.push(Array.isArray(lines) ? lines.join("\n") : lines ? "(component)" : "");
+				draw(key, lines);
+			};
 			const results = [];
 			for (let i = 0; i < calls; i++) results.push(await f.tools.get("deep_research")!.execute(String(i), { question: "Is Go faster?" }, undefined, undefined, ctx));
-			return { results, titles: seen.titles, notes: f.notes, prompts: f.prompts, drsh: logged(log) };
+			return { results, titles: seen.titles, notes: f.notes, prompts: f.prompts, drsh: logged(log), widgets };
 		});
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
@@ -1016,10 +1023,120 @@ test("search off or failing is offered too; search that answers is not", async (
 		const { titles } = await offerRun({ FAKE_SEARCH: which }, { "Web search has nothing": "Not now" });
 		assert.ok(titles.some((t) => t.startsWith("Web search has nothing") && why.test(t)), `${which}: ${titles.join(" | ")}`);
 	}
-	const { titles, prompts, results } = await offerRun({});
+	const { titles, prompts, results, drsh } = await offerRun({ FAKE_SEARCH: "ok" });
 	assert.ok(!titles.some((t) => t.startsWith("Web search")), titles.join(" | "));
+	assert.deepEqual(drsh.filter((a) => a[0] === "doctor"), [["doctor", "--only", "search"]]);
 	assert.equal(prompts.length, 0);
 	assert.equal(results[0].details.outcome.status, "complete");
+});
+
+// With public instances, the offer waited on a full drsh doctor (its query
+// walking public instances, then the model and scraper checks) for up to a
+// minute, with only the footer saying anything. Where drsh's configuration
+// already says (search off, public instances), it is offered at once; a
+// hosted engine is the user's choice, and its check would spend credit.
+test("the offer is decided from drsh's configuration: no doctor for off, public, hosted, or a drsh too old to say", async () => {
+	for (const [env, offered] of [
+		[{ FAKE_SEARCH: "public" }, true],
+		[{ FAKE_SEARCH: "off" }, true],
+		[{ FAKE_SEARCH: "hosted" }, false],
+		[{ FAKE_SEARCH: "invalid" }, false],
+		[{ FAKE_SEARCH: "public", FAKE_SOURCE: "none" }, false],
+	] as const) {
+		const { titles, drsh, results } = await offerRun({ ...env }, { "Web search has nothing": "Not now" });
+		assert.equal(titles.some((t) => t.startsWith("Web search has nothing")), offered, `${JSON.stringify(env)}: ${titles.join(" | ")}`);
+		assert.ok(!drsh.some((a) => a[0] === "doctor"), `${JSON.stringify(env)}: ${JSON.stringify(drsh)}`);
+		assert.equal(results[0].details.outcome.status, "complete");
+	}
+});
+
+// A configured SearXNG may be stopped: its search alone is checked, and
+// the check shows above the editor with its clock while it runs.
+test("a configured SearXNG gets a search-only check, shown while it runs and cleared after", async () => {
+	const { titles, drsh, widgets } = await offerRun({ FAKE_SEARCH: "broken", FAKE_DOCTOR_MS: "1300" }, { "Web search has nothing": "Not now" });
+	const doctors = drsh.filter((a) => a[0] === "doctor");
+	assert.deepEqual(doctors, [["doctor", "--only", "search"]]);
+	assert.ok(titles.some((t) => t.startsWith("Web search has nothing")), titles.join(" | "));
+	const checking = widgets.filter((w) => w.startsWith("Checking that your SearXNG answers"));
+	assert.ok(checking.some((w) => w.endsWith("0s")) && checking.some((w) => w.endsWith("1s")), `the clock did not tick: ${JSON.stringify(widgets)}`);
+	// Cleared before the offer opened and the run's own view drew.
+	assert.equal(widgets[widgets.indexOf(checking.at(-1)!) + 1], "", JSON.stringify(widgets));
+});
+
+// In the terminal the check is Pi's loader: from /research nothing else
+// could stop it, as Pi runs the next command only once this one returns.
+// Esc skips the check, and the run goes on to its settings screen.
+test("in the terminal the search check is a loader Esc skips, and the run goes on", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-offer-esc-"));
+	const log = join(dir, "args.log");
+	try {
+		const pidFile = join(dir, "doctor.pid");
+		await withEnv({ FAKE_SEARCH: "broken", FAKE_DOCTOR_MS: "5000", FAKE_QUESTIONS: "none", FAKE_LOG: log, FAKE_PIDFILE: pidFile, DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			let loader = "";
+			let settingsShown = false;
+			const ctx = {
+				...f.ctx,
+				hasUI: true,
+				mode: "tui",
+				ui: {
+					...f.ctx.ui,
+					theme: { fg: (_c: string, t: string) => t, bold: (t: string) => t },
+					input: async () => "a question",
+					select: async (title: string) => (title.startsWith("Web search") ? assert.fail("offered after a skipped check") : undefined),
+					custom: <T>(factory: (tui: unknown, theme: unknown, kb: unknown, done: (r: T) => void) => { render(w: number): string[]; handleInput?(d: string): void; dispose?(): void }) =>
+						new Promise<T>((resolve) => {
+							const c = factory({ requestRender: () => {} }, ctx.ui.theme, getKeybindings(), (r) => {
+								c.dispose?.();
+								resolve(r);
+							});
+							const text = c.render(120).join("\n");
+							if (text.includes("Checking that your SearXNG answers")) {
+								loader = text;
+								// Esc once the check is running, not on a guess at when.
+								const esc = setInterval(() => {
+									if (!existsSync(pidFile)) return;
+									clearInterval(esc);
+									c.handleInput?.("\x1b");
+								}, 10);
+							} else {
+								settingsShown = true;
+								c.dispose?.();
+								resolve(undefined as T);
+							}
+						}),
+				},
+			};
+			const started = Date.now();
+			await f.commands.get("research")!.handler("", ctx);
+			assert.match(loader, /esc skips the check/, loader);
+			assert.ok(Date.now() - started < 3000, `Esc did not skip the check: ${Date.now() - started}ms`);
+			assert.ok(settingsShown, "the run did not go on to its settings screen");
+			assert.deepEqual(logged(log).filter((a) => a[0] === "doctor"), [["doctor", "--only", "search"]]);
+			// Skipped is stopped: the check's process does not run on.
+			const pid = Number(readFileSync(pidFile, "utf8"));
+			const alive = () => {
+				try {
+					process.kill(pid, 0);
+					return true;
+				} catch {
+					return false;
+				}
+			};
+			for (let i = 0; i < 100 && alive(); i++) await new Promise((r) => setTimeout(r, 20));
+			assert.ok(!alive(), "the skipped check's drsh kept running");
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("a search check that runs past its limit offers nothing, says so, and the run goes on", async () => {
+	const { titles, notes, results, widgets } = await offerRun({ FAKE_SEARCH: "broken", FAKE_DOCTOR_MS: "3000" }, {}, 1, { searchCheckMs: 300 });
+	assert.ok(!titles.some((t) => t.startsWith("Web search")), titles.join(" | "));
+	assert.ok(notes.some((n) => /search check took over/.test(n)), notes.join(" | "));
+	assert.equal(results[0].details.outcome.status, "complete");
+	assert.ok(widgets.includes(""), JSON.stringify(widgets));
 });
 
 // /research is typed with the agent idle: the setup is sent as a new

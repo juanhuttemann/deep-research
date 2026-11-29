@@ -38,10 +38,18 @@ setup, while Exa, Tavily and Firecrawl use their keys from `drsh setup`.
 ### Local search
 
 Public SearXNG instances often refuse a run's searches, and with search
-off the model names pages from memory. Where search has nothing of its own
-(`drsh doctor`'s search line), the first run of a session (yours or the
-agent's) offers to set up a local SearXNG in Docker or Podman, or to start
-the one you have; `/research-doctor` offers it each time. "Not now" is
+off the model names pages from memory. Where search has nothing of its own,
+the first run of a session (yours or the agent's) offers to set up a local
+SearXNG in Docker or Podman, or to start the one you have;
+`/research-doctor` offers it each time. Search off or public instances are
+read from drsh's configuration (`drsh settings`), so the offer shows at
+once; a SearXNG you configured gets one search first (`drsh doctor --only
+search`, shown with a spinner that Esc skips), and the offer when that
+search fails. A check that runs past 15s or is skipped offers nothing, and
+the run goes on. Before a run, a hosted engine (Exa, Tavily) is neither
+checked nor offered; `/research-doctor` checks
+everything, and offers local search when its search check fails. With a
+drsh from 0.41 or earlier, only `/research-doctor` offers it. "Not now" is
 the default, and "Don't ask again" stops the offer before runs (delete
 `deep-research-pi/no-search-offer` in your cache folder, `~/.cache` on
 Linux, to undo it). Accepted, the

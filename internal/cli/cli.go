@@ -261,14 +261,28 @@ func doctorCmd(load func() (Deps, error)) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			only, _ := cmd.Flags().GetString("only")
+			if only != "" && only != "search" {
+				return fmt.Errorf("--only: unknown check %q (want search)", only)
+			}
+			if only != "" && len(domains) > 0 {
+				return errors.New("--only search checks search alone; --domains is a check of its own")
+			}
 			d, err := load()
 			if err != nil {
 				return err
+			}
+			if only == "search" {
+				return runSearchDoctor(cmd, d)
 			}
 			return runDoctor(cmd, d, domains)
 		},
 	}
 	cmd.Flags().StringSlice("domains", nil, "also check that these sites can be searched and read (comma-separated)")
+	// --only search is the one check a program offering to set up search
+	// waits on (the Pi extension's offer): the model and scraper checks
+	// before and after it added up to 20s each to a question about search.
+	cmd.Flags().String("only", "", "run one check alone: search")
 	return cmd
 }
 
@@ -276,7 +290,9 @@ func doctorCmd(load func() (Deps, error)) *cobra.Command {
 // now would take: the list the terminal and the serve page draw their
 // controls from, with each option's flag. An integration outside Go (the Pi
 // extension) builds its controls from it, so it carries no copy of the
-// tiers, counts or the instant bundle to drift.
+// tiers, counts or the instant bundle to drift. search_source is where
+// searches go (agent.Config.SearchSource), read from the configuration: the
+// extension decides its local-search offer from it without a query.
 func settingsCmd(load func() (Deps, error)) *cobra.Command {
 	return &cobra.Command{
 		Use:   "settings",
@@ -290,8 +306,9 @@ func settingsCmd(load func() (Deps, error)) *cobra.Command {
 			enc := json.NewEncoder(cmd.OutOrStdout())
 			enc.SetIndent("", "  ")
 			return enc.Encode(struct {
-				Settings []ui.Setting `json:"settings"`
-			}{ui.Settings(defaultSettings(d.Config))})
+				Settings     []ui.Setting `json:"settings"`
+				SearchSource string       `json:"search_source"`
+			}{ui.Settings(defaultSettings(d.Config)), d.Config.SearchSource()})
 		},
 	}
 }
@@ -1163,11 +1180,36 @@ func runDoctor(cmd *cobra.Command, d Deps, domains []string) error {
 			fmt.Fprintf(out, "  %-8s → move its deep-research settings to %s\n", "", filepath.Join(dirs[0], filepath.Base(f)))
 		}
 	}
-	problems := 0
 	checks := agent.Diagnose(cmd.Context(), d.Config.Config)
 	if len(domains) > 0 {
 		checks = append(checks, agent.DiagnoseDomains(cmd.Context(), d.Config.Config, domains)...)
 	}
+	problems, w := printChecks(out, checks)
+	warnings += w
+	fmt.Fprintf(out, "  budget   %s\n", callBudget(d.Config.SearchEnabled()))
+	if problems > 0 {
+		return fmt.Errorf("doctor found %d problem(s)", problems)
+	}
+	if warnings > 0 {
+		fmt.Fprintf(out, "ready to run, with %d warning(s) above\n", warnings)
+		return nil
+	}
+	fmt.Fprintln(out, "ready to run")
+	return nil
+}
+
+// runSearchDoctor is doctor's search line alone (doctor --only search),
+// failing as doctor does when search is broken.
+func runSearchDoctor(cmd *cobra.Command, d Deps) error {
+	if problems, _ := printChecks(cmd.OutOrStdout(), []agent.Check{agent.CheckSearch(cmd.Context(), d.Config.Config)}); problems > 0 {
+		return fmt.Errorf("doctor found %d problem(s)", problems)
+	}
+	return nil
+}
+
+// printChecks prints doctor's lines, each with its next step when it failed
+// or warned, and counts the failures and warnings.
+func printChecks(out io.Writer, checks []agent.Check) (problems, warnings int) {
 	for _, c := range checks {
 		mark := "✓"
 		switch {
@@ -1181,16 +1223,7 @@ func runDoctor(cmd *cobra.Command, d Deps, domains []string) error {
 			fmt.Fprintf(out, "  %-8s → %s\n", "", c.Fix)
 		}
 	}
-	fmt.Fprintf(out, "  budget   %s\n", callBudget(d.Config.SearchEnabled()))
-	if problems > 0 {
-		return fmt.Errorf("doctor found %d problem(s)", problems)
-	}
-	if warnings > 0 {
-		fmt.Fprintf(out, "ready to run, with %d warning(s) above\n", warnings)
-		return nil
-	}
-	fmt.Fprintln(out, "ready to run")
-	return nil
+	return problems, warnings
 }
 
 // configSource names the config.yaml a run reads, or the embedded defaults
