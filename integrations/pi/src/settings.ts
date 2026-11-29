@@ -111,6 +111,17 @@ export function effective(settings: Setting[], values: Record<string, string>): 
 
 // fromParams reads the settings out of a tool call's parameters, as strings:
 // a count arrives as a number.
+// toParams is fromParams undone: values as deep_research's parameters,
+// counts as numbers, for a call the agent is asked to make.
+export function toParams(settings: Setting[], values: Record<string, string>): Record<string, string | number> {
+	const out: Record<string, string | number> = {};
+	for (const s of settings) {
+		const v = values[s.key];
+		if (v !== undefined) out[paramName(s.key)] = s.count && /^\d+$/.test(v) ? Number(v) : v;
+	}
+	return out;
+}
+
 export function fromParams(settings: Setting[], params: Record<string, unknown>): Record<string, string> {
 	const out: Record<string, string> = {};
 	for (const s of settings) {

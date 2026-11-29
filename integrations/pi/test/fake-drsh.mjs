@@ -22,8 +22,15 @@ if (args[0] === "settings") {
 	process.stdout.write(readFileSync(join(fixtures, "settings.json"), "utf8"));
 	process.exit(0);
 }
+// FAKE_SEARCH picks doctor's search line: public instances, off, or
+// failing; by default a search of its own that answered.
+const searchLines = {
+	public: "! search   https://searx.example answered (9 results) — a public instance: every query goes to a third party you did not pick",
+	off: "✓ search   off — the model suggests URLs and each is fetched; one that cannot be fetched is unverified",
+	broken: "✗ search   unreachable: cannot reach SearXNG at http://localhost:8888",
+};
 if (args[0] === "doctor") {
-	process.stdout.write("✓ model\n✓ search\n");
+	process.stdout.write(`✓ model\n${searchLines[process.env.FAKE_SEARCH] ?? "✓ search"}\n`);
 	process.exit(0);
 }
 if (args[0] === "ask") {

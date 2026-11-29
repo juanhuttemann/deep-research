@@ -5,7 +5,7 @@
 // counted in the session.
 
 import { mkdir, mkdtemp } from "node:fs/promises";
-import { realpathSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai";
@@ -19,8 +19,9 @@ import { findDrsh, installCommand, installedBin, runInstaller } from "./install.
 import type { Question } from "./events.ts";
 import { planLines, subTopicNames, tooMany, withSubTopics, type Plan } from "./plan.ts";
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
-import { declined, research, type Hooks, type Request, type Result, type RunRecord } from "./research.ts";
+import { declined, research, settingUpSearch, type Hooks, type Request, type Result, type RunRecord } from "./research.ts";
 import { runPlain } from "./runner.ts";
+import { accept, neverAgain, offerText, searchProblem, setupPrompt } from "./services.ts";
 import {
 	completions,
 	describe,
@@ -28,6 +29,7 @@ import {
 	fromParams,
 	implied,
 	paramName,
+	toParams,
 	parseCommandArgs,
 	parseSettings,
 	step,
@@ -37,6 +39,11 @@ import {
 import { type MenuResult, pick as pickWithNotice, pickFiltered, SettingsMenu, startLabel } from "./menu.ts";
 
 const modelEntry = "deep-research-model";
+// searchCheckMs bounds the drsh doctor the local-search offer reads: a
+// search that stalls must not hold up the run that asked for long. Doctor
+// prints only once its checks are done, and gives search 40s of its own:
+// cut shorter, a stalled search was never reported, and never offered.
+const searchCheckMs = 60_000;
 const runEntry = "deep-research-run";
 
 // Resumed is the model a resume goes on (undefined: the default), and the
@@ -53,6 +60,12 @@ const installHelp = [
 	"  Windows: iex (irm https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.ps1)",
 	"or set DRSH_BIN to its path.",
 ].join("\n");
+
+// noSearchOfferFile marks "Don't ask again" for the local-search offer,
+// beside the runs: the extension's own, as drsh's config is the user's.
+function noSearchOfferFile(): string {
+	return join(dirname(reportsRoot()), "no-search-offer");
+}
 
 function reportsRoot(): string {
 	if (process.env.DEEP_RESEARCH_PI_RUNS) return process.env.DEEP_RESEARCH_PI_RUNS;
@@ -234,6 +247,56 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// closing is set from session_shutdown to the next session_start: no
 	// install is offered while the session winds down.
 	let closing = false;
+	// searchOffered: the local-search offer was looked at this session. It
+	// is made once a session: asked before every run, "Not now" was a
+	// question each time.
+	let searchOffered = false;
+
+	// offerLocalSearch offers, where drsh doctor says search has nothing of
+	// its own, to have the agent set up a local SearXNG before the run that
+	// needs it. Accepted, the setup is handed to the agent (handOff) and
+	// true returned: the run waits for it. Asked of the user only: with no
+	// UI nothing is offered. always is the doctor's: the place to set things
+	// up offers each time, from the doctor output it already has. then is
+	// the request's last line, what the agent does once search answers.
+	async function offerLocalSearch(ctx: ExtensionContext, signal: AbortSignal | undefined, then: string | undefined, always = false, doctor?: string): Promise<boolean> {
+		if ((searchOffered && !always) || !ctx.hasUI || signal?.aborted) return false;
+		searchOffered = true;
+		if (!always && existsSync(noSearchOfferFile())) return false;
+		if (doctor === undefined) {
+			ctx.ui.setStatus("deep-research", "checking web search…");
+			const bounded = AbortSignal.any([AbortSignal.timeout(searchCheckMs), ...(signal ? [signal] : [])]);
+			// Its model line may fail (Pi answers a run's model calls, not
+			// drsh's own config): only the search line is read.
+			doctor = (await runPlain(bin(), ["doctor"], { signal: bounded }).finally(() => ctx.ui.setStatus("deep-research", undefined))).stdout;
+		}
+		const problem = searchProblem(doctor);
+		if (!problem || signal?.aborted) return false;
+		const q = offerText(problem);
+		const pick = await ctx.ui.select(q.title, q.options, { signal });
+		if (signal?.aborted) return false;
+		if (pick === neverAgain) {
+			try {
+				mkdirSync(dirname(noSearchOfferFile()), { recursive: true });
+				writeFileSync(noSearchOfferFile(), "");
+				ctx.ui.notify("Not offered again before a run; /research-doctor still offers it", "info");
+			} catch (err) {
+				ctx.ui.notify(`could not save it: ${(err as Error).message}`, "warning");
+			}
+		}
+		if (pick !== accept) return false;
+		handOff(ctx, setupPrompt(bin(), then));
+		return true;
+	}
+
+	// handOff sends text to the agent as the user's message. Mid-turn (the
+	// agent's deep_research call) it steers: it is read right after the
+	// call's result, before the agent does anything else; queued after the
+	// turn, the agent went on without search, or called again.
+	function handOff(ctx: ExtensionContext, text: string): void {
+		if (ctx.isIdle()) pi.sendUserMessage(text);
+		else pi.sendUserMessage(text, { deliverAs: "steer" });
+	}
 
 	// ensureDrsh is ensureSettings that, where drsh is not installed and the
 	// user can be asked, offers to install it first. The gallery's install
@@ -694,6 +757,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			let ran = model ?? resumed.model;
 			if (r.kind === "new") {
 				const asked = r.run.question;
+				if (await offerLocalSearch(ctx, abort.signal, "Then call deep_research again with the same arguments.")) {
+					return { result: settingUpSearch(asked) };
+				}
 				const confirmed = await confirmRun(ctx, await ensureSettings(), r.run, r.run.values, model, abort.signal);
 				if (!confirmed) return { result: declined(asked, abort.signal.aborted ? "the run was stopped at the settings screen" : "the user closed the settings screen") };
 				r = { ...r, run: confirmed.run };
@@ -904,6 +970,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 
 	pi.on("session_start", async (_event, ctx) => {
 		session++;
+		searchOffered = false;
 		closing = false;
 		restoreBranch(ctx);
 		try {
@@ -1245,6 +1312,11 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		}
 		const question = parsed.question || (await ctx.ui.input("Research question", "what should the run find out?", { signal: abort.signal }))?.trim();
 		if (!question) return;
+		// Accepted, the research is the agent's to run once search answers:
+		// started now, it would search with what was just found wanting.
+		// The options typed with it go too: the run made then is the one asked.
+		if (await offerLocalSearch(ctx, abort.signal, `Then call deep_research with these arguments: ${JSON.stringify({ question, ...toParams(s, parsed.values), ...(parsed.domains.length ? { domains: parsed.domains } : {}) })}`)) return;
+		if (abort.signal.aborted) return;
 		let run: NewRun = { question, values: parsed.values, domains: parsed.domains };
 		let model: string | undefined;
 		// Flags typed with the command are the user's own choice: no screen
@@ -1389,6 +1461,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				const { value: r } = await withEndpoint(ctx, model, undefined, (env) => runPlain(bin(), ["doctor"], { env }));
 				const verdict = r.code === 0 ? "drsh doctor: ready" : "drsh doctor: something is broken (✗ lines)";
 				pi.sendMessage({ customType: "deep-research-doctor", content: `${verdict}\n\n${(r.stdout + r.stderr).trim()}`, display: true });
+				// What it found wanting in search, the agent can set up.
+				await offerLocalSearch(ctx, undefined, undefined, true, r.stdout);
 			} catch (err) {
 				const e = err as NodeJS.ErrnoException;
 				ctx.ui.notify(e.code === "ENOENT" ? `drsh was not found.\n${installHelp}` : e.message, "error");

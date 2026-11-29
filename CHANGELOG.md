@@ -7,6 +7,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Changed
 
+- docs/services.md published SearXNG on every interface (`-p 8888:8080`),
+  open to anyone on the network; it binds it to `127.0.0.1` now.
+- Pi extension: where `drsh doctor` says search has nothing of its own,
+  the first run of a session offers to have the agent set up a local
+  SearXNG, following docs/services.md.
 - Pi extension: the settings screen shows the model that answers the run,
   marked `· agent` when the agent named one, and lets you pick another for
   that run; a model Pi has no sign-in for is refused before anything runs

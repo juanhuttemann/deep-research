@@ -8,6 +8,17 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- Where `drsh doctor` says web search has nothing of its own (search off,
+  public instances, a search that does not answer), the first run of a
+  session offers to set up a local SearXNG in Docker or Podman, or start
+  the one you have. Accepted, the agent does it, pointed at
+  deep-research's setup guide (docs/services.md), and the run waits, to be
+  called again once `drsh doctor` says search answers. "Not now" is the
+  default, "Don't ask again" stops it before runs, and `/research-doctor`
+  offers it each time.
+
 ### Changed
 
 - The settings screen shows the model that answers the run on its last

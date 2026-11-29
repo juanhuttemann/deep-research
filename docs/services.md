@@ -16,6 +16,9 @@ search snippet, marked `snippet only`. Explicit `scraper: none` keeps all
 sources as snippets
 ([configuration.md](configuration.md#research-modes)).
 
+In Pi, where search has nothing of its own, the deep-research extension
+offers to have its agent follow this guide for you.
+
 For SearXNG alone, "local SearXNG in Docker" in `drsh setup search` (or
 `drsh init --docker`) writes a ready `docker-compose.yml` and settings file
 (JSON enabled, bound to localhost) and points the config at it:
@@ -70,11 +73,16 @@ two blocks above, so this file stays valid across upgrades.
 
 ```sh
 docker run --name searxng -d --restart unless-stopped \
-    -p 8888:8080 \
+    -p 127.0.0.1:8888:8080 \
     -e FORCE_OWNERSHIP=false \
     -v "$PWD/searxng/config/:/etc/searxng/" \
     docker.io/searxng/searxng:latest
 ```
+
+Publish it on `127.0.0.1` as shown: SearXNG has no login, and `-p
+8888:8080` alone publishes it on every interface, for anyone on the network
+to search through. `chmod 600 searxng/config/settings.yml` keeps its secret
+to you.
 
 Set `FORCE_OWNERSHIP=false` as shown. Without it the container takes
 ownership of everything in the mounted directory, and later edits to

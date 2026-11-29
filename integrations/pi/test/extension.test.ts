@@ -24,12 +24,15 @@ function fakePi() {
 	const notes: string[] = [];
 	const renderers = new Map<string, Renderer>();
 	const entries = [{ type: "custom", customType: "deep-research-model", data: { kind: "drsh" } }];
+	// prompts: what the extension sent the agent as the user's message.
+	const prompts: { text: string; deliverAs?: string }[] = [];
 	const pi = {
 		registerTool: (t: Tool) => tools.set(t.name, t),
 		registerCommand: (name: string, c: { handler: (args: string, ctx: unknown) => Promise<void> }) => commands.set(name, c),
 		on: (name: string, h: Handler) => handlers.set(name, h),
 		appendEntry: (customType: string, data: unknown) => entries.push({ type: "custom", customType, data: data as { kind: "drsh" } }),
 		sendMessage: (_message: unknown, _options?: unknown) => {},
+		sendUserMessage: (text: string, options?: { deliverAs?: string }) => void prompts.push({ text, deliverAs: options?.deliverAs }),
 		registerMessageRenderer: (type: string, r: Renderer) => renderers.set(type, r),
 	};
 	const ctx = {
@@ -37,8 +40,9 @@ function fakePi() {
 		ui: { notify: (m: string) => notes.push(m), setStatus: () => {} },
 		sessionManager: { getBranch: () => entries },
 		modelRegistry: {},
+		isIdle: () => true,
 	};
-	return { pi, ctx, tools, commands, handlers, notes, renderers };
+	return { pi, ctx, tools, commands, handlers, notes, renderers, prompts };
 }
 
 // load imports the extension with DRSH_BIN set, which it reads when loaded.
@@ -549,6 +553,10 @@ function uiCtx(f: Awaited<ReturnType<typeof load>>, pick: (title: string, option
 	return { ctx, seen };
 }
 
+// readOnly is a drsh call that spends and changes nothing: its settings,
+// and the doctor the local-search offer reads.
+const readOnly = (a: string[]) => a[0] === "settings" || a[0] === "doctor";
+
 const logged = (log: string) => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]) : []);
 
 // Asked in chat, a research ran on the agent's wording of the question,
@@ -623,7 +631,7 @@ test("a tool call naming a model Pi has no sign-in for is refused before anythin
 				/no sign-in for nosign.*leave model unset/,
 			);
 			assert.deepEqual(seen.titles, [], "the start screen opened for a run that cannot go");
-			assert.deepEqual(logged(log).filter((a) => a[0] !== "settings"), [], "drsh ran");
+			assert.deepEqual(logged(log).filter((a) => !readOnly(a)), [], "drsh ran");
 		});
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
@@ -671,7 +679,7 @@ test("a tool call closed at the settings screen runs nothing and tells the agent
 			assert.equal(r.isError, false);
 			assert.equal(r.details.outcome.status, "cancelled");
 			assert.match(r.content[0].text, /Nothing was spent.*do not start or resume it again unless they ask/s);
-			assert.deepEqual(logged(log).filter((a) => a[0] !== "settings"), [], "drsh ran for a declined run");
+			assert.deepEqual(logged(log).filter((a) => !readOnly(a)), [], "drsh ran for a declined run");
 			// Nothing ran, so there is nothing to resume.
 			await f.commands.get("research-resume")!.handler("", ctx);
 			assert.ok(f.notes.some((n) => /No research run in this session yet/.test(n)), JSON.stringify(f.notes));
@@ -931,6 +939,144 @@ test("/research-resume asks whether to resume on the run's picked model or the d
 	}
 });
 
+// offerRun is a tool call with the UI whose dialogs answer from answers by
+// title prefix, the start screen with Start and the plan with its first
+// option, under env; it returns the call's result, the titles asked, the
+// notices, the prompts handed to the agent and drsh's calls in order.
+async function offerRun(env: Record<string, string>, answers: Record<string, string> = {}, calls = 1) {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-offer-"));
+	const log = join(dir, "args.log");
+	try {
+		// Runs one level down: "Don't ask again" is saved beside them.
+		return await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: join(dir, "runs"), ...env }, async () => {
+			const f = await load(fakeDrsh);
+			const { ctx, seen } = uiCtx(f, (title, options) => {
+				const a = Object.entries(answers).find(([k]) => title.startsWith(k));
+				if (a) return a[1];
+				return title === "Review the plan" ? options[0] : "▶ Start";
+			});
+			// A tool call runs mid-turn.
+			ctx.isIdle = () => false;
+			const results = [];
+			for (let i = 0; i < calls; i++) results.push(await f.tools.get("deep_research")!.execute(String(i), { question: "Is Go faster?" }, undefined, undefined, ctx));
+			return { results, titles: seen.titles, notes: f.notes, prompts: f.prompts, drsh: logged(log) };
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+const isCall = (...want: string[]) => (a: string[]) => want.every((w, i) => a[i] === w);
+
+// In a session, an agent with no web search of its own worked out Docker by
+// hand, and did it badly. Offered before the run, once a session, "Not
+// now" first; accepted, the setup is the agent's, pointed at the guide,
+// and the run waits.
+test("a run with no search of its own is offered local search, handed to the agent with the guide, and held", async () => {
+	const { results, titles, prompts, drsh } = await offerRun({ FAKE_SEARCH: "public" }, { "Web search has nothing": "Set up local search" }, 2);
+	const offer = titles.filter((t) => t.startsWith("Web search has nothing"));
+	assert.equal(offer.length, 1, `offered ${offer.length} times in a session: ${titles.join(" | ")}`);
+	assert.match(offer[0], /public SearXNG instances/);
+	assert.equal(results[0].details.outcome.status, "cancelled");
+	assert.match(results[0].content[0].text, /set up local web search first.*call deep_research again/s);
+	assert.equal(prompts.length, 1, JSON.stringify(prompts));
+	// Steered: read right after the result, before the agent goes on.
+	assert.equal(prompts[0].deliverAs, "steer");
+	assert.ok(prompts[0].text.includes("github.com/juanhuttemann/deep-research/blob/main/docs/services.md"), prompts[0].text);
+	// The drsh Pi runs, which need not be the one on PATH.
+	assert.ok(prompts[0].text.includes(`${fakeDrsh} doctor`), prompts[0].text);
+	assert.match(prompts[0].text, /Search needs SearXNG.*Firecrawl.*don't install it.*sudo.*call deep_research again with the same arguments/s);
+	// Held: nothing planned before the setup; the next call runs.
+	assert.equal(drsh.filter((a) => a.includes("--plan-only")).length, 1, JSON.stringify(drsh));
+	assert.equal(results[1].details.outcome.status, "complete");
+});
+
+test("Don't ask again holds across sessions; Not now runs as it was", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-offer-never-"));
+	try {
+		const runs = join(dir, "runs");
+		const never = await offerRun({ FAKE_SEARCH: "public", DEEP_RESEARCH_PI_RUNS: runs }, { "Web search has nothing": "Don't ask again" });
+		assert.equal(never.prompts.length, 0);
+		assert.equal(never.results[0].details.outcome.status, "complete");
+		assert.ok(existsSync(join(dir, "no-search-offer")));
+		// A new session, the same machine: not asked, and no doctor run for it.
+		const next = await offerRun({ FAKE_SEARCH: "public", DEEP_RESEARCH_PI_RUNS: runs });
+		assert.ok(!next.titles.some((t) => t.startsWith("Web search")), next.titles.join(" | "));
+		assert.ok(!next.drsh.some(isCall("doctor")), JSON.stringify(next.drsh));
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+	const later = await offerRun({ FAKE_SEARCH: "public" }, { "Web search has nothing": "Not now" });
+	assert.equal(later.prompts.length, 0);
+	assert.equal(later.results[0].details.outcome.status, "complete");
+});
+
+test("search off or failing is offered too; search that answers is not", async () => {
+	for (const [which, why] of [["off", /search is off/], ["broken", /search does not work \(unreachable/]] as const) {
+		const { titles } = await offerRun({ FAKE_SEARCH: which }, { "Web search has nothing": "Not now" });
+		assert.ok(titles.some((t) => t.startsWith("Web search has nothing") && why.test(t)), `${which}: ${titles.join(" | ")}`);
+	}
+	const { titles, prompts, results } = await offerRun({});
+	assert.ok(!titles.some((t) => t.startsWith("Web search")), titles.join(" | "));
+	assert.equal(prompts.length, 0);
+	assert.equal(results[0].details.outcome.status, "complete");
+});
+
+// /research is typed with the agent idle: the setup is sent as a new
+// message, and ends on running the research asked for.
+test("accepted from /research, the agent sets search up and then runs the question", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-offer-cmd-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_SEARCH: "public", FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			const { ctx } = uiCtx(f, (title) => (title.startsWith("Web search has nothing") ? "Set up local search" : "▶ Start"));
+			await f.commands.get("research")!.handler("--topics 3 --domains go.dev Is Go faster?", ctx);
+			assert.equal(f.prompts.length, 1);
+			assert.equal(f.prompts[0].deliverAs, undefined);
+			// The options typed go with the question: the run made after is the one asked.
+			const call = f.prompts[0].text.match(/Then call deep_research with these arguments: (.*)$/)?.[1];
+			assert.deepEqual(JSON.parse(call ?? "null"), { question: "Is Go faster?", topics: 3, domains: ["go.dev"] });
+			assert.ok(logged(log).every(readOnly), JSON.stringify(logged(log)));
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// The doctor offers from what it found, each time: one doctor run, then
+// the question.
+test("the doctor offers from its own search line, and hands the setup over", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-offer-doc-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_SEARCH: "public", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			const { ctx } = uiCtx(f, (title) => (title.startsWith("Web search has nothing") ? "Set up local search" : undefined));
+			await f.commands.get("research-doctor")!.handler("", ctx);
+			assert.equal(f.prompts.length, 1);
+			assert.doesNotMatch(f.prompts[0].text, /deep_research/);
+			assert.equal(logged(log).filter((a) => a[0] === "doctor").length, 1, JSON.stringify(logged(log)));
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("nothing is asked headless", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-offer-headless-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_SEARCH: "public", FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?" }, undefined, undefined, f.ctx);
+			assert.ok(!logged(log).some((a) => a[0] === "doctor"), JSON.stringify(logged(log)));
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 // The per-run model list took no signal: a run stopped while it was open
 // waited on the user, and the session's research slot stayed taken.
 test("a stop closes the start screen's model list in the terminal", async () => {
@@ -1083,7 +1229,7 @@ test("a tool call whose plan is declined searches nothing", async () => {
 			const r = await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?" }, undefined, undefined, ctx);
 			assert.equal(r.details.outcome.status, "cancelled");
 			assert.match(r.content[0].text, /plan was declined.*Web research did not start.*do not start or resume it again/s);
-			const searched = logged(log).filter((a) => a[0] !== "settings" && !a.includes("--plan-only") && !a.includes("--clarify-only"));
+			const searched = logged(log).filter((a) => !readOnly(a) && !a.includes("--plan-only") && !a.includes("--clarify-only"));
 			assert.deepEqual(searched, [], "a declined plan ran drsh's search");
 		});
 	} finally {
@@ -1104,7 +1250,7 @@ test("a tool call whose clarifying questions are dismissed searches nothing", as
 			assert.ok(seen.titles.length > 1, "no clarifying question was put to the user");
 			assert.equal(r.details.outcome.status, "cancelled");
 			assert.match(r.content[0].text, /clarifying questions were dismissed.*do not start or resume it again/s);
-			const searched = logged(log).filter((a) => a[0] !== "settings" && !a.includes("--clarify-only"));
+			const searched = logged(log).filter((a) => !readOnly(a) && !a.includes("--clarify-only"));
 			assert.deepEqual(searched, [], "dismissed questions went on to plan or search");
 		});
 	} finally {

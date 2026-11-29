@@ -35,6 +35,21 @@ drsh's search and scraper settings still apply. SearXNG works with no
 setup, while Exa, Tavily and Firecrawl use their keys from `drsh setup`.
 `/research-doctor` checks them.
 
+### Local search
+
+Public SearXNG instances often refuse a run's searches, and with search
+off the model names pages from memory. Where search has nothing of its own
+(`drsh doctor`'s search line), the first run of a session (yours or the
+agent's) offers to set up a local SearXNG in Docker or Podman, or to start
+the one you have; `/research-doctor` offers it each time. "Not now" is
+the default, and "Don't ask again" stops the offer before runs (delete
+`deep-research-pi/no-search-offer` in your cache folder, `~/.cache` on
+Linux, to undo it). Accepted, the
+agent does it, following deep-research's
+[setup guide](https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md),
+and asks you before anything that needs sudo; the run waits, and is made
+again once `drsh doctor` says search answers.
+
 ## Ask Pi
 
 Ask Pi to research something, and it calls the `deep_research` tool. A run
@@ -124,7 +139,7 @@ fact-checked.
 | `/research-stop` | Ends the research run, `/research`'s or the agent's. One stopped after its search began keeps a checkpoint; one stopped before can be asked again with `/research-resume`. |
 | `/research-resume [checkpoint]` | Continues the last stopped, failed or incomplete run, or the checkpoint given, without repeating finished searches. A run stopped before drsh's first checkpoint starts again with the same question, settings and answers, and the plan you approved, edits included. A run on a model picked for it asks whether to resume on that model or your default, and asks before your default stands in for one Pi can no longer use. |
 | `/research-model` | Picks the model runs use: Pi's current model (the default), another of Pi's models (a cheaper one, say, for the many calls a run makes), or drsh's own configured model. Type to filter the list. |
-| `/research-doctor` | Checks the model (through Pi), search and the scraper. |
+| `/research-doctor` | Checks the model (through Pi), search and the scraper; first offers a local SearXNG where search has nothing of its own ([Local search](#local-search)). |
 
 ## Files
 

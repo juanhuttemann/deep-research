@@ -105,6 +105,18 @@ export function declined(question: string, why: string): Result {
 	return { text: `deep-research run cancelled: ${why}. Nothing was spent and web research did not start. ${noRetry}`, details, isError: false };
 }
 
+// settingUpSearch is a run held for the local search the user chose to set
+// up first: the setup is their next message, read after this result, and
+// ends on calling deep_research again.
+export function settingUpSearch(question: string): Result {
+	const details: ResearchDetails = { question, stage: "done", outcome: { status: "cancelled", detail: "held for the local web search the user chose to set up first; nothing was spent", artifacts: [] } };
+	return {
+		text: "deep-research did not start: the user chose to set up local web search first. Their request with the steps follows this result; once `drsh doctor` says search answered, call deep_research again with the same question.",
+		details,
+		isError: false,
+	};
+}
+
 // failedStage is a stage that ended without the output it exists for.
 function failedStage(details: ResearchDetails, r: JsonlResult, what: string): Result | undefined {
 	if (r.aborted && r.done?.status !== "failed") {
