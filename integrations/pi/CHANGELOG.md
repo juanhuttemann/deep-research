@@ -6,7 +6,7 @@ notice when a session starts. Versions before 0.3.0 are listed under
 "Pi extension" in the repository's
 [CHANGELOG](https://github.com/juanhuttemann/deep-research/blob/main/CHANGELOG.md).
 
-## [Unreleased]
+## [0.6.0] - 2026-11-29
 
 ### Added
 
