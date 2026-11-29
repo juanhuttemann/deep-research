@@ -1,4 +1,4 @@
-package archive
+package kb
 
 import (
 	"context"
@@ -24,7 +24,7 @@ func (c *counting) decode(data []byte) (Record, error) {
 	return testDecode(data)
 }
 
-func cachedSearch(t *testing.T, a Archive, q string) *SearchResult {
+func cachedSearch(t *testing.T, a Base, q string) *SearchResult {
 	t.Helper()
 	res, err := a.Search(context.Background(), q, 10)
 	if err != nil {
@@ -44,7 +44,7 @@ func TestWarmIndexDecodesOnlyWhatChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := &counting{}
-	a := Archive{Root: root, Decode: c.decode}
+	a := Base{Root: root, Decode: c.decode}
 	cachedSearch(t, a, "quartz")
 	if got := c.n.Load(); got != 3 {
 		t.Fatalf("cold search decoded %d files, want 3", got)
@@ -68,7 +68,7 @@ func TestSameSizeRewriteWithRestoredMtimeIsSeen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := Archive{Root: root, Decode: testDecode}
+	a := Base{Root: root, Decode: testDecode}
 	cachedSearch(t, a, "basalt")
 	writeRun(t, path, run("q", day(1), "gabbro", "https://a.example/"))
 	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
@@ -89,7 +89,7 @@ func TestDeletedRunLeavesTheIndex(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "a.json")
 	writeRun(t, path, run("q", day(1), "pumice", "https://a.example/"))
-	a := Archive{Root: root, Decode: testDecode}
+	a := Base{Root: root, Decode: testDecode}
 	cachedSearch(t, a, "pumice")
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
@@ -168,7 +168,7 @@ func TestDamagedIndexFileFallsBackToMemory(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Repeat("not a database ", 100)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res, err := Archive{Root: root, Decode: testDecode}.Search(context.Background(), "obsidian", 10)
+	res, err := Base{Root: root, Decode: testDecode}.Search(context.Background(), "obsidian", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestUnwritableCacheFolderFallsBackToMemory(t *testing.T) {
 	t.Cleanup(func() { cacheDir = was })
 	root := t.TempDir()
 	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "chert", "https://a.example/"))
-	res, err := Archive{Root: root, Decode: testDecode}.Search(context.Background(), "chert", 10)
+	res, err := Base{Root: root, Decode: testDecode}.Search(context.Background(), "chert", 10)
 	if err != nil || len(res.Results) != 1 || res.Notice == "" {
 		t.Fatalf("err %v, %d results, notice %q: want the hit and a note", err, len(res.Results), res.Notice)
 	}
@@ -219,7 +219,7 @@ func TestSQLErrorsAreNotCacheFailures(t *testing.T) {
 func TestSecondSearchWaitsThenListsAfresh(t *testing.T) {
 	root := t.TempDir()
 	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "marl", "https://a.example/"))
-	a := Archive{Root: root, Decode: testDecode}
+	a := Base{Root: root, Decode: testDecode}
 	cachedSearch(t, a, "marl")
 	writeRun(t, filepath.Join(root, "a.json"), run("q", day(2), "marl clay", "https://a.example/"))
 	held, release := make(chan struct{}), make(chan struct{})
@@ -258,11 +258,11 @@ func TestSecondSearchWaitsThenListsAfresh(t *testing.T) {
 // TestHelperSearch is a second process for TestOtherProcessWaitsForTheLock:
 // it runs one search when the parent sets the environment.
 func TestHelperSearch(t *testing.T) {
-	root := os.Getenv("ARCHIVE_HELPER_ROOT")
+	root := os.Getenv("KB_HELPER_ROOT")
 	if root == "" {
 		t.Skip("run by TestOtherProcessWaitsForTheLock")
 	}
-	res, err := Archive{Root: root, Decode: testDecode}.Search(context.Background(), os.Getenv("ARCHIVE_HELPER_QUERY"), 10)
+	res, err := Base{Root: root, Decode: testDecode}.Search(context.Background(), os.Getenv("KB_HELPER_QUERY"), 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestHelperSearch(t *testing.T) {
 func TestOtherProcessWaitsForTheLock(t *testing.T) {
 	root := t.TempDir()
 	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "marl", "https://a.example/"))
-	a := Archive{Root: root, Decode: testDecode}
+	a := Base{Root: root, Decode: testDecode}
 	cachedSearch(t, a, "marl")
 	writeRun(t, filepath.Join(root, "a.json"), run("q", day(2), "marl clay", "https://a.example/"))
 	held, release := make(chan struct{}), make(chan struct{})
@@ -290,7 +290,7 @@ func TestOtherProcessWaitsForTheLock(t *testing.T) {
 	<-held
 	cache, _ := cacheDir()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperSearch$", "-test.count=1")
-	cmd.Env = append(os.Environ(), "ARCHIVE_HELPER_ROOT="+root, "ARCHIVE_HELPER_QUERY=loess", "ARCHIVE_HELPER_CACHE="+cache)
+	cmd.Env = append(os.Environ(), "KB_HELPER_ROOT="+root, "KB_HELPER_QUERY=loess", "KB_HELPER_CACHE="+cache)
 	var out strings.Builder
 	cmd.Stdout = &out
 	if err := cmd.Start(); err != nil {
@@ -326,7 +326,7 @@ func TestStoppedReconciliationRollsBack(t *testing.T) {
 	for _, n := range []string{"a", "b", "c"} {
 		writeRun(t, filepath.Join(root, n+".json"), run("q", day(1), "tuff "+n, "https://"+n+".example/"))
 	}
-	a := Archive{Root: root, Decode: testDecode}
+	a := Base{Root: root, Decode: testDecode}
 	cachedSearch(t, a, "tuff")
 	for _, n := range []string{"a", "b", "c"} {
 		writeRun(t, filepath.Join(root, n+".json"), run("q", day(2), "scoria "+n, "https://"+n+".example/"))
@@ -354,7 +354,7 @@ func TestIndexFileIsPrivate(t *testing.T) {
 	}
 	root := t.TempDir()
 	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "jasper", "https://a.example/"))
-	cachedSearch(t, Archive{Root: root, Decode: testDecode}, "jasper")
+	cachedSearch(t, Base{Root: root, Decode: testDecode}, "jasper")
 	path := indexFile(t, root)
 	for _, p := range []string{path, filepath.Dir(path)} {
 		info, err := os.Stat(p)
@@ -376,7 +376,7 @@ func TestUnreadableChildFolderComesBack(t *testing.T) {
 	root := t.TempDir()
 	child := filepath.Join(root, "pi-run")
 	writeRun(t, filepath.Join(child, "a.json"), run("q", day(1), "flint", "https://a.example/"))
-	a := Archive{Root: root, Decode: testDecode}
+	a := Base{Root: root, Decode: testDecode}
 	cachedSearch(t, a, "flint")
 	if err := os.Chmod(child, 0o000); err != nil {
 		t.Fatal(err)
@@ -404,7 +404,7 @@ func TestUnopenableIndexFallsBackToMemory(t *testing.T) {
 	if err := os.MkdirAll(indexFile(t, root), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	res, err := Archive{Root: root, Decode: testDecode}.Search(context.Background(), "agate", 10)
+	res, err := Base{Root: root, Decode: testDecode}.Search(context.Background(), "agate", 10)
 	if err != nil || len(res.Results) != 1 || res.Notice == "" {
 		t.Fatalf("err %v, %d results, notice %q: want the hit and a note", err, len(res.Results), res.Notice)
 	}
@@ -415,7 +415,7 @@ func TestUnopenableIndexFallsBackToMemory(t *testing.T) {
 func TestForeignSchemaRecordFallsBackToMemory(t *testing.T) {
 	root := t.TempDir()
 	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "beryl", "https://a.example/"))
-	a := Archive{Root: root, Decode: testDecode}
+	a := Base{Root: root, Decode: testDecode}
 	cachedSearch(t, a, "beryl")
 	if _, err := indexDB(t, root).Exec(`UPDATE meta SET value = '999' WHERE key = 'schema'`); err != nil {
 		t.Fatal(err)
@@ -433,7 +433,7 @@ func TestColdIndexCreatedByTwoSearchesAtOnce(t *testing.T) {
 	for i := range 20 {
 		writeRun(t, filepath.Join(root, fmt.Sprintf("r%d.json", i)), run("q", day(1+i%5), "garnet schist", fmt.Sprintf("https://p%d.example/", i)))
 	}
-	a := Archive{Root: root, Decode: testDecode}
+	a := Base{Root: root, Decode: testDecode}
 	var wg sync.WaitGroup
 	results := make([]*SearchResult, 4)
 	for i := range results {

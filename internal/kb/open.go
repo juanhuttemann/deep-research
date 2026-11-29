@@ -1,4 +1,4 @@
-package archive
+package kb
 
 import (
 	"errors"
@@ -22,7 +22,7 @@ var (
 // run: never a run, so never reported as one that failed.
 var reserved = map[string]bool{"plan.json": true, "questions.json": true, "options.json": true}
 
-// skipDir reports a child directory the archive never enters: a replay's
+// skipDir reports a child directory the knowledge base never enters: a replay's
 // runs (they reproduce another run), a report's edit history, and hidden
 // ones.
 func skipDir(name string) bool {
@@ -36,7 +36,7 @@ func runFile(name string) bool {
 		!strings.HasSuffix(name, ".partial.json") && !strings.HasSuffix(name, ".trace.json")
 }
 
-// validPath reports whether rel names a file the archive lists: a run file
+// validPath reports whether rel names a file the knowledge base lists: a run file
 // in the root or in one of its children, written with forward slashes.
 func validPath(rel string) bool {
 	if strings.ContainsAny(rel, "\\\x00") {

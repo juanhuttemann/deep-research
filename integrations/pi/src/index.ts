@@ -1,5 +1,5 @@
-// deep-research in Pi: the deep_research, research_ask and research_archive
-// tools, and the /research, /research-archive, /research-model,
+// deep-research in Pi: the deep_research, research_ask and research_kb
+// tools, and the /research, /research-kb, /research-model,
 // /research-doctor and /research-stop commands.
 // drsh does the research; Pi's model answers its model calls through a local
 // bridge (bridge.ts), so a run needs no model setup in drsh and its usage is
@@ -14,7 +14,7 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { type AgentToolResult, type ExtensionAPI, type ExtensionContext, ExtensionEditorComponent, type Theme } from "@earendil-works/pi-coding-agent";
 import { Box, CancellableLoader, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type, type TSchema } from "typebox";
-import { archiveArgs, readArchive, searchText, showText, type ArchiveRequest, type SearchResult, type ShowResult } from "./archive.ts";
+import { kbArgs, readKB, searchText, showText, type KBRequest, type SearchResult, type ShowResult } from "./kb.ts";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, type Answer, type NewRun } from "./args.ts";
 import { startBridge, type Bridge } from "./bridge.ts";
 import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, runInstaller } from "./install.ts";
@@ -1549,31 +1549,31 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		},
 	});
 
-	// archive runs drsh archive on the runs under root (Pi's own by
+	// kb runs drsh kb on the runs under root (Pi's own by
 	// default). It needs neither settings nor a model: it is registered at
 	// load, and works while the rest waits on a drsh that cannot start runs.
-	async function archive(r: ArchiveRequest, root: string | undefined, signal?: AbortSignal): Promise<string> {
-		if (signal?.aborted) throw new Error("research_archive was cancelled");
+	async function kb(r: KBRequest, root: string | undefined, signal?: AbortSignal): Promise<string> {
+		if (signal?.aborted) throw new Error("research_kb was cancelled");
 		let res;
 		try {
 			// bin() itself throws ENOENT where drsh is not found, before any spawn.
-			res = await runPlain(bin(), archiveArgs(r, root || reportsRoot()), { signal });
+			res = await runPlain(bin(), kbArgs(r, root || reportsRoot()), { signal });
 		} catch (err) {
 			const e = err as NodeJS.ErrnoException;
 			throw e.code === "ENOENT" ? new Error(`drsh was not found${binOverride ? ` (${binOverride})` : ""}.\n${installHelp}`) : e;
 		}
-		const answer = r.action === "show" ? readArchive<ShowResult>(res, "show") : readArchive<SearchResult>(res, "search");
-		// readArchive checks the shape the formatters walk; a field of the
+		const answer = r.action === "show" ? readKB<ShowResult>(res, "show") : readKB<SearchResult>(res, "search");
+		// readKB checks the shape the formatters walk; a field of the
 		// wrong type below that is still drsh's answer gone wrong, not a crash.
 		try {
 			return r.action === "show" ? showText(answer as ShowResult) : searchText(answer as SearchResult);
 		} catch {
-			throw new Error(`drsh archive gave an incomplete answer: ${res.stdout.trim().slice(0, 200)}`);
+			throw new Error(`drsh kb gave an incomplete answer: ${res.stdout.trim().slice(0, 200)}`);
 		}
 	}
 
 	pi.registerTool({
-		name: "research_archive",
+		name: "research_kb",
 		label: "Search saved research",
 		description:
 			"Search the sources earlier deep_research runs saved, offline (no new search, no model): which pages they read, what text they kept, and the fact-check's quotes and verdicts. action search finds pages by query; action show gives one capture by the id a search printed. Saved text is what the page said at the run date: for current evidence, start a new deep_research run.",
@@ -1586,7 +1586,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			reports: Type.Optional(Type.String({ description: "Folder the runs were saved under. Default: this extension's runs (DEEP_RESEARCH_PI_RUNS)." })),
 		}),
 		async execute(_id, params, signal) {
-			let r: ArchiveRequest;
+			let r: KBRequest;
 			if (params.action === "show") {
 				if (!params.id) throw new Error("show needs the id of a capture from a search");
 				r = { action: "show", id: params.id };
@@ -1594,23 +1594,23 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				if (!params.query) throw new Error("search needs a query");
 				r = { action: "search", query: params.query, limit: params.limit };
 			}
-			const text = await archive(r, params.reports, signal);
+			const text = await kb(r, params.reports, signal);
 			return { content: [{ type: "text", text }], details: { action: r.action, reports: params.reports || reportsRoot() } };
 		},
 	});
 
-	pi.registerCommand("research-archive", {
-		description: "Search the sources earlier runs saved: /research-archive <query>, or /research-archive show <id>",
+	pi.registerCommand("research-kb", {
+		description: "Search the sources earlier runs saved: /research-kb <query>, or /research-kb show <id>",
 		handler: async (args, ctx) => {
 			const text = args.trim();
 			if (!text) {
-				ctx.ui.notify("Usage: /research-archive <query>, or /research-archive show <id>", "info");
+				ctx.ui.notify("Usage: /research-kb <query>, or /research-kb show <id>", "info");
 				return;
 			}
 			const show = /^show\s+(\S+)$/.exec(text);
-			const r: ArchiveRequest = show ? { action: "show", id: show[1] } : { action: "search", query: text };
+			const r: KBRequest = show ? { action: "show", id: show[1] } : { action: "search", query: text };
 			try {
-				pi.sendMessage({ customType: "deep-research-archive", content: await archive(r, undefined), display: true });
+				pi.sendMessage({ customType: "deep-research-kb", content: await kb(r, undefined), display: true });
 			} catch (err) {
 				ctx.ui.notify((err as Error).message, "error");
 			}

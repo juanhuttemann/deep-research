@@ -1,4 +1,4 @@
-package archive
+package kb
 
 import (
 	"cmp"
@@ -20,7 +20,7 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
-// Skip is a candidate file the archive could not use, and why.
+// Skip is a candidate file the knowledge base could not use, and why.
 type Skip struct {
 	Path   string `json:"path"`
 	Reason string `json:"reason"`
@@ -28,7 +28,7 @@ type Skip struct {
 
 // SearchResult is the answer to a search, the JSON envelope as printed.
 type SearchResult struct {
-	Archive int     `json:"archive"`
+	KB      int     `json:"kb"`
 	Query   string  `json:"query"`
 	Root    string  `json:"root"`
 	Results []Group `json:"results"`
@@ -87,7 +87,7 @@ type Other struct {
 }
 
 // maxOthers bounds a group's other captures: a page every run cites would
-// otherwise list the whole archive under one result.
+// otherwise list the whole knowledge base under one result.
 const maxOthers = 5
 
 // excerptRunes bounds a hit's excerpt; excerptTokens is what snippet() is
@@ -106,9 +106,9 @@ const rankWeights = "8.0, 4.0, 1.0"
 const minCoverage = 0.5
 
 // Search finds query in the saved runs, at most limit pages. A missing root
-// is an empty archive. A query that cannot be searched is a *QueryError.
-func (a Archive) Search(ctx context.Context, query string, limit int) (*SearchResult, error) {
-	res := &SearchResult{Archive: Version, Query: query, Root: a.Root, Results: []Group{}, Skipped: []Skip{}}
+// is an empty knowledge base. A query that cannot be searched is a *QueryError.
+func (a Base) Search(ctx context.Context, query string, limit int) (*SearchResult, error) {
+	res := &SearchResult{KB: Version, Query: query, Root: a.Root, Results: []Group{}, Skipped: []Skip{}}
 	terms, err := ParseQuery(ctx, query)
 	if err != nil {
 		return nil, err
@@ -137,7 +137,7 @@ func (a Archive) Search(ctx context.Context, query string, limit int) (*SearchRe
 	}
 	// The index file failed, wherever in the search it did: once more with
 	// an index in memory, built from the runs as they are now.
-	*res = SearchResult{Archive: Version, Query: query, Root: a.Root, Results: []Group{}, Skipped: []Skip{}}
+	*res = SearchResult{KB: Version, Query: query, Root: a.Root, Results: []Group{}, Skipped: []Skip{}}
 	db, merr := openMemory()
 	if merr != nil {
 		return nil, merr
@@ -160,12 +160,12 @@ func fallbackNotice(err error) string {
 	// A file another search holds is not damaged, and deleting it under
 	// that search would leave the two on different files.
 	if errors.As(err, &ce) && ce.path != "" && !busy {
-		note += ". The file only speeds searches up: delete it, while no drsh archive search is running, to have it rebuilt."
+		note += ". The file only speeds searches up: delete it, while no drsh kb search is running, to have it rebuilt."
 	}
 	return note
 }
 
-// answer is res with err, as the caller wants them: an archive *Error
+// answer is res with err, as the caller wants them: a knowledge-base *Error
 // travels in the envelope, anything else instead of it.
 func answer(res *SearchResult, err error) (*SearchResult, error) {
 	var ae *Error
@@ -176,7 +176,7 @@ func answer(res *SearchResult, err error) (*SearchResult, error) {
 }
 
 // searchDisk searches through the index file of the root.
-func (a Archive) searchDisk(ctx context.Context, root *os.Root, canonical string, terms []string, limit int, res *SearchResult) error {
+func (a Base) searchDisk(ctx context.Context, root *os.Root, canonical string, terms []string, limit int, res *SearchResult) error {
 	db, path, err := openDisk(canonical)
 	if err != nil {
 		return err
@@ -198,7 +198,7 @@ func (a Archive) searchDisk(ctx context.Context, root *os.Root, canonical string
 // its listing and its query, and nothing is kept unless all of it
 // committed. canonicalRoot is checked against the index's own; "" skips
 // the check, for an index in memory.
-func (a Archive) searchIn(ctx context.Context, db *sql.DB, root *os.Root, canonicalRoot string, terms []string, limit int, res *SearchResult, file string) error {
+func (a Base) searchIn(ctx context.Context, db *sql.DB, root *os.Root, canonicalRoot string, terms []string, limit int, res *SearchResult, file string) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

@@ -153,7 +153,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 		logoutCmd(),
 		serveCmd(load),
 		askCmd(load),
-		archiveCmd(),
+		kbCmd(),
 		updateCmd(),
 		&cobra.Command{
 			Use:   "list",

@@ -1,22 +1,22 @@
-// The saved-run archive: `drsh archive search|show --json`, read offline.
+// The knowledge base of saved runs: `drsh kb search|show --json`, read offline.
 // It needs a drsh new enough to have the command, and nothing else: no
 // model, no bridge, no search service. Its results are what earlier runs
 // saved, kept apart from a live run's (result.ts).
 
 import type { PlainResult } from "./runner.ts";
 
-// maxModelChars bounds what one archive call hands the model, on top of the
+// maxModelChars bounds what one kb call hands the model, on top of the
 // CLI's own bounds: runPlain buffers all of stdout, and a show carries a
 // page's whole saved text (up to 40000 bytes).
 export const maxModelChars = 12_000;
 
-export type ArchiveRequest = { action: "search"; query: string; limit?: number } | { action: "show"; id: string };
+export type KBRequest = { action: "search"; query: string; limit?: number } | { action: "show"; id: string };
 
-// archiveArgs is the drsh command line for r against the runs under root.
-export function archiveArgs(r: ArchiveRequest, root: string): string[] {
+// kbArgs is the drsh command line for r against the runs under root.
+export function kbArgs(r: KBRequest, root: string): string[] {
 	// The value goes after "--": a query starting with "-" is not a flag.
-	if (r.action === "show") return ["archive", "show", `--reports=${root}`, "--json", "--", r.id];
-	const args = ["archive", "search", `--reports=${root}`, "--json"];
+	if (r.action === "show") return ["kb", "show", `--reports=${root}`, "--json", "--", r.id];
+	const args = ["kb", "search", `--reports=${root}`, "--json"];
 	if (r.limit !== undefined) args.push(`--limit=${r.limit}`);
 	return [...args, "--", r.query];
 }
@@ -37,12 +37,12 @@ type Hit = {
 };
 
 export type SearchResult = {
-	archive: 1;
+	kb: 1;
 	query: string;
 	root: string;
 	results: { url: string | null; best: Hit; other_captures: { id: string; path: string; run_date: string | null; matched: boolean }[]; captures_total: number }[];
 	skipped: { path: string; reason: string }[];
-	error: ArchiveError | null;
+	error: KBError | null;
 };
 
 type Passage = { quote: string; located: boolean; verdict: { id: string; status: string; reason?: string } | null; claim: { id: string; claim: string; status: string } | null };
@@ -62,40 +62,40 @@ export type Capture = {
 	passages: Passage[];
 };
 
-export type ShowResult = { archive: 1; capture: Capture | null; error: ArchiveError | null };
+export type ShowResult = { kb: 1; capture: Capture | null; error: KBError | null };
 
-type ArchiveError = { code: string; message: string };
+type KBError = { code: string; message: string };
 
-// readArchive is drsh's answer, or the reason there is none, in the order
+// readKB is drsh's answer, or the reason there is none, in the order
 // that tells them apart: a stop, a drsh without the command, a usage error
 // (no JSON on stdout), the envelope's own error, then an envelope this
 // extension does not know.
-export function readArchive<T extends SearchResult | ShowResult>(r: PlainResult, action: "search" | "show"): T {
-	if (r.aborted) throw new Error("research_archive was cancelled");
+export function readKB<T extends SearchResult | ShowResult>(r: PlainResult, action: "search" | "show"): T {
+	if (r.aborted) throw new Error("research_kb was cancelled");
 	const stdout = r.stdout.trim();
-	if (r.code !== 0 && /unknown command "archive"/.test(r.stderr)) {
-		throw new Error("this drsh has no archive command: run `drsh update` (drsh 0.44.0 or newer).");
+	if (r.code !== 0 && /unknown command "kb"/.test(r.stderr)) {
+		throw new Error("this drsh has no kb command: run `drsh update` (drsh 0.44.0 or newer).");
 	}
 	if (stdout === "") {
-		throw new Error(`drsh archive: ${r.stderr.trim().replace(/^Error: /, "") || `exit ${r.code}`}`);
+		throw new Error(`drsh kb: ${r.stderr.trim().replace(/^Error: /, "") || `exit ${r.code}`}`);
 	}
 	let out: T;
 	try {
 		out = JSON.parse(stdout) as T;
 	} catch {
-		throw new Error(`drsh archive printed something that is not its JSON: ${stdout.slice(0, 200)}`);
+		throw new Error(`drsh kb printed something that is not its JSON: ${stdout.slice(0, 200)}`);
 	}
-	if (out?.archive !== 1) {
-		throw new Error(`drsh archive answered in a format this extension does not know (archive ${String(out?.archive)}): update the extension.`);
+	if (out?.kb !== 1) {
+		throw new Error(`drsh kb answered in a format this extension does not know (kb ${String(out?.kb)}): update the extension.`);
 	}
 	if (out.error) {
 		const again = out.error.code === "stale_capture" ? " Search again for a current ID." : "";
-		throw new Error(`drsh archive: ${out.error.message} (${out.error.code}).${again}`);
+		throw new Error(`drsh kb: ${out.error.message} (${out.error.code}).${again}`);
 	}
 	// An answer must be whole: the formatters read every field below.
 	const whole = action === "search" ? wholeSearch(out as SearchResult) : wholeCapture((out as ShowResult).capture);
 	if (r.code !== 0 || !whole) {
-		throw new Error(`drsh archive gave an incomplete answer (exit ${r.code}): ${stdout.slice(0, 200)}`);
+		throw new Error(`drsh kb gave an incomplete answer (exit ${r.code}): ${stdout.slice(0, 200)}`);
 	}
 	return out;
 }

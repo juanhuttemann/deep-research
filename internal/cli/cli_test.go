@@ -899,7 +899,7 @@ func TestSkillFlagsExist(t *testing.T) {
 
 // hasFlag reports whether the root command or any subcommand, at any
 // depth, defines name, as its own flag or one its subcommands inherit
-// (drsh archive's --json and --reports).
+// (drsh kb's --json and --reports).
 func hasFlag(c *cobra.Command, name string) bool {
 	if c.Flags().Lookup(name) != nil || c.PersistentFlags().Lookup(name) != nil {
 		return true

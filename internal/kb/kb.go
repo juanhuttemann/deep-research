@@ -1,17 +1,17 @@
-// Package archive searches the sources of saved runs, offline: the pages
-// and citations each run's .json kept, found again by a query and shown
-// with the evidence and verdicts recorded beside them. It reads files and
+// Package kb is the knowledge base of saved research. It searches, offline,
+// the pages and citations each run's .json kept, found again by a query
+// and shown with the evidence and verdicts recorded beside them. It reads files and
 // nothing else: no model, no search engine, no network. The sidecar's schema
 // is ui's, and the CLI hands in the decoder (see Decoder), so this package
 // stays below ui and never pulls in the pipeline.
-package archive
+package kb
 
 import (
 	"fmt"
 	"time"
 )
 
-// Version is the JSON envelope's "archive" field. A change that renames or
+// Version is the JSON envelope's "kb" field. A change that renames or
 // retypes a field is a new version: the Pi extension reads this output.
 const Version = 1
 
@@ -62,7 +62,7 @@ func Rejected(reason string, err error) error { return &Reject{Reason: reason, E
 // Search calls it from several goroutines at once.
 type Decoder func(data []byte) (Record, error)
 
-// Record is what the archive reads of one saved run.
+// Record is what the knowledge base reads of one saved run.
 type Record struct {
 	Question string
 	Title    string
@@ -116,8 +116,8 @@ type Claim struct {
 	Status string `json:"status"`
 }
 
-// Archive is the saved runs under Root.
-type Archive struct {
+// Base is the saved runs under Root.
+type Base struct {
 	Root   string
 	Decode Decoder
 }

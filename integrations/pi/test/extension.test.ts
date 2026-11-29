@@ -1760,11 +1760,11 @@ test("shutting the session down stops an install under way", { skip: unixUser },
 	});
 });
 
-// The archive is files only: its tool is there from the start, whatever
+// The knowledge base is files only: its tool is there from the start, whatever
 // drsh's settings, and needs no model bridge.
-test("research_archive is registered at load and reads drsh archive's output", async () => {
+test("research_kb is registered at load and reads drsh kb's output", async () => {
 	const f = await load(fakeDrsh);
-	const tool = f.tools.get("research_archive");
+	const tool = f.tools.get("research_kb");
 	assert.ok(tool);
 	const r = await tool.execute("1", { action: "search", query: "glacier valley", reports: "/saved" }, undefined, undefined, f.ctx);
 	assert.match(r.content[0].text, /Fjord formation/);
@@ -1774,48 +1774,48 @@ test("research_archive is registered at load and reads drsh archive's output", a
 	await assert.rejects(tool.execute("3", { action: "show" }, undefined, undefined, f.ctx), /needs the id/);
 });
 
-test("research_archive is there even where drsh is missing, and says how to install it", async () => {
+test("research_kb is there even where drsh is missing, and says how to install it", async () => {
 	const f = await load(join(tmpdir(), "no-such-drsh"));
-	await assert.rejects(f.tools.get("research_archive")!.execute("1", { action: "search", query: "x" }, undefined, undefined, f.ctx), /drsh was not found[\s\S]*install\.sh/);
+	await assert.rejects(f.tools.get("research_kb")!.execute("1", { action: "search", query: "x" }, undefined, undefined, f.ctx), /drsh was not found[\s\S]*install\.sh/);
 });
 
-test("a cancelled research_archive says it was cancelled", async () => {
+test("a cancelled research_kb says it was cancelled", async () => {
 	const f = await load(fakeDrsh);
-	await withEnv({ FAKE_ARCHIVE: "hang" }, async () => {
+	await withEnv({ FAKE_KB: "hang" }, async () => {
 		const abort = new AbortController();
-		const call = f.tools.get("research_archive")!.execute("1", { action: "search", query: "x" }, abort.signal, undefined, f.ctx);
+		const call = f.tools.get("research_kb")!.execute("1", { action: "search", query: "x" }, abort.signal, undefined, f.ctx);
 		setTimeout(() => abort.abort(), 200);
-		await assert.rejects(call, /research_archive was cancelled/);
+		await assert.rejects(call, /research_kb was cancelled/);
 	});
 });
 
-test("/research-archive on a drsh without the command asks for drsh update", async () => {
+test("/research-kb on a drsh without the command asks for drsh update", async () => {
 	const f = await load(fakeDrsh);
-	await withEnv({ FAKE_ARCHIVE: "old" }, () => f.commands.get("research-archive")!.handler("glacier", f.ctx));
+	await withEnv({ FAKE_KB: "old" }, () => f.commands.get("research-kb")!.handler("glacier", f.ctx));
 	assert.ok(f.notes.some((n) => /drsh update/.test(n)), f.notes.join("\n"));
 });
 
-// sent is what /research-archive put in the conversation.
+// sent is what /research-kb put in the conversation.
 function captureSent(f: Awaited<ReturnType<typeof load>>): string[] {
 	const sent: string[] = [];
 	(f.pi as { sendMessage: (m: { content: string }) => void }).sendMessage = (m) => void sent.push(m.content);
 	return sent;
 }
 
-test("/research-archive shows a search, a capture, and a failure as a notice", async () => {
+test("/research-kb shows a search, a capture, and a failure as a notice", async () => {
 	const f = await load(fakeDrsh);
 	const sent = captureSent(f);
-	const run = f.commands.get("research-archive")!.handler;
+	const run = f.commands.get("research-kb")!.handler;
 	await run("glacier valley", f.ctx);
 	await run("show a1.x", f.ctx);
 	assert.match(sent[0], /1\. Fjord formation/);
 	assert.match(sent[1], /checker's verdict on c1: supported/);
-	await withEnv({ FAKE_ARCHIVE: "stale" }, () => run("show a1.x", f.ctx));
-	await withEnv({ FAKE_ARCHIVE: "partial" }, () => run("glacier", f.ctx));
-	await withEnv({ FAKE_ARCHIVE: "mistyped" }, () => run("show a1.x", f.ctx));
+	await withEnv({ FAKE_KB: "stale" }, () => run("show a1.x", f.ctx));
+	await withEnv({ FAKE_KB: "partial" }, () => run("glacier", f.ctx));
+	await withEnv({ FAKE_KB: "mistyped" }, () => run("show a1.x", f.ctx));
 	await run("", f.ctx);
 	assert.equal(sent.length, 2, "a failure is a notice, not a message");
 	assert.ok(f.notes.some((n) => /stale_capture.*Search again/.test(n)), f.notes.join("\n"));
 	assert.equal(f.notes.filter((n) => /incomplete answer/.test(n)).length, 2, f.notes.join("\n"));
-	assert.ok(f.notes.some((n) => /^Usage: \/research-archive/.test(n)), f.notes.join("\n"));
+	assert.ok(f.notes.some((n) => /^Usage: \/research-kb/.test(n)), f.notes.join("\n"));
 });

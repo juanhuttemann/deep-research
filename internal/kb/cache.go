@@ -1,4 +1,4 @@
-package archive
+package kb
 
 import (
 	"crypto/sha256"
@@ -85,7 +85,7 @@ func indexPath(canonicalRoot string) (string, error) {
 	}
 	sum := sha256.Sum256([]byte(canonicalRoot))
 	name := "v" + strconv.Itoa(schemaVersion) + "-" + hex.EncodeToString(sum[:]) + ".db"
-	return filepath.Join(base, "deep-research", "archive", name), nil
+	return filepath.Join(base, "deep-research", "kb", name), nil
 }
 
 // openDisk opens the index file for the resolved root, creating it

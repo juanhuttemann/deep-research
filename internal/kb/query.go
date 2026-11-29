@@ -1,4 +1,4 @@
-package archive
+package kb
 
 import (
 	"context"
@@ -23,7 +23,7 @@ const (
 const tokenizer = "unicode61 remove_diacritics 2"
 
 // QueryError is a query that cannot be searched: empty, too long, or with
-// no words left. It is a usage error, not the archive's answer.
+// no words left. It is a usage error, not the knowledge base's answer.
 type QueryError struct{ msg string }
 
 func (e *QueryError) Error() string { return e.msg }
@@ -45,7 +45,7 @@ var stopWords = map[string]bool{
 // English, so a prefix is the plural and inflection it can do.
 const minPrefixRunes = 4
 
-// ParseQuery is query's terms as the archive matches them: tokenised by
+// ParseQuery is query's terms as the knowledge base matches them: tokenised by
 // SQLite with the pages' own tokenizer, so a query and a page can never be
 // split or folded differently, then stop words and repeats dropped.
 func ParseQuery(ctx context.Context, query string) ([]string, error) {

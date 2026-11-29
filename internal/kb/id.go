@@ -1,4 +1,4 @@
-package archive
+package kb
 
 import (
 	"encoding/base64"

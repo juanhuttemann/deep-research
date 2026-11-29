@@ -846,11 +846,11 @@ Older records still load, with their string analysis and top-level confidence
 and gaps converted on read; verification data that old records never carried
 stays unknown.
 
-## `archive`
+## `kb`
 
 ```bash
-drsh archive search "glacier erosion" [--limit 10] [--reports DIR] [--json]
-drsh archive show <capture-id> [--reports DIR] [--json]
+drsh kb search "glacier erosion" [--limit 10] [--reports DIR] [--json]
+drsh kb show <capture-id> [--reports DIR] [--json]
 ```
 
 Searches the sources saved runs kept: each run's `.json` in the reports
@@ -890,10 +890,10 @@ the checker's verdict and the run's conclusion on the claim. A run from
 before quotes were tied to sources says so.
 
 The search index is kept in your cache folder
-(`$XDG_CACHE_HOME/deep-research/archive/`, by default
-`~/.cache/deep-research/archive/`, on Linux;
-`~/Library/Caches/deep-research/archive/` on macOS;
-`%LOCALAPPDATA%\deep-research\archive` on Windows), one file per reports
+(`$XDG_CACHE_HOME/deep-research/kb/`, by default
+`~/.cache/deep-research/kb/`, on Linux;
+`~/Library/Caches/deep-research/kb/` on macOS;
+`%LOCALAPPDATA%\deep-research\kb` on Windows), one file per reports
 directory. On Linux and macOS the folder and file are made readable only by
 you, and a search that cannot make them so keeps its index in memory
 instead; on Windows they take the cache folder's access, which is yours by
@@ -903,7 +903,7 @@ search reads and hashes every run file, re-indexes the ones whose contents
 changed and drops the ones that are gone, so an answer is built from the
 files as the search read them. A run rewritten after that read shows up in
 the next search; `show` on an ID from the earlier one then says the capture
-is stale. Deleting the index is safe while no `drsh archive search` is
+is stale. Deleting the index is safe while no `drsh kb search` is
 running; the next search builds it again, which takes longer (1.6 s for those 312 runs, against 0.3 s once
 built). When the file cannot be used (a full disk, a damaged file, another
 search holding it for more than five seconds), the search builds its index
@@ -928,7 +928,7 @@ One document on stdout. Arrays are always present; an unknown value is
 `null`.
 
 ```json
-{"archive": 1, "query": "…", "root": "reports",
+{"kb": 1, "query": "…", "root": "reports",
  "results": [{"url": "<canonical>", "best": {"id": "a1.…", "url": "…", "title": "…",
    "search_query": "…", "status": "ok", "cited": true, "text_kind": "page_text",
    "match": {"metadata": false, "page": true, "coverage": 1}, "excerpt": "…",
@@ -940,7 +940,7 @@ One document on stdout. Arrays are always present; an unknown value is
  "error": null}
 ```
 
-`show` prints `{"archive": 1, "capture": {…}, "error": null}`; the capture
+`show` prints `{"kb": 1, "capture": {…}, "error": null}`; the capture
 carries `id`, `path`, `artifact_sha256`, `url`, `canonical_url`, `title`,
 `search_query`, `status`, `cited`, `text_kind`, `text`, `text_sha256`,
 `reader` (always `null`: no run records which tool read the page yet),

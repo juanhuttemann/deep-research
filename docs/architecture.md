@@ -537,8 +537,8 @@ its flag, and its effect on the run.
 ## Layering
 
 ```
-cli → { agent, archive, auth, catalog, config, replay, setup, store, ui, update, web }
-archive → tools (and modernc.org/sqlite, pure Go)
+cli → { agent, auth, catalog, config, kb, replay, setup, store, ui, update, web }
+kb → tools (and modernc.org/sqlite, pure Go)
 config → { agent, auth }
 setup → { auth, catalog }
 replay → agent
@@ -556,7 +556,7 @@ the run's arithmetic (numbers as a source writes them, the operations, and
 the chart layout both the SVG and the PDF draw), pure and deterministic. Imports go one way only. In particular `tools` must not import `agent`, and
 sequencing must not move into `agent`.
 
-`archive` searches saved runs' `.json` files offline (`drsh archive`),
+`kb` is the knowledge base of saved research: it searches saved runs' `.json` files offline (`drsh kb`),
 with an SQLite FTS5 index built from them (`modernc.org/sqlite`: no cgo,
 so every target still cross-compiles). The run files stay the evidence:
 `show` reads the file itself and checks its digest, never the index. The
@@ -567,7 +567,7 @@ are matched by digest, never by size or mtime, so an answer is built from
 the files as that search read them. A failure of the file (busy past the
 timeout, read-only, full, corrupt, a record that is not this schema's)
 falls back to an index in memory for that search. The file is created by
-the archive only when missing: opening an existing one outside SQLite
+the knowledge base only when missing: opening an existing one outside SQLite
 would drop the POSIX locks another connection in the process holds.
 It knows the sidecar only through a `Record` and a `Decoder` the CLI hands
 in, built on `ui.DecodeMeta`, so it stays below `ui` and never imports the

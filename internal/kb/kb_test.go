@@ -1,4 +1,4 @@
-package archive
+package kb
 
 import (
 	"context"
@@ -16,17 +16,17 @@ import (
 // TestMain points the search index at a folder of the test run's own:
 // never the user's cache.
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "archive-cache-")
+	dir, err := os.MkdirTemp("", "kb-cache-")
 	if err != nil {
 		panic(err)
 	}
 	// A second process of the lock test shares its parent's cache.
-	if parent := os.Getenv("ARCHIVE_HELPER_CACHE"); parent != "" {
+	if parent := os.Getenv("KB_HELPER_CACHE"); parent != "" {
 		dir = parent
 	}
 	cacheDir = func() (string, error) { return dir, nil }
 	code := m.Run()
-	if os.Getenv("ARCHIVE_HELPER_CACHE") == "" {
+	if os.Getenv("KB_HELPER_CACHE") == "" {
 		_ = os.RemoveAll(dir)
 	}
 	os.Exit(code)
@@ -70,7 +70,7 @@ func run(q string, date time.Time, text string, urls ...string) Record {
 
 func search(t *testing.T, root, q string, limit int) *SearchResult {
 	t.Helper()
-	res, err := Archive{Root: root, Decode: testDecode}.Search(context.Background(), q, limit)
+	res, err := Base{Root: root, Decode: testDecode}.Search(context.Background(), q, limit)
 	if err != nil {
 		t.Fatalf("search %q: %v", q, err)
 	}
@@ -102,7 +102,7 @@ func TestSearchCoversRootAndChildDirectoriesOnly(t *testing.T) {
 	}
 }
 
-func TestMissingRootIsAnEmptyArchive(t *testing.T) {
+func TestMissingRootIsAnEmptyKnowledgeBase(t *testing.T) {
 	res := search(t, filepath.Join(t.TempDir(), "none"), "anything", 10)
 	if res.Results == nil || len(res.Results) != 0 || res.Skipped == nil {
 		t.Fatalf("results %v skipped %v: want empty, non-nil arrays", res.Results, res.Skipped)
@@ -228,7 +228,7 @@ func TestURLLessSourceIsFoundButHasNoID(t *testing.T) {
 
 func showID(t *testing.T, root, id string) (*ShowResult, error) {
 	t.Helper()
-	return Archive{Root: root, Decode: testDecode}.Show(context.Background(), id)
+	return Base{Root: root, Decode: testDecode}.Show(context.Background(), id)
 }
 
 func code(err error) string {
@@ -251,7 +251,7 @@ func TestShowResolvesAndInvalidatesIDs(t *testing.T) {
 	res := search(t, root, "slate", 10)
 	id := *res.Results[0].Best.ID
 	if again := search(t, root, "slate", 10); *again.Results[0].Best.ID != id {
-		t.Fatal("ID changed between two scans of the same archive")
+		t.Fatal("ID changed between two scans of the same knowledge base")
 	}
 	got, err := showID(t, root, id)
 	if err != nil {
@@ -324,7 +324,7 @@ func TestSearchStopsWhenCancelled(t *testing.T) {
 	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "chalk", "https://a.example/"))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	res, err := Archive{Root: root, Decode: testDecode}.Search(ctx, "chalk", 10)
+	res, err := Base{Root: root, Decode: testDecode}.Search(ctx, "chalk", 10)
 	if res != nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("got %v, %v; want no result and the cancellation", res, err)
 	}
@@ -426,7 +426,7 @@ func TestParallelScanIsDeterministic(t *testing.T) {
 	first, _ := json.Marshal(search(t, root, "dolomite", 50))
 	for range 5 {
 		if again, _ := json.Marshal(search(t, root, "dolomite", 50)); string(again) != string(first) {
-			t.Fatal("two searches of the same archive differ")
+			t.Fatal("two searches of the same knowledge base differ")
 		}
 	}
 }
@@ -449,7 +449,7 @@ func TestQuerySyntaxIsNotInterpreted(t *testing.T) {
 	root := t.TempDir()
 	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "near and title notes on schist", "https://a.example/"))
 	for _, q := range []string{`schist"`, `schist*`, `NEAR(schist`, `-schist`, `schist AND`, `title:schist`, `"schist" OR x`, `^schist`} {
-		res, err := Archive{Root: root, Decode: testDecode}.Search(context.Background(), q, 10)
+		res, err := Base{Root: root, Decode: testDecode}.Search(context.Background(), q, 10)
 		if err != nil {
 			t.Errorf("%q: %v", q, err)
 			continue

@@ -18,10 +18,10 @@ When the user asks what earlier runs found ("did I research this before?",
 "what sources did I have on X?"), search the saved runs instead of starting
 one. This needs no model, key, search engine or network, so skip the
 preflight below; it needs drsh 0.44.0 or newer (an older one says `unknown
-command "archive"`: offer `drsh update`).
+command "kb"`: offer `drsh update`).
 
 ```bash
-drsh archive search --reports "$HOME/.deep-research/runs" --json -- "QUERY"
+drsh kb search --reports "$HOME/.deep-research/runs" --json -- "QUERY"
 ```
 
 `$HOME/.deep-research/runs` is where this skill keeps each completed run
@@ -38,7 +38,7 @@ read, `unknown`, or `null` for none). Report the
 title, URL and run date; say "run date", since no run records when the page
 itself was fetched.
 
-- **A useful hit**: `drsh archive show ID --reports DIR --json`, with
+- **A useful hit**: `drsh kb show ID --reports DIR --json`, with
   `ID` from `best.id` (a source with no web address has `null` there and
   cannot be shown), gives the saved text (`capture.text`) and the
   fact-check's quotes from it (`capture.passages[]`), each with its

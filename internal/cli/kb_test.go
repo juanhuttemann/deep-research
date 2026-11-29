@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
-	"github.com/juanhuttemann/deep-research/internal/archive"
+	"github.com/juanhuttemann/deep-research/internal/kb"
 	"github.com/juanhuttemann/deep-research/internal/ui"
 )
 
@@ -50,7 +50,7 @@ func writeJSON(t *testing.T, path string, v any) {
 }
 
 func rejectReason(err error) string {
-	var r *archive.Reject
+	var r *kb.Reject
 	if errors.As(err, &r) {
 		return r.Reason
 	}
@@ -65,16 +65,16 @@ func TestDecodeRunEligibility(t *testing.T) {
 	for _, c := range []struct {
 		name, data, want string
 	}{
-		{"invalid", `{"question":`, archive.SkipInvalidJSON},
-		{"null", `null`, archive.SkipNotARun},
-		{"array", `[1]`, archive.SkipNotARun},
-		{"unrelated object", `{"sub_topics":[]}`, archive.SkipNotARun},
-		{"blank report", `{"question":"q","report":"  ","citations":[]}`, archive.SkipNotARun},
-		{"no citations key", `{"question":"q","report":"r"}`, archive.SkipNotARun},
-		{"future version", `{"version":"2","question":"q","report":"r","citations":[]}`, archive.SkipNotARun},
-		{"malformed timestamp", `{"question":"q","report":"r","citations":[],"timestamp":"yesterday"}`, archive.SkipNotARun},
-		{"mistyped field", `{"question":"q","report":"r","citations":"none"}`, archive.SkipNotARun},
-		{"errored", string(erroredJSON), archive.SkipErroredRun},
+		{"invalid", `{"question":`, kb.SkipInvalidJSON},
+		{"null", `null`, kb.SkipNotARun},
+		{"array", `[1]`, kb.SkipNotARun},
+		{"unrelated object", `{"sub_topics":[]}`, kb.SkipNotARun},
+		{"blank report", `{"question":"q","report":"  ","citations":[]}`, kb.SkipNotARun},
+		{"no citations key", `{"question":"q","report":"r"}`, kb.SkipNotARun},
+		{"future version", `{"version":"2","question":"q","report":"r","citations":[]}`, kb.SkipNotARun},
+		{"malformed timestamp", `{"question":"q","report":"r","citations":[],"timestamp":"yesterday"}`, kb.SkipNotARun},
+		{"mistyped field", `{"question":"q","report":"r","citations":"none"}`, kb.SkipNotARun},
+		{"errored", string(erroredJSON), kb.SkipErroredRun},
 		{"good", string(good), ""},
 		{"null citations", `{"question":"q","report":"r","citations":null}`, ""},
 	} {
@@ -125,48 +125,48 @@ func mustJSON(t *testing.T, v any) []byte {
 	return b
 }
 
-// archiveRun runs drsh archive with args against a config loader that
-// fails the test: the archive must work without one.
-func archiveRun(t *testing.T, args ...string) (string, string, error) {
+// kbRun runs drsh kb with args against a config loader that
+// fails the test: the knowledge base must work without one.
+func kbRun(t *testing.T, args ...string) (string, string, error) {
 	t.Helper()
 	// The search index goes in the user's cache folder: never the real one.
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("LOCALAPPDATA", t.TempDir())
-	cmd := New(func() (Deps, error) { t.Fatal("archive loaded the config"); return Deps{}, nil })
+	cmd := New(func() (Deps, error) { t.Fatal("kb loaded the config"); return Deps{}, nil })
 	var out, errOut bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errOut)
-	cmd.SetArgs(append([]string{"archive"}, args...))
+	cmd.SetArgs(append([]string{"kb"}, args...))
 	err := cmd.Execute()
 	return out.String(), errOut.String(), err
 }
 
-func TestArchiveSearchAndShowJSON(t *testing.T) {
+func TestKBSearchAndShowJSON(t *testing.T) {
 	root := t.TempDir()
 	writeJSON(t, filepath.Join(root, "run-1", "How-do-glaciers.json"), sidecar())
-	out, _, err := archiveRun(t, "search", "glacier", "valley", "--reports", root, "--json")
+	out, _, err := kbRun(t, "search", "glacier", "valley", "--reports", root, "--json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var res archive.SearchResult
+	var res kb.SearchResult
 	if err := json.Unmarshal([]byte(out), &res); err != nil {
 		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
 	}
 	// The snippet says one of the two words, enough at half coverage, and
 	// ranks below the page that says both.
-	if res.Archive != archive.Version || len(res.Results) != 2 || res.Error != nil {
+	if res.KB != kb.Version || len(res.Results) != 2 || res.Error != nil {
 		t.Fatalf("search = %+v", res)
 	}
 	best := res.Results[0].Best
 	if *best.URL != "https://ice.example/fjord" || best.Excerpt == nil || !best.Match.Page {
 		t.Fatalf("best = %+v", best)
 	}
-	out, _, err = archiveRun(t, "show", *best.ID, "--reports", root, "--json")
+	out, _, err = kbRun(t, "show", *best.ID, "--reports", root, "--json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var shown archive.ShowResult
+	var shown kb.ShowResult
 	if err := json.Unmarshal([]byte(out), &shown); err != nil {
 		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
 	}
@@ -176,37 +176,37 @@ func TestArchiveSearchAndShowJSON(t *testing.T) {
 	}
 }
 
-func TestArchiveErrorsKeepStdoutParseable(t *testing.T) {
-	out, _, err := archiveRun(t, "show", "nonsense", "--reports", t.TempDir(), "--json")
+func TestKBErrorsKeepStdoutParseable(t *testing.T) {
+	out, _, err := kbRun(t, "show", "nonsense", "--reports", t.TempDir(), "--json")
 	if err == nil {
 		t.Fatal("an invalid ID succeeded")
 	}
-	var shown archive.ShowResult
-	if json.Unmarshal([]byte(out), &shown) != nil || shown.Error == nil || shown.Error.Code != archive.CodeInvalidID {
+	var shown kb.ShowResult
+	if json.Unmarshal([]byte(out), &shown) != nil || shown.Error == nil || shown.Error.Code != kb.CodeInvalidID {
 		t.Fatalf("stdout = %q", out)
 	}
 }
 
 // A usage error prints nothing on stdout: an empty stdout is how the Pi
-// extension tells it from an archive's answer.
-func TestArchiveUsageErrorsPrintNoJSON(t *testing.T) {
+// extension tells it from the knowledge base's answer.
+func TestKBUsageErrorsPrintNoJSON(t *testing.T) {
 	for _, args := range [][]string{
 		{"search", "?!", "--json"},
 		{"search", strings.Repeat("granite ", 200), "--json"},
 		{"search", "x", "--limit", "0", "--json"},
 		{"search", "--json"},
 	} {
-		out, _, err := archiveRun(t, append(args, "--reports", t.TempDir())...)
+		out, _, err := kbRun(t, append(args, "--reports", t.TempDir())...)
 		if err == nil || strings.TrimSpace(out) != "" {
 			t.Errorf("%v: err %v stdout %q, want an error and no stdout", args, err, out)
 		}
 	}
 }
 
-func TestArchiveTextShowsSnippetKind(t *testing.T) {
+func TestKBTextShowsSnippetKind(t *testing.T) {
 	root := t.TempDir()
 	writeJSON(t, filepath.Join(root, "a.json"), sidecar())
-	out, _, err := archiveRun(t, "search", "glacier snippet", "--reports", root)
+	out, _, err := kbRun(t, "search", "glacier snippet", "--reports", root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,27 +215,27 @@ func TestArchiveTextShowsSnippetKind(t *testing.T) {
 	}
 }
 
-// The Pi extension reads drsh archive's JSON, and its tests read these two
+// The Pi extension reads drsh kb's JSON, and its tests read these two
 // fixtures as that output. Generated here from a known run, so a change to
 // the output's fields fails until the fixtures, and the extension, follow.
 // UPDATE_PI_FIXTURES=1 rewrites them.
-func TestArchivePiFixturesMatchTheOutput(t *testing.T) {
+func TestKBPiFixturesMatchTheOutput(t *testing.T) {
 	root := t.TempDir()
 	writeJSON(t, filepath.Join(root, "run-1", "How-do-glaciers.json"), sidecar())
-	search, _, err := archiveRun(t, "search", "glacier", "valley", "--reports", root, "--json")
+	search, _, err := kbRun(t, "search", "glacier", "valley", "--reports", root, "--json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var res archive.SearchResult
+	var res kb.SearchResult
 	if err := json.Unmarshal([]byte(search), &res); err != nil {
 		t.Fatal(err)
 	}
-	show, _, err := archiveRun(t, "show", *res.Results[0].Best.ID, "--reports", root, "--json")
+	show, _, err := kbRun(t, "show", *res.Results[0].Best.ID, "--reports", root, "--json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	quoted, _ := json.Marshal(root)
-	for name, out := range map[string]string{"archive-search.json": search, "archive-show.json": show} {
+	for name, out := range map[string]string{"kb-search.json": search, "kb-show.json": show} {
 		got := strings.ReplaceAll(out, string(quoted), `"REPORTS"`)
 		path := filepath.Join("..", "..", "integrations", "pi", "test", "fixtures", name)
 		if os.Getenv("UPDATE_PI_FIXTURES") == "1" {
@@ -249,7 +249,7 @@ func TestArchivePiFixturesMatchTheOutput(t *testing.T) {
 			t.Fatalf("%v (UPDATE_PI_FIXTURES=1 writes it)", err)
 		}
 		if got != string(want) {
-			t.Errorf("%s differs from drsh archive's output: update the extension, then rerun with UPDATE_PI_FIXTURES=1\n%s", name, got)
+			t.Errorf("%s differs from drsh kb's output: update the extension, then rerun with UPDATE_PI_FIXTURES=1\n%s", name, got)
 		}
 	}
 }

@@ -1,4 +1,4 @@
-package archive
+package kb
 
 import (
 	"context"
@@ -136,7 +136,7 @@ type known struct{ sha, state, reason string }
 // are decoded in parallel and written by this goroutine alone. Files no
 // longer listed, or no longer readable, leave the index. Skips come back
 // in path order, whatever order the workers finished in.
-func (a Archive) reconcile(ctx context.Context, tx *sql.Tx, root *os.Root, paths []string) ([]Skip, error) {
+func (a Base) reconcile(ctx context.Context, tx *sql.Tx, root *os.Root, paths []string) ([]Skip, error) {
 	// Cancelled on return, so an error mid-way stops the decoders rather
 	// than leaving them blocked on a channel nobody reads.
 	ctx, cancel := context.WithCancel(ctx)
@@ -239,7 +239,7 @@ var afterWrite func(path string)
 // decodeAll reads, hashes and, where the index lacks the digest, decodes
 // paths on scanWorkers goroutines. The channel is closed when all are done
 // or ctx is cancelled.
-func (a Archive) decodeAll(ctx context.Context, root *os.Root, paths []string, have map[string]known) <-chan decoded {
+func (a Base) decodeAll(ctx context.Context, root *os.Root, paths []string, have map[string]known) <-chan decoded {
 	next, out := make(chan string), make(chan decoded, scanWorkers)
 	var wg sync.WaitGroup
 	for range min(scanWorkers, max(len(paths), 1)) {
@@ -273,7 +273,7 @@ func (a Archive) decodeAll(ctx context.Context, root *os.Root, paths []string, h
 // tests use it to change files while a search holds its transaction.
 var afterRead func(path string)
 
-func (a Archive) decodeOne(root *os.Root, path string, k known) decoded {
+func (a Base) decodeOne(root *os.Root, path string, k known) decoded {
 	data, err := readPath(root, path)
 	if afterRead != nil {
 		afterRead(path)

@@ -1,4 +1,4 @@
-package archive
+package kb
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 
 // ShowResult is the answer to show, the JSON envelope as printed.
 type ShowResult struct {
-	Archive int      `json:"archive"`
+	KB      int      `json:"kb"`
 	Capture *Capture `json:"capture"`
 	Error   *Error   `json:"error"`
 }
@@ -54,9 +54,9 @@ type ShownPassage struct {
 	Claim   *Claim   `json:"claim"`
 }
 
-// Show resolves id against the archive as it is now.
-func (a Archive) Show(ctx context.Context, id string) (*ShowResult, error) {
-	res := &ShowResult{Archive: Version}
+// Show resolves id against the knowledge base as it is now.
+func (a Base) Show(ctx context.Context, id string) (*ShowResult, error) {
+	res := &ShowResult{KB: Version}
 	p, ok := parseID(id)
 	if !ok {
 		return res, errorf(CodeInvalidID, "%q is not a capture ID", id)

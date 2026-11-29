@@ -38,14 +38,14 @@ if (args[0] === "--version") {
 	process.stdout.write(`drsh version ${process.env.FAKE_VERSION ?? "0.42.0"}\n`);
 	process.exit(0);
 }
-// archive prints the fixtures drsh's own test writes from its output.
-// FAKE_ARCHIVE=old is a drsh without the command, usage a usage error (no
+// kb prints the fixtures drsh's own test writes from its output.
+// FAKE_KB=old is a drsh without the command, usage a usage error (no
 // stdout), stale an envelope with an error, hang a scan that waits,
 // partial and mistyped answers drsh would never give.
-if (args[0] === "archive") {
-	const mode = process.env.FAKE_ARCHIVE;
+if (args[0] === "kb") {
+	const mode = process.env.FAKE_KB;
 	if (mode === "old") {
-		process.stderr.write('Error: unknown command "archive" for "drsh"\n');
+		process.stderr.write('Error: unknown command "kb" for "drsh"\n');
 		process.exit(1);
 	}
 	if (mode === "usage") {
@@ -58,20 +58,20 @@ if (args[0] === "archive") {
 	}
 	if (mode === "stale") {
 		const error = { code: "stale_capture", message: "run-1/x.json has changed since this capture was found; search again" };
-		process.stdout.write(JSON.stringify({ archive: 1, capture: null, error }) + "\n");
+		process.stdout.write(JSON.stringify({ kb: 1, capture: null, error }) + "\n");
 		process.exit(1);
 	}
 	if (mode === "mistyped") {
-		const shown = JSON.parse(readFileSync(join(fixtures, "archive-show.json"), "utf8"));
+		const shown = JSON.parse(readFileSync(join(fixtures, "kb-show.json"), "utf8"));
 		shown.capture.passages = [null];
 		process.stdout.write(JSON.stringify(shown) + "\n");
 		process.exit(0);
 	}
 	if (mode === "partial") {
-		process.stdout.write(JSON.stringify({ archive: 1, error: null }) + "\n");
+		process.stdout.write(JSON.stringify({ kb: 1, error: null }) + "\n");
 		process.exit(0);
 	}
-	const name = args[1] === "show" ? "archive-show.json" : "archive-search.json";
+	const name = args[1] === "show" ? "kb-show.json" : "kb-search.json";
 	process.stdout.write(readFileSync(join(fixtures, name), "utf8").replaceAll('"REPORTS"', JSON.stringify(reports)));
 	process.exit(0);
 }

@@ -10,23 +10,23 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/juanhuttemann/deep-research/internal/archive"
+	"github.com/juanhuttemann/deep-research/internal/kb"
 	"github.com/juanhuttemann/deep-research/internal/ui"
 )
 
-// Archive limits for --limit: a result is a page with up to five other
+// Limits for --limit: a result is a page with up to five other
 // captures, so a hundred is already more than a reader or a model can use.
 const (
-	archiveDefaultLimit = 10
-	archiveMaxLimit     = 100
+	kbDefaultLimit = 10
+	kbMaxLimit     = 100
 )
 
-// archiveCmd searches the saved runs' sources. It never calls load: it
+// kbCmd searches the saved runs' sources. It never calls load: it
 // reads files, so it works with no key, no config and no network.
-func archiveCmd() *cobra.Command {
+func kbCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "archive",
-		Short: "search the sources of saved runs, offline",
+		Use:   "kb",
+		Short: "the knowledge base of your saved research: search it offline",
 		Long: "Search the pages and citations saved runs kept, and show one with the fact-check's quotes and verdicts.\n" +
 			"Reads the reports directory and its immediate subdirectories; needs no key, search engine or network.",
 	}
@@ -36,37 +36,37 @@ func archiveCmd() *cobra.Command {
 		Use:   "search <query>",
 		Short: "find saved sources that mention query",
 		Args:  cobra.MinimumNArgs(1),
-		RunE:  runArchiveSearch,
+		RunE:  runKBSearch,
 	}
-	search.Flags().Int("limit", archiveDefaultLimit, fmt.Sprintf("most pages to list (1-%d)", archiveMaxLimit))
+	search.Flags().Int("limit", kbDefaultLimit, fmt.Sprintf("most pages to list (1-%d)", kbMaxLimit))
 	show := &cobra.Command{
 		Use:   "show <capture-id>",
 		Short: "show one saved source with its quotes and verdicts",
 		Args:  cobra.ExactArgs(1),
-		RunE:  runArchiveShow,
+		RunE:  runKBShow,
 	}
 	cmd.AddCommand(search, show)
 	return cmd
 }
 
-func archiveOf(cmd *cobra.Command) (archive.Archive, bool) {
+func kbOf(cmd *cobra.Command) (kb.Base, bool) {
 	reports, _ := cmd.Flags().GetString("reports")
 	asJSON, _ := cmd.Flags().GetBool("json")
-	return archive.Archive{Root: reports, Decode: decodeRun}, asJSON
+	return kb.Base{Root: reports, Decode: decodeRun}, asJSON
 }
 
-func runArchiveSearch(cmd *cobra.Command, args []string) error {
+func runKBSearch(cmd *cobra.Command, args []string) error {
 	query := strings.Join(args, " ")
 	limit, _ := cmd.Flags().GetInt("limit")
 	// Usage errors print no JSON: an empty stdout is how a caller tells
-	// them from an archive's answer.
-	if limit < 1 || limit > archiveMaxLimit {
-		return fmt.Errorf("--limit must be between 1 and %d", archiveMaxLimit)
+	// them from the knowledge base's answer.
+	if limit < 1 || limit > kbMaxLimit {
+		return fmt.Errorf("--limit must be between 1 and %d", kbMaxLimit)
 	}
-	if _, err := archive.ParseQuery(cmd.Context(), query); err != nil {
+	if _, err := kb.ParseQuery(cmd.Context(), query); err != nil {
 		return err
 	}
-	a, asJSON := archiveOf(cmd)
+	a, asJSON := kbOf(cmd)
 	res, err := a.Search(cmd.Context(), query, limit)
 	if res == nil {
 		return err // cancelled, or the index could not be built
@@ -74,22 +74,22 @@ func runArchiveSearch(cmd *cobra.Command, args []string) error {
 	if res.Notice != "" {
 		fmt.Fprintln(cmd.ErrOrStderr(), "note:", res.Notice)
 	}
-	return archiveOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printSearch(w, res) })
+	return kbOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printSearch(w, res) })
 }
 
-func runArchiveShow(cmd *cobra.Command, args []string) error {
-	a, asJSON := archiveOf(cmd)
+func runKBShow(cmd *cobra.Command, args []string) error {
+	a, asJSON := kbOf(cmd)
 	res, err := a.Show(cmd.Context(), args[0])
 	if res == nil {
 		return err
 	}
-	return archiveOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printCapture(w, res.Capture) })
+	return kbOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printCapture(w, res.Capture) })
 }
 
-// archiveOutput prints an archive answer: the envelope in JSON mode, with
+// kbOutput prints a knowledge-base answer: the envelope in JSON mode, with
 // a failure in its error field, or text. A failure also exits 1.
-func archiveOutput(cmd *cobra.Command, asJSON bool, res any, field **archive.Error, err error, text func(io.Writer)) error {
-	var aerr *archive.Error
+func kbOutput(cmd *cobra.Command, asJSON bool, res any, field **kb.Error, err error, text func(io.Writer)) error {
+	var aerr *kb.Error
 	if err != nil && !errors.As(err, &aerr) {
 		return err
 	}
@@ -109,7 +109,7 @@ func archiveOutput(cmd *cobra.Command, asJSON bool, res any, field **archive.Err
 	return nil
 }
 
-func printSearch(w io.Writer, res *archive.SearchResult) {
+func printSearch(w io.Writer, res *kb.SearchResult) {
 	for _, s := range res.Skipped {
 		fmt.Fprintf(w, "skipped %s: %s\n", s.Path, s.Reason)
 	}
@@ -140,7 +140,7 @@ func printSearch(w io.Writer, res *archive.SearchResult) {
 	}
 }
 
-func printCapture(w io.Writer, c *archive.Capture) {
+func printCapture(w io.Writer, c *kb.Capture) {
 	fmt.Fprintf(w, "%s\n%s\n", cmpPtr(c.Title, c.URL), c.URL)
 	if c.CanonicalURL != c.URL {
 		fmt.Fprintf(w, "canonical: %s\n", c.CanonicalURL)
@@ -157,15 +157,15 @@ func printCapture(w io.Writer, c *archive.Capture) {
 	}
 	label := "Saved text (its kind is unknown)"
 	switch *c.TextKind {
-	case archive.TextPage:
+	case kb.TextPage:
 		label = "Saved page text"
-	case archive.TextSnippet:
+	case kb.TextSnippet:
 		label = "Saved search snippet (the page itself could not be read)"
 	}
 	fmt.Fprintf(w, "\n%s:\n\n%s\n", label, *c.Text)
 }
 
-func printPassages(w io.Writer, c *archive.Capture) {
+func printPassages(w io.Writer, c *kb.Capture) {
 	switch {
 	case !c.PassagesAvailable:
 		fmt.Fprintln(w, "\nThis run predates linking fact-check quotes to sources.")
@@ -193,7 +193,7 @@ func printPassages(w io.Writer, c *archive.Capture) {
 	}
 }
 
-func sourceLine(status *string, cited *bool, kind *string, run archive.RunInfo) string {
+func sourceLine(status *string, cited *bool, kind *string, run kb.RunInfo) string {
 	parts := []string{"status " + cmpPtr(status, "unknown")}
 	switch {
 	case cited == nil:
@@ -206,9 +206,9 @@ func sourceLine(status *string, cited *bool, kind *string, run archive.RunInfo) 
 	switch {
 	case kind == nil:
 		parts = append(parts, "no text saved")
-	case *kind == archive.TextSnippet:
+	case *kind == kb.TextSnippet:
 		parts = append(parts, "search snippet only")
-	case *kind == archive.TextPage:
+	case *kind == kb.TextPage:
 		parts = append(parts, "page text saved")
 	}
 	if !run.FactChecked {
@@ -246,30 +246,30 @@ func clip(s string, n int) string {
 	return string(r[:n]) + "…"
 }
 
-// decodeRun is the archive's Decoder: a run's .json as ui wrote it, or why
+// decodeRun is the knowledge base's Decoder: a run's .json as ui wrote it, or why
 // it is not one. ui.DecodeMeta accepts null and any object whose known
 // fields decode, so the shape is checked on the raw keys first.
-func decodeRun(data []byte) (archive.Record, error) {
+func decodeRun(data []byte) (kb.Record, error) {
 	if !json.Valid(data) {
-		return archive.Record{}, archive.Rejected(archive.SkipInvalidJSON, errors.New("not valid JSON"))
+		return kb.Record{}, kb.Rejected(kb.SkipInvalidJSON, errors.New("not valid JSON"))
 	}
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(data, &raw); err != nil || raw == nil {
-		return archive.Record{}, archive.Rejected(archive.SkipNotARun, errors.New("not a JSON object"))
+		return kb.Record{}, kb.Rejected(kb.SkipNotARun, errors.New("not a JSON object"))
 	}
 	if err := checkRunKeys(raw); err != nil {
-		return archive.Record{}, err
+		return kb.Record{}, err
 	}
 	m, err := ui.DecodeMeta(data, "the run")
 	if err != nil {
-		return archive.Record{}, archive.Rejected(archive.SkipNotARun, err)
+		return kb.Record{}, kb.Rejected(kb.SkipNotARun, err)
 	}
 	return recordOf(m, raw), nil
 }
 
 // checkRunKeys rejects an object that is not a finished run's .json.
 func checkRunKeys(raw map[string]json.RawMessage) error {
-	notRun := func(why string) error { return archive.Rejected(archive.SkipNotARun, errors.New(why)) }
+	notRun := func(why string) error { return kb.Rejected(kb.SkipNotARun, errors.New(why)) }
 	for _, k := range []string{"question", "report"} {
 		var s string
 		if json.Unmarshal(raw[k], &s) != nil || strings.TrimSpace(s) == "" {
@@ -296,19 +296,19 @@ func checkRunKeys(raw map[string]json.RawMessage) error {
 	}
 	var e string
 	if json.Unmarshal(raw["error"], &e) == nil && e != "" {
-		return archive.Rejected(archive.SkipErroredRun, errors.New(e))
+		return kb.Rejected(kb.SkipErroredRun, errors.New(e))
 	}
 	return nil
 }
 
-func recordOf(m *ui.Meta, raw map[string]json.RawMessage) archive.Record {
-	r := archive.Record{
+func recordOf(m *ui.Meta, raw map[string]json.RawMessage) kb.Record {
+	r := kb.Record{
 		Question: m.Question, Title: m.Title, RunDate: m.Timestamp, Instant: m.Instant,
 		FactChecked: !m.Instant && m.FactCheck != nil, Pages: m.Pages,
 	}
 	cited := citedKeys(raw["citations"])
 	for i, c := range m.Citations {
-		ac := archive.Citation{URL: c.URL, Title: c.Title, Query: c.Query, Status: c.Status}
+		ac := kb.Citation{URL: c.URL, Title: c.Title, Query: c.Query, Status: c.Status}
 		if i < len(cited) && cited[i] {
 			v := c.Cited
 			ac.Cited = &v
@@ -317,7 +317,7 @@ func recordOf(m *ui.Meta, raw map[string]json.RawMessage) archive.Record {
 	}
 	named := verdictKeys(raw["passages"])
 	for i, p := range m.Passages {
-		ap := archive.Passage{Verdict: p.Verdict, Page: p.Page, Quote: p.Quote, Located: p.Located}
+		ap := kb.Passage{Verdict: p.Verdict, Page: p.Page, Quote: p.Quote, Located: p.Located}
 		if i >= len(named) || !named[i] {
 			ap.Verdict = -1
 		}
@@ -327,7 +327,7 @@ func recordOf(m *ui.Meta, raw map[string]json.RawMessage) archive.Record {
 	if fc := m.FactCheck; fc != nil {
 		evidence := false
 		for _, v := range fc.Verdicts {
-			r.Verdicts = append(r.Verdicts, archive.Verdict{ID: v.ID, Status: v.Status, Reason: v.Reason})
+			r.Verdicts = append(r.Verdicts, kb.Verdict{ID: v.ID, Status: v.Status, Reason: v.Reason})
 			evidence = evidence || len(v.Evidence) > 0
 		}
 		// passages is omitted when empty: a fact-check that quoted nothing
@@ -336,7 +336,7 @@ func recordOf(m *ui.Meta, raw map[string]json.RawMessage) archive.Record {
 	}
 	if an := m.Analysis; an != nil {
 		for _, c := range an.Claims {
-			r.Claims = append(r.Claims, archive.Claim{ID: c.ID, Text: c.Text, Status: c.Status})
+			r.Claims = append(r.Claims, kb.Claim{ID: c.ID, Text: c.Text, Status: c.Status})
 		}
 	}
 	return r
