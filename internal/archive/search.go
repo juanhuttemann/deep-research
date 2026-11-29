@@ -4,20 +4,16 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"io/fs"
 	"os"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
-	"unicode"
 	"unicode/utf8"
-
-	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // Skip is a candidate file the archive could not use, and why.
@@ -59,16 +55,19 @@ type Hit struct {
 	// TextKind is nil when the run saved no text for the source.
 	TextKind *string `json:"text_kind"`
 	Match    Match   `json:"match"`
-	// Excerpt is the saved text's passage on the query, nil for a match on
-	// the title or URL alone. It is the page's text, not a fact-check quote.
+	// Excerpt is the saved text's passage on the query, nil when the text
+	// did not match. It is the page's text, not a fact-check quote.
 	Excerpt *string `json:"excerpt"`
 	Run     RunInfo `json:"run"`
 }
 
 // Match says what of a capture matched the query.
 type Match struct {
-	Metadata bool    `json:"metadata"`
-	Page     bool    `json:"page"`
+	// Metadata: the title and URL together hold at least half the terms.
+	Metadata bool `json:"metadata"`
+	// Page: the saved text holds at least half the terms.
+	Page bool `json:"page"`
+	// Coverage is the larger of the two shares.
 	Coverage float64 `json:"coverage"`
 }
 
@@ -84,26 +83,29 @@ type Other struct {
 // otherwise list the whole archive under one result.
 const maxOthers = 5
 
-// excerptChars bounds a hit's excerpt.
-const excerptChars = 600
+// excerptRunes bounds a hit's excerpt; excerptTokens is what snippet() is
+// asked for, its documented maximum being 64.
+const (
+	excerptRunes  = 600
+	excerptTokens = 32
+)
 
-// capture is one source of one run while a search ranks it.
-type capture struct {
-	hit      Hit
-	key      string // the group: canonical URL, or unique for a URL-less one
-	matched  bool
-	score    float64
-	context  float64 // the run's question and the source's query: ties only
-	runDate  time.Time
-	path     string
-	position int
-}
+// rankWeights are bm25()'s column weights: title, URL, saved text. A title
+// that says the query is the strongest sign the page is about it.
+const rankWeights = "8.0, 4.0, 1.0"
+
+// minCoverage is the share of a query's terms a field group must hold to
+// count as a match: half, so one term of two and two of three.
+const minCoverage = 0.5
 
 // Search finds query in the saved runs, at most limit pages. A missing root
-// is an empty archive. The query must have terms (see Terms): the caller
-// checks that, as a usage error, before calling.
+// is an empty archive. A query that cannot be searched is a *QueryError.
 func (a Archive) Search(ctx context.Context, query string, limit int) (*SearchResult, error) {
 	res := &SearchResult{Archive: Version, Query: query, Root: a.Root, Results: []Group{}, Skipped: []Skip{}}
+	terms, err := ParseQuery(ctx, query)
+	if err != nil {
+		return nil, err
+	}
 	root, err := os.OpenRoot(a.Root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return res, nil
@@ -116,71 +118,20 @@ func (a Archive) Search(ctx context.Context, query string, limit int) (*SearchRe
 	if err != nil {
 		return res, errorf(CodeRootUnreadable, "cannot list %s: %v", a.Root, err)
 	}
-	res.Skipped = append(res.Skipped, skips...)
-	m := matcher{terms: Terms(query)}
-	var all []capture
-	for _, s := range a.scan(ctx, root, m, paths) {
-		if s.skip != nil {
-			res.Skipped = append(res.Skipped, *s.skip)
-		}
-		all = append(all, s.captures...)
-	}
-	if err := ctx.Err(); err != nil {
+	db, err := openMemory()
+	if err != nil {
 		return nil, err
 	}
-	res.Results = group(all, limit)
+	defer func() { _ = db.Close() }()
+	built, err := a.build(ctx, db, root, paths)
+	if err != nil {
+		return nil, err
+	}
+	res.Skipped = append(append(res.Skipped, skips...), built...)
+	if res.Results, err = find(ctx, db, terms, limit); err != nil {
+		return nil, err
+	}
 	return res, nil
-}
-
-// scanned is one file's part of a search: its captures, or why it was
-// skipped.
-type scanned struct {
-	captures []capture
-	skip     *Skip
-}
-
-// scanWorkers bounds the files read and scored at once: each holds one
-// decoded run, up to a few megabytes.
-var scanWorkers = min(runtime.GOMAXPROCS(0), 8)
-
-// scan reads and scores paths in parallel, each file on its own: decoding
-// and folding a run's pages is the whole cost, and 300 runs took two
-// seconds one at a time. The results come back in paths' order, so the
-// output never depends on which worker finished first.
-func (a Archive) scan(ctx context.Context, root *os.Root, m matcher, paths []string) []scanned {
-	out := make([]scanned, len(paths))
-	next := make(chan int)
-	var wg sync.WaitGroup
-	for range min(scanWorkers, len(paths)) {
-		wg.Go(func() {
-			for i := range next {
-				out[i] = a.scanOne(root, m, paths[i])
-			}
-		})
-	}
-dispatch:
-	for i := range paths {
-		select {
-		case next <- i:
-		case <-ctx.Done():
-			break dispatch
-		}
-	}
-	close(next)
-	wg.Wait()
-	return out
-}
-
-func (a Archive) scanOne(root *os.Root, m matcher, path string) scanned {
-	data, err := readPath(root, path)
-	if err != nil {
-		return scanned{skip: &Skip{Path: path, Reason: skipReason(err)}}
-	}
-	rec, err := a.Decode(data)
-	if err != nil {
-		return scanned{skip: &Skip{Path: path, Reason: rejectReason(err)}}
-	}
-	return scanned{captures: captures(m, path, digest(data), &rec)}
 }
 
 func digest(data []byte) string {
@@ -196,90 +147,87 @@ func rejectReason(err error) string {
 	return SkipNotARun
 }
 
-// captures are rec's sources scored against m, each exact URL once: the
-// first citation of a URL is the one kept, as the exporter keeps it.
-func captures(m matcher, path, sum string, rec *Record) []capture {
-	r := scoring{m: m, path: path, sum: sum, rec: rec, run: runInfo(path, rec),
-		question: m.coverage(tools.Fold(rec.Question))}
-	seen := map[string]bool{}
-	var out []capture
-	for i, c := range rec.Citations {
-		if c.URL != "" && seen[c.URL] {
-			continue
+// matched is one capture's share of the terms per field group.
+type matched struct{ meta, body int }
+
+// eligibility counts, per source, how many terms its title and URL hold
+// and how many its text holds: one column-filtered query per term and
+// group, each source counted once per term. A term in the title and one in
+// the text do not add up: a field group must hold half on its own.
+func eligibility(ctx context.Context, db *sql.DB, terms []string) (map[int64]*matched, error) {
+	counts := map[int64]*matched{}
+	for _, t := range terms {
+		for _, group := range []string{"{title url}", "body"} {
+			err := eachRow(ctx, db, `SELECT rowid FROM sources_fts WHERE sources_fts MATCH ?`,
+				func(rows *sql.Rows) error {
+					var id int64
+					if err := rows.Scan(&id); err != nil {
+						return err
+					}
+					m := counts[id]
+					if m == nil {
+						m = &matched{}
+						counts[id] = m
+					}
+					if group == "body" {
+						m.body++
+					} else {
+						m.meta++
+					}
+					return nil
+				}, anyTerm([]string{t}, group))
+			if err != nil {
+				return nil, err
+			}
 		}
-		seen[c.URL] = true
-		out = append(out, r.score(i, c))
 	}
-	return out
+	return counts, nil
 }
 
-// scoring is one run's sources being scored.
-type scoring struct {
-	m         matcher
-	path, sum string
-	rec       *Record
-	run       RunInfo
-	question  float64 // the run's question's coverage
+func eachRow(ctx context.Context, db *sql.DB, query string, f func(*sql.Rows) error, args ...any) error {
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		if err := f(rows); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }
 
-func (r scoring) score(i int, c Citation) capture {
-	m := r.m
-	text, saved := r.rec.Pages[c.URL]
-	if c.URL == "" {
-		saved = false
-	}
-	meta := m.coverage(tools.Fold(c.Title + " " + c.URL))
-	page := 0.0
-	if saved {
-		page = m.coverage(tools.Fold(text))
-	}
-	h := Hit{URL: optional(c.URL), Title: optional(c.Title), SearchQuery: optional(c.Query),
-		Status: optional(c.Status), Cited: c.Cited, TextKind: optional(textKind(c.Status, saved)), Run: r.run,
-		Match: Match{Metadata: meta >= minCoverage, Page: page >= minCoverage, Coverage: max(meta, page)}}
-	cp := capture{hit: h, key: "#" + r.path + "#" + strconv.Itoa(i), score: h.Match.Coverage,
-		context: max(r.question, m.coverage(tools.Fold(c.Query))), runDate: r.rec.RunDate, path: r.path, position: i}
-	if webURL(c.URL) {
-		id := captureID(r.path, r.sum, c.URL)
-		cp.hit.ID, cp.key = &id, tools.CanonicalURL(c.URL)
-	}
-	cp.matched = h.Match.Metadata || h.Match.Page
-	if h.Match.Page {
-		e := excerpt(text, m)
-		cp.hit.Excerpt = &e
-	}
-	return cp
+func (m *matched) match(n int) Match {
+	meta, body := float64(m.meta)/float64(n), float64(m.body)/float64(n)
+	return Match{Metadata: meta >= minCoverage, Page: body >= minCoverage, Coverage: max(meta, body)}
 }
 
-func optional(s string) *string {
-	if s == "" {
-		return nil
-	}
-	return &s
+func (m *matched) eligible(n int) bool {
+	x := m.match(n)
+	return x.Metadata || x.Page
 }
 
-// rank orders captures best first: the better coverage, a title or URL
-// match before a match in the text alone, the run whose question matches
-// better, the newer run (an undated one last), then path and position, so
-// the order never depends on the scan's.
-func rank(a, b capture) int {
+// candidate is one eligible source while the search ranks it.
+type candidate struct {
+	id       int64
+	bm25     float64
+	group    string // canonical URL, or "#id" for a source without one
+	runDate  time.Time
+	path     string
+	position int
+}
+
+// rank orders candidates best first: the lower bm25 (SQLite's is negative,
+// lower is better), then the newer run with an undated one last, then path
+// and position, so the order never depends on insertion.
+func rank(a, b candidate) int {
 	return cmp.Or(
-		cmp.Compare(b.score, a.score),
-		boolFirst(a.hit.Match.Metadata, b.hit.Match.Metadata),
-		cmp.Compare(b.context, a.context),
+		cmp.Compare(a.bm25, b.bm25),
 		newerFirst(a.runDate, b.runDate),
 		strings.Compare(a.path, b.path),
 		cmp.Compare(a.position, b.position),
 	)
-}
-
-func boolFirst(a, b bool) int {
-	switch {
-	case a == b:
-		return 0
-	case a:
-		return -1
-	}
-	return 1
 }
 
 func newerFirst(a, b time.Time) int {
@@ -294,127 +242,213 @@ func newerFirst(a, b time.Time) int {
 	return b.Compare(a)
 }
 
-// group gathers the captures by page, keeps the pages with a match, ranks
-// them by their best match and cuts to limit. The limit counts pages, not
-// captures: ten captures of one page are one result.
-func group(all []capture, limit int) []Group {
-	byKey := map[string][]capture{}
-	var keys []string
-	for _, c := range all {
-		if _, ok := byKey[c.key]; !ok {
-			keys = append(keys, c.key)
+// find ranks the eligible sources, groups them by page, cuts to limit
+// pages and builds each page's result.
+func find(ctx context.Context, db *sql.DB, terms []string, limit int) ([]Group, error) {
+	counts, err := eligibility(ctx, db, terms)
+	if err != nil {
+		return nil, err
+	}
+	cands, err := candidates(ctx, db, terms, counts)
+	if err != nil {
+		return nil, err
+	}
+	best := map[string]candidate{}
+	for _, c := range cands {
+		if b, ok := best[c.group]; !ok || rank(c, b) < 0 {
+			best[c.group] = c
 		}
-		byKey[c.key] = append(byKey[c.key], c)
 	}
-	type ranked struct {
-		best capture
-		g    Group
+	winners := make([]candidate, 0, len(best))
+	for _, c := range best {
+		winners = append(winners, c)
 	}
-	var gs []ranked
-	for _, k := range keys {
-		cs := byKey[k]
-		best, ok := bestMatch(cs)
-		if !ok {
-			continue
-		}
-		gs = append(gs, ranked{best, buildGroup(k, best, cs)})
-	}
-	slices.SortFunc(gs, func(a, b ranked) int { return rank(a.best, b.best) })
+	slices.SortFunc(winners, rank)
 	out := []Group{}
-	for _, r := range gs[:min(len(gs), limit)] {
-		out = append(out, r.g)
+	for _, w := range winners[:min(len(winners), limit)] {
+		g, err := buildGroup(ctx, db, terms, counts, w)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, g)
+	}
+	return out, nil
+}
+
+// candidates are the eligible sources with their weighted bm25: one query
+// for any term anywhere, filtered here, as a list of rowids could pass
+// SQLite's limit on bound parameters.
+func candidates(ctx context.Context, db *sql.DB, terms []string, counts map[int64]*matched) ([]candidate, error) {
+	var out []candidate
+	err := eachRow(ctx, db, `SELECT f.rowid, bm25(sources_fts, `+rankWeights+`), s.canonical, a.run_date, s.path, s.position
+		FROM sources_fts f JOIN sources s ON s.id = f.rowid JOIN artifacts a ON a.path = s.path
+		WHERE sources_fts MATCH ?`,
+		func(rows *sql.Rows) error {
+			var c candidate
+			var canonical, date sql.NullString
+			if err := rows.Scan(&c.id, &c.bm25, &canonical, &date, &c.path, &c.position); err != nil {
+				return err
+			}
+			if m := counts[c.id]; m == nil || !m.eligible(len(terms)) {
+				return nil
+			}
+			c.group = canonical.String
+			if !canonical.Valid {
+				c.group = "#" + strconv.FormatInt(c.id, 10)
+			}
+			c.runDate = parseDate(date)
+			out = append(out, c)
+			return nil
+		}, anyTerm(terms, ""))
+	return out, err
+}
+
+func parseDate(s sql.NullString) time.Time {
+	if !s.Valid {
+		return time.Time{}
+	}
+	t, _ := time.Parse(time.RFC3339Nano, s.String)
+	return t
+}
+
+// buildGroup is the result for w's page: w as the best capture, and every
+// other capture of the same canonical URL, matching the query or not.
+func buildGroup(ctx context.Context, db *sql.DB, terms []string, counts map[int64]*matched, w candidate) (Group, error) {
+	hit, err := loadHit(ctx, db, w.id)
+	if err != nil {
+		return Group{}, err
+	}
+	m := counts[w.id]
+	hit.Match = m.match(len(terms))
+	if hit.Match.Page {
+		if hit.Excerpt, err = excerpt(ctx, db, terms, w.id); err != nil {
+			return Group{}, err
+		}
+	}
+	g := Group{Best: hit, Others: []Other{}, CapturesTotal: 1}
+	if strings.HasPrefix(w.group, "#") {
+		return g, nil
+	}
+	g.URL = &w.group
+	others, err := loadOthers(ctx, db, w.group, w.id)
+	if err != nil {
+		return Group{}, err
+	}
+	g.CapturesTotal += len(others)
+	slices.SortFunc(others, func(a, b other) int {
+		return cmp.Or(newerFirst(a.runDate, b.runDate), strings.Compare(a.path, b.path), cmp.Compare(a.position, b.position))
+	})
+	for _, o := range others[:min(len(others), maxOthers)] {
+		om := counts[o.id]
+		g.Others = append(g.Others, Other{ID: o.captureID, Path: o.path, RunDate: datePtr(o.runDate),
+			Matched: om != nil && om.eligible(len(terms))})
+	}
+	return g, nil
+}
+
+type other struct {
+	id        int64
+	captureID string
+	path      string
+	position  int
+	runDate   time.Time
+}
+
+func loadOthers(ctx context.Context, db *sql.DB, canonical string, except int64) ([]other, error) {
+	var out []other
+	err := eachRow(ctx, db, `SELECT s.id, s.capture_id, s.path, s.position, a.run_date
+		FROM sources s JOIN artifacts a ON a.path = s.path WHERE s.canonical = ? AND s.id != ?`,
+		func(rows *sql.Rows) error {
+			var o other
+			var date sql.NullString
+			if err := rows.Scan(&o.id, &o.captureID, &o.path, &o.position, &date); err != nil {
+				return err
+			}
+			o.runDate = parseDate(date)
+			out = append(out, o)
+			return nil
+		}, canonical, except)
+	return out, err
+}
+
+// loadHit is source id's result fields and its run.
+func loadHit(ctx context.Context, db *sql.DB, id int64) (Hit, error) {
+	var h Hit
+	var path, question string
+	var url, title, query, status, kind, captureID, runTitle, date sql.NullString
+	var cited sql.NullBool
+	var instant, factChecked bool
+	err := db.QueryRowContext(ctx, `SELECT s.path, s.url, s.title, s.query, s.status, s.cited, s.text_kind, s.capture_id,
+		a.question, a.title, a.run_date, a.instant, a.fact_checked
+		FROM sources s JOIN artifacts a ON a.path = s.path WHERE s.id = ?`, id).
+		Scan(&path, &url, &title, &query, &status, &cited, &kind, &captureID, &question, &runTitle, &date, &instant, &factChecked)
+	if err != nil {
+		return h, err
+	}
+	h = Hit{ID: str(captureID), URL: str(url), Title: str(title), SearchQuery: str(query), Status: str(status),
+		TextKind: str(kind), Run: RunInfo{Path: path, Question: question, Title: str(runTitle),
+			RunDate: datePtr(parseDate(date)), Instant: instant, FactChecked: factChecked}}
+	if cited.Valid {
+		h.Cited = &cited.Bool
+	}
+	return h, nil
+}
+
+// excerpt is the saved text's passage on the terms, from FTS5's snippet():
+// the fragment holding the most of them.
+func excerpt(ctx context.Context, db *sql.DB, terms []string, id int64) (*string, error) {
+	var s string
+	// The matches are marked (control characters no page text keeps) so a
+	// long fragment can be cut around the first one, then unmarked.
+	err := db.QueryRowContext(ctx, `SELECT snippet(sources_fts, 2, char(1), char(2), '…', `+strconv.Itoa(excerptTokens)+`)
+		FROM sources_fts WHERE sources_fts MATCH ? AND rowid = ?`, anyTerm(terms, "body"), id).Scan(&s)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s = clipAround(s)
+	if !utf8.ValidString(s) {
+		return nil, nil
+	}
+	return &s, nil
+}
+
+// clipAround cuts a marked snippet to excerptRunes, keeping its first match:
+// a fragment of 32 tokens is short unless one of them is a huge run of
+// text, which could push the match past a cut from the start.
+func clipAround(marked string) string {
+	r := []rune(marked)
+	at := slices.Index(r, '\x01')
+	strip := func(x []rune) string {
+		return strings.NewReplacer("\x01", "", "\x02", "").Replace(string(x))
+	}
+	if len([]rune(strip(r))) <= excerptRunes {
+		return strip(r)
+	}
+	from := max(0, at-excerptRunes/3)
+	to := min(len(r), from+excerptRunes)
+	out := strip(r[from:to])
+	if from > 0 {
+		out = "…" + out
+	}
+	if to < len(r) {
+		out += "…"
 	}
 	return out
 }
 
-func bestMatch(cs []capture) (capture, bool) {
-	var best capture
-	found := false
-	for _, c := range cs {
-		if c.matched && (!found || rank(c, best) < 0) {
-			best, found = c, true
-		}
+func str(s sql.NullString) *string {
+	if !s.Valid {
+		return nil
 	}
-	return best, found
+	return &s.String
 }
 
-func buildGroup(key string, best capture, cs []capture) Group {
-	g := Group{Best: best.hit, Others: []Other{}, CapturesTotal: len(cs)}
-	if !strings.HasPrefix(key, "#") {
-		g.URL = &key
+func datePtr(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
 	}
-	var others []capture
-	for _, c := range cs {
-		if c.path != best.path || c.position != best.position {
-			others = append(others, c)
-		}
-	}
-	slices.SortFunc(others, func(a, b capture) int {
-		return cmp.Or(newerFirst(a.runDate, b.runDate), strings.Compare(a.path, b.path), cmp.Compare(a.position, b.position))
-	})
-	for _, c := range others[:min(len(others), maxOthers)] {
-		if c.hit.ID == nil {
-			continue
-		}
-		g.Others = append(g.Others, Other{ID: *c.hit.ID, Path: c.path, RunDate: c.hit.Run.RunDate, Matched: c.matched})
-	}
-	return g
-}
-
-// excerpt is text's passage on m's terms. tools.ExcerptFor picks it, but
-// its scorer drops words under three bytes, so for a query of only such
-// words ("AI") it would show the page's opening, which may not say them:
-// the block that says the most of them is picked here instead.
-func excerpt(text string, m matcher) string {
-	if slices.ContainsFunc(m.terms, func(t string) bool { return len(t) >= 3 }) {
-		return tools.ExcerptFor(text, []string{strings.Join(m.terms, " ")}, nil, excerptChars)
-	}
-	if len(text) <= excerptChars {
-		return text
-	}
-	best, most := "", -1.0
-	for _, b := range strings.Split(text, "\n\n") {
-		if c := m.coverage(tools.Fold(b)); c > most {
-			best, most = b, c
-		}
-	}
-	best = strings.TrimSpace(best)
-	// A long block is cut around its first matching word, not from its
-	// start, which can be past the word.
-	if at := firstWord(best, m.terms); at > 0 && utf8.RuneCountInString(best) > excerptChars {
-		lead := []rune(best[:at])
-		from := max(0, len(lead)-excerptChars/3)
-		return "…" + clipRunes(string(lead[from:])+best[at:], excerptChars)
-	}
-	return clipRunes(best, excerptChars)
-}
-
-// firstWord is the byte offset in text of the first whole word that folds
-// to one of terms, or -1. Short terms match only whole words (contains),
-// so a word-by-word scan finds the same match in the unfolded text.
-func firstWord(text string, terms []string) int {
-	start := -1
-	for i, r := range text + " " {
-		// A combining accent is part of its word: folding drops it, so
-		// "a\u0301i" is the word "ai" that coverage matched.
-		if !notWord(r) || unicode.Is(unicode.Mn, r) {
-			if start < 0 {
-				start = i
-			}
-			continue
-		}
-		if start >= 0 && slices.Contains(terms, tools.Fold(text[start:i])) {
-			return start
-		}
-		start = -1
-	}
-	return -1
-}
-
-func clipRunes(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:n]) + "…"
+	return &t
 }

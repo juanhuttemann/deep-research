@@ -63,13 +63,13 @@ func runArchiveSearch(cmd *cobra.Command, args []string) error {
 	if limit < 1 || limit > archiveMaxLimit {
 		return fmt.Errorf("--limit must be between 1 and %d", archiveMaxLimit)
 	}
-	if len(archive.Terms(query)) == 0 {
-		return fmt.Errorf("%q has no words to search for", query)
+	if _, err := archive.ParseQuery(cmd.Context(), query); err != nil {
+		return err
 	}
 	a, asJSON := archiveOf(cmd)
 	res, err := a.Search(cmd.Context(), query, limit)
 	if res == nil {
-		return err // cancelled
+		return err // cancelled, or the index could not be built
 	}
 	return archiveOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printSearch(w, res) })
 }

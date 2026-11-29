@@ -538,7 +538,7 @@ its flag, and its effect on the run.
 
 ```
 cli → { agent, archive, auth, catalog, config, replay, setup, store, ui, update, web }
-archive → tools
+archive → tools (and modernc.org/sqlite, pure Go)
 config → { agent, auth }
 setup → { auth, catalog }
 replay → agent
@@ -556,7 +556,10 @@ the run's arithmetic (numbers as a source writes them, the operations, and
 the chart layout both the SVG and the PDF draw), pure and deterministic. Imports go one way only. In particular `tools` must not import `agent`, and
 sequencing must not move into `agent`.
 
-`archive` searches saved runs' `.json` files offline (`drsh archive`).
+`archive` searches saved runs' `.json` files offline (`drsh archive`),
+with an SQLite FTS5 index built from them (`modernc.org/sqlite`: no cgo,
+so every target still cross-compiles). The run files stay the evidence:
+`show` reads the file itself and checks its digest, never the index.
 It knows the sidecar only through a `Record` and a `Decoder` the CLI hands
 in, built on `ui.DecodeMeta`, so it stays below `ui` and never imports the
 pipeline. It reads files through an `os.Root`, which refuses a path out of the

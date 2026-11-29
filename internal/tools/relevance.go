@@ -61,11 +61,6 @@ func fold(s string) string {
 	return transformFold(newFolder(), lower)
 }
 
-// Fold is text as the relevance checks compare it: lower-cased, with its
-// accents stripped, so "Énergie" matches "energie". The saved-run archive
-// matches with it, so a query finds a page the way a live search would.
-func Fold(s string) string { return fold(s) }
-
 // newFolder is the transformer fold applies. Building one allocates its
 // buffers, which costs more than folding a paragraph, so a caller folding a
 // whole page builds one and passes it to foldWith for every block. It is not

@@ -859,13 +859,23 @@ where the Pi extension and the bundled skill put one run each. It reads
 files only, so it needs no key, search engine or network, and a run is
 searchable as soon as its `.json` is written.
 
-`search` matches the query's words against each source's title and URL and
-against the text the run saved of it. Common English words are dropped; a
-word of one or two letters ("AI") must stand as a word of its own; a source
-matches when it mentions at least half the words. Results are grouped by
-page: one page cited by several runs is one result, its best match first,
-with up to five other captures of it listed by ID and run date. `--limit`
-(1–100) counts pages.
+`search` is full-text search (SQLite FTS5) over each source's title and URL
+and the text the run saved of it. Words are matched whole, case and accents
+ignored ("energie" finds "Énergie"); a word of four or more characters,
+letters or digits ("gpt4"), also finds longer words that start with it
+("glacier" finds "glaciers", but not "subglacier"), and a shorter one
+("AI", "ice") only itself. Common English words and repeats are dropped.
+Text in Chinese, Japanese or Korean is not split into words: a run of such
+characters is one word, found by a query that is that run or, at four
+characters or more, its start. A source
+matches when its title and URL together, or its text, hold at least half the
+query's words (`match.coverage` is that share). Matches are ranked by BM25,
+a title match weighing most and the text least; the run's date only breaks
+ties. Results are grouped by page: one page cited by several runs is one
+result, its best match first, with up to five other captures of it listed
+by ID and run date. `--limit` (1–100) counts pages. A query over 1024
+bytes, or with more than 32 words once common words and repeats are
+dropped, is refused.
 
 Each result says whether the run cited the source in its report or only
 retrieved it (unknown for runs from before drsh recorded that), and what

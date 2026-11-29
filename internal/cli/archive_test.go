@@ -188,6 +188,7 @@ func TestArchiveErrorsKeepStdoutParseable(t *testing.T) {
 func TestArchiveUsageErrorsPrintNoJSON(t *testing.T) {
 	for _, args := range [][]string{
 		{"search", "?!", "--json"},
+		{"search", strings.Repeat("granite ", 200), "--json"},
 		{"search", "x", "--limit", "0", "--json"},
 		{"search", "--json"},
 	} {

@@ -7,7 +7,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Added
 
-- `drsh archive search "<query>"` finds the sources saved runs kept, across
+- `drsh archive search "<query>"` finds the sources saved runs kept, by
+  full-text search (SQLite FTS5, BM25 ranking, title matches weighing most), across
   the reports directory and its immediate subdirectories (Pi's and the
   skill's run folders), grouped by page with each run's date; `drsh archive
   show <capture-id>` shows one with its saved text and the fact-check's

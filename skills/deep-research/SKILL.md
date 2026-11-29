@@ -21,7 +21,7 @@ preflight below; it needs drsh 0.44.0 or newer (an older one says `unknown
 command "archive"`: offer `drsh update`).
 
 ```bash
-drsh archive search "QUERY" --reports "$HOME/.deep-research/runs" --json
+drsh archive search --reports "$HOME/.deep-research/runs" --json -- "QUERY"
 ```
 
 `$HOME/.deep-research/runs` is where this skill keeps each completed run

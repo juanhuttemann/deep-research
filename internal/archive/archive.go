@@ -167,3 +167,10 @@ func textKind(status string, saved bool) string {
 	}
 	return TextUnknown
 }
+
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}

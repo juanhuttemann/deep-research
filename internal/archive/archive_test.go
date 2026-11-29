@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // testDecode reads a Record written as JSON by writeRun; anything else is
@@ -92,10 +93,12 @@ func TestMissingRootIsAnEmptyArchive(t *testing.T) {
 func TestLimitCountsPagesAfterGrouping(t *testing.T) {
 	root := t.TempDir()
 	text := "basalt columns form as lava cools"
-	// One page in eight runs, plus two other pages: the limit is pages.
+	// One page in eight runs, plus a page of each run's own: the limit is
+	// pages. The URLs have as many words each, so BM25's length
+	// normalisation (FTS5 counts the whole row) ties them.
 	for i := 1; i <= 8; i++ {
 		writeRun(t, filepath.Join(root, "r"+string(rune('0'+i))+".json"),
-			run("q", day(i), text, "https://same.example/page/", "https://other"+string(rune('0'+i))+".example/"))
+			run("q", day(i), text, "https://same.example/page/", "https://own"+string(rune('0'+i))+".example/page/"))
 	}
 	res := search(t, root, "basalt lava", 2)
 	if len(res.Results) != 2 {
@@ -126,13 +129,29 @@ func TestShortTermsMatchWholeWords(t *testing.T) {
 	}
 }
 
-func TestTermsDropStopWordsAndPunctuation(t *testing.T) {
-	if got := Terms("?! the of"); len(got) != 0 {
-		t.Errorf("Terms = %v, want none", got)
+func TestParseQueryTokenisesAsThePages(t *testing.T) {
+	ctx := context.Background()
+	for _, q := range []string{"?! the of", strings.Repeat("x", maxQueryBytes+1), "a\x00b", strings.Repeat("w ", 0) + manyWords(maxQueryTerms+1)} {
+		var qe *QueryError
+		if _, err := ParseQuery(ctx, q); !errors.As(err, &qe) {
+			t.Errorf("ParseQuery(%.40q) = %v, want a query error", q, err)
+		}
 	}
-	if got := Terms("Énergie, the ENERGIE"); strings.Join(got, " ") != "energie" {
-		t.Errorf("Terms = %v, want [energie]", got)
+	got, err := ParseQuery(ctx, "Énergie, the ENERGIE a\u0301i sync.RWMutex")
+	if err != nil {
+		t.Fatal(err)
 	}
+	if strings.Join(got, " ") != "energie ai sync rwmutex" {
+		t.Errorf("terms = %v", got)
+	}
+}
+
+func manyWords(n int) string {
+	var b strings.Builder
+	for i := range n {
+		b.WriteString("w" + strconv.Itoa(i) + " ")
+	}
+	return b.String()
 }
 
 func TestCoverageFloorRejectsOneWordOfThree(t *testing.T) {
@@ -402,5 +421,114 @@ func TestShortTermExcerptInOneLongParagraph(t *testing.T) {
 	res := search(t, root, "AI", 10)
 	if e := res.Results[0].Best.Excerpt; e == nil || !strings.Contains(*e, "A\u0301I maps") {
 		t.Fatalf("excerpt %v, want the passage around AI", e)
+	}
+}
+
+// A query is words, never FTS5 syntax: quotes, operators and column
+// filters are searched for as text, and none is an error.
+func TestQuerySyntaxIsNotInterpreted(t *testing.T) {
+	root := t.TempDir()
+	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "near and title notes on schist", "https://a.example/"))
+	for _, q := range []string{`schist"`, `schist*`, `NEAR(schist`, `-schist`, `schist AND`, `title:schist`, `"schist" OR x`, `^schist`} {
+		res, err := Archive{Root: root, Decode: testDecode}.Search(context.Background(), q, 10)
+		if err != nil {
+			t.Errorf("%q: %v", q, err)
+			continue
+		}
+		if len(res.Results) != 1 {
+			t.Errorf("%q: %d results, want the page that says schist", q, len(res.Results))
+		}
+	}
+}
+
+// Token matching, a deliberate change from substring matching: a long
+// word finds its longer forms, never a word it is buried in, and a short
+// one only itself.
+func TestTokenMatchingDifferences(t *testing.T) {
+	root := t.TempDir()
+	for i, text := range []string{"glaciers retreat", "subglacier lakes", "iceberg calving", "sea ice extent"} {
+		writeRun(t, filepath.Join(root, "r"+strconv.Itoa(i)+".json"), run("q", day(1), text, "https://p"+strconv.Itoa(i)+".example/"))
+	}
+	for q, want := range map[string]string{"glacier": "https://p0.example/", "ice": "https://p3.example/"} {
+		res := search(t, root, q, 10)
+		if len(res.Results) != 1 || *res.Results[0].Best.URL != want {
+			var got []string
+			for _, g := range res.Results {
+				got = append(got, *g.Best.URL)
+			}
+			t.Errorf("%q found %v, want only %s", q, got, want)
+		}
+	}
+}
+
+// Several runs on one subject: every page says the words, and the old
+// coverage score tied them all. BM25 ranks the page about the query above
+// a newer page that only mentions it.
+func TestOverlappingRunsRankByRelevanceNotDate(t *testing.T) {
+	root := t.TempDir()
+	about := Record{Question: "q", RunDate: day(1), FactChecked: true, HasPassages: true,
+		Citations: []Citation{{URL: "https://old.example/", Title: "Moraine formation", Status: "ok"}},
+		Pages:     map[string]string{"https://old.example/": "Moraine formation: a moraine forms where a glacier deposits till. Moraine types."}}
+	writeRun(t, filepath.Join(root, "old.json"), about)
+	for i := 2; i <= 4; i++ {
+		u := "https://new" + strconv.Itoa(i) + ".example/"
+		writeRun(t, filepath.Join(root, "new"+strconv.Itoa(i)+".json"), Record{Question: "q", RunDate: day(i), FactChecked: true,
+			Citations: []Citation{{URL: u, Title: "Alpine travel notes", Status: "ok"}},
+			Pages:     map[string]string{u: "A long day of walking past lakes, villages and one moraine, then a glacier view, then dinner and more walking."}})
+	}
+	res := search(t, root, "moraine glacier", 10)
+	if len(res.Results) != 4 || *res.Results[0].Best.URL != "https://old.example/" {
+		t.Fatalf("first result %v of %d, want the older page about moraines", res.Results[0].Best.URL, len(res.Results))
+	}
+}
+
+// Grouping comes before the limit: two hundred and more captures of one
+// page cannot crowd out a second page, and alternates that do not match
+// are counted and marked.
+func TestManyCapturesOfOnePageDoNotHideAnother(t *testing.T) {
+	root := t.TempDir()
+	for i := range 210 {
+		r := run("q", day(1+i%28), "slate quarry slate", "https://busy.example/page/")
+		if i%10 == 0 {
+			r.Pages["https://busy.example/page/"] = "nothing here"
+		}
+		writeRun(t, filepath.Join(root, "run-"+strconv.Itoa(i%9), "r"+strconv.Itoa(i)+".json"), r)
+	}
+	writeRun(t, filepath.Join(root, "z.json"), run("q", day(1), "a slate roof", "https://second.example/"))
+	res := search(t, root, "slate", 2)
+	if len(res.Results) != 2 {
+		t.Fatalf("got %d results, want both pages", len(res.Results))
+	}
+	busy := res.Results[0]
+	if *busy.URL != "https://busy.example/page" {
+		busy = res.Results[1]
+	}
+	if busy.CapturesTotal != 210 || len(busy.Others) != maxOthers {
+		t.Errorf("busy page: %d captures, %d others, want 210 and %d", busy.CapturesTotal, len(busy.Others), maxOthers)
+	}
+}
+
+// Half the terms must be in one field group: one in the title and one in
+// the text of a three-word query is not a match.
+func TestTermsSplitAcrossFieldsDoNotAddUp(t *testing.T) {
+	root := t.TempDir()
+	r := Record{Question: "q", RunDate: day(1), Citations: []Citation{{URL: "https://a.example/", Title: "Gneiss", Status: "ok"}},
+		Pages: map[string]string{"https://a.example/": "about feldspar"}}
+	writeRun(t, filepath.Join(root, "a.json"), r)
+	if res := search(t, root, "gneiss feldspar quartz", 10); len(res.Results) != 0 {
+		t.Fatalf("got %d results, want none", len(res.Results))
+	}
+}
+
+// snippet() counts tokens, and one huge token before the match made a cut
+// from the start drop the only matching word.
+func TestExcerptKeepsTheMatchAfterAHugeToken(t *testing.T) {
+	root := t.TempDir()
+	// \x01 is the excerpt's own match marker: one in the page is not a match.
+	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "\x01 "+strings.Repeat("x", 650)+" glacier ice", "https://a.example/"))
+	res := search(t, root, "glacier", 10)
+	e := res.Results[0].Best.Excerpt
+	if e == nil || !strings.Contains(*e, "glacier") || utf8.RuneCountInString(*e) > excerptRunes+2 {
+		t.Fatalf("excerpt %v, want one under the cap that keeps glacier", e)
 	}
 }
