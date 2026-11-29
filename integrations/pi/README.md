@@ -47,7 +47,10 @@ does:
 - **You confirm it first.** The same settings screen opens, with the
   question as the agent put it on its first row: Enter on it to change it.
   A setting the agent chose is marked `· agent`, the rest are your
-  defaults. Esc there ends the call before anything is spent, and the agent
+  defaults. The last row is the model that answers the run, marked
+  `· agent` when the agent named one; Enter picks another of Pi's models,
+  or your default, for this run. A model Pi has no sign-in for is refused
+  before the screen opens. Esc there ends the call before anything is spent, and the agent
   is told not to start it again.
 - **You answer the clarifying questions and review the plan**, as with
   `/research`. Ask the agent to skip the review and it passes
@@ -94,7 +97,9 @@ fact-checked.
 `/research question` runs a research from the prompt.
 
 1. **Settings.** With no flags, the settings screen opens first: the
-   question, which Enter changes, then the settings. ←/→ steps the setting
+   question, which Enter changes, then the settings, then the model the
+   run uses (your `/research-model` choice; Enter picks another for this
+   run). ←/→ steps the setting
    under the cursor through its values, Enter lists them all, and the line
    under the list says what the setting does. Flags skip it:
    `/research --mode quick --follow-ups off --domains a.com,b.org question`.
@@ -117,7 +122,7 @@ fact-checked.
 | --- | --- |
 | `/research [flags] question` | Runs a research, as above. |
 | `/research-stop` | Ends the research run, `/research`'s or the agent's. One stopped after its search began keeps a checkpoint; one stopped before can be asked again with `/research-resume`. |
-| `/research-resume [checkpoint]` | Continues the last stopped, failed or incomplete run, or the checkpoint given, without repeating finished searches. A run stopped before drsh's first checkpoint starts again with the same question, settings and answers, and the plan you approved, edits included. |
+| `/research-resume [checkpoint]` | Continues the last stopped, failed or incomplete run, or the checkpoint given, without repeating finished searches. A run stopped before drsh's first checkpoint starts again with the same question, settings and answers, and the plan you approved, edits included. A run on a model picked for it asks whether to resume on that model or your default, and asks before your default stands in for one Pi can no longer use. |
 | `/research-model` | Picks the model runs use: Pi's current model (the default), another of Pi's models (a cheaper one, say, for the many calls a run makes), or drsh's own configured model. Type to filter the list. |
 | `/research-doctor` | Checks the model (through Pi), search and the scraper. |
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { test } from "node:test";
 import { getKeybindings } from "@earendil-works/pi-tui";
 import { initTheme, type Theme } from "@earendil-works/pi-coding-agent";
@@ -578,6 +578,7 @@ test("a tool call with the UI confirms the agent's question and settings, and re
 			assert.ok(first.includes("question: Is Go faster, per its author X?"), first.join("\n"));
 			assert.ok(first.some((o) => /^depth: .*· agent$/.test(o)), `the agent's depth was not marked: ${first.join("\n")}`);
 			assert.ok(!first.some((o) => /^sub-topics: .*· agent/.test(o)), "a default was marked as the agent's");
+			assert.ok(first.includes("model: drsh's configured model"), `the model was not shown, or marked as the agent's: ${first.join("\n")}`);
 			assert.ok(seen.titles.includes("Review the plan"), `the plan was not reviewed: ${seen.titles.join(", ")}`);
 			assert.equal(r.details.outcome.status, "complete");
 			// As typed: a constraint on a line of its own stays one.
@@ -586,6 +587,71 @@ test("a tool call with the UI confirms the agent's question and settings, and re
 			const plans = logged(log).filter((a) => a.includes("--plan-only"));
 			assert.ok(plans.length === 1 && plans[0].includes(`--prompt=${asked}`), `planned with ${JSON.stringify(plans)}`);
 			assert.ok(plans[0].includes("--mode=quick"), `the agent's depth did not reach drsh: ${JSON.stringify(plans[0])}`);
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// registry is Pi's model registry with one model it has a sign-in for
+// (signed/m) and one it only knows (nosign/m).
+function registry() {
+	const models = [
+		{ provider: "signed", id: "m", api: "openai-completions" },
+		{ provider: "nosign", id: "m", api: "openai-completions" },
+	];
+	return {
+		find: (provider: string, id: string) => models.find((m) => m.provider === provider && m.id === id),
+		hasConfiguredAuth: (m: { provider: string }) => m.provider === "signed",
+		getAvailable: () => models.filter((m) => m.provider === "signed"),
+	};
+}
+
+// The agent named a model of a provider Pi has no sign-in for: Pi's
+// registry knew it, so the run started, and failed in drsh's first call
+// with the bridge's 502, reported as the clarifier failing.
+test("a tool call naming a model Pi has no sign-in for is refused before anything runs", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-nosign-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			const { ctx, seen } = uiCtx(f, () => "▶ Start");
+			ctx.modelRegistry = registry();
+			await assert.rejects(
+				f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?", model: "nosign/m" }, undefined, undefined, ctx),
+				/no sign-in for nosign.*leave model unset/,
+			);
+			assert.deepEqual(seen.titles, [], "the start screen opened for a run that cannot go");
+			assert.deepEqual(logged(log).filter((a) => a[0] !== "settings"), [], "drsh ran");
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// The start screen did not show the model the agent named: a run on a
+// model the user never chose went on with nothing to say which.
+test("the start screen shows the agent's model, and the user can put it back to their default", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-model-"));
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			let screens = 0;
+			const { ctx, seen } = uiCtx(f, (title, options) => {
+				if (title === "Review the plan") return options[0];
+				if (title === "Model for this run") return options.find((o) => o.startsWith("default:"));
+				return screens++ === 0 ? options.find((o) => o.startsWith("model:")) : "▶ Start";
+			});
+			ctx.modelRegistry = registry();
+			const r = await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?", model: "signed/m" }, undefined, undefined, ctx);
+			const [first, second] = seen.options.get("deep-research settings") ?? [];
+			assert.ok(first.includes("model: signed/m · agent"), first.join("\n"));
+			assert.deepEqual(seen.options.get("Model for this run")?.[0], ["default: drsh's configured model (/research-model)", "signed/m"]);
+			assert.ok(second.includes("model: drsh's configured model"), second.join("\n"));
+			assert.equal(r.details.outcome.status, "complete");
+			assert.equal(r.details.model, "drsh's configured model");
+			assert.match(r.content[0].text, /^The user changed the model to: their default/);
 		});
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
@@ -735,6 +801,172 @@ test("a setting the user touched loses the agent's mark", async () => {
 	assert.match(depth(screens[0]), /quick · agent$/, screens[0].join("\n"));
 	assert.match(depth(screens[1]), /quick$/, screens[1].join("\n"));
 	assert.doesNotMatch(depth(screens[1]), /agent/);
+});
+
+// A run confirmed on a model other than the default, stopped and resumed,
+// went on on the default: another provider or price tier than the user
+// confirmed.
+test("a resumed run goes on the model it was confirmed on", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-resume-model-"));
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			const ctx = { ...f.ctx, modelRegistry: registry() };
+			const tool = f.tools.get("deep_research")!;
+			const abort = new AbortController();
+			// The fake takes SIGINT once it reports its phase: stopped
+			// before, it ends with no checkpoint.
+			const onUpdate = (u: { details?: { state?: { phase?: string } } }) => void (u.details?.state?.phase && abort.abort());
+			const stopped = await withEnv({ FAKE_HANG: "1" }, () => tool.execute("1", { question: "Is Go faster?", model: "signed/m" }, abort.signal, onUpdate, ctx));
+			assert.equal(stopped.details.outcome.status, "cancelled");
+			assert.equal(stopped.details.model, "signed/m");
+			const checkpoint = /Checkpoint: (\S+?)\.? /.exec(stopped.content[0].text)?.[1] ?? /(\S+\.partial\.json)/.exec(stopped.content[0].text)?.[1];
+			assert.ok(checkpoint, stopped.content[0].text);
+			// Typed relative to Pi's working directory, the same checkpoint;
+			// stopped again, then resumed from where that stop saved.
+			const abort2 = new AbortController();
+			const onUpdate2 = (u: { details?: { state?: { phase?: string } } }) => void (u.details?.state?.phase && abort2.abort());
+			const relativeResume = await withEnv({ FAKE_HANG: "1" }, () =>
+				tool.execute("2", { resume: relative(process.cwd(), checkpoint) }, abort2.signal, onUpdate2, ctx),
+			);
+			assert.equal(relativeResume.details.model, "signed/m", "a relative path to the checkpoint went on the default");
+			const resumed = await tool.execute("3", { resume: relativeResume.details.outcome.checkpoint }, undefined, undefined, ctx);
+			assert.equal(resumed.details.outcome.status, "complete");
+			assert.equal(resumed.details.model, "signed/m", "the resume went on the default");
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// The resume's model was looked up on the session's last run only: a
+// checkpoint of an earlier run went on the default. And a picked model Pi
+// had since lost the sign-in for failed every resume, with nothing to pick
+// in its place.
+test("an earlier run's checkpoint resumes on its model, and one Pi can no longer use on the default, said", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-resume-older-"));
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			const reg = registry();
+			const ctx = { ...f.ctx, modelRegistry: reg };
+			const tool = f.tools.get("deep_research")!;
+			const abort = new AbortController();
+			const onUpdate = (u: { details?: { state?: { phase?: string } } }) => void (u.details?.state?.phase && abort.abort());
+			const stopped = await withEnv({ FAKE_HANG: "1" }, () => tool.execute("1", { question: "Is Go faster?", model: "signed/m" }, abort.signal, onUpdate, ctx));
+			const checkpoint = stopped.details.outcome.checkpoint;
+			assert.ok(checkpoint, JSON.stringify(stopped.details.outcome));
+			const later = await tool.execute("2", { question: "Is Rust faster?" }, undefined, undefined, ctx);
+			assert.equal(later.details.outcome.status, "complete");
+			const older = await withEnv({ FAKE_HANG: "1" }, () => {
+				const a = new AbortController();
+				const u = (x: { details?: { state?: { phase?: string } } }) => void (x.details?.state?.phase && a.abort());
+				return tool.execute("3", { resume: checkpoint }, a.signal, u, ctx);
+			});
+			assert.equal(older.details.model, "signed/m", "an earlier run's checkpoint went on the default");
+			// With a UI, a model named with a resume would move the run unseen:
+			// a resume has no start screen.
+			const { ctx: ui } = uiCtx(f, () => undefined);
+			await assert.rejects(
+				tool.execute("4", { resume: older.details.outcome.checkpoint, model: "signed/m" }, undefined, undefined, { ...ui, modelRegistry: reg }),
+				/resume takes no other parameter/,
+			);
+			// Through a symlink to its directory, the same checkpoint.
+			const link = join(dir, "link");
+			symlinkSync(dirname(older.details.outcome.checkpoint), link);
+			const viaLink = join(link, basename(older.details.outcome.checkpoint));
+			const linked = await withEnv({ FAKE_HANG: "1" }, () => {
+				const a = new AbortController();
+				const u = (x: { details?: { state?: { phase?: string } } }) => void (x.details?.state?.phase && a.abort());
+				return tool.execute("4b", { resume: viaLink }, a.signal, u, ctx);
+			});
+			assert.equal(linked.details.model, "signed/m", "a checkpoint reached through a symlink went on the default");
+			reg.hasConfiguredAuth = () => false;
+			// With a UI the user is asked before the default stands in: it
+			// can be another provider or price tier.
+			const titles: string[] = [];
+			const { ctx: asking } = uiCtx(f, (title) => {
+				titles.push(title);
+				return "Don't resume";
+			});
+			const declinedResume = await tool.execute("4c", { resume: linked.details.outcome.checkpoint }, undefined, undefined, { ...asking, modelRegistry: reg });
+			assert.equal(declinedResume.details.outcome.status, "cancelled");
+			assert.doesNotMatch(declinedResume.content[0].text, /this resume used/, "a resume that never went named a model it used");
+			assert.ok(titles.some((t) => /^The run was on signed\/m, which it cannot resume on/.test(t)), JSON.stringify(titles));
+			// Headless, the fallback is said in the result: nobody to ask.
+			const r = await tool.execute("5", { resume: linked.details.outcome.checkpoint }, undefined, undefined, ctx);
+			assert.equal(r.details.model, "drsh's configured model");
+			assert.match(r.content[0].text, /^The run was on signed\/m, which it cannot resume on .*this resume used drsh's configured model in its place\./);
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// A resume has no start screen: a picked model that passed the sign-in
+// check but failed every call (a key the provider rejects) was used for
+// every /research-resume, and no /research-model choice could replace it.
+test("/research-resume asks whether to resume on the run's picked model or the default", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-resume-ask-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			const ctx = { ...f.ctx, modelRegistry: registry() };
+			const abort = new AbortController();
+			const onUpdate = (u: { details?: { state?: { phase?: string } } }) => void (u.details?.state?.phase && abort.abort());
+			await withEnv({ FAKE_HANG: "1" }, () => f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?", model: "signed/m" }, abort.signal, onUpdate, ctx));
+			const asked: string[][] = [];
+			const { ctx: ui } = uiCtx(f, (title, options) => {
+				if (title !== "Model to resume on") return undefined;
+				asked.push(options);
+				return undefined;
+			});
+			await f.commands.get("research-resume")!.handler("", { ...ui, modelRegistry: registry() });
+			assert.deepEqual(asked, [["signed/m (picked for this run)", "default: drsh's configured model"]]);
+			assert.ok(!logged(log).some((a) => a.some((x) => x.startsWith("--resume="))), "closing the choice still resumed");
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// The per-run model list took no signal: a run stopped while it was open
+// waited on the user, and the session's research slot stayed taken.
+test("a stop closes the start screen's model list in the terminal", async () => {
+	const f = await load(fakeDrsh);
+	const plain = { fg: (_c: string, t: string) => t, bold: (t: string) => t } as unknown as Theme;
+	const { ctx: base } = uiCtx(f, () => undefined);
+	const ctx = { ...base, mode: "tui", modelRegistry: registry() };
+	const abort = new AbortController();
+	let listOpen = false;
+	let calls = 0;
+	ctx.ui = {
+		...ctx.ui,
+		custom: (<T>(factory: (tui: unknown, theme: Theme, kb: unknown, done: (r: T) => void) => { handleInput?(d: string): void }) =>
+			new Promise<T>((resolve) => {
+				const c = factory(undefined, plain, getKeybindings(), resolve);
+				if (calls++ === 0) {
+					// Down to the model's row, the last.
+					const at = () => (c as unknown as { render(w: number): string[] }).render(100).some((l) => l.trim().startsWith("→ model:"));
+					for (let i = 0; i < 20 && !at(); i++) c.handleInput?.("\x1b[B");
+					c.handleInput?.("\r");
+					return;
+				}
+				listOpen = c.constructor.name === "FilterMenu";
+				setTimeout(() => abort.abort(), 50);
+			})) as never,
+	};
+	let timer: NodeJS.Timeout | undefined;
+	const stuck = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("the call did not end with the model list open")), 3000)));
+	const r = await Promise.race([f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?" }, abort.signal, undefined, ctx), stuck]).finally(() =>
+		clearTimeout(timer),
+	);
+	assert.ok(listOpen, "the model list never opened");
+	assert.equal(r.details.outcome.status, "cancelled");
+	f.notes.length = 0;
+	await f.commands.get("research-stop")!.handler("", ctx);
+	assert.ok(f.notes.some((n) => /No research run is going/.test(n)), "the slot was still taken");
 });
 
 // Pi's editor takes no signal: a run stopped while the question's editor

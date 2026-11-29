@@ -46,6 +46,14 @@ export interface RunRecord {
 	// writes once the plan is taken: nothing was searched, so resuming it is
 	// asking it again, with the settings, answers and approved plan it had.
 	request?: NewRun;
+	// model is the model picked for this run on the start screen, or named
+	// by the agent, when it was not the user's default (provider/id): a
+	// resume goes on it, not on the default, another provider or price tier
+	// than the user confirmed.
+	model?: string;
+	// checkpointFile is checkpoint through any symlink, as it was when the
+	// run ended: what a resume's checkpoint is matched to.
+	checkpointFile?: string;
 }
 
 export interface Result {

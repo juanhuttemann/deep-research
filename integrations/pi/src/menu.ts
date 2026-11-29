@@ -355,10 +355,18 @@ export class FilterMenu extends Container {
 }
 
 // pickFiltered is ctx.ui.select with a filter box, for a long list. Outside
-// the terminal it is the plain select.
-export async function pickFiltered(ctx: ExtensionContext, title: string, options: string[]): Promise<string | undefined> {
-	if (ctx.mode !== "tui") return ctx.ui.select(title, options);
-	const i = await ctx.ui.custom<number | undefined>((_tui, theme, kb, done) => new FilterMenu(theme, kb, { title, options }, done));
+// the terminal it is the plain select. signal closes it, as undefined: a run
+// stopped while it was open waited on the user, holding the session's slot.
+export async function pickFiltered(ctx: ExtensionContext, title: string, options: string[], signal?: AbortSignal): Promise<string | undefined> {
+	if (signal?.aborted) return undefined;
+	if (ctx.mode !== "tui") return ctx.ui.select(title, options, { signal });
+	let onAbort = () => {};
+	const i = await ctx.ui.custom<number | undefined>((_tui, theme, kb, done) => {
+		onAbort = () => done(undefined);
+		signal?.addEventListener("abort", onAbort, { once: true });
+		return new FilterMenu(theme, kb, { title, options }, done);
+	});
+	signal?.removeEventListener("abort", onAbort);
 	return i === undefined ? undefined : options[i];
 }
 

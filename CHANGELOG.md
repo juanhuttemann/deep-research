@@ -7,6 +7,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Changed
 
+- Pi extension: the settings screen shows the model that answers the run,
+  marked `· agent` when the agent named one, and lets you pick another for
+  that run; a model Pi has no sign-in for is refused before anything runs
+  instead of failing in the first call with the bridge's 502.
 - Pi extension: with drsh not installed, `/research`, `/research-doctor`
   and the agent's first `deep_research` call offer to run drsh's
   installer ("Not now" first, naming the command and where drsh goes), and

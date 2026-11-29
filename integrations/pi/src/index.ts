@@ -5,8 +5,9 @@
 // counted in the session.
 
 import { mkdir, mkdtemp } from "node:fs/promises";
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { type ExtensionAPI, type ExtensionContext, ExtensionEditorComponent, type Theme } from "@earendil-works/pi-coding-agent";
@@ -37,6 +38,10 @@ import { type MenuResult, pick as pickWithNotice, pickFiltered, SettingsMenu, st
 
 const modelEntry = "deep-research-model";
 const runEntry = "deep-research-run";
+
+// Resumed is the model a resume goes on (undefined: the default), and the
+// note saying why it is not the one the run was picked for, when it is not.
+type Resumed = { model?: string; note?: string };
 
 // ModelChoice is what /research-model picked: Pi's current model, one model
 // from Pi's registry, or drsh's own configured model (no bridge).
@@ -315,7 +320,10 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	}
 
 	// resolveModel is the model a run is answered by, or none when drsh's own
-	// configured model was chosen.
+	// configured model was chosen. A model Pi knows but has no sign-in for
+	// is refused here: Pi's registry lists every provider's models, and one
+	// the agent named on its own (a provider the user never set up) passed,
+	// and failed in drsh's first call as the bridge's 502.
 	function resolveModel(ctx: ExtensionContext, named?: string): { model?: Model<Api>; label: string } {
 		const want: ModelChoice = named
 			? { kind: "model", provider: named.split("/")[0], id: named.split("/").slice(1).join("/") }
@@ -331,7 +339,23 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 					: "no model is selected in Pi; select one, or pick one with /research-model",
 			);
 		}
-		return { model, label: `${model.provider}/${model.id}` };
+		const label = `${model.provider}/${model.id}`;
+		if (!ctx.modelRegistry.hasConfiguredAuth(model)) {
+			throw new Error(
+				named
+					? `Pi has no sign-in for ${model.provider}, so ${label} cannot answer a run: leave model unset and the user's choice applies`
+					: `Pi has no sign-in for ${model.provider}, so ${label} cannot answer a run; pick another with /research-model`,
+			);
+		}
+		return { model, label };
+	}
+
+	// defaultModelLabel is the model a run gets with none named: the
+	// /research-model choice, else Pi's current model.
+	function defaultModelLabel(ctx: ExtensionContext): string {
+		if (choice.kind === "drsh") return "drsh's configured model";
+		if (choice.kind === "model") return `${choice.provider}/${choice.id}`;
+		return ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : "none selected in Pi";
 	}
 
 	// withEndpoint runs f with drsh pointed at Pi's model, and returns what
@@ -355,6 +379,83 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		} finally {
 			await bridge.close();
 		}
+	}
+
+	// resumeModel is the model picked for the run that saved checkpoint, the
+	// latest of this branch's runs to save it; undefined (the default) for a
+	// run on the default or one this branch never ran. The paths are
+	// compared as drsh opens them, from Pi's working directory: a checkpoint
+	// typed as a relative path is still that run's. A run on the default
+	// resumes on the default as it is now, as it always has: switching
+	// /model and resuming is how a run gets off a model that failed it. A
+	// picked model Pi can no longer use is not kept: every resume failed on
+	// it, and no /research-model choice could replace it; the run resumes on
+	// the default, and note says so.
+	function resumeModel(ctx: ExtensionContext, checkpoint: string): Resumed {
+		return usableModel(ctx, savedRun(ctx, checkpoint)?.model);
+	}
+
+	// savedRun is the latest of this branch's runs to save checkpoint.
+	function savedRun(ctx: ExtensionContext, checkpoint: string): RunRecord | undefined {
+		const want = canonical(checkpoint);
+		return ctx.sessionManager
+			.getBranch()
+			.filter((e) => e.type === "custom" && e.customType === runEntry)
+			.map((e) => (e as { data?: RunRecord }).data)
+			.findLast((r) => r?.checkpoint !== undefined && (r.checkpointFile ?? canonical(r.checkpoint)) === want);
+	}
+
+	// canonical is the file a path names, as drsh opens it from Pi's working
+	// directory: the path as given goes to the OS's realpath, which follows
+	// a symlink before a ".." after it, as drsh's open does (resolving it
+	// first, as Node's own realpathSync does, dropped both); the path
+	// resolved when it is gone.
+	function canonical(path: string): string {
+		try {
+			return realpathSync.native(path);
+		} catch {
+			return resolve(path);
+		}
+	}
+
+	// usableModel is model when Pi can still answer with it, else undefined
+	// (the default), with a note saying so: with a UI the user confirms the
+	// default first (fallbackConfirmed), headless the tool's result says it.
+	function usableModel(ctx: ExtensionContext, model: string | undefined): Resumed {
+		if (!model) return {};
+		try {
+			resolveModel(ctx, model);
+			return { model };
+		} catch (err) {
+			return { note: `The run was on ${model}, which it cannot resume on (${(err as Error).message}); this resume used ${defaultModelLabel(ctx)} in its place.` };
+		}
+	}
+
+	// fallbackConfirmed asks, with a UI, before a run picked for one model
+	// resumes on the default: another provider or price tier, which a notice
+	// beside the run starting gave no chance to decline. True headless, and
+	// when there is nothing to fall back from.
+	async function fallbackConfirmed(ctx: ExtensionContext, r: Resumed, signal?: AbortSignal): Promise<boolean> {
+		if (!r.note || !ctx.hasUI) return true;
+		const go = `Resume on ${defaultModelLabel(ctx)}`;
+		const title = r.note.replace(/; this resume used .*$/, "");
+		return (await ctx.ui.select(title, [go, "Don't resume"], { signal })) === go && !signal?.aborted;
+	}
+
+	// resumeOn is the model /research-resume goes on: with a model picked
+	// for the run, the user chooses between it and their default, as a
+	// resume has no start screen. A picked model can pass the sign-in check
+	// and still fail every call (a key the provider rejects): the default is
+	// the way past it without repeating finished searches. false when the
+	// choice was closed.
+	async function resumeOn(ctx: ExtensionContext, r: Resumed, signal: AbortSignal): Promise<string | undefined | false> {
+		if (!(await fallbackConfirmed(ctx, r, signal))) return false;
+		if (!r.model) return undefined;
+		const picked = `${r.model} (picked for this run)`;
+		const fallback = `default: ${defaultModelLabel(ctx)}`;
+		const pick = await ctx.ui.select("Model to resume on", [picked, fallback], { signal });
+		if (pick === undefined || signal.aborted) return false;
+		return pick === picked ? r.model : undefined;
 	}
 
 	function remember(rec: RunRecord | undefined): void {
@@ -452,6 +553,17 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const { value, bridge } = await withEndpoint(ctx, model, signal, (env) =>
 			research({ bin: bin(), settings: s, env, signal, reports, model: label, req, hooks }),
 		);
+		if (value.record && modelName) value.record.model = modelName;
+		// A resume drsh reported nothing of (stopped before it launched, or
+		// while it read the checkpoint) ran on no model: its record tied
+		// the checkpoint to the one it named, which the next resume then
+		// went on. It keeps the model the checkpoint had.
+		if (req.kind === "resume" && value.record && !value.details.state?.phase) {
+			value.record.model = savedRun(ctx, req.checkpoint)?.model;
+		}
+		// The file the checkpoint is now: a symlink on its path retargeted
+		// later would tie another checkpoint to this run's model.
+		if (value.record?.checkpoint) value.record.checkpointFile = canonical(value.record.checkpoint);
 		if (started === session) remember(value.record);
 		return { result: value, bridge };
 	}
@@ -462,7 +574,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				Type.String({ description: "The question, the way the user means it, with its constraints (dates, region, versions, budget). The planner works from it alone." }),
 			),
 			resume: Type.Optional(
-				Type.String({ description: "A checkpoint path a cancelled, failed or incomplete run reported: continues that run without repeating finished searches. Takes no other parameter." }),
+				Type.String({ description: "A checkpoint path a cancelled, failed or incomplete run reported: continues that run without repeating finished searches, on the model it ran on. Takes no other parameter; headless (no UI), model may be given with it to resume on another." }),
 			),
 			answers: Type.Optional(
 				Type.Array(Type.Object({ question: Type.String(), answer: Type.String({ maxLength: maxAnswerChars }) }), {
@@ -496,6 +608,10 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	}
 
 	function requestOf(s: Setting[], p: Record<string, unknown>): Request {
+		// The path as given: drsh writes the checkpoint back and removes it
+		// at the path it is handed, and given the file a symlink names it
+		// changed the file and not the link. The model is looked up by the
+		// file (canonical).
 		if (typeof p.resume === "string" && p.resume) {
 			return { kind: "resume", checkpoint: p.resume };
 		}
@@ -539,9 +655,10 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		signal: AbortSignal | undefined,
 		onUpdate: ToolUpdate | undefined,
 	): Promise<{ result: Result; bridge?: Bridge }> {
+		const resumed = resumeFor(ctx, req, model);
 		const view = liveView(ctx, toRow(onUpdate));
 		try {
-			return await run(ctx, req, model, signal, { update: (d) => view.update(d) });
+			return withNote(await run(ctx, req, model ?? resumed.model, signal, { update: (d) => view.update(d) }), resumed.note);
 		} finally {
 			view.close();
 		}
@@ -565,21 +682,31 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	): Promise<{ result: Result; bridge?: Bridge }> {
 		const slot = await claim();
 		if (!slot) return { result: busy(req) };
+		// Looked up holding the slot: a stopped run winding down, waited
+		// for in claim, records its checkpoint and model as it ends.
+		const resumed = resumeFor(ctx, req, model);
 		const { abort } = slot;
 		const stop = () => abort.abort();
 		if (signal?.aborted) stop();
 		signal?.addEventListener("abort", stop, { once: true });
 		const going = (async () => {
 			let r = req;
+			let ran = model ?? resumed.model;
 			if (r.kind === "new") {
 				const asked = r.run.question;
-				const confirmed = await confirmRun(ctx, await ensureSettings(), r.run, r.run.values, abort.signal);
+				const confirmed = await confirmRun(ctx, await ensureSettings(), r.run, r.run.values, model, abort.signal);
 				if (!confirmed) return { result: declined(asked, abort.signal.aborted ? "the run was stopped at the settings screen" : "the user closed the settings screen") };
-				r = { ...r, run: confirmed };
+				r = { ...r, run: confirmed.run };
+				ran = confirmed.model;
 			}
-			const out = await runWithUI(ctx, r, model, abort.signal, ctx.mode === "tui" ? undefined : toRow(onUpdate));
-			if (r.kind === "new" && req.kind === "new") out.result.text = changes(req.run, r.run) + out.result.text;
-			return out;
+			// Asked holding the slot: a run going refuses this one before any
+			// dialog, and /research-stop closes it.
+			if (r.kind === "resume" && !(await fallbackConfirmed(ctx, resumed, abort.signal))) {
+				return { result: declined(`resume ${r.checkpoint}`, `the user did not resume on ${defaultModelLabel(ctx)} in place of the model the run was picked for`) };
+			}
+			const out = await runWithUI(ctx, r, ran, abort.signal, ctx.mode === "tui" ? undefined : toRow(onUpdate));
+			if (r.kind === "new" && req.kind === "new") out.result.text = changes(req.run, r.run, model, ran) + out.result.text;
+			return withNote(out, resumed.note);
 		})();
 		holdUntil(slot, going);
 		try {
@@ -589,11 +716,26 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		}
 	}
 
+	// resumeFor is the model a resume call goes on when it names none: the
+	// one picked for the run that saved its checkpoint, or the default.
+	function resumeFor(ctx: ExtensionContext, req: Request, named: string | undefined): Resumed {
+		return req.kind === "resume" && !named ? resumeModel(ctx, req.checkpoint) : {};
+	}
+
+	// withNote puts the note on why a resume is not on its run's model before
+	// the result of the run that went: only a resume that went says which
+	// model it used, whether drsh then finished it or not.
+	function withNote<T extends { result: Result }>(out: T, note: string | undefined): T {
+		if (note) out.result.text = `${note}\n\n${out.result.text}`;
+		return out;
+	}
+
 	// changes is what the user changed on the start screen that the agent
 	// must know to answer from the run: it asked one question and the report
 	// is on another.
-	function changes(asked: NewRun, ran: NewRun): string {
+	function changes(asked: NewRun, ran: NewRun, askedModel: string | undefined, ranModel: string | undefined): string {
 		const out: string[] = [];
+		if (ranModel !== askedModel) out.push(`The user changed the model to: ${ranModel ?? "their default"}`);
 		if (ran.question !== asked.question) out.push(`The user changed the question to: ${ran.question}`);
 		const sites = (r: NewRun) => (r.domains ?? []).join(", ");
 		if (sites(ran) !== sites(asked)) out.push(ran.domains?.length ? `The user changed the sites to: ${sites(ran)}` : "The user removed the site restriction.");
@@ -630,8 +772,20 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			async execute(_id, params, signal, onUpdate, ctx) {
 				const p = params as Record<string, unknown>;
 				const req = requestOf(await ensureSettings(), p);
-				const model = typeof p.model === "string" ? p.model : undefined;
-				const { result, bridge } = ctx.hasUI ? await toolWithUI(ctx, req, model, signal, onUpdate) : await toolHeadless(ctx, req, model, signal, onUpdate);
+				const named = typeof p.model === "string" && p.model ? p.model : undefined;
+				// A resume has no start screen: with a UI, a model named with
+				// it would move the run to another provider or price tier
+				// unseen, and the user picks one with /research-resume.
+				// Headless there is nobody to ask, and the caller's model is
+				// the way off a saved one that fails.
+				if (req.kind === "resume" && named && ctx.hasUI) {
+					throw new Error("resume takes no other parameter: leave model unset, and the run resumes on the model it ran on; the user can pick another with /research-resume");
+				}
+				// Before the start screen: a model that cannot answer goes back
+				// to the agent at once, not to the user as a run failing in its
+				// first call.
+				if (named) resolveModel(ctx, named);
+				const { result, bridge } = ctx.hasUI ? await toolWithUI(ctx, req, named, signal, onUpdate) : await toolHeadless(ctx, req, named, signal, onUpdate);
 				return {
 					content: [{ type: "text", text: result.text }],
 					details: result.details,
@@ -784,26 +938,34 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// defaults. The question can be changed: an agent's rewording of what
 	// the user asked, with a guessed author added, is what once sent the
 	// planner to the wrong project. undefined when the screen was closed or
-	// signal aborted.
+	// signal aborted. model is the model the agent named, undefined for the
+	// user's default; the one chosen comes back with the run.
 	async function confirmRun(
 		ctx: ExtensionContext,
 		s: Setting[],
 		run: NewRun,
 		suggested: Record<string, string>,
+		model: string | undefined,
 		signal: AbortSignal,
-	): Promise<NewRun | undefined> {
-		const chosen = await settingsScreen(ctx, s, { question: run.question, values: run.values, domains: run.domains ?? [], suggested, signal });
+	): Promise<{ run: NewRun; model: string | undefined } | undefined> {
+		const chosen = await settingsScreen(ctx, s, { question: run.question, values: run.values, domains: run.domains ?? [], suggested, model, signal });
 		if (!chosen) return undefined;
 		// Answers the agent gave to the clarifying questions of the question
 		// as it was are not this one's: asked again, they skipped the
 		// questions for a subject the user had just changed.
 		const answers = chosen.question === run.question ? run.answers : undefined;
-		return { ...run, question: chosen.question, values: chosen.values, domains: chosen.domains.length ? chosen.domains : undefined, answers };
+		return {
+			run: { ...run, question: chosen.question, values: chosen.values, domains: chosen.domains.length ? chosen.domains : undefined, answers },
+			model: chosen.model,
+		};
 	}
 
 	// settingsScreen is the start screen's loop. Row 0 is the question, then
 	// the sites the run is kept to when it was given any (the agent's, which
-	// may be the wrong project's too), then the settings.
+	// may be the wrong project's too), then the settings, then the model
+	// that answers the run: the agent can name one, and a run on a model the
+	// user never saw failed, or spent on it, with nothing on the screen to
+	// say which. Last, so the settings keep their rows.
 	// ←/→ step a setting through its choices in place; Enter opens its full
 	// option list (the question's, an editor), and the cursor comes back to
 	// that row. A row the depth holds (instant) is not changed under it, as
@@ -813,9 +975,10 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	async function settingsScreen(
 		ctx: ExtensionContext,
 		s: Setting[],
-		o: { question: string; values: Record<string, string>; domains: string[]; suggested: Record<string, string>; signal: AbortSignal },
-	): Promise<{ question: string; values: Record<string, string>; domains: string[] } | undefined> {
-		let { question, values, domains } = o;
+		o: { question: string; values: Record<string, string>; domains: string[]; suggested: Record<string, string>; model: string | undefined; signal: AbortSignal },
+	): Promise<{ question: string; values: Record<string, string>; domains: string[]; model: string | undefined } | undefined> {
+		let { question, values, domains, model } = o;
+		let modelTouched = false;
 		let selected = 0;
 		// touched is the settings the user changed here: one stepped away
 		// and back is theirs now, not the agent's.
@@ -825,6 +988,11 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			touched.add(x.key);
 		};
 		const head = o.domains.length ? 2 : 1;
+		const modelRow = head + s.length;
+		const modelText = () => {
+			const row = `model: ${model ?? defaultModelLabel(ctx)}`;
+			return o.model !== undefined && !modelTouched ? `${row} · agent` : row;
+		};
 		const settingRow = (x: Setting, eff: Record<string, string>) => {
 			const row = `${x.label}: ${valueLabel(x, eff[x.key])}`;
 			const asked = o.suggested[x.key];
@@ -838,9 +1006,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			// The row on one line; the question goes to drsh as typed.
 			const top = [`question: ${question.replace(/\s+/g, " ")}`];
 			if (head === 2) top.push(`sites: ${domains.join(", ") || "any (restriction removed)"}`);
-			return [...top, ...s.map((x) => settingRow(x, eff))];
+			return [...top, ...s.map((x) => settingRow(x, eff)), modelText()];
 		};
-		const setting = (row: number) => (row >= head ? s[row - head] : undefined);
+		const setting = (row: number) => (row >= head && row < modelRow ? s[row - head] : undefined);
 		// heldWhy is why x cannot change now, or undefined when it can.
 		const heldWhy = (x: Setting) => {
 			if (implied(s, values)[x.key] === undefined) return undefined;
@@ -853,6 +1021,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const describe = (row: number) => {
 			const x = setting(row);
 			if (row === 0) return "What the run researches: Enter to change it";
+			if (row === modelRow) return "The model that answers the run's calls, through Pi: Enter to pick another for this run";
 			if (!x) return "The only sites the run reads: Enter to change them, one per line, or empty them for any site";
 			const v = effective(s, values)[x.key];
 			const note = x.choices.find((c) => c.value === v)?.note;
@@ -896,7 +1065,15 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			if (o.signal.aborted) return undefined;
 			const pick = (ctx.mode === "tui" ? await viaMenu() : undefined) ?? (await viaSelect());
 			if (pick.kind === "cancel" || o.signal.aborted) return undefined;
-			if (pick.kind === "start") return { question, values, domains };
+			if (pick.kind === "start") return { question, values, domains, model };
+			if (pick.row === modelRow) {
+				const picked = await pickRunModel(ctx, o.signal);
+				if (picked !== false) {
+					model = picked;
+					modelTouched = true;
+				}
+				continue;
+			}
 			if (pick.row === 0) {
 				question = await editQuestion(ctx, question, o.signal);
 				continue;
@@ -922,6 +1099,17 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		}
 	}
 
+	// pickRunModel is the model the user picks for one run: undefined for
+	// their default, false when they closed the list. Only models Pi has a
+	// sign-in for are offered, as /research-model offers.
+	async function pickRunModel(ctx: ExtensionContext, signal: AbortSignal): Promise<string | undefined | false> {
+		const fallback = `default: ${defaultModelLabel(ctx)} (/research-model)`;
+		const models = ctx.modelRegistry.getAvailable().map((m) => `${m.provider}/${m.id}`);
+		const pick = await pickFiltered(ctx, "Model for this run", [fallback, ...models], signal);
+		if (pick === undefined) return false;
+		return pick === fallback ? undefined : pick;
+	}
+
 	// editQuestion is the question as the user left it in the editor, its
 	// lines and quotes as typed (a constraint on a line of its own is still
 	// one); the one it had when the editor was closed or emptied.
@@ -943,12 +1131,18 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		handler: (args, ctx) =>
 			claimForCommand(ctx, async (abort) => {
 				const checkpoint = args.trim() || lastRun?.checkpoint;
-				if (checkpoint) return { running: backgroundRun(ctx, abort, { kind: "resume", checkpoint }) };
+				if (checkpoint) {
+					const model = await resumeOn(ctx, resumeModel(ctx, checkpoint), abort.signal);
+					if (model === false) return undefined;
+					return { running: backgroundRun(ctx, abort, { kind: "resume", checkpoint }, model) };
+				}
 				// Stopped before its plan: nothing was spent and drsh kept no
 				// checkpoint, so it is asked again as it was, settings and
 				// answers included, with the plan to review.
 				if (lastRun?.request) {
-					return { running: backgroundRun(ctx, abort, { kind: "new", run: structuredClone(lastRun.request), review: true }) };
+					const model = await resumeOn(ctx, usableModel(ctx, lastRun.model), abort.signal);
+					if (model === false) return undefined;
+					return { running: backgroundRun(ctx, abort, { kind: "new", run: structuredClone(lastRun.request), review: true }, model) };
 				}
 				// Only the last run is resumed: one that ended after a
 				// stopped run superseded it.
@@ -1052,16 +1246,17 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const question = parsed.question || (await ctx.ui.input("Research question", "what should the run find out?", { signal: abort.signal }))?.trim();
 		if (!question) return;
 		let run: NewRun = { question, values: parsed.values, domains: parsed.domains };
+		let model: string | undefined;
 		// Flags typed with the command are the user's own choice: no screen
 		// to confirm them.
 		if (Object.keys(parsed.values).length === 0 && parsed.domains.length === 0) {
-			const confirmed = await confirmRun(ctx, s, run, {}, abort.signal);
+			const confirmed = await confirmRun(ctx, s, run, {}, undefined, abort.signal);
 			if (!confirmed) return;
-			run = confirmed;
+			({ run, model } = confirmed);
 		}
 		// /research-stop while the prompts were open.
 		if (abort.signal.aborted) return;
-		return { running: backgroundRun(ctx, abort, { kind: "new", run, review: true }) };
+		return { running: backgroundRun(ctx, abort, { kind: "new", run, review: true }, model) };
 	}
 
 	// liveView is a run's view while it goes: above the editor with the
@@ -1118,9 +1313,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// backgroundRun is a /research run once its settings are confirmed (or
 	// a resumed one); every failure ends in a notice, so the promise never
 	// rejects.
-	async function backgroundRun(ctx: ExtensionContext, abort: AbortController, req: Request): Promise<void> {
+	async function backgroundRun(ctx: ExtensionContext, abort: AbortController, req: Request, model?: string): Promise<void> {
 		try {
-			const { result, bridge } = await runWithUI(ctx, req, undefined, abort.signal);
+			const { result, bridge } = await runWithUI(ctx, req, model, abort.signal);
 			// The usage goes on the run's card: a notice of it passed in a
 			// moment, apart from the run it was for.
 			if (bridge?.usage.totalTokens) {

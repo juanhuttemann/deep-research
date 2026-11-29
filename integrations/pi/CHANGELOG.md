@@ -6,6 +6,26 @@ notice when a session starts. Versions before 0.3.0 are listed under
 "Pi extension" in the repository's
 [CHANGELOG](https://github.com/juanhuttemann/deep-research/blob/main/CHANGELOG.md).
 
+## [Unreleased]
+
+### Changed
+
+- The settings screen shows the model that answers the run on its last
+  row, marked `· agent` when the agent named one, and Enter picks another
+  of Pi's models, or your default, for that run. The agent could name a
+  model you never saw. `/research-resume` of a run on a picked model asks
+  whether to resume on it or your default; the agent's resume goes on it,
+  and with Pi's UI takes no `model` (headless, a `model` given still
+  applies). For one Pi can no longer use, you are asked
+  before the run resumes on your default; headless, the result says so. A run on your default resumes on your default as it is
+  then.
+- A model Pi has no sign-in for is refused before anything runs: named by
+  the agent, the call fails at once and tells it to leave `model` unset;
+  chosen with `/research-model`, the run says to pick another. Pi knows
+  every provider's models, so the run started and failed in its first
+  call with a 502 from the extension's bridge, reported as the clarifying
+  questions failing.
+
 ## [0.5.0] - 2026-11-28
 
 ### Changed
