@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-11-29
+
 ### Changed
 
 - `install.sh` with `DEEP_RESEARCH_MODIFY_PATH=1` adds `~/.local/bin` to
