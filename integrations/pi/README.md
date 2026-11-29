@@ -10,16 +10,22 @@ Pi's own model answers the model calls, through Pi's sign-in.
 
 ## Install
 
-`drsh` must be installed (0.30.0 or newer):
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.sh | bash
-```
-
-Then:
-
 ```sh
 pi install npm:@juanhuttemann/pi-deep-research
+```
+
+The extension runs `drsh`, the deep-research CLI (0.30.0 or newer). If it
+is not installed, `/research`, `/research-doctor` and the agent's first
+`deep_research` call offer to run drsh's installer, naming the command
+and where drsh will go; "Not now" is the default. `/research` and the
+doctor go on once it is installed; the agent is told to call again. With
+no UI (print or JSON mode) nothing is offered: install it yourself.
+
+```sh
+# Linux, macOS, WSL2
+curl -fsSL https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.sh | bash
+# Windows (PowerShell); adds its folder to your user PATH
+iex (irm https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.ps1)
 ```
 
 From a clone, `pi install ./integrations/pi`. For one session,
@@ -119,8 +125,10 @@ fact-checked.
 
 Each run's files (`.md`, `.pdf`, `.json`, checkpoint) go in
 `~/.cache/deep-research-pi/runs/` (`$DEEP_RESEARCH_PI_RUNS` to change it),
-never into your project. `DRSH_BIN` points to a `drsh` that is not on
-`PATH`.
+never into your project. The extension runs `DRSH_BIN` when it is set,
+else `drsh` on `PATH`, else the one drsh's installer put in
+`~/.local/bin` (`%LOCALAPPDATA%\deep-research` on Windows) when that is
+not on `PATH`.
 
 ## How the model is reached
 

@@ -7,6 +7,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Changed
 
+- Pi extension: with drsh not installed, `/research`, `/research-doctor`
+  and the agent's first `deep_research` call offer to run drsh's
+  installer ("Not now" first, naming the command and where drsh goes), and
+  find the drsh it installs even off Pi's `PATH`. The first run stopped on
+  an error with the install command.
+
 - Pi extension: a research the agent starts goes as `/research` does when
   Pi has a UI: the settings screen, with the agent's question editable and
   its choices marked `· agent`, then the plan review (`review_plan: false`

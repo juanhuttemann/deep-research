@@ -6,6 +6,21 @@ notice when a session starts. Versions before 0.3.0 are listed under
 "Pi extension" in the repository's
 [CHANGELOG](https://github.com/juanhuttemann/deep-research/blob/main/CHANGELOG.md).
 
+## [Unreleased]
+
+### Changed
+
+- With drsh not installed, `/research`, `/research-doctor` and the agent's
+  first `deep_research` call offer to run drsh's installer, naming its
+  command and where drsh goes, "Not now" first. `/research` and the doctor
+  go on once it is installed; the agent is told to call again. The
+  gallery's install command installs the extension only, and the first run
+  stopped on an error with drsh's install command.
+- `/research-doctor` checks for drsh before the model, so it offers the
+  install with no model selected.
+- A drsh its installer put in `~/.local/bin` (`%LOCALAPPDATA%\deep-research`
+  on Windows) is found when that directory is not on Pi's `PATH`.
+
 ## [0.4.0] - 2026-11-28
 
 ### Changed

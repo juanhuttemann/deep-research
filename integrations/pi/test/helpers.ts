@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -105,4 +106,14 @@ export function tempDir(prefix: string): string {
 	const d = mkdtempSync(join(tmpdir(), prefix));
 	made.push(d);
 	return d;
+}
+
+// serve answers GET /install.sh with script, anything else 404.
+export async function serve(script: string | undefined): Promise<{ base: string; server: Server }> {
+	const server = createServer((req, res) => {
+		if (script === undefined || req.url !== "/install.sh") res.writeHead(404).end();
+		else res.writeHead(200).end(script);
+	});
+	await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+	return { base: `http://127.0.0.1:${(server.address() as { port: number }).port}`, server };
 }

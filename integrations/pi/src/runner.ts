@@ -10,6 +10,11 @@ export interface RunOptions {
 	env?: Record<string, string>;
 	signal?: AbortSignal;
 	cwd?: string;
+	// group runs the command in a process group of its own (on unix) and
+	// stops the whole group on abort: a shell script's children (drsh's
+	// installer runs curl) outlive a signal to the shell alone, downloading
+	// on and holding its output open.
+	group?: boolean;
 }
 
 export interface JsonlResult {
@@ -46,25 +51,41 @@ function start(bin: string, args: string[], o: RunOptions) {
 		cwd: o.cwd,
 		env: { ...process.env, ...o.env, NO_COLOR: "1" },
 		stdio: ["ignore", "pipe", "pipe"],
+		detached: o.group && process.platform !== "win32",
 	});
+	const kill = (sig: NodeJS.Signals) => {
+		if (o.group && process.platform !== "win32" && child.pid) {
+			try {
+				process.kill(-child.pid, sig);
+				return;
+			} catch {
+				// the group is gone already
+			}
+		}
+		child.kill(sig);
+	};
 	let stderr = "";
 	child.stderr.setEncoding("utf8");
 	child.stderr.on("data", (d: string) => {
 		stderr = tail(stderr + d);
 	});
 	let aborted = false;
+	let killer: NodeJS.Timeout | undefined;
 	const onAbort = () => {
 		aborted = true;
 		// SIGINT lets a headless run end as a cancellation, with its done
 		// line and checkpoint; a run that does not stop is killed.
-		child.kill("SIGINT");
-		setTimeout(() => child.kill("SIGKILL"), killGrace).unref();
+		kill("SIGINT");
+		killer = setTimeout(() => kill("SIGKILL"), killGrace).unref();
 	};
 	o.signal?.addEventListener("abort", onAbort, { once: true });
 	const exited = new Promise<number | null>((resolve, reject) => {
 		child.on("error", reject);
 		child.on("close", (code) => {
 			o.signal?.removeEventListener("abort", onAbort);
+			// Ended: a kill due later could reach another process that has
+			// since been given its pid or, for a group, its group id.
+			clearTimeout(killer);
 			resolve(code);
 		});
 	});

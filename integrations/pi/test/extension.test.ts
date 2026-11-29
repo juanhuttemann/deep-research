@@ -7,7 +7,7 @@ import { getKeybindings } from "@earendil-works/pi-tui";
 import { initTheme, type Theme } from "@earendil-works/pi-coding-agent";
 import type { SettingsMenu } from "../src/menu.ts";
 import { implied, step, valueLabel } from "../src/settings.ts";
-import { fakeDrsh, settings } from "./helpers.ts";
+import { fakeDrsh, serve, settings } from "./helpers.ts";
 
 // The extension's state across calls, through a stand-in for Pi's API: the
 // tools and commands it registers, the session entries it appends, and a
@@ -953,4 +953,163 @@ test("a resumed tool call's result names the question it went on with", async ()
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
+});
+
+// loadMissing loads the extension with no DRSH_BIN, in a home and PATH of
+// its own, so no drsh is found, its installer served from base; ctx asks
+// through select.
+async function loadMissing(home: string, base: string, select: (title: string, options: string[], o?: { signal?: AbortSignal }) => Promise<string | undefined>) {
+	const f = fakePi();
+	const was = process.env.DRSH_BIN;
+	delete process.env.DRSH_BIN;
+	try {
+		const { default: deepResearch } = await import(`../src/index.ts?missing=${encodeURIComponent(home)}`);
+		deepResearch(f.pi, { installerBase: base });
+	} finally {
+		if (was !== undefined) process.env.DRSH_BIN = was;
+	}
+	const ctx = { ...f.ctx, hasUI: true, ui: { ...f.ctx.ui, select } };
+	await withEnv({ HOME: home, PATH: home }, () => f.handlers.get("session_start")!({}, ctx));
+	return { ...f, ctx };
+}
+
+// installScript is an installer that puts the test double in
+// ~/.local/bin, off PATH, as drsh's installer does on many systems.
+const installScript = [
+	'mkdir -p "$HOME/.local/bin"',
+	`printf '#!/bin/sh\\nexec "%s" "%s" "$@"\\n' '${process.execPath}' '${fakeDrsh}' > "$HOME/.local/bin/drsh"`,
+	'chmod +x "$HOME/.local/bin/drsh"',
+	"echo '  ✓ installed drsh 9.9.9 to ~/.local/bin'",
+].join("\n");
+
+// missingDrsh runs f with a home and PATH where no drsh is, and drsh's
+// installer served as script (404 when undefined).
+async function missingDrsh(script: string | undefined, f: (home: string, base: string) => Promise<void>): Promise<void> {
+	const home = mkdtempSync(join(tmpdir(), "pi-dr-home-"));
+	const { base, server } = await serve(script);
+	try {
+		await withEnv({ HOME: home, PATH: [home, "/bin", "/usr/bin"].join(":") }, () => f(home, base));
+	} finally {
+		server.close();
+		rmSync(home, { recursive: true, force: true });
+	}
+}
+
+const unixUser = process.platform === "win32" || process.getuid?.() === 0;
+
+// The gallery's install command installs the extension only, and the first
+// run ended on an error with drsh's install command, where most users
+// stopped. /research now offers to run that installer. "Not now" is first,
+// so Enter alone does not run a script from the network.
+test("with no drsh, /research offers its installer, and declining says how to install it", { skip: unixUser }, async () => {
+	await missingDrsh(installScript, async (home, base) => {
+		const asked: { title: string; options: string[] }[] = [];
+		const f = await loadMissing(home, base, async (title, options) => (asked.push({ title, options }), "Not now"));
+		await f.commands.get("research")!.handler("Is Go faster?", f.ctx);
+		assert.equal(asked.length, 1);
+		assert.deepEqual(asked[0].options, ["Not now", "Install drsh"]);
+		assert.match(asked[0].title, /into \S+\.local\/bin/);
+		assert.match(asked[0].title, /curl -fsSL \S+\/install\.sh \| bash/);
+		assert.match(f.notes.at(-1) ?? "", /drsh was not found[\s\S]*install\.sh/);
+		assert.equal(existsSync(join(home, ".local", "bin", "drsh")), false);
+	});
+});
+
+// Accepted, the installer runs and puts drsh off Pi's PATH; the extension
+// finds it there, and the real tools replace the stand-in.
+test("with no drsh, accepting the offer installs it and loads the real tools", { skip: unixUser }, async () => {
+	await missingDrsh(installScript, async (home, base) => {
+		const f = await loadMissing(home, base, async () => "Install drsh");
+		assert.deepEqual(Object.keys(f.tools.get("deep_research")?.parameters.properties ?? {}), ["question"], "the stand-in");
+		await f.commands.get("research-doctor")!.handler("", f.ctx);
+		assert.ok(f.notes.includes("drsh: installed drsh 9.9.9 to ~/.local/bin"), f.notes.join("\n"));
+		assert.ok("topics" in (f.tools.get("deep_research")?.parameters.properties ?? {}), "the real tool, with drsh's settings");
+	});
+});
+
+// /research, the doctor and the agent's call finding drsh missing at once
+// showed an offer each, and could run two installers over each other.
+test("callers finding drsh missing at once share one offer and one install", { skip: unixUser }, async () => {
+	await missingDrsh(installScript, async (home, base) => {
+		let asked = 0;
+		const f = await loadMissing(home, base, async () => {
+			asked++;
+			await new Promise((r) => setTimeout(r, 50));
+			return "Install drsh";
+		});
+		await Promise.all([
+			f.commands.get("research-doctor")!.handler("", f.ctx),
+			f.tools.get("deep_research")!.execute("1", { question: "q" }, undefined, undefined, f.ctx).catch((e: Error) => e),
+		]);
+		assert.equal(asked, 1);
+		assert.ok("topics" in (f.tools.get("deep_research")?.parameters.properties ?? {}));
+	});
+});
+
+// One caller stopping took the offer, or the install, away from another
+// still waiting on it; and stopped first, a caller still waited on the
+// other's install.
+test("a caller stopped while another waits on the same offer leaves it to that one", { skip: unixUser }, async () => {
+	await missingDrsh(installScript, async (home, base) => {
+		const agent = new AbortController();
+		let answer!: (v: string) => void;
+		let opened!: () => void;
+		const open = new Promise<void>((r) => (opened = r));
+		let asked = 0;
+		const f = await loadMissing(home, base, (_t, _o, o) => {
+			asked++;
+			opened();
+			return new Promise((r) => {
+				answer = r;
+				o?.signal?.addEventListener("abort", () => r(undefined as unknown as string));
+			});
+		});
+		const call = f.tools.get("deep_research")!.execute("1", { question: "q" }, agent.signal, undefined, f.ctx);
+		await open;
+		const doctor = f.commands.get("research-doctor")!.handler("", f.ctx);
+		await new Promise((r) => setTimeout(r, 20)); // the doctor joins the offer
+		agent.abort();
+		await assert.rejects(call, /drsh was not found/, "the stopped call ends without waiting for the install");
+		answer("Install drsh");
+		await doctor;
+		assert.ok(existsSync(join(home, ".local", "bin", "drsh")), "the doctor's wait kept the install going");
+		assert.equal(asked, 1, "one offer for both");
+	});
+});
+
+// The agent's call stopped while the offer was open went on to install
+// once the offer was answered.
+test("a call stopped while the offer is open installs nothing", { skip: unixUser }, async () => {
+	await missingDrsh(installScript, async (home, base) => {
+		const abort = new AbortController();
+		const f = await loadMissing(home, base, async () => {
+			abort.abort();
+			return "Install drsh";
+		});
+		await assert.rejects(f.tools.get("deep_research")!.execute("1", { question: "q" }, abort.signal, undefined, f.ctx), /drsh was not found/);
+		assert.equal(existsSync(join(home, ".local", "bin", "drsh")), false);
+	});
+});
+
+test("an installer that cannot be downloaded is reported, with how to install by hand", { skip: unixUser }, async () => {
+	await missingDrsh(undefined, async (home, base) => {
+		const f = await loadMissing(home, base, async () => "Install drsh");
+		await f.commands.get("research")!.handler("Is Go faster?", f.ctx);
+		assert.match(f.notes.at(-1) ?? "", /drsh's installer did not run: could not download[\s\S]*install\.sh/);
+	});
+});
+
+// The installer runs in a process group of its own, which Pi's exit does
+// not end: a session shut down mid-install left it running.
+test("shutting the session down stops an install under way", { skip: unixUser }, async () => {
+	await missingDrsh("sleep 30\n", async (home, base) => {
+		const f = await loadMissing(home, base, async () => "Install drsh");
+		const started = Date.now();
+		const doctor = f.commands.get("research-doctor")!.handler("", f.ctx);
+		await new Promise((r) => setTimeout(r, 300));
+		await f.handlers.get("session_shutdown")!({}, f.ctx);
+		await doctor;
+		assert.ok(Date.now() - started < 5_000, `took ${Date.now() - started}ms`);
+		assert.match(f.notes.at(-1) ?? "", /drsh was not found/);
+	});
 });

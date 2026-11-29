@@ -6,7 +6,7 @@
 
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { type ExtensionAPI, type ExtensionContext, ExtensionEditorComponent, type Theme } from "@earendil-works/pi-coding-agent";
@@ -14,6 +14,7 @@ import { Box, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type, type TSchema } from "typebox";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, type Answer, type NewRun } from "./args.ts";
 import { startBridge, type Bridge } from "./bridge.ts";
+import { findDrsh, installCommand, installedBin, runInstaller } from "./install.ts";
 import type { Question } from "./events.ts";
 import { planLines, subTopicNames, tooMany, withSubTopics, type Plan } from "./plan.ts";
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
@@ -153,10 +154,25 @@ function toRow(onUpdate: ToolUpdate | undefined): ((d: ResearchDetails) => void)
 	return onUpdate && ((d) => onUpdate({ content: [{ type: "text", text: progressLines(d, plainTheme).join("\n") }], details: d }));
 }
 
-export default function deepResearch(pi: ExtensionAPI) {
-	const bin = process.env.DRSH_BIN || "drsh";
+// o.installerBase stands in for where drsh's installer is downloaded from,
+// in tests.
+export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: string } = {}) {
+	// DRSH_BIN is read once, at load; the rest of the lookup on each use, so
+	// a drsh installed mid-session (offerInstall, or by hand) is used from
+	// then on, even where its installer put it off Pi's PATH.
+	const binOverride = process.env.DRSH_BIN;
+	// bin fails as a spawn of a missing file does (ENOENT), so where drsh is
+	// not found every caller reports it as it reports a spawn that failed.
+	const bin = (): string => {
+		const found = findDrsh({ ...process.env, DRSH_BIN: binOverride });
+		if (found) return found;
+		throw Object.assign(new Error("drsh was not found"), { code: "ENOENT" });
+	};
 	let settings: Setting[] = [];
 	let loadError = "";
+	// missing is set while drsh could not be found at all, the case its
+	// installer is offered for; a drsh that fails is not reinstalled.
+	let missing = false;
 	let choice: ModelChoice = { kind: "pi" };
 	// lastReport is the last run that wrote a .json, what research_ask reads
 	// by default: a run stopped or failed after it leaves none, and must not
@@ -175,20 +191,26 @@ export default function deepResearch(pi: ExtensionAPI) {
 
 	async function loadSettings(): Promise<Setting[]> {
 		try {
-			const r = await runPlain(bin, ["settings"]);
+			const r = await runPlain(bin(), ["settings"]);
 			if (r.code !== 0) {
 				const old = /unknown command|unknown flag/i.test(r.stderr);
 				throw new Error(old ? `drsh is too old for this extension: run \`drsh update\`. (${r.stderr.trim()})` : r.stderr.trim() || `drsh settings exited ${r.code}`);
 			}
 			settings = parseSettings(r.stdout);
 			loadError = "";
+			missing = false;
 			// Wherever drsh first answers (the session's start, /research,
 			// /research-doctor, the stand-in), the real tools replace the
 			// stand-in: drsh installed mid-session is usable from then on.
 			registerTools(settings);
 		} catch (err) {
 			const e = err as NodeJS.ErrnoException;
-			loadError = e.code === "ENOENT" ? `drsh was not found (${bin}).\n${installHelp}` : e.message;
+			// Settings from a drsh that no longer loads are not kept: the
+			// stand-in, ensureDrsh and the rest would take them for a drsh
+			// that works.
+			settings = [];
+			missing = e.code === "ENOENT";
+			loadError = missing ? `drsh was not found${binOverride ? ` (${binOverride})` : ""}.\n${installHelp}` : e.message;
 			throw new Error(loadError);
 		}
 		return settings;
@@ -196,6 +218,100 @@ export default function deepResearch(pi: ExtensionAPI) {
 
 	async function ensureSettings(): Promise<Setting[]> {
 		return settings.length ? settings : loadSettings();
+	}
+
+	// installing is the offer or install under way. /research, the doctor
+	// and the agent's call can all find drsh missing at once; they share one
+	// offer and one installer. It has a stop of its own: each caller stops
+	// waiting on its own signal, and the install stops only once every
+	// caller waiting on it has.
+	let installing: { done: Promise<Setting[]>; stop: AbortController; waiting: number } | undefined;
+	// closing is set from session_shutdown to the next session_start: no
+	// install is offered while the session winds down.
+	let closing = false;
+
+	// ensureDrsh is ensureSettings that, where drsh is not installed and the
+	// user can be asked, offers to install it first. The gallery's install
+	// command installs the extension only, and the first run ended on an
+	// install command for drsh, where most users stopped.
+	async function ensureDrsh(ctx: ExtensionContext, signal?: AbortSignal): Promise<Setting[]> {
+		try {
+			return await ensureSettings();
+		} catch (err) {
+			if (!missing || !ctx.hasUI || binOverride || closing || signal?.aborted) throw err;
+			// One being stopped is waited out, not joined: a fresh offer
+			// accepted while the stopped installer still ran would run two.
+			// Then drsh is looked for again, as it may have been installed.
+			if (installing?.stop.signal.aborted) {
+				await untilAborted(
+					installing.done.catch(() => undefined),
+					signal,
+				);
+				if (signal?.aborted) throw err;
+				return ensureDrsh(ctx, signal);
+			}
+			if (!installing) {
+				const stop = new AbortController();
+				const done = offerInstall(ctx, err as Error, stop.signal);
+				const op = { done, stop, waiting: 0 };
+				installing = op;
+				done.then(
+					() => installing === op && (installing = undefined),
+					() => installing === op && (installing = undefined),
+				);
+			}
+			const op = installing;
+			op.waiting++;
+			try {
+				const s = await untilAborted(op.done, signal);
+				if (s === undefined) throw err;
+				return s;
+			} finally {
+				op.waiting--;
+				// The last caller left: stop the install. It stays in installing
+				// until it has ended, for a caller arriving meanwhile to wait out.
+				if (op.waiting === 0 && signal?.aborted) op.stop.abort();
+			}
+		}
+	}
+
+	// offerInstall asks to run drsh's installer, runs it, and loads the
+	// settings of the drsh it installed; declined or stopped, it fails with
+	// notFound. "Not now" comes first: Enter alone does not run a script
+	// from the network.
+	async function offerInstall(ctx: ExtensionContext, notFound: Error, signal?: AbortSignal): Promise<Setting[]> {
+		const where = installedBin();
+		const install = "Install drsh";
+		const pick = await ctx.ui.select(
+			[
+				"deep-research runs drsh, its command-line tool, which is not installed.",
+				`Install it with its installer${where ? ` into ${dirname(where)}` : ""}${process.platform === "win32" ? ", which adds that folder to your user PATH" : ""}?`,
+				`  ${installCommand()}`,
+			].join("\n"),
+			["Not now", install],
+			{ signal },
+		);
+		if (pick !== install || signal?.aborted) throw notFound;
+		ctx.ui.setStatus("deep-research", "installing drsh…");
+		let r;
+		try {
+			r = await runInstaller({ signal, base: o.installerBase });
+		} catch (err) {
+			throw new Error(`drsh's installer did not run: ${(err as Error).message}\n${installHelp}`);
+		} finally {
+			ctx.ui.setStatus("deep-research", undefined);
+		}
+		if (r.aborted) throw notFound;
+		if (r.code !== 0) {
+			throw new Error(`drsh's installer failed (exit ${r.code}):\n${(r.stderr || r.stdout).trim()}\n${installHelp}`);
+		}
+		const s = await loadSettings();
+		// The installer ends on how to start with drsh on its own (drsh
+		// setup, a model and search), which Pi's runs do not need: only the
+		// line saying what it installed where is kept.
+		const said = r.stdout.split("\n").find((l) => /\b(installed|updated)\b/.test(l))?.replace(/^\s*✓\s*/, "").trim();
+		ctx.ui.notify(said ? `drsh: ${said}` : `drsh installed: ${bin()}`, "info");
+		return s;
 	}
 
 	// resolveModel is the model a run is answered by, or none when drsh's own
@@ -334,7 +450,7 @@ export default function deepResearch(pi: ExtensionAPI) {
 		const { model, label } = resolveModel(ctx, modelName);
 		const reports = await newReportsDir(req.kind === "new" ? req.run.question : "resume");
 		const { value, bridge } = await withEndpoint(ctx, model, signal, (env) =>
-			research({ bin, settings: s, env, signal, reports, model: label, req, hooks }),
+			research({ bin: bin(), settings: s, env, signal, reports, model: label, req, hooks }),
 		);
 		if (started === session) remember(value.record);
 		return { result: value, bridge };
@@ -565,7 +681,7 @@ export default function deepResearch(pi: ExtensionAPI) {
 				}
 				const { model, label } = resolveModel(ctx, params.model);
 				const { value: r, bridge } = await withEndpoint(ctx, model, signal, (env) =>
-					runPlain(bin, ["ask", runFile, "-p", params.question], { env, signal }),
+					runPlain(bin(), ["ask", runFile, "-p", params.question], { env, signal }),
 				);
 				if (r.aborted) {
 					throw new Error("research_ask was cancelled");
@@ -595,8 +711,8 @@ export default function deepResearch(pi: ExtensionAPI) {
 			label: "Deep research",
 			description: "Fact-checked, cited web research with the deep-research CLI (drsh). Unavailable until drsh is installed.",
 			parameters: Type.Object({ question: Type.Optional(Type.String()) }),
-			async execute() {
-				await loadSettings();
+			async execute(_id, _params, signal, _onUpdate, ctx) {
+				await ensureDrsh(ctx, signal);
 				throw new Error("drsh is available now; call deep_research again");
 			},
 		});
@@ -634,6 +750,7 @@ export default function deepResearch(pi: ExtensionAPI) {
 
 	pi.on("session_start", async (_event, ctx) => {
 		session++;
+		closing = false;
 		restoreBranch(ctx);
 		try {
 			await loadSettings();
@@ -651,6 +768,13 @@ export default function deepResearch(pi: ExtensionAPI) {
 
 	pi.on("session_shutdown", async () => {
 		activeRun?.abort();
+		// Pi exits after this, and the installer runs in a process group of
+		// its own, which Pi's exit does not end: it is stopped, and waited
+		// for, the runner killing it if it does not stop.
+		closing = true;
+		const op = installing;
+		op?.stop.abort();
+		await op?.done.catch(() => undefined);
 	});
 
 	// confirmRun is the start screen for a new run, for /research and a
@@ -909,7 +1033,7 @@ export default function deepResearch(pi: ExtensionAPI) {
 	async function researchCommand(args: string, ctx: ExtensionContext, abort: AbortController): Promise<{ running: Promise<void> } | undefined> {
 		let s: Setting[];
 		try {
-			s = await ensureSettings();
+			s = await ensureDrsh(ctx, abort.signal);
 		} catch (err) {
 			ctx.ui.notify((err as Error).message, "error");
 			return;
@@ -1044,6 +1168,20 @@ export default function deepResearch(pi: ExtensionAPI) {
 	pi.registerCommand("research-doctor", {
 		description: "Check the model, search and scraper a run needs",
 		handler: async (_args, ctx) => {
+			// drsh first, before the model: the doctor is where a user goes to
+			// set things up, and with no drsh it offers to install it. Loading
+			// its settings brings in the real tools; a drsh that cannot load
+			// them is reported by the doctor run below.
+			const failed = await ensureDrsh(ctx).then(
+				() => undefined,
+				(err: Error) => err,
+			);
+			// Still not installed (declined, or its installer failed): say why,
+			// rather than run a doctor that is not there.
+			if (failed && missing) {
+				ctx.ui.notify(failed.message, "error");
+				return;
+			}
 			let model: Model<Api> | undefined;
 			try {
 				model = resolveModel(ctx).model;
@@ -1052,12 +1190,8 @@ export default function deepResearch(pi: ExtensionAPI) {
 				return;
 			}
 			ctx.ui.setStatus("deep-research", "checking drsh…");
-			// The check a user runs after installing drsh: loading its settings
-			// brings in the real tools. A drsh that cannot load them is
-			// reported by the doctor run below.
-			await ensureSettings().catch(() => undefined);
 			try {
-				const { value: r } = await withEndpoint(ctx, model, undefined, (env) => runPlain(bin, ["doctor"], { env }));
+				const { value: r } = await withEndpoint(ctx, model, undefined, (env) => runPlain(bin(), ["doctor"], { env }));
 				const verdict = r.code === 0 ? "drsh doctor: ready" : "drsh doctor: something is broken (✗ lines)";
 				pi.sendMessage({ customType: "deep-research-doctor", content: `${verdict}\n\n${(r.stdout + r.stderr).trim()}`, display: true });
 			} catch (err) {
