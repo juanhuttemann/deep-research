@@ -17,7 +17,11 @@ pi install npm:@juanhuttemann/pi-deep-research
 The extension runs `drsh`, the deep-research CLI (0.30.0 or newer). If it
 is not installed, `/research`, `/research-doctor` and the agent's first
 `deep_research` call offer to run drsh's installer, naming the command
-and where drsh will go; "Not now" is the default. `/research` and the
+and where drsh will go; "Not now" is the default. Where that folder
+(`~/.local/bin`) is not on your `PATH`, "Install drsh and add it to PATH"
+also has the installer add it to your shell's startup file, so `drsh` runs
+from a new terminal too; Pi finds it either way. What the installer did
+about `PATH`, or how to do it yourself, is shown when it is done. `/research` and the
 doctor go on once it is installed; the agent is told to call again. With
 no UI (print or JSON mode) nothing is offered: install it yourself.
 

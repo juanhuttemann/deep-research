@@ -1,7 +1,8 @@
 #!/bin/sh
 # deep-research installer — Linux, macOS, WSL2, Termux.
 # Downloads the latest release binary from GitHub into ~/.local/bin
-# (/usr/local/bin as root, $PREFIX/bin on Termux).
+# (/usr/local/bin as root, $PREFIX/bin on Termux). DEEP_RESEARCH_MODIFY_PATH=1
+# also adds ~/.local/bin to PATH in the shell's startup files.
 set -eu
 
 repo=juanhuttemann/deep-research
@@ -41,7 +42,10 @@ case "$arch" in
   *) fail "unsupported architecture: $arch" ;;
 esac
 
-bin_dir=${DEEP_RESEARCH_BIN_DIR:-$HOME/.local/bin}
+# A trailing slash in $HOME would spell the default folder as $HOME//.local/bin,
+# and a PATH holding it as $HOME/.local/bin would not match.
+home=${HOME%/}
+bin_dir=${DEEP_RESEARCH_BIN_DIR:-$home/.local/bin}
 if [ "$(id -u)" = 0 ]; then bin_dir=/usr/local/bin; fi
 if [ -n "${TERMUX_VERSION:-}" ]; then bin_dir=${PREFIX:?}/bin; fi
 
@@ -96,23 +100,102 @@ else
   step "installed drsh ${bold}${new}${reset} to $(tilde "$bin_dir")"
 fi
 
+# path_hint says how to put bin_dir on PATH by hand.
+path_hint() {
+  case "${SHELL:-}" in
+    */zsh) rc='~/.zshrc' ;;
+    */fish) rc='' ;;
+    *) rc='~/.bashrc' ;;
+  esac
+  echo >&2
+  note "$(tilde "$bin_dir") is not on your PATH. Add it with:"
+  if [ -z "$rc" ]; then
+    printf '      %sfish_add_path %s%s\n' "$cyan" "$bin_dir" "$reset" >&2
+  else
+    # $HOME left unexpanded: the line is copied into a shell's rc file.
+    dir=$bin_dir
+    case "$dir" in "$HOME"/*) dir="\$HOME/${dir#"$HOME"/}" ;; esac
+    printf '      %secho '"'"'export PATH="%s:$PATH"'"'"' >> %s%s\n' "$cyan" "$dir" "$rc" "$reset" >&2
+  fi
+}
+
+# The block added to a startup file, found again by its marker so a
+# reinstall does not add it twice. The line does nothing where the folder is
+# on PATH already: Ubuntu's ~/.profile sources ~/.bashrc, and both may have it.
+marker='# Added by the drsh installer: ~/.local/bin on PATH.'
+sh_line='case ":$PATH:" in *":${HOME%/}/.local/bin:"*) ;; *) export PATH="${HOME%/}/.local/bin:$PATH" ;; esac'
+fish_line='contains -- "$HOME/.local/bin" $PATH; or set -gx PATH "$HOME/.local/bin" $PATH'
+
+# startup_files lists, one per line, the files the user's shell reads when a
+# terminal opens: bash reads ~/.bashrc in a terminal (Linux) and its first
+# login file in a login shell (macOS Terminal, ssh); a login file created
+# where ~/.profile exists would hide ~/.profile. Nothing for other shells:
+# sh, dash and ksh read ~/.profile only as login shells, and a terminal's
+# usually is not, so a line there would not reach the next terminal.
+startup_files() {
+  case "${SHELL:-}" in
+    */bash)
+      login=$HOME/.profile
+      for f in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
+        if [ -f "$f" ]; then login=$f && break; fi
+      done
+      printf '%s\n%s\n' "$HOME/.bashrc" "$login"
+      ;;
+    */zsh) printf '%s\n' "${ZDOTDIR:-$HOME}/.zshrc" ;;
+    */fish) printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/drsh.fish" ;;
+  esac
+}
+
+# add_block appends the PATH block to a file unless it is there already,
+# and records which it was in added.
+add_block() {
+  if [ -f "$1" ] && grep -qF "$marker" "$1"; then return 0; fi
+  line=$sh_line
+  case "$1" in *.fish) line=$fish_line ;; esac
+  mkdir -p "$(dirname "$1")" && printf '\n%s\n%s\n' "$marker" "$line" >>"$1" && added=1
+}
+
+# add_to_path puts ~/.local/bin on PATH in the shell's startup files, for
+# DEEP_RESEARCH_MODIFY_PATH=1 (the Pi extension's "add it to PATH"); where
+# it cannot, it fails, and path_hint says how.
+add_to_path() {
+  files=$(startup_files)
+  if [ -z "$files" ]; then
+    note "not sure which file ${SHELL:-your shell} reads at startup"
+    return 1
+  fi
+  # Every file is tried, but one not written fails the whole: bash in a
+  # terminal reads ~/.bashrc only, so the others would not reach it.
+  done_in='' added='' failed=''
+  while IFS= read -r f; do
+    if add_block "$f" 2>/dev/null; then
+      done_in="${done_in:+$done_in, }$(tilde "$f")"
+    else
+      note "could not write $(tilde "$f")"
+      failed=1
+    fi
+  done <<FILES
+$files
+FILES
+  [ -n "$done_in" ] || return 1
+  if [ -n "$added" ]; then
+    step "added ~/.local/bin to your PATH in $done_in"
+  else
+    step "~/.local/bin is already added to your PATH in $done_in"
+  fi
+  [ -z "$failed" ] || return 1
+  note "open a new terminal to run drsh there"
+}
+
 case ":$PATH:" in
   *":$bin_dir:"*) ;;
   *)
-    case "${SHELL:-}" in
-      */zsh) rc='~/.zshrc' ;;
-      */fish) rc='' ;;
-      *) rc='~/.bashrc' ;;
-    esac
-    echo >&2
-    note "$(tilde "$bin_dir") is not on your PATH. Add it with:"
-    if [ -z "$rc" ]; then
-      printf '      %sfish_add_path %s%s\n' "$cyan" "$bin_dir" "$reset" >&2
+    # The default folder only: a block for any other would have to quote an
+    # arbitrary path into each shell's syntax.
+    if [ "${DEEP_RESEARCH_MODIFY_PATH:-}" = 1 ] && [ "$bin_dir" = "$home/.local/bin" ]; then
+      add_to_path || path_hint
     else
-      # $HOME left unexpanded: the line is copied into a shell's rc file.
-      dir=$bin_dir
-      case "$dir" in "$HOME"/*) dir="\$HOME/${dir#"$HOME"/}" ;; esac
-      printf '      %secho '"'"'export PATH="%s:$PATH"'"'"' >> %s%s\n' "$cyan" "$dir" "$rc" "$reset" >&2
+      path_hint
     fi
     ;;
 esac

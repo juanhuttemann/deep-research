@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { serve } from "./helpers.ts";
-import { findDrsh, installCommand, installedBin, runInstaller, which } from "../src/install.ts";
+import { here, serve } from "./helpers.ts";
+import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, runInstaller, which } from "../src/install.ts";
 
 const unix = process.platform !== "win32";
 
@@ -132,5 +133,148 @@ test("a stopped installer stops with its children", { skip: !unix }, async () =>
 		assert.ok(Date.now() - started < 5_000, `took ${Date.now() - started}ms`);
 	} finally {
 		server.close();
+	}
+});
+
+// The offer to add drsh to PATH is made only where install.sh would act on
+// it (DEEP_RESEARCH_MODIFY_PATH): an offer it ignored would promise a PATH
+// it never set.
+test("canAddToPath: unix, the installer's default folder off PATH, a shell it knows", () => {
+	const env = { HOME: "/h", PATH: "/usr/bin:/bin", SHELL: "/bin/bash" };
+	assert.equal(canAddToPath(env, "linux", 1000), true);
+	assert.equal(canAddToPath({ ...env, SHELL: "/usr/bin/zsh" }, "darwin", 501), true);
+	assert.equal(canAddToPath({ ...env, PATH: "/h/.local/bin:/bin" }, "linux", 1000), false, "on PATH already");
+	assert.equal(canAddToPath({ ...env, SHELL: "/bin/tcsh" }, "linux", 1000), false, "startup files not known");
+	assert.equal(canAddToPath({ ...env, SHELL: "/bin/dash" }, "linux", 1000), false, "~/.profile is read by login shells only");
+	assert.equal(canAddToPath({ ...env, HOME: "/h/", PATH: "/h/.local/bin" }, "linux", 1000), false, "spelt as install.sh spells it");
+	assert.equal(canAddToPath({ ...env, DEEP_RESEARCH_BIN_DIR: "/h/.local/bin" }, "linux", 1000), true, "the default folder, named");
+	assert.equal(canAddToPath({ ...env, SHELL: undefined }, "linux", 1000), false);
+	assert.equal(canAddToPath({ ...env, DEEP_RESEARCH_BIN_DIR: "/opt/b" }, "linux", 1000), false, "only the default folder");
+	assert.equal(canAddToPath(env, "linux", 0), false, "root installs to /usr/local/bin");
+	assert.equal(canAddToPath({ ...env, TERMUX_VERSION: "1", PREFIX: "/p" }, "linux", 1000), false);
+	assert.equal(canAddToPath(env, "win32"), false, "install.ps1 adds it unasked");
+});
+
+// On success the PATH note went to stderr and the extension showed stdout's
+// "installed" line only: drsh ran from Pi and nowhere else, and nothing
+// said why.
+test("installerSaid keeps what was installed and what it said about PATH", () => {
+	const stdout = "\n  deep-research installer\n\n  ✓ downloaded x.tar.gz\n  ✓ checksum verified\n  ✓ installed drsh 9.9.9 to ~/.local/bin\n\n  Get started\n    drsh setup   pick a model\n";
+	assert.equal(installerSaid(stdout, ""), "drsh: installed drsh 9.9.9 to ~/.local/bin");
+	const hint = "\n  ! ~/.local/bin is not on your PATH. Add it with:\n      echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.bashrc\n";
+	assert.equal(
+		installerSaid(stdout, hint),
+		"drsh: installed drsh 9.9.9 to ~/.local/bin\n~/.local/bin is not on your PATH. Add it with:\necho 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.bashrc",
+	);
+	assert.equal(
+		installerSaid(`${stdout}  ✓ added ~/.local/bin to your PATH in ~/.bashrc, ~/.profile\n`, "  ! open a new terminal to run drsh there\n"),
+		"drsh: installed drsh 9.9.9 to ~/.local/bin\nadded ~/.local/bin to your PATH in ~/.bashrc, ~/.profile\nopen a new terminal to run drsh there",
+	);
+	assert.equal(installerSaid("installed C:\\L\\deep-research\\drsh.exe\r\nnext: drsh setup\r\n", ""), "drsh: installed C:\\L\\deep-research\\drsh.exe", "install.ps1's");
+	assert.equal(installerSaid("", ""), undefined);
+});
+
+// installSh runs the repository's install.sh in home, offline: a curl on
+// PATH hands it a release made here, a drsh that prints its version.
+function installSh(home: string, env: Record<string, string>) {
+	const rel = mkdtempSync(join(tmpdir(), "pi-dr-rel-"));
+	try {
+		const os = process.platform === "darwin" ? "darwin" : "linux";
+		const arch = process.arch === "arm64" ? "arm64" : "amd64";
+		const asset = `deep-research_${os}_${arch}.tar.gz`;
+		writeFileSync(join(rel, "drsh"), '#!/bin/sh\necho "drsh version 9.9.9"\n');
+		chmodSync(join(rel, "drsh"), 0o755);
+		const tar = spawnSync("tar", ["-czf", asset, "drsh"], { cwd: rel });
+		assert.equal(tar.status, 0, String(tar.stderr));
+		const sum = spawnSync("sh", ["-c", `sha256sum ${asset} 2>/dev/null || shasum -a 256 ${asset}`], { cwd: rel, encoding: "utf8" });
+		writeFileSync(join(rel, "deep-research_checksums.txt"), sum.stdout);
+		mkdirSync(join(rel, "bin"));
+		writeFileSync(
+			join(rel, "bin", "curl"),
+			`#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; http*) url=$1 ;; esac; shift; done\ncp "${rel}/\${url##*/}" "$out"\n`,
+		);
+		chmodSync(join(rel, "bin", "curl"), 0o755);
+		const r = spawnSync("sh", [join(here, "..", "..", "..", "scripts", "install.sh")], {
+			env: { HOME: home, PATH: `${join(rel, "bin")}:/usr/bin:/bin`, ...env },
+			encoding: "utf8",
+		});
+		assert.equal(r.status, 0, r.stderr);
+		return r;
+	} finally {
+		rmSync(rel, { recursive: true, force: true });
+	}
+}
+
+// A fresh Ubuntu terminal did not find drsh in ~/.local/bin: ~/.profile
+// adds it only when it existed at login, and the installer only said how.
+// Asked to, it adds it in the startup files once, however often it runs.
+test("install.sh adds ~/.local/bin to PATH in bash's startup files when asked, once", { skip: !unix || process.getuid?.() === 0 }, () => {
+	const home = mkdtempSync(join(tmpdir(), "pi-dr-home-"));
+	try {
+		const first = installSh(home, { SHELL: "/bin/bash", DEEP_RESEARCH_MODIFY_PATH: "1" });
+		assert.match(installerSaid(first.stdout, first.stderr) ?? "", /added ~\/\.local\/bin to your PATH in ~\/\.bashrc, ~\/\.profile\nopen a new terminal/);
+		const again = installSh(home, { SHELL: "/bin/bash", DEEP_RESEARCH_MODIFY_PATH: "1" });
+		assert.match(again.stdout, /already added to your PATH in ~\/\.bashrc, ~\/\.profile/);
+		for (const f of [".bashrc", ".profile"]) {
+			assert.equal(readFileSync(join(home, f), "utf8").split("# Added by the drsh installer").length, 2, `${f}: one block`);
+		}
+		// Both files read, as a login bash on Ubuntu does: drsh found, and
+		// on PATH once.
+		const sh = spawnSync("sh", ["-c", '. "$HOME/.profile"; . "$HOME/.bashrc"; command -v drsh; echo "$PATH"'], {
+			env: { HOME: home, PATH: "/usr/bin:/bin" },
+			encoding: "utf8",
+		});
+		const [found, path] = sh.stdout.trim().split("\n");
+		assert.equal(found, join(home, ".local", "bin", "drsh"));
+		assert.equal(path, `${join(home, ".local", "bin")}:/usr/bin:/bin`);
+	} finally {
+		rmSync(home, { recursive: true, force: true });
+	}
+});
+
+// An existing ~/.bash_profile is what a login bash reads, not ~/.profile;
+// a new ~/.bash_profile would have hidden ~/.profile.
+test("install.sh adds to the login file bash reads", { skip: !unix || process.getuid?.() === 0 }, () => {
+	const home = mkdtempSync(join(tmpdir(), "pi-dr-home-"));
+	try {
+		writeFileSync(join(home, ".bash_profile"), "");
+		writeFileSync(join(home, ".profile"), "");
+		installSh(home, { SHELL: "/usr/bin/bash", DEEP_RESEARCH_MODIFY_PATH: "1" });
+		assert.match(readFileSync(join(home, ".bash_profile"), "utf8"), /export PATH="\$\{HOME%\/\}\/\.local\/bin:\$PATH"/);
+		assert.equal(readFileSync(join(home, ".profile"), "utf8"), "");
+	} finally {
+		rmSync(home, { recursive: true, force: true });
+	}
+});
+
+// Not asked, or unable to, the installer changes no startup file and says
+// how to add the folder by hand.
+test("install.sh only says how to add PATH when not asked or unable", { skip: !unix || process.getuid?.() === 0 }, () => {
+	const home = mkdtempSync(join(tmpdir(), "pi-dr-home-"));
+	try {
+		const plain = installSh(home, { SHELL: "/bin/bash" });
+		assert.match(plain.stderr, /not on your PATH\. Add it with:/);
+		assert.equal(existsSync(join(home, ".bashrc")), false);
+		assert.equal(existsSync(join(home, ".profile")), false);
+		for (const shell of ["/bin/tcsh", "/bin/dash"]) {
+			const unknown = installSh(home, { SHELL: shell, DEEP_RESEARCH_MODIFY_PATH: "1" });
+			assert.match(unknown.stderr, new RegExp(`not sure which file ${shell} reads[\\s\\S]*Add it with:`));
+		}
+		assert.equal(existsSync(join(home, ".profile")), false);
+		mkdirSync(join(home, "z", ".zshrc"), { recursive: true });
+		const failed = installSh(home, { SHELL: "/bin/zsh", ZDOTDIR: join(home, "z"), DEEP_RESEARCH_MODIFY_PATH: "1" });
+		assert.match(failed.stderr, /could not write ~\/z\/\.zshrc[\s\S]*Add it with:/);
+		// One file not written does not stop the others, but a terminal's
+		// bash reads ~/.bashrc only: it still says how.
+		mkdirSync(join(home, ".bashrc"));
+		const partly = installSh(home, { SHELL: "/bin/bash", DEEP_RESEARCH_MODIFY_PATH: "1" });
+		assert.match(partly.stdout, /added ~\/\.local\/bin to your PATH in ~\/\.profile/);
+		// .profile has it now: a .bashrc still unwritable adds nothing.
+		const again = installSh(home, { SHELL: "/bin/bash", DEEP_RESEARCH_MODIFY_PATH: "1" });
+		assert.match(again.stdout, /already added to your PATH in ~\/\.profile/);
+		assert.match(partly.stderr, /could not write ~\/\.bashrc[\s\S]*Add it with:/);
+		assert.doesNotMatch(partly.stderr, /open a new terminal/);
+	} finally {
+		rmSync(home, { recursive: true, force: true });
 	}
 });

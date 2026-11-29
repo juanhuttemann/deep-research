@@ -87,10 +87,27 @@ export function findDrsh(env: Env = process.env, platform: NodeJS.Platform = pro
 	return bin && executable(bin, platform) ? bin : undefined;
 }
 
+// canAddToPath says whether drsh's installer can put its folder on PATH for
+// the user, as install.sh does with DEEP_RESEARCH_MODIFY_PATH=1: unix, its
+// default folder, a shell it knows the startup files of (install.sh's
+// startup_files), and the folder not on PATH already. install.ps1 always
+// adds its folder, and is not asked.
+export function canAddToPath(env: Env = process.env, platform: NodeJS.Platform = process.platform, uid = process.getuid?.()): boolean {
+	if (platform === "win32" || env.TERMUX_VERSION || uid === 0) return false;
+	if (!/\/(bash|zsh|fish)$/.test(env.SHELL ?? "")) return false;
+	// Spelt as install.sh spells it, which compares strings, not paths.
+	const dir = `${(env.HOME || homedir()).replace(/\/$/, "")}/.local/bin`;
+	if (env.DEEP_RESEARCH_BIN_DIR && env.DEEP_RESEARCH_BIN_DIR !== dir) return false;
+	return !(env.PATH ?? "").split(":").includes(dir);
+}
+
 export type InstallOptions = {
 	platform?: NodeJS.Platform;
 	base?: string;
 	signal?: AbortSignal;
+	// addToPath has install.sh add its folder to the shell's startup files;
+	// without it, it does not, whatever Pi's own environment says.
+	addToPath?: boolean;
 };
 
 // runInstaller downloads drsh's installer and runs it. It is fetched first
@@ -112,8 +129,24 @@ export async function runInstaller(o: InstallOptions = {}): Promise<PlainResult>
 		// string and is not asked.
 		return platform === "win32"
 			? await runPlain("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file], { signal: o.signal })
-			: await runPlain("sh", [file], { signal: o.signal, group: true });
+			: await runPlain("sh", [file], { signal: o.signal, group: true, env: { DEEP_RESEARCH_MODIFY_PATH: o.addToPath ? "1" : "0" } });
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
+}
+
+// installerSaid is what a Pi user is told of the installer's output: what it
+// installed where, and what it said about PATH (the file it added the
+// folder in, or how to add it), which is all its stderr holds when it
+// succeeds. Its closing "Get started" (drsh setup, a model and search) is
+// for drsh used on its own, not for Pi's runs.
+export function installerSaid(stdout: string, stderr: string): string | undefined {
+	const lines = stdout
+		.split("\n")
+		// install.ps1 says "installed …" with no tick.
+		.filter((l) => /^\s*(✓ )?(installed|updated|added|~)/.test(l))
+		.concat(stderr.split("\n"))
+		.map((l) => l.replace(/^\s*[✓!]\s*/, "").trim())
+		.filter(Boolean);
+	return lines.length ? `drsh: ${lines.join("\n")}` : undefined;
 }

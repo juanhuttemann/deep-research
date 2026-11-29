@@ -15,7 +15,7 @@ import { Box, CancellableLoader, Container, Text, TruncatedText } from "@earendi
 import { Type, type TSchema } from "typebox";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, type Answer, type NewRun } from "./args.ts";
 import { startBridge, type Bridge } from "./bridge.ts";
-import { findDrsh, installCommand, installedBin, runInstaller } from "./install.ts";
+import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, runInstaller } from "./install.ts";
 import type { Question } from "./events.ts";
 import { planLines, subTopicNames, tooMany, withSubTopics, type Plan } from "./plan.ts";
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
@@ -404,24 +404,30 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// offerInstall asks to run drsh's installer, runs it, and loads the
 	// settings of the drsh it installed; declined or stopped, it fails with
 	// notFound. "Not now" comes first: Enter alone does not run a script
-	// from the network.
+	// from the network. Where that folder is off PATH, so a terminal would
+	// not find drsh there, it offers to add it, as the Windows installer
+	// does unasked: install.sh edits the shell's startup files only when
+	// told to.
 	async function offerInstall(ctx: ExtensionContext, notFound: Error, signal?: AbortSignal): Promise<Setting[]> {
 		const where = installedBin();
 		const install = "Install drsh";
+		const withPath = "Install drsh and add it to PATH";
+		const offerPath = canAddToPath();
 		const pick = await ctx.ui.select(
 			[
 				"deep-research runs drsh, its command-line tool, which is not installed.",
 				`Install it with its installer${where ? ` into ${dirname(where)}` : ""}${process.platform === "win32" ? ", which adds that folder to your user PATH" : ""}?`,
+				...(offerPath ? ["That folder is not on your PATH: adding it puts a line in your shell's startup file, so drsh also runs from a terminal."] : []),
 				`  ${installCommand()}`,
 			].join("\n"),
-			["Not now", install],
+			offerPath ? ["Not now", withPath, install] : ["Not now", install],
 			{ signal },
 		);
-		if (pick !== install || signal?.aborted) throw notFound;
+		if ((pick !== install && pick !== withPath) || signal?.aborted) throw notFound;
 		ctx.ui.setStatus("deep-research", "installing drsh…");
 		let r;
 		try {
-			r = await runInstaller({ signal, base: o.installerBase });
+			r = await runInstaller({ signal, base: o.installerBase, addToPath: pick === withPath });
 		} catch (err) {
 			throw new Error(`drsh's installer did not run: ${(err as Error).message}\n${installHelp}`);
 		} finally {
@@ -432,11 +438,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			throw new Error(`drsh's installer failed (exit ${r.code}):\n${(r.stderr || r.stdout).trim()}\n${installHelp}`);
 		}
 		const s = await loadSettings();
-		// The installer ends on how to start with drsh on its own (drsh
-		// setup, a model and search), which Pi's runs do not need: only the
-		// line saying what it installed where is kept.
-		const said = r.stdout.split("\n").find((l) => /\b(installed|updated)\b/.test(l))?.replace(/^\s*✓\s*/, "").trim();
-		ctx.ui.notify(said ? `drsh: ${said}` : `drsh installed: ${bin()}`, "info");
+		ctx.ui.notify(installerSaid(r.stdout, r.stderr) ?? `drsh installed: ${bin()}`, "info");
 		return s;
 	}
 

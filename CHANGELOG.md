@@ -5,6 +5,17 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- `install.sh` with `DEEP_RESEARCH_MODIFY_PATH=1` adds `~/.local/bin` to
+  `PATH` in the shell's startup files (bash's `~/.bashrc` and login file,
+  `~/.zshrc` or fish's `conf.d/drsh.fish`), once however often it runs;
+  without it, or for another shell, it still only says how. A drsh installed off
+  `PATH` ran from Pi but no terminal found it.
+- Pi extension: where drsh's folder is not on `PATH`, the install offer
+  adds "Install drsh and add it to PATH", and after installing shows what
+  the installer said about `PATH`, where it showed only what it installed.
+
 ## [0.42.0] - 2026-11-29
 
 ### Changed

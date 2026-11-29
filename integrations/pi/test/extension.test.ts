@@ -1483,7 +1483,7 @@ async function missingDrsh(script: string | undefined, f: (home: string, base: s
 	const home = mkdtempSync(join(tmpdir(), "pi-dr-home-"));
 	const { base, server } = await serve(script);
 	try {
-		await withEnv({ HOME: home, PATH: [home, "/bin", "/usr/bin"].join(":") }, () => f(home, base));
+		await withEnv({ HOME: home, PATH: [home, "/bin", "/usr/bin"].join(":"), SHELL: "/bin/bash" }, () => f(home, base));
 	} finally {
 		server.close();
 		rmSync(home, { recursive: true, force: true });
@@ -1502,8 +1502,9 @@ test("with no drsh, /research offers its installer, and declining says how to in
 		const f = await loadMissing(home, base, async (title, options) => (asked.push({ title, options }), "Not now"));
 		await f.commands.get("research")!.handler("Is Go faster?", f.ctx);
 		assert.equal(asked.length, 1);
-		assert.deepEqual(asked[0].options, ["Not now", "Install drsh"]);
+		assert.deepEqual(asked[0].options, ["Not now", "Install drsh and add it to PATH", "Install drsh"]);
 		assert.match(asked[0].title, /into \S+\.local\/bin/);
+		assert.match(asked[0].title, /not on your PATH/);
 		assert.match(asked[0].title, /curl -fsSL \S+\/install\.sh \| bash/);
 		assert.match(f.notes.at(-1) ?? "", /drsh was not found[\s\S]*install\.sh/);
 		assert.equal(existsSync(join(home, ".local", "bin", "drsh")), false);
@@ -1519,6 +1520,31 @@ test("with no drsh, accepting the offer installs it and loads the real tools", {
 		await f.commands.get("research-doctor")!.handler("", f.ctx);
 		assert.ok(f.notes.includes("drsh: installed drsh 9.9.9 to ~/.local/bin"), f.notes.join("\n"));
 		assert.ok("topics" in (f.tools.get("deep_research")?.parameters.properties ?? {}), "the real tool, with drsh's settings");
+	});
+});
+
+// drsh installed from Pi ran from Pi and from no terminal: ~/.local/bin was
+// off PATH, and the installer's note saying so was dropped. Asked to add it,
+// the installer is told to; either way its PATH lines are shown.
+test("with no drsh, installing it and adding it to PATH tells the installer and shows what it did", { skip: unixUser }, async () => {
+	const script = [
+		installScript,
+		'if [ "$DEEP_RESEARCH_MODIFY_PATH" = 1 ]; then echo "  ✓ added ~/.local/bin to your PATH in ~/.bashrc"; echo "  ! open a new terminal to run drsh there" >&2;',
+		'else echo "  ! ~/.local/bin is not on your PATH. Add it with:" >&2; fi',
+	].join("\n");
+	await missingDrsh(script, async (home, base) => {
+		const f = await loadMissing(home, base, async () => "Install drsh and add it to PATH");
+		await f.commands.get("research-doctor")!.handler("", f.ctx);
+		assert.ok(
+			f.notes.includes("drsh: installed drsh 9.9.9 to ~/.local/bin\nadded ~/.local/bin to your PATH in ~/.bashrc\nopen a new terminal to run drsh there"),
+			f.notes.join("\n---\n"),
+		);
+	});
+	// Not picked, it is not added, even where Pi's own environment asks.
+	await missingDrsh(script, async (home, base) => {
+		const f = await loadMissing(home, base, async () => "Install drsh");
+		await withEnv({ DEEP_RESEARCH_MODIFY_PATH: "1" }, () => f.commands.get("research-doctor")!.handler("", f.ctx));
+		assert.ok(f.notes.includes("drsh: installed drsh 9.9.9 to ~/.local/bin\n~/.local/bin is not on your PATH. Add it with:"), f.notes.join("\n---\n"));
 	});
 });
 

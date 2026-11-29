@@ -6,6 +6,17 @@ notice when a session starts. Versions before 0.3.0 are listed under
 "Pi extension" in the repository's
 [CHANGELOG](https://github.com/juanhuttemann/deep-research/blob/main/CHANGELOG.md).
 
+## [Unreleased]
+
+### Changed
+
+- Where drsh's folder (`~/.local/bin`) is not on your `PATH`, the install
+  offer has "Install drsh and add it to PATH", which has drsh's installer
+  add it to your shell's startup file, so `drsh` runs from a new terminal
+  too. After installing, what the installer said about `PATH` is shown;
+  before, only what it installed was, and a terminal then could not find
+  `drsh`.
+
 ## [0.6.1] - 2026-11-29
 
 ### Changed

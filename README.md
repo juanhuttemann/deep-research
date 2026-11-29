@@ -41,6 +41,14 @@ Both fetch the latest release binary and verify its checksum; see
 [releases](https://github.com/juanhuttemann/deep-research/releases). After
 that, `drsh update` replaces it with each new release.
 
+The Windows installer adds its folder to your user `PATH`. `install.sh`
+leaves your shell's startup files alone and, where `~/.local/bin` is not on
+`PATH`, says how to add it; `DEEP_RESEARCH_MODIFY_PATH=1` (`curl … | env
+DEEP_RESEARCH_MODIFY_PATH=1 bash`) has it add the line itself, once, to
+`~/.bashrc` and bash's login file, `~/.zshrc` or fish's `conf.d/drsh.fish`,
+after a `# Added by the drsh installer` comment; delete that comment and
+the line under it to undo it. For other shells it only says how.
+
 From source (Go 1.27+):
 
 ```sh
