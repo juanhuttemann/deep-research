@@ -1,12 +1,17 @@
 # @juanhuttemann/pi-deep-research
 
-Fact-checked, cited web research inside [Pi](https://pi.dev). The extension
-runs [deep-research](https://github.com/juanhuttemann/deep-research)
-(`drsh`): it plans sub-topics, searches them in parallel, analyzes the
-evidence, and checks every claim against the text of the pages it fetched.
-Pi's own model answers the model calls, through Pi's sign-in.
+Ask [Pi](https://pi.dev) a research question and get a cited report, its
+claims checked against the pages it read. Review the plan, watch it work,
+ask follow-ups, and search what your earlier research found.
 
 ![Deep research for Pi: you ask, you approve the settings and the plan, sub-agents search and read in parallel, the fact-check judges each claim against the pages, and Pi answers with citations, on Pi’s own model by default. Saved runs form a knowledge base that research_kb searches; a new run tries the pages you tick again, live](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-cover.png)
+
+It plans sub-topics, searches them in parallel, analyzes the evidence, and
+checks the claims against the text of the pages it fetched (the instant
+depth, for a fast lookup, skips the plan review and the fact-check). Pi's
+own model answers the model calls by default, through Pi's sign-in; the
+research itself is [deep-research](https://github.com/juanhuttemann/deep-research) (`drsh`),
+which the extension runs.
 
 ## Install
 

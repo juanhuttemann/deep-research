@@ -8,6 +8,11 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Changed
+
+- The package's description and the README's opening say what the extension
+  is for; the README names the CLI it runs below that.
+
 ### Fixed
 
 - The agent is told to search the saved runs (`research_kb`, offline)
