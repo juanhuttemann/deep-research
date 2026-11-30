@@ -99,6 +99,12 @@ phase, a command, an approval, a call count), bring them up to date:
    and compare the result with the approved draft. Update the alt text in
    both READMEs, `pi.image` if the file moved, and both changelogs.
 
+`demo.gif` (README, "What a run looks like") goes stale the same way: compare
+its frames with the current screens before a push that changes the terminal
+UI. `demo.tape` says how to record it again: `scripts/demo` captures one real
+run of a public question, which spends its requests, so ask first; never show
+the user's own runs, and get the new GIF approved like the images.
+
 ## Code style
 
 - Standard library `testing` only. No testify, no external test frameworks.

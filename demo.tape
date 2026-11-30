@@ -1,35 +1,37 @@
-Output demo.gif
+Output "demo.gif"
 
 Set Shell "bash"
 Set FontSize 16
 Set Width 1200
-Set Height 800
+Set Height 640
 Set Theme "Dracula"
 Set Padding 20
-Set Framerate 25
+Set Framerate 20
 Set WaitTimeout 3m
 
 # Replays a captured run instead of running one: no model requests, and the
-# ~3.5 min run plays 4x faster. Recording it live at full length filled
-# tmpfs /tmp with frames and froze the machine. The capture is 113x39, the
-# size these font/window settings give; recapture after changing them (spends
-# one run's requests), from an empty directory so no past run shows:
-#   script -q -T demo.timing -c 'stty cols 113 rows 39; ./drsh' demo.tty
-# then at the start screen type /mode quick, Enter, the question
-# "How do mixture-of-experts LLMs cut inference cost?", Enter; Enter at the
-# brief; and Ctrl-D at ask ▸ once the report is in. Then add 8 seconds to
-# the first delay over 2.5 s in demo.timing, the pause before /mode, so the
-# start screen's default settings row stays up long enough to read.
-# The command is typed while hidden and the replay clears the screen first,
-# so the recording opens on the start screen rather than on a prompt.
+# wait is cut short. Recording a run live at full length filled tmpfs /tmp
+# with frames and froze the machine. To record it again, DEMO being an
+# absolute path outside the repo (the capture is not committed):
+#   make build
+#   python3 scripts/demo/demo.py record $DEMO     (spends one run's requests)
+#   python3 scripts/demo/demo.py cut $DEMO
+#   DEMO=$DEMO vhs demo.tape
+#   scripts/demo/shrink.sh demo.gif
+# The recording opens on the start screen, not on a prompt, and ends on
+# the run's sources in the knowledge base; grep drops the capture ids, several
+# lines each, and the excerpts. Show it for approval before committing it.
 Hide
-Type `export PS1='$ '; ./drsh() { clear; sleep 0.5; scriptreplay -d 4 -t demo.timing demo.tty >/dev/tty; }; clear`
+Type `export PS1='$ ' XDG_CACHE_HOME="$DEMO/cache"; drsh() { "$DRSH" "$@"; }; DRSH="$PWD/drsh"; run() { clear; scriptreplay -t "$DEMO/demo.timing" "$DEMO/demo.tty" >/dev/tty; clear; }; cd "$DEMO/work"; clear`
 Enter
 Wait /\$ ?$/
-Type `./drsh`
+Type "run"
 Enter
-Sleep 300ms
+Sleep 500ms
 Show
-
-Wait /\$ ?$/
-Sleep 5s
+Wait+Line /^\$ ?$/
+Sleep 300ms
+Type@25ms `drsh kb search "expert routing" --limit 3 | grep -Ev "id:|excerpt:"`
+Sleep 400ms
+Enter
+Sleep 4s

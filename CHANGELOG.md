@@ -68,6 +68,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   palette: sub-topics as threads of pages, the fact-check as the gate they
   pass, and the knowledge base. The README has a section on `drsh kb` and
   `--revisit`.
+- The README's demo is recorded again on today's screens, in 39 seconds
+  instead of 71, and ends on `drsh kb search`.
 
 ### Fixed
 

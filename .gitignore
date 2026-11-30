@@ -19,7 +19,7 @@ ISSUES.md
 PENDING.md
 # agent harness state
 /.pi/
-# demo.tape capture (re-recorded with script, see the tape)
+# demo.tape capture (recorded with scripts/demo, see the tape)
 /demo.tty
 /demo.timing
 

@@ -99,15 +99,15 @@ cheap request each.
 
 ## What a run looks like
 
-![drsh's start screen set to quick depth, then the brief sizing a question about mixture-of-experts LLMs to two sub-topics, the research with its follow-up searches, the fact-check and the report](demo.gif)
+![drsh's start screen set to quick depth, then the brief sizing a question about mixture-of-experts LLMs to two sub-topics, the research with its follow-up searches, the fact-check, the report's answer and a table with their sources, and drsh kb search finding the run's sources](demo.gif)
 
 In the terminal:
 
 1. **Start screen** (a bare `drsh`): type the question. The row under the box
-   is the run's settings: depth, sub-topics, pages per topic, follow-ups,
-   the report's format, words and tables, and clarifying questions, each
-   changed with its command (`/mode deep`, `/topics 2`, `/follow-ups off`,
-   `/format brief`, `/clarify off`).
+   shows the run's settings that differ from their defaults. They are depth,
+   sub-topics, pages per topic, follow-ups, the report's format, words and
+   tables, and clarifying questions, each changed with its command (`/mode
+   deep`, `/topics 2`, `/follow-ups off`, `/format brief`, `/clarify off`).
 2. **Clarifying questions**, only when the question leaves open what to
    research (which market, which kind, for whom): up to three, each a pick
    of readings or your own answer, any of them skippable.
