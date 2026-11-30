@@ -2,6 +2,9 @@ package ui
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -46,6 +49,74 @@ type RevisitOutcome struct {
 	// Code is the reader's signal for a page that was not read (a 404, a
 	// challenge), "" otherwise.
 	Code string `json:"code,omitempty"`
+	// Text compares a read page's text with what the earlier run saved:
+	// TextSame or TextDiffers when the same version of the built-in
+	// reader extracted both, else TextNotComparable with TextReason why.
+	// Absent for a page not read. It says what was extracted, not what the
+	// page says: a reader extracts within its cap, and a page can differ
+	// past it.
+	Text       string `json:"text,omitempty"`
+	TextReason string `json:"text_reason,omitempty"`
+}
+
+// What a read page's text is next to the text the earlier run saved.
+const (
+	TextSame          = "same"
+	TextDiffers       = "differs"
+	TextNotComparable = "not_comparable"
+)
+
+// Why a read page's text cannot be compared with the saved one, in the
+// order they are checked.
+const (
+	ReasonSavedSnippet     = "saved_snippet"
+	ReasonNoSavedText      = "no_saved_text"
+	ReasonSavedKindUnknown = "saved_text_kind_unknown"
+	ReasonSavedDigest      = "saved_digest_missing"
+	ReasonReaderUnknown    = "reader_unknown"
+	ReasonReaderDiffers    = "reader_differs"
+)
+
+// compareText sets out's comparison of the page as read, f, with the text
+// v says the earlier run saved. Only two readings by one version of the
+// built-in reader compare: a hosted reader can change what it extracts at
+// any time, and another version extracts by other rules.
+func compareText(out *RevisitOutcome, v Revisit, f agent.Finding) {
+	reason := ""
+	switch {
+	case v.TextKind == "search_snippet":
+		reason = ReasonSavedSnippet
+	case v.TextKind == "" && v.TextSHA256 == "":
+		reason = ReasonNoSavedText
+	case v.TextKind != "page_text":
+		reason = ReasonSavedKindUnknown
+	case v.TextSHA256 == "":
+		reason = ReasonSavedDigest
+	case !tools.IsDirectReader(v.Reader) || !tools.IsDirectReader(f.Reader):
+		reason = ReasonReaderUnknown
+	case v.Reader != f.Reader:
+		reason = ReasonReaderDiffers
+	}
+	if reason != "" {
+		out.Text, out.TextReason = TextNotComparable, reason
+		return
+	}
+	out.Text = TextDiffers
+	if savedDigest(f.Content) == v.TextSHA256 {
+		out.Text = TextSame
+	}
+}
+
+// savedDigest is the SHA-256 of text as the run's .json would keep it:
+// JSON writes a string's invalid UTF-8 as U+FFFD, and the earlier run's
+// digest is of the text as saved, so the page as read now is hashed the
+// same way, or one read twice unchanged would differ.
+func savedDigest(text string) string {
+	b, _ := json.Marshal(text)
+	var kept string
+	_ = json.Unmarshal(b, &kept)
+	sum := sha256.Sum256([]byte(kept))
+	return hex.EncodeToString(sum[:])
 }
 
 // revisitAllowance is how many of the chosen pages the run reads: they
@@ -89,7 +160,7 @@ func (d *Driver) revisit(ctx context.Context, plan *Plan) ([]agent.Finding, erro
 	}
 	var found []agent.Finding
 	for _, i := range todo {
-		if f := d.settleRevisit(&outs[i], dets[i], errs[i]); f != nil {
+		if f := d.settleRevisit(&outs[i], plan.Revisit[i], dets[i], errs[i]); f != nil {
 			found = append(found, *f)
 		}
 	}
@@ -180,7 +251,7 @@ func (d *Driver) readRevisits(ctx context.Context, plan *Plan, todo []int) ([]*a
 // claims it as a source and returns its finding. A page another chosen
 // page redirected to is one source, read twice, kept once. Its read row is
 // settled under the URL it was asked for, which is the row's.
-func (d *Driver) settleRevisit(out *RevisitOutcome, det *agent.ResearchDetail, err error) *agent.Finding {
+func (d *Driver) settleRevisit(out *RevisitOutcome, v Revisit, det *agent.ResearchDetail, err error) *agent.Finding {
 	defer func() { d.sayRevisit(*out) }()
 	sig := agent.SourceSignal{URL: out.URL, Domain: tools.DomainOf(out.URL), Status: "dropped"}
 	if det != nil && len(det.Signals) > 0 {
@@ -219,6 +290,7 @@ func (d *Driver) settleRevisit(out *RevisitOutcome, det *agent.ResearchDetail, e
 		return nil
 	}
 	out.Outcome = RevisitRead
+	compareText(out, v, f)
 	sources, tokens := d.record()
 	d.emit(Event{Type: Token, Tokens: tokens, Sources: sources})
 	d.emit(Event{Type: Citation, SourceTitle: f.Title, SourceURL: f.URL, URL: f.URL, Detail: f.Title, Sources: sources})
@@ -254,10 +326,11 @@ func revisitLine(out RevisitOutcome) string {
 	page := tools.DomainOf(out.URL)
 	switch out.Outcome {
 	case RevisitRead:
+		line := "revisited " + page
 		if out.ReadURL != "" {
-			return "revisited " + page + ", now at " + tools.DomainOf(out.ReadURL)
+			line += ", now at " + tools.DomainOf(out.ReadURL)
 		}
-		return "revisited " + page
+		return line + textLine(out)
 	case RevisitDuplicate:
 		return "revisit " + page + ": chosen twice, read once"
 	case RevisitBudgetSkipped:
@@ -271,6 +344,20 @@ func revisitLine(out RevisitOutcome) string {
 		return "revisit " + page + ": " + strings.ReplaceAll(out.Outcome, "_", " ") + " (" + out.Code + ")"
 	}
 	return "revisit " + page + ": " + strings.ReplaceAll(out.Outcome, "_", " ")
+}
+
+// textLine is a read's comparison with the saved text, in the activity's
+// words: what was extracted, never whether the page changed.
+func textLine(out RevisitOutcome) string {
+	switch out.Text {
+	case TextSame:
+		return ": the extracted text matches the saved capture"
+	case TextDiffers:
+		return ": the extracted text differs from the saved capture"
+	case TextNotComparable:
+		return ": not compared with the saved capture (" + strings.ReplaceAll(out.TextReason, "_", " ") + ")"
+	}
+	return ""
 }
 
 // aliasURL makes from another name of the page to: a search that finds
@@ -362,10 +449,34 @@ func checkedRevisits(in []Revisit) ([]Revisit, error) {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return nil, fmt.Errorf("revisit %q: not a web address", v.URL)
 		}
+		if err := checkSaved(&v); err != nil {
+			return nil, fmt.Errorf("revisit %q: %w", v.URL, err)
+		}
 		out = append(out, v)
 	}
 	if len(out) == 0 {
 		return nil, nil
 	}
 	return out, nil
+}
+
+// checkSaved holds v's account of the saved text to what the knowledge
+// base gives: a known kind, a SHA-256 in hex (lower-cased), and a reader
+// name on one line. They decide a comparison, never what is read.
+func checkSaved(v *Revisit) error {
+	switch v.TextKind {
+	case "", "page_text", "search_snippet", "unknown":
+	default:
+		return fmt.Errorf("text_kind %q is not page_text, search_snippet or unknown", v.TextKind)
+	}
+	if v.TextSHA256 != "" {
+		v.TextSHA256 = strings.ToLower(strings.TrimSpace(v.TextSHA256))
+		if b, err := hex.DecodeString(v.TextSHA256); err != nil || len(b) != sha256.Size {
+			return errors.New("text_sha256 is not a SHA-256 in hex")
+		}
+	}
+	if v.Reader = strings.TrimSpace(v.Reader); len(v.Reader) > 64 || strings.ContainsAny(v.Reader, "\r\n") {
+		return errors.New("reader is not a reader's name")
+	}
+	return nil
 }

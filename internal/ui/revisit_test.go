@@ -2,6 +2,9 @@ package ui
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -9,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // revisitingAssistant is fakeAssistant with a Revisiter, and a search that
@@ -347,5 +351,103 @@ func TestTheDepthKeyStepsPastInstant(t *testing.T) {
 	s, _ := SettingFor(Settings(RunSettings{}), SettingMode)
 	if next := nextChoice(plan, s); next == ModeInstant || next == "deep" {
 		t.Errorf("after deep, the key goes to %q", next)
+	}
+}
+
+// A revisited page's text is compared with the saved one only when one
+// version of the built-in reader extracted both; otherwise the reason is
+// said, in order.
+func TestRevisitTextComparison(t *testing.T) {
+	text := "Glaciers move by basal sliding."
+	digest := savedDigest(text)
+	page := Revisit{TextKind: "page_text", TextSHA256: digest, Reader: "direct/1"}
+	read := agent.Finding{Content: text, Reader: "direct/1"}
+	with := func(f func(*Revisit)) Revisit { v := page; f(&v); return v }
+	for name, c := range map[string]struct {
+		v            Revisit
+		f            agent.Finding
+		text, reason string
+	}{
+		"same":           {page, read, TextSame, ""},
+		"differs":        {page, agent.Finding{Content: text + " Faster now.", Reader: "direct/1"}, TextDiffers, ""},
+		"snippet":        {with(func(v *Revisit) { v.TextKind = "search_snippet" }), read, TextNotComparable, ReasonSavedSnippet},
+		"no text":        {Revisit{}, read, TextNotComparable, ReasonNoSavedText},
+		"unknown kind":   {with(func(v *Revisit) { v.TextKind = "unknown" }), read, TextNotComparable, ReasonSavedKindUnknown},
+		"no digest":      {with(func(v *Revisit) { v.TextSHA256 = "" }), read, TextNotComparable, ReasonSavedDigest},
+		"old unrecorded": {with(func(v *Revisit) { v.Reader = "" }), read, TextNotComparable, ReasonReaderUnknown},
+		"hosted":         {with(func(v *Revisit) { v.Reader = "firecrawl" }), read, TextNotComparable, ReasonReaderUnknown},
+		"new unrecorded": {page, agent.Finding{Content: text}, TextNotComparable, ReasonReaderUnknown},
+		"other version":  {with(func(v *Revisit) { v.Reader = "direct/2" }), read, TextNotComparable, ReasonReaderDiffers},
+	} {
+		var out RevisitOutcome
+		compareText(&out, c.v, c.f)
+		if out.Text != c.text || out.TextReason != c.reason {
+			t.Errorf("%s: %q %q, want %q %q", name, out.Text, out.TextReason, c.text, c.reason)
+		}
+	}
+}
+
+// The earlier run's digest is of the text as its .json kept it, where
+// invalid UTF-8 is written as U+FFFD: a page read again unchanged, with
+// such bytes in it, read as differing.
+func TestAPageWithInvalidUTF8ComparesAsSaved(t *testing.T) {
+	raw := "caf\xe9 au lait"
+	b, _ := json.Marshal(map[string]string{"p": raw})
+	var saved map[string]string
+	_ = json.Unmarshal(b, &saved)
+	sum := sha256.Sum256([]byte(saved["p"]))
+	var out RevisitOutcome
+	compareText(&out, Revisit{TextKind: "page_text", TextSHA256: hex.EncodeToString(sum[:]), Reader: "direct/1"}, agent.Finding{Content: raw, Reader: "direct/1"})
+	if out.Text != TextSame {
+		t.Errorf("text %q, want the same", out.Text)
+	}
+}
+
+// A page's saved text, its status and its reader are one finding's: a page
+// found twice under one URL, a snippet first and then read in full, kept
+// the snippet's status beside the full text's.
+func TestAPagesSavedTextKeepsItsReader(t *testing.T) {
+	u := "https://ice.example/flow"
+	res := &agent.ResearchResult{Findings: []agent.Finding{
+		{URL: u, Title: "Flow", Status: "degraded", Content: "snippet"},
+		{URL: u, Title: "Flow", Status: "ok", Content: "the page", Reader: "direct/1"},
+	}}
+	pages, _ := passages(res)
+	cits := citations(res, "")
+	if pages[u] != "the page" || len(cits) != 1 || cits[0].Status != "ok" || cits[0].Reader != "direct/1" {
+		t.Errorf("pages %q, citations %+v", pages[u], cits)
+	}
+	// Two full readings of one URL: the fact-check's governance and the
+	// export check quotes against the same one.
+	twice := []agent.Finding{{URL: u, Status: "ok", Content: "first reading"}, {URL: u, Status: "ok", Content: "second reading"}}
+	if pages, _ := passages(&agent.ResearchResult{Findings: twice}); pages[u] != "first reading" || !fetchedPages(twice)[tools.CanonicalURL(u)].locate("first reading") {
+		t.Errorf("export kept %q; governance and export must check one reading", pages[u])
+	}
+	merged := mergeFindings([]agent.Finding{{URL: u, Status: "degraded", Content: "snippet"}, {URL: u + "/", Status: "ok", Content: "the page", Reader: "direct/1"}})
+	if len(merged) != 1 || merged[0].Reader != "direct/1" {
+		t.Errorf("merged %+v, want the reader with the text it read", merged)
+	}
+}
+
+// A plan file's account of the saved text is input like any other: a kind
+// it cannot be, a digest that is no SHA-256, a reader that is no name.
+func TestAPlanFilesSavedTextIsChecked(t *testing.T) {
+	base := Revisit{ID: "a1.x", URL: "https://ice.example/a"}
+	for name, f := range map[string]func(*Revisit){
+		"kind":   func(v *Revisit) { v.TextKind = "html" },
+		"digest": func(v *Revisit) { v.TextSHA256 = "abc" },
+		"reader": func(v *Revisit) { v.Reader = "direct/1\nnext" },
+	} {
+		v := base
+		f(&v)
+		if _, err := checkedRevisits([]Revisit{v}); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	v := base
+	v.TextKind, v.TextSHA256, v.Reader = "page_text", strings.Repeat("AB", 32), "direct/1"
+	got, err := checkedRevisits([]Revisit{v})
+	if err != nil || got[0].TextSHA256 != strings.Repeat("ab", 32) {
+		t.Errorf("a well-formed one: %+v (%v), want its digest lower-cased", got, err)
 	}
 }

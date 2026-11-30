@@ -34,6 +34,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   the pages. The footer's source total counts them apart ("1 revisited +
   5 planned"), on the serve page too. The bundled skill offers it when
   the user wants current evidence on pages a search found.
+- A revisited page's text is compared with the text the earlier run saved:
+  the outcome's `text` is `same` or `differs` when one version of the
+  built-in reader extracted both, else `not_comparable` with the reason
+  (a saved snippet, a reader unrecorded or hosted, another reader version,
+  …). It compares the extracted text, not the page. Each run's `.json` now
+  records what extracted each page's text (`reader` on its citations,
+  `direct/1` for the built-in reader at its version), and `kb show` returns
+  it in its `reader` field, which was always `null`.
 - `drsh kb check "<question>"` says whether this same question was
   researched before: its saved runs, newest first, each complete, failed
   or stopped (a checkpoint to resume). The same question means equal but

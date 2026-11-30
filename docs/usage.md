@@ -448,7 +448,8 @@ A page a search finds again is the one source, with that search's query on
 it.
 
 Each chosen page's outcome is an `info` event with a `revisit` field
-(`{"id", "url", "read_url", "run_date", "outcome", "code"}`) and is listed
+(`{"id", "url", "read_url", "run_date", "outcome", "code", "text",
+"text_reason"}`, the last two for a page read; see below) and is listed
 in the run's `.json` under `revisits`, in the order given. `outcome` is one
 of:
 - `read`; `read_url` is set when a redirect moved the page;
@@ -460,8 +461,26 @@ of:
 - `budget_skipped`;
 - `cancelled`.
 
-`--plan-only` writes the pages into the plan as `revisit` (ID, URL and run
-date). `--plan` then reads them without the knowledge base, even if the
+A page that is read is compared with the text the earlier run saved of it,
+in the outcome's `text`. The value is `same` or `differs` when one version
+of the built-in reader (`direct/1`, …) extracted both. Otherwise it is
+`not_comparable`, with `text_reason` the first that applies:
+- `saved_snippet`: the earlier run kept only a search snippet;
+- `no_saved_text`;
+- `saved_text_kind_unknown`;
+- `saved_digest_missing`;
+- `reader_unknown`: either reading's reader is unrecorded or a hosted
+  service's, as it is for every run from before drsh recorded readers;
+- `reader_differs`: another version of the built-in reader.
+
+The comparison is of the extracted text, within the reader's 40,000-byte
+cap. `differs` says the text drsh extracted is not the same, not that the
+page changed, and `same` says nothing of the page past the cap. The
+activity says "the extracted text matches the saved capture" or "differs
+from the saved capture".
+
+`--plan-only` writes the pages into the plan as `revisit`: ID, URL and run
+date, and the saved text's reader, kind and digest, never the text. `--plan` then reads them without the knowledge base, even if the
 earlier run is gone. A checkpoint and a trace keep them too. `--resume` keeps
 each recorded outcome, and reads a page again only when its read was cut
 short, failed for a passing reason (a timeout, a rate limit, a server
@@ -1022,7 +1041,10 @@ One document on stdout. Arrays are always present; an unknown value is
 `show` prints `{"kb": 1, "capture": {…}, "error": null}`; the capture
 carries `id`, `path`, `artifact_sha256`, `url`, `canonical_url`, `title`,
 `search_query`, `status`, `cited`, `text_kind`, `text`, `text_sha256`,
-`reader` (always `null`: no run records which tool read the page yet),
+`reader` (what extracted the saved text: `direct/1` for the built-in reader
+at its version, else `firecrawl`, `exa/search`, `exa/contents`,
+`tavily/search` or `tavily/extract`; `null` for a snippet and for runs from
+before drsh recorded it),
 `run`, `passages_available` and `passages` (`quote`, `located`, `verdict`,
 `claim`).
 

@@ -166,6 +166,10 @@ func TestSearchOffFetchesURLsTheModelSuggests(t *testing.T) {
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
+	// The page read names its reader; the model's word names none.
+	if det.Findings[0].Reader != tools.DirectReader() || det.Findings[1].Reader != "" || det.Findings[2].Reader != "" {
+		t.Errorf("readers %q %q %q", det.Findings[0].Reader, det.Findings[1].Reader, det.Findings[2].Reader)
+	}
 }
 
 // With scraper none (snippets only) every URL the model suggested was

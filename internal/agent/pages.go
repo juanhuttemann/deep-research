@@ -30,7 +30,7 @@ func searchDetail(query string, res *tools.SearchResults) *ResearchDetail {
 		Known:    res.Known,
 	}
 	for i, f := range res.Findings {
-		det.Findings[i] = Finding{Query: query, Title: f.Title, Content: f.Content, URL: f.URL, Confidence: f.Confidence}
+		det.Findings[i] = Finding{Query: query, Title: f.Title, Content: f.Content, URL: f.URL, Confidence: f.Confidence, Reader: f.Reader}
 	}
 	return det
 }
@@ -173,7 +173,7 @@ func recalled(findings []Finding, res *tools.SearchResults) *ResearchDetail {
 			page := res.Findings[i]
 			switch s := res.Signals[i]; {
 			case s.Status == "ok":
-				f.Title, f.Content, sig = page.Title, page.Content, s
+				f.Title, f.Content, f.Reader, sig = page.Title, page.Content, page.Reader, s
 			case tools.PageGone(s):
 				f.Content, sig = "", s
 			default:
@@ -312,7 +312,7 @@ func (a *impl) Revisit(ctx context.Context, question, url string) (*ResearchDeta
 	f, sig := t.Revisit(ctx, url)
 	det := &ResearchDetail{Signals: []SourceSignal{sig}}
 	if f != nil {
-		det.Findings = []Finding{{Query: question, Title: cmp.Or(f.Title, f.URL), Content: f.Content, URL: f.URL}}
+		det.Findings = []Finding{{Query: question, Title: cmp.Or(f.Title, f.URL), Content: f.Content, URL: f.URL, Reader: f.Reader}}
 	}
 	return det, nil
 }

@@ -106,3 +106,13 @@ test("a check reads as each earlier run of the question, or as none", () => {
 		assert.throws(() => readKB(ok(JSON.stringify(bad)), "check"), /incomplete answer/, JSON.stringify(bad));
 	}
 });
+
+// drsh 0.44 names the reader that saved a capture's text; a capture from
+// an earlier run has none, and both are captures.
+test("a shown capture reads with its reader named or unrecorded", () => {
+	const named = readKB<ShowResult>(ok(showJSON()), "show");
+	assert.equal((named.capture as unknown as { reader: string | null }).reader, "direct/1");
+	const legacy = JSON.parse(showJSON());
+	legacy.capture.reader = null;
+	assert.match(showText(readKB<ShowResult>(ok(JSON.stringify(legacy)), "show")), /Saved page text/);
+});

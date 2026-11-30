@@ -126,5 +126,5 @@ func (c *ExaClient) ScrapeURL(ctx context.Context, fetchURL string) (*ScrapedCon
 		return nil, errEmptyScrape
 	}
 	r := data.Results[0]
-	return &ScrapedContent{URL: fetchURL, Title: r.Title, Content: truncateUTF8(r.Text, c.ContentLimit)}, nil
+	return &ScrapedContent{URL: fetchURL, Title: r.Title, Content: truncateUTF8(r.Text, c.ContentLimit), Reader: ReaderExaContents}, nil
 }

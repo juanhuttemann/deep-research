@@ -24,7 +24,7 @@ func sidecar() ui.Meta {
 		Version: "1", Question: "How do glaciers carve fjords?", Title: "Glacial fjords",
 		Timestamp: time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC), Report: "Glaciers carve fjords. https://ice.example/fjord",
 		Citations: []ui.MetaCitation{
-			{URL: "https://ice.example/fjord", Title: "Fjord formation", Status: "ok", Cited: true, Query: "fjord glacier erosion"},
+			{URL: "https://ice.example/fjord", Title: "Fjord formation", Status: "ok", Cited: true, Query: "fjord glacier erosion", Reader: "direct/1"},
 			{URL: "https://snow.example/x", Title: "Snow notes", Status: "degraded"},
 		},
 		Pages: map[string]string{

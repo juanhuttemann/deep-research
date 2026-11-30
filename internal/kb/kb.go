@@ -92,6 +92,9 @@ type Citation struct {
 	// Cited is nil for a record that did not say whether the report cites
 	// the source.
 	Cited *bool
+	// Reader names what produced the saved text, "" when the record does
+	// not say (every run from before it was kept, and snippets).
+	Reader string
 }
 
 // Passage is one fact-check quote, tied to its page and verdict.

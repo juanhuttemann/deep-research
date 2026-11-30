@@ -218,12 +218,9 @@ func judge(vs []agent.Verdict, notRun bool, fcErr error, findings []agent.Findin
 // quote located in it verified the model against its own recollection.
 func fetchedPages(findings []agent.Finding) map[string]*pageText {
 	pages := map[string]*pageText{}
-	for _, f := range findings {
-		// Not under "": a hostless URL ("/") canonicalises to it, and so does
-		// every quote source that names no page, which it would then back.
-		if c := tools.CanonicalURL(f.URL); c != "" && fetched(f) {
-			pages[c] = newPageText(f.Content)
-		}
+	saved := savedPages(findings)
+	for c, u := range savedByCanon(findings) {
+		pages[c] = newPageText(saved[u].Content)
 	}
 	return pages
 }

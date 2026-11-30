@@ -2,14 +2,18 @@ package tools
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestDirectExtractionDoesNotRequireAService(t *testing.T) {
@@ -249,5 +253,109 @@ func TestATitleAloneIsNoPage(t *testing.T) {
 	// A not-found page with nothing on it is still the page's 404.
 	if _, err := extractHTML(`<title>Page Not Found</title><body></body>`); !PageGone(SourceSignal{Code: scrapeCode(err)}) {
 		t.Errorf("an empty not-found page: %v, want a 404", err)
+	}
+}
+
+// directGolden is the page the built-in reader's output is pinned on: a
+// title, navigation and a footer to prune, a table and a list to convert,
+// and a code block.
+const directGolden = `<!doctype html><html><head><title>Glacier flow | Ice Notes</title></head><body>
+<nav><a href="/">Home</a> <a href="/about">About</a></nav>
+<main><h1>How glaciers flow</h1>
+<p>Glaciers move by <strong>internal deformation</strong> and <em>basal sliding</em>, faster where the bed is wet.</p>
+<table><tr><th>Glacier</th><th>Speed (m/day)</th></tr><tr><td>Fast outlet</td><td>40</td></tr><tr><td>Valley</td><td>0.5</td></tr></table>
+<ul><li>Deformation: ice creeps under its own weight.</li><li>Sliding: meltwater lubricates the bed.</li></ul>
+<pre><code>speed = deformation + sliding</code></pre>
+</main><footer>© Ice Notes</footer></body></html>`
+
+// TestDirectReaderOutputIsPinned pins the bytes the built-in reader
+// returns, at its version: a revisit compares two of its readings only at
+// one version, so output that changes under the same version would report
+// a page's text as differing when only the reader did. When this fails
+// because the output rules changed on purpose, bump DirectReaderVersion
+// and write the new version's goldens (UPDATE_DIRECT_GOLDEN=1); never
+// rewrite an existing version's.
+func TestDirectReaderOutputIsPinned(t *testing.T) {
+	// Past the 40000-byte cap, which falls inside a three-byte 氷: the cut
+	// is at the rune before it, not the byte.
+	long := "8 bytes " + strings.Repeat("Glaciers flow downhill, é and 氷 included. ", 1300)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/plain" {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			fmt.Fprint(w, long)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, directGolden)
+	}))
+	defer server.Close()
+	c := NewDirectClient(time.Second)
+	c.HTTPClient.Transport = &http.Transport{DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+	}}
+	dir := filepath.Join("testdata", fmt.Sprintf("direct-%d", DirectReaderVersion))
+	for name, url := range map[string]string{"page.md": "http://ice.example/flow", "plain.sha256": "http://ice.example/plain"} {
+		p, err := c.ScrapeURL(context.Background(), url)
+		if err != nil {
+			t.Fatalf("%s: %v", url, err)
+		}
+		if p.Reader != DirectReader() {
+			t.Errorf("%s: reader %q, want %q", url, p.Reader, DirectReader())
+		}
+		got := p.Content
+		if !utf8.ValidString(got) {
+			t.Errorf("%s: the cut split a character", url)
+		}
+		if strings.HasSuffix(name, ".sha256") {
+			sum := sha256.Sum256([]byte(p.Content))
+			got = fmt.Sprintf("%x %d\n", sum, len(p.Content))
+		}
+		path := filepath.Join(dir, name)
+		if os.Getenv("UPDATE_DIRECT_GOLDEN") == "1" {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		want, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("%v: the reader is at version %d with no goldens for it", err, DirectReaderVersion)
+		}
+		if got != string(want) {
+			t.Errorf("%s: the built-in reader's output changed at version %d; bump DirectReaderVersion if that is meant:\n%s", name, DirectReaderVersion, got)
+		}
+	}
+}
+
+// readerScraper is a scraper whose pages name their reader, or fail.
+type readerScraper struct{ fail bool }
+
+func (readerScraper) Name() string { return "hosted" }
+
+func (r readerScraper) ScrapeURL(_ context.Context, url string) (*ScrapedContent, error) {
+	if r.fail {
+		return nil, errEmptyScrape
+	}
+	return &ScrapedContent{URL: url, Content: "page", Reader: ReaderFirecrawl}, nil
+}
+
+// A finding names what produced its text: the scraper that read it, the
+// engine whose search sent the body, and nothing for a snippet kept when
+// the page could not be read.
+func TestAFindingNamesItsReader(t *testing.T) {
+	ctx := context.Background()
+	s := &SearchTools{Scraper: readerScraper{}}
+	if f, _ := s.fetch(ctx, SearchResult{URL: "https://a.example/", Engine: EngineSearXNG}); f.Reader != ReaderFirecrawl {
+		t.Errorf("scraped: reader %q", f.Reader)
+	}
+	if f, _ := s.fetch(ctx, SearchResult{URL: "https://a.example/", Engine: EngineExa, Body: "body"}); f.Reader != ReaderExaSearch {
+		t.Errorf("engine body: reader %q", f.Reader)
+	}
+	s.Scraper = readerScraper{fail: true}
+	if f, sig := s.fetch(ctx, SearchResult{URL: "https://a.example/", Engine: EngineSearXNG, Content: "snippet"}); f.Reader != "" || sig.Status != "degraded" {
+		t.Errorf("snippet: reader %q, status %q", f.Reader, sig.Status)
 	}
 }

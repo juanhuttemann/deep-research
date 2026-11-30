@@ -13,8 +13,12 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/kb"
 	"github.com/juanhuttemann/deep-research/internal/replay"
+	"github.com/juanhuttemann/deep-research/internal/tools"
 	"github.com/juanhuttemann/deep-research/internal/ui"
 )
+
+// liveText is the page as revisitStub reads it now.
+const liveText = "LIVE-TEXT-SENTINEL a fjord today"
 
 // revisitStub is the stub assistant that revisits pages, reading each as a
 // live page whose text carries a sentinel, and keeps every model prompt.
@@ -29,7 +33,7 @@ func (r *revisitStub) Revisit(_ context.Context, question, url string) (*agent.R
 	r.mu.Lock()
 	r.reads = append(r.reads, url)
 	r.mu.Unlock()
-	return &agent.ResearchDetail{Findings: []agent.Finding{{Query: question, URL: url, Title: url, Content: "LIVE-TEXT-SENTINEL a fjord today"}},
+	return &agent.ResearchDetail{Findings: []agent.Finding{{Query: question, URL: url, Title: url, Content: liveText, Reader: tools.DirectReader()}},
 		Signals: []agent.SourceSignal{{URL: url, Status: "ok"}}}, nil
 }
 
@@ -225,4 +229,76 @@ func TestARecordedRevisitReplaysUnread(t *testing.T) {
 		t.Errorf("the replay read %v", a.reads)
 	}
 	onlyLive(t, a.prompts)
+}
+
+// A page the built-in reader saved and reads again is compared with what
+// was saved: the same text, or text that differs. kb show names the reader
+// that saved it, and no model sees the saved digest.
+func TestARevisitComparesWithTheSavedText(t *testing.T) {
+	for saved, want := range map[string]string{liveText: ui.TextSame, "an older account of the fjord": ui.TextDiffers} {
+		root := t.TempDir()
+		m := sidecar()
+		m.Citations[0].Reader = tools.DirectReader()
+		m.Pages["https://ice.example/fjord"] = saved
+		writeJSON(t, filepath.Join(root, "run-1", "fjords.json"), m)
+		out, _, err := kbRun(t, "search", "--reports", root, "--json", "--", "fjord")
+		var res kb.SearchResult
+		if err != nil || json.Unmarshal([]byte(out), &res) != nil || len(res.Results) == 0 {
+			t.Fatalf("search: %v\n%s", err, out)
+		}
+		id := *res.Results[0].Best.ID
+		shown, _, err := kbRun(t, "show", "--reports", root, "--json", "--", id)
+		var sr kb.ShowResult
+		if err != nil || json.Unmarshal([]byte(shown), &sr) != nil || sr.Capture.Reader == nil || *sr.Capture.Reader != tools.DirectReader() {
+			t.Fatalf("kb show reader: %v\n%s", err, shown)
+		}
+		dir := t.TempDir()
+		a := &revisitStub{}
+		stdout, err := runCLI(t, dir, a, "-p", "q", "--jsonl", "--clarify=off", "--reports", dir, "--kb", root, "--revisit", id)
+		if err != nil {
+			t.Fatalf("run: %v", err)
+		}
+		if !strings.Contains(stdout, `"text":"`+want+`"`) {
+			t.Errorf("saved %q: no %q comparison in --jsonl:\n%s", saved, want, stdout)
+		}
+		for _, p := range a.prompts {
+			if strings.Contains(p, *sr.Capture.TextSHA256) {
+				t.Fatalf("a model was shown the saved digest:\n%s", p)
+			}
+		}
+	}
+}
+
+// A replay says what the recorded run found of the saved text, read from
+// the trace: the comparison is the recording's, and nothing is read.
+func TestAReplaySaysTheRecordedComparison(t *testing.T) {
+	root := t.TempDir()
+	m := sidecar()
+	m.Pages["https://ice.example/fjord"] = liveText
+	writeJSON(t, filepath.Join(root, "run-1", "fjords.json"), m)
+	out, _, err := kbRun(t, "search", "--reports", root, "--json", "--", "fjord")
+	var res kb.SearchResult
+	if err != nil || json.Unmarshal([]byte(out), &res) != nil || len(res.Results) == 0 {
+		t.Fatalf("search: %v\n%s", err, out)
+	}
+	dir := t.TempDir()
+	if _, err := runCLI(t, dir, &revisitStub{}, "-p", "q", "--silent", "--clarify=off", "--trace", "--reports", dir, "--kb", root, "--revisit", *res.Results[0].Best.ID); err != nil {
+		t.Fatalf("traced run: %v", err)
+	}
+	traces, _ := filepath.Glob(filepath.Join(dir, "*.trace.json"))
+	a := &revisitStub{}
+	stdout, err := runCLI(t, dir, a, "--replay", traces[0], "--jsonl", "--reports", dir)
+	if err != nil || len(a.reads) != 0 {
+		t.Fatalf("replay: %v, reads %v", err, a.reads)
+	}
+	var got *ui.RevisitOutcome
+	for _, line := range strings.Split(strings.TrimSpace(stdout), "\n") {
+		var e ui.Event
+		if json.Unmarshal([]byte(line), &e) == nil && e.Revisit != nil {
+			got = e.Revisit
+		}
+	}
+	if got == nil || got.Outcome != ui.RevisitRead || got.Text != ui.TextSame {
+		t.Errorf("replayed outcome %+v, want the page read and its text the same", got)
+	}
 }

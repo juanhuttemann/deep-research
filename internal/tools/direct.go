@@ -114,7 +114,7 @@ func (c *DirectClient) ScrapeURL(ctx context.Context, target string) (*ScrapedCo
 		}
 		page.URL = target
 	}
-	page.FinalURL = resp.Request.URL.String()
+	page.FinalURL, page.Reader = resp.Request.URL.String(), DirectReader()
 	if strings.TrimSpace(page.Content) == "" {
 		return nil, errEmptyScrape
 	}

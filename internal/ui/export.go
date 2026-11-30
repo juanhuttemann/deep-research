@@ -87,6 +87,9 @@ type MetaCitation struct {
 	// Retrieving a page and citing it are different claims: a run can gather
 	// twenty sources and build its answer on three.
 	Cited bool `json:"cited"`
+	// Reader names what produced the page's saved text (tools' Reader
+	// names), absent for a snippet and for runs from before it was kept.
+	Reader string `json:"reader,omitempty"`
 }
 
 // MetaPassage is one quote the fact-check gave as evidence, resolved to the
@@ -245,6 +248,7 @@ func citedOnly(cits []MetaCitation) []MetaCitation {
 // source, and leaving it out made "sources 5" arrive with a list of two.
 func citations(res *agent.ResearchResult, body string) []MetaCitation {
 	seen := map[string]bool{}
+	saved := savedPages(res.Findings)
 	var cits []MetaCitation
 	for _, f := range res.Findings {
 		key := f.URL
@@ -255,13 +259,20 @@ func citations(res *agent.ResearchResult, body string) []MetaCitation {
 			continue
 		}
 		seen[key] = true
-		cits = append(cits, MetaCitation{
+		c := MetaCitation{
 			Query: f.Query, Title: f.Title, URL: f.URL,
 			Confidence: f.Confidence, Status: citationStatus(f), Domain: tools.DomainOf(f.URL),
 			// Every body contains the empty string: a URL-less finding was
 			// always "cited", which also defeated the cited-nothing fallback.
 			Cited: f.URL != "" && strings.Contains(body, f.URL),
-		})
+		}
+		// The status and reader are those of the text saved for the page,
+		// which pages holds: a page found twice could pair one finding's
+		// status with another's text.
+		if s, ok := saved[f.URL]; ok {
+			c.Status, c.Reader = citationStatus(s), s.Reader
+		}
+		cits = append(cits, c)
 	}
 	sort.Slice(cits, func(i, j int) bool { return cits[i].URL < cits[j].URL })
 	return cits
@@ -609,16 +620,15 @@ func BuildMeta(res *agent.ResearchResult, timeline []Event, depth string, tokens
 }
 
 // passages collects the fetched pages and resolves every fact-check quote to
-// one of them, keeping exactly the pages fetchedPages keeps: like it, the
-// last finding for a canonical URL wins and a hostless URL is left out.
+// one of them, keeping exactly the pages fetchedPages keeps: like it, a
+// quote's page is the first saved one for its canonical URL
+// (savedByCanon), and a hostless URL is left out.
 func passages(res *agent.ResearchResult) (map[string]string, []MetaPassage) {
-	pages, byCanon := map[string]string{}, map[string]string{}
-	for _, f := range res.Findings {
-		if c := tools.CanonicalURL(f.URL); c != "" && fetched(f) {
-			pages[f.URL] = f.Content
-			byCanon[c] = f.URL
-		}
+	pages := map[string]string{}
+	for u, f := range savedPages(res.Findings) {
+		pages[u] = f.Content
 	}
+	byCanon := savedByCanon(res.Findings)
 	if res.FactCheck == nil {
 		return pages, nil
 	}
@@ -635,6 +645,41 @@ func passages(res *agent.ResearchResult) (map[string]string, []MetaPassage) {
 		}
 	}
 	return pages, out
+}
+
+// savedPages is the finding whose text is saved for each page, by exact
+// URL: the first fetched one, unless a later one read the page in full
+// where it had a snippet, as mergeFindings keeps them. The page's text, its
+// status and its reader are all that one finding's.
+func savedPages(findings []agent.Finding) map[string]agent.Finding {
+	out := map[string]agent.Finding{}
+	for _, f := range findings {
+		if tools.CanonicalURL(f.URL) == "" || !fetched(f) {
+			continue
+		}
+		if old, seen := out[f.URL]; !seen || old.Status != "ok" && f.Status == "ok" {
+			out[f.URL] = f
+		}
+	}
+	return out
+}
+
+// savedByCanon is, per canonical URL, the exact URL whose saved text a
+// quote naming the page is checked against: the first saved one in the
+// findings' order. The fact-check's governance and the export resolve
+// quotes by it, so both check the same text. Not under "": a hostless URL
+// ("/") canonicalises to it, and so does every quote source that names no
+// page, which it would then back.
+func savedByCanon(findings []agent.Finding) map[string]string {
+	saved := savedPages(findings)
+	out := map[string]string{}
+	for _, f := range findings {
+		c := tools.CanonicalURL(f.URL)
+		if _, ok := saved[f.URL]; ok && c != "" && out[c] == "" {
+			out[c] = f.URL
+		}
+	}
+	return out
 }
 
 // WriteMetadata marshals the trace metadata to JSON and writes it.

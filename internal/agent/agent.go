@@ -165,6 +165,9 @@ type Finding struct {
 	// themselves live in ResearchDetail, which the pipeline drops once the
 	// findings are collected.
 	Status string `json:"status,omitempty"`
+	// Reader names what produced Content (tools' Reader names), "" for a
+	// search snippet or a run from before readers were recorded.
+	Reader string `json:"reader,omitempty"`
 	// AlsoFoundBy are the other queries that returned this page. A page is one
 	// source however many searches reach it, but each query picks its own
 	// excerpt of it for the model. It steers prompts only and is not stored.
@@ -402,6 +405,13 @@ type Revisit struct {
 	URL string `json:"url"`
 	// RunDate is the earlier run's date, for the audit only.
 	RunDate *time.Time `json:"run_date,omitempty"`
+	// Reader, TextKind and TextSHA256 describe the text the earlier run
+	// saved of the page, for comparing the page as read now with it: what
+	// read it, whether it was the page or a search snippet, and its digest.
+	// Never the text, and never in a prompt.
+	Reader     string `json:"reader,omitempty"`
+	TextKind   string `json:"text_kind,omitempty"`
+	TextSHA256 string `json:"text_sha256,omitempty"`
 }
 
 // ErrNoReader is a revisit asked of an assistant with no page reader.

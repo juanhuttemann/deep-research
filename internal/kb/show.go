@@ -33,8 +33,9 @@ type Capture struct {
 	TextKind   *string `json:"text_kind"`
 	Text       *string `json:"text"`
 	TextSHA256 *string `json:"text_sha256"`
-	// Reader is the tool that extracted the text. No run records it yet, so
-	// it is always nil; it is here so a later record can fill it.
+	// Reader is what extracted the text (drsh's reader names, the built-in
+	// one versioned: "direct/1"); null when the run did not record it,
+	// which every run from before 0.44 did not, and for no text.
 	Reader *string `json:"reader"`
 	Run    RunInfo `json:"run"`
 	// PassagesAvailable is false for a run written before the fact-check's
@@ -116,6 +117,7 @@ func buildCapture(id string, p parsedID, rec *Record, c Citation) *Capture {
 		sum := sha256.Sum256([]byte(text))
 		h := hex.EncodeToString(sum[:])
 		out.Text, out.TextSHA256 = &text, &h
+		out.Reader = optional(c.Reader)
 	}
 	for _, ps := range rec.Passages {
 		if ps.Page == c.URL {

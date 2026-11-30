@@ -6,7 +6,7 @@
     {
       "url": "https://ice.example/fjord",
       "best": {
-        "id": "a1.cnVuLTEvSG93LWRvLWdsYWNpZXJzLmpzb24.3b08bdfe242482a84ba556945cacd57873a491175d1a5ddf9d9df303ad8ae20d.aHR0cHM6Ly9pY2UuZXhhbXBsZS9mam9yZA",
+        "id": "a1.cnVuLTEvSG93LWRvLWdsYWNpZXJzLmpzb24.c3117a5389d1e2a16f368266980c4664d19cba500294a86dac4329e66182b5fb.aHR0cHM6Ly9pY2UuZXhhbXBsZS9mam9yZA",
         "url": "https://ice.example/fjord",
         "title": "Fjord formation",
         "search_query": "fjord glacier erosion",
@@ -34,7 +34,7 @@
     {
       "url": "https://snow.example/x",
       "best": {
-        "id": "a1.cnVuLTEvSG93LWRvLWdsYWNpZXJzLmpzb24.3b08bdfe242482a84ba556945cacd57873a491175d1a5ddf9d9df303ad8ae20d.aHR0cHM6Ly9zbm93LmV4YW1wbGUveA",
+        "id": "a1.cnVuLTEvSG93LWRvLWdsYWNpZXJzLmpzb24.c3117a5389d1e2a16f368266980c4664d19cba500294a86dac4329e66182b5fb.aHR0cHM6Ly9zbm93LmV4YW1wbGUveA",
         "url": "https://snow.example/x",
         "title": "Snow notes",
         "search_query": null,

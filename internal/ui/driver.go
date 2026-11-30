@@ -1007,8 +1007,9 @@ func mergeFindings(in []agent.Finding) []agent.Finding {
 		if f.Query != "" && f.Query != m.Query && !slices.Contains(m.AlsoFoundBy, f.Query) {
 			m.AlsoFoundBy = append(m.AlsoFoundBy, f.Query)
 		}
+		// The reader goes with the text it read.
 		if f.Status == "ok" && m.Status != "ok" {
-			m.Content, m.Status = f.Content, f.Status
+			m.Content, m.Status, m.Reader = f.Content, f.Status, f.Reader
 		}
 	}
 	return out

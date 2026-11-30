@@ -39,3 +39,13 @@ and reported that no retrieved text stated them, because the excerpt left
 the tables out.
 
 - Markdown: `78737c3c9ce686cc882f414ead4284dcd97a4195d6de11d46c0586d670088d2f`
+
+## `direct-<version>/`
+
+The built-in reader's output at each `DirectReaderVersion`, pinned by
+`TestDirectReaderOutputIsPinned`: `page.md` is the extracted text of the
+test's HTML page, and `plain.sha256` the digest and length of a plain-text
+page cut at the cap. A revisit compares two readings only at one version.
+When the reader's output rules change on purpose, bump the version and write
+the new version's folder (`UPDATE_DIRECT_GOLDEN=1`); never rewrite an
+existing version's.

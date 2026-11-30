@@ -1,9 +1,9 @@
 {
   "kb": 1,
   "capture": {
-    "id": "a1.cnVuLTEvSG93LWRvLWdsYWNpZXJzLmpzb24.3b08bdfe242482a84ba556945cacd57873a491175d1a5ddf9d9df303ad8ae20d.aHR0cHM6Ly9pY2UuZXhhbXBsZS9mam9yZA",
+    "id": "a1.cnVuLTEvSG93LWRvLWdsYWNpZXJzLmpzb24.c3117a5389d1e2a16f368266980c4664d19cba500294a86dac4329e66182b5fb.aHR0cHM6Ly9pY2UuZXhhbXBsZS9mam9yZA",
     "path": "run-1/How-do-glaciers.json",
-    "artifact_sha256": "3b08bdfe242482a84ba556945cacd57873a491175d1a5ddf9d9df303ad8ae20d",
+    "artifact_sha256": "c3117a5389d1e2a16f368266980c4664d19cba500294a86dac4329e66182b5fb",
     "url": "https://ice.example/fjord",
     "canonical_url": "https://ice.example/fjord",
     "title": "Fjord formation",
@@ -13,7 +13,7 @@
     "text_kind": "page_text",
     "text": "A fjord forms where a glacier erodes a valley below sea level.",
     "text_sha256": "2db62c13d7a96004734e65a7e13035eccfa764212a3136bea7d16792bb0cfde3",
-    "reader": null,
+    "reader": "direct/1",
     "run": {
       "path": "run-1/How-do-glaciers.json",
       "question": "How do glaciers carve fjords?",

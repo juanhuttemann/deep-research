@@ -447,6 +447,17 @@ The recorder keeps each read as a search with `revisit` set, keyed apart
 from searches. The player serves it or fails, and the resumer reads again
 only what failed for a passing reason.
 
+Each finding names what produced its text (`agent.Finding.Reader`, set where
+the text is produced). Only the built-in reader is versioned
+(`tools.DirectReader`, `DirectReaderVersion`): a change to the bytes it
+returns bumps the version, and `TestDirectReaderOutputIsPinned` holds each
+version's goldens in `internal/tools/testdata/direct-<n>`. The export takes
+a page's saved text, status and reader from one finding (`savedPages`).
+`kb show` returns the reader, and `--revisit` carries the saved text's
+reader, kind and digest, never the text. A read page is then compared with
+it (`compareText`) only when one version of the built-in reader made both,
+hashed as the `.json` keeps text (after a JSON round trip).
+
 In the terminal a run is a session (`cli/session.go`): the questions asked
 about it after the run, or after `/resume` reopens it, are appended to
 `<name>.chat.jsonl` beside its `.json` (`ui.AppendTurn`), and handed back

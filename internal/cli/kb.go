@@ -358,7 +358,7 @@ func recordOf(m *ui.Meta, raw map[string]json.RawMessage) kb.Record {
 	}
 	cited := citedKeys(raw["citations"])
 	for i, c := range m.Citations {
-		ac := kb.Citation{URL: c.URL, Title: c.Title, Query: c.Query, Status: c.Status}
+		ac := kb.Citation{URL: c.URL, Title: c.Title, Query: c.Query, Status: c.Status, Reader: c.Reader}
 		if i < len(cited) && cited[i] {
 			v := c.Cited
 			ac.Cited = &v

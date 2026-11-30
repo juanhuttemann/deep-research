@@ -1422,7 +1422,17 @@ func resolveRevisits(cmd *cobra.Command) ([]ui.Revisit, error) {
 		case err != nil:
 			return nil, fmt.Errorf("--revisit %s: %w", clip(id, 40), err)
 		}
-		out = append(out, ui.Revisit{ID: id, URL: res.Capture.URL, RunDate: res.Capture.Run.RunDate})
+		c := res.Capture
+		out = append(out, ui.Revisit{ID: id, URL: c.URL, RunDate: c.Run.RunDate,
+			Reader: deref(c.Reader), TextKind: deref(c.TextKind), TextSHA256: deref(c.TextSHA256)})
 	}
 	return out, nil
+}
+
+// deref is *s, "" for nil.
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

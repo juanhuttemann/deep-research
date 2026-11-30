@@ -104,7 +104,7 @@ func (c *TavilyClient) ScrapeURL(ctx context.Context, fetchURL string) (*Scraped
 	if len(data.Results) == 0 {
 		return nil, errEmptyScrape
 	}
-	return &ScrapedContent{URL: fetchURL, Content: truncateUTF8(data.Results[0].RawContent, c.ContentLimit)}, nil
+	return &ScrapedContent{URL: fetchURL, Content: truncateUTF8(data.Results[0].RawContent, c.ContentLimit), Reader: ReaderTavilyExtract}, nil
 }
 
 // tavilyFailure turns a failed extract's message into an error. Tavily says

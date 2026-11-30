@@ -54,10 +54,13 @@ itself was fetched.
   each page now; nothing the earlier run saved of it goes in. Revisited
   pages share the run's page budget, an instant run takes none, and an ID
   whose run changed since the search fails the start (search again). Each
-  page's outcome is an `info` line with a `revisit` field (`read`, `gone`,
-  `refused`, `unreadable`, `out_of_scope`, `duplicate`, `budget_skipped`,
-  …) and is in the run's `.json` under `revisits`: report the ones not
-  read.
+  page's outcome is an `info` line with a `revisit` object whose `outcome`
+  is `read`, `gone`, `refused`, `unreadable`, `out_of_scope`, `duplicate`,
+  `budget_skipped`, … and is in the run's `.json` under `revisits`: report the ones not
+  read. A read one carries `text`: `same` or `differs` from the text the
+  earlier run saved, or `not_comparable` with `text_reason`. Say "the
+  extracted text matches" or "differs", never that the page changed: it
+  compares what drsh extracted.
 - `error.code` `stale_capture`: the run's file changed since the search;
   search again.
 

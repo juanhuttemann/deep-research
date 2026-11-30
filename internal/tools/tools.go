@@ -70,7 +70,36 @@ type ScrapedContent struct {
 	// FinalURL is where the reader's redirects ended, when it knows: the
 	// page the text came from. "" for a reader that does not say.
 	FinalURL string
+	// Reader names what produced Content (see the Reader* names): two
+	// readings compare only when the same versioned reader made both.
+	Reader string
 }
+
+// Readers, as a finding and the run's .json name them. Only the built-in
+// reader's are versioned (DirectReader), and only its readings are ever
+// compared: a hosted service can change what it extracts at any time.
+const (
+	ReaderFirecrawl     = "firecrawl"
+	ReaderExaSearch     = "exa/search"
+	ReaderExaContents   = "exa/contents"
+	ReaderTavilySearch  = "tavily/search"
+	ReaderTavilyExtract = "tavily/extract"
+)
+
+// DirectReaderVersion numbers the built-in reader's output rules: how it
+// picks, prunes and converts a page, cleans the text, handles UTF-8 and
+// cuts at the cap. Two readings of a page compare only at the same
+// version, so any change to the bytes it returns for a page (its code, or
+// the converter it depends on) bumps it, with a new golden set beside the
+// old (TestDirectReaderOutputIsPinned).
+const DirectReaderVersion = 1
+
+// DirectReader is the built-in reader's name at its version.
+func DirectReader() string { return ScraperDirect + "/" + strconv.Itoa(DirectReaderVersion) }
+
+// IsDirectReader reports a reader name of the built-in reader, at any
+// version.
+func IsDirectReader(reader string) bool { return strings.HasPrefix(reader, ScraperDirect+"/") }
 
 // errBlockedTarget marks a URL the scraper is not allowed to fetch.
 var errBlockedTarget = errors.New("blocked scrape target")
@@ -249,6 +278,7 @@ func (c *FirecrawlClient) ScrapeURL(ctx context.Context, fetchURL string) (*Scra
 		URL:     fetchURL,
 		Title:   title,
 		Content: truncateUTF8(data.Data.Markdown, c.ContentLimit),
+		Reader:  ReaderFirecrawl,
 	}, nil
 }
 
@@ -540,6 +570,8 @@ type SearchFinding struct {
 	URL        string
 	Engine     string
 	Confidence string
+	// Reader names what produced Content, "" for a search snippet.
+	Reader string
 }
 
 // dedupeResults keeps the first result for each distinct URL, in search order.
@@ -804,7 +836,7 @@ func (s *SearchTools) Revisit(ctx context.Context, url string) (*SearchFinding, 
 		return nil, sig
 	}
 	sig.Status = "ok"
-	return &SearchFinding{Title: page.Title, Content: page.Content, URL: cmp.Or(page.FinalURL, url), Engine: EngineRevisit}, sig
+	return &SearchFinding{Title: page.Title, Content: page.Content, URL: cmp.Or(page.FinalURL, url), Engine: EngineRevisit, Reader: page.Reader}, sig
 }
 
 // revisitRead is Revisit's read, always the built-in direct reader: a
@@ -887,7 +919,7 @@ func (s *SearchTools) splitKnown(ranked []ScoredResult) (fresh []ScoredResult, k
 // scrape.
 func (s *SearchTools) body(ctx context.Context, r SearchResult) (*ScrapedContent, error) {
 	if strings.TrimSpace(r.Body) != "" {
-		return &ScrapedContent{URL: r.URL, Content: r.Body}, nil
+		return &ScrapedContent{URL: r.URL, Content: r.Body, Reader: r.Engine + "/search"}, nil
 	}
 	if r.Engine == EngineModel && s.Scraper == nil {
 		return s.namedReader().ScrapeURL(ctx, r.URL)
@@ -986,7 +1018,7 @@ func (s *SearchTools) fetch(ctx context.Context, r SearchResult) (SearchFinding,
 	if onStart, ok := ctx.Value(fetchStartKey{}).(func(string)); ok {
 		onStart(r.URL)
 	}
-	title, content := r.Title, r.Content
+	title, content, reader := r.Title, r.Content, ""
 	signal := SourceSignal{URL: r.URL, Domain: DomainOf(r.URL), Status: "ok"}
 	scraped, err := s.body(ctx, r)
 	// A 200 with an empty body is a page the scraper could not read (JS-only,
@@ -1000,7 +1032,7 @@ func (s *SearchTools) fetch(ctx context.Context, r SearchResult) (SearchFinding,
 		if scraped.Title != "" {
 			title = scraped.Title
 		}
-		content = scraped.Content
+		content, reader = scraped.Content, scraped.Reader
 	case strings.TrimSpace(content) != "":
 		// Scraping failed but the search snippet survives: keep it and flag
 		// the source as degraded rather than dropping it.
@@ -1015,5 +1047,5 @@ func (s *SearchTools) fetch(ctx context.Context, r SearchResult) (SearchFinding,
 	// snippet-only one included, and the report printed it beside each
 	// citation. How the source was obtained is the signal's status; how far
 	// it can be trusted depends on the claim it is cited for.
-	return SearchFinding{Title: title, Content: content, URL: r.URL, Engine: r.Engine}, signal
+	return SearchFinding{Title: title, Content: content, URL: r.URL, Engine: r.Engine, Reader: reader}, signal
 }
