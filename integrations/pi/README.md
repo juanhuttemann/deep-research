@@ -167,9 +167,14 @@ screen). It needs drsh
 
 When the agent asks to read again pages an earlier run saved (`revisit`,
 the ids `research_kb` search gave), the start screen has a `revisit` row
-naming each page. Enter opens the list, one page per line: delete a line to
-drop that page. Start approves what is left, and the agent is told which you
-dropped. Each page is read live before the search, as `drsh --revisit` does,
+naming each page. Enter opens the list, each page by its URL: tick the ones
+to read again. Start approves those, and the agent is told which you dropped
+or added. Agents often leave the pages off the call, so the row is also there
+when the last `research_kb` or `/research-kb` search, of this extension's
+runs and made under your last message or the one before it, found any: none
+ticked, for you to add. It goes once a run starts (`/research` too), another search is made or the conversation moves to
+another branch. An added page that is gone or changed since the search is
+named when you press Start, to untick. Each page is read live before the search, as `drsh --revisit` does,
 and the result says how each went: read (and whether the extracted text
 matches what was saved), gone, refused, and so on. With no UI (print or JSON
 mode) a call with `revisit` is refused, since nobody is there to approve the

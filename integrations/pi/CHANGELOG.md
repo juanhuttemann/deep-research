@@ -26,10 +26,16 @@ notice when a session starts. Versions before 0.3.0 are listed under
 - `deep_research` takes `revisit`: the ids of pages from earlier runs
   (`research_kb` search) to read again, live, before the search (drsh's
   `--revisit`). The start screen names each page on a `revisit` row, where
-  the user can drop any, and Start approves the rest. The plan review lists
+  the user unticks any, and Start approves the rest. The plan review lists
   them, and the result says how each went and whether its extracted text
   matches the saved capture. Refused with no UI, where nobody can approve
   the pages; an id that does not resolve fails before the start screen.
+- The start screen offers the pages of the last `research_kb` search (under
+  your last message or the one before it), none ticked, to read again: in
+  live runs an agent asked to revisit what it had just found left the
+  pages off about half its calls, and the screen could not put them back.
+  The list is ticked rather than edited. A finished run's result says
+  how many pages were approved and read, none included.
 - `research_kb` search names each capture `r1`, `r2`, … for the
   conversation, and `show` and `revisit` (of this extension's runs) take
   the names. drsh's capture ids are a few

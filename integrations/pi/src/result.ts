@@ -197,6 +197,10 @@ export interface Outcome {
 	artifacts: string[];
 	checkpoint?: string;
 	digest?: Digest;
+	// approved is how many pages the user approved revisiting, for a run
+	// that ended before it saved how they went; undefined when not known
+	// (a resumed run's are its checkpoint's).
+	approved?: number;
 }
 
 // maxReport bounds the report sent to the model; the whole of it is on disk.
@@ -316,6 +320,7 @@ export function content(o: Outcome): string {
 		}
 		lines.push(...digestLines(o.digest));
 	}
+	lines.push(...revisitCount(o));
 	lines.push(...recovery(o));
 	if (o.artifacts.length) {
 		lines.push(`Artifacts: ${o.artifacts.join(", ")}`);
@@ -325,6 +330,18 @@ export function content(o: Outcome): string {
 	}
 	lines.push(...reportText(o));
 	return lines.join("\n");
+}
+
+// revisitCount is how many pages were approved and read, said for none too:
+// an agent that left the pages off its call said they had been passed. A
+// run that saved no outcomes says only what is known: nothing, for a
+// resumed run, whose pages are its checkpoint's.
+function revisitCount(o: Outcome): string[] {
+	const all = o.digest?.revisits ?? [];
+	const pages = (n: number) => `${n} page${n === 1 ? "" : "s"} approved`;
+	if (all.length) return [`Revisit: ${pages(all.length)}, ${all.filter((r) => r.outcome === "read").length} read.`];
+	if (o.approved) return [`Revisit: ${pages(o.approved)}; the run saved no record of which were read.`];
+	return o.approved === 0 && o.digest ? ["Revisit: 0 pages approved, 0 read."] : [];
 }
 
 // revisitWords is how a revisited page went, for the agent to pass on.

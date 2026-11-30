@@ -206,5 +206,13 @@ test("the result says how each revisited page went", () => {
 	assert.match(text, /https:\/\/ice\.example\/b: read, now at https:\/\/ice\.example\/c; the extracted text differs from the saved capture/);
 	assert.match(text, /https:\/\/ice\.example\/d: read; not compared with the saved capture \(reader unknown\)/);
 	assert.match(text, /https:\/\/ice\.example\/e: gone \(404\)/);
+	assert.match(text, /Revisit: 4 pages approved, 3 read\./);
+	// None is said too: an agent that sent no pages said it had.
+	assert.match(content({ status: "complete", artifacts: [], approved: 0, digest: digest({ question: "q", citations: [] }) }), /Revisit: 0 pages approved, 0 read\./);
+	assert.match(content({ status: "complete", artifacts: [], approved: 3, digest: digest({ question: "q", citations: [] }) }), /Revisit: 3 pages approved; the run saved no record/);
+	assert.doesNotMatch(content({ status: "complete", artifacts: [], digest: digest({ question: "q", citations: [] }) }), /Revisit:/);
+	// Stopped before it saved how they went: what is known is said.
+	assert.match(content({ status: "cancelled", artifacts: [], approved: 3 }), /Revisit: 3 pages approved; the run saved no record of which were read\./);
+	assert.doesNotMatch(content({ status: "cancelled", artifacts: [] }), /Revisit:/);
 	assert.doesNotMatch(content({ status: "complete", artifacts: [], digest: digest({ question: "q", citations: [] }) }), /read again/);
 });

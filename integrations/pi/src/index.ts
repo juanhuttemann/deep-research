@@ -14,7 +14,7 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { type AgentToolResult, type ExtensionAPI, type ExtensionContext, ExtensionEditorComponent, type Theme } from "@earendil-works/pi-coding-agent";
 import { Box, CancellableLoader, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type, type TSchema } from "typebox";
-import { Refs, kbArgs, readKB, searchText, showText, type KBRequest, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
+import { Refs, kbArgs, readKB, shownPages, searchText, showText, type KBRequest, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, maxRevisits, type Answer, type NewRun } from "./args.ts";
 import { startBridge, type Bridge } from "./bridge.ts";
 import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, runInstaller } from "./install.ts";
@@ -215,6 +215,22 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// They are the conversation's: saved as they are given, and read back
 	// with its branch, since a reload starts this extension over.
 	let refs = new Refs();
+	// offer is the last kb search of this extension's runs, whose pages the
+	// start screen of a deep_research call lets the user add: an agent asked
+	// to revisit what it just found left them off about half its calls, and
+	// the screen had no way to put them back. It stands for the user message
+	// the search was made under and the next one (userTurn counts them), and
+	// until a run starts, another search, or another branch.
+	let offer: { query: string; pages: Page[]; turn: number } | undefined;
+	let userTurn = 0;
+	// offerGen moves whenever the offer ends, so a search that began before
+	// does not put back one that a newer search, a started run or a branch
+	// switch ended while it ran.
+	let offerGen = 0;
+	const endOffer = () => {
+		offer = undefined;
+		return ++offerGen;
+	};
 	let lastReport: RunRecord | undefined;
 	// lastRun is the last run of any outcome: /research-resume continues it
 	// when it left a checkpoint.
@@ -910,6 +926,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const going = (async () => {
 			let r = req;
 			let ran = model ?? resumed.model;
+			let added: Page[] = [];
 			if (r.kind === "new") {
 				const asked = r.run.question;
 				if (await offerLocalSearch(ctx, abort.signal, "Then call deep_research again with the same arguments.", { named: model })) {
@@ -917,10 +934,13 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				}
 				const chosen = await revisitPages(r.run.revisit ?? [], abort.signal);
 				if (!chosen) return { result: declined(asked, "the run was stopped while its pages to revisit were looked up") };
-				const confirmed = await confirmRun(ctx, await ensureSettings(), r.run, r.run.values, model, abort.signal, chosen);
+				const confirmed = await confirmRun(ctx, await ensureSettings(), r.run, r.run.values, model, abort.signal, chosen, offered());
 				if (!confirmed) return { result: declined(asked, abort.signal.aborted ? "the run was stopped at the settings screen" : "the user closed the settings screen") };
+				// Started: the user had their say on the search's pages.
+				endOffer();
 				r = { ...r, run: confirmed.run };
 				ran = confirmed.model;
+				added = confirmed.added;
 			}
 			// Asked holding the slot: a run going refuses this one before any
 			// dialog, and /research-stop closes it.
@@ -928,7 +948,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				return { result: declined(`resume ${r.checkpoint}`, `the user did not resume on ${defaultModelLabel(ctx)} in place of the model the run was picked for`) };
 			}
 			const out = await runWithUI(ctx, r, ran, abort.signal, ctx.mode === "tui" ? undefined : toRow(onUpdate));
-			if (r.kind === "new" && req.kind === "new") out.result.text = changes(req.run, r.run, model, ran) + out.result.text;
+			if (r.kind === "new" && req.kind === "new") out.result.text = changes(req.run, r.run, model, ran, added) + out.result.text;
 			return withNote(out, resumed.note);
 		})();
 		holdUntil(slot, going);
@@ -956,7 +976,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// changes is what the user changed on the start screen that the agent
 	// must know to answer from the run: it asked one question and the report
 	// is on another.
-	function changes(asked: NewRun, ran: NewRun, askedModel: string | undefined, ranModel: string | undefined): string {
+	function changes(asked: NewRun, ran: NewRun, askedModel: string | undefined, ranModel: string | undefined, added: Page[]): string {
 		const out: string[] = [];
 		if (ranModel !== askedModel) out.push(`The user changed the model to: ${ranModel ?? "their default"}`);
 		if (ran.question !== asked.question) out.push(`The user changed the question to: ${ran.question}`);
@@ -965,6 +985,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const dropped = (asked.revisit ?? []).filter((id) => !(ran.revisit ?? []).includes(id));
 		// By the names the agent passed them by, which a search gave it.
 		if (dropped.length) out.push(`The user chose not to revisit: ${dropped.map((id) => refs.label(id)).join(", ")}`);
+		if (added.length) out.push(`The user added pages to revisit: ${added.map((x) => `${refs.label(x.id)} (${x.url})`).join(", ")}`);
 		return out.length ? `${out.join("\n")}\n\n` : "";
 	}
 
@@ -1143,6 +1164,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		lastReport = undefined;
 		lastRun = undefined;
 		refs = new Refs();
+		endOffer();
 		for (const e of ctx.sessionManager.getBranch()) {
 			if (e.type !== "custom") continue;
 			if (e.customType === refsEntry) refs.restore(e.data);
@@ -1179,6 +1201,10 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		}
 	});
 
+	pi.on("message_start", async (event) => {
+		if (event.message.role === "user") userTurn++;
+	});
+
 	// /tree moves to another branch of the same session file: the branch
 	// left behind kept its report, run and model in force, so research_ask
 	// and /research-resume went on with a run that branch never had.
@@ -1197,26 +1223,43 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		await op?.done.catch(() => undefined);
 	});
 
-	// revisitPages looks up the pages the agent chose to revisit, so the
-	// start screen names each page, not its capture ID: one that does not
-	// resolve (gone, changed since the search, a drsh without kb) fails the
-	// call before anything is spent.
-	//
+	// lookUp is the page a capture ID stands for, as drsh resolves it now,
 	// undefined when signal stopped it: at once, the child left to the
-	// runner's own stop, which waits for it to exit.
-	async function revisitPages(ids: string[], signal: AbortSignal): Promise<Page[] | undefined> {
-		const out: Page[] = [];
+	// runner's own stop, which waits for it to exit. One that does not
+	// resolve (gone, changed since the search, a drsh without kb) throws.
+	async function lookUp(id: string, signal: AbortSignal): Promise<Page | undefined> {
+		let onAbort = () => {};
 		const stopped = new Promise<undefined>((resolve) => {
-			if (signal.aborted) resolve(undefined);
-			signal.addEventListener("abort", () => resolve(undefined), { once: true });
+			onAbort = () => resolve(undefined);
+			if (signal.aborted) onAbort();
+			signal.addEventListener("abort", onAbort, { once: true });
 		});
-		for (const id of ids) {
+		try {
 			const res = await Promise.race([runPlain(bin(), kbArgs({ action: "show", id }, reportsRoot()), { signal }), stopped]);
 			if (!res || signal.aborted) return undefined;
-			const shown = readKB<ShowResult>(res, "show");
-			out.push({ id, url: shown.capture!.url });
+			return { id, url: readKB<ShowResult>(res, "show").capture!.url };
+		} finally {
+			signal.removeEventListener("abort", onAbort);
+		}
+	}
+
+	// revisitPages looks up the pages the agent chose to revisit, so the
+	// start screen names each page, not its capture ID, and one that does
+	// not resolve fails the call before anything is spent. undefined when
+	// signal stopped it.
+	async function revisitPages(ids: string[], signal: AbortSignal): Promise<Page[] | undefined> {
+		const out: Page[] = [];
+		for (const id of ids) {
+			const page = await lookUp(id, signal);
+			if (!page) return undefined;
+			out.push(page);
 		}
 		return out;
+	}
+
+	// offered are the pages the start screen lets the user add (see offer).
+	function offered(): { query: string; pages: Page[] } | undefined {
+		return offer && userTurn - offer.turn <= 1 ? offer : undefined;
 	}
 
 	// confirmRun is the start screen for a new run, for /research and a
@@ -1236,12 +1279,14 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		model: string | undefined,
 		signal: AbortSignal,
 		pages: Page[] = [],
-	): Promise<{ run: NewRun; model: string | undefined } | undefined> {
-		const chosen = await settingsScreen(ctx, s, { question: run.question, values: run.values, domains: run.domains ?? [], suggested, model, signal, revisit: pages });
+		found?: { query: string; pages: Page[] },
+	): Promise<{ run: NewRun; model: string | undefined; added: Page[] } | undefined> {
+		const chosen = await settingsScreen(ctx, s, { question: run.question, values: run.values, domains: run.domains ?? [], suggested, model, signal, revisit: pages, found });
 		if (!chosen) return undefined;
-		// What the user left on the list is what they approved: the rest is
-		// not read.
-		const revisit = chosen.revisit.length ? { revisit: chosen.revisit.map((p) => p.id), kb: run.kb } : { revisit: undefined, kb: undefined };
+		// What the user left ticked is what they approved: the rest is not
+		// read. A run the agent gave no pages has no kb of its own, and
+		// without one drsh looks them up in the new run's folder.
+		const revisit = chosen.revisit.length ? { revisit: chosen.revisit.map((p) => p.id), kb: run.kb ?? reportsRoot() } : { revisit: undefined, kb: undefined };
 		// Answers the agent gave to the clarifying questions of the question
 		// as it was are not this one's: asked again, they skipped the
 		// questions for a subject the user had just changed.
@@ -1249,6 +1294,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		return {
 			run: { ...run, question: chosen.question, values: chosen.values, domains: chosen.domains.length ? chosen.domains : undefined, answers, ...revisit },
 			model: chosen.model,
+			added: chosen.revisit.filter((p) => !pages.some((q) => q.id === p.id)),
 		};
 	}
 
@@ -1275,10 +1321,15 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			model: string | undefined;
 			signal: AbortSignal;
 			revisit: Page[];
+			found?: { query: string; pages: Page[] };
 		},
 	): Promise<{ question: string; values: Record<string, string>; domains: string[]; model: string | undefined; revisit: Page[] } | undefined> {
 		let { question, values, domains, model, revisit } = o;
 		let revisitTouched = false;
+		// The pages the user can tick: the agent's, then the last search's.
+		const candidates = [...o.revisit, ...(o.found?.pages ?? []).filter((p) => !o.revisit.some((q) => q.id === p.id))];
+		// Looked up already: the agent's were before the screen opened.
+		const known = new Set(o.revisit.map((p) => p.id));
 		let modelTouched = false;
 		let selected = 0;
 		// touched is the settings the user changed here: one stepped away
@@ -1291,13 +1342,15 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		// The rows above the settings: the question, the sites when given, and
 		// the pages to read again when the agent chose any.
 		const sitesRow = o.domains.length ? 1 : -1;
-		const revisitRow = o.revisit.length ? (sitesRow > 0 ? 2 : 1) : -1;
+		const revisitRow = candidates.length ? (sitesRow > 0 ? 2 : 1) : -1;
 		const head = 1 + (sitesRow > 0 ? 1 : 0) + (revisitRow > 0 ? 1 : 0);
 		const modelRow = head + s.length;
 		const revisitText = () => {
 			const n = revisit.length;
+			// Nothing the agent asked for: the pages are only offered.
+			if (!n && !o.revisit.length) return `revisit: 0 selected of ${candidates.length} found by "${o.found?.query.replace(/\s+/g, " ")}"`;
 			const row = n ? `revisit: ${n} page${n === 1 ? "" : "s"}: ${revisit.map((p) => p.url).join(", ")}` : "revisit: none";
-			return revisitTouched ? row : `${row} · agent`;
+			return revisitTouched || !o.revisit.length ? row : `${row} · agent`;
 		};
 		const modelText = () => {
 			const row = `model: ${model ?? defaultModelLabel(ctx)}`;
@@ -1333,7 +1386,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			const x = setting(row);
 			if (row === 0) return "What the run researches: Enter to change it";
 			if (row === modelRow) return "The model that answers the run's calls, through Pi: Enter to pick another for this run";
-			if (row === revisitRow) return "Pages from earlier runs the run reads again, live, before searching: Enter to drop any. Start approves the rest";
+			if (row === revisitRow) return "Pages from earlier runs the run reads again, live, before searching: Enter to choose which. Start approves the ones ticked";
 			if (!x) return "The only sites the run reads: Enter to change them, one per line, or empty them for any site";
 			const v = effective(s, values)[x.key];
 			const note = x.choices.find((c) => c.value === v)?.note;
@@ -1384,6 +1437,14 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 					ctx.ui.notify("An instant run reads no page again: pick another depth, or drop the pages to revisit", "warning");
 					continue;
 				}
+				// An added page is looked up before it is approved: one gone or
+				// changed since the search is named, to untick.
+				const bad = await unresolved(revisit.filter((p) => !known.has(p.id)), o.signal);
+				if (o.signal.aborted) return undefined;
+				if (bad) {
+					ctx.ui.notify(bad, "warning");
+					continue;
+				}
 				return { question, values, domains, model, revisit };
 			}
 			if (pick.row === modelRow) {
@@ -1399,11 +1460,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				continue;
 			}
 			if (pick.row === revisitRow) {
-				const text = await editText(ctx, "Pages to read again, one per line: delete a line to drop that page", revisit.map(pageLine).join("\n"), o.signal);
-				if (text !== undefined) {
-					revisit = keptPages(revisit, text);
-					revisitTouched = true;
-				}
+				const picked = await pickPages(ctx, candidates, revisit, () => effective(s, values).mode === "instant", o.found?.query, o.signal);
+				if (picked.some((p) => !revisit.includes(p)) || picked.length !== revisit.length) revisitTouched = true;
+				revisit = picked;
 				continue;
 			}
 			if (pick.row === sitesRow) {
@@ -1424,6 +1483,43 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			const opts = x.choices.map((c) => `${c.label}${c.note ? ` — ${c.note}` : ""}`);
 			const v = await ctx.ui.select(`${x.label}: ${x.help}`, opts, { signal: o.signal });
 			if (v !== undefined) choose(x, x.choices[opts.indexOf(v)].value);
+		}
+	}
+
+	// unresolved says which of pages cannot be revisited now, and why.
+	async function unresolved(pages: Page[], signal: AbortSignal): Promise<string | undefined> {
+		const out: string[] = [];
+		for (const page of pages) {
+			try {
+				if (!(await lookUp(page.id, signal))) return undefined;
+			} catch (err) {
+				out.push(`${page.url}: ${(err as Error).message}`);
+			}
+		}
+		return out.length ? `Not available to read again, untick to start: ${out.join("; ")}` : undefined;
+	}
+
+	// pickPages is the list of pages the user ticks to read again, by URL,
+	// numbered (one page can have two captures). Leaving it keeps the ticks.
+	async function pickPages(ctx: ExtensionContext, all: Page[], ticked: Page[], instant: () => boolean, query: string | undefined, signal: AbortSignal): Promise<Page[]> {
+		let on = new Set(ticked.map((p) => p.id));
+		const done = "Done";
+		const title = `Pages to read again${query ? ` (with those found by "${query.replace(/\s+/g, " ")}")` : ""}`;
+		for (;;) {
+			const rows = all.map((p, i) => `${i + 1}. ${on.has(p.id) ? "[x]" : "[ ]"} ${p.url}`);
+			const pick = await ctx.ui.select(title, [...rows, done], { signal });
+			const i = pick === undefined ? -1 : rows.indexOf(pick);
+			if (i < 0) return all.filter((p) => on.has(p.id));
+			const id = all[i].id;
+			if (on.has(id)) {
+				on = new Set([...on].filter((x) => x !== id));
+			} else if (instant()) {
+				ctx.ui.notify("An instant run reads no page again: pick another depth first", "warning");
+			} else if (on.size >= maxRevisits) {
+				ctx.ui.notify(`At most ${maxRevisits} pages are read again`, "warning");
+			} else {
+				on.add(id);
+			}
 		}
 	}
 
@@ -1647,6 +1743,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// a resumed one); every failure ends in a notice, so the promise never
 	// rejects.
 	async function backgroundRun(ctx: ExtensionContext, abort: AbortController, req: Request, model?: string): Promise<void> {
+		if (req.kind === "new") endOffer(); // a run started
 		try {
 			const { result, bridge } = await runWithUI(ctx, req, model, abort.signal);
 			// The usage goes on the run's card: a notice of it passed in a
@@ -1699,6 +1796,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	async function kb(r: KBRequest, root: string | undefined, signal?: AbortSignal): Promise<string> {
 		if (signal?.aborted) throw new Error("research_kb was cancelled");
 		const names = refs;
+		// A search ends the last one's offer as it begins, failed or not.
+		const gen = r.action === "search" ? endOffer() : 0;
+		const turn = userTurn;
 		let res;
 		try {
 			// bin() itself throws ENOENT where drsh is not found, before any spawn.
@@ -1716,6 +1816,11 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			// /tree moved to another branch meanwhile: named and saved here,
 			// its captures would be that branch's.
 			if (refs !== names) throw new Error("the conversation moved to another branch during the search: search again");
+			// Cleaned before links are followed, as drsh reads the path.
+			// Only this extension's runs: a capture elsewhere is not one a run
+			// can look up. A search with nothing to offer ends the last one's.
+			const pages = !root || canonical(resolve(root)) === canonical(resolve(reportsRoot())) ? shownPages(found) : [];
+			if (gen === offerGen && pages.length && r.action === "search") offer = { query: r.query, pages, turn };
 			const text = searchText(found, (id) => names.ref(id));
 			const given = names.take();
 			if (given.length) pi.appendEntry(refsEntry, given);
@@ -1836,18 +1941,4 @@ const plainTheme = {
 interface Page {
 	id: string;
 	url: string;
-}
-
-// pageLine is a chosen page as the start screen's list writes it: its exact
-// URL (two pages can differ only in a query), then its ID, which is what a
-// kept line is known by.
-function pageLine(p: Page): string {
-	return `${p.url}  ${p.id}`;
-}
-
-// keptPages are the pages still on the edited list, in their order: a line
-// keeps the page whose ID it carries.
-export function keptPages(pages: Page[], text: string): Page[] {
-	const tokens = new Set(text.split(/\s+/).filter(Boolean));
-	return pages.filter((p) => tokens.has(p.id));
 }

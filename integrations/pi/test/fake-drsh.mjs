@@ -92,7 +92,7 @@ if (args[0] === "kb") {
 	// the ID; an ID starting "bad" is not found.
 	if (args[1] === "show") {
 		const id = args[args.length - 1];
-		if (id.startsWith("bad")) {
+		if (id.startsWith("bad") || process.env.FAKE_KB_GONE) {
 			process.stdout.write(JSON.stringify({ kb: 1, capture: null, error: { code: "not_found", message: `no capture ${id}` } }) + "\n");
 			process.exit(1);
 		}
@@ -101,6 +101,8 @@ if (args[0] === "kb") {
 		process.stdout.write(JSON.stringify(shown) + "\n");
 		process.exit(0);
 	}
+	// FAKE_SLOW_KB is a search that takes that many ms.
+	if (process.env.FAKE_SLOW_KB) await new Promise((r) => setTimeout(r, Number(process.env.FAKE_SLOW_KB)));
 	const name = "kb-search.json";
 	process.stdout.write(readFileSync(join(fixtures, name), "utf8").replaceAll('"REPORTS"', JSON.stringify(reports)));
 	process.exit(0);

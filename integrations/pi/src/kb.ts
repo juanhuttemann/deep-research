@@ -179,10 +179,7 @@ export function searchText(res: SearchResult, ref: (id: string) => string = iden
 	if (res.results.length === 0) {
 		return `No saved run under ${res.root} has a source mentioning "${res.query}". Only runs saved under that folder are searched.`;
 	}
-	// Measured with a name longer than any given, so the real ones fit.
-	const longest = (id: string) => (ref === identity ? id : "r999999");
-	let n = res.results.length;
-	while (n > 0 && searchLines(res, n, longest).length > maxModelChars) n--;
+	const n = shownCount(res, ref !== identity);
 	// Each result's own capture is named first, in order, so the results
 	// read r1, r2, r3 and their other captures come after.
 	for (const g of res.results.slice(0, n)) if (g.best.id) ref(g.best.id);
@@ -191,6 +188,20 @@ export function searchText(res: SearchResult, ref: (id: string) => string = iden
 }
 
 const identity = (id: string) => id;
+
+// shownCount is how many of a search's results fit the cap, measured, when
+// they are named, with a name longer than any given.
+function shownCount(res: SearchResult, named: boolean): number {
+	let n = res.results.length;
+	while (n > 0 && searchLines(res, n, named ? () => "r999999" : identity).length > maxModelChars) n--;
+	return n;
+}
+
+// shownPages are the pages a search showed the agent under names, each by
+// its result's own capture: what it could have been asked to revisit.
+export function shownPages(res: SearchResult): { id: string; url: string }[] {
+	return res.results.slice(0, shownCount(res, true)).flatMap((g) => (g.best.id && g.best.url ? [{ id: g.best.id, url: g.best.url }] : []));
+}
 
 function searchLines(res: SearchResult, n: number, ref: (id: string) => string): string {
 	const lines = [

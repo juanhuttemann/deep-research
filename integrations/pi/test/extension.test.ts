@@ -1928,6 +1928,7 @@ test("pages to revisit are approved on the start screen and carried to the run",
 					f,
 					(title, options) => {
 						if (title === "Review the plan") return options[0];
+						if (title.startsWith("Pages to read again")) return options.find((o) => o.includes("[x]")) ?? "Done";
 						// The first screen opens the revisit row when the user
 						// drops the page, then Start.
 						if (!keep && screens++ === 0) return options.find((o) => o.startsWith("revisit:"));
@@ -1969,20 +1970,18 @@ test("dropping one of two pages to revisit keeps the other", async () => {
 		await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir }, async () => {
 			const f = await load(fakeDrsh);
 			let screens = 0;
-			let listed = "";
-			const { ctx, seen } = uiCtx(
-				f,
-				(title, options) => (title === "Review the plan" ? options[0] : screens++ === 0 ? options.find((o) => o.startsWith("revisit:")) : "▶ Start"),
-				() => listed.split("\n")[1],
-			);
-			const editor = ctx.ui.editor;
-			ctx.ui.editor = async (title: string, prefill: string) => {
-				listed = prefill;
-				return editor(title, prefill);
-			};
+			let listed: string[] = [];
+			const { ctx, seen } = uiCtx(f, (title, options) => {
+				if (title === "Review the plan") return options[0];
+				if (title.startsWith("Pages to read again")) {
+					if (!listed.length) listed = options;
+					return options[0].includes("[x]") ? options[0] : "Done";
+				}
+				return screens++ === 0 ? options.find((o) => o.startsWith("revisit:")) : "▶ Start";
+			});
 			const r = await f.tools.get("deep_research")!.execute("1", { question: "q", revisit: ["a1.one", "a1.two"], domains: ["ice.example"] }, undefined, undefined, ctx);
 			assert.equal(r.details.outcome.status, "complete");
-			assert.match(listed, /https:\/\/ice\.example\/fjord\?v=a1\.one  a1\.one\nhttps:\/\/ice\.example\/fjord\?v=a1\.two  a1\.two/);
+			assert.deepEqual(listed, ["1. [x] https://ice.example/fjord?v=a1.one", "2. [x] https://ice.example/fjord?v=a1.two", "Done"]);
 			const first = seen.options.get("deep-research settings")?.[0] ?? [];
 			// After Start and the question: the sites, then the pages.
 			assert.equal(first[2], "sites: ice.example");
@@ -2098,7 +2097,11 @@ test("revisit takes the short ids research_kb search gives", async () => {
 			await f.tools.get("research_kb")!.execute("5", { action: "show", id: "r1" }, undefined, undefined, f.ctx);
 			assert.equal(logged(log).at(-1)!.at(-1), id);
 			// A dropped page is named as the agent passed it.
-			const drop = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : options.find((o) => o.startsWith("revisit: 1")) ?? "▶ Start"), () => "");
+			const drop = uiCtx(f, (title, options) => {
+				if (title === "Review the plan") return options[0];
+				if (title.startsWith("Pages to read again")) return options.find((o) => o.includes("[x]")) ?? "Done";
+				return options.find((o) => o.startsWith("revisit: 1")) ?? "▶ Start";
+			});
 			const dropped = await f.tools.get("deep_research")!.execute("6", { question: "q", revisit: ["r1"] }, undefined, undefined, drop.ctx);
 			assert.match(dropped.content[0].text, /The user chose not to revisit: r1\n/);
 			// A reload starts the extension over and keeps the conversation,
@@ -2133,4 +2136,148 @@ test("a search finishing on another branch gives no names there", async () => {
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
+});
+
+// An agent asked to revisit what it had just found often left the pages off
+// its call, and the start screen had no way to put them back. It now offers
+// the last search's pages, none ticked; what the user ticks is looked up,
+// read from where the search found it, and named to the agent.
+async function offering(env: Record<string, string>, run: (f: Awaited<ReturnType<typeof load>>, log: string, dir: string) => Promise<void>) {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-offer-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir, ...env }, async () => {
+			const f = await load(fakeDrsh);
+			await f.handlers.get("message_start")!({ message: { role: "user" } }, f.ctx);
+			await run(f, log, dir);
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+const kbSearch = (f: Awaited<ReturnType<typeof load>>, more: object = {}) => f.tools.get("research_kb")!.execute("s", { action: "search", query: "glacier", ...more }, undefined, undefined, f.ctx);
+const userSays = (f: Awaited<ReturnType<typeof load>>) => f.handlers.get("message_start")!({ message: { role: "user" } }, f.ctx);
+const research = (f: Awaited<ReturnType<typeof load>>, ctx: unknown, more: object = {}) => f.tools.get("deep_research")!.execute("r", { question: "q", ...more }, undefined, undefined, ctx);
+const revisitRows = (seen: { options: Map<string, string[][]> }) => (seen.options.get("deep-research settings") ?? []).flat().filter((o) => o.startsWith("revisit:"));
+
+test("the start screen offers the last search's pages the agent left off", async () => {
+	await offering({}, async (f, log, dir) => {
+		await kbSearch(f);
+		await userSays(f);
+		let opened = false;
+		const { ctx, seen } = uiCtx(f, (title, options) => {
+			if (title === "Review the plan") return options[0];
+			if (title.startsWith("Pages to read again")) return options.find((o) => o.includes("[ ]")) ?? "Done";
+			if (!opened) {
+				opened = true;
+				return options.find((o) => o.startsWith("revisit:"));
+			}
+			return "▶ Start";
+		});
+		const r = await research(f, ctx);
+		const best = JSON.parse(readFileSync(fixture("kb-search.json"), "utf8")).results[0].best as { id: string; url: string };
+		assert.match(revisitRows(seen)[0], /^revisit: 0 selected of \d+ found by "glacier"$/);
+		const planned = logged(log).find((a) => a.includes("--plan-only"))!;
+		assert.ok(planned.includes(`--revisit=${best.id}`) && planned.includes(`--kb=${dir}`), JSON.stringify(planned));
+		assert.ok(logged(log).some((a) => a[1] === "show" && a.at(-1) === best.id), "an added page was not looked up");
+		assert.ok(r.content[0].text.includes(`The user added pages to revisit: r1 (${best.url})`), r.content[0].text.slice(0, 400));
+		// Started: the offer is used up.
+		const again = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
+		await research(f, again.ctx);
+		assert.deepEqual(revisitRows(again.seen), []);
+	});
+});
+
+test("an offer taken by nobody adds no page", async () => {
+	await offering({}, async (f, log) => {
+		await kbSearch(f);
+		const { ctx, seen } = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
+		await research(f, ctx);
+		assert.equal(revisitRows(seen).length, 1);
+		assert.ok(!logged(log).some((a) => a.some((x) => x.startsWith("--revisit") || x.startsWith("--kb="))), JSON.stringify(logged(log)));
+	});
+});
+
+test("the offer ends with a later turn, another search, another folder and another branch, not with a cancel", async () => {
+	const ends: [string, (f: Awaited<ReturnType<typeof load>>) => Promise<unknown>, boolean][] = [
+		["the next turn", (f) => userSays(f), true],
+		["a later turn", async (f) => void (await userSays(f), await userSays(f)), false],
+		["a search of another folder", (f) => kbSearch(f, { reports: "/elsewhere" }), false],
+		["a failed search", async (f) => void (await withEnv({ FAKE_KB: "usage" }, () => assert.rejects(kbSearch(f)))), false],
+		["a search of the same folder, spelled otherwise", (f) => kbSearch(f, { reports: `${process.env.DEEP_RESEARCH_PI_RUNS}/` }), true],
+		["a show", (f) => f.tools.get("research_kb")!.execute("w", { action: "show", id: "r1" }, undefined, undefined, f.ctx), true],
+		["another branch", (f) => Promise.resolve(f.handlers.get("session_tree")!({ type: "session_tree" }, f.ctx)), false],
+		[
+			"a cancelled screen",
+			async (f) => void (await research(f, uiCtx(f, () => undefined).ctx)),
+			true,
+		],
+	];
+	for (const [name, end, stands] of ends) {
+		await offering({}, async (f) => {
+			await kbSearch(f);
+			await end(f);
+			const { ctx, seen } = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
+			await research(f, ctx);
+			assert.equal(revisitRows(seen).length, stands ? 1 : 0, name);
+		});
+	}
+});
+
+test("a page gone since the search is named at Start, and instant adds none", async () => {
+	await offering({ FAKE_KB_GONE: "1" }, async (f, log) => {
+		await kbSearch(f);
+		let step = 0;
+		const { ctx } = uiCtx(f, (title, options) => {
+			if (title === "Review the plan") return options[0];
+			if (title.startsWith("Pages to read again")) return (step === 1 ? options.find((o) => o.includes("[ ]")) : options.find((o) => o.includes("[x]"))) ?? "Done";
+			// Open, Start (refused), open and untick, Start.
+			step++;
+			return step % 2 ? options.find((o) => o.startsWith("revisit:")) : "▶ Start";
+		});
+		const notes: string[] = [];
+		ctx.ui.notify = (m: string) => void notes.push(m);
+		const r = await research(f, ctx);
+		assert.equal(r.details.outcome.status, "complete");
+		assert.match(notes.join("\n"), /Not available to read again, untick to start: https?:\/\/.*not_found/);
+		assert.ok(!logged(log).some((a) => a.some((x) => x.startsWith("--revisit"))));
+	});
+	await offering({}, async (f) => {
+		await kbSearch(f);
+		let opened = false;
+		let tried = 0;
+		const { ctx } = uiCtx(f, (title, options) => {
+			if (title.startsWith("Pages to read again")) return tried++ ? "Done" : options[0];
+			if (opened) return undefined;
+			opened = true;
+			return options.find((o) => o.startsWith("revisit:"));
+		});
+		const notes: string[] = [];
+		ctx.ui.notify = (m: string) => void notes.push(m);
+		await research(f, ctx, { mode: "instant" });
+		assert.match(notes.join("\n"), /instant run reads no page again/);
+	});
+});
+
+// A search still running when a run starts ended with it: published late,
+// it offered its pages to the run after, as if just searched.
+test("a search that outlives a started run or a newer search makes no offer", async () => {
+	await offering({ FAKE_SLOW_KB: "400" }, async (f) => {
+		const slow = kbSearch(f, { query: "slow" });
+		const newer = withEnv({ FAKE_SLOW_KB: "" }, () => kbSearch(f));
+		await Promise.all([slow, newer]);
+		const seenRows = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
+		await research(f, seenRows.ctx);
+		assert.match(revisitRows(seenRows.seen)[0], /found by "glacier"/);
+	});
+	await offering({ FAKE_SLOW_KB: "400" }, async (f) => {
+		const late = kbSearch(f);
+		await withEnv({ FAKE_SLOW_KB: "" }, async () => {
+			await research(f, uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start")).ctx);
+		});
+		await late;
+		const after = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
+		await research(f, after.ctx);
+		assert.deepEqual(revisitRows(after.seen), [], "a search begun before the run started offered its pages after it");
+	});
 });

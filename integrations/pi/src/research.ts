@@ -261,13 +261,14 @@ function resumable(raw: unknown): boolean {
 // outcome reads what a run's done line says it wrote.
 async function outcome(c: Call, r: JsonlResult): Promise<{ o: Outcome; isError: boolean }> {
 	const model = c.model;
+	const approved = c.req.kind === "new" ? (c.req.run.revisit?.length ?? 0) : undefined;
 	if (!r.done) {
 		const status = r.aborted ? "cancelled" : "failed";
 		const detail = r.aborted
 			? "the run was stopped before it could end cleanly"
 			: `drsh exited (code ${r.code}) without a done line, so it was killed or crashed${r.stderr ? `: ${r.stderr.trim().slice(-1500)}` : ""}`;
 		const checkpoint = await checkpointLeft(c);
-		return { o: { status, detail, artifacts: [], model, checkpoint }, isError: !r.aborted };
+		return { o: { status, detail, artifacts: [], model, checkpoint, approved }, isError: !r.aborted };
 	}
 	const artifacts = r.done.artifacts ?? [];
 	const md = artifacts.find((p) => p.endsWith(".md"));
@@ -280,6 +281,7 @@ async function outcome(c: Call, r: JsonlResult): Promise<{ o: Outcome; isError: 
 		checkpoint: r.done.checkpoint,
 		reportPath: md,
 		jsonPath: json,
+		approved,
 	};
 	if (md && existsSync(md)) o.report = await readFile(md, "utf8");
 	const raw = await readJSON(json);
