@@ -130,7 +130,11 @@ To find what earlier runs read ("did I research this before?"), Pi uses
 `research_kb`: it searches the sources saved runs kept, offline (no
 model, no search), and shows one with its saved text and the fact-check's
 quotes, verdicts and claim statuses; `check` lists the earlier runs of one
-question. Saved text is what the page said on
+question. A search names each capture `r1`, `r2`, … for the session, in
+place of drsh's capture ids (a few hundred characters each): `show`
+takes those names (with the same `reports` folder the search used), and so
+does `deep_research`'s `revisit` for captures of this extension's runs. A
+name this conversation's searches never gave is refused. Saved text is what the page said on
 the run's date; for current evidence, start a new run, which can read the
 pages you pick again (`deep_research`'s `revisit`, approved on the start
 screen). It needs drsh

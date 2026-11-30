@@ -171,25 +171,44 @@ function citedLabel(c: boolean | null): string {
 }
 
 // searchText is a search's results as the model reads them: each page with
-// its run and date, what was saved, and the ID to show it by.
-export function searchText(res: SearchResult): string {
+// its run and date, what was saved, and the ID to show it by, as ref names
+// it. Only whole results that fit the cap are shown, and only theirs are
+// named: cut to size afterwards, a name could lose its last digit and be
+// another capture's, and one past the cut was given and never seen.
+export function searchText(res: SearchResult, ref: (id: string) => string = identity): string {
 	if (res.results.length === 0) {
 		return `No saved run under ${res.root} has a source mentioning "${res.query}". Only runs saved under that folder are searched.`;
 	}
+	// Measured with a name longer than any given, so the real ones fit.
+	const longest = (id: string) => (ref === identity ? id : "r999999");
+	let n = res.results.length;
+	while (n > 0 && searchLines(res, n, longest).length > maxModelChars) n--;
+	// Each result's own capture is named first, in order, so the results
+	// read r1, r2, r3 and their other captures come after.
+	for (const g of res.results.slice(0, n)) if (g.best.id) ref(g.best.id);
+	// Not one fits: a page of no use to the model, said rather than cut.
+	return n > 0 ? searchLines(res, n, ref) : `The results for that query are too long to show: search for something narrower. ${res.results.length} page(s) matched.`;
+}
+
+const identity = (id: string) => id;
+
+function searchLines(res: SearchResult, n: number, ref: (id: string) => string): string {
 	const lines = [
 		`Saved sources mentioning "${res.query}" (from earlier runs under ${res.root}; text is what the page said at the run date, not now):`,
 	];
-	res.results.forEach((g, i) => {
+	res.results.slice(0, n).forEach((g, i) => {
 		const h = g.best;
 		lines.push("", `${i + 1}. ${h.title ?? h.url ?? "(untitled)"}${h.url ? ` — ${h.url}` : ""}`);
 		lines.push(`   run: ${h.run.question} · run date ${date(h.run.run_date)}${h.run.fact_checked ? "" : " · not fact-checked"}`);
 		lines.push(`   ${citedLabel(h.cited)} · ${textLabel(h.text_kind)}`);
 		if (h.excerpt) lines.push(`   excerpt (${excerptLabel(h.text_kind)}, not a verified quote): ${h.excerpt.replace(/\s+/g, " ").slice(0, 400)}`);
-		if (h.id) lines.push(`   id: ${h.id}`);
-		if (g.captures_total > 1) lines.push(`   saved by ${g.captures_total} runs; others: ${g.other_captures.map((o) => `${date(o.run_date)} ${o.id}`).join(", ")}`);
+		if (h.id) lines.push(`   id: ${ref(h.id)}`);
+		if (g.captures_total > 1) lines.push(`   saved by ${g.captures_total} runs; others: ${g.other_captures.map((o) => `${date(o.run_date)} ${ref(o.id)}`).join(", ")}`);
 	});
+	const left = res.results.length - n;
+	if (left > 0) lines.push("", `${left} more page(s) matched and are not shown: search for something narrower.`);
 	if (res.skipped.length) lines.push("", `${res.skipped.length} file(s) could not be read and were skipped.`);
-	return cap(lines.join("\n"));
+	return lines.join("\n");
 }
 
 // showText is one capture as the model reads it: provenance, the
@@ -264,4 +283,63 @@ export function earlierLines(res: CheckResult, most = 3): string[] {
 function cap(text: string): string {
 	if (text.length <= maxModelChars) return text;
 	return `${text.slice(0, maxModelChars)}\n…[cut at ${maxModelChars} characters]`;
+}
+
+// Refs are short names for capture IDs, "r1", "r2", …, which research_kb
+// search shows in their place. A capture ID is a few hundred characters of
+// base64, which an agent had to copy whole from one turn's search into the
+// next turn's call; a short name is one it cannot get wrong. A name is the session's: each new capture gets the next
+// number, one seen again keeps its own, and a name never changes meaning.
+export class Refs {
+	private byID = new Map<string, string>();
+	private byRef = new Map<string, string>();
+	private fresh: [string, string][] = [];
+
+	// restore takes the names an earlier instance of the extension gave in
+	// this conversation: a reload rebuilds the extension and keeps the
+	// conversation, where the names still stand.
+	restore(pairs: unknown): void {
+		if (!Array.isArray(pairs)) return;
+		for (const p of pairs) {
+			if (!Array.isArray(p) || typeof p[0] !== "string" || typeof p[1] !== "string") continue;
+			this.byRef.set(p[0], p[1]);
+			this.byID.set(p[1], p[0]);
+		}
+	}
+
+	// take is the names given since the last take, for saving.
+	take(): [string, string][] {
+		const out = this.fresh;
+		this.fresh = [];
+		return out;
+	}
+
+	// label is id's name when it has one, else id: naming a capture the
+	// agent passed by its full ID would show it a name it never saw.
+	label(id: string): string {
+		return this.byID.get(id) ?? id;
+	}
+
+	// ref is id's short name, given one the first time.
+	ref(id: string): string {
+		let r = this.byID.get(id);
+		if (!r) {
+			r = `r${this.byRef.size + 1}`;
+			this.byID.set(id, r);
+			this.byRef.set(r, id);
+			this.fresh.push([r, id]);
+		}
+		return r;
+	}
+
+	// resolve is the capture ID a short name stands for, or x itself when it
+	// is a capture ID. A short name this session never gave is an error:
+	// guessed, or from another session, it names no capture here.
+	resolve(x: string): string {
+		const s = x.trim();
+		if (!/^r\d+$/i.test(s)) return s;
+		const id = this.byRef.get(s.toLowerCase());
+		if (!id) throw new Error(`${s} is not an id from this session's research_kb searches: search again for its current id`);
+		return id;
+	}
 }

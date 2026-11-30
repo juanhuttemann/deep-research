@@ -14,7 +14,7 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { type AgentToolResult, type ExtensionAPI, type ExtensionContext, ExtensionEditorComponent, type Theme } from "@earendil-works/pi-coding-agent";
 import { Box, CancellableLoader, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type, type TSchema } from "typebox";
-import { kbArgs, readKB, searchText, showText, type KBRequest, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
+import { Refs, kbArgs, readKB, searchText, showText, type KBRequest, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, maxRevisits, type Answer, type NewRun } from "./args.ts";
 import { startBridge, type Bridge } from "./bridge.ts";
 import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, runInstaller } from "./install.ts";
@@ -55,6 +55,8 @@ const versionCheckMs = 5_000;
 // review shows nothing until it answers.
 const checkWait = 3_000;
 const runEntry = "deep-research-run";
+// refsEntry is the short names a search gave capture IDs (see Refs).
+const refsEntry = "deep-research-refs";
 
 // Resumed is the model a resume goes on (undefined: the default), and the
 // note saying why it is not the one the run was picked for, when it is not.
@@ -208,6 +210,11 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// lastReport is the last run that wrote a .json, what research_ask reads
 	// by default: a run stopped or failed after it leaves none, and must not
 	// hide the one before.
+	// refs are the short names research_kb search gives capture IDs, for
+	// research_kb show and deep_research's revisit (see Refs).
+	// They are the conversation's: saved as they are given, and read back
+	// with its branch, since a reload starts this extension over.
+	let refs = new Refs();
 	let lastReport: RunRecord | undefined;
 	// lastRun is the last run of any outcome: /research-resume continues it
 	// when it left a checkpoint.
@@ -794,7 +801,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				Type.Array(Type.String(), {
 					maxItems: maxRevisits,
 					description:
-						"Capture IDs (research_kb search's ids, from this extension's runs) of pages from earlier runs the user asked to read again, live, before the search: only pages the user chose. The user approves them on the start screen; refused with no UI, with resume and with mode instant.",
+						"The ids research_kb search gave (r1, r2, …) of pages from earlier runs the user asked to read again, live, before the search: e.g. [\"r1\", \"r3\"]. The user approves them on the start screen. Not with resume or mode instant.",
 				}),
 			),
 			model: Type.Optional(
@@ -826,7 +833,10 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		}
 		const answers = Array.isArray(p.answers) ? (p.answers as Answer[]) : undefined;
 		if (answers) checkAnswers(answers);
-		const revisit = Array.isArray(p.revisit) ? (p.revisit as unknown[]).filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim()) : [];
+		// The short names research_kb search gave stand for their capture IDs.
+		const revisit = Array.isArray(p.revisit)
+			? (p.revisit as unknown[]).filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => refs.resolve(x))
+			: [];
 		if (revisit.length > maxRevisits) throw new Error(`revisit: at most ${maxRevisits} pages`);
 		return {
 			kind: "new",
@@ -953,7 +963,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const sites = (r: NewRun) => (r.domains ?? []).join(", ");
 		if (sites(ran) !== sites(asked)) out.push(ran.domains?.length ? `The user changed the sites to: ${sites(ran)}` : "The user removed the site restriction.");
 		const dropped = (asked.revisit ?? []).filter((id) => !(ran.revisit ?? []).includes(id));
-		if (dropped.length) out.push(`The user chose not to revisit: ${dropped.join(", ")}`);
+		// By the names the agent passed them by, which a search gave it.
+		if (dropped.length) out.push(`The user chose not to revisit: ${dropped.map((id) => refs.label(id)).join(", ")}`);
 		return out.length ? `${out.join("\n")}\n\n` : "";
 	}
 
@@ -980,7 +991,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			"A run the user cancelled, or one refused because another research run is going, is not a failure to work around: tell the user, and do not call deep_research again unless they ask.",
 			"When a run reports a checkpoint, offer to resume it rather than starting over.",
 			"For a follow-up question the run's pages may answer, use research_ask instead of a new run.",
-			"When the user wants current evidence on pages research_kb found in this extension's runs (no reports folder given), pass the ids of the pages they chose as revisit: the user approves them on the start screen, and the run tries to read each again, live, within its page budget, before searching. Only pages the user picked; not with no UI, resume or mode instant. Report each page's outcome as the result states it.",
+			"When the user asks for pages research_kb found in this extension's runs (no reports folder given) to be read again, pass those pages' ids as the search gave them (r1, r2, …) as revisit: the user approves them on the start screen, and the run tries to read each again, live, within its page budget, before searching. Pass them whenever the user asks: the tool itself refuses them where they cannot be approved, and says so. Report each page's outcome as the result states it.",
 	];
 
 	// runResearch is a deep_research call, the real tool's and the
@@ -1131,8 +1142,10 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		choice = { kind: "pi" };
 		lastReport = undefined;
 		lastRun = undefined;
+		refs = new Refs();
 		for (const e of ctx.sessionManager.getBranch()) {
 			if (e.type !== "custom") continue;
+			if (e.customType === refsEntry) refs.restore(e.data);
 			if (e.customType === modelEntry && e.data) choice = e.data as ModelChoice;
 			if (e.customType === runEntry && e.data) lastRun = e.data as RunRecord;
 			if (e.customType === runEntry && (e.data as RunRecord | undefined)?.json) lastReport = e.data as RunRecord;
@@ -1685,6 +1698,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// load, and works while the rest waits on a drsh that cannot start runs.
 	async function kb(r: KBRequest, root: string | undefined, signal?: AbortSignal): Promise<string> {
 		if (signal?.aborted) throw new Error("research_kb was cancelled");
+		const names = refs;
 		let res;
 		try {
 			// bin() itself throws ENOENT where drsh is not found, before any spawn.
@@ -1698,7 +1712,14 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		try {
 			if (r.action === "show") return showText(readKB<ShowResult>(res, "show"));
 			if (r.action === "check") return checkText(readKB<CheckResult>(res, "check"));
-			return searchText(readKB<SearchResult>(res, "search"));
+			const found = readKB<SearchResult>(res, "search");
+			// /tree moved to another branch meanwhile: named and saved here,
+			// its captures would be that branch's.
+			if (refs !== names) throw new Error("the conversation moved to another branch during the search: search again");
+			const text = searchText(found, (id) => names.ref(id));
+			const given = names.take();
+			if (given.length) pi.appendEntry(refsEntry, given);
+			return text;
 		} catch (err) {
 			if (!(err instanceof TypeError)) throw err;
 			throw new Error(`drsh kb gave an incomplete answer: ${res.stdout.trim().slice(0, 200)}`);
@@ -1716,7 +1737,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				description: "search: find saved sources; show: one capture by id; check: earlier runs of this same question.",
 			}),
 			query: Type.Optional(Type.String({ description: "For search: the words to look for. For check: the question, as it would be asked." })),
-			id: Type.Optional(Type.String({ description: "For show: a capture id from a search." })),
+			id: Type.Optional(Type.String({ description: "For show: a capture's id as a search gave it (r1, r2, …)." })),
 			limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100, description: "For search: most pages to list (default 10)." })),
 			reports: Type.Optional(Type.String({ description: "Folder the runs were saved under. Default: this extension's runs (DEEP_RESEARCH_PI_RUNS)." })),
 		}),
@@ -1724,7 +1745,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			let r: KBRequest;
 			if (params.action === "show") {
 				if (!params.id) throw new Error("show needs the id of a capture from a search");
-				r = { action: "show", id: params.id };
+				r = { action: "show", id: refs.resolve(params.id) };
 			} else if (params.action === "check") {
 				if (!params.query?.trim()) throw new Error("check needs the question as query");
 				r = { action: "check", question: params.query };
@@ -1747,7 +1768,13 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			}
 			const show = /^show\s+(\S+)$/.exec(text);
 			const check = /^check\s+([\s\S]+)$/.exec(text);
-			const r: KBRequest = show ? { action: "show", id: show[1] } : check ? { action: "check", question: check[1] } : { action: "search", query: text };
+			let r: KBRequest;
+			try {
+				r = show ? { action: "show", id: refs.resolve(show[1]) } : check ? { action: "check", question: check[1] } : { action: "search", query: text };
+			} catch (err) {
+				ctx.ui.notify((err as Error).message, "error");
+				return;
+			}
 			try {
 				pi.sendMessage({ customType: "deep-research-kb", content: await kb(r, undefined), display: true });
 			} catch (err) {

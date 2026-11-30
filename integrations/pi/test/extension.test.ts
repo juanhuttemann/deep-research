@@ -1948,7 +1948,9 @@ test("pages to revisit are approved on the start screen and carried to the run",
 					assert.equal(plan.revisit?.[0]?.id, id);
 				} else {
 					assert.ok(!planned.some((a) => a.startsWith("--revisit")), JSON.stringify(planned));
-					assert.match(r.content[0].text, new RegExp(`The user chose not to revisit: ${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+					// Passed by its full id, it has no short name: the note says
+					// the id, not a name the agent never saw.
+					assert.ok(r.content[0].text.includes(`The user chose not to revisit: ${id}\n`), r.content[0].text.slice(0, 600));
 				}
 			});
 		} finally {
@@ -1987,7 +1989,7 @@ test("dropping one of two pages to revisit keeps the other", async () => {
 			assert.ok(first[3].startsWith("revisit: 2 pages"), first[3]);
 			const planned = logged(log).find((a) => a.includes("--plan-only"))!;
 			assert.deepEqual(planned.filter((a) => a.startsWith("--revisit")), ["--revisit=a1.two"]);
-			assert.match(r.content[0].text, /The user chose not to revisit: a1\.one/);
+			assert.match(r.content[0].text, /The user chose not to revisit: a1\.one\n/);
 			// The approved plan runs as it is: no page is looked up again (the
 			// earlier-runs check before the review is kb check, not show).
 			const after = logged(log).slice(logged(log).findIndex((a) => a.includes("--plan-only")) + 1);
@@ -2068,4 +2070,67 @@ test("revisit is refused with no UI, and an ID that does not resolve fails befor
 		await assert.rejects(f.tools.get("deep_research")!.execute("1", { question: "q", revisit: ["a1.x"] }, undefined, undefined, ctx), /drsh update/);
 		assert.ok(!seen.titles.includes("deep-research settings"), "the start screen opened for pages that did not resolve");
 	});
+});
+
+// The agent passes the short name a search gave; the run is asked for the
+// page by its capture ID.
+test("revisit takes the short ids research_kb search gives", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-refs-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			const found = await f.tools.get("research_kb")!.execute("1", { action: "search", query: "glacier" }, undefined, undefined, f.ctx);
+			assert.match(found.content[0].text, /id: r1\b/);
+			const { ctx } = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
+			const r = await f.tools.get("deep_research")!.execute("2", { question: "q", revisit: ["r1"] }, undefined, undefined, ctx);
+			assert.equal(r.details.outcome.status, "complete");
+			const id = JSON.parse(readFileSync(fixture("kb-search.json"), "utf8")).results[0].best.id as string;
+			const planned = logged(log).find((a) => a.includes("--plan-only"))!;
+			assert.ok(planned.includes(`--revisit=${id}`), JSON.stringify(planned));
+			const before = logged(log).length;
+			await assert.rejects(f.tools.get("deep_research")!.execute("3", { question: "q", revisit: ["r7"] }, undefined, undefined, ctx), /search again/);
+			await assert.rejects(f.tools.get("research_kb")!.execute("4", { action: "show", id: "r7" }, undefined, undefined, f.ctx), /search again/);
+			await f.commands.get("research-kb")!.handler("show r7", f.ctx);
+			assert.match(f.notes.at(-1) ?? "", /search again/);
+			assert.equal(logged(log).length, before, "drsh ran for a name no search gave");
+			// show takes the name, and drsh gets the capture's id.
+			await f.tools.get("research_kb")!.execute("5", { action: "show", id: "r1" }, undefined, undefined, f.ctx);
+			assert.equal(logged(log).at(-1)!.at(-1), id);
+			// A dropped page is named as the agent passed it.
+			const drop = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : options.find((o) => o.startsWith("revisit: 1")) ?? "▶ Start"), () => "");
+			const dropped = await f.tools.get("deep_research")!.execute("6", { question: "q", revisit: ["r1"] }, undefined, undefined, drop.ctx);
+			assert.match(dropped.content[0].text, /The user chose not to revisit: r1\n/);
+			// A reload starts the extension over and keeps the conversation,
+			// where r1 still stands; the next capture is not r1.
+			await f.handlers.get("session_tree")?.({ type: "session_tree" }, f.ctx);
+			await f.tools.get("research_kb")!.execute("7", { action: "show", id: "r1" }, undefined, undefined, f.ctx);
+			assert.equal(logged(log).at(-1)!.at(-1), id);
+			// Another branch, with no search, never gave it.
+			f.ctx.sessionManager.getBranch = () => [];
+			await f.handlers.get("session_tree")?.({ type: "session_tree" }, f.ctx);
+			await assert.rejects(f.tools.get("research_kb")!.execute("8", { action: "show", id: "r1" }, undefined, undefined, f.ctx), /search again/);
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// A search that ends after /tree moved to another branch would name its
+// captures on that branch, where the conversation never had it.
+test("a search finishing on another branch gives no names there", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-refs-branch-"));
+	try {
+		await withEnv({ DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			const searching = f.tools.get("research_kb")!.execute("1", { action: "search", query: "glacier" }, undefined, undefined, f.ctx);
+			const other: typeof f.ctx.sessionManager extends { getBranch: () => infer T } ? T : never = [];
+			f.ctx.sessionManager.getBranch = () => other;
+			await f.handlers.get("session_tree")?.({ type: "session_tree" }, f.ctx);
+			await assert.rejects(searching, /another branch/);
+			await assert.rejects(f.tools.get("research_kb")!.execute("2", { action: "show", id: "r1" }, undefined, undefined, f.ctx), /search again/);
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { checkText, earlierLines, kbArgs, maxModelChars, readKB, searchText, showText, type CheckResult, type SearchResult, type ShowResult } from "../src/kb.ts";
+import { Refs, checkText, earlierLines, kbArgs, maxModelChars, readKB, searchText, showText, type CheckResult, type SearchResult, type ShowResult } from "../src/kb.ts";
 import { fixture } from "./helpers.ts";
 
 // The fixtures are drsh kb's own output, written by its Go test
@@ -115,4 +115,61 @@ test("a shown capture reads with its reader named or unrecorded", () => {
 	const legacy = JSON.parse(showJSON());
 	legacy.capture.reader = null;
 	assert.match(showText(readKB<ShowResult>(ok(JSON.stringify(legacy)), "show")), /Saved page text/);
+});
+
+// A capture ID is a few hundred characters, which an agent had to copy whole
+// from one turn's search into the next turn's call. A search shows short
+// names, and they stand for the IDs.
+test("a search names captures r1, r2, … and the names stand for their ids", () => {
+	const refs = new Refs();
+	const res = readKB<SearchResult>(ok(searchJSON()), "search");
+	const text = searchText(res, (id) => refs.ref(id));
+	const best = res.results[0].best.id!;
+	assert.match(text, /id: r1\b/);
+	assert.ok(!text.includes(best), "the full id is still in the text");
+	assert.equal(refs.resolve("r1"), best);
+	assert.equal(refs.resolve(" R1 "), best);
+	assert.equal(refs.ref(best), "r1", "a capture seen again keeps its name");
+	assert.equal(refs.resolve(best), best, "a full id passes through");
+	assert.throws(() => refs.resolve("r99"), /search again/);
+	// The results are r1, r2, … in their order, their other captures after.
+	const two = JSON.parse(searchJSON());
+	two.results = [{ ...two.results[0], other_captures: [{ id: "a1.alt", path: "p", run_date: null, matched: true }], captures_total: 2 }, { ...two.results[0], best: { ...two.results[0].best, id: "a1.second" } }];
+	const fresh = new Refs();
+	const listed = searchText(two as SearchResult, (id) => fresh.ref(id));
+	assert.equal(fresh.resolve("r2"), "a1.second");
+	assert.equal(fresh.resolve("r3"), "a1.alt");
+	assert.match(listed, /others: date unknown r3/);
+});
+
+test("names survive a restore, and a search too long shows whole results only", () => {
+	const first = new Refs();
+	first.ref("a1.one");
+	first.ref("a1.two");
+	const saved = first.take();
+	assert.deepEqual(first.take(), []);
+	const again = new Refs();
+	again.restore(JSON.parse(JSON.stringify(saved)));
+	again.restore("junk");
+	assert.equal(again.resolve("r1"), "a1.one");
+	assert.equal(again.ref("a1.three"), "r3", "the next capture is not an old name");
+	assert.equal(again.label("a1.two"), "r2");
+	assert.equal(again.label("a1.never"), "a1.never");
+	// Past the cap only whole results are shown, and only they are named:
+	// none is cut short, and none is given that was never shown.
+	const one = JSON.parse(searchJSON()).results[0];
+	const many = { ...JSON.parse(searchJSON()), results: Array.from({ length: 90 }, (_, i) => ({ ...one, best: { ...one.best, id: `a1.${i}` } })) } as SearchResult;
+	for (let pad = 0; pad < 900; pad += 7) {
+		const refs = new Refs();
+		const text = searchText({ ...many, query: "x".repeat(pad) }, (id) => refs.ref(id));
+		assert.ok(text.length <= maxModelChars, `${text.length} characters`);
+		const ids = [...text.matchAll(/^   id: (\S+)$/gm)].map((m) => m[1]);
+		assert.ok(ids.length > 0 && ids.length < 90);
+		assert.deepEqual(ids, ids.map((_, i) => `r${i + 1}`));
+		assert.equal(refs.take().length, ids.length, "a name was given that was never shown");
+		assert.match(text, new RegExp(`${90 - ids.length} more page\\(s\\) matched`));
+	}
+	const huge = new Refs();
+	assert.match(searchText({ ...many, query: "x".repeat(13_000) }, (id) => huge.ref(id)), /too long to show/);
+	assert.equal(huge.take().length, 0);
 });

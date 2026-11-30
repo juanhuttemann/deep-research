@@ -30,6 +30,11 @@ notice when a session starts. Versions before 0.3.0 are listed under
   them, and the result says how each went and whether its extracted text
   matches the saved capture. Refused with no UI, where nobody can approve
   the pages; an id that does not resolve fails before the start screen.
+- `research_kb` search names each capture `r1`, `r2`, … for the
+  conversation, and `show` and `revisit` (of this extension's runs) take
+  the names. drsh's capture ids are a few
+  hundred characters of base64 each, which an agent had to copy whole
+  from one turn's search into the next turn's call.
 
 ## [0.7.1] - 2026-11-29
 
