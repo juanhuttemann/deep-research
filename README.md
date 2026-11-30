@@ -143,18 +143,18 @@ dark theme. Type the question and pick the same settings the terminal offers,
 then edit the plan before anything is searched: rename, add or remove
 sub-topics, change the search each one runs, the depth and the follow-ups:
 
-![The serve page's plan review for "How close are we to a room-temperature superconductor after LK-99?": the depth and follow-up settings, and four sub-topics for what the planner read as a multi-part question, each with the search it will run](docs/images/web-plan.jpg)
+![The serve page's plan review for "How close are we to a room-temperature superconductor after LK-99?": the depth, follow-up and report format settings, and four sub-topics for what the planner read as a multi-part question, each with the search it will run](docs/images/web-plan.jpg)
 
 The live frame shows each sub-agent with its sources, the follow-up searches,
 and the model's reasoning as it streams:
 
-![The live frame mid-analysis: Plan and Research done, seven sub-agents complete including three follow-ups, and the model thinking through the analysis](docs/images/web-live.jpg)
+![The live frame mid-analysis, under the run's title and its question: Plan and Research done, 25 sources split into 16 planned and 9 from follow-ups, seven numbered and coloured sub-agents complete including three follow-ups, and the model thinking through the analysis](docs/images/web-live.jpg)
 
 When the run ends, the report opens below it, with the `.md`, `.pdf` and
 `.json` downloads in the header. The audit shows what the fact-check decided: the statements that passed or
 were blocked, every claim's verdict, and the quote and page each rests on:
 
-![The audit view: statements passed and blocked, the question as the analysis read it, and the inspector showing a supported claim about the July 2023 LK-99 preprints, with its fetched sources and the checker's assessment](docs/images/web-audit.jpg)
+![The audit view: 2 statements passed and 4 blocked, 25 of 27 claims supported, the question as the analysis read it, a conclusion revised from an earlier one, and the inspector showing a supported claim about the ambient-pressure record, with its sources, one of them snippet only, the checker's assessment and the quote](docs/images/web-audit.jpg)
 
 ## Knowledge base
 

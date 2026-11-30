@@ -70,6 +70,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   `--revisit`.
 - The README's demo is recorded again on today's screens, in 39 seconds
   instead of 71, and ends on `drsh kb search`.
+- The README's serve page screenshots are taken again on today's page.
 
 ### Fixed
 
