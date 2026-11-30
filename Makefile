@@ -44,11 +44,13 @@ catalog:
 	mv internal/catalog/catwalk.json.tmp internal/catalog/catwalk.json; \
 	status=$$?; rm -f internal/catalog/catwalk.raw.tmp internal/catalog/catwalk.json.tmp; exit $$status
 
-# The README's picture of a run, docs/images/pipeline.svg, drawn from the
-# tables in scripts/pipeline-diagram. Its test (part of verify) fails while
-# the checked-in SVG differs from what they draw.
+# The README's picture of a run and the Pi extension's cover, in docs/images,
+# drawn by scripts/pipeline-diagram. Its tests (part of verify) fail while the
+# SVGs differ from what it draws or the cover's PNG was made from another SVG.
+# The PNG needs Node 22.2+ and Playwright's Chromium (see web).
 diagram:
 	go run ./scripts/pipeline-diagram
+	node scripts/pipeline-diagram/png.mjs
 
 # VERSION is stamped into the binary so --version reports the build rather
 # than the hardcoded "dev" it used to print for every release.

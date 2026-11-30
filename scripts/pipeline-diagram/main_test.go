@@ -1,38 +1,86 @@
 package main
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"image/png"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
-// TestSVGIsCurrent fails when the README's diagram is not what the tables
-// draw: someone edited the SVG by hand, or a table or a constant it reads
-// from internal/ui changed without `make diagram`.
+func read(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// TestSVGIsCurrent fails when a checked-in picture is not what the code
+// draws: someone edited the SVG by hand, or the drawing or a constant it
+// reads from internal/ui changed without `make diagram`.
 func TestSVGIsCurrent(t *testing.T) {
-	want, err := draw()
-	if err != nil {
-		t.Fatalf("draw: %v", err)
-	}
-	got, err := os.ReadFile("../../docs/images/pipeline.svg")
-	if err != nil {
-		t.Fatalf("read the checked-in diagram: %v", err)
-	}
-	if string(got) != want {
-		t.Errorf("docs/images/pipeline.svg is stale: run make diagram")
+	for _, p := range pictures {
+		want, err := p.draw()
+		if err != nil {
+			t.Fatalf("draw %s: %v", p.path, err)
+		}
+		if string(read(t, p.path)) != want {
+			t.Errorf("%s is stale: run make diagram", p.path)
+		}
 	}
 }
 
-// TestSpreadRejectsARowThatDoesNotFit pins the overflow guard: a row too
-// wide for the canvas must fail, not draw boxes over each other.
-func TestSpreadRejectsARowThatDoesNotFit(t *testing.T) {
-	if _, err := spread([]int{400, 400, 200}); err == nil {
-		t.Errorf("spread accepted 1000px of boxes on a %dpx row", right-left)
+// TestPNGIsCurrent fails when the Pi cover's PNG is not a whole picture made
+// from the checked-in SVG, whose digest png.mjs writes into it.
+func TestPNGIsCurrent(t *testing.T) {
+	sum := sha256.Sum256(read(t, "docs/images/pi-cover.svg"))
+	b := read(t, "docs/images/pi-cover.png")
+	if _, err := png.Decode(bytes.NewReader(b)); err != nil {
+		t.Errorf("docs/images/pi-cover.png: %v", err)
 	}
-	xs, err := spread([]int{100, 100})
-	if err != nil {
-		t.Fatalf("spread: %v", err)
+	if !bytes.Contains(b, []byte("svg-sha256\x00"+hex.EncodeToString(sum[:]))) {
+		t.Errorf("docs/images/pi-cover.png is stale: run make diagram")
 	}
-	if xs[0] != left || xs[1]+100 != right {
-		t.Errorf("two boxes placed at %v, want them flush with %d and %d", xs, left, right)
+}
+
+// TestPaletteIsTheServePages holds the pictures to the page's dark theme.
+func TestPaletteIsTheServePages(t *testing.T) {
+	_, dark, ok := strings.Cut(string(read(t, "internal/web/index.html")), ":root[data-theme=dark] {")
+	dark, _, end := strings.Cut(dark, "}")
+	if !ok || !end {
+		t.Fatal("internal/web/index.html has no dark theme block")
+	}
+	for name, value := range palette {
+		if !strings.Contains(dark, "--"+string(name)+": "+value+";") {
+			t.Errorf("--%s is not %s in the serve page's dark theme", name, value)
+		}
+	}
+}
+
+// TestTextGuard pins the layout guard: text on other text or off the
+// canvas must fail, not be drawn.
+func TestTextGuard(t *testing.T) {
+	st := style{size: 10, hue: fg}
+	for name, place := range map[string]func(*canvas){
+		"overlap": func(c *canvas) { c.text(10, 20, "one line", st); c.text(40, 22, "another", st) },
+		"right":   func(c *canvas) { c.text(90, 20, "too long to fit", st) },
+		"left":    func(c *canvas) { c.text(10, 20, "too long", st.at("end")) },
+	} {
+		c := &canvas{w: 100, h: 50}
+		place(c)
+		if c.check() == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	c := &canvas{w: 100, h: 50}
+	c.text(10, 20, "one line", st)
+	c.text(10, 36, "another", st)
+	if err := c.check(); err != nil {
+		t.Errorf("two separate lines: %v", err)
 	}
 }

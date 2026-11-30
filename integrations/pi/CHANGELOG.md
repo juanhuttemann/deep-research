@@ -42,6 +42,11 @@ notice when a session starts. Versions before 0.3.0 are listed under
   hundred characters of base64 each, which an agent had to copy whole
   from one turn's search into the next turn's call.
 
+### Changed
+
+- The package has a cover picture of how a run goes in Pi; the live run's
+  screenshot is under "Ask Pi" in the README.
+
 ### Fixed
 
 - Keep recent saved-page offers when planning fails or the plan is declined.

@@ -42,9 +42,15 @@ including its bridge driving a drsh built from the tree. It is part of
 any of those is a change to its contract, and its fixtures
 (`integrations/pi/test/fixtures`) must follow.
 `./drsh -p "question"` to exercise the CLI (needs an API key).
-`make diagram` redraws the README's run diagram (`docs/images/pipeline.svg`)
-from the tables in `scripts/pipeline-diagram/main.go`; edit those, never the
-SVG. Its test fails while the two differ.
+`make diagram` redraws the presentation images, `docs/images/pipeline.svg`
+(the README's run diagram) and `docs/images/pi-cover.svg`/`.png` (the Pi
+extension's cover), from `scripts/pipeline-diagram` (`run.go`, `pi.go`);
+edit those, never the images. Its tests fail while the SVGs differ from the
+drawing or the PNG names another SVG as its source (its pixels are not
+compared: look at it). The PNG step needs Node 22.2+, `npm ci` and
+Playwright's Chromium in `internal/web/browser`, and the JetBrains Mono
+font. When to
+redraw them, and how: [Presentation images](#presentation-images).
 
 `make verify` does not cross-compile. CI does
 (`.github/workflows/ci.yml`), and so should you after touching a
@@ -61,6 +67,37 @@ fix/verification procedure, including finished-report replay comparisons.
 Checker-only scores do not establish research-quality gains.
 Use public reproducible cases; do not put private
 run material or personal examples in project instructions or fixtures.
+
+## Presentation images
+
+`docs/images/pipeline.svg` opens the README and `docs/images/pi-cover.png`
+opens the Pi extension's README and is its gallery preview (`pi.image`).
+Before pushing a feature that changes what either shows or should show (a
+phase, a command, an approval, a call count), bring them up to date:
+
+1. Read the unpushed commits and both `CHANGELOG.md`s, and list what the
+   images and READMEs miss. Check every label against the code or docs:
+   commands and flags, verdict names, call counts, what is a default, what
+   is offline. A feature absent from the README's text needs a section too.
+2. Draft in a scratch directory, outside the repo, with the
+   `diagram-design` skill where it is installed. Keep the house style unless
+   the user asks for another: the serve page's dark theme
+   (`internal/web/index.html`) and its monospace font, sub-topics as coloured
+   threads, pages as rings, claims as squares, gates as vertical lines
+   with a ring for each thing judged there (a claim at the fact-check, a
+   thread at the approval), the knowledge base as the pink line
+   underneath. Dark in either theme, no headline slogans, few words.
+3. A reference the user likes is for its qualities (colour, clarity).
+   Never take its composition, card layout, titling or proportions.
+4. Render and look: at full size, at GitHub's column (838px) and, for the
+   cover, at gallery size (about 400px). Fix clipped, touching or
+   unreadable text first.
+5. Show the user the images and wait for approval. Nothing goes into the
+   repo before it.
+6. Once approved, port the drawing to `scripts/pipeline-diagram`, reading
+   counts from `internal/ui` where it exports them, run `make diagram`,
+   and compare the result with the approved draft. Update the alt text in
+   both READMEs, `pi.image` if the file moved, and both changelogs.
 
 ## Code style
 

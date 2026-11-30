@@ -1,10 +1,9 @@
 # deep-research
 
-![A run: an optional call asks what the question leaves open; the plan searches the web, then splits the question into as many sub-topics as it needs, researched by parallel sub-agents and an optional follow-up round; then analyzed, fact-checked against the pages, kept only where it passed, summarized and saved](docs/images/pipeline.svg)
-
-An AI-powered deep research agent for the terminal and the browser. Its
-answer states only what passed a fact-check against the pages it read, and
-it writes a cited report as Markdown, PDF and JSON.
+Deep research that checks its own claims, from your terminal, your browser
+or your coding agent. `drsh` plans the question, reads the web in parallel,
+checks each claim against the text of the pages it read, and saves a cited
+report as Markdown, PDF and JSON.
 
 <div align="center">
 
@@ -17,11 +16,18 @@ it writes a cited report as Markdown, PDF and JSON.
 
 </div>
 
-![drsh's start screen set to quick depth, then the brief sizing a question about mixture-of-experts LLMs to two sub-topics, the research with its follow-up searches, the fact-check and the report](demo.gif)
+[Install](#quick-install) · [See a run](#what-a-run-looks-like) · [Use it from an agent](#use-it-from-an-agent)
 
-By default it costs nothing: OpenRouter's free models and public SearXNG
-search, so a free key is all it needs. Every source says how it was obtained,
-and nothing the model invents is passed off as a retrieved page.
+![How a run works: the question is planned into sub-topics, each a thread of pages read in parallel, with optional follow-up searches; the pages become claims, the fact-check marks each supported, partial or contradicted, and only what passed reaches the cited report. Saved runs form a knowledge base: drsh kb check and kb search look through them, and --revisit has a new run try the pages you pick again, live](docs/images/pipeline.svg)
+
+- **Free by default.** OpenRouter's free models and public SearXNG search: a
+  free key is all it needs. If a search fails, or you turn search off, the
+  model suggests pages and drsh fetches them itself.
+- **Nothing passes as read that was not.** Reports mark sources that were
+  `snippet only` or `never fetched`, and instant answers, which skip the
+  fact-check, as unchecked.
+- **Your past runs stay searchable, offline.** `drsh kb search` needs no key
+  or model; `--revisit` has a new run try a saved page again, live.
 
 ## Quick install
 
@@ -31,7 +37,7 @@ Linux, macOS, WSL2, Termux (installs to `~/.local/bin`):
 curl -fsSL https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.sh | bash
 ```
 
-Windows (native, PowerShell):
+Windows (native, PowerShell; without the live terminal UI, see below):
 
 ```powershell
 iex (irm https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.ps1)
@@ -93,6 +99,8 @@ cheap request each.
 
 ## What a run looks like
 
+![drsh's start screen set to quick depth, then the brief sizing a question about mixture-of-experts LLMs to two sub-topics, the research with its follow-up searches, the fact-check and the report](demo.gif)
+
 In the terminal:
 
 1. **Start screen** (a bare `drsh`): type the question. The row under the box
@@ -148,6 +156,24 @@ were blocked, every claim's verdict, and the quote and page each rests on:
 
 ![The audit view: statements passed and blocked, the question as the analysis read it, and the inspector showing a supported claim about the July 2023 LK-99 preprints, with its fetched sources and the checker's assessment](docs/images/web-audit.jpg)
 
+## Knowledge base
+
+Every saved run stays searchable, offline, with no key and no model:
+
+```bash
+drsh kb check "question"     # did I research this same question before?
+drsh kb search "words"       # find the sources my runs kept
+drsh kb show "CAPTURE_ID"    # one source: its saved text, quotes and verdicts
+drsh -p "question" --revisit "CAPTURE_ID"   # try that page again, live, in a new run
+```
+
+Nothing an earlier run kept reaches a new run's model. With `--revisit` (up
+to ten pages, within the run's page budget) the run tries to read each page
+as it is now. A page that is read is
+checked with the rest; where one version of the built-in reader read it
+both times, the result says whether its text changed. Details:
+[docs/usage.md](docs/usage.md#kb).
+
 ## Search
 
 Choose with `drsh setup search`:
@@ -165,10 +191,12 @@ claim is checked against the page and not just its search snippet: Firecrawl
 (self-hosted and free, or hosted), Exa or Tavily. Self-hosting Firecrawl:
 [docs/services.md](docs/services.md).
 
-A refused search (rate limit, bot challenge, outage) is reported with its
-reason, never replaced by findings the model makes up. A run cut short by a
-limit can be finished later with `--resume`, which repeats only the searches
-that failed.
+When a search fails (rate limit, bot challenge, outage) or finds nothing on
+the subject, the model suggests up to three URLs and drsh fetches them. Only
+pages that load are kept, and nothing the model wrote about a page counts as
+evidence. If none load, the failure is reported with its reason. A run cut
+short by a limit can be finished later with `--resume`, which runs only the
+searches that failed or never finished, then the analysis and what follows.
 
 ## Models
 
@@ -197,6 +225,7 @@ drsh -p "question" --jsonl              # machine-readable events
 drsh serve                               # launch and audit runs in the browser
 drsh --resume reports/<run>.partial.json # continue an interrupted run
 drsh list                                # past runs
+drsh kb search "words"                   # sources saved runs kept (also: kb check, kb show)
 drsh setup                               # set up the model, search and page extraction
 drsh setup search                        # change only the search (or: model, scraper)
 drsh doctor                              # check model, key, search
@@ -209,7 +238,9 @@ Full flag reference, key bindings and export details: [docs/usage.md](docs/usage
 
 The repo ships an [Agent Skill](skills/deep-research/SKILL.md) that teaches a
 coding agent to run `drsh`, wait for the result and report the
-fact-checked answer with its sources. The binary must be installed first.
+fact-checked answer with its sources. It checks first whether the question
+was researched before, and can revisit the saved pages you choose. The
+binary must be installed first.
 
 Claude Code:
 
@@ -231,9 +262,11 @@ Or copy `skills/deep-research/` into the agent's skills directory.
 
 [Pi](https://pi.dev) has a native extension instead: a `deep_research`
 tool with live progress, clarifying questions and plan review in Pi's
-dialogs, a `/research` command, and follow-up questions with
-`research_ask`. Its model calls go to the model you use in Pi, through
-Pi's own sign-in, so drsh needs no model setup of its own:
+dialogs, a `/research` command, follow-up questions with
+`research_ask`, and `research_kb` to search what earlier runs saved: you
+tick the pages to read again before a run starts. Its model calls go by
+default to the model you use in Pi, through Pi's own sign-in, so drsh needs
+no model setup of its own:
 
 ```sh
 pi install npm:@juanhuttemann/pi-deep-research

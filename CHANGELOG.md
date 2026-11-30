@@ -64,6 +64,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   A resumed run is saved the same way, beside any report of that question
   already saved.
 
+- The README's picture of a run is redrawn in the serve page's dark
+  palette: sub-topics as threads of pages, the fact-check as the gate they
+  pass, and the knowledge base. The README has a section on `drsh kb` and
+  `--revisit`.
+
 ### Fixed
 
 - Mutually exclusive flags now end a `--jsonl` invocation with one failed

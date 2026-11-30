@@ -6,7 +6,7 @@ runs [deep-research](https://github.com/juanhuttemann/deep-research)
 evidence, and checks every claim against the text of the pages it fetched.
 Pi's own model answers the model calls, through Pi's sign-in.
 
-![A research run in Pi: the planned sub-topics searched, two follow-up searches running, and the searches, pages and sources so far](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research.png)
+![Deep research for Pi: you ask, you approve the settings and the plan, sub-agents search and read in parallel, the fact-check judges each claim against the pages, and Pi answers with citations, on Pi’s own model by default. Saved runs form a knowledge base that research_kb searches; a new run tries the pages you tick again, live](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-cover.png)
 
 ## Install
 
@@ -93,6 +93,9 @@ does:
   the phase with a spinner and its clock, what the model is doing, each
   sub-agent and its search (follow-ups marked), and the searches, pages
   and sources so far.
+
+  ![A research run in Pi: the planned sub-topics searched, two follow-up searches running, and the searches, pages and sources so far](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research.png)
+
 - **When it ends**, the call shows the result: the confidence, the claims
   as the run concluded them, the ones the fact-check did not confirm, and
   the folder the run's files are in. Ctrl+O expands it to every claim and
