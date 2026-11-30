@@ -4,14 +4,17 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/kb"
+	"github.com/juanhuttemann/deep-research/internal/replay"
 	"github.com/juanhuttemann/deep-research/internal/ui"
 )
 
@@ -195,6 +198,9 @@ func TestKBUsageErrorsPrintNoJSON(t *testing.T) {
 		{"search", strings.Repeat("granite ", 200), "--json"},
 		{"search", "x", "--limit", "0", "--json"},
 		{"search", "--json"},
+		{"check", "--json"},
+		{"check", "  ", "--json"},
+		{"check", "x", "--limit", "101", "--json"},
 	} {
 		out, _, err := kbRun(t, append(args, "--reports", t.TempDir())...)
 		if err == nil || strings.TrimSpace(out) != "" {
@@ -215,7 +221,7 @@ func TestKBTextShowsSnippetKind(t *testing.T) {
 	}
 }
 
-// The Pi extension reads drsh kb's JSON, and its tests read these two
+// The Pi extension reads drsh kb's JSON, and its tests read these
 // fixtures as that output. Generated here from a known run, so a change to
 // the output's fields fails until the fixtures, and the extension, follow.
 // UPDATE_PI_FIXTURES=1 rewrites them.
@@ -234,8 +240,12 @@ func TestKBPiFixturesMatchTheOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	check, _, err := kbRun(t, "check", "--reports", root, "--json", "--", sidecar().Question)
+	if err != nil {
+		t.Fatal(err)
+	}
 	quoted, _ := json.Marshal(root)
-	for name, out := range map[string]string{"kb-search.json": search, "kb-show.json": show} {
+	for name, out := range map[string]string{"kb-search.json": search, "kb-show.json": show, "kb-check.json": check} {
 		got := strings.ReplaceAll(out, string(quoted), `"REPORTS"`)
 		path := filepath.Join("..", "..", "integrations", "pi", "test", "fixtures", name)
 		if os.Getenv("UPDATE_PI_FIXTURES") == "1" {
@@ -250,6 +260,148 @@ func TestKBPiFixturesMatchTheOutput(t *testing.T) {
 		}
 		if got != string(want) {
 			t.Errorf("%s differs from drsh kb's output: update the extension, then rerun with UPDATE_PI_FIXTURES=1\n%s", name, got)
+		}
+	}
+}
+
+// checkRoot is a reports directory holding the question's runs as the
+// CLI, the skill and Pi save them, and files a check must pass over.
+func checkRoot(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	q := sidecar().Question
+	at := func(m ui.Meta, d int) ui.Meta { m.Timestamp = time.Date(2026, 3, d, 10, 0, 0, 0, time.UTC); return m }
+	writeJSON(t, filepath.Join(root, "a.json"), at(sidecar(), 1))
+	again := at(sidecar(), 5)
+	again.Question = "  how do GLACIERS\tcarve fjords? "
+	writeJSON(t, filepath.Join(root, "pi-run", "b.json"), again)
+	failed := at(sidecar(), 3)
+	failed.Error = "the fact-check failed"
+	writeJSON(t, filepath.Join(root, "d.json"), failed)
+	undated := sidecar()
+	undated.Timestamp = time.Time{}
+	writeJSON(t, filepath.Join(root, "g.json"), undated)
+	// Not the same question: one word, and the opposite.
+	other := at(sidecar(), 9)
+	other.Question = "How do glaciers not carve fjords?"
+	writeJSON(t, filepath.Join(root, "c.json"), other)
+	writeJSON(t, filepath.Join(root, "e.abc1.partial.json"), map[string]any{"version": 1, "question": q, "plan": []any{map[string]any{"title": "x"}}})
+	// Never runs of their own: a replay, a trace.
+	writeJSON(t, filepath.Join(root, "replay", "r.json"), at(sidecar(), 20))
+	writeJSON(t, filepath.Join(root, "a.trace.json"), map[string]any{"question": q, "plan": []any{"x"}})
+	return root
+}
+
+// A question asked again was researched afresh with no word of the runs
+// already saved. kb check lists them: the same question once case and
+// spacing are set aside, newest first and the undated last, finished,
+// failed and stopped ones each said so.
+func TestKBCheckListsTheSameQuestionsRuns(t *testing.T) {
+	root := checkRoot(t)
+	out, _, err := kbRun(t, "check", "--reports", root, "--json", "--", sidecar().Question)
+	if err != nil {
+		t.Fatalf("check: %v\n%s", err, out)
+	}
+	var res kb.CheckResult
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range res.Runs {
+		got = append(got, r.Path+" "+r.State)
+	}
+	want := []string{"e.abc1.partial.json stopped", "pi-run/b.json complete", "d.json failed", "a.json complete", "g.json complete"}
+	if !slices.Equal(got, want) || res.Total != 5 || res.Error != nil {
+		t.Errorf("runs %q total %d error %v, want %q", got, res.Total, res.Error, want)
+	}
+}
+
+// --limit cuts the runs listed, not total; no match, and no reports
+// directory, are no runs, said as such.
+func TestKBCheckLimitAndNoMatch(t *testing.T) {
+	root := checkRoot(t)
+	var res kb.CheckResult
+	out, _, err := kbRun(t, "check", "--reports", root, "--json", "--limit", "2", "--", sidecar().Question)
+	if err != nil || json.Unmarshal([]byte(out), &res) != nil || len(res.Runs) != 2 || res.Total != 5 {
+		t.Errorf("--limit 2: %d runs of %d (%v), want 2 of 5", len(res.Runs), res.Total, err)
+	}
+	out, _, err = kbRun(t, "check", "--reports", root, "Why is the sea salty?")
+	if err != nil || !strings.Contains(out, "not researched before") {
+		t.Errorf("no match: %q (%v)", out, err)
+	}
+	out, _, err = kbRun(t, "check", "--reports", filepath.Join(root, "missing"), "--json", "q")
+	if err != nil || json.Unmarshal([]byte(out), &res) != nil || res.Runs == nil || res.Total != 0 {
+		t.Errorf("missing root: %q (%v), want no runs, listed as []", out, err)
+	}
+}
+
+// countingReader counts the bytes read through it.
+type countingReader struct {
+	r io.Reader
+	n int
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += n
+	return n, err
+}
+
+// A check reads each file's head, not its pages: megabytes per run, read
+// for nothing. A run as ui writes it is read up to its citations.
+func TestKBCheckReadsOnlyTheHead(t *testing.T) {
+	m := sidecar()
+	m.Pages = map[string]string{"https://ice.example/fjord": strings.Repeat("ice ", 1<<20)}
+	r := &countingReader{r: bytes.NewReader(mustJSON(t, m))}
+	h, err := readHead(r, false)
+	if err != nil || h.Question != m.Question || h.Title != m.Title || h.State != kb.StateComplete || !h.RunDate.Equal(m.Timestamp) {
+		t.Errorf("head = %+v (%v)", h, err)
+	}
+	if r.n > 64<<10 {
+		t.Errorf("read %d bytes of a %d-byte run, want its head only", r.n, len(mustJSON(t, m)))
+	}
+}
+
+// A check holds a run to the shape search does, whatever order its keys
+// come in: a file in another order is read to the end, so an error
+// written after the sources still makes the run failed.
+func TestKBCheckHeadShapes(t *testing.T) {
+	for in, want := range map[string]string{
+		`{"citations":[],"question":"q","report":"r","error":"x"}`:   kb.StateFailed,
+		`{"citations":[],"question":"q","report":"r"}`:               kb.StateComplete,
+		`{"citations":[],"question":"q","report":"r"`:                kb.SkipInvalidJSON,
+		`{"version":"2","question":"q","report":"r","citations":[]}`: kb.SkipNotARun,
+		`{"question":"q","report":"r"}`:                              kb.SkipNotARun,
+		`{"question":"q","report":"","citations":[]}`:                kb.SkipNotARun,
+		`{"name":"x","items":[1,2]}`:                                 kb.SkipNotARun,
+		`{"question":1,"report":"r","citations":[]}`:                 kb.SkipNotARun,
+		`[1]`:          kb.SkipNotARun,
+		`not json`:     kb.SkipInvalidJSON,
+		`{"question":`: kb.SkipInvalidJSON,
+		// Cut short after its head: a check stops before what is missing
+		// (a save is atomic, so only a hand edit leaves one).
+		`{"question":"q","report":"r","citations":[]`: kb.StateComplete,
+	} {
+		h, err := readHead(strings.NewReader(in), false)
+		if got := cmpStr(rejectReason(err), h.State); got != want {
+			t.Errorf("%s: %q (%v), want %q", in, got, err, want)
+		}
+	}
+}
+
+// A checkpoint is read as the recorder writes it: its "report" is the
+// report's shape, an object, which read as a run's report string made
+// every checkpoint with report settings not a run.
+func TestKBCheckReadsARecordedCheckpoint(t *testing.T) {
+	tr := replay.Trace{Version: 1, Question: "q", Title: "t", Plan: []agent.SubTopic{{Name: "a"}},
+		Report: agent.ReportSpec{Format: "brief", Words: 300}, Searches: []replay.Search{}}
+	h, err := readHead(bytes.NewReader(mustJSON(t, tr)), true)
+	if err != nil || h.Question != "q" || h.Title != "t" {
+		t.Errorf("checkpoint head = %+v (%v)", h, err)
+	}
+	for _, in := range []string{`{"question":"q","plan":[]}`, `{"question":"q","plan":[42]}`, `{"question":"q"}`} {
+		if _, err := readHead(strings.NewReader(in), true); rejectReason(err) != kb.SkipNotARun {
+			t.Errorf("%s: %v, want not a checkpoint --resume reads", in, err)
 		}
 	}
 }

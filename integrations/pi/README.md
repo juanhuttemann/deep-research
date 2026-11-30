@@ -129,7 +129,8 @@ fact-checked.
 To find what earlier runs read ("did I research this before?"), Pi uses
 `research_kb`: it searches the sources saved runs kept, offline (no
 model, no search), and shows one with its saved text and the fact-check's
-quotes, verdicts and claim statuses. Saved text is what the page said on
+quotes, verdicts and claim statuses; `check` lists the earlier runs of one
+question. Saved text is what the page said on
 the run's date; for current evidence, start a new run. It needs drsh
 0.44.0 or newer.
 
@@ -151,8 +152,12 @@ the run's date; for current evidence, start a new run. It needs drsh
 3. **Plan.** You review the plan: its depth, pages per topic, follow-ups,
    and the search each sub-topic starts from. Run it, edit the sub-topics
    (one per line), or cancel. An edit past drsh's sub-topic limit is
-   refused here. An instant run has no plan review: it searches the
-   question as asked.
+   refused here. When the question was researched before (the same
+   question, ignoring case and spacing, under the extension's runs), the
+   review lists those runs under the plan, each complete, failed or
+   stopped; the run still searches afresh, and nothing of them goes into
+   it. An instant run has no plan review: it searches the question as
+   asked.
 
    ![The plan review: three sub-topics, each with its search, the depth and pages per topic above them, and Run this plan, Edit sub-topics and Cancel below](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-plan.png)
 
@@ -165,7 +170,7 @@ the run's date; for current evidence, start a new run. It needs drsh
 | `/research-stop` | Ends the research run, `/research`'s or the agent's. One stopped after its search began keeps a checkpoint; one stopped before can be asked again with `/research-resume`. |
 | `/research-resume [checkpoint]` | Continues the last stopped, failed or incomplete run, or the checkpoint given, without repeating finished searches. A run stopped before drsh's first checkpoint starts again with the same question, settings and answers, and the plan you approved, edits included. A run on a model picked for it asks whether to resume on that model or your default, and asks before your default stands in for one Pi can no longer use. |
 | `/research-model` | Picks the model runs use: Pi's current model (the default), another of Pi's models (a cheaper one, say, for the many calls a run makes), or drsh's own configured model. Type to filter the list. |
-| `/research-kb query` | Searches the sources earlier runs saved (offline); `/research-kb show <id>` shows one. |
+| `/research-kb query` | Searches the sources earlier runs saved (offline); `/research-kb show <id>` shows one; `/research-kb check <question>` lists the earlier runs of that same question. |
 | `/research-doctor` | Checks the model (through Pi), search and the scraper; first offers a local SearXNG where search has nothing of its own ([Local search](#local-search)). |
 
 ## Files

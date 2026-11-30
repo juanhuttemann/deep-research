@@ -14,9 +14,9 @@ question, not as a quick lookup.
 
 ## Looking up earlier runs
 
-When the user asks what earlier runs found ("did I research this before?",
-"what sources did I have on X?"), search the saved runs instead of starting
-one. This needs no model, key, search engine or network, so skip the
+When the user asks what earlier runs found ("what sources did I have on
+X?"), search the saved runs instead of starting one; for "did I research
+this exact question before?", `drsh kb check` (section 0) answers. This needs no model, key, search engine or network, so skip the
 preflight below; it needs drsh 0.44.0 or newer (an older one says `unknown
 command "kb"`: offer `drsh update`).
 
@@ -58,6 +58,22 @@ If the skill was invoked without a question, run the preflight below and
 then ask for one, along with any constraints that change the answer (dates,
 region, versions, budget). Do not invent a question to test the setup; a run
 spends the user's model requests.
+
+Before starting a run, check whether this same question was researched
+before (offline, no model; drsh 0.44.0 or newer):
+
+```bash
+drsh kb check --reports "$HOME/.deep-research/runs" --json -- "QUESTION"
+```
+
+It matches the same question only, ignoring case and spacing; a reworded
+one is `drsh kb search`'s. When `total` is above 0, tell the user before
+launching: how many runs, and the newest one's `run_date`, `state` and
+`path` (`complete`; `failed`, its report incomplete; or `stopped`, a
+checkpoint that section 6 resumes). Then start the run they still want: it
+researches afresh, and nothing of the earlier runs goes into it. When
+`error` is not `null`, or the command fails, say you could not check and go
+on; never read that as "not researched before".
 
 ## 1. Preflight
 

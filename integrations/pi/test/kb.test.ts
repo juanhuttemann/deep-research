@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { kbArgs, maxModelChars, readKB, searchText, showText, type SearchResult, type ShowResult } from "../src/kb.ts";
+import { checkText, earlierLines, kbArgs, maxModelChars, readKB, searchText, showText, type CheckResult, type SearchResult, type ShowResult } from "../src/kb.ts";
 import { fixture } from "./helpers.ts";
 
 // The fixtures are drsh kb's own output, written by its Go test
@@ -21,6 +21,7 @@ test("kb arguments carry the root and the limit", () => {
 		"-glacier valley",
 	]);
 	assert.deepEqual(kbArgs({ action: "show", id: "a1.x" }, "/runs"), ["kb", "show", "--reports=/runs", "--json", "--", "a1.x"]);
+	assert.deepEqual(kbArgs({ action: "check", question: "-Why?" }, "/runs"), ["kb", "check", "--reports=/runs", "--json", "--", "-Why?"]);
 });
 
 test("readKB tells a stop, an old drsh, a usage error and an envelope error apart", () => {
@@ -68,4 +69,40 @@ test("a shown capture's text is cut to the model's share", () => {
 	const text = showText(res);
 	assert.ok(text.length < maxModelChars + 100, `length ${text.length}`);
 	assert.match(text, /cut at 12000 characters/);
+});
+
+const checkJSON = () => readFileSync(fixture("kb-check.json"), "utf8").replaceAll('"REPORTS"', '"/runs"');
+
+test("a check reads as each earlier run of the question, or as none", () => {
+	const res = readKB<CheckResult>(ok(checkJSON()), "check");
+	assert.match(checkText(res), /was researched before: 1 run\(s\) under \/runs[\s\S]*2026-03-01 · complete · run-1\/How-do-glaciers\.json/);
+	const lines = earlierLines(res);
+	assert.equal(lines[1], "Researched before: 1 earlier run of this question (this run searches afresh)");
+	const many: CheckResult = {
+		...res,
+		total: 5,
+		runs: [
+			{ ...res.runs[0], state: "stopped" },
+			{ ...res.runs[0], state: "failed", run_date: null },
+			res.runs[0],
+			res.runs[0],
+		],
+	};
+	const shown = earlierLines(many);
+	assert.match(shown.join("\n"), /stopped, can be resumed[\s\S]*date unknown · failed, report incomplete/);
+	assert.equal(shown.at(-1), "  and 2 more");
+	assert.deepEqual(earlierLines({ ...res, runs: [], total: 0 }), []);
+	assert.match(checkText({ ...res, runs: [], total: 0 }), /was not researched before/);
+	const unreadable = { ...res, runs: [], total: 0, skipped: [{ path: "x.json", reason: "unreadable" }] };
+	assert.match(checkText(unreadable), /No earlier run[\s\S]*But 1 saved file could not be read/);
+	assert.match(earlierLines(unreadable).join("\n"), /No earlier run of this question found, but 1 saved file could not be read/);
+	for (const bad of [
+		{ kb: 1, question: "q", root: "/r", runs: [{}], total: 1, skipped: [], error: null },
+		{ ...res, runs: [{ ...res.runs[0], state: "done" }] },
+		{ ...res, total: 0 },
+		{ ...res, total: 1.5 },
+		{ ...res, question: undefined },
+	]) {
+		assert.throws(() => readKB(ok(JSON.stringify(bad)), "check"), /incomplete answer/, JSON.stringify(bad));
+	}
 });

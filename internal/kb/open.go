@@ -57,6 +57,11 @@ func validPath(rel string) bool {
 	return false
 }
 
+// plainName reports whether name is one path element validPath accepts.
+func plainName(name string) bool {
+	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/\\\x00")
+}
+
 // openDir opens the child directory name of root. os.Root refuses a symlink
 // out of the root but follows one inside it, so the entry is checked with
 // Lstat first, and the directory opened must be the one checked: a symlink
@@ -81,26 +86,36 @@ func openDir(root *os.Root, name string) (*os.Root, error) {
 	return sub, nil
 }
 
-// readEntry reads the regular file name of root, under the same check as
+// openEntry opens the regular file name of root, under the same check as
 // openDir. The open is non-blocking where the platform has it (openFlags),
 // so a FIFO swapped in after the check cannot hang the scan.
-func readEntry(root *os.Root, name string) ([]byte, error) {
+func openEntry(root *os.Root, name string) (*os.File, os.FileInfo, error) {
 	info, err := root.Lstat(name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, errWrongType
+		return nil, nil, errWrongType
 	}
 	f, err := root.OpenFile(name, openFlags, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() || !os.SameFile(info, st) {
+		_ = f.Close()
+		return nil, nil, cmpErr(err, errWrongType)
+	}
+	return f, st, nil
+}
+
+// readEntry reads the regular file name of root (see openEntry), whole.
+func readEntry(root *os.Root, name string) ([]byte, error) {
+	f, _, err := openEntry(root, name)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	st, err := f.Stat()
-	if err != nil || !st.Mode().IsRegular() || !os.SameFile(info, st) {
-		return nil, cmpErr(err, errWrongType)
-	}
 	data, err := io.ReadAll(io.LimitReader(f, maxArtifact+1))
 	if err != nil {
 		return nil, err
@@ -127,7 +142,10 @@ func readPath(root *os.Root, rel string) ([]byte, error) {
 
 // listRuns is the run files under root, the root's own first and then each
 // child's, in name order, and the child directories that could not be read.
-func listRuns(root *os.Root) ([]string, []Skip, error) {
+func listRuns(root *os.Root) ([]string, []Skip, error) { return listFiles(root, runFile) }
+
+// listFiles is listRuns for the file names keep accepts.
+func listFiles(root *os.Root, keep func(string) bool) ([]string, []Skip, error) {
 	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
 		return nil, nil, err
@@ -135,7 +153,7 @@ func listRuns(root *os.Root) ([]string, []Skip, error) {
 	var files, dirs []string
 	for _, e := range entries {
 		switch name := e.Name(); {
-		case e.Type().IsRegular() && validPath(name):
+		case e.Type().IsRegular() && plainName(name) && keep(name):
 			files = append(files, name)
 		case e.IsDir() && !skipDir(name) && !strings.ContainsAny(name, "\\\x00"):
 			dirs = append(dirs, name)
@@ -143,7 +161,7 @@ func listRuns(root *os.Root) ([]string, []Skip, error) {
 	}
 	var skips []Skip
 	for _, d := range dirs {
-		names, err := childRuns(root, d)
+		names, err := childFiles(root, d, keep)
 		if err != nil {
 			skips = append(skips, Skip{Path: d, Reason: SkipUnreadable})
 			continue
@@ -155,7 +173,7 @@ func listRuns(root *os.Root) ([]string, []Skip, error) {
 	return files, skips, nil
 }
 
-func childRuns(root *os.Root, dir string) ([]string, error) {
+func childFiles(root *os.Root, dir string, keep func(string) bool) ([]string, error) {
 	sub, err := openDir(root, dir)
 	if err != nil {
 		return nil, err
@@ -167,9 +185,9 @@ func childRuns(root *os.Root, dir string) ([]string, error) {
 	}
 	var out []string
 	for _, e := range entries {
-		// validPath, as show checks an ID's path: a name search lists must
-		// be one its ID resolves.
-		if e.Type().IsRegular() && validPath(dir+"/"+e.Name()) {
+		// The checks validPath makes of an ID's path, so a name search
+		// lists is one its ID resolves.
+		if e.Type().IsRegular() && plainName(e.Name()) && keep(e.Name()) {
 			out = append(out, e.Name())
 		}
 	}

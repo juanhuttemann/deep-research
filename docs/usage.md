@@ -854,6 +854,7 @@ stays unknown.
 ```bash
 drsh kb search "glacier erosion" [--limit 10] [--reports DIR] [--json]
 drsh kb show <capture-id> [--reports DIR] [--json]
+drsh kb check "<question>" [--limit 10] [--reports DIR] [--json]
 ```
 
 Searches the sources saved runs kept: each run's `.json` in the reports
@@ -920,6 +921,22 @@ its IDs keep working; when the file at an ID's path has changed since, the
 ID answers `stale_capture`: search again. Moving the whole reports
 directory keeps IDs; moving one run's file within it does not.
 
+`check` says whether this same question was researched before: the saved
+runs of it, newest first (a run with no date last), each `complete`,
+`failed` (saved with an error, its report incomplete) or `stopped` (a
+checkpoint, `.partial.json`, which `--resume` continues; dated when it was
+last written). The same question means equal once case is set aside (simple
+Unicode case folding) and runs of spaces, tabs and newlines are one space;
+punctuation, numbers and wording count, so "cheaper than" and "more
+expensive than" are two questions. A reworded question is `search`'s to
+find. It reads only the head of each file (the question, title, date and
+outcome come before the pages), never the index: about 0.3 s for 312 runs.
+It looks where `search` does, checkpoints included; replays and traces are
+not runs of their own. `--limit` (1–100) counts runs; `total` counts them
+all. Files it could not read are listed in `skipped`, and with no match the
+text says so rather than "not researched before": one of them may be a run
+of the question.
+
 Not searched: checkpoints (`.partial.json`), traces, replays (`replay/`),
 edit histories, `plan.json`, `questions.json` and `options.json` (files
 the skill and the Pi extension write beside a run), hidden files and
@@ -951,13 +968,19 @@ carries `id`, `path`, `artifact_sha256`, `url`, `canonical_url`, `title`,
 `run`, `passages_available` and `passages` (`quote`, `located`, `verdict`,
 `claim`).
 
+`check` prints `{"kb": 1, "question": "…", "root": "reports", "runs":
+[{"path": "…", "question": "…", "title": "…", "run_date": "…", "state":
+"complete"}], "total": 1, "skipped": […], "error": null}`; `state` is
+`complete`, `failed` or `stopped`. No earlier run is `"runs": []`, `"total":
+0`, exit 0, which a failed check (an `error`, exit 1) never is.
+
 `text_kind` is `page_text`, `search_snippet`, `unknown` or `null` (no
 text). `error.code` is one of `root_unreadable`, `not_found`,
 `stale_capture`, `capture_unreadable`, `invalid_id`; a `skipped` reason is
 one of `unreadable`, `invalid_json`, `not_a_run`, `errored_run`,
-`too_large`. For `search`, a missing reports directory is an empty result,
-exit 0; for `show` it is `not_found`. An `error` exits 1. A usage error (no
-words to search for, a bad `--limit`, a missing argument) exits 1 with
+`too_large`. For `search` and `check`, a missing reports directory is an empty
+result, exit 0; for `show` it is `not_found`. An `error` exits 1. A usage error (no
+words to search for, an empty question, a bad `--limit`, a missing argument) exits 1 with
 nothing on stdout and the message on stderr. `--help` prints to stdout as
 usual.
 

@@ -1,4 +1,4 @@
-// The knowledge base of saved runs: `drsh kb search|show --json`, read offline.
+// The knowledge base of saved runs: `drsh kb search|show|check --json`, read offline.
 // It needs a drsh new enough to have the command, and nothing else: no
 // model, no bridge, no search service. Its results are what earlier runs
 // saved, kept apart from a live run's (result.ts).
@@ -10,12 +10,13 @@ import type { PlainResult } from "./runner.ts";
 // page's whole saved text (up to 40000 bytes).
 export const maxModelChars = 12_000;
 
-export type KBRequest = { action: "search"; query: string; limit?: number } | { action: "show"; id: string };
+export type KBRequest = { action: "search"; query: string; limit?: number } | { action: "show"; id: string } | { action: "check"; question: string };
 
 // kbArgs is the drsh command line for r against the runs under root.
 export function kbArgs(r: KBRequest, root: string): string[] {
 	// The value goes after "--": a query starting with "-" is not a flag.
 	if (r.action === "show") return ["kb", "show", `--reports=${root}`, "--json", "--", r.id];
+	if (r.action === "check") return ["kb", "check", `--reports=${root}`, "--json", "--", r.question];
 	const args = ["kb", "search", `--reports=${root}`, "--json"];
 	if (r.limit !== undefined) args.push(`--limit=${r.limit}`);
 	return [...args, "--", r.query];
@@ -64,13 +65,21 @@ export type Capture = {
 
 export type ShowResult = { kb: 1; capture: Capture | null; error: KBError | null };
 
+// An earlier run of the same question: complete, failed (saved with an
+// error, its report incomplete) or stopped (a checkpoint, resumable).
+type Asked = { path: string; question: string; title: string | null; run_date: string | null; state: "complete" | "failed" | "stopped" };
+
+export type CheckResult = { kb: 1; question: string; root: string; runs: Asked[]; total: number; skipped: { path: string; reason: string }[]; error: KBError | null };
+
+type Answer = SearchResult | ShowResult | CheckResult;
+
 type KBError = { code: string; message: string };
 
 // readKB is drsh's answer, or the reason there is none, in the order
 // that tells them apart: a stop, a drsh without the command, a usage error
 // (no JSON on stdout), the envelope's own error, then an envelope this
 // extension does not know.
-export function readKB<T extends SearchResult | ShowResult>(r: PlainResult, action: "search" | "show"): T {
+export function readKB<T extends Answer>(r: PlainResult, action: KBRequest["action"]): T {
 	if (r.aborted) throw new Error("research_kb was cancelled");
 	const stdout = r.stdout.trim();
 	if (r.code !== 0 && /unknown command "kb"/.test(r.stderr)) {
@@ -93,7 +102,7 @@ export function readKB<T extends SearchResult | ShowResult>(r: PlainResult, acti
 		throw new Error(`drsh kb: ${out.error.message} (${out.error.code}).${again}`);
 	}
 	// An answer must be whole: the formatters read every field below.
-	const whole = action === "search" ? wholeSearch(out as SearchResult) : wholeCapture((out as ShowResult).capture);
+	const whole = action === "search" ? wholeSearch(out as SearchResult) : action === "check" ? wholeCheck(out as CheckResult) : wholeCapture((out as ShowResult).capture);
 	if (r.code !== 0 || !whole) {
 		throw new Error(`drsh kb gave an incomplete answer (exit ${r.code}): ${stdout.slice(0, 200)}`);
 	}
@@ -109,6 +118,27 @@ function wholeSearch(s: SearchResult): boolean {
 		Array.isArray(s.skipped) &&
 		s.results.every((g) => isObject(g) && isObject(g.best) && wholeRun(g.best.run) && isObject(g.best.match) && Array.isArray(g.other_captures))
 	);
+}
+
+const states = new Set(["complete", "failed", "stopped"]);
+
+function wholeCheck(c: CheckResult): boolean {
+	return (
+		typeof c.question === "string" &&
+		typeof c.root === "string" &&
+		Array.isArray(c.runs) &&
+		Array.isArray(c.skipped) &&
+		Number.isInteger(c.total) &&
+		c.total >= c.runs.length &&
+		c.runs.every((r) => wholeRun(r) && states.has(r.state) && (r.run_date === null || typeof r.run_date === "string"))
+	);
+}
+
+// unread is what a check could not read, said beside its answer: a run
+// among those files may be of this question, so "none" is not certain.
+function unread(res: CheckResult): string | undefined {
+	const n = res.skipped.length;
+	return n ? `${n} saved file${n === 1 ? "" : "s"} could not be read, so a run among them may be missed` : undefined;
 }
 
 function wholeCapture(c: unknown): boolean {
@@ -193,6 +223,42 @@ export function showText(res: ShowResult): string {
 				? "Saved search snippet (the page itself could not be read)"
 				: "Saved text of unknown kind";
 	return cap(`${head}\n\n${label}:\n${c.text}`);
+}
+
+const stateLabel = { complete: "complete", failed: "failed, report incomplete", stopped: "stopped, can be resumed" } as const;
+
+function askedLine(r: Asked): string {
+	return `${date(r.run_date)} · ${stateLabel[r.state] ?? r.state} · ${r.path}`;
+}
+
+// checkText is a check as the model reads it: whether this exact question
+// was researched before, and each run, newest first.
+export function checkText(res: CheckResult): string {
+	const note = unread(res);
+	if (res.total === 0) {
+		const scope = `(the same question; a reworded one is found by action search)`;
+		if (!note) return `"${res.question}" was not researched before under ${res.root} ${scope}.`;
+		return `No earlier run of "${res.question}" under ${res.root} ${scope}. But ${note}.`;
+	}
+	const lines = [`"${res.question}" was researched before: ${res.total} run(s) under ${res.root}, newest first:`];
+	for (const r of res.runs) lines.push(`- ${askedLine(r)}`);
+	if (res.total > res.runs.length) lines.push(`- and ${res.total - res.runs.length} older`);
+	if (note) lines.push(`(${note}.)`);
+	return cap(lines.join("\n"));
+}
+
+// earlierLines is a check as the plan review shows it, under the plan:
+// nothing when the question is new, otherwise the count and the newest
+// runs. It informs, before the user approves; the run searches afresh
+// either way, and nothing of the earlier runs reaches it.
+export function earlierLines(res: CheckResult, most = 3): string[] {
+	const note = unread(res);
+	if (res.total === 0) return note ? ["", `No earlier run of this question found, but ${note}`] : [];
+	const lines = ["", `Researched before: ${res.total} earlier run${res.total === 1 ? "" : "s"} of this question (this run searches afresh)`];
+	for (const r of res.runs.slice(0, most)) lines.push(`  ${askedLine(r)}`);
+	if (res.total > Math.min(most, res.runs.length)) lines.push(`  and ${res.total - Math.min(most, res.runs.length)} more`);
+	if (note) lines.push(`  (${note})`);
+	return lines;
 }
 
 function cap(text: string): string {

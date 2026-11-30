@@ -14,7 +14,7 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { type AgentToolResult, type ExtensionAPI, type ExtensionContext, ExtensionEditorComponent, type Theme } from "@earendil-works/pi-coding-agent";
 import { Box, CancellableLoader, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type, type TSchema } from "typebox";
-import { kbArgs, readKB, searchText, showText, type KBRequest, type SearchResult, type ShowResult } from "./kb.ts";
+import { kbArgs, readKB, searchText, showText, type KBRequest, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, type Answer, type NewRun } from "./args.ts";
 import { startBridge, type Bridge } from "./bridge.ts";
 import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, runInstaller } from "./install.ts";
@@ -50,6 +50,10 @@ const searchCheckMs = 15_000;
 // versionCheckMs bounds the `drsh --version` a local-search handoff reads,
 // which answers at once; past it, the handoff names the full doctor.
 const versionCheckMs = 5_000;
+// checkWait bounds the review's check for earlier runs: it reads the head
+// of each saved run (a quarter of a second for three hundred), and the
+// review shows nothing until it answers.
+const checkWait = 3_000;
 const runEntry = "deep-research-run";
 
 // Resumed is the model a resume goes on (undefined: the default), and the
@@ -667,12 +671,15 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const stop = "Cancel";
 		let plan = (raw ?? {}) as Plan;
 		const planned = subTopicNames(plan).length;
+		// Asked once, for the question as planned: whether it was
+		// researched before, said while the user can still decide.
+		const earlier = await earlierRuns(plan.question, signal);
 		const max = settings.find((x) => x.key === "topics")?.max;
 		// notice is why the last edit was not taken, shown under the options.
 		let notice: string | undefined;
 		try {
 			for (;;) {
-				showLines(ctx, "deep-research-plan", planLines(plan, planned));
+				showLines(ctx, "deep-research-plan", [...planLines(plan, planned), ...earlier]);
 				const pick = await pickWithNotice(ctx, "Review the plan", [run, edit, stop], { notice, signal });
 				notice = undefined;
 				if (pick === undefined || pick === stop) return "stop";
@@ -690,6 +697,43 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			}
 		} finally {
 			showLines(ctx, "deep-research-plan", undefined);
+		}
+	}
+
+	// earlierRuns is the review's lines on the earlier runs of question
+	// under this extension's runs: none for a new question, and a line
+	// saying so when the check could not be made, which is not "none". It
+	// waits at most checkWait: it is advice, and the review waits on it.
+	//
+	// The wait ends at checkWait or the caller's stop whether or not drsh has
+	// exited: the runner's stop waits for the child, up to its own grace,
+	// and the review is not held for that.
+	async function earlierRuns(question: string | undefined, signal?: AbortSignal): Promise<string[]> {
+		if (!question?.trim() || signal?.aborted) return [];
+		const stop = new AbortController();
+		const couldNot = (why: string) => ["", `Could not check for earlier runs of this question: ${why}`];
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let onAbort: (() => void) | undefined;
+		const cut = new Promise<string[]>((resolve) => {
+			timer = setTimeout(() => resolve(couldNot("it took too long")), checkWait);
+			onAbort = () => resolve([]);
+			signal?.addEventListener("abort", onAbort, { once: true });
+		});
+		const check = (async () => {
+			try {
+				const res = await runPlain(bin(), kbArgs({ action: "check", question }, reportsRoot()), { signal: stop.signal });
+				return earlierLines(readKB<CheckResult>(res, "check"));
+			} catch (err) {
+				return couldNot((err as Error).message.replace(/^drsh kb: /, ""));
+			}
+		})();
+		try {
+			return await Promise.race([check, cut]);
+		} finally {
+			clearTimeout(timer);
+			if (onAbort) signal?.removeEventListener("abort", onAbort);
+			// A check still running is stopped; it ends on its own time.
+			stop.abort();
 		}
 	}
 
@@ -1562,12 +1606,14 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			const e = err as NodeJS.ErrnoException;
 			throw e.code === "ENOENT" ? new Error(`drsh was not found${binOverride ? ` (${binOverride})` : ""}.\n${installHelp}`) : e;
 		}
-		const answer = r.action === "show" ? readKB<ShowResult>(res, "show") : readKB<SearchResult>(res, "search");
 		// readKB checks the shape the formatters walk; a field of the
 		// wrong type below that is still drsh's answer gone wrong, not a crash.
 		try {
-			return r.action === "show" ? showText(answer as ShowResult) : searchText(answer as SearchResult);
-		} catch {
+			if (r.action === "show") return showText(readKB<ShowResult>(res, "show"));
+			if (r.action === "check") return checkText(readKB<CheckResult>(res, "check"));
+			return searchText(readKB<SearchResult>(res, "search"));
+		} catch (err) {
+			if (!(err instanceof TypeError)) throw err;
 			throw new Error(`drsh kb gave an incomplete answer: ${res.stdout.trim().slice(0, 200)}`);
 		}
 	}
@@ -1576,11 +1622,13 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		name: "research_kb",
 		label: "Search saved research",
 		description:
-			"Search the sources earlier deep_research runs saved, offline (no new search, no model): which pages they read, what text they kept, and the fact-check's quotes and verdicts. action search finds pages by query; action show gives one capture by the id a search printed. Saved text is what the page said at the run date: for current evidence, start a new deep_research run.",
+			"Search the sources earlier deep_research runs saved, offline (no new search, no model): which pages they read, what text they kept, and the fact-check's quotes and verdicts. action search finds pages by query; action show gives one capture by the id a search printed; action check says whether this same question was researched before, and lists those runs. Saved text is what the page said at the run date: for current evidence, start a new deep_research run.",
 		promptSnippet: "Look up what earlier research runs found (offline, saved sources and verdicts)",
 		parameters: Type.Object({
-			action: StringEnum(["search", "show"] as const, { description: "search: find saved sources; show: one capture by id." }),
-			query: Type.Optional(Type.String({ description: "For search: the words to look for." })),
+			action: StringEnum(["search", "show", "check"] as const, {
+				description: "search: find saved sources; show: one capture by id; check: earlier runs of this same question.",
+			}),
+			query: Type.Optional(Type.String({ description: "For search: the words to look for. For check: the question, as it would be asked." })),
 			id: Type.Optional(Type.String({ description: "For show: a capture id from a search." })),
 			limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100, description: "For search: most pages to list (default 10)." })),
 			reports: Type.Optional(Type.String({ description: "Folder the runs were saved under. Default: this extension's runs (DEEP_RESEARCH_PI_RUNS)." })),
@@ -1590,6 +1638,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			if (params.action === "show") {
 				if (!params.id) throw new Error("show needs the id of a capture from a search");
 				r = { action: "show", id: params.id };
+			} else if (params.action === "check") {
+				if (!params.query?.trim()) throw new Error("check needs the question as query");
+				r = { action: "check", question: params.query };
 			} else {
 				if (!params.query) throw new Error("search needs a query");
 				r = { action: "search", query: params.query, limit: params.limit };
@@ -1600,15 +1651,16 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	});
 
 	pi.registerCommand("research-kb", {
-		description: "Search the sources earlier runs saved: /research-kb <query>, or /research-kb show <id>",
+		description: "Search the sources earlier runs saved: /research-kb <query>, /research-kb show <id>, or /research-kb check <question>",
 		handler: async (args, ctx) => {
 			const text = args.trim();
 			if (!text) {
-				ctx.ui.notify("Usage: /research-kb <query>, or /research-kb show <id>", "info");
+				ctx.ui.notify("Usage: /research-kb <query>, /research-kb show <id>, or /research-kb check <question>", "info");
 				return;
 			}
 			const show = /^show\s+(\S+)$/.exec(text);
-			const r: KBRequest = show ? { action: "show", id: show[1] } : { action: "search", query: text };
+			const check = /^check\s+([\s\S]+)$/.exec(text);
+			const r: KBRequest = show ? { action: "show", id: show[1] } : check ? { action: "check", question: check[1] } : { action: "search", query: text };
 			try {
 				pi.sendMessage({ customType: "deep-research-kb", content: await kb(r, undefined), display: true });
 			} catch (err) {

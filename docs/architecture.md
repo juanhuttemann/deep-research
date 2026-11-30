@@ -559,6 +559,9 @@ the chart layout both the SVG and the PDF draw), pure and deterministic. Imports
 sequencing must not move into `agent`.
 
 `kb` is the knowledge base of saved research: it searches saved runs' `.json` files offline (`drsh kb`),
+and `check` lists the saved runs of one question from the head of each
+file, never the index (the CLI's `kb.HeadReader` knows the schema). Nothing
+it finds goes into a run: the skill and Pi only tell the user. The rest is search,
 with an SQLite FTS5 index built from them (`modernc.org/sqlite`: no cgo,
 so every target still cross-compiles). The run files stay the evidence:
 `show` reads the file itself and checks its digest, never the index. The

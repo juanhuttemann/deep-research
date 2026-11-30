@@ -16,6 +16,13 @@ notice when a session starts. Versions before 0.3.0 are listed under
   kept, and on `show` the fact-check's quotes with their verdicts and claim
   statuses. They need no model and work before drsh's settings load. A
   drsh without the command is asked to `drsh update`.
+- The plan review says when the question was researched before: the
+  earlier runs of the same question (ignoring case and spacing) under the
+  extension's runs, newest first, each complete, failed or stopped, from
+  `drsh kb check`. It is advice: the run still searches afresh, and
+  nothing of the earlier runs reaches it. A check that cannot be made
+  (an old drsh, past three seconds) says so instead of saying nothing.
+  `research_kb` and `/research-kb` take `check` too.
 
 ## [0.7.1] - 2026-11-29
 

@@ -120,6 +120,8 @@ type Claim struct {
 type Base struct {
 	Root   string
 	Decode Decoder
+	// Head reads what Check needs of a file; only Check uses it.
+	Head HeadReader
 }
 
 // RunInfo is the run a capture comes from.

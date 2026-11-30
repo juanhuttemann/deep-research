@@ -56,6 +56,13 @@ if (args[0] === "kb") {
 		setInterval(() => {}, 1000);
 		await new Promise(() => {});
 	}
+	// stubborn hangs past a SIGINT, as a drsh stuck in a read might; it
+	// leaves on its own after five seconds, so the test run is not held.
+	if (mode === "stubborn") {
+		process.on("SIGINT", () => {});
+		setTimeout(() => process.exit(1), 5000);
+		await new Promise(() => {});
+	}
 	if (mode === "stale") {
 		const error = { code: "stale_capture", message: "run-1/x.json has changed since this capture was found; search again" };
 		process.stdout.write(JSON.stringify({ kb: 1, capture: null, error }) + "\n");
@@ -69,6 +76,14 @@ if (args[0] === "kb") {
 	}
 	if (mode === "partial") {
 		process.stdout.write(JSON.stringify({ kb: 1, error: null }) + "\n");
+		process.exit(0);
+	}
+	if (args[1] === "check") {
+		// The fixture's runs are of its own question; any other is new.
+		const checked = JSON.parse(readFileSync(join(fixtures, "kb-check.json"), "utf8").replaceAll('"REPORTS"', JSON.stringify(reports)));
+		const question = args[args.length - 1];
+		if (question !== checked.question) Object.assign(checked, { question, runs: [], total: 0 });
+		process.stdout.write(JSON.stringify(checked) + "\n");
 		process.exit(0);
 	}
 	const name = args[1] === "show" ? "kb-show.json" : "kb-search.json";
@@ -122,7 +137,7 @@ if (args.includes("--plan-only") && process.env.FAKE_HANG_PLAN) {
 	setInterval(() => {}, 1000);
 } else if (args.includes("--plan-only")) {
 	// FAKE_INSTANT plans as drsh does at the instant depth: the plan says so.
-	const plan = { question: "q", sub_topics: [{ id: "1", name: "Benchmarks" }], ...(process.env.FAKE_INSTANT ? { instant: true } : {}) };
+	const plan = { question: process.env.FAKE_PLAN_QUESTION ?? "q", sub_topics: [{ id: "1", name: "Benchmarks" }], ...(process.env.FAKE_INSTANT ? { instant: true } : {}) };
 	process.stdout.write(JSON.stringify({ type: "plan", plan }) + "\n");
 	process.stdout.write(JSON.stringify({ type: "done", status: "complete" }) + "\n");
 	process.exit(0);

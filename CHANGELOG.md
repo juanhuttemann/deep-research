@@ -18,6 +18,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   `.json` changed since the search makes its old capture IDs stale rather
   than silently pointing at the new contents. The index lives in the user's cache
   folder, private to them, and can be deleted while no search runs.
+- `drsh kb check "<question>"` says whether this same question was
+  researched before: its saved runs, newest first, each complete, failed
+  or stopped (a checkpoint to resume). The same question means equal but
+  for case and spacing, so a question with one word changed is another;
+  reworded ones are `kb search`'s. It reads only the head of each file, so
+  it answers in about 0.3 s for 312 runs. The bundled skill runs it before
+  starting a run and tells you what it found; the run still researches
+  afresh, with nothing of the earlier runs in it.
 
 ### Changed
 

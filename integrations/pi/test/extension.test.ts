@@ -7,7 +7,7 @@ import { getKeybindings } from "@earendil-works/pi-tui";
 import { initTheme, type Theme } from "@earendil-works/pi-coding-agent";
 import type { SettingsMenu } from "../src/menu.ts";
 import { implied, step, valueLabel } from "../src/settings.ts";
-import { fakeDrsh, serve, settings } from "./helpers.ts";
+import { fakeDrsh, fixture, serve, settings } from "./helpers.ts";
 
 // The extension's state across calls, through a stand-in for Pi's API: the
 // tools and commands it registers, the session entries it appends, and a
@@ -532,7 +532,7 @@ test("a /research run's message is drawn as its card, not the text the model rea
 // select answers through pick, the editor through edit, and the view above
 // the editor is kept in widget.
 function uiCtx(f: Awaited<ReturnType<typeof load>>, pick: (title: string, options: string[]) => string | undefined, edit?: () => string | undefined) {
-	const seen = { widget: "", titles: [] as string[], options: new Map<string, string[][]>() };
+	const seen = { widget: "", plan: [] as string[], titles: [] as string[], options: new Map<string, string[][]>() };
 	// Loosely typed: a test swaps in its own dialogs (custom, input).
 	const ctx: { ui: Record<string, any>; [k: string]: any } = {
 		...f.ctx,
@@ -540,7 +540,10 @@ function uiCtx(f: Awaited<ReturnType<typeof load>>, pick: (title: string, option
 		ui: {
 			...f.ctx.ui,
 			theme: { fg: (_c: string, t: string) => t, bold: (t: string) => t },
-			setWidget: (key: string, lines?: string[]) => void (key === "deep-research" && (seen.widget = lines?.join("\n") ?? "")),
+			setWidget: (key: string, lines?: string[]) => {
+				if (key === "deep-research") seen.widget = lines?.join("\n") ?? "";
+				if (key === "deep-research-plan" && lines) seen.plan.push(lines.join("\n"));
+			},
 			input: async () => "a question",
 			editor: async () => edit?.(),
 			select: async (title: string, options: string[]) => {
@@ -556,7 +559,7 @@ function uiCtx(f: Awaited<ReturnType<typeof load>>, pick: (title: string, option
 // readOnly is a drsh call that spends and changes nothing: its settings,
 // the doctor the local-search offer reads, and its version, which picks
 // the guide and the check handed to the agent.
-const readOnly = (a: string[]) => a[0] === "settings" || a[0] === "doctor" || a[0] === "--version";
+const readOnly = (a: string[]) => a[0] === "settings" || a[0] === "doctor" || a[0] === "--version" || a[0] === "kb";
 
 const logged = (log: string) => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]) : []);
 
@@ -1818,4 +1821,61 @@ test("/research-kb shows a search, a capture, and a failure as a notice", async 
 	assert.ok(f.notes.some((n) => /stale_capture.*Search again/.test(n)), f.notes.join("\n"));
 	assert.equal(f.notes.filter((n) => /incomplete answer/.test(n)).length, 2, f.notes.join("\n"));
 	assert.ok(f.notes.some((n) => /^Usage: \/research-kb/.test(n)), f.notes.join("\n"));
+});
+
+// A question asked again was planned and run with no word of the runs
+// already saved of it. The plan review now says so while the user decides,
+// through edits too, from one check; a question never asked says nothing,
+// and a check that could not be made says that, not "none". An instant
+// plan has no review and no check.
+test("the plan review says when the question was researched before", async () => {
+	const fjords = JSON.parse(readFileSync(fixture("kb-check.json"), "utf8")).question as string;
+	const earlier = /Researched before: 1 earlier run of this question[\s\S]*2026-03-01 · complete · run-1\/How-do-glaciers\.json/;
+	const cases: { env: Record<string, string>; want: RegExp | null; edits?: number; checks?: number; within?: number }[] = [
+		{ env: { FAKE_PLAN_QUESTION: fjords }, want: earlier, edits: 2 },
+		{ env: {}, want: null },
+		{ env: { FAKE_PLAN_QUESTION: fjords, FAKE_KB: "old" }, want: /Could not check for earlier runs of this question: this drsh has no kb command/ },
+		{ env: { FAKE_PLAN_QUESTION: fjords, FAKE_KB: "stubborn" }, want: /Could not check for earlier runs of this question: it took too long/, within: 4500 },
+		{ env: { FAKE_PLAN_QUESTION: fjords, FAKE_INSTANT: "1" }, want: null, checks: 0 },
+	];
+	for (const c of cases) {
+		const dir = mkdtempSync(join(tmpdir(), "pi-dr-check-"));
+		const log = join(dir, "args.log");
+		try {
+			await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir, ...c.env }, async () => {
+				const f = await load(fakeDrsh);
+				let edits = c.edits ?? 0;
+				const atReview: string[] = [];
+				const { ctx, seen } = uiCtx(
+					f,
+					(title, options) => {
+						if (title !== "Review the plan") return "▶ Start";
+						// What the user sees while deciding, not after.
+						atReview.push(seen.plan.at(-1) ?? "");
+						return edits-- > 0 ? "Edit sub-topics" : options[0];
+					},
+					() => "Benchmarks\nMemory use",
+				);
+				const began = Date.now();
+				const r = await f.tools.get("deep_research")!.execute("1", { question: "q", mode: "quick" }, undefined, undefined, ctx);
+				assert.equal(r.details.outcome.status, "complete");
+				if (c.within) assert.ok(Date.now() - began < c.within, `the review waited ${Date.now() - began} ms on the check`);
+				for (const shown of atReview) {
+					if (c.want) assert.match(shown, c.want);
+					else assert.ok(!/Researched before|Could not check/.test(shown), shown);
+				}
+				assert.equal(atReview.length, c.checks === 0 ? 0 : (c.edits ?? 0) + 1, `reviews: ${atReview.length}`);
+				const checks = logged(log).filter((a) => a[0] === "kb");
+				assert.equal(checks.length, c.checks ?? 1, JSON.stringify(checks));
+				if (checks.length) assert.deepEqual(checks[0].slice(0, 4), ["kb", "check", `--reports=${dir}`, "--json"]);
+				// Advice only: nothing of it reaches the run.
+				const runArgs = logged(log).filter((a) => a.some((x) => x.startsWith("--plan=")));
+				assert.ok(runArgs.length === 1 && !runArgs[0].includes("kb"), JSON.stringify(runArgs));
+				const planFile = runArgs[0].find((x) => x.startsWith("--plan="))!.slice("--plan=".length);
+				assert.ok(!/Researched before|How-do-glaciers/.test(readFileSync(planFile, "utf8")), "the check reached the plan");
+			});
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}
 });

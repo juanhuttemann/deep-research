@@ -551,3 +551,24 @@ func TestExcerptKeepsTheMatchAfterAHugeToken(t *testing.T) {
 		t.Fatalf("excerpt %v, want one under the cap that keeps glacier", e)
 	}
 }
+
+// The same question asked again, and only that: a question reworded, or
+// one word changed, is another question.
+func TestSameQuestion(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{"Why do glaciers move?", "why do  GLACIERS move?", true},
+		{" Why do glaciers move?\n", "Why do glaciers move?", true},
+		{"Straße im Winter?", "STRASSE im Winter?", false}, // simple folding only
+		{"Ölpreis 2025?", "ölpreis 2025?", true},
+		{"Why do glaciers move?", "Why do glaciers move", false},
+		{"Is A cheaper than B?", "Is A more expensive than B?", false},
+		{"Top 3 lakes", "Top 5 lakes", false},
+	} {
+		if got := SameQuestion(c.a, c.b); got != c.same {
+			t.Errorf("SameQuestion(%q, %q) = %v, want %v", c.a, c.b, got, c.same)
+		}
+	}
+}

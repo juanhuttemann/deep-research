@@ -1,0 +1,17 @@
+{
+  "kb": 1,
+  "question": "How do glaciers carve fjords?",
+  "root": "REPORTS",
+  "runs": [
+    {
+      "path": "run-1/How-do-glaciers.json",
+      "question": "How do glaciers carve fjords?",
+      "title": "Glacial fjords",
+      "run_date": "2026-03-01T10:00:00Z",
+      "state": "complete"
+    }
+  ],
+  "total": 1,
+  "skipped": [],
+  "error": null
+}

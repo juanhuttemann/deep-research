@@ -1,16 +1,20 @@
 package cli
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/kb"
+	"github.com/juanhuttemann/deep-research/internal/replay"
 	"github.com/juanhuttemann/deep-research/internal/ui"
 )
 
@@ -27,7 +31,8 @@ func kbCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "kb",
 		Short: "the knowledge base of your saved research: search it offline",
-		Long: "Search the pages and citations saved runs kept, and show one with the fact-check's quotes and verdicts.\n" +
+		Long: "Search the pages and citations saved runs kept, show one with the fact-check's quotes and verdicts,\n" +
+			"and check whether a question was researched before.\n" +
 			"Reads the reports directory and its immediate subdirectories; needs no key, search engine or network.",
 	}
 	cmd.PersistentFlags().String("reports", "reports", "directory the runs were saved to")
@@ -45,14 +50,21 @@ func kbCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE:  runKBShow,
 	}
-	cmd.AddCommand(search, show)
+	check := &cobra.Command{
+		Use:   "check <question>",
+		Short: "list the saved runs of this same question, newest first",
+		Args:  cobra.MinimumNArgs(1),
+		RunE:  runKBCheck,
+	}
+	check.Flags().Int("limit", kbDefaultLimit, fmt.Sprintf("most runs to list (1-%d)", kbMaxLimit))
+	cmd.AddCommand(search, show, check)
 	return cmd
 }
 
 func kbOf(cmd *cobra.Command) (kb.Base, bool) {
 	reports, _ := cmd.Flags().GetString("reports")
 	asJSON, _ := cmd.Flags().GetBool("json")
-	return kb.Base{Root: reports, Decode: decodeRun}, asJSON
+	return kb.Base{Root: reports, Decode: decodeRun, Head: readHead}, asJSON
 }
 
 func runKBSearch(cmd *cobra.Command, args []string) error {
@@ -75,6 +87,44 @@ func runKBSearch(cmd *cobra.Command, args []string) error {
 		fmt.Fprintln(cmd.ErrOrStderr(), "note:", res.Notice)
 	}
 	return kbOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printSearch(w, res) })
+}
+
+func runKBCheck(cmd *cobra.Command, args []string) error {
+	question := strings.Join(args, " ")
+	limit, _ := cmd.Flags().GetInt("limit")
+	if limit < 1 || limit > kbMaxLimit {
+		return fmt.Errorf("--limit must be between 1 and %d", kbMaxLimit)
+	}
+	if strings.TrimSpace(question) == "" {
+		return errors.New("the question is empty")
+	}
+	a, asJSON := kbOf(cmd)
+	res, err := a.Check(cmd.Context(), question, limit)
+	if res == nil {
+		return err
+	}
+	return kbOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printCheck(w, res) })
+}
+
+func printCheck(w io.Writer, res *kb.CheckResult) {
+	for _, s := range res.Skipped {
+		fmt.Fprintf(w, "skipped %s: %s\n", s.Path, s.Reason)
+	}
+	if res.Total == 0 && len(res.Skipped) > 0 {
+		fmt.Fprintf(w, "no earlier run of this question in %s, but %d file(s) could not be read\n", res.Root, len(res.Skipped))
+		return
+	}
+	if res.Total == 0 {
+		fmt.Fprintf(w, "not researched before in %s\n", res.Root)
+		return
+	}
+	fmt.Fprintf(w, "researched before: %d run(s) of this question in %s\n", res.Total, res.Root)
+	for _, r := range res.Runs {
+		fmt.Fprintf(w, "  %s  %-8s  %s\n", runDate(r.RunDate), r.State, r.Path)
+	}
+	if n := res.Total - len(res.Runs); n > 0 {
+		fmt.Fprintf(w, "  and %d older\n", n)
+	}
 }
 
 func runKBShow(cmd *cobra.Command, args []string) error {
@@ -368,4 +418,145 @@ func verdictKeys(raw json.RawMessage) []bool {
 		out[i] = ok && string(v) != "null"
 	}
 	return out
+}
+
+// headStops are keys after which a head holds nothing a check reads, in
+// the order ui and replay write them: a run's sources, pages and timeline,
+// a checkpoint's searches. Reading on would read megabytes to learn
+// nothing. A file whose keys so far are not in the writer's order (an
+// older schema, a hand edit) may hold one it needs further on, so it is
+// read to the end: slower, never wrong. A file whose keys do come in the
+// writer's order is taken as the writer's: a key added after its stop by
+// hand (an "error" after the sources) is not seen. The check is advice,
+// and reading every file whole to rule that out would read every page.
+var headStops = map[string]bool{"citations": true, "pages": true, "passages": true,
+	"sub_agent_notes": true, "timeline": true, "searches": true}
+
+// metaOrder and traceOrder are the writers' key orders: the fields of
+// ui.Meta and replay.Trace as encoding/json writes them.
+var (
+	metaOrder  = keyOrder(reflect.TypeFor[ui.Meta]())
+	traceOrder = keyOrder(reflect.TypeFor[replay.Trace]())
+)
+
+func keyOrder(t reflect.Type) map[string]int {
+	order := map[string]int{}
+	for i := range t.NumField() {
+		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
+		if name != "" && name != "-" {
+			order[name] = i
+		}
+	}
+	return order
+}
+
+// runHead and checkpointHead are the keys a check reads of each. They
+// differ: a checkpoint's "report" is the report's shape, an object, and
+// its "version" a number.
+type runHead struct {
+	Question, Title, Report, Error, Version string
+	Timestamp                               time.Time
+}
+
+type checkpointHead struct {
+	Question, Title string
+	// Sub-topics as --resume reads them: a plan of anything else is not
+	// one it can resume.
+	Plan []agent.SubTopic
+}
+
+// readHead is the knowledge base's HeadReader: the question, title, date
+// and outcome at the head of a run's .json, or the question and title of a
+// checkpoint, held to the shapes Search and --resume hold them to.
+func readHead(r io.Reader, checkpoint bool) (kb.Head, error) {
+	dec := json.NewDecoder(bufio.NewReader(r))
+	notRun := func(why string) error { return kb.Rejected(kb.SkipNotARun, errors.New(why)) }
+	if checkpoint {
+		var h checkpointHead
+		seen, err := decodeHead(dec, traceOrder, map[string]any{"question": &h.Question, "title": &h.Title, "plan": &h.Plan}, "question", "plan")
+		switch {
+		case err != nil:
+			return kb.Head{}, err
+		case strings.TrimSpace(h.Question) == "" || !seen["plan"] || len(h.Plan) == 0:
+			return kb.Head{}, notRun("not a checkpoint: no question or plan")
+		}
+		return kb.Head{Question: h.Question, Title: h.Title, State: kb.StateComplete}, nil
+	}
+	var h runHead
+	fields := map[string]any{"question": &h.Question, "title": &h.Title, "report": &h.Report,
+		"error": &h.Error, "timestamp": &h.Timestamp, "version": &h.Version}
+	seen, err := decodeHead(dec, metaOrder, fields, "question", "report")
+	switch {
+	case err != nil:
+		return kb.Head{}, err
+	case strings.TrimSpace(h.Question) == "" || strings.TrimSpace(h.Report) == "":
+		return kb.Head{}, notRun("no question or report")
+	case !seen["citations"]:
+		return kb.Head{}, notRun("no citations")
+	case seen["version"] && h.Version != "1":
+		return kb.Head{}, notRun("unsupported version")
+	}
+	out := kb.Head{Question: h.Question, Title: h.Title, RunDate: h.Timestamp, State: kb.StateComplete}
+	if h.Error != "" {
+		out.State = kb.StateFailed
+	}
+	return out, nil
+}
+
+// decodeHead decodes the object's keys named in fields into them, and
+// returns the keys it read. It stops at the first of headStops once every
+// key in need is read and every key so far came in order (the writer's);
+// otherwise it reads on.
+func decodeHead(dec *json.Decoder, order map[string]int, fields map[string]any, need ...string) (map[string]bool, error) {
+	invalid := func(err error) error { return kb.Rejected(kb.SkipInvalidJSON, err) }
+	if tok, err := dec.Token(); err != nil {
+		return nil, invalid(err)
+	} else if tok != json.Delim('{') {
+		return nil, kb.Rejected(kb.SkipNotARun, errors.New("not a JSON object"))
+	}
+	seen := map[string]bool{}
+	last, ordered := -1, true
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return nil, invalid(err)
+		}
+		key, _ := tok.(string)
+		seen[key] = true
+		at, known := order[key]
+		ordered = ordered && known && at > last
+		last = at
+		if headStops[key] && ordered && hasAll(seen, need) {
+			return seen, nil
+		}
+		dst, ok := fields[key]
+		if !ok {
+			var skip json.RawMessage
+			dst = &skip
+		}
+		if err := dec.Decode(dst); err != nil {
+			// A value of the wrong type is not a run's; one cut short or
+			// malformed is not JSON.
+			var typed *json.UnmarshalTypeError
+			if errors.As(err, &typed) {
+				return nil, kb.Rejected(kb.SkipNotARun, fmt.Errorf("%s: %w", key, err))
+			}
+			return nil, invalid(err)
+		}
+	}
+	// Read to the end, the object must close: a file cut short in another
+	// order is not JSON.
+	if _, err := dec.Token(); err != nil {
+		return nil, invalid(err)
+	}
+	return seen, nil
+}
+
+func hasAll(seen map[string]bool, keys []string) bool {
+	for _, k := range keys {
+		if !seen[k] {
+			return false
+		}
+	}
+	return true
 }
