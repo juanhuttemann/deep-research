@@ -1328,8 +1328,6 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		let revisitTouched = false;
 		// The pages the user can tick: the agent's, then the last search's.
 		const candidates = [...o.revisit, ...(o.found?.pages ?? []).filter((p) => !o.revisit.some((q) => q.id === p.id))];
-		// Looked up already: the agent's were before the screen opened.
-		const known = new Set(o.revisit.map((p) => p.id));
 		let modelTouched = false;
 		let selected = 0;
 		// touched is the settings the user changed here: one stepped away
@@ -1437,9 +1435,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 					ctx.ui.notify("An instant run reads no page again: pick another depth, or drop the pages to revisit", "warning");
 					continue;
 				}
-				// An added page is looked up before it is approved: one gone or
-				// changed since the search is named, to untick.
-				const bad = await unresolved(revisit.filter((p) => !known.has(p.id)), o.signal);
+				// A capture can disappear while the settings screen is open,
+				// including one looked up before the screen opened.
+				const bad = await unresolved(revisit, o.signal);
 				if (o.signal.aborted) return undefined;
 				if (bad) {
 					ctx.ui.notify(bad, "warning");

@@ -134,8 +134,8 @@ if (args[0] === "ask") {
 	process.exit(0);
 }
 
-function replay(name) {
-	const text = readFileSync(join(fixtures, name), "utf8").replaceAll("REPORTS", reports);
+function replay(name, stem = "run") {
+	const text = readFileSync(join(fixtures, name), "utf8").replaceAll("REPORTS/run.", `REPORTS/${stem}.`).replaceAll("REPORTS", reports);
 	process.stdout.write(text);
 }
 
@@ -188,8 +188,9 @@ if (args.includes("--plan-only") && process.env.FAKE_HANG_PLAN) {
 		process.exit(2);
 	}
 	mkdirSync(reports, { recursive: true });
+	const stem = process.env.FAKE_RUN_STEM ?? "run";
 	// FAKE_NO_REPORT finishes the run with its report not written.
-	if (!process.env.FAKE_NO_REPORT) writeFileSync(join(reports, "run.md"), "# Report\n\nRust is faster [1].\n");
-	copyFileSync(join(fixtures, process.env.FAKE_JSON ?? "run.json"), join(reports, "run.json"));
-	replay(fixture);
+	if (!process.env.FAKE_NO_REPORT) writeFileSync(join(reports, `${stem}.md`), "# Report\n\nRust is faster [1].\n");
+	copyFileSync(join(fixtures, process.env.FAKE_JSON ?? "run.json"), join(reports, `${stem}.json`));
+	replay(fixture, stem);
 }

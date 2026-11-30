@@ -42,6 +42,11 @@ notice when a session starts. Versions before 0.3.0 are listed under
   hundred characters of base64 each, which an agent had to copy whole
   from one turn's search into the next turn's call.
 
+### Fixed
+
+- Start checks every selected revisit capture again. If one disappeared
+  while the settings were open, the user can untick it and continue.
+
 ## [0.7.1] - 2026-11-29
 
 ### Changed

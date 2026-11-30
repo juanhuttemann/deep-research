@@ -38,6 +38,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 		Use:          "drsh",
 		Short:        "AI-powered deep research agent",
 		SilenceUsage: true,
+		PreRunE:      validateResearchFlags,
 	}
 
 	// A question is a flag on the root, not a subcommand: `drsh -p "..."`.
@@ -176,6 +177,19 @@ func New(load func() (Deps, error)) *cobra.Command {
 		},
 	)
 	return root
+}
+
+// Cobra checks flag groups after PreRunE, before RunE can write a done event.
+func validateResearchFlags(cmd *cobra.Command, _ []string) error {
+	jsonl, _ := cmd.Flags().GetBool("jsonl")
+	if !jsonl {
+		return nil
+	}
+	err := cmd.ValidateFlagGroups()
+	if err != nil {
+		ui.JSONL{W: cmd.OutOrStdout()}.Emit(doneEvent(ui.RunResult{}, err))
+	}
+	return err
 }
 
 // LoadDeps loads the configuration commands run on. main loads it once

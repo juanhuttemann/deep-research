@@ -184,7 +184,8 @@ func TestSilentAndJSONLAreMutuallyExclusive(t *testing.T) {
 			Config: agent.Config{ModelCallTimeout: time.Second}},
 	}
 	cmd := New(func() (Deps, error) { return deps, nil })
-	cmd.SetOut(io.Discard)
+	var out bytes.Buffer
+	cmd.SetOut(&out)
 	cmd.SetErr(io.Discard)
 	cmd.SetIn(strings.NewReader(""))
 	cmd.SetArgs([]string{"-p", "q", "--silent", "--jsonl", "--reports", t.TempDir()})
@@ -194,6 +195,13 @@ func TestSilentAndJSONLAreMutuallyExclusive(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "silent") || !strings.Contains(err.Error(), "jsonl") {
 		t.Errorf("error should name both flags: %v", err)
+	}
+	var event ui.Event
+	if decodeErr := json.Unmarshal(out.Bytes(), &event); decodeErr != nil {
+		t.Fatalf("expected exactly one JSON event, got %q: %v", out.String(), decodeErr)
+	}
+	if event.Type != "done" || event.Status != "failed" || event.Detail != err.Error() {
+		t.Errorf("expected failed done event with flag error, got %+v", event)
 	}
 }
 

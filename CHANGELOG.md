@@ -66,6 +66,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- Mutually exclusive flags now end a `--jsonl` invocation with one failed
+  `done` event carrying the validation error.
 - An edits lock left by a crash that could not be removed (a directory in
   its way) made a save or report edit retry forever; it now fails with the
   error.

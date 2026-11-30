@@ -18,7 +18,10 @@ import (
 )
 
 // liveText is the page as revisitStub reads it now.
-const liveText = "LIVE-TEXT-SENTINEL a fjord today"
+const (
+	liveText = "LIVE-TEXT-SENTINEL a fjord today"
+	oldText  = "OLD-TEXT-SENTINEL A fjord forms where a glacier erodes a valley."
+)
 
 // revisitStub is the stub assistant that revisits pages, reading each as a
 // live page whose text carries a sentinel, and keeps every model prompt.
@@ -71,7 +74,7 @@ func oldCapture(t *testing.T) (root, id string) {
 	root = t.TempDir()
 	m := sidecar()
 	m.Citations[0].Title, m.Citations[0].Query = "OLD-TITLE-SENTINEL", "OLD-QUERY-SENTINEL fjord"
-	m.Pages["https://ice.example/fjord"] = "OLD-TEXT-SENTINEL A fjord forms where a glacier erodes a valley."
+	m.Pages["https://ice.example/fjord"] = oldText
 	writeJSON(t, filepath.Join(root, "run-1", "fjords.json"), m)
 	out, _, err := kbRun(t, "search", "--reports", root, "--json", "--", "fjord valley")
 	if err != nil {
@@ -112,6 +115,52 @@ func TestRevisitReadsTheChosenPageLive(t *testing.T) {
 	}
 	if len(m.Revisits) != 1 || m.Revisits[0].Outcome != ui.RevisitRead || m.Revisits[0].ID != id {
 		t.Errorf("the run's .json keeps %+v, want the page read", m.Revisits)
+	}
+}
+
+type revisitQuoteStub struct{ revisitStub }
+
+func (r *revisitQuoteStub) Analyze(_ context.Context, p string) (*agent.Analysis, error) {
+	r.note(p)
+	return &agent.Analysis{Claims: []agent.Claim{
+		{ID: "c1", Text: "The page describes erosion.", Sources: []string{"https://ice.example/fjord"}},
+		{ID: "c2", Text: "The page mentions a fjord today.", Sources: []string{"https://ice.example/fjord"}},
+	}}, nil
+}
+
+func (r *revisitQuoteStub) FactCheck(_ context.Context, p string) (*agent.FactCheckResult, error) {
+	r.note(p)
+	return &agent.FactCheckResult{Verdicts: []agent.Verdict{
+		{ID: "c1", Status: "supported", Evidence: []agent.Evidence{{Source: "https://ice.example/fjord", Quote: oldText}}},
+		{ID: "c2", Status: "supported", Evidence: []agent.Evidence{{Source: "https://ice.example/fjord", Quote: liveText}}},
+	}}, nil
+}
+
+func TestRevisitChecksQuotesAgainstTheLivePage(t *testing.T) {
+	root, id := oldCapture(t)
+	out := t.TempDir()
+	a := &revisitQuoteStub{}
+	if _, err := runCLI(t, out, a, "-p", "q", "--jsonl", "--clarify=off", "--reports", out, "--kb", root, "--revisit", id); err != nil {
+		t.Fatal(err)
+	}
+	records, err := filepath.Glob(filepath.Join(out, "*.json"))
+	if err != nil || len(records) != 1 {
+		t.Fatalf("run sidecar: %v, %v", records, err)
+	}
+	data, err := os.ReadFile(records[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m ui.Meta
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.Analysis == nil || len(m.Analysis.Claims) != 2 {
+		t.Fatalf("expected both claims, got %+v", m.Analysis)
+	}
+	old, live := m.Analysis.Claims[0], m.Analysis.Claims[1]
+	if old.Status != "insufficient" || !strings.Contains(old.Note, "quote_not_located") || live.Status != "supported" {
+		t.Errorf("saved-only quote: %+v; live quote: %+v", old, live)
 	}
 }
 

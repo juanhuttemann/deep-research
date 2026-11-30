@@ -616,8 +616,8 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
   and any chart `.svg`,
   and `checkpoint` is the file `--resume` continues from, when a cancelled,
   failed or incomplete run left one (a run stopped before its plan has
-  none). Validation errors (an empty question, a bad `--mode`, no key) end
-  on it too. A stream that stops without one means the process was killed.
+  none). Validation errors (conflicting flags, an empty question, a bad
+  `--mode`, no key) end on it too.
 - **SIGINT or SIGTERM ends a headless run as a cancellation**: it stops,
   writes `done` with `status: cancelled` and its `checkpoint`, and then the
   process ends by that signal, so its exit status (130, 143 in a shell)

@@ -102,13 +102,15 @@ test("research_ask still reads the last run with a report after a later run is s
 	const log = join(runs, "args.log");
 	writeFileSync(log, "");
 	try {
-		await withEnv({ DEEP_RESEARCH_PI_RUNS: runs, FAKE_LOG: log }, async () => {
+		await withEnv({ DEEP_RESEARCH_PI_RUNS: runs, FAKE_LOG: log, FAKE_RUN_STEM: "run-2" }, async () => {
 			const f = await load(fakeDrsh);
 			const research = f.tools.get("deep_research");
 			assert.ok(research);
 			const done = await research.execute("1", { question: "Is Go faster?", answers: [] }, undefined, undefined, f.ctx);
 			assert.equal(done.details.outcome.status, "complete");
-			const first = done.details.outcome.artifacts.find((p: string) => p.endsWith("run.json"));
+			const first = done.details.outcome.artifacts.find((p: string) => p.endsWith("run-2.json"));
+			assert.ok(first, "the completed run published its suffixed JSON artifact");
+			assert.match(done.content[0].text, /Confidence: medium\./);
 			const abort = new AbortController();
 			setTimeout(() => abort.abort(), 300);
 			const stopped = await withEnv({ FAKE_HANG: "1" }, () =>
@@ -2222,6 +2224,24 @@ test("the offer ends with a later turn, another search, another folder and anoth
 			assert.equal(revisitRows(seen).length, stands ? 1 : 0, name);
 		});
 	}
+});
+
+test("Start rechecks a page the agent selected before the settings opened", async () => {
+	await offering({ FAKE_KB_GONE: "" }, async (f, log) => {
+		let screens = 0;
+		const { ctx } = uiCtx(f, (title) => {
+			assert.equal(title, "deep-research settings");
+			if (screens++ > 0) return undefined;
+			process.env.FAKE_KB_GONE = "1";
+			return "▶ Start";
+		});
+		const notes: string[] = [];
+		ctx.ui.notify = (m: string) => void notes.push(m);
+		await research(f, ctx, { revisit: ["a1.one"] });
+		assert.equal(screens, 2);
+		assert.match(notes.join("\n"), /Not available to read again, untick to start: .*not_found/);
+		assert.ok(!logged(log).some((a) => a.includes("--plan-only")));
+	});
 });
 
 test("a page gone since the search is named at Start, and instant adds none", async () => {
