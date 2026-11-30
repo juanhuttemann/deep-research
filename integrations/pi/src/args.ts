@@ -17,6 +17,9 @@ export interface Answer {
 export const maxAnswers = 3;
 export const maxAnswerChars = 300;
 
+// maxRevisits is drsh's bound on --revisit (ui.MaxRevisits).
+export const maxRevisits = 10;
+
 // clip is a typed answer cut to maxAnswerChars, as the terminal cuts one.
 export function clip(answer: string): string {
 	const chars = [...answer.trim()];
@@ -48,6 +51,10 @@ export interface NewRun {
 	domains?: string[];
 	answers?: Clarified;
 	trace?: boolean;
+	// revisit are the capture IDs (drsh kb search) of pages from earlier
+	// runs the user approved reading again, looked up under kb.
+	revisit?: string[];
+	kb?: string;
 	// plan is the plan the user approved, kept when the run ended before
 	// drsh's first checkpoint: run again, it is run as approved, edits
 	// included, with no questions or review.
@@ -90,6 +97,12 @@ export function newRunArgs(settings: Setting[], r: NewRun, reports: string, stag
 	}
 	if (r.answers) {
 		args.push(`--answers=${JSON.stringify(r.answers)}`);
+	}
+	// Not with --clarify-only, which drsh refuses them with: the questions
+	// come before any plan, and the plan carries the pages from there.
+	if (r.revisit?.length) {
+		args.push(...r.revisit.map((id) => `--revisit=${id}`));
+		if (r.kb) args.push(`--kb=${r.kb}`);
 	}
 	if (stage === "plan") {
 		args.push("--plan-only");

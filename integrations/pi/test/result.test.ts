@@ -185,3 +185,26 @@ test("a report that links no source does not count its sources as uncited", () =
 	assert.match(text, /Sources: 2 retrieved\./);
 	assert.doesNotMatch(text, /0 cited/);
 });
+
+// A run that revisited pages says how each went, in words that claim only
+// what drsh compared: the extracted text, never the page.
+test("the result says how each revisited page went", () => {
+	const d = digest({
+		question: "q",
+		depth: "standard",
+		fact_check: {},
+		citations: [],
+		revisits: [
+			{ url: "https://ice.example/a", outcome: "read", text: "same" },
+			{ url: "https://ice.example/b", outcome: "read", read_url: "https://ice.example/c", text: "differs" },
+			{ url: "https://ice.example/d", outcome: "read", text: "not_comparable", text_reason: "reader_unknown" },
+			{ url: "https://ice.example/e", outcome: "gone", code: "404" },
+		],
+	});
+	const text = content({ status: "complete", artifacts: [], digest: d });
+	assert.match(text, /https:\/\/ice\.example\/a: read; the extracted text matches the saved capture/);
+	assert.match(text, /https:\/\/ice\.example\/b: read, now at https:\/\/ice\.example\/c; the extracted text differs from the saved capture/);
+	assert.match(text, /https:\/\/ice\.example\/d: read; not compared with the saved capture \(reader unknown\)/);
+	assert.match(text, /https:\/\/ice\.example\/e: gone \(404\)/);
+	assert.doesNotMatch(content({ status: "complete", artifacts: [], digest: digest({ question: "q", citations: [] }) }), /read again/);
+});

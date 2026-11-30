@@ -1910,3 +1910,162 @@ test("stopping a run while its earlier-runs check runs stops it at once", async 
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+// The agent chose pages from earlier runs to read again. They are read
+// only with the user's say-so: the start screen names each page, the user
+// can drop any, the plan review lists what is left, and the run and its
+// plan carry only those. With no UI there is nobody to approve them.
+test("pages to revisit are approved on the start screen and carried to the run", async () => {
+	const id = JSON.parse(readFileSync(fixture("kb-show.json"), "utf8")).capture.id as string;
+	for (const keep of [true, false]) {
+		const dir = mkdtempSync(join(tmpdir(), "pi-dr-revisit-"));
+		const log = join(dir, "args.log");
+		try {
+			await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+				const f = await load(fakeDrsh);
+				let screens = 0;
+				const { ctx, seen } = uiCtx(
+					f,
+					(title, options) => {
+						if (title === "Review the plan") return options[0];
+						// The first screen opens the revisit row when the user
+						// drops the page, then Start.
+						if (!keep && screens++ === 0) return options.find((o) => o.startsWith("revisit:"));
+						return "▶ Start";
+					},
+					() => "",
+				);
+				const r = await f.tools.get("deep_research")!.execute("1", { question: "q", revisit: [id] }, undefined, undefined, ctx);
+				assert.equal(r.details.outcome.status, "complete");
+				const first = seen.options.get("deep-research settings")?.[0] ?? [];
+				assert.ok(first.includes("revisit: 1 page: https://ice.example/fjord · agent"), first.join("\n"));
+				const planned = logged(log).find((a) => a.includes("--plan-only"))!;
+				const runs = logged(log).filter((a) => a.some((x) => x.startsWith("--plan=")));
+				if (keep) {
+					assert.ok(planned.includes(`--revisit=${id}`) && planned.includes(`--kb=${dir}`), JSON.stringify(planned));
+					assert.match(seen.plan.join("\n"), /revisits 1 page first: https:\/\/ice\.example\/fjord/);
+					const plan = JSON.parse(readFileSync(runs[0].find((x) => x.startsWith("--plan="))!.slice("--plan=".length), "utf8"));
+					assert.equal(plan.revisit?.[0]?.id, id);
+				} else {
+					assert.ok(!planned.some((a) => a.startsWith("--revisit")), JSON.stringify(planned));
+					assert.match(r.content[0].text, new RegExp(`The user chose not to revisit: ${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+				}
+			});
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}
+});
+
+// Two pages that differ only in a query are told apart by their exact URL;
+// the user drops one, with sites given (which moves the row), and the run
+// and the agent hear exactly which.
+test("dropping one of two pages to revisit keeps the other", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-revisit-two-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			let screens = 0;
+			let listed = "";
+			const { ctx, seen } = uiCtx(
+				f,
+				(title, options) => (title === "Review the plan" ? options[0] : screens++ === 0 ? options.find((o) => o.startsWith("revisit:")) : "▶ Start"),
+				() => listed.split("\n")[1],
+			);
+			const editor = ctx.ui.editor;
+			ctx.ui.editor = async (title: string, prefill: string) => {
+				listed = prefill;
+				return editor(title, prefill);
+			};
+			const r = await f.tools.get("deep_research")!.execute("1", { question: "q", revisit: ["a1.one", "a1.two"], domains: ["ice.example"] }, undefined, undefined, ctx);
+			assert.equal(r.details.outcome.status, "complete");
+			assert.match(listed, /https:\/\/ice\.example\/fjord\?v=a1\.one  a1\.one\nhttps:\/\/ice\.example\/fjord\?v=a1\.two  a1\.two/);
+			const first = seen.options.get("deep-research settings")?.[0] ?? [];
+			// After Start and the question: the sites, then the pages.
+			assert.equal(first[2], "sites: ice.example");
+			assert.ok(first[3].startsWith("revisit: 2 pages"), first[3]);
+			const planned = logged(log).find((a) => a.includes("--plan-only"))!;
+			assert.deepEqual(planned.filter((a) => a.startsWith("--revisit")), ["--revisit=a1.two"]);
+			assert.match(r.content[0].text, /The user chose not to revisit: a1\.one/);
+			// The approved plan runs as it is: no page is looked up again (the
+			// earlier-runs check before the review is kb check, not show).
+			const after = logged(log).slice(logged(log).findIndex((a) => a.includes("--plan-only")) + 1);
+			assert.ok(!after.some((a) => a[0] === "kb" && a[1] === "show"), JSON.stringify(after));
+			assert.ok(after.some((a) => a.some((x) => x.startsWith("--plan="))) && !after.some((a) => a.some((x) => x.startsWith("--revisit"))), JSON.stringify(after));
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// drsh refuses an instant run that revisits pages; Start says so and the
+// screen stays, where the depth or the pages can change.
+test("Start refuses instant with pages to revisit", async () => {
+	await withEnv({ FAKE_QUESTIONS: "none" }, async () => {
+		const f = await load(fakeDrsh);
+		let starts = 0;
+		const notes: string[] = [];
+		const { ctx } = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : starts++ < 1 ? "▶ Start" : undefined));
+		ctx.ui.notify = (m: string) => void notes.push(m);
+		const r = await f.tools.get("deep_research")!.execute("1", { question: "q", mode: "instant", revisit: ["a1.one"] }, undefined, undefined, ctx);
+		assert.ok(notes.some((n) => /instant run reads no page again/.test(n)), notes.join("\n"));
+		assert.equal(r.details.outcome.status, "cancelled");
+	});
+});
+
+// A stop while the pages are looked up ends the call at once, as a run the
+// user stopped: drsh here ignores the stop.
+test("stopping while the pages to revisit are looked up declines the run", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-revisit-stop-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, FAKE_KB: "stubborn", DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			const { ctx, seen } = uiCtx(f, () => "▶ Start");
+			const abort = new AbortController();
+			const running = f.tools.get("deep_research")!.execute("1", { question: "q", revisit: ["a1.one"] }, abort.signal, undefined, ctx);
+			const began = Date.now();
+			while (!logged(log).some((a) => a[0] === "kb-stubborn")) {
+				if (Date.now() - began > 5000) assert.fail("the lookup never started");
+				await new Promise((r) => setTimeout(r, 20));
+			}
+			const at = Date.now();
+			abort.abort();
+			const r = await running;
+			assert.ok(Date.now() - at < 1500, `the stop took ${Date.now() - at} ms`);
+			assert.equal(r.details.outcome.status, "cancelled");
+			assert.match(r.content[0].text, /Nothing was spent/);
+			assert.ok(!seen.titles.includes("deep-research settings"));
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("revisit is refused with no UI, and an ID that does not resolve fails before the start screen", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-revisit-headless-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log }, async () => {
+			const f = await load(fakeDrsh);
+			await assert.rejects(f.tools.get("deep_research")!.execute("1", { question: "q", revisit: ["a1.x"] }, undefined, undefined, f.ctx), /approve the pages on Pi's start screen/);
+			// Loading the extension reads drsh's settings; the call runs nothing.
+			assert.deepEqual(logged(log).filter((a) => a[0] !== "settings" && a[0] !== "--version"), [], "drsh ran for a call refused before anything");
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+	await withEnv({ FAKE_QUESTIONS: "none" }, async () => {
+		const f = await load(fakeDrsh);
+		const { ctx, seen } = uiCtx(f, () => "▶ Start");
+		await assert.rejects(f.tools.get("deep_research")!.execute("1", { question: "q", revisit: ["bad.id"] }, undefined, undefined, ctx), /not_found/);
+		assert.ok(!seen.titles.includes("deep-research settings"));
+	});
+	await withEnv({ FAKE_QUESTIONS: "none", FAKE_KB: "old" }, async () => {
+		const f = await load(fakeDrsh);
+		const { ctx, seen } = uiCtx(f, () => "▶ Start");
+		await assert.rejects(f.tools.get("deep_research")!.execute("1", { question: "q", revisit: ["a1.x"] }, undefined, undefined, ctx), /drsh update/);
+		assert.ok(!seen.titles.includes("deep-research settings"), "the start screen opened for pages that did not resolve");
+	});
+});

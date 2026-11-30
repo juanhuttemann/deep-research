@@ -131,7 +131,9 @@ To find what earlier runs read ("did I research this before?"), Pi uses
 model, no search), and shows one with its saved text and the fact-check's
 quotes, verdicts and claim statuses; `check` lists the earlier runs of one
 question. Saved text is what the page said on
-the run's date; for current evidence, start a new run. It needs drsh
+the run's date; for current evidence, start a new run, which can read the
+pages you pick again (`deep_research`'s `revisit`, approved on the start
+screen). It needs drsh
 0.44.0 or newer.
 
 ## Run it yourself
@@ -156,8 +158,18 @@ the run's date; for current evidence, start a new run. It needs drsh
    question, ignoring case and spacing, under the extension's runs), the
    review lists those runs under the plan, each complete, failed or
    stopped; the run still searches afresh, and nothing of them goes into
-   it. An instant run has no plan review: it searches the question as
-   asked.
+   it. A plan that revisits pages lists them too. An instant run has no
+   plan review: it searches the question as asked.
+
+When the agent asks to read again pages an earlier run saved (`revisit`,
+the ids `research_kb` search gave), the start screen has a `revisit` row
+naming each page. Enter opens the list, one page per line: delete a line to
+drop that page. Start approves what is left, and the agent is told which you
+dropped. Each page is read live before the search, as `drsh --revisit` does,
+and the result says how each went: read (and whether the extracted text
+matches what was saved), gone, refused, and so on. With no UI (print or JSON
+mode) a call with `revisit` is refused, since nobody is there to approve the
+pages. It needs drsh 0.44.0 or newer.
 
    ![The plan review: three sub-topics, each with its search, the depth and pages per topic above them, and Run this plan, Edit sub-topics and Cancel below](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-plan.png)
 

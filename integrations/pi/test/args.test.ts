@@ -33,3 +33,14 @@ test("a typed answer is cut to drsh's bound, by characters", () => {
 	const long = "é".repeat(maxAnswerChars + 20);
 	assert.equal([...clip(long)].length, maxAnswerChars);
 });
+
+// The pages to revisit go to the plan and the run, never to the questions,
+// which drsh refuses them with.
+test("revisit goes to the plan and the run, with where to look the IDs up", () => {
+	const run = { question: "q", values: {}, revisit: ["a1.x", "a1.y"], kb: "/runs" };
+	assert.ok(!newRunArgs([], run, "/r", "clarify").some((a) => a.startsWith("--revisit") || a.startsWith("--kb")));
+	for (const stage of ["plan", "run"] as const) {
+		const args = newRunArgs([], run, "/r", stage);
+		assert.deepEqual(args.filter((a) => a.startsWith("--revisit") || a.startsWith("--kb")), ["--revisit=a1.x", "--revisit=a1.y", "--kb=/runs"]);
+	}
+});

@@ -88,7 +88,20 @@ if (args[0] === "kb") {
 		process.stdout.write(JSON.stringify(checked) + "\n");
 		process.exit(0);
 	}
-	const name = args[1] === "show" ? "kb-show.json" : "kb-search.json";
+	// Each ID is its own page: the fixture's, else one of its own named by
+	// the ID; an ID starting "bad" is not found.
+	if (args[1] === "show") {
+		const id = args[args.length - 1];
+		if (id.startsWith("bad")) {
+			process.stdout.write(JSON.stringify({ kb: 1, capture: null, error: { code: "not_found", message: `no capture ${id}` } }) + "\n");
+			process.exit(1);
+		}
+		const shown = JSON.parse(readFileSync(join(fixtures, "kb-show.json"), "utf8").replaceAll('"REPORTS"', JSON.stringify(reports)));
+		if (id !== shown.capture.id) Object.assign(shown.capture, { id, url: `https://ice.example/fjord?v=${id}` });
+		process.stdout.write(JSON.stringify(shown) + "\n");
+		process.exit(0);
+	}
+	const name = "kb-search.json";
 	process.stdout.write(readFileSync(join(fixtures, name), "utf8").replaceAll('"REPORTS"', JSON.stringify(reports)));
 	process.exit(0);
 }
@@ -139,7 +152,14 @@ if (args.includes("--plan-only") && process.env.FAKE_HANG_PLAN) {
 	setInterval(() => {}, 1000);
 } else if (args.includes("--plan-only")) {
 	// FAKE_INSTANT plans as drsh does at the instant depth: the plan says so.
-	const plan = { question: process.env.FAKE_PLAN_QUESTION ?? "q", sub_topics: [{ id: "1", name: "Benchmarks" }], ...(process.env.FAKE_INSTANT ? { instant: true } : {}) };
+	// The pages to revisit go on the plan, as drsh puts them there.
+	const revisit = args.filter((a) => a.startsWith("--revisit=")).map((a) => ({ id: a.slice("--revisit=".length), url: "https://ice.example/fjord" }));
+	const plan = {
+		question: process.env.FAKE_PLAN_QUESTION ?? "q",
+		sub_topics: [{ id: "1", name: "Benchmarks" }],
+		...(process.env.FAKE_INSTANT ? { instant: true } : {}),
+		...(revisit.length ? { revisit } : {}),
+	};
 	process.stdout.write(JSON.stringify({ type: "plan", plan }) + "\n");
 	process.stdout.write(JSON.stringify({ type: "done", status: "complete" }) + "\n");
 	process.exit(0);

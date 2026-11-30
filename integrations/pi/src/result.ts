@@ -48,9 +48,24 @@ export interface Digest {
 	// links to none, which says nothing about what it cites.
 	cited?: number;
 	error?: string;
+	// revisits are the pages chosen from earlier runs that the run read
+	// again, with how each went (drsh 0.44's revisits).
+	revisits: Revisited[];
+}
+
+// Revisited is one page a run read again: its outcome, and for one read,
+// how its text compares with what the earlier run saved.
+export interface Revisited {
+	url: string;
+	read_url?: string;
+	outcome: string;
+	code?: string;
+	text?: string;
+	text_reason?: string;
 }
 
 interface RunJSON {
+	revisits?: Revisited[];
 	question?: string;
 	title?: string;
 	depth?: string;
@@ -167,6 +182,7 @@ export function digest(raw: unknown): Digest {
 		gaps: j.analysis?.gaps ?? [],
 		sources: citations.length,
 		cited: citedCount(citations),
+		revisits: (j.revisits ?? []).filter((r) => typeof r?.url === "string" && typeof r?.outcome === "string"),
 		error: j.error || undefined,
 	};
 }
@@ -255,6 +271,10 @@ function digestLines(d: Digest): string[] {
 		out.push(`Gaps the run could not close: ${d.gaps.join("; ")}`);
 	}
 	out.push(`Sources: ${d.sources} retrieved${d.cited === undefined ? "" : `, ${d.cited} cited`}.`);
+	if (d.revisits.length) {
+		out.push("Revisit outcomes, the pages from earlier runs the run tried to read again (say how each went; a text comparison is of what drsh extracted, never proof the page changed):");
+		for (const r of d.revisits) out.push(`- ${r.url}: ${revisitWords(r)}`);
+	}
 	return out;
 }
 
@@ -305,4 +325,20 @@ export function content(o: Outcome): string {
 	}
 	lines.push(...reportText(o));
 	return lines.join("\n");
+}
+
+// revisitWords is how a revisited page went, for the agent to pass on.
+function revisitWords(r: Revisited): string {
+	const why = r.code ? ` (${r.code})` : "";
+	if (r.outcome !== "read") return `${r.outcome.replaceAll("_", " ")}${why}`;
+	const moved = r.read_url ? `, now at ${r.read_url}` : "";
+	switch (r.text) {
+		case "same":
+			return `read${moved}; the extracted text matches the saved capture`;
+		case "differs":
+			return `read${moved}; the extracted text differs from the saved capture`;
+		case "not_comparable":
+			return `read${moved}; not compared with the saved capture (${(r.text_reason ?? "").replaceAll("_", " ")})`;
+	}
+	return `read${moved}`;
 }

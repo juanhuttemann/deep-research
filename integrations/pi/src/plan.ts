@@ -12,6 +12,7 @@ export interface SubTopic {
 
 export interface Plan {
 	question?: string;
+	revisit?: { id: string; url: string; run_date?: string }[];
 	depth?: { key?: string; label?: string };
 	max_sources?: number;
 	no_follow_ups?: boolean;
@@ -68,6 +69,11 @@ export function planLines(plan: Plan, planned?: number): string[] {
 	}
 	budget.push(`follow-ups ${plan.no_follow_ups ? "off" : "on"}`);
 	const lines = [`Plan: ${n} sub-topic${n === 1 ? "" : "s"}${plan.question ? ` for "${plan.question}"` : ""}`, `  ${budget.join(" · ")}`];
+	// The pages read again first, which the user approved on the start
+	// screen: the plan says so where it is reviewed.
+	if (plan.revisit?.length) {
+		lines.push(`  revisits ${plan.revisit.length} page${plan.revisit.length === 1 ? "" : "s"} first: ${plan.revisit.map((r) => r.url).join(", ")}`);
+	}
 	(plan.sub_topics ?? []).forEach((t, i) => {
 		lines.push(`  ${i + 1}. ${t.name}`);
 		lines.push(`     ${t.query ? `search: ${t.query}` : "search worded when the run starts"}`);

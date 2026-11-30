@@ -15,7 +15,7 @@ import { type AgentToolResult, type ExtensionAPI, type ExtensionContext, Extensi
 import { Box, CancellableLoader, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type, type TSchema } from "typebox";
 import { kbArgs, readKB, searchText, showText, type KBRequest, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
-import { checkAnswers, clip, maxAnswerChars, maxAnswers, type Answer, type NewRun } from "./args.ts";
+import { checkAnswers, clip, maxAnswerChars, maxAnswers, maxRevisits, type Answer, type NewRun } from "./args.ts";
 import { startBridge, type Bridge } from "./bridge.ts";
 import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, runInstaller } from "./install.ts";
 import type { Question } from "./events.ts";
@@ -790,6 +790,13 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				}),
 			),
 			trace: Type.Optional(Type.Boolean({ description: "Also write a trace of every search result and model phase, for comparing models later." })),
+			revisit: Type.Optional(
+				Type.Array(Type.String(), {
+					maxItems: maxRevisits,
+					description:
+						"Capture IDs (research_kb search's ids, from this extension's runs) of pages from earlier runs the user asked to read again, live, before the search: only pages the user chose. The user approves them on the start screen; refused with no UI, with resume and with mode instant.",
+				}),
+			),
 			model: Type.Optional(
 				Type.String({ description: "provider/id of a Pi model to research with. Leave unset: the user's /research-model choice, else the current model." }),
 			),
@@ -819,6 +826,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		}
 		const answers = Array.isArray(p.answers) ? (p.answers as Answer[]) : undefined;
 		if (answers) checkAnswers(answers);
+		const revisit = Array.isArray(p.revisit) ? (p.revisit as unknown[]).filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim()) : [];
+		if (revisit.length > maxRevisits) throw new Error(`revisit: at most ${maxRevisits} pages`);
 		return {
 			kind: "new",
 			run: {
@@ -827,6 +836,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				domains: Array.isArray(p.domains) ? (p.domains as string[]) : undefined,
 				answers: answers ? { questions: [], answers } : undefined,
 				trace: p.trace === true,
+				...(revisit.length ? { revisit, kb: reportsRoot() } : {}),
 			},
 			// Reviewed unless the user asked to skip it, as /research always
 			// reviews; only a call with the UI has anyone to review it.
@@ -895,7 +905,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				if (await offerLocalSearch(ctx, abort.signal, "Then call deep_research again with the same arguments.", { named: model })) {
 					return { result: settingUpSearch(asked) };
 				}
-				const confirmed = await confirmRun(ctx, await ensureSettings(), r.run, r.run.values, model, abort.signal);
+				const chosen = await revisitPages(r.run.revisit ?? [], abort.signal);
+				if (!chosen) return { result: declined(asked, "the run was stopped while its pages to revisit were looked up") };
+				const confirmed = await confirmRun(ctx, await ensureSettings(), r.run, r.run.values, model, abort.signal, chosen);
 				if (!confirmed) return { result: declined(asked, abort.signal.aborted ? "the run was stopped at the settings screen" : "the user closed the settings screen") };
 				r = { ...r, run: confirmed.run };
 				ran = confirmed.model;
@@ -940,6 +952,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		if (ran.question !== asked.question) out.push(`The user changed the question to: ${ran.question}`);
 		const sites = (r: NewRun) => (r.domains ?? []).join(", ");
 		if (sites(ran) !== sites(asked)) out.push(ran.domains?.length ? `The user changed the sites to: ${sites(ran)}` : "The user removed the site restriction.");
+		const dropped = (asked.revisit ?? []).filter((id) => !(ran.revisit ?? []).includes(id));
+		if (dropped.length) out.push(`The user chose not to revisit: ${dropped.join(", ")}`);
 		return out.length ? `${out.join("\n")}\n\n` : "";
 	}
 
@@ -966,11 +980,22 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			"A run the user cancelled, or one refused because another research run is going, is not a failure to work around: tell the user, and do not call deep_research again unless they ask.",
 			"When a run reports a checkpoint, offer to resume it rather than starting over.",
 			"For a follow-up question the run's pages may answer, use research_ask instead of a new run.",
+			"When the user wants current evidence on pages research_kb found in this extension's runs (no reports folder given), pass the ids of the pages they chose as revisit: the user approves them on the start screen, and the run tries to read each again, live, within its page budget, before searching. Only pages the user picked; not with no UI, resume or mode instant. Report each page's outcome as the result states it.",
 	];
 
 	// runResearch is a deep_research call, the real tool's and the
 	// stand-in's once it has drsh.
 	async function runResearch(p: Record<string, unknown>, signal: AbortSignal | undefined, onUpdate: ToolUpdate | undefined, ctx: ExtensionContext) {
+		// Before anything runs: pages from earlier runs are read again only
+		// with the user's say-so on the start screen, which a session with
+		// no UI lacks, and a resume reads what its checkpoint chose.
+		const revisiting = Array.isArray(p.revisit) && p.revisit.length > 0;
+		if (revisiting && typeof p.resume === "string" && p.resume) {
+			throw new Error("resume takes no other parameter: the checkpoint has the pages its run chose to revisit");
+		}
+		if (revisiting && !ctx.hasUI) {
+			throw new Error("revisit needs the user to approve the pages on Pi's start screen, and this session has no UI: run without revisit, or ask the user to run the research in Pi's terminal.");
+		}
 		const req = requestOf(await ensureSettings(), p);
 		const named = typeof p.model === "string" && p.model ? p.model : undefined;
 		// A resume has no start screen: with a UI, a model named with
@@ -1159,6 +1184,28 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		await op?.done.catch(() => undefined);
 	});
 
+	// revisitPages looks up the pages the agent chose to revisit, so the
+	// start screen names each page, not its capture ID: one that does not
+	// resolve (gone, changed since the search, a drsh without kb) fails the
+	// call before anything is spent.
+	//
+	// undefined when signal stopped it: at once, the child left to the
+	// runner's own stop, which waits for it to exit.
+	async function revisitPages(ids: string[], signal: AbortSignal): Promise<Page[] | undefined> {
+		const out: Page[] = [];
+		const stopped = new Promise<undefined>((resolve) => {
+			if (signal.aborted) resolve(undefined);
+			signal.addEventListener("abort", () => resolve(undefined), { once: true });
+		});
+		for (const id of ids) {
+			const res = await Promise.race([runPlain(bin(), kbArgs({ action: "show", id }, reportsRoot()), { signal }), stopped]);
+			if (!res || signal.aborted) return undefined;
+			const shown = readKB<ShowResult>(res, "show");
+			out.push({ id, url: shown.capture!.url });
+		}
+		return out;
+	}
+
 	// confirmRun is the start screen for a new run, for /research and a
 	// deep_research call alike: the question, then each setting at its
 	// value, Start first. suggested is what the agent chose, marked on its
@@ -1175,15 +1222,19 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		suggested: Record<string, string>,
 		model: string | undefined,
 		signal: AbortSignal,
+		pages: Page[] = [],
 	): Promise<{ run: NewRun; model: string | undefined } | undefined> {
-		const chosen = await settingsScreen(ctx, s, { question: run.question, values: run.values, domains: run.domains ?? [], suggested, model, signal });
+		const chosen = await settingsScreen(ctx, s, { question: run.question, values: run.values, domains: run.domains ?? [], suggested, model, signal, revisit: pages });
 		if (!chosen) return undefined;
+		// What the user left on the list is what they approved: the rest is
+		// not read.
+		const revisit = chosen.revisit.length ? { revisit: chosen.revisit.map((p) => p.id), kb: run.kb } : { revisit: undefined, kb: undefined };
 		// Answers the agent gave to the clarifying questions of the question
 		// as it was are not this one's: asked again, they skipped the
 		// questions for a subject the user had just changed.
 		const answers = chosen.question === run.question ? run.answers : undefined;
 		return {
-			run: { ...run, question: chosen.question, values: chosen.values, domains: chosen.domains.length ? chosen.domains : undefined, answers },
+			run: { ...run, question: chosen.question, values: chosen.values, domains: chosen.domains.length ? chosen.domains : undefined, answers, ...revisit },
 			model: chosen.model,
 		};
 	}
@@ -1203,9 +1254,18 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	async function settingsScreen(
 		ctx: ExtensionContext,
 		s: Setting[],
-		o: { question: string; values: Record<string, string>; domains: string[]; suggested: Record<string, string>; model: string | undefined; signal: AbortSignal },
-	): Promise<{ question: string; values: Record<string, string>; domains: string[]; model: string | undefined } | undefined> {
-		let { question, values, domains, model } = o;
+		o: {
+			question: string;
+			values: Record<string, string>;
+			domains: string[];
+			suggested: Record<string, string>;
+			model: string | undefined;
+			signal: AbortSignal;
+			revisit: Page[];
+		},
+	): Promise<{ question: string; values: Record<string, string>; domains: string[]; model: string | undefined; revisit: Page[] } | undefined> {
+		let { question, values, domains, model, revisit } = o;
+		let revisitTouched = false;
 		let modelTouched = false;
 		let selected = 0;
 		// touched is the settings the user changed here: one stepped away
@@ -1215,8 +1275,17 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			values = { ...values, [x.key]: v };
 			touched.add(x.key);
 		};
-		const head = o.domains.length ? 2 : 1;
+		// The rows above the settings: the question, the sites when given, and
+		// the pages to read again when the agent chose any.
+		const sitesRow = o.domains.length ? 1 : -1;
+		const revisitRow = o.revisit.length ? (sitesRow > 0 ? 2 : 1) : -1;
+		const head = 1 + (sitesRow > 0 ? 1 : 0) + (revisitRow > 0 ? 1 : 0);
 		const modelRow = head + s.length;
+		const revisitText = () => {
+			const n = revisit.length;
+			const row = n ? `revisit: ${n} page${n === 1 ? "" : "s"}: ${revisit.map((p) => p.url).join(", ")}` : "revisit: none";
+			return revisitTouched ? row : `${row} · agent`;
+		};
 		const modelText = () => {
 			const row = `model: ${model ?? defaultModelLabel(ctx)}`;
 			return o.model !== undefined && !modelTouched ? `${row} · agent` : row;
@@ -1233,7 +1302,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			const eff = effective(s, values);
 			// The row on one line; the question goes to drsh as typed.
 			const top = [`question: ${question.replace(/\s+/g, " ")}`];
-			if (head === 2) top.push(`sites: ${domains.join(", ") || "any (restriction removed)"}`);
+			if (sitesRow > 0) top.push(`sites: ${domains.join(", ") || "any (restriction removed)"}`);
+			if (revisitRow > 0) top.push(revisitText());
 			return [...top, ...s.map((x) => settingRow(x, eff)), modelText()];
 		};
 		const setting = (row: number) => (row >= head && row < modelRow ? s[row - head] : undefined);
@@ -1250,6 +1320,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			const x = setting(row);
 			if (row === 0) return "What the run researches: Enter to change it";
 			if (row === modelRow) return "The model that answers the run's calls, through Pi: Enter to pick another for this run";
+			if (row === revisitRow) return "Pages from earlier runs the run reads again, live, before searching: Enter to drop any. Start approves the rest";
 			if (!x) return "The only sites the run reads: Enter to change them, one per line, or empty them for any site";
 			const v = effective(s, values)[x.key];
 			const note = x.choices.find((c) => c.value === v)?.note;
@@ -1293,7 +1364,15 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			if (o.signal.aborted) return undefined;
 			const pick = (ctx.mode === "tui" ? await viaMenu() : undefined) ?? (await viaSelect());
 			if (pick.kind === "cancel" || o.signal.aborted) return undefined;
-			if (pick.kind === "start") return { question, values, domains, model };
+			if (pick.kind === "start") {
+				// drsh refuses an instant run that revisits pages (it is not
+				// fact-checked): said here, where either can still change.
+				if (revisit.length && effective(s, values).mode === "instant") {
+					ctx.ui.notify("An instant run reads no page again: pick another depth, or drop the pages to revisit", "warning");
+					continue;
+				}
+				return { question, values, domains, model, revisit };
+			}
 			if (pick.row === modelRow) {
 				const picked = await pickRunModel(ctx, o.signal);
 				if (picked !== false) {
@@ -1306,7 +1385,15 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				question = await editQuestion(ctx, question, o.signal);
 				continue;
 			}
-			if (pick.row === 1 && head === 2) {
+			if (pick.row === revisitRow) {
+				const text = await editText(ctx, "Pages to read again, one per line: delete a line to drop that page", revisit.map(pageLine).join("\n"), o.signal);
+				if (text !== undefined) {
+					revisit = keptPages(revisit, text);
+					revisitTouched = true;
+				}
+				continue;
+			}
+			if (pick.row === sitesRow) {
 				const text = await editText(ctx, "Sites the run is kept to, one per line (empty: any site)", domains.join("\n"), o.signal);
 				if (text !== undefined) domains = text.split(/[\s,]+/).filter(Boolean);
 				continue;
@@ -1622,7 +1709,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		name: "research_kb",
 		label: "Search saved research",
 		description:
-			"Search the sources earlier deep_research runs saved, offline (no new search, no model): which pages they read, what text they kept, and the fact-check's quotes and verdicts. action search finds pages by query; action show gives one capture by the id a search printed; action check says whether this same question was researched before, and lists those runs. Saved text is what the page said at the run date: for current evidence, start a new deep_research run.",
+			"Search the sources earlier deep_research runs saved, offline (no new search, no model): which pages they read, what text they kept, and the fact-check's quotes and verdicts. action search finds pages by query; action show gives one capture by the id a search printed; action check says whether this same question was researched before, and lists those runs. Saved text is what the page said at the run date: for current evidence, start a new deep_research run, with the ids of the pages the user picks as revisit to read them again.",
 		promptSnippet: "Look up what earlier research runs found (offline, saved sources and verdicts)",
 		parameters: Type.Object({
 			action: StringEnum(["search", "show", "check"] as const, {
@@ -1717,3 +1804,23 @@ const plainTheme = {
 	bold: (t: string) => t,
 	italic: (t: string) => t,
 } as unknown as Theme;
+
+// Page is a page chosen to read again: its capture ID and its URL.
+interface Page {
+	id: string;
+	url: string;
+}
+
+// pageLine is a chosen page as the start screen's list writes it: its exact
+// URL (two pages can differ only in a query), then its ID, which is what a
+// kept line is known by.
+function pageLine(p: Page): string {
+	return `${p.url}  ${p.id}`;
+}
+
+// keptPages are the pages still on the edited list, in their order: a line
+// keeps the page whose ID it carries.
+export function keptPages(pages: Page[], text: string): Page[] {
+	const tokens = new Set(text.split(/\s+/).filter(Boolean));
+	return pages.filter((p) => tokens.has(p.id));
+}

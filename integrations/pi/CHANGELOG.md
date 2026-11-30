@@ -23,6 +23,13 @@ notice when a session starts. Versions before 0.3.0 are listed under
   nothing of the earlier runs reaches it. A check that cannot be made
   (an old drsh, past three seconds) says so instead of saying nothing.
   `research_kb` and `/research-kb` take `check` too.
+- `deep_research` takes `revisit`: the ids of pages from earlier runs
+  (`research_kb` search) to read again, live, before the search (drsh's
+  `--revisit`). The start screen names each page on a `revisit` row, where
+  the user can drop any, and Start approves the rest. The plan review lists
+  them, and the result says how each went and whether its extracted text
+  matches the saved capture. Refused with no UI, where nobody can approve
+  the pages; an id that does not resolve fails before the start screen.
 
 ## [0.7.1] - 2026-11-29
 
