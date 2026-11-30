@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-11-30
+
 ### Added
 
 - `drsh kb`, a knowledge base of your saved research. `drsh kb search
@@ -86,6 +88,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   checkpoint, wrote the run's progress over it and deleted it at the end;
   it now takes only a checkpoint (`.partial.json`) and points to
   `--replay` for a trace.
+- A run's charts are saved before the run appears on the serve page, which
+  could show its report with charts missing.
+- A new run no longer takes the name of an earlier run whose edited exports
+  were left behind, whose download link then served the new run's text.
 
 ## [0.43.0] - 2026-11-29
 
