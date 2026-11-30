@@ -306,6 +306,19 @@ export class Refs {
 	private byRef = new Map<string, string>();
 	private fresh: [string, string][] = [];
 
+	// Recognize explicit lists in an affirmative reread clause. A page
+	// mentioned elsewhere in the question is not a request to reread it.
+	requested(text: string): string[] {
+		const ids = new Set<string>();
+		for (const clause of text.matchAll(/(?:^|[,;.!?\n]\s*|\band\s+)(?:please\s+)?(?:revisit\s*:?|reread|read again)\s+(`?r\d+`?(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)`?r\d+`?)*)\b/gi)) {
+			for (const name of clause[1].matchAll(/r\d+/gi)) {
+				const id = this.byRef.get(name[0].toLowerCase());
+				if (id) ids.add(id);
+			}
+		}
+		return [...ids];
+	}
+
 	// restore takes the names an earlier instance of the extension gave in
 	// this conversation: a reload rebuilds the extension and keeps the
 	// conversation, where the names still stand.

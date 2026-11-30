@@ -2158,7 +2158,7 @@ async function offering(env: Record<string, string>, run: (f: Awaited<ReturnType
 	}
 }
 const kbSearch = (f: Awaited<ReturnType<typeof load>>, more: object = {}) => f.tools.get("research_kb")!.execute("s", { action: "search", query: "glacier", ...more }, undefined, undefined, f.ctx);
-const userSays = (f: Awaited<ReturnType<typeof load>>) => f.handlers.get("message_start")!({ message: { role: "user" } }, f.ctx);
+const userSays = (f: Awaited<ReturnType<typeof load>>, content = "") => f.handlers.get("message_start")!({ message: { role: "user", content } }, f.ctx);
 const research = (f: Awaited<ReturnType<typeof load>>, ctx: unknown, more: object = {}) => f.tools.get("deep_research")!.execute("r", { question: "q", ...more }, undefined, undefined, ctx);
 const revisitRows = (seen: { options: Map<string, string[][]> }) => (seen.options.get("deep-research settings") ?? []).flat().filter((o) => o.startsWith("revisit:"));
 function startFresh(title: string, options: string[]): string {
@@ -2209,6 +2209,61 @@ test("starting with an unselected offer requires explicit approval for fresh res
 		assert.equal(confirmations, 2);
 		assert.equal(revisitRows(seen).length, 2);
 		assert.ok(!logged(log).some((a) => a.some((x) => x.startsWith("--revisit") || x.startsWith("--kb="))), JSON.stringify(logged(log)));
+	});
+});
+
+test("declining a plan keeps the revisit offer for a retry", async () => {
+	await offering({}, async (f, log) => {
+		await kbSearch(f);
+		await userSays(f);
+		const first = uiCtx(f, (title, options) => title === "Review the plan" ? "Cancel" : startFresh(title, options));
+		assert.equal((await research(f, first.ctx)).details.outcome.status, "cancelled");
+		await userSays(f, "Try again.");
+		const retry = uiCtx(f, startFresh);
+		assert.equal((await research(f, retry.ctx)).details.outcome.status, "complete");
+		assert.ok(retry.seen.titles.includes("No saved pages selected"));
+		assert.equal(logged(log).filter((a) => a.includes("--plan-only")).length, 2);
+	});
+});
+
+test("Start flags a partial reread list after the search offer expired", async () => {
+	await offering({}, async (f, log) => {
+		await kbSearch(f);
+		await userSays(f);
+		await userSays(f, "Research q and reread `r1` and `r2`.");
+		let checkSeen = false;
+		let pickerOpened = false;
+		const { ctx } = uiCtx(f, (title, options) => {
+			if (title === "Requested pages not selected: r2") {
+				assert.ok(logged(log).every(readOnly));
+				checkSeen = true;
+				return "Back to settings";
+			}
+			if (title.startsWith("Pages to read again")) {
+				const missing = options.find((line) => line.includes("[ ] r2 —"));
+				return missing ?? "Done";
+			}
+			if (title === "deep-research settings" && checkSeen && !pickerOpened) {
+				pickerOpened = true;
+				return options.find((line) => line.startsWith("revisit:"));
+			}
+			return startFresh(title, options);
+		});
+		assert.equal((await research(f, ctx, { revisit: ["r1"] })).details.outcome.status, "complete");
+		assert.ok(checkSeen && pickerOpened);
+		const plan = logged(log).find((a) => a.includes("--plan-only"))!;
+		assert.equal(plan.filter((a) => a.startsWith("--revisit=")).length, 2);
+	});
+});
+
+test("headless explicit rereads cannot silently start fresh when the model omits the IDs", async () => {
+	await offering({}, async (f, log) => {
+		await kbSearch(f);
+		await userSays(f, "Revisit r1.");
+		await assert.rejects(research(f, f.ctx), /this session has no UI/);
+		assert.ok(logged(log).every(readOnly));
+		await userSays(f, "Explain r1. Do not revisit r1.");
+		assert.equal((await research(f, f.ctx)).details.outcome.status, "complete");
 	});
 });
 

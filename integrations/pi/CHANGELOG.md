@@ -44,6 +44,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ### Fixed
 
+- Keep recent saved-page offers when planning fails or the plan is declined.
+  Explicit reread lists such as `revisit r1 and r3` are checked against the
+  selection before planning, including names from older searches. With no
+  UI, an explicit reread request is refused before a fresh run can start.
 - When an eligible saved-page search is offered and no page is selected,
   Start asks for an explicit choice before beginning a fresh run.
 - Start checks every selected revisit capture again. If one disappeared

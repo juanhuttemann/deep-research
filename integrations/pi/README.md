@@ -174,7 +174,11 @@ when the last `research_kb` or `/research-kb` search, of this extension's
 runs and made under your last message or the one before it, found any: none
 ticked, for you to add. If you press Start with none selected, choose
 **Start without rereading** or return to settings to select pages. The
-offer goes once a run starts (`/research` too), another search is made or the conversation moves to
+start screen also checks explicit lists such as `revisit r1 and r3` or
+`reread r1, r3` in your latest message, including names from older searches.
+It names any unselected pages before it asks you to continue, and offers
+the missing pages that still resolve. The offer stays through plan review
+and goes once the approved plan starts (`/research` too), another search is made or the conversation moves to
 another branch. An added page that is gone or changed since the search is
 named when you press Start, to untick. Each page is read live before the search, as `drsh --revisit` does,
 and the result says how each went: read (and whether the extracted text
