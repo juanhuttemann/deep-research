@@ -172,7 +172,9 @@ to read again. Start approves those, and the agent is told which you dropped
 or added. Agents often leave the pages off the call, so the row is also there
 when the last `research_kb` or `/research-kb` search, of this extension's
 runs and made under your last message or the one before it, found any: none
-ticked, for you to add. It goes once a run starts (`/research` too), another search is made or the conversation moves to
+ticked, for you to add. If you press Start with none selected, choose
+**Start without rereading** or return to settings to select pages. The
+offer goes once a run starts (`/research` too), another search is made or the conversation moves to
 another branch. An added page that is gone or changed since the search is
 named when you press Start, to untick. Each page is read live before the search, as `drsh --revisit` does,
 and the result says how each went: read (and whether the extracted text

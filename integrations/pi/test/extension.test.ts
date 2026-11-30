@@ -2161,6 +2161,11 @@ const kbSearch = (f: Awaited<ReturnType<typeof load>>, more: object = {}) => f.t
 const userSays = (f: Awaited<ReturnType<typeof load>>) => f.handlers.get("message_start")!({ message: { role: "user" } }, f.ctx);
 const research = (f: Awaited<ReturnType<typeof load>>, ctx: unknown, more: object = {}) => f.tools.get("deep_research")!.execute("r", { question: "q", ...more }, undefined, undefined, ctx);
 const revisitRows = (seen: { options: Map<string, string[][]> }) => (seen.options.get("deep-research settings") ?? []).flat().filter((o) => o.startsWith("revisit:"));
+function startFresh(title: string, options: string[]): string {
+	if (title === "deep-research settings") return "▶ Start";
+	if (title === "No saved pages selected") return "Start without rereading";
+	return options[0];
+}
 
 test("the start screen offers the last search's pages the agent left off", async () => {
 	await offering({}, async (f, log, dir) => {
@@ -2190,12 +2195,19 @@ test("the start screen offers the last search's pages the agent left off", async
 	});
 });
 
-test("an offer taken by nobody adds no page", async () => {
+test("starting with an unselected offer requires explicit approval for fresh research", async () => {
 	await offering({}, async (f, log) => {
 		await kbSearch(f);
-		const { ctx, seen } = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
-		await research(f, ctx);
-		assert.equal(revisitRows(seen).length, 1);
+		let confirmations = 0;
+		const { ctx, seen } = uiCtx(f, (title, options) => {
+			if (title !== "No saved pages selected") return startFresh(title, options);
+			assert.ok(logged(log).every(readOnly), "research began before the user confirmed a fresh run");
+			return confirmations++ === 0 ? "Back to settings" : "Start without rereading";
+		});
+		const result = await research(f, ctx);
+		assert.equal(result.details.outcome.status, "complete");
+		assert.equal(confirmations, 2);
+		assert.equal(revisitRows(seen).length, 2);
 		assert.ok(!logged(log).some((a) => a.some((x) => x.startsWith("--revisit") || x.startsWith("--kb="))), JSON.stringify(logged(log)));
 	});
 });
@@ -2219,7 +2231,7 @@ test("the offer ends with a later turn, another search, another folder and anoth
 		await offering({}, async (f) => {
 			await kbSearch(f);
 			await end(f);
-			const { ctx, seen } = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
+			const { ctx, seen } = uiCtx(f, startFresh);
 			await research(f, ctx);
 			assert.equal(revisitRows(seen).length, stands ? 1 : 0, name);
 		});
@@ -2250,6 +2262,7 @@ test("a page gone since the search is named at Start, and instant adds none", as
 		let step = 0;
 		const { ctx } = uiCtx(f, (title, options) => {
 			if (title === "Review the plan") return options[0];
+			if (title === "No saved pages selected") return "Start without rereading";
 			if (title.startsWith("Pages to read again")) return (step === 1 ? options.find((o) => o.includes("[ ]")) : options.find((o) => o.includes("[x]"))) ?? "Done";
 			// Open, Start (refused), open and untick, Start.
 			step++;
@@ -2286,7 +2299,7 @@ test("a search that outlives a started run or a newer search makes no offer", as
 		const slow = kbSearch(f, { query: "slow" });
 		const newer = withEnv({ FAKE_SLOW_KB: "" }, () => kbSearch(f));
 		await Promise.all([slow, newer]);
-		const seenRows = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
+		const seenRows = uiCtx(f, startFresh);
 		await research(f, seenRows.ctx);
 		assert.match(revisitRows(seenRows.seen)[0], /found by "glacier"/);
 	});

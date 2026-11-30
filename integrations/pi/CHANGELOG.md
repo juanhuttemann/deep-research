@@ -44,6 +44,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ### Fixed
 
+- When an eligible saved-page search is offered and no page is selected,
+  Start asks for an explicit choice before beginning a fresh run.
 - Start checks every selected revisit capture again. If one disappeared
   while the settings were open, the user can untick it and continue.
 

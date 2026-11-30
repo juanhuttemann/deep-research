@@ -1429,6 +1429,12 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			const pick = (ctx.mode === "tui" ? await viaMenu() : undefined) ?? (await viaSelect());
 			if (pick.kind === "cancel" || o.signal.aborted) return undefined;
 			if (pick.kind === "start") {
+				if (o.found && !revisit.length) {
+					const fresh = "Start without rereading";
+					const choice = await pickWithNotice(ctx, "No saved pages selected", ["Back to settings", fresh], { signal: o.signal });
+					if (o.signal.aborted) return undefined;
+					if (choice !== fresh) continue;
+				}
 				// drsh refuses an instant run that revisits pages (it is not
 				// fact-checked): said here, where either can still change.
 				if (revisit.length && effective(s, values).mode === "instant") {
