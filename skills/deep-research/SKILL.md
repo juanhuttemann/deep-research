@@ -49,8 +49,8 @@ itself was fetched.
 - **The user wants current evidence**: saved text is what the page said at
   the time. Offer a new run, and name the URLs worth reading again in its
   question.
-- `error.code` `stale_capture`: the run was replaced since the search (a
-  rerun of the same question); search again.
+- `error.code` `stale_capture`: the run's file changed since the search;
+  search again.
 
 ## 0. The question
 
@@ -136,9 +136,9 @@ run or the setting to change.
 
 ## 2. Run
 
-Always use `--jsonl` and a fresh reports directory. Artifact names come from
-the question, so the same question into a shared directory overwrites the
-earlier run.
+Always use `--jsonl` and a fresh reports directory. (Artifact names come from
+the question; the same question into a shared directory is saved beside the
+earlier run as `<name>-2`, never over it.)
 
 ```bash
 dir=$(mktemp -d)

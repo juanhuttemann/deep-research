@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1102,13 +1103,14 @@ func signalledChild() {
 // The run's .json could fail to save (a full disk, a directory in its way)
 // with only a warning, and the checkpoint was removed after it: a paid run
 // ended "complete" with nothing to ask about or resume. It now fails, says
-// so, and keeps the checkpoint.
+// so, and keeps the checkpoint. A save steps around a run's files in its
+// way, so what blocks it here is a stale edits lock that cannot be removed.
 func TestUnsavedRecordKeepsTheCheckpoint(t *testing.T) {
-	dir := t.TempDir()
-	if _, err := runCLI(t, dir, stub{}, "-p", "q", "--silent", "--reports", dir); err != nil {
+	first := t.TempDir()
+	if _, err := runCLI(t, first, stub{}, "-p", "q", "--silent", "--reports", first); err != nil {
 		t.Fatalf("first run: %v", err)
 	}
-	records, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	records, _ := filepath.Glob(filepath.Join(first, "*.json"))
 	var record string
 	for _, r := range records {
 		if !strings.HasSuffix(r, ".partial.json") {
@@ -1118,8 +1120,13 @@ func TestUnsavedRecordKeepsTheCheckpoint(t *testing.T) {
 	if record == "" {
 		t.Fatalf("no record in %v", records)
 	}
-	_ = os.Remove(record)
-	if err := os.Mkdir(record, 0o755); err != nil { // the record's path, taken
+	dir := t.TempDir()
+	lock := filepath.Join(dir, strings.TrimSuffix(filepath.Base(record), ".json")+".edits.lock")
+	if err := os.MkdirAll(filepath.Join(lock, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(lock, old, old); err != nil {
 		t.Fatal(err)
 	}
 	out, err := runCLI(t, dir, stub{}, "-p", "q", "--jsonl", "--reports", dir)
@@ -1295,4 +1302,70 @@ func TestSetupSearchSaysTheModelHasNoKey(t *testing.T) {
 	if strings.Contains(out, "no API key") || !strings.Contains(out, "Next: drsh -p") {
 		t.Errorf("a keyed model is reported as keyless:\n%s", out)
 	}
+}
+
+// The same question asked again into one reports directory wrote over the
+// earlier run's .json, .md and .pdf and deleted its chat log and edits,
+// without a word. The earlier run now keeps its files and its name, which
+// the page's links, its downloads and the kb's capture IDs address it by,
+// and the new run is saved as "<stem>-2", its trace beside it.
+func TestRerunKeepsTheEarlierRun(t *testing.T) {
+	dir := t.TempDir()
+	stem, before := askedAndEditedRun(t, dir)
+	if _, err := runCLI(t, dir, stub{}, "-p", "q", "--silent", "--reports", dir, "--trace"); err != nil {
+		t.Fatalf("rerun: %v", err)
+	}
+	for ext := range before {
+		if data, err := os.ReadFile(stem + ext); err != nil || !bytes.Equal(data, before[ext]) {
+			t.Errorf("the earlier run's %s changed or went (%v)", ext, err)
+		}
+	}
+	for _, ext := range []string{".json", ".md", ".pdf", ".trace.json"} {
+		if _, err := os.Stat(stem + "-2" + ext); err != nil {
+			t.Errorf("the rerun's %s: %v", ext, err)
+		}
+	}
+	if _, err := os.Stat(stem + "-2.chat.jsonl"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the rerun has a chat log it was never asked in: %v", err)
+	}
+	if _, err := runCLI(t, dir, stub{}, "-p", "q", "--silent", "--reports", dir); err != nil {
+		t.Fatalf("third run: %v", err)
+	}
+	if _, err := os.Stat(stem + "-3.json"); err != nil {
+		t.Errorf("the third run: %v", err)
+	}
+}
+
+// askedAndEditedRun runs "q" traced into dir, asks about it and saves an
+// edit of its report, and returns its stem with the bytes of each file it
+// owns, by suffix.
+func askedAndEditedRun(t *testing.T, dir string) (string, map[string][]byte) {
+	t.Helper()
+	if _, err := runCLI(t, dir, stub{}, "-p", "q", "--silent", "--reports", dir, "--trace"); err != nil {
+		t.Fatalf("first run: %v", err)
+	}
+	mds, _ := filepath.Glob(filepath.Join(dir, "*.md"))
+	if len(mds) != 1 {
+		t.Fatalf("first run wrote %v", mds)
+	}
+	stem := strings.TrimSuffix(mds[0], ".md")
+	if err := ui.AppendTurn(stem+".json", agent.Turn{Question: "why?", Answer: "because"}); err != nil {
+		t.Fatal(err)
+	}
+	m, err := ui.LoadMeta(stem + ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rev, err := ui.SaveRevision(stem+".json", m, 0, m.Report+"\n\nEdited.", "an edit"); err != nil || rev.MD != filepath.Base(stem)+".r1.md" {
+		t.Fatalf("revision %+v: %v", rev, err)
+	}
+	before := map[string][]byte{}
+	for _, ext := range []string{".json", ".md", ".pdf", ".trace.json", ".chat.jsonl", ".edits", ".r1.md"} {
+		data, err := os.ReadFile(stem + ext)
+		if err != nil {
+			t.Fatalf("first run's %s: %v", ext, err)
+		}
+		before[ext] = data
+	}
+	return stem, before
 }

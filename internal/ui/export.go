@@ -401,36 +401,25 @@ func writeAtomic(path string, data []byte) error {
 var stagedHook func(name string)
 
 func WriteMarkdown(res *agent.ResearchResult, dir string) (string, error) {
-	body := MarkdownReport(res)
-	name := slug(res.Question) + ".md"
-	path := filepath.Join(dir, name)
+	path := filepath.Join(dir, slug(res.Question)+".md")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return path, err
 	}
-	if err := writeAtomic(path, []byte(body)); err != nil {
-		return path, err
-	}
-	return path, nil
+	return path, writeAtomic(path, []byte(MarkdownReport(res)))
 }
 
 // WritePDF builds a PDF from the report and executive summary and writes it.
 func WritePDF(res *agent.ResearchResult, dir string) (string, error) {
-	_, sub := ReportTitle(res.Title, res.Question)
-	data := buildReportPDF(MarkdownReport(res), sub, drawnCharts(res.Analysis))
-	name := slug(res.Question) + ".pdf"
-	path := filepath.Join(dir, name)
+	path := filepath.Join(dir, slug(res.Question)+".pdf")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return path, err
 	}
-	if err := writeAtomic(path, data); err != nil {
-		return path, err
-	}
-	// The question asked again writes over the earlier run's files, and the
-	// questions asked about that run's report are not about this one.
-	if err := os.Remove(ChatLog(path)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return path, err
-	}
-	return path, nil
+	return path, writePDFAt(res, path)
+}
+
+func writePDFAt(res *agent.ResearchResult, path string) error {
+	_, sub := ReportTitle(res.Title, res.Question)
+	return writeAtomic(path, buildReportPDF(MarkdownReport(res), sub, drawnCharts(res.Analysis)))
 }
 
 // ReadingMarkdown is the reader's answers to the clarifying questions, each
@@ -646,6 +635,10 @@ func passages(res *agent.ResearchResult) (map[string]string, []MetaPassage) {
 }
 
 // WriteMetadata marshals the trace metadata to JSON and writes it.
+//
+// It writes over the run saved under the question's slug, as a replay
+// does; a run's own save goes through claimStem instead, which keeps the
+// earlier run.
 func WriteMetadata(m Meta, dir string) (string, error) {
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
@@ -655,12 +648,79 @@ func WriteMetadata(m Meta, dir string) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return path, err
 	}
-	// Under the edits lock: a save checks under it that the run is still
-	// the one its edit was of, and a rerun landing between that check and
-	// the save's write put the old report's edit on the new run. The run is
-	// written all the same, so it waits past the age at which a lock is one
-	// a crash left, never writing beside a save under way.
-	return path, lockEdits(path, editsLockStale+editsLockWait, func() error { return replaceRun(path, data) })
+	return path, lockEdits(path, saveLockWait, func() error { return replaceRun(path, data) })
+}
+
+// saveLockWait is how long a save waits for a run's edits lock. A save
+// checks under that lock that the run is still the one its edit was of,
+// and a rerun landing between that check and the save's write put the old
+// report's edit on the new run. The run is written all the same, so it
+// waits past the age at which a lock is one a crash left, never writing
+// beside a save under way.
+const saveLockWait = editsLockStale + editsLockWait
+
+// runSuffixes are the files a saved run owns at its stem. A stem with any
+// of them is a run's, even one whose .json is gone: its report, chat log,
+// edits or trace written under a new run would read as that run's.
+var runSuffixes = []string{".json", ".md", ".pdf", ".chat.jsonl", ".edits", ".trace.json"}
+
+// claimStem picks the stem a run is saved under in dir and runs write with
+// it, holding that stem's edits lock. The stem is the question's slug, or
+// when a run is saved there already, the first "<slug>-N" (N from 2) that
+// holds none. The earlier run keeps its name: the page's links to it, its
+// downloads, the kb's capture IDs and a conversation still open on it all
+// address it by that name, and moved, they reached the new run or nothing.
+// The slug ends in a digest, so "-N" never lands on another question's.
+// A replay, which writes its run again on purpose, writes over it with
+// WriteMetadata instead.
+func claimStem(dir, question string, write func(stem string) error) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	base := slug(question)
+	for n := 1; ; n++ {
+		stem := base
+		if n > 1 {
+			stem = fmt.Sprintf("%s-%d", base, n)
+		}
+		// Checked before the lock as well as under it: a stem a run owns is
+		// passed over without taking its lock, which a crash may have left
+		// broken.
+		taken, err := stemTaken(filepath.Join(dir, stem))
+		if err != nil {
+			return err
+		}
+		if taken {
+			continue
+		}
+		claimed := false
+		err = lockEdits(filepath.Join(dir, stem+".json"), saveLockWait, func() error {
+			taken, err := stemTaken(filepath.Join(dir, stem))
+			if err != nil || taken {
+				return err
+			}
+			claimed = true
+			return write(stem)
+		})
+		if err != nil || claimed {
+			return err
+		}
+	}
+}
+
+// stemTaken reports whether a run owns any file at stem. A file that cannot
+// be looked at is an error, not a stem taken or free.
+func stemTaken(stem string) (bool, error) {
+	for _, suffix := range runSuffixes {
+		_, err := os.Lstat(stem + suffix)
+		if err == nil {
+			return true, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return false, err
+		}
+	}
+	return false, nil
 }
 
 // replaceRun writes a run's .json over the one before it, and clears what

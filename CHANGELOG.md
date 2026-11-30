@@ -14,10 +14,27 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   skill's run folders), grouped by page with each run's date; `drsh kb
   show <capture-id>` shows one with its saved text and the fact-check's
   quotes, verdicts and claim statuses. Offline: no key, search engine or
-  network. `--json` prints one versioned document for programs. A rerun
-  that replaces a run's `.json` makes its old capture IDs stale rather than
-  silently pointing at the new run. The index lives in the user's cache
+  network. `--json` prints one versioned document for programs. A run's
+  `.json` changed since the search makes its old capture IDs stale rather
+  than silently pointing at the new contents. The index lives in the user's cache
   folder, private to them, and can be deleted while no search runs.
+
+### Changed
+
+- Asking the same question again into one reports directory no longer
+  writes over the earlier run and deletes its chat log and report edits.
+  The earlier run keeps its files and name, so links to it, its downloads
+  and its kb capture IDs keep working, and the new run is saved as
+  `<name>-2`, `-3` and so on, with its trace beside it. `--replay` still
+  replaces the saved replay of the same question under `reports/replay`.
+  A resumed run is saved the same way, beside any report of that question
+  already saved.
+
+### Fixed
+
+- An edits lock left by a crash that could not be removed (a directory in
+  its way) made a save or report edit retry forever; it now fails with the
+  error.
 
 ## [0.43.0] - 2026-11-29
 

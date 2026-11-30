@@ -339,8 +339,11 @@ func TestTracedRunReplaysWithoutSearching(t *testing.T) {
 	if searches != 0 {
 		t.Errorf("the replay searched %d times", searches)
 	}
+	// A replay writes its run again on purpose: a second one replaces the
+	// first, where a rerun keeps the run before it.
+	run("--replay", traces[0], "--silent", "--reports", dir)
 	if mds, _ := filepath.Glob(filepath.Join(dir, "replay", "*.md")); len(mds) != 1 {
-		t.Errorf("replay wrote %v, want one report under replay/", mds)
+		t.Errorf("two replays wrote %v, want one report under replay/", mds)
 	}
 	if after, _ := os.ReadFile(history); len(after) != len(saved) {
 		t.Error("the replay was saved to the history")

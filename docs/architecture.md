@@ -412,9 +412,11 @@ names no other revision has, then `<name>.edits`, whose `head` counts the
 saves and undos so a proposal made at another head is refused as stale. A
 proposal's digest makes a repeated save one save, while the revision it
 became is the one in effect; after an undo the repeat is stale. The run's
-own files are never rewritten; `ui.WriteMetadata` removes the edits with
-the chat log when the same question writes over the run, under the same
-lock, and a save or undo first checks that the `.json` is still the run
+own files are never rewritten. A new run is saved under a stem nothing
+owns (`ui.claimStem`, holding that stem's edits lock while it writes the
+`.md`, `.pdf` and, last, the `.json`), so a rerun of the question never
+lands on an earlier run; a replay alone writes over its run, removing the
+edits with the chat log under the same lock, and a save or undo first checks that the `.json` is still the run
 its editor read (its time, question and report), so an edit of the old
 report is refused (`ui.ErrReplaced`) rather than saved onto the new run.
 
@@ -436,8 +438,8 @@ In the terminal a run is a session (`cli/session.go`): the questions asked
 about it after the run, or after `/resume` reopens it, are appended to
 `<name>.chat.jsonl` beside its `.json` (`ui.AppendTurn`), and handed back
 to `agent.Chat` as its turns when it is reopened. The log is append-only so
-the run's own files are never rewritten, and `ui.WriteMetadata` removes it
-when the same question writes over the run. `ui.Sessions` lists the reports
+the run's own files are never rewritten, and a replay that writes over its
+run removes it. `ui.Sessions` lists the reports
 directory's runs and checkpoints by the question at the head of each file.
 `ask` and the page keep no session.
 

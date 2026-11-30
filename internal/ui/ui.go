@@ -3,11 +3,13 @@ package ui
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -68,6 +70,10 @@ type Options struct {
 	// Answers, when set, are what the reader already clarified (--answers):
 	// the run asks nothing and plans for them.
 	Answers *Clarified
+	// Replace writes the run over the one saved under the same question,
+	// for a replay, which writes its run again on purpose. Otherwise the
+	// earlier run is kept and this one gets a name of its own.
+	Replace bool
 }
 
 // RunResult carries the artifacts produced by a run.
@@ -487,30 +493,65 @@ func (o Options) openInput(interactive bool, script Input) Input {
 // fails is reported on stderr and yields an empty path, so a missing artifact
 // is visible instead of quietly absent from the "Saved to" list.
 func (o Options) writeArtifacts(result *agent.ResearchResult, sink *MultiSink, driver *Driver, plan *Plan) (md, pdf, meta string, charts []string) {
-	keep := func(path string, err error) string {
-		if err != nil {
-			_, _ = fmt.Fprintf(o.Stderr, "warning: could not write %s: %v\n", path, err)
-			return ""
-		}
-		return path
-	}
-	md = keep(WriteMarkdown(result, o.OutDir))
-	pdf = keep(WritePDF(result, o.OutDir))
-	if pdf != "" && pdfDropsText(MarkdownReport(result)) {
-		_, _ = fmt.Fprintln(o.Stderr, "warning: PDF export replaced unsupported characters with ?; use the Markdown or JSON artifact for the full Unicode text")
-	}
 	// Snapshot the timeline under the sink's lock so the export never reads
 	// a slice mid-append.
 	m := BuildMeta(result, sink.TimelineSnapshot(), plan.Depth.Key, driver.tokens, driver.sources)
 	m.ReportSpec = plan.Report
 	m.Clarifications = plan.Clarifications
-	meta = keep(WriteMetadata(m, o.OutDir))
+	if o.Replace {
+		md, pdf, meta = o.replaceArtifacts(result, m)
+	} else {
+		md, pdf, meta = o.saveArtifacts(result, m)
+	}
+	if pdf != "" && pdfDropsText(MarkdownReport(result)) {
+		_, _ = fmt.Fprintln(o.Stderr, "warning: PDF export replaced unsupported characters with ?; use the Markdown or JSON artifact for the full Unicode text")
+	}
 	// The report links its charts by name, so they go beside it.
 	charts, err := WriteCharts(result.Analysis, o.OutDir)
 	if err != nil {
 		_, _ = fmt.Fprintf(o.Stderr, "warning: could not write the charts: %v\n", err)
 	}
 	return md, pdf, meta, charts
+}
+
+// keep is path, or "" with a warning when its write failed.
+func (o Options) keep(path string, err error) string {
+	if err != nil {
+		_, _ = fmt.Fprintf(o.Stderr, "warning: could not write %s: %v\n", path, err)
+		return ""
+	}
+	return path
+}
+
+// saveArtifacts saves the run under a stem of its own (claimStem), the
+// .json last: it is what makes the run one the page, ask and the kb find,
+// so none of them finds it before its exports are written. (One that
+// failed is missing; the page renders the report from the .json.)
+func (o Options) saveArtifacts(result *agent.ResearchResult, m Meta) (md, pdf, meta string) {
+	data, merr := json.MarshalIndent(m, "", "  ")
+	err := claimStem(o.OutDir, result.Question, func(stem string) error {
+		base := filepath.Join(o.OutDir, stem)
+		md = o.keep(base+".md", writeAtomic(base+".md", []byte(MarkdownReport(result))))
+		pdf = o.keep(base+".pdf", writePDFAt(result, base+".pdf"))
+		if merr == nil {
+			merr = writeAtomic(base+".json", data)
+		}
+		meta = o.keep(base+".json", merr)
+		return nil
+	})
+	if err != nil {
+		_, _ = fmt.Fprintf(o.Stderr, "warning: could not save the run in %s: %v\n", o.OutDir, err)
+	}
+	return md, pdf, meta
+}
+
+// replaceArtifacts writes a replay over the replay before it of the same
+// question, clearing that run's chat log and edits.
+func (o Options) replaceArtifacts(result *agent.ResearchResult, m Meta) (md, pdf, meta string) {
+	md = o.keep(WriteMarkdown(result, o.OutDir))
+	pdf = o.keep(WritePDF(result, o.OutDir))
+	meta = o.keep(WriteMetadata(m, o.OutDir))
+	return md, pdf, meta
 }
 
 // announce closes the run out for a human: the report on --silent, otherwise

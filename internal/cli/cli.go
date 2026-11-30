@@ -814,6 +814,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (ui.RunResult, err
 		Clarify:         !rs.NoClarify,
 		ClarifyOnly:     clarifyOnly,
 		Answers:         given,
+		Replace:         st.replay,
 	})
 	if err != nil {
 		res.Checkpoint = checkpointLeft(rec)
@@ -1097,13 +1098,23 @@ func tracedSettings(p *ui.Plan) replay.PlanSettings {
 func writeTrace(cmd *cobra.Command, rec *replay.Recorder, res *ui.RunResult) {
 	// Every run that searches records, for its checkpoint; only --trace
 	// writes the trace.
-	if on, _ := cmd.Flags().GetBool("trace"); !on || rec == nil || res.MDPath == "" {
+	if on, _ := cmd.Flags().GetBool("trace"); !on || rec == nil {
+		return
+	}
+	// Beside the run's .json, the file that names it; a run whose .md
+	// failed to write lost its trace with no word.
+	stem := strings.TrimSuffix(res.JSONPath, ".json")
+	if res.JSONPath == "" {
+		stem = strings.TrimSuffix(res.MDPath, ".md")
+	}
+	if stem == "" {
+		fmt.Fprintln(cmd.ErrOrStderr(), "warning: no trace written: the run was not saved")
 		return
 	}
 	if p := res.Plan; p != nil {
 		rec.SetPlan(p.SubTopics, tracedSettings(p))
 	}
-	path := strings.TrimSuffix(res.MDPath, ".md") + ".trace.json"
+	path := stem + ".trace.json"
 	if err := rec.Write(path); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not write the trace: %v\n", err)
 		return

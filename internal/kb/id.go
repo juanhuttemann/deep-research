@@ -12,7 +12,7 @@ const idScheme = "a1"
 // captureID names one source of one version of one run: the run's path
 // under the root, the SHA-256 of its bytes and the source's exact URL. The
 // path lets show read one file rather than scan; the digest tells a run
-// replaced since (a rerun of the question writes over it) from one deleted;
+// changed since from one deleted;
 // the URL is exact because a run can keep two canonical aliases apart.
 // Moving the whole root keeps an ID; moving the file within it does not.
 func captureID(path, digest, rawURL string) string {

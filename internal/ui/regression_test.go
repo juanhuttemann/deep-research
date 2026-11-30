@@ -4649,3 +4649,101 @@ func TestQuoteAcrossLinkLineBreakIsLocated(t *testing.T) {
 		}
 	}
 }
+
+// Two runs of one question finishing together into one directory each
+// claim a stem of their own, and neither writes over the other.
+func TestConcurrentRerunsClaimTheirOwnStems(t *testing.T) {
+	dir := t.TempDir()
+	stems := make(chan string, 4)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			err := claimStem(dir, "q", func(stem string) error {
+				stems <- stem
+				return writeAtomic(filepath.Join(dir, stem+".json"), []byte("{}"))
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	close(stems)
+	seen := map[string]bool{}
+	for s := range stems {
+		if seen[s] {
+			t.Errorf("stem %s claimed twice", s)
+		}
+		seen[s] = true
+	}
+	if len(seen) != 4 {
+		t.Errorf("claimed %v, want 4 stems", seen)
+	}
+}
+
+// A run's files with its .json gone (deleted, or a save cut short) still
+// own their stem: a new run under it would have the old chat log, edits
+// or trace read as its own.
+func TestLeftoverRunFilesKeepTheirStem(t *testing.T) {
+	// Listed here, not taken from runSuffixes, which is what is tested.
+	for _, ext := range []string{".json", ".md", ".pdf", ".chat.jsonl", ".edits", ".trace.json"} {
+		dir := t.TempDir()
+		base := slug("q")
+		if err := os.WriteFile(filepath.Join(dir, base+ext), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if err := claimStem(dir, "q", func(stem string) error { got = stem; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if got != base+"-2" {
+			t.Errorf("with %s left, claimed %s, want %s-2", ext, got, base)
+		}
+	}
+}
+
+// A broken lock on a stem a run already owns does not stop the save: that
+// stem is passed over without its lock.
+func TestBrokenLockOnATakenStemIsPassedOver(t *testing.T) {
+	dir := t.TempDir()
+	base := filepath.Join(dir, slug("q"))
+	for _, p := range []string{base + ".json", base + "-2.json"} {
+		if err := os.WriteFile(p, []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(base+"-2.edits.lock", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := claimStem(dir, "q", func(stem string) error { got = stem; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got != slug("q")+"-3" {
+		t.Errorf("claimed %s, want %s-3", got, slug("q"))
+	}
+}
+
+// A stale edits lock that could not be removed (a directory in its way)
+// was retried forever, hanging the save or the edit that wanted it.
+func TestUnremovableStaleLockFails(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "r.json")
+	lock := EditsPath(path) + ".lock"
+	if err := os.MkdirAll(filepath.Join(lock, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(lock, old, old); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- lockEdits(path, time.Second, func() error { return nil }) }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("lockEdits ran with the lock in place")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("lockEdits retried an unremovable lock forever")
+	}
+}

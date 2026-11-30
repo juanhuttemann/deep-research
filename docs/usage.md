@@ -567,9 +567,10 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
   establish that the process is stuck.
 - Cancelling during provider connection setup also ends with `cancelled`.
 - The exit status is non-zero for `incomplete` and `failed`.
-- Use a fresh `--reports` directory per run: artifact names come from the
-  question, so the same question asked twice into one directory overwrites
-  the first run's files.
+- Artifact names come from the question. The same question asked again
+  into one directory keeps the earlier run and saves the new one as
+  `<name>-2` (then `-3`, …); the `done` event's `artifacts` name the files
+  this run wrote.
 
 The `plan` event arrives once, before the first search, and carries the
 plan the run is about to execute in `plan`: the input `--plan` reads.
@@ -810,9 +811,11 @@ conversation; one made before another session saved an edit of the same
 report is dropped rather than saved over it. On the serve page each tab's
 conversation saves only the edit it was shown: when another tab on the same
 report has proposed one since, "save it" saves nothing and says so. Running
-the same question again replaces the run, and its revisions and
-conversation go with it; an edit still pending in a conversation about the
-replaced run is refused when it is saved.
+the same question again keeps the run, its revisions and its
+conversation, and saves the new run under a name of its own; only
+`--replay`, which writes its run again on purpose, replaces the replayed
+run in `reports/replay`, and an edit still pending in a conversation about
+a replaced run is refused when it is saved.
 
 A run watched in the terminal UI takes questions under "Ask about this
 report" once its report is printed, in an `ask ▸` box with its keys under
@@ -1244,7 +1247,14 @@ and mathematical signs (→, ≤, ≥, ≠, ≈, −, ∞, √, ∑) render, and
 warns on stderr when characters are lost; use `.md` or `.json` for the full
 Unicode text. Artifact filenames use a readable
 question stem plus a 128-bit hash; reports created with the earlier short
-hash keep their old filenames.
+hash keep their old filenames. The same question asked again into the same
+directory never writes over the earlier run: that run keeps its files and
+name (so links to it, its downloads, its chat log, edits and trace still
+point at it), and the new one is saved as `<name>-2`, `<name>-3` and so on.
+A name whose `.json` is gone but whose report, chat log, edits or trace are
+left is still taken. A resumed run is saved the same way, so a report of
+the question already saved keeps its name. `--replay` is the exception: it
+replaces the saved replay of the same question under `reports/replay`.
 
 When the answer needs figures the sources do not state outright (a total,
 a change, a share, a growth rate), the program computes them rather than

@@ -242,7 +242,11 @@ func lockEdits(path string, wait time.Duration, fn func() error) error {
 			return err
 		}
 		if fi, err := os.Stat(lock); err == nil && time.Since(fi.ModTime()) > editsLockStale {
-			_ = os.Remove(lock)
+			// A lock that cannot be removed (a directory in its way) was
+			// retried forever.
+			if err := os.Remove(lock); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
 			continue
 		}
 		if time.Now().After(deadline) {
