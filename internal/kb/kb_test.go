@@ -314,8 +314,8 @@ func TestSkippedFilesAreReported(t *testing.T) {
 	for _, s := range res.Skipped {
 		reasons[s.Path] = s.Reason
 	}
-	if reasons["junk.json"] != SkipNotARun || reasons["big.json"] != SkipTooLarge {
-		t.Fatalf("skipped = %v", res.Skipped)
+	if reasons["junk.json"] != SkipNotARun || reasons["big.json"] != SkipTooLarge || res.Unread != 1 {
+		t.Fatalf("skipped = %v, unread %d", res.Skipped, res.Unread)
 	}
 }
 

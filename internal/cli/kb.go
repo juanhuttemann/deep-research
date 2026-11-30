@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -110,8 +112,8 @@ func printCheck(w io.Writer, res *kb.CheckResult) {
 	for _, s := range res.Skipped {
 		fmt.Fprintf(w, "skipped %s: %s\n", s.Path, s.Reason)
 	}
-	if res.Total == 0 && len(res.Skipped) > 0 {
-		fmt.Fprintf(w, "no earlier run of this question in %s, but %d file(s) could not be read\n", res.Root, len(res.Skipped))
+	if res.Total == 0 && res.Unread > 0 {
+		fmt.Fprintf(w, "no earlier run of this question in %s, but %d file(s) could not be read\n", res.Root, res.Unread)
 		return
 	}
 	if res.Total == 0 {
@@ -312,36 +314,55 @@ func decodeRun(data []byte) (kb.Record, error) {
 	}
 	m, err := ui.DecodeMeta(data, "the run")
 	if err != nil {
-		return kb.Record{}, kb.Rejected(kb.SkipNotARun, err)
+		return kb.Record{}, kb.Rejected(kb.SkipUnsupported, err)
 	}
 	return recordOf(m, raw), nil
 }
 
-// checkRunKeys rejects an object that is not a finished run's .json.
+// checkRunKeys rejects an object that is not a finished run's .json: as not
+// a run when it has no question or no report, else as a run that cannot be
+// read. A question or report of the wrong type may be another version's.
 func checkRunKeys(raw map[string]json.RawMessage) error {
-	notRun := func(why string) error { return kb.Rejected(kb.SkipNotARun, errors.New(why)) }
+	var mistyped error
 	for _, k := range []string{"question", "report"} {
+		v, ok := raw[k]
 		var s string
-		if json.Unmarshal(raw[k], &s) != nil || strings.TrimSpace(s) == "" {
-			return notRun("no " + k)
+		err := error(nil)
+		if ok {
+			err = json.Unmarshal(v, &s)
+		}
+		switch {
+		case err != nil:
+			mistyped = fmt.Errorf("%s: %w", k, err)
+		case strings.TrimSpace(s) == "":
+			return kb.Rejected(kb.SkipNotARun, errors.New("no "+k))
 		}
 	}
+	if mistyped != nil {
+		return kb.Rejected(kb.SkipUnsupported, mistyped)
+	}
+	return checkRunShape(raw)
+}
+
+// checkRunShape rejects a run this drsh cannot read.
+func checkRunShape(raw map[string]json.RawMessage) error {
+	unsupported := func(why string) error { return kb.Rejected(kb.SkipUnsupported, errors.New(why)) }
 	// A run with no sources writes "citations": null; the key is what a
 	// run always has.
 	var cits []json.RawMessage
 	if c, ok := raw["citations"]; !ok || json.Unmarshal(c, &cits) != nil {
-		return notRun("no citations")
+		return unsupported("no citations")
 	}
 	if v, ok := raw["version"]; ok {
 		var s string
 		if json.Unmarshal(v, &s) != nil || s != "1" {
-			return notRun("unsupported version")
+			return unsupported("unsupported version")
 		}
 	}
 	if ts, ok := raw["timestamp"]; ok {
 		var t time.Time
 		if json.Unmarshal(ts, &t) != nil {
-			return notRun("malformed timestamp")
+			return unsupported("malformed timestamp")
 		}
 	}
 	var e string
@@ -470,31 +491,25 @@ type checkpointHead struct {
 // checkpoint, held to the shapes Search and --resume hold them to.
 func readHead(r io.Reader, checkpoint bool) (kb.Head, error) {
 	dec := json.NewDecoder(bufio.NewReader(r))
-	notRun := func(why string) error { return kb.Rejected(kb.SkipNotARun, errors.New(why)) }
 	if checkpoint {
-		var h checkpointHead
-		seen, err := decodeHead(dec, traceOrder, map[string]any{"question": &h.Question, "title": &h.Title, "plan": &h.Plan}, "question", "plan")
-		switch {
-		case err != nil:
-			return kb.Head{}, err
-		case strings.TrimSpace(h.Question) == "" || !seen["plan"] || len(h.Plan) == 0:
-			return kb.Head{}, notRun("not a checkpoint: no question or plan")
-		}
-		return kb.Head{Question: h.Question, Title: h.Title, State: kb.StateComplete}, nil
+		return readCheckpointHead(dec)
 	}
 	var h runHead
 	fields := map[string]any{"question": &h.Question, "title": &h.Title, "report": &h.Report,
 		"error": &h.Error, "timestamp": &h.Timestamp, "version": &h.Version}
-	seen, err := decodeHead(dec, metaOrder, fields, "question", "report")
+	seen, mistyped, err := decodeHead(dec, metaOrder, fields, "question", "report")
 	switch {
 	case err != nil:
 		return kb.Head{}, err
-	case strings.TrimSpace(h.Question) == "" || strings.TrimSpace(h.Report) == "":
-		return kb.Head{}, notRun("no question or report")
+	case blank(h.Question, mistyped["question"]) || blank(h.Report, mistyped["report"]):
+		return kb.Head{}, kb.Rejected(kb.SkipNotARun, errors.New("no question or report"))
 	case !seen["citations"]:
-		return kb.Head{}, notRun("no citations")
+		return kb.Head{}, kb.Rejected(kb.SkipUnsupported, errors.New("no citations"))
 	case seen["version"] && h.Version != "1":
-		return kb.Head{}, notRun("unsupported version")
+		return kb.Head{}, kb.Rejected(kb.SkipUnsupported, errors.New("unsupported version"))
+	}
+	if err := firstOf(mistyped); err != nil {
+		return kb.Head{}, kb.Rejected(kb.SkipUnsupported, err)
 	}
 	out := kb.Head{Question: h.Question, Title: h.Title, RunDate: h.Timestamp, State: kb.StateComplete}
 	if h.Error != "" {
@@ -503,23 +518,40 @@ func readHead(r io.Reader, checkpoint bool) (kb.Head, error) {
 	return out, nil
 }
 
+func readCheckpointHead(dec *json.Decoder) (kb.Head, error) {
+	var h checkpointHead
+	seen, mistyped, err := decodeHead(dec, traceOrder, map[string]any{"question": &h.Question, "title": &h.Title, "plan": &h.Plan}, "question", "plan")
+	switch {
+	case err != nil:
+		return kb.Head{}, err
+	case blank(h.Question, mistyped["question"]) || !seen["plan"] || len(h.Plan) == 0 && mistyped["plan"] == nil:
+		return kb.Head{}, kb.Rejected(kb.SkipNotARun, errors.New("not a checkpoint: no question or plan"))
+	}
+	if err := firstOf(mistyped); err != nil {
+		return kb.Head{}, kb.Rejected(kb.SkipUnsupported, err)
+	}
+	return kb.Head{Question: h.Question, Title: h.Title, State: kb.StateComplete}, nil
+}
+
 // decodeHead decodes the object's keys named in fields into them, and
-// returns the keys it read. It stops at the first of headStops once every
+// returns the keys it read and, by key, why a field's value could not be
+// decoded: what such a file is depends on its other keys, so it reads on.
+// It stops at the first of headStops once every
 // key in need is read and every key so far came in order (the writer's);
 // otherwise it reads on.
-func decodeHead(dec *json.Decoder, order map[string]int, fields map[string]any, need ...string) (map[string]bool, error) {
+func decodeHead(dec *json.Decoder, order map[string]int, fields map[string]any, need ...string) (seen map[string]bool, mistyped map[string]error, err error) {
 	invalid := func(err error) error { return kb.Rejected(kb.SkipInvalidJSON, err) }
 	if tok, err := dec.Token(); err != nil {
-		return nil, invalid(err)
+		return nil, nil, invalid(err)
 	} else if tok != json.Delim('{') {
-		return nil, kb.Rejected(kb.SkipNotARun, errors.New("not a JSON object"))
+		return nil, nil, kb.Rejected(kb.SkipNotARun, errors.New("not a JSON object"))
 	}
-	seen := map[string]bool{}
+	seen, mistyped = map[string]bool{}, map[string]error{}
 	last, ordered := -1, true
 	for dec.More() {
 		tok, err := dec.Token()
 		if err != nil {
-			return nil, invalid(err)
+			return nil, nil, invalid(err)
 		}
 		key, _ := tok.(string)
 		seen[key] = true
@@ -527,29 +559,40 @@ func decodeHead(dec *json.Decoder, order map[string]int, fields map[string]any, 
 		ordered = ordered && known && at > last
 		last = at
 		if headStops[key] && ordered && hasAll(seen, need) {
-			return seen, nil
+			return seen, mistyped, nil
 		}
-		dst, ok := fields[key]
-		if !ok {
-			var skip json.RawMessage
-			dst = &skip
+		// A value cut short or malformed is not JSON; one of the wrong type
+		// is JSON still.
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return nil, nil, invalid(err)
 		}
-		if err := dec.Decode(dst); err != nil {
-			// A value of the wrong type is not a run's; one cut short or
-			// malformed is not JSON.
-			var typed *json.UnmarshalTypeError
-			if errors.As(err, &typed) {
-				return nil, kb.Rejected(kb.SkipNotARun, fmt.Errorf("%s: %w", key, err))
+		if dst, ok := fields[key]; ok {
+			if err := json.Unmarshal(value, dst); err != nil {
+				mistyped[key] = fmt.Errorf("%s: %w", key, err)
 			}
-			return nil, invalid(err)
 		}
 	}
 	// Read to the end, the object must close: a file cut short in another
 	// order is not JSON.
 	if _, err := dec.Token(); err != nil {
-		return nil, invalid(err)
+		return nil, nil, invalid(err)
 	}
-	return seen, nil
+	return seen, mistyped, nil
+}
+
+// blank reports whether a head's text field holds nothing; one that could
+// not be decoded holds something.
+func blank(v string, mistyped error) bool {
+	return mistyped == nil && strings.TrimSpace(v) == ""
+}
+
+// firstOf is one of errs, the same each time; nil for none.
+func firstOf(errs map[string]error) error {
+	if len(errs) == 0 {
+		return nil
+	}
+	return errs[slices.Min(slices.Collect(maps.Keys(errs)))]
 }
 
 func hasAll(seen map[string]bool, keys []string) bool {

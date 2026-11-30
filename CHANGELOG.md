@@ -10,6 +10,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - The README's run diagram and the Pi extension's cover are drawn in darker
   colours, with pages as sheets in place of rings on the lines.
 
+### Fixed
+
+- `drsh kb check` counted every file it passed over as one that could not be
+  read, so beside files that are not runs a new question was never just "not
+  researched before". Files that cannot be a run no longer count. The
+  `--json` of `search` and `check` gives the count as `unread`, and a run
+  drsh cannot read (another version's, or with a field missing or mistyped)
+  is now skipped as `unsupported_run` rather than `not_a_run`.
+
 ## [0.44.0] - 2026-11-30
 
 ### Added

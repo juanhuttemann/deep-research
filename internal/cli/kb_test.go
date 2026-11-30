@@ -73,10 +73,10 @@ func TestDecodeRunEligibility(t *testing.T) {
 		{"array", `[1]`, kb.SkipNotARun},
 		{"unrelated object", `{"sub_topics":[]}`, kb.SkipNotARun},
 		{"blank report", `{"question":"q","report":"  ","citations":[]}`, kb.SkipNotARun},
-		{"no citations key", `{"question":"q","report":"r"}`, kb.SkipNotARun},
-		{"future version", `{"version":"2","question":"q","report":"r","citations":[]}`, kb.SkipNotARun},
-		{"malformed timestamp", `{"question":"q","report":"r","citations":[],"timestamp":"yesterday"}`, kb.SkipNotARun},
-		{"mistyped field", `{"question":"q","report":"r","citations":"none"}`, kb.SkipNotARun},
+		{"no citations key", `{"question":"q","report":"r"}`, kb.SkipUnsupported},
+		{"future version", `{"version":"2","question":"q","report":"r","citations":[]}`, kb.SkipUnsupported},
+		{"malformed timestamp", `{"question":"q","report":"r","citations":[],"timestamp":"yesterday"}`, kb.SkipUnsupported},
+		{"mistyped field", `{"question":"q","report":"r","citations":"none"}`, kb.SkipUnsupported},
 		{"errored", string(erroredJSON), kb.SkipErroredRun},
 		{"good", string(good), ""},
 		{"null citations", `{"question":"q","report":"r","citations":null}`, ""},
@@ -370,14 +370,18 @@ func TestKBCheckHeadShapes(t *testing.T) {
 		`{"citations":[],"question":"q","report":"r","error":"x"}`:   kb.StateFailed,
 		`{"citations":[],"question":"q","report":"r"}`:               kb.StateComplete,
 		`{"citations":[],"question":"q","report":"r"`:                kb.SkipInvalidJSON,
-		`{"version":"2","question":"q","report":"r","citations":[]}`: kb.SkipNotARun,
-		`{"question":"q","report":"r"}`:                              kb.SkipNotARun,
+		`{"version":"2","question":"q","report":"r","citations":[]}`: kb.SkipUnsupported,
+		`{"question":"q","report":"r"}`:                              kb.SkipUnsupported,
 		`{"question":"q","report":"","citations":[]}`:                kb.SkipNotARun,
 		`{"name":"x","items":[1,2]}`:                                 kb.SkipNotARun,
-		`{"question":1,"report":"r","citations":[]}`:                 kb.SkipNotARun,
-		`[1]`:          kb.SkipNotARun,
-		`not json`:     kb.SkipInvalidJSON,
-		`{"question":`: kb.SkipInvalidJSON,
+		`{"question":1,"report":"r","citations":[]}`:                 kb.SkipUnsupported,
+		// A field of the wrong type ahead of the question does not decide it.
+		`{"timestamp":"x","question":"q","report":"r","citations":[]}`: kb.SkipUnsupported,
+		`{"title":1,"question":"q"}`:                                   kb.SkipNotARun,
+		`{"question":1}`:                                               kb.SkipNotARun,
+		`[1]`:                                                          kb.SkipNotARun,
+		`not json`:                                                     kb.SkipInvalidJSON,
+		`{"question":`:                                                 kb.SkipInvalidJSON,
 		// Cut short after its head: a check stops before what is missing
 		// (a save is atomic, so only a hand edit leaves one).
 		`{"question":"q","report":"r","citations":[]`: kb.StateComplete,
@@ -386,6 +390,35 @@ func TestKBCheckHeadShapes(t *testing.T) {
 		if got := cmpStr(rejectReason(err), h.State); got != want {
 			t.Errorf("%s: %q (%v), want %q", in, got, err, want)
 		}
+	}
+}
+
+// A check counted every file it passed over as one that could not be read,
+// so beside files that are not runs a new question was never just "not
+// researched before". Only a file that may be a run counts.
+func TestKBCheckCountsOnlyWhatMayBeARun(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("other.json", `{"name":"x"}`)
+	write("run.abc.partial.json", `{}`)
+	out, _, err := kbRun(t, "check", "--reports", root, "--", "new one?")
+	if err != nil || !strings.Contains(out, "not researched before") {
+		t.Errorf("beside files that are not runs: %q (%v)", out, err)
+	}
+	write("newer.json", `{"version":"2","question":"q","report":"r","citations":[]}`)
+	out, _, err = kbRun(t, "check", "--reports", root, "--", "new one?")
+	if err != nil || !strings.Contains(out, "but 1 file(s) could not be read") {
+		t.Errorf("beside a run of another version: %q (%v)", out, err)
+	}
+	out, _, err = kbRun(t, "check", "--reports", root, "--json", "--", "new one?")
+	var res kb.CheckResult
+	if err != nil || json.Unmarshal([]byte(out), &res) != nil || res.Unread != 1 || len(res.Skipped) != 3 {
+		t.Errorf("--json: unread %d, skipped %v (%v)", res.Unread, res.Skipped, err)
 	}
 }
 
@@ -399,9 +432,12 @@ func TestKBCheckReadsARecordedCheckpoint(t *testing.T) {
 	if err != nil || h.Question != "q" || h.Title != "t" {
 		t.Errorf("checkpoint head = %+v (%v)", h, err)
 	}
-	for _, in := range []string{`{"question":"q","plan":[]}`, `{"question":"q","plan":[42]}`, `{"question":"q"}`} {
-		if _, err := readHead(strings.NewReader(in), true); rejectReason(err) != kb.SkipNotARun {
-			t.Errorf("%s: %v, want not a checkpoint --resume reads", in, err)
+	for in, want := range map[string]string{
+		`{}`: kb.SkipNotARun, `{"question":"q","plan":[]}`: kb.SkipNotARun, `{"question":"q"}`: kb.SkipNotARun,
+		`{"question":"q","plan":[42]}`: kb.SkipUnsupported,
+	} {
+		if _, err := readHead(strings.NewReader(in), true); rejectReason(err) != want {
+			t.Errorf("%s: %v, want %s, not a checkpoint --resume reads", in, err, want)
 		}
 	}
 }

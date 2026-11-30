@@ -1825,6 +1825,35 @@ test("/research-kb shows a search, a capture, and a failure as a notice", async 
 	assert.ok(f.notes.some((n) => /^Usage: \/research-kb/.test(n)), f.notes.join("\n"));
 });
 
+// Nothing told the agent to look at the saved runs, so it started a run on
+// a question already researched under other words. The tool tells it to
+// search them first, and to ask before running again. Its stand-in does
+// not: with no drsh the search fails, and the agent reported that as no
+// earlier run and never reached the offer to install.
+test("the agent is told to search the saved runs before a new run", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-guide-"));
+	try {
+		const told = async (bin: string) => {
+			const f = await load(bin);
+			assert.ok(f.tools.has("research_kb"), "the tool it names is there");
+			return f.tools.get("deep_research") as unknown as { description: string; promptGuidelines: string[] };
+		};
+		const tool = await told(fakeDrsh);
+		const rule = tool.promptGuidelines.find((g) => g.startsWith("Before a new deep_research run")) ?? "";
+		assert.match(rule, /research_kb with action search/);
+		// Search reads finished runs' sources: a stopped run is check's.
+		assert.match(rule, /If it finds none[\s\S]*action check/);
+		assert.match(rule, /ask whether to use it or research afresh, before calling deep_research/);
+		assert.match(rule, /a lookup that fails: go on to deep_research/);
+		assert.match(tool.description, /search the saved runs with research_kb, unless the user asked for a fresh one/);
+		const standIn = await told(join(dir, "no-drsh"));
+		assert.ok(standIn.promptGuidelines.length > 0);
+		assert.ok(![standIn.description, ...standIn.promptGuidelines].some((t) => /Before a new/.test(t)), "the stand-in has nothing to search with");
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 // A question asked again was planned and run with no word of the runs
 // already saved of it. The plan review now says so while the user decides,
 // through edits too, from one check; a question never asked says nothing,

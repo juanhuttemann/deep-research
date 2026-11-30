@@ -28,7 +28,12 @@ const (
 const (
 	SkipUnreadable  = "unreadable"
 	SkipInvalidJSON = "invalid_json"
-	SkipNotARun     = "not_a_run"
+	// SkipNotARun is a file that cannot be a run: not an object, or
+	// without a question or a report (a checkpoint, a question or a plan).
+	SkipNotARun = "not_a_run"
+	// SkipUnsupported is a run this drsh cannot read: another version's, or
+	// with a field missing or of the wrong type.
+	SkipUnsupported = "unsupported_run"
 	SkipErroredRun  = "errored_run"
 	SkipTooLarge    = "too_large"
 )
@@ -46,7 +51,8 @@ func errorf(code, format string, args ...any) *Error {
 }
 
 // Reject is a decoder's answer for bytes that are not an eligible run, with
-// the skip reason (SkipInvalidJSON, SkipNotARun, SkipErroredRun).
+// the skip reason (SkipInvalidJSON, SkipNotARun, SkipUnsupported,
+// SkipErroredRun).
 type Reject struct {
 	Reason string
 	Err    error

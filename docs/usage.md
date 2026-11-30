@@ -1011,9 +1011,10 @@ find. It reads only the head of each file (the question, title, date and
 outcome come before the pages), never the index: about 0.3 s for 312 runs.
 It looks where `search` does, checkpoints included; replays and traces are
 not runs of their own. `--limit` (1–100) counts runs; `total` counts them
-all. Files it could not read are listed in `skipped`, and with no match the
-text says so rather than "not researched before": one of them may be a run
-of the question.
+all. Files it passed over are listed in `skipped`, and `unread` counts those
+that may be runs (every reason but `not_a_run`). With no match and any
+unread, the text says so rather than "not researched before": one of them
+may be a run of the question.
 
 Not searched: checkpoints (`.partial.json`), traces, replays (`replay/`),
 edit histories, `plan.json`, `questions.json` and `options.json` (files
@@ -1036,6 +1037,7 @@ One document on stdout. Arrays are always present; an unknown value is
    "other_captures": [{"id": "…", "path": "…", "run_date": "…", "matched": true}],
    "captures_total": 2}],
  "skipped": [{"path": "…", "reason": "not_a_run"}],
+ "unread": 0,
  "error": null}
 ```
 
@@ -1051,15 +1053,17 @@ before drsh recorded it),
 
 `check` prints `{"kb": 1, "question": "…", "root": "reports", "runs":
 [{"path": "…", "question": "…", "title": "…", "run_date": "…", "state":
-"complete"}], "total": 1, "skipped": […], "error": null}`; `state` is
+"complete"}], "total": 1, "skipped": […], "unread": 0, "error": null}`; `state` is
 `complete`, `failed` or `stopped`. No earlier run is `"runs": []`, `"total":
 0`, exit 0, which a failed check (an `error`, exit 1) never is.
 
 `text_kind` is `page_text`, `search_snippet`, `unknown` or `null` (no
 text). `error.code` is one of `root_unreadable`, `not_found`,
 `stale_capture`, `capture_unreadable`, `invalid_id`; a `skipped` reason is
-one of `unreadable`, `invalid_json`, `not_a_run`, `errored_run`,
-`too_large`. For `search` and `check`, a missing reports directory is an empty
+one of `unreadable`, `invalid_json`, `not_a_run` (no question or no report,
+or no question or plan in a checkpoint), `unsupported_run` (a run this drsh
+cannot read: another version's, or with a field missing or of the wrong
+type), `errored_run`, `too_large`. For `search` and `check`, a missing reports directory is an empty
 result, exit 0; for `show` it is `not_found`. An `error` exits 1. A usage error (no
 words to search for, an empty question, a bad `--limit`, a missing argument) exits 1 with
 nothing on stdout and the message on stderr. `--help` prints to stdout as

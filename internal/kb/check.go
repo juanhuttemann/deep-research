@@ -47,7 +47,9 @@ type CheckResult struct {
 	// Total counts every run of the question, Runs only the first limit.
 	Total   int    `json:"total"`
 	Skipped []Skip `json:"skipped"`
-	Error   *Error `json:"error"`
+	// Unread counts the skipped files that may be runs (see unread).
+	Unread int    `json:"unread"`
+	Error  *Error `json:"error"`
 }
 
 // Asked is one earlier run of the question.
@@ -111,6 +113,7 @@ func (a Base) Check(ctx context.Context, question string, limit int) (*CheckResu
 		return cmp.Or(newerFirst(deref(x.RunDate), deref(y.RunDate)), strings.Compare(x.Path, y.Path))
 	})
 	res.Total = len(all)
+	res.Unread = unread(res.Skipped)
 	res.Runs = append(res.Runs, all[:min(limit, len(all))]...)
 	return res, nil
 }

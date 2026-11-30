@@ -116,7 +116,16 @@ test("a check reads as each earlier run of the question, or as none", () => {
 	assert.equal(shown.at(-1), "  and 2 more");
 	assert.deepEqual(earlierLines({ ...res, runs: [], total: 0 }), []);
 	assert.match(checkText({ ...res, runs: [], total: 0 }), /was not researched before/);
-	const unreadable = { ...res, runs: [], total: 0, skipped: [{ path: "x.json", reason: "unreadable" }] };
+	const unreadable = { ...res, runs: [], total: 0, skipped: [{ path: "x.json", reason: "unreadable" }], unread: 1 };
+	// drsh counts what may be a run; one that gives no count had runs among
+	// its not_a_run, so all it skipped count.
+	const notRuns = { ...res, runs: [], total: 0, skipped: [{ path: "x.json", reason: "not_a_run" }], unread: undefined as number | undefined };
+	assert.match(checkText(notRuns), /But 1 saved file could not be read/);
+	assert.match(checkText({ ...notRuns, unread: 0 }), /was not researched before/);
+	assert.deepEqual(earlierLines({ ...notRuns, unread: 0 }), []);
+	const none = { kb: 1, query: "x", root: "/r", results: [], skipped: notRuns.skipped, error: null } as const;
+	assert.match(searchText({ ...none, results: [], unread: 1 } as never), /No saved run[\s\S]*But 1 saved file could not be read/);
+	assert.ok(!/could not be read/.test(searchText({ ...none, results: [], unread: 0 } as never)));
 	assert.match(checkText(unreadable), /No earlier run[\s\S]*But 1 saved file could not be read/);
 	assert.match(earlierLines(unreadable).join("\n"), /No earlier run of this question found, but 1 saved file could not be read/);
 	for (const bad of [
@@ -124,6 +133,7 @@ test("a check reads as each earlier run of the question, or as none", () => {
 		{ ...res, runs: [{ ...res.runs[0], state: "done" }] },
 		{ ...res, total: 0 },
 		{ ...res, total: 1.5 },
+		{ ...res, unread: "1" },
 		{ ...res, question: undefined },
 	]) {
 		assert.throws(() => readKB(ok(JSON.stringify(bad)), "check"), /incomplete answer/, JSON.stringify(bad));

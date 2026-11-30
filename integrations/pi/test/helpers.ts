@@ -7,6 +7,14 @@ import type { Api, AssistantMessage, AssistantMessageEvent, Context, Model, Simp
 import { parseLine, type DrshEvent } from "../src/events.ts";
 import { parseSettings } from "../src/settings.ts";
 
+// The runs a test starts go in a folder of its own, in place of the user's
+// cache: the fake drsh's files there made the user's own check of earlier
+// runs count thousands of files that were not runs. A folder inside it, for
+// the extension also keeps a file beside its runs.
+const cache = mkdtempSync(join(tmpdir(), "pi-dr-cache-"));
+process.env.DEEP_RESEARCH_PI_RUNS = join(cache, "runs");
+process.on("exit", () => rmSync(cache, { recursive: true, force: true }));
+
 export const here = dirname(fileURLToPath(import.meta.url));
 export const fixture = (name: string) => join(here, "fixtures", name);
 export const fakeDrsh = join(here, "fake-drsh.mjs");

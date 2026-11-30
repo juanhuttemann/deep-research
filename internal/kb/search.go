@@ -33,7 +33,9 @@ type SearchResult struct {
 	Root    string  `json:"root"`
 	Results []Group `json:"results"`
 	Skipped []Skip  `json:"skipped"`
-	Error   *Error  `json:"error"`
+	// Unread counts the skipped files that may be runs (see unread).
+	Unread int    `json:"unread"`
+	Error  *Error `json:"error"`
 	// Notice is said on stderr, never in the envelope: the search went on
 	// without its index file, and why.
 	Notice string `json:"-"`
@@ -230,8 +232,21 @@ func (a Base) searchIn(ctx context.Context, db *sql.DB, root *os.Root, canonical
 		return err
 	}
 	res.Skipped = append(append(res.Skipped, skips...), built...)
+	res.Unread = unread(res.Skipped)
 	res.Results = groups
 	return nil
+}
+
+// unread counts the skips that may hide a run: all but the files that
+// cannot be one, which made an answer of "none" uncertain for nothing.
+func unread(skips []Skip) int {
+	n := 0
+	for _, s := range skips {
+		if s.Reason != SkipNotARun {
+			n++
+		}
+	}
+	return n
 }
 
 func digest(data []byte) string {

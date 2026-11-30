@@ -22,6 +22,9 @@ export function kbArgs(r: KBRequest, root: string): string[] {
 	return [...args, "--", r.query];
 }
 
+// Skip is a file drsh passed over, and why.
+type Skip = { path: string; reason: string };
+
 type RunInfo = { path: string; question: string; title: string | null; run_date: string | null; instant: boolean; fact_checked: boolean };
 
 type Hit = {
@@ -42,7 +45,8 @@ export type SearchResult = {
 	query: string;
 	root: string;
 	results: { url: string | null; best: Hit; other_captures: { id: string; path: string; run_date: string | null; matched: boolean }[]; captures_total: number }[];
-	skipped: { path: string; reason: string }[];
+	skipped: Skip[];
+	unread?: number;
 	error: KBError | null;
 };
 
@@ -69,7 +73,7 @@ export type ShowResult = { kb: 1; capture: Capture | null; error: KBError | null
 // error, its report incomplete) or stopped (a checkpoint, resumable).
 type Asked = { path: string; question: string; title: string | null; run_date: string | null; state: "complete" | "failed" | "stopped" };
 
-export type CheckResult = { kb: 1; question: string; root: string; runs: Asked[]; total: number; skipped: { path: string; reason: string }[]; error: KBError | null };
+export type CheckResult = { kb: 1; question: string; root: string; runs: Asked[]; total: number; skipped: Skip[]; unread?: number; error: KBError | null };
 
 type Answer = SearchResult | ShowResult | CheckResult;
 
@@ -112,10 +116,13 @@ export function readKB<T extends Answer>(r: PlainResult, action: KBRequest["acti
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const wholeRun = (v: unknown) => isObject(v) && typeof v.question === "string" && typeof v.path === "string";
 
+const wholeCount = (n: unknown) => n === undefined || (Number.isInteger(n) && (n as number) >= 0);
+
 function wholeSearch(s: SearchResult): boolean {
 	return (
 		Array.isArray(s.results) &&
 		Array.isArray(s.skipped) &&
+		wholeCount(s.unread) &&
 		s.results.every((g) => isObject(g) && isObject(g.best) && wholeRun(g.best.run) && isObject(g.best.match) && Array.isArray(g.other_captures))
 	);
 }
@@ -128,16 +135,22 @@ function wholeCheck(c: CheckResult): boolean {
 		typeof c.root === "string" &&
 		Array.isArray(c.runs) &&
 		Array.isArray(c.skipped) &&
+		wholeCount(c.unread) &&
 		Number.isInteger(c.total) &&
 		c.total >= c.runs.length &&
 		c.runs.every((r) => wholeRun(r) && states.has(r.state) && (r.run_date === null || typeof r.run_date === "string"))
 	);
 }
 
-// unread is what a check could not read, said beside its answer: a run
-// among those files may be of this question, so "none" is not certain.
-function unread(res: CheckResult): string | undefined {
-	const n = res.skipped.length;
+// unread counts the files that may be runs and could not be read: drsh's
+// own count, or every skipped file from a drsh that gives none (0.44.0,
+// whose not_a_run held runs of another version too).
+const unread = (res: SearchResult | CheckResult) => res.unread ?? res.skipped.length;
+
+// unreadNote says that beside an answer: a run among those files may be
+// missed, so "none" is not certain.
+function unreadNote(res: SearchResult | CheckResult): string | undefined {
+	const n = unread(res);
 	return n ? `${n} saved file${n === 1 ? "" : "s"} could not be read, so a run among them may be missed` : undefined;
 }
 
@@ -177,7 +190,8 @@ function citedLabel(c: boolean | null): string {
 // another capture's, and one past the cut was given and never seen.
 export function searchText(res: SearchResult, ref: (id: string) => string = identity): string {
 	if (res.results.length === 0) {
-		return `No saved run under ${res.root} has a source mentioning "${res.query}". Only runs saved under that folder are searched.`;
+		const note = unreadNote(res);
+		return `No saved run under ${res.root} has a source mentioning "${res.query}". Only runs saved under that folder are searched.${note ? ` But ${note}.` : ""}`;
 	}
 	const n = shownCount(res, ref !== identity);
 	// Each result's own capture is named first, in order, so the results
@@ -242,7 +256,8 @@ function searchLines(res: SearchResult, n: number, ref: (id: string) => string):
 	});
 	const left = res.results.length - n;
 	if (left > 0) lines.push("", `${left} more page(s) matched and are not shown: search for something narrower.`);
-	if (res.skipped.length) lines.push("", `${res.skipped.length} file(s) could not be read and were skipped.`);
+	const note = unreadNote(res);
+	if (note) lines.push("", `${note}.`);
 	return lines.join("\n");
 }
 
@@ -288,7 +303,7 @@ function askedLine(r: Asked): string {
 // checkText is a check as the model reads it: whether this exact question
 // was researched before, and each run, newest first.
 export function checkText(res: CheckResult): string {
-	const note = unread(res);
+	const note = unreadNote(res);
 	if (res.total === 0) {
 		const scope = `(the same question; a reworded one is found by action search)`;
 		if (!note) return `"${res.question}" was not researched before under ${res.root} ${scope}.`;
@@ -306,7 +321,7 @@ export function checkText(res: CheckResult): string {
 // runs. It informs, before the user approves; the run searches afresh
 // either way, and nothing of the earlier runs reaches it.
 export function earlierLines(res: CheckResult, most = 3): string[] {
-	const note = unread(res);
+	const note = unreadNote(res);
 	if (res.total === 0) return note ? ["", `No earlier run of this question found, but ${note}`] : [];
 	const lines = ["", `Researched before: ${res.total} earlier run${res.total === 1 ? "" : "s"} of this question (this run searches afresh)`];
 	for (const r of res.runs.slice(0, most)) lines.push(`  ${askedLine(r)}`);

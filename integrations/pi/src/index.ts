@@ -1019,6 +1019,12 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			"When the user asks for pages research_kb found in this extension's runs (no reports folder given) to be read again, pass those pages' ids as the search gave them (r1, r2, …) as revisit: the user approves them on the start screen, and the run tries to read each again, live, within its page budget, before searching. Pass them whenever the user asks: the tool itself refuses them where they cannot be approved, and says so. Report each page's outcome as the result states it.",
 	];
 
+	// searchFirst is the real tool's rule, not the stand-in's, which has no
+	// drsh to search with: there the agent reported the failed search as "no
+	// earlier run" and never reached the offer to install. With no rule, it
+	// started a run on a question already researched.
+	const searchFirst = "Before a new deep_research run, call research_kb with action search and the question's key words, whether or not the user mentions earlier runs: it is offline and spends nothing, and it can find a run worded differently. If it finds none that covers the question, call action check with the question as the user asked it: that finds a run of the same question that search does not, one that stopped or failed included. When an earlier run covers the question, tell the user its question and date and ask whether to use it or research afresh, before calling deep_research. Nothing found, only loosely related pages, or a lookup that fails: go on to deep_research. Skip both when the user already asked for a fresh run, or the call carries resume, answers or revisit.";
+
 	// runResearch is a deep_research call, the real tool's and the
 	// stand-in's once it has drsh.
 	async function runResearch(p: Record<string, unknown>, signal: AbortSignal | undefined, onUpdate: ToolUpdate | undefined, ctx: ExtensionContext) {
@@ -1094,9 +1100,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			name: "deep_research",
 			label: "Deep research",
 			description:
-				"Research a question across the web and return a fact-checked, cited report: plans sub-topics, searches them in parallel, analyzes the evidence, checks every claim against the fetched page text. One run takes minutes and spends model requests: run it once per question, not as a quick lookup.",
+				"Research a question across the web and return a fact-checked, cited report: plans sub-topics, searches them in parallel, analyzes the evidence, checks every claim against the fetched page text. One run takes minutes and spends model requests: run it once per question, not as a quick lookup. Before a new run, search the saved runs with research_kb, unless the user asked for a fresh one.",
 			promptSnippet: "Fact-checked, cited web research on a question (minutes per run)",
-			promptGuidelines: researchGuidelines,
+			promptGuidelines: [searchFirst, ...researchGuidelines],
 			parameters: schema(s),
 			execute: (_id, params, signal, onUpdate, ctx) => runResearch(params as Record<string, unknown>, signal, onUpdate, ctx),
 			renderCall: (args, theme) => renderResearchCall(s, args, theme),

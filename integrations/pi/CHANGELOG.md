@@ -6,6 +6,19 @@ notice when a session starts. Versions before 0.3.0 are listed under
 "Pi extension" in the repository's
 [CHANGELOG](https://github.com/juanhuttemann/deep-research/blob/main/CHANGELOG.md).
 
+## [Unreleased]
+
+### Fixed
+
+- The agent is told to search the saved runs (`research_kb`, offline)
+  before a new `deep_research` run, then to check for the same question,
+  and to ask when an earlier run already covers it, unless you asked for a
+  fresh run. Nothing told it to, so it could start a run on a question
+  already researched.
+- `research_kb` and the plan review no longer count files that are not runs
+  as ones that could not be read, with a drsh that tells them apart. A
+  search that finds nothing says how many files could not be read.
+
 ## [0.8.0] - 2026-11-30
 
 ### Added
