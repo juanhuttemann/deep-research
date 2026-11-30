@@ -4702,6 +4702,44 @@ func TestLeftoverRunFilesKeepTheirStem(t *testing.T) {
 	}
 }
 
+// A revision's export left without its .edits owns its stem too: a new
+// run's first revision was written over it, and the old download link
+// served the new text.
+func TestLeftoverRevisionExportKeepsItsStem(t *testing.T) {
+	for _, name := range []string{".r1.md", ".r3.pdf"} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, slug("q")+name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if err := claimStem(dir, "q", func(stem string) error { got = stem; return nil }); err != nil || got != slug("q")+"-2" {
+			t.Errorf("with %s left, claimed %s (%v), want the -2 stem", name, got, err)
+		}
+	}
+}
+
+// A run whose .json could not be written after its .md and .pdf were says
+// so, and names only what was written: the checkpoint is kept on that.
+func TestRunSavedWithoutItsJSON(t *testing.T) {
+	dir := t.TempDir()
+	res := testResult()
+	json := filepath.Join(dir, slug(res.Question)+".json")
+	stagedHook = func(name string) {
+		if strings.HasPrefix(filepath.Base(name), "."+filepath.Base(json)+".") {
+			_ = os.Mkdir(json, 0o755) // the rename over it fails
+		}
+	}
+	defer func() { stagedHook = nil }()
+	var stderr bytes.Buffer
+	md, pdf, meta := Options{OutDir: dir, Stderr: &stderr}.saveArtifacts(res, Meta{Question: res.Question})
+	if md == "" || pdf == "" || meta != "" {
+		t.Errorf("saved md %q, pdf %q, json %q; want the exports and no .json", md, pdf, meta)
+	}
+	if !strings.Contains(stderr.String(), "could not write "+json) {
+		t.Errorf("stderr = %q, want the .json's failure", stderr.String())
+	}
+}
+
 // A broken lock on a stem a run already owns does not stop the save: that
 // stem is passed over without its lock.
 func TestBrokenLockOnATakenStemIsPassedOver(t *testing.T) {

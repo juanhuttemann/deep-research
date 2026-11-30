@@ -1880,8 +1880,9 @@ function reviewAsked() {
 function runTitle(name) {
   // The artifact name is the question with every other character a dash and
   // a hash appended: close enough to read, and exact enough to open. A
-  // checkpoint adds the run's ID before ".partial.json".
-  const t = name.replace(/\.[0-9a-f]+\.partial\.json$/, "").replace(/\.json$/, "").replace(/-[0-9a-f]{32}$/, "").replace(/-+/g, " ").replace(/(\w) s\b/g, "$1's").trim();
+  // checkpoint adds the run's ID before ".partial.json", and a rerun of the
+  // question "-N" after the hash.
+  const t = name.replace(/\.[0-9a-f]+\.partial\.json$/, "").replace(/\.json$/, "").replace(/-[0-9a-f]{32}(-\d+)?$/, "").replace(/-+/g, " ").replace(/(\w) s\b/g, "$1's").trim();
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 function ago(iso) {

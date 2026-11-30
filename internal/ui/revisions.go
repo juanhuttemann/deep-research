@@ -312,9 +312,8 @@ func isRevisionExport(path, name string) bool {
 	return err == nil && (ext == "md" || ext == "pdf")
 }
 
-// removeEdits deletes a run's edits and their exports: the same question
-// asked again writes a new run over this one, and its edits were of the
-// report it replaces.
+// removeEdits deletes a run's edits and their exports: a replay writes a
+// new run over this one, and its edits were of the report it replaces.
 func removeEdits(path string) error {
 	e, err := LoadEdits(path)
 	if err != nil {

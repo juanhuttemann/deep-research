@@ -708,8 +708,10 @@ func claimStem(dir, question string, write func(stem string) error) error {
 	}
 }
 
-// stemTaken reports whether a run owns any file at stem. A file that cannot
-// be looked at is an error, not a stem taken or free.
+// stemTaken reports whether a run owns any file at stem, a revision's
+// export among them: a new run's first revision was written over one left
+// without its .edits, and its download link served the new text. A file
+// that cannot be looked at is an error, not a stem taken or free.
 func stemTaken(stem string) (bool, error) {
 	for _, suffix := range runSuffixes {
 		_, err := os.Lstat(stem + suffix)
@@ -720,17 +722,26 @@ func stemTaken(stem string) (bool, error) {
 			return false, err
 		}
 	}
+	entries, err := os.ReadDir(filepath.Dir(stem))
+	if err != nil {
+		return false, err
+	}
+	for _, e := range entries {
+		if isRevisionExport(stem+".json", e.Name()) {
+			return true, nil
+		}
+	}
 	return false, nil
 }
 
-// replaceRun writes a run's .json over the one before it, and clears what
-// was of that run.
+// replaceRun writes a replay's .json over the one before it, and clears
+// what was of that run.
 func replaceRun(path string, data []byte) error {
 	if err := writeAtomic(path, data); err != nil {
 		return err
 	}
-	// The question asked again writes over the earlier run's files, and the
-	// questions asked about that run's report are not about this one.
+	// The replay writes over the earlier run's files, and the questions
+	// asked about that run's report are not about this one.
 	if err := os.Remove(ChatLog(path)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -754,8 +765,8 @@ func condStr(s *agent.Summary, field string) string {
 	return ""
 }
 
-// Stem is the file name a question's artifacts share, without extension,
-// for files written beside them.
+// Stem is the slug a question's files start from, without extension: a
+// checkpoint's name. A saved run may be "<stem>-N" (claimStem).
 func Stem(question string) string { return slug(question) }
 
 // slug turns a question into an artifact filename: a readable stem plus a
@@ -763,9 +774,9 @@ func Stem(question string) string { return slug(question) }
 //
 // The stem alone is ambiguous — every non-alphanumeric rune collapses to "-"
 // and the edges are trimmed, so "What is X?" and "What is X" reduce to the
-// same name and the second run overwrites the first's .md, .pdf and .json.
-// A 128-bit digest of the untouched question makes collisions negligible,
-// while re-running the same question keeps replacing its own files. A run
+// same name and the second run overwrote the first's .md, .pdf and .json.
+// A 128-bit digest of the untouched question makes collisions negligible;
+// a rerun of the same question is saved as "<slug>-N" (claimStem). A run
 // of separators is one dash: "boards (arduino, raspberry" was
 // "boards--arduino--raspberry".
 func slug(s string) string {

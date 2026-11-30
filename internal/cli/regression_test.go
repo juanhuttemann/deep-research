@@ -1369,3 +1369,21 @@ func askedAndEditedRun(t *testing.T, dir string) (string, map[string][]byte) {
 	}
 	return stem, before
 }
+
+// --resume read a finished run's .trace.json as its checkpoint, wrote the
+// run's progress over it and deleted it once the run completed.
+func TestResumeRefusesATrace(t *testing.T) {
+	dir := t.TempDir()
+	trace := filepath.Join(dir, "r.trace.json")
+	data := []byte(`{"question":"q","plan":["a"]}`)
+	if err := os.WriteFile(trace, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := runCLI(t, dir, stub{}, "--resume", trace, "--silent", "--reports", dir)
+	if err == nil || !strings.Contains(err.Error(), "checkpoint") {
+		t.Errorf("resume of a trace = %v, want it refused", err)
+	}
+	if got, _ := os.ReadFile(trace); !bytes.Equal(got, data) {
+		t.Error("the trace was changed")
+	}
+}

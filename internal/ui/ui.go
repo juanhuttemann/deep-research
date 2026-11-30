@@ -498,6 +498,12 @@ func (o Options) writeArtifacts(result *agent.ResearchResult, sink *MultiSink, d
 	m := BuildMeta(result, sink.TimelineSnapshot(), plan.Depth.Key, driver.tokens, driver.sources)
 	m.ReportSpec = plan.Report
 	m.Clarifications = plan.Clarifications
+	// The report links its charts by name, so they go beside it, and
+	// before its .json makes the run one the page opens.
+	charts, err := WriteCharts(result.Analysis, o.OutDir)
+	if err != nil {
+		_, _ = fmt.Fprintf(o.Stderr, "warning: could not write the charts: %v\n", err)
+	}
 	if o.Replace {
 		md, pdf, meta = o.replaceArtifacts(result, m)
 	} else {
@@ -505,11 +511,6 @@ func (o Options) writeArtifacts(result *agent.ResearchResult, sink *MultiSink, d
 	}
 	if pdf != "" && pdfDropsText(MarkdownReport(result)) {
 		_, _ = fmt.Fprintln(o.Stderr, "warning: PDF export replaced unsupported characters with ?; use the Markdown or JSON artifact for the full Unicode text")
-	}
-	// The report links its charts by name, so they go beside it.
-	charts, err := WriteCharts(result.Analysis, o.OutDir)
-	if err != nil {
-		_, _ = fmt.Fprintf(o.Stderr, "warning: could not write the charts: %v\n", err)
 	}
 	return md, pdf, meta, charts
 }

@@ -923,6 +923,12 @@ func runStart(cmd *cobra.Command, d Deps, question string) (start, error) {
 	st := start{question: question}
 	replayPath, _ := cmd.Flags().GetString("replay")
 	st.resume, _ = cmd.Flags().GetString("resume")
+	// A checkpoint only: resumed, a finished run's .trace.json was taken as
+	// the checkpoint, written over with the run's progress and deleted when
+	// it completed.
+	if st.resume != "" && !strings.HasSuffix(st.resume, ".partial.json") {
+		return st, fmt.Errorf("--resume takes a checkpoint (<reports>/*.partial.json), not %s; --replay re-runs a trace", st.resume)
+	}
 	if path := cmp.Or(replayPath, st.resume); path != "" {
 		t, err := replay.Load(path)
 		if err != nil {

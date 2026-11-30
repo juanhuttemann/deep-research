@@ -35,6 +35,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - An edits lock left by a crash that could not be removed (a directory in
   its way) made a save or report edit retry forever; it now fails with the
   error.
+- `--resume` given a finished run's `.trace.json` took it as the
+  checkpoint, wrote the run's progress over it and deleted it at the end;
+  it now takes only a checkpoint (`.partial.json`) and points to
+  `--replay` for a trace.
 
 ## [0.43.0] - 2026-11-29
 

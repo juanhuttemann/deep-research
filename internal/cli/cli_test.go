@@ -341,9 +341,19 @@ func TestTracedRunReplaysWithoutSearching(t *testing.T) {
 	}
 	// A replay writes its run again on purpose: a second one replaces the
 	// first, where a rerun keeps the run before it.
+	mds, _ := filepath.Glob(filepath.Join(dir, "replay", "*.md"))
+	if len(mds) != 1 {
+		t.Fatalf("replay wrote %v, want one report under replay/", mds)
+	}
+	if err := os.WriteFile(mds[0], []byte("the first replay"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	run("--replay", traces[0], "--silent", "--reports", dir)
-	if mds, _ := filepath.Glob(filepath.Join(dir, "replay", "*.md")); len(mds) != 1 {
-		t.Errorf("two replays wrote %v, want one report under replay/", mds)
+	if again, _ := filepath.Glob(filepath.Join(dir, "replay", "*.md")); len(again) != 1 {
+		t.Errorf("two replays wrote %v, want one report under replay/", again)
+	}
+	if data, _ := os.ReadFile(mds[0]); string(data) == "the first replay" {
+		t.Error("the second replay did not replace the first")
 	}
 	if after, _ := os.ReadFile(history); len(after) != len(saved) {
 		t.Error("the replay was saved to the history")
@@ -605,18 +615,37 @@ func TestInterruptedRunResumes(t *testing.T) {
 	}
 	done := tr.Searches[0].Query
 
+	// A report of the question saved since is kept, and the resumed run is
+	// saved beside it under the name done reports.
+	stem := filepath.Join(dir, ui.Stem("q"))
+	for _, ext := range []string{".json", ".md"} {
+		if err := os.WriteFile(stem+ext, []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var queries []string
-	if _, err := runCLI(t, dir, handedPlan{mu: &sync.Mutex{}, queries: &queries}, "--resume", checkpoints[0], "--silent", "--reports", dir); err != nil {
+	out, err := runCLI(t, dir, handedPlan{mu: &sync.Mutex{}, queries: &queries}, "--resume", checkpoints[0], "--jsonl", "--reports", dir)
+	if err != nil {
 		t.Fatalf("resume: %v", err)
 	}
+	savedBeside(t, out, stem)
 	if slices.Contains(queries, done) || len(queries) == 0 {
 		t.Errorf("resumed searches = %q; want the unfinished ones, not %q again", queries, done)
 	}
 	if _, err := os.Stat(checkpoints[0]); err == nil {
 		t.Error("the completed resume left its checkpoint")
 	}
-	if mds, _ := filepath.Glob(filepath.Join(dir, "*.md")); len(mds) != 1 {
-		t.Errorf("reports = %v, want the resumed run's", mds)
+}
+
+// savedBeside checks that a run's done line (in out) names files saved as
+// stem-2, and that the report already at stem is untouched.
+func savedBeside(t *testing.T, out, stem string) {
+	t.Helper()
+	if !strings.Contains(out, strconv.Quote(stem+"-2.md")) || !strings.Contains(out, strconv.Quote(stem+"-2.json")) {
+		t.Errorf("done does not name the run's %s-2 files:\n%s", stem, out)
+	}
+	if data, _ := os.ReadFile(stem + ".md"); string(data) != "{}" {
+		t.Error("the run wrote over the report saved before it")
 	}
 }
 

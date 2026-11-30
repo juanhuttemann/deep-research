@@ -915,8 +915,9 @@ delete. Two searches at once take turns. `show` never uses the index: it
 reads the run's file.
 
 A capture ID names the run's file, the exact version of it and the source.
-Rerunning a question in the same directory replaces its `.json`, and the old
-IDs then answer `stale_capture`: search again. Moving the whole reports
+Rerunning a question in the same directory keeps the earlier run's file, so
+its IDs keep working; when the file at an ID's path has changed since, the
+ID answers `stale_capture`: search again. Moving the whole reports
 directory keeps IDs; moving one run's file within it does not.
 
 Not searched: checkpoints (`.partial.json`), traces, replays (`replay/`),
