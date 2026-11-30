@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { Refs, checkText, earlierLines, kbArgs, maxModelChars, readKB, searchText, showText, type CheckResult, type SearchResult, type ShowResult } from "../src/kb.ts";
+import { Refs, checkText, earlierLines, kbArgs, maxModelChars, readKB, rereadPositions, rereadTargets, searchText, shownPages, showText, type CheckResult, type SearchResult, type ShowResult } from "../src/kb.ts";
 import { fixture } from "./helpers.ts";
 
 // The fixtures are drsh kb's own output, written by its Go test
@@ -9,6 +9,29 @@ import { fixture } from "./helpers.ts";
 const searchJSON = () => readFileSync(fixture("kb-search.json"), "utf8").replaceAll('"REPORTS"', '"/runs"');
 const showJSON = () => readFileSync(fixture("kb-show.json"), "utf8").replaceAll('"REPORTS"', '"/runs"');
 const ok = (stdout: string) => ({ stdout, stderr: "", code: 0, aborted: false });
+
+test("reread lists reject unknown names and incomplete syntax", () => {
+	const refs = new Refs();
+	refs.ref("capture-one");
+	refs.ref("capture-two");
+	assert.deepEqual(refs.requested("r1 and `r2`"), ["capture-one", "capture-two"]);
+	assert.deepEqual(refs.requested("r1 and r2 before answering"), ["capture-one", "capture-two"]);
+	assert.throws(() => refs.requested("r1 and r99"), /r99 is not an id/);
+	assert.throws(() => refs.requested("r1-r2"), /exact IDs/);
+	assert.deepEqual(rereadTargets("Do not start researching and reread r1.", true), []);
+	assert.deepEqual(rereadTargets("> Reread r1.", true), []);
+	assert.deepEqual(rereadTargets("Revisit the causes of the crisis.", false), []);
+	assert.deepEqual(rereadTargets("Research q, reread r1. Also revisit r2.", true), ["r1", "r2"]);
+	assert.deepEqual(rereadTargets("Research q but don't use forums and reread r1.", true), ["r1"]);
+});
+
+test("ordinal rereads retain the displayed number across an unavailable result", () => {
+	const result = readKB<SearchResult>(ok(searchJSON()), "search");
+	const unavailable = { ...result.results[0], best: { ...result.results[0].best, id: null } };
+	result.results.splice(1, 0, unavailable);
+	assert.deepEqual(rereadPositions("the first and third results"), [1, 3]);
+	assert.deepEqual(shownPages(result).map((page) => page.position), [1, 3]);
+});
 
 test("kb arguments carry the root and the limit", () => {
 	assert.deepEqual(kbArgs({ action: "search", query: "-glacier valley", limit: 3 }, "/runs"), [

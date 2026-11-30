@@ -174,10 +174,16 @@ when the last `research_kb` or `/research-kb` search, of this extension's
 runs and made under your last message or the one before it, found any: none
 ticked, for you to add. If you press Start with none selected, choose
 **Start without rereading** or return to settings to select pages. The
-start screen also checks explicit lists such as `revisit r1 and r3` or
-`reread r1, r3` in your latest message, including names from older searches.
-It names any unselected pages before it asks you to continue, and offers
-the missing pages that still resolve. The offer stays through plan review
+start screen preselects the pages from explicit lists such as
+`revisit r1 and r3` or `reread r1, r3` in your latest message, including
+names from older searches. Start still requires your approval and names
+any requested pages left unselected. A request like “reread the first and
+third results” uses the numbered positions in the recent saved search. If
+there are competing recent lists, or a position has no rereadable page,
+Pi asks for explicit IDs. For an open-ended request like “reread the
+relevant pages,” confirm the suggested pages or pick from the offer.
+With zero selected, you must explicitly choose to start without rereading.
+The offer stays through plan review
 and goes once the approved plan starts (`/research` too), another search is made or the conversation moves to
 another branch. An added page that is gone or changed since the search is
 named when you press Start, to untick. Each page is read live before the search, as `drsh --revisit` does,

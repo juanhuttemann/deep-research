@@ -199,8 +199,32 @@ function shownCount(res: SearchResult, named: boolean): number {
 
 // shownPages are the pages a search showed the agent under names, each by
 // its result's own capture: what it could have been asked to revisit.
-export function shownPages(res: SearchResult): { id: string; url: string }[] {
-	return res.results.slice(0, shownCount(res, true)).flatMap((g) => (g.best.id && g.best.url ? [{ id: g.best.id, url: g.best.url }] : []));
+export function shownPages(res: SearchResult): { id: string; url: string; position: number }[] {
+	return res.results.slice(0, shownCount(res, true)).flatMap((g, i) =>
+		g.best.id && g.best.url ? [{ id: g.best.id, url: g.best.url, position: i + 1 }] : [],
+	);
+}
+
+// Only affirmative commands trigger the reread picker. A mention of a
+// page or a phrase like "do not reread" is not a selection.
+export function rereadTargets(text: string, hasOffer: boolean): string[] {
+	const prose = text.replace(/```[\s\S]*?```|^\s*>[^\n]*/gm, "");
+	return [...prose.matchAll(/(?:^\s*|[.!?;\n,]\s*|\band\s+)(?:(?:also|then|please)\s+)*(?:revisit|reread|read again)(?:\s*:\s*|\s+)([^.!?;\n]+?)(?=[.!?;\n]|\band\s+(?:(?:also|then|please)\s+)*(?:revisit|reread|read again)\b|$)/gi)]
+		.filter((match) => {
+			const prior = prose.slice(0, match.index).split(/[.!?;\n]/).at(-1) ?? "";
+			return !/^(?:and\b|,)/i.test(match[0]) || !/^\s*(?:if\s|(?:please\s+)?(?:do not|don't|never)\b)/i.test(prior);
+		})
+		.map((match) => match[1].trim())
+		.filter((target) => /^\W*r\d+\b|\b(?:pages?|sources?|results?|captures?)\b/i.test(target) || (hasOffer && /^(?:them|those|these)$/i.test(target)));
+}
+
+const ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+
+export function rereadPositions(target: string): number[] | undefined {
+	if (!/\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|\d+(?:st|nd|rd|th))\b/i.test(target)) return undefined;
+	const subject = /^the\s+(.+?)\s+(?:results?|pages?)(?:\s+from\s+(?:that|the last)\s+search)?$/i.exec(target)?.[1];
+	if (!subject) return [];
+	return subject.toLowerCase().split(/\s*,\s*(?:and\s+)?|\s+and\s+/).map((word) => ordinals.indexOf(word) + 1);
 }
 
 function searchLines(res: SearchResult, n: number, ref: (id: string) => string): string {
@@ -308,15 +332,14 @@ export class Refs {
 
 	// Recognize explicit lists in an affirmative reread clause. A page
 	// mentioned elsewhere in the question is not a request to reread it.
-	requested(text: string): string[] {
-		const ids = new Set<string>();
-		for (const clause of text.matchAll(/(?:^|[,;.!?\n]\s*|\band\s+)(?:please\s+)?(?:revisit\s*:?|reread|read again)\s+(`?r\d+`?(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)`?r\d+`?)*)\b/gi)) {
-			for (const name of clause[1].matchAll(/r\d+/gi)) {
-				const id = this.byRef.get(name[0].toLowerCase());
-				if (id) ids.add(id);
-			}
+	requested(target: string): string[] {
+		if (!/^`?r\d+\b/i.test(target)) return [];
+		const list = /^(?:r\d+\b|`r\d+`)(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)(?:r\d+\b|`r\d+`))*/i.exec(target)![0];
+		const tail = target.slice(list.length);
+		if (/^\s*[-/&]|\br\d+\b|\b(?:or|through|to)\s+\d/i.test(tail)) {
+			throw new Error('The saved page list is unclear. Ask the user to write "revisit r1 and r3" with the exact IDs.');
 		}
-		return [...ids];
+		return [...new Set([...list.matchAll(/r\d+/gi)].map(([name]) => this.resolve(name)))];
 	}
 
 	// restore takes the names an earlier instance of the extension gave in

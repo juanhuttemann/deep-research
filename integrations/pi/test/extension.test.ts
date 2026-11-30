@@ -2226,33 +2226,61 @@ test("declining a plan keeps the revisit offer for a retry", async () => {
 	});
 });
 
-test("Start flags a partial reread list after the search offer expired", async () => {
+test("explicit reread lists supply omitted or incorrect tool arguments after the offer expires", async () => {
+	const expected = JSON.parse(readFileSync(fixture("kb-search.json"), "utf8")).results.map((hit: { best: { id: string } }) => `--revisit=${hit.best.id}`);
+	for (const [args, text, flags] of [
+		[{}, "Research q and reread `r1` and `r2`.", expected],
+		[{ revisit: ["r1"] }, "Research q and reread r1 and r2.", expected],
+		[{ revisit: ["r2"] }, "Research q and reread r1.", expected.slice(0, 1)],
+	] as const) {
+		await offering({}, async (f, log) => {
+			await kbSearch(f);
+			await userSays(f);
+			await userSays(f, text);
+			const { ctx, seen } = uiCtx(f, (title, options) => {
+				assert.ok(title === "deep-research settings" || title === "Review the plan", title);
+				return startFresh(title, options);
+			});
+			assert.equal((await research(f, ctx, args)).details.outcome.status, "complete");
+			assert.match(revisitRows(seen)[0], new RegExp(`^revisit: ${flags.length} page`));
+			const plan = logged(log).find((a) => a.includes("--plan-only"))!;
+			assert.deepEqual(plan.filter((a) => a.startsWith("--revisit=")), flags);
+		});
+	}
+});
+
+test("ordinal reread requests use one recent numbered search and refuse ambiguity", async () => {
 	await offering({}, async (f, log) => {
 		await kbSearch(f);
-		await userSays(f);
-		await userSays(f, "Research q and reread `r1` and `r2`.");
-		let checkSeen = false;
-		let pickerOpened = false;
-		const { ctx } = uiCtx(f, (title, options) => {
-			if (title === "Requested pages not selected: r2") {
+		await userSays(f, "Research q and reread the second result.");
+		await research(f, uiCtx(f, startFresh).ctx);
+		const expected = JSON.parse(readFileSync(fixture("kb-search.json"), "utf8")).results[1].best.id;
+		const plan = logged(log).find((a) => a.includes("--plan-only"))!;
+		assert.deepEqual(plan.filter((a) => a.startsWith("--revisit=")), [`--revisit=${expected}`]);
+	});
+	await offering({}, async (f, log) => {
+		await kbSearch(f);
+		await kbSearch(f, { query: "snow" });
+		await userSays(f, "Reread the first result.");
+		await assert.rejects(research(f, uiCtx(f, startFresh).ctx, { revisit: ["r1"] }), /which saved search list you mean/);
+		assert.ok(logged(log).every(readOnly));
+	});
+});
+
+test("an open-ended reread with no selected pages confirms before starting fresh", async () => {
+	await offering({}, async (f, log) => {
+		await userSays(f, "Research q and reread the relevant pages.");
+		const { ctx, seen } = uiCtx(f, (title, options) => {
+			if (title === "No saved pages selected") {
 				assert.ok(logged(log).every(readOnly));
-				checkSeen = true;
 				return "Back to settings";
 			}
-			if (title.startsWith("Pages to read again")) {
-				const missing = options.find((line) => line.includes("[ ] r2 —"));
-				return missing ?? "Done";
-			}
-			if (title === "deep-research settings" && checkSeen && !pickerOpened) {
-				pickerOpened = true;
-				return options.find((line) => line.startsWith("revisit:"));
-			}
+			if (seen.titles.includes("No saved pages selected")) return undefined;
 			return startFresh(title, options);
 		});
-		assert.equal((await research(f, ctx, { revisit: ["r1"] })).details.outcome.status, "complete");
-		assert.ok(checkSeen && pickerOpened);
-		const plan = logged(log).find((a) => a.includes("--plan-only"))!;
-		assert.equal(plan.filter((a) => a.startsWith("--revisit=")).length, 2);
+		assert.equal((await research(f, ctx)).details.outcome.status, "cancelled");
+		assert.ok(seen.titles.includes("No saved pages selected"));
+		assert.ok(logged(log).every(readOnly));
 	});
 });
 
