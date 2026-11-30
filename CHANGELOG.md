@@ -5,6 +5,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- The README's run diagram and the Pi extension's cover are drawn in darker
+  colours, with pages as sheets in place of rings on the lines.
+
 ## [0.44.0] - 2026-11-30
 
 ### Added

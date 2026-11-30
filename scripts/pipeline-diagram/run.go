@@ -34,10 +34,10 @@ var runPhases = []struct {
 
 var (
 	runThreads = []thread{
-		{158, cyan, []int{350, 386, 430}},
-		{206, magenta, []int{336, 398}},
-		{254, teal, []int{362, 390, 424}},
-		{302, blue, []int{344, 412}},
+		{158, cyan, 3},
+		{206, magenta, 2},
+		{254, teal, 3},
+		{302, blue, 2},
 	}
 	runNames  = []string{"sub-topic 1", "sub-topic 2", "sub-topic 3", "sub-topic n"}
 	runClaims = []int{170, 222, 274, 326}
@@ -83,12 +83,10 @@ func drawRun() (string, error) {
 
 func (c *canvas) runResearch() {
 	for i, th := range runThreads {
-		c.curve(150, runQuestionY, 236, th.y, th.hue, 4, "")
-		c.line(236, th.y, 450, th.y, th.hue, 4)
+		c.curve(150, runQuestionY, 236, th.y, th.hue, 3, "")
+		c.line(236, th.y, 450, th.y, th.hue, 3)
 		c.text(240, th.y-11, runNames[i], style{size: 12, weight: 600, hue: th.hue})
-		for _, p := range th.pages {
-			c.ring(p, th.y, 5, th.hue, 3)
-		}
+		c.pages(444, th.y-7, th.pages, 14, th.hue)
 	}
 	c.text(240, 354, fmt.Sprintf("follow-ups: up to %d more", ui.MaxFollowUps), style{size: 12, weight: 600, hue: blue})
 	for _, r := range rests {
@@ -98,7 +96,7 @@ func (c *canvas) runResearch() {
 	c.path("M418,304 C440,306 420,350 448,350", blue, 3, "5 4")
 	c.curve(448, 350, 548, runClaims[3], blue, 3, "5 4")
 
-	c.box(32, runQuestionY-32, 118, 64, 6, cyan, 2.5)
+	c.box(32, runQuestionY-32, 118, 64, 6, cyan, 1.5)
 	prompt := style{size: 12.5, weight: 600, hue: fg}
 	c.text(44, runQuestionY-8, "$ drsh -p", prompt)
 	c.text(44, runQuestionY+13, `"question"`, prompt)
@@ -112,40 +110,35 @@ func (c *canvas) runResearch() {
 // back into the research as pages read again.
 func (c *canvas) runKB() {
 	const revisitY = 392
-	c.path(fmt.Sprintf("M910,298 V%d Q910,%d 894,%d H300", runKBY-16, runKBY, runKBY), pink, 3.5, "")
-	c.path(fmt.Sprintf("M300,%d H120", runKBY), pink, 3, "2 6")
+	c.path(fmt.Sprintf("M910,298 V%d M828,%d H300", runKBY-15, runKBY), pink, 2.5, "")
+	c.path(fmt.Sprintf("M300,%d H60", runKBY), pink, 3, "2 6")
 	c.path(fmt.Sprintf("M300,%d C300,%d 310,%d 340,%d H450 C500,%d 490,%d 548,%d",
-		runKBY, revisitY+20, revisitY, revisitY, revisitY, runClaims[2], runClaims[2]), pink, 3.5, "7 5")
-	for _, x := range []int{372, 408} {
-		c.ring(x, revisitY, 5, pink, 3)
-	}
+		runKBY, revisitY+20, revisitY, revisitY, revisitY, runClaims[2], runClaims[2]), pink, 2.5, "7 5")
+	c.pages(444, revisitY-7, 2, 14, pink)
 	for _, s := range []struct {
-		x, textX     int
-		anchor       string
+		x, w         int
 		name, detail string
 	}{
-		{120, 120, "middle", "drsh kb check", "researched before?"},
-		{400, 400, "middle", "you pick pages", "--revisit reads them live"},
-		{640, 640, "middle", "drsh kb search", "offline"},
-		{880, 968, "end", "saved runs", "your knowledge base"},
+		{106, 148, "drsh kb check", "researched before?"},
+		{400, 148, "you pick pages", "--revisit reads them live"},
+		{640, 148, "drsh kb search", "offline"},
+		{888, 120, "saved runs", "your knowledge base"},
 	} {
-		c.ring(s.x, runKBY, 7, pink, 3.5)
-		c.text(s.textX, runKBY+30, s.name, style{size: 13, weight: 700, hue: fg, anchor: s.anchor})
-		c.text(s.textX, runKBY+48, s.detail, small.at(s.anchor))
+		c.stop(s.x, runKBY, s.w, 30, s.name, s.detail, style{size: 13, weight: 600, hue: fg}, pink, small)
 	}
 }
 
 func (c *canvas) runCheck() {
 	for _, y := range runClaims {
-		c.line(548, y, runGateX, y, fg, 2.5)
-		c.box(541, y-8, 16, 16, 3, magenta, 2.5)
+		c.line(548, y, runGateX, y, dim, 2)
+		c.box(541, y-8, 16, 16, 3, magenta, 1.5)
 		c.text(566, y-9, "claim", small)
 	}
-	c.line(runGateX, 140, runGateX, 356, yellow, 3)
+	c.line(runGateX, 140, runGateX, 356, yellow, 2)
 	c.text(runGateX, 134, "code keeps what passed", small.at("middle"))
 	for i, y := range runClaims {
 		if verdicts[i] == supported {
-			c.curve(runGateX+12, y, 852, 213+9*i, green, 4, "")
+			c.curve(runGateX+12, y, 852, 213+9*i, green, 3, "")
 		}
 		c.gate(runGateX, y, 13, verdicts[i].hue(), verdicts[i])
 	}
@@ -157,13 +150,13 @@ func (c *canvas) runCheck() {
 	const x, y = 634, 378
 	c.path(fmt.Sprintf("M%d,356 V%d Q%d,%d %d,%d H%d Q%d,%d %d,%d V%d",
 		runGateX, y-10, runGateX, y, runGateX-10, y, x+10, x, y, x, y-10, runClaims[3]+16), yellow, 2, "5 4")
-	c.printf(`<path d="M%d,%d l6,12 h-12 z" fill="%s"/>`+"\n", x, runClaims[3]+5, palette[yellow])
+	c.printf(`<path d="M%d,%d l6,12 h-12 z" fill="%s"/>`+"\n", x, runClaims[3]+5, ink(yellow, lineInk))
 	c.text(runGateX-4, 398, "a blocked statement gets", small.at("middle"))
 	c.text(runGateX-4, 413, "one rewrite, 0–2 calls", small.at("middle"))
 }
 
 func (c *canvas) runReport() {
-	c.box(852, 166, 116, 132, 6, green, 2.5)
+	c.box(852, 166, 116, 132, 6, green, 1.5)
 	for i, w := range []int{62, 48, 58} {
 		y := 192 + i*24
 		c.fill(866, y-4, w, 7, 2, rule)
@@ -176,7 +169,7 @@ func (c *canvas) runReport() {
 func (c *canvas) runKey() {
 	y := c.h - 14
 	key := style{size: 11, hue: dim}
-	c.ring(37, y-4, 4, dim, 1.5)
+	c.pages(41, y+1, 1, 12, dim)
 	c.text(48, y, "page read", key)
 	c.box(124, y-8, 8, 8, 2, dim, 1.5)
 	c.text(139, y, "claim", key)

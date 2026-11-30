@@ -83,10 +83,13 @@ phase, a command, an approval, a call count), bring them up to date:
    `diagram-design` skill where it is installed. Keep the house style unless
    the user asks for another: the serve page's dark theme
    (`internal/web/index.html`) and its monospace font, sub-topics as coloured
-   threads, pages as rings, claims as squares, gates as vertical lines
-   with a ring for each thing judged there (a claim at the fact-check, a
-   thread at the approval), the knowledge base as the pink line
-   underneath. Dark in either theme, no headline slogans, few words.
+   threads, pages as small sheets above them, claims as squares, gates as
+   vertical lines with a rounded square for each thing judged there (a claim
+   at the fact-check, a thread at the approval), no rings threaded on a line,
+   the knowledge base as the pink line
+   underneath. Lines and outlines are the theme's hues mixed into the
+   background (`ink` in canvas.go); only text and verdict marks take
+   them whole, or they glow. Dark in either theme, no headline slogans, few words.
 3. A reference the user likes is for its qualities (colour, clarity).
    Never take its composition, card layout, titling or proportions.
 4. Render and look: at full size, at GitHub's column (838px) and, for the

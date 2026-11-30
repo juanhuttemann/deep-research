@@ -15,7 +15,6 @@ type hue string
 
 const (
 	bg      hue = "bg"
-	surface hue = "surface"
 	fg      hue = "fg"
 	dim     hue = "dim"
 	rule    hue = "rule"
@@ -33,10 +32,28 @@ const (
 // theme: GitHub shows an SVG as an image, with its own background. A test
 // holds it to internal/web/index.html.
 var palette = map[hue]string{
-	bg: "#1f2228", surface: "#2a2e35", fg: "#c8ccd4", dim: "#9ba2ad", rule: "#3b4049",
+	bg: "#1f2228", fg: "#c8ccd4", dim: "#9ba2ad", rule: "#3b4049",
 	cyan: "#6fc0ca", green: "#a3c585", yellow: "#d9bb7f", red: "#e8939a", magenta: "#c99ade",
 	blue: "#93b2ee", teal: "#63b8ac", pink: "#e59ac9",
 }
+
+// ink is how a hue is drawn as a line or an outline: mixed into the
+// background, as the page mixes its own soft colours. The theme's hues are
+// text colours, and glow when a whole line is drawn in one.
+func ink(h hue, share float64) string {
+	mix := func(i int) int {
+		var a, b int
+		_, _ = fmt.Sscanf(palette[h][i:i+2], "%x", &a)
+		_, _ = fmt.Sscanf(palette[bg][i:i+2], "%x", &b)
+		return int(math.Round(float64(a)*share + float64(b)*(1-share)))
+	}
+	return fmt.Sprintf("#%02x%02x%02x", mix(1), mix(3), mix(5))
+}
+
+const (
+	lineInk = 0.55 // a line or an outline
+	tintInk = 0.16 // a box's fill, the share the page's --cyan-soft has
+)
 
 // mono is the serve page's font stack. An SVG shown as an image can load no
 // font, so each viewer gets the first of these they have.
@@ -108,10 +125,10 @@ func (c *canvas) fill(x, y, w, h, rx int, f hue) {
 	c.printf(`<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="%s"/>`+"\n", x, y, w, h, rx, palette[f])
 }
 
-// box is an outlined box on the surface colour.
+// box is an outlined box filled with its own hue's tint.
 func (c *canvas) box(x, y, w, h, rx int, s hue, width float64) {
 	c.printf(`<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="%s" stroke="%s" stroke-width="%g"/>`+"\n",
-		x, y, w, h, rx, palette[surface], palette[s], width)
+		x, y, w, h, rx, ink(s, tintInk), ink(s, lineInk), width)
 }
 
 // path strokes d; dash is a dash pattern, or "" for a solid line.
@@ -120,7 +137,7 @@ func (c *canvas) path(d string, s hue, width float64, dash string) {
 	if dash != "" {
 		a = ` stroke-dasharray="` + dash + `"`
 	}
-	c.printf(`<path d="%s" fill="none" stroke="%s" stroke-width="%g"%s/>`+"\n", d, palette[s], width, a)
+	c.printf(`<path d="%s" fill="none" stroke="%s" stroke-width="%g"%s/>`+"\n", d, ink(s, lineInk), width, a)
 }
 
 // curve leaves (x1,y1) and enters (x2,y2) level.
@@ -133,9 +150,21 @@ func (c *canvas) line(x1, y1, x2, y2 int, s hue, width float64) {
 	c.path(fmt.Sprintf("M%d,%d L%d,%d", x1, y1, x2, y2), s, width, "")
 }
 
-func (c *canvas) ring(x, y int, r float64, s hue, width float64) {
-	c.printf(`<circle cx="%d" cy="%d" r="%g" fill="%s" stroke="%s" stroke-width="%g"/>`+"\n",
-		x, y, r, palette[bg], palette[s], width)
+// pages is n pages read, as sheets whose last one ends at x, standing on y.
+func (c *canvas) pages(x, y, n, size int, s hue) {
+	w, h, fold := size*3/4, size, size/3
+	for i := range n {
+		l := x - (n-i)*w - (n-i-1)*(size/3)
+		c.printf(`<path d="M%d,%d h%d l%d,%d v%d h%d z" fill="%s" stroke="%s" stroke-width="1.2"/>`+"\n",
+			l, y-h, w-fold, fold, fold, h-fold, -w, ink(s, tintInk), ink(s, 0.8))
+	}
+}
+
+// stop is a named box on a line, with its detail under it.
+func (c *canvas) stop(x, y, w, h int, name, detail string, st style, s hue, small style) {
+	c.box(x-w/2, y-h/2, w, h, 6, s, 1.5)
+	c.text(x, y+int(st.size*0.35), name, st.at("middle"))
+	c.text(x, y+h/2+int(small.size*1.5), detail, small.at("middle"))
 }
 
 // verdict is what the fact-check made of a claim.
@@ -147,15 +176,15 @@ const (
 	contradicted
 )
 
-// gate is a ring on a gate's line with the verdict's mark in it.
-func (c *canvas) gate(x, y int, r float64, s hue, v verdict) {
-	c.ring(x, y, r, s, r/5)
+// gate is a square on a gate's line with the verdict's mark in it.
+func (c *canvas) gate(x, y, r int, s hue, v verdict) {
+	c.box(x-r, y-r, 2*r, 2*r, r/2, s, 1.5)
 	d := map[verdict]string{
 		supported:    fmt.Sprintf("M%d,%d l4,4 l7,-8", x-5, y),
 		partial:      fmt.Sprintf("M%d,%d q3,-6 6,-2 t6,-2", x-6, y+2),
 		contradicted: fmt.Sprintf("M%d,%d l10,10 M%d,%d l-10,10", x-5, y-5, x+5, y-5),
 	}[v]
-	c.path(d, s, 2.6, "")
+	c.printf(`<path d="%s" fill="none" stroke="%s" stroke-width="2.2"/>`+"\n", d, palette[s])
 }
 
 func (v verdict) hue() hue {
@@ -176,9 +205,9 @@ func (c *canvas) svg(id, title, desc string) (string, error) {
 }
 
 // thread is one sub-topic's line through the research: its height, and the
-// pages read along it.
+// pages it read.
 type thread struct {
 	y     int
 	hue   hue
-	pages []int
+	pages int
 }
