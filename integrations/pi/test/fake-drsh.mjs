@@ -60,6 +60,8 @@ if (args[0] === "kb") {
 	// leaves on its own after five seconds, so the test run is not held.
 	if (mode === "stubborn") {
 		process.on("SIGINT", () => {});
+		// Said once the stop is ignored, so a test stops it only then.
+		if (process.env.FAKE_LOG) appendFileSync(process.env.FAKE_LOG, JSON.stringify(["kb-stubborn"]) + "\n");
 		setTimeout(() => process.exit(1), 5000);
 		await new Promise(() => {});
 	}

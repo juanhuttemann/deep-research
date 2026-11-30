@@ -12,7 +12,9 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -227,6 +229,38 @@ type Session struct {
 	Title       string
 	Modified    time.Time
 	Interrupted bool
+	// Number is the run's among the runs listed of its question: 1 for
+	// "<slug>.json", N for a rerun's "<slug>-N.json" (claimStem); 0 when
+	// it is the only one, and for a checkpoint.
+	Number int
+}
+
+// slugRun matches a run's .json named by claimStem: the slug, which ends
+// in a 32-digit hash, and a rerun's "-N".
+var slugRun = regexp.MustCompile(`^(.*-[0-9a-f]{32})(?:-([0-9]+))?\.json$`)
+
+// numberRuns sets each run's Number where its question has more than one
+// run listed. Several runs of one question had one title and times a
+// minute apart, nothing to tell them by.
+func numberRuns(out []Session) {
+	bases := map[string]int{}
+	parts := make([][]string, len(out))
+	for i, s := range out {
+		if !s.Interrupted {
+			if parts[i] = slugRun.FindStringSubmatch(filepath.Base(s.Path)); parts[i] != nil {
+				bases[parts[i][1]]++
+			}
+		}
+	}
+	for i, p := range parts {
+		if p == nil || bases[p[1]] < 2 {
+			continue
+		}
+		out[i].Number = 1
+		if p[2] != "" {
+			out[i].Number, _ = strconv.Atoi(p[2])
+		}
+	}
 }
 
 // Sessions lists the runs in dir, the last run or asked about first. Traces
@@ -255,6 +289,7 @@ func Sessions(dir string) ([]Session, error) {
 		out = append(out, s)
 	}
 	slices.SortFunc(out, func(a, b Session) int { return b.Modified.Compare(a.Modified) })
+	numberRuns(out)
 	return out, nil
 }
 

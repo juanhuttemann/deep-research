@@ -246,6 +246,47 @@ func TestRunsListsReportsNewestFirst(t *testing.T) {
 	}
 }
 
+// A question's several runs are numbered over the whole directory: the
+// list is cut to 50, and run 2 counted among those alone lost its number
+// once run 1 fell past the cut.
+func TestRunsNumberAQuestionsRunsBeforeTheCut(t *testing.T) {
+	now := time.Now()
+	hash := strings.Repeat("ab", 16)
+	reports := fstest.MapFS{
+		"q-" + hash + ".json":                {ModTime: now.Add(-100 * time.Hour)},
+		"q-" + hash + "-2.json":              {ModTime: now},
+		"q-" + hash + ".c0ffee.partial.json": {ModTime: now},
+		"once-" + hash + ".json":             {ModTime: now},
+	}
+	for i := range 60 {
+		reports[fmt.Sprintf("filler-%02d-%s.json", i, hash)] = &fstest.MapFile{ModTime: now.Add(-time.Duration(i+1) * time.Minute)}
+	}
+	srv := httptest.NewServer(New(context.Background(), reports, nil).Handler())
+	defer srv.Close()
+	resp, err := http.Get(srv.URL + "/api/runs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var got []run
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	numbers := map[string]int{}
+	for _, r := range got {
+		numbers[r.Name] = r.Number
+	}
+	if _, listed := numbers["q-"+hash+".json"]; listed || len(got) != 50 {
+		t.Fatalf("run 1 should fall past the cut of 50: %d listed", len(got))
+	}
+	if n := numbers["q-"+hash+"-2.json"]; n != 2 {
+		t.Errorf("run 2 numbered %d past the cut, want 2", n)
+	}
+	if n := numbers["once-"+hash+".json"] + numbers["q-"+hash+".c0ffee.partial.json"]; n != 0 {
+		t.Errorf("a question run once, or a checkpoint, was numbered")
+	}
+}
+
 // The page shows the model and search the server's runs use.
 func TestInfoServesTheSetup(t *testing.T) {
 	calls := 0

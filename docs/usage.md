@@ -170,10 +170,13 @@ runs it.
   typed; the arrows move and Enter opens one. A finished run prints its
   report and its conversation so far and takes the next question, which
   the model is asked with the earlier ones ahead of it. An interrupted run,
-  marked `stopped`, continues as `--resume` would. Esc goes back to where
-  you were. Sessions are the `--reports` directory's, so a `drsh` started
-  elsewhere lists that directory's. A question asked again writes over the
-  earlier run's files, and its conversation goes with them.
+  marked `stopped`, continues as `--resume` would. A question asked again
+  keeps the earlier run, its files and conversation, and saves the new one
+  beside it; the finished runs of one question are numbered after the time
+  ("· run 2"), as the serve page's list does (a report from before the
+  current file names starts no such series). Esc goes back to where you
+  were. Sessions are the `--reports` directory's, so a `drsh` started
+  elsewhere lists that directory's.
 - `/model` lists the model runs use and the ones picked before it, newest
   first; `other model…` opens the [`drsh model`](#setup) picker. The pick is
   saved as `drsh model` saves it (`model.json` keeps the last ten under

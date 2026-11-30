@@ -4785,3 +4785,30 @@ func TestUnremovableStaleLockFails(t *testing.T) {
 		t.Fatal("lockEdits retried an unremovable lock forever")
 	}
 }
+
+// Several runs of one question, kept since a rerun no longer writes over
+// the one before, had the same title in /resume and times a minute apart:
+// nothing to tell them by. Each is numbered when there are several; a
+// question run once, and a checkpoint, are not.
+func TestSessionsNumberTheRunsOfOneQuestion(t *testing.T) {
+	dir := t.TempDir()
+	base := slug("q")
+	for _, name := range []string{base + ".json", base + "-2.json", base + "-3.json", slug("other") + ".json", base + ".ab12.partial.json"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(`{"question":"q"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := Sessions(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int{base + ".json": 1, base + "-2.json": 2, base + "-3.json": 3, slug("other") + ".json": 0, base + ".ab12.partial.json": 0}
+	for _, s := range got {
+		if n := want[filepath.Base(s.Path)]; s.Number != n {
+			t.Errorf("%s: number %d, want %d", filepath.Base(s.Path), s.Number, n)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("listed %d sessions, want %d", len(got), len(want))
+	}
+}

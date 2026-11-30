@@ -48,6 +48,7 @@ JavaScript functions in `index.html` that draw it on the page.
 | `status-row` | The status row (the model being asked, its first line of reasoning) shows only outside the research, whose tree already moves. | `Renderer.statusShown` | `status` |
 | `counts` | Counts read as 12.3k and 1.2M; times as m:ss, and h:mm:ss past an hour. | `formatCount`, `formatDuration` | `fmtNum`, `clock` |
 | `report-title` | A run is headed by the planner's short title, with the question under it in smaller type. A run with no title (instant, older runs, a planner that gave none) is headed by its question alone. | `ReportTitle`, `writeTitle`, `Renderer.reportLines` | `showTitle` |
+| `run-numbers` | The past runs (`/resume` in the terminal, the start screen's list on the page) number the runs of one question when there are several: 1 for `<name>.json`, N for a rerun's `<name>-N.json`, after the time ("· run 2"). A question run once, and a stopped run, are not numbered. | `Sessions`, `numberRuns` | `loadRuns` (the number from `/api/runs`, counted by the server over the whole directory) |
 
 ## Deliberate differences
 

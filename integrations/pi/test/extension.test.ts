@@ -1879,3 +1879,34 @@ test("the plan review says when the question was researched before", async () =>
 		}
 	}
 });
+
+// A stop while the plan review waits on its check for earlier runs ends
+// the run then, not when the check gives up or drsh exits: the check is
+// advice, and drsh here ignores the stop.
+test("stopping a run while its earlier-runs check runs stops it at once", async () => {
+	const fjords = JSON.parse(readFileSync(fixture("kb-check.json"), "utf8")).question as string;
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-check-stop-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir, FAKE_PLAN_QUESTION: fjords, FAKE_KB: "stubborn" }, async () => {
+			const f = await load(fakeDrsh);
+			const { ctx } = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
+			const abort = new AbortController();
+			const running = f.tools.get("deep_research")!.execute("1", { question: "q", mode: "quick" }, abort.signal, undefined, ctx);
+			// Stop once the check has started.
+			const began = Date.now();
+			while (!logged(log).some((a) => a[0] === "kb-stubborn")) {
+				if (Date.now() - began > 5000) assert.fail("the check never started");
+				await new Promise((r) => setTimeout(r, 20));
+			}
+			const stoppedAt = Date.now();
+			abort.abort();
+			const r = await running;
+			assert.ok(Date.now() - stoppedAt < 1500, `the stop took ${Date.now() - stoppedAt} ms`);
+			assert.equal(r.details.outcome?.status, "cancelled", JSON.stringify(r.details.outcome));
+			assert.ok(!logged(log).some((a) => a.some((x) => x.startsWith("--plan="))), "the run went on after the stop");
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});

@@ -319,6 +319,38 @@ type run struct {
 	// Title is the report's headline, "" for a run with none (older and
 	// instant runs, checkpoints): the page reads the file name back then.
 	Title string `json:"title,omitempty"`
+	// Number is the run's among the runs of its question, when there are
+	// several: 1 for "<slug>.json", N for a rerun's "<slug>-N.json". It is
+	// counted over the whole directory, before the listing is cut to 50.
+	Number int `json:"number,omitempty"`
+}
+
+// slugRun matches a run's .json as ui's claimStem names it: the slug,
+// ending in a 32-digit hash, and a rerun's "-N". ui.Sessions numbers
+// /resume's runs by the same rule; this package imports nothing of ui.
+var slugRun = regexp.MustCompile(`^(.*-[0-9a-f]{32})(?:-([0-9]+))?\.json$`)
+
+// numberRuns sets each finished run's Number where its question has more
+// than one run.
+func numberRuns(out []run) {
+	bases := map[string]int{}
+	parts := make([][]string, len(out))
+	for i, r := range out {
+		if !r.Interrupted {
+			if parts[i] = slugRun.FindStringSubmatch(r.Name); parts[i] != nil {
+				bases[parts[i][1]]++
+			}
+		}
+	}
+	for i, p := range parts {
+		if p == nil || bases[p[1]] < 2 {
+			continue
+		}
+		out[i].Number = 1
+		if p[2] != "" {
+			out[i].Number, _ = strconv.Atoi(p[2])
+		}
+	}
 }
 
 // runs lists the .json artifacts in the reports directory, newest first: the
@@ -350,6 +382,7 @@ func (s *Server) runs(w http.ResponseWriter, _ *http.Request) {
 		}
 	}
 	slices.SortFunc(out, func(a, b run) int { return b.Modified.Compare(a.Modified) })
+	numberRuns(out)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out[:min(len(out), 50)])
 }

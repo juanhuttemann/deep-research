@@ -526,7 +526,7 @@ mark { background: var(--yellow); color: var(--bg); }
       <ul id="stopped" class="runs"></ul>
     </div>
     <h2 class="heading section-title">Recent runs</h2>
-    <ul id="runs" class="runs"><li class="empty">loading…</li></ul>
+    <ul id="runs" class="runs" data-feature="run-numbers"><li class="empty">loading…</li></ul>
   </section>
 
   <!-- plan review: the plan, editable before research starts -->
@@ -1904,7 +1904,9 @@ async function loadRuns() {
     for (const r of runs) {
       const a = el("a"); a.href = "/?run=" + encodeURIComponent(r.name);
       // The run's headline when it has one; the file name read back otherwise.
-      a.append(el("span", "t", r.title || runTitle(r.name)), el("span", "when", ago(r.modified)));
+      // The server numbers a question's several runs over the whole
+      // directory, as /resume does; the list it sends is cut to 50.
+      a.append(el("span", "t", r.title || runTitle(r.name)), el("span", "when", ago(r.modified) + (r.number ? " · run " + r.number : "")));
       const li = el("li"); li.append(a); ul.append(li);
     }
   } catch { ul.replaceChildren(el("li", "empty", "Could not list the reports directory.")); }

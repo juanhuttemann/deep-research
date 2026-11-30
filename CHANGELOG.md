@@ -33,7 +33,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   writes over the earlier run and deletes its chat log and report edits.
   The earlier run keeps its files and name, so links to it, its downloads
   and its kb capture IDs keep working, and the new run is saved as
-  `<name>-2`, `-3` and so on, with its trace beside it. `--replay` still
+  `<name>-2`, `-3` and so on, with its trace beside it. `/resume` and the
+  serve page's list number the runs of a question run more than once
+  ("· run 2"), so they can be told apart. `--replay` still
   replaces the saved replay of the same question under `reports/replay`.
   A resumed run is saved the same way, beside any report of that question
   already saved.

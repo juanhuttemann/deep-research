@@ -261,3 +261,39 @@ test("[topic-labels] on a narrow screen the number keeps the name readable", asy
   const box = await page.locator("#agents .agent .nm").first().boundingBox();
   expect(box.width).toBeGreaterThan(120);
 });
+
+test("[run-numbers] the past runs number a question's several runs, as /resume does", async ({ page }) => {
+  const hash = "0123456789abcdef0123456789abcdef", now = new Date().toISOString();
+  // As /api/runs numbers them, over the whole directory; run 1 of the
+  // second question is past the listing's cut, and run 2 keeps its number.
+  const runs = [
+    { name: `why-glaciers-move-${hash}-2.json`, modified: now, number: 2 },
+    { name: `why-glaciers-move-${hash}.json`, modified: now, title: "Glacier flow", number: 1 },
+    { name: `why-is-the-sea-salty-${hash}-2.json`, modified: now, number: 2 },
+    { name: `why-is-ice-slippery-${hash}.json`, modified: now },
+    { name: `why-glaciers-move-${hash}.ab12.partial.json`, modified: now, interrupted: true },
+  ];
+  await page.route("**/*", route => {
+    const u = new URL(route.request().url());
+    if (u.host !== "drsh.test") return route.abort();
+    switch (u.pathname) {
+    case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
+    case "/api/info": return route.fulfill({ json: {} });
+    case "/api/runs": return route.fulfill({ json: runs });
+    case "/api/events": return route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body: "retry: 86400000\n\n" });
+    }
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("http://drsh.test/");
+  const rows = page.locator("#runs li");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0).locator(".when")).toHaveText("just now · run 2");
+  // A rerun's name, read back for a run with no headline, keeps no hash.
+  await expect(rows.nth(0).locator(".t")).toHaveText("Why glaciers move");
+  await expect(rows.nth(1).locator(".when")).toHaveText("just now · run 1");
+  await expect(rows.nth(2).locator(".when")).toHaveText("just now · run 2");
+  await expect(rows.nth(3).locator(".when")).toHaveText("just now");
+  // A stopped run is not numbered.
+  await expect(page.locator("#stopped li")).toHaveCount(1);
+  await expect(page.locator("#stopped li")).not.toContainText("run ");
+});
