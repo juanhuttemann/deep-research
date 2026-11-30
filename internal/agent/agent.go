@@ -383,6 +383,30 @@ type Replacer interface {
 	ReplaceUnread(ctx context.Context, query string, unread []SourceSignal) (*ResearchDetail, error)
 }
 
+// Revisiter reads again, live and with no model call, a page the reader
+// chose from an earlier run (--revisit). Nothing of the earlier run goes
+// in, only the URL: the finding is the page as read now, its query the
+// run's question. The detail's one signal says how the read went, for the
+// URL as asked; a read finding names the URL its text came from.
+type Revisiter interface {
+	Revisit(ctx context.Context, question, url string) (*ResearchDetail, error)
+}
+
+// Revisit is a page the reader chose from an earlier run to read again
+// (--revisit): where to find it, and which saved capture it was. Nothing
+// the earlier run kept of the page (its text, title, query or verdicts)
+// is here, and nothing of it reaches the run: only the page as read now.
+type Revisit struct {
+	// ID is the kb capture ID the reader chose (drsh kb search).
+	ID  string `json:"id"`
+	URL string `json:"url"`
+	// RunDate is the earlier run's date, for the audit only.
+	RunDate *time.Time `json:"run_date,omitempty"`
+}
+
+// ErrNoReader is a revisit asked of an assistant with no page reader.
+var ErrNoReader = errors.New("no page reader to revisit pages with")
+
 type Assistant interface {
 	// ResearchDetail runs a query and returns findings together with
 	// per-source verification signals, so the UI can render source-quality

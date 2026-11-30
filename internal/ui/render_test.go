@@ -867,3 +867,19 @@ func TestInstantBriefHints(t *testing.T) {
 		t.Errorf("instant brief hints:\n%s", foot)
 	}
 }
+
+// A revisited page's source is the run's, not a planned topic's: counted
+// in "planned", the plan's searches looked to have found more than they
+// did.
+func TestRevisitedSourcesAreLabelled(t *testing.T) {
+	r := NewRenderer(&bytes.Buffer{}, Theme{Enabled: false})
+	r.width, r.rows = 100, 40
+	r.Emit(Event{Type: Phase, Phase: "Research", Detail: "Running sub-agents"})
+	r.Emit(Event{Type: Citation, Sources: 1})
+	for i, id := range []string{"1", "1", followUpPrefix + "1"} {
+		r.Emit(Event{Type: Citation, SubID: id, SubName: "topic " + id, Sources: i + 2})
+	}
+	if foot := strings.Join(r.footerLines(), "\n"); !strings.Contains(foot, "4 sources (1 revisited + 2 planned + 1 follow-up)") {
+		t.Errorf("footer:\n%s", foot)
+	}
+}

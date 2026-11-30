@@ -218,6 +218,12 @@ test("[source-split] the total names the follow-up round's share", async ({ page
   await expect(page.locator("#n-split")).toHaveText(" (2 planned + 1 follow-up)");
 });
 
+test("[source-split] the total names the revisited pages' share", async ({ page }) => {
+  const last = run[run.length - 1];
+  await serve(page, run.length, [{ type: "citation", time: last.time, sources: 4, source_url: "https://ice.example/a", url: "https://ice.example/a", line: "revisited" }]);
+  await expect(page.locator("#n-split")).toHaveText(" (1 revisited + 2 planned + 1 follow-up)");
+});
+
 test("[status-row] the status row stays out of the research", async ({ page }) => {
   await serve(page, before(e => e.type === "token"));
   await expect(page.locator("#status")).toBeHidden();

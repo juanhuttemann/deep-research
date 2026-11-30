@@ -73,6 +73,9 @@ type Event struct {
 
 	// High-level phase name, e.g. "Research".
 	Phase string `json:"phase,omitempty"`
+	// Revisit is how a page the reader chose to revisit went, on the Info
+	// event that says so.
+	Revisit *RevisitOutcome `json:"revisit,omitempty"`
 	// Detail is a free-text status line attached to the phase.
 	Detail string `json:"detail,omitempty"`
 

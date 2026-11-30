@@ -44,7 +44,7 @@ JavaScript functions in `index.html` that draw it on the page.
 | `read-rows` | A page's read is one row, named by host and path. It spins while the page is fetched, then shows a green, yellow or red dot (read in full, snippet only, dropped). Read and snippet rows link to the page. A page fetched past the topic's budget settles as a text row with no dot or link, naming its fetch's outcome and "not used: budget full" (`unused`). Reads still in flight when the topic's next search starts, or when the topic finishes, are removed. | `Renderer.pushRead`, `Renderer.settleRead`, `Renderer.dropReads`, `Renderer.activityText`, `Renderer.dot` | `pushRead`, `settleRead`, `dropReads`, `actText` |
 | `row-styles` | Rows are told apart by kind: a phase starting is a cyan ▸ and bold text; an error a red "!"; a search a dim "search" label and its query; the run's notes, a filter's counts and "= already cited" rows are dim. | `Renderer.styleRow` | `actText` |
 | `tree-lines` | A topic's tree row shows what it is doing now: its latest search, read or verify line, or the detail of its error. | `Renderer.applySourceEvent`, `Renderer.apply` | `sourceEvent`, `node` |
-| `source-split` | The source total says how many came from the follow-up round: "N sources (X planned + Y follow-up)". | `Renderer.footerLines`, `Renderer.followUpTotal` | `footer` |
+| `source-split` | The source total says how many came from revisited pages and the follow-up round: "N sources (R revisited + X planned + Y follow-up)", each part shown when there are any. | `Renderer.footerLines`, `Renderer.followUpTotal`, `sourceSplit` | `footer`, `sourceSplit` |
 | `status-row` | The status row (the model being asked, its first line of reasoning) shows only outside the research, whose tree already moves. | `Renderer.statusShown` | `status` |
 | `counts` | Counts read as 12.3k and 1.2M; times as m:ss, and h:mm:ss past an hour. | `formatCount`, `formatDuration` | `fmtNum`, `clock` |
 | `report-title` | A run is headed by the planner's short title, with the question under it in smaller type. A run with no title (instant, older runs, a planner that gave none) is headed by its question alone. | `ReportTitle`, `writeTitle`, `Renderer.reportLines` | `showTitle` |
@@ -52,6 +52,11 @@ JavaScript functions in `index.html` that draw it on the page.
 
 ## Deliberate differences
 
+- **Revisited pages in the brief.** The terminal brief lists the pages a plan
+  revisits (`--revisit`, `Renderer.revisitRow`). The page's review has no
+  such row: a run it starts cannot choose pages to revisit yet, so its plans
+  have none. It still sends back a plan's `revisit` list unchanged. During
+  the run, both show each revisit's read and outcome as the run's own rows.
 - **Keys and clicks.** The terminal opens a topic with its digit and a phase
   with a click on the strip. The page takes both (digits and `a` are ignored
   while typing in a field). The terminal's scroll keys are the page's

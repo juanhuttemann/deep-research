@@ -895,7 +895,7 @@ function meter(p) {
 
 const PIPELINE = ["Plan", "Research", "Analyze", "Fact-Check", "Summarize"];
 const loadedAt = Date.now();
-let running = false, startedAt = 0, endedAt = 0, phase = "", finished = false, agents = new Map(), events = 0, thoughts = [], reads = { full: 0, snippet: 0 };
+let running = false, startedAt = 0, endedAt = 0, phase = "", finished = false, agents = new Map(), events = 0, thoughts = [], reads = { full: 0, snippet: 0 }, revisited = 0;
 // A plan-only run (the first half of Research) ends in the plan review, not
 // in an outcome; its plan arrives as the plan event before its done line.
 let planning = false, madePlan = null, planStamp = "";
@@ -924,7 +924,7 @@ function setRunning(on) {
   if (!on && !endedAt) endedAt = Date.now();
 }
 function reset() {
-  agents = new Map(); phase = ""; finished = false; events = 0; startedAt = Date.now(); endedAt = 0; thoughts = []; reads = { full: 0, snippet: 0 };
+  agents = new Map(); phase = ""; finished = false; events = 0; startedAt = Date.now(); endedAt = 0; thoughts = []; reads = { full: 0, snippet: 0 }; revisited = 0;
   acts = []; opened = new Set(); phaseAt = new Map(); view = ""; runPlan = null; runPlanSettings = null; stale = new Set();
   $("phase-view").hidden = true; $("agents").hidden = $("activity").hidden = false;
   showTitle("", "");
@@ -1126,7 +1126,7 @@ function sourceEvent(e) {
     if (e.type === "citation") a.sources++;
     drawAgent(a);
     touch("Research");
-  }
+  } else if (e.type === "citation") revisited++;
   if (e.type === "read" && e.url) pushRead(e);
   else if (e.type === "verify" && settleRead(e)) {}
   else {
@@ -1140,7 +1140,17 @@ function footer() {
   let f = 0;
   for (const [id, a] of agents) if (id.startsWith("f")) f += a.sources;
   const total = +$("n-sources").textContent || 0;
-  $("n-split").textContent = f ? " (" + Math.max(total - f, 0) + " planned + " + f + " follow-up)" : "";
+  $("n-split").textContent = sourceSplit(total, revisited, f);
+}
+// sourceSplit is the terminal's (render.go): the revisits are not the
+// plan's searches, and counted in them the planned figure was too high.
+function sourceSplit(total, revisited, followUp) {
+  if (!revisited && !followUp) return "";
+  const parts = [];
+  if (revisited) parts.push(revisited + " revisited");
+  parts.push(Math.max(total - revisited - followUp, 0) + " planned");
+  if (followUp) parts.push(followUp + " follow-up");
+  return " (" + parts.join(" + ") + ")";
 }
 function redraw() {
   if (drawPending) return;
@@ -1704,6 +1714,9 @@ function editedPlan() {
     // The reading the plan was made for, and what was asked to get it.
     questions: brief.questions || [],
     clarifications: brief.clarifications || [],
+    // The pages a plan revisits are its own: the page cannot choose them,
+    // and an edited plan sent back without them read none.
+    revisit: brief.revisit || [],
     sub_topics: brief.sub_topics.filter(t => t.name.trim()).map(t => {
       const name = t.name.trim(), query = (t.query || "").trim(), notes = t.notes || "";
       // The planner's terms judge results for the planner's query, so they

@@ -103,6 +103,11 @@ type Plan struct {
 	// rewrites Question: the report is titled with what was asked.
 	Questions      []Question      `json:"questions,omitempty"`
 	Clarifications []Clarification `json:"clarifications,omitempty"`
+	// Revisit are the pages the reader chose from earlier runs to read
+	// again (--revisit), read before the sub-topics search. A plan that
+	// carries them is their record: an approved plan is not looked up in
+	// the knowledge base again.
+	Revisit []Revisit `json:"revisit,omitempty"`
 }
 
 // PerTopic is the source budget for a single sub-agent: the whole-
@@ -202,12 +207,22 @@ func ReadPlan(r io.Reader) (*Plan, error) {
 	if plan.Report, err = p.Report.Normalized(); err != nil {
 		return nil, fmt.Errorf("read plan: %w", err)
 	}
-	c, err := Clarified{Questions: p.Questions, Answers: p.Clarifications}.Checked()
-	if err != nil {
+	if err := readReading(&p, plan); err != nil {
 		return nil, fmt.Errorf("read plan: %w", err)
 	}
-	plan.Questions, plan.Clarifications = c.Questions, c.Answers
 	return plan, nil
+}
+
+// readReading puts p's clarifications and pages to revisit on plan,
+// checked as any input is.
+func readReading(p, plan *Plan) error {
+	c, err := Clarified{Questions: p.Questions, Answers: p.Clarifications}.Checked()
+	if err != nil {
+		return err
+	}
+	plan.Questions, plan.Clarifications = c.Questions, c.Answers
+	plan.Revisit, err = checkedRevisits(p.Revisit)
+	return err
 }
 
 // PlanFor builds a runnable plan from parts kept elsewhere (an edited plan,

@@ -2,6 +2,7 @@ package tools
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -66,6 +67,9 @@ type ScrapedContent struct {
 	URL     string
 	Title   string
 	Content string
+	// FinalURL is where the reader's redirects ended, when it knows: the
+	// page the text came from. "" for a reader that does not say.
+	FinalURL string
 }
 
 // errBlockedTarget marks a URL the scraper is not allowed to fetch.
@@ -328,6 +332,20 @@ type SearchTools struct {
 	// built-in reader, made on first use (namedReader).
 	Named     Scraper
 	namedOnce sync.Once
+	// Direct reads every revisit (see revisitRead). Nil means one made on
+	// first use.
+	Direct     *DirectClient
+	directOnce sync.Once
+}
+
+// directReader is the reader of a revisit.
+func (s *SearchTools) directReader() *DirectClient {
+	s.directOnce.Do(func() {
+		if s.Direct == nil {
+			s.Direct = NewDirectClient(0)
+		}
+	})
+	return s.Direct
 }
 
 // namedReader is what reads a page a model named.
@@ -432,6 +450,9 @@ func scrapeCode(err error) string {
 	}
 	if errors.Is(err, errEmptyScrape) {
 		return "empty"
+	}
+	if errors.Is(err, errOffScope) {
+		return CodeOffScope
 	}
 	if errors.Is(err, errNoScraper) {
 		return "noservice"
@@ -727,6 +748,75 @@ func (s *SearchTools) Read(ctx context.Context, query string, named []SearchResu
 	s.logIn(ctx, fmt.Sprintf("  %-9s suggested %d %s", EngineModel, len(candidates), unit))
 	fs, sg, us := s.fetchAll(ctx, candidates)
 	return &SearchResults{Query: query, Findings: fs, URLsFound: us, Signals: sg, Known: known}
+}
+
+// EngineRevisit labels a page the reader chose to read again (--revisit):
+// neither a search's result nor a model's suggestion.
+const EngineRevisit = "revisit"
+
+// Signal codes a revisit can end with besides a fetch's own.
+const (
+	// CodeOffScope is a page outside the run's domain list, or one that
+	// redirected off it.
+	CodeOffScope = "off_scope"
+	// CodeTargetRejected is a URL the reader may not fetch (a private
+	// address, a non-web scheme).
+	CodeTargetRejected = "target_rejected"
+	// CodeCancelled is a read the run's stop cut short.
+	CodeCancelled = "cancelled"
+)
+
+// Revisit reads url again, live, with no model and no search: a page the
+// reader chose from an earlier run. Nothing the earlier run kept of it is
+// used, not even its title. It goes through the direct reader (see
+// revisitRead), which under the run's domain list checks every redirect
+// hop against it before following it. The
+// one signal says how it went, with url as the page asked for; the finding,
+// on a read, carries the URL the text came from.
+func (s *SearchTools) Revisit(ctx context.Context, url string) (*SearchFinding, SourceSignal) {
+	sig := SourceSignal{URL: url, Domain: DomainOf(url), Status: "dropped"}
+	if checkScrapeTarget(url) != nil {
+		sig.Code = CodeTargetRejected
+		return nil, sig
+	}
+	if len(s.Domains) > 0 && !InDomains(url, s.Domains) {
+		sig.Code = CodeOffScope
+		return nil, sig
+	}
+	if onStart, ok := ctx.Value(fetchStartKey{}).(func(string)); ok {
+		onStart(url)
+	}
+	s.logIn(ctx, fmt.Sprintf("  %-9s reading %s", EngineRevisit, sig.Domain))
+	page, err := s.revisitRead(ctx, url)
+	if err == nil && strings.TrimSpace(page.Content) == "" {
+		err = errEmptyScrape
+	}
+	if err != nil {
+		// A target the reader refused mid-read (a redirect to a private
+		// address) is the same refusal as one refused before it.
+		switch sig.Code = scrapeCode(err); {
+		case sig.Code == "blocked":
+			sig.Code = CodeTargetRejected
+		case ctx.Err() != nil:
+			// The run's stop, not the page: a resume reads it again.
+			sig.Code = CodeCancelled
+		}
+		return nil, sig
+	}
+	sig.Status = "ok"
+	return &SearchFinding{Title: page.Title, Content: page.Content, URL: cmp.Or(page.FinalURL, url), Engine: EngineRevisit}, sig
+}
+
+// revisitRead is Revisit's read, always the built-in direct reader: a
+// hosted reader may answer from its cache (Exa's livecrawl fallback,
+// Firecrawl's), and the reader asked for the page as it is now, and none
+// says where its redirects ended. Under a domain list every hop is held to
+// it. A page only a browser renders, or a PDF, is not read.
+func (s *SearchTools) revisitRead(ctx context.Context, url string) (*ScrapedContent, error) {
+	if len(s.Domains) > 0 {
+		ctx = WithRedirectScope(ctx, s.Domains)
+	}
+	return s.directReader().ScrapeURL(ctx, url)
 }
 
 // Refused reports a signal for a page whose site turned the reader away: an

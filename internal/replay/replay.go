@@ -68,6 +68,9 @@ type Trace struct {
 	// Phases are each model phase's prompt and parsed output, in call order,
 	// for comparing a replay against the run it came from.
 	Phases []Phase `json:"phases"`
+	// Revisit are the pages the reader chose to read again: a resume reads
+	// those it has no record of, and a replay serves the recorded reads.
+	Revisit []agent.Revisit `json:"revisit,omitempty"`
 }
 
 // Search is one recorded search and what it returned. In a written trace the
@@ -83,14 +86,32 @@ type Search struct {
 	// (agent.Replacer): such a search is the query asked again for other
 	// pages, not the query's own search, and is told apart by them.
 	Replaces []string `json:"replaces,omitempty"`
+	// Revisit marks a page the reader chose to read again (--revisit):
+	// Query is its URL, and the search is that one read, no search's.
+	Revisit bool `json:"revisit,omitempty"`
 }
 
 // key is what tells s apart from the other recorded searches.
 func (s Search) key() string {
-	if len(s.Replaces) > 0 {
+	switch {
+	case s.Revisit:
+		return revisitKey(s.Query)
+	case len(s.Replaces) > 0:
 		return replaceKey(s.Query, s.Replaces)
 	}
 	return searchKey(s.Query, s.Terms)
+}
+
+// revisitKey is a revisit's key: the URL read. Its own namespace, so a
+// search whose query is a URL is never taken for one.
+func revisitKey(url string) string { return "\x00revisit\x00" + url }
+
+// revisit reads url again on a when it can.
+func revisit(ctx context.Context, a agent.Assistant, question, url string) (*agent.ResearchDetail, error) {
+	if r, ok := a.(agent.Revisiter); ok {
+		return r.Revisit(ctx, question, url)
+	}
+	return nil, agent.ErrNoReader
 }
 
 // replaceKey is a replacement's key: its query and the pages it replaced.
@@ -180,6 +201,15 @@ func (r *Recorder) ReplaceUnread(ctx context.Context, query string, unread []age
 	return det, err
 }
 
+// Revisit is recorded beside the searches, the page as read with the
+// outcome, so a replay serves it as the run had it and a resume does not
+// read again a page it read.
+func (r *Recorder) Revisit(ctx context.Context, question, url string) (*agent.ResearchDetail, error) {
+	det, err := revisit(ctx, r.Assistant, question, url)
+	r.record(ctx, Search{Query: url, Revisit: true, Result: det}, err)
+	return det, err
+}
+
 // record keeps s, a search's or a replacement's outcome.
 func (r *Recorder) record(ctx context.Context, s Search, err error) {
 	switch {
@@ -215,10 +245,16 @@ func (r *Recorder) Seed(t *Trace) {
 	r.trace.NoFollowUps, r.trace.Scope, r.trace.Report = t.NoFollowUps, t.Scope, t.Report
 	r.trace.Instant, r.trace.Title = t.Instant, t.Title
 	r.trace.Questions, r.trace.Clarifications = slices.Clone(t.Questions), slices.Clone(t.Clarifications)
+	r.trace.Revisit = slices.Clone(t.Revisit)
 	if r.finished == nil {
 		r.finished = map[string]bool{}
 	}
 	for _, s := range t.Searches {
+		// A revisit that failed for a passing reason is read again by the
+		// resume (Resumer.Revisit), and that read must be recorded.
+		if s.Revisit && retryable(s.Result) {
+			continue
+		}
 		if k := s.key(); s.Error == "" && s.Result != nil && !r.finished[k] {
 			r.trace.Searches = append(r.trace.Searches, s)
 			r.finished[k] = true
@@ -290,6 +326,7 @@ type PlanSettings struct {
 	Report      agent.ReportSpec
 	Questions   []agent.Question
 	Answers     []agent.Clarification
+	Revisit     []agent.Revisit
 }
 
 // SetPlan records the plan the run actually used, with its tier and pinned
@@ -306,6 +343,7 @@ func (r *Recorder) SetPlan(subs []agent.SubTopic, s PlanSettings) {
 	r.trace.NoFollowUps, r.trace.Scope, r.trace.Report = s.NoFollowUps, s.Scope, s.Report
 	r.trace.Instant, r.trace.Title = s.Instant, s.Title
 	r.trace.Questions, r.trace.Clarifications = slices.Clone(s.Questions), slices.Clone(s.Answers)
+	r.trace.Revisit = slices.Clone(s.Revisit)
 	r.mu.Unlock()
 	r.save()
 }
@@ -510,8 +548,8 @@ func Play(live agent.Assistant, t *Trace) *Player {
 	// a failure only stands for a search that never got one.
 	for _, s := range t.Searches {
 		keep(p.byKey, s.key(), s)
-		// A replacement is never the query's own search.
-		if len(s.Replaces) == 0 {
+		// A replacement or a revisit is never a query's own search.
+		if len(s.Replaces) == 0 && !s.Revisit {
 			keep(p.byQuery, s.Query, s)
 		}
 	}
@@ -554,7 +592,7 @@ func (p *Player) FollowUps(context.Context, string) ([]agent.FollowUpQuery, erro
 func (p *Player) searchedFollowUp(query string) bool {
 	query = strings.TrimSpace(query)
 	for _, s := range p.trace.Searches {
-		if len(s.Terms) == 0 && len(s.Replaces) == 0 && s.Query != "" && (s.Query == query || strings.HasPrefix(query, s.Query+" ")) {
+		if len(s.Terms) == 0 && len(s.Replaces) == 0 && !s.Revisit && s.Query != "" && (s.Query == query || strings.HasPrefix(query, s.Query+" ")) {
 			return true
 		}
 	}
@@ -619,6 +657,22 @@ func (p *Player) ReplaceUnread(_ context.Context, query string, unread []agent.S
 	return s.Result, nil
 }
 
+// Revisit serves the read the recorded run made of url, outcome and all,
+// and never reads: a replay's evidence does not change. One the recorded
+// run never made is an error, not a live read.
+func (p *Player) Revisit(_ context.Context, _, url string) (*agent.ResearchDetail, error) {
+	s, ok := p.byKey[revisitKey(url)]
+	switch {
+	case !ok:
+		return nil, fmt.Errorf("replay: %s was not revisited in the recorded run", url)
+	case s.Error != "":
+		return nil, fmt.Errorf("replay: recorded revisit failed: %s", s.Error)
+	case s.Result == nil:
+		return nil, fmt.Errorf("replay: recorded revisit of %s has no result", url)
+	}
+	return s.Result, nil
+}
+
 // Resumer serves the searches a checkpoint recorded and goes live for the
 // rest: a search the interrupted run never finished, or one that failed,
 // often the failure being recovered from (a search server that was down).
@@ -657,6 +711,29 @@ func (r *Resumer) ReplaceUnread(ctx context.Context, query string, unread []agen
 		return s.Result, nil
 	}
 	return replaceUnread(ctx, r.Assistant, query, unread)
+}
+
+// Revisit serves a read the checkpoint recorded, else reads live. Its
+// signals are not passed on (noteSignals): a page the reader chose says
+// nothing of which sites the model should avoid.
+//
+// A read that failed for a passing reason (a timeout, a rate limit, a
+// server error) is read again; one that ended for good (gone, refused, off
+// the domain list, not a page) keeps its outcome.
+func (r *Resumer) Revisit(ctx context.Context, question, url string) (*agent.ResearchDetail, error) {
+	if s, ok := r.bySearch[revisitKey(url)]; ok && !retryable(s.Result) {
+		return s.Result, nil
+	}
+	return revisit(ctx, r.Assistant, question, url)
+}
+
+// retryable reports a revisit whose read failed for a reason that may pass.
+func retryable(det *agent.ResearchDetail) bool {
+	if det == nil || len(det.Findings) > 0 || len(det.Signals) == 0 {
+		return det == nil || len(det.Signals) == 0
+	}
+	code := det.Signals[0].Code
+	return code == "scrape_failed" || code == "429" || strings.HasPrefix(code, "5") || strings.HasPrefix(code, "scraper_")
 }
 
 // noteSignals passes a served search's signals to the live assistant, which

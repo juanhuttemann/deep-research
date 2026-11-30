@@ -1,0 +1,371 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/juanhuttemann/deep-research/internal/agent"
+	"github.com/juanhuttemann/deep-research/internal/tools"
+)
+
+// MaxRevisits bounds the pages one run revisits (--revisit).
+const MaxRevisits = 10
+
+// Revisit is a page the reader chose from an earlier run to read again
+// (--revisit). It is agent's so a trace can record it.
+type Revisit = agent.Revisit
+
+// Revisit outcomes, a closed set: the audit and callers branch on them.
+const (
+	RevisitRead           = "read"
+	RevisitGone           = "gone"
+	RevisitRefused        = "refused"
+	RevisitUnreadable     = "unreadable"
+	RevisitOutOfScope     = "out_of_scope"
+	RevisitTargetRejected = "target_rejected"
+	RevisitDuplicate      = "duplicate"
+	RevisitBudgetSkipped  = "budget_skipped"
+	RevisitCancelled      = "cancelled"
+)
+
+// RevisitOutcome is how one chosen page's revisit went, in the --jsonl
+// event that says so and the run's .json.
+type RevisitOutcome struct {
+	ID  string `json:"id"`
+	URL string `json:"url"`
+	// ReadURL is where the page's text came from when a redirect moved it,
+	// the URL the run cites.
+	ReadURL string     `json:"read_url,omitempty"`
+	RunDate *time.Time `json:"run_date,omitempty"`
+	Outcome string     `json:"outcome"`
+	// Code is the reader's signal for a page that was not read (a 404, a
+	// challenge), "" otherwise.
+	Code string `json:"code,omitempty"`
+}
+
+// revisitAllowance is how many of the chosen pages the run reads: they
+// share the plan's page budget with its sub-topics, so at most one
+// sub-topic's share, and never so many that a sub-topic is left without a
+// page of its own.
+func revisitAllowance(plan *Plan) int {
+	return min(MaxRevisits, plan.PerTopic(), max(0, plan.MaxSources-len(plan.SubTopics)))
+}
+
+// afterRevisits is the plan the sub-topics search with once read pages
+// have taken their share of the budget: each sub-topic gets an equal part
+// of what is left. A page that could not be read takes nothing.
+func afterRevisits(plan *Plan, read int) *Plan {
+	if read == 0 {
+		return plan
+	}
+	np := *plan
+	np.MaxSources = plan.MaxSources - read
+	return &np
+}
+
+// revisit reads the plan's chosen pages again, before any sub-topic
+// searches, and returns the ones read as findings: the page as read now,
+// its query the run's question, cited and checked like any other. Each
+// page's outcome is said as it settles and kept for the run's .json. Its
+// error is a replay's: a revisit the recorded run never made is not read
+// live, and the run fails rather than reach other evidence.
+func (d *Driver) revisit(ctx context.Context, plan *Plan) ([]agent.Finding, error) {
+	if len(plan.Revisit) == 0 || plan.Instant {
+		return nil, nil
+	}
+	outs, todo := d.revisitTodo(plan)
+	d.emit(Event{Type: Info, Phase: "Research", Detail: fmt.Sprintf("revisiting %d of %d chosen %s first, within a share of %d of the run's %d pages",
+		len(todo), len(outs), plural(len(outs), "page", "pages"), revisitAllowance(plan), plan.MaxSources)})
+	dets, errs := d.readRevisits(ctx, plan, todo)
+	for _, i := range todo {
+		if err := errs[i]; err != nil && !stoppedRead(err) && !errors.Is(err, agent.ErrNoReader) {
+			return nil, err
+		}
+	}
+	var found []agent.Finding
+	for _, i := range todo {
+		if f := d.settleRevisit(&outs[i], dets[i], errs[i]); f != nil {
+			found = append(found, *f)
+		}
+	}
+	for i := range outs {
+		if !containsInt(todo, i) {
+			d.sayRevisit(outs[i])
+		}
+	}
+	d.mu.Lock()
+	d.revisits = outs
+	d.mu.Unlock()
+	d.emit(Event{Type: Info, Phase: "Research", Detail: fmt.Sprintf("%d revisited %s read; %d per sub-topic left for the searches",
+		len(found), plural(len(found), "page", "pages"), afterRevisits(plan, len(found)).PerTopic())})
+	return found, nil
+}
+
+// stoppedRead is a read ended by the run's stop or deadline.
+func stoppedRead(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// revisitTodo is each chosen page's outcome so far and the ones to read:
+// a second choice of one page is a duplicate, and those past the allowance
+// are skipped.
+func (d *Driver) revisitTodo(plan *Plan) ([]RevisitOutcome, []int) {
+	allowed := revisitAllowance(plan)
+	outs := make([]RevisitOutcome, len(plan.Revisit))
+	seen := map[string]bool{}
+	var todo []int
+	for i, v := range plan.Revisit {
+		outs[i] = RevisitOutcome{ID: v.ID, URL: v.URL, RunDate: v.RunDate}
+		key := tools.CanonicalURL(v.URL)
+		switch {
+		case seen[key]:
+			outs[i].Outcome = RevisitDuplicate
+		case len(todo) >= allowed:
+			outs[i].Outcome = RevisitBudgetSkipped
+		default:
+			seen[key] = true
+			todo = append(todo, i)
+		}
+	}
+	return outs, todo
+}
+
+// readRevisits reads the pages todo names, as many at once as sub-agents
+// search, each read announced and logged as the run's own activity. A
+// read the stop reached before it began says so in its error.
+func (d *Driver) readRevisits(ctx context.Context, plan *Plan, todo []int) ([]*agent.ResearchDetail, []error) {
+	dets := make([]*agent.ResearchDetail, len(plan.Revisit))
+	errs := make([]error, len(plan.Revisit))
+	r, ok := d.Agent.(agent.Revisiter)
+	if !ok {
+		for _, i := range todo {
+			errs[i] = agent.ErrNoReader
+		}
+		return dets, errs
+	}
+	rctx, _ := d.announceReads(ctx, "")
+	rctx = tools.WithSearchLog(rctx, func(msg string) {
+		d.emit(Event{Type: Info, Phase: "Research", Detail: strings.TrimSpace(msg)})
+	})
+	sem := make(chan struct{}, max(d.Parallelism, 1))
+	var wg sync.WaitGroup
+	for _, i := range todo {
+		wg.Go(func() {
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				errs[i] = ctx.Err()
+				return
+			}
+			defer func() { <-sem }()
+			// Both cases are ready once the run is stopped and a slot is
+			// free: a read is never begun after the stop.
+			if err := ctx.Err(); err != nil {
+				errs[i] = err
+				return
+			}
+			dets[i], errs[i] = r.Revisit(rctx, plan.Question, plan.Revisit[i].URL)
+		})
+	}
+	wg.Wait()
+	return dets, errs
+}
+
+// settleRevisit sets out's outcome from its read and, for a page read,
+// claims it as a source and returns its finding. A page another chosen
+// page redirected to is one source, read twice, kept once. Its read row is
+// settled under the URL it was asked for, which is the row's.
+func (d *Driver) settleRevisit(out *RevisitOutcome, det *agent.ResearchDetail, err error) *agent.Finding {
+	defer func() { d.sayRevisit(*out) }()
+	sig := agent.SourceSignal{URL: out.URL, Domain: tools.DomainOf(out.URL), Status: "dropped"}
+	if det != nil && len(det.Signals) > 0 {
+		sig = det.Signals[0]
+	}
+	switch {
+	case err != nil && stoppedRead(err):
+		out.Outcome = RevisitCancelled
+		d.emit(Event{Type: Verify, URL: out.URL, Domain: sig.Domain, Status: "cancelled", Line: "revisit stopped"})
+		return nil
+	case err != nil:
+		out.Outcome, out.Code = RevisitUnreadable, "noreader"
+		return nil
+	case det == nil || len(det.Findings) == 0 || strings.TrimSpace(det.Findings[0].Content) == "":
+		out.Outcome, out.Code = revisitFailure(sig), sig.Code
+		d.emit(Event{Type: Verify, URL: out.URL, Domain: sig.Domain, Status: "dropped", Code: sig.Code, Line: verifyLabel(sig)})
+		return nil
+	}
+	f := det.Findings[0]
+	f.Status = "ok"
+	if tools.CanonicalURL(f.URL) != tools.CanonicalURL(out.URL) {
+		out.ReadURL = f.URL
+	}
+	d.emit(Event{Type: Verify, URL: out.URL, Domain: sig.Domain, Status: "ok", Line: verifyLabel(agent.SourceSignal{URL: out.URL, Domain: sig.Domain, Status: "ok"})})
+	fresh := d.claimSource(f.URL)
+	d.noteInFull(f.URL)
+	// The page as chosen and as read are one source: a planned search that
+	// finds either has it already, and its query goes on the finding.
+	if out.ReadURL != "" {
+		d.claimSource(out.URL)
+		d.noteInFull(out.URL)
+		d.aliasURL(out.URL, f.URL)
+	}
+	if !fresh {
+		out.Outcome = RevisitDuplicate
+		return nil
+	}
+	out.Outcome = RevisitRead
+	sources, tokens := d.record()
+	d.emit(Event{Type: Token, Tokens: tokens, Sources: sources})
+	d.emit(Event{Type: Citation, SourceTitle: f.Title, SourceURL: f.URL, URL: f.URL, Detail: f.Title, Sources: sources})
+	return &f
+}
+
+// revisitFailure is the outcome of a page sig says was not read.
+func revisitFailure(sig agent.SourceSignal) string {
+	switch {
+	case sig.Code == tools.CodeCancelled:
+		return RevisitCancelled
+	case sig.Code == tools.CodeOffScope:
+		return RevisitOutOfScope
+	case sig.Code == tools.CodeTargetRejected:
+		return RevisitTargetRejected
+	case tools.PageGone(sig):
+		return RevisitGone
+	case tools.Refused(sig):
+		return RevisitRefused
+	}
+	return RevisitUnreadable
+}
+
+// sayRevisit emits out as the run's own Research activity, its outcome in
+// the event's Revisit field for callers.
+func (d *Driver) sayRevisit(out RevisitOutcome) {
+	o := out
+	d.emit(Event{Type: Info, Phase: "Research", Detail: revisitLine(o), Revisit: &o})
+}
+
+// revisitLine is out in the activity's words.
+func revisitLine(out RevisitOutcome) string {
+	page := tools.DomainOf(out.URL)
+	switch out.Outcome {
+	case RevisitRead:
+		if out.ReadURL != "" {
+			return "revisited " + page + ", now at " + tools.DomainOf(out.ReadURL)
+		}
+		return "revisited " + page
+	case RevisitDuplicate:
+		return "revisit " + page + ": chosen twice, read once"
+	case RevisitBudgetSkipped:
+		return "revisit " + page + ": past the run's page budget, not read"
+	case RevisitCancelled:
+		return "revisit " + page + ": stopped"
+	case RevisitOutOfScope:
+		return "revisit " + page + ": outside the domain list, not read"
+	}
+	if out.Code != "" {
+		return "revisit " + page + ": " + strings.ReplaceAll(out.Outcome, "_", " ") + " (" + out.Code + ")"
+	}
+	return "revisit " + page + ": " + strings.ReplaceAll(out.Outcome, "_", " ")
+}
+
+// aliasURL makes from another name of the page to: a search that finds
+// from is taken to have found to.
+func (d *Driver) aliasURL(from, to string) {
+	a, b := tools.CanonicalURL(from), tools.CanonicalURL(to)
+	if a == b {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.aliases == nil {
+		d.aliases = map[string]string{}
+	}
+	d.aliases[a] = b
+}
+
+// unaliased is findings with each URL that is another name of a page the
+// run has replaced by that page's: a search that returned the page under
+// the name it was chosen by is merged into the page as read.
+func (d *Driver) unaliased(findings []agent.Finding) []agent.Finding {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.aliases) == 0 {
+		return findings
+	}
+	for i := range findings {
+		if key := tools.CanonicalURL(findings[i].URL); d.aliases[key] != "" {
+			to := d.resolveKeyLocked(key)
+			for _, r := range d.revisits {
+				if tools.CanonicalURL(r.ReadURL) == to {
+					findings[i].URL = r.ReadURL
+					break
+				}
+			}
+		}
+	}
+	return findings
+}
+
+// sourceKey is url's canonical form, through any alias. mu is held.
+func (d *Driver) sourceKeyLocked(url string) string {
+	return d.resolveKeyLocked(tools.CanonicalURL(url))
+}
+
+// resolveKeyLocked is the canonical key the run keeps for key, through any
+// alias. mu is held.
+func (d *Driver) resolveKeyLocked(key string) string {
+	// Followed to the page the run kept, a bounded walk: a chain of
+	// redirects between chosen pages ends at one finding.
+	for range len(d.aliases) {
+		to, ok := d.aliases[key]
+		if !ok {
+			break
+		}
+		key = to
+	}
+	return key
+}
+
+// Revisits are the outcomes of the run's revisits, in the order chosen.
+func (d *Driver) Revisits() []RevisitOutcome {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]RevisitOutcome(nil), d.revisits...)
+}
+
+func containsInt(s []int, v int) bool {
+	for _, x := range s {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+// checkedRevisits are a plan file's pages to revisit, held to what
+// --revisit can ask: an edited plan is input like any other, and a page it
+// names is fetched. A page is read only if it is a web address the reader
+// may fetch, which the read itself checks again.
+func checkedRevisits(in []Revisit) ([]Revisit, error) {
+	if len(in) > MaxRevisits {
+		return nil, fmt.Errorf("%d pages to revisit, at most %d", len(in), MaxRevisits)
+	}
+	out := make([]Revisit, 0, len(in))
+	for _, v := range in {
+		v.ID, v.URL = strings.TrimSpace(v.ID), strings.TrimSpace(v.URL)
+		u, err := url.Parse(v.URL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return nil, fmt.Errorf("revisit %q: not a web address", v.URL)
+		}
+		out = append(out, v)
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
+}

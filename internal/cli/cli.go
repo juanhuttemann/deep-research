@@ -19,6 +19,7 @@ import (
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/config"
+	"github.com/juanhuttemann/deep-research/internal/kb"
 	"github.com/juanhuttemann/deep-research/internal/replay"
 	"github.com/juanhuttemann/deep-research/internal/store"
 	"github.com/juanhuttemann/deep-research/internal/ui"
@@ -41,7 +42,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 
 	// A question is a flag on the root, not a subcommand: `drsh -p "..."`.
 	root.RunE = func(cmd *cobra.Command, _ []string) error {
-		if !slices.ContainsFunc([]string{"prompt", "replay", "plan", "plan-only", "clarify-only", "resume"}, cmd.Flags().Changed) {
+		if !slices.ContainsFunc([]string{"prompt", "replay", "plan", "plan-only", "clarify-only", "resume", "revisit", "kb"}, cmd.Flags().Changed) {
 			// A script piping a bare drsh still gets the help it always did.
 			silent, _ := cmd.Flags().GetBool("silent")
 			jsonl, _ := cmd.Flags().GetBool("jsonl")
@@ -135,6 +136,13 @@ func New(load func() (Deps, error)) *cobra.Command {
 	for _, other := range []string{"prompt", "replay", "plan", "plan-only", "mode", "sources", "depth", "domains",
 		"topics", "no-follow-ups", "format", "words", "tables", "clarify", "clarify-only", "answers"} {
 		root.MarkFlagsMutuallyExclusive("resume", other)
+	}
+	root.Flags().StringArray("revisit", nil, fmt.Sprintf("read again, live, a page an earlier run saved: a capture ID from drsh kb search (repeatable, up to %d)", ui.MaxRevisits))
+	root.Flags().String("kb", "", "folder the --revisit capture IDs are looked up in (default: --reports)")
+	// The pages are chosen for a new plan: one handed in, a checkpoint or
+	// a trace carries its own, and --clarify-only makes no plan.
+	for _, other := range []string{"plan", "resume", "replay", "clarify-only"} {
+		root.MarkFlagsMutuallyExclusive("revisit", other)
 	}
 
 	initCmd := &cobra.Command{
@@ -708,6 +716,9 @@ func checkInstant(cmd *cobra.Command, d Deps, st start) error {
 	if st.plan != nil {
 		on = st.plan.Instant
 	}
+	if revisiting, _ := cmd.Flags().GetStringArray("revisit"); on && len(revisiting) > 0 {
+		return errors.New("an instant run reads no page again: it is not fact-checked, and a revisited page is evidence to check; pick another --mode, or drop --revisit")
+	}
 	if on && !st.replay && !d.Config.SearchEnabled() {
 		return errors.New("an instant run answers from a web search, and search is off: set search_engine (drsh setup), or pick another --mode")
 	}
@@ -745,9 +756,8 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (ui.RunResult, err
 	if st.replay {
 		d.Config.Parallelism = 1
 	}
-	// Checked before the assistant, so a typo is reported before a missing
-	// key.
-	if err := cmp.Or(checkRun(cmd, d, question), checkInstant(cmd, d, st)); err != nil {
+	revisits, err := checkStart(cmd, d, question, st)
+	if err != nil {
 		return ui.RunResult{}, err
 	}
 	mode, _ := cmd.Flags().GetString("mode")
@@ -815,6 +825,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (ui.RunResult, err
 		ClarifyOnly:     clarifyOnly,
 		Answers:         given,
 		Replace:         st.replay,
+		Revisit:         revisits,
 	})
 	if err != nil {
 		res.Checkpoint = checkpointLeft(rec)
@@ -964,7 +975,7 @@ func givenPlan(cmd *cobra.Command, d Deps, tr *replay.Trace, question string) (*
 		}
 		plan := ui.PlanFor(tr.Question, depth, tr.Plan, sourceBudget(cmd, d))
 		plan.NoFollowUps, plan.Scope, plan.Instant, plan.Title = tr.NoFollowUps, tr.Scope, tr.Instant, tr.Title
-		plan.Questions, plan.Clarifications = tr.Questions, tr.Clarifications
+		plan.Questions, plan.Clarifications, plan.Revisit = tr.Questions, tr.Clarifications, tr.Revisit
 		// Normalized here as a plan file is in ReadPlan: a hand-edited
 		// trace's format is input too.
 		if plan.Report, err = reportSpec(cmd, tr.Report); err != nil {
@@ -1097,7 +1108,7 @@ func recordPlan(rec *replay.Recorder) func(*ui.Plan) {
 // tracedSettings are what the trace records of plan beside its sub-topics.
 func tracedSettings(p *ui.Plan) replay.PlanSettings {
 	return replay.PlanSettings{Mode: p.Depth.Key, Sources: p.PinnedPerTopic, NoFollowUps: p.NoFollowUps, Instant: p.Instant,
-		Scope: p.Scope, Title: p.Title, Report: p.Report, Questions: p.Questions, Answers: p.Clarifications}
+		Scope: p.Scope, Title: p.Title, Report: p.Report, Questions: p.Questions, Answers: p.Clarifications, Revisit: p.Revisit}
 }
 
 // writeTrace saves a recorded run next to its report, named after it.
@@ -1342,4 +1353,76 @@ func runList(cmd *cobra.Command, d Deps) error {
 			r.confidence, r.findings, r.fetched, r.findings, r.tokens)
 	}
 	return nil
+}
+
+// checkStart checks the run before the assistant is built, so a typo is
+// reported before a missing key, and resolves the pages to revisit: a
+// capture that is gone or has changed fails the run before anything is
+// spent.
+func checkStart(cmd *cobra.Command, d Deps, question string, st start) ([]ui.Revisit, error) {
+	if err := cmp.Or(checkRun(cmd, d, question), checkInstant(cmd, d, st), checkReplayRevisits(cmd, st)); err != nil {
+		return nil, err
+	}
+	return resolveRevisits(cmd)
+}
+
+// checkReplayRevisits refuses a replay at another depth or budget than a
+// run with revisits recorded: the budget decides which pages are read, and
+// at another one the replay would skip a page the run read, or ask for one
+// it never did.
+func checkReplayRevisits(cmd *cobra.Command, st start) error {
+	if !st.replay || st.trace == nil || len(st.trace.Revisit) == 0 {
+		return nil
+	}
+	for _, f := range []string{"mode", "depth", "sources"} {
+		if cmd.Flags().Changed(f) && !strings.EqualFold(strings.TrimSpace(cmd.Flags().Lookup(f).Value.String()), strings.TrimSpace(traceSetting(st.trace, f))) {
+			return fmt.Errorf("--%s: the recorded run revisited pages at its own depth and budget, which decide what it read; replay it at those", f)
+		}
+	}
+	return nil
+}
+
+// traceSetting is the value runStart set flag f to from tr.
+func traceSetting(tr *replay.Trace, f string) string {
+	// --depth is the deprecated name of --sources, not of --mode.
+	if f == "mode" {
+		return tr.Mode
+	}
+	return strconv.Itoa(tr.Sources)
+}
+
+// resolveRevisits looks up the --revisit capture IDs in the knowledge base
+// at --kb (default --reports) and returns the pages to read again, in the
+// order given. Only where each page is goes on: the run reads it live, and
+// nothing the earlier run kept of it reaches a model. An ID that does not
+// resolve (malformed, gone, its run's file changed since) fails the run
+// with the knowledge base's reason.
+func resolveRevisits(cmd *cobra.Command) ([]ui.Revisit, error) {
+	ids, _ := cmd.Flags().GetStringArray("revisit")
+	root, _ := cmd.Flags().GetString("kb")
+	switch {
+	case len(ids) == 0 && cmd.Flags().Changed("kb"):
+		return nil, errors.New("--kb names where --revisit's capture IDs are; it needs --revisit")
+	case len(ids) == 0:
+		return nil, nil
+	case len(ids) > ui.MaxRevisits:
+		return nil, fmt.Errorf("--revisit: %d pages, at most %d", len(ids), ui.MaxRevisits)
+	}
+	if root == "" {
+		root, _ = cmd.Flags().GetString("reports")
+	}
+	base := kb.Base{Root: root, Decode: decodeRun}
+	out := make([]ui.Revisit, 0, len(ids))
+	for _, id := range ids {
+		res, err := base.Show(cmd.Context(), id)
+		var kerr *kb.Error
+		switch {
+		case errors.As(err, &kerr):
+			return nil, fmt.Errorf("--revisit %s: %s (%s)", clip(id, 40), kerr.Message, kerr.Code)
+		case err != nil:
+			return nil, fmt.Errorf("--revisit %s: %w", clip(id, 40), err)
+		}
+		out = append(out, ui.Revisit{ID: id, URL: res.Capture.URL, RunDate: res.Capture.Run.RunDate})
+	}
+	return out, nil
 }

@@ -296,3 +296,23 @@ func replacePrompt(query string, unread []SourceSignal) string {
 		"or a reliable article that reports it. Do not name these pages again.")
 	return sb.String()
 }
+
+// Revisit reads url again for the run (see Revisiter). It goes through the
+// search tools, which hold it to the run's domain list, or with search
+// off the reader. It is no model's suggestion, so it is not noted as one:
+// later suggestions are not told the run has it unless the run reads it.
+func (a *impl) Revisit(ctx context.Context, question, url string) (*ResearchDetail, error) {
+	t := a.searchTools
+	if t == nil {
+		t = a.reader
+	}
+	if t == nil {
+		return nil, ErrNoReader
+	}
+	f, sig := t.Revisit(ctx, url)
+	det := &ResearchDetail{Signals: []SourceSignal{sig}}
+	if f != nil {
+		det.Findings = []Finding{{Query: question, Title: cmp.Or(f.Title, f.URL), Content: f.Content, URL: f.URL}}
+	}
+	return det, nil
+}

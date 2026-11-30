@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -361,6 +362,12 @@ func ApplyToPlan(p *Plan, key, value string) (*Plan, error) {
 		d, err := ParseDepthMode(value)
 		if err != nil {
 			return nil, err
+		}
+		// Refused where both reviews ask, so the plan keeps its pages and
+		// says why: an instant answer is unchecked, and a revisited page is
+		// evidence to check.
+		if d.IsInstant() && len(p.Revisit) > 0 {
+			return nil, errors.New("a plan that revisits pages cannot be instant: an instant answer is not fact-checked")
 		}
 		if d.IsInstant() {
 			return p.toInstant(), nil

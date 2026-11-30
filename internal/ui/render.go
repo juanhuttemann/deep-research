@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // spinnerFrames are cycled while a sub-agent is running.
@@ -120,7 +121,10 @@ type Renderer struct {
 
 	tokens  int
 	sources int
-	acts    []activity
+	// revisited are the sources the run's revisits cited, which belong to
+	// no topic (applySourceEvent).
+	revisited int
+	acts      []activity
 	// showActivity draws the activity tail. It starts off: the tree and the
 	// status row say where the run is, and the tail's stream of searches and
 	// pages is detail most runs never need, so it waits for a.
@@ -445,6 +449,8 @@ func (r *Renderer) applySourceEvent(e Event) {
 		if e.Type == Citation {
 			n.Sources++
 		}
+	} else if e.Type == Citation {
+		r.revisited++
 	}
 	switch {
 	case e.Type == Read && e.URL != "":
@@ -857,6 +863,9 @@ func (r *Renderer) briefHead() []string {
 	case len(r.plan.Questions) > 0:
 		head = append(head, "  "+r.T.dim("read as  the research's guess: no question answered"))
 	}
+	if row := r.revisitRow(); row != "" {
+		head = append(head, row)
+	}
 	// The question as typed is not shown under the planner's fix: the fix
 	// is nearly always a capital and a question mark, and a row repeating
 	// the question to say so was noise.
@@ -869,6 +878,27 @@ func (r *Renderer) briefHead() []string {
 		"",
 		"  "+r.T.dim("planned sub-topics")+r.scopeNote(),
 	)
+}
+
+// revisitRow names the pages the plan revisits before its searches, read
+// live, so the reader sees them before launching: "" for none.
+func (r *Renderer) revisitRow() string {
+	if len(r.plan.Revisit) == 0 {
+		return ""
+	}
+	var sites []string
+	for _, v := range r.plan.Revisit {
+		page := tools.DomainOf(v.URL)
+		if u, err := url.Parse(v.URL); err == nil && u.Host != "" {
+			page = u.Host + strings.TrimRight(u.Path, "/")
+		}
+		if !slices.Contains(sites, page) {
+			sites = append(sites, page)
+		}
+	}
+	n := len(r.plan.Revisit)
+	lead := fmt.Sprintf("revisits %d %s  ", n, plural(n, "page", "pages"))
+	return "  " + r.T.dim(lead) + clip(strings.Join(sites, ", "), max(r.width-dispWidth(lead)-3, 8))
 }
 
 // readingRows are the brief's answers, each after the question it answers:
@@ -1132,6 +1162,25 @@ func (r *Renderer) agentLines() []string {
 
 // followUpTotal counts the sources the follow-up round cited. Each citation
 // bumps both a row and the run total, so the rest of the total is the plan's.
+// sourceSplit says where a run's total sources came from, once any came
+// from somewhere other than the plan's searches: " (2 revisited + 5
+// planned + 1 follow-up)". The revisits are not the plan's searches, and
+// counted in them they made the planned figure too high.
+func sourceSplit(total, revisited, followUp int) string {
+	if revisited == 0 && followUp == 0 {
+		return ""
+	}
+	var parts []string
+	if revisited > 0 {
+		parts = append(parts, fmt.Sprintf("%d revisited", revisited))
+	}
+	parts = append(parts, fmt.Sprintf("%d planned", max(total-revisited-followUp, 0)))
+	if followUp > 0 {
+		parts = append(parts, fmt.Sprintf("%d follow-up", followUp))
+	}
+	return " (" + strings.Join(parts, " + ") + ")"
+}
+
 func (r *Renderer) followUpTotal() (n int) {
 	for id, node := range r.nodes {
 		if isFollowUp(id) {
@@ -1303,10 +1352,7 @@ func (r *Renderer) dot(paint func(string) string, glyph string) string {
 }
 
 func (r *Renderer) footerLines() []string {
-	total := r.T.bold(fmt.Sprintf("%d sources", r.sources))
-	if f := r.followUpTotal(); f > 0 {
-		total += r.T.dim(fmt.Sprintf(" (%d planned + %d follow-up)", r.sources-f, f))
-	}
+	total := r.T.bold(fmt.Sprintf("%d sources", r.sources)) + r.T.dim(sourceSplit(r.sources, r.revisited, r.followUpTotal()))
 	counters := fmt.Sprintf("  %s   %s",
 		total,
 		r.T.dim(fmt.Sprintf("%s tokens", formatCount(r.tokens))))

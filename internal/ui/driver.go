@@ -56,6 +56,12 @@ type Driver struct {
 	// instead of fetching again. A page cited from its snippet alone is not in
 	// it: fetching it again is how it can still get its text.
 	inFull map[string]bool
+	// aliases are other names of a page the run has, keyed by canonical
+	// URL: a revisited page as chosen, before the redirect it was read
+	// through.
+	aliases map[string]string
+	// revisits are the outcomes of the pages the plan chose to revisit.
+	revisits []RevisitOutcome
 	// foundAgain is, per page, the queries that found it after it was read.
 	// The page is one source, but its excerpt covers what each asked of it.
 	foundAgain map[string][]string
@@ -296,7 +302,7 @@ func (d *Driver) noteKnown(id, query string, known []agent.SkippedSource) int {
 		if d.foundAgain == nil {
 			d.foundAgain = map[string][]string{}
 		}
-		key := tools.CanonicalURL(k.URL)
+		key := d.sourceKeyLocked(k.URL)
 		d.foundAgain[key] = append(d.foundAgain[key], query)
 		d.mu.Unlock()
 		d.markRefound(id)
@@ -381,7 +387,14 @@ func (d *Driver) Run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 	}
 	d.emit(Event{Type: Phase, Phase: "Research", Detail: "Running sub-agents"})
 
-	findings, uncovered := d.research(ctx, plan)
+	// The pages the reader chose to revisit are read first, so a search
+	// that finds one has it already, and they take their share of the
+	// budget before the sub-topics divide the rest.
+	revisited, err := d.revisit(ctx, plan)
+	if err != nil {
+		return nil, err
+	}
+	findings, uncovered := d.research(ctx, afterRevisits(plan, len(revisited)), revisited...)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -827,10 +840,13 @@ func (d *Driver) partial(ctx context.Context, plan *Plan, findings []agent.Findi
 // research runs each sub-topic as a parallel sub-agent and collects findings.
 // A sub-agent that fails reports it as an event and the run continues on what
 // the others found, so there is no run-level error to return here.
-func (d *Driver) research(ctx context.Context, plan *Plan) (findings []agent.Finding, uncovered []string) {
+//
+// prior are findings the run already has (revisited pages), merged with
+// the searches' so a page both have is one source with both queries.
+func (d *Driver) research(ctx context.Context, plan *Plan, prior ...agent.Finding) (findings []agent.Finding, uncovered []string) {
 	n := len(plan.SubTopics)
 	if n == 0 {
-		return nil, nil
+		return prior, nil
 	}
 	// Each sub-agent writes only its own slot, so no lock is needed.
 	found := make([][]agent.Finding, n)
@@ -881,14 +897,14 @@ func (d *Driver) research(ctx context.Context, plan *Plan) (findings []agent.Fin
 	// Collected in plan order rather than completion order: sub-agents finish
 	// in whatever order they finish, and the analysis prompt should not vary
 	// between two runs that gathered the same evidence.
-	var all []agent.Finding
+	all := append([]agent.Finding(nil), prior...)
 	for i, sub := range plan.SubTopics {
 		all = append(all, found[i]...)
 		if kept[i] == 0 && !d.refound(sub.ID) {
 			uncovered = append(uncovered, sub.Name)
 		}
 	}
-	return d.withFoundAgain(mergeFindings(all)), uncovered
+	return d.withFoundAgain(mergeFindings(d.unaliased(all))), uncovered
 }
 
 // MaxFollowUps bounds the follow-up round to the first few open questions,
@@ -946,9 +962,9 @@ func (d *Driver) followUp(ctx context.Context, plan *Plan, findings []agent.Find
 	}
 	d.emit(Event{Type: Phase, Phase: "Research", Detail: fmt.Sprintf("Following up %d open questions", len(subs))})
 	extra, unanswered := d.research(ctx, &Plan{Question: plan.Question, MaxSources: followUpSources * len(subs), SubTopics: subs})
-	if len(extra) > 0 {
-		findings = d.withFoundAgain(mergeFindings(append(findings, extra...)))
-	}
+	// Merged even when the round found only pages the run had: their
+	// queries go on those pages, for the passages they were after.
+	findings = d.withFoundAgain(mergeFindings(append(findings, extra...)))
 	return findings, append(uncovered, unanswered...)
 }
 

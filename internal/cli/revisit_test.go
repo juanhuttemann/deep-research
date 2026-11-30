@@ -1,0 +1,228 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/juanhuttemann/deep-research/internal/agent"
+	"github.com/juanhuttemann/deep-research/internal/kb"
+	"github.com/juanhuttemann/deep-research/internal/replay"
+	"github.com/juanhuttemann/deep-research/internal/ui"
+)
+
+// revisitStub is the stub assistant that revisits pages, reading each as a
+// live page whose text carries a sentinel, and keeps every model prompt.
+type revisitStub struct {
+	stub
+	mu      sync.Mutex
+	reads   []string
+	prompts []string
+}
+
+func (r *revisitStub) Revisit(_ context.Context, question, url string) (*agent.ResearchDetail, error) {
+	r.mu.Lock()
+	r.reads = append(r.reads, url)
+	r.mu.Unlock()
+	return &agent.ResearchDetail{Findings: []agent.Finding{{Query: question, URL: url, Title: url, Content: "LIVE-TEXT-SENTINEL a fjord today"}},
+		Signals: []agent.SourceSignal{{URL: url, Status: "ok"}}}, nil
+}
+
+func (r *revisitStub) note(p string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.prompts = append(r.prompts, p)
+}
+
+func (r *revisitStub) FollowUps(ctx context.Context, p string) ([]agent.FollowUpQuery, error) {
+	r.note(p)
+	return r.stub.FollowUps(ctx, p)
+}
+
+func (r *revisitStub) Analyze(ctx context.Context, p string) (*agent.Analysis, error) {
+	r.note(p)
+	return r.stub.Analyze(ctx, p)
+}
+
+func (r *revisitStub) FactCheck(ctx context.Context, p string) (*agent.FactCheckResult, error) {
+	r.note(p)
+	return r.stub.FactCheck(ctx, p)
+}
+
+func (r *revisitStub) Summarize(ctx context.Context, p string) (*agent.Summary, error) {
+	r.note(p)
+	return r.stub.Summarize(ctx, p)
+}
+
+// oldCapture saves a run whose cited page has its own title, search query
+// and text, each a sentinel no model may be shown, and returns the
+// knowledge base's root and the page's capture ID.
+func oldCapture(t *testing.T) (root, id string) {
+	t.Helper()
+	root = t.TempDir()
+	m := sidecar()
+	m.Citations[0].Title, m.Citations[0].Query = "OLD-TITLE-SENTINEL", "OLD-QUERY-SENTINEL fjord"
+	m.Pages["https://ice.example/fjord"] = "OLD-TEXT-SENTINEL A fjord forms where a glacier erodes a valley."
+	writeJSON(t, filepath.Join(root, "run-1", "fjords.json"), m)
+	out, _, err := kbRun(t, "search", "--reports", root, "--json", "--", "fjord valley")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res kb.SearchResult
+	if err := json.Unmarshal([]byte(out), &res); err != nil || len(res.Results) == 0 || res.Results[0].Best.ID == nil {
+		t.Fatalf("no capture to revisit: %v\n%s", err, out)
+	}
+	return root, *res.Results[0].Best.ID
+}
+
+// A page chosen from an earlier run is read again live: the run cites the
+// page as read now, and no model is shown anything the earlier run kept of
+// it, its title, its query or its text. Its outcome is in --jsonl and in
+// the run's .json.
+func TestRevisitReadsTheChosenPageLive(t *testing.T) {
+	root, id := oldCapture(t)
+	out := t.TempDir()
+	a := &revisitStub{}
+	stdout, err := runCLI(t, out, a, "-p", "How do glaciers carve fjords now?", "--jsonl", "--clarify=off", "--reports", out, "--kb", root, "--revisit", id)
+	if err != nil {
+		t.Fatalf("run: %v\n%s", err, stdout)
+	}
+	if len(a.reads) != 1 || a.reads[0] != "https://ice.example/fjord" {
+		t.Errorf("read %v, want the chosen page", a.reads)
+	}
+	onlyLive(t, a.prompts)
+	if !strings.Contains(stdout, `"outcome":"read"`) {
+		t.Errorf("no revisit outcome in --jsonl:\n%s", stdout)
+	}
+	records, _ := filepath.Glob(filepath.Join(out, "*.json"))
+	var m ui.Meta
+	for _, r := range records {
+		if data, err := os.ReadFile(r); err == nil && json.Unmarshal(data, &m) == nil && len(m.Revisits) > 0 {
+			break
+		}
+	}
+	if len(m.Revisits) != 1 || m.Revisits[0].Outcome != ui.RevisitRead || m.Revisits[0].ID != id {
+		t.Errorf("the run's .json keeps %+v, want the page read", m.Revisits)
+	}
+}
+
+// onlyLive checks that no prompt holds what the earlier capture kept, and
+// that one holds the page as read now.
+func onlyLive(t *testing.T, prompts []string) {
+	t.Helper()
+	live := false
+	for _, p := range prompts {
+		if strings.Contains(p, "OLD-") {
+			t.Fatalf("a model was shown the earlier capture:\n%s", p)
+		}
+		live = live || strings.Contains(p, "LIVE-TEXT-SENTINEL")
+	}
+	if !live {
+		t.Error("the page as read now reached no model")
+	}
+}
+
+// What --revisit is refused with, before anything is spent: an ID that does
+// not resolve, too many, --kb alone, an instant run, and a run whose plan
+// comes from elsewhere.
+func TestRevisitRefusals(t *testing.T) {
+	root, id := oldCapture(t)
+	many := []string{}
+	for range ui.MaxRevisits + 1 {
+		many = append(many, "--revisit", id)
+	}
+	for name, c := range map[string]struct {
+		args []string
+		want string
+	}{
+		"invalid id":   {[]string{"-p", "q", "--kb", root, "--revisit", "nonsense"}, "invalid_id"},
+		"too many":     {append([]string{"-p", "q", "--kb", root}, many...), "at most 10"},
+		"kb alone":     {[]string{"-p", "q", "--kb", root}, "needs --revisit"},
+		"instant":      {[]string{"-p", "q", "--mode", "instant", "--kb", root, "--revisit", id}, "instant run reads no page again"},
+		"with --plan":  {[]string{"--plan", filepath.Join(root, "plan.json"), "--revisit", id}, "[plan revisit]"},
+		"with resume":  {[]string{"--resume", filepath.Join(root, "x.partial.json"), "--revisit", id}, "[resume revisit]"},
+		"clarify-only": {[]string{"-p", "q", "--clarify-only", "--revisit", id}, "[clarify-only revisit]"},
+	} {
+		a := &revisitStub{}
+		out := t.TempDir()
+		if _, err := runCLI(t, out, a, append(c.args, "--reports", out)...); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+		if len(a.reads)+len(a.prompts) != 0 {
+			t.Errorf("%s: spent %d reads and %d model calls before refusing", name, len(a.reads), len(a.prompts))
+		}
+	}
+}
+
+// --plan-only writes where each chosen page is into the plan, and nothing
+// else of it; the approved plan runs without the knowledge base, even once
+// the earlier run is gone.
+func TestARevisitPlanIsASnapshot(t *testing.T) {
+	root, id := oldCapture(t)
+	out := t.TempDir()
+	planned, err := runCLI(t, out, &revisitStub{}, "-p", "q", "--plan-only", "--jsonl", "--clarify=off", "--reports", out, "--kb", root, "--revisit", id)
+	if err != nil {
+		t.Fatalf("plan-only: %v", err)
+	}
+	var plan *ui.Plan
+	for _, line := range strings.Split(strings.TrimSpace(planned), "\n") {
+		var e ui.Event
+		if json.Unmarshal([]byte(line), &e) == nil && e.Type == ui.PlanReady {
+			plan = e.Plan
+		}
+	}
+	if plan == nil || len(plan.Revisit) != 1 || plan.Revisit[0].ID != id || plan.Revisit[0].URL != "https://ice.example/fjord" || plan.Revisit[0].RunDate == nil {
+		t.Fatalf("plan = %+v", plan)
+	}
+	if strings.Contains(planned, "OLD-") {
+		t.Errorf("the plan carries the earlier capture:\n%s", planned)
+	}
+	file := filepath.Join(out, "plan.json")
+	writeJSON(t, file, plan)
+	if err := os.RemoveAll(root); err != nil {
+		t.Fatal(err)
+	}
+	a := &revisitStub{}
+	if _, err := runCLI(t, out, a, "--plan", file, "--silent", "--reports", out); err != nil {
+		t.Fatalf("approved plan: %v", err)
+	}
+	if len(a.reads) != 1 {
+		t.Errorf("the approved plan read %v, want the chosen page", a.reads)
+	}
+}
+
+// A replay serves the recorded revisits and reads nothing; at another depth
+// or budget, which decides what was read, it is refused.
+func TestARecordedRevisitReplaysUnread(t *testing.T) {
+	root, id := oldCapture(t)
+	out := t.TempDir()
+	if _, err := runCLI(t, out, &revisitStub{}, "-p", "q", "--silent", "--clarify=off", "--trace", "--reports", out, "--kb", root, "--revisit", id); err != nil {
+		t.Fatalf("traced run: %v", err)
+	}
+	traces, _ := filepath.Glob(filepath.Join(out, "*.trace.json"))
+	if len(traces) != 1 {
+		t.Fatalf("traces %v", traces)
+	}
+	if _, err := runCLI(t, out, &revisitStub{}, "--replay", traces[0], "--sources", "9", "--silent", "--reports", out); err == nil || !strings.Contains(err.Error(), "replay it at those") {
+		t.Errorf("replay at another budget: %v, want it refused", err)
+	}
+	a := &revisitStub{}
+	tr, err := replay.Load(traces[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The recorded values given again are no change: --depth is the old
+	// name of --sources.
+	if _, err := runCLI(t, out, a, "--replay", traces[0], "--depth", strconv.Itoa(tr.Sources), "--mode", strings.ToUpper(tr.Mode), "--silent", "--reports", out); err != nil {
+		t.Fatalf("replay: %v", err)
+	}
+	if len(a.reads) != 0 {
+		t.Errorf("the replay read %v", a.reads)
+	}
+	onlyLive(t, a.prompts)
+}

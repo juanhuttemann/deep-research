@@ -544,3 +544,126 @@ func TestReplacementsAreRecordedAndServedApart(t *testing.T) {
 		t.Errorf("a resume asked again for a recorded replacement")
 	}
 }
+
+// revisiting is live with a Revisiter that counts its reads and answers
+// each URL as outcomes says: "" a read, else that signal code.
+type revisiting struct {
+	live
+	reads    map[string]int
+	outcomes map[string]string
+}
+
+func (r *revisiting) Revisit(_ context.Context, question, url string) (*agent.ResearchDetail, error) {
+	if r.reads == nil {
+		r.reads = map[string]int{}
+	}
+	r.reads[url]++
+	if code := r.outcomes[url]; code != "" {
+		return &agent.ResearchDetail{Signals: []agent.SourceSignal{{URL: url, Status: "dropped", Code: code}}}, nil
+	}
+	return &agent.ResearchDetail{Findings: []agent.Finding{{Query: question, URL: url, Title: url, Content: "live text of " + url}},
+		Signals: []agent.SourceSignal{{URL: url, Status: "ok"}}}, nil
+}
+
+// revisitTrace records three revisits, a read, a page gone and one that
+// timed out, and loads the trace back.
+func revisitTrace(t *testing.T) *Trace {
+	t.Helper()
+	ctx := context.Background()
+	src := &revisiting{outcomes: map[string]string{"https://gone.example": "404", "https://slow.example": "scrape_failed"}}
+	rec := Record(src, "q", "deep", 4)
+	_, _ = rec.Plan(ctx, "q", agent.Breadth{Max: 4}, nil)
+	for _, u := range []string{"https://a.example/p", "https://gone.example", "https://slow.example"} {
+		if _, err := rec.Revisit(ctx, "q", u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "run.trace.json")
+	if err := rec.Write(path); err != nil {
+		t.Fatal(err)
+	}
+	tr, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tr
+}
+
+// A revisit is recorded with its page and outcome: a replay serves it
+// without reading, and fails on one the recorded run never made rather
+// than reading it live.
+func TestRevisitsAreReplayedUnread(t *testing.T) {
+	ctx := context.Background()
+	replayed := &revisiting{}
+	p := Play(replayed, revisitTrace(t))
+	det, err := p.Revisit(ctx, "q", "https://a.example/p")
+	if err != nil || len(det.Findings) != 1 || det.Findings[0].Content != "live text of https://a.example/p" {
+		t.Errorf("replayed read = %+v (%v)", det, err)
+	}
+	if det, err := p.Revisit(ctx, "q", "https://gone.example"); err != nil || det.Signals[0].Code != "404" {
+		t.Errorf("replayed gone page = %+v (%v)", det, err)
+	}
+	if _, err := p.Revisit(ctx, "q", "https://never.example"); err == nil {
+		t.Error("a revisit the recorded run never made was served")
+	}
+	if len(replayed.reads) != 0 {
+		t.Errorf("the replay read pages: %v", replayed.reads)
+	}
+	// A revisit is no query's search.
+	if _, err := p.ResearchDetail(ctx, "https://a.example/p", nil); err == nil {
+		t.Error("a revisit was served as a search of its URL")
+	}
+}
+
+// A resume keeps a read and a page gone for good, and reads again one
+// that timed out.
+func TestRevisitsResumeOnlyWhatMayPass(t *testing.T) {
+	resumed := &revisiting{}
+	r := Resume(resumed, revisitTrace(t))
+	for _, u := range []string{"https://a.example/p", "https://gone.example", "https://slow.example"} {
+		if _, err := r.Revisit(context.Background(), "q", u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(resumed.reads) != 1 || resumed.reads["https://slow.example"] != 1 {
+		t.Errorf("resume read %v, want only the page that timed out", resumed.reads)
+	}
+}
+
+// A revisit that timed out and was read on resume kept its first record:
+// the checkpoint still said it timed out, so a second resume read it
+// again, and a replay served the failure.
+func TestARetriedRevisitIsRecordedThroughTwoResumes(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	first := Record(&revisiting{outcomes: map[string]string{"https://slow.example": "scrape_failed"}}, "q", "deep", 4)
+	_, _ = first.Plan(ctx, "q", agent.Breadth{Max: 4}, nil)
+	_, _ = first.Revisit(ctx, "q", "https://slow.example")
+	cp := filepath.Join(dir, "a.partial.json")
+	if err := first.Write(cp); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		tr, err := Load(cp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		live := &revisiting{}
+		rec := Record(Resume(live, tr), "q", "deep", 4)
+		rec.Seed(tr)
+		if _, err := rec.Revisit(ctx, "q", "https://slow.example"); err != nil {
+			t.Fatal(err)
+		}
+		if err := rec.Write(cp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tr, err := Load(cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	det, err := Play(&revisiting{}, tr).Revisit(ctx, "q", "https://slow.example")
+	if err != nil || len(det.Findings) != 1 {
+		t.Errorf("replayed after two resumes: %+v (%v), want the page read on resume", det, err)
+	}
+}

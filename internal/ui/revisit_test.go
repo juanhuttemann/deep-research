@@ -1,0 +1,351 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/juanhuttemann/deep-research/internal/agent"
+)
+
+// revisitingAssistant is fakeAssistant with a Revisiter, and a search that
+// honours SkipSources as the search tools do: a page the run has in full
+// comes back as known, not fetched.
+type revisitingAssistant struct {
+	fakeAssistant
+	mu sync.Mutex
+	// pages answers a revisit of a URL: a read finding, else a signal
+	// code for a page that was not read.
+	pages map[string]agent.Finding
+	codes map[string]string
+	read  []string
+	skip  func(string) bool
+	// prompts are every model prompt, for the isolation checks.
+	prompts []string
+}
+
+func (r *revisitingAssistant) Revisit(_ context.Context, question, url string) (*agent.ResearchDetail, error) {
+	r.mu.Lock()
+	r.read = append(r.read, url)
+	r.mu.Unlock()
+	if f, ok := r.pages[url]; ok {
+		f.Query = question
+		return &agent.ResearchDetail{Findings: []agent.Finding{f}, Signals: []agent.SourceSignal{{URL: url, Status: "ok"}}}, nil
+	}
+	return &agent.ResearchDetail{Signals: []agent.SourceSignal{{URL: url, Status: "dropped", Code: r.codes[url]}}}, nil
+}
+
+func (r *revisitingAssistant) SkipSources(skip func(string) bool) { r.skip = skip }
+
+func (r *revisitingAssistant) ResearchDetail(ctx context.Context, query string, terms []string) (*agent.ResearchDetail, error) {
+	det, err := r.fakeAssistant.ResearchDetail(ctx, query, terms)
+	if err != nil || r.skip == nil {
+		return det, err
+	}
+	out := &agent.ResearchDetail{Skipped: det.Skipped}
+	for i, f := range det.Findings {
+		if r.skip(f.URL) {
+			out.Known = append(out.Known, agent.SkippedSource{URL: f.URL, Domain: "known"})
+			continue
+		}
+		out.Findings = append(out.Findings, f)
+		out.Signals = append(out.Signals, det.Signals[i])
+	}
+	return out, nil
+}
+
+func (r *revisitingAssistant) Analyze(ctx context.Context, prompt string) (*agent.Analysis, error) {
+	r.note(prompt)
+	return r.fakeAssistant.Analyze(ctx, prompt)
+}
+
+func (r *revisitingAssistant) FactCheck(ctx context.Context, claims string) (*agent.FactCheckResult, error) {
+	r.note(claims)
+	return r.fakeAssistant.FactCheck(ctx, claims)
+}
+
+func (r *revisitingAssistant) Summarize(ctx context.Context, prompt string) (*agent.Summary, error) {
+	r.note(prompt)
+	return r.fakeAssistant.Summarize(ctx, prompt)
+}
+
+func (r *revisitingAssistant) FollowUps(ctx context.Context, prompt string) ([]agent.FollowUpQuery, error) {
+	r.note(prompt)
+	return r.fakeAssistant.FollowUps(ctx, prompt)
+}
+
+func (r *revisitingAssistant) note(p string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.prompts = append(r.prompts, p)
+}
+
+// revisitRun runs a two-topic plan with five chosen pages: one read
+// through a redirect, one gone, one chosen twice, one read, and one past
+// the share of the budget revisits get. The second sub-topic's search
+// finds the first page as named before its redirect.
+func revisitRun(t *testing.T) (*Plan, *Driver, *revisitingAssistant, *agent.ResearchResult, *MultiSink) {
+	t.Helper()
+	topics := []agent.SubTopic{{ID: "1", Name: "Flow"}, {ID: "2", Name: "Speed"}}
+	plan := newTestPlan("quick", topics)
+	plan.MaxSources = 6 // 3 a sub-topic; revisits get min(3, 6-2) = 3
+	for i, u := range []string{"https://old.example/moved", "https://gone.example/p", "https://old.example/moved/", "https://b.example/p", "https://c.example/p"} {
+		plan.Revisit = append(plan.Revisit, Revisit{ID: "a1.CAPTURE-ID-SENTINEL-" + string(rune('1'+i)), URL: u})
+	}
+	flow, speed := subQueries(plan.Question, topics[0])[0], subQueries(plan.Question, topics[1])[0]
+	pages := func(q string, urls ...string) ([]agent.Finding, []agent.SourceSignal) {
+		var fs []agent.Finding
+		var ss []agent.SourceSignal
+		for _, u := range urls {
+			fs = append(fs, agent.Finding{Query: q, URL: u, Content: "x"})
+			ss = append(ss, agent.SourceSignal{URL: u, Domain: "s.example", Status: "ok"})
+		}
+		return fs, ss
+	}
+	flowF, flowS := pages(flow, "https://s.example/f1", "https://s.example/f2", "https://s.example/f3")
+	speedF, speedS := pages(speed, "https://old.example/moved", "https://s.example/s1")
+	fa := &revisitingAssistant{
+		fakeAssistant: fakeAssistant{planTopics: topics,
+			findings: map[string][]agent.Finding{flow: flowF, speed: speedF},
+			signals:  map[string][]agent.SourceSignal{flow: flowS, speed: speedS}},
+		pages: map[string]agent.Finding{
+			"https://old.example/moved": {URL: "https://new.example/home", Title: "Home", Content: "LIVE-BODY-SENTINEL glaciers move by basal sliding"},
+			"https://b.example/p":       {URL: "https://b.example/p", Title: "https://b.example/p", Content: "second live page"},
+		},
+		codes: map[string]string{"https://gone.example/p": "404"},
+	}
+	sink := &MultiSink{}
+	d := NewDriver(fa, sink, nil, 2)
+	res, err := d.Run(context.Background(), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return plan, d, fa, res, sink
+}
+
+// A page the reader chose from an earlier run is read again before the
+// sub-topics search, and each chosen page's outcome is said and kept: a
+// read (through a redirect, citing where the text came from), a page gone,
+// one chosen twice, and one past the share of the budget revisits get.
+func TestRevisitOutcomes(t *testing.T) {
+	plan, d, fa, _, sink := revisitRun(t)
+	var got []string
+	for _, o := range d.Revisits() {
+		got = append(got, o.Outcome+" "+o.ReadURL+" "+o.Code)
+	}
+	want := []string{"read https://new.example/home ", "gone  404", "duplicate  ", "read  ", "budget_skipped  "}
+	if !slices.Equal(got, want) || len(fa.read) != 3 {
+		t.Errorf("outcomes %q, reads %v; want %q from three reads", got, fa.read, want)
+	}
+	// Each page's event says what the run's .json keeps of it: the
+	// outcome was set after the event had copied it, which said nothing.
+	said := map[string]RevisitOutcome{}
+	for _, e := range sink.TimelineSnapshot() {
+		if e.Revisit != nil {
+			said[e.Revisit.ID] = *e.Revisit
+		}
+	}
+	for _, o := range d.Revisits() {
+		if said[o.ID] != o {
+			t.Errorf("event %+v, kept %+v", said[o.ID], o)
+		}
+	}
+	if len(said) != len(plan.Revisit) {
+		t.Errorf("%d revisit events, want one per chosen page", len(said))
+	}
+}
+
+// replayingMissing is a replay whose recorded run never revisited a page.
+type replayingMissing struct{ revisitingAssistant }
+
+func (r *replayingMissing) Revisit(context.Context, string, string) (*agent.ResearchDetail, error) {
+	return nil, errors.New("replay: https://b.example/p was not revisited in the recorded run")
+}
+
+// A replay asked for a revisit its recorded run never made fails the run:
+// read live or taken as unreadable, it would reproduce the run on other
+// evidence than it had.
+func TestAMissingReplayedRevisitFailsTheRun(t *testing.T) {
+	plan := newTestPlan("quick", []agent.SubTopic{{ID: "1", Name: "Flow"}})
+	plan.Revisit = []Revisit{{ID: "a1.x", URL: "https://b.example/p"}}
+	fa := &replayingMissing{}
+	if _, err := NewDriver(fa, &MultiSink{}, nil, 1).Run(context.Background(), plan); err == nil || !strings.Contains(err.Error(), "not revisited") {
+		t.Errorf("run = %v, want the replay's error", err)
+	}
+}
+
+// Two chosen pages that redirect to one page are one source, kept once;
+// both names are the run's, so a search that returns either has it.
+func TestRevisitsRedirectingToOnePageAreOneSource(t *testing.T) {
+	topics := []agent.SubTopic{{ID: "1", Name: "Flow"}}
+	plan := newTestPlan("quick", topics)
+	plan.MaxSources = 6
+	plan.Revisit = []Revisit{{ID: "a1.x", URL: "https://a.example/old"}, {ID: "a1.y", URL: "https://c.example/old"}}
+	q := subQueries(plan.Question, topics[0])[0]
+	home := agent.Finding{URL: "https://home.example/", Title: "Home", Content: "the page"}
+	fa := &revisitingAssistant{fakeAssistant: fakeAssistant{planTopics: topics,
+		findings: map[string][]agent.Finding{q: {{Query: q, URL: "https://c.example/old", Content: "x"}}},
+		signals:  map[string][]agent.SourceSignal{q: {{URL: "https://c.example/old", Status: "ok"}}}},
+		pages: map[string]agent.Finding{"https://a.example/old": home, "https://c.example/old": home}}
+	d := NewDriver(fa, &MultiSink{}, nil, 1)
+	res, err := d.Run(context.Background(), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := d.Revisits(); o[0].Outcome != RevisitRead || o[1].Outcome != RevisitDuplicate {
+		t.Errorf("outcomes %+v, want the first read and the second its duplicate", o)
+	}
+	n := 0
+	for _, f := range res.Findings {
+		if strings.Contains(f.URL, "home.example") || strings.Contains(f.URL, "c.example") {
+			n++
+			if !slices.Contains(f.AlsoFoundBy, q) {
+				t.Errorf("finding %+v: the search that found the second name is not on it", f)
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d findings of the one page, want 1: %+v", n, res.Findings)
+	}
+}
+
+// A revisited page joins the run as a source like any other: its text is
+// the page as read now, its query the run's question, and a search that
+// finds it again adds its query to it. Two pages read take two slots of
+// the budget, and nothing the plan says of the earlier run reaches a model.
+func TestRevisitedPagesJoinTheRunAsLiveFindings(t *testing.T) {
+	plan, _, fa, res, _ := revisitRun(t)
+	speed := subQueries(plan.Question, plan.SubTopics[1])[0]
+	idx := slices.IndexFunc(res.Findings, func(f agent.Finding) bool { return f.URL == "https://new.example/home" })
+	if idx < 0 || res.Findings[idx].Query != plan.Question || !slices.Contains(res.Findings[idx].AlsoFoundBy, speed) {
+		t.Fatalf("findings %+v: want the revisited page under the run's question, found again by %q", res.Findings, speed)
+	}
+	flow := subQueries(plan.Question, plan.SubTopics[0])[0]
+	if n := len(slices.DeleteFunc(slices.Clone(res.Findings), func(f agent.Finding) bool { return f.Query != flow })); n != 2 {
+		t.Errorf("flow kept %d pages, want (6-2)/2 = 2", n)
+	}
+	for _, p := range fa.prompts {
+		if strings.Contains(p, "CAPTURE-ID-SENTINEL") {
+			t.Fatalf("a model was told of the earlier capture:\n%s", p)
+		}
+	}
+	if !slices.ContainsFunc(fa.prompts, func(p string) bool { return strings.Contains(p, "LIVE-BODY-SENTINEL") }) {
+		t.Error("the page as read now never reached the analysis")
+	}
+}
+
+// A plan whose budget leaves each sub-topic one page has none to share:
+// nothing is revisited, and every chosen page says so.
+func TestRevisitsTakeNoSubTopicsLastPage(t *testing.T) {
+	topics := []agent.SubTopic{{ID: "1", Name: "Flow"}, {ID: "2", Name: "Speed"}}
+	plan := newTestPlan("quick", topics)
+	plan.MaxSources = 2
+	plan.Revisit = []Revisit{{ID: "a1.x", URL: "https://b.example/p"}}
+	fa := &revisitingAssistant{fakeAssistant: fakeAssistant{planTopics: topics},
+		pages: map[string]agent.Finding{"https://b.example/p": {URL: "https://b.example/p", Content: "page"}}}
+	d := NewDriver(fa, &MultiSink{}, nil, 1)
+	if _, err := d.Run(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+	if o := d.Revisits(); len(o) != 1 || o[0].Outcome != RevisitBudgetSkipped || len(fa.read) != 0 {
+		t.Errorf("outcomes %+v, reads %v; want it skipped unread", o, fa.read)
+	}
+}
+
+// A page that could not be read takes no slot from the sub-topics.
+func TestFailedRevisitsLeaveTheBudgetWhole(t *testing.T) {
+	topics := []agent.SubTopic{{ID: "1", Name: "Flow"}}
+	plan := newTestPlan("quick", topics)
+	plan.MaxSources = 3
+	plan.Revisit = []Revisit{{ID: "a1.x", URL: "https://gone.example/p"}}
+	q := subQueries(plan.Question, topics[0])[0]
+	fs := []agent.Finding{{Query: q, URL: "https://s.example/1", Content: "x"}, {Query: q, URL: "https://s.example/2", Content: "x"},
+		{Query: q, URL: "https://s.example/3", Content: "x"}}
+	var ss []agent.SourceSignal
+	for _, f := range fs {
+		ss = append(ss, agent.SourceSignal{URL: f.URL, Status: "ok"})
+	}
+	fa := &revisitingAssistant{fakeAssistant: fakeAssistant{planTopics: topics,
+		findings: map[string][]agent.Finding{q: fs}, signals: map[string][]agent.SourceSignal{q: ss}},
+		codes: map[string]string{"https://gone.example/p": "403"}}
+	d := NewDriver(fa, &MultiSink{}, nil, 1)
+	res, err := d.Run(context.Background(), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Findings) != 3 || d.Revisits()[0].Outcome != RevisitRefused {
+		t.Errorf("%d findings, outcome %+v; want all 3 slots searched and the page refused", len(res.Findings), d.Revisits())
+	}
+}
+
+// An instant plan reads nothing again: it is one search and one answer,
+// not checked, and a chosen page is evidence to be checked.
+func TestInstantPlansDoNotRevisit(t *testing.T) {
+	plan := newTestPlan("quick", []agent.SubTopic{{ID: "1", Name: "Flow"}})
+	plan.Instant = true
+	plan.Revisit = []Revisit{{ID: "a1.x", URL: "https://b.example/p"}}
+	fa := &revisitingAssistant{fakeAssistant: fakeAssistant{answer: "a"}}
+	d := NewDriver(fa, &MultiSink{}, nil, 1)
+	if _, err := d.Run(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+	if len(fa.read) != 0 {
+		t.Errorf("an instant run revisited %v", fa.read)
+	}
+}
+
+// The brief and the page's review switch depth through ApplyToPlan: a plan
+// that revisits pages is refused instant there, and keeps its pages.
+func TestARevisitingPlanIsNotMadeInstant(t *testing.T) {
+	plan := newTestPlan("quick", []agent.SubTopic{{ID: "1", Name: "Flow"}})
+	plan.Revisit = []Revisit{{ID: "a1.x", URL: "https://b.example/p"}}
+	if _, err := ApplyToPlan(plan, SettingMode, ModeInstant); err == nil {
+		t.Error("switched to instant")
+	}
+	deeper, err := ApplyToPlan(plan, SettingMode, "deep")
+	if err != nil || len(deeper.Revisit) != 1 {
+		t.Errorf("deep: %+v (%v), want the pages kept", deeper, err)
+	}
+	// Launched instant anyway (a hand-edited plan), the run refuses it.
+	plan.Instant = true
+	if _, err := (Options{}).ready(plan, &MultiSink{}); err == nil {
+		t.Error("an instant plan with pages to revisit was launched")
+	}
+}
+
+// The brief names the pages a plan revisits, before the run is launched.
+func TestTheBriefNamesThePagesToRevisit(t *testing.T) {
+	r := NewRenderer(&strings.Builder{}, Theme{})
+	r.width = 80
+	r.plan = newTestPlan("quick", []agent.SubTopic{{ID: "1", Name: "Flow"}})
+	r.plan.Revisit = []Revisit{{ID: "a1.x", URL: "https://ice.example/a"}, {ID: "a1.y", URL: "https://ice.example/b"}, {ID: "a1.z", URL: "https://snow.example/c"}}
+	if got := strings.Join(r.briefLines(), "\n"); !strings.Contains(got, "revisits 3 pages  ice.example/a, ice.example/b, snow.example/c") {
+		t.Errorf("brief:\n%s", got)
+	}
+}
+
+// Answering a clarifying question again in the brief plans again; the new
+// plan ran without the pages chosen to revisit.
+func TestReplanningKeepsThePagesToRevisit(t *testing.T) {
+	plan := newTestPlan("quick", []agent.SubTopic{{ID: "1", Name: "Flow"}})
+	plan.Revisit = []Revisit{{ID: "a1.x", URL: "https://b.example/p"}}
+	np, err := Options{Assistant: &fakeAssistant{}, Question: plan.Question}.replan(context.Background(), plan, []Clarification{{Question: "where?", Answer: "Alps"}})
+	if err != nil || len(np.Revisit) != 1 || np.Revisit[0].URL != "https://b.example/p" {
+		t.Errorf("replanned: %+v (%v), want the page kept", np, err)
+	}
+}
+
+// The brief's depth key cycles through instant; for a plan that revisits
+// pages it stopped there, refused, and every press after tried again.
+func TestTheDepthKeyStepsPastInstant(t *testing.T) {
+	plan := newTestPlan("deep", []agent.SubTopic{{ID: "1", Name: "Flow"}})
+	plan.Depth = depthMode("deep")
+	plan.Revisit = []Revisit{{ID: "a1.x", URL: "https://b.example/p"}}
+	s, _ := SettingFor(Settings(RunSettings{}), SettingMode)
+	if next := nextChoice(plan, s); next == ModeInstant || next == "deep" {
+		t.Errorf("after deep, the key goes to %q", next)
+	}
+}

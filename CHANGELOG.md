@@ -18,6 +18,22 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   `.json` changed since the search makes its old capture IDs stale rather
   than silently pointing at the new contents. The index lives in the user's cache
   folder, private to them, and can be deleted while no search runs.
+- `--revisit ID` reads again, live, a page an earlier run saved, chosen
+  by its capture ID from `drsh kb search` (repeatable, up to 10; `--kb
+  DIR` says where to look them up, default `--reports`). Only the page's
+  address goes into the run: none of what the earlier run kept of it
+  reaches a model, and the page as read now is a source like any other,
+  checked with the rest. The pages share the run's page budget, are read
+  before the sub-topics search by the built-in reader (never a hosted one,
+  which may answer from its cache), and are held to `--domains` at every
+  redirect. Each one's outcome (read, gone, refused, out of scope, …) is an
+  `info` event's `revisit` field and is in the run's `.json` under
+  `revisits`. Plans, checkpoints and traces keep the choice, so `--plan`
+  runs without the knowledge base, `--resume` reads again only what failed
+  for a passing reason, and `--replay` fetches nothing. The brief lists
+  the pages. The footer's source total counts them apart ("1 revisited +
+  5 planned"), on the serve page too. The bundled skill offers it when
+  the user wants current evidence on pages a search found.
 - `drsh kb check "<question>"` says whether this same question was
   researched before: its saved runs, newest first, each complete, failed
   or stopped (a checkpoint to resume). The same question means equal but
@@ -45,6 +61,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - An edits lock left by a crash that could not be removed (a directory in
   its way) made a save or report edit retry forever; it now fails with the
   error.
+- The built-in reader took a page with a title and no text (an app's
+  empty shell, which a browser fills in) for a page, its title alone the
+  evidence. It is now a page that could not be read.
 - `--resume` given a finished run's `.trace.json` took it as the
   checkpoint, wrote the run's progress over it and deleted it at the end;
   it now takes only a checkpoint (`.partial.json`) and points to

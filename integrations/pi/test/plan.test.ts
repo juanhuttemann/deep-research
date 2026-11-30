@@ -78,3 +78,12 @@ test("a new name that starts like a list marker keeps its prefix; a real marker 
 test("deleting every line leaves no sub-topics, which the review refuses", () => {
 	assert.equal(withSubTopics(plan, "\n  \n").sub_topics?.length, 0);
 });
+
+// A plan drsh made with --revisit carries the pages it reads again; Pi's
+// review edits only the sub-topics, and an edited plan sent back without
+// them would read none.
+test("editing the sub-topics keeps the pages the plan revisits", () => {
+	const revisit = [{ id: "a1.x", url: "https://ice.example/a", run_date: "2026-03-01T10:00:00Z" }];
+	const plan: Plan = { question: "q", sub_topics: [{ name: "Flow" }], revisit };
+	assert.deepEqual(withSubTopics(plan, "Flow\nSpeed").revisit, revisit);
+});

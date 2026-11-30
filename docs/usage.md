@@ -210,6 +210,8 @@ runs it.
 | `--plan FILE` | — | run a plan `--plan-only` wrote, edited or not, without planning again; `-` reads stdin |
 | `--domains LIST` | — | research only these sites (comma-separated hosts or URLs); each is checked before planning; see below |
 | `--resume CHECKPOINT` | — | continue an interrupted run from its `<reports>/*.partial.json`, without searching again what it searched; see below |
+| `--revisit ID` | — | read again, live, a page an earlier run saved, by its capture ID from [`drsh kb search`](#kb); repeatable, up to 10; see below |
+| `--kb DIR` | `--reports` | where the `--revisit` capture IDs are looked up |
 | `--depth N` | — | **deprecated** alias for `--sources`, kept for existing scripts; refused beside `--sources` |
 
 `--jsonl` and `--silent` both write to stdout, so they cannot be combined.
@@ -417,6 +419,59 @@ used.
 
 `drsh doctor --domains LIST` runs the same check on its own, so a
 list can be proved before a run is started on it.
+
+### Revisiting pages from earlier runs
+
+`--revisit ID` reads again, now, a page an earlier run saved: `ID` is a
+capture ID from `drsh kb search` (`best.id`, or an `other_captures` ID),
+looked up in `--kb DIR` (default `--reports`). Give it once per page, up to
+ten. Each ID is resolved before anything else: one that is malformed, gone,
+or whose run's `.json` changed since the search fails the start, with the
+kb's code, before a model request is spent.
+
+Only where the page is goes into the run. Nothing the earlier run kept of it
+reaches a model: not its saved text, title, search query, date or verdicts.
+The pages are read before the sub-topics search, always by the built-in
+reader, which fetches each page itself: a hosted reader (Firecrawl, Exa,
+Tavily) may answer from its cache and does not say where redirects led.
+Under `--domains` every redirect is held to the list before it is followed.
+A page only a browser can render, or a PDF, comes back `unreadable`. A page
+that is read is a source like any other. Its text is the page as it is now, it is cited under the URL the text
+came from, and the analysis and fact-check judge it with the rest. A page
+that cannot be read adds nothing.
+
+Revisited pages share the run's page budget. At most one sub-topic's share
+is revisited, and never so many that a sub-topic is left without a page:
+`min(10, pages per sub-topic, pages − sub-topics)`. The sub-topics then
+divide what the pages read left. The follow-up round keeps its own pages.
+A page a search finds again is the one source, with that search's query on
+it.
+
+Each chosen page's outcome is an `info` event with a `revisit` field
+(`{"id", "url", "read_url", "run_date", "outcome", "code"}`) and is listed
+in the run's `.json` under `revisits`, in the order given. `outcome` is one
+of:
+- `read`; `read_url` is set when a redirect moved the page;
+- `gone` (a 404 or 410) or `refused` (a 401, 403, 429 or 451, or a bot check);
+- `unreadable`;
+- `out_of_scope` (off the `--domains` list, or redirected off it);
+- `target_rejected` (not a public web page);
+- `duplicate` (chosen twice, or redirected to a page already read);
+- `budget_skipped`;
+- `cancelled`.
+
+`--plan-only` writes the pages into the plan as `revisit` (ID, URL and run
+date). `--plan` then reads them without the knowledge base, even if the
+earlier run is gone. A checkpoint and a trace keep them too. `--resume` keeps
+each recorded outcome, and reads a page again only when its read was cut
+short, failed for a passing reason (a timeout, a rate limit, a server
+error) or never happened. `--replay` serves the recorded reads without
+fetching, and only at the recorded depth and budget, which decide what was
+read. `--revisit` is refused with
+`--plan`, `--resume`, `--replay`, `--clarify-only` and an instant run, and
+the brief or the page's review refuses to switch such a plan to instant: an
+instant answer is not fact-checked, and a revisited page is evidence to
+check. The brief lists the pages before launch.
 
 ### Resuming an interrupted run
 

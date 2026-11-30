@@ -47,8 +47,17 @@ itself was fetched.
 - **Nothing found** (`results: []`): say so, and that only runs saved under
   that folder are searched; offer a new run.
 - **The user wants current evidence**: saved text is what the page said at
-  the time. Offer a new run, and name the URLs worth reading again in its
-  question.
+  the time. Offer a new run that reads the pages they pick again, live:
+  `--revisit ID` (repeatable, up to 10, each a `best.id` from the search)
+  with `--kb "$HOME/.deep-research/runs"` added to the run command of
+  section 2, and only with the user's say-so for each page. The run reads
+  each page now; nothing the earlier run saved of it goes in. Revisited
+  pages share the run's page budget, an instant run takes none, and an ID
+  whose run changed since the search fails the start (search again). Each
+  page's outcome is an `info` line with a `revisit` field (`read`, `gone`,
+  `refused`, `unreadable`, `out_of_scope`, `duplicate`, `budget_skipped`,
+  …) and is in the run's `.json` under `revisits`: report the ones not
+  read.
 - `error.code` `stale_capture`: the run's file changed since the search;
   search again.
 

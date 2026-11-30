@@ -70,6 +70,9 @@ type Options struct {
 	// Answers, when set, are what the reader already clarified (--answers):
 	// the run asks nothing and plans for them.
 	Answers *Clarified
+	// Revisit are the pages the reader chose from earlier runs to read
+	// again, put on a plan the run makes (a plan handed in has its own).
+	Revisit []Revisit
 	// Replace writes the run over the one saved under the same question,
 	// for a replay, which writes its run again on purpose. Otherwise the
 	// earlier run is kept and this one gets a name of its own.
@@ -197,6 +200,11 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 // An instant plan is launched at its least whatever was edited on the way
 // (a plan file, the page's review): instant is every option at its least.
 func (o Options) ready(plan *Plan, sink *MultiSink) (*Plan, error) {
+	// Checked here as well as by the CLI: the brief and the page's review
+	// can switch a run to instant, and an instant answer is unchecked.
+	if plan.Instant && len(plan.Revisit) > 0 {
+		return nil, errors.New("an instant run reads no page again: it is not fact-checked, and a revisited page is evidence to check; pick another depth, or drop --revisit")
+	}
 	if plan.Instant {
 		if o.SearchOff {
 			return nil, errors.New("an instant run answers from a web search, and search is off: set search_engine (drsh setup), or pick another depth")
@@ -280,6 +288,10 @@ func (o Options) scopedPlan(ctx context.Context, sink *MultiSink, ask askFunc) (
 		return nil, nil, err
 	}
 	plan.Domains = domains
+	// A plan handed in carries its own choice of pages to revisit.
+	if o.Plan == nil {
+		plan.Revisit = o.Revisit
+	}
 	return plan, usable, nil
 }
 
@@ -498,6 +510,7 @@ func (o Options) writeArtifacts(result *agent.ResearchResult, sink *MultiSink, d
 	m := BuildMeta(result, sink.TimelineSnapshot(), plan.Depth.Key, driver.tokens, driver.sources)
 	m.ReportSpec = plan.Report
 	m.Clarifications = plan.Clarifications
+	m.Revisits = driver.Revisits()
 	// The report links its charts by name, so they go beside it, and
 	// before its .json makes the run one the page opens.
 	charts, err := WriteCharts(result.Analysis, o.OutDir)
@@ -647,13 +660,24 @@ func waitBrief(in Input, r *Renderer, plan *Plan) (*Plan, int) {
 			// same ApplyToPlan the serve page's review uses; other keys do
 			// nothing.
 			if s, ok := briefSetting(k.Key); ok {
-				if np, err := ApplyToPlan(plan, s.Key, s.Next(PlanValue(plan, s.Key))); err == nil {
+				if np, err := ApplyToPlan(plan, s.Key, nextChoice(plan, s)); err == nil {
 					plan = np
 				}
 				r.RenderBrief(plan)
 			}
 		}
 	}
+}
+
+// nextChoice is the choice of s the brief's key moves plan to. A plan that
+// revisits pages is never instant: the depth key steps past it rather than
+// stopping on the refusal.
+func nextChoice(plan *Plan, s Setting) string {
+	next := s.Next(PlanValue(plan, s.Key))
+	if s.Key == SettingMode && next == ModeInstant && len(plan.Revisit) > 0 {
+		next = s.Next(next)
+	}
+	return next
 }
 
 // heldKey is a brief key an instant plan ignores: one that edits the plan

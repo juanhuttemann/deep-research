@@ -277,6 +277,8 @@ func (o Options) replan(ctx context.Context, plan *Plan, answers []Clarification
 	}
 	np.NoFollowUps, np.Report, np.Domains = plan.NoFollowUps, plan.Report, plan.Domains
 	np.Questions, np.Clarifications = plan.Questions, answers
+	// The pages to revisit were chosen for the question, not the reading.
+	np.Revisit = slices.Clone(plan.Revisit)
 	if plan.PinnedPerTopic > 0 {
 		np, _ = np.WithSourcesPerTopic(plan.PinnedPerTopic)
 	}

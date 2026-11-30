@@ -434,6 +434,19 @@ that editor, so each question carries the proposal its conversation was
 shown, and `ui.Editor.Shown` sets any other aside for the turn: "save it"
 in one tab cannot save the edit another tab proposed since.
 
+A run can revisit pages an earlier run saved (`--revisit`). The CLI resolves
+each capture ID through `kb.Base.Show` and puts only `{id, url, run_date}`
+on the plan (`ui.Plan.Revisit`, the type `agent.Revisit`). The Driver reads
+them first, in `Driver.revisit` (`ui/revisit.go`), through the optional
+`agent.Revisiter`: one model-free read per page (`tools.SearchTools.Revisit`,
+which under a domain list uses the direct reader with every redirect hop
+checked, `tools.WithRedirectScope`). It claims the read pages as sources,
+with the URL as chosen an alias of the one read, and hands them to
+`research` ahead of the sub-topics, whose budget `afterRevisits` reduces.
+The recorder keeps each read as a search with `revisit` set, keyed apart
+from searches. The player serves it or fails, and the resumer reads again
+only what failed for a passing reason.
+
 In the terminal a run is a session (`cli/session.go`): the questions asked
 about it after the run, or after `/resume` reopens it, are appended to
 `<name>.chat.jsonl` beside its `.json` (`ui.AppendTurn`), and handed back

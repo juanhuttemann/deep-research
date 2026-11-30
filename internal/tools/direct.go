@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -33,6 +34,13 @@ func NewDirectClient(timeout time.Duration) *DirectClient {
 	return &DirectClient{HTTPClient: &http.Client{Transport: transport, Timeout: timeout, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return fmt.Errorf("too many page redirects")
+		}
+		// A read held to a domain list (WithRedirectScope) is held to it
+		// at every hop, before the hop is requested: a page on the list
+		// that redirects off it would have its text read as the listed
+		// page's.
+		if domains := redirectScope(req.Context()); len(domains) > 0 && !InDomains(req.URL.String(), domains) {
+			return errOffScope
 		}
 		return checkScrapeTarget(req.URL.String())
 	}}}
@@ -106,6 +114,7 @@ func (c *DirectClient) ScrapeURL(ctx context.Context, target string) (*ScrapedCo
 		}
 		page.URL = target
 	}
+	page.FinalURL = resp.Request.URL.String()
 	if strings.TrimSpace(page.Content) == "" {
 		return nil, errEmptyScrape
 	}
@@ -170,6 +179,7 @@ func extractHTML(body string) (*ScrapedContent, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	var b strings.Builder
 	if page.Title != "" {
 		fmt.Fprintf(&b, "# %s\n\n", page.Title)
@@ -183,6 +193,12 @@ func extractHTML(body string) (*ScrapedContent, error) {
 	// not found: how to fix it"; a not-found page also has next to no text.
 	if softNotFound(page.Title) && len(md) < softNotFoundText {
 		return nil, &httpError{Code: http.StatusNotFound, Body: page.Title}
+	}
+	// A page with a title and no text (an app's empty shell, which a
+	// browser fills in) is not read: with the title written above it, the
+	// title alone was taken for the page.
+	if strings.TrimSpace(cleanPageText(string(md))) == "" {
+		return nil, errEmptyScrape
 	}
 	return page, nil
 }
@@ -307,4 +323,21 @@ func cleanPageText(s string) string {
 		lines = append(lines, indent+strings.Join(strings.Fields(trimmed), " "))
 	}
 	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+// errOffScope is a redirect off the domain list a read was held to.
+var errOffScope = errors.New("redirected outside the domain list")
+
+// redirectScopeKey carries the domain list WithRedirectScope gives a read.
+type redirectScopeKey struct{}
+
+// WithRedirectScope holds the direct reads made under ctx to domains at
+// every redirect hop (see NewDirectClient).
+func WithRedirectScope(ctx context.Context, domains []string) context.Context {
+	return context.WithValue(ctx, redirectScopeKey{}, domains)
+}
+
+func redirectScope(ctx context.Context) []string {
+	d, _ := ctx.Value(redirectScopeKey{}).([]string)
+	return d
 }

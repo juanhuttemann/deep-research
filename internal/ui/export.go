@@ -67,9 +67,12 @@ type Meta struct {
 	// at most 50 sources (maxRunSources), so this stays under about 2 MB.
 	Pages map[string]string `json:"pages,omitempty"`
 	// Passages are the fact-check's quotes, one per piece of evidence.
-	Passages []MetaPassage   `json:"passages,omitempty"`
-	Notes    []MetaNote      `json:"sub_agent_notes"`
-	Timeline []TimelineEntry `json:"timeline"`
+	Passages []MetaPassage `json:"passages,omitempty"`
+	Notes    []MetaNote    `json:"sub_agent_notes"`
+	// Revisits are how the pages the reader chose to revisit went, in the
+	// order chosen; absent for a run that chose none.
+	Revisits []RevisitOutcome `json:"revisits,omitempty"`
+	Timeline []TimelineEntry  `json:"timeline"`
 }
 
 // MetaCitation is one cited source with its verification status.
