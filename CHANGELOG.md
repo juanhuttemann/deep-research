@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.46.1] - 2026-12-01
+
 ### Fixed
 
 - A misplaced bracket between fact-check verdicts could discard a whole

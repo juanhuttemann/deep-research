@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-01
+
 ### Changed
 
 - Pi's result card shows supported claims first and breaks down insufficient
