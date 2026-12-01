@@ -1,6 +1,6 @@
 {
   "name": "@juanhuttemann/pi-deep-research",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Ask Pi a research question and get a cited report, its claims checked against the pages it read. Review the plan, watch it work, ask follow-ups, and search what your earlier research found",
   "keywords": [
     "pi-package",

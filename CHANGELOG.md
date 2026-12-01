@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.44.1] - 2026-11-30
+
 ### Changed
 
 - The README's run diagram and the Pi extension's cover are drawn in darker
@@ -19,8 +21,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   read, so beside files that are not runs a new question was never just "not
   researched before". Files that cannot be a run no longer count. The
   `--json` of `search` and `check` gives the count as `unread`, and a run
-  drsh cannot read (another version's, or with a field missing or mistyped)
-  is now skipped as `unsupported_run` rather than `not_a_run`.
+  drsh cannot read (one with a question and a report, but of another version
+  or with another field missing or mistyped) is now skipped as
+  `unsupported_run` rather than `not_a_run`.
 
 ## [0.44.0] - 2026-11-30
 

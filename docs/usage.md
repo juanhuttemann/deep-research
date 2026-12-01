@@ -1062,8 +1062,8 @@ text). `error.code` is one of `root_unreadable`, `not_found`,
 `stale_capture`, `capture_unreadable`, `invalid_id`; a `skipped` reason is
 one of `unreadable`, `invalid_json`, `not_a_run` (no question or no report,
 or no question or plan in a checkpoint), `unsupported_run` (a run this drsh
-cannot read: another version's, or with a field missing or of the wrong
-type), `errored_run`, `too_large`. For `search` and `check`, a missing reports directory is an empty
+cannot read: another version's, or with another field missing or any of the
+wrong type), `errored_run`, `too_large`. For `search` and `check`, a missing reports directory is an empty
 result, exit 0; for `show` it is `not_found`. An `error` exits 1. A usage error (no
 words to search for, an empty question, a bad `--limit`, a missing argument) exits 1 with
 nothing on stdout and the message on stderr. `--help` prints to stdout as

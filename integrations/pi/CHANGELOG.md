@@ -6,12 +6,12 @@ notice when a session starts. Versions before 0.3.0 are listed under
 "Pi extension" in the repository's
 [CHANGELOG](https://github.com/juanhuttemann/deep-research/blob/main/CHANGELOG.md).
 
-## [Unreleased]
+## [0.8.1] - 2026-11-30
 
 ### Changed
 
 - The package's description and the README's opening say what the extension
-  is for; the README names the CLI it runs below that.
+  is for, and the README is a third as long.
 
 ### Fixed
 
