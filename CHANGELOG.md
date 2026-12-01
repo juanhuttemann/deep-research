@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-01
+
 ### Changed
 
 - The fact-check's parallel calls have a row each, in the terminal, on the
@@ -16,6 +18,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - The fact-check's calls are named for what they judge: "conclusions k2-k4"
   and "recommendations r1-r2, conclusion k1", where `part` was "inferences
   k2-k4" and "inferences r1-k1".
+- `demo.gif` is recorded again, with the fact-check's rows.
 
 ### Fixed
 

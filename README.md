@@ -99,7 +99,7 @@ cheap request each.
 
 ## What a run looks like
 
-![drsh's start screen set to quick depth, then the brief sizing a question about mixture-of-experts LLMs to two sub-topics, the research with its follow-up searches, the fact-check, the report's answer and a table with their sources, and drsh kb search finding the run's sources](demo.gif)
+![drsh's start screen set to quick depth, then the brief sizing a question about mixture-of-experts LLMs to two sub-topics, the research with its follow-up searches, the fact-check with a row for each of its calls, the report's answer and a table with their sources, and drsh kb search finding the run's sources](demo.gif)
 
 In the terminal:
 
@@ -118,7 +118,8 @@ In the terminal:
    the follow-up searches off (`f`), pick the report's format (`t`) or
    answer the questions again (`c`), then press Enter.
 4. **Live frame**: the pipeline stage, one row per parallel sub-agent, the
-   sources as they are read, and a status line for the model call in flight.
+   sources as they are read, and a status line for the model call in flight,
+   or a row for each of the fact-check's parallel calls.
 5. **Report**: rendered in the terminal and saved to `reports/` as `.md`,
    `.pdf` and `.json`.
 

@@ -129,7 +129,7 @@ def cut(d):
     # Seconds each stretch of the run is played in, up to the mark named.
     spans, prev = [], 0
     for name, seconds in (("start", 1.5), ("asked", 3.6), ("brief", 0.8), ("launched", 3.2),
-                          ("analyze", 5.0), ("check", 2.8), ("summarize", 4.0), ("report", 1.6)):
+                          ("analyze", 5.0), ("check", 2.8), ("summarize", 6.5), ("report", 1.6)):
         spans.append((prev, marks[name], seconds))
         prev = marks[name]
 

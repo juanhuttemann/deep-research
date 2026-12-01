@@ -6,14 +6,14 @@ notice when a session starts. Versions before 0.3.0 are listed under
 "Pi extension" in the repository's
 [CHANGELOG](https://github.com/juanhuttemann/deep-research/blob/main/CHANGELOG.md).
 
-## [Unreleased]
+## [0.9.0] - 2026-12-01
 
 ### Changed
 
 - The fact-check's parallel calls have a row each in the live view, with
   what each judges and how far it is. They shared one line and took it in
-  turn several times a second, which read as one call starting over. Needs a
-  drsh newer than 0.44; an older one keeps the single line.
+  turn several times a second, which read as one call starting over. Needs
+  drsh 0.45; an older one keeps the single line.
 
 ## [0.8.2] - 2026-12-01
 
