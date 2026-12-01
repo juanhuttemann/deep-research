@@ -238,9 +238,9 @@ Full flag reference, key bindings and export details: [docs/usage.md](docs/usage
 
 The repo ships an [Agent Skill](skills/deep-research/SKILL.md) that teaches a
 coding agent to run `drsh`, wait for the result and report the
-fact-checked answer with its sources. It checks first whether the question
-was researched before, and can revisit the saved pages you choose. The
-binary must be installed first.
+fact-checked answer with its sources. It first looks for an earlier run that
+covers the question and asks before starting another, and can revisit the
+saved pages you choose. The binary must be installed first.
 
 Claude Code:
 

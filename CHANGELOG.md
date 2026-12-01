@@ -12,6 +12,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- The skill searches the saved runs before a new run, then checks for the
+  same question, and asks when one covers it. It only checked, which misses
+  a question worded differently.
 - `drsh kb check` counted every file it passed over as one that could not be
   read, so beside files that are not runs a new question was never just "not
   researched before". Files that cannot be a run no longer count. The

@@ -71,21 +71,39 @@ then ask for one, along with any constraints that change the answer (dates,
 region, versions, budget). Do not invent a question to test the setup; a run
 spends the user's model requests.
 
-Before starting a run, check whether this same question was researched
-before (offline, no model; drsh 0.44.0 or newer):
+Before starting a run, look for an earlier one that covers the question,
+whether or not the user mentions one (offline, no model; drsh 0.44.0 or
+newer). Skip this when the user already asked for a fresh run, gave pages to
+revisit, or the call continues a run (section 6). Search the question's key
+words first, which can find a run worded differently:
+
+```bash
+drsh kb search --reports "$HOME/.deep-research/runs" --json -- "KEY WORDS"
+```
+
+Judge by each entry's `best.run.question`, and by the file names in
+`other_captures[].path`, which start with the other runs' questions, cut
+short (`drsh kb show` on that capture's `id` gives the whole question, in
+`capture.run.question`). Pages
+that only share words with the question do not make their run cover it. When
+none covers it, check for the same question, which search can miss when no
+saved page has its words:
 
 ```bash
 drsh kb check --reports "$HOME/.deep-research/runs" --json -- "QUESTION"
 ```
 
-It matches the same question only, ignoring case and spacing; a reworded
-one is `drsh kb search`'s. When `total` is above 0, tell the user before
-launching: how many runs, and the newest one's `run_date`, `state` and
-`path` (`complete`; `failed`, its report incomplete; or `stopped`, a
-checkpoint that section 6 resumes). Then start the run they still want: it
-researches afresh, and nothing of the earlier runs goes into it. When
-`error` is not `null`, or the command fails, say you could not check and go
-on; never read that as "not researched before".
+It matches the same question only, ignoring case and spacing. When either
+finds a run, tell the user its question, its date and where it is (from a
+check also its `state`: `complete`; `failed`, its report incomplete; or
+`stopped`, a checkpoint that section 6 resumes), and ask whether to use it
+or research afresh before launching. Only runs kept in that folder are found:
+one that failed or stopped was left where it ran (section 6). A fresh run takes nothing from the
+earlier one. When neither finds one, go on. When `error` is not `null` or a
+command fails, say you could not look and go on. Never read that as "not
+researched before", nor an empty answer of either whose `unread` is above 0
+(whose `skipped` is not empty, from a drsh without `unread`): a run may be
+among those files, so say how many could not be read.
 
 ## 1. Preflight
 
