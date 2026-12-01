@@ -1949,3 +1949,118 @@ func TestEachCallSendsTheTokenTotal(t *testing.T) {
 		t.Errorf("totals sent = %v, want the running total after each call: [125 250]", totals)
 	}
 }
+
+// retryServer answers a streamed call's first attempt with first and then
+// silence, and the second with second.
+func retryServer(t *testing.T, first, second []string, pause time.Duration) *httptest.Server {
+	t.Helper()
+	var requests atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		send := func(deltas []string) {
+			for _, d := range deltas {
+				_, _ = fmt.Fprintf(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":%s}]}\n\n", d)
+			}
+			w.(http.Flusher).Flush()
+		}
+		if requests.Add(1) == 1 {
+			send(first)
+			<-r.Context().Done()
+			return
+		}
+		send(second)
+		time.Sleep(pause)
+		_, _ = fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// "retrying fact_checker in 4m0s" was the next attempt's budget, read as a
+// four-minute pause before a retry that came half a second later; and the two
+// parts of a fact-check that were retried printed the same line twice, which
+// read as one call going round.
+func TestRetryNoticeNamesTheCallAndNotItsBudgetAsAPause(t *testing.T) {
+	got := retryNotice("fact_checker claims c1-c6", 500*time.Millisecond, 4*time.Minute, true, 2, 3,
+		fmt.Errorf("%w for 2m", errSilent))
+	want := "retrying fact_checker claims c1-c6 (attempt 2 of 3, allowed 4m of silence): the model sent nothing for 2m"
+	if got != want {
+		t.Errorf("notice = %q\nwant     %q", got, want)
+	}
+	got = retryNotice("search", 30*time.Second, 4*time.Minute, false, 2, 3, errors.New("rate limited"))
+	if want = "retrying search in 30s (attempt 2 of 3, allowed 4m): rate limited"; got != want {
+		t.Errorf("notice = %q\nwant     %q", got, want)
+	}
+
+	srv := retryServer(t, nil, []string{`{"content":"{}"}`}, 0)
+	a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m",
+		ModelCallTimeout: 300 * time.Millisecond, ModelCallRetries: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var logs []string
+	a.SetProgress(func(m string) { mu.Lock(); defer mu.Unlock(); logs = append(logs, m) })
+	if _, err := a.FactCheck(WithPart(context.Background(), "claims c1-c6"), "p"); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	const prefix = "retrying fact_checker claims c1-c6 (attempt 2 of 2"
+	if !slices.ContainsFunc(logs, func(l string) bool { return strings.HasPrefix(l, prefix) }) {
+		t.Errorf("the log does not name the retried call: %q", logs)
+	}
+}
+
+// A retry reported through the failed attempt's state: its wait counted from
+// the first attempt's start, its answer was "no new output" until it had
+// outgrown what the first one sent, and its reasoning was joined to the dead
+// attempt's as one.
+func TestRetryReportsItsOwnAttempt(t *testing.T) {
+	srv := retryServer(t,
+		[]string{`{"reasoning":"the first attempt"}`, `{"content":"one two three four five six"}`},
+		[]string{`{"reasoning":"the second"}`, `{"content":"uno dos"}`}, 100*time.Millisecond)
+	a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m",
+		ModelCallTimeout: 400 * time.Millisecond, ModelCallRetries: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var statuses, starts []string
+	a.(interface{ SetStatus(func(string)) }).SetStatus(func(m string) { mu.Lock(); defer mu.Unlock(); statuses = append(statuses, m) })
+	a.(interface {
+		SetThinking(func(string, string, bool))
+	}).SetThinking(func(text, _ string, first bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		if first {
+			starts = append(starts, text)
+		}
+	})
+	got, err := a.Summarize(context.Background(), "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got.Report, "uno dos") {
+		t.Fatalf("report = %q, want the second attempt's", got.Report)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	retried := 0
+	for i, s := range statuses {
+		if strings.HasSuffix(s, "waiting for the model to start (0s)") {
+			retried = i
+		}
+	}
+	after := statuses[retried:]
+	if retried == 0 {
+		t.Errorf("the retry's wait does not start over: %q", statuses)
+	}
+	if !slices.ContainsFunc(after, func(s string) bool { return strings.Contains(s, "2 words") }) ||
+		slices.ContainsFunc(after, func(s string) bool { return strings.Contains(s, "6 words") }) {
+		t.Errorf("the retry's answer is not counted on its own: %q", after)
+	}
+	if want := []string{"the first attempt", "the second"}; !slices.Equal(starts, want) {
+		t.Errorf("reasoning starts = %q, want %q", starts, want)
+	}
+}

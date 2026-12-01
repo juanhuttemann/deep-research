@@ -634,10 +634,12 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
   line (in 0.39 and earlier, a reasoning model's status also carried its
   latest reasoning after a newline). The reasoning itself comes as `thinking` events, at most
   one a second: `detail` is the text added since the last one, line breaks
-  kept, so the `detail`s joined are the whole reasoning, and `status` is
-  `start` on each model call's first. They carry the `phase` like any other
+  kept, so the `detail`s of one attempt joined are its whole reasoning, and
+  `status` is `start` on each attempt's first: a retried call starts its
+  reasoning over. They carry the `phase` like any other
   event, and the fact-check's, whose calls run at once and interleave, carry
-  the call they belong to in `part` ("claims c1-c6", "inferences k1-k4"). Retries and which model is asked are `info` lines too,
+  the call they belong to in `part` ("claims c1-c6", "inferences k1-k4"):
+  join each `part`'s own. Retries and which model is asked are `info` lines too,
   planning included. The calls where the model suggests URLs (search off,
   or a search that failed) are unstreamed: they emit a start line
   and can stay silent until the per-call timeout (doubled on retry). Search

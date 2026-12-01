@@ -5,6 +5,17 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- A retry's notice names the call it retries and says what its next attempt
+  is allowed ("retrying fact_checker claims c1-c6 (attempt 2 of 3, allowed 4m
+  of silence)"), with a pause only when there is one. "retrying fact_checker
+  in 4m0s" read as a four-minute pause, and two calls of one fact-check
+  printed the same line twice.
+- A retried call reports its own attempt: its wait, its count and its
+  reasoning start over. They carried on from the failed attempt, so the wait
+  included it and the new answer could read "no new output".
+
 ## [0.44.1] - 2026-11-30
 
 ### Changed

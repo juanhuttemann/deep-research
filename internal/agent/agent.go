@@ -625,15 +625,17 @@ func New(cfg Config) (Assistant, error) {
 	// has arrived.
 	planner := newAgent("planner", cfg.PlanningInstructions, nil)
 	impl.plan = func(ctx context.Context, prompt string) (string, error) {
-		reported := 0
-		return impl.callStreaming(ctx, planner, prompt, cfg.Effort.Plan, func(partial, _ string) {
-			// Report on whole sub-topics, not on every chunk: a counter that
-			// moves once per token is noise. The notes key is counted, not
-			// the name: the options the planner judges first have names too,
-			// and counted, a plan of four read "9 sub-topics so far".
-			if n := strings.Count(partial, `"notes"`); n > reported {
-				reported = n
-				impl.log(fmt.Sprintf("%d sub-topics so far", n))
+		return impl.callStreaming(ctx, planner, prompt, cfg.Effort.Plan, func() streamProgress {
+			reported := 0
+			return func(partial, _ string) {
+				// Report on whole sub-topics, not on every chunk: a counter that
+				// moves once per token is noise. The notes key is counted, not
+				// the name: the options the planner judges first have names too,
+				// and counted, a plan of four read "9 sub-topics so far".
+				if n := strings.Count(partial, `"notes"`); n > reported {
+					reported = n
+					impl.log(fmt.Sprintf("%d sub-topics so far", n))
+				}
 			}
 		}, impl.jsonOpts...)
 	}
@@ -796,24 +798,40 @@ type impl struct {
 	served   map[string]bool
 }
 
+// streamProgress reports one streamed attempt: the answer and the reasoning
+// received so far, each whole.
+type streamProgress func(partial, thinking string)
+
+// openAttempt starts the reporting of one streamed attempt. It returns the
+// attempt's context, what to call with the partial answer, and what to call
+// once the attempt is over.
+type openAttempt func(context.Context) (ctx context.Context, report func(string), stop func())
+
 // callStreaming is call with the response streamed and each partial reported
 // through the progress logger, with the provider's streamed-call parameters
 // (impl.params) ahead of the caller's options.
+//
+// Each attempt reports through a progress of its own. Shared across attempts,
+// a retry's wait counted the attempt before it, and its answer read "no new
+// output" until it had outgrown what the failed one had sent.
 func (a *impl) callStreaming(ctx context.Context, ag *agent.Agent, prompt, effort string,
-	progress func(partial, thinking string), opts ...agent.Option) (string, error) {
+	newProgress func() streamProgress, opts ...agent.Option) (string, error) {
 	streamOpts := slices.Concat([]agent.Option{agent.Stream(true)}, a.params(effort, true), opts)
-	var th thoughts
-	part := partOf(ctx)
-	report, stop := tickProgress(func(p string) {
-		progress(p, th.String())
-		text, first := th.fresh(time.Now(), false)
-		a.thinking(text, part, first)
-	}, progressTick)
-	report("") // the wait starts now, before the first byte arrives
-	out, err := a.callWith(context.WithValue(ctx, reasoningKey{}, th.add), ag, prompt, report, streamOpts...)
-	stop()
-	text, first := th.fresh(time.Now(), true)
-	a.thinking(text, part, first)
+	out, err := a.callWith(ctx, ag, prompt, func(ctx context.Context) (context.Context, func(string), func()) {
+		var th thoughts
+		part, progress := partOf(ctx), newProgress()
+		report, stop := tickProgress(func(p string) {
+			progress(p, th.String())
+			text, first := th.fresh(time.Now(), false)
+			a.thinking(text, part, first)
+		}, progressTick)
+		report("") // the wait starts now, before the first byte arrives
+		return context.WithValue(ctx, reasoningKey{}, th.add), report, func() {
+			stop()
+			text, first := th.fresh(time.Now(), true)
+			a.thinking(text, part, first)
+		}
+	}, streamOpts...)
 	// Not every OpenAI-compatible server honours stream:true — proxies and
 	// older local servers answer with a whole JSON body, the stream yields
 	// nothing, and the phase would hand back an empty answer with no error at
@@ -855,25 +873,19 @@ func (a *impl) call(ctx context.Context, ag *agent.Agent, prompt, effort string,
 // attempt doubles the budget rather than repeating one that was already too
 // short.
 //
-// When progress is non-nil the response stream is drained update by update so
-// the partial text can be reported; otherwise it is collected in one step.
-func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, progress func(string), opts ...agent.Option) (string, error) {
+// When open is non-nil the response stream is drained update by update so the
+// partial text can be reported; otherwise it is collected in one step.
+func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, open openAttempt, opts ...agent.Option) (string, error) {
 	prompt = a.dated(prompt)
 	budget, err := a.timeout, error(nil)
 	for attempt := 0; ; attempt++ {
 		if attempt > 0 {
 			budget *= 2
-			a.log(fmt.Sprintf("retrying %s in %s (attempt %d of %d): %v",
-				ag.Name(), budget, attempt+1, a.retries+1, err))
-			// Wait before trying again, and stay interruptible while waiting:
-			// a cancelled run should not sit out a backoff it will not use.
-			select {
-			case <-time.After(retryWait(err, attempt)):
-			case <-ctx.Done():
+			if !a.beforeRetry(ctx, withPart(ctx, ag.Name()), open != nil, attempt, budget, err) {
 				return "", fmt.Errorf("agent %s call failed: %w", ag.Name(), err)
 			}
 		}
-		out, callErr := a.attempt(ctx, ag, prompt, budget, progress, opts)
+		out, callErr := a.attempt(ctx, ag, prompt, budget, open, opts)
 		if callErr != nil && out != nil {
 			// A failed attempt's tokens are billed all the same.
 			a.addUsage(out)
@@ -910,6 +922,40 @@ func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, pro
 	}
 }
 
+// beforeRetry says that call is tried again, waits for it, and reports
+// whether ctx still wants it. The wait is interruptible: a cancelled run
+// should not sit out a backoff it will not use. Nothing reports between
+// attempts, so a pause long enough to notice is said on a streamed call's
+// status row, which would hold the failed attempt's last line through it.
+func (a *impl) beforeRetry(ctx context.Context, call string, streamed bool, attempt int, budget time.Duration, err error) bool {
+	wait := retryWait(err, attempt)
+	a.log(retryNotice(call, wait, budget, streamed, attempt+1, a.retries+1, err))
+	if streamed && wait >= time.Second && a.statusf != nil {
+		a.statusf(fmt.Sprintf("%s — attempt %d of %d starts in %s", call, attempt+1, a.retries+1, roundDuration(wait)))
+	}
+	select {
+	case <-time.After(wait):
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// retryNotice says that a call is tried again and why. The budget is named as
+// what the attempt is allowed: "retrying in 4m0s" read as a four-minute pause
+// before a retry that came half a second later. A pause is named only when it
+// is long enough to notice.
+func retryNotice(call string, wait, budget time.Duration, streamed bool, n, of int, err error) string {
+	in, allowed := "", roundDuration(budget)
+	if wait >= time.Second {
+		in = " in " + roundDuration(wait)
+	}
+	if streamed {
+		allowed += " of silence"
+	}
+	return fmt.Sprintf("retrying %s%s (attempt %d of %d, allowed %s): %v", call, in, n, of, allowed, err)
+}
+
 // attempt is one try at a call. An unstreamed one has budget for the whole
 // call. A streamed one has budget of silence: every update and every piece of
 // reasoning restarts the clock. A fixed deadline cut off models that were
@@ -918,15 +964,17 @@ func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, pro
 // attempt took as long again, a quarter of that run's time spent twice.
 // streamCeiling still bounds the attempt as a whole.
 func (a *impl) attempt(ctx context.Context, ag *agent.Agent, prompt string, budget time.Duration,
-	progress func(string), opts []agent.Option) (*agent.Response, error) {
-	if progress == nil {
+	open openAttempt, opts []agent.Option) (*agent.Response, error) {
+	if open == nil {
 		callCtx, cancel := context.WithTimeout(ctx, budget)
 		defer cancel()
 		return collectResponse(ag.RunText(callCtx, prompt, opts...), nil)
 	}
+	ctx, progress, stop := open(ctx)
+	defer stop()
 	callCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	silence := time.AfterFunc(budget, func() { cancel(fmt.Errorf("%w for %s", errSilent, budget)) })
+	silence := time.AfterFunc(budget, func() { cancel(fmt.Errorf("%w for %s", errSilent, roundDuration(budget))) })
 	defer silence.Stop()
 	ceiling := streamCeiling * a.timeout
 	whole := time.AfterFunc(ceiling, func() {
@@ -1223,9 +1271,10 @@ func pick(n int, one, many string) string {
 	return many
 }
 
-// streamProgress reports a streamed phase on the status channel.
-func (a *impl) streamProgress(label string, unit progressUnit) func(partial, thinking string) {
-	return newStreamReporter(label, unit, time.Now, a.status)
+// streamProgress reports each attempt of a streamed phase on the status
+// channel.
+func (a *impl) streamProgress(label string, unit progressUnit) func() streamProgress {
+	return func() streamProgress { return newStreamReporter(label, unit, time.Now, a.status) }
 }
 
 // newStreamReporter turns partial responses into progress lines: a ticking
@@ -1240,7 +1289,7 @@ func (a *impl) streamProgress(label string, unit progressUnit) func(partial, thi
 // whole time, but not as answer text.
 //
 // It is safe for concurrent use; tickProgress calls it from a ticker.
-func newStreamReporter(label string, unit progressUnit, now func() time.Time, log func(string)) func(partial, thinking string) {
+func newStreamReporter(label string, unit progressUnit, now func() time.Time, log func(string)) streamProgress {
 	var (
 		mu                      sync.Mutex
 		start                   = now()
@@ -1316,6 +1365,9 @@ func clockTime(d time.Duration) string {
 // roundDuration renders a deadline as it is said: "2m", "1m30s", "1h", where
 // Duration.String spells a whole two minutes "2m0s".
 func roundDuration(d time.Duration) string {
+	if d < time.Second {
+		return d.String()
+	}
 	s := d.Round(time.Second).String()
 	if strings.HasSuffix(s, "m0s") {
 		s = strings.TrimSuffix(s, "0s")
