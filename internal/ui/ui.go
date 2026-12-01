@@ -23,6 +23,8 @@ import (
 const (
 	actionLaunch = iota
 	actionCancel
+	// actionRefine changes the plan as the reader asks, run by ui.Run too.
+	actionRefine
 	// actionClarify asks the plan's questions again; ui.Run, not the brief,
 	// makes the new plan.
 	actionClarify
@@ -67,6 +69,9 @@ type Options struct {
 	// ClarifyOnly stops once the questions are asked, before planning,
 	// with the questions in the result and on the clarify event.
 	ClarifyOnly bool
+	// Refine, when set, is a change to make to Plan (--refine): the run ends
+	// with the changed plan, as PlanOnly does.
+	Refine string
 	// Answers, when set, are what the reader already clarified (--answers):
 	// the run asks nothing and plans for them.
 	Answers *Clarified
@@ -274,7 +279,11 @@ func (o Options) scopedPlan(ctx context.Context, sink *MultiSink, ask askFunc) (
 	if domains, err = tools.ParseDomains(domains); err != nil {
 		return nil, nil, err
 	}
-	if usable, err = o.checkSources(ctx, sink, domains); err != nil {
+	if o.Refine != "" {
+		// Checked by the run of the changed plan, as after --clarify-only.
+		o.Domains = domains
+		o.scopeUnchecked()
+	} else if usable, err = o.checkSources(ctx, sink, domains); err != nil {
 		return nil, nil, err
 	}
 	c, stop, err := o.clarified(ctx, ask)
@@ -314,10 +323,37 @@ func (o Options) clarifyOnly(ctx context.Context, sink *MultiSink) error {
 // plan is the plan to run: the one handed in, or the planner's for the
 // reading c.
 func (o Options) plan(ctx context.Context, c Clarified) (*Plan, error) {
-	if o.Plan != nil {
+	if o.Plan == nil {
+		return o.buildPlan(ctx, c)
+	}
+	if o.Refine == "" {
 		return o.Plan, nil
 	}
-	return o.buildPlan(ctx, c)
+	defer o.planStatus("Changing the plan")()
+	p, err := o.refined(ctx, o.Plan, o.Refine)
+	if err != nil {
+		return nil, fmt.Errorf("plan: %w", err)
+	}
+	return p, nil
+}
+
+// planStatus shows a planning call under label, with the assistant's own
+// progress, until the returned function is called. Both happen inside the
+// call, and the progress logger was only wired after it, so the one phase
+// with nothing on screen behind it was also the one that explained nothing.
+func (o Options) planStatus(label string) func() {
+	if o.Quiet || o.JSONL {
+		return func() {}
+	}
+	setStatus, stop := StatusSpinner(o.Stderr, label)
+	o.Assistant.SetProgress(setStatus)
+	return func() {
+		stop()
+		// Hand the logger back once the spinner is gone: it writes to a row
+		// that no longer exists, and the CLI's own stderr logger is what the
+		// non-interactive phases expect.
+		o.Assistant.SetProgress(func(msg string) { _, _ = fmt.Fprintf(o.Stderr, "%s\n", msg) })
+	}
 }
 
 // asker is who answers the clarifier's questions: the terminal, the scripted
@@ -348,20 +384,7 @@ func (o Options) buildPlan(ctx context.Context, c Clarified) (*Plan, error) {
 	}
 	// Planning is one model call with nothing on screen behind it, so it is
 	// the whole of the dead air between launching the CLI and the brief.
-	stopStatus := func() {}
-	if !o.Quiet && !o.JSONL {
-		var setStatus func(string)
-		setStatus, stopStatus = StatusSpinner(o.Stderr, "Planning research")
-		// The assistant reports which model it is asking and when it retries.
-		// Both happen inside this call, and the progress logger was only wired
-		// after it, so the one phase with nothing on screen behind it was also
-		// the one phase that explained nothing.
-		o.Assistant.SetProgress(setStatus)
-		// Hand the logger back once the spinner is gone: it writes to a row
-		// that no longer exists, and the CLI's own stderr logger is what the
-		// non-interactive phases expect.
-		defer o.Assistant.SetProgress(func(msg string) { _, _ = fmt.Fprintf(o.Stderr, "%s\n", msg) })
-	}
+	stopStatus := o.planStatus("Planning research")
 	planner := NewPlanner(o.Assistant, depthMode(o.DepthMode))
 	planner.SubTopics, planner.Reading = o.SubTopics, c.Answers
 	plan, err := planner.Plan(ctx, o.Question)
@@ -422,13 +445,18 @@ func (o Options) confirmBrief(ctx context.Context, input Input, r *Renderer, pla
 	}
 	for {
 		var action int
-		plan, action = waitBrief(keys, r, plan)
-		if action != actionClarify {
+		var change string
+		plan, action, change = waitBrief(keys, r, plan)
+		switch action {
+		case actionRefine:
+			plan = o.refineBrief(ctx, keys, r, plan, change)
+		case actionClarify:
+			var stop bool
+			if plan, stop = o.reclarify(ctx, keys, r, plan); stop {
+				return plan, true
+			}
+		default:
 			return plan, action == actionCancel
-		}
-		var stop bool
-		if plan, stop = o.reclarify(ctx, keys, r, plan); stop {
-			return plan, true
 		}
 	}
 }
@@ -613,46 +641,41 @@ func (o Options) withDefaults() Options {
 	if o.DepthMode == "" {
 		o.DepthMode = "standard"
 	}
+	o.PlanOnly = o.PlanOnly || o.Refine != ""
 	return o
 }
 
 // waitBrief drives the brief confirmation loop. It returns the final plan and
-// the action: actionLaunch or actionCancel.
-func waitBrief(in Input, r *Renderer, plan *Plan) (*Plan, int) {
+// the action: actionLaunch, actionCancel, actionClarify, or actionRefine with
+// the change asked for.
+func waitBrief(in Input, r *Renderer, plan *Plan) (*Plan, int, string) {
 	// Draw the brief before blocking on a key. Without this the loop waits on
 	// an empty screen, with nothing to say a plan exists or that Enter runs it.
 	r.RenderBrief(plan)
 	for {
 		k, err := readKey(in)
 		if err != nil {
-			return plan, actionLaunch // EOF => launch
+			return plan, actionLaunch, "" // EOF => launch
 		}
 		if heldKey(plan, k.Key) {
 			continue // every option at its least: only another depth changes it
 		}
 		switch k.Key {
 		case 0x0d, 0x0a, 0x00: // Enter / CR / NUL
-			return plan, actionLaunch
+			return plan, actionLaunch, ""
 		case KeyQ, KeyEsc, KeyCtrlC:
-			return plan, actionCancel
+			return plan, actionCancel, ""
 		case KeyC:
 			if len(plan.Questions) > 0 {
-				return plan, actionClarify
+				return plan, actionClarify, ""
 			}
+		case KeyP:
+			if text, ok := readRefinement(in, r, k.Rest); ok {
+				return plan, actionRefine, text
+			}
+			r.RenderBrief(plan)
 		case KeyE:
-			// In line mode the topic was typed on the same line as the key, so
-			// it is already in hand and there is no second line to wait for.
-			name, ok := readPromptSeeded(in, k.Rest, func(text string, cursor int) {
-				r.SetPromptAt("add sub-topic", text, cursor)
-			})
-			r.SetPrompt("", "")
-			if ok && name != "" {
-				plan.SubTopics = append(plan.SubTopics, SubTopic{
-					Name:  truncate(name, 60),
-					Notes: "added by you",
-				})
-				plan = renumbered(plan)
-			}
+			plan = addTopic(in, r, plan, k.Rest)
 			r.RenderBrief(plan)
 		case KeyR:
 			renameTopic(in, r, plan, k.Rest)
@@ -686,10 +709,10 @@ func nextChoice(plan *Plan, s Setting) string {
 }
 
 // heldKey is a brief key an instant plan ignores: one that edits the plan
-// other than its depth (the sub-topic keys, and re-asking the questions,
-// which plans again). Instant is every option at its least.
+// other than its depth (the sub-topic keys, and those that plan again).
+// Instant is every option at its least.
 func heldKey(plan *Plan, k Key) bool {
-	return plan.Instant && (k == KeyE || k == KeyR || k == KeyX || k == KeyC)
+	return plan.Instant && (k == KeyE || k == KeyR || k == KeyX || k == KeyC || k == KeyP)
 }
 
 // briefSetting is the review setting key cycles in the brief.
@@ -700,6 +723,21 @@ func briefSetting(k Key) (Setting, bool) {
 		}
 	}
 	return Setting{}, false
+}
+
+// addTopic asks for a sub-topic and adds it. In line mode it was typed on the
+// same line as the key, so seed is already it and there is no second line to
+// wait for.
+func addTopic(in Input, r *Renderer, plan *Plan, seed string) *Plan {
+	name, ok := readPromptSeeded(in, seed, func(text string, cursor int) {
+		r.SetPromptAt("add sub-topic", text, cursor)
+	})
+	r.SetPrompt("", "")
+	if !ok || name == "" {
+		return plan
+	}
+	plan.SubTopics = append(plan.SubTopics, SubTopic{Name: truncate(name, 60), Notes: "added by you"})
+	return renumbered(plan)
 }
 
 // renameTopic edits one sub-topic's name in place. The prompt opens seeded

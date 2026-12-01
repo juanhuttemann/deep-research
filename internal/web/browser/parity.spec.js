@@ -48,6 +48,20 @@ async function serve(page, upTo = run.length, extra = []) {
   await page.goto("http://drsh.test/");
   await expect(page.locator("#run")).toBeVisible();
 }
+// serveReview opens the page on a plan under review; launched collects what
+// it asks the server to run.
+async function serveReview(page, launched) {
+  await serve(page, 1);
+  await page.route("**/api/plan", route => route.fulfill({ json: { ...plan, ...route.request().postDataJSON().plan, ...planSettings } }));
+  await page.route("**/api/run", route => { launched.push(route.request().postDataJSON()); return route.fulfill({ status: 202, body: "" }); });
+  await review(page, plan, {});
+}
+const review = (page, p, start) => page.evaluate(([p, start]) => {
+  const at = new Date(Date.now() + 5000).toISOString();
+  handle({ type: "start", time: at, plan_only: true, ...start });
+  handle({ type: "plan", plan: p });
+  handle({ type: "done", time: at, status: "complete" });
+}, [p, start]);
 async function openActivity(page) {
   await page.locator("#activity > summary").click();
   await expect(page.locator("#log")).toBeVisible();
@@ -340,4 +354,51 @@ test("[run-numbers] the past runs number a question's several runs, as /resume d
   // A stopped run is not numbered.
   await expect(page.locator("#stopped li")).toHaveCount(1);
   await expect(page.locator("#stopped li")).not.toContainText("run ");
+});
+
+test("[refine-plan] the review takes a change in words and shows the plan made for it", async ({ page }) => {
+  const launched = [];
+  await serveReview(page, launched);
+  await expect(page.locator("#brief")).toBeVisible();
+  await page.locator("#refine-text").fill("cover tides too");
+  await page.locator("#refine-go").click();
+  await expect.poll(() => launched.length).toBe(1);
+  expect(launched[0]).toMatchObject({ plan_only: true, refine: "cover tides too" });
+  expect(launched[0].plan.sub_topics.length).toBe(plan.sub_topics.length);
+  const changed = { ...plan, sub_topics: [...plan.sub_topics, { id: "9", name: "Tides" }],
+    clarifications: [...(plan.clarifications || []), { question: "", answer: "cover tides too" }] };
+  await review(page, changed, { refine: "cover tides too" });
+  await expect(page.locator("#topics .topic")).toHaveCount(plan.sub_topics.length + 1);
+  await expect(page.locator("#brief-reading")).toContainText("refined cover tides too");
+  await expect(page.locator("#refine-text")).toHaveValue("");
+});
+
+test("[refine-plan] a change that fails leaves the plan under review, edits included", async ({ page }) => {
+  const launched = [];
+  await serveReview(page, launched);
+  await page.locator("#topics .topic-name").first().fill("My own name");
+  await page.locator("#refine-text").fill("cover tides too");
+  await page.locator("#refine-go").click();
+  await expect.poll(() => launched.length).toBe(1);
+  expect(launched[0].plan.sub_topics[0].name).toBe("My own name");
+  await page.evaluate(() => {
+    const at = new Date(Date.now() + 9000).toISOString();
+    handle({ type: "start", time: at, plan_only: true, refine: "cover tides too" });
+    handle({ type: "done", time: at, status: "failed", detail: "no changed plan" });
+  });
+  await expect(page.locator("#brief")).toBeVisible();
+  await expect(page.locator("#topics .topic-name").first()).toHaveValue("My own name");
+  await expect(page.locator("#brief-msg")).toContainText("no changed plan");
+  // It can be asked again, and a reload while it is made loses nothing: the
+  // tab's own copy stands in for the plan the events do not carry.
+  await expect(page.locator("#start")).toBeEnabled();
+  await page.locator("#refine-go").click();
+  await expect.poll(() => launched.length).toBe(2);
+  const at = new Date(Date.now() + 9000).toISOString();
+  const events = [{ type: "start", time: at, plan_only: true, refine: "cover tides too" }, { type: "done", time: at, status: "cancelled" }];
+  await page.route("**/api/events*", route => route.fulfill({ headers: { "Content-Type": "text/event-stream" },
+    body: "retry: 86400000\n\n" + events.map((e, i) => `id: ${i}\ndata: ${JSON.stringify(e)}\n\n`).join("") }));
+  await page.reload();
+  await expect(page.locator("#topics .topic-name").first()).toHaveValue("My own name");
+  await expect(page.locator("#brief-msg")).toContainText("as it was");
 });

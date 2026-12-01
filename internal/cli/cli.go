@@ -43,7 +43,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 
 	// A question is a flag on the root, not a subcommand: `drsh -p "..."`.
 	root.RunE = func(cmd *cobra.Command, _ []string) error {
-		if !slices.ContainsFunc([]string{"prompt", "replay", "plan", "plan-only", "clarify-only", "resume", "revisit", "kb"}, cmd.Flags().Changed) {
+		if !slices.ContainsFunc([]string{"prompt", "replay", "plan", "plan-only", "clarify-only", "resume", "refine", "revisit", "kb"}, cmd.Flags().Changed) {
 			// A script piping a bare drsh still gets the help it always did.
 			silent, _ := cmd.Flags().GetBool("silent")
 			jsonl, _ := cmd.Flags().GetBool("jsonl")
@@ -138,6 +138,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 		"topics", "no-follow-ups", "format", "words", "tables", "clarify", "clarify-only", "answers"} {
 		root.MarkFlagsMutuallyExclusive("resume", other)
 	}
+	refineFlag(root)
 	root.Flags().StringArray("revisit", nil, fmt.Sprintf("read again, live, a page an earlier run saved: a capture ID from drsh kb search (repeatable, up to %d)", ui.MaxRevisits))
 	root.Flags().String("kb", "", "folder the --revisit capture IDs are looked up in (default: --reports)")
 	// The pages are chosen for a new plan: one handed in, a checkpoint or
@@ -455,7 +456,16 @@ func webArgs(r web.Request, reports string) ([]string, io.Reader, error) {
 		return []string{"--jsonl", "--resume=" + filepath.Join(reports, r.Resume), "--reports=" + reports}, strings.NewReader(""), nil
 	}
 	if len(r.Plan) > 0 {
-		return []string{"--jsonl", "--plan=-", "--reports=" + reports}, bytes.NewReader(r.Plan), nil
+		args := []string{"--jsonl", "--plan=-", "--reports=" + reports}
+		if r.PlanOnly || r.Refine != "" {
+			// Asked for either way: a step with no change is refused rather
+			// than run as the plan's launch, and a change never dropped.
+			args = append(args, "--refine="+r.Refine)
+		}
+		return args, bytes.NewReader(r.Plan), nil
+	}
+	if r.Refine != "" {
+		return nil, nil, errors.New("refine changes a plan: none was sent")
 	}
 	// --flag=value: a question that starts with "-" is still the value.
 	args := []string{"--jsonl", "--prompt=" + r.Question, "--reports=" + reports}
@@ -784,7 +794,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (ui.RunResult, err
 	if err != nil {
 		return ui.RunResult{}, err
 	}
-	planOnly, _ := cmd.Flags().GetBool("plan-only")
+	planOnly, refine := stopsAtPlan(cmd)
 	clarifyOnly, _ := cmd.Flags().GetBool("clarify-only")
 	given, _ := answers(cmd) // checkRun refused what does not parse
 	assistant, rec := instrument(cmd, assistant, st, planOnly || clarifyOnly, mode, sourceBudget(cmd, d))
@@ -833,6 +843,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (ui.RunResult, err
 		Stderr:          cmd.ErrOrStderr(),
 		Plan:            st.plan,
 		PlanOnly:        planOnly,
+		Refine:          refine,
 		OnPlan:          recordPlan(rec),
 		Domains:         domains,
 		Clarify:         !rs.NoClarify,
@@ -857,6 +868,14 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (ui.RunResult, err
 	// finish removed the checkpoint of a run that finished in full.
 	res.Checkpoint = checkpointLeft(rec)
 	return res, err
+}
+
+// stopsAtPlan reports whether the run ends with its plan, and the change to
+// make to the plan it was handed (--refine), which does.
+func stopsAtPlan(cmd *cobra.Command) (bool, string) {
+	planOnly, _ := cmd.Flags().GetBool("plan-only")
+	refine, _ := cmd.Flags().GetString("refine")
+	return planOnly || refine != "", refine
 }
 
 // checkpointLeft is the checkpoint rec wrote, when it is on disk: one is
@@ -1374,10 +1393,31 @@ func runList(cmd *cobra.Command, d Deps) error {
 // capture that is gone or has changed fails the run before anything is
 // spent.
 func checkStart(cmd *cobra.Command, d Deps, question string, st start) ([]ui.Revisit, error) {
-	if err := cmp.Or(checkRun(cmd, d, question), checkInstant(cmd, d, st), checkReplayRevisits(cmd, st)); err != nil {
+	if err := cmp.Or(checkRefine(cmd, st), checkRun(cmd, d, question), checkInstant(cmd, d, st), checkReplayRevisits(cmd, st)); err != nil {
 		return nil, err
 	}
 	return resolveRevisits(cmd)
+}
+
+// refineFlag adds --refine, after the flags it excludes.
+func refineFlag(root *cobra.Command) {
+	root.Flags().String("refine", "", "change the --plan as asked, in words (\"cover night trains too\"), print the new plan (as the plan event under --jsonl) and stop before the research")
+	// The change is to a plan not yet run: a trace's or a checkpoint's was.
+	for _, other := range []string{"replay", "resume", "trace"} {
+		root.MarkFlagsMutuallyExclusive("refine", other)
+	}
+}
+
+// checkRefine refuses a --refine with no plan to change, or one it cannot.
+func checkRefine(cmd *cobra.Command, st start) error {
+	if !cmd.Flags().Changed("refine") {
+		return nil
+	}
+	if st.plan == nil {
+		return errors.New("--refine changes a plan: give one with --plan")
+	}
+	text, _ := cmd.Flags().GetString("refine")
+	return ui.CheckRefine(st.plan, text)
 }
 
 // checkReplayRevisits refuses a replay at another depth or budget than a

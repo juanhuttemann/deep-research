@@ -5,6 +5,23 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- A plan can be refined in words before it runs: `p` in the terminal's brief,
+  "refine plan" on the serve page, "Refine…" in Pi, and `--plan FILE --refine
+  "cover night trains too"` for scripts. The planner changes the plan as asked,
+  keeps the sub-topics the change does not touch, and the report is written
+  for the change too.
+
+### Changed
+
+- The planner reads the answers to the clarifying questions after the search
+  results, and is told that one which does not answer its question says what
+  to cover. Before the results, an answer such as "include ferries as well"
+  got a sub-topic in name, filled with what the results listed.
+- An entry of `--answers` with no `question` is taken as such an instruction;
+  it was dropped.
+
 ## [0.45.0] - 2026-12-01
 
 ### Changed

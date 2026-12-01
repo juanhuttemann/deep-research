@@ -1961,9 +1961,13 @@ const defaultPlanningInstructions = `You are a research planner. Decompose the f
 // them; otherwise Max is a ceiling and the planner chooses fewer when the
 // question needs fewer. Asking for exactly four gave a one-fact question four
 // overlapping branches, and every run the same shape.
+//
+// Draft, when set, is a plan under review that the reading's last line asks
+// to change: the answer is that plan, changed, and Exact does not apply.
 type Breadth struct {
 	Max   int
 	Exact bool
+	Draft []SubTopic
 }
 
 // planPrompt is the planner's user message: the breadth and the question.
@@ -1975,6 +1979,9 @@ func planPrompt(question string, b Breadth) string {
 	n := b.Max
 	if n < 1 {
 		n = defaultSubTopicCount
+	}
+	if len(b.Draft) > 0 {
+		return draftPrompt(question, b)
 	}
 	if b.Exact {
 		return fmt.Sprintf("Plan exactly %d sub-topics. %s\n\nQuestion: %s", n, titleAsk, question)
@@ -2007,13 +2014,21 @@ const defaultSubTopicCount = 4
 func (a *impl) Plan(ctx context.Context, question string, b Breadth, reading []Clarification) (Outline, error) {
 	// The search comes first so the line below is true when it shows: the
 	// deadline it names is the model call's, not the search's.
-	leads := a.planLeadsBlock(ctx, question)
+	leads := a.planLeadsBlock(ctx, leadsFor(question, b, reading))
 	// The deadline is part of the answer to "how long will this sit here":
 	// planning is one call with nothing on screen behind it.
 	a.log(fmt.Sprintf("asking %s for sub-topics (up to %s)", a.model, roundDuration(a.timeout)))
-	out, err := a.plan(ctx, planPrompt(question, b)+ClarifiedBlock(reading)+leads)
+	prompt := planPrompt(question, b) + leads
+	if len(reading) > 0 {
+		prompt += ClarifiedBlock(reading) + readingAsk
+	}
+	out, err := a.plan(ctx, prompt)
 	if err != nil {
 		return Outline{}, err
+	}
+	if len(b.Draft) > 0 {
+		topics, err := refined(out, b)
+		return Outline{SubTopics: topics, Title: parsePlanTitle(out)}, err
 	}
 	topics := parsePlanAgent(out)
 	if len(topics) == 0 {
@@ -2240,7 +2255,10 @@ func editDistance(a, b string) int {
 // parsePlanAgent decodes the planner's JSON output. It tolerates a wrapped
 // object, a bare array, or JSON surrounded by prose. Unstructured text is
 // rejected so Plan can fall back to the original question.
-func parsePlanAgent(out string) []SubTopic {
+func parsePlanAgent(out string) []SubTopic { return finalizeSubTopics(planItems(out)) }
+
+// planItems are the sub-topics of the planner's answer as it wrote them.
+func planItems(out string) []SubTopic {
 	out = strings.TrimSpace(out)
 	payloads := []string{out}
 	if i := strings.Index(out, "["); i >= 0 {
@@ -2261,18 +2279,18 @@ func parsePlanAgent(out string) []SubTopic {
 		}
 		if err := json.Unmarshal([]byte(payload), &obj); err == nil {
 			if n := len(obj.Subtopics); n > 0 {
-				return finalizeSubTopics(obj.Subtopics)
+				return obj.Subtopics
 			}
 			if n := len(obj.Topics); n > 0 {
-				return finalizeSubTopics(obj.Topics)
+				return obj.Topics
 			}
 			if n := len(obj.Items); n > 0 {
-				return finalizeSubTopics(obj.Items)
+				return obj.Items
 			}
 		}
 		var arr []SubTopic
 		if err := json.Unmarshal([]byte(payload), &arr); err == nil && len(arr) > 0 {
-			return finalizeSubTopics(arr)
+			return arr
 		}
 	}
 	return nil

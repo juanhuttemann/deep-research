@@ -50,6 +50,9 @@ type Request struct {
 	ClarifyOnly bool            `json:"clarify_only,omitempty"`
 	Answers     json.RawMessage `json:"answers,omitempty"`
 	Plan        json.RawMessage `json:"plan,omitempty"`
+	// Refine is a change to make to Plan, in words (--refine), with
+	// PlanOnly: the run ends with the changed plan.
+	Refine string `json:"refine,omitempty"`
 	// Resume names an interrupted run's checkpoint in the reports
 	// directory (--resume).
 	Resume string `json:"resume,omitempty"`
@@ -436,6 +439,13 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "resume takes a checkpoint name from the reports directory", http.StatusBadRequest)
 		return
 	}
+	if req.Resume != "" && req.Refine != "" {
+		http.Error(w, "refine changes a plan: a resumed run has its own", http.StatusBadRequest)
+		return
+	}
+	// A change to a plan ends at the plan; the page reads which step it is
+	// from the start line.
+	req.PlanOnly = req.PlanOnly || req.Refine != ""
 	if !s.begin(req) {
 		http.Error(w, "a run is already active", http.StatusConflict)
 		return

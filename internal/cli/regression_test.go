@@ -1395,3 +1395,62 @@ func TestResumeRefusesATrace(t *testing.T) {
 		t.Error("the trace was changed")
 	}
 }
+
+// draftPlanner answers a change to a plan with the draft and one sub-topic.
+type draftPlanner struct{ stub }
+
+func (draftPlanner) Plan(_ context.Context, _ string, b agent.Breadth, r []agent.Clarification) (agent.Outline, error) {
+	if len(b.Draft) == 0 || len(r) == 0 {
+		return agent.Outline{}, errors.New("planned from nothing")
+	}
+	return agent.Outline{SubTopics: append(slices.Clone(b.Draft), agent.SubTopic{Name: r[len(r)-1].Answer})}, nil
+}
+
+// --refine prints the plan changed, as --plan reads it, and stops: no
+// search, report, checkpoint or history. With no plan, or nothing to change,
+// it is refused and never runs the plan instead.
+func TestRefinePrintsTheChangedPlan(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "plan.json")
+	if err := os.WriteFile(file, []byte(`{"question":"q","depth":{"key":"quick"},"sub_topics":[{"name":"A"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCLI(t, dir, draftPlanner{}, "--plan", file, "--refine", "cover B", "--reports", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := ui.ReadPlan(strings.NewReader(out))
+	if err != nil || len(p.SubTopics) != 2 || p.SubTopics[1].Name != "cover B" || len(p.Clarifications) != 1 || p.Clarifications[0].Answer != "cover B" {
+		t.Errorf("plan = %+v, %v\n%s", p, err, out)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("a refine left %d files, want the plan alone", len(entries))
+	}
+	for _, args := range [][]string{{"--refine", "x"}, {"--plan", file, "--refine="}, {"--plan", file, "--refine", strings.Repeat("a", 301)},
+		{"-p", "q", "--refine", "x"}, {"--resume", "x.partial.json", "--refine", "x"}} {
+		if _, err := runCLI(t, dir, stub{}, append(args, "--reports", dir)...); err == nil {
+			t.Errorf("%v was not refused", args)
+		}
+	}
+}
+
+// The page's refine reaches the run as the plan on stdin and the change, and
+// an empty one is never a launch of the plan.
+func TestWebArgsMapTheRefineStep(t *testing.T) {
+	plan := json.RawMessage(`{"question":"q"}`)
+	for refine, want := range map[string]string{"cover B": "--refine=cover B", "": "--refine="} {
+		args, _, err := webArgs(web.Request{Plan: plan, PlanOnly: true, Refine: refine}, "reports")
+		if err != nil || !slices.Contains(args, want) || !slices.Contains(args, "--plan=-") {
+			t.Errorf("args %v, err %v", args, err)
+		}
+	}
+	if args, _, _ := webArgs(web.Request{Plan: plan, Refine: "cover B"}, "reports"); !slices.Contains(args, "--refine=cover B") {
+		t.Errorf("a change without plan_only was dropped: %v", args)
+	}
+	if _, _, err := webArgs(web.Request{Question: "q", Refine: "cover B"}, "reports"); err == nil {
+		t.Error("a change with no plan was not refused")
+	}
+	if args, _, _ := webArgs(web.Request{Plan: plan}, "reports"); slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--refine") }) {
+		t.Errorf("a plan's launch: %v", args)
+	}
+}

@@ -22,6 +22,7 @@ type Key byte
 const (
 	KeyA   Key = 'a' // show or hide the activity tail
 	KeyC   Key = 'c' // answer the clarifying questions again
+	KeyP   Key = 'p' // change the plan in words
 	KeyQ   Key = 'q' // cancel the run
 	KeyD   Key = 'd' // change depth mode
 	KeyE   Key = 'e' // add a sub-topic
@@ -146,6 +147,8 @@ func keyFromByte(b byte) Key {
 		return KeyA
 	case KeyC:
 		return KeyC
+	case KeyP:
+		return KeyP
 	case KeyQ:
 		return KeyQ
 	case KeyD:

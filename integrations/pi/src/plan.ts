@@ -17,6 +17,8 @@ export interface Plan {
 	max_sources?: number;
 	no_follow_ups?: boolean;
 	sub_topics?: SubTopic[];
+	questions?: unknown[];
+	clarifications?: { question?: string; answer: string }[];
 	[k: string]: unknown;
 }
 
@@ -69,6 +71,14 @@ export function planLines(plan: Plan, planned?: number): string[] {
 	}
 	budget.push(`follow-ups ${plan.no_follow_ups ? "off" : "on"}`);
 	const lines = [`Plan: ${n} sub-topic${n === 1 ? "" : "s"}${plan.question ? ` for "${plan.question}"` : ""}`, `  ${budget.join(" · ")}`];
+	// The reading the plan was made for: without it an answer typed at the
+	// questions left no sign of having been taken. One with no question is a
+	// change asked of the plan.
+	const reading = plan.clarifications ?? [];
+	const answers = reading.filter((c) => c.question);
+	if (answers.length === 0 && plan.questions?.length) lines.push("  read as: the research's guess (no question answered)");
+	for (const c of answers) lines.push(`  read as: ${c.question} ${c.answer}`);
+	for (const c of reading) if (!c.question) lines.push(`  refined: ${c.answer}`);
 	// The pages read again first, which the user approved on the start
 	// screen: the plan says so where it is reviewed.
 	if (plan.revisit?.length) {

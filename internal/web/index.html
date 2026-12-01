@@ -182,6 +182,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
 .icon-btn:disabled { opacity: .3; cursor: default; }
 .add-topic { display: flex; align-items: center; gap: 1ch; padding: 8px 1ch 12px 2ch; }
 .add-topic::before { content: "+"; color: var(--magenta); width: 3ch; text-align: right; flex-shrink: 0; }
+#refine-form::before { content: "~"; }
 .add-topic input { flex: 1; min-width: 0; }
 .add-topic #new-query { flex: 1.4; }
 @media (max-width: 640px) { .add-topic { flex-wrap: wrap; } .add-topic input { flex-basis: calc(100% - 4ch); } }
@@ -556,6 +557,10 @@ mark { background: var(--yellow); color: var(--bg); }
         <span id="review-settings" class="settings"></span>
         <span id="brief-budget" class="muted"></span>
       </div>
+      <form id="refine-form" class="add-topic" data-feature="refine-plan">
+        <input id="refine-text" placeholder="say what to change in the plan, in words…" aria-label="What to change in the plan" maxlength="300">
+        <button id="refine-go" class="btn sm" type="submit">refine plan</button>
+      </form>
       <div class="topics-label">planned sub-topics</div>
       <ol id="topics" class="topics"></ol>
       <form id="add-topic" class="add-topic">
@@ -922,6 +927,18 @@ let instantRun = false;
 // runAsked is the request the run's start event echoes: what the next step
 // launches with.
 let clarifying = false, asked = null, runAsked = null;
+// refining is a run that changes the plan under review, and refineFrom that
+// plan in the tab that asked, back on screen if the change is not made.
+let refining = false, refineFrom = null;
+// The plan a change was asked of, for this tab's reload while it is made:
+// the run's events carry the new plan only.
+function keepDraft(d) {
+  try { d ? sessionStorage.setItem("refining-plan", JSON.stringify(d)) : sessionStorage.removeItem("refining-plan"); } catch {}
+}
+function holdReview(on) { for (const id of ["start", "discard", "refine-go"]) $(id).disabled = on; }
+function keptDraft(refine) {
+  try { const d = JSON.parse(sessionStorage.getItem("refining-plan")); return d && d.refine === refine ? d.plan : null; } catch { return null; }
+}
 // ownStep is set by the tab that launched the clarify step, and only that
 // tab carries on to the plan when there is nothing to ask: every tab watching
 // sees the step end, and each launching the plan would pay for one apiece.
@@ -1345,7 +1362,7 @@ function planView() {
   const p = runPlan;
   if (!p) return phaseRows();
   const out = [];
-  for (const c of p.clarifications || []) out.push(labelled("read as", c.question + " " + c.answer));
+  for (const c of p.clarifications || []) out.push(c.question ? labelled("read as", c.question + " " + c.answer) : labelled("refined", c.answer));
   // The review settings as the server draws them (ReviewSettings, the
   // terminal's briefSettingsRow), then the budget.
   const perTopic = (runPlanSettings && runPlanSettings.per_topic) ||
@@ -1435,7 +1452,10 @@ function handle(e) {
     reset(); setRunning(true);
     planning = !!e.plan_only; madePlan = null; planStamp = e.time; instantRun = false;
     clarifying = !!e.clarify_only; asked = null; runAsked = e;
-    if (planning) $("run-title").textContent = "Planning";
+    refining = planning && !!e.refine;
+    holdReview(false);
+    if (!refining) { refineFrom = null; keepDraft(null); }
+    if (planning) $("run-title").textContent = refining ? "Changing the plan" : "Planning";
     if (clarifying) { $("run-title").textContent = "Checking the question"; status("Checking what the question leaves open…"); }
     startedAt = Date.parse(e.time) || Date.now();
     // A run launched from an edited plan names its question in the plan
@@ -1445,7 +1465,7 @@ function handle(e) {
     $("mode-label").textContent = (e.mode || "standard") + " mode";
     phase = "Plan"; stepper();
     // The model's own status replaces this once the plan call streams.
-    if (planning) status("Planning the sub-topics…");
+    if (planning) status(refining ? "Changing the plan: " + e.refine : "Planning the sub-topics…");
     // The sites are checked before anything else: no model call until then.
     if (e.domains && e.domains.length) status("Checking " + e.domains.length + (e.domains.length === 1 ? " site…" : " sites…"));
     break;
@@ -1502,8 +1522,19 @@ function done(e) {
   // opens the review again, unless this tab discarded it.
   if (planning && e.status === "complete" && madePlan) {
     if (planStamp === discardedPlan()) { show("home"); return; }
-    planAsked = runAsked;
+    // A change to the plan was launched from the plan, not from the
+    // question: what the plan was asked with stays.
+    if (refining) { refineFrom = null; keepDraft(null); $("refine-text").value = ""; } else planAsked = runAsked;
     showBrief(madePlan); return;
+  }
+  // A change that failed or was cancelled leaves the plan it was asked of,
+  // as it stood here: to the run view, the plan under review was lost.
+  const draft = refining && !refineFrom && planStamp !== discardedPlan() ? keptDraft(runAsked.refine) : null;
+  if (refining && (refineFrom || draft)) {
+    if (refineFrom) { brief = refineFrom; refineFrom = null; show("brief"); }
+    else { showBrief(draft); $("refine-text").value = runAsked.refine; }
+    $("brief-msg").textContent = e.status === "cancelled" ? "Cancelled; the plan is as it was." : "Could not change the plan (" + (e.detail || e.status) + "); it is as it was.";
+    return;
   }
   if (clarifying && e.status === "complete" && asked) {
     if (planStamp === discardedPlan()) { show("home"); return; }
@@ -1709,7 +1740,7 @@ function topicMeta(t, meta) {
 function renderTopics() {
   const n = brief.sub_topics.length, held = !!brief.instant;
   // An instant plan searches the question alone: its topic is not edited.
-  $("add-topic").hidden = held;
+  $("add-topic").hidden = $("refine-form").hidden = held;
   $("topics").replaceChildren(...brief.sub_topics.map((t, i) => {
     const li = el("li", "topic"), body = el("div"), meta = el("div");
     const name = el("input", "topic-name");
@@ -1783,15 +1814,41 @@ $("add-topic").onsubmit = ev => {
   $("new-topic").value = $("new-query").value = "";
   renderTopics();
 };
+$("refine-form").onsubmit = async ev => {
+  ev.preventDefault();
+  const refine = $("refine-text").value.trim();
+  if (!refine || !brief || brief.instant || refineFrom) return;
+  // Held before the wait, or a second press launched the change twice; an
+  // edit made just before is part of the plan changed.
+  const from = refineFrom = brief;
+  // Nor is the plan started or discarded while it is on its way: both were
+  // sent, and whichever the server read first had the run.
+  // Held until the change's run is on screen, which is after the answer.
+  holdReview(true);
+  $("brief-msg").textContent = "";
+  let failed = "";
+  try {
+    await planEdits;
+    const plan = editedPlan();
+    if (!plan.sub_topics.length) throw new Error("Keep at least one named sub-topic.");
+    keepDraft({ refine, plan });
+    const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan, plan_only: true, refine }) });
+    if (!r.ok) failed = (await r.text()).trim();
+  } catch (err) { failed = String(err.message || err); }
+  if (failed) { refineFrom = null; keepDraft(null); holdReview(false); $("brief-msg").textContent = failed; }
+};
 $("discard").onclick = () => {
   try { sessionStorage.setItem("discarded-plan", planStamp); } catch {}
+  // A failed change's draft goes with it: another tab's change in the same
+  // words, cancelled, brought the discarded plan back on a reload.
+  keepDraft(null);
   brief = null; show("home");
 };
 $("start").onclick = async () => {
   // A choice made just before is applied first, or the run took the plan
   // from before it.
   await planEdits;
-  if (!brief) return;
+  if (!brief || refineFrom) return;
   const plan = editedPlan();
   if (!plan.sub_topics.length) { $("brief-msg").textContent = "Keep at least one named sub-topic."; return; }
   $("brief-msg").textContent = "";
@@ -1864,7 +1921,9 @@ $("clarify-form").onsubmit = ev => {
   ev.preventDefault();
   const c = clarifyFor;
   if (!c) return;
-  launchPlan(c.req, { questions: c.qs, answers: answersFor(c.qs) }, $("clarify-msg"));
+  // What was asked of the plan still holds for the new answers.
+  const asked = c.review && brief ? (brief.clarifications || []).filter(a => !a.question) : [];
+  launchPlan(c.req, { questions: c.qs, answers: [...answersFor(c.qs), ...asked] }, $("clarify-msg"));
 };
 $("clarify-back").onclick = () => {
   const review = clarifyFor && clarifyFor.review;
@@ -1900,8 +1959,10 @@ async function launchAfter(body) {
 function showReading() {
   const qs = brief.questions || [], cs = brief.clarifications || [];
   const p = $("brief-reading");
-  p.hidden = !qs.length;
-  if (!qs.length) { p.replaceChildren(); return; }
+  const answers = cs.filter(c => c.question);
+  p.hidden = !qs.length && !cs.length;
+  if (p.hidden) { p.replaceChildren(); return; }
+  if (!qs.length) { p.replaceChildren(...readingNodes(cs)); return; }
   const change = el("button", "btn sm ghost", "change answers");
   change.type = "button";
   // New answers plan again, which an instant plan does not do (the brief's
@@ -1912,19 +1973,20 @@ function showReading() {
   // A setting chosen just before is worked out first, or the new plan took
   // the one from before it, as Start research waits for it.
   change.onclick = async () => { await planEdits; if (brief && !brief.instant) showQuestions(reviewAsked(), qs, cs, true); };
-  p.replaceChildren(el("span", "k", "read as "), ...(cs.length ? readingNodes(cs) : ["the research's guess: no question answered"]), change);
+  p.replaceChildren(...(answers.length ? [] : [el("span", "k", "read as "), "the research's guess: no question answered", ...(cs.length ? [" · "] : [])]), ...readingNodes(cs), change);
 }
 // readingNodes are the answers, each after the question it answers: the
 // answers alone said "US · 2020s" without saying to what.
 function readingNodes(cs) {
-  return cs.flatMap((c, i) => [...(i ? [" · "] : []), el("span", "k", c.question + " "), el("b", "", c.answer)]);
+  // The changes asked of the plan, which have no question, follow.
+  return cs.flatMap((c, i) => [i ? " · " : c.question ? el("span", "k", "read as ") : "", el("span", "k", (c.question || "refined") + " "), el("b", "", c.answer)]);
 }
 // showRunReading puts the reading under the run's question, as the
 // terminal's live frame and the report carry it past the brief.
 function showRunReading(cs) {
   const p = $("run-reading");
   p.hidden = !(cs && cs.length);
-  p.replaceChildren(...(p.hidden ? [] : [el("span", "k", "read as "), ...readingNodes(cs)]));
+  p.replaceChildren(...(p.hidden ? [] : readingNodes(cs)));
 }
 // reviewAsked is the plan's request with what the review chose over it: its
 // settings, its sites, and its pinned budget, which a depth chosen in the

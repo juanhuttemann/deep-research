@@ -50,6 +50,7 @@ type fakeAssistant struct {
 	questions []agent.Question
 	clarifies int
 	readings  [][]agent.Clarification
+	breadths  []agent.Breadth
 	// answer is what Answer returns, answered the prompt it was given and
 	// slow the calls an instant run should not make: Analyze, FactCheck and
 	// Summarize.
@@ -65,6 +66,7 @@ func (f *fakeAssistant) Clarify(context.Context, string) ([]agent.Question, erro
 
 func (f *fakeAssistant) Plan(ctx context.Context, question string, b agent.Breadth, reading []agent.Clarification) (agent.Outline, error) {
 	f.readings = append(f.readings, reading)
+	f.breadths = append(f.breadths, b)
 	if f.planTopics != nil {
 		return agent.Outline{SubTopics: f.planTopics}, nil
 	}
@@ -348,7 +350,7 @@ func TestConfirmBriefLaunchesOnEnter(t *testing.T) {
 	var buf bytes.Buffer
 	r := NewRenderer(&buf, Theme{Enabled: false})
 	plan := newTestPlan("standard", []agent.SubTopic{{ID: "1", Name: "S", Notes: "n"}})
-	_, action := waitBrief(NewByteReader([]byte("\r")), r, plan)
+	_, action, _ := waitBrief(NewByteReader([]byte("\r")), r, plan)
 	if action != actionLaunch {
 		t.Errorf("expected launch action, got %d", action)
 	}
@@ -359,7 +361,7 @@ func TestConfirmBriefCancels(t *testing.T) {
 		var buf bytes.Buffer
 		r := NewRenderer(&buf, Theme{Enabled: false})
 		plan := newTestPlan("standard", []agent.SubTopic{{ID: "1", Name: "S", Notes: "n"}})
-		_, action := waitBrief(NewByteReader([]byte(key)), r, plan)
+		_, action, _ := waitBrief(NewByteReader([]byte(key)), r, plan)
 		if action != actionCancel {
 			t.Errorf("%s: expected cancel action, got %d", name, action)
 		}
@@ -372,7 +374,7 @@ func TestConfirmBriefCyclesDepth(t *testing.T) {
 	base := newTestPlan("quick", []agent.SubTopic{{ID: "1", Name: "S", Notes: "n"}})
 
 	// Two presses: quick -> standard -> deep, then launch.
-	got, action := waitBrief(NewByteReader([]byte("dd\r")), r, base)
+	got, action, _ := waitBrief(NewByteReader([]byte("dd\r")), r, base)
 	if action != actionLaunch {
 		t.Errorf("expected launch after cycling, got %d", action)
 	}
@@ -393,7 +395,7 @@ func TestConfirmBriefEditsSubtopic(t *testing.T) {
 	var buf bytes.Buffer
 	r := NewRenderer(&buf, Theme{Enabled: false})
 	base := newTestPlan("standard", []agent.SubTopic{{ID: "1", Name: "S", Notes: "n"}})
-	got, action := waitBrief(NewByteReader([]byte("eNew added topic\n\r")), r, base)
+	got, action, _ := waitBrief(NewByteReader([]byte("eNew added topic\n\r")), r, base)
 	if action != actionLaunch {
 		t.Errorf("expected launch, got %d", action)
 	}
@@ -419,7 +421,7 @@ func TestConfirmBriefRenamesSubtopic(t *testing.T) {
 		{ID: "1", Name: "First", Notes: "n"}, {ID: "2", Name: "Second", Notes: "n"}})
 	// "r" then "2" picks the second topic; the prompt starts seeded with the
 	// current name, so six backspaces clear "Second" before the new one.
-	got, _ := waitBrief(NewByteReader([]byte("r2\n\x7f\x7f\x7f\x7f\x7f\x7fRenamed\n\r")), r, base)
+	got, _, _ := waitBrief(NewByteReader([]byte("r2\n\x7f\x7f\x7f\x7f\x7f\x7fRenamed\n\r")), r, base)
 	if got.SubTopics[1].Name != "Renamed" || got.SubTopics[0].Name != "First" {
 		t.Errorf("rename hit the wrong topic: %#v", got.SubTopics)
 	}
@@ -434,7 +436,7 @@ func TestConfirmBriefRenameDropsThePlannersQuery(t *testing.T) {
 		{ID: "1", Name: "Memory", Query: "sync.Mutex memory overhead", Terms: []string{"Mutex", "memory"}},
 		{ID: "2", Name: "Same", Query: "kept query", Terms: []string{"kept", "terms"}}})
 	// "Memory" is six backspaces; the second rename confirms the seeded name.
-	got, _ := waitBrief(NewByteReader([]byte("r1\n\x7f\x7f\x7f\x7f\x7f\x7fFairness\nr2\n\n\r")), r, base)
+	got, _, _ := waitBrief(NewByteReader([]byte("r1\n\x7f\x7f\x7f\x7f\x7f\x7fFairness\nr2\n\n\r")), r, base)
 	if s := got.SubTopics[0]; s.Name != "Fairness" || s.Query != "" || s.Terms != nil {
 		t.Errorf("renamed topic kept the planner's search: %#v", s)
 	}
@@ -448,7 +450,7 @@ func TestConfirmBriefDeletesSubtopic(t *testing.T) {
 	r := NewRenderer(&buf, Theme{Enabled: false})
 	base := newTestPlan("standard", []agent.SubTopic{
 		{ID: "1", Name: "First", Notes: "n"}, {ID: "2", Name: "Second", Notes: "n"}})
-	got, _ := waitBrief(NewByteReader([]byte("x1\n\r")), r, base)
+	got, _, _ := waitBrief(NewByteReader([]byte("x1\n\r")), r, base)
 	if len(got.SubTopics) != 1 || got.SubTopics[0].Name != "Second" {
 		t.Errorf("delete removed the wrong topic: %#v", got.SubTopics)
 	}
@@ -461,7 +463,7 @@ func TestConfirmBriefKeepsTheLastSubtopicAndIgnoresBadPicks(t *testing.T) {
 	var buf bytes.Buffer
 	r := NewRenderer(&buf, Theme{Enabled: false})
 	base := newTestPlan("standard", []agent.SubTopic{{ID: "1", Name: "Only", Notes: "n"}})
-	got, _ := waitBrief(NewByteReader([]byte("x1\nx9\nrzz\n\r")), r, base)
+	got, _, _ := waitBrief(NewByteReader([]byte("x1\nx9\nrzz\n\r")), r, base)
 	if len(got.SubTopics) != 1 || got.SubTopics[0].Name != "Only" {
 		t.Errorf("plan must keep one sub-topic: %#v", got.SubTopics)
 	}
@@ -471,7 +473,7 @@ func TestConfirmBriefEscapeAbandonsAnEdit(t *testing.T) {
 	var buf bytes.Buffer
 	r := NewRenderer(&buf, Theme{Enabled: false})
 	base := newTestPlan("standard", []agent.SubTopic{{ID: "1", Name: "S", Notes: "n"}})
-	got, _ := waitBrief(NewByteReader([]byte("ehalf typed\x1b\r")), r, base)
+	got, _, _ := waitBrief(NewByteReader([]byte("ehalf typed\x1b\r")), r, base)
 	if len(got.SubTopics) != 1 {
 		t.Errorf("Esc must abandon the edit, got %#v", got.SubTopics)
 	}
@@ -1072,7 +1074,7 @@ func TestWaitBriefDrawsBriefBeforeBlocking(t *testing.T) {
 	})
 
 	// An immediate Enter: the brief must already have been drawn.
-	got, action := waitBrief(NewByteReader([]byte("\r")), r, plan)
+	got, action, _ := waitBrief(NewByteReader([]byte("\r")), r, plan)
 	if action != actionLaunch {
 		t.Errorf("action = %d, want actionLaunch", action)
 	}

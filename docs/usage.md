@@ -199,6 +199,7 @@ runs it.
 | `--tables auto\|none\|some\|many` | `auto` | how much of the report is in tables, over the format's own amount; `report_tables` sets the default |
 | `--clarify auto\|off` | `auto` | before planning, ask up to three questions about what the question leaves open (the audience, the market, the period, which product), none for a clear question; `off` never asks. Only a run someone can answer asks: the terminal, or `--clarify-only`. `clarify` in `config.yaml` sets the default; see [Clarifying questions](#clarifying-questions) |
 | `--clarify-only` | off | ask the clarifying questions, print them as JSON (under `--jsonl`, as the `clarify` event) and stop before planning |
+| `--refine TEXT` | — | change the plan given with `--plan` as asked in words, print the new one (under `--jsonl`, as the `plan` event) and stop before the research; not with `--resume`, `--replay` or `--trace` |
 | `--answers JSON` | — | plan for these answers instead of asking: the JSON `--clarify-only` printed, with `answers` filled in |
 | `--reports DIR` | `reports` | where the `.md` / `.pdf` / `.json` artifacts are written |
 | `--jsonl` | off | machine-readable event stream instead of the live UI |
@@ -341,12 +342,40 @@ drsh -p "best heat pump" --clarify-only > questions.json   # one model request
 drsh -p "best heat pump" --answers "$(cat questions.json)"
 ```
 
-`--answers '{"answers":[]}'` answers nothing and asks nothing. A plan
+`--answers '{"answers":[]}'` answers nothing and asks nothing. An answer
+with no `question` is an instruction of your own, as a refinement is
+([below](#refining-the-plan)). A plan
 carries the questions (`questions`) and the answers (`clarifications`), and
 so do checkpoints, traces, the `.json` sidecar and the history record: a resumed run, a replay
 and `ask` keep the reading. `--clarify-only` cannot be combined with
 `--plan-only`, `--answers` or `--replay`, and checks no `--domains` list:
 the plan that follows does.
+
+### Refining the plan
+
+A plan that is not what you meant can be changed in words: `p` in the
+terminal's brief, "refine plan" on the serve page's review, "Refine…" in Pi's.
+"Cover night trains too" or "drop the history, compare prices instead" is one
+planner call over the plan as it stands, your edits included, with a search of
+the question and the change when search is on. Sub-topics the change leaves
+alone stay as they are, query and terms included; the others are the
+planner's, up to 8, and the budget follows their count. The depth, the pinned
+budget, the sites, the follow-up round and the format stay. A change that
+fails leaves the plan as it was, with the reason.
+
+Each change is shown under the question (`refined  cover night trains too`),
+is kept when you answer the clarifying questions again, and goes with the
+answers to the analysis, the follow-up round and the report, where a later
+one holds over an earlier one for the plan. A plan takes ten, each up to 300
+characters; an instant plan, which searches the question alone, takes none.
+
+A script changes a saved plan and gets the new one:
+
+```bash
+drsh -p "best heat pump" --plan-only > plan.json
+drsh --plan plan.json --refine "cover ground source too" > plan2.json
+drsh --plan plan2.json
+```
 
 ### Researching only your own sites
 
@@ -751,7 +780,9 @@ depth, turn the follow-up round off or on, or change the report's format:
 the review settings the terminal brief's keys change (`d`, `f`, `t`), drawn
 from the same list. Under the question is the reading the plan was made
 for, with "change answers", which opens the questions again and makes a new
-plan for the new answers, keeping the review's settings. Each
+plan for the new answers, keeping the review's settings. The box above the
+sub-topics takes a change in words ([Refining the plan](#refining-the-plan)).
+Each
 change is worked out by the server (`/api/plan`) as the brief works it out,
 budget per sub-agent included. Under each name is the planner's description of the sub-topic, which
 is for reading: research never sends it. Below that is the query the
@@ -1323,6 +1354,7 @@ sub-topics' heading names how the planner read the question
 | Key | Action |
 | --- | ------ |
 | `Enter` | launch the research |
+| `p` | refine: say in words what to change, and the plan is made again for it ([Refining the plan](#refining-the-plan)) |
 | `e` | add a sub-topic (type it, `Enter` confirms) |
 | `r` | rename a sub-topic (pick its number, then edit); it is then searched by its new name, not the planner's query |
 | `x` | delete a sub-topic (pick its number; one must stay) |

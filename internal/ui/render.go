@@ -863,10 +863,11 @@ func (r *Renderer) briefHead() []string {
 	// The reading the plan was made for, which the question as shown does
 	// not say.
 	switch {
-	case len(r.plan.Clarifications) > 0:
-		head = append(head, r.readingRows(r.plan.Clarifications)...)
-	case len(r.plan.Questions) > 0:
+	case len(r.plan.Questions) > 0 && len(answered(r.plan.Clarifications)) == 0:
 		head = append(head, "  "+r.T.dim("read as  the research's guess: no question answered"))
+		fallthrough
+	default:
+		head = append(head, r.readingRows(r.plan.Clarifications)...)
 	}
 	if row := r.revisitRow(); row != "" {
 		head = append(head, row)
@@ -907,16 +908,24 @@ func (r *Renderer) revisitRow() string {
 }
 
 // readingRows are the brief's answers, each after the question it answers:
-// the answers alone, joined, said "US · 2020s" without saying to what.
+// the answers alone, joined, said "US · 2020s" without saying to what. The
+// changes asked of the plan follow.
 func (r *Renderer) readingRows(cs []Clarification) []string {
-	out := make([]string, len(cs))
-	for i, c := range cs {
+	var out []string
+	for i, c := range answered(cs) {
 		lead := "  " + r.T.dim("read as  ")
 		if i > 0 {
 			lead = "           "
 		}
 		room := max(r.width-11-dispWidth(c.Answer)-1, 8)
-		out[i] = lead + r.T.dim(clip(c.Question, room)) + " " + r.T.bold(c.Answer)
+		out = append(out, lead+r.T.dim(clip(c.Question, room))+" "+r.T.bold(c.Answer))
+	}
+	for i, c := range refinements(cs) {
+		lead := "  " + r.T.dim("refined  ")
+		if i > 0 {
+			lead = "           "
+		}
+		out = append(out, lead+r.T.bold(clip(c.Answer, max(r.width-11, 8))))
 	}
 	return out
 }
@@ -950,7 +959,7 @@ func (r *Renderer) briefFoot() []string {
 		hints := "[enter] launch   [d] depth (instant holds every other option at its least)"
 		return append(append(out, r.hintRows(hints+"   [q] cancel")...), "")
 	}
-	hints := "[enter] launch   [e] add   [r] rename   [x] delete"
+	hints := "[enter] launch   [p] refine (say what to change)   [e] add   [r] rename   [x] delete"
 	for _, s := range Settings(RunSettings{}) {
 		if s.Review && s.BriefKey != 0 {
 			hints += fmt.Sprintf("   [%c] %s", s.BriefKey, s.Label)

@@ -280,7 +280,7 @@ func TestPickerWaitEndsWithTheRun(t *testing.T) {
 	defer cancel()
 	done := make(chan int, 1)
 	go func() {
-		_, action := waitBrief(&keptInput{Input: ctxInput{Input: in, ctx: ctx}}, NewRenderer(io.Discard, Theme{}), newTestPlan("quick", nil))
+		_, action, _ := waitBrief(&keptInput{Input: ctxInput{Input: in, ctx: ctx}}, NewRenderer(io.Discard, Theme{}), newTestPlan("quick", nil))
 		done <- action
 	}()
 	select {

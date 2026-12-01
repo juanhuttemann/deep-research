@@ -6,7 +6,7 @@
 import { existsSync } from "node:fs";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { newRunArgs, planRunArgs, resumeArgs, type Answer, type NewRun } from "./args.ts";
+import { newRunArgs, planRunArgs, refineArgs, resumeArgs, type Answer, type NewRun } from "./args.ts";
 import { initialState, reduce, type Question } from "./events.ts";
 import type { ResearchDetails } from "./render.ts";
 import { content, digest, type Digest, type Outcome } from "./result.ts";
@@ -21,8 +21,13 @@ export interface Hooks {
 	// they go back to the model instead.
 	ask?(qs: Question[]): Promise<Answer[] | "stop">;
 	// review shows the plan for editing; absent unless a review was asked for.
-	review?(plan: unknown): Promise<unknown | "stop">;
+	// refine has drsh change the plan given as text asks.
+	review?(plan: unknown, refine: (plan: unknown, text: string) => Promise<Refined>): Promise<unknown | "stop">;
 }
+
+// Refined is the changed plan, or why there is none: the review goes on with
+// the plan it has.
+export type Refined = { plan: unknown } | { failed: string };
 
 export interface Call {
 	bin: string;
@@ -202,12 +207,34 @@ async function planned(c: Call, run: NewRun, review: boolean, details: ResearchD
 		return withPlan(c, run, r.plan);
 	}
 	waiting(c, details);
-	const plan = await c.hooks.review(r.plan);
+	const plan = await c.hooks.review(r.plan, (p, text) => refine(c, details, p, text));
 	if (plan === "stop") {
 		return stopped(details, "the plan was declined");
 	}
 	run.plan = plan;
 	return withPlan(c, run, plan);
+}
+
+// refine is one change asked of the plan under review, on the call's own
+// endpoint. A drsh that does not change the plan leaves the review's as it
+// was: nothing here ends the call.
+async function refine(c: Call, details: ResearchDetails, plan: unknown, text: string): Promise<Refined> {
+	const file = join(c.reports, "refine.json");
+	try {
+		await writeFile(file, JSON.stringify(plan, null, 2));
+		enter(details, "plan");
+		c.hooks.update(details);
+		const r = await stage(c, details, refineArgs(file, c.reports, text));
+		if (r.done?.status === "complete" && r.plan) return { plan: r.plan };
+		if (r.aborted) return { failed: "stopped" };
+		const why = r.done?.detail || r.stderr.trim().slice(-300) || "drsh ended without a plan";
+		// drsh 0.45 and older have no --refine.
+		return { failed: /unknown flag: --refine/.test(why) ? "this drsh cannot change a plan in words: run `drsh update` (newer than 0.45)" : why };
+	} catch (err) {
+		return { failed: (err as Error).message };
+	} finally {
+		waiting(c, details);
+	}
 }
 
 async function withPlan(c: Call, run: NewRun, plan: unknown): Promise<string[]> {

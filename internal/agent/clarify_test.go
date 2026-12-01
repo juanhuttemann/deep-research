@@ -37,8 +37,8 @@ func TestClarifyReturnsCallErrors(t *testing.T) {
 	}
 }
 
-// The planner gets the reading after its breadth and the question, and
-// nothing new when there is none.
+// The planner gets the reading last, after the search results whose closing
+// instruction outweighed it, and nothing new when there is none.
 func TestPlanIsGivenTheReading(t *testing.T) {
 	var sent string
 	a := &impl{plan: func(_ context.Context, p string) (string, error) {
@@ -55,7 +55,7 @@ func TestPlanIsGivenTheReading(t *testing.T) {
 	if _, err := a.Plan(context.Background(), "q", Breadth{Max: 3}, reading); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(sent, "\n- Which market? EU") || !strings.Contains(sent, "Question: q") {
+	if !strings.HasSuffix(sent, "\n- Which market? EU"+readingAsk) || !strings.Contains(sent, "Question: q") {
 		t.Errorf("plan prompt lacks the reading:\n%s", sent)
 	}
 }

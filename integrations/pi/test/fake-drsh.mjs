@@ -143,6 +143,25 @@ if (args.includes("--clarify-only")) {
 	replay(process.env.FAKE_QUESTIONS === "none" ? "clarify-none.jsonl" : "clarify.jsonl");
 	process.exit(0);
 }
+// --refine changes the plan given: a sub-topic named for the change, which
+// joins the reading. FAKE_REFINE=fail is a planner that gave none, old a drsh
+// without the flag.
+if (flag("refine") !== undefined) {
+	if (process.env.FAKE_REFINE === "old") {
+		process.stderr.write("Error: unknown flag: --refine\n");
+		process.exit(1);
+	}
+	if (process.env.FAKE_REFINE === "fail") {
+		process.stdout.write(JSON.stringify({ type: "done", status: "failed", detail: "the planner gave no changed plan" }) + "\n");
+		process.exit(1);
+	}
+	const plan = JSON.parse(readFileSync(flag("plan"), "utf8"));
+	plan.sub_topics = [...plan.sub_topics, { id: "9", name: flag("refine") }];
+	plan.clarifications = [...(plan.clarifications ?? []), { question: "", answer: flag("refine") }];
+	process.stdout.write(JSON.stringify({ type: "plan", plan }) + "\n");
+	process.stdout.write(JSON.stringify({ type: "done", status: "complete" }) + "\n");
+	process.exit(0);
+}
 // FAKE_HANG_PLAN makes planning wait for SIGINT and end as a cancellation
 // with no checkpoint, as drsh does before a plan exists.
 if (args.includes("--plan-only") && process.env.FAKE_HANG_PLAN) {

@@ -2455,3 +2455,24 @@ test("a search that outlives a started run or a newer search makes no offer", as
 		assert.deepEqual(revisitRows(after.seen), [], "a search begun before the run started offered its pages after it");
 	});
 });
+
+test("Refine in the plan review asks what to change and reviews the changed plan", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-refine-"));
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			const picks = ["Refine", "▶ Run"];
+			const { ctx, seen } = uiCtx(f, (title, options) => {
+				if (title !== "Review the plan") return "▶ Start";
+				const p = picks.shift() ?? "";
+				return options.find((o) => o.startsWith(p));
+			});
+			(ctx as unknown as { ui: { input: unknown } }).ui.input = async () => "Memory use";
+			const r = await f.tools.get("deep_research")!.execute("1", { question: "q", mode: "quick" }, undefined, undefined, ctx);
+			assert.equal(r.details.outcome.status, "complete");
+			assert.match(seen.plan.join("\n"), /refined: Memory use[\s\S]*2\. Memory use/);
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});

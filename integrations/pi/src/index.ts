@@ -21,7 +21,7 @@ import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, ru
 import type { Question } from "./events.ts";
 import { planLines, subTopicNames, tooMany, withSubTopics, type Plan } from "./plan.ts";
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
-import { declined, research, settingUpSearch, type Hooks, type Request, type Result, type RunRecord } from "./research.ts";
+import { declined, research, settingUpSearch, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
 import { runPlain } from "./runner.ts";
 import { accept, configuredSearxng, hasSearchOnly, neverAgain, offerText, parseSearchSource, parseVersion, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
 import {
@@ -691,13 +691,15 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	}
 
 	// reviewPlan shows the plan's sub-topics as a list, with a menu to run it,
-	// edit the sub-topics as plain text (one per line), or stop. Esc stops.
-	async function reviewPlan(ctx: ExtensionContext, raw: unknown, signal?: AbortSignal): Promise<unknown | "stop"> {
+	// say in words what to change in it (refine), edit the sub-topics as plain
+	// text (one per line), or stop. Esc stops.
+	async function reviewPlan(ctx: ExtensionContext, raw: unknown, refine: (plan: unknown, text: string) => Promise<Refined>, signal?: AbortSignal): Promise<unknown | "stop"> {
 		const run = "▶ Run this plan";
+		const change = "Refine… (say what to change)";
 		const edit = "Edit sub-topics";
 		const stop = "Cancel";
 		let plan = (raw ?? {}) as Plan;
-		const planned = subTopicNames(plan).length;
+		let planned = subTopicNames(plan).length;
 		// Asked once, for the question as planned: whether it was
 		// researched before, said while the user can still decide.
 		const earlier = await earlierRuns(plan.question, signal);
@@ -707,10 +709,24 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		try {
 			for (;;) {
 				showLines(ctx, "deep-research-plan", [...planLines(plan, planned), ...earlier]);
-				const pick = await pickWithNotice(ctx, "Review the plan", [run, edit, stop], { notice, signal });
+				const pick = await pickWithNotice(ctx, "Review the plan", [run, change, edit, stop], { notice, signal });
 				notice = undefined;
 				if (pick === undefined || pick === stop) return "stop";
 				if (pick === run) return plan;
+				if (pick === change) {
+					const asked = clip((await ctx.ui.input("What to change in the plan", "for example: cover night trains too", { signal })) ?? "");
+					if (signal?.aborted) return "stop";
+					if (!asked) continue;
+					const r = await refine(plan, asked);
+					if (signal?.aborted) return "stop";
+					if ("failed" in r) {
+						notice = `The plan is as it was: ${r.failed}`;
+						continue;
+					}
+					plan = (r.plan ?? {}) as Plan;
+					planned = subTopicNames(plan).length;
+					continue;
+				}
 				const text = await editText(ctx, "Sub-topics, one per line: change, add or delete lines", subTopicNames(plan).join("\n"), signal);
 				if (text === undefined) continue;
 				const edited = withSubTopics(plan, text);
@@ -1809,7 +1825,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 					view.update(d);
 				},
 				ask: (qs) => askQuestions(ctx, qs, signal),
-				review: req.kind === "new" && req.review ? (plan) => reviewPlan(ctx, plan, signal) : undefined,
+				review: req.kind === "new" && req.review ? (plan, refine) => reviewPlan(ctx, plan, refine, signal) : undefined,
 			});
 		} finally {
 			// A new message asking to retry should still see the offer.

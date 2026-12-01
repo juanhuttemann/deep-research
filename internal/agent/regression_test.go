@@ -2064,3 +2064,19 @@ func TestRetryReportsItsOwnAttempt(t *testing.T) {
 		t.Errorf("reasoning starts = %q, want %q", starts, want)
 	}
 }
+
+// Ahead of the search results, whose closing instruction plans from what
+// they name, an answer to cover something else was followed in name only.
+func TestThePlannersReadingFollowsTheSearchResults(t *testing.T) {
+	const page = `{"results":[{"title":"Ten generators compared","url":"https://example.com/ten","content":"a list"}]}`
+	users, _ := planWithSearch(t, page, "", nil, nil, []Clarification{{Question: "Which use?", Answer: "cover wikis too"}})
+	if len(users) != 2 {
+		t.Fatalf("%d plan calls", len(users))
+	}
+	if strings.Contains(users[0], readingAsk) || !strings.HasSuffix(strings.TrimSpace(users[0]), "unless the question names it.") {
+		t.Errorf("a plan with no reading ends:\n%s", users[0])
+	}
+	if at := strings.Index(users[1], "Ten generators compared"); at < 0 || strings.Index(users[1], "cover wikis too") < at || !strings.HasSuffix(users[1], readingAsk) {
+		t.Errorf("the reading does not follow the results:\n%s", users[1])
+	}
+}

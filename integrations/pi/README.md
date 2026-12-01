@@ -36,7 +36,7 @@ Ask Pi to research something, or run `/research question`.
    ![The settings screen: Start, then depth, sub-topics, pages per topic, follow-ups, format, words, tables and clarify, with the help for depth under the list](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-settings.png)
 
 2. **Questions and plan.** Answer the clarifying questions, if any, then
-   run, edit or cancel the plan. It lists earlier runs of the same question.
+   run, refine (say in words what to change), edit or cancel the plan. It lists earlier runs of the same question.
 
    ![The plan review: three sub-topics, each with its search, the depth and pages per topic above them, and Run this plan, Edit sub-topics and Cancel below](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-plan.png)
 

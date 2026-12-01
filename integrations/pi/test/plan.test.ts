@@ -19,6 +19,7 @@ test("the review shows what the plan runs at and each sub-topic's search, not it
 	assert.equal(lines[0], 'Plan: 2 sub-topics for "What is the meaning of life?"');
 	assert.deepEqual(lines.slice(1), [
 		"  standard depth · 4 pages per topic · follow-ups on",
+		"  read as: Which sense? Religious",
 		"  1. Abrahamic traditions",
 		"     search: meaning of life judaism christianity islam",
 		"  2. Buddhism",
@@ -86,4 +87,16 @@ test("editing the sub-topics keeps the pages the plan revisits", () => {
 	const revisit = [{ id: "a1.x", url: "https://ice.example/a", run_date: "2026-03-01T10:00:00Z" }];
 	const plan: Plan = { question: "q", sub_topics: [{ name: "Flow" }], revisit };
 	assert.deepEqual(withSubTopics(plan, "Flow\nSpeed").revisit, revisit);
+});
+
+// An answer typed at the questions left no sign in the review that it had
+// been taken.
+test("the review shows the reading: each answer, the changes asked for, or that it is a guess", () => {
+	const reading = (p: Partial<Plan>) => planLines({ ...plan, ...p }).filter((l) => /read as|refined/.test(l));
+	assert.deepEqual(reading({ clarifications: [{ question: "Which?", answer: "own words" }, { question: "", answer: "cover Stoics" }] }), [
+		"  read as: Which? own words",
+		"  refined: cover Stoics",
+	]);
+	assert.deepEqual(reading({ questions: [{}], clarifications: [] }), ["  read as: the research's guess (no question answered)"]);
+	assert.deepEqual(reading({ questions: undefined, clarifications: undefined }), []);
 });

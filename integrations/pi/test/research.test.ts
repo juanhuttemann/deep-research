@@ -267,3 +267,28 @@ test("a resumed run goes by its checkpoint's question", async () => {
 	const lost = await call({ kind: "resume", checkpoint: "/r/gone.partial.json" }, {}).run;
 	assert.equal(lost.details.question, "resume /r/gone.partial.json");
 });
+
+test("a plan refined at its review runs as changed; a change that fails leaves it as it was", async () => {
+	for (const [mode, want] of [[undefined, undefined], ["fail", /gave no changed plan/], ["old", /drsh update/]] as const) {
+		let failed: string | undefined;
+		const c = call(
+			{ ...fresh(), review: true },
+			{
+				ask: async () => [],
+				review: async (plan, refine) => {
+					const r = await refine(plan, "Memory use");
+					if ("failed" in r) failed = r.failed;
+					return "plan" in r ? r.plan : plan;
+				},
+			},
+			{ FAKE_QUESTIONS: "none", ...(mode ? { FAKE_REFINE: mode } : {}) },
+		);
+		const r = await c.run;
+		assert.equal(r.details.outcome?.status, "complete");
+		if (want) assert.match(failed ?? "", want);
+		else assert.equal(failed, undefined);
+		const ran = JSON.parse(readFileSync(join(c.reports, "plan.json"), "utf8"));
+		assert.deepEqual(ran.sub_topics.map((t: { name: string }) => t.name), want ? ["Benchmarks"] : ["Benchmarks", "Memory use"]);
+		assert.ok(c.argv().some((a) => a.includes("--refine=Memory use")));
+	}
+});

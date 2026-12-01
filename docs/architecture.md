@@ -111,6 +111,15 @@ brief that asks the questions again returns to `ui.Run`, which makes the
 new plan: the brief's key loop calls no model. A run with no one to ask
 makes no call.
 
+A refinement (`p` in the brief, the page's and Pi's review, `--refine`) is one
+more planner call, made by `ui.Run` too (`Options.refined`): `agent.Breadth`
+carries the plan under review as `Draft`, and `impl.Plan` then asks for that
+plan changed, in which a sub-topic left alone is only its id and is copied
+from the draft in code. The change is a `Clarification` with no question, the
+last of the reading, so whatever carries the answers carries it. The planner
+reads the reading last, after the search results: before them, their closing
+instruction to plan from what they name outweighed it.
+
 `ui.Driver` is the only thing that sequences the pipeline: it plans the
 sub-topics, fans them out as parallel sub-agents, and composes the prompt for
 each phase. One thing goes on every call below it: `agent` opens each

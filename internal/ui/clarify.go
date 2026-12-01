@@ -25,6 +25,8 @@ type (
 // questions asked and the answers given. A question the reader skipped has
 // no answer, and the run guesses at it as it always did.
 //
+// An answer with no question is a change asked of the plan (agent.Clarification).
+//
 // It is what --clarify-only prints and --answers reads back, questions
 // included, so that the brief or the page's review can ask them again.
 type Clarified struct {
@@ -40,9 +42,6 @@ const maxAnswer = 300
 // ones dropped, and each bounded. Questions are renumbered, as the
 // clarifier's are, since their IDs only name them in the page's form.
 func (c Clarified) Checked() (Clarified, error) {
-	if len(c.Questions) > agent.MaxQuestions || len(c.Answers) > agent.MaxQuestions {
-		return Clarified{}, fmt.Errorf("clarifications: at most %d questions", agent.MaxQuestions)
-	}
 	var out Clarified
 	for _, q := range c.Questions {
 		q.Text = strings.Join(strings.Fields(q.Text), " ")
@@ -55,13 +54,20 @@ func (c Clarified) Checked() (Clarified, error) {
 	for _, a := range c.Answers {
 		a.Question = strings.Join(strings.Fields(a.Question), " ")
 		a.Answer = strings.Join(strings.Fields(a.Answer), " ")
-		if a.Question == "" || a.Answer == "" {
+		if a.Answer == "" {
 			continue
 		}
 		if utf8.RuneCountInString(a.Question) > maxAnswer || utf8.RuneCountInString(a.Answer) > maxAnswer {
 			return Clarified{}, fmt.Errorf("clarifications: an answer is over %d characters", maxAnswer)
 		}
 		out.Answers = append(out.Answers, a)
+	}
+	// Counted as kept: a question of spaces alone is none.
+	if len(c.Questions) > agent.MaxQuestions || len(answered(out.Answers)) > agent.MaxQuestions {
+		return Clarified{}, fmt.Errorf("clarifications: at most %d questions", agent.MaxQuestions)
+	}
+	if len(refinements(out.Answers)) > maxRefinements {
+		return Clarified{}, fmt.Errorf("clarifications: at most %d changes to the plan", maxRefinements)
 	}
 	return out, nil
 }
@@ -216,11 +222,14 @@ func askScripted(in Input, r *Renderer) askFunc {
 }
 
 // clarifiedLine is the brief's and the page's summary of the reading:
-// the answers, in order.
+// the answers, in order, and the changes asked of the plan.
 func clarifiedLine(cs []Clarification) string {
 	parts := make([]string, len(cs))
 	for i, c := range cs {
 		parts[i] = c.Answer
+		if c.Question == "" {
+			parts[i] = "refined: " + c.Answer
+		}
 	}
 	return strings.Join(parts, " · ")
 }
@@ -232,7 +241,7 @@ func clarifiedLine(cs []Clarification) string {
 func (o Options) reclarify(ctx context.Context, in Input, r *Renderer, plan *Plan) (*Plan, bool) {
 	// Asked again, a question left unanswered opens on skip, not on the
 	// likeliest reading.
-	prior := plan.Clarifications
+	prior := answered(plan.Clarifications)
 	if prior == nil {
 		prior = []Clarification{}
 	}
@@ -240,29 +249,14 @@ func (o Options) reclarify(ctx context.Context, in Input, r *Renderer, plan *Pla
 	// The picker's box is closed: left set, the brief drew it under its
 	// sub-topics as a prompt waiting for a name.
 	r.SetPrompt("", "")
-	if back || stop || slices.Equal(answers, plan.Clarifications) {
+	if back || stop || slices.Equal(answers, answered(plan.Clarifications)) {
 		return plan, stop
 	}
-	note := func(msg string) {
-		r.SetBriefNote("planning again for your answers… " + msg)
-		r.RenderBrief(plan)
-	}
-	note("")
-	// The planner's progress is the note's: printed, it landed on top of the
-	// brief. Handed back after as buildPlan hands it back.
-	o.Assistant.SetProgress(note)
-	np, err := o.replan(ctx, plan, answers)
-	o.Assistant.SetProgress(func(msg string) { _, _ = fmt.Fprintf(o.Stderr, "%s\n", msg) })
-	// Keys pressed while the planner ran were pressed at a brief that was
-	// about to be replaced: an Enter among them would launch a plan never
-	// seen.
-	discardTyped(in)
-	if err != nil {
-		r.SetBriefNote("could not plan again (" + err.Error() + "); kept the plan")
-		return plan, false
-	}
-	r.SetBriefNote("")
-	return np, false
+	// What the reader asked to change still holds for the new answers.
+	answers = append(answers, refinements(plan.Clarifications)...)
+	return o.planAgain(in, r, plan, "planning again for your answers… ", func() (*Plan, error) {
+		return o.replan(ctx, plan, answers)
+	}), false
 }
 
 // replan is plan made again for answers, with what the brief chose kept:

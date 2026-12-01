@@ -117,6 +117,11 @@ export function planRunArgs(planFile: string, reports: string, trace?: boolean):
 	return [...common(reports), `--plan=${planFile}`, ...(trace ? ["--trace"] : [])];
 }
 
+// refineArgs change a plan as asked, in words, and stop at the new plan.
+export function refineArgs(planFile: string, reports: string, text: string): string[] {
+	return [...common(reports), `--plan=${planFile}`, `--refine=${text}`];
+}
+
 // resumeArgs continues a run from its checkpoint.
 export function resumeArgs(checkpoint: string, reports: string): string[] {
 	return [...common(reports), `--resume=${checkpoint}`];

@@ -22,7 +22,10 @@ type Question struct {
 }
 
 // Clarification is one question and the reader's answer to it, in words:
-// what the planner, the analyzer and the summarizer are told.
+// what the planner, the analyzer and the summarizer are told. One with no
+// question is a refinement, what the reader asked to change at the plan's
+// review: it stands beside the answers since every phase given them is
+// given it.
 type Clarification struct {
 	Question string `json:"question"`
 	Answer   string `json:"answer"`
@@ -135,7 +138,11 @@ func ClarifiedBlock(cs []Clarification) string {
 	sb.WriteString("\n\nThe reader clarified the question (research and answer it in this reading):\n")
 	for _, c := range cs {
 		sb.WriteString("- ")
-		sb.WriteString(c.Question)
+		if c.Question == "" {
+			sb.WriteString("Asked at the plan's review:")
+		} else {
+			sb.WriteString(c.Question)
+		}
 		sb.WriteString(" ")
 		sb.WriteString(c.Answer)
 		sb.WriteString("\n")

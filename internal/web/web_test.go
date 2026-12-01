@@ -462,6 +462,9 @@ func TestLaunchPassesThePlanThrough(t *testing.T) {
 	if r := post(`{"question":"q","plan_only":true}`); !r.PlanOnly {
 		t.Error("plan_only was not read from the request")
 	}
+	if r := post(`{"plan":{"question":"q"},"refine":"more"}`); !r.PlanOnly || r.Refine != "more" {
+		t.Errorf("a change to a plan was taken as %+v", r)
+	}
 	if r := post(`{"question":"q","settings":{"mode":"deep","follow-ups":"off"}}`); r.Settings["mode"] != "deep" || r.Settings["follow-ups"] != "off" {
 		t.Errorf("settings were not read from the request: %v", r.Settings)
 	}
@@ -525,6 +528,11 @@ func TestInterruptedRunsAreOfferedForResume(t *testing.T) {
 		if code := post(t, srv.URL, `{"resume":"`+bad+`"}`); code != http.StatusBadRequest {
 			t.Errorf("resume %q = %d, want 400", bad, code)
 		}
+	}
+	// A resumed run has its own plan: the change was dropped and the run went
+	// on, announced as a change to a plan.
+	if code := post(t, srv.URL, `{"resume":"q-1.ab12.partial.json","refine":"more"}`); code != http.StatusBadRequest {
+		t.Errorf("a resume with a change = %d, want 400", code)
 	}
 	if code := post(t, srv.URL, `{"resume":"q-1.ab12.partial.json"}`); code != http.StatusAccepted {
 		t.Fatalf("resume = %d", code)

@@ -449,7 +449,7 @@ func ReadingMarkdown(cs []Clarification) string {
 	var sb strings.Builder
 	sb.WriteString("**Read as:**\n\n")
 	for _, c := range cs {
-		fmt.Fprintf(&sb, "- %s **%s**\n", c.Question, c.Answer)
+		fmt.Fprintf(&sb, "- %s **%s**\n", cmp.Or(c.Question, "Asked of the plan:"), c.Answer)
 	}
 	return sb.String() + "\n"
 }
