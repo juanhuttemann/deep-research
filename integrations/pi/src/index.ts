@@ -1492,7 +1492,10 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			if (pick.kind === "cancel" || o.signal.aborted) return undefined;
 			if (pick.kind === "start") {
 				const missing = o.requested.filter((id) => !revisit.some((p) => p.id === id));
-				if (missing.length || ((o.query || o.wantsReread) && !revisit.length)) {
+				// Only for pages the user asked to read again: the agent may search
+				// the saved runs on its own first, so an offer alone says
+				// nothing of what they want, and a fresh run must just start.
+				if (missing.length || (o.wantsReread && !revisit.length)) {
 					const proceed = revisit.length ? "Start with selected pages only" : "Start without rereading";
 					const title = missing.length ? `Requested pages not selected: ${missing.map((id) => refs.label(id)).join(", ")}` : "No saved pages selected";
 					const choice = await pickWithNotice(ctx, title, ["Back to settings", proceed], { signal: o.signal });

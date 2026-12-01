@@ -2224,21 +2224,27 @@ test("the start screen offers the last search's pages the agent left off", async
 	});
 });
 
-test("starting with an unselected offer requires explicit approval for fresh research", async () => {
-	await offering({}, async (f, log) => {
-		await kbSearch(f);
-		let confirmations = 0;
-		const { ctx, seen } = uiCtx(f, (title, options) => {
-			if (title !== "No saved pages selected") return startFresh(title, options);
-			assert.ok(logged(log).every(readOnly), "research began before the user confirmed a fresh run");
-			return confirmations++ === 0 ? "Back to settings" : "Start without rereading";
+// The agent searches the saved runs on its own before a new run. That alone
+// made Start ask "No saved pages selected" of a user who had already answered
+// that they wanted a fresh run.
+test("a fresh run after the agent's own search starts without asking about saved pages", async () => {
+	for (const answer of [undefined, "start a new run"]) {
+		await offering({}, async (f, log) => {
+			await userSays(f, "research q");
+			await kbSearch(f);
+			if (answer) await userSays(f, answer);
+			const { ctx, seen } = uiCtx(f, (title, options) => {
+				// Closed, not answered "Back to settings": that reopens it forever.
+				if (title === "No saved pages selected" || seen.titles.filter((x) => x === "deep-research settings").length > 1) return undefined;
+				return title === "deep-research settings" ? "▶ Start" : options[0];
+			});
+			const result = await research(f, ctx);
+			assert.equal(result.details.outcome.status, "complete");
+			assert.ok(!seen.titles.includes("No saved pages selected"), JSON.stringify(seen.titles));
+			assert.equal(seen.titles.filter((title) => title === "deep-research settings").length, 1);
+			assert.ok(!logged(log).some((a) => a.some((x) => x.startsWith("--revisit") || x.startsWith("--kb="))), JSON.stringify(logged(log)));
 		});
-		const result = await research(f, ctx);
-		assert.equal(result.details.outcome.status, "complete");
-		assert.equal(confirmations, 2);
-		assert.equal(revisitRows(seen).length, 2);
-		assert.ok(!logged(log).some((a) => a.some((x) => x.startsWith("--revisit") || x.startsWith("--kb="))), JSON.stringify(logged(log)));
-	});
+	}
 });
 
 test("declining a plan keeps the revisit offer for a retry", async () => {
@@ -2250,7 +2256,7 @@ test("declining a plan keeps the revisit offer for a retry", async () => {
 		await userSays(f, "Try again.");
 		const retry = uiCtx(f, startFresh);
 		assert.equal((await research(f, retry.ctx)).details.outcome.status, "complete");
-		assert.ok(retry.seen.titles.includes("No saved pages selected"));
+		assert.equal(revisitRows(retry.seen).length, 1);
 		assert.equal(logged(log).filter((a) => a.includes("--plan-only")).length, 2);
 	});
 });
@@ -2276,6 +2282,29 @@ test("explicit reread lists supply omitted or incorrect tool arguments after the
 			assert.deepEqual(plan.filter((a) => a.startsWith("--revisit=")), flags);
 		});
 	}
+});
+
+test("unticking a page the user named asks before starting without it", async () => {
+	await offering({}, async (f, log) => {
+		await kbSearch(f);
+		await userSays(f, "Research q and reread r1.");
+		let opened = false;
+		let unticked = false;
+		const { ctx, seen } = uiCtx(f, (title, options) => {
+			if (title.startsWith("Pages to read again")) {
+				if (unticked) return "Done";
+				unticked = true;
+				return options.find((o) => o.includes("[x]"));
+			}
+			if (title !== "deep-research settings" || seen.titles.some((x) => x.startsWith("Requested pages"))) return undefined;
+			if (opened) return "▶ Start";
+			opened = true;
+			return options.find((o) => o.startsWith("revisit:"));
+		});
+		assert.equal((await research(f, ctx)).details.outcome.status, "cancelled");
+		assert.ok(seen.titles.includes("Requested pages not selected: r1"), JSON.stringify(seen.titles));
+		assert.ok(logged(log).every(readOnly));
+	});
 });
 
 test("ordinal reread requests use one recent numbered search and refuse ambiguity", async () => {

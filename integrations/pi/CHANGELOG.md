@@ -6,6 +6,16 @@ notice when a session starts. Versions before 0.3.0 are listed under
 "Pi extension" in the repository's
 [CHANGELOG](https://github.com/juanhuttemann/deep-research/blob/main/CHANGELOG.md).
 
+## [Unreleased]
+
+### Fixed
+
+- A fresh run starts when you press Start. When the agent had searched
+  the saved runs first, that search alone made Start stop at "No saved pages
+  selected", even after you had asked for a new run. It asks only when you
+  asked for pages to be read again and selected none, or left out one you
+  named.
+
 ## [0.8.1] - 2026-11-30
 
 ### Changed
