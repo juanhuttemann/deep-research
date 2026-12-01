@@ -18,7 +18,7 @@ report as Markdown, PDF and JSON.
 
 [Install](#quick-install) · [See a run](#what-a-run-looks-like) · [Use it from an agent](#use-it-from-an-agent)
 
-![How a run works: the question is planned into sub-topics, each a thread of pages read in parallel, with optional follow-up searches; the pages become claims, the fact-check marks each supported, partial or contradicted, and only what passed reaches the cited report. Saved runs form a knowledge base: drsh kb check and kb search look through them, and --revisit has a new run try the pages you pick again, live](docs/images/pipeline.svg)
+![How a run works: the question is planned into sub-topics, which you can refine, each a thread of pages read in parallel, with optional follow-up searches; the pages become claims, the fact-check marks each supported, partial or contradicted, and only what passed reaches the cited report. Saved runs form a knowledge base: drsh kb check and kb search look through them, and --revisit has a new run try the pages you pick again, live](docs/images/pipeline.svg)
 
 - **Free by default.** OpenRouter's free models and public SearXNG search: a
   free key is all it needs. If a search fails, or you turn search off, the
@@ -99,7 +99,7 @@ cheap request each.
 
 ## What a run looks like
 
-![drsh's start screen set to quick depth, then the brief sizing a question about mixture-of-experts LLMs to two sub-topics, the research with its follow-up searches, the fact-check with a row for each of its calls, the report's answer and a table with their sources, and drsh kb search finding the run's sources](demo.gif)
+![drsh's start screen set to quick depth, then the brief sizing a question about mixture-of-experts LLMs to two sub-topics, a change asked for in words (compare with quantization too) that brings it to five, the research with its follow-up searches, the fact-check with a row for each of its calls, the report's answer, with its sources, and a table comparing routing with quantization, and drsh kb search finding the run's sources](demo.gif)
 
 In the terminal:
 
@@ -141,10 +141,11 @@ whose searches mostly came back empty says so up front, with confidence
 
 `drsh serve` runs the same pipeline from a page on localhost, in a light or a
 dark theme. Type the question and pick the same settings the terminal offers,
-then edit the plan before anything is searched: rename, add or remove
-sub-topics, change the search each one runs, the depth and the follow-ups:
+then change the plan before the research: say in words what to change, or
+rename, add and remove sub-topics, and set the search each one runs, the depth
+and the follow-ups:
 
-![The serve page's plan review for "How close are we to a room-temperature superconductor after LK-99?": the depth, follow-up and report format settings, and four sub-topics for what the planner read as a multi-part question, each with the search it will run](docs/images/web-plan.jpg)
+![The serve page's plan review for "How close are we to a room-temperature superconductor after LK-99?": the depth, follow-up and report format settings, a box to say in words what to change in the plan, and four sub-topics for what the planner read as a multi-part question, each with the search it will run](docs/images/web-plan.jpg)
 
 The live frame shows each sub-agent with its sources, the follow-up searches,
 and the model's reasoning as it streams:

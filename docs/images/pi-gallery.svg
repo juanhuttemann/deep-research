@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" width="1280" height="800" role="img" aria-labelledby="pi-gallery-title pi-gallery-desc" font-family="&quot;JetBrains Mono&quot;,&quot;Cascadia Mono&quot;,&quot;SF Mono&quot;,Menlo,Consolas,&quot;DejaVu Sans Mono&quot;,&quot;Liberation Mono&quot;,monospace">
+<title id="pi-gallery-title">deep research</title>
+<desc id="pi-gallery-desc">You ask, you approve, claims are drawn from the pages read, the fact-check judges them, and saved runs form a knowledge base whose pages you can approve to be read again.</desc>
+<rect width="1280" height="800" fill="#1f2228"/>
+<text x="72" y="140" fill="#c8ccd4" font-size="122" font-weight="700" text-anchor="start">deep research</text>
+<path d="M942,710 H1148 Q1180,710 1180,678 V400 Q1180,368 1148,368 H830" fill="none" stroke="#8c6481" stroke-width="7"/>
+<path d="M806,368 l28,-21 v42 z" fill="#8c6481"/>
+<rect x="74" y="212" width="84" height="84" rx="14" fill="#2c3b42" stroke="#4b7981" stroke-width="5"/>
+<path d="M116,254 m-8,-18 l18,18 l-18,18" fill="none" stroke="#63a8b2" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="200" y="283" fill="#c8ccd4" font-size="82" font-weight="600" text-anchor="start">You ask</text>
+<path d="M116,296 L116,326" fill="none" stroke="#4b7981" stroke-width="7"/>
+<rect x="74" y="326" width="84" height="84" rx="14" fill="#2c3b42" stroke="#4b7981" stroke-width="5"/>
+<path d="M116,368 m-19,2 l13,14 l25,-29" fill="none" stroke="#63a8b2" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="200" y="397" fill="#c8ccd4" font-size="82" font-weight="600" text-anchor="start">You approve</text>
+<path d="M116,410 L116,440" fill="none" stroke="#7d648c" stroke-width="7"/>
+<rect x="74" y="440" width="84" height="84" rx="14" fill="#3a3545" stroke="#7d648c" stroke-width="5"/>
+<path d="M116,482 m-13,-13 h26 v26 h-26 z" fill="none" stroke="#b088c3" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="200" y="511" fill="#c8ccd4" font-size="82" font-weight="600" text-anchor="start">Claims</text>
+<path d="M116,524 L116,554" fill="none" stroke="#857658" stroke-width="7"/>
+<rect x="74" y="554" width="84" height="84" rx="14" fill="#3d3a36" stroke="#857658" stroke-width="5"/>
+<path d="M116,596 m-19,2 l13,14 l25,-29" fill="none" stroke="#bda472" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="200" y="625" fill="#c8ccd4" font-size="82" font-weight="600" text-anchor="start">Fact-check</text>
+<path d="M116,638 L116,668" fill="none" stroke="#8c6481" stroke-width="7"/>
+<rect x="74" y="668" width="84" height="84" rx="14" fill="#3f3542" stroke="#8c6481" stroke-width="5"/>
+<path d="M116,710 m-19,-13 a19,8 0 1 0 38,0 a19,8 0 1 0 -38,0 v26 a19,8 0 0 0 38,0 v-26" fill="none" stroke="#c788b1" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="200" y="739" fill="#c8ccd4" font-size="82" font-weight="600" text-anchor="start">Knowledge base</text>
+<rect x="766" y="562" width="68" height="68" rx="11" fill="#343c37" stroke="#687c5b" stroke-width="4"/>
+<path d="M800,596 m-16,2 l11,11 l20,-24" fill="none" stroke="#8fad77" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="860" y="562" width="68" height="68" rx="11" fill="#3d3a36" stroke="#857658" stroke-width="4"/>
+<path d="M894,596 m-18,6 q9,-18 18,-6 t18,-6" fill="none" stroke="#bda472" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="954" y="562" width="68" height="68" rx="11" fill="#3f343a" stroke="#8e6067" stroke-width="4"/>
+<path d="M988,596 m-13,-13 l26,26 m0,-26 l-26,26" fill="none" stroke="#ca8289" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

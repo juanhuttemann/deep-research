@@ -4,7 +4,7 @@ Ask [Pi](https://pi.dev) a research question and get a cited report, its
 claims checked against the pages it read. Review the plan, watch it work,
 ask follow-ups, and search what your earlier research found.
 
-![Deep research for Pi: you ask, you approve the settings and the plan, sub-agents search and read in parallel, the fact-check judges each claim against the pages, and Pi answers with citations, on Pi’s own model by default. Saved runs form a knowledge base that research_kb searches; a new run tries the pages you tick again, live](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-cover.png)
+![Deep research for Pi: you ask, you approve the settings and the plan, or refine it in words, sub-agents search and read in parallel, the fact-check judges each claim against the pages, and Pi answers with citations, on Pi’s own model by default. Saved runs form a knowledge base that research_kb searches; a new run tries the pages you tick again, live](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-cover.png)
 
 ## Install
 
@@ -33,12 +33,12 @@ Ask Pi to research something, or run `/research question`.
 1. **Settings.** Confirm the question, the depth and the model. Choices the
    agent made are marked `· agent`. Esc stops here, with nothing spent.
 
-   ![The settings screen: Start, then depth, sub-topics, pages per topic, follow-ups, format, words, tables and clarify, with the help for depth under the list](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-settings.png)
+   ![The settings screen: Start, then the question, depth, sub-topics, pages per topic, follow-ups, format, words, tables, clarify and the model, with the help for depth under the list](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-settings.png)
 
 2. **Questions and plan.** Answer the clarifying questions, if any, then
    run, refine (say in words what to change), edit or cancel the plan. It lists earlier runs of the same question.
 
-   ![The plan review: three sub-topics, each with its search, the depth and pages per topic above them, and Run this plan, Edit sub-topics and Cancel below](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-plan.png)
+   ![The plan review: four sub-topics, each with its search, the last one added by the change asked for, which is shown above them as refined: cover Cloudflare Workers too, and Run this plan, Refine, Edit sub-topics and Cancel below](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-plan.png)
 
 3. **Run.** It takes minutes and many model calls. Esc stops a run Pi
    started, `/research-stop` any run; `/research-resume` continues it.

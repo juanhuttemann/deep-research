@@ -43,8 +43,10 @@ any of those is a change to its contract, and its fixtures
 (`integrations/pi/test/fixtures`) must follow.
 `./drsh -p "question"` to exercise the CLI (needs an API key).
 `make diagram` redraws the presentation images, `docs/images/pipeline.svg`
-(the README's run diagram) and `docs/images/pi-cover.svg`/`.png` (the Pi
-extension's cover), from `scripts/pipeline-diagram` (`run.go`, `pi.go`);
+(the README's run diagram), `docs/images/pi-cover.svg`/`.png` (the Pi
+extension's cover) and `docs/images/pi-gallery.svg`/`.png` (its image in
+pi.dev's package list), from `scripts/pipeline-diagram` (`run.go`, `pi.go`,
+`gallery.go`);
 edit those, never the images. Its tests fail while the SVGs differ from the
 drawing or the PNG names another SVG as its source (its pixels are not
 compared: look at it). The PNG step needs Node 22.2+, `npm ci` and
@@ -71,7 +73,9 @@ run material or personal examples in project instructions or fixtures.
 ## Presentation images
 
 `docs/images/pipeline.svg` opens the README and `docs/images/pi-cover.png`
-opens the Pi extension's README and is its gallery preview (`pi.image`).
+opens the Pi extension's README. `docs/images/pi-gallery.png` is its image in
+pi.dev's package list (`pi.image`), which shows it about 168px wide, cropped to
+16:10: a title, the stages, large neutral labels, colour in the marks only.
 Before pushing a feature that changes what either shows or should show (a
 phase, a command, an approval, a call count), bring them up to date:
 
@@ -93,7 +97,7 @@ phase, a command, an approval, a call count), bring them up to date:
 3. A reference the user likes is for its qualities (colour, clarity).
    Never take its composition, card layout, titling or proportions.
 4. Render and look: at full size, at GitHub's column (838px) and, for the
-   cover, at gallery size (about 400px). Fix clipped, touching or
+   gallery image, at 168px. Fix clipped, touching or
    unreadable text first.
 5. Show the user the images and wait for approval. Nothing goes into the
    repo before it.

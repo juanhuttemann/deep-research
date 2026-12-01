@@ -104,6 +104,7 @@ func (c *canvas) runResearch() {
 		c.text(32, runQuestionY+56+16*i, s, small)
 	}
 	c.text(32, runQuestionY+104, subTopicRange(), small.in(cyan))
+	c.text(32, runQuestionY+120, "you can refine it", small)
 }
 
 // runKB is the knowledge base's line: from the report, under the run, and

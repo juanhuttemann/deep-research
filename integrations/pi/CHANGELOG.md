@@ -18,6 +18,14 @@ notice when a session starts. Versions before 0.3.0 are listed under
 - The plan review shows the answers given to the clarifying questions. An
   answer typed under "Other…" left no sign of having been taken.
 
+### Changed
+
+- The image in pi.dev's package list is one that can be read at its size: the
+  stages of a run. The README keeps the diagram.
+- The cover shows that a plan can be refined, and the README's screens are
+  taken again: the plan review with Refine…, and the settings with the
+  question and the model.
+
 ## [0.9.0] - 2026-12-01
 
 ### Changed

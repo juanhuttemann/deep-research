@@ -45,12 +45,13 @@ func drawPi() (string, error) {
 		c.text(p.x, 158, p.name, style{size: 21, weight: 700, hue: p.hue, anchor: "middle"})
 		c.text(p.x, 183, p.detail, style{size: 15.5, hue: dim, anchor: "middle"})
 	}
+	c.text(piApproveX, 204, "refine in words", style{size: 15.5, hue: dim, anchor: "middle"})
 	c.piLines()
 	c.piGates()
 	c.piBoxes()
 	c.piKB()
 	return c.svg("pi-cover", "deep research for Pi",
-		"In Pi you approve the settings, the plan and any saved pages to reread; sub-agents search and read in "+
+		"In Pi you approve the settings, the plan, which you can refine in words, and any saved pages to reread; sub-agents search and read in "+
 			"parallel, the fact-check judges each claim against the pages, and Pi answers with citations.")
 }
 

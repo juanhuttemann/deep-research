@@ -3,7 +3,7 @@ Output "demo.gif"
 Set Shell "bash"
 Set FontSize 16
 Set Width 1200
-Set Height 640
+Set Height 720
 Set Theme "Dracula"
 Set Padding 20
 Set Framerate 20
@@ -14,7 +14,8 @@ Set WaitTimeout 3m
 # with frames and froze the machine. To record it again, DEMO being an
 # absolute path outside the repo (the capture is not committed):
 #   make build
-#   python3 scripts/demo/demo.py record $DEMO     (spends one run's requests)
+#   python3 scripts/demo/demo.py record $DEMO     (spends one run's requests,
+#                                            and a planner call for the refine)
 #   python3 scripts/demo/demo.py cut $DEMO
 #   DEMO=$DEMO vhs demo.tape
 #   scripts/demo/shrink.sh demo.gif

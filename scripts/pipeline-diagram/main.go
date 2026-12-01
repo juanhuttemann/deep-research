@@ -1,8 +1,9 @@
 // Command pipeline-diagram draws the pictures that present drsh:
 // docs/images/pipeline.svg, the run in the README, and
-// docs/images/pi-cover.svg, the Pi extension's cover (png.mjs makes the PNG
-// npm and pi.dev show from it). Edit run.go or pi.go, then run
-// `make diagram`. The tests fail while the checked-in files differ from what
+// docs/images/pi-cover.svg, the Pi extension's cover, and
+// docs/images/pi-gallery.svg, its image in pi.dev's package list (png.mjs
+// makes the PNGs npm and pi.dev show from these two). Edit run.go, pi.go or
+// gallery.go, then run `make diagram`. The tests fail while the checked-in files differ from what
 // this draws, so a hand edit cannot drift from its source.
 //
 // The counts that the pipeline's code fixes (follow-up searches, fact-check
@@ -23,6 +24,7 @@ var pictures = []struct {
 }{
 	{"docs/images/pipeline.svg", drawRun},
 	{"docs/images/pi-cover.svg", drawPi},
+	{"docs/images/pi-gallery.svg", drawGallery},
 }
 
 func main() {

@@ -28,7 +28,7 @@
     "extensions": [
       "./src/index.ts"
     ],
-    "image": "https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-cover.png"
+    "image": "https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-gallery.png"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

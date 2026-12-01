@@ -35,16 +35,18 @@ func TestSVGIsCurrent(t *testing.T) {
 	}
 }
 
-// TestPNGIsCurrent fails when the Pi cover's PNG is not a whole picture made
-// from the checked-in SVG, whose digest png.mjs writes into it.
+// TestPNGIsCurrent fails when a PNG is not a whole picture made from the
+// checked-in SVG, whose digest png.mjs writes into it.
 func TestPNGIsCurrent(t *testing.T) {
-	sum := sha256.Sum256(read(t, "docs/images/pi-cover.svg"))
-	b := read(t, "docs/images/pi-cover.png")
-	if _, err := png.Decode(bytes.NewReader(b)); err != nil {
-		t.Errorf("docs/images/pi-cover.png: %v", err)
-	}
-	if !bytes.Contains(b, []byte("svg-sha256\x00"+hex.EncodeToString(sum[:]))) {
-		t.Errorf("docs/images/pi-cover.png is stale: run make diagram")
+	for _, name := range []string{"docs/images/pi-cover", "docs/images/pi-gallery"} {
+		sum := sha256.Sum256(read(t, name+".svg"))
+		b := read(t, name+".png")
+		if _, err := png.Decode(bytes.NewReader(b)); err != nil {
+			t.Errorf("%s.png: %v", name, err)
+		}
+		if !bytes.Contains(b, []byte("svg-sha256\x00"+hex.EncodeToString(sum[:]))) {
+			t.Errorf("%s.png is stale: run make diagram", name)
+		}
 	}
 }
 

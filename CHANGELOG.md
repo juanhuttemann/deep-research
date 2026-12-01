@@ -21,6 +21,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   got a sub-topic in name, filled with what the results listed.
 - An entry of `--answers` with no `question` is taken as such an instruction;
   it was dropped.
+- The README's run diagram, demo and plan review show refining a plan.
 
 ## [0.45.0] - 2026-12-01
 

@@ -3,7 +3,8 @@
 
 demo.py record DIR   run ./drsh in a 113x39 terminal, from the empty DIR/work,
                      and keep its output in DIR/cap.json. One real run: it
-                     spends that run's model requests.
+                     spends that run's model requests, and a planner call to
+                     refine its plan.
 demo.py cut DIR      re-time DIR/cap.json into DIR/demo.tty and DIR/demo.timing
                      for scriptreplay.
 
@@ -26,6 +27,7 @@ import termios
 import time
 
 QUESTION = "How do mixture-of-experts LLMs cut inference cost?"
+CHANGE = "compare with quantization too"
 ROWS, COLS = 39, 113
 CSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 LEFT_ALT = b"\x1b[?1049l"  # the live frame is over; the report follows
@@ -102,6 +104,19 @@ def record(d):
     s.wait("launch", since, 240)
     s.mark("brief")
     s.pump(4)
+    s.type("p")
+    s.pump(1)
+    since = len(s.text)
+    s.type(CHANGE)
+    s.pump(1)
+    s.type("\r")
+    s.mark("refining")
+    # A planner that fails keeps the plan and says so, with no refined row.
+    s.wait(r"refined  \S|could not plan again", since, 240)
+    if "could not plan again" in s.text[since:]:
+        raise SystemExit(f"the plan was not refined:\n{s.text[-1500:]}")
+    s.mark("refined")
+    s.pump(4)
     since = len(s.text)
     s.type("\r")
     s.mark("launched")
@@ -128,8 +143,8 @@ def cut(d):
     marks = cap["marks"]
     # Seconds each stretch of the run is played in, up to the mark named.
     spans, prev = [], 0
-    for name, seconds in (("start", 1.5), ("asked", 3.6), ("brief", 0.8), ("launched", 3.2),
-                          ("analyze", 5.0), ("check", 2.8), ("summarize", 6.5), ("report", 1.6)):
+    for name, seconds in (("start", 1.5), ("asked", 3.6), ("brief", 0.8), ("refining", 4.0),
+                          ("refined", 1.6), ("launched", 3.0), ("analyze", 5.0), ("check", 2.8), ("summarize", 6.5), ("report", 1.6)):
         spans.append((prev, marks[name], seconds))
         prev = marks[name]
 
