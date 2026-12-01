@@ -2761,6 +2761,16 @@ func stripCodeFence(out string) string {
 
 func parseFactCheck(out string) *FactCheckResult {
 	m, ok := parseJSONObject(out)
+	var result *FactCheckResult
+	if ok {
+		result = factCheckFields(m)
+		if len(result.Verdicts) != 0 || len(result.Inferences) != 0 {
+			return result
+		}
+	}
+	if repaired := repairVerdictSeparator(out); repaired != nil {
+		return factCheckFields(repaired)
+	}
 	if !ok {
 		// The verification pass produced something that is not a verdict.
 		// Nothing in it was checked, so it is recorded as unverified: calling
@@ -2772,6 +2782,10 @@ func parseFactCheck(out string) *FactCheckResult {
 		}
 		return &FactCheckResult{Unverified: []string{text}}
 	}
+	return result
+}
+
+func factCheckFields(m map[string]any) *FactCheckResult {
 	return &FactCheckResult{
 		Verified:       parseVerified(m["verified"]),
 		Unverified:     parseUnverified(m["unverified"]),

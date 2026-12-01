@@ -267,10 +267,13 @@ r2, ...) are governed alike; "recommendation" below means either. The Driver hol
   claim it names is supported and the fact-check judges (by its ID, r1,
   r2, ...) that it follows from them; otherwise it is kept, `blocked`, for
   audit, and the answer names it as not established with the claim that
-  failed. A fact-check that did not run approves nothing. One given claims
-  that answers with no verdict and no inference has judged nothing: it is
-  asked once more, and empty twice it is reported as not run, not read as
-  every claim insufficient.
+  failed. Before retrying an unreadable reply, the Go fact-check parser can
+  repair a prematurely closed verdict list followed by a square bracket at
+  the start of the next verdict. It verifies the boundary with a JSON decoder
+  and accepts the repair only when the entire reply decodes. The usual ID
+  and evidence checks still apply. A fact-check that did not run approves
+  nothing. If a call with claims returns no verdicts or inferences, the
+  Driver retries it once. Two empty replies mark the check as unavailable.
 - The repair pass: when a recommendation is blocked and some claims passed,
   one analyzer call revises the blocked ones from the supported claims only
   (`repairPrompt`); code drops a revision that cites any other claim

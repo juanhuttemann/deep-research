@@ -5,6 +5,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- A misplaced bracket between fact-check verdicts could discard a whole
+  batch of judgments. drsh now recovers that separator when the entire
+  corrected reply is valid JSON, then checks each verdict against its sources.
+
 ### Changed
 
 - Pi's result card shows supported claims first and breaks down insufficient

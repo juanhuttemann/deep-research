@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"reflect"
 	"slices"
 	"strconv"
@@ -2078,5 +2079,58 @@ func TestThePlannersReadingFollowsTheSearchResults(t *testing.T) {
 	}
 	if at := strings.Index(users[1], "Ten generators compared"); at < 0 || strings.Index(users[1], "cover wikis too") < at || !strings.HasSuffix(users[1], readingAsk) {
 		t.Errorf("the reading does not follow the results:\n%s", users[1])
+	}
+}
+
+// A real checker wrote a complete batch but closed verdicts after its first
+// item and opened the next object with a square bracket. The retry did it too.
+func TestFactCheckKeepsVerdictsAcrossMalformedSeparator(t *testing.T) {
+	const first = `{"id":"c1","status":"supported","reason":"one","evidence":[{"source":"page","quote":"a ] and [ inside text"}]}`
+	const second = `"id":"c2","status":"contradicted","reason":"two"}`
+	const prefix = `{"inferences":[],"verdicts":[`
+	const tail = `],"unverified":["a third claim"]}`
+	valid := prefix + first + ", {" + second + tail
+	broken := prefix + first + "], [" + second + tail
+	want := parseFactCheck(valid)
+	if got := parseFactCheck(broken); len(want.Verdicts) != 2 || !reflect.DeepEqual(got, want) {
+		t.Fatalf("malformed separator discarded or changed verdicts: got %+v, want %+v", got, want)
+	}
+}
+
+func TestVerdictSeparatorRepairRequiresAnUnambiguousBoundary(t *testing.T) {
+	for _, raw := range []string{
+		`{"verdicts":[{"id":"c1","reason":"example }], [\"id\":"}]}`,
+		`{"sample":[{"id":"c1"}], ["id":"c2"}]}`,
+		`{"other":{"verdicts":[{"id":"c1"}], ["id":"c2"}]}}`,
+		`{"verdicts":[{"id":"c1"}], ["id":"c2","reason":"cut off`,
+		`{"verdicts":[{"id":"c1"}], ["id":"c2"}]} trailing prose`,
+		`{"verdicts":[{"id":"c1"}, {"id":"c2"}]}`,
+	} {
+		if got := repairVerdictSeparator(raw); got != nil {
+			t.Errorf("unexpected repair of %s: %v", raw, got)
+		}
+	}
+}
+
+// Captured from the public and-or-at-scale checker fixture. Compare every
+// field against correcting only the two observed brackets by hand.
+func TestCapturedFactCheckKeepsEveryJudgment(t *testing.T) {
+	b, err := os.ReadFile("testdata/malformed-verdict-separator.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := string(b)
+	const damaged = `]}], ["id": "c2"`
+	if strings.Count(raw, damaged) != 1 {
+		t.Fatal("capture no longer has the recorded damage")
+	}
+	control := strings.Replace(raw, damaged, `]}, {"id": "c2"`, 1)
+	if !json.Valid([]byte(control)) {
+		t.Fatal("invalid control")
+	}
+	want := parseFactCheck(control)
+	got := parseFactCheck(raw)
+	if len(got.Verdicts) != 6 || !reflect.DeepEqual(got, want) {
+		t.Fatal("recovery changed or lost a judgment in the captured batch")
 	}
 }
