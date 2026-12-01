@@ -24,6 +24,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   of silence)"), with a pause only when there is one. "retrying fact_checker
   in 4m0s" read as a four-minute pause, and two calls of one fact-check
   printed the same line twice.
+- The token total moves through the analysis, the fact-check and the report.
+  It stood still from the research to the end of a run: the checkpoint's
+  recorder did not pass it on.
 - A retried call reports its own attempt: its wait, its count and its
   reasoning start over. They carried on from the failed attempt, so the wait
   included it and the new answer could read "no new output".

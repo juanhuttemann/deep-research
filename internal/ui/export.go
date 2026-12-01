@@ -133,6 +133,9 @@ type TimelineEntry struct {
 	URL    string    `json:"url,omitempty"`
 	SubID  string    `json:"sub_id,omitempty"`
 	Line   string    `json:"line,omitempty"`
+	// Part and Call are a Call event's, which is nothing without them.
+	Part string           `json:"part,omitempty"`
+	Call *agent.CallState `json:"call,omitempty"`
 }
 
 // ReportTitle is what heads a report: the planner's headline with the
@@ -575,6 +578,7 @@ func BuildMeta(res *agent.ResearchResult, timeline []Event, depth string, tokens
 		m.Timeline = append(m.Timeline, TimelineEntry{
 			Type: string(e.Type), Phase: e.Phase, Detail: e.Detail, Time: e.Time,
 			Query: e.Query, Terms: e.Terms, URL: e.URL, SubID: e.SubID, Line: e.Line,
+			Part: e.Part, Call: e.Call,
 		})
 		if e.Type == "citation" && e.SubID != "" {
 			n, ok := notes[e.SubID]

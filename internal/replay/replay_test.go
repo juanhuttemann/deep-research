@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -355,6 +357,52 @@ func TestWrappersForwardScopingButAPlayerHasNone(t *testing.T) {
 	}
 	if _, ok := any(Play(inner, &Trace{})).(agent.SourceScoper); ok {
 		t.Error("a Player claims to scope a search it never makes")
+	}
+}
+
+// progressLive has the channels the live views are fed from.
+type progressLive struct {
+	live
+	set []string
+}
+
+func (p *progressLive) SetStatus(func(string))                 { p.set = append(p.set, "status") }
+func (p *progressLive) SetThinking(func(string, string, bool)) { p.set = append(p.set, "thinking") }
+func (p *progressLive) SetUsage(func(int))                     { p.set = append(p.set, "usage") }
+func (p *progressLive) SetCalls(func(string, agent.CallState)) { p.set = append(p.set, "calls") }
+
+// Every run is recorded for its checkpoint, so a channel the wrappers do not
+// forward is one no run has: the token total stood still from the research to
+// the end, and the fact-check's calls read "waiting" until each was done.
+func TestWrappersForwardEveryProgressChannel(t *testing.T) {
+	a, err := agent.New(agent.Config{OpenAIAPIKey: "k", OpenAIBaseURL: "http://127.0.0.1:1", OpenAIModel: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner := &progressLive{}
+	for name, w := range map[string]agent.Assistant{
+		"recorder": Record(inner, "q", "quick", 0),
+		"resumer":  Resume(inner, &Trace{}),
+		"player":   Play(inner, &Trace{}),
+	} {
+		for i := range reflect.TypeOf(a).NumMethod() {
+			m := reflect.TypeOf(a).Method(i).Name
+			if _, ok := reflect.TypeOf(w).MethodByName(m); strings.HasPrefix(m, "Set") && !ok {
+				t.Errorf("%s does not forward %s", name, m)
+			}
+		}
+		inner.set = nil
+		w.(interface{ SetStatus(func(string)) }).SetStatus(nil)
+		w.(interface {
+			SetThinking(func(string, string, bool))
+		}).SetThinking(nil)
+		w.(interface{ SetUsage(func(int)) }).SetUsage(nil)
+		w.(interface {
+			SetCalls(func(string, agent.CallState))
+		}).SetCalls(nil)
+		if want := []string{"status", "thinking", "usage", "calls"}; !slices.Equal(inner.set, want) {
+			t.Errorf("%s reached %q, want %q", name, inner.set, want)
+		}
 	}
 }
 

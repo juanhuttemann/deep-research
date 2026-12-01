@@ -732,8 +732,9 @@ type impl struct {
 	callf func(part string, s CallState)
 	// usagef receives the run's token total each time a call reports its
 	// usage.
-	usagef func(total int)
-	model  string
+	usagef  func(total int)
+	usageMu sync.Mutex
+	model   string
 	// baseURL is kept so a transport failure can name the endpoint that was
 	// actually tried, which is the one thing the reader has to check.
 	baseURL string
@@ -1530,6 +1531,10 @@ func (a *impl) addUsage(resp *agent.Response) {
 		// two halves.
 		n = u.InputTokenCount + u.OutputTokenCount
 	}
+	// Parallel calls end together: the totals go out in the order they were
+	// reached, or a view's count went back.
+	a.usageMu.Lock()
+	defer a.usageMu.Unlock()
 	total := a.tokens.Add(n)
 	if n > 0 && a.usagef != nil {
 		a.usagef(int(total))

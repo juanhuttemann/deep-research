@@ -6,6 +6,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/microsoft/agent-framework-go/agent"
+	"github.com/microsoft/agent-framework-go/message"
 )
 
 // A tracked call's states are sent when they change, each with the clock it
@@ -104,5 +107,30 @@ func TestUnstreamedRetryIsWaitingAgain(t *testing.T) {
 	}
 	if want := []string{CallRetrying, CallWaiting}; !slices.Equal(got, want) {
 		t.Errorf("states %q, want %q", got, want)
+	}
+}
+
+// Two calls that end together sent their totals in either order, and the
+// count on screen went back.
+func TestTokenTotalsNeverGoBack(t *testing.T) {
+	last := 0
+	a := &impl{usagef: func(total int) {
+		if total < last {
+			t.Errorf("total went from %d back to %d", last, total)
+		}
+		time.Sleep(time.Millisecond)
+		last = total
+	}}
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(func() {
+			r := &agent.Response{}
+			r.Update(&agent.ResponseUpdate{Contents: message.Contents{&message.UsageContent{Details: message.UsageDetails{TotalTokenCount: 10}}}})
+			a.addUsage(r)
+		})
+	}
+	wg.Wait()
+	if last != 200 {
+		t.Errorf("last total %d, want 200", last)
 	}
 }

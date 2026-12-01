@@ -157,12 +157,20 @@ type MultiSink struct {
 	mu       sync.Mutex
 	Sinks    []Sink
 	Timeline []Event
+	// tokens is the highest total sent so far.
+	tokens int
 }
 
 func (m *MultiSink) Emit(e Event) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e = e.withTime()
+	// The total only grows. A sub-agent reads it before its event gets here,
+	// and one that another's newer total overtook took the count back.
+	if e.Tokens > 0 {
+		m.tokens = max(m.tokens, e.Tokens)
+		e.Tokens = m.tokens
+	}
 	m.Timeline = append(m.Timeline, e)
 	for _, s := range m.Sinks {
 		if s == nil {

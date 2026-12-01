@@ -749,6 +749,8 @@ func (r *Resumer) ModelInfo() (string, string)              { return modelInfo(r
 func (r *Resumer) ServedModels() []string                   { return servedModels(r.Assistant) }
 func (r *Resumer) SetStatus(f func(string))                 { setStatus(r.Assistant, f) }
 func (r *Resumer) SetThinking(f func(string, string, bool)) { setThinking(r.Assistant, f) }
+func (r *Resumer) SetUsage(f func(int))                     { setUsage(r.Assistant, f) }
+func (r *Resumer) SetCalls(f func(string, agent.CallState)) { setCalls(r.Assistant, f) }
 
 // A resumed run searches live for what its checkpoint lacks, so it is
 // scoped like any other; a Player searches nothing and is not a scoper.
@@ -765,10 +767,14 @@ func (r *Recorder) ModelInfo() (string, string)              { return modelInfo(
 func (r *Recorder) ServedModels() []string                   { return servedModels(r.Assistant) }
 func (r *Recorder) SetStatus(f func(string))                 { setStatus(r.Assistant, f) }
 func (r *Recorder) SetThinking(f func(string, string, bool)) { setThinking(r.Assistant, f) }
+func (r *Recorder) SetUsage(f func(int))                     { setUsage(r.Assistant, f) }
+func (r *Recorder) SetCalls(f func(string, agent.CallState)) { setCalls(r.Assistant, f) }
 func (p *Player) ModelInfo() (string, string)                { return modelInfo(p.Assistant) }
 func (p *Player) ServedModels() []string                     { return servedModels(p.Assistant) }
 func (p *Player) SetStatus(f func(string))                   { setStatus(p.Assistant, f) }
 func (p *Player) SetThinking(f func(string, string, bool))   { setThinking(p.Assistant, f) }
+func (p *Player) SetUsage(f func(int))                       { setUsage(p.Assistant, f) }
+func (p *Player) SetCalls(f func(string, agent.CallState))   { setCalls(p.Assistant, f) }
 
 func (r *Recorder) CheckDomains(ctx context.Context, domains []string) ([]agent.DomainCheck, error) {
 	return checkDomains(ctx, r.Assistant, domains)
@@ -813,5 +819,19 @@ func setThinking(a agent.Assistant, f func(string, string, bool)) {
 		SetThinking(func(string, string, bool))
 	}); ok {
 		s.SetThinking(f)
+	}
+}
+
+func setUsage(a agent.Assistant, f func(int)) {
+	if s, ok := a.(interface{ SetUsage(func(int)) }); ok {
+		s.SetUsage(f)
+	}
+}
+
+func setCalls(a agent.Assistant, f func(string, agent.CallState)) {
+	if s, ok := a.(interface {
+		SetCalls(func(string, agent.CallState))
+	}); ok {
+		s.SetCalls(f)
 	}
 }

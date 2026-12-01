@@ -139,6 +139,12 @@ func TestFactCheckReportsItsCalls(t *testing.T) {
 	if _, err := d.factCheckAll(context.Background(), a, nil, true); err == nil {
 		t.Fatal("want the failed call's error")
 	}
+	// The saved timeline keeps whose state each was, and what.
+	m := BuildMeta(&agent.ResearchResult{}, sink.TimelineSnapshot(), "quick", 0, 0)
+	if i := slices.IndexFunc(m.Timeline, func(e TimelineEntry) bool { return e.Type == string(Call) }); i < 0 ||
+		m.Timeline[i].Part == "" || m.Timeline[i].Call == nil {
+		t.Errorf("the saved timeline lost the calls: %+v", m.Timeline)
+	}
 	var names []string
 	last := map[string]agent.CallState{}
 	for _, e := range sink.TimelineSnapshot() {
@@ -196,5 +202,21 @@ func TestUnitsLabelNamesEachKind(t *testing.T) {
 		if got := unitsLabel(ids); got != want {
 			t.Errorf("unitsLabel(%v) = %q, want %q", ids, got, want)
 		}
+	}
+}
+
+// A sub-agent's total read before another's was sent, and sent after it,
+// took the count on screen back.
+func TestTokenTotalOnlyGrows(t *testing.T) {
+	sink := &MultiSink{}
+	for _, n := range []int{100, 200, 100, 0} {
+		sink.Emit(Event{Type: Token, Tokens: n})
+	}
+	var got []int
+	for _, e := range sink.TimelineSnapshot() {
+		got = append(got, e.Tokens)
+	}
+	if want := []int{100, 200, 200, 0}; !slices.Equal(got, want) {
+		t.Errorf("totals %v, want %v", got, want)
 	}
 }
