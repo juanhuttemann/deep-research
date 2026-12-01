@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { basename, dirname, sep } from "node:path";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { Call, RunState, SubAgent } from "./events.ts";
-import type { Digest } from "./result.ts";
+import type { Digest, Unconfirmed } from "./result.ts";
 
 export interface OutcomeDetails {
 	status: string;
@@ -304,6 +304,24 @@ function header(o: OutcomeDetails, model: string | undefined, t: Theme): string 
 	return `${mark} ${t.fg("toolTitle", parts.join(" · "))}`;
 }
 
+function insufficientCause(u: Unconfirmed): string {
+	const code = u.reason?.split(":", 1)[0];
+	if (code === "fact_check_unavailable") return "check unavailable";
+	if (code === "quote_not_located") return "quote not found";
+	if (u.checkerInsufficient) return "evidence judged insufficient";
+	return u.reason?.trim() ? "other" : "reason unavailable";
+}
+
+function insufficientBreakdown(claims: Unconfirmed[]): string {
+	const counts = new Map<string, number>();
+	for (const u of claims) {
+		if (u.status !== "insufficient") continue;
+		const cause = insufficientCause(u);
+		counts.set(cause, (counts.get(cause) ?? 0) + 1);
+	}
+	return Array.from(counts, ([cause, n]) => `${n} ${cause}`).join(" · ");
+}
+
 export function outcomeLines(d: ResearchDetails, expanded: boolean, t: Theme): string[] {
 	const o = d.outcome;
 	if (!o) {
@@ -314,14 +332,29 @@ export function outcomeLines(d: ResearchDetails, expanded: boolean, t: Theme): s
 		lines.push(t.fg(o.status === "complete" ? "muted" : "warning", oneLine(o.detail, expanded ? 2000 : 160)));
 	}
 	const g = o.digest;
-	if (g?.factChecked) {
+	if (g && (g.factChecked || (!g.instant && g.unconfirmed.length > 0))) {
 		const counts = Object.entries(g.verdicts).map(([k, n]) => `${n} ${k}`);
 		// The claims as the run concluded them: the fact-check's verdicts,
 		// the quote check after it, and the program's arithmetic.
 		lines.push(t.fg("muted", `claims: ${counts.join(", ") || "none checked"} · ${sourcesLine(g.sources, g.cited)}`));
+		const supported = g.supported ?? [];
+		const positives = expanded ? supported : supported.slice(0, 3);
+		for (const claim of positives) {
+			lines.push(`  ${t.fg("success", "supported")} ${oneLine(claim, expanded ? 400 : 100)}`);
+		}
+		if (positives.length < supported.length) {
+			lines.push(t.fg("dim", `  … ${supported.length - positives.length} more supported`));
+		}
+		const breakdown = insufficientBreakdown(g.unconfirmed);
+		if (breakdown) lines.push(t.fg("muted", `insufficient: ${breakdown}`));
 		const shown = expanded ? g.unconfirmed : g.unconfirmed.slice(0, 3);
 		for (const u of shown) {
 			lines.push(`  ${t.fg("warning", u.status)} ${oneLine(u.claim, expanded ? 400 : 100)}`);
+			if (expanded && u.reason?.trim()) {
+				const reason = u.reason.replace(/^fact_check_unavailable\b/, "Check unavailable")
+					.replace(/^quote_not_located\b/, "Quote not found").replace(/\s+/g, " ").trim();
+				lines.push(t.fg("muted", `    ${reason}`));
+			}
 		}
 		if (shown.length < g.unconfirmed.length) {
 			lines.push(t.fg("dim", `  … ${g.unconfirmed.length - shown.length} more unconfirmed`));

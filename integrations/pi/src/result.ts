@@ -8,6 +8,7 @@ export interface Unconfirmed {
 	claim: string;
 	status: string;
 	reason?: string;
+	checkerInsufficient?: boolean;
 }
 
 export interface Blocked {
@@ -39,6 +40,8 @@ export interface Digest {
 	// before its fact-check did (a late phase failed: incomplete).
 	factChecked: boolean;
 	verdicts: Record<string, number>;
+	// Older Pi transcript cards saved only the supported count.
+	supported?: string[];
 	unconfirmed: Unconfirmed[];
 	blocked: Blocked[];
 	figures: Figure[];
@@ -109,13 +112,18 @@ function decided(j: RunJSON): Unconfirmed[] {
 	const byId = new Map(verdicts.map((v) => [v.id, v]));
 	const claims = j.analysis?.claims ?? [];
 	if (!claims.length) {
-		return verdicts.map((v) => ({ id: v.id, claim: v.claim ?? "", status: v.status, reason: v.reason }));
+		return verdicts.map((v) => ({ id: v.id, claim: v.claim ?? "", status: v.status, reason: v.reason, checkerInsufficient: v.status === "insufficient" || undefined }));
 	}
 	const out: Unconfirmed[] = [];
 	for (const c of claims) {
 		const v = byId.get(c.id);
 		const status = c.status || v?.status;
-		if (status) out.push({ id: c.id, claim: c.claim || v?.claim || "", status, reason: c.note || v?.reason });
+		if (!status) continue;
+		const reason = c.note || v?.reason;
+		// A computed or overridden claim can be insufficient for a different
+		// reason. Attribute it to the checker only when its verdict survived.
+		const checkerInsufficient = status === "insufficient" && v?.status === status && (!c.note || c.note === v.reason);
+		out.push({ id: c.id, claim: c.claim || v?.claim || "", status, reason, checkerInsufficient: checkerInsufficient || undefined });
 	}
 	return out;
 }
@@ -176,6 +184,7 @@ export function digest(raw: unknown): Digest {
 		instant: j.depth === "instant",
 		factChecked: j.depth !== "instant" && j.fact_check != null,
 		verdicts: counts,
+		supported: all.filter(c => c.status === "supported").map(c => c.claim || c.id),
 		unconfirmed,
 		blocked,
 		figures,

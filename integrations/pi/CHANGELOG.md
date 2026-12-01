@@ -6,6 +6,14 @@ notice when a session starts. Versions before 0.3.0 are listed under
 "Pi extension" in the repository's
 [CHANGELOG](https://github.com/juanhuttemann/deep-research/blob/main/CHANGELOG.md).
 
+## [Unreleased]
+
+### Changed
+
+- Pi's result card shows supported claims first and breaks down insufficient
+  claims by cause. Expand the card for all claims and the saved reason
+  beneath each unconfirmed claim.
+
 ## [0.10.0] - 2026-12-01
 
 ### Added

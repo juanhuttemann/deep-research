@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { initialState, reduce } from "../src/events.ts";
-import { clock, costText, count, filesLines, progressLines, type ResearchDetails, sourcesLine, statusLabel, tickMs } from "../src/render.ts";
+import { clock, costText, count, filesLines, outcomeLines, progressLines, type ResearchDetails, sourcesLine, statusLabel, tickMs } from "../src/render.ts";
+
+import { digest } from "../src/result.ts";
 
 const plain = { fg: (_c: string, s: string) => s, bold: (s: string) => s, italic: (s: string) => s } as unknown as Theme;
 
@@ -200,4 +202,60 @@ test("the fact-check's parallel calls have a row each, in place, instead of the 
 test("a view saved before the calls had rows still draws", () => {
 	const { calls: _, ...old } = initialState();
 	assert.doesNotThrow(() => progressLines({ question: "q", stage: "run", started: 0, state: old as never }, plain, 0));
+});
+
+test("the card explains every insufficient claim, including rows hidden when collapsed", () => {
+	const claims = [
+		{ id: "a", claim: "One", status: "insufficient", note: "fact_check_unavailable: retry failed" },
+		{ id: "b", claim: "Two", status: "insufficient", note: "quote_not_located: passage missing" },
+		{ id: "c", claim: "Three", status: "partial", note: "Only the first part is supported." },
+		{ id: "d", claim: "Four", status: "insufficient", note: "The source omits the year." },
+		{ id: "e", claim: "Five", status: "insufficient", note: "the fact-check gave it conflicting verdicts" },
+		{ id: "f", claim: "Six", status: "insufficient" },
+	];
+	const g = digest({ analysis: { claims }, fact_check: { verdicts: [
+		{ id: "b", status: "supported" },
+		{ id: "d", status: "insufficient", reason: claims[3].note },
+		{ id: "e", status: "insufficient", reason: "First verdict" },
+	] } });
+	const card: ResearchDetails = { question: "q", stage: "done", outcome: { status: "complete", artifacts: [], digest: g } };
+	const short = outcomeLines(card, false, plain);
+	assert.ok(short.includes("insufficient: 1 check unavailable · 1 quote not found · 1 evidence judged insufficient · 1 other · 1 reason unavailable"));
+	assert.ok(short.some(l => l.includes("3 more unconfirmed")));
+	assert.ok(!short.some(l => l.includes("retry failed")));
+	const full = outcomeLines(card, true, plain);
+	for (const [claim, reason] of [["One", "Check unavailable: retry failed"], ["Two", "Quote not found: passage missing"],
+		["Three", claims[2].note], ["Four", claims[3].note], ["Five", claims[4].note]]) {
+		const row = full.findIndex(l => l.trimEnd().endsWith(" " + claim));
+		assert.ok(row >= 0);
+		assert.equal(full[row + 1].trim(), reason);
+	}
+});
+
+test("a whole failed check still explains its claims and an instant card has no breakdown", () => {
+	const g = digest({ depth: "quick", analysis: { claims: [
+		{ id: "a", claim: "One", status: "insufficient", note: "fact_check_unavailable" },
+	] } });
+	const card: ResearchDetails = { question: "q", stage: "done", outcome: { status: "complete", artifacts: [], digest: g } };
+	assert.ok(outcomeLines(card, true, plain).includes("    Check unavailable"));
+	g.instant = true;
+	assert.ok(!outcomeLines(card, true, plain).some(l => l.includes("insufficient")));
+});
+
+test("supported claim text leads both views even when unconfirmed claims came first", () => {
+	const claims = [
+		{ id: "c1", claim: "Unresolved", status: "insufficient", note: "quote_not_located: missing" },
+		...["First", "Second", "Third", "Fourth"].map((claim, i) => ({ claim, id: "s" + i, status: "supported" })),
+	];
+	const g = digest({ analysis: { claims }, fact_check: { verdicts: [{ id: "c1", status: "supported" }] } });
+	const card: ResearchDetails = { question: "q", stage: "done", outcome: { status: "complete", artifacts: [], digest: g } };
+	for (const expanded of [false, true]) {
+		const rows = outcomeLines(card, expanded, plain);
+		assert.deepEqual(rows.slice(2, 5), ["  supported First", "  supported Second", "  supported Third"]);
+		assert.equal(rows[5], expanded ? "  supported Fourth" : "  … 1 more supported");
+		assert.equal(rows[6], "insufficient: 1 quote not found");
+		assert.equal(rows[7], "  insufficient Unresolved");
+	}
+	delete g.supported;
+	assert.ok(outcomeLines(card, true, plain).includes("  insufficient Unresolved"), "older transcript card");
 });

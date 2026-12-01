@@ -5,6 +5,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- Pi's result card shows supported claims first and breaks down insufficient
+  claims by cause. Expand the card for all claims and the saved reason
+  beneath each unconfirmed claim.
+
 ## [0.46.0] - 2026-12-01
 
 ### Added

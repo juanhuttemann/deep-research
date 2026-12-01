@@ -45,8 +45,10 @@ Ask Pi to research something, or run `/research question`.
 
    ![A research run in Pi: the planned sub-topics searched, two follow-up searches running, and the searches, pages and sources so far](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research.png)
 
-4. **Result.** The confidence and the claims, with those the fact-check did
-   not confirm. Ctrl+O shows them all. Pi answers from the report, with its
+4. **Result.** The card shows confidence, then previews up to three supported
+   claims followed by up to three unconfirmed claims. The card breaks down insufficient claims by cause, including
+   unavailable checks and quotes missing from the cited page. Ctrl+O shows
+   every supported claim, followed by every unconfirmed claim with its saved reason. Pi answers from the report, with its
    citations.
 
    ![The result of a run: complete, confidence high, 7 claims supported and 1 partial, with the partial claim named and the run's files](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-result.png)
