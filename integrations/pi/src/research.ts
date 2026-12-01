@@ -229,7 +229,7 @@ async function refine(c: Call, details: ResearchDetails, plan: unknown, text: st
 		if (r.aborted) return { failed: "stopped" };
 		const why = r.done?.detail || r.stderr.trim().slice(-300) || "drsh ended without a plan";
 		// drsh 0.45 and older have no --refine.
-		return { failed: /unknown flag: --refine/.test(why) ? "this drsh cannot change a plan in words: run `drsh update` (newer than 0.45)" : why };
+		return { failed: /unknown flag: --refine/.test(why) ? "this drsh cannot change a plan in words: run `drsh update` (0.46 or newer)" : why };
 	} catch (err) {
 		return { failed: (err as Error).message };
 	} finally {

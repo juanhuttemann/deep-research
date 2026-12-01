@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-01
+
 ### Added
 
 - A plan can be refined in words before it runs: `p` in the terminal's brief,

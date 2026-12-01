@@ -23,8 +23,8 @@ curl -fsSL https://raw.githubusercontent.com/juanhuttemann/deep-research/main/sc
 iex (irm https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.ps1)
 ```
 
-It needs drsh 0.30.0 or newer, and 0.44.0 to search earlier runs or read
-their pages again.
+It needs drsh 0.30.0 or newer, 0.44.0 to search earlier runs or read their
+pages again, and 0.46.0 to refine a plan.
 
 ## Use
 

@@ -114,9 +114,10 @@ In the terminal:
 3. **Research brief**: the planned sub-topics. The planner sizes the plan to
    the question and says how it read it: a narrow question gets one or two
    sub-topics, a multi-part one a sub-topic per part, a comparison one per
-   alternative. Add, rename or delete them, change the depth (`d`), turn
-   the follow-up searches off (`f`), pick the report's format (`t`) or
-   answer the questions again (`c`), then press Enter.
+   alternative. Say in words what to change (`p`), add, rename or delete
+   them, change the depth (`d`), turn the follow-up searches off (`f`), pick
+   the report's format (`t`) or answer the questions again (`c`), then press
+   Enter.
 4. **Live frame**: the pipeline stage, one row per parallel sub-agent, the
    sources as they are read, and a status line for the model call in flight,
    or a row for each of the fact-check's parallel calls.

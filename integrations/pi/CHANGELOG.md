@@ -6,12 +6,12 @@ notice when a session starts. Versions before 0.3.0 are listed under
 "Pi extension" in the repository's
 [CHANGELOG](https://github.com/juanhuttemann/deep-research/blob/main/CHANGELOG.md).
 
-## [Unreleased]
+## [0.10.0] - 2026-12-01
 
 ### Added
 
 - "Refine…" in the plan review: say in words what to change, and the plan is
-  made again for it. Needs a drsh newer than 0.45.
+  made again for it. Needs drsh 0.46.
 
 ### Fixed
 
