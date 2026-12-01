@@ -116,7 +116,10 @@ type Renderer struct {
 	instant bool
 	detail  string
 	// status is the latest transient progress line of the current phase.
-	status   string
+	status string
+	// calls are the phase's parallel calls, which have a row each in place
+	// of the status line they would take in turn.
+	calls    []callRow
 	question string
 
 	tokens  int
@@ -390,7 +393,7 @@ func (r *Renderer) apply(e Event) {
 	case PlanReady:
 		r.planReady(e.Plan)
 	case Phase:
-		r.phase, r.detail, r.status = e.Phase, e.Detail, ""
+		r.phase, r.detail, r.status, r.calls = e.Phase, e.Detail, "", nil
 		r.phaseLog(e.Phase)
 		if r.mode == "brief" || r.mode == "" {
 			r.mode = "tree"
@@ -421,6 +424,8 @@ func (r *Renderer) apply(e Event) {
 		r.pushActivity(e.SubID, "! "+e.Detail)
 	case Thinking:
 		r.think(e)
+	case Call:
+		r.applyCall(e)
 	case Report:
 		r.done = true
 	}
@@ -1080,7 +1085,7 @@ func (r *Renderer) treeLines() []string {
 		out := append(head, r.viewLines(r.rows-1-len(head)-len(foot)-1)...)
 		return append(append(out, r.rule()), foot...)
 	}
-	agents := r.agentLines()
+	agents := r.agentLines(r.rows - 1 - len(head) - len(foot) - 1)
 
 	// The activity tail is the elastic section: it takes whatever rows the
 	// fixed sections leave, so the frame height is constant and the header,
@@ -1100,9 +1105,29 @@ func (r *Renderer) treeLines() []string {
 	return append(out, foot...)
 }
 
+// treeCap is the most rows the tree takes of room: half the viewport, so a
+// wide plan cannot squeeze the header and footer off the screen. The calls of
+// a phase come first, its research being over: a row each where that leaves
+// the tree any, or the one that sums them up.
+func (r *Renderer) treeCap(room int) int {
+	most := max(r.rows/2, 3)
+	if len(r.calls) == 0 {
+		return most
+	}
+	left := room - 1 - len(r.calls)
+	if left < 1 {
+		left = room - 2 // the summary's
+	}
+	if slices.ContainsFunc(r.order, isFollowUp) {
+		left-- // their divider, which a tree of one row has not
+	}
+	return max(min(most, left), 1)
+}
+
 // agentLines renders one fixed row per sub-agent, plus an overflow marker when
-// the plan is wider than the space available.
-func (r *Renderer) agentLines() []string {
+// the plan is wider than the space available, and what the run is doing. room
+// is the rows they have between them.
+func (r *Renderer) agentLines(room int) []string {
 	if len(r.order) == 0 {
 		return []string{r.T.dim("  waiting for the planner…")}
 	}
@@ -1114,10 +1139,8 @@ func (r *Renderer) agentLines() []string {
 	}
 	nameCol = min(nameCol, r.nameColCap())
 
-	// Cap the tree at half the viewport so a wide plan cannot squeeze the
-	// header and footer off the screen.
 	shown, hidden := r.order, 0
-	if cap := max(r.rows/2, 3); len(shown) > cap {
+	if cap := r.treeCap(room); len(shown) > cap {
 		shown, hidden = shown[:cap-1], len(shown)-(cap-1)
 	}
 
@@ -1151,11 +1174,12 @@ func (r *Renderer) agentLines() []string {
 		// in rows under this one and, replaced as it streamed, too hard to
 		// read and follow; the serve page shows it whole, from the thinking
 		// events.
-		if r.status != "" {
+		if r.status != "" && len(r.calls) == 0 {
 			text, _, _ = strings.Cut(r.status, "\n")
 		}
 		out = append(out, fmt.Sprintf("  %s %s",
 			r.T.cyan(spinnerFrames[r.frame%len(spinnerFrames)]), text))
+		out = append(out, r.callLines(room-len(out))...)
 	}
 	return out
 }

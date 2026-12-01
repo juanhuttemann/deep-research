@@ -262,7 +262,7 @@ func TestNonResearchPhaseShowsWhatItIsDoing(t *testing.T) {
 	r.Emit(Event{Type: Phase, Phase: "Analyze", Detail: "Synthesizing findings"})
 
 	r.mu.Lock()
-	rows := strings.Join(r.agentLines(), "\n")
+	rows := strings.Join(r.agentLines(r.rows), "\n")
 	r.mu.Unlock()
 	if !strings.Contains(rows, "Synthesizing findings") {
 		t.Errorf("analyze phase does not say what it is doing:\n%s", rows)
@@ -271,7 +271,7 @@ func TestNonResearchPhaseShowsWhatItIsDoing(t *testing.T) {
 	// A finished run must not keep claiming work is in flight.
 	r.Emit(Event{Type: Report})
 	r.mu.Lock()
-	rows = strings.Join(r.agentLines(), "\n")
+	rows = strings.Join(r.agentLines(r.rows), "\n")
 	r.mu.Unlock()
 	if strings.Contains(rows, "Synthesizing findings") {
 		t.Errorf("finished run still shows in-flight work:\n%s", rows)
@@ -557,7 +557,7 @@ func TestFollowUpSourcesAreLabelled(t *testing.T) {
 		r.Emit(Event{Type: Citation, SubID: id, SubName: "topic " + id, Sources: i + 1})
 	}
 
-	rows := r.agentLines()
+	rows := r.agentLines(r.rows)
 	if len(rows) != 3 || !strings.Contains(rows[1], "follow-up") || !strings.Contains(rows[2], "topic f1") {
 		t.Errorf("follow-up row is not set apart from the plan:\n%s", strings.Join(rows, "\n"))
 	}
@@ -812,7 +812,7 @@ func TestActivityNamesTheSubAgent(t *testing.T) {
 		!strings.Contains(rows[0], r.T.gray("search")+"  lk-99 replication") {
 		t.Errorf("search row = %q, want the sub-agent's name in its hue, not its ID", rows[0])
 	}
-	if !strings.Contains(strings.Join(r.agentLines(), "\n"), hue+"Replication status") {
+	if !strings.Contains(strings.Join(r.agentLines(r.rows), "\n"), hue+"Replication status") {
 		t.Errorf("the tree does not show the sub-agent in the tail's hue")
 	}
 	if !strings.Contains(rows[1], r.T.gray("searxng   10 results from search.example")) {

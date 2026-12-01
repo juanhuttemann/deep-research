@@ -46,6 +46,7 @@ JavaScript functions in `index.html` that draw it on the page.
 | `tree-lines` | A topic's tree row shows what it is doing now: its latest search, read or verify line, or the detail of its error. | `Renderer.applySourceEvent`, `Renderer.apply` | `sourceEvent`, `node` |
 | `source-split` | The source total says how many came from revisited pages and the follow-up round: "N sources (R revisited + X planned + Y follow-up)", each part shown when there are any. | `Renderer.footerLines`, `Renderer.followUpTotal`, `sourceSplit` | `footer`, `sourceSplit` |
 | `status-row` | The status row (the model being asked, its first line of reasoning) shows only outside the research, whose tree already moves. | `Renderer.statusShown` | `status` |
+| `fact-check-calls` | While the fact-check runs as several calls at once, each has a row, in an order that does not change: ○ waiting (yellow when stalled or retrying), ● thinking or writing, ✓ done, ✗ failed; its name ("claims c1-c6", "recommendations r1-r2, conclusion k1"); and its attempt, clock or count. The status row then shows the phase's detail. The rows go when a phase event follows. A run recorded without `call` events keeps the status line. | `Renderer.applyCall`, `Renderer.callLines`, `callText` | `call`, `drawCalls`, `callText` |
 | `counts` | Counts read as 12.3k and 1.2M; times as m:ss, and h:mm:ss past an hour. | `formatCount`, `formatDuration` | `fmtNum`, `clock` |
 | `report-title` | A run is headed by the planner's short title, with the question under it in smaller type. A run with no title (instant, older runs, a planner that gave none) is headed by its question alone. | `ReportTitle`, `writeTitle`, `Renderer.reportLines` | `showTitle` |
 | `run-numbers` | The past runs (`/resume` in the terminal, the start screen's list on the page) number the runs of one question when there are several: 1 for `<name>.json`, N for a rerun's `<name>-N.json`, after the time ("· run 2"). A question run once, and a stopped run, are not numbered. | `Sessions`, `numberRuns` | `loadRuns` (the number from `/api/runs`, counted by the server over the whole directory) |
@@ -64,6 +65,9 @@ JavaScript functions in `index.html` that draw it on the page.
 - **How much is kept.** Both keep the run's last 5,000 activity rows. An open
   topic on the page lists up to 200 of them, where the terminal shows as many
   as fit on screen.
+- **Calls in a short frame.** A terminal with no room for a row per call
+  shows one that counts those running and names the one silent longest
+  (`Renderer.callSummary`). The page scrolls.
 - **Thinking.** The page also has a whole-run "thinking" block with every
   call's reasoning, which the terminal shows only inside phase views. A phase
   view on the page hides that block, because the view shows the same text.

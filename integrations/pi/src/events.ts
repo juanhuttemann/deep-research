@@ -17,6 +17,25 @@ export interface DomainCheck {
 	detail?: string;
 }
 
+// CallState is how one of a phase's parallel calls is doing
+// (agent.CallState). Seconds is how long the state's clock had run when the
+// event was sent.
+export interface CallState {
+	state: string;
+	attempt?: number;
+	attempts?: number;
+	judged?: number;
+	asked?: number;
+	seconds?: number;
+}
+
+// Call is one of the fact-check's calls in the view: its state, and when the
+// state's clock started.
+export interface Call extends CallState {
+	part: string;
+	since: number;
+}
+
 export interface DrshEvent {
 	type: string;
 	time?: string;
@@ -38,6 +57,7 @@ export interface DrshEvent {
 	progress?: number;
 	line?: string;
 	part?: string;
+	call?: CallState;
 	transient?: boolean;
 	artifacts?: string[];
 	checkpoint?: string;
@@ -72,6 +92,9 @@ export interface RunState {
 	// and the fact-check showed the analysis's last line under its own
 	// header for minutes.
 	status: string;
+	// calls are the phase's parallel calls, in the order drsh names them. A
+	// drsh before 0.45 sends none, and the status line is all there is.
+	calls: Call[];
 	// checked is what the fact-check has said of its own progress, in
 	// drsh's words: how it split the check, the tally once its verdicts are
 	// applied ("11 of 12 claims supported…"), the revisions it approved.
@@ -90,6 +113,7 @@ export function initialState(): RunState {
 		sources: 0,
 		tokens: 0,
 		status: "",
+		calls: [],
 		checked: [],
 		errors: [],
 		domains: [],
@@ -152,6 +176,17 @@ function subagent(s: RunState, e: DrshEvent): void {
 	if (e.line) a.line = e.line;
 }
 
+function call(s: RunState, e: DrshEvent): void {
+	if (!e.call || !e.part) {
+		return;
+	}
+	const at = Date.parse(e.time ?? "");
+	const c: Call = { ...e.call, part: e.part, since: (Number.isNaN(at) ? Date.now() : at) - (e.call.seconds ?? 0) * 1000 };
+	const i = s.calls.findIndex((x) => x.part === e.part);
+	if (i < 0) s.calls.push(c);
+	else s.calls[i] = c;
+}
+
 // reduce folds one event into the state, in place, and returns it.
 export function reduce(s: RunState, e: DrshEvent): RunState {
 	switch (e.type) {
@@ -159,6 +194,10 @@ export function reduce(s: RunState, e: DrshEvent): RunState {
 			s.phase = e.phase ?? s.phase;
 			s.phaseDetail = e.detail ?? "";
 			s.status = "";
+			s.calls = [];
+			break;
+		case "call":
+			call(s, e);
 			break;
 		case "subagent":
 			subagent(s, e);
@@ -174,6 +213,7 @@ export function reduce(s: RunState, e: DrshEvent): RunState {
 			s.phase = e.phase || "Report";
 			s.phaseDetail = e.detail ?? "";
 			s.status = "";
+			s.calls = [];
 			if (e.sources) s.sources = e.sources;
 			break;
 		case "citation":

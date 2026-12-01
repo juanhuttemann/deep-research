@@ -470,6 +470,11 @@ func wireProgress(a agent.Assistant, emit func(Event)) {
 			emit(e)
 		})
 	}
+	if s, ok := a.(interface {
+		SetCalls(func(string, agent.CallState))
+	}); ok {
+		s.SetCalls(func(part string, st agent.CallState) { emit(Event{Type: Call, Part: part, Call: &st}) })
+	}
 	if s, ok := a.(interface{ SetUsage(func(int)) }); ok {
 		s.SetUsage(func(total int) { emit(Event{Type: Token, Tokens: total}) })
 	}

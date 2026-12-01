@@ -73,7 +73,7 @@ func TestCheckPartsGiveEachCallItsOwnShare(t *testing.T) {
 	if !isInferenceCheck(inf) || !strings.Contains(inf, "premise c12: claim 12") || strings.Contains(inf, "evidence text") {
 		t.Errorf("the inference call should name each premise and carry no findings:\n%s", inf)
 	}
-	if parts[0].label != "claims c1-c6" || parts[2].label != "inferences" {
+	if parts[0].label != "claims c1-c6" || parts[2].label != "conclusion k1" {
 		t.Errorf("labels %q, %q", parts[0].label, parts[2].label)
 	}
 

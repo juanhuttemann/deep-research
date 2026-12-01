@@ -222,6 +222,19 @@ button.step:hover, button.step.open { text-decoration: underline; text-underline
 
 .status { padding: 10px 2ch 0; }
 .status .now { display: flex; gap: 1ch; }
+.calls { display: grid; grid-template-columns: 1ch fit-content(60%) minmax(0, 1fr); gap: 0 2ch; padding: 0 2ch 0 4ch; }
+.calls[hidden] { display: none; }
+.calls .mk { color: var(--dim); }
+.calls .mk.thinking, .calls .mk.writing { color: var(--cyan); }
+.calls .mk.stalled, .calls .mk.retrying { color: var(--yellow); }
+.calls .mk.done { color: var(--green); }
+.calls .mk.failed { color: var(--red); }
+.calls .nm { overflow-wrap: anywhere; }
+.calls .st { color: var(--dim); }
+@media (max-width: 640px) {
+  .calls { grid-template-columns: 1ch minmax(0, 1fr); }
+  .calls .st { grid-column: 2; }
+}
 .notice { padding: 10px 2ch 0; color: var(--yellow); }
 .notice .btn { margin-left: 1ch; }
 
@@ -597,6 +610,7 @@ mark { background: var(--yellow); color: var(--bg); }
         <div id="note" class="notice" hidden></div>
         <div id="scrape-note" class="notice" hidden></div>
         <div id="status" class="status" data-feature="status-row" hidden><div class="now"><span class="spin"></span><span id="status-now"></span></div></div>
+        <div id="calls" class="calls" data-feature="fact-check-calls" hidden></div>
         <div id="sources-check" class="sources" hidden></div>
         <div id="agents" class="agents" data-feature="topic-colours topic-labels tree-lines"></div>
         <div id="phase-view" class="phase-view" data-feature="phase-views" hidden>
@@ -895,6 +909,7 @@ function meter(p) {
 
 const PIPELINE = ["Plan", "Research", "Analyze", "Fact-Check", "Summarize"];
 const loadedAt = Date.now();
+let calls = new Map(), phaseDetail = "";
 let running = false, startedAt = 0, endedAt = 0, phase = "", finished = false, agents = new Map(), events = 0, thoughts = [], reads = { full: 0, snippet: 0 }, revisited = 0;
 // A plan-only run (the first half of Research) ends in the plan review, not
 // in an outcome; its plan arrives as the plan event before its done line.
@@ -926,6 +941,7 @@ function setRunning(on) {
 function reset() {
   agents = new Map(); phase = ""; finished = false; events = 0; startedAt = Date.now(); endedAt = 0; thoughts = []; reads = { full: 0, snippet: 0 }; revisited = 0;
   acts = []; opened = new Set(); phaseAt = new Map(); view = ""; runPlan = null; runPlanSettings = null; stale = new Set();
+  calls = new Map(); phaseDetail = ""; drawCalls();
   $("phase-view").hidden = true; $("agents").hidden = $("activity").hidden = false;
   showTitle("", "");
   for (const id of ["question", "n-split", "agents", "sources-check", "log", "thought-log", "n-thought", "files", "exports", "outcome-msg", "outcome-tag", "mode-label"]) $(id).replaceChildren();
@@ -965,6 +981,33 @@ function status(text) {
   // holds it whole, so the row keeps the line.
   $("status-now").textContent = text.split("\n")[0];
   $("status").hidden = false;
+}
+// The fact-check's parallel calls have a row each, in the order drsh names
+// them, as in the terminal (callLines, calls.go): on the one status line they
+// took turns, and read as one call starting over.
+function call(e) {
+  if (!e.call || !e.part) return;
+  if (!calls.size) status(phaseDetail);
+  calls.set(e.part, { ...e.call, since: (Date.parse(e.time) || Date.now()) - (e.call.seconds || 0) * 1000 });
+  drawCalls();
+}
+function callText(c, now) {
+  const judged = (c.judged || 0) + " of " + (c.asked || 0) + " judged", t = clock(now - c.since);
+  if (c.state === "done") return judged;
+  if (c.state === "failed") return "failed, not checked";
+  if (c.state === "retrying") return "retrying, attempt " + c.attempt + " of " + c.attempts;
+  const text = c.state === "thinking" ? "thinking " + t
+    : c.state === "writing" ? "~" + judged
+    : c.state === "stalled" ? (c.judged ? "~" + judged + " · " : "") + "no new output " + t
+    : "waiting " + t;
+  return c.attempt > 1 ? "attempt " + c.attempt + " · " + text : text;
+}
+const CALL_MARK = { done: "✓", failed: "✗", thinking: "●", writing: "●" };
+function drawCalls() {
+  $("calls").hidden = !calls.size || finished || !running || !!view;
+  if ($("calls").hidden) return;
+  $("calls").replaceChildren(...[...calls].flatMap(([part, c]) => [
+    el("span", "mk " + c.state, CALL_MARK[c.state] || "○"), el("span", "nm", part), el("span", "st", callText(c, Date.now()))]));
 }
 // In plan order, follow-ups ("f1", "f2") after: sub-agents report in
 // parallel, and in arrival order the rows came out shuffled.
@@ -1243,6 +1286,7 @@ function openPhase(p) {
   $("phase-view").hidden = !p;
   // The view holds the phase's reasoning too.
   $("agents").hidden = $("activity").hidden = $("thinking").hidden = !!p;
+  drawCalls();
   if (!p) $("thinking").hidden = !thoughts.length;
   $("pv-body").replaceChildren();
   pvFollow = p.toLowerCase() === phase.toLowerCase() && running;
@@ -1415,7 +1459,8 @@ function handle(e) {
     $("mode-label").textContent = e.plan.instant ? "instant" : e.plan.depth.key + " mode";
     break;
   case "phase":
-    phase = e.phase;
+    phase = e.phase; phaseDetail = e.detail || "";
+    calls = new Map(); drawCalls();
     // The research starts again for the follow-up round; it is still the
     // research, timed from its first start (phaseLog).
     if (!phaseAt.has(e.phase)) phaseAt.set(e.phase, e.time ? Date.parse(e.time) - startedAt : 0);
@@ -1427,9 +1472,10 @@ function handle(e) {
     pushAct(e, "", e.detail ? "▸ " + e.detail.split("\n")[0] : "");
     break;
   case "info":
-    if (e.transient) status(e.detail); else pushAct(e, e.sub_id, e.detail, { info: true });
+    if (e.transient) { if (!calls.size) status(e.detail); } else pushAct(e, e.sub_id, e.detail, { info: true });
     break;
   case "subagent": agent(e); break;
+  case "call": call(e); break;
   case "thinking": think(e); touch(e.phase); break;
   // A citation has no row: its read's green dot already says it was kept.
   case "citation": sourceEvent(e); footer(); break;
@@ -1445,6 +1491,7 @@ function handle(e) {
 setInterval(() => {
   if ($("run").hidden || !startedAt || permalink) return;
   $("elapsed").textContent = clock((running ? Date.now() : endedAt || Date.now()) - startedAt);
+  if (calls.size) drawCalls();
 }, 500);
 
 function done(e) {
@@ -1469,7 +1516,7 @@ function done(e) {
   // A run that ended before this page opened is history: it is in Recent
   // runs, and the page opens on the start screen rather than on it.
   if (endedAt < loadedAt) { show("home"); return; }
-  stepper(); status(""); touch("");
+  stepper(); status(""); drawCalls(); touch("");
   $("run-title").textContent = "Research " + (e.status || "ended");
   $("outcome").hidden = false;
   $("outcome-tag").replaceChildren(tag(OUTCOME[e.status] || ["off", e.status]));

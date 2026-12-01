@@ -576,10 +576,14 @@ on the serve page, not in the terminal), then progress in a unit that
 fits the phase — the part of the analysis being written and its claims so
 far, statements judged for the fact-check, words for the report — with the
 change since the last line, and "no new output for Ns" once the stream stops
-growing. The fact-check runs as several calls at once, each with its own
-line naming its share ("fact-checking claims c1-c6", "fact-checking
-inferences k1-k4"), so the line shows whichever reported last.
-These lines are not added to the activity tail, so they cannot push the
+growing. The fact-check runs as several calls at once, and then each has a
+row of its own in place of the line, in an order that does not change: its
+share ("claims c1-c6", "recommendations r1-r2, conclusion k1"), and whether
+it is waiting, thinking, has judged so many of what it was given ("~3 of 7",
+an estimate until it is done), has gone quiet, or is being retried. A frame
+too short for the rows shows one that counts the calls running and names the
+one silent longest.
+The status lines are not added to the activity tail, so they cannot push the
 source lines out of it; `--jsonl` still carries every one
 (`"transient": true`).
 See [Driving it from another program](#driving-it-from-another-program).
@@ -627,6 +631,16 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
   `drsh --jsonl -p … &` keeps running through Ctrl-C at the script, as
   background jobs do. (The terminal UI handles signals its own way, and
   `serve` is stopped by them, not its runs.)
+- When the fact-check runs as several calls at once, `call` events give each
+  one's state: `part` names it and `call` holds `state` (`waiting`,
+  `thinking`, `writing`, `stalled`, `retrying`, `done` or `failed`),
+  `attempt` of `attempts`, how many of the `asked` statements are `judged`
+  (an estimate until `done`), and `seconds`, how long the state's clock had
+  run at `time`. The first ones list every call, in order; after that one is
+  sent when a call starts an attempt or its state or count changes, not every
+  second. A `phase`
+  event ends them. A count or clock that is zero is left out, as is one that
+  does not apply. Versions 0.44 and earlier send none.
 - During streamed planning, analysis, fact-check and summarization calls,
   a `transient` `info` line arrives every second — waiting for the model
   to start, thinking, the count so far, or "no new output for Ns" after ten
@@ -638,7 +652,7 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
   `status` is `start` on each attempt's first: a retried call starts its
   reasoning over. They carry the `phase` like any other
   event, and the fact-check's, whose calls run at once and interleave, carry
-  the call they belong to in `part` ("claims c1-c6", "inferences k1-k4"):
+  the call they belong to in `part` ("claims c1-c6", "conclusions k2-k4"):
   join each `part`'s own. Retries and which model is asked are `info` lines too,
   planning included. The calls where the model suggests URLs (search off,
   or a search that failed) are unstreamed: they emit a start line

@@ -229,6 +229,44 @@ test("[status-row] the status row stays out of the research", async ({ page }) =
   await expect(page.locator("#status")).toBeHidden();
 });
 
+// The calls' events, after the fact-check starts; times are in the recorded
+// run's clock, which serve moves.
+const factCheck = run.findIndex(e => e.type === "phase" && e.phase === "Fact-Check");
+const callEvents = states => states.map(([part, call]) => ({ type: "call", phase: "Fact-Check", part, call, time: run[factCheck].time }));
+
+test("[fact-check-calls] each parallel call has a row that stays put, and the status is the phase's", async ({ page }) => {
+  await serve(page, factCheck + 1, [
+    ...callEvents([
+      ["claims c1-c6", { state: "waiting", attempt: 1, asked: 6 }],
+      ["claims c7-c13", { state: "waiting", attempt: 1, asked: 7 }],
+      ["recommendations r1-r2, conclusion k1", { state: "waiting", attempt: 1, asked: 3 }],
+      ["conclusions k2-k4", { state: "waiting", attempt: 1, asked: 3 }],
+      ["conclusions k2-k4", { state: "done", judged: 3, asked: 3 }],
+      ["claims c7-c13", { state: "writing", attempt: 1, judged: 3, asked: 7 }],
+      ["claims c1-c6", { state: "waiting", attempt: 2, attempts: 3, asked: 6, seconds: 600 }],
+      ["recommendations r1-r2, conclusion k1", { state: "failed", asked: 3 }],
+    ]),
+    { type: "info", transient: true, phase: "Fact-Check", detail: "fact-checking claims c7-c13 — 3 judged · 1:38", time: run[factCheck].time },
+  ]);
+  await expect(page.locator("#calls .nm")).toHaveText(["claims c1-c6", "claims c7-c13", "recommendations r1-r2, conclusion k1", "conclusions k2-k4"]);
+  await expect(page.locator("#calls .mk")).toHaveText(["○", "●", "✗", "✓"]);
+  await expect(page.locator("#calls .st")).toHaveText([/^attempt 2 · waiting (9|10):\d\d$/, "~3 of 7 judged", "failed, not checked", "3 of 3 judged"]);
+  await expect(page.locator("#status-now")).toHaveText(run[factCheck].detail);
+  // A phase's view is shown in place of the run.
+  await page.locator("#stepper button.step", { hasText: "Plan" }).click();
+  await expect(page.locator("#calls")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#calls")).toBeVisible();
+});
+
+test("[fact-check-calls] the rows go when the revision starts, and a run without them keeps its status", async ({ page }) => {
+  const revising = { type: "phase", phase: "Fact-Check", detail: "Revising 2 statements the check did not approve", time: run[factCheck].time };
+  const line = { type: "info", transient: true, phase: "Fact-Check", detail: "analyzing — thinking · 0:03", time: run[factCheck].time };
+  await serve(page, factCheck + 1, [...callEvents([["claims c1-c6", { state: "waiting", attempt: 1, asked: 6 }]]), revising, line]);
+  await expect(page.locator("#calls")).toBeHidden();
+  await expect(page.locator("#status-now")).toHaveText(line.detail);
+});
+
 test("[counts] counts and times read as the terminal's", async ({ page }) => {
   await serve(page);
   await expect(page.locator("#n-tokens")).toHaveText("1.2M");

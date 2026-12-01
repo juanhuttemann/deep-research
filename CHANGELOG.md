@@ -5,6 +5,18 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- The fact-check's parallel calls have a row each, in the terminal, on the
+  serve page and in Pi: which claims, recommendations or conclusions the
+  call judges, and whether it is waiting, thinking, writing (with a count),
+  stalled, being retried, done or failed. They shared one status line and
+  took it in turn several times a second, which read as one call starting
+  over. `--jsonl` carries their states as `call` events.
+- The fact-check's calls are named for what they judge: "conclusions k2-k4"
+  and "recommendations r1-r2, conclusion k1", where `part` was "inferences
+  k2-k4" and "inferences r1-k1".
+
 ### Fixed
 
 - A retry's notice names the call it retries and says what its next attempt

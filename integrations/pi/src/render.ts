@@ -7,7 +7,7 @@
 import { homedir } from "node:os";
 import { basename, dirname, sep } from "node:path";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import type { RunState, SubAgent } from "./events.ts";
+import type { Call, RunState, SubAgent } from "./events.ts";
 import type { Digest } from "./result.ts";
 
 export interface OutcomeDetails {
@@ -164,6 +164,55 @@ function statusText(s: RunState): string {
 	return text;
 }
 
+// callText is what a call is doing, in the words of drsh's own views
+// (callText, internal/ui/calls.go).
+function callText(c: Call, now: number): string {
+	const judged = `${c.judged ?? 0} of ${c.asked ?? 0} judged`;
+	const time = clock(now - c.since);
+	switch (c.state) {
+		case "done":
+			return judged;
+		case "failed":
+			return "failed, not checked";
+		case "retrying":
+			return `retrying, attempt ${c.attempt} of ${c.attempts}`;
+	}
+	const text =
+		c.state === "thinking"
+			? `thinking ${time}`
+			: c.state === "writing"
+				? `~${judged}`
+				: c.state === "stalled"
+					? `${c.judged ? `~${judged} · ` : ""}no new output ${time}`
+					: `waiting ${time}`;
+	return (c.attempt ?? 1) > 1 ? `attempt ${c.attempt} · ${text}` : text;
+}
+
+function callMark(state: string, t: Theme): string {
+	switch (state) {
+		case "done":
+			return t.fg("success", "✓");
+		case "failed":
+			return t.fg("error", "✗");
+		case "thinking":
+		case "writing":
+			return t.fg("accent", "●");
+		case "stalled":
+		case "retrying":
+			return t.fg("warning", "○");
+		default:
+			return t.fg("dim", "○");
+	}
+}
+
+// callLines are the fact-check's parallel calls, a row each that never
+// moves. They took the status line in turn, several times a second, which
+// read as one call starting over.
+function callLines(calls: Call[], t: Theme, now: number): string[] {
+	const width = Math.max(...calls.map((c) => c.part.length));
+	return calls.map((c) => `  ${callMark(c.state, t)} ${t.fg("muted", c.part.padEnd(width))}   ${t.fg("dim", callText(c, now))}`);
+}
+
 // progressLines is the live view at now: the spinner's frame and the clock
 // are read from it, so a view redrawn with no new event still moves. What is
 // happening now (the status, an error) comes right under the header, before
@@ -178,8 +227,12 @@ export function progressLines(d: ResearchDetails, t: Theme, now = Date.now()): s
 	if (!s) {
 		return lines;
 	}
+	// A view saved before calls had rows has none.
+	const calls = s.calls ?? [];
 	const status = statusText(s);
-	if (status) {
+	if (calls.length) {
+		lines.push(...callLines(calls, t, now));
+	} else if (status) {
 		lines.push(t.fg("dim", `  ${oneLine(status, 110)}`));
 	}
 	for (const e of s.errors.slice(-2)) {

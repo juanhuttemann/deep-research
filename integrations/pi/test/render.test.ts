@@ -170,3 +170,34 @@ test("the card counts sources as words read, and cited ones only when known", ()
 	assert.equal(sourcesLine(3, 1), "3 sources, 1 cited");
 	assert.equal(sourcesLine(2, 2), "2 sources, 2 cited");
 });
+
+// The fact-check's calls took the status line in turn, several times a
+// second: it read as one call starting over.
+test("the fact-check's parallel calls have a row each, in place, instead of the status line", () => {
+	const at = new Date(10_000).toISOString();
+	let s = reduce(initialState(), { type: "phase", phase: "Fact-Check", detail: "Verifying claims against sources" });
+	const call = (part: string, call: object) => (s = reduce(s, { type: "call", phase: "Fact-Check", time: at, part, call: call as never }));
+	for (const p of ["claims c1-c6", "claims c7-c13", "recommendations r1-r2, conclusion k1", "conclusions k2-k4"]) call(p, { state: "waiting", attempt: 1, asked: 3 });
+	call("conclusions k2-k4", { state: "done", judged: 3, asked: 3 });
+	call("claims c7-c13", { state: "stalled", attempt: 1, judged: 3, asked: 7, seconds: 10 });
+	call("claims c1-c6", { state: "waiting", attempt: 2, attempts: 3, asked: 6 });
+	call("recommendations r1-r2, conclusion k1", { state: "failed", asked: 3 });
+	s = reduce(s, { type: "info", transient: true, detail: "fact-checking claims c7-c13 — 3 judged · 1:38" });
+	const view = () => progressLines({ question: "q", stage: "run", started: 1_000, state: s }, plain, 37_000);
+	assert.deepEqual(view().slice(1, 5), [
+		"  ○ claims c1-c6                           attempt 2 · waiting 0:27",
+		"  ○ claims c7-c13                          ~3 of 7 judged · no new output 0:37",
+		"  ✗ recommendations r1-r2, conclusion k1   failed, not checked",
+		"  ✓ conclusions k2-k4                      3 of 3 judged",
+	]);
+	assert.ok(!view().some((l) => l.includes("fact-checking")));
+	// The revision is one call, with the status line to itself.
+	s = reduce(s, { type: "phase", phase: "Fact-Check", detail: "Revising 2 statements the check did not approve" });
+	s = reduce(s, { type: "info", transient: true, detail: "analyzing — thinking · 0:03" });
+	assert.equal(view()[1], "  revising — thinking");
+});
+
+test("a view saved before the calls had rows still draws", () => {
+	const { calls: _, ...old } = initialState();
+	assert.doesNotThrow(() => progressLines({ question: "q", stage: "run", started: 0, state: old as never }, plain, 0));
+});

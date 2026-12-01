@@ -588,7 +588,7 @@ func New(cfg Config) (Assistant, error) {
 	// parallel across sub-agents, where interleaved progress is noise.
 	newRunStreaming := func(a *agent.Agent, effort, label string, unit progressUnit) runFunc {
 		return func(ctx context.Context, prompt string) (string, error) {
-			return impl.callStreaming(ctx, a, prompt, effort, impl.streamProgress(withPart(ctx, label), unit))
+			return impl.callStreaming(ctx, a, prompt, effort, impl.streamProgress(ctx, label, unit))
 		}
 	}
 	if cfg.PlanningInstructions == "" {
@@ -728,6 +728,8 @@ type impl struct {
 	// thinkf receives a streamed call's reasoning as it grows, whole; first
 	// marks a call's first piece.
 	thinkf func(text, part string, first bool)
+	// callf receives the state of each call the Driver tracks (WithAsked).
+	callf func(part string, s CallState)
 	// usagef receives the run's token total each time a call reports its
 	// usage.
 	usagef func(total int)
@@ -839,6 +841,7 @@ func (a *impl) callStreaming(ctx context.Context, ag *agent.Agent, prompt, effor
 	// nothing on the rest.
 	if err == nil && strings.TrimSpace(out) == "" {
 		a.log("no streamed response; asking again without streaming")
+		a.callState(ctx, CallState{State: CallWaiting, Attempt: 1})
 		return a.call(ctx, ag, prompt, effort, opts...)
 	}
 	return out, err
@@ -930,11 +933,16 @@ func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, ope
 func (a *impl) beforeRetry(ctx context.Context, call string, streamed bool, attempt int, budget time.Duration, err error) bool {
 	wait := retryWait(err, attempt)
 	a.log(retryNotice(call, wait, budget, streamed, attempt+1, a.retries+1, err))
+	a.callState(ctx, CallState{State: CallRetrying, Attempt: attempt + 1})
 	if streamed && wait >= time.Second && a.statusf != nil {
 		a.statusf(fmt.Sprintf("%s — attempt %d of %d starts in %s", call, attempt+1, a.retries+1, roundDuration(wait)))
 	}
 	select {
 	case <-time.After(wait):
+		if !streamed {
+			// An unstreamed attempt reports nothing of its own.
+			a.callState(ctx, CallState{State: CallWaiting, Attempt: attempt + 1})
+		}
 		return true
 	case <-ctx.Done():
 		return false
@@ -1272,9 +1280,21 @@ func pick(n int, one, many string) string {
 }
 
 // streamProgress reports each attempt of a streamed phase on the status
-// channel.
-func (a *impl) streamProgress(label string, unit progressUnit) func() streamProgress {
-	return func() streamProgress { return newStreamReporter(label, unit, time.Now, a.status) }
+// channel, and of a call the Driver tracks (WithAsked) its state as well.
+func (a *impl) streamProgress(ctx context.Context, label string, unit progressUnit) func() streamProgress {
+	attempt := 0
+	return func() streamProgress {
+		attempt++
+		line := newStreamReporter(withPart(ctx, label), unit, time.Now, a.status)
+		if askedOf(ctx) == 0 || a.callf == nil {
+			return line
+		}
+		track := newCallTracker(attempt, askedOf(ctx), unit, time.Now, func(s CallState) { a.callState(ctx, s) })
+		return func(partial, thinking string) {
+			line(partial, thinking)
+			track(partial, thinking)
+		}
+	}
 }
 
 // newStreamReporter turns partial responses into progress lines: a ticking
@@ -1807,6 +1827,10 @@ func (a *impl) SetThinking(f func(text, part string, first bool)) { a.thinkf = f
 // puts it in the last chunk), so the total moves per call, never estimated
 // in between. Like SetStatus it is not part of Assistant.
 func (a *impl) SetUsage(f func(total int)) { a.usagef = f }
+
+// SetCalls wires the channel for the state of each call the Driver tracks
+// (WithAsked). Like SetStatus it is not part of Assistant.
+func (a *impl) SetCalls(f func(part string, s CallState)) { a.callf = f }
 
 func (a *impl) thinking(text, part string, first bool) {
 	if text != "" && a.thinkf != nil {

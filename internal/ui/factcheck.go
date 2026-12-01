@@ -51,6 +51,9 @@ type checkPart struct {
 	// these are kept, and a failure leaves its claims among them unchecked.
 	// The one call over prose has none, and keeps all it judged.
 	ids []string
+	// done, when set, has the call tracked (agent.WithAsked) and is told what
+	// it came to.
+	done func(*agent.FactCheckResult, error)
 }
 
 // checkParts splits the check of a's claims into calls of their own. Each
@@ -85,12 +88,9 @@ func checkParts(a *agent.Analysis, findings []agent.Finding, retrieved bool) []c
 		sb.WriteString(figures)
 		sb.WriteString("Claims:\n")
 		writeClaims(&sb, g)
-		label := "claims"
-		if len(groups) > 1 {
-			label = "claims " + g[0].ID + "-" + g[len(g)-1].ID
-		}
-		parts = append(parts, checkPart{label: label, prompt: factCheckPromptWith(sb.String(), retrieved, evidence),
-			claims: true, ids: claimIDs(g)})
+		ids := claimIDs(g)
+		parts = append(parts, checkPart{label: idRange("claim", ids), prompt: factCheckPromptWith(sb.String(), retrieved, evidence),
+			claims: true, ids: ids})
 	}
 	us := units(a)
 	n := min(maxInferenceChecks, (len(us)+inferencesPerCheck-1)/inferencesPerCheck)
@@ -100,13 +100,36 @@ func checkParts(a *agent.Analysis, findings []agent.Finding, retrieved bool) []c
 		for j, u := range g {
 			ids[j] = u.id
 		}
-		label := "inferences"
-		if n > 1 {
-			label += " " + ids[0] + "-" + ids[len(ids)-1]
-		}
-		parts = append(parts, checkPart{label: label, prompt: inferencePrompt(a, ids), ids: ids})
+		parts = append(parts, checkPart{label: unitsLabel(ids), prompt: inferencePrompt(a, ids), ids: ids})
 	}
 	return parts
+}
+
+// unitsLabel names the recommendations and conclusions of ids, in the
+// reader's words and each kind by its own IDs: "inferences r1-k1" named
+// neither, and read as a range it was not.
+func unitsLabel(ids []string) string {
+	// Recommendations come first (see units).
+	k := slices.IndexFunc(ids, func(id string) bool { return strings.HasPrefix(id, "k") })
+	if k < 0 {
+		k = len(ids)
+	}
+	var out []string
+	if k > 0 {
+		out = append(out, idRange("recommendation", ids[:k]))
+	}
+	if k < len(ids) {
+		out = append(out, idRange("conclusion", ids[k:]))
+	}
+	return strings.Join(out, ", ")
+}
+
+// idRange is ids as "claims c1-c6", or "claim c1" for one.
+func idRange(one string, ids []string) string {
+	if len(ids) == 1 {
+		return one + " " + ids[0]
+	}
+	return one + "s " + ids[0] + "-" + ids[len(ids)-1]
 }
 
 func claimIDs(claims []agent.Claim) []string {
@@ -163,7 +186,13 @@ func checkAll(ctx context.Context, parts []checkPart,
 			if p.label != "" {
 				pctx = agent.WithPart(ctx, p.label)
 			}
+			if p.done != nil {
+				pctx = agent.WithAsked(pctx, len(p.ids))
+			}
 			results[i], errs[i] = check(pctx, p.prompt)
+			if p.done != nil {
+				p.done(results[i], errs[i])
+			}
 		}()
 	}
 	wg.Wait()
@@ -253,6 +282,7 @@ func (d *Driver) factCheckAll(ctx context.Context, a *agent.Analysis, findings [
 		d.emit(Event{Type: Info, Phase: "Fact-Check", Detail: fmt.Sprintf(
 			"checking %d claims and %d recommendations and conclusions in %d calls at once",
 			len(a.Claims), len(units(a)), len(parts))})
+		d.trackCalls(parts)
 	}
 	claims := len(a.Claims) > 0
 	fc, err := checkAll(ctx, parts, func(ctx context.Context, prompt string) (*agent.FactCheckResult, error) {
@@ -267,4 +297,40 @@ func (d *Driver) factCheckAll(ctx context.Context, a *agent.Analysis, findings [
 			Detail: "part of the fact-check failed, its share reported unverified: " + err.Error()})
 	}
 	return fc, err
+}
+
+// trackCalls gives each part a row of its own in the views: it names them
+// all in order, before any reports, so that no row moves, and has each say
+// how it ended.
+func (d *Driver) trackCalls(parts []checkPart) {
+	for i := range parts {
+		p := &parts[i]
+		d.emitCall(*p, agent.CallState{State: agent.CallWaiting, Attempt: 1})
+		p.done = func(fc *agent.FactCheckResult, err error) {
+			if err != nil {
+				d.emitCall(*p, agent.CallState{State: agent.CallFailed})
+				return
+			}
+			d.emitCall(*p, agent.CallState{State: agent.CallDone, Judged: p.judged(fc)})
+		}
+	}
+}
+
+// emitCall reports the state of p's call (see Call).
+func (d *Driver) emitCall(p checkPart, s agent.CallState) {
+	s.Asked = len(p.ids)
+	d.emit(Event{Type: Call, Phase: "Fact-Check", Part: p.label, Call: &s})
+}
+
+// judged is how many of the statements p was given fc judges.
+func (p checkPart) judged(fc *agent.FactCheckResult) int {
+	var n int
+	for _, id := range p.ids {
+		if p.claims {
+			n += btoi(slices.ContainsFunc(fc.Verdicts, func(v agent.Verdict) bool { return v.ID == id }))
+		} else {
+			n += btoi(slices.ContainsFunc(fc.Inferences, func(i agent.Inference) bool { return i.ID == id }))
+		}
+	}
+	return n
 }

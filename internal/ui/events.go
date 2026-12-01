@@ -46,6 +46,10 @@ const (
 	// when a phase runs as several at once. The transient status carries
 	// only the latest of it, a window too short to follow.
 	Thinking EventType = "thinking"
+	// Call is the state of one of a phase's parallel calls, named by Part.
+	// The first ones list the calls in order; after that one is sent when a
+	// call's state or count changes. Only the fact-check has several.
+	Call EventType = "call"
 	// PlanReady carries the plan the driver is about to run, whole: what was
 	// confirmed in the brief, or handed in with --plan. A caller can keep it,
 	// edit it and hand it back.
@@ -106,9 +110,12 @@ type Event struct {
 	Progress int    `json:"progress,omitempty"`
 	// Line is the latest status line shown under a sub-agent node.
 	Line string `json:"line,omitempty"`
-	// Part names the call a Thinking event's reasoning belongs to when a phase
-	// runs as several calls at once, such as "claims 1-7" of the fact-check.
+	// Part names the call a Thinking event's reasoning, or a Call event,
+	// belongs to when a phase runs as several at once, such as "claims c1-c7"
+	// of the fact-check.
 	Part string `json:"part,omitempty"`
+	// Call is the call's state (Call only).
+	Call *agent.CallState `json:"call,omitempty"`
 	// Transient marks progress that replaces the previous status rather than
 	// adding to the history. The live frame shows only the latest; JSONL and
 	// the exported timeline keep every one.

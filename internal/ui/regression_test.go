@@ -2959,7 +2959,7 @@ func TestFactCheckEmptyTwiceIsReportedUnavailable(t *testing.T) {
 	}
 	if !slices.ContainsFunc(sink.TimelineSnapshot(), func(e Event) bool {
 		return e.Type == Error && strings.HasPrefix(e.Detail, "fact-check unavailable, reporting unverified: ") &&
-			strings.Contains(e.Detail, "claims: it returned no verdicts, twice")
+			strings.Contains(e.Detail, "it returned no verdicts, twice")
 	}) {
 		t.Error("the run did not report the check as unavailable")
 	}
