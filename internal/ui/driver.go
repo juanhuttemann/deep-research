@@ -434,12 +434,19 @@ func (d *Driver) Run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 	// exists. If it fails there is still a complete, citable report to
 	// deliver, so the failure is surfaced and the run continues rather than
 	// discarding every search and the analysis behind it.
+	question := statedQuestion(plan)
+	analysis.Question = question
 	fc, checkErr := d.factCheckAll(ctx, analysis, findings, retrieved)
 	// The fetched pages' texts, read once for the verdicts' quotes and the
 	// report's: each keeps the normalised forms it was compared in.
 	pages := fetchedPages(findings)
+	if n := applySweepContradictions(fc, findings, pages); n > 0 {
+		d.emit(Event{Type: Info, Phase: "Fact-Check", Detail: fmt.Sprintf(
+			"cross-source sweep surfaced %d %s", n, plural(n, "contradiction", "contradictions"))})
+	}
 	d.applyVerdicts(analysis, fc, checkErr, findings, pages)
-	d.repair(ctx, statedQuestion(plan), analysis, fc)
+	d.rescueQuotes(ctx, analysis, fc, checkErr, findings, pages)
+	d.repair(ctx, question, analysis, fc)
 
 	d.emit(Event{Type: Phase, Phase: "Summarize", Detail: "Writing the report"})
 	// The shape goes after either input, checked or prose, and is nothing
@@ -590,6 +597,106 @@ func (d *Driver) applyVerdicts(a *agent.Analysis, fc *agent.FactCheckResult, fcE
 		supported, len(a.Claims), unlocated, len(approvedUnits(a)), len(units(a)))})
 }
 
+// rescueQuotes makes one focused follow-up call only when the checker marked
+// one or more claims supported but a quote was not located verbatim in the
+// cited page body. It sends only those claims and high-resolution excerpts of
+// only their cited pages, asking for exact contiguous verbatim quotes or a
+// downgrade, then re-governs with the same strict quote check.
+func (d *Driver) rescueQuotes(ctx context.Context, a *agent.Analysis, fc *agent.FactCheckResult, fcErr error,
+	findings []agent.Finding, pages map[string]*pageText) {
+	if fc == nil || len(a.Claims) == 0 || ctx.Err() != nil {
+		return
+	}
+	missed, missedSet := unlocatedSupportedClaims(a.Claims)
+	if len(missed) == 0 {
+		return
+	}
+	d.emit(Event{Type: Info, Phase: "Fact-Check", Detail: fmt.Sprintf(
+		"re-checking %d supported %s whose quote was not located verbatim",
+		len(missed), plural(len(missed), "claim", "claims"))})
+	prompt := quoteRescuePrompt(missed, fc.Verdicts, findings, findingBudget(findings))
+	rescued, err := d.factCheck(agent.WithPart(ctx, "quote rescue"), prompt, true)
+	if err != nil || rescued == nil || len(rescued.Verdicts) == 0 {
+		return
+	}
+	if !replaceVerdicts(fc, rescued.Verdicts, missedSet) {
+		return
+	}
+	for i := range a.Claims {
+		if a.Claims[i].Status != statusUnsourced && a.Claims[i].Computed == "" {
+			a.Claims[i].Status, a.Claims[i].Note = "", ""
+		}
+	}
+	d.applyVerdicts(a, fc, fcErr, findings, pages)
+}
+
+func unlocatedSupportedClaims(claims []agent.Claim) ([]agent.Claim, map[string]bool) {
+	var missed []agent.Claim
+	missedSet := map[string]bool{}
+	for _, c := range claims {
+		if strings.HasPrefix(c.Note, "quote_not_located") {
+			missed = append(missed, c)
+			missedSet[c.ID] = true
+		}
+	}
+	return missed, missedSet
+}
+
+func replaceVerdicts(fc *agent.FactCheckResult, rescued []agent.Verdict, target map[string]bool) bool {
+	byID := map[string]agent.Verdict{}
+	for _, v := range rescued {
+		if target[v.ID] {
+			byID[v.ID] = v
+		}
+	}
+	if len(byID) == 0 {
+		return false
+	}
+	out := make([]agent.Verdict, 0, len(fc.Verdicts))
+	seen := map[string]bool{}
+	for _, v := range fc.Verdicts {
+		if nv, ok := byID[v.ID]; ok {
+			if !seen[v.ID] {
+				out = append(out, nv)
+				seen[v.ID] = true
+			}
+			continue
+		}
+		out = append(out, v)
+	}
+	fc.Verdicts = out
+	return true
+}
+
+func quoteRescuePrompt(missed []agent.Claim, prior []agent.Verdict, findings []agent.Finding, analyzerBudget int) string {
+	priorQuote := priorQuotesByID(prior)
+	var sb strings.Builder
+	sb.WriteString("You judged the following claim(s) supported, but one or more of your quotes could not be found verbatim in the cited page body (a page title alone is not body text).\n")
+	sb.WriteString("For each claim below, inspect the cited source text carefully: if the page body genuinely supports the whole claim, copy short, exact, contiguous verbatim quote(s) directly from the source text (split separate facts into separate evidence items; never elide or stitch words). Otherwise downgrade the status to partial or insufficient.\n")
+	sb.WriteString("Return JSON with \"verdicts\" for these claim IDs only and an empty \"inferences\" list.\n\nClaims:\n")
+	writeClaims(&sb, missed)
+	for _, c := range missed {
+		if qs := priorQuote[c.ID]; len(qs) > 0 {
+			fmt.Fprintf(&sb, "  Prior unlocated quote(s) for %s: %q\n", c.ID, strings.Join(qs, " | "))
+		}
+	}
+	sb.WriteString("\nCited source pages (high-resolution excerpts):\n")
+	sb.WriteString(evidenceBlockCitedOnly(findings, missed, analyzerBudget))
+	return sb.String()
+}
+
+func priorQuotesByID(prior []agent.Verdict) map[string][]string {
+	out := map[string][]string{}
+	for _, v := range prior {
+		for _, e := range v.Evidence {
+			if strings.TrimSpace(e.Quote) != "" {
+				out[v.ID] = append(out[v.ID], e.Quote)
+			}
+		}
+	}
+	return out
+}
+
 // repair runs the repair pass (see repairPrompt) when the check blocked a
 // recommendation and some claims passed: one analyzer call to revise, one
 // fact-check call to judge whether the revisions follow from their claims. A
@@ -609,26 +716,51 @@ func (d *Driver) repair(ctx context.Context, question string, a *agent.Analysis,
 	if len(added) == 0 {
 		return
 	}
-	// Only the inference is new: the claims the revisions rest on have their
-	// verdicts, and given the claims again the check re-judged them for a
-	// minute before answering the one question asked.
-	recheck, err := d.factCheck(ctx, inferencePrompt(a, added), true)
-	if err != nil {
-		for _, id := range added {
-			if u, ok := unitByID(a, id); ok {
-				u.r.Blocked = "fact_check_unavailable: " + err.Error()
-			}
-		}
-		d.emit(Event{Type: Error, Phase: "Fact-Check", Detail: "checking the revisions failed: " + err.Error()})
+	a.Question = question
+	toCheck := prefilterRevisions(a, added)
+	if len(toCheck) > 0 && !d.recheckRevisions(ctx, a, toCheck, fc) {
 		return
 	}
-	judgeRevisions(a, added, fc, recheck)
 	var ok int
 	for _, id := range added {
 		u, _ := unitByID(a, id)
 		ok += btoi(u.r != nil && u.r.Blocked == "")
 	}
 	d.emit(Event{Type: Info, Phase: "Fact-Check", Detail: fmt.Sprintf("%d of %d revisions approved", ok, len(added))})
+}
+
+func prefilterRevisions(a *agent.Analysis, added []string) []string {
+	claims := map[string]agent.Claim{}
+	for _, c := range a.Claims {
+		claims[c.ID] = c
+	}
+	var toCheck []string
+	for _, id := range added {
+		if u, ok := unitByID(a, id); ok {
+			if reasons := unstatedNonQuestionFigures(u.r, a, claims, a.Question); len(reasons) > 0 {
+				u.r.Blocked = strings.Join(reasons, "; ")
+				continue
+			}
+		}
+		toCheck = append(toCheck, id)
+	}
+	return toCheck
+}
+
+func (d *Driver) recheckRevisions(ctx context.Context, a *agent.Analysis, toCheck []string,
+	fc *agent.FactCheckResult) bool {
+	recheck, err := d.factCheck(ctx, inferencePrompt(a, toCheck), true)
+	if err != nil {
+		for _, id := range toCheck {
+			if u, ok := unitByID(a, id); ok {
+				u.r.Blocked = "fact_check_unavailable: " + err.Error()
+			}
+		}
+		d.emit(Event{Type: Error, Phase: "Fact-Check", Detail: "checking the revisions failed: " + err.Error()})
+		return false
+	}
+	judgeRevisions(a, toCheck, fc, recheck)
+	return true
 }
 
 // analysisOutcome says what the analysis came to, the row its phase's view
@@ -680,7 +812,9 @@ func (d *Driver) analyze(ctx context.Context, prompt string) (*agent.Analysis, e
 // that did not run, and the run says so instead.
 func (d *Driver) factCheck(ctx context.Context, prompt string, claims bool) (*agent.FactCheckResult, error) {
 	fc, err := d.Agent.FactCheck(ctx, prompt)
-	if err != nil || !claims || !judgedNothing(fc) || ctx.Err() != nil {
+	// A contradiction sweep legitimately returns {"verdicts":[]} when no
+	// uncited source contradicts any claim: never retry it as an empty reply.
+	if err != nil || !claims || !judgedNothing(fc) || isContradictionSweepPrompt(prompt) || ctx.Err() != nil {
 		return fc, err
 	}
 	d.emit(Event{Type: Info, Phase: "Fact-Check", Detail: "the fact-check returned no verdicts; asking once more"})
@@ -1602,8 +1736,8 @@ func analyzePrompt(question string, findings []agent.Finding, uncovered []string
 	var sb strings.Builder
 	sb.WriteString("Question: ")
 	sb.WriteString(question)
-	sb.WriteString("\n\nFindings:\n")
-	writeFindings(&sb, findings)
+	sb.WriteString("\n\nFindings (each passage carries a [source.block] tag you may list in each claim's \"refs\"):\n")
+	writeNumberedFindings(&sb, findings)
 	// Naming the facets that came back empty is the only way the analysis can
 	// report them: the findings list says what was gathered and never what was
 	// planned and missed. Without it, a gap in the plan reaches the reader only
@@ -1617,6 +1751,48 @@ func analyzePrompt(question string, findings []agent.Finding, uncovered []string
 		}
 	}
 	return sb.String()
+}
+
+func writeNumberedFindings(sb *strings.Builder, findings []agent.Finding) {
+	budget := findingBudget(findings)
+	for i, f := range findings {
+		writeFindingHeader(sb, i+1, f)
+		sb.WriteString(tools.ExcerptNumbered(f.Content, []string{findingAnalyzerQuery(f)}, nil, budget, i+1))
+		if len(f.Content) > budget {
+			sb.WriteString(" …[truncated]")
+		}
+		sb.WriteString("\n")
+	}
+	writeMixedFindingsNote(sb, findings)
+}
+
+func writeFindingHeader(sb *strings.Builder, num int, f agent.Finding) {
+	mark := ""
+	if !fetched(f) {
+		mark = " " + neverFetched
+	} else if f.Status == "degraded" {
+		mark = " [snippet only: full context not read]"
+	}
+	sb.WriteString("  ")
+	sb.WriteString(strconv.Itoa(num))
+	sb.WriteString(". ")
+	sb.WriteString(f.Title)
+	sb.WriteString(" (")
+	sb.WriteString(f.URL)
+	sb.WriteString(")")
+	sb.WriteString(mark)
+	sb.WriteString("\n    ")
+}
+
+func writeMixedFindingsNote(sb *strings.Builder, findings []agent.Finding) {
+	if n := countFetched(findings); n > 0 && n < len(findings) {
+		sb.WriteString("  Entries marked " + neverFetched + " came from a language model's memory," +
+			" not from a retrieved page: treat them as unverified.\n")
+	}
+}
+
+func findingAnalyzerQuery(f agent.Finding) string {
+	return strings.Join(append([]string{f.Query}, f.AlsoFoundBy...), " ")
 }
 
 // factCheckPrompt asks the fact-checker to compare the analysis against the
@@ -1635,6 +1811,133 @@ func evidenceBlock(findings []agent.Finding, excerptFor []agent.Claim) string {
 	var sb strings.Builder
 	writeFindingsFor(&sb, findings, excerptFor)
 	return sb.String()
+}
+
+// parseClaimRefs extracts 1-indexed block numbers cited for sourceNum (1-indexed)
+// from claim refs like "1.3" or "[1.3]".
+func parseClaimRefs(claims []agent.Claim, sourceNum int) []int {
+	prefix := strconv.Itoa(sourceNum) + "."
+	seen := map[int]bool{}
+	var out []int
+	for _, c := range claims {
+		for _, r := range c.Refs {
+			r = strings.Trim(strings.TrimSpace(r), "[]")
+			if !strings.HasPrefix(r, prefix) {
+				continue
+			}
+			if b, err := strconv.Atoi(strings.TrimPrefix(r, prefix)); err == nil && b >= 1 && !seen[b] {
+				seen[b] = true
+				out = append(out, b)
+			}
+		}
+	}
+	return out
+}
+
+// evidenceBlockCitedOnly builds a high-resolution evidence block containing
+// only the pages cited by batch (capped at 28,000 chars total / 10,000 per
+// page, anchored on the analyzer's [s.b] passage refs and their adjacent blocks).
+func evidenceBlockCitedOnly(findings []agent.Finding, batch []agent.Claim, analyzerBudget int) string {
+	const totalBudget, citedCap = 28000, 10000
+	var citedIdx []int
+	citingByIdx := map[int][]string{}
+	for i, f := range findings {
+		first, _ := excerptQueries(f, batch)
+		if len(first) > 0 {
+			citedIdx = append(citedIdx, i)
+			citingByIdx[i] = first
+		}
+	}
+	if len(citedIdx) == 0 {
+		return evidenceBlock(findings, batch)
+	}
+	budget := shareBudget(findings, citedIdx, totalBudget, maxPromptFindingChars, citedCap)
+	var sb strings.Builder
+	for _, idx := range citedIdx {
+		f := findings[idx]
+		writeFindingHeader(&sb, idx+1, f)
+		if len(f.Content) <= budget {
+			sb.WriteString(f.Content)
+		} else {
+			pinned := parseClaimRefs(batch, idx+1)
+			sb.WriteString(tools.ExcerptWithRefs(f.Content, findingAnalyzerQuery(f), analyzerBudget, citingByIdx[idx], pinned, budget))
+			sb.WriteString(" …[truncated]")
+		}
+		sb.WriteString("\n")
+	}
+	writeMixedFindingsNote(&sb, findings)
+	return sb.String()
+}
+
+// evidenceBlockContradictionSweep excerpts every fetched finding purely by the
+// claims that do NOT cite it, so cross-page contradictions never compete with
+// citing claims for excerpt space.
+func evidenceBlockContradictionSweep(findings []agent.Finding, allClaims []agent.Claim) string {
+	var uncitedIdx []int
+	queriesByIdx := map[int][]string{}
+	for i, f := range findings {
+		if !fetched(f) {
+			continue
+		}
+		_, other := excerptQueries(f, allClaims)
+		if len(other) > 0 && tools.HasQueryMatch(f.Content, other) {
+			uncitedIdx = append(uncitedIdx, i)
+			queriesByIdx[i] = other
+		}
+	}
+	if len(uncitedIdx) == 0 {
+		return ""
+	}
+	budget := shareBudget(findings, uncitedIdx, 48000, maxPromptFindingChars, 5000)
+	var sb strings.Builder
+	for _, idx := range uncitedIdx {
+		f := findings[idx]
+		writeFindingHeader(&sb, idx+1, f)
+		sb.WriteString(clipPromptContent(f.Content, queriesByIdx[idx], nil, budget))
+		sb.WriteString("\n")
+	}
+	return sb.String()
+}
+
+const contradictionSweepPrefix = "Cross-source contradiction check."
+
+func isContradictionSweepPrompt(prompt string) bool {
+	return strings.HasPrefix(prompt, contradictionSweepPrefix)
+}
+
+// contradictionSweepPrompt puts the findings before the claims (prefix-cache
+// friendly) and asks only for claims with a direct factual contradiction or
+// dispute in other sources.
+func contradictionSweepPrompt(claimsText, sweepEvidence string) string {
+	var sb strings.Builder
+	sb.WriteString(contradictionSweepPrefix + " Scan the research findings below ONLY for passages that directly and factually CONTRADICT or DISPUTE a claim listed afterward (incompatible numbers or measurements, opposite technical capabilities or defaults, official deprecations/corrections, or mutually exclusive statements).\n")
+	sb.WriteString("Do NOT flag mild differences in subjective advice, rough sizing heuristics, or complementary framing. Be conservative: return a verdict ONLY when the conflicting passage directly undermines the claim as stated, with an exact short verbatim quote from the conflicting page body.\n")
+	sb.WriteString("Leave uncontradicted claims out and return an empty \"inferences\" list. If nothing conflicts, return {\"inferences\":[],\"verdicts\":[]}.\n\n")
+	sb.WriteString("Research findings (title, URL, source material):\n")
+	sb.WriteString(sweepEvidence)
+	sb.WriteString("\nClaims to audit for cross-source contradictions:\n")
+	sb.WriteString(claimsText)
+	return sb.String()
+}
+
+func shareBudget(findings []agent.Finding, indices []int, total, floor, ceiling int) int {
+	if len(indices) == 0 {
+		return ceiling
+	}
+	low, high := floor, ceiling
+	for low < high {
+		mid := (low + high + 1) / 2
+		used := 0
+		for _, i := range indices {
+			used += min(len(findings[i].Content), mid)
+		}
+		if used <= total {
+			low = mid
+		} else {
+			high = mid - 1
+		}
+	}
+	return low
 }
 
 // factCheckPromptWith is factCheckPrompt with its evidence already written.

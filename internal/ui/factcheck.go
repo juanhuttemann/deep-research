@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // The fact-check is the longest call of a run, and nearly all of it is the
@@ -32,21 +33,26 @@ import (
 const (
 	claimsPerCheck     = 6
 	maxClaimChecks     = 4
+	maxSweepChecks     = 1
 	inferencesPerCheck = 4
 	maxInferenceChecks = 3
 )
 
 // MaxCheckCalls is the most model requests one fact-check makes before
-// retries: the claim calls and the calls that judge the inferences.
-const MaxCheckCalls = maxClaimChecks + maxInferenceChecks
+// retries: the claim support calls, the cross-source contradiction sweep, and
+// the inference calls.
+const MaxCheckCalls = maxClaimChecks + maxSweepChecks + maxInferenceChecks
 
-// checkPart is one call of the fact-check: a share of the claims, judged
-// against every finding, or the recommendations and conclusions, judged
-// against their premises.
+// checkPart is one call of the fact-check: a share of the claims judged
+// against their cited pages at high resolution, a parallel cross-source
+// contradiction sweep across uncited excerpts, or the recommendations and
+// conclusions judged against their premises.
 type checkPart struct {
 	label, prompt string
 	// claims marks a part that judges claims; the inference part has none.
 	claims bool
+	// sweep marks the global cross-source contradiction sweep call.
+	sweep bool
 	// ids are what the part was asked to judge: only its judgements of
 	// these are kept, and a failure leaves its claims among them unchecked.
 	// The one call over prose has none, and keeps all it judged.
@@ -56,51 +62,78 @@ type checkPart struct {
 	done func(*agent.FactCheckResult, error)
 }
 
-// checkParts splits the check of a's claims into calls of their own. Each
-// claim call still reads every finding: a claim is contradicted by whatever
-// applicable page says otherwise, not only by the pages it cites. The
-// inferences need none of it — the checker judges each against its premises
-// alone, assumed true — so they are a call without findings.
-//
-// An analysis with no claims is one call as before: the checker splits its
-// prose into claims itself, and there is nothing to divide.
 func checkParts(a *agent.Analysis, findings []agent.Finding, retrieved bool) []checkPart {
 	if len(a.Claims) == 0 {
 		return []checkPart{{prompt: factCheckPrompt(claimsToCheck(a), findings, retrieved, nil), claims: true}}
 	}
-	// The computed claims are the program's to decide (see settleFigures);
-	// what the computations add up to is given to every call instead.
 	checked := checkedClaims(a.Claims)
-	groups := claimGroups(checked)
+	parts := supportCheckParts(a, checked, findings, retrieved)
+	if sweep, ok := sweepCheckPart(a, checked, findings, retrieved); ok {
+		parts = append(parts, sweep)
+	}
+	return append(parts, inferenceCheckParts(a)...)
+}
+
+func supportCheckParts(a *agent.Analysis, checked []agent.Claim, findings []agent.Finding, retrieved bool) []checkPart {
 	if len(checked) == 0 {
-		groups = nil
+		return nil
 	}
 	figures := computedBlock(a)
-	// Every page is excerpted by all the claims, as in one call: a passage
-	// another call's claim matched can contradict one of these, and an
-	// excerpt chosen by this call's claims alone left it out. The same for
-	// every call, so written once: each call made it again, scoring every
-	// page's passages against every claim, before any call could start.
-	evidence := evidenceBlock(findings, checked)
-	var parts []checkPart
+	analyzerBudget := findingBudget(findings)
+	groups := clusterClaims(checked)
+	parts := make([]checkPart, 0, len(groups))
 	for _, g := range groups {
 		var sb strings.Builder
 		sb.WriteString(figures)
 		sb.WriteString("Claims:\n")
 		writeClaims(&sb, g)
 		ids := claimIDs(g)
-		parts = append(parts, checkPart{label: idRange("claim", ids), prompt: factCheckPromptWith(sb.String(), retrieved, evidence),
-			claims: true, ids: ids})
+		evidence := evidenceBlockCitedOnly(findings, g, analyzerBudget)
+		parts = append(parts, checkPart{
+			label:  idRange("claim", ids),
+			prompt: factCheckPromptWith(sb.String(), retrieved, evidence),
+			claims: true,
+			ids:    ids,
+		})
 	}
+	return parts
+}
+
+func sweepCheckPart(a *agent.Analysis, checked []agent.Claim, findings []agent.Finding, retrieved bool) (checkPart, bool) {
+	if !retrieved || len(checked) == 0 || len(findings) <= 1 {
+		return checkPart{}, false
+	}
+	sweepEvidence := evidenceBlockContradictionSweep(findings, checked)
+	if sweepEvidence == "" {
+		return checkPart{}, false
+	}
+	var csb strings.Builder
+	csb.WriteString(computedBlock(a))
+	csb.WriteString("Claims:\n")
+	writeClaims(&csb, checked)
+	return checkPart{
+		label:  "contradiction sweep",
+		prompt: contradictionSweepPrompt(csb.String(), sweepEvidence),
+		sweep:  true,
+		ids:    claimIDs(checked),
+	}, true
+}
+
+func inferenceCheckParts(a *agent.Analysis) []checkPart {
 	us := units(a)
 	n := min(maxInferenceChecks, (len(us)+inferencesPerCheck-1)/inferencesPerCheck)
+	parts := make([]checkPart, 0, n)
 	for i := range n {
 		g := us[i*len(us)/n : (i+1)*len(us)/n]
 		ids := make([]string, len(g))
 		for j, u := range g {
 			ids[j] = u.id
 		}
-		parts = append(parts, checkPart{label: unitsLabel(ids), prompt: inferencePrompt(a, ids), ids: ids})
+		parts = append(parts, checkPart{
+			label:  unitsLabel(ids),
+			prompt: inferencePrompt(a, ids),
+			ids:    ids,
+		})
 	}
 	return parts
 }
@@ -151,11 +184,73 @@ func claimGroups(claims []agent.Claim) [][]agent.Claim {
 	return out
 }
 
-// inferencePrompt asks only whether each recommendation and conclusion
-// follows from the premises it names; only limits it to those IDs. It carries
-// no claims to verify: given claims, the checker verified them again, and a
-// revision's check spent a minute re-judging claims whose verdicts it already
-// had, to answer one inference.
+// clusterClaims groups claims by their primary cited page (then option) so
+// claims citing the same pages share one high-resolution support call while
+// keeping bin sizes balanced across n calls.
+func clusterClaims(claims []agent.Claim) [][]agent.Claim {
+	n := min(maxClaimChecks, max(1, len(claims)/claimsPerCheck))
+	if n <= 1 {
+		return [][]agent.Claim{claims}
+	}
+	order, byKey := groupClaimsByKey(claims)
+	if len(order) <= 1 {
+		return claimGroups(claims)
+	}
+	chunks := splitClaimClusters(order, byKey, (len(claims)+n-1)/n)
+	return packClaimBins(chunks, n)
+}
+
+func groupClaimsByKey(claims []agent.Claim) ([]string, map[string][]agent.Claim) {
+	var order []string
+	byKey := map[string][]agent.Claim{}
+	for _, c := range claims {
+		key := claimClusterKey(c)
+		if _, ok := byKey[key]; !ok {
+			order = append(order, key)
+		}
+		byKey[key] = append(byKey[key], c)
+	}
+	return order, byKey
+}
+
+func claimClusterKey(c agent.Claim) string {
+	if len(c.Sources) > 0 {
+		if k := tools.CanonicalURL(c.Sources[0]); k != "" {
+			return k
+		}
+	}
+	return "opt:" + strings.ToLower(strings.TrimSpace(c.Option))
+}
+
+func splitClaimClusters(order []string, byKey map[string][]agent.Claim, maxBin int) [][]agent.Claim {
+	var chunks [][]agent.Claim
+	for _, k := range order {
+		for cs := byKey[k]; len(cs) > 0; {
+			take := min(len(cs), maxBin)
+			chunks = append(chunks, cs[:take])
+			cs = cs[take:]
+		}
+	}
+	slices.SortStableFunc(chunks, func(a, b []agent.Claim) int {
+		return cmp.Compare(len(b), len(a))
+	})
+	return chunks
+}
+
+func packClaimBins(chunks [][]agent.Claim, n int) [][]agent.Claim {
+	bins := make([][]agent.Claim, n)
+	for _, ch := range chunks {
+		best := 0
+		for i := 1; i < n; i++ {
+			if len(bins[i]) < len(bins[best]) {
+				best = i
+			}
+		}
+		bins[best] = append(bins[best], ch...)
+	}
+	return slices.DeleteFunc(bins, func(b []agent.Claim) bool { return len(b) == 0 })
+}
+
 func inferencePrompt(a *agent.Analysis, only []string) string {
 	var sb strings.Builder
 	sb.WriteString("Judge only whether each recommendation and conclusion below follows from" +
@@ -177,6 +272,7 @@ func checkAll(ctx context.Context, parts []checkPart,
 	check func(context.Context, string) (*agent.FactCheckResult, error)) (*agent.FactCheckResult, error) {
 	results := make([]*agent.FactCheckResult, len(parts))
 	errs := make([]error, len(parts))
+	ctx = agent.WithSiblingTracker(ctx, agent.NewSiblingTracker())
 	var wg sync.WaitGroup
 	for i, p := range parts {
 		wg.Add(1)
@@ -211,16 +307,24 @@ func merge(parts []checkPart, results []*agent.FactCheckResult, errs []error) (*
 	var failed, unchecked []string
 	for i, p := range parts {
 		if errs[i] != nil {
+			if p.sweep {
+				// A failed contradiction sweep degrades cross-page checks
+				// without invalidating primary support verdicts.
+				continue
+			}
 			failed = append(failed, cmp.Or(p.label, "claims")+": "+errs[i].Error())
 			if p.claims {
 				unchecked = append(unchecked, p.ids...)
 			}
 			continue
 		}
-		if p.claims {
+		switch {
+		case p.sweep:
+			merged.SweepVerdicts = append(merged.SweepVerdicts, asked(results[i].Verdicts, p.ids, verdictID)...)
+		case p.claims:
 			claimsJudged = true
 			merged.Verdicts = append(merged.Verdicts, asked(results[i].Verdicts, p.ids, verdictID)...)
-		} else {
+		default:
 			merged.Inferences = append(merged.Inferences, asked(results[i].Inferences, p.ids, inferenceID)...)
 		}
 	}

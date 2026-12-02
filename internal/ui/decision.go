@@ -138,6 +138,7 @@ func govern(a *agent.Analysis, fc *agent.FactCheckResult, fcErr error, findings 
 	verdicts := map[string][]agent.Verdict{}
 	var inferences map[string][]agent.Inference
 	if fc != nil {
+		applySweepContradictions(fc, findings, pages)
 		verdicts, unknown = verdictsByClaim(a, fc)
 		inferences = inferencesByUnit(a, fc, &unknown)
 	}
@@ -283,6 +284,46 @@ func (p *pageText) locate(quote string) bool {
 		return false
 	}
 	return strings.Contains(p.text, q) || p.locateVisible(visibleText(q), strings.Contains)
+}
+
+// applySweepContradictions lets a located contradicted/disputed verdict from
+// the global cross-source contradiction sweep override a supported support-call
+// verdict. Unlocated sweep claims are ignored so hallucinated contradictions
+// cannot knock out supported claims.
+func applySweepContradictions(fc *agent.FactCheckResult, findings []agent.Finding, pages map[string]*pageText) int {
+	if fc == nil || len(fc.SweepVerdicts) == 0 {
+		return 0
+	}
+	overrides := locatedSweepOverrides(fc.SweepVerdicts, findings, pages)
+	fc.SweepVerdicts = nil
+	if len(overrides) == 0 {
+		return 0
+	}
+	applied := 0
+	for i := range fc.Verdicts {
+		v := &fc.Verdicts[i]
+		if sv, ok := overrides[v.ID]; ok && v.Status == statusSupported {
+			v.Status = sv.Status
+			v.Reason = "cross-source sweep: " + sv.Reason
+			v.Evidence = sv.Evidence
+			applied++
+		}
+	}
+	return applied
+}
+
+func locatedSweepOverrides(sweep []agent.Verdict, findings []agent.Finding, pages map[string]*pageText) map[string]agent.Verdict {
+	overrides := map[string]agent.Verdict{}
+	for _, sv := range sweep {
+		if sv.Status != statusContradicted && sv.Status != statusDisputed {
+			continue
+		}
+		if _, exists := overrides[sv.ID]; exists || !quotesLocated(sv.Evidence, findings, pages) {
+			continue
+		}
+		overrides[sv.ID] = sv
+	}
+	return overrides
 }
 
 // locateVisible is locate's comparison as visible text, of a quote already
@@ -492,33 +533,38 @@ func blockUnits(a *agent.Analysis, inferences map[string][]agent.Inference) {
 			r.Blocked = "it names no claim to rest on"
 			continue
 		}
-		var reasons []string
-		r.Failed = nil
-		for _, id := range r.Claims {
-			c, ok := byID[id]
-			switch {
-			case !ok && computationOf(a, id) != nil:
-				// A conclusion may rest on a computation itself: it stands or
-				// falls with it. A run's "m1" was refused as no claim.
-				if m := computationOf(a, id); !m.Valid {
-					reasons = append(reasons, id+" could not be computed: "+m.Reason)
-					r.Failed = append(r.Failed, id)
-				}
-			case !ok:
-				reasons = append(reasons, id+" is not a claim of the analysis")
-			case c.Status != statusSupported:
-				reasons = append(reasons, id+" "+c.Status+": "+c.Note)
-				r.Failed = append(r.Failed, id)
-			}
-		}
+		reasons := failedPremiseReasons(r, a, byID)
 		if len(reasons) == 0 {
-			reasons = unstatedFigures(r, a, byID)
+			reasons = unstatedNonQuestionFigures(r, a, byID, a.Question)
 		}
 		if len(reasons) == 0 && inferences != nil {
 			reasons = inferenceFailure(inferences[u.id])
 		}
 		r.Blocked = strings.Join(reasons, "; ")
 	}
+}
+
+func failedPremiseReasons(r *agent.Recommendation, a *agent.Analysis, byID map[string]agent.Claim) []string {
+	var reasons []string
+	r.Failed = nil
+	for _, id := range r.Claims {
+		c, ok := byID[id]
+		switch {
+		case !ok && computationOf(a, id) != nil:
+			// A conclusion may rest on a computation itself: it stands or
+			// falls with it. A run's "m1" was refused as no claim.
+			if m := computationOf(a, id); !m.Valid {
+				reasons = append(reasons, id+" could not be computed: "+m.Reason)
+				r.Failed = append(r.Failed, id)
+			}
+		case !ok:
+			reasons = append(reasons, id+" is not a claim of the analysis")
+		case c.Status != statusSupported:
+			reasons = append(reasons, id+" "+c.Status+": "+c.Note)
+			r.Failed = append(r.Failed, id)
+		}
+	}
+	return reasons
 }
 
 // inferenceFailure is why a unit whose premises passed does not stand on the
@@ -644,21 +690,28 @@ func writePremisePackets(sb *strings.Builder, a *agent.Analysis, only []string) 
 			sb.WriteString("Recommendations and conclusions to judge, each with the premises it names:\n")
 			wrote = true
 		}
-		fmt.Fprintf(sb, "  - %s: %s\n", u.id, statement(*u.r))
-		for _, id := range u.r.Claims {
-			if c, ok := byID[id]; ok {
-				scope := ""
-				if c.Scope != "" {
-					scope = " [scope: " + c.Scope + "]"
-				}
-				fmt.Fprintf(sb, "      premise %s: %s%s\n", id, c.Text, scope)
-			} else {
-				fmt.Fprintf(sb, "      premise %s: (not a claim of the analysis)\n", id)
-			}
-		}
+		writeOnePremisePacket(sb, a, u, byID, a.Question)
 	}
 	if wrote {
 		sb.WriteString("\n")
+	}
+}
+
+func writeOnePremisePacket(sb *strings.Builder, a *agent.Analysis, u unit, byID map[string]agent.Claim, question string) {
+	fmt.Fprintf(sb, "  - %s: %s\n", u.id, statement(*u.r))
+	if qExtra := unstatedQuestionFigures(u.r, a, byID, question); len(qExtra) > 0 {
+		fmt.Fprintf(sb, "      [audit note: statement uses figure(s) %s from the question not stated verbatim in its cited premises; mark follows=false unless the premises genuinely cover that range/condition or explicitly note its absence]\n", strings.Join(qExtra, ", "))
+	}
+	for _, id := range u.r.Claims {
+		if c, ok := byID[id]; ok {
+			scope := ""
+			if c.Scope != "" {
+				scope = " [scope: " + c.Scope + "]"
+			}
+			fmt.Fprintf(sb, "      premise %s: %s%s\n", id, c.Text, scope)
+		} else {
+			fmt.Fprintf(sb, "      premise %s: (not a claim of the analysis)\n", id)
+		}
 	}
 }
 
@@ -1103,7 +1156,8 @@ func repairPrompt(question string, a *agent.Analysis) string {
 	sb.WriteString("\nSupported claims, the only ones you may cite:\n")
 	writeClaims(&sb, supportedClaims(a))
 	sb.WriteString("\nRevise each so these claims justify it exactly as written: narrow a condition or a" +
-		" statement, split it, or drop what the claims do not support. Cite only the claims above, every one a" +
+		" statement, split it, or drop what the claims do not support. State only numbers its cited claims state," +
+		" and leave out numbers or ranges from the question unless its cited claims cover them. Cite only the claims above, every one a" +
 		" revision needs; give in \"revises\" the ID it replaces, a recommendation's (r...) as a recommendation," +
 		" a conclusion's (k...) as a conclusion. Leave out one nothing above can replace." +
 		" Each revision is one sentence of at most 35 words, preserving necessary conditions." +
@@ -1166,8 +1220,10 @@ func acceptRevisions(a *agent.Analysis, rev *agent.Analysis) []string {
 // its claims, and records the check's judgements for audit.
 func judgeRevisions(a *agent.Analysis, added []string, fc, recheck *agent.FactCheckResult) {
 	by := map[string][]agent.Inference{}
-	for _, inf := range recheck.Inferences {
-		by[inf.ID] = append(by[inf.ID], inf)
+	if recheck != nil {
+		for _, inf := range recheck.Inferences {
+			by[inf.ID] = append(by[inf.ID], inf)
+		}
 	}
 	claims := map[string]agent.Claim{}
 	for _, c := range a.Claims {
@@ -1175,10 +1231,7 @@ func judgeRevisions(a *agent.Analysis, added []string, fc, recheck *agent.FactCh
 	}
 	for _, id := range added {
 		if u, ok := unitByID(a, id); ok {
-			// A revision is held to its figures as the first pass was: one
-			// restating the arithmetic it was blocked for must not pass on
-			// the inference alone.
-			reasons := unstatedFigures(u.r, a, claims)
+			reasons := unstatedNonQuestionFigures(u.r, a, claims, a.Question)
 			if len(reasons) == 0 {
 				reasons = inferenceFailure(by[id])
 			}
@@ -1196,24 +1249,52 @@ func replaced(a *agent.Analysis, id string) bool {
 	return slices.ContainsFunc(units(a), func(u unit) bool { return u.r.Revises == id && u.r.Blocked == "" })
 }
 
-// unstatedFigures blocks a unit that states a number none of its claims
-// states. Its words are printed as the answer, and the inference check only
-// asks whether it follows: a conclusion that wrote "7,030,229, the
-// year-to-date total less April" on the two claims it subtracted was
-// approved, while the computed claim stating the same figure had failed.
-// A figure the answer needs is a computed claim's, which the program checks.
-func unstatedFigures(r *agent.Recommendation, a *agent.Analysis, claims map[string]agent.Claim) []string {
+func unitPremiseTexts(r *agent.Recommendation, a *agent.Analysis, claims map[string]agent.Claim) []string {
 	var premises []string
 	for _, id := range r.Claims {
 		c := claims[id]
 		premises = append(premises, c.Text, c.Option, c.Criterion, c.Scope)
 	}
-	premises = append(premises, computedPremises(r, a, claims)...)
+	return append(premises, computedPremises(r, a, claims)...)
+}
+
+// unstatedNonQuestionFigures blocks numbers absent from both the cited claims
+// and the question itself, catching invented and mental-arithmetic figures
+// deterministically while letting question-echoed ranges be audited explicitly
+// by the inference check.
+func unstatedNonQuestionFigures(r *agent.Recommendation, a *agent.Analysis, claims map[string]agent.Claim, question string) []string {
+	premises := unitPremiseTexts(r, a, claims)
+	if question != "" {
+		premises = append(premises, question)
+	}
 	extra := compute.Unstated(r.Statement+" "+r.Choose+" "+r.When, premises...)
 	if len(extra) == 0 {
 		return nil
 	}
 	return []string{"it states " + strings.Join(extra, ", ") + ", which none of its claims states"}
+}
+
+// unstatedQuestionFigures returns numbers stated by the unit that are absent
+// from its cited claims but present in the question, so the inference check
+// can explicitly audit whether the premises cover that range or condition.
+func unstatedQuestionFigures(r *agent.Recommendation, a *agent.Analysis, claims map[string]agent.Claim, question string) []string {
+	if question == "" {
+		return nil
+	}
+	premises := unitPremiseTexts(r, a, claims)
+	stmt := r.Statement + " " + r.Choose + " " + r.When
+	allExtra := compute.Unstated(stmt, premises...)
+	if len(allExtra) == 0 {
+		return nil
+	}
+	nonQ := compute.Unstated(stmt, append(premises, question)...)
+	var qOnly []string
+	for _, tok := range allExtra {
+		if !slices.Contains(nonQ, tok) {
+			qOnly = append(qOnly, tok)
+		}
+	}
+	return qOnly
 }
 
 // computationOf is the analysis's computation with the ID, nil when none.

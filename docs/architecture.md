@@ -13,18 +13,28 @@ Each agent method is a single model call. There are no multi-turn loops
 inside an agent method. The fact-check is the one phase the Driver runs as
 several calls at once (`ui/factcheck.go`): it is the longest call of a run,
 and nearly all of it is the model reasoning through each claim in turn, so
-its time grows with the claims it is given. The claims are split into at
-most four shares of six or more, each judged in its own call against every
-finding (a claim can be contradicted by any applicable page, not only by the
-ones it cites), and the recommendations and conclusions are judged against
-their premises alone, with no findings, up to four to a call and in at most
-three calls. Each claim call sees every page excerpted by all the claims, as
-one call would, so a passage another share's claim matched can still
-contradict one of its own; and only its judgements of what it was asked are
-kept. The calls run at once and their verdicts are merged; one that fails
-leaves only its share unchecked and the run's confidence low, and with no
-claim call answered the check did not run. The repair pass's recheck is one
-such inference call, for the revisions: their claims already have verdicts.
+its time grows with the claims it is given. Each finding shown to the
+analyzer carries `[source.block]` passage tags (`tools.ExcerptNumbered`),
+and each claim may record the tag(s) it drew from in `refs`. Claims are
+clustered by shared cited pages into at most four support calls of six or
+more, each given only the pages it cites at higher resolution (up to 10 KB
+per page within a 28 KB batch budget, pinning each cited `[s.b]` block and
+its immediate neighbors `[s.b-1]`/`[s.b+1]` via `tools.ExcerptWithRefs`).
+In parallel, one cross-source contradiction sweep inspects uncited pages
+excerpted exclusively by non-citing claims (with findings placed before
+claims), and located `contradicted` or `disputed` verdicts from the sweep
+override `supported` support verdicts (`applySweepContradictions`).
+Recommendations and conclusions are judged in parallel against their
+premises alone, up to four to a call and in at most three calls; figures
+absent from both premises and the question remain a hard deterministic
+block, while figures echoed from the question are flagged for explicit
+audit in the inference prompt. If any claim judged `supported` fails strict
+verbatim quote locating, the Driver makes one focused quote-rescue call for
+just those claims and their cited pages (`d.rescueQuotes`) before the repair
+pass. Concurrent fact-check calls share a `SiblingTracker` so a call queued
+on a serializing server does not trip the silence timer while a sibling is
+actively streaming. The repair pass's recheck pre-filters revisions with
+invented figures before making one inference call.
 
 The follow-up round is the Driver's. One call (`agent.FollowUps`, its own
 short `follow_up_instructions`) reads the findings and names the searches

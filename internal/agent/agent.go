@@ -209,6 +209,10 @@ type Analysis struct {
 	// total read exactly like a sourced one.
 	Computations []Computation `json:"computations,omitempty"`
 	Charts       []Chart       `json:"charts,omitempty"`
+	// Question is the stated research question for this analysis, carried
+	// transiently in memory so governance can distinguish question-echoed
+	// figures from invented ones.
+	Question string `json:"-"`
 }
 
 // Computation is one operation over claims' stated values or earlier
@@ -266,6 +270,7 @@ type Claim struct {
 	Criterion string   `json:"criterion,omitempty"`
 	Scope     string   `json:"scope,omitempty"`
 	Sources   []string `json:"sources,omitempty"`
+	Refs      []string `json:"refs,omitempty"`
 	// Status is what the run concluded about the claim: a verdict status
 	// once the fact-check is applied, "unsourced" when no fetched page backs
 	// it. Only "supported" lets a claim carry a recommendation. Note says why.
@@ -334,6 +339,12 @@ type FactCheckResult struct {
 	// r2, ... in the analysis's order): whether the claims it names justify
 	// it as written. Supported premises do not make a conclusion follow.
 	Inferences []Inference `json:"inferences,omitempty"`
+	// SweepVerdicts holds candidate contradiction/dispute findings from the
+	// global cross-source sweep; verified against fetched pages before overriding.
+	SweepVerdicts []Verdict `json:"-"`
+	// RepairNote records any syntax repair or salvage applied while parsing
+	// the model's fact-check reply.
+	RepairNote string `json:"-"`
 }
 
 // Inference is whether a recommendation follows from the claims it names.
@@ -983,7 +994,20 @@ func (a *impl) attempt(ctx context.Context, ag *agent.Agent, prompt string, budg
 	defer stop()
 	callCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	silence := time.AfterFunc(budget, func() { cancel(fmt.Errorf("%w for %s", errSilent, roundDuration(budget))) })
+	tracker := siblingTrackerOf(ctx)
+	var callID int64
+	if tracker != nil {
+		callID = tracker.Enter()
+		defer tracker.Leave(callID)
+	}
+	var silence *time.Timer
+	silence = time.AfterFunc(budget, func() {
+		if tracker != nil && tracker.SiblingActiveWithin(callID, budget) {
+			silence.Reset(budget)
+			return
+		}
+		cancel(fmt.Errorf("%w for %s", errSilent, roundDuration(budget)))
+	})
 	defer silence.Stop()
 	ceiling := streamCeiling * a.timeout
 	whole := time.AfterFunc(ceiling, func() {
@@ -996,6 +1020,9 @@ func (a *impl) attempt(ctx context.Context, ag *agent.Agent, prompt string, budg
 	// when the model was last heard from.
 	out, err := collectResponse(ag.RunText(callCtx, prompt, opts...), func(p string) {
 		silence.Reset(budget)
+		if tracker != nil {
+			tracker.NoteDelta(callID)
+		}
 		progress(p)
 	})
 	// The provider's error for a cancelled request is "context canceled";
@@ -1605,6 +1632,67 @@ func withPart(ctx context.Context, label string) string {
 	return label
 }
 
+type siblingTrackerKey struct{}
+
+// SiblingTracker coordinates concurrent calls of one phase so a call queued
+// behind a streaming sibling on a serializing server does not trip errSilent
+// while another call is actively receiving stream deltas.
+type SiblingTracker struct {
+	mu           sync.Mutex
+	nextID       int64
+	activeStream map[int64]time.Time
+}
+
+// NewSiblingTracker creates a tracker shared across sibling calls of one phase.
+func NewSiblingTracker() *SiblingTracker {
+	return &SiblingTracker{activeStream: map[int64]time.Time{}}
+}
+
+// WithSiblingTracker attaches t to ctx for all calls made under it.
+func WithSiblingTracker(ctx context.Context, t *SiblingTracker) context.Context {
+	return context.WithValue(ctx, siblingTrackerKey{}, t)
+}
+
+func siblingTrackerOf(ctx context.Context) *SiblingTracker {
+	t, _ := ctx.Value(siblingTrackerKey{}).(*SiblingTracker)
+	return t
+}
+
+// Enter registers an in-flight call and returns its unique ID.
+func (t *SiblingTracker) Enter() int64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.nextID++
+	return t.nextID
+}
+
+// Leave unregisters a finished call.
+func (t *SiblingTracker) Leave(id int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	delete(t.activeStream, id)
+}
+
+// NoteDelta records that call id just received a stream event.
+func (t *SiblingTracker) NoteDelta(id int64) {
+	t.mu.Lock()
+	t.activeStream[id] = time.Now()
+	t.mu.Unlock()
+}
+
+// SiblingActiveWithin reports whether any other in-flight call streamed within d.
+func (t *SiblingTracker) SiblingActiveWithin(id int64, d time.Duration) bool {
+	cutoff := time.Now().Add(-d)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for other, ts := range t.activeStream {
+		if other != id && ts.After(cutoff) {
+			return true
+		}
+	}
+	return false
+}
+
 // reasoningSniffer passes a streamed body through, handing the reasoning delta
 // of each event to think. The agent framework keeps only the content delta,
 // so without this a reasoning model's thinking — most of the wait on the
@@ -1922,10 +2010,13 @@ func (a *impl) FactCheck(ctx context.Context, claims string) (*FactCheckResult, 
 		return nil, err
 	}
 	fc := parseFactCheck(out)
+	if fc.RepairNote != "" {
+		a.log(withPart(ctx, "fact-check reply repaired: "+fc.RepairNote))
+	}
 	// What came back is the only clue to why nothing was judged: a stream that
 	// ended early, an answer under other keys, or prose.
-	if len(fc.Verdicts) == 0 && len(fc.Inferences) == 0 {
-		a.log(fmt.Sprintf("the fact-check answered with no verdicts (%d characters): %q", len(out), clip(strings.TrimSpace(out), 200)))
+	if len(fc.Verdicts) == 0 && len(fc.Inferences) == 0 && partOf(ctx) != "contradiction sweep" {
+		a.log(fmt.Sprintf("the fact-check answered with no verdicts (%d characters): %q", len(out), clip(strings.TrimSpace(out), 4000)))
 	}
 	return fc, nil
 }
@@ -2629,7 +2720,7 @@ func parseClaims(v any) []Claim {
 	for i, m := range objects(v) {
 		c := Claim{ID: scalar(m["id"]), Text: getString(m, "claim", ""), Option: getString(m, "option", ""),
 			Criterion: getString(m, "criterion", ""), Scope: getString(m, "scope", ""), Sources: scalars(m["sources"]),
-			Value: scalar(m["value"]), Unit: getString(m, "unit", ""), Computed: scalar(m["computed"]), Qualifier: scalar(m["qualifier"])}
+			Refs: scalars(m["refs"]), Value: scalar(m["value"]), Unit: getString(m, "unit", ""), Computed: scalar(m["computed"]), Qualifier: scalar(m["qualifier"])}
 		if c.Text == "" {
 			continue
 		}
@@ -2768,8 +2859,16 @@ func parseFactCheck(out string) *FactCheckResult {
 			return result
 		}
 	}
-	if repaired := repairVerdictSeparator(out); repaired != nil {
-		return factCheckFields(repaired)
+	if repaired, n := repairVerdictSeparator(out); repaired != nil {
+		fc := factCheckFields(repaired)
+		fc.RepairNote = fmt.Sprintf("fixed %d broken verdict separator(s)", n)
+		return fc
+	}
+	if salvaged := salvageVerdicts(out); len(salvaged) > 0 {
+		return &FactCheckResult{
+			Verdicts:   salvaged,
+			RepairNote: fmt.Sprintf("salvaged %d intact verdict(s) from damaged JSON", len(salvaged)),
+		}
 	}
 	if !ok {
 		// The verification pass produced something that is not a verdict.

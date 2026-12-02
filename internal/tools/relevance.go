@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"fmt"
 	"math"
 	"regexp"
 	"slices"
@@ -889,4 +890,231 @@ func headedTables(blocks []string, kinds []int, scores []float64) {
 func isSeparator(line string) bool {
 	t := strings.TrimSpace(line)
 	return strings.HasPrefix(t, "|") && strings.Contains(t, "---") && strings.Trim(t, "|-: ") == ""
+}
+
+// HasQueryMatch reports whether content shares at least two distinct query
+// words (or one when a query has fewer than two) with at least one query.
+func HasQueryMatch(content string, queries []string) bool {
+	if len(queries) == 0 {
+		return true
+	}
+	f := newFolder()
+	folded := foldWith(f, content)
+	for _, q := range queries {
+		if queryMatchesFolded(folded, queryWords(f, q)) {
+			return true
+		}
+	}
+	return false
+}
+
+func queryMatchesFolded(folded string, words []string) bool {
+	if len(words) == 0 {
+		return false
+	}
+	need := min(2, len(words))
+	hits := 0
+	for _, w := range words {
+		if strings.Contains(folded, w) {
+			hits++
+			if hits >= need {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ExcerptNumbered excerpts content as ExcerptFor does, prefixing each kept
+// block with its 1-indexed full-page block tag "[<sourceNum>.<blockIdx>]" so
+// the analyzer can reference the exact block(s) a claim came from.
+func ExcerptNumbered(content string, first, second []string, limit, sourceNum int) string {
+	blocks := splitLeads(blockBreak.Split(content, -1))
+	if len(blocks) == 0 {
+		return content
+	}
+	if len(content) <= limit {
+		return joinTaggedBlocks(blocks, sourceNum)
+	}
+	kinds := blockKinds(blocks)
+	scores := bestScores(blocks, first, second, limit)
+	headedTables(blocks, kinds, scores)
+	visible := visibleBlocks(blocks, first, second, limit)
+	compactTables(blocks, visible, append(slices.Clone(first), second...))
+	keep := pickBlocks(blocks, kinds, scores, limit, visible)
+	if keep == nil {
+		return fmt.Sprintf("[%d.1] %s", sourceNum, truncateUTF8Bare(content, limit))
+	}
+	tagged := make([]string, len(visible))
+	for i, v := range visible {
+		if keep[i] {
+			tagged[i] = fmt.Sprintf("[%d.%d] %s", sourceNum, i+1, v)
+		}
+	}
+	return truncateUTF8Bare(selectedText(tagged, keep), limit+len(blocks)*8)
+}
+
+func joinTaggedBlocks(blocks []string, sourceNum int) string {
+	var sb strings.Builder
+	for i, b := range blocks {
+		if i > 0 {
+			sb.WriteString("\n\n")
+		}
+		fmt.Fprintf(&sb, "[%d.%d] %s", sourceNum, i+1, b)
+	}
+	return sb.String()
+}
+
+// ExcerptWithRefs excerpts a cited page for high-resolution verification,
+// pinning analyzer-cited full-page block indices (1-indexed) and their
+// immediate neighboring blocks (to preserve adjacent caveats/scope) above
+// lexical claim matches and analyzer-shown blocks.
+func ExcerptWithRefs(content, analyzerQuery string, analyzerBudget int, citing []string, pinnedBlocks []int, limit int) string {
+	if len(content) <= limit {
+		return content
+	}
+	blocks := splitLeads(blockBreak.Split(content, -1))
+	kinds := blockKinds(blocks)
+	analyzerKeep := analyzerKeptBlocks(blocks, kinds, analyzerQuery, analyzerBudget)
+	scores := citingScores(blocks, analyzerKeep, citing, limit)
+	pinBlocks(scores, pinnedBlocks)
+	headedTables(blocks, kinds, scores)
+	visible := visibleBlocks(blocks, citing, nil, limit)
+	compactTables(blocks, visible, citing)
+	keep := pickBlocks(blocks, kinds, scores, limit, visible)
+	if keep == nil {
+		if len(blocks) == 1 {
+			return excerptLines(content, citing, nil, limit)
+		}
+		return truncateUTF8Bare(content, limit)
+	}
+	return renderWithOverflow(blocks, visible, keep, scores, citing, limit)
+}
+
+func blockKinds(blocks []string) []int {
+	kinds := make([]int, len(blocks))
+	for i, b := range blocks {
+		kinds[i] = headingKind(b)
+	}
+	return kinds
+}
+
+func visibleBlocks(blocks, first, second []string, limit int) []string {
+	visible := slices.Clone(blocks)
+	for i, b := range blocks {
+		if len(b) > limit {
+			visible[i] = lineExcerpt(b, first, second, limit, true)
+		}
+	}
+	return visible
+}
+
+func analyzerKeptBlocks(blocks []string, kinds []int, query string, budget int) []bool {
+	if query == "" || budget <= 0 {
+		return nil
+	}
+	qs := []string{query}
+	scores := bestScores(blocks, qs, nil, budget)
+	headedTables(blocks, kinds, scores)
+	visible := visibleBlocks(blocks, qs, nil, budget)
+	compactTables(blocks, visible, qs)
+	return pickBlocks(blocks, kinds, scores, budget, visible)
+}
+
+func pinBlocks(scores []float64, pinnedBlocks []int) {
+	for _, b1 := range pinnedBlocks {
+		idx := b1 - 1
+		if idx < 0 || idx >= len(scores) {
+			continue
+		}
+		scores[idx] = max(scores[idx], 5.5)
+		if idx-1 >= 0 {
+			scores[idx-1] = max(scores[idx-1], 4.5)
+		}
+		if idx+1 < len(scores) {
+			scores[idx+1] = max(scores[idx+1], 4.5)
+		}
+	}
+}
+
+func citingScores(blocks []string, analyzerKeep []bool, citing []string, limit int) []float64 {
+	folded, f := make([]string, len(blocks)), newFolder()
+	for i, b := range blocks {
+		folded[i] = foldWith(f, b)
+	}
+	best := make([]float64, len(blocks))
+	wins := make([]int, len(blocks))
+	for _, q := range citing {
+		s := blockScores(blocks, folded, queryWords(f, q), limit)
+		applyCitingLift(s, analyzerKeep, best, wins)
+	}
+	for i := range best {
+		if best[i] > 1 {
+			best[i] += float64(wins[i]) / float64(len(citing)+1) / 2
+		}
+	}
+	return best
+}
+
+func applyCitingLift(s []float64, analyzerKeep []bool, best []float64, wins []int) {
+	at1, at2, atA := topCitingIndices(s, analyzerKeep)
+	if at1 < 0 {
+		return
+	}
+	top1 := s[at1]
+	for i, v := range s {
+		best[i] = max(best[i], v/top1)
+	}
+	liftBlock(best, wins, at1, 4.0)
+	if atA >= 0 && atA != at1 {
+		liftBlock(best, wins, atA, 3.8)
+	}
+	if at2 >= 0 && s[at2] >= top1*0.35 {
+		liftBlock(best, wins, at2, 3.2)
+	}
+}
+
+func topCitingIndices(s []float64, analyzerKeep []bool) (at1, at2, atA int) {
+	at1, at2, atA = -1, -1, -1
+	top1, top2, topA := 0.0, 0.0, 0.0
+	for i, v := range s {
+		if v > top1 {
+			top2, at2 = top1, at1
+			top1, at1 = v, i
+		} else if v > top2 {
+			top2, at2 = v, i
+		}
+		if i < len(analyzerKeep) && analyzerKeep[i] && v > topA {
+			topA, atA = v, i
+		}
+	}
+	return at1, at2, atA
+}
+
+func liftBlock(best []float64, wins []int, idx int, level float64) {
+	if best[idx] < level {
+		best[idx] = level
+		wins[idx] = 1
+	} else if best[idx] == level {
+		wins[idx]++
+	}
+}
+
+func renderWithOverflow(blocks, visible []string, keep []bool, scores []float64, citing []string, limit int) string {
+	rendered := selectedText(visible, keep)
+	if len(rendered) > limit {
+		primary := 0
+		for i, v := range scores {
+			if v > scores[primary] {
+				primary = i
+			}
+		}
+		available := limit - (len(rendered) - len(visible[primary]))
+		if available > 0 {
+			visible[primary] = excerptLines(blocks[primary], citing, nil, available)
+			rendered = selectedText(visible, keep)
+		}
+	}
+	rendered = expandSelectedLines(blocks, visible, keep, citing, nil, rendered, limit)
+	return truncateUTF8Bare(rendered, limit)
 }

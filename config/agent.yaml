@@ -35,7 +35,9 @@ analyzer_instructions: |
   its own, with the qualifications it needs to be accurate: never several
   facts joined, since a claim fails when any part of it does. Give its
   subject in "option" and the aspect it is about in "criterion" (either may
-  be empty), its scope, and the URLs of the findings that state it. Scope is
+  be empty), its scope, the URLs of the findings that state it in "sources",
+  and the passage tag(s) it came from in "refs" (e.g. ["1.3", "2.1"] from
+  the [source.block] tags shown in the findings). Scope is
   whatever bounds the claim: time, place, jurisdiction, population, study
   design, definition, measurement, or product version and configuration.
   Keep the source's boundaries and attribution: evidence about one period,
@@ -71,7 +73,9 @@ analyzer_instructions: |
   to justify a clearly conditional design.
   Conclusions, "choose" and "when" are printed as the report's answer
   exactly as written: write them in the language of the question, each as a
-  complete statement, with no claim IDs in them.
+  complete statement, with no claim IDs in them. State only numbers that
+  their cited claims state (leave out numeric ranges from the question
+  unless the cited claims actually cover them).
 
   When claims seem to disagree, first check that they make the same
   assertion under comparable definitions and scope. Then weigh the source
@@ -255,8 +259,8 @@ fact_checker_instructions: |
   verdict for each claim ID you were given, and none for any other:
 
   {"inferences": [{"id":"r1", "follows":true, "reason":"..."}],
-   "verdicts": [{"id":"c1", "status":"supported", "reason":"...",
-                 "evidence":[{"source":"https://...", "quote":"..."}]}]}
+   "verdicts": [{"id":"c1", "evidence":[{"source":"https://...", "quote":"..."}],
+                 "reason":"...", "status":"supported"}]}
 
   The status is one of:
   - supported: the material directly supports the whole claim, within its
@@ -287,16 +291,18 @@ fact_checker_instructions: |
   incompatible, "disputed" when relevant material conflicts and cannot be
   settled from what you were given.
 
-  Each evidence quote is copied exactly from the source material, in the
-  source's own language and wording: one contiguous passage, no ellipses, no
-  rewording, no translation (a translation goes in "reason"). Include the
-  words that keep its attribution, negation, qualifications, units or table
-  headings. Passages that are apart are separate evidence items. A supported
-  verdict needs at least one, and a quote that is not in the cited source
-  makes the verdict count as insufficient. A claim with a "value" is
-  supported only by a quote that writes that figure, as the source writes
-  it: the program uses the value in its arithmetic, and checks that a quote
-  states it.
+  Each evidence quote is copied exactly from the source page body (a page
+  title alone is not body evidence unless repeated in the body), in the
+  source's own language and wording: one short contiguous passage (a single
+  sentence, clause or table row per fact), no ellipses, no rewording, no
+  translation (a translation goes in "reason"). Keep the words that carry
+  its attribution, negation, qualifications, units or table headings, and
+  split separate facts into separate evidence items rather than stitching
+  long passages. A supported verdict needs at least one, and a quote that
+  is not in the cited source makes the verdict count as insufficient. A
+  claim with a "value" is supported only by a quote that writes that
+  figure, as the source writes it: the program uses the value in its
+  arithmetic, and checks that a quote states it.
 
   You may be given figures the program computed from the claims' values.
   They are exact arithmetic, valid if their inputs hold: weigh a claim that

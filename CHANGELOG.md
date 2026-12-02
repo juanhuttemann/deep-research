@@ -5,6 +5,33 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- Fact-checking now separates cited-source verification from cross-source
+  contradiction detection: the analyzer receives `[source.block]` passage
+  tags and may record `refs` per claim; support calls cluster claims by
+  cited pages and read only those pages at higher resolution (pinning cited
+  blocks and adjacent caveat blocks), while a parallel cross-source
+  contradiction sweep inspects uncited pages for direct factual conflicts.
+- Fact-checker replies now emit evidence before reasoning and status, asking
+  for short contiguous body quotes; when a supported claim fails verbatim
+  quote locating, one focused rescue call re-checks only the missed claim(s)
+  against their cited pages under the same strict quote check.
+- Figures absent from both cited claims and the question remain blocked in
+  code (and revisions are pre-filtered before recheck); figures echoed from
+  the question are flagged explicitly for the inference check rather than
+  blindly blocking gap statements or valid range coverage.
+
+### Fixed
+
+- Malformed fact-check replies with code fences, leading prose, or multiple
+  broken verdict separators are recovered, intact verdicts can be salvaged
+  from mid-array damage, repairs are logged, and unreadable replies keep
+  more context.
+- Concurrent fact-check calls queued behind an actively streaming sibling
+  on a serializing model server no longer trip the silence timeout and burn
+  retry attempts.
+
 ## [0.46.1] - 2026-12-01
 
 ### Fixed

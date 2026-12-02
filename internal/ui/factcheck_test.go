@@ -332,3 +332,149 @@ func TestCheckPartsShareTheEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitSupportAndContradictionSweep(t *testing.T) {
+	var pageA strings.Builder
+	for i := 1; i <= 50; i++ {
+		fmt.Fprintf(&pageA, "Background note %d for AlphaEngine parameter %d %s.\n\n", i, i, strings.Repeat("filler ", 40))
+	}
+	pageA.WriteString("AlphaEngine uses bounded ring buffers of 64 MB.\n\n")
+	pageA.WriteString("Correction: release 2.4 raised the default to 256 MB.\n\n")
+	pageB := "Independent benchmark of AlphaEngine ring buffers confirms 64 MB is obsolete; current builds allocate 256 MB."
+
+	a := &agent.Analysis{
+		Question: "How much memory does AlphaEngine use?",
+		Claims: []agent.Claim{
+			{ID: "c1", Text: "AlphaEngine uses 64 MB ring buffers.", Sources: []string{"https://a.example/doc"}, Refs: []string{"1.51"}},
+		},
+	}
+	findings := []agent.Finding{
+		{URL: "https://a.example/doc", Title: "Alpha Doc", Content: pageA.String(), Status: "ok", Query: "AlphaEngine"},
+		{URL: "https://b.example/bench", Title: "Alpha Bench", Content: pageB, Status: "ok", Query: "AlphaEngine"},
+	}
+	parts := checkParts(a, findings, true)
+	if len(parts) != 2 || !parts[0].claims || !parts[1].sweep {
+		t.Fatalf("got %d parts (%+v), want 1 support part + 1 sweep part", len(parts), parts)
+	}
+	// Support part sees ONLY cited page A, with pinned block 26 + adjacent caveat 27.
+	if strings.Contains(parts[0].prompt, "https://b.example/bench") {
+		t.Errorf("support part should exclude uncited page B")
+	}
+	if !strings.Contains(parts[0].prompt, "64 MB") || !strings.Contains(parts[0].prompt, "release 2.4 raised the default to 256 MB") {
+		t.Errorf("support part missing pinned block or adjacent caveat")
+	}
+	// Sweep part places findings BEFORE claims and includes uncited page B.
+	if strings.Index(parts[1].prompt, "Research findings") >= strings.Index(parts[1].prompt, "Claims to audit") {
+		t.Errorf("sweep part should put findings before claims for prefix caching")
+	}
+	if !strings.Contains(parts[1].prompt, "https://b.example/bench") {
+		t.Errorf("sweep part missing uncited contradicting page B")
+	}
+
+	// Located sweep contradiction overrides supported; unlocated sweep contradiction is ignored.
+	fc := &agent.FactCheckResult{
+		Verdicts: []agent.Verdict{{ID: "c1", Status: statusSupported, Reason: "stated in block 26",
+			Evidence: []agent.Evidence{{Source: "https://a.example/doc", Quote: "AlphaEngine uses bounded ring buffers of 64 MB."}}}},
+		SweepVerdicts: []agent.Verdict{{ID: "c1", Status: statusContradicted, Reason: "bogus quote",
+			Evidence: []agent.Evidence{{Source: "https://b.example/bench", Quote: "not actually on page B"}}}},
+	}
+	govern(a, fc, nil, findings, fetchedPages(findings))
+	if a.Claims[0].Status != statusSupported {
+		t.Fatalf("unlocated sweep contradiction must not override supported; got %s (%s)", a.Claims[0].Status, a.Claims[0].Note)
+	}
+
+	a.Claims[0].Status, a.Claims[0].Note = "", ""
+	fc.SweepVerdicts = []agent.Verdict{{ID: "c1", Status: statusContradicted, Reason: "bench says 256 MB",
+		Evidence: []agent.Evidence{{Source: "https://b.example/bench", Quote: "current builds allocate 256 MB."}}}}
+	govern(a, fc, nil, findings, fetchedPages(findings))
+	if a.Claims[0].Status != statusContradicted || !strings.Contains(a.Claims[0].Note, "cross-source sweep") {
+		t.Fatalf("located sweep contradiction should override supported; got %s (%s)", a.Claims[0].Status, a.Claims[0].Note)
+	}
+}
+
+type fnChecker struct {
+	*fakeAssistant
+	fn func(context.Context, string) (*agent.FactCheckResult, error)
+}
+
+func (c *fnChecker) FactCheck(ctx context.Context, prompt string) (*agent.FactCheckResult, error) {
+	return c.fn(ctx, prompt)
+}
+
+func TestEmptyContradictionSweepIsNotRetried(t *testing.T) {
+	calls := 0
+	checker := &fnChecker{fakeAssistant: &fakeAssistant{}, fn: func(_ context.Context, _ string) (*agent.FactCheckResult, error) {
+		calls++
+		return &agent.FactCheckResult{}, nil
+	}}
+	d := NewDriver(checker, &MultiSink{}, nil, 1)
+	prompt := contradictionSweepPrompt("Claims:\n  - c1\n", "  1. A (https://a.example)\n    text\n")
+	fc, err := d.factCheck(context.Background(), prompt, true)
+	if err != nil || fc == nil || calls != 1 {
+		t.Fatalf("calls=%d fc=%v err=%v; want 1 call and no retry on empty sweep", calls, fc, err)
+	}
+}
+
+func TestQuoteRescueRecoversUnlocatedSupportedClaim(t *testing.T) {
+	findings := []agent.Finding{
+		{URL: "https://a.example/doc", Title: "Alpha Guide", Content: "AlphaEngine supports zero-copy streaming over Parquet.", Status: "ok"},
+	}
+	a := &agent.Analysis{
+		Claims: []agent.Claim{
+			{ID: "c1", Text: "AlphaEngine supports zero-copy streaming over Parquet.", Sources: []string{"https://a.example/doc"}},
+		},
+	}
+	fc := &agent.FactCheckResult{
+		Verdicts: []agent.Verdict{{ID: "c1", Status: statusSupported, Reason: "matches",
+			Evidence: []agent.Evidence{{Source: "https://a.example/doc", Quote: "AlphaEngine supports zero-copy Parquet streaming"}}}},
+	}
+	pages := fetchedPages(findings)
+	rescueCalls := 0
+	checker := &fnChecker{fakeAssistant: &fakeAssistant{}, fn: func(_ context.Context, prompt string) (*agent.FactCheckResult, error) {
+		rescueCalls++
+		if !strings.Contains(prompt, "Prior unlocated quote(s) for c1") {
+			t.Errorf("rescue prompt missing prior quote context")
+		}
+		return &agent.FactCheckResult{
+			Verdicts: []agent.Verdict{{ID: "c1", Status: statusSupported, Reason: "exact quote",
+				Evidence: []agent.Evidence{{Source: "https://a.example/doc", Quote: "AlphaEngine supports zero-copy streaming over Parquet."}}}},
+		}, nil
+	}}
+	d := NewDriver(checker, &MultiSink{}, nil, 1)
+	d.applyVerdicts(a, fc, nil, findings, pages)
+	if a.Claims[0].Status != statusInsufficient || !strings.HasPrefix(a.Claims[0].Note, "quote_not_located") {
+		t.Fatalf("expected initial quote_not_located, got %s (%s)", a.Claims[0].Status, a.Claims[0].Note)
+	}
+	d.rescueQuotes(context.Background(), a, fc, nil, findings, pages)
+	if rescueCalls != 1 || a.Claims[0].Status != statusSupported {
+		t.Fatalf("rescueCalls=%d status=%s (%s); want 1 rescue call recovering supported", rescueCalls, a.Claims[0].Status, a.Claims[0].Note)
+	}
+}
+
+func TestQuestionFiguresAuditedByInferenceWhileInventedFiguresHardBlock(t *testing.T) {
+	a := &agent.Analysis{
+		Question: "Which engine handles 10-50 GB datasets on 16-32 GB workstations?",
+		Claims: []agent.Claim{
+			{ID: "c1", Text: "BetaDB handles datasets up to 100 GB on a single machine.", Status: statusSupported, Sources: []string{"https://b.example"}},
+		},
+		Conclusions: []agent.Recommendation{
+			{Statement: "BetaDB covers 10-50 GB datasets on a single machine.", Claims: []string{"c1"}},
+			{Statement: "BetaDB saves 42% over competitors.", Claims: []string{"c1"}},
+		},
+	}
+	prompt := inferencePrompt(a, []string{"k1", "k2"})
+	if !strings.Contains(prompt, "[audit note: statement uses figure(s) 10, 50 from the question") {
+		t.Fatalf("expected question-figure audit note in inference prompt:\n%s", prompt)
+	}
+	infs := map[string][]agent.Inference{
+		"k1": {{ID: "k1", Follows: true, Reason: "up to 100 GB covers 10-50 GB"}},
+		"k2": {{ID: "k2", Follows: true, Reason: "accepted"}},
+	}
+	blockUnits(a, infs)
+	if a.Conclusions[0].Blocked != "" {
+		t.Errorf("k1 (question figure approved by inference) should stand; blocked=%q", a.Conclusions[0].Blocked)
+	}
+	if !strings.Contains(a.Conclusions[1].Blocked, "42") {
+		t.Errorf("k2 (invented non-question figure 42) must still hard-block; blocked=%q", a.Conclusions[1].Blocked)
+	}
+}

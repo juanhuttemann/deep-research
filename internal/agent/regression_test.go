@@ -2092,7 +2092,12 @@ func TestFactCheckKeepsVerdictsAcrossMalformedSeparator(t *testing.T) {
 	valid := prefix + first + ", {" + second + tail
 	broken := prefix + first + "], [" + second + tail
 	want := parseFactCheck(valid)
-	if got := parseFactCheck(broken); len(want.Verdicts) != 2 || !reflect.DeepEqual(got, want) {
+	got := parseFactCheck(broken)
+	if got.RepairNote == "" {
+		t.Fatal("expected RepairNote to record the separator repair")
+	}
+	got.RepairNote = ""
+	if len(want.Verdicts) != 2 || !reflect.DeepEqual(got, want) {
 		t.Fatalf("malformed separator discarded or changed verdicts: got %+v, want %+v", got, want)
 	}
 }
@@ -2106,7 +2111,7 @@ func TestVerdictSeparatorRepairRequiresAnUnambiguousBoundary(t *testing.T) {
 		`{"verdicts":[{"id":"c1"}], ["id":"c2"}]} trailing prose`,
 		`{"verdicts":[{"id":"c1"}, {"id":"c2"}]}`,
 	} {
-		if got := repairVerdictSeparator(raw); got != nil {
+		if got, _ := repairVerdictSeparator(raw); got != nil {
 			t.Errorf("unexpected repair of %s: %v", raw, got)
 		}
 	}
@@ -2130,7 +2135,85 @@ func TestCapturedFactCheckKeepsEveryJudgment(t *testing.T) {
 	}
 	want := parseFactCheck(control)
 	got := parseFactCheck(raw)
+	if got.RepairNote == "" {
+		t.Fatal("expected RepairNote on recovered capture")
+	}
+	got.RepairNote = ""
 	if len(got.Verdicts) != 6 || !reflect.DeepEqual(got, want) {
 		t.Fatal("recovery changed or lost a judgment in the captured batch")
+	}
+}
+
+func TestVerdictSeparatorRecoversFencedProseAndMultipleBreaks(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want int
+	}{
+		{
+			name: "fenced",
+			raw:  "```json\n{\"inferences\":[],\"verdicts\":[{\"id\":\"c1\",\"status\":\"supported\",\"reason\":\"ok\"}], [\"id\":\"c2\",\"status\":\"partial\",\"reason\":\"half\"}]}\n```",
+			want: 2,
+		},
+		{
+			name: "leading-prose",
+			raw:  "Here are the verdicts:\n{\"inferences\":[],\"verdicts\":[{\"id\":\"c1\",\"status\":\"supported\",\"reason\":\"ok\"}], [\"id\":\"c2\",\"status\":\"partial\",\"reason\":\"half\"}]}",
+			want: 2,
+		},
+		{
+			name: "two-breaks",
+			raw:  `{"inferences":[],"verdicts":[{"id":"c1","status":"supported","reason":"ok"}], ["id":"c2","status":"partial","reason":"half"}], ["id":"c3","status":"insufficient","reason":"none"}]}`,
+			want: 3,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fc := parseFactCheck(tc.raw)
+			if len(fc.Verdicts) != tc.want || fc.RepairNote == "" {
+				t.Fatalf("got %d verdicts (note=%q), want %d with repair note", len(fc.Verdicts), fc.RepairNote, tc.want)
+			}
+		})
+	}
+}
+
+func TestSalvageVerdictsRecoversIntactEntriesFromDamagedArray(t *testing.T) {
+	raw := `{"verdicts":[{"id":"c1","status":"supported","reason":"ok","evidence":[{"source":"https://a.example","quote":"q1"}]}, {"id":"c2","status":"partial","reason":"half"},{"id":"c3","status":"bogus"},{"id":"c4","status":"supported","reason":"cut off`
+	got := salvageVerdicts(raw)
+	if len(got) != 2 || got[0].ID != "c1" || got[1].ID != "c2" {
+		t.Fatalf("salvageVerdicts got %+v, want c1 and c2 only", got)
+	}
+	fc := parseFactCheck(`prefix {"verdicts":[{"id":"c1","status":"supported","reason":"ok"}], [{"id":"c2","status":"partial","reason":"half"}]` + " broken_tail")
+	if len(fc.Verdicts) != 2 || fc.RepairNote == "" {
+		t.Fatalf("parseFactCheck got %+v (note=%q), want 2 salvaged verdicts with note", fc.Verdicts, fc.RepairNote)
+	}
+}
+
+func TestSiblingTrackerTracksActivePeers(t *testing.T) {
+	tr := NewSiblingTracker()
+	a := tr.Enter()
+	b := tr.Enter()
+	defer tr.Leave(a)
+	defer tr.Leave(b)
+
+	if tr.SiblingActiveWithin(b, time.Second) {
+		t.Fatal("expected no active sibling before any delta")
+	}
+	tr.NoteDelta(a)
+	if !tr.SiblingActiveWithin(b, time.Second) {
+		t.Fatal("expected sibling a to be active for b")
+	}
+	if tr.SiblingActiveWithin(a, time.Second) {
+		t.Fatal("call's own delta must not count as a sibling")
+	}
+	tr.Leave(a)
+	if tr.SiblingActiveWithin(b, time.Second) {
+		t.Fatal("finished sibling must not keep another call alive")
+	}
+}
+
+func TestParseClaimsReadsPassageRefs(t *testing.T) {
+	a := parseAnalysis(`{"answer":"ok","claims":[{"id":"c1","claim":"Alpha runs on port 5432.","sources":["https://a.example"],"refs":["1.3","2.1"]}]}`)
+	if len(a.Claims) != 1 || !reflect.DeepEqual(a.Claims[0].Refs, []string{"1.3", "2.1"}) {
+		t.Fatalf("claims = %+v, want refs [1.3 2.1]", a.Claims)
 	}
 }

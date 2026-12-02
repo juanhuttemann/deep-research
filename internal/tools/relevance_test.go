@@ -327,3 +327,60 @@ func TestFoldMatchesTheFullTransform(t *testing.T) {
 		}
 	}
 }
+
+func TestHasQueryMatchFiltersUnrelatedPages(t *testing.T) {
+	page := "AcmeDB stores columnar blocks with dictionary encoding and predicate pushdown."
+	if !HasQueryMatch(page, []string{"AcmeDB predicate pushdown"}) {
+		t.Errorf("expected lexical match on related query")
+	}
+	if HasQueryMatch(page, []string{"PostgreSQL vacuum freeze autovacuum"}) {
+		t.Errorf("expected no match on unrelated query")
+	}
+	if !HasQueryMatch(page, nil) {
+		t.Errorf("empty query list should match by default")
+	}
+}
+
+func TestExcerptNumberedUsesFullPageBlockIndices(t *testing.T) {
+	var b strings.Builder
+	for i := 1; i <= 15; i++ {
+		fmt.Fprintf(&b, "Filler section %d describing general administration notes %s.\n\n", i, strings.Repeat("padding ", 20))
+	}
+	b.WriteString("Target benchmark: WidgetEngine reaches 9,420 ops/sec under 16 threads.\n\n")
+	b.WriteString("Caveat: benchmark excludes cold startup overhead.")
+	got := ExcerptNumbered(b.String(), []string{"WidgetEngine 9,420 ops/sec"}, nil, 400, 3)
+	if !strings.Contains(got, "[3.16] Target benchmark: WidgetEngine reaches 9,420 ops/sec") {
+		t.Errorf("expected full-page block index [3.16] in numbered excerpt:\n%s", got)
+	}
+}
+
+func TestExcerptWithRefsPinsCitedBlockAndAdjacentCaveat(t *testing.T) {
+	var b strings.Builder
+	for i := 1; i <= 20; i++ {
+		fmt.Fprintf(&b, "General note %d about AcmeCache configuration parameter %d %s.\n\n", i, i, strings.Repeat("details ", 18))
+	}
+	// Block 21: paraphrased by claim without exact lexical match.
+	b.WriteString("Default retention window is fourteen days for standard tenants.\n\n")
+	// Block 22: adjacent caveat not mentioned in the claim at all.
+	b.WriteString("Correction: enterprise plans override this to ninety days.\n\n")
+	got := ExcerptWithRefs(b.String(), "AcmeCache retention", 400, []string{"AcmeCache keeps data for two weeks"}, []int{21}, 600)
+	if !strings.Contains(got, "fourteen days") {
+		t.Errorf("pinned block 21 missing:\n%s", got)
+	}
+	if !strings.Contains(got, "enterprise plans override this to ninety days") {
+		t.Errorf("adjacent caveat block 22 missing:\n%s", got)
+	}
+}
+
+func TestExcerptWithRefsKeepsSecondBlockForCitingClaim(t *testing.T) {
+	var b strings.Builder
+	for i := 1; i <= 15; i++ {
+		fmt.Fprintf(&b, "Unrelated section %d discussing topic %d %s.\n\n", i, i, strings.Repeat("filler ", 20))
+	}
+	b.WriteString("AlphaStore uses append-only segments for crash recovery.\n\n")
+	b.WriteString("AlphaStore throughput measured 42,500 writes/sec on NVMe.\n\n")
+	got := ExcerptWithRefs(b.String(), "AlphaStore", 400, []string{"AlphaStore uses append-only segments and reached 42,500 writes/sec on NVMe"}, nil, 500)
+	if !strings.Contains(got, "append-only segments") || !strings.Contains(got, "42,500 writes/sec") {
+		t.Errorf("expected both blocks of citing claim to survive:\n%s", got)
+	}
+}
