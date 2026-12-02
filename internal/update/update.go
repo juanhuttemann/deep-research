@@ -68,6 +68,21 @@ type Result struct {
 	Notes string
 }
 
+// Step is the part of an update under way. A caller reports it, so a slow
+// network reads as one named step taking long, not as a hung command.
+type Step int
+
+const (
+	// StepLatest asks GitHub which release is the latest.
+	StepLatest Step = iota + 1
+	// StepNotes reads that release's changelog.
+	StepNotes
+	// StepDownload fetches the checksums and the archive.
+	StepDownload
+	// StepInstall runs the new binary's --version and swaps it in.
+	StepInstall
+)
+
 // Platform names a release target.
 type Platform struct {
 	OS   string
@@ -85,6 +100,8 @@ type Client struct {
 	MaxChecksumBytes int64
 	MaxBinaryBytes   int64
 	Verify           func(candidate, tag string) error
+	// Progress, when set, is told each Step as it starts.
+	Progress func(Step)
 }
 
 // Released reports whether version is an exact release tag. `go build`
@@ -139,15 +156,23 @@ func AssetName(p Platform) (string, error) {
 }
 
 // Run checks the latest release and, unless checkOnly, installs it over the
-// running executable when it is newer.
-func Run(ctx context.Context, currentVersion string, checkOnly bool) (Result, error) {
-	return Client{}.Update(ctx, currentVersion, checkOnly, resolvedExecutable,
+// running executable when it is newer. progress, when not nil, is told each
+// step as it starts.
+func Run(ctx context.Context, currentVersion string, checkOnly bool, progress func(Step)) (Result, error) {
+	return Client{Progress: progress}.Update(ctx, currentVersion, checkOnly, resolvedExecutable,
 		Platform{OS: runtime.GOOS, Arch: runtime.GOARCH})
+}
+
+// ChangelogURL is the page of tag's full CHANGELOG.md, for the reader who
+// wants more than the short notes an update prints.
+func ChangelogURL(tag string) string {
+	return defaultBaseURL + "/blob/" + tag + "/CHANGELOG.md"
 }
 
 // Update is Run with the executable and platform given. exe is a function so
 // a check never has to locate the binary it will not touch.
 func (c Client) Update(ctx context.Context, currentVersion string, checkOnly bool, exe func() (string, error), p Platform) (Result, error) {
+	c.report(StepLatest)
 	tag, err := c.Latest(ctx)
 	if err != nil {
 		return Result{}, err
@@ -160,6 +185,7 @@ func (c Client) Update(ctx context.Context, currentVersion string, checkOnly boo
 	if state == UpgradeAvailable {
 		// Best effort: a changelog that cannot be read is no reason to
 		// withhold the release.
+		c.report(StepNotes)
 		result.Notes, _ = c.Notes(ctx, currentVersion, tag)
 	}
 	if state != UpgradeAvailable || checkOnly {
@@ -169,6 +195,7 @@ func (c Client) Update(ctx context.Context, currentVersion string, checkOnly boo
 	if err != nil {
 		return Result{}, err
 	}
+	c.report(StepDownload)
 	binary, err := c.Download(ctx, tag, p)
 	if err != nil {
 		return Result{}, err
@@ -177,6 +204,7 @@ func (c Client) Update(ctx context.Context, currentVersion string, checkOnly boo
 	if verify == nil {
 		verify = verifyVersion
 	}
+	c.report(StepInstall)
 	leftover, err := Install(current, binary, func(candidate string) error { return verify(candidate, tag) })
 	if errors.Is(err, errNotSynced) {
 		result.Warning, err = err.Error(), nil
@@ -187,6 +215,12 @@ func (c Client) Update(ctx context.Context, currentVersion string, checkOnly boo
 	result.Updated = true
 	result.LeftoverBackup = leftover
 	return result, nil
+}
+
+func (c Client) report(s Step) {
+	if c.Progress != nil {
+		c.Progress(s)
+	}
 }
 
 // resolvedExecutable follows symlinks so a binary linked into PATH is

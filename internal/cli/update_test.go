@@ -11,7 +11,7 @@ import (
 
 // runUpdateWith executes `update args...` on a binary stamped version, with
 // selfUpdate replaced by fake. It never loads config.
-func runUpdateWith(t *testing.T, version string, fake func(context.Context, string, bool) (update.Result, error), args ...string) (string, error) {
+func runUpdateWith(t *testing.T, version string, fake func(context.Context, string, bool, func(update.Step)) (update.Result, error), args ...string) (string, error) {
 	t.Helper()
 	orig := selfUpdate
 	selfUpdate = fake
@@ -31,7 +31,7 @@ func runUpdateWith(t *testing.T, version string, fake func(context.Context, stri
 
 func TestUpdateRefusesASourceBuild(t *testing.T) {
 	for _, v := range []string{"dev", "v0.5.0-3-gc8b3b08-dirty"} {
-		_, err := runUpdateWith(t, v, func(context.Context, string, bool) (update.Result, error) {
+		_, err := runUpdateWith(t, v, func(context.Context, string, bool, func(update.Step)) (update.Result, error) {
 			t.Errorf("%s: a source build reached the network", v)
 			return update.Result{}, nil
 		})
@@ -44,7 +44,7 @@ func TestUpdateRefusesASourceBuild(t *testing.T) {
 func TestUpdatePassesCheckAndVersionThrough(t *testing.T) {
 	var gotVersion string
 	var gotCheck bool
-	out, err := runUpdateWith(t, "0.5.0", func(_ context.Context, v string, check bool) (update.Result, error) {
+	out, err := runUpdateWith(t, "0.5.0", func(_ context.Context, v string, check bool, _ func(update.Step)) (update.Result, error) {
 		gotVersion, gotCheck = v, check
 		return update.Result{Current: "v0.5.0", Latest: "v0.6.0", State: update.UpgradeAvailable}, nil
 	}, "--check")
@@ -70,11 +70,11 @@ func TestUpdateReportsEachOutcome(t *testing.T) {
 		{update.Result{Current: "v0.5.0", Latest: "v0.6.0", State: update.UpgradeAvailable, Updated: true,
 			LeftoverBackup: `C:\bin\drsh.exe.old-1`}, `left at C:\bin\drsh.exe.old-1`},
 		{update.Result{Current: "v0.5.0", Latest: "v0.6.0", State: update.UpgradeAvailable, Updated: true,
-			Notes: "## [0.6.0]\n\n- the new thing"}, "What's new:\n\n## [0.6.0]\n\n- the new thing"},
+			Notes: "## [0.6.0]\n\n- the new thing"}, "What's new:\n\n  v0.6.0\n    the new thing"},
 		{update.Result{Current: "v0.5.0", Latest: "v0.6.0", State: update.UpgradeAvailable,
-			Notes: "## [0.6.0]\n\n- the new thing"}, "What's new:\n\n## [0.6.0]\n\n- the new thing"},
+			Notes: "## [0.6.0]\n\n- the new thing"}, "What's new:\n\n  v0.6.0\n    the new thing"},
 	} {
-		out, err := runUpdateWith(t, "0.5.0", func(context.Context, string, bool) (update.Result, error) {
+		out, err := runUpdateWith(t, "0.5.0", func(context.Context, string, bool, func(update.Step)) (update.Result, error) {
 			return tc.result, nil
 		})
 		if err != nil || !strings.Contains(out, tc.want) {
@@ -101,11 +101,48 @@ func TestVersionOutputEndsWithTheVersion(t *testing.T) {
 }
 
 func TestUpdateWarnsWhenTheSwapWasNotSynced(t *testing.T) {
-	out, err := runUpdateWith(t, "0.5.0", func(context.Context, string, bool) (update.Result, error) {
+	out, err := runUpdateWith(t, "0.5.0", func(context.Context, string, bool, func(update.Step)) (update.Result, error) {
 		return update.Result{Current: "v0.5.0", Latest: "v0.6.0", State: update.UpgradeAvailable,
 			Updated: true, Warning: "directory could not be synced"}, nil
 	})
 	if err != nil || !strings.Contains(out, "updated v0.5.0 -> v0.6.0") || !strings.Contains(out, "warning: directory could not be synced") {
 		t.Errorf("got %q, %v; want the update and the warning", out, err)
+	}
+}
+
+// The notes are a glance: one line per bullet in the section's word, and a
+// link to the whole changelog instead of the rest of it. Rendered as
+// Markdown, three releases printed about ninety lines and pushed the answer
+// off the screen.
+func TestUpdatePrintsShortNotesAndTheChangelogLink(t *testing.T) {
+	notes := "## [0.6.0] - 2026-10-21\n\n### Fixed\n\n- a `long` bullet\n  wrapped over two lines\n  - a nested detail\n"
+	out, err := runUpdateWith(t, "0.5.0", func(context.Context, string, bool, func(update.Step)) (update.Result, error) {
+		return update.Result{Current: "v0.5.0", Latest: "v0.6.0", State: update.UpgradeAvailable, Updated: true, Notes: notes}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"updated v0.5.0 -> v0.6.0\n",
+		"  v0.6.0  2026-10-21\n    fixed  a long bullet wrapped over two lines\n",
+		"full changelog: " + update.ChangelogURL("v0.6.0"),
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output %q does not say %q", out, want)
+		}
+	}
+	if strings.Contains(out, "nested detail") || strings.Contains(out, "\x1b[") {
+		t.Errorf("output %q holds a nested bullet or a colour escape on a non-terminal", out)
+	}
+}
+
+// update had no --no-color of its own, and the root's is not persistent:
+// `drsh update --no-color` failed as an unknown flag.
+func TestUpdateAcceptsNoColor(t *testing.T) {
+	out, err := runUpdateWith(t, "0.6.0", func(context.Context, string, bool, func(update.Step)) (update.Result, error) {
+		return update.Result{Current: "v0.6.0", Latest: "v0.6.0", State: update.UpToDate}, nil
+	}, "--no-color")
+	if err != nil || out != "up to date (v0.6.0)\n" {
+		t.Errorf("got %q, %v; want the plain status line", out, err)
 	}
 }

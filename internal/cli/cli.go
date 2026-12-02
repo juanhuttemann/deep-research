@@ -354,7 +354,7 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 			noOpen, _ := cmd.Flags().GetBool("no-open")
 			log := cmd.ErrOrStderr()
 			ready := func(url string) {
-				serveBanner(log, url, reports, d.Config.Describe(), serveColor(log))
+				serveBanner(log, url, reports, d.Config.Describe(), wantsColor(log))
 				if !noOpen {
 					openPage(url, log)
 				}

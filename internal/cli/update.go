@@ -2,8 +2,10 @@ package cli
 
 import (
 	"fmt"
-	"strings"
+	"io"
+	"os"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
 	"github.com/juanhuttemann/deep-research/internal/ui"
@@ -22,6 +24,8 @@ func updateCmd() *cobra.Command {
 		RunE: runUpdate,
 	}
 	cmd.Flags().Bool("check", false, "only report whether a newer release exists; change nothing")
+	// The root's --no-color is not persistent, so update needs its own.
+	cmd.Flags().Bool("no-color", false, "disable ANSI colour")
 	return cmd
 }
 
@@ -31,33 +35,84 @@ func runUpdate(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("update: %q is a source build, not a release; rebuild from source or reinstall with the install script", version)
 	}
 	check, _ := cmd.Flags().GetBool("check")
-	result, err := selfUpdate(cmd.Context(), version, check)
+	progress, stop := updateSpinner(cmd.ErrOrStderr())
+	result, err := selfUpdate(cmd.Context(), version, check, progress)
+	// Stopped before anything is printed, so no frame is left on a line
+	// the result shares.
+	stop()
 	if err != nil {
 		return fmt.Errorf("update: %w", err)
 	}
 	out := cmd.OutOrStdout()
-	switch {
-	case result.Updated:
-		fmt.Fprintf(out, "updated %s -> %s\n", result.Current, result.Latest)
-		if result.LeftoverBackup != "" {
-			// Windows locks the running executable, so the update cannot
-			// delete its own backup. Saying so beats failing an update that
-			// worked; the next update removes the file.
-			fmt.Fprintf(out, "the previous version is still running and was left at %s; the next update removes it\n", result.LeftoverBackup)
-		}
-		if result.Warning != "" {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", result.Warning)
-		}
-	case result.State == update.UpgradeAvailable:
-		fmt.Fprintf(out, "update available: %s (current: %s); run `drsh update` to install it\n", result.Latest, result.Current)
-	case result.State == update.NewerInstalled:
-		fmt.Fprintf(out, "%s is newer than the latest release %s\n", result.Current, result.Latest)
-	default:
-		fmt.Fprintf(out, "up to date (%s)\n", result.Latest)
+	noColor, _ := cmd.Flags().GetBool("no-color")
+	color := !noColor && wantsColor(out)
+	fmt.Fprintln(out, ui.UpdateStatus(updateOutcome(result), result.Current, result.Latest, color))
+	if result.Updated && result.LeftoverBackup != "" {
+		// Windows locks the running executable, so the update cannot
+		// delete its own backup. Saying so beats failing an update that
+		// worked; the next update removes the file.
+		fmt.Fprintf(out, "the previous version is still running and was left at %s; the next update removes it\n", result.LeftoverBackup)
 	}
-	if result.Notes != "" {
-		// Glamour opens on a blank line of its own.
-		fmt.Fprintf(out, "\nWhat's new:\n\n%s\n", strings.TrimLeft(ui.FormatMarkdown(out, result.Notes, false), "\n"))
+	if result.Updated && result.Warning != "" {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", result.Warning)
+	}
+	if notes := ui.ReleaseNotes(result.Notes, update.ChangelogURL(result.Latest), termWidth(out), color); notes != "" {
+		fmt.Fprintf(out, "\nWhat's new:\n\n%s\n", notes)
 	}
 	return nil
+}
+
+func updateOutcome(r update.Result) ui.UpdateOutcome {
+	switch {
+	case r.Updated:
+		return ui.UpdateInstalled
+	case r.State == update.UpgradeAvailable:
+		return ui.UpdateAvailable
+	case r.State == update.NewerInstalled:
+		return ui.UpdateNewerInstalled
+	default:
+		return ui.UpdateUpToDate
+	}
+}
+
+// updateSpinner names each step of the update on a terminal's stderr, so a
+// slow network reads as a step taking long rather than a hang. Anywhere else
+// it prints nothing: StatusSpinner's line-per-status mode would put new lines
+// on the stderr of every script that runs an update. A dumb terminal gets
+// nothing either, since each frame starts with an erase-line escape.
+func updateSpinner(w io.Writer) (progress func(update.Step), stop func()) {
+	f, ok := w.(*os.File)
+	if !ok || !ui.IsTTYFile(f) || os.Getenv("TERM") == "dumb" {
+		return nil, func() {}
+	}
+	set, stop := ui.StatusSpinner(w, "drsh update")
+	return func(s update.Step) { set(stepText(s)) }, stop
+}
+
+func stepText(s update.Step) string {
+	switch s {
+	case update.StepLatest:
+		return "checking the latest release"
+	case update.StepNotes:
+		return "reading the changelog"
+	case update.StepDownload:
+		return "downloading"
+	case update.StepInstall:
+		return "installing"
+	default:
+		return ""
+	}
+}
+
+// termWidth is w's terminal width, or 0 when w is no terminal.
+func termWidth(w io.Writer) int {
+	f, ok := w.(*os.File)
+	if !ok || !isTerminal(f) {
+		return 0
+	}
+	width, _, err := term.GetSize(f.Fd())
+	if err != nil {
+		return 0
+	}
+	return width
 }

@@ -1,0 +1,269 @@
+package ui
+
+import (
+	"fmt"
+	"html"
+	"regexp"
+	"strings"
+	"unicode"
+
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
+)
+
+// The notes drsh update prints are a glance, not the changelog: the newest
+// releases, a few lines of each, and a link to the rest. Rendered whole, an
+// update across three releases printed about ninety lines, and the one line
+// that answered (updated X -> Y) scrolled away.
+const (
+	notesReleases = 3
+	notesItems    = 5
+	// notesWidth clips the lines when the output is no terminal to measure.
+	notesWidth = 100
+)
+
+// UpdateOutcome is what drsh update found, in ui's terms: ui renders it but
+// cannot import the update package.
+type UpdateOutcome int
+
+const (
+	UpdateUpToDate UpdateOutcome = iota
+	UpdateAvailable
+	UpdateInstalled
+	UpdateNewerInstalled
+)
+
+// UpdateStatus is the one line that answers drsh update. Its text is the
+// same with colour or without, so scripts and the docs keep matching it.
+func UpdateStatus(o UpdateOutcome, current, latest string, color bool) string {
+	t := Theme{Enabled: color}
+	switch o {
+	case UpdateInstalled:
+		return t.green("updated") + " " + current + " -> " + t.bold(latest)
+	case UpdateAvailable:
+		return t.yellow("update available:") + " " + t.bold(latest) + " (current: " + current + "); run " +
+			t.cyan("`drsh update`") + " to install it"
+	case UpdateNewerInstalled:
+		return current + " is newer than the latest release " + latest
+	default:
+		return t.green("up to date") + " (" + latest + ")"
+	}
+}
+
+type noteRelease struct {
+	version, date string
+	items         []noteItem
+}
+
+type noteItem struct{ kind, text string }
+
+// ReleaseNotes renders Keep a Changelog sections, newest first, as one
+// heading per release and one clipped line per top-level bullet, marked with
+// its section (added, changed, fixed…). Nested bullets and free prose are
+// left to the full changelog at link. width is the terminal's, or 0 when
+// there is none. It returns "" when notes hold no release.
+func ReleaseNotes(notes, link string, width int, color bool) string {
+	releases := parseReleaseNotes(notes)
+	if len(releases) == 0 {
+		return ""
+	}
+	if width <= 0 {
+		width = notesWidth
+	}
+	t := Theme{Enabled: color}
+	var b strings.Builder
+	for _, r := range releases[:min(len(releases), notesReleases)] {
+		writeRelease(&b, r, width, t)
+	}
+	if n := len(releases) - notesReleases; n > 0 {
+		b.WriteString(clip("  "+t.dim(fmt.Sprintf("… %d earlier %s", n, plural(n, "release", "releases"))), width-1) + "\n")
+	}
+	// The link alone is never cut: half a URL leads nowhere, so on a narrow
+	// terminal it wraps.
+	if link != "" {
+		b.WriteString("\n  " + t.dim("full changelog: "+t.link(link, link)) + "\n")
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+func writeRelease(b *strings.Builder, r noteRelease, width int, t Theme) {
+	head := "  " + t.bold(r.version)
+	if r.date != "" {
+		head += "  " + t.dim(r.date)
+	}
+	b.WriteString(clip(head, width-1) + "\n")
+	shown := r.items[:min(len(r.items), notesItems)]
+	col := 0
+	for _, it := range shown {
+		col = max(col, len(it.kind))
+	}
+	for _, it := range shown {
+		lead := "    "
+		if col > 0 {
+			lead += kindColor(t, it.kind, fmt.Sprintf("%-*s", col, it.kind)) + "  "
+		}
+		// The whole row is clipped, its lead included: on a narrow terminal
+		// a floor for the text alone made the row wrap.
+		b.WriteString(clip(lead+it.text, width-1) + "\n")
+	}
+	if n := len(r.items) - len(shown); n > 0 {
+		b.WriteString(clip("    "+t.dim(fmt.Sprintf("… %d more", n)), width-1) + "\n")
+	}
+}
+
+func kindColor(t Theme, kind, s string) string {
+	switch kind {
+	case "added":
+		return t.green(s)
+	case "changed":
+		return t.yellow(s)
+	case "fixed":
+		return t.cyan(s)
+	case "removed":
+		return t.red(s)
+	default:
+		return t.gray(s)
+	}
+}
+
+// parseReleaseNotes reads the sections changesSince keeps with the same
+// CommonMark parser the report's quotes use, so list markers (-, *, +),
+// nesting, wrapped lines, emphasis, links and code spans are read as a
+// rendered page shows them. A hand-written reader got each of those wrong in
+// turn: a + bullet dropped, a nested one folded into its parent, the
+// underscores of APP__TIMEOUT or the asterisks of a **/*.go code span
+// stripped as emphasis. Only a top-level item's own first paragraph is
+// kept; nested lists, prose and link references are left to the full
+// changelog.
+func parseReleaseNotes(notes string) []noteRelease {
+	src := []byte(notes)
+	doc := markdownParser.Parse(text.NewReader(src))
+	var (
+		releases []noteRelease
+		kind     string
+	)
+	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {
+		switch t := n.(type) {
+		case *ast.Heading:
+			switch h := inlinePlain(t, src); t.Level {
+			case 2:
+				releases, kind = append(releases, releaseHeading(h)), ""
+			case 3:
+				kind = strings.ToLower(h)
+			}
+		case *ast.List:
+			if len(releases) > 0 {
+				r := &releases[len(releases)-1]
+				r.items = append(r.items, listItems(t, kind, src)...)
+			}
+		}
+	}
+	return releases
+}
+
+// listItems is one line per item of l, from the item's first paragraph.
+// An empty item says nothing and is skipped.
+func listItems(l *ast.List, kind string, src []byte) []noteItem {
+	var items []noteItem
+	for it := l.FirstChild(); it != nil; it = it.NextSibling() {
+		first := it.FirstChild()
+		if first == nil || first.Kind() == ast.KindList {
+			continue
+		}
+		if s := inlinePlain(first, src); s != "" {
+			items = append(items, noteItem{kind: kind, text: s})
+		}
+	}
+	return items
+}
+
+// inlinePlain is n's text as a reader sees it rendered: links read as their
+// labels, emphasis and HTML dropped, escapes and entities decoded, code as
+// written. Not plainNode, which folds prose to NFKC for quote matching and
+// would print "Refine…" as "Refine...". Control characters are spaces (see
+// noControl).
+func inlinePlain(n ast.Node, src []byte) string {
+	var sb strings.Builder
+	_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		return noteNode(&sb, c, src), nil
+	})
+	return strings.TrimSpace(strings.Map(noControl, sb.String()))
+}
+
+// noControl turns a control character into a space. A line ending inside a
+// code span must not start a new row, and an ESC or BEL, written raw or as
+// an entity in the changelog, must not reach the terminal: it would act
+// even with --no-color or redirected output.
+func noControl(r rune) rune {
+	if unicode.IsControl(r) {
+		return ' '
+	}
+	return r
+}
+
+// noteEscape is a backslash escape or a character reference, the two things
+// CommonMark decodes in prose; a reference needs its semicolon.
+var noteEscape = regexp.MustCompile(`\\[[:punct:]]|&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});`)
+
+// decodeProse decodes each escape and reference once, in a single pass:
+// decoding escapes, then names, then numbers turned &amp;#65; into A where
+// the author wrote &#65;, and \&amp; into &. A name is decoded only when the
+// whole name is in CommonMark's entity table: html.UnescapeString also takes
+// legacy names without their semicolon, and read &notit; as ¬it;.
+func decodeProse(b []byte) string {
+	return noteEscape.ReplaceAllStringFunc(string(b), func(m string) string {
+		switch {
+		case m[0] == '\\':
+			return m[1:]
+		case m[1] == '#':
+			return html.UnescapeString(m)
+		}
+		if e, ok := util.LookUpHTML5EntityByName(m[1 : len(m)-1]); ok {
+			return string(e.Characters)
+		}
+		return m
+	})
+}
+
+func noteNode(sb *strings.Builder, n ast.Node, src []byte) ast.WalkStatus {
+	switch t := n.(type) {
+	case *ast.Text:
+		sb.WriteString(decodeProse(t.Segment.Value(src)))
+		if t.SoftLineBreak() || t.HardLineBreak() {
+			sb.WriteByte(' ')
+		}
+	case *ast.String:
+		sb.Write(t.Value)
+	case *ast.CodeSpan:
+		for c := t.FirstChild(); c != nil; c = c.NextSibling() {
+			if tx, ok := c.(*ast.Text); ok {
+				sb.Write(tx.Segment.Value(src))
+			}
+		}
+		return ast.WalkSkipChildren
+	case *ast.AutoLink:
+		sb.Write(t.URL(src))
+		return ast.WalkSkipChildren
+	case *ast.RawHTML:
+		return ast.WalkSkipChildren
+	}
+	return ast.WalkContinue
+}
+
+// releaseHeading reads "[0.47.0] - 2026-12-02" (or a bare "0.47.0").
+func releaseHeading(h string) noteRelease {
+	h = strings.TrimSpace(h)
+	version, date := h, ""
+	if strings.HasPrefix(h, "[") {
+		v, rest, _ := strings.Cut(h[1:], "]")
+		version = v
+		date = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(rest), "-"))
+	} else if v, rest, ok := strings.Cut(h, " "); ok {
+		version, date = v, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(rest), "-"))
+	}
+	return noteRelease{version: "v" + strings.TrimPrefix(version, "v"), date: date}
+}

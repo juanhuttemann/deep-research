@@ -197,3 +197,43 @@ func TestInstallSweepsOnlyStaleCandidates(t *testing.T) {
 		t.Errorf("a concurrent update's candidate was deleted: %v", err)
 	}
 }
+
+// The steps drive the spinner's text: each must be reported before the
+// network call it names, and a check must not claim to download or install.
+func TestUpdateReportsEachStepInOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		checkOnly bool
+		want      []Step
+	}{
+		{"install", false, []Step{StepLatest, StepNotes, StepDownload, StepInstall}},
+		{"check", true, []Step{StepLatest, StepNotes}},
+	} {
+		srv, _ := newFullReleaseServer(t, "v0.6.0", "new", releaseChangelog)
+		current := filepath.Join(t.TempDir(), "drsh")
+		writeFile(t, current, "old", 0o755)
+		var got []Step
+		c := Client{HTTP: srv.Client(), BaseURL: srv.URL, Verify: func(string, string) error { return nil },
+			Progress: func(s Step) { got = append(got, s) }}
+		exe := func() (string, error) { return current, nil }
+		if _, err := c.Update(context.Background(), "0.5.0", tc.checkOnly, exe, Platform{OS: "linux", Arch: "amd64"}); err != nil {
+			t.Fatal(err)
+		}
+		if fmt.Sprint(got) != fmt.Sprint(tc.want) {
+			t.Errorf("%s: steps %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Up to date there are no notes to read: the spinner must not say it reads them.
+func TestUpdateUpToDateReportsOnlyTheLookup(t *testing.T) {
+	srv, _ := newFullReleaseServer(t, "v0.6.0", "new", releaseChangelog)
+	var got []Step
+	c := Client{HTTP: srv.Client(), BaseURL: srv.URL, Progress: func(s Step) { got = append(got, s) }}
+	if _, err := c.Update(context.Background(), "0.6.0", false, nil, Platform{OS: "linux", Arch: "amd64"}); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(got) != fmt.Sprint([]Step{StepLatest}) {
+		t.Errorf("steps %v, want only the lookup", got)
+	}
+}

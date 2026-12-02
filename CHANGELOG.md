@@ -5,6 +5,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- `drsh update` prints a short "What's new": the newest three releases,
+  up to five entries each on one line marked added, changed or fixed, and a
+  link to the full changelog, instead of every release's changelog in full.
+  On a terminal a spinner names the step under way (checking, reading the
+  changelog, downloading, installing), and the result line is coloured;
+  `drsh update --no-color`, `NO_COLOR` and non-terminal output stay plain.
+
 ## [0.47.0] - 2026-12-02
 
 ### Changed

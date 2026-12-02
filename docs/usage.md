@@ -1316,8 +1316,9 @@ on `ready to run`.
 ## `update`
 
 ```bash
-drsh update          # install the latest release over this binary
-drsh update --check  # only say whether one exists
+drsh update             # install the latest release over this binary
+drsh update --check     # only say whether one exists
+drsh update --no-color  # plain text, no ANSI colour
 ```
 
 Finds the latest GitHub release and, when it is newer, replaces the running
@@ -1328,9 +1329,20 @@ expected `--version` before it replaces the old one; any failure leaves the
 installed binary untouched. It reads no config and needs no API key.
 `--check` changes nothing.
 
-Both print "What's new:", the changelog entries of the releases between
-yours and the latest, read from that release's `CHANGELOG.md`. When the
-changelog cannot be read the update goes ahead without it.
+Both print "What's new:", a short summary of the releases between yours and the
+latest, read from that release's `CHANGELOG.md`: the newest three releases,
+each with up to five of its entries on one line apiece, marked `added`,
+`changed`, `fixed` or `removed`, cut to the terminal's width, then a link to
+the full changelog. When the changelog cannot be read the update goes ahead
+without it.
+
+On a terminal, a spinner on stderr names the step under way: checking the
+latest release, reading the changelog, downloading, installing. It prints
+nothing when stderr is not a terminal (and so never on Windows, where the
+terminal UI is unavailable). The result line (`updated vX -> vY`,
+`update available: …`, `up to date (…)`) reads the same with or without
+colour; colour is off when stdout is not a terminal, under `--no-color`,
+`NO_COLOR` or `TERM=dumb`.
 
 It needs write access to the binary's directory: a root install in
 `/usr/local/bin` needs `sudo drsh update`. A binary built from

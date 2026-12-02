@@ -9,11 +9,11 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/agent"
 )
 
-// serveColor is whether the banner may use colour: on a terminal, unless
-// NO_COLOR or a dumb terminal says not to. serve's log is often
-// redirected to a file, where escapes are noise.
-func serveColor(log io.Writer) bool {
-	return isTerminal(log) && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
+// wantsColor is whether output to w may use colour: on a terminal, unless
+// NO_COLOR or a dumb terminal says not to. serve's log and update's output
+// are often redirected to a file or a script, where escapes are noise.
+func wantsColor(w io.Writer) bool {
+	return isTerminal(w) && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
 }
 
 // serveBanner says where the page is and what its runs will use. It was
