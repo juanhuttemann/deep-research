@@ -380,3 +380,21 @@ func TestBriefReplanIsPlanWorkAndKeepsConcurrency(t *testing.T) {
 		t.Errorf("Plan's wall time %d ms, want the replan's time added", w)
 	}
 }
+
+// The Plan stage is the planning's time: the reader answering the
+// clarifying questions at the terminal was counted in it.
+func TestReaderAnsweringIsNotPlanTime(t *testing.T) {
+	st := agent.NewStage("Plan", time.Now())
+	o := Options{Question: "q", Assistant: &fakeAssistant{questions: twoQuestions}, Clarify: true, Quiet: true, Stderr: &bytes.Buffer{}}
+	slowReader := func(qs []Question, _ []Clarification) ([]Clarification, bool) {
+		time.Sleep(200 * time.Millisecond)
+		return nil, false
+	}
+	if _, _, err := o.clarified(agent.WithStage(context.Background(), st), slowReader); err != nil {
+		t.Fatal(err)
+	}
+	st.End(time.Now())
+	if w := st.Stats().WallMS; w >= 200 {
+		t.Errorf("Plan took %d ms with the reader's 200 ms in it", w)
+	}
+}

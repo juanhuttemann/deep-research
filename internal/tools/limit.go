@@ -13,7 +13,7 @@ import (
 // SearchObserver is told of every query sent to the search engine: the
 // run's stage records it (agent.Stage).
 type SearchObserver interface {
-	SearchDone(queued time.Duration, rateLimited bool)
+	SearchDone(queued time.Duration, rateLimited int)
 }
 
 type observerKey struct{}
@@ -35,11 +35,11 @@ func (s *SearchTools) engineSearch(ctx context.Context, query string, domains []
 	if err != nil {
 		return nil, err
 	}
-	seen := &refusals{}
+	seen := &refusals{lim: s.Limiter}
 	res, err := searchIn(context.WithValue(ctx, refusalsKey{}, seen), s.Engine, query, domains)
-	limited, wait := seen.result()
+	n, wait := seen.result()
 	switch {
-	case limited:
+	case n > 0:
 		slot.Done(limit.RateLimited, wait)
 	case err == nil:
 		slot.Done(limit.Success, 0)
@@ -50,7 +50,7 @@ func (s *SearchTools) engineSearch(ctx context.Context, query string, domains []
 	if slot != nil {
 		queued = slot.Queued
 	}
-	observe(ctx, queued, limited)
+	observe(ctx, queued, n)
 	return res, err
 }
 
@@ -61,19 +61,46 @@ func (s *SearchTools) engineSearch(ctx context.Context, query string, domains []
 // to hours and which fewer searches at once from this run do not lift.
 // Taken as a 429, it held a run's searches at one at a time, each after a
 // pause and each failing all the same, and saved that limit for the next
-// day's runs. Only an HTTP 429 is recorded here.
+// day's runs. Only an HTTP 429 is recorded here, each one counted, and each
+// holds the search limit at once (Limiter.Hold): applied only when the
+// query was over, the pause let the query's own fallback and other queued
+// queries go to the engine inside its Retry-After.
 type refusals struct {
+	lim  *limit.Limiter
 	mu   sync.Mutex
 	n    int
 	wait time.Duration
+	last time.Duration
 }
 
 type refusalsKey struct{}
 
-func (r *refusals) result() (bool, time.Duration) {
+func (r *refusals) result() (int, time.Duration) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.n > 0, r.wait
+	return r.n, r.wait
+}
+
+// waitOut429 sleeps out the Retry-After of the 429 the query just got, before
+// it asks the same instance again another way (its HTML page): asked at
+// once, the engine got a second request inside the pause it asked for.
+func waitOut429(ctx context.Context) {
+	r, ok := ctx.Value(refusalsKey{}).(*refusals)
+	if !ok {
+		return
+	}
+	r.mu.Lock()
+	d := r.last
+	r.mu.Unlock()
+	if d <= 0 {
+		d = limit.DefaultCooldown
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-ctx.Done():
+	}
 }
 
 // saw429 records resp when it is a 429 answering a query engineSearch sent.
@@ -88,11 +115,12 @@ func saw429(ctx context.Context, resp *http.Response) {
 	wait := min(limit.RetryAfter(resp.Header.Get("Retry-After"), time.Now()), limit.MaxCooldown)
 	r.mu.Lock()
 	r.n++
-	r.wait = max(r.wait, wait)
+	r.wait, r.last = max(r.wait, wait), wait
 	r.mu.Unlock()
+	r.lim.Hold(wait)
 }
 
-func observe(ctx context.Context, queued time.Duration, limited bool) {
+func observe(ctx context.Context, queued time.Duration, limited int) {
 	if o, ok := ctx.Value(observerKey{}).(SearchObserver); ok && o != nil {
 		o.SearchDone(queued, limited)
 	}

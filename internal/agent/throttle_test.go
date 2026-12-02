@@ -49,7 +49,7 @@ func (p *cappedProvider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	time.Sleep(p.delay)
 	w.Header().Set("Content-Type", "text/event-stream")
-	fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"{\\\"verdicts\\\":[{\\\"claim_id\\\":\\\"c1\\\",\\\"status\\\":\\\"supported\\\"}]}\"},\"finish_reason\":\"stop\"}]}\n\n")
+	fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"{\\\"verdicts\\\":[{\\\"id\\\":\\\"c1\\\",\\\"status\\\":\\\"supported\\\"}]}\"},\"finish_reason\":\"stop\"}]}\n\n")
 	fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\n")
 	fmt.Fprint(w, "data: [DONE]\n\n")
 }
@@ -179,8 +179,8 @@ func TestDailyCapIsFinalAndLowersNothing(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(*changes) != 0 || a.modelLimit() != 8 {
-		t.Errorf("limit %d, changes %+v: the daily cap lowered it", a.modelLimit(), *changes)
+	if len(*changes) != 0 || a.limits.model.Limit() != 8 {
+		t.Errorf("limit %d, changes %+v: the daily cap lowered it", a.limits.model.Limit(), *changes)
 	}
 }
 
@@ -428,5 +428,87 @@ func TestModelCeilingBoundsCallsInFlight(t *testing.T) {
 			t.Errorf("ceiling %d: peak in flight %d", ceiling, peak)
 		}
 		srv.Close()
+	}
+}
+
+// A call cancelled while it waited for the model limit spent that wait in
+// its stage, though no attempt was made: dropped, a stage stuck behind a
+// cooldown showed no queueing at all.
+func TestCancelledWaitIsQueuedTime(t *testing.T) {
+	p := &cappedProvider{}
+	p.cap.Store(100)
+	srv := httptest.NewServer(p)
+	t.Cleanup(srv.Close)
+	a, _, _ := throttled(t, srv, 5*time.Second, limit.Store{})
+	a.Throttle(Throttling{ModelCeiling: 1, ModelTop: 8})
+	hold, err := a.limits.model.Acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hold.Done(limit.Success, 0)
+	st := NewStage("Fact-Check", time.Now())
+	ctx, cancel := context.WithTimeout(WithStage(context.Background(), st), 150*time.Millisecond)
+	defer cancel()
+	if _, err := a.FactCheck(ctx, "claims"); err == nil {
+		t.Fatal("a call that never got a slot answered")
+	}
+	if s := st.Stats(); s.QueuedMS < 150 || s.Attempts != 0 || p.calls.Load() != 0 {
+		t.Errorf("stage %+v, provider calls %d; want ≥150 ms queued and no attempt", s, p.calls.Load())
+	}
+}
+
+// A fact-check answered with nothing the run can use (no verdict, no
+// inference) is billed all the same, and its part is lost: that was
+// recorded as useful tokens.
+func TestUnusableFactCheckIsWaste(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"I could not check these claims.\"},\"finish_reason\":\"stop\"}]}\n\n")
+		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	t.Cleanup(srv.Close)
+	a, _, _ := throttled(t, srv, 5*time.Second, limit.Store{})
+	st := NewStage("Fact-Check", time.Now())
+	fc, err := a.FactCheck(WithPart(WithStage(context.Background(), st), "part 1"), "claims")
+	if err != nil || len(fc.Verdicts) != 0 {
+		t.Fatalf("FactCheck = %+v, %v; want an empty answer", fc, err)
+	}
+	if s := st.Stats(); s.WastedTokens != 120 {
+		t.Errorf("stage %+v; want the 120 billed tokens wasted", s)
+	}
+}
+
+// A replay's model calls are live and its searches are not: under the
+// replay's limits (NoSearch), a clean run moves the saved model entry and
+// leaves the saved search entry as it was.
+func TestReplayUpdatesTheModelEntryOnly(t *testing.T) {
+	p := &cappedProvider{}
+	p.cap.Store(100)
+	srv := httptest.NewServer(p)
+	t.Cleanup(srv.Close)
+	a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m", ModelCallTimeout: 5 * time.Second,
+		SearXNGURL: "http://127.0.0.1:1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	im := a.(*impl)
+	im.SetProgress(func(string) {})
+	if im.searchTools == nil {
+		t.Fatal("no search tools: the search entry would be untouched for nothing")
+	}
+	store := limit.Store{Path: filepath.Join(t.TempDir(), limit.StoreFile)}
+	store.Set(im.modelKey(), 5)
+	store.Set(searchKey(im.searchTools), 1)
+	im.Throttle(Throttling{ModelCeiling: 8, ModelTop: 8, SearchCeiling: 1, SearchTop: 3, Store: store, NoSearch: true})
+	if _, err := im.FactCheck(context.Background(), "claims"); err != nil {
+		t.Fatal(err)
+	}
+	im.CloseLimits()
+	if e, ok := store.Get(im.modelKey()); !ok || e.Limit != 6 {
+		t.Errorf("model entry %+v, %v; want the clean replay's 5+1", e, ok)
+	}
+	if e, ok := store.Get(searchKey(im.searchTools)); !ok || e.Limit != 1 {
+		t.Errorf("search entry %+v, %v; want the 1 it had", e, ok)
 	}
 }

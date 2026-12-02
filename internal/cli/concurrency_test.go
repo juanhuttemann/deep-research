@@ -2,10 +2,13 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -143,6 +146,7 @@ func TestConfigDefaultConcurrencyIsTheSettingsDefault(t *testing.T) {
 type throttleLog struct {
 	started []agent.Throttling
 	lowered [][2]int
+	closed  int
 }
 
 // throttleStub is the stub assistant with limits that record their settings.
@@ -155,7 +159,7 @@ func (s throttleStub) Throttle(t agent.Throttling) { s.log.started = append(s.lo
 func (s throttleStub) LowerLimits(model, search int) {
 	s.log.lowered = append(s.log.lowered, [2]int{model, search})
 }
-func (s throttleStub) CloseLimits() {}
+func (s throttleStub) CloseLimits() { s.log.closed++ }
 
 // limitsOf runs drsh with args at the configured ceiling and returns what
 // it started the assistant's limits with.
@@ -163,7 +167,7 @@ func limitsOf(t *testing.T, dir string, ceiling int, args ...string) agent.Throt
 	t.Helper()
 	log := &throttleLog{}
 	cfg := config.Config{DataFile: filepath.Join(dir, "r.jsonl"), Concurrency: ceiling,
-		Config: agent.Config{ModelCallTimeout: time.Second}}
+		Config: agent.Config{ModelCallTimeout: time.Second, SearXNGURL: "http://127.0.0.1:1"}}
 	cmd := New(func() (Deps, error) { return Deps{Assistant: always(throttleStub{log: log}), Config: cfg}, nil })
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
@@ -232,5 +236,92 @@ func TestPlanAndReplayConcurrencyReachTheLimits(t *testing.T) {
 	}
 	if got := limitsOf(t, t.TempDir(), 3, "--replay", traces[0]); !got.NoSearch || got.SearchCeiling != 1 || got.ModelCeiling != 8 {
 		t.Errorf("replay: no search %v, search %d, model %d; want the search limit left alone, 1 and 8", got.NoSearch, got.SearchCeiling, got.ModelCeiling)
+	}
+}
+
+// throttledFailingSummary is the throttle stub whose report call fails.
+type throttledFailingSummary struct{ throttleStub }
+
+func (throttledFailingSummary) Summarize(context.Context, string) (*agent.Summary, error) {
+	return nil, errors.New("provider down")
+}
+
+// Only a run that finished settles its saved limits: closed after a failed
+// run, a saved limit of 7 was raised or removed by a run that never got
+// an answer.
+func TestOnlyACleanRunSettlesItsLimits(t *testing.T) {
+	run := func(a agent.Assistant) error {
+		dir := t.TempDir()
+		cfg := config.Config{DataFile: filepath.Join(dir, "r.jsonl"), Concurrency: 3, Config: agent.Config{ModelCallTimeout: time.Second}}
+		cmd := New(func() (Deps, error) { return Deps{Assistant: always(a), Config: cfg}, nil })
+		cmd.SetOut(io.Discard)
+		cmd.SetErr(io.Discard)
+		cmd.SetIn(strings.NewReader(""))
+		cmd.SetArgs([]string{"-p", "q", "--silent", "--reports", dir})
+		return cmd.Execute()
+	}
+	ok := &throttleLog{}
+	if err := run(throttleStub{log: ok}); err != nil || ok.closed != 1 {
+		t.Errorf("a clean run: %v, limits settled %d times; want once", err, ok.closed)
+	}
+	bad := &throttleLog{}
+	if err := run(throttledFailingSummary{throttleStub{log: bad}}); err == nil || bad.closed != 0 {
+		t.Errorf("a failed run: %v, limits settled %d times; want an error and none", err, bad.closed)
+	}
+}
+
+// An instant plan saved before plans carried a concurrency opens its limits
+// at 1. Read as the configured 3, they opened at 3 searches and 8 model
+// calls, and everything before the final plan lowered them (a --domains
+// check of its sites) ran under those; the limits open before ui.Run.
+func TestLegacyInstantPlanOpensItsLimitsAtOne(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "plan.json")
+	legacy := `{"question":"q","instant":true,"depth":{"key":"instant"},"sub_topics":[{"id":"1","name":"q","query":"q"}]}`
+	if err := os.WriteFile(path, []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := limitsOf(t, dir, 3, "--plan", path)
+	if got.SearchCeiling != 1 || got.ModelCeiling != 1 {
+		t.Errorf("a legacy instant plan opened its limits at search %d, model %d; want 1 and 1", got.SearchCeiling, got.ModelCeiling)
+	}
+}
+
+// The stages a run measured reach both of its files as they were recorded:
+// the .json beside the report and the trace.
+func TestStagesReachTheRunJSONAndTheTrace(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := runCLI(t, dir, stub{}, "-p", "q", "--trace", "--silent", "--mode", "quick", "--reports", dir); err != nil {
+		t.Fatal(err)
+	}
+	var run, trace struct {
+		Stages []agent.StageStats `json:"stages"`
+	}
+	read := func(pattern string, into any) {
+		t.Helper()
+		files, _ := filepath.Glob(filepath.Join(dir, pattern))
+		var kept []string
+		for _, f := range files {
+			if !strings.HasSuffix(f, ".trace.json") || pattern == "*.trace.json" {
+				kept = append(kept, f)
+			}
+		}
+		if len(kept) != 1 {
+			t.Fatalf("%s: %v", pattern, files)
+		}
+		b, err := os.ReadFile(kept[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(b, into); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read("*.json", &run)
+	read("*.trace.json", &trace)
+	if len(run.Stages) == 0 || !slices.EqualFunc(run.Stages, trace.Stages, func(a, b agent.StageStats) bool {
+		return a.Name == b.Name && a.WallMS == b.WallMS && a.ModelCalls == b.ModelCalls && a.WastedTokens == b.WastedTokens
+	}) {
+		t.Errorf("run .json stages %+v, trace stages %+v; want the same, and some", run.Stages, trace.Stages)
 	}
 }

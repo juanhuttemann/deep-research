@@ -188,14 +188,6 @@ func (a *impl) acquireModel(ctx context.Context) (*limit.Slot, error) {
 	return a.limits.model.Acquire(ctx)
 }
 
-// modelLimit is the model limit now, 0 when the run has none.
-func (a *impl) modelLimit() int {
-	if a.limits.model == nil {
-		return 0
-	}
-	return a.limits.model.Limit()
-}
-
 // outcome is what an attempt's error teaches the model limit. Only the
 // provider's own 429 (or 529, Anthropic's "overloaded") lowers it; the daily
 // cap of a free model is a 429 too, but a final one, not congestion.

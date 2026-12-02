@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/juanhuttemann/deep-research/internal/tools"
@@ -57,6 +58,9 @@ type Stage struct {
 	s     StageStats
 	began time.Time
 	ended bool
+	// idle is time inside the stage spent waiting for the reader, which
+	// End leaves out of its wall time.
+	idle time.Duration
 }
 
 // NewStage starts recording the stage name at now.
@@ -73,11 +77,21 @@ func (s *Stage) End(now time.Time) {
 	defer s.mu.Unlock()
 	if !s.ended {
 		s.ended = true
-		s.s.WallMS = now.Sub(s.began).Milliseconds()
+		s.s.WallMS = (now.Sub(s.began) - s.idle).Milliseconds()
 	}
 }
 
 // Stats is what the stage recorded.
+// IdleInStage leaves d out of the wall time of ctx's stage: the reader
+// answering the clarifying questions, which the planning did not take.
+func IdleInStage(ctx context.Context, d time.Duration) {
+	if s := stageOf(ctx); s != nil {
+		s.mu.Lock()
+		s.idle += d
+		s.mu.Unlock()
+	}
+}
+
 // ExtendStage adds d to the wall time of ctx's stage, already ended: the
 // brief's replanning is the Plan stage's work, done after it ended, and
 // the time the reader spent on the brief around it is not.
@@ -122,14 +136,12 @@ func (s *Stage) update(f func(*StageStats)) {
 	f(&s.s)
 }
 
-// SearchDone records one search (tools.SearchObserver).
-func (s *Stage) SearchDone(queued time.Duration, rateLimited bool) {
+// SearchDone records one search and the 429s it got (tools.SearchObserver).
+func (s *Stage) SearchDone(queued time.Duration, rateLimited int) {
 	s.update(func(st *StageStats) {
 		st.Searches++
 		st.SearchQueuedMS += queued.Milliseconds()
-		if rateLimited {
-			st.SearchRateLimited++
-		}
+		st.SearchRateLimited += rateLimited
 	})
 }
 
@@ -141,6 +153,23 @@ type attemptRecord struct {
 	// queued, when admitted, after its outcome.
 	limits                     []int
 	in, out, reasoning, cached int64
+}
+
+// queuedOnly records a wait for the model limit that ended in no attempt
+// (the call was cancelled while queued).
+func (s *Stage) queuedOnly(d time.Duration) {
+	s.update(func(st *StageStats) { st.QueuedMS += d.Milliseconds() })
+}
+
+// billKey carries a call's running total of billed tokens, for a caller
+// that may find the answer unusable after the attempt succeeded.
+type billKey struct{}
+
+// withBill is ctx with a fresh total of the billed tokens of the calls made
+// under it.
+func withBill(ctx context.Context) (context.Context, *atomic.Int64) {
+	b := &atomic.Int64{}
+	return context.WithValue(ctx, billKey{}, b), b
 }
 
 // discard counts n billed tokens of an answer that was thrown away (cut off

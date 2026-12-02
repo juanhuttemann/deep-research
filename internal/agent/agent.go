@@ -1009,12 +1009,15 @@ func (t *tries) next(err error, limited bool, retries int) bool {
 // attempt cost goes to its stage (WithStage), and its outcome to the limit.
 func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt string, budget time.Duration,
 	open openAttempt, opts []agent.Option, n int) (*agent.Response, error) {
-	before := a.modelLimit()
+	asked := time.Now()
 	slot, err := a.acquireModel(ctx)
 	if err != nil {
+		// Cancelled while queued: the wait was the stage's, the attempt
+		// never happened.
+		stageOf(ctx).queuedOnly(time.Since(asked))
 		return nil, err
 	}
-	rec := attemptRecord{first: n == 0, limits: []int{before, a.modelLimit()}}
+	rec := attemptRecord{first: n == 0}
 	if slot != nil {
 		rec.queued = slot.Queued
 	}
@@ -1025,14 +1028,19 @@ func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt stri
 	rec.took = time.Since(began)
 	o, wait := outcome(callErr)
 	slot.Done(o, wait)
-	// The limit as this attempt left it: every change the limit makes
-	// happens in a Done, so the stage that caused it sees the new value
-	// even when no later call of the stage is admitted under it.
-	rec.limits = append(rec.limits, a.modelLimit())
+	if slot != nil {
+		// The limit when the call was admitted and around its outcome, as
+		// the limiter saw them: every change happens in a Done, so the
+		// stage that caused one sees it even with no later call.
+		rec.limits = []int{slot.Limit, slot.Before, slot.After}
+	}
 	rec.failed, rec.rateLimited = callErr != nil, o == limit.RateLimited
 	if out != nil {
 		u := out.Usage()
 		rec.in, rec.out, rec.reasoning, rec.cached = u.InputTokenCount, u.OutputTokenCount, u.ReasoningTokenCount, u.CachedInputTokenCount
+	}
+	if bill, ok := ctx.Value(billKey{}).(*atomic.Int64); ok {
+		bill.Add(rec.in + rec.out)
 	}
 	stageOf(ctx).attempt(rec)
 	return out, callErr
@@ -2204,6 +2212,7 @@ func (a *impl) FactCheck(ctx context.Context, claims string) (*FactCheckResult, 
 	a.log(withPart(ctx, fmt.Sprintf("%-10s  %s · %s", "fact-check", a.model, a.effortLabel(a.effort.FactCheck))))
 	// The prompt arrives fully composed: the caller is the only thing that
 	// knows the answer AND the findings the claims must be checked against.
+	ctx, bill := withBill(ctx)
 	out, err := a.factCheck(ctx, claims)
 	if err != nil {
 		return nil, err
@@ -2215,6 +2224,8 @@ func (a *impl) FactCheck(ctx context.Context, claims string) (*FactCheckResult, 
 	// What came back is the only clue to why nothing was judged: a stream that
 	// ended early, an answer under other keys, or prose.
 	if len(fc.Verdicts) == 0 && len(fc.Inferences) == 0 && partOf(ctx) != "contradiction sweep" {
+		// Billed, and nothing in it the run can use.
+		stageOf(ctx).discard(bill.Load())
 		a.log(fmt.Sprintf("the fact-check answered with no verdicts (%d characters): %q", len(out), clip(strings.TrimSpace(out), 4000)))
 	}
 	return fc, nil

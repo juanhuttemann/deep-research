@@ -812,13 +812,13 @@ func lowerLimits(a agent.Assistant) func(n int) {
 	return func(n int) { l.LowerLimits(ui.ModelCeiling(n), n) }
 }
 
-func throttle(a agent.Assistant, cmd *cobra.Command, d Deps, st start) func() {
+func throttle(a agent.Assistant, cmd *cobra.Command, d Deps, st start) func(clean bool) {
 	t, ok := a.(interface {
 		Throttle(agent.Throttling)
 		CloseLimits()
 	})
 	if !ok {
-		return func() {}
+		return func(bool) {}
 	}
 	top := configuredConcurrency(d)
 	t.Throttle(agent.Throttling{
@@ -826,7 +826,11 @@ func throttle(a agent.Assistant, cmd *cobra.Command, d Deps, st start) func() {
 		SearchCeiling: effectiveConcurrency(cmd, d, st), SearchTop: top,
 		Store: d.Limits, NoSearch: st.replay,
 	})
-	return t.CloseLimits
+	return func(clean bool) {
+		if clean {
+			t.CloseLimits()
+		}
+	}
 }
 
 // checkInstant refuses an instant run with no web search: the model would
@@ -868,7 +872,7 @@ func checkInstant(cmd *cobra.Command, d Deps, st start) error {
 // from. A replay has its recorded searches.
 func searchOff(d Deps, st start) bool { return !d.Config.SearchEnabled() && !st.replay }
 
-func runResearch(cmd *cobra.Command, d Deps, question string) (ui.RunResult, error) {
+func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult, err error) {
 	st, err := runStart(cmd, d, question)
 	if err != nil {
 		return ui.RunResult{}, err
@@ -889,7 +893,11 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (ui.RunResult, err
 	if err != nil {
 		return ui.RunResult{}, err
 	}
-	defer throttle(assistant, cmd, d, st)()
+	closeLimits := throttle(assistant, cmd, d, st)
+	// Only a run that finished raises or removes a saved limit: one that
+	// failed or was cancelled, maybe before any answer, learned nothing
+	// clean. A decrease is saved when it happens, whatever the run's end.
+	defer func() { closeLimits(err == nil && !res.Cancelled) }()
 	lower := lowerLimits(assistant)
 	planOnly, refine := stopsAtPlan(cmd)
 	clarifyOnly, _ := cmd.Flags().GetBool("clarify-only")
@@ -921,7 +929,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (ui.RunResult, err
 	defer cancel()
 
 	rs := runSettings(cmd, d)
-	res, err := ui.Run(ctx, ui.Options{
+	res, err = ui.Run(ctx, ui.Options{
 		Question:        question,
 		Assistant:       assistant,
 		DepthMode:       rs.Mode,
@@ -974,8 +982,18 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (ui.RunResult, err
 // concurrencyOnPlan puts a --concurrency given with a plan or a checkpoint
 // on it, over its own: a run made from that plan again keeps it.
 func concurrencyOnPlan(cmd *cobra.Command, st *start) {
-	if p, _ := cmd.Flags().GetInt("concurrency"); p > 0 && st.plan != nil && !st.replay {
+	if st.plan == nil || st.replay {
+		return
+	}
+	if p, _ := cmd.Flags().GetInt("concurrency"); p > 0 {
 		st.plan.Concurrency = p
+	}
+	// An instant plan from before plans carried a concurrency is instant
+	// all the same: at 1 before the limits open. Read as the configured
+	// one, its --domains check searched at 3 before the final plan
+	// lowered anything.
+	if st.plan.Instant && st.plan.Concurrency == 0 {
+		st.plan.Concurrency = 1
 	}
 }
 

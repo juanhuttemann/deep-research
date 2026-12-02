@@ -475,3 +475,22 @@ func TestMixedBurstLowersOnce(t *testing.T) {
 		t.Fatalf("a 429 of a call admitted after the decrease left the limit at %d, want 4", got)
 	}
 }
+
+// A slot says the limit it was admitted under and the limit around its own
+// outcome, read under the lock. Read from Limit() after the fact, a call
+// admitted at 8 that saw another call's 429 recorded only the lowered 6.
+func TestSlotRecordsTheLimitsAroundIt(t *testing.T) {
+	l := New(Options{Name: "model", Ceiling: 8, Clock: newClock()})
+	a, b := acquire(t, l), acquire(t, l)
+	b.Done(RateLimited, 0)
+	a.Done(Success, 0)
+	if a.Limit != 8 || b.Limit != 8 {
+		t.Errorf("admitted under %d and %d, want 8 and 8", a.Limit, b.Limit)
+	}
+	if b.Before != 8 || b.After != 6 {
+		t.Errorf("the 429's slot saw %d → %d, want 8 → 6", b.Before, b.After)
+	}
+	if a.Before != 6 || a.After != 6 {
+		t.Errorf("the later success saw %d → %d, want 6 → 6", a.Before, a.After)
+	}
+}

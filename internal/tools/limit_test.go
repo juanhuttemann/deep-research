@@ -16,13 +16,11 @@ type searchCounts struct {
 	searches, rl int
 }
 
-func (c *searchCounts) SearchDone(_ time.Duration, rateLimited bool) {
+func (c *searchCounts) SearchDone(_ time.Duration, rateLimited int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.searches++
-	if rateLimited {
-		c.rl++
-	}
+	c.rl += rateLimited
 }
 
 // The engine's own 429 is what the search limit adapts to: a SearXNG that
@@ -44,8 +42,9 @@ func TestSearXNG429LowersTheSearchLimit(t *testing.T) {
 	if got := st.Limiter.Limit(); got != 2 {
 		t.Errorf("limit = %d after a 429 at 3, want 2", got)
 	}
-	if seen.searches != 1 || seen.rl != 1 {
-		t.Errorf("observed %d searches, %d rate-limited; want 1 and 1", seen.searches, seen.rl)
+	// Its JSON and then its HTML page both answered 429: two refusals.
+	if seen.searches != 1 || seen.rl != 2 {
+		t.Errorf("observed %d searches, %d 429s; want 1 and 2", seen.searches, seen.rl)
 	}
 }
 
@@ -103,10 +102,16 @@ func TestUpstreamSuspensionLeavesTheSearchLimit(t *testing.T) {
 // refusal could count as a new 429 though nothing was asked of it.
 func TestSearchCountsFreshEngine429sOnly(t *testing.T) {
 	var hitsA int
+	var at []time.Time
 	var mu sync.Mutex
+	firstHit := make(chan struct{})
 	a := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		hitsA++
+		at = append(at, time.Now())
+		if hitsA == 1 {
+			close(firstHit)
+		}
 		mu.Unlock()
 		w.Header().Set("Retry-After", "1")
 		http.Error(w, "Too Many Requests", http.StatusTooManyRequests)
@@ -124,12 +129,32 @@ func TestSearchCountsFreshEngine429sOnly(t *testing.T) {
 	}})
 	var seen searchCounts
 	ctx := WithSearchObserver(context.Background(), &seen)
-	if _, err := st.Search(ctx, "heat pumps", nil); err != nil {
+	done := make(chan error, 1)
+	go func() {
+		_, err := st.Search(ctx, "heat pumps", nil)
+		done <- err
+	}()
+	<-firstHit
+	time.Sleep(100 * time.Millisecond) // the 429 on its way back to the client
+	// The 429 holds the limit as it arrives: another query waits, though
+	// the one that got it has not finished.
+	short, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	if slot, err := st.Limiter.Acquire(short); err == nil {
+		slot.Done(limit.Success, 0)
+		t.Error("another query was admitted inside the 429's Retry-After")
+	}
+	cancel()
+	if err := <-done; err != nil {
 		t.Fatalf("first query: %v, want the second instance's answer", err)
 	}
-	if got := st.Limiter.Limit(); got != 2 || seen.rl != 1 {
-		t.Fatalf("after a 429 then an answer: limit %d, %d 429s observed; want 2 and 1", got, seen.rl)
+	if got := st.Limiter.Limit(); got != 2 || seen.rl != 2 {
+		t.Fatalf("after two 429s then an answer: limit %d, %d 429s observed; want 2 (one decrease) and 2", got, seen.rl)
 	}
+	mu.Lock()
+	if len(at) != 2 || at[1].Sub(at[0]) < 900*time.Millisecond {
+		t.Errorf("the HTML fallback asked %v after the JSON's 429, want its Retry-After of 1s", at[len(at)-1].Sub(at[0]))
+	}
+	mu.Unlock()
 	if len(changes) != 1 || changes[0].RetryAfter != time.Second {
 		t.Errorf("changes %+v, want one decrease holding for the 429's Retry-After of 1s", changes)
 	}
@@ -141,7 +166,7 @@ func TestSearchCountsFreshEngine429sOnly(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if hitsA != asked || seen.rl != 1 {
-		t.Errorf("second query: the resting instance asked %d more times, %d 429s observed in all; want 0 and 1", hitsA-asked, seen.rl)
+	if hitsA != asked || seen.rl != 2 {
+		t.Errorf("second query: the resting instance asked %d more times, %d 429s observed in all; want 0 and 2", hitsA-asked, seen.rl)
 	}
 }

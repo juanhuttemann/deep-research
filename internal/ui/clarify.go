@@ -113,7 +113,10 @@ func (o Options) clarified(ctx context.Context, ask askFunc) (Clarified, bool, e
 	if o.ClarifyOnly || len(qs) == 0 {
 		return c, false, nil
 	}
+	// The reader's time on the questions is not the planning's.
+	asked := time.Now()
 	answers, stop := ask(qs, nil)
+	agent.IdleInStage(ctx, time.Since(asked))
 	c.Answers = answers
 	return c, stop, nil
 }

@@ -146,6 +146,7 @@ type waiter struct {
 	ch       chan struct{}
 	admitted bool
 	epoch    int
+	limit    int
 }
 
 // New returns a Limiter for o.
@@ -171,6 +172,11 @@ type Slot struct {
 	l     *Limiter
 	once  sync.Once
 	epoch int
+	// Limit is the limit the call was admitted under; Before and After are
+	// the limit as Done found it and as Done left it. All three are read
+	// under the limiter's lock: read from Limit() around the call, another
+	// call's outcome could change it in between.
+	Limit, Before, After int
 	// Queued is how long the call waited for admission.
 	Queued time.Duration
 }
@@ -190,9 +196,9 @@ func (l *Limiter) Acquire(ctx context.Context) (*Slot, error) {
 	began := l.clock.Now()
 	if len(l.waiters) == 0 && l.admits(began) {
 		l.inFlight++
-		epoch := l.epoch
+		slot := &Slot{l: l, epoch: l.epoch, Limit: l.limit}
 		l.mu.Unlock()
-		return &Slot{l: l, epoch: epoch}, nil
+		return slot, nil
 	}
 	w := &waiter{ch: make(chan struct{})}
 	l.waiters = append(l.waiters, w)
@@ -200,7 +206,7 @@ func (l *Limiter) Acquire(ctx context.Context) (*Slot, error) {
 	l.mu.Unlock()
 	select {
 	case <-w.ch:
-		return &Slot{l: l, epoch: w.epoch, Queued: l.clock.Now().Sub(began)}, nil
+		return &Slot{l: l, epoch: w.epoch, Limit: w.limit, Queued: l.clock.Now().Sub(began)}, nil
 	case <-ctx.Done():
 		l.mu.Lock()
 		if w.admitted {
@@ -221,23 +227,25 @@ func (s *Slot) Done(o Outcome, retryAfter time.Duration) {
 	if s == nil {
 		return
 	}
-	s.once.Do(func() { s.l.release(o, retryAfter, s.epoch) })
+	s.once.Do(func() { s.l.release(o, retryAfter, s) })
 }
 
-func (l *Limiter) release(o Outcome, retryAfter time.Duration, epoch int) {
+func (l *Limiter) release(o Outcome, retryAfter time.Duration, s *Slot) {
 	l.mu.Lock()
+	s.Before = l.limit
 	l.inFlight--
 	var ch *Change
 	switch o {
 	case Success:
 		ch = l.succeededLocked()
 	case RateLimited:
-		ch = l.rateLimitedLocked(retryAfter, epoch)
+		ch = l.rateLimitedLocked(retryAfter, s.epoch)
 	default:
 		// Recovery counts consecutive successes: a failure between two of
 		// them breaks the run.
 		l.streak = 0
 	}
+	s.After = l.limit
 	l.pumpLocked()
 	l.mu.Unlock()
 	if ch != nil && l.onChange != nil {
@@ -288,7 +296,7 @@ func (l *Limiter) pumpLocked() {
 	for len(l.waiters) > 0 && l.admits(now) {
 		w := l.waiters[0]
 		l.waiters = l.waiters[1:]
-		w.admitted, w.epoch = true, l.epoch
+		w.admitted, w.epoch, w.limit = true, l.epoch, l.limit
 		l.inFlight++
 		close(w.ch)
 	}
@@ -343,6 +351,25 @@ func (l *Limiter) Lower(n int) {
 	l.ceiling = n
 	l.limit = min(l.limit, n)
 	l.lowest = min(l.lowest, l.limit)
+}
+
+// Hold stops new admissions for d (DefaultCooldown when d is 0, at most
+// MaxCooldown) from now, without changing the limit: a 429 that came back
+// in the middle of a call (a search falling back to another request) holds
+// the next calls at once, before the call that got it is done.
+func (l *Limiter) Hold(d time.Duration) {
+	if l == nil {
+		return
+	}
+	if d <= 0 {
+		d = DefaultCooldown
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if until := l.clock.Now().Add(min(d, MaxCooldown)); until.After(l.until) {
+		l.until = until
+	}
+	l.pumpLocked()
 }
 
 func (l *Limiter) Limit() int {

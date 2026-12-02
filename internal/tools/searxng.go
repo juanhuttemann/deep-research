@@ -427,6 +427,9 @@ func (c *SearXNGClient) searchOne(ctx context.Context, in *searxInstance, query 
 		if html = refusedJSON(err); html {
 			in.html.Store(true)
 		}
+		if he, ok := errors.AsType[*httpError](err); ok && he.Code == http.StatusTooManyRequests && html {
+			waitOut429(ctx)
+		}
 	}
 	if html {
 		res, err = c.searchHTML(ctx, in.url, query)
