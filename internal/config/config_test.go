@@ -473,6 +473,24 @@ func TestUpdateCheckKey(t *testing.T) {
 	}
 }
 
+// The harness is set by the program drsh runs inside, through the
+// environment; config.yaml takes it too, and drsh alone has none.
+func TestHarnessKey(t *testing.T) {
+	// Not in clearProviderEnv, which loadIn applies: it would clear the env
+	// case below. Cleared here for a shell that runs under Pi.
+	t.Setenv("DEEP_RESEARCH_HARNESS", "")
+	if got := loadIn(t, "model_call_retries: 2\n").Harness; got != "" {
+		t.Errorf("default: harness %q, want none", got)
+	}
+	if got := loadIn(t, "harness: Pi\n").Harness; got != "Pi" {
+		t.Errorf("config.yaml: harness %q, want Pi", got)
+	}
+	t.Setenv("DEEP_RESEARCH_HARNESS", "Other")
+	if got := loadIn(t, "harness: Pi\n").Harness; got != "Other" {
+		t.Errorf("env over config.yaml: harness %q, want Other", got)
+	}
+}
+
 // The report keys take the three channels too, are stored normalized (the
 // standard report is the zero spec whichever channel named it), and a
 // misspelt format fails the load rather than a run.

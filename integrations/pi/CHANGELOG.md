@@ -8,6 +8,14 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Fixed
+
+- Reports of a research run said the model ran `via 127.0.0.1`, the
+  extension's local bridge. The bridge now tells drsh it runs inside Pi,
+  and the report reads `Pi <id> (<provider>)`, e.g.
+  `Pi vendor/model (openrouter)`. Needs a drsh with the `harness` key;
+  an older one ignores it.
+
 ## [0.11.0] - 2026-12-01
 
 ### Changed

@@ -56,6 +56,12 @@ type Config struct {
 	OpenAIAPIKey     string
 	OpenAIBaseURL    string
 	OpenAIModel      string
+	// Harness names the program that runs drsh and answers its model calls
+	// on its own endpoint (harness: Pi, set by the Pi extension's bridge).
+	// The endpoint is then a loopback address that names no provider, so a
+	// run names the harness, the model and the provider that is the model's
+	// first segment instead. Empty for drsh run on its own.
+	Harness string
 	// Provider is "openai" (any OpenAI-compatible endpoint, the OpenAI*
 	// settings) or "claude" (the Claude* and Anthropic* settings).
 	Provider         string
@@ -559,6 +565,9 @@ type ResearchResult struct {
 	Model    string   `json:"model,omitempty"`
 	Provider string   `json:"provider,omitempty"`
 	ServedBy []string `json:"served_by,omitempty"`
+	// Harness is Config.Harness: the program the run's model calls went
+	// through (Pi), when it was not drsh alone. Absent from older records.
+	Harness string `json:"harness,omitempty"`
 	// Clarifications are the reading the reader gave before the plan,
 	// which the report answered: kept with it, or the choices that shaped
 	// the report were nowhere in it. Absent from older records.
@@ -696,7 +705,7 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 	if key == "" {
 		return nil, nil, errors.New("no API key (set OPENAI_API_KEY)")
 	}
-	impl.model, impl.baseURL = cfg.OpenAIModel, cfg.OpenAIBaseURL
+	impl.model, impl.baseURL, impl.harness = cfg.OpenAIModel, cfg.OpenAIBaseURL, cfg.harness()
 	impl.keyEnv, impl.urlEnv = "OPENAI_API_KEY", "OPENAI_BASE_URL"
 	impl.jsonOpts = []agent.Option{agent.WithResponseFormat(agent.ResponseFormat{Kind: "json"})}
 	impl.params = openAIParams
@@ -755,6 +764,8 @@ type impl struct {
 	keySource string
 	// via names the provider in ModelInfo when it is not baseURL's host.
 	via string
+	// harness is Config.Harness.
+	harness string
 	// jsonOpts ask for a JSON answer; empty where the provider has no
 	// schemaless JSON mode.
 	jsonOpts []agent.Option
@@ -1575,10 +1586,73 @@ func (a *impl) ModelInfo() (model, provider string) {
 	if a.via != "" {
 		return a.model, a.via
 	}
-	if u, err := url.Parse(a.baseURL); err == nil {
-		provider = u.Hostname()
+	return a.model, providerName(a.model, a.harness, hostname(a.baseURL))
+}
+
+// harness is the harness a run goes through: none on the claude transport,
+// which never calls the OpenAI-compatible endpoint a harness answers on.
+func (c Config) harness() string {
+	if c.Provider == "claude" {
+		return ""
 	}
-	return a.model, provider
+	return strings.TrimSpace(c.Harness)
+}
+
+// Harness is Config.Harness, for the run's record.
+func (a *impl) Harness() string { return a.harness }
+
+// providerName is the provider a run names for an OpenAI-compatible
+// endpoint whose host is host. Behind a harness the endpoint is the
+// harness's own, and the provider is the model's first segment (Pi names
+// models provider/id). A loopback host names no provider: the report said
+// "via 127.0.0.1" for a run through Pi's bridge, and "localhost" for a local
+// proxy says nothing about where the model ran.
+func providerName(model, harness, host string) string {
+	if harness != "" {
+		if p, _, ok := strings.Cut(model, "/"); ok {
+			return p
+		}
+		return ""
+	}
+	if isLoopback(host) {
+		return ""
+	}
+	return host
+}
+
+func hostname(raw string) string {
+	if u, err := url.Parse(strings.TrimSpace(raw)); err == nil {
+		return u.Hostname()
+	}
+	return ""
+}
+
+func isLoopback(host string) bool {
+	// An absolute name ("localhost.") is the same host.
+	host = strings.TrimSuffix(host, ".")
+	if strings.EqualFold(host, "localhost") || strings.HasSuffix(strings.ToLower(host), ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// ModelLine is how a report and the setup views name what answered:
+// "model via provider", or with a harness "Pi id (provider)", the model
+// without the provider segment the parentheses already name.
+func ModelLine(model, provider, harness string) string {
+	if harness != "" {
+		id := model
+		if provider != "" {
+			id = strings.TrimPrefix(model, provider+"/")
+			return harness + " " + id + " (" + provider + ")"
+		}
+		return harness + " " + id
+	}
+	if provider != "" {
+		return model + " via " + provider
+	}
+	return model
 }
 
 // servedModelRE matches the top-level "model" field of a completion or of a

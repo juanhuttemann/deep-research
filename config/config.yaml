@@ -87,6 +87,10 @@ update_check: true
 # .env, not in this file.
 # openai_base_url: https://openrouter.ai/api/v1
 # openai_model: openrouter/free
+# The program drsh runs inside, when it answers drsh's model calls on its own
+# local endpoint (the Pi extension sets Pi through DEEP_RESEARCH_HARNESS).
+# Reports then say "Pi <id> (<provider>)" rather than the endpoint's host.
+# harness: Pi
 
 # Or Claude: your Claude subscription through Claude Code when it is signed in
 # (claude auth login), ANTHROPIC_API_KEY otherwise or once the subscription's

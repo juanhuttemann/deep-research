@@ -919,6 +919,9 @@ func (d *Driver) finish(result *agent.ResearchResult) *agent.ResearchResult {
 	if m, ok := d.Agent.(interface{ ModelInfo() (string, string) }); ok {
 		result.Model, result.Provider = m.ModelInfo()
 	}
+	if m, ok := d.Agent.(interface{ Harness() string }); ok {
+		result.Harness = m.Harness()
+	}
 	if m, ok := d.Agent.(interface{ ServedModels() []string }); ok {
 		result.ServedBy = m.ServedModels()
 	}

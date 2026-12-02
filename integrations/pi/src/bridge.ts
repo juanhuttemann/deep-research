@@ -167,6 +167,9 @@ export async function startBridge(o: { model: Model<Api>; stream: StreamFn; sign
 		OPENAI_API_KEY: token,
 		OPENAI_MODEL: modelName,
 		DEEP_RESEARCH_PROVIDER: "openai",
+		// The endpoint is this bridge on loopback, which names no provider:
+		// drsh names the run "Pi <id> (<provider>)" from OPENAI_MODEL instead.
+		DEEP_RESEARCH_HARNESS: "Pi",
 	};
 	bridge.close = () =>
 		new Promise<void>((resolve) => {

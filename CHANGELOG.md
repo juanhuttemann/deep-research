@@ -16,6 +16,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   waits a day, and launches that start together make one request. There is no line and no request under `-p`, `--silent`,
   `--jsonl`, a pipe, or for a source build. `update_check: false` (or
   `DEEP_RESEARCH_UPDATE_CHECK=false`) turns it off.
+- A `harness` key (`DEEP_RESEARCH_HARNESS`) names the program drsh runs
+  inside when it answers drsh's model calls on its own local endpoint. The
+  Pi extension sets it to `Pi`, and a report then names its model as
+  `Pi <id> (<provider>)`, the provider taken from the model's first segment.
+  The `.json` records it as `harness`.
 
 ### Changed
 
@@ -25,6 +30,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   On a terminal a spinner names the step under way (checking, reading the
   changelog, downloading, installing), and the result line is coloured;
   `drsh update --no-color`, `NO_COLOR` and non-terminal output stay plain.
+
+### Fixed
+
+- A run through the Pi extension's bridge, or any endpoint on a loopback
+  address, named that address as its provider: reports said
+  `via 127.0.0.1`. A loopback host now names no provider, and serve's banner
+  and page and setup's summary show the same line as the report. With
+  `provider: claude` the harness is ignored, since such a run never goes
+  through it.
 
 ## [0.47.0] - 2026-12-02
 

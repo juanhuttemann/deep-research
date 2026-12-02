@@ -15,6 +15,10 @@ type Setup struct {
 	Provider string `json:"provider"`
 	Search   string `json:"search"`
 	Pages    string `json:"pages"`
+	// Harness is Config.Harness, and Line the model as ModelLine names it,
+	// so a page shows what the report will say without composing it.
+	Harness string `json:"harness,omitempty"`
+	Line    string `json:"line"`
 }
 
 // ErrSearchConfig marks a search setting that cannot work as written, for
@@ -25,6 +29,8 @@ var ErrSearchConfig = tools.ErrSearchConfig
 func (c Config) Describe() Setup {
 	s := Setup{}
 	s.Model, s.Provider = c.describeModel()
+	s.Harness = c.harness()
+	s.Line = ModelLine(s.Model, s.Provider, s.Harness)
 	s.Search, s.Pages = c.describeSearch()
 	return s
 }
@@ -38,6 +44,9 @@ func (c Config) describeModel() (model, provider string) {
 			return c.ClaudeModel, "Claude Code, else " + host(c.AnthropicBaseURL)
 		}
 		return c.ClaudeModel, host(c.AnthropicBaseURL)
+	}
+	if h := c.harness(); h != "" || isLoopback(hostname(c.OpenAIBaseURL)) {
+		return c.OpenAIModel, providerName(c.OpenAIModel, h, hostname(c.OpenAIBaseURL))
 	}
 	return c.OpenAIModel, host(c.OpenAIBaseURL)
 }

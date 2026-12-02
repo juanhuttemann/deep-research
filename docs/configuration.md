@@ -116,6 +116,7 @@ choice made later in setup, which is why setup's review lists them.
 | `OPENAI_API_KEY` | LLM API key, when `drsh setup` stored none for the endpoint; free at <https://openrouter.ai/keys> | — (required) |
 | `OPENAI_BASE_URL` | LLM endpoint (any OpenAI-compatible API) | `https://openrouter.ai/api/v1` |
 | `OPENAI_MODEL` | model to use | `openrouter/free` |
+| `DEEP_RESEARCH_HARNESS` | the program drsh runs inside, which answers its model calls on its own local endpoint; the Pi extension sets `Pi`. Reports then name the model as `Pi <id> (<provider>)`, the provider being `OPENAI_MODEL`'s first segment, instead of the endpoint's host. Not for drsh run on its own | — |
 | `SEARXNG_URL` | SearXNG for web search: one URL, a comma-separated list, `auto` (public instances) or `off` (the model suggests URLs to fetch) | `auto` |
 | `FIRECRAWL_URL` | Firecrawl instance for page scraping | — (empty: built-in HTML reader) |
 | `FIRECRAWL_API_KEY` | bearer token for hosted Firecrawl (self-hosted needs none), when `setup` stored none for that address | — |
@@ -181,7 +182,10 @@ when OpenRouter retires it. Two consequences:
 - Runs are not reproducible model-for-model. Every artifact and history
   record names the configured model and provider host (`model`, `provider`)
   and the models the provider reported serving (`served_by`), read from each
-  response's `model` field.
+  response's `model` field. A loopback host (`localhost`, `127.0.0.1`, `::1`)
+  names no provider, so a run against a local proxy records none. Under a
+  harness (`harness`, below) the provider is the model's first segment and
+  the record adds `harness`.
 - Free models are capped per minute and per UTC day, and the daily ceiling
   depends on credits bought. A run is a handful of requests, not tokens:
   the clarifying check, plan, follow-ups, analyze, fact-check and
@@ -216,7 +220,7 @@ The legacy `OPENROUTER_API_KEY` / `OPENROUTER_BASE_URL` / `OPENROUTER_MODEL`
 names are still read as a fallback, so existing `.env` files keep working.
 
 Each of these can also be written in `config.yaml` under the lower-case key
-(`openai_base_url`, `openai_model`, `searxng_url`, `firecrawl_url`,
+(`openai_base_url`, `openai_model`, `harness`, `searxng_url`, `firecrawl_url`,
 `firecrawl_api_key`, `search_engine`, `scraper`, `exa_api_key`,
 `tavily_api_key`); the environment variable wins where both are set. Keep
 keys in `auth.json` (`drsh setup` puts them there) or `.env`, not in the

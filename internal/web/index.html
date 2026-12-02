@@ -812,7 +812,7 @@ async function loadSetup() {
     drawStart();
     showChanged();
     if (!s.model) return;
-    fillChip("setup-model", s.model, "Model " + s.model + " via " + s.provider);
+    fillChip("setup-model", s.model, "Model " + (s.line || s.model));
     setup = s;
     fillChip("setup-search", searchChip(s), "Search: " + s.search + "\nPage text: " + s.pages);
     $("setup").hidden = false;

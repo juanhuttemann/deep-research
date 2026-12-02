@@ -1454,3 +1454,22 @@ func TestWebArgsMapTheRefineStep(t *testing.T) {
 		t.Errorf("a plan's launch: %v", args)
 	}
 }
+
+// Setup's model row read " · model" for a loopback endpoint, which names no
+// provider, and left the harness out under Pi.
+func TestSetupModelLabel(t *testing.T) {
+	cases := []struct {
+		cfg  agent.Config
+		want string
+	}{
+		{agent.Config{OpenAIModel: "model-x", OpenAIBaseURL: "https://api.example.com/v1"}, "api.example.com · model-x"},
+		{agent.Config{OpenAIModel: "model-x", OpenAIBaseURL: "http://localhost:11434/v1"}, "model-x"},
+		{agent.Config{OpenAIModel: "someprov/vendor/model-x", OpenAIBaseURL: "http://127.0.0.1:9/v1", Harness: "Pi"},
+			"Pi vendor/model-x (someprov)"},
+	}
+	for _, c := range cases {
+		if got := modelLabel(c.cfg.Describe()); got != c.want {
+			t.Errorf("modelLabel(%+v) = %q, want %q", c.cfg, got, c.want)
+		}
+	}
+}

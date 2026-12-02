@@ -337,6 +337,9 @@ func applyEnvDefaults(cfg *Config, v *viper.Viper, sel auth.Selection) {
 	cfg.Provider = strings.ToLower(pick("provider", sel.Transport, "openai"))
 	cfg.ClaudeModel = pick("claude_model", claudeSel.Model, DefaultClaudeModel)
 	cfg.AnthropicBaseURL = pick("anthropic_base_url", claudeSel.BaseURL, "https://api.anthropic.com", "ANTHROPIC_BASE_URL")
+	// Set by the program that runs drsh on its own endpoint (the Pi
+	// extension's bridge), never by setup: drsh alone has no harness.
+	cfg.Harness = pick("harness", "", "")
 	// Where a key from the environment or config.yaml goes: the endpoint
 	// they name, not the one login chose.
 	cfg.fallback = map[string]fallbackKey{

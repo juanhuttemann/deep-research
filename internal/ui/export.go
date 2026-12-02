@@ -32,6 +32,7 @@ type Meta struct {
 	Model     string    `json:"model,omitempty"`
 	Provider  string    `json:"provider,omitempty"`
 	ServedBy  []string  `json:"served_by,omitempty"`
+	Harness   string    `json:"harness,omitempty"`
 	// Domains are the sites the run was confined to (--domains).
 	Domains          []string `json:"domains,omitempty"`
 	Confidence       string   `json:"confidence"`
@@ -209,10 +210,7 @@ func MarkdownReport(res *agent.ResearchResult) string {
 	writeCitations(&sb, citedOnly(citations(res, condStr(res.Summary, "report"))))
 	sb.WriteString("\n")
 	if res.Model != "" {
-		fmt.Fprintf(&sb, "**Model:** %s", res.Model)
-		if res.Provider != "" {
-			fmt.Fprintf(&sb, " via %s", res.Provider)
-		}
+		fmt.Fprintf(&sb, "**Model:** %s", agent.ModelLine(res.Model, res.Provider, res.Harness))
 		if len(res.ServedBy) > 0 && !slices.Equal(res.ServedBy, []string{res.Model}) {
 			fmt.Fprintf(&sb, " (served by %s)", strings.Join(res.ServedBy, ", "))
 		}
@@ -559,6 +557,7 @@ func BuildMeta(res *agent.ResearchResult, timeline []Event, depth string, tokens
 		Model:            res.Model,
 		Provider:         res.Provider,
 		ServedBy:         res.ServedBy,
+		Harness:          res.Harness,
 		Domains:          res.Domains,
 		FactCheck:        res.FactCheck,
 		Instant:          res.Instant,

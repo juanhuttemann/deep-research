@@ -929,6 +929,64 @@ func TestModelInfoNamesHostWithoutCredentials(t *testing.T) {
 	}
 }
 
+// A run through the Pi extension's bridge reported "via 127.0.0.1": the
+// bridge's loopback address, not a provider. Under a harness the provider is
+// the model's first segment; without one a loopback host names none.
+func TestModelInfoNamesNoLoopbackProvider(t *testing.T) {
+	cases := []struct {
+		name, base, model, harness string
+		provider                   string
+	}{
+		{"harness", "http://127.0.0.1:41234/v1", "someprov/vendor/model-x", "Pi", "someprov"},
+		{"harness, unsegmented model", "http://127.0.0.1:41234/v1", "model-x", "Pi", ""},
+		{"loopback v4", "http://127.0.0.1:8000/v1", "model-x", "", ""},
+		{"loopback v6", "http://[::1]:8000/v1", "model-x", "", ""},
+		{"localhost", "http://localhost:11434/v1", "model-x", "", ""},
+		{"absolute localhost", "http://localhost.:9/v1", "model-x", "", ""},
+		{"absolute sub.localhost", "http://foo.localhost.:9/v1", "model-x", "", ""},
+		{"remote", "https://api.example.com/v1", "model-x", "", "api.example.com"},
+	}
+	for _, c := range cases {
+		a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: c.base, OpenAIModel: c.model, Harness: c.harness})
+		if err != nil {
+			t.Fatal(err)
+		}
+		model, provider := a.(*impl).ModelInfo()
+		if model != c.model || provider != c.provider || a.(*impl).Harness() != c.harness {
+			t.Errorf("%s: ModelInfo = %q, %q, harness %q", c.name, model, provider, a.(*impl).Harness())
+		}
+		d := Config{OpenAIBaseURL: c.base, OpenAIModel: c.model, Harness: c.harness}.Describe()
+		if d.Provider != c.provider || d.Line != ModelLine(model, provider, c.harness) {
+			t.Errorf("%s: Describe = %+v, want the run's provider %q and line", c.name, d, c.provider)
+		}
+	}
+}
+
+// The setup page said "Pi claude-opus-5-5 (...)" for provider claude with a
+// harness set, a run that never goes through the harness and whose report
+// names none.
+func TestClaudeTransportHasNoHarness(t *testing.T) {
+	d := Config{Provider: "claude", ClaudeAPIOnly: true, ClaudeModel: "c", AnthropicBaseURL: "https://api.anthropic.com",
+		Harness: "Pi"}.Describe()
+	if d.Harness != "" || d.Line != "c via api.anthropic.com" {
+		t.Errorf("Describe = %+v, want no harness", d)
+	}
+}
+
+func TestModelLine(t *testing.T) {
+	cases := []struct{ model, provider, harness, want string }{
+		{"someprov/vendor/model-x", "someprov", "Pi", "Pi vendor/model-x (someprov)"},
+		{"model-x", "", "Pi", "Pi model-x"},
+		{"model-x", "api.example.com", "", "model-x via api.example.com"},
+		{"model-x", "", "", "model-x"},
+	}
+	for _, c := range cases {
+		if got := ModelLine(c.model, c.provider, c.harness); got != c.want {
+			t.Errorf("ModelLine(%q, %q, %q) = %q, want %q", c.model, c.provider, c.harness, got, c.want)
+		}
+	}
+}
+
 // With a router alias the model that wrote the report is the provider's
 // choice, reported in each response's "model" field — which the agent
 // framework drops. It is read off the wire so the run can record it.

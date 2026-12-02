@@ -1400,6 +1400,31 @@ func TestArtifactsRecordTheModel(t *testing.T) {
 	}
 }
 
+// harnessed answers through a harness's loopback endpoint, as drsh does
+// under the Pi extension.
+type harnessed struct{ *fakeAssistant }
+
+func (harnessed) ModelInfo() (string, string) { return "someprov/vendor/model-x", "someprov" }
+func (harnessed) ServedModels() []string      { return []string{"someprov/vendor/model-x"} }
+func (harnessed) Harness() string             { return "Pi" }
+
+// A run through the Pi extension's bridge was reported "via 127.0.0.1", the
+// bridge's address. It names the harness, the model and its provider.
+func TestArtifactsNameTheHarness(t *testing.T) {
+	res, err := NewDriver(harnessed{&fakeAssistant{}}, &MultiSink{}, nil, 1).Run(context.Background(),
+		newTestPlan("quick", []agent.SubTopic{{ID: "1", Name: "A"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := BuildMeta(res, nil, "quick", 0, 0); m.Harness != "Pi" || m.Provider != "someprov" {
+		t.Errorf("sidecar harness=%q provider=%q", m.Harness, m.Provider)
+	}
+	md := MarkdownReport(res)
+	if !strings.Contains(md, "**Model:** Pi vendor/model-x (someprov)\n") || strings.Contains(md, " via ") {
+		t.Errorf("report does not name the harness:\n%s", md)
+	}
+}
+
 // ignoringInput is scripted input that reports keys discarded before the brief.
 type ignoringInput struct{ Input }
 

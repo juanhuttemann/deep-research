@@ -31,6 +31,8 @@ test("the bridge answers only its own run", async () => {
 		assert.deepEqual(((await m.json()) as { data: { id: string }[] }).data.map((x: { id: string }) => x.id), ["testprov/test-model"]);
 		assert.equal(b.env.OPENAI_MODEL, "testprov/test-model");
 		assert.equal(b.env.OPENAI_BASE_URL, b.baseURL);
+		// Without it drsh's reports said "via 127.0.0.1", the bridge's address.
+		assert.equal(b.env.DEEP_RESEARCH_HARNESS, "Pi");
 		assert.ok(b.baseURL.startsWith("http://127.0.0.1:"));
 	} finally {
 		await b.close();

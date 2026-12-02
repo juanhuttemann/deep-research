@@ -224,7 +224,16 @@ func keepLabel(st loginState) string {
 	if st.env.Provider != catalog.TransportClaude && st.env.OpenAIAPIKey == "" {
 		return ""
 	}
-	d := st.env.Describe()
+	return modelLabel(st.env.Describe())
+}
+
+// modelLabel is setup's "provider · model", or what the report will say
+// where that does not fit: a loopback endpoint names no provider (it read
+// " · model"), and under a harness the harness leads.
+func modelLabel(d agent.Setup) string {
+	if d.Harness != "" || d.Provider == "" {
+		return d.Line
+	}
 	return d.Provider + " · " + d.Model
 }
 
@@ -587,7 +596,7 @@ func setupDone(out io.Writer, st loginState, d setupDraft) {
 		unkeyed = "   (no API key yet)"
 	}
 	fmt.Fprintln(out, "\nA run now uses:")
-	fmt.Fprintf(out, "  %-8s %s · %s%s\n", "model", s.Provider, s.Model, unkeyed)
+	fmt.Fprintf(out, "  %-8s %s%s\n", "model", modelLabel(s), unkeyed)
 	fmt.Fprintf(out, "  %-8s %s\n", "search", s.Search)
 	fmt.Fprintf(out, "  %-8s %s\n", "pages", s.Pages)
 	if localDocker(d.services) {

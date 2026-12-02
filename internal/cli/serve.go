@@ -35,7 +35,10 @@ func serveBanner(w io.Writer, url, reports string, s agent.Setup, notice string,
 		reports = abs
 	}
 	model := s.Model
-	if s.Provider != "" {
+	switch {
+	case s.Harness != "":
+		model = s.Line
+	case s.Provider != "":
 		model += paint("\x1b[2m", " · "+s.Provider)
 	}
 	search := s.Search

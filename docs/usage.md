@@ -1497,7 +1497,10 @@ URL`. The report is for its reader: the fact-check's verdicts and reasons,
 the searches the analysis suggests and the sources retrieved but not cited
 are the run's working, kept in the `.json` and shown by the serve page's
 Audit. The `.json` sidecar carries the same `title` (absent for
-a run with none), `model`, `provider`,
+a run with none), `model`, `provider` (the endpoint's host; absent for
+a loopback endpoint, which names no provider), `harness` (the program drsh
+ran inside, `Pi` under the Pi extension, whose provider is then the model's
+first segment; absent otherwise),
 `served_by`, the whole `analysis` (its reading of the question, claims with
 sources, recommendations, resolved conflicts, gaps and follow-ups), `topics`
 and every `fact_check` verdict, plus `error` for an incomplete run, and each
