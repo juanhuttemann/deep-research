@@ -1046,7 +1046,7 @@ func (c *countingAssistant) peak() int {
 	return c.maxSeen
 }
 
-func TestDriverRespectsParallelism(t *testing.T) {
+func TestDriverRespectsConcurrency(t *testing.T) {
 	subs := make([]agent.SubTopic, 6)
 	for i := range subs {
 		subs[i] = agent.SubTopic{ID: strconv.Itoa(i + 1), Name: "topic " + strconv.Itoa(i+1)}
@@ -1060,7 +1060,7 @@ func TestDriverRespectsParallelism(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 	if peak := ca.peak(); peak > 2 {
-		t.Errorf("%d sub-agents searched at once, Parallelism is 2", peak)
+		t.Errorf("%d sub-agents searched at once, Concurrency is 2", peak)
 	} else if peak < 2 {
 		t.Errorf("sub-agents did not run in parallel: peak %d", peak)
 	}
@@ -2355,7 +2355,7 @@ func TestStartSettingsRowShowsChanges(t *testing.T) {
 	}
 	r.RenderStart(agent.Setup{}, Settings(RunSettings{Mode: "deep", Report: ReportSpec{Words: 1000}}), "an example?", "")
 	row := r.startSettingsRow()
-	for _, want := range []string{"depth deep", "words 1000", "+6 more"} {
+	for _, want := range []string{"depth deep", "words 1000", "+7 more"} {
 		if !strings.Contains(row, want) {
 			t.Errorf("row lacks %q: %q", want, row)
 		}
@@ -3066,5 +3066,60 @@ func TestSummarizerStatesLimitsInTheReadersTerms(t *testing.T) {
 	}
 	if strings.Contains(p, "Explain them under the limits") {
 		t.Errorf("the summarizer is still told to explain the checker's reasons:\n%s", p)
+	}
+}
+
+// A run of a plan made elsewhere (--plan, the serve page's review) plans
+// nothing: its stages begin with the research. It recorded a Plan stage of
+// no time and no calls, which read as planning that took nothing.
+func TestHandedInPlanRecordsNoPlanStage(t *testing.T) {
+	p := PlanFor("q", depthMode("quick"), []SubTopic{{ID: "1", Name: "a", Query: "a"}}, 0)
+	res, err := Run(context.Background(), Options{Question: "q", Assistant: &fakeAssistant{summary: "report"}, Plan: p,
+		OutDir: t.TempDir(), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, JSONL: true})
+	if err != nil || res.Report == nil {
+		t.Fatalf("run: %v", err)
+	}
+	for _, s := range res.Report.Stages {
+		if s.Name == "Plan" {
+			t.Errorf("a handed-in plan recorded %+v", s)
+		}
+	}
+	res, err = Run(context.Background(), Options{Question: "q", Assistant: &fakeAssistant{summary: "report"}, DepthMode: "quick",
+		OutDir: t.TempDir(), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, JSONL: true})
+	if err != nil || res.Report == nil || len(res.Report.Stages) == 0 || res.Report.Stages[0].Name != "Plan" {
+		t.Errorf("a run that planned: %v, stages %+v", err, res.Report)
+	}
+}
+
+// The final plan's concurrency is the run's. A brief switched to instant,
+// or an instant plan saved before plans carried a concurrency, said 1
+// while the Driver and the limits ran at what the run started with.
+func TestFinalPlanLowersTheRunsConcurrency(t *testing.T) {
+	var lowered []int
+	fa := &fakeAssistant{answer: "answer"}
+	res, err := Run(context.Background(), Options{Question: "q", Assistant: fa, DepthMode: "standard", Concurrency: 3,
+		OnConcurrency: func(n int) { lowered = append(lowered, n) },
+		OutDir:        t.TempDir(), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, KeyScript: "dd\r"})
+	if err != nil || !res.Plan.Instant || res.Plan.Concurrency != 1 {
+		t.Fatalf("brief to instant: plan %+v, %v", res.Plan, err)
+	}
+	if !slices.Equal(lowered, []int{1}) {
+		t.Errorf("brief to instant lowered the limits to %v, want [1]", lowered)
+	}
+	old, err := ReadPlan(strings.NewReader(`{"question":"q","instant":true,"depth":{"key":"instant"},"sub_topics":[{"name":"q","query":"q"}]}`))
+	if err != nil || old.Concurrency != 0 {
+		t.Fatalf("legacy instant plan: %+v, %v", old, err)
+	}
+	lowered = nil
+	if _, err := Run(context.Background(), Options{Question: "q", Assistant: &fakeAssistant{answer: "answer"}, Plan: old, Concurrency: 3,
+		OnConcurrency: func(n int) { lowered = append(lowered, n) },
+		OutDir:        t.TempDir(), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, JSONL: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(lowered, []int{1}) {
+		t.Errorf("legacy instant plan lowered the limits to %v, want [1]", lowered)
+	}
+	if n := (Options{Concurrency: 1}).finalConcurrency(&Plan{Concurrency: 3}); n != 1 {
+		t.Errorf("a replay's 1 under a plan's 3 ran at %d", n)
 	}
 }

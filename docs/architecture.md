@@ -403,6 +403,70 @@ to the checked decision.
 The `agent` package knows how to talk to one model and how to parse what
 comes back. It never decides what to ask or in what order.
 
+## Concurrency and rate limits
+
+How much work a run does is the plan's: its sub-topics, follow-ups, revisits
+and fact-check parts. How many of the calls that work makes run at once is a
+resource limit, decided apart from it, and never by a model.
+
+`internal/limit` is that limit: an additive-increase, multiplicative-decrease
+limiter (`limit.Limiter`) after NVIDIA NeMo Data Designer's, adapted to
+drsh's small integer limits. A 429 (or 529) from the resource itself lowers
+it by a quarter, once per burst (only a call admitted after the last decrease
+lowers it again: the burst's other answers, 429s and successes mixed, are
+counted, not applied), and holds
+new admissions for its `Retry-After`; each run of `limit` successes raises it
+by one, never back to the level that got the 429 in the same run. A run has
+one per resource, made by the CLI before the first call (`cli.throttle`,
+`agent.impl.Throttle`):
+
+- **model**, shared by every phase's calls. `impl.callWith` admits each
+  *attempt* (`admittedAttempt`), a retry included, so a retry after a 429
+  waits under the lowered limit and its cooldown instead of rejoining the
+  burst, and the attempt's silence and ceiling timers start only once it is
+  admitted: a queued call is never killed as silent. A 429 under the limit
+  is not one of the call's `model_call_retries` and does not double its
+  timeout (`tries`): the limit's cooldown is its pause, and the call goes
+  back in the queue, up to 8 rate-limited tries (`maxRateLimited`). Counted
+  as retries, they ran a call out of attempts while the limit was still
+  coming down: from 8 to 2 takes four bursts. Its ceiling is
+  `ui.ModelCeiling`: the fact-check's fan-out (`MaxCheckCalls`, 8) at the
+  default concurrency or above, the concurrency below it. The fact-check
+  still launches its parts at once (`checkAll`); they queue here. A daily
+  cap, a 401 or a 5xx is not a 429 and teaches it nothing.
+- **search**, shared by every query to the engine (`SearchTools.engineSearch`:
+  the lead searches, the sub-agents' queries, the domain check). Its ceiling is
+  the run's concurrency. Page reads are not under it: they go to many sites,
+  and one site refusing a reader is not the engine's capacity. Only the
+  engine's own HTTP 429 lowers it, recorded where each response arrives
+  (`saw429`, with its Retry-After) rather than read from the query's final
+  error: that can be a resting pool member's old refusal, or hide a fresh 429
+  behind an HTML fallback or another instance that answered. A SearXNG that
+  answers 200 with its upstream engines suspended or behind a CAPTCHA is
+  reported as rate-limited, but fewer searches from this run do not lift a
+  suspension, and taken as a 429 it held a run's searches at one at a time.
+
+The limiters add no ordering: the Driver still decides what runs and when it
+starts; a call it starts may only wait for a slot. The Driver's own semaphore
+still bounds sub-agents at the run's concurrency. A limit's changes reach the
+run as `Throttle` events (`ui.ThrottleEvent`, one text for both surfaces).
+
+`limit.Store` keeps a lowered limit between runs, in `limits.json` in the
+user cache directory: a run makes about twenty model calls, too few to learn
+its limit before the run ends. `limit.Open` starts a resource at the least of
+its ceiling and its saved entry, saves a decrease the moment it happens (so a
+killed run still leaves it), and `Remembered.Close` raises a clean run's
+entry by one or removes it once it reaches the configured ceiling. Entries
+are keyed by resource, endpoint without credentials and model, or by
+harness and model behind a harness, whose endpoint changes every run.
+
+The same calls are measured per stage (`agent.Stage`). The Driver names the
+stages and puts each on the context of the calls it makes (`Driver.stage`,
+`agent.WithStage`); `callWith` and `engineSearch` record into the one their
+context carries, so calls running at once, such as the fact-check's parts,
+each land in their own stage. The stages are the `.json`'s and the trace's
+`stages`.
+
 ## Asking about a finished run
 
 A finished run's `.json` artifact is everything a follow-up question needs:
@@ -530,6 +594,9 @@ internal/
             .env; never the working directory. Also what setup needs from
             it: a draft resolved as a run would, the variables that would
             override it, and config.yaml with only setup's keys changed
+  limit     the AIMD limiter a run puts in front of the model provider and
+            the search engine (lowered by 429s), and limits.json, the
+            limits 429s taught earlier runs; standard library only
   setup     the Bubble Tea screens behind setup, login and model: the
             providers, then the chosen one's models, then the masked key
             when needed, then the check; the search and scraper steps; the
@@ -585,21 +652,22 @@ its flag, and its effect on the run.
 ## Layering
 
 ```
-cli → { agent, auth, catalog, config, kb, replay, setup, store, ui, update, web }
+cli → { agent, auth, catalog, config, kb, limit, replay, setup, store, ui, update, web }
 kb → tools (and modernc.org/sqlite, pure Go)
 config → { agent, auth }
 setup → { auth, catalog }
 replay → agent
 store → agent
 ui → { agent, compute, tools }
-agent → tools
-tools → (standalone HTTP clients)
+agent → { limit, tools }
+tools → limit (and otherwise standalone HTTP clients)
+limit → (nothing in this module)
 compute → (nothing in this module)
 update → (nothing in this module)
 web → (nothing in this module)
 ```
 
-`auth`, `catalog` and `compute` import nothing in this module: `compute` is
+`auth`, `catalog`, `compute` and `limit` import nothing in this module: `compute` is
 the run's arithmetic (numbers as a source writes them, the operations, and
 the chart layout both the SVG and the PDF draw), pure and deterministic. Imports go one way only. In particular `tools` must not import `agent`, and
 sequencing must not move into `agent`.

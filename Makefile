@@ -1,4 +1,4 @@
-.PHONY: web catalog diagram test e2e eval-replay eval-test build run fmt fmt-check vet cyclo ineffassign golangci deadcode lint verify tools pi
+.PHONY: web catalog diagram test e2e perf eval-replay eval-test build run fmt fmt-check vet cyclo ineffassign golangci deadcode lint verify tools pi
 
 # -race is part of the gate, not an extra step: the tools and driver both fan
 # work out across goroutines, and a race that only `go test -race` sees is a
@@ -12,6 +12,13 @@ test:
 # Needs OPENAI_API_KEY; without one only the rejected-key test runs.
 e2e:
 	go test -tags e2e -count=1 -timeout 15m -v ./cmd/drsh/
+
+# The hermetic rate-limit benchmark (docs/evaluation.md): the captured run's
+# pipeline against a fake provider that answers 429 above a cap, with and
+# without the model limit. No model, no network; about a minute, so not in
+# the gate.
+perf:
+	DRSH_PERF=1 go test -count=1 -run '^TestRateLimitBenchmark$$' -v ./internal/perf/
 
 # The checker eval runs the live fact-check and the governance code on
 # frozen analyses whose right outcome is known (internal/ui/testdata/checker)

@@ -60,7 +60,7 @@ func TestSearchFileStartsFromTheDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := string(b)
-	for _, want := range []string{"\nsearxng_url: \"http://localhost:8888\"\n", "\nsearch_engine: \"searxng\"\n", "parallelism: 3"} {
+	for _, want := range []string{"\nsearxng_url: \"http://localhost:8888\"\n", "\nsearch_engine: \"searxng\"\n", "concurrency: 3"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("config.yaml lacks %q", want)
 		}

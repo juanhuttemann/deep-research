@@ -121,6 +121,9 @@ type Renderer struct {
 	// of the status line they would take in turn.
 	calls    []callRow
 	question string
+	// throttles are the latest limit line of each resource, by resource:
+	// what the run sends at once now, which holds until it changes again.
+	throttles map[string]string
 
 	tokens  int
 	sources int
@@ -407,16 +410,7 @@ func (r *Renderer) apply(e Event) {
 	case SubAgent:
 		r.applySubAgent(e)
 	case Info:
-		// Periodic progress is status, not history: pushed into the tail it
-		// evicted every read/verify line within a few minutes.
-		if e.Transient {
-			r.status = e.Detail
-			return
-		}
-		// A note on a search (the engine's results, the off-topic count)
-		// stays out of the tree: the row says what its topic is doing, which
-		// the reads after it are.
-		r.pushInfo(e.SubID, e.Detail)
+		r.applyInfo(e)
 	case Error:
 		if e.SubID != "" {
 			r.node(e.SubID, e.SubName).Line = e.Detail
@@ -426,9 +420,49 @@ func (r *Renderer) apply(e Event) {
 		r.think(e)
 	case Call:
 		r.applyCall(e)
+	case Throttle:
+		r.applyThrottle(e)
 	case Report:
 		r.done = true
 	}
+}
+
+func (r *Renderer) applyInfo(e Event) {
+	// Periodic progress is status, not history: pushed into the tail it
+	// evicted every read/verify line within a few minutes.
+	if e.Transient {
+		r.status = e.Detail
+		return
+	}
+	// A note on a search (the engine's results, the off-topic count)
+	// stays out of the tree: the row says what its topic is doing, which
+	// the reads after it are.
+	r.pushInfo(e.SubID, e.Detail)
+}
+
+// applyThrottle keeps the resource's limit line under the tree and adds it
+// to the phase's rows. A lowered limit slows the run, and unsaid it read as
+// a run that had stalled.
+func (r *Renderer) applyThrottle(e Event) {
+	if e.Throttle == nil || e.Detail == "" {
+		return
+	}
+	if r.throttles == nil {
+		r.throttles = map[string]string{}
+	}
+	r.throttles[e.Throttle.Resource] = e.Detail
+	r.pushInfo("", e.Detail)
+}
+
+// throttleLines are the limit lines, model calls first.
+func (r *Renderer) throttleLines() []string {
+	var out []string
+	for _, res := range []string{"model", "search"} {
+		if t := r.throttles[res]; t != "" {
+			out = append(out, "  "+r.T.dim("⇣ "+t))
+		}
+	}
+	return out
 }
 
 // planReady keeps the plan the run follows. The plan view shows it, which a
@@ -1138,7 +1172,7 @@ func (r *Renderer) treeCap(room int) int {
 // is the rows they have between them.
 func (r *Renderer) agentLines(room int) []string {
 	if len(r.order) == 0 {
-		return []string{r.T.dim("  waiting for the planner…")}
+		return r.withThrottles([]string{r.T.dim("  waiting for the planner…")}, room)
 	}
 	nameCol := minNameCol
 	for _, id := range r.order {
@@ -1190,7 +1224,13 @@ func (r *Renderer) agentLines(room int) []string {
 			r.T.cyan(spinnerFrames[r.frame%len(spinnerFrames)]), text))
 		out = append(out, r.callLines(room-len(out))...)
 	}
-	return out
+	return r.withThrottles(out, room)
+}
+
+// withThrottles is out with the limit lines under it, as many as room has.
+func (r *Renderer) withThrottles(out []string, room int) []string {
+	t := r.throttleLines()
+	return append(out, t[:max(min(len(t), room-len(out)), 0)]...)
 }
 
 // followUpTotal counts the sources the follow-up round cited. Each citation
@@ -1503,6 +1543,8 @@ func (r *Renderer) logEvent(e Event) {
 		line = "  " + line
 	case Error:
 		line = "! " + e.Detail
+	case Throttle:
+		line = "  " + e.Detail
 	default:
 		return
 	}

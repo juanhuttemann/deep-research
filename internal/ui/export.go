@@ -73,7 +73,10 @@ type Meta struct {
 	// Revisits are how the pages the reader chose to revisit went, in the
 	// order chosen; absent for a run that chose none.
 	Revisits []RevisitOutcome `json:"revisits,omitempty"`
-	Timeline []TimelineEntry  `json:"timeline"`
+	// Stages are what each stage of the run took and cost (agent.StageStats),
+	// in the order it ran them; absent from older runs.
+	Stages   []agent.StageStats `json:"stages,omitempty"`
+	Timeline []TimelineEntry    `json:"timeline"`
 }
 
 // MetaCitation is one cited source with its verification status.
@@ -558,6 +561,7 @@ func BuildMeta(res *agent.ResearchResult, timeline []Event, depth string, tokens
 		Provider:         res.Provider,
 		ServedBy:         res.ServedBy,
 		Harness:          res.Harness,
+		Stages:           res.Stages,
 		Domains:          res.Domains,
 		FactCheck:        res.FactCheck,
 		Instant:          res.Instant,

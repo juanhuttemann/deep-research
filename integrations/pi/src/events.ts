@@ -36,6 +36,18 @@ export interface Call extends CallState {
 	since: number;
 }
 
+// Throttle is a change of the run's limit on model calls or searches at once
+// (agent.Throttle): lowered by a 429, recovered, or started below its
+// ceiling from a limit an earlier run learned.
+export interface Throttle {
+	resource: string;
+	from: number;
+	to: number;
+	reason: string;
+	retry_after_ms?: number;
+	since_s?: number;
+}
+
 export interface DrshEvent {
 	type: string;
 	time?: string;
@@ -64,6 +76,7 @@ export interface DrshEvent {
 	plan?: unknown;
 	questions?: Question[];
 	check?: DomainCheck;
+	throttle?: Throttle;
 }
 
 export interface SubAgent {
@@ -101,6 +114,10 @@ export interface RunState {
 	checked: string[];
 	errors: string[];
 	domains: DomainCheck[];
+	// throttles are the latest limit line of each resource, in drsh's words,
+	// by resource: what the run sends at once now. A lowered limit slows the
+	// run, and unsaid it read as one that had stalled.
+	throttles?: Record<string, string>;
 }
 
 export function initialState(): RunState {
@@ -233,6 +250,9 @@ export function reduce(s: RunState, e: DrshEvent): RunState {
 		}
 		case "source":
 			if (e.check) s.domains.push(e.check);
+			break;
+		case "throttle":
+			if (e.throttle && e.detail) s.throttles = { ...s.throttles, [e.throttle.resource]: e.detail };
 			break;
 	}
 	return s;

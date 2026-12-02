@@ -90,6 +90,8 @@ func (t *talk) connect(turns []agent.Turn) error {
 		return keyHint(t.d, err)
 	}
 	chat.Turns, chat.State = turns, t.ed.State
+	top := ui.ModelCeiling(configuredConcurrency(t.d))
+	chat.Throttle(agent.Throttling{ModelCeiling: top, ModelTop: top, Store: t.d.Limits})
 	t.chat = chat
 	return nil
 }

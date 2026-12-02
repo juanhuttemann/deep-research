@@ -127,3 +127,84 @@ to the variant where practical, checking citations against the actual fetched
 pages, not just model memory. Report required-fact coverage, hedging, errors,
 citation support, per-run results, tokens and time. Three repetitions on one
 question are still a targeted regression experiment, not general accuracy.
+
+## Measure a change of concurrency
+
+How much work a run does comes from its plan; concurrency changes how long
+each stage takes, how long its calls wait, and how many attempts fail and are
+paid for again. A run's `.json` and `--trace` file record that per stage
+(`stages`, see `agent.StageStats`): `wall_ms`, `model_calls`, `attempts`,
+`retries`, `rate_limited` (429s), `queued_ms` (time calls waited for the
+model limit), `call_ms`, `input_tokens`, `output_tokens`, `reasoning_tokens`
+and `cached_tokens` when the provider reports them, `wasted_tokens` (those of
+failed attempts), `searches`, `search_rate_limited`, `search_queued_ms`, and
+the model limit's range (`limit_min`, `limit_max`). A 429 usually costs time,
+not tokens; tokens are wasted by attempts that die partway, which are billed
+all the same.
+
+### Hermetic benchmark
+
+```sh
+make perf
+```
+
+`internal/perf`'s `TestRateLimitBenchmark` runs the captured run's pipeline
+with the analysis, the fact-check's parts and the report sent through the
+real assistant to a fake provider: a fixed overhead plus a cost per output
+token for each call, and a 429 (with `Retry-After`) to any call arriving
+while k are in flight. The plan and the research stay the captured ones; the
+search limit is covered by its own tests. Three cases (no cap, cap 4 below
+the fact-check's 8 calls, cap 2 below the default concurrency), each run as
+runs go now, a second time from the limit the first one saved, and as they
+went before the model limit (no limit started: a 429 is one of the call's
+retries, which waits out `Retry-After` and rejoins the burst). It asserts
+counts only, never times: with no cap no 429s and a steady limit; with a cap
+at most one decrease per burst, no fact-check part lost, no more 429s or
+wasted tokens than without the limit, and fewer 429s on the second run. The
+per-stage table is logged (`-v`). No model, no network; about a minute.
+
+A first run with a fresh limit takes as many 429s as before: the parts go
+out at once at 8, and the first burst is the same. What the limit saves is
+the parts the retries lost, and the next run's burst.
+
+### Live A/B
+
+Spends model requests: confirm the questions, the model and the number of
+runs first. Use public questions chosen for the test, at least one each of
+quick, standard and deep, never anyone's own research.
+
+1. Build the baseline (the commit before the change) and the candidate.
+2. Give each run its own `XDG_CACHE_HOME` (macOS: `HOME`, see
+   [Rate limits](configuration.md#rate-limits)) and `DEEP_RESEARCH_DATA_FILE`,
+   so saved limits and history do not leak between arms. An arm that
+   measures saved limits keeps one cache across its runs instead.
+3. Run the arms interleaved, rotating their order, N ≥ 3 each, under two
+   conditions:
+   - **normal provider**: default settings;
+   - **rate-limited**: through `scripts/ratelimit-proxy`, which answers 429
+     to any call above `-k` in flight and forwards the rest, streamed:
+
+     ```sh
+     go run ./scripts/ratelimit-proxy -upstream https://openrouter.ai/api/v1 -k 2
+     OPENAI_BASE_URL=http://127.0.0.1:8429/v1 drsh --jsonl --clarify=off --mode=standard -p "$QUESTION"
+     ```
+
+     Behind a harness (the Pi bridge), point the harness's model at the
+     proxy instead; the bridge passes a 429 on, but not its `Retry-After`.
+4. Collect per run: total time, per-stage time (from the `--jsonl` phase
+   events, which the baseline also sends, and from `stages`), tokens, 429s
+   (counted at the proxy or the harness: the baseline records none), retries
+   and whether it finished.
+
+Thresholds a change of concurrency is held to:
+
+- normal provider: median total time within +5% of the baseline, the
+  Fact-Check stage's within +10%, input + output tokens within ±5%, wasted
+  tokens not higher;
+- rate-limited: no failed run where the baseline failed one (or fewer),
+  429s per run at least 50% fewer, wasted tokens lower, median total time
+  no more than 10% worse;
+- saved limits: in a series of rate-limited runs, the second onward takes
+  fewer 429s than the first.
+
+A threshold missed is reported with its numbers, not loosened.

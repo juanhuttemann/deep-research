@@ -44,11 +44,11 @@ type Config struct {
 	// NoClarify asks no clarifying questions before planning (clarify:
 	// off). A negative, as NoFollowUps is.
 	NoClarify bool
-	// Parallelism is how many sub-agents search at once. Every other budget
+	// Concurrency is how many sub-agents search at once. Every other budget
 	// in the tool is configurable; this one used to be a literal 3 in the UI,
 	// so a deep run with six sub-topics could not be widened or, on a rate-
 	// limited provider, narrowed.
-	Parallelism int
+	Concurrency int
 	// NoUpdateCheck turns off the daily look for a newer release behind the
 	// start screen's and serve's "is available" line (update_check: false).
 	// A negative, as NoFollowUps is, so a Config built without Load checks
@@ -111,10 +111,10 @@ const DefaultClaudeModel = "claude-opus-5-5"
 // config.yaml key resolves from DEEP_RESEARCH_<KEY> when that variable is set.
 const EnvPrefix = "DEEP_RESEARCH"
 
-// defaultParallelism is how many sub-agents search concurrently when nothing
+// defaultConcurrency is how many sub-agents search concurrently when nothing
 // says otherwise. Three keeps a plan moving without flooding a search backend
 // or a rate-limited model provider.
-const defaultParallelism = 3
+const defaultConcurrency = 3
 
 // Dirs returns the config directory: $DEEP_RESEARCH_CONFIG_DIR, else the
 // per-user one. It used to start with the working directory's config/, so a
@@ -525,7 +525,7 @@ func Load() (Config, error) {
 	v.SetDefault("model_call_retries", 2)
 	v.SetDefault("run_timeout", "30m")
 	v.SetDefault("sources_per_topic", 0)
-	v.SetDefault("parallelism", defaultParallelism)
+	v.SetDefault("concurrency", defaultConcurrency)
 	v.SetDefault("sub_topics", 0)
 	v.SetDefault("follow_ups", true)
 	v.SetDefault("report_format", "standard")
@@ -603,13 +603,13 @@ func runKeys(v *viper.Viper) (Config, error) {
 		SourcesPerTopic: sourcesPerTopic(v),
 		SubTopics:       max(v.GetInt("sub_topics"), 0),
 		NoFollowUps:     !v.GetBool("follow_ups"),
-		Parallelism:     v.GetInt("parallelism"),
+		Concurrency:     concurrency(v),
 		NoUpdateCheck:   !v.GetBool("update_check"),
 	}
 	// A file or env var setting this to 0 or a negative number would
 	// otherwise mean "no sub-agent runs at all".
-	if cfg.Parallelism <= 0 {
-		cfg.Parallelism = defaultParallelism
+	if cfg.Concurrency <= 0 {
+		cfg.Concurrency = defaultConcurrency
 	}
 	// A misspelt format is an error here, where the key that holds it can be
 	// named, rather than in the middle of a run that already planned.
@@ -663,6 +663,27 @@ func sourcesPerTopic(v *viper.Viper) int {
 		}
 	}
 	return v.GetInt("sources_per_topic")
+}
+
+// concurrency reads the setting that was spelled parallelism until the
+// per-run setting: a lower value only slows a run, which "parallelism" did
+// not say. Config files and scripts with the old name keep working. Not a
+// viper alias: registering one moves the old key's file value over the new
+// one, so a file with both would take the old. Here the environment beats
+// the file, and within each the new name beats the old.
+func concurrency(v *viper.Viper) int {
+	if _, set := os.LookupEnv(EnvPrefix + "_CONCURRENCY"); set {
+		return v.GetInt("concurrency")
+	}
+	if raw, set := os.LookupEnv(EnvPrefix + "_PARALLELISM"); set {
+		if n, err := strconv.Atoi(strings.TrimSpace(raw)); err == nil {
+			return n
+		}
+	}
+	if !v.InConfig("concurrency") && v.InConfig("parallelism") {
+		return v.GetInt("parallelism")
+	}
+	return v.GetInt("concurrency")
 }
 
 // loadModelCalls reads what every model call is given: its deadline, its

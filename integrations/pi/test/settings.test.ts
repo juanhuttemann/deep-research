@@ -34,6 +34,22 @@ test("a count takes any whole number in range, not only the choices", () => {
 	assert.throws(() => settingArg(get("format"), "poem"));
 });
 
+test("a count with a least of 1 refuses 0 and does not call it auto", () => {
+	const p = get("concurrency");
+	assert.equal(p.min, 1);
+	assert.ok(!accepts(p, "0"), "concurrency has no auto: 0 is not a value");
+	assert.ok(accepts(p, "1"));
+	assert.throws(() => settingArg(p, "0"));
+	assert.throws(() => settingArg(p, String((p.max ?? 0) + 1)), /not one of/, "the configured value is a ceiling");
+	assert.doesNotMatch(describe(p), /0 is auto/);
+	assert.match(describe(p), /from 1 to/);
+	assert.match(describe(get("topics")), /0 is auto/, "a count with auto still says so");
+});
+
+test("instant holds concurrency at 1", () => {
+	assert.equal(implied(s, { mode: "instant" }).concurrency, "1");
+});
+
 test("instant holds the others at their least, and that is shown", () => {
 	const held = implied(s, { mode: "instant" });
 	assert.equal(held["follow-ups"], "off");

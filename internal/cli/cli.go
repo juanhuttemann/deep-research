@@ -20,6 +20,7 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/config"
 	"github.com/juanhuttemann/deep-research/internal/kb"
+	"github.com/juanhuttemann/deep-research/internal/limit"
 	"github.com/juanhuttemann/deep-research/internal/replay"
 	"github.com/juanhuttemann/deep-research/internal/store"
 	"github.com/juanhuttemann/deep-research/internal/ui"
@@ -30,6 +31,9 @@ import (
 type Deps struct {
 	Assistant func() (agent.Assistant, error) // built lazily, one per run
 	Config    config.Config
+	// Limits keeps the limits 429s taught a run for the next one; the zero
+	// Store keeps nothing, as in tests.
+	Limits limit.Store
 }
 
 // New builds the root CLI command.
@@ -85,6 +89,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	root.Flags().Int("words", 0, "the report's explanation in about this many words (0 = the --format's)")
 	root.Flags().String("tables", "auto", "how much of the report is in tables: auto (the --format's) | none | some | many")
 	root.Flags().String("clarify", "auto", "before planning, ask what the question leaves open: auto (only when it does) | off")
+	root.Flags().Int("concurrency", 0, "searches at once, 1 up to the configured concurrency (0 = that value); below 3 it also limits model calls")
 	root.Flags().Bool("clarify-only", false, "ask the clarifying questions, print them (as the clarify event under --jsonl) and stop before planning")
 	root.Flags().String("answers", "", "plan for these answers instead of asking: the JSON --clarify-only printed, with \"answers\" filled in")
 	root.Flags().String("reports", "reports", "directory for the .md / .pdf / .json artifacts")
@@ -122,7 +127,9 @@ func New(load func() (Deps, error)) *cobra.Command {
 	}
 	// The report flags are not among them: a replay writes the report again,
 	// live, and the recorded evidence can be written up in another shape.
-	for _, other := range []string{"topics", "no-follow-ups", "clarify", "answers"} {
+	// A replay runs its sub-agents one at a time whatever is asked, so two
+	// replays of one trace see the same evidence.
+	for _, other := range []string{"topics", "no-follow-ups", "clarify", "answers", "concurrency"} {
 		root.MarkFlagsMutuallyExclusive("replay", other)
 	}
 	root.Flags().StringSlice("domains", nil, "research only these sites (comma-separated); each is checked before planning")
@@ -202,9 +209,13 @@ func LoadDeps() (Deps, error) {
 	}
 	// A fresh assistant per call: it accumulates token usage and served
 	// models, and `serve` launches one run after another in one process.
+	// The saved limits are a cache: with no cache directory there are
+	// none, and each run learns its limits alone.
+	path, _ := limit.DefaultPath()
 	return Deps{
 		Assistant: func() (agent.Assistant, error) { return agent.New(cfg.Config) },
 		Config:    cfg,
+		Limits:    limit.Store{Path: path},
 	}, nil
 }
 
@@ -427,7 +438,12 @@ func webPlan(raw json.RawMessage, key, value string) (any, error) {
 // the history record and the done line on every outcome.
 func webRun(load func() (Deps, error), reports string, stderr io.Writer) web.RunFunc {
 	return func(ctx context.Context, r web.Request, w io.Writer) {
-		args, in, err := webArgs(r, reports)
+		d, err := load()
+		if err != nil {
+			ui.JSONL{W: w}.Emit(doneEvent(ui.RunResult{}, err))
+			return
+		}
+		args, in, err := webArgs(r, reports, d.Config)
 		if err != nil {
 			ui.JSONL{W: w}.Emit(doneEvent(ui.RunResult{}, err))
 			return
@@ -451,7 +467,7 @@ func webRun(load func() (Deps, error), reports string, stderr io.Writer) web.Run
 
 // webArgs is the command line for a page's request. An edited plan goes in
 // on stdin (--plan=-): it carries its own question, depth and budget.
-func webArgs(r web.Request, reports string) ([]string, io.Reader, error) {
+func webArgs(r web.Request, reports string, cfg config.Config) ([]string, io.Reader, error) {
 	if r.Resume != "" {
 		// web accepts only a checkpoint's bare name in the reports directory.
 		return []string{"--jsonl", "--resume=" + filepath.Join(reports, r.Resume), "--reports=" + reports}, strings.NewReader(""), nil
@@ -472,8 +488,10 @@ func webArgs(r web.Request, reports string) ([]string, io.Reader, error) {
 	args := []string{"--jsonl", "--prompt=" + r.Question, "--reports=" + reports}
 	// Each setting becomes its flag through the one mapping the terminal's
 	// /commands use, so the page cannot offer a choice the CLI reads
-	// differently.
-	for _, s := range ui.Settings(ui.RunSettings{}) {
+	// differently. At the config's settings, whose concurrency is the
+	// ceiling: at the defaults a config's 6 was refused and its 2 not held.
+	all := ui.Settings(defaultSettings(cfg))
+	for _, s := range all {
 		v, ok := r.Settings[s.Key]
 		if !ok {
 			continue
@@ -485,7 +503,7 @@ func webArgs(r web.Request, reports string) ([]string, io.Reader, error) {
 		args = append(args, "--"+name+"="+val)
 	}
 	for k := range r.Settings {
-		if _, ok := ui.SettingFor(ui.Settings(ui.RunSettings{}), k); !ok {
+		if _, ok := ui.SettingFor(all, k); !ok {
 			return nil, nil, fmt.Errorf("unknown setting %q", k)
 		}
 	}
@@ -601,8 +619,9 @@ func runSettings(cmd *cobra.Command, d Deps) ui.RunSettings {
 	if err != nil {
 		report = d.Config.Report
 	}
+	p, _ := cmd.Flags().GetInt("concurrency")
 	rs := ui.RunSettings{Mode: mode, SubTopics: subTopics(cmd, d), Sources: sourceBudget(cmd, d), NoFollowUps: noFollowUps(cmd, d),
-		Report: report, NoClarify: noClarify(cmd, d)}
+		Report: report, NoClarify: noClarify(cmd, d), Concurrency: max(p, 0), MaxConcurrency: d.Config.Concurrency}
 	// The instant tier is every option at its least, over the config's
 	// values and the flags alike (checkInstant warns about the flags).
 	if implied, err := rs.WithImplied(); err == nil {
@@ -645,14 +664,14 @@ func answers(cmd *cobra.Command) (*ui.Clarified, error) {
 // the ones the serve page opens on.
 func defaultSettings(c config.Config) ui.RunSettings {
 	return ui.RunSettings{Mode: "standard", SubTopics: c.SubTopics, Sources: c.SourcesPerTopic, NoFollowUps: c.NoFollowUps,
-		Report: c.Report, NoClarify: c.NoClarify}
+		Report: c.Report, NoClarify: c.NoClarify, MaxConcurrency: c.Concurrency}
 }
 
 // setSetting sets a setting chosen on the start screen as its flag, so every
 // run the session starts after takes it, as a flag given on the command
 // line would.
-func setSetting(cmd *cobra.Command, key, value string) error {
-	s, ok := ui.SettingFor(ui.Settings(ui.RunSettings{}), key)
+func setSetting(cmd *cobra.Command, cfg config.Config, key, value string) error {
+	s, ok := ui.SettingFor(ui.Settings(defaultSettings(cfg)), key)
 	if !ok {
 		return fmt.Errorf("unknown setting %q", key)
 	}
@@ -728,6 +747,88 @@ func checkRun(cmd *cobra.Command, d Deps, question string) error {
 	return err
 }
 
+// checkConcurrency refuses a concurrency above the configured one, from the
+// flag or a plan handed in, before any model call or search: the configured
+// value is a ceiling a run, or an agent driving one, may only stay under.
+func checkConcurrency(cmd *cobra.Command, d Deps, st start) error {
+	ceiling := configuredConcurrency(d)
+	fix := fmt.Sprintf("at most %d, the configured concurrency; raise concurrency in config.yaml or DEEP_RESEARCH_CONCURRENCY to allow more", ceiling)
+	p, _ := cmd.Flags().GetInt("concurrency")
+	if p < 0 || p > ceiling {
+		return fmt.Errorf("--concurrency %d: %s", p, fix)
+	}
+	// A flag given beside the plan replaces its value, so only an unreplaced
+	// one is held to the ceiling: a checkpoint made before the config was
+	// lowered resumes with --concurrency under it.
+	if p == 0 && st.plan != nil && st.plan.Concurrency > ceiling {
+		return fmt.Errorf("the plan's concurrency %d: %s", st.plan.Concurrency, fix)
+	}
+	return nil
+}
+
+// configuredConcurrency is the ceiling: the configured concurrency, or the
+// default without one.
+func configuredConcurrency(d Deps) int {
+	return cmp.Or(max(d.Config.Concurrency, 0), ui.DefaultConcurrency)
+}
+
+// effectiveConcurrency is how many sub-agents the run searches with: the
+// flag's, else the plan's, else the configured value. A replay runs one at
+// a time whatever is asked: sub-agents running at once race for the pages
+// several searches return, and two replays of one trace then saw different
+// evidence.
+func effectiveConcurrency(cmd *cobra.Command, d Deps, st start) int {
+	if st.replay {
+		return 1
+	}
+	return requestedConcurrency(cmd, d, st)
+}
+
+// requestedConcurrency is the concurrency asked for, replay or not: the
+// flag's (an instant run's 1 included), the plan's, or the configured one.
+func requestedConcurrency(cmd *cobra.Command, d Deps, st start) int {
+	if p := runSettings(cmd, d).Concurrency; p > 0 && (st.plan == nil || cmd.Flags().Changed("concurrency")) {
+		return p
+	}
+	if st.plan != nil && st.plan.Concurrency > 0 {
+		return st.plan.Concurrency
+	}
+	return configuredConcurrency(d)
+}
+
+// throttle starts the assistant's limits for the run: model calls up to the
+// fact-check's fan-out, or the concurrency when it is below the default;
+// searches up to the concurrency. A replay keeps the model limit at what was
+// asked, not its one-at-a-time sub-agents, and leaves search's alone: it
+// searches nothing. It returns what settles the saved limits at the run's end.
+// lowerLimits brings the run's limits down to a final plan's lower
+// concurrency, n: the model limit to its ceiling at n, the search limit to
+// n. Taken from the assistant before instrument wraps it.
+func lowerLimits(a agent.Assistant) func(n int) {
+	l, ok := a.(interface{ LowerLimits(model, search int) })
+	if !ok {
+		return nil
+	}
+	return func(n int) { l.LowerLimits(ui.ModelCeiling(n), n) }
+}
+
+func throttle(a agent.Assistant, cmd *cobra.Command, d Deps, st start) func() {
+	t, ok := a.(interface {
+		Throttle(agent.Throttling)
+		CloseLimits()
+	})
+	if !ok {
+		return func() {}
+	}
+	top := configuredConcurrency(d)
+	t.Throttle(agent.Throttling{
+		ModelCeiling: ui.ModelCeiling(requestedConcurrency(cmd, d, st)), ModelTop: ui.ModelCeiling(top),
+		SearchCeiling: effectiveConcurrency(cmd, d, st), SearchTop: top,
+		Store: d.Limits, NoSearch: st.replay,
+	})
+	return t.CloseLimits
+}
+
 // checkInstant refuses an instant run with no web search: the model would
 // write the findings it then answers from, and an answer in one unchecked
 // call from what the model recalls is what instant runs promise not to be.
@@ -773,18 +874,11 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (ui.RunResult, err
 		return ui.RunResult{}, err
 	}
 	question = st.question
-	// Sub-agents running at once race for the pages several searches return:
-	// whichever claims a page first counts it, which decides whether another
-	// falls short of its budget and runs its fallback query. A replay served
-	// from memory loses nothing by running them one at a time, in plan order,
-	// and two replays of one trace then see exactly the same evidence.
-	if st.replay {
-		d.Config.Parallelism = 1
-	}
 	revisits, err := checkStart(cmd, d, question, st)
 	if err != nil {
 		return ui.RunResult{}, err
 	}
+	concurrencyOnPlan(cmd, &st)
 	mode, _ := cmd.Flags().GetString("mode")
 	rawDomains, _ := cmd.Flags().GetStringSlice("domains")
 	domains, err := agent.ParseDomains(rawDomains)
@@ -795,6 +889,8 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (ui.RunResult, err
 	if err != nil {
 		return ui.RunResult{}, err
 	}
+	defer throttle(assistant, cmd, d, st)()
+	lower := lowerLimits(assistant)
 	planOnly, refine := stopsAtPlan(cmd)
 	clarifyOnly, _ := cmd.Flags().GetBool("clarify-only")
 	given, _ := answers(cmd) // checkRun refused what does not parse
@@ -834,24 +930,28 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (ui.RunResult, err
 		NoFollowUps:     rs.NoFollowUps,
 		SearchOff:       searchOff(d, st),
 		Report:          rs.Report,
-		Parallelism:     d.Config.Parallelism,
-		JSONL:           jsonl,
-		Quiet:           silent,
-		NoColor:         noColor || os.Getenv("NO_COLOR") != "",
-		OutDir:          outDir,
-		Input:           cmd.InOrStdin(),
-		Stdout:          cmd.OutOrStdout(),
-		Stderr:          cmd.ErrOrStderr(),
-		Plan:            st.plan,
-		PlanOnly:        planOnly,
-		Refine:          refine,
-		OnPlan:          recordPlan(rec),
-		Domains:         domains,
-		Clarify:         !rs.NoClarify,
-		ClarifyOnly:     clarifyOnly,
-		Answers:         given,
-		Replace:         st.replay,
-		Revisit:         revisits,
+		Concurrency:     effectiveConcurrency(cmd, d, st),
+		// A flag given with a plan already went on it; an instant run's
+		// implied 1 goes on with its plan.
+		ChosenConcurrency: rs.Concurrency,
+		OnConcurrency:     lower,
+		JSONL:             jsonl,
+		Quiet:             silent,
+		NoColor:           noColor || os.Getenv("NO_COLOR") != "",
+		OutDir:            outDir,
+		Input:             cmd.InOrStdin(),
+		Stdout:            cmd.OutOrStdout(),
+		Stderr:            cmd.ErrOrStderr(),
+		Plan:              st.plan,
+		PlanOnly:          planOnly,
+		Refine:            refine,
+		OnPlan:            recordPlan(rec),
+		Domains:           domains,
+		Clarify:           !rs.NoClarify,
+		ClarifyOnly:       clarifyOnly,
+		Answers:           given,
+		Replace:           st.replay,
+		Revisit:           revisits,
 	})
 	if err != nil {
 		res.Checkpoint = checkpointLeft(rec)
@@ -869,6 +969,14 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (ui.RunResult, err
 	// finish removed the checkpoint of a run that finished in full.
 	res.Checkpoint = checkpointLeft(rec)
 	return res, err
+}
+
+// concurrencyOnPlan puts a --concurrency given with a plan or a checkpoint
+// on it, over its own: a run made from that plan again keeps it.
+func concurrencyOnPlan(cmd *cobra.Command, st *start) {
+	if p, _ := cmd.Flags().GetInt("concurrency"); p > 0 && st.plan != nil && !st.replay {
+		st.plan.Concurrency = p
+	}
 }
 
 // stopsAtPlan reports whether the run ends with its plan, and the change to
@@ -1010,6 +1118,11 @@ func givenPlan(cmd *cobra.Command, d Deps, tr *replay.Trace, question string) (*
 		plan := ui.PlanFor(tr.Question, depth, tr.Plan, sourceBudget(cmd, d))
 		plan.NoFollowUps, plan.Scope, plan.Instant, plan.Title = tr.NoFollowUps, tr.Scope, tr.Instant, tr.Title
 		plan.Questions, plan.Clarifications, plan.Revisit = tr.Questions, tr.Clarifications, tr.Revisit
+		// A resumed run keeps the concurrency its run chose; a replay runs
+		// its sub-agents one at a time whatever it was.
+		if replaying, _ := cmd.Flags().GetString("replay"); replaying == "" {
+			plan.Concurrency = tr.Concurrency
+		}
 		// Normalized here as a plan file is in ReadPlan: a hand-edited
 		// trace's format is input too.
 		if plan.Report, err = reportSpec(cmd, tr.Report); err != nil {
@@ -1142,7 +1255,8 @@ func recordPlan(rec *replay.Recorder) func(*ui.Plan) {
 // tracedSettings are what the trace records of plan beside its sub-topics.
 func tracedSettings(p *ui.Plan) replay.PlanSettings {
 	return replay.PlanSettings{Mode: p.Depth.Key, Sources: p.PinnedPerTopic, NoFollowUps: p.NoFollowUps, Instant: p.Instant,
-		Scope: p.Scope, Title: p.Title, Report: p.Report, Questions: p.Questions, Answers: p.Clarifications, Revisit: p.Revisit}
+		Scope: p.Scope, Title: p.Title, Report: p.Report, Questions: p.Questions, Answers: p.Clarifications, Revisit: p.Revisit,
+		Concurrency: p.Concurrency}
 }
 
 // writeTrace saves a recorded run next to its report, named after it.
@@ -1164,6 +1278,9 @@ func writeTrace(cmd *cobra.Command, rec *replay.Recorder, res *ui.RunResult) {
 	}
 	if p := res.Plan; p != nil {
 		rec.SetPlan(p.SubTopics, tracedSettings(p))
+	}
+	if res.Report != nil {
+		rec.SetStages(res.Report.Stages)
 	}
 	path := stem + ".trace.json"
 	if err := rec.Write(path); err != nil {
@@ -1394,7 +1511,8 @@ func runList(cmd *cobra.Command, d Deps) error {
 // capture that is gone or has changed fails the run before anything is
 // spent.
 func checkStart(cmd *cobra.Command, d Deps, question string, st start) ([]ui.Revisit, error) {
-	if err := cmp.Or(checkRefine(cmd, st), checkRun(cmd, d, question), checkInstant(cmd, d, st), checkReplayRevisits(cmd, st)); err != nil {
+	if err := cmp.Or(checkRefine(cmd, st), checkRun(cmd, d, question), checkConcurrency(cmd, d, st),
+		checkInstant(cmd, d, st), checkReplayRevisits(cmd, st)); err != nil {
 		return nil, err
 	}
 	return resolveRevisits(cmd)

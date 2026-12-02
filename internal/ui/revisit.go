@@ -223,7 +223,7 @@ func (d *Driver) readRevisits(ctx context.Context, plan *Plan, todo []int) ([]*a
 	rctx = tools.WithSearchLog(rctx, func(msg string) {
 		d.emit(Event{Type: Info, Phase: "Research", Detail: strings.TrimSpace(msg)})
 	})
-	sem := make(chan struct{}, max(d.Parallelism, 1))
+	sem := make(chan struct{}, max(d.Concurrency, 1))
 	var wg sync.WaitGroup
 	for _, i := range todo {
 		wg.Go(func() {

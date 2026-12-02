@@ -108,6 +108,11 @@ type Plan struct {
 	// carries them is their record: an approved plan is not looked up in
 	// the knowledge base again.
 	Revisit []Revisit `json:"revisit,omitempty"`
+	// Concurrency is how many searches the run chose to run at once
+	// (--concurrency, the start screen, the page, Pi), 0 for the configured
+	// value. A run of the plan (--plan, the page's review, Pi's) is a new
+	// process, and without it there the choice was dropped.
+	Concurrency int `json:"concurrency,omitempty"`
 }
 
 // PerTopic is the source budget for a single sub-agent: the whole-
@@ -147,6 +152,29 @@ func (p *Plan) WithDepth(d DepthMode) *Plan {
 	return &np
 }
 
+// planTopics are a read plan's sub-topics, those with no name dropped.
+func planTopics(in []SubTopic) ([]SubTopic, error) {
+	topics := in[:0]
+	for _, t := range in {
+		// Not cut to the brief's 60 runes: the planner writes longer names,
+		// and a fallback search sends the name, so a cut one would search for
+		// a word ending in "…".
+		if t.Name = strings.TrimSpace(t.Name); t.Name != "" {
+			topics = append(topics, t)
+		}
+	}
+	if len(topics) == 0 {
+		return nil, errors.New("read plan: no sub-topics to research")
+	}
+	// The ceiling --topics is held to: every sub-topic takes a source
+	// whatever the budget, so sixty of them ran sixty sub-agents and
+	// fetched past the run's source cap.
+	if len(topics) > MaxSubTopics {
+		return nil, fmt.Errorf("read plan: %d sub-topics: at most %d", len(topics), MaxSubTopics)
+	}
+	return topics, nil
+}
+
 // ReadPlan decodes a plan a caller wrote or edited (the --plan-only output)
 // and makes it safe to run: the depth tier is looked up by its key rather
 // than trusted from the file, IDs are renumbered in order, and the source
@@ -164,23 +192,12 @@ func ReadPlan(r io.Reader) (*Plan, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read plan: %w", err)
 	}
-	topics := p.SubTopics[:0]
-	for _, t := range p.SubTopics {
-		// Not cut to the brief's 60 runes: the planner writes longer names,
-		// and a fallback search sends the name, so a cut one would search for
-		// a word ending in "…".
-		if t.Name = strings.TrimSpace(t.Name); t.Name != "" {
-			topics = append(topics, t)
-		}
+	topics, err := planTopics(p.SubTopics)
+	if err != nil {
+		return nil, err
 	}
-	if len(topics) == 0 {
-		return nil, errors.New("read plan: no sub-topics to research")
-	}
-	// The ceiling --topics is held to: every sub-topic takes a source
-	// whatever the budget, so sixty of them ran sixty sub-agents and
-	// fetched past the run's source cap.
-	if len(topics) > MaxSubTopics {
-		return nil, fmt.Errorf("read plan: %d sub-topics: at most %d", len(topics), MaxSubTopics)
+	if p.Concurrency < 0 {
+		return nil, fmt.Errorf("read plan: concurrency %d: at least 1", p.Concurrency)
 	}
 	// An edited list is input like any other: a private host typed into it
 	// is refused here as it is on the command line.
@@ -194,6 +211,7 @@ func ReadPlan(r io.Reader) (*Plan, error) {
 	// so a run of it still reports what the planner corrected.
 	plan.Asked = strings.TrimSpace(p.Asked)
 	plan.NoFollowUps, plan.Instant = p.NoFollowUps, p.Instant
+	plan.Concurrency = p.Concurrency
 	if p.Instant && p.Before != nil {
 		// Read as any plan is, one level deep: it is input too.
 		inner := *p.Before
@@ -260,8 +278,9 @@ func (p *Plan) toInstant() *Plan {
 // included; another depth re-budgets it as choosing a depth always does.
 func (p *Plan) fromInstant(d DepthMode) *Plan {
 	if p.Before == nil {
+		// Instant's 1 goes with it: the run takes its own setting again.
 		np := p.WithDepth(d)
-		np.Instant, np.Before = false, nil
+		np.Instant, np.Before, np.Concurrency = false, nil, 0
 		return np
 	}
 	np := p.Before.clone()
@@ -290,7 +309,7 @@ func (p *Plan) clone() *Plan {
 // whatever was planned or edited. Every instant plan is launched through it.
 func (p *Plan) Instantly() *Plan {
 	np := InstantPlan(p.Question, depthMode(ModeInstant), 2)
-	np.Asked, np.Domains = p.Asked, p.Domains
+	np.Asked, np.Domains, np.Concurrency = p.Asked, p.Domains, 1
 	np.Questions, np.Clarifications = p.Questions, p.Clarifications
 	np.NoFollowUps, np.Report = true, ReportSpec{Format: "brief", Tables: "none"}
 	return np

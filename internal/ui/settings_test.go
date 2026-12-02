@@ -3,6 +3,7 @@ package ui
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"slices"
 	"strconv"
@@ -207,7 +208,7 @@ func TestInstantHoldsEveryOptionAtItsLeast(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := RunSettings{Mode: ModeInstant, Sources: 2, SubTopics: 1, NoFollowUps: true, NoClarify: true,
+	want := RunSettings{Mode: ModeInstant, Sources: 2, SubTopics: 1, NoFollowUps: true, NoClarify: true, Concurrency: 1,
 		Report: ReportSpec{Format: "brief", Tables: "none"}}
 	if got != want {
 		t.Errorf("implied settings = %+v, want %+v", got, want)
@@ -248,5 +249,76 @@ func TestLeavingInstantPutsThePlanBack(t *testing.T) {
 	if quick.Instant || quick.Depth.Key != "quick" || len(quick.SubTopics) != 2 || quick.NoFollowUps || quick.Report != p.Report ||
 		quick.SubTopics[0].Query != "qa" || quick.Before != nil {
 		t.Errorf("instant → quick after the round trip = %+v, want the plan back at quick", quick)
+	}
+}
+
+// concurrency is a lower-only run setting: its configured value is the
+// default, the ceiling and the most a run is offered, whatever it is; 0 is
+// no choice, since a run always has one; and at the configured value it is
+// not shown as changed.
+func TestConcurrencyIsOfferedUpToItsConfiguredCeiling(t *testing.T) {
+	for _, c := range []struct {
+		ceiling int
+		choices string
+	}{{0, "1 2 3"}, {2, "1 2"}, {6, "1 2 3 4 5 6"}, {12, "1 2 3 4 5 6 7 8 12"}} {
+		rs := RunSettings{MaxConcurrency: c.ceiling}
+		p, ok := SettingFor(Settings(rs), SettingConcurrency)
+		if !ok {
+			t.Fatal("no concurrency setting")
+		}
+		top := max(c.ceiling, DefaultConcurrency)
+		if c.ceiling > 0 {
+			top = c.ceiling
+		}
+		var order []string
+		for _, o := range p.Opts {
+			order = append(order, o.Value)
+		}
+		if got := strings.Join(order, " "); got != c.choices {
+			t.Errorf("ceiling %d: choices %s, want %s", c.ceiling, got, c.choices)
+		}
+		if p.Value != p.Default || p.Default != fmt.Sprint(top) || p.Min != 1 || p.Max != top {
+			t.Errorf("ceiling %d: value %q default %q min %d max %d", c.ceiling, p.Value, p.Default, p.Min, p.Max)
+		}
+		for _, bad := range []string{"0", "-1", fmt.Sprint(top + 1)} {
+			if _, _, err := p.Flag(bad); err == nil {
+				t.Errorf("ceiling %d took %s", c.ceiling, bad)
+			}
+		}
+		if _, v, err := p.Flag("1"); err != nil || v != "1" {
+			t.Errorf("ceiling %d refused 1: %v", c.ceiling, err)
+		}
+	}
+}
+
+// Model calls keep the fact-check's 8 at once unless a run asks for gentler
+// than the default: below it, the concurrency is the model limit too.
+func TestModelCeilingFollowsAGentleConcurrencyOnly(t *testing.T) {
+	for p, want := range map[int]int{0: 1, 1: 1, 2: 2, 3: MaxCheckCalls, 6: MaxCheckCalls, 12: MaxCheckCalls} {
+		if got := ModelCeiling(p); got != want {
+			t.Errorf("ModelCeiling(%d) = %d, want %d", p, got, want)
+		}
+	}
+}
+
+// A plan carries the run's concurrency through --plan-only and back, and
+// through a refine (clone); a negative one is refused like any bad input.
+func TestPlanKeepsItsConcurrency(t *testing.T) {
+	p := PlanFor("q", DepthModes[1], []SubTopic{{Name: "a"}}, 0)
+	p.Concurrency = 2
+	raw, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := ReadPlan(bytes.NewReader(raw))
+	if err != nil || back.Concurrency != 2 {
+		t.Fatalf("read back: %v, concurrency %d", err, back.Concurrency)
+	}
+	if c := back.clone(); c.Concurrency != 2 {
+		t.Errorf("clone dropped it: %d", c.Concurrency)
+	}
+	bad := strings.Replace(string(raw), `"concurrency":2`, `"concurrency":-1`, 1)
+	if _, err := ReadPlan(strings.NewReader(bad)); err == nil {
+		t.Errorf("a negative concurrency was read")
 	}
 }

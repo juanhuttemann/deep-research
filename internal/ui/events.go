@@ -67,6 +67,11 @@ const (
 	// scraping stderr or guessing filenames, and a stream that ends without
 	// one means the process was killed.
 	Done EventType = "done"
+	// Throttle is a change of the run's limit on model calls or searches
+	// at once: lowered by a 429, recovered, or started below its ceiling
+	// from a limit an earlier run learned. Detail is the line both
+	// surfaces show; Throttle carries the change.
+	Throttle EventType = "throttle"
 )
 
 // Event is a single, self-describing signal emitted by the driver. Every
@@ -134,6 +139,8 @@ type Event struct {
 	Questions *[]Question `json:"questions,omitempty"`
 	// Check is one domain's preflight result (SourceCheck only).
 	Check *agent.DomainCheck `json:"check,omitempty"`
+	// Throttle is the limit's change (Throttle only).
+	Throttle *agent.Throttle `json:"throttle,omitempty"`
 }
 
 func (e Event) withTime() Event {

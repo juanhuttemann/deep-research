@@ -289,7 +289,7 @@ Environment variables override what setup saved, for CI and one-off runs:
 OPENAI_MODEL=deepseek/deepseek-v4.1-flash drsh -p "question"
 ```
 
-The variables, timeouts, retries, parallelism and the trust boundaries for
+The variables, timeouts, retries, concurrency and the trust boundaries for
 scraping and public search are in [docs/configuration.md](docs/configuration.md).
 
 ## Development

@@ -297,7 +297,7 @@ the run says so once and leaves it out from then on.
 | --- | ------- | ------- |
 | `data_file` | `~/.deep-research/research.jsonl` | append-only run history |
 | `model_call_timeout` | `120s` | one attempt at one model call. For the streamed phases (plan, analysis, fact-check, report) it is how long the model may send nothing: each piece of reasoning or answer restarts it, so a model still working is not cut off. A streamed attempt stops at five times this (10 minutes at the default) however steadily it streams, and is not retried: the same prompt would run as long again |
-| `model_call_retries` | `2` | extra attempts for a failed call; each retry doubles that timeout. A rejected key (401) is not retried |
+| `model_call_retries` | `2` | extra attempts for a failed call; each retry doubles that timeout. A rejected key (401) is not retried. A 429 during a research run is not counted here: the call waits for the model limit and tries again, up to 8 times (see [Rate limits](#rate-limits)) |
 | `run_timeout` | `30m` | the whole run, including search and scraping. A duration needs its unit (`30m`, `1800s`): a bare number, here or in `model_call_timeout`, is refused, since it would read as nanoseconds, and so is text that is not a duration (`30 min`), which used to fall back to the default without a word |
 | `sources_per_topic` | `0` | sources per sub-agent; `0` lets the `--mode` tier decide. The older `max_depth` spelling still works, `DEEP_RESEARCH_MAX_DEPTH` included; `DEEP_RESEARCH_SOURCES_PER_TOPIC` wins when both are set |
 | `sub_topics` | `0` | sub-topics per plan; `0` lets the planner choose as few as the question needs, up to the `--mode` tier's count (quick 3, standard 4, deep 6); 1–8 asks for exactly that many in every mode. `--topics` overrides it |
@@ -306,7 +306,7 @@ the run says so once and leaves it out from then on.
 | `report_words` | `0` | about this many words for the explanation, the program-written answer not counted; `0` leaves it to the format. At most 6000. `--words` for one run |
 | `report_tables` | `auto` | how much of the report is in tables: `auto` (the format's), `none`, `some` or `many`. `--tables` for one run |
 | `clarify` | `auto` | before planning, ask up to three questions about what the question leaves open, none for a clear one (`auto`), or never (`off`). Only runs someone can answer ask: the terminal and the serve page. `--clarify` for one run, `/clarify` on the start screen. Another value fails the load |
-| `parallelism` | `3` | sub-agents searching at once; a plan with more sub-topics queues them |
+| `concurrency` | `3` | searches at once, at most: a plan with more sub-topics queues its sub-agents. It is the ceiling and the starting point: a run may be given `1` up to it (`--concurrency`, `/concurrency`, the serve page, the Pi extension's `concurrency`), never more, and a value above it is refused before any call. Below `3` it also caps model calls at once; at `3` or more they go up to 8, the fact-check's parallel calls. Precedence: `--concurrency` (`0` means unset), then the plan's (`--plan`, a checkpoint), then this key (env > `config.yaml` > `3`), always under the ceiling. A replay runs its sub-agents one at a time whatever is set. Both limits adapt to 429s: see [Rate limits](#rate-limits) Formerly `parallelism` (`DEEP_RESEARCH_PARALLELISM`), which is still read; `concurrency` wins when both are set |
 | `update_check` | `true` | once a day, in the background, look up the latest release, and say in one line on the start screen and in `drsh serve`'s banner when it is newer than this one; never under `-p`, `--jsonl` or a pipe, never for a source build, and never a prompt. `false` turns off the check and the line (see `update` in [usage](usage.md)) |
 | `reasoning_effort.<phase>` | see below | how hard each phase's model reasons: `default`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |
 
@@ -376,11 +376,55 @@ A refused limit is handled per request:
 The run says so the first time.
 
 Every `config.yaml` key can also be set from the environment as
-`DEEP_RESEARCH_<KEY>` in uppercase — `DEEP_RESEARCH_SOURCES_PER_TOPIC=9`, `DEEP_RESEARCH_PARALLELISM=6` — and the
+`DEEP_RESEARCH_<KEY>` in uppercase — `DEEP_RESEARCH_SOURCES_PER_TOPIC=9`, `DEEP_RESEARCH_CONCURRENCY=6` — and the
 environment wins over the file. This is a per-key override channel, so a
 stray `DEEP_RESEARCH_*` variable left in a shell changes how runs behave;
 `env | grep DEEP_RESEARCH` is the place to look when a config file seems to
 be ignored.
+
+## Rate limits
+
+A run sends calls to two services at once: the model provider (up to 8 model
+calls at once, during the fact-check) and the search engine (up to
+`concurrency` searches). Each has a limit on how many calls it may have in
+flight, which starts at its ceiling and lowers itself when the service answers
+**429** (too many requests), Anthropic's **529** (overloaded) included:
+
+- A 429 multiplies the limit by 0.75, rounded down, never below 1 (8 → 6 → 4
+  → 3 → 2 → 1). Only the first 429 of a burst counts: the calls already in
+  flight when it came answer 429 too, and each one cutting the limit again
+  would take 8 to 1 in one burst. Only a call started after the limit fell
+  can lower it again: a burst's answers come back mixed, and taking each
+  success between its 429s as the end of the burst cut it four times.
+- After a 429, nothing new starts for the provider's `Retry-After`, else 2
+  seconds, at most a minute. A retried call waits its turn like any other.
+  A call's 429s do not use up its `model_call_retries`: it goes back in the
+  queue, up to 8 times.
+- Each run of as many answered calls in a row as the limit raises it by one,
+  never back to the level that got the 429 in the same run.
+- A page a website refuses with 429 while the run reads it does not count: one
+  site turning a reader away says nothing about the search engine. Nor does
+  OpenRouter's daily cap on free models, which ends the run, nor a SearXNG
+  whose own engines (Google, DuckDuckGo…) are suspended or behind a CAPTCHA:
+  the search still fails as rate-limited, but fewer searches from drsh do
+  not lift it.
+
+Each change is said, on the terminal's live frame and the serve page alike:
+`model calls: 6 at once, down from 8 (rate-limited; pausing 2s)`. Under
+`--jsonl` it is a `throttle` event (see [usage](usage.md#events)).
+
+A limit lowered by a 429 is kept for the next run, in `limits.json` in the
+user cache directory: `~/.cache/deep-research/` on Linux (`$XDG_CACHE_HOME`
+when set), `~/Library/Caches/deep-research/` on macOS,
+`%LocalAppData%\deep-research\` on Windows. The next run starts there and
+says so (`model calls: 2 at once (rate-limited 3 h ago)`); a run with no 429
+raises it by one, and it is removed once it is back at the ceiling. An entry
+older than 24 hours is ignored. The file holds one entry per model and per
+search engine, keyed by the endpoint without credentials or query (or by the
+harness and the model, behind the Pi extension's bridge, whose port changes
+every run), and nothing about the question, the plan or the results. Delete
+it to start every limit at its ceiling again. There is no setting for it: a
+broken or missing file only means starting at the ceiling.
 
 ## Agent prompts
 
@@ -515,7 +559,7 @@ run that had researched nothing.
 With `auto`, every query and every result goes through a SearXNG instance run
 by a third party you did not pick, and that party's rate limits and retention
 apply. Public instances are donated capacity: queries use the same
-`Parallelism` bound as any run, carry an honest `User-Agent`, and move to the
+`Concurrency` bound as any run, carry an honest `User-Agent`, and move to the
 next instance on a refusal rather than retrying the one that refused. Set
 `searxng_url` to your own instance to keep queries local.
 

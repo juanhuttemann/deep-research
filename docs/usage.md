@@ -117,13 +117,14 @@ a failure the reader can act on (no search answered, too little evidence
 because public SearXNG refused the run) is headed by the problem, with the
 cause and reason under it and each fix on its own `→` line.
 Under the box is the next run's settings row: any of `depth`,
-`sub-topics`, `pages per topic`, `follow-ups`, `format`, `words`, `tables`
-and `clarify` that the config, the flags or a command set away from its
+`sub-topics`, `pages per topic`, `follow-ups`, `format`, `words`, `tables`,
+`clarify` and `concurrency` that the config, the flags or a command set away from its
 default, none when all are at theirs (the brief shows the depth, and `d`
-changes it there); the rest are counted (`+7 more`), and `/` lists them all. They
+changes it there); the rest are counted (`+8 more`), and `/` lists them all. They
 are the same settings the serve page's form draws. Each setting has a
 command that changes it for every run the screen starts after: `/mode`,
-`/topics`, `/sources`, `/follow-ups`, `/format`, `/words`, `/tables` and `/clarify`,
+`/topics`, `/sources`, `/follow-ups`, `/format`, `/words`, `/tables`, `/clarify`
+and `/concurrency` (1 up to the configured `concurrency`; a higher value is refused),
 alone for a list of its choices or with the value (`/mode deep`,
 `/topics 2`, `/follow-ups off`, `/format brief`). `/mode instant` also sets
 the settings it stands for (see [Instant answers](#instant-answers)) and
@@ -198,6 +199,7 @@ runs it.
 | `--words N` | `0` | about N words for the explanation (the answer section the program writes is not counted); `0` leaves it to `--format`. At most 6000. `report_words` sets the default. The length is a target the model aims at, not a guarantee |
 | `--tables auto\|none\|some\|many` | `auto` | how much of the report is in tables, over the format's own amount; `report_tables` sets the default |
 | `--clarify auto\|off` | `auto` | before planning, ask up to three questions about what the question leaves open (the audience, the market, the period, which product), none for a clear question; `off` never asks. Only a run someone can answer asks: the terminal, or `--clarify-only`. `clarify` in `config.yaml` sets the default; see [Clarifying questions](#clarifying-questions) |
+| `--concurrency N` | `0` | searches at once for this run, 1 up to the configured `concurrency` (`0` takes that value); below 3 it also limits model calls, otherwise up to 8. A value above the configured one is refused: raise `concurrency` in `config.yaml` to allow more. Allowed with `--plan` (over the plan's) and `--resume`, not with `--replay`. Both limits also drop on their own on a 429; see [Rate limits](configuration.md#rate-limits) |
 | `--clarify-only` | off | ask the clarifying questions, print them as JSON (under `--jsonl`, as the `clarify` event) and stop before planning |
 | `--refine TEXT` | — | change the plan given with `--plan` as asked in words, print the new one (under `--jsonl`, as the `plan` event) and stop before the research; not with `--resume`, `--replay` or `--trace` |
 | `--answers JSON` | — | plan for these answers instead of asking: the JSON `--clarify-only` printed, with `answers` filled in |
@@ -236,7 +238,7 @@ with every setting at its least.
 
 `--mode instant` puts every option at its least: one sub-topic (the
 question), two pages (`--sources 2`), no follow-ups, no clarifying
-questions, and a `brief` report without tables (`--words 0` leaves the
+questions, one search and model call at a time (`--concurrency 1`), and a `brief` report without tables (`--words 0` leaves the
 length to the format). Neither the config's values nor flags given beside
 it change that: `--mode instant --format detailed` is still a brief
 report, and the run warns that `--format` was ignored. To change one of
@@ -289,7 +291,10 @@ A plan carries its question, depth tier (`depth.key`), any pinned
 `pinned_per_topic` budget and whether the follow-up round is off
 (`no_follow_ups`, absent for on) and the report's shape (`report`, absent
 for the standard report: `{"format": "brief", "words": 300, "tables":
-"none"}`, each part optional), so `--plan` cannot be combined with `-p`,
+"none"}`, each part optional) and the concurrency the run was given
+(`concurrency`, absent for the configured value; `--concurrency` beside
+`--plan` replaces it, and a plan whose value is above the configured
+`concurrency` is refused before any search), so `--plan` cannot be combined with `-p`,
 `--mode`, `--sources`, `--topics`, `--no-follow-ups`, `--format`, `--words`,
 `--tables`, `--clarify`, `--clarify-only` or `--answers` (an instant plan
 also has `"instant": true`); it also carries
@@ -549,6 +554,10 @@ did, so its evidence is close to, not always identical with, what that run
 would have reached. `--resume` cannot be combined with `-p`, `--plan`,
 `--replay`, `--mode`, `--sources`, `--topics`, `--no-follow-ups`, `--format`,
 `--words` or `--tables`: the checkpoint carries all of them, instant or not.
+It carries the concurrency the run was given too, and `--concurrency` beside
+`--resume` throttles the resumed run: a run that kept hitting rate limits can
+go on gentler. A `/concurrency` chosen on the start screen applies to a run
+resumed from `/resume` as well; the 1 that `/mode instant` set does not.
 
 A run killed before its plan was confirmed has nothing saved beyond the
 question; run it again.
@@ -575,7 +584,8 @@ model requests on analyze, fact-check and summarize only. Its follow-up
 round searches the recorded run's follow-up queries without asking the
 model for new ones, so both runs end on the same evidence; any other
 search that was not recorded fails instead of searching live. Its
-sub-agents run one at a time: in parallel they race for pages several
+sub-agents run one at a time whatever `concurrency` says, and
+`--concurrency` is refused beside it: in parallel they race for pages several
 searches return, which changes the pages each counts and whether it runs its
 fallback query. Two replays of one trace therefore see the same evidence,
 but a replay can differ from the live run it was recorded from by a page or
@@ -688,6 +698,15 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
   and can stay silent until the per-call timeout (doubled on retry). Search
   and scraping also have no periodic heartbeat; silence alone does not
   establish that the process is stuck.
+- When the run's limit on model calls or searches at once changes, a
+  `throttle` event says so: `throttle` holds `resource` (`model` or
+  `search`), `from`, `to`, `reason` (`rate-limited`, `recovered`, or
+  `saved` for a run that starts below its ceiling from a limit an earlier
+  run learned), `retry_after_ms` (the pause a 429 started) and `since_s`
+  (how long ago a saved limit was learned); `detail` is the line the
+  terminal and the serve page show ("model calls: 6 at once, down from 8
+  (rate-limited; pausing 2s)"). A run with no 429 and nothing saved sends
+  none. See [Rate limits](configuration.md#rate-limits).
 - Cancelling during provider connection setup also ends with `cancelled`.
 - The exit status is non-zero for `incomplete` and `failed`.
 - Artifact names come from the question. The same question asked again
@@ -711,7 +730,10 @@ structured result: analysis, fact-check, sources and the whole timeline.
 `label`, `help`, current `value` (the config's, else the default), its
 `choices` (each with the exact `arg` that selects it, such as
 `--no-follow-ups=true` for follow-ups off, and what it `implies` for the
-others), and for a count its `flag` and `max`. It is the list the terminal
+others), and for a count its `flag`, its `max` and, for one with no auto
+(`concurrency`), its `min` (a count without `min` takes 0, auto). The
+`concurrency` setting's `max` and default are the configured
+`concurrency`: a value above it is refused. It is the list the terminal
 and the serve page draw their controls from; a program offering the
 settings should draw from it too, rather than keep its own copy of the
 tiers and counts. Beside the list, `search_source` says where a run's
@@ -1511,6 +1533,20 @@ sources, recommendations, resolved conflicts, gaps and follow-ups), `topics`
 and every `fact_check` verdict, plus `error` for an incomplete run, and each
 `citation` event in its timeline names its source. `pages` maps each fetched
 source's URL to its stored text, the text the fact-check located quotes in.
+`stages` (absent from older runs) is what each stage of the run
+took and cost, in the order it ran them: `name` (`Plan`, `Revisits`,
+`Research`, `Follow-ups`, `Analyze`, `Fact-Check`, `Revise`, `Summarize` or
+`Answer`), `wall_ms`, its `model_calls`, `attempts` and `retries`, the
+`rate_limited` answers (429) among them, `queued_ms` (time calls waited for
+the model limit, summed over calls) and `call_ms` (time in attempts),
+`input_tokens` and `output_tokens` (every token billed, failed attempts
+included), `reasoning_tokens` and `cached_tokens` when the provider reports
+them, `wasted_tokens` (those of attempts that failed), `searches`,
+`search_rate_limited` and `search_queued_ms`, and `limit_min` and
+`limit_max`, the lowest and highest model limit a call of the stage started
+under. The Plan stage includes the time a clarifying question waited for
+its answer. `tokens` stays the run's total. A `--trace` file carries the
+same `stages`, and each of its `phases` names its `stage`.
 `passages` lists every quote the fact-check gave, with `verdict` (its index
 in `fact_check.verdicts`), `page` (its key in `pages`, empty when the run
 fetched no page the quote names) and `located`, whether the check found it

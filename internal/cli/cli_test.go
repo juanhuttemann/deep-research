@@ -592,7 +592,7 @@ func (s *stopsAt) ResearchDetail(ctx context.Context, q string, terms []string) 
 func TestInterruptedRunResumes(t *testing.T) {
 	dir := t.TempDir()
 	// One sub-agent at a time, so the stop falls on a known search.
-	cfg := config.Config{DataFile: filepath.Join(dir, "r.jsonl"), Parallelism: 1,
+	cfg := config.Config{DataFile: filepath.Join(dir, "r.jsonl"), Concurrency: 1,
 		Config: agent.Config{ModelCallTimeout: time.Second}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -841,7 +841,7 @@ func TestDomainsAndPlanAreExclusive(t *testing.T) {
 }
 
 func TestWebArgsPassDomains(t *testing.T) {
-	args, _, _ := webArgs(web.Request{Question: "q", Domains: []string{"go.dev", "pkg.go.dev"}}, "reports")
+	args, _, _ := webArgs(web.Request{Question: "q", Domains: []string{"go.dev", "pkg.go.dev"}}, "reports", config.Config{})
 	if !slices.Contains(args, "--domains=go.dev,pkg.go.dev") {
 		t.Errorf("args = %v, want --domains", args)
 	}

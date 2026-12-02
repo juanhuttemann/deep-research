@@ -238,6 +238,11 @@ export function progressLines(d: ResearchDetails, t: Theme, now = Date.now()): s
 	for (const e of s.errors.slice(-2)) {
 		lines.push(t.fg("error", `! ${oneLine(e, 110)}`));
 	}
+	// Model calls first, as drsh's terminal and page show them.
+	for (const r of ["model", "search"]) {
+		const line = s.throttles?.[r];
+		if (line) lines.push(t.fg("dim", `  ⇣ ${oneLine(line, 110)}`));
+	}
 	for (const c of s.domains) {
 		const ok = c.status === "ok";
 		lines.push(`  ${ok ? t.fg("success", "✓") : t.fg("warning", "!")} ${c.domain} ${t.fg("dim", c.status + (c.detail ? `: ${oneLine(c.detail, 60)}` : ""))}`);

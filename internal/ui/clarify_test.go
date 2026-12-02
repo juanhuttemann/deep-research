@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 )
@@ -340,5 +341,42 @@ func TestCtrlCWhileAskingAgainCancels(t *testing.T) {
 	res := clarifyRun(t, fa, "\rc\x03", func(o *Options) { o.PlanOnly = false })
 	if !res.Cancelled || res.Report != nil {
 		t.Errorf("cancelled=%v report=%v, want the run cancelled", res.Cancelled, res.Report != nil)
+	}
+}
+
+// stagedPlanner is a planner that takes a while, and says the stage its
+// call was made in.
+type stagedPlanner struct {
+	*fakeAssistant
+	stages []string
+}
+
+func (s *stagedPlanner) Plan(ctx context.Context, q string, b agent.Breadth, r []agent.Clarification) (agent.Outline, error) {
+	s.stages = append(s.stages, agent.StageName(ctx))
+	time.Sleep(20 * time.Millisecond)
+	return s.fakeAssistant.Plan(ctx, q, b, r)
+}
+
+// Planning again from the brief is the Plan stage's work: its calls went
+// to no stage, so their tokens were missing from the run's stages, and the
+// plan made again dropped the concurrency the run had chosen.
+func TestBriefReplanIsPlanWorkAndKeepsConcurrency(t *testing.T) {
+	r := NewRenderer(&bytes.Buffer{}, Theme{})
+	r.width, r.rows, r.plain = 100, 40, false
+	fa := &stagedPlanner{fakeAssistant: &fakeAssistant{}}
+	plan := PlanFor("q", DepthModes[1], []SubTopic{{Name: "A"}}, 0)
+	plan.Questions, plan.Concurrency = twoQuestions[:1], 2
+	st := agent.NewStage("Plan", time.Now())
+	st.End(time.Now())
+	o := Options{Question: "q", Assistant: fa, Stderr: &bytes.Buffer{}}
+	np, _ := o.reclarify(agent.WithStage(context.Background(), st), NewByteReader([]byte("\x1b[A\x1b[A\r")), r, plan)
+	if np == plan || np.Concurrency != 2 {
+		t.Fatalf("replanned %v with concurrency %d, want a new plan at 2", np != plan, np.Concurrency)
+	}
+	if len(fa.stages) != 1 || fa.stages[0] != "Plan" {
+		t.Errorf("the replan's call was made in stages %q, want Plan", fa.stages)
+	}
+	if w := st.Stats().WallMS; w < 20 {
+		t.Errorf("Plan's wall time %d ms, want the replan's time added", w)
 	}
 }

@@ -40,17 +40,23 @@ type Options struct {
 	NoFollowUps     bool       // skip the follow-up round
 	SearchOff       bool       // no web search: an instant plan is refused
 	Report          ReportSpec // the report's shape; the zero value for standard
-	Parallelism     int        // sub-agents searching concurrently; 0 => 3
-	JSONL           bool       // emit structured JSONL events
-	Quiet           bool       // minimal, non-interactive output
-	NoColor         bool       // disable ANSI colour
-	OutDir          string     // report output dir (default "reports")
-	Input           io.Reader  // interactive stdin; nil => non-interactive
-	Stdout          io.Writer
-	Stderr          io.Writer
-	Bell            func(string)     // OS/notification hook
-	Now             func() time.Time // clock (test seam)
-	KeyScript       string           // scripted key sequence for tests (non-TTY)
+	Concurrency     int        // sub-agents searching concurrently; 0 => 3
+	// ChosenConcurrency is the concurrency the run was given (a flag, the
+	// start screen), stamped on the plan it makes; 0 when none was.
+	ChosenConcurrency int
+	// OnConcurrency is told the final plan's concurrency when it is below
+	// Concurrency, before any search: the CLI lowers the run's limits to it.
+	OnConcurrency func(n int)
+	JSONL         bool      // emit structured JSONL events
+	Quiet         bool      // minimal, non-interactive output
+	NoColor       bool      // disable ANSI colour
+	OutDir        string    // report output dir (default "reports")
+	Input         io.Reader // interactive stdin; nil => non-interactive
+	Stdout        io.Writer
+	Stderr        io.Writer
+	Bell          func(string)     // OS/notification hook
+	Now           func() time.Time // clock (test seam)
+	KeyScript     string           // scripted key sequence for tests (non-TTY)
 	// Plan, when set, is run as it is: no planning call and no brief, since
 	// it was confirmed where it was edited. DepthMode and SourcesPerTopic do
 	// not apply to it.
@@ -140,10 +146,13 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	}
 
 	script := o.scriptInput()
-	plan, usable, err := o.scopedPlan(ctx, sink, o.asker(ctx, renderer, interactive, script))
+	// The plan's stage: the sites' check, the questions and the planner.
+	planStage := agent.NewStage("Plan", o.Now())
+	plan, usable, err := o.scopedPlan(agent.WithStage(ctx, planStage), sink, o.asker(ctx, renderer, interactive, script))
 	if err != nil {
 		return endedBeforePlan(ctx, err)
 	}
+	planStage.End(o.Now())
 
 	sig := catchSignals(interactive)
 	input := o.openInput(interactive, script)
@@ -152,7 +161,8 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 
 	// Phase 1: brief confirmation.
 	var cancelled bool
-	if plan, cancelled = o.confirmBrief(ctx, input, renderer, plan, interactive); cancelled {
+	// The brief's replanning is the Plan stage's work (planAgain).
+	if plan, cancelled = o.confirmBrief(agent.WithStage(ctx, planStage), input, renderer, plan, interactive); cancelled {
 		return RunResult{Cancelled: true}, nil
 	}
 	if plan, err = o.ready(plan, sink); err != nil {
@@ -164,8 +174,9 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	}
 
 	// Phase 2: live research via the driver.
-	driver := NewDriver(o.Assistant, sink, input, o.Parallelism)
+	driver := NewDriver(o.Assistant, sink, input, o.finalConcurrency(plan))
 	driver.now = o.Now
+	driver.stages = planned(planStage, o.Plan == nil)
 	driver.domains = usable
 	driver.frame = renderer
 	// Only an interactive run has a key reader to take the clicks' reports.
@@ -195,6 +206,26 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	o.announce(result, res)
 	res.KeysHeld = driver.stopKeys()
 	return res, nil
+}
+
+// finalConcurrency is the concurrency the run searches with: the one it
+// was started with, or the final plan's when that is lower. The brief can
+// switch a run to instant (1) after the CLI set its limits, and an instant
+// plan written before plans carried a concurrency reads as the configured
+// one until Instantly stamps it: the Driver and the limits then ran at 3
+// and 8 under a plan that said 1.
+func (o Options) finalConcurrency(plan *Plan) int {
+	n := o.Concurrency
+	if n <= 0 {
+		n = DefaultConcurrency
+	}
+	if plan.Concurrency <= 0 || plan.Concurrency >= n {
+		return n
+	}
+	if o.OnConcurrency != nil {
+		o.OnConcurrency(plan.Concurrency)
+	}
+	return plan.Concurrency
 }
 
 // ready checks the plan the run is about to search and announces it. The
@@ -378,7 +409,7 @@ func (o Options) buildPlan(ctx context.Context, c Clarified) (*Plan, error) {
 	instant := depthMode(o.DepthMode).IsInstant()
 	if instant && o.SubTopics == 1 {
 		plan := InstantPlan(o.Question, depthMode(o.DepthMode), o.SourcesPerTopic)
-		plan.NoFollowUps, plan.Report = o.NoFollowUps, o.Report
+		plan.NoFollowUps, plan.Report, plan.Concurrency = o.NoFollowUps, o.Report, o.ChosenConcurrency
 		plan.Questions, plan.Clarifications = c.Questions, c.Answers
 		return plan, nil
 	}
@@ -393,6 +424,7 @@ func (o Options) buildPlan(ctx context.Context, c Clarified) (*Plan, error) {
 		return nil, fmt.Errorf("plan: %w", err)
 	}
 	plan.NoFollowUps, plan.Report, plan.Instant = o.NoFollowUps, o.Report, instant
+	plan.Concurrency = o.ChosenConcurrency
 	plan.Questions, plan.Clarifications = c.Questions, c.Answers
 	if o.SourcesPerTopic <= 0 {
 		return plan, nil
@@ -506,6 +538,27 @@ func wireProgress(a agent.Assistant, emit func(Event)) {
 	if s, ok := a.(interface{ SetUsage(func(int)) }); ok {
 		s.SetUsage(func(total int) { emit(Event{Type: Token, Tokens: total}) })
 	}
+	if s, ok := a.(interface{ SetThrottle(func(agent.Throttle)) }); ok {
+		s.SetThrottle(func(t agent.Throttle) { emit(ThrottleEvent(t)) })
+	}
+}
+
+// planned is the run's Plan stage when it did planning work: it made its
+// plan, or it checked a handed-in one with model calls or searches (the
+// sites' check). A run of a plan made elsewhere (--plan, the serve page's
+// review, a resume) recorded a Plan stage of no time and no calls, which
+// read as planning that took nothing.
+func planned(s *agent.Stage, madeHere bool) []*agent.Stage {
+	if st := s.Stats(); madeHere || st.ModelCalls > 0 || st.Searches > 0 {
+		return []*agent.Stage{s}
+	}
+	return nil
+}
+
+// ThrottleEvent is the event for a change of the run's limits, its line
+// written once here for both surfaces.
+func ThrottleEvent(t agent.Throttle) Event {
+	return Event{Type: Throttle, Detail: t.Text(), Throttle: &t}
 }
 
 // scriptInput is the scripted keys, read once for the questions and the

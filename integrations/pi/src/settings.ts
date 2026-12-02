@@ -23,6 +23,9 @@ export interface Setting {
 	review: boolean;
 	count?: boolean;
 	max?: number;
+	// min is the least a count takes: absent (0, auto) for most, 1 for one
+	// with no auto, such as concurrency.
+	min?: number;
 	flag: string;
 }
 
@@ -41,8 +44,8 @@ export function paramName(key: string): string {
 }
 
 // accepts reports whether v is a value the setting takes: one of its
-// choices, or for a count any whole number from 0 to max (0 for no bound),
-// as Setting.accepts does in Go.
+// choices, or for a count any whole number from min (0 when absent) to max
+// (0 for no bound), as Setting.accepts does in Go.
 export function accepts(s: Setting, v: string): boolean {
 	if (s.choices.some((o) => o.value === v)) {
 		return true;
@@ -51,7 +54,7 @@ export function accepts(s: Setting, v: string): boolean {
 		return false;
 	}
 	const n = Number(v);
-	return !s.max || n <= s.max;
+	return n >= (s.min ?? 0) && (!s.max || n <= s.max);
 }
 
 // settingArg is the command-line argument that sets s to v: the option's own
@@ -147,7 +150,10 @@ export function describe(s: Setting): string {
 			return `${o.value}${label}${o.note ? `: ${o.note}` : ""}`;
 		})
 		.join("; ");
-	const range = s.count ? ` Any whole number from 0${s.max ? ` to ${s.max}` : ""}; 0 is auto.` : "";
+	const least = s.min ?? 0;
+	const range = s.count
+		? ` Any whole number from ${least}${s.max ? ` to ${s.max}` : ""}${least === 0 ? "; 0 is auto" : ""}.`
+		: "";
 	return `${s.help} Choices: ${choices}.${range} Default here: ${s.value}.`;
 }
 

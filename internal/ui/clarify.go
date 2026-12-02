@@ -254,7 +254,7 @@ func (o Options) reclarify(ctx context.Context, in Input, r *Renderer, plan *Pla
 	}
 	// What the reader asked to change still holds for the new answers.
 	answers = append(answers, refinements(plan.Clarifications)...)
-	return o.planAgain(in, r, plan, "planning again for your answers… ", func() (*Plan, error) {
+	return o.planAgain(ctx, in, r, plan, "planning again for your answers… ", func() (*Plan, error) {
 		return o.replan(ctx, plan, answers)
 	}), false
 }
@@ -270,6 +270,7 @@ func (o Options) replan(ctx context.Context, plan *Plan, answers []Clarification
 		return nil, err
 	}
 	np.NoFollowUps, np.Report, np.Domains = plan.NoFollowUps, plan.Report, plan.Domains
+	np.Concurrency = plan.Concurrency
 	np.Questions, np.Clarifications = plan.Questions, answers
 	// The pages to revisit were chosen for the question, not the reading.
 	np.Revisit = slices.Clone(plan.Revisit)

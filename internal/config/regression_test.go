@@ -49,7 +49,7 @@ func TestInitListsCreatedFilesInAFixedOrder(t *testing.T) {
 // Sub-agent concurrency is a budget like every other one, and on a rate-limited
 // provider it is the one that has to come down. It used to be a literal 3 in
 // the UI with no way to reach it.
-func TestParallelismIsConfigurable(t *testing.T) {
+func TestConcurrencyIsConfigurable(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		yaml string
@@ -57,24 +57,24 @@ func TestParallelismIsConfigurable(t *testing.T) {
 		want int
 	}{
 		{name: "default when unset", yaml: "model_call_retries: 2\n", want: 3},
-		{name: "from the config file", yaml: "parallelism: 6\n", want: 6},
-		{name: "environment overrides the file", yaml: "parallelism: 6\n", env: "2", want: 2},
+		{name: "from the config file", yaml: "concurrency: 6\n", want: 6},
+		{name: "environment overrides the file", yaml: "concurrency: 6\n", env: "2", want: 2},
 		// 0 or a negative number would otherwise mean "no sub-agent runs".
-		{name: "zero falls back", yaml: "parallelism: 0\n", want: 3},
-		{name: "negative falls back", yaml: "parallelism: -4\n", want: 3},
+		{name: "zero falls back", yaml: "concurrency: 0\n", want: 3},
+		{name: "negative falls back", yaml: "concurrency: -4\n", want: 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfgDir := chdirTemp(t)
 			writeFile(t, filepath.Join(cfgDir, "config.yaml"), tc.yaml)
 			if tc.env != "" {
-				t.Setenv("DEEP_RESEARCH_PARALLELISM", tc.env)
+				t.Setenv("DEEP_RESEARCH_CONCURRENCY", tc.env)
 			}
 			cfg, err := Load()
 			if err != nil {
 				t.Fatalf("Load: %v", err)
 			}
-			if cfg.Parallelism != tc.want {
-				t.Errorf("Parallelism = %d, want %d", cfg.Parallelism, tc.want)
+			if cfg.Concurrency != tc.want {
+				t.Errorf("Concurrency = %d, want %d", cfg.Concurrency, tc.want)
 			}
 		})
 	}
@@ -378,5 +378,39 @@ func TestLegacyMaxDepthEnvApplies(t *testing.T) {
 	t.Setenv("DEEP_RESEARCH_SOURCES_PER_TOPIC", "3")
 	if cfg, _ = Load(); cfg.SourcesPerTopic != 3 {
 		t.Errorf("SourcesPerTopic = %d, want the new name's 3 over the old", cfg.SourcesPerTopic)
+	}
+}
+
+// concurrency was spelled parallelism until it became a per-run setting.
+// Config files and scripts with the old name keep working, the new name
+// winning when both are set.
+func TestLegacyParallelismStillSetsConcurrency(t *testing.T) {
+	cfgDir := chdirTemp(t)
+	writeFile(t, filepath.Join(cfgDir, "config.yaml"), "parallelism: 5\n")
+	if cfg, err := Load(); err != nil || cfg.Concurrency != 5 {
+		t.Fatalf("parallelism: 5 in the file: %d, %v", cfg.Concurrency, err)
+	}
+	t.Setenv("DEEP_RESEARCH_PARALLELISM", "2")
+	if cfg, _ := Load(); cfg.Concurrency != 2 {
+		t.Errorf("DEEP_RESEARCH_PARALLELISM=2: %d", cfg.Concurrency)
+	}
+	t.Setenv("DEEP_RESEARCH_CONCURRENCY", "4")
+	if cfg, _ := Load(); cfg.Concurrency != 4 {
+		t.Errorf("both env names: %d, want the new name's 4", cfg.Concurrency)
+	}
+}
+
+// A file with both names takes the new one. A viper alias registered after
+// the file was read moved the old key's value over the new, so a file with
+// concurrency: 1 and a leftover parallelism: 6 ran at a ceiling of 6.
+func TestNewConcurrencyKeyBeatsTheOldInOneFile(t *testing.T) {
+	cfgDir := chdirTemp(t)
+	writeFile(t, filepath.Join(cfgDir, "config.yaml"), "concurrency: 1\nparallelism: 6\n")
+	if cfg, err := Load(); err != nil || cfg.Concurrency != 1 {
+		t.Fatalf("both keys in the file: %d, %v; want the new key's 1", cfg.Concurrency, err)
+	}
+	t.Setenv("DEEP_RESEARCH_PARALLELISM", "2")
+	if cfg, _ := Load(); cfg.Concurrency != 2 {
+		t.Errorf("the old env name over the file: %d, want 2 (env beats file)", cfg.Concurrency)
 	}
 }

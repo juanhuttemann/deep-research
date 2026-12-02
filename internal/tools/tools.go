@@ -18,6 +18,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/juanhuttemann/deep-research/internal/limit"
 )
 
 // FirecrawlClient wraps the Firecrawl API for webpage scraping
@@ -337,6 +339,10 @@ type SearchTools struct {
 	// ScrapeParallelism bounds how many pages are scraped concurrently within
 	// a single search. Zero or less means sequential.
 	ScrapeParallelism int
+	// Limiter, when set, is the run's limit on queries to the engine at
+	// once, lowered by its 429s. Page reads are not under it: they go to
+	// many sites, none of which is the engine.
+	Limiter *limit.Limiter
 	// logf, when set, receives a line per search: what it returned and from
 	// where. Each page's outcome is the run's to report, on its SourceSignal;
 	// a line here too showed every page twice.
@@ -648,7 +654,7 @@ func bareHost(raw string) bool {
 func (s *SearchTools) Search(ctx context.Context, query string, terms []string) (*SearchResults, error) {
 	// Returned as it is: every caller says "search failed" itself, and the
 	// prefix here printed it twice in every error line.
-	searchResults, err := searchIn(ctx, s.Engine, query, s.Domains)
+	searchResults, err := s.engineSearch(ctx, query, s.Domains)
 	if err != nil {
 		return nil, err
 	}

@@ -38,6 +38,9 @@ type Setting struct {
 	// offered it as the value must be able to launch it.
 	Count bool `json:"count,omitempty"`
 	Max   int  `json:"max,omitempty"`
+	// Min is the least a count takes: 0 (auto) for most, 1 for one that has
+	// no auto, such as concurrency.
+	Min int `json:"min,omitempty"`
 	// CLIFlag is the command-line flag the setting becomes, filled in by
 	// Settings: a caller outside Go (the Pi extension) builds a count's
 	// --flag=N from it rather than from a copy of the key-to-flag mapping.
@@ -69,6 +72,30 @@ type RunSettings struct {
 	Report      ReportSpec
 	// NoClarify asks no clarifying questions before planning.
 	NoClarify bool
+	// Concurrency is how many searches run at once, 0 for MaxConcurrency;
+	// MaxConcurrency is the configured concurrency, the ceiling a run may
+	// only stay under, 0 for DefaultConcurrency.
+	Concurrency    int
+	MaxConcurrency int
+}
+
+// DefaultConcurrency is the concurrency with none configured.
+const DefaultConcurrency = 3
+
+// ceiling is the most a run of rs may run at once.
+func (rs RunSettings) ceiling() int { return cmp.Or(max(rs.MaxConcurrency, 0), DefaultConcurrency) }
+
+// ModelCeiling is the most model calls a run with concurrency p sends at
+// once. At the default or above it is the fact-check's own fan-out, so a
+// default run is not slowed: one shared ceiling of 3 cut the fact-check from
+// 8 calls at once to 3, on every run, rate-limited or not. A concurrency
+// below the default is read as a request for gentleness, and caps model
+// calls too.
+func ModelCeiling(p int) int {
+	if p >= DefaultConcurrency {
+		return MaxCheckCalls
+	}
+	return max(p, 1)
 }
 
 // Instant reports whether the run is at the instant tier: one answer call
@@ -77,21 +104,22 @@ func (rs RunSettings) Instant() bool { return depthMode(rs.Mode).IsInstant() }
 
 // Setting keys, the flags they become.
 const (
-	SettingMode      = "mode"
-	SettingTopics    = "topics"
-	SettingSources   = "sources"
-	SettingFollowUps = "follow-ups"
-	SettingFormat    = "format"
-	SettingWords     = "words"
-	SettingTables    = "tables"
-	SettingClarify   = "clarify"
+	SettingMode        = "mode"
+	SettingTopics      = "topics"
+	SettingSources     = "sources"
+	SettingFollowUps   = "follow-ups"
+	SettingFormat      = "format"
+	SettingWords       = "words"
+	SettingTables      = "tables"
+	SettingClarify     = "clarify"
+	SettingConcurrency = "concurrency"
 )
 
 // instantImplies are the values the instant tier gives the other settings:
 // each at its least, so the run is one search of two pages and one call.
 var instantImplies = map[string]string{
 	SettingClarify: "off", SettingTopics: "1", SettingSources: "2", SettingFollowUps: "off",
-	SettingFormat: "brief", SettingWords: "0", SettingTables: "none",
+	SettingFormat: "brief", SettingWords: "0", SettingTables: "none", SettingConcurrency: "1",
 }
 
 // sourceChoices are the per-sub-agent budgets offered besides auto.
@@ -102,7 +130,8 @@ var wordChoices = []int{300, 600, 1000, 1500, 2500}
 
 // Settings describes every setting at the values rs holds.
 func Settings(rs RunSettings) []Setting {
-	out, defaults := settingsAt(rs), settingsAt(RunSettings{})
+	// The default concurrency is the configured one, the ceiling.
+	out, defaults := settingsAt(rs), settingsAt(RunSettings{MaxConcurrency: rs.MaxConcurrency})
 	for i := range out {
 		out[i].Default = defaults[i].Value
 	}
@@ -132,6 +161,13 @@ func settingsAt(rs RunSettings) []Setting {
 		// Not a review setting: by the brief the questions were asked or not.
 		{Key: SettingClarify, Label: "clarify", Help: "Before planning, ask up to three questions when the question leaves open what to research. Auto asks only when it does.",
 			Value: clarifyValue(!rs.NoClarify), Opts: []Option{{Value: "auto", Label: "auto"}, {Value: "off", Label: "off"}}, Start: true},
+		// Last, so the settings before it keep their places. Lower only: the
+		// configured value is its ceiling, so an agent can throttle a run
+		// but never raise it past what the user allows.
+		{Key: SettingConcurrency, Label: "concurrency", Help: "How many searches run at once, at most; below 3 it also limits model calls." +
+			" Lowered on its own when a service says too many requests (429).",
+			Value: strconv.Itoa(cmp.Or(rs.Concurrency, rs.ceiling())), Opts: rangeOptions(1, min(rs.ceiling(), MaxSubTopics)),
+			Start: true, Count: true, Min: 1, Max: rs.ceiling()},
 	}
 	for i := range out {
 		out[i].Opts = withValue(out[i], out[i].Value)
@@ -169,7 +205,7 @@ func (s Setting) accepts(v string) bool {
 		return true
 	}
 	n, err := strconv.Atoi(v)
-	return s.Count && err == nil && n >= 0 && (s.Max == 0 || n <= s.Max)
+	return s.Count && err == nil && n >= s.Min && (s.Max == 0 || n <= s.Max)
 }
 
 func modeOptions() []Option {
@@ -198,6 +234,15 @@ func plainOptions(values []string) []Option {
 	out := make([]Option, len(values))
 	for i, v := range values {
 		out[i] = Option{Value: v, Label: v}
+	}
+	return out
+}
+
+// rangeOptions are from..to, with no auto.
+func rangeOptions(from, to int) []Option {
+	var out []Option
+	for n := from; n <= to; n++ {
+		out = append(out, Option{Value: strconv.Itoa(n), Label: strconv.Itoa(n)})
 	}
 	return out
 }
@@ -302,6 +347,8 @@ func (rs *RunSettings) set(key, v string) error {
 		rs.Report.Tables = v
 	case SettingClarify:
 		rs.NoClarify = v == "off"
+	case SettingConcurrency:
+		rs.Concurrency = n
 	default:
 		return fmt.Errorf("unknown setting %q", key)
 	}

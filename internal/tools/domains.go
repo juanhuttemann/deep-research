@@ -260,7 +260,7 @@ func (s *SearchTools) checkDomain(ctx context.Context, domain string) DomainChec
 
 // probe searches the domain for itself and keeps the results on it.
 func (s *SearchTools) probe(ctx context.Context, domain string) ([]SearchResult, error) {
-	res, err := searchIn(ctx, s.Engine, domain, []string{domain})
+	res, err := s.engineSearch(ctx, domain, []string{domain})
 	if err != nil {
 		return nil, err
 	}
@@ -374,7 +374,7 @@ func (s *SearchTools) engineName() string {
 // the engine's order. It is what the planner is shown of today's web before
 // it names what to research, so it costs one search and no scrape.
 func (s *SearchTools) Leads(ctx context.Context, query string, n int) ([]SearchResult, error) {
-	res, err := searchIn(ctx, s.Engine, query, s.Domains)
+	res, err := s.engineSearch(ctx, query, s.Domains)
 	if err != nil {
 		return nil, err
 	}

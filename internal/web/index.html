@@ -232,6 +232,8 @@ button.step:hover, button.step.open { text-decoration: underline; text-underline
 .status .now { display: flex; gap: 1ch; }
 .calls { display: grid; grid-template-columns: 1ch fit-content(60%) minmax(0, 1fr); gap: 0 2ch; padding: 0 2ch 0 4ch; }
 .calls[hidden] { display: none; }
+.throttles { padding: 4px 2ch 0; color: var(--dim); }
+.throttles[hidden] { display: none; }
 .calls .mk { color: var(--dim); }
 .calls .mk.thinking, .calls .mk.writing { color: var(--cyan); }
 .calls .mk.stalled, .calls .mk.retrying { color: var(--yellow); }
@@ -628,6 +630,7 @@ mark { background: var(--yellow); color: var(--bg); }
         <div id="calls" class="calls" data-feature="fact-check-calls" hidden></div>
         <div id="sources-check" class="sources" hidden></div>
         <div id="agents" class="agents" data-feature="topic-colours topic-labels tree-lines"></div>
+        <div id="throttles" class="throttles" data-feature="throttle" hidden></div>
         <div id="phase-view" class="phase-view" data-feature="phase-views" hidden>
           <div class="pv-title"><span id="pv-title"></span><button id="pv-close" class="btn sm ghost" type="button">back to the run (esc)</button></div>
           <div id="pv-body" class="pv-body"></div>
@@ -927,6 +930,9 @@ function meter(p) {
 const PIPELINE = ["Plan", "Research", "Analyze", "Fact-Check", "Summarize"];
 const loadedAt = Date.now();
 let calls = new Map(), phaseDetail = "";
+// throttles are the latest limit line of each resource (applyThrottle,
+// render.go): what the run sends at once now, held until it changes again.
+let throttles = new Map();
 let running = false, startedAt = 0, endedAt = 0, phase = "", finished = false, agents = new Map(), events = 0, thoughts = [], reads = { full: 0, snippet: 0 }, revisited = 0;
 // A plan-only run (the first half of Research) ends in the plan review, not
 // in an outcome; its plan arrives as the plan event before its done line.
@@ -971,6 +977,7 @@ function reset() {
   agents = new Map(); phase = ""; finished = false; events = 0; startedAt = Date.now(); endedAt = 0; thoughts = []; reads = { full: 0, snippet: 0 }; revisited = 0;
   acts = []; opened = new Set(); phaseAt = new Map(); view = ""; runPlan = null; runPlanSettings = null; stale = new Set();
   calls = new Map(); phaseDetail = ""; drawCalls();
+  throttles = new Map(); drawThrottles();
   $("phase-view").hidden = true; $("agents").hidden = $("activity").hidden = false;
   showTitle("", "");
   for (const id of ["question", "n-split", "agents", "sources-check", "log", "thought-log", "n-thought", "files", "exports", "outcome-msg", "outcome-tag", "mode-label"]) $(id).replaceChildren();
@@ -1451,6 +1458,20 @@ function showTitle(title, question) {
   $("question-sub").textContent = titled ? q : "";
   $("question-sub").hidden = !titled;
 }
+// throttle keeps a change of the run's limits under the tree, in drsh's own
+// words (agent.Throttle.Text), and adds it to the phase's rows: a lowered
+// limit slows the run, and unsaid it read as a run that had stalled.
+function throttle(e) {
+  if (!e.throttle || !e.detail) return;
+  throttles.set(e.throttle.resource, e.detail);
+  drawThrottles();
+  pushAct(e, "", e.detail, { info: true });
+}
+function drawThrottles() {
+  const lines = ["model", "search"].filter(r => throttles.has(r)).map(r => el("div", "throttle", "⇣ " + throttles.get(r)));
+  $("throttles").replaceChildren(...lines);
+  $("throttles").hidden = !lines.length;
+}
 function handle(e) {
   if (!startedAt && e.time) startedAt = Date.parse(e.time) || Date.now();
   // Running totals ride on more than token and citation events: the final
@@ -1508,6 +1529,7 @@ function handle(e) {
     break;
   case "subagent": agent(e); break;
   case "call": call(e); break;
+  case "throttle": throttle(e); break;
   case "thinking": think(e); touch(e.phase); break;
   // A citation has no row: its read's green dot already says it was kept.
   case "citation": sourceEvent(e); footer(); break;
@@ -1794,6 +1816,9 @@ function editedPlan() {
     // The plan instant replaced, put back when another depth is chosen.
     before: brief.instant ? brief.before : null,
     pinned_per_topic: brief.pinned_per_topic || 0,
+    // The run's chosen concurrency goes on with the plan it reviewed: left
+    // out, the run of it took the configured value.
+    concurrency: brief.concurrency || 0,
     scope: brief.scope || "",
     domains: brief.domains || [],
     // The round's setting is the plan's, as in the CLI brief's f key; left

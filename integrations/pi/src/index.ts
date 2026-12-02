@@ -848,7 +848,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			const description = describe(x);
 			props[paramName(x.key)] = Type.Optional(
 				x.count
-					? Type.Integer({ minimum: 0, ...(x.max ? { maximum: x.max } : {}), description })
+					? Type.Integer({ minimum: x.min ?? 0, ...(x.max ? { maximum: x.max } : {}), description })
 					: StringEnum(x.choices.map((o) => o.value), { description }),
 			);
 		}

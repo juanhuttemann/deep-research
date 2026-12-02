@@ -162,5 +162,44 @@
       "url": "https://go.dev/doc/gc-guide",
       "cited": false
     }
+  ],
+  "stages": [
+    {
+      "name": "Plan",
+      "wall_ms": 4100,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 3900,
+      "input_tokens": 1200,
+      "output_tokens": 300,
+      "wasted_tokens": 0,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Fact-Check",
+      "wall_ms": 52000,
+      "model_calls": 4,
+      "attempts": 5,
+      "retries": 1,
+      "rate_limited": 1,
+      "queued_ms": 2100,
+      "call_ms": 140000,
+      "input_tokens": 41000,
+      "output_tokens": 6200,
+      "reasoning_tokens": 2100,
+      "wasted_tokens": 0,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 6,
+      "limit_max": 8
+    }
   ]
 }

@@ -102,7 +102,7 @@ func TestUnstreamedRetryIsWaitingAgain(t *testing.T) {
 	var got []string
 	a := &impl{retries: 2, callf: func(_ string, s CallState) { got = append(got, s.State) }}
 	ctx := WithAsked(WithPart(context.Background(), "claim c1"), 1)
-	if !a.beforeRetry(ctx, "fact_checker claim c1", false, 1, time.Minute, errSilent) {
+	if !a.beforeRetry(ctx, "fact_checker claim c1", false, tries{n: 1, failed: 1}, time.Minute, errSilent) {
 		t.Fatal("the retry was not wanted")
 	}
 	if want := []string{CallRetrying, CallWaiting}; !slices.Equal(got, want) {

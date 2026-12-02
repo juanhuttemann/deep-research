@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
@@ -98,13 +99,13 @@ func (o Options) refined(ctx context.Context, plan *Plan, text string) (*Plan, e
 // refineBrief is the brief's p key: plan changed as text asks, or plan as it
 // was with the reason.
 func (o Options) refineBrief(ctx context.Context, in Input, r *Renderer, plan *Plan, text string) *Plan {
-	return o.planAgain(in, r, plan, "changing the plan… ", func() (*Plan, error) { return o.refined(ctx, plan, text) })
+	return o.planAgain(ctx, in, r, plan, "changing the plan… ", func() (*Plan, error) { return o.refined(ctx, plan, text) })
 }
 
 // planAgain makes the brief's plan again with replan, its progress in the
 // brief's note under lead. A planner that fails keeps the plan on screen,
 // with the reason.
-func (o Options) planAgain(in Input, r *Renderer, plan *Plan, lead string, replan func() (*Plan, error)) *Plan {
+func (o Options) planAgain(ctx context.Context, in Input, r *Renderer, plan *Plan, lead string, replan func() (*Plan, error)) *Plan {
 	note := func(msg string) {
 		r.SetBriefNote(lead + msg)
 		r.RenderBrief(plan)
@@ -113,7 +114,9 @@ func (o Options) planAgain(in Input, r *Renderer, plan *Plan, lead string, repla
 	// The planner's progress is the note's: printed, it landed on top of the
 	// brief. Handed back after as buildPlan hands it back.
 	o.Assistant.SetProgress(note)
+	began := time.Now()
 	np, err := replan()
+	agent.ExtendStage(ctx, time.Since(began))
 	o.Assistant.SetProgress(func(msg string) { _, _ = fmt.Fprintf(o.Stderr, "%s\n", msg) })
 	// Keys pressed while the planner ran were pressed at a brief that was
 	// about to be replaced: an Enter among them would launch a plan never

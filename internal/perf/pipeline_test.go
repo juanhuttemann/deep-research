@@ -141,7 +141,7 @@ func BenchmarkPipelineRun(b *testing.B) {
 			Assistant:       s,
 			DepthMode:       "standard",
 			SourcesPerTopic: 5,
-			Parallelism:     3,
+			Concurrency:     3,
 			Quiet:           true,
 			NoColor:         true,
 			OutDir:          b.TempDir(),

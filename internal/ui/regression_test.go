@@ -737,11 +737,11 @@ func TestShortFindingsAreNotTruncated(t *testing.T) {
 	}
 }
 
-// Sub-agent parallelism was a literal 3 in ui.Run, so the budget a caller
+// Sub-agent concurrency was a literal 3 in ui.Run, so the budget a caller
 // asked for was dropped on the floor: a deep plan always searched
 // three-at-a-time, however many sub-topics it had. It is a configured budget
 // now, and it has to survive the trip from Options to the driver.
-func TestOptionsCarryParallelismIntoTheRun(t *testing.T) {
+func TestOptionsCarryConcurrencyIntoTheRun(t *testing.T) {
 	// Four sub-topics with a budget of four: a run still capped at three
 	// could never reach a peak of four.
 	ca := &countingAssistant{Assistant: &fakeAssistant{
@@ -754,7 +754,7 @@ func TestOptionsCarryParallelismIntoTheRun(t *testing.T) {
 	if _, err := Run(context.Background(), Options{
 		Question:    "does the budget reach the fan-out?",
 		Assistant:   ca,
-		Parallelism: 4,
+		Concurrency: 4,
 		Quiet:       true,
 		OutDir:      t.TempDir(),
 		Stdout:      &out,
@@ -764,7 +764,7 @@ func TestOptionsCarryParallelismIntoTheRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	if peak := ca.peak(); peak != 4 {
-		t.Errorf("peak concurrency = %d, want 4: Options.Parallelism never reached the driver", peak)
+		t.Errorf("peak concurrency = %d, want 4: Options.Concurrency never reached the driver", peak)
 	}
 }
 

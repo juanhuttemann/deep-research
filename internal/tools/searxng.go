@@ -499,6 +499,7 @@ func (c *SearXNGClient) get(ctx context.Context, base, query string, asJSON bool
 		return nil, fmt.Errorf("search request failed: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
+		saw429(ctx, resp)
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		resp.Body.Close()
 		return nil, &httpError{Code: resp.StatusCode, Body: strings.TrimSpace(string(body))}

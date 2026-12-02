@@ -510,7 +510,7 @@ func TestTooManyTopicsIsRejected(t *testing.T) {
 func TestWebArgsMapSettingsToFlags(t *testing.T) {
 	args, _, err := webArgs(web.Request{Question: "q", PlanOnly: true, Settings: map[string]string{
 		"mode": "deep", "topics": "2", "sources": "0", "follow-ups": "on",
-	}}, "reports")
+	}}, "reports", config.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -520,11 +520,11 @@ func TestWebArgsMapSettingsToFlags(t *testing.T) {
 		}
 	}
 	// A configured budget the page shows as its value is launched as it is.
-	if args, _, err := webArgs(web.Request{Question: "q", Settings: map[string]string{"sources": "7"}}, "reports"); err != nil || !slices.Contains(args, "--sources=7") {
+	if args, _, err := webArgs(web.Request{Question: "q", Settings: map[string]string{"sources": "7"}}, "reports", config.Config{}); err != nil || !slices.Contains(args, "--sources=7") {
 		t.Errorf("sources 7: args %v, err %v", args, err)
 	}
 	for _, bad := range []map[string]string{{"topics": "40"}, {"colour": "red"}} {
-		if _, _, err := webArgs(web.Request{Question: "q", Settings: bad}, "reports"); err == nil {
+		if _, _, err := webArgs(web.Request{Question: "q", Settings: bad}, "reports", config.Config{}); err == nil {
 			t.Errorf("settings %v were accepted", bad)
 		}
 	}
@@ -665,12 +665,12 @@ func (asking) Clarify(context.Context, string) ([]agent.Question, error) {
 // script would pass, the answers as written: none answered is still an
 // answer, and asks nothing again.
 func TestWebArgsMapTheClarifyStep(t *testing.T) {
-	args, _, err := webArgs(web.Request{Question: "q", ClarifyOnly: true, Settings: map[string]string{"clarify": "off"}}, "reports")
+	args, _, err := webArgs(web.Request{Question: "q", ClarifyOnly: true, Settings: map[string]string{"clarify": "off"}}, "reports", config.Config{})
 	if err != nil || !slices.Contains(args, "--clarify-only") || !slices.Contains(args, "--clarify=off") {
 		t.Errorf("clarify step: args %v, err %v", args, err)
 	}
 	raw := `{"questions":[],"answers":[]}`
-	args, _, err = webArgs(web.Request{Question: "q", PlanOnly: true, Answers: json.RawMessage(raw)}, "reports")
+	args, _, err = webArgs(web.Request{Question: "q", PlanOnly: true, Answers: json.RawMessage(raw)}, "reports", config.Config{})
 	if err != nil || !slices.Contains(args, "--answers="+raw) {
 		t.Errorf("answers: args %v, err %v", args, err)
 	}
@@ -758,7 +758,7 @@ func TestStartScreenInstantHoldsAndRestoresItsBundle(t *testing.T) {
 
 // The page's instant depth reaches the run as --mode=instant.
 func TestWebArgsMapInstant(t *testing.T) {
-	args, _, err := webArgs(web.Request{Question: "q", Settings: map[string]string{"mode": "instant"}}, "r")
+	args, _, err := webArgs(web.Request{Question: "q", Settings: map[string]string{"mode": "instant"}}, "r", config.Config{})
 	if err != nil || !slices.Contains(args, "--mode=instant") {
 		t.Errorf("args = %v, %v; want --mode=instant", args, err)
 	}
@@ -1439,18 +1439,18 @@ func TestRefinePrintsTheChangedPlan(t *testing.T) {
 func TestWebArgsMapTheRefineStep(t *testing.T) {
 	plan := json.RawMessage(`{"question":"q"}`)
 	for refine, want := range map[string]string{"cover B": "--refine=cover B", "": "--refine="} {
-		args, _, err := webArgs(web.Request{Plan: plan, PlanOnly: true, Refine: refine}, "reports")
+		args, _, err := webArgs(web.Request{Plan: plan, PlanOnly: true, Refine: refine}, "reports", config.Config{})
 		if err != nil || !slices.Contains(args, want) || !slices.Contains(args, "--plan=-") {
 			t.Errorf("args %v, err %v", args, err)
 		}
 	}
-	if args, _, _ := webArgs(web.Request{Plan: plan, Refine: "cover B"}, "reports"); !slices.Contains(args, "--refine=cover B") {
+	if args, _, _ := webArgs(web.Request{Plan: plan, Refine: "cover B"}, "reports", config.Config{}); !slices.Contains(args, "--refine=cover B") {
 		t.Errorf("a change without plan_only was dropped: %v", args)
 	}
-	if _, _, err := webArgs(web.Request{Question: "q", Refine: "cover B"}, "reports"); err == nil {
+	if _, _, err := webArgs(web.Request{Question: "q", Refine: "cover B"}, "reports", config.Config{}); err == nil {
 		t.Error("a change with no plan was not refused")
 	}
-	if args, _, _ := webArgs(web.Request{Plan: plan}, "reports"); slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--refine") }) {
+	if args, _, _ := webArgs(web.Request{Plan: plan}, "reports", config.Config{}); slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--refine") }) {
 		t.Errorf("a plan's launch: %v", args)
 	}
 }

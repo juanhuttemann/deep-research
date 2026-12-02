@@ -23,7 +23,7 @@ type Driver struct {
 	Agent       agent.Assistant
 	Sink        *MultiSink
 	Input       Input
-	Parallelism int
+	Concurrency int
 
 	now func() time.Time
 	// frame is the live frame the keys act on: a shows or hides its
@@ -92,6 +92,38 @@ type Driver struct {
 	// SearXNG instances refusing it. Every sub-agent hits the same wall, and
 	// the advice repeated per failed search would bury the activity log.
 	refusalHinted bool
+
+	// stages are the run's stages so far, the current one last: what each
+	// took and cost, recorded by the calls made under its context.
+	stages []*agent.Stage
+}
+
+// stage starts recording the stage name, ending the one before it, and is
+// ctx with the calls made under it recorded there. The Driver names the
+// stages, as it sequences them; the agent only reports into the one its
+// call's context carries, so calls running at once land in their own.
+func (d *Driver) stage(ctx context.Context, name string) context.Context {
+	d.endStage()
+	st := agent.NewStage(name, d.now())
+	d.stages = append(d.stages, st)
+	return agent.WithStage(ctx, st)
+}
+
+// endStage stops the current stage's clock.
+func (d *Driver) endStage() {
+	if n := len(d.stages); n > 0 {
+		d.stages[n-1].End(d.now())
+	}
+}
+
+// stageStats are the stages recorded, the current one ended.
+func (d *Driver) stageStats() []agent.StageStats {
+	d.endStage()
+	out := make([]agent.StageStats, len(d.stages))
+	for i, st := range d.stages {
+		out[i] = st.Stats()
+	}
+	return out
 }
 
 // publicRefusalHint is what to do when the public SearXNG instances refuse
@@ -99,15 +131,15 @@ type Driver struct {
 const publicRefusalHint = "Public SearXNG instances challenge automated queries, so results will be thin. " +
 	"For more reliable search, " + tools.SearchFix
 
-func NewDriver(a agent.Assistant, sink *MultiSink, input Input, parallelism int) *Driver {
-	if parallelism <= 0 {
-		parallelism = 3
+func NewDriver(a agent.Assistant, sink *MultiSink, input Input, concurrency int) *Driver {
+	if concurrency <= 0 {
+		concurrency = 3
 	}
 	return &Driver{
 		Agent:       a,
 		Sink:        sink,
 		Input:       input,
-		Parallelism: parallelism,
+		Concurrency: concurrency,
 		now:         time.Now,
 	}
 }
@@ -390,11 +422,15 @@ func (d *Driver) Run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 	// The pages the reader chose to revisit are read first, so a search
 	// that finds one has it already, and they take their share of the
 	// budget before the sub-topics divide the rest.
-	revisited, err := d.revisit(ctx, plan)
+	rctx := ctx
+	if len(plan.Revisit) > 0 {
+		rctx = d.stage(ctx, "Revisits")
+	}
+	revisited, err := d.revisit(rctx, plan)
 	if err != nil {
 		return nil, err
 	}
-	findings, uncovered := d.research(ctx, afterRevisits(plan, len(revisited)), revisited...)
+	findings, uncovered := d.research(d.stage(ctx, "Research"), afterRevisits(plan, len(revisited)), revisited...)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -416,7 +452,7 @@ func (d *Driver) Run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 	}
 
 	d.emit(Event{Type: Phase, Phase: "Analyze", Detail: "Synthesizing findings into an answer"})
-	analysis, err := d.analyze(ctx, plannedEvidencePrompt(plan, findings, uncovered))
+	analysis, err := d.analyze(d.stage(ctx, "Analyze"), plannedEvidencePrompt(plan, findings, uncovered))
 	if err != nil {
 		return d.partial(ctx, plan, findings, nil, nil, nil, "analysis failed", err)
 	}
@@ -436,7 +472,8 @@ func (d *Driver) Run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 	// discarding every search and the analysis behind it.
 	question := statedQuestion(plan)
 	analysis.Question = question
-	fc, checkErr := d.factCheckAll(ctx, analysis, findings, retrieved)
+	fcCtx := d.stage(ctx, "Fact-Check")
+	fc, checkErr := d.factCheckAll(fcCtx, analysis, findings, retrieved)
 	// The fetched pages' texts, read once for the verdicts' quotes and the
 	// report's: each keeps the normalised forms it was compared in.
 	pages := fetchedPages(findings)
@@ -445,14 +482,14 @@ func (d *Driver) Run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 			"cross-source sweep surfaced %d %s", n, plural(n, "contradiction", "contradictions"))})
 	}
 	d.applyVerdicts(analysis, fc, checkErr, findings, pages)
-	d.rescueQuotes(ctx, analysis, fc, checkErr, findings, pages)
-	d.repair(ctx, question, analysis, fc)
+	d.rescueQuotes(fcCtx, analysis, fc, checkErr, findings, pages)
+	d.repair(fcCtx, question, analysis, fc)
 
 	d.emit(Event{Type: Phase, Phase: "Summarize", Detail: "Writing the report"})
 	// The shape goes after either input, checked or prose, and is nothing
 	// for the standard report, whose input stays as it was.
 	prompt := summarizePrompt(statedQuestion(plan), analysis, fc, findings, retrieved) + reportShape(plan.Report)
-	summary, err := d.Agent.Summarize(ctx, prompt)
+	summary, err := d.Agent.Summarize(d.stage(ctx, "Summarize"), prompt)
 	if err != nil {
 		return d.partial(ctx, plan, findings, analysis, fc, checkErr, "report writing failed", err)
 	}
@@ -484,7 +521,7 @@ const ConfidenceUnchecked = "unchecked"
 func (d *Driver) answer(ctx context.Context, plan *Plan, findings []agent.Finding,
 	uncovered []string) (*agent.ResearchResult, error) {
 	d.emit(Event{Type: Phase, Phase: "Answer", Detail: "Answering from " + sourceCount(len(findings))})
-	summary, err := d.Agent.Answer(ctx, plannedEvidencePrompt(plan, findings, uncovered)+reportShape(plan.Report))
+	summary, err := d.Agent.Answer(d.stage(ctx, "Answer"), plannedEvidencePrompt(plan, findings, uncovered)+reportShape(plan.Report))
 	if err != nil {
 		return d.partial(ctx, plan, findings, nil, nil, nil, "answer failed", err)
 	}
@@ -706,6 +743,7 @@ func (d *Driver) repair(ctx context.Context, question string, a *agent.Analysis,
 	if fc == nil || n == 0 || len(supportedClaims(a)) == 0 || ctx.Err() != nil {
 		return
 	}
+	ctx = d.stage(ctx, "Revise")
 	d.emit(Event{Type: Phase, Phase: "Fact-Check", Detail: fmt.Sprintf("Revising %d statements the check did not approve", n)})
 	rev, err := d.Agent.Analyze(ctx, repairPrompt(question, a))
 	if err != nil {
@@ -916,6 +954,7 @@ func (d *Driver) finish(result *agent.ResearchResult) *agent.ResearchResult {
 	}
 	result.Tokens, result.Timestamp = tokens, d.now()
 	result.Domains = d.domains
+	result.Stages = d.stageStats()
 	if m, ok := d.Agent.(interface{ ModelInfo() (string, string) }); ok {
 		result.Model, result.Provider = m.ModelInfo()
 	}
@@ -1000,10 +1039,10 @@ func (d *Driver) research(ctx context.Context, plan *Plan, prior ...agent.Findin
 	// reached within its budget, is still fetched by a search it suits.
 	d.Agent.SkipSources(d.haveInFull)
 
-	// Parallelism bounds how many sub-agents search at once. Without the
+	// Concurrency bounds how many sub-agents search at once. Without the
 	// semaphore a wide plan opens one connection per sub-topic to SearXNG and
 	// the scraper simultaneously, which is what the field exists to prevent.
-	limit := d.Parallelism
+	limit := d.Concurrency
 	if limit <= 0 {
 		limit = 1
 	}
@@ -1087,6 +1126,7 @@ func (d *Driver) followUp(ctx context.Context, plan *Plan, findings []agent.Find
 			Detail: "open questions not followed up: search is refusing queries (rate-limited or challenged)"})
 		return findings, uncovered
 	}
+	ctx = d.stage(ctx, "Follow-ups")
 	d.emit(Event{Type: Phase, Phase: "Research", Detail: "Finding what the evidence leaves open"})
 	qs, err := d.Agent.FollowUps(ctx, plannedEvidencePrompt(plan, findings, uncovered))
 	if err != nil {

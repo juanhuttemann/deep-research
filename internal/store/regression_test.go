@@ -270,3 +270,30 @@ func TestTitleRoundTripsBesideOlderRecords(t *testing.T) {
 		t.Errorf("titles = %q, %q, %q", runs[0].Title, runs[1].Title, runs[2].Title)
 	}
 }
+
+// What each stage of a run took is kept with its history record, and the
+// records from before it, in either schema, still load without it.
+func TestStagesRoundTripBesideOlderRecords(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "runs.jsonl")
+	older := `{"id":"old","question":"q0","analysis":"a","confidence":"low"}` + "\n" +
+		`{"id":"mid","question":"q1","analysis":{"answer":"b"}}` + "\n"
+	if err := os.WriteFile(path, []byte(older), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st := Open(path)
+	stages := []agent.StageStats{{Name: "Fact-Check", WallMS: 5200, ModelCalls: 8, Attempts: 10, Retries: 2, RateLimited: 2,
+		QueuedMS: 2100, InputTokens: 41000, OutputTokens: 6200, LimitMin: 6, LimitMax: 8}}
+	if err := st.Save(&ResearchResult{ID: "new", ResearchResult: agent.ResearchResult{Question: "q2", Stages: stages}}); err != nil {
+		t.Fatal(err)
+	}
+	runs, skipped, err := list(st)
+	if err != nil || skipped != 0 || len(runs) != 3 {
+		t.Fatalf("runs=%d skipped=%d err=%v", len(runs), skipped, err)
+	}
+	if runs[0].Stages != nil || runs[1].Stages != nil || runs[0].Analysis == nil || runs[1].Analysis == nil {
+		t.Errorf("older records = %+v, %+v", runs[0], runs[1])
+	}
+	if got := runs[2].Stages; len(got) != 1 || got[0] != stages[0] {
+		t.Errorf("stages = %+v, want %+v", got, stages)
+	}
+}

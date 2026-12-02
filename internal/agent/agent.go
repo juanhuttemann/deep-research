@@ -32,6 +32,7 @@ import (
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 
+	"github.com/juanhuttemann/deep-research/internal/limit"
 	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
@@ -576,6 +577,10 @@ type ResearchResult struct {
 	// analysis or fact-check (instant mode). Absent from older records,
 	// which were all checked.
 	Instant bool `json:"instant,omitempty"`
+	// Stages are what each stage of the run took and cost, in the order it
+	// ran them: time, model calls, retries, 429s and tokens. Absent from
+	// older records. Tokens stays the run's total.
+	Stages []StageStats `json:"stages,omitempty"`
 }
 
 type runFunc func(ctx context.Context, prompt string) (string, error)
@@ -821,6 +826,8 @@ type impl struct {
 	// from model when model is a router alias.
 	servedMu sync.Mutex
 	served   map[string]bool
+	// limits are the run's model and search limits (Throttle).
+	limits throttles
 }
 
 // streamProgress reports one streamed attempt: the answer and the reasoning
@@ -899,19 +906,23 @@ func (a *impl) call(ctx context.Context, ag *agent.Agent, prompt, effort string,
 // attempt doubles the budget rather than repeating one that was already too
 // short.
 //
+// A 429 under a model limit is not such a failure (see tries).
+//
 // When open is non-nil the response stream is drained update by update so the
 // partial text can be reported; otherwise it is collected in one step.
 func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, open openAttempt, opts ...agent.Option) (string, error) {
 	prompt = a.dated(prompt)
 	budget, err := a.timeout, error(nil)
-	for attempt := 0; ; attempt++ {
-		if attempt > 0 {
-			budget *= 2
-			if !a.beforeRetry(ctx, withPart(ctx, ag.Name()), open != nil, attempt, budget, err) {
+	for t := (tries{}); ; t.n++ {
+		if t.n > 0 {
+			if !t.limitedLast {
+				budget *= 2
+			}
+			if !a.beforeRetry(ctx, withPart(ctx, ag.Name()), open != nil, t, budget, err) {
 				return "", fmt.Errorf("agent %s call failed: %w", ag.Name(), err)
 			}
 		}
-		out, callErr := a.attempt(ctx, ag, prompt, budget, open, opts)
+		out, callErr := a.admittedAttempt(ctx, ag, prompt, budget, open, opts, t.n)
 		if callErr != nil && out != nil {
 			// A failed attempt's tokens are billed all the same.
 			a.addUsage(out)
@@ -922,19 +933,7 @@ func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, ope
 			return "", fmt.Errorf("agent %s call failed: %w", ag.Name(), callErr)
 		}
 		if callErr == nil {
-			a.addUsage(out)
-			switch out.FinishReason {
-			case "length":
-				// A retry would stop at the same limit, so this is not retried.
-				// The text goes back with the error for a caller that can use
-				// a cut-off answer.
-				return responseText(ctx, out), fmt.Errorf("%s: %w", ag.Name(), errCutOff)
-			case "content_filter":
-				// A declined request comes back as an answer with no text; a
-				// retry is declined the same way.
-				return "", fmt.Errorf("%s: %w", ag.Name(), errDeclined)
-			}
-			return responseText(ctx, out), nil
+			return a.answered(ctx, ag, out)
 		}
 		err = endpointError(a.baseURL, callErr)
 		if final := a.finalError(err); final != nil {
@@ -942,10 +941,101 @@ func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, ope
 		}
 		// The caller gave up (reader cancelled, or the whole run timed out):
 		// retrying would only stall a run nobody is waiting for.
-		if attempt >= a.retries || ctx.Err() != nil {
+		if ctx.Err() != nil || !t.next(callErr, a.limits.model != nil, a.retries) {
 			return "", fmt.Errorf("agent %s call failed: %w", ag.Name(), err)
 		}
 	}
+}
+
+// answered is a call's text once an attempt succeeded, or why it cannot be
+// used.
+func (a *impl) answered(ctx context.Context, ag *agent.Agent, out *agent.Response) (string, error) {
+	a.addUsage(out)
+	switch out.FinishReason {
+	case "length":
+		// A retry would stop at the same limit, so this is not retried.
+		// The text goes back with the error for a caller that can use
+		// a cut-off answer.
+		// Billed and, for the phases parsed as JSON, thrown away: wasted
+		// until a caller that keeps it says so (keptCutOff).
+		n := billed(out)
+		stageOf(ctx).discard(n)
+		return responseText(ctx, out), fmt.Errorf("%s: %w", ag.Name(), cutOffError{tokens: n})
+	case "content_filter":
+		// A declined request comes back as an answer with no text; a
+		// retry is declined the same way.
+		stageOf(ctx).discard(billed(out))
+		return "", fmt.Errorf("%s: %w", ag.Name(), errDeclined)
+	}
+	return responseText(ctx, out), nil
+}
+
+// maxRateLimited bounds the 429s one call takes before it fails, under a
+// model limit. They are not counted as its retries (tries), and without a
+// bound of their own a provider that never stopped answering 429 would hold
+// the call until the run's deadline.
+const maxRateLimited = 8
+
+// tries counts a call's attempts. failed are those its retries
+// (model_call_retries) pay for. Under a model limit a 429 is not one of them,
+// and does not double the budget, which buys a slow model time: it is the
+// limit's to absorb, by lowering itself and holding the call until there is
+// room. Counted as a failure, a call ran out of attempts while the limit was
+// still on its way down: against a provider taking two calls at once, the
+// limit needs four bursts to fall from 8 to 2, and a call had three
+// attempts. NeMo Data Designer keeps 429s out of its transport retry for the
+// same reason.
+type tries struct {
+	n, failed, limited int
+	limitedLast        bool
+}
+
+// next records err, an attempt's failure, and reports whether another is due.
+func (t *tries) next(err error, limited bool, retries int) bool {
+	o, _ := outcome(err)
+	t.limitedLast = limited && o == limit.RateLimited
+	if t.limitedLast {
+		t.limited++
+		return t.limited < maxRateLimited
+	}
+	t.failed++
+	return t.failed <= retries
+}
+
+// admittedAttempt is attempt n of a call, once the model limit admits it:
+// every attempt waits its turn, a retry included, so a retry after a 429
+// waits under the lowered limit and its cooldown instead of rejoining the
+// burst. The attempt's timers start only once it is admitted. What the
+// attempt cost goes to its stage (WithStage), and its outcome to the limit.
+func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt string, budget time.Duration,
+	open openAttempt, opts []agent.Option, n int) (*agent.Response, error) {
+	before := a.modelLimit()
+	slot, err := a.acquireModel(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rec := attemptRecord{first: n == 0, limits: []int{before, a.modelLimit()}}
+	if slot != nil {
+		rec.queued = slot.Queued
+	}
+	began := time.Now()
+	out, callErr := a.attempt(ctx, ag, prompt, budget, open, opts)
+	// Timed before the slot is released: Done may save the limit and send
+	// its event, which are not the model's time.
+	rec.took = time.Since(began)
+	o, wait := outcome(callErr)
+	slot.Done(o, wait)
+	// The limit as this attempt left it: every change the limit makes
+	// happens in a Done, so the stage that caused it sees the new value
+	// even when no later call of the stage is admitted under it.
+	rec.limits = append(rec.limits, a.modelLimit())
+	rec.failed, rec.rateLimited = callErr != nil, o == limit.RateLimited
+	if out != nil {
+		u := out.Usage()
+		rec.in, rec.out, rec.reasoning, rec.cached = u.InputTokenCount, u.OutputTokenCount, u.ReasoningTokenCount, u.CachedInputTokenCount
+	}
+	stageOf(ctx).attempt(rec)
+	return out, callErr
 }
 
 // beforeRetry says that call is tried again, waits for it, and reports
@@ -953,12 +1043,20 @@ func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, ope
 // should not sit out a backoff it will not use. Nothing reports between
 // attempts, so a pause long enough to notice is said on a streamed call's
 // status row, which would hold the failed attempt's last line through it.
-func (a *impl) beforeRetry(ctx context.Context, call string, streamed bool, attempt int, budget time.Duration, err error) bool {
+func (a *impl) beforeRetry(ctx context.Context, call string, streamed bool, t tries, budget time.Duration, err error) bool {
+	attempt := t.failed
 	wait := retryWait(err, attempt)
-	a.log(retryNotice(call, wait, budget, streamed, attempt+1, a.retries+1, err))
+	n, of := attempt+1, a.retries+1
+	if t.limitedLast {
+		// The limit's cooldown is this call's pause (Retry-After, or its
+		// default): slept out here as well, the call waited outside the
+		// limit's queue, lost its place in it, and the wait went unrecorded.
+		wait, n, of = 0, t.limited+1, maxRateLimited
+	}
+	a.log(retryNotice(call, wait, budget, streamed, n, of, t.limitedLast, err))
 	a.callState(ctx, CallState{State: CallRetrying, Attempt: attempt + 1})
 	if streamed && wait >= time.Second && a.statusf != nil {
-		a.statusf(fmt.Sprintf("%s — attempt %d of %d starts in %s", call, attempt+1, a.retries+1, roundDuration(wait)))
+		a.statusf(fmt.Sprintf("%s — attempt %d of %d starts in %s", call, n, of, roundDuration(wait)))
 	}
 	select {
 	case <-time.After(wait):
@@ -976,13 +1074,18 @@ func (a *impl) beforeRetry(ctx context.Context, call string, streamed bool, atte
 // what the attempt is allowed: "retrying in 4m0s" read as a four-minute pause
 // before a retry that came half a second later. A pause is named only when it
 // is long enough to notice.
-func retryNotice(call string, wait, budget time.Duration, streamed bool, n, of int, err error) string {
+func retryNotice(call string, wait, budget time.Duration, streamed bool, n, of int, limited bool, err error) string {
 	in, allowed := "", roundDuration(budget)
 	if wait >= time.Second {
 		in = " in " + roundDuration(wait)
 	}
 	if streamed {
 		allowed += " of silence"
+	}
+	if limited {
+		// A 429 is not one of the call's retries: said apart, or "attempt 3
+		// of 3" was followed by a fourth.
+		return fmt.Sprintf("retrying %s%s once the model limit has room (rate-limited, try %d of %d): %v", call, in, n, of, err)
 	}
 	return fmt.Sprintf("retrying %s%s (attempt %d of %d, allowed %s): %v", call, in, n, of, allowed, err)
 }
@@ -1140,6 +1243,30 @@ func refusesTools(err error) bool {
 // after the cut would be missing without a trace.
 var errCutOff = errors.New("the model's answer was cut off at its output limit")
 
+// cutOffError is errCutOff with what the cut-off answer was billed, so a
+// caller that keeps the text can take it back out of the stage's waste.
+type cutOffError struct{ tokens int64 }
+
+func (e cutOffError) Error() string        { return errCutOff.Error() }
+func (e cutOffError) Is(target error) bool { return target == errCutOff }
+
+// keptCutOff tells ctx's stage that a cut-off answer in err was used after
+// all (a report is still most of a report), so its tokens are not waste.
+func keptCutOff(ctx context.Context, err error) {
+	if ce, ok := errors.AsType[cutOffError](err); ok {
+		stageOf(ctx).discard(-ce.tokens)
+	}
+}
+
+// billed is what an attempt's answer was charged, input and output.
+func billed(out *agent.Response) int64 {
+	if out == nil {
+		return 0
+	}
+	u := out.Usage()
+	return u.InputTokenCount + u.OutputTokenCount
+}
+
 // errDeclined is a request the model refused to answer.
 var errDeclined = errors.New("the model declined to answer (a provider safety filter refused the request)")
 
@@ -1167,9 +1294,7 @@ const maxRetryAfter = time.Minute
 func retryWait(err error, attempt int) time.Duration {
 	wait := time.Duration(attempt) * retryBackoff
 	if _, resp := apiResponse(err); resp != nil {
-		if secs, convErr := strconv.Atoi(resp.Header.Get("Retry-After")); convErr == nil {
-			wait = max(wait, min(time.Duration(secs)*time.Second, maxRetryAfter))
-		}
+		wait = max(wait, min(limit.RetryAfter(resp.Header.Get("Retry-After"), time.Now()), maxRetryAfter))
 	}
 	return wait
 }
@@ -2100,6 +2225,7 @@ func (a *impl) Summarize(ctx context.Context, prompt string) (*Summary, error) {
 	out, err := a.summarizer(ctx, prompt)
 	// A report cut off at the output limit is still most of a report, and it
 	// is prose: nothing repairs it into something it is not.
+	keptCutOff(ctx, err)
 	if err != nil && !errors.Is(err, errCutOff) {
 		return nil, err
 	}
@@ -2113,6 +2239,7 @@ func (a *impl) Summarize(ctx context.Context, prompt string) (*Summary, error) {
 func (a *impl) Answer(ctx context.Context, prompt string) (*Summary, error) {
 	a.log(fmt.Sprintf("%-10s  %s · %s", "answer", a.model, a.effortLabel(a.effort.Answer)))
 	out, err := a.answerer(ctx, prompt)
+	keptCutOff(ctx, err)
 	if err != nil && !errors.Is(err, errCutOff) {
 		return nil, err
 	}

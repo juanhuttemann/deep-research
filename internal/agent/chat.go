@@ -47,6 +47,16 @@ func NewChat(cfg Config, overview string, tools []tool.Tool) (*Chat, error) {
 	return &Chat{impl: impl, ag: newAgent("chat", cfg.ChatInstructions+"\n\n"+overview, tools)}, nil
 }
 
+// Throttle puts the conversation's calls under a model limit, as a run's
+// are: a 429 then waits out its cooldown under the limit instead of using
+// up the call's retries, and lowers the limit saved for the next run. One
+// question is asked at a time, so the limit only ever holds a call back
+// after a 429.
+func (c *Chat) Throttle(t Throttling) {
+	t.NoSearch = true
+	c.impl.Throttle(t)
+}
+
 // chatTurnsSent and chatAnswerRunes bound the conversation each question
 // carries. The whole of it went with every question, and it is saved and
 // reloaded with the run: a long one grew past the context window, and from
@@ -82,6 +92,7 @@ func (c *Chat) Ask(ctx context.Context, q string) (string, error) {
 	answer, err := c.impl.call(replyOnly(ctx), c.ag, sb.String(), c.impl.effort.Chat)
 	// An answer cut off at the output limit is still most of an answer, and
 	// prose, as a report is.
+	keptCutOff(ctx, err)
 	if err != nil && !errors.Is(err, errCutOff) {
 		return "", err
 	}

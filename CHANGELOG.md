@@ -20,6 +20,38 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Added
 
+- Model calls and searches slow down on their own when the provider or the
+  search engine answers 429 (too many requests). Each has a limit on calls
+  at once that a 429 cuts by a quarter, once per burst, with a pause of the
+  provider's `Retry-After` (else 2 s) before anything new starts; a retried
+  call waits its turn, and its timeout starts only once it is sent. A 429
+  no longer uses up one of `model_call_retries`: the call goes back in the
+  queue, up to 8 times, so the fact-check's parts finish against a provider
+  that takes far fewer than 8 at once instead of failing. Answered
+  calls raise it again one step at a time. The terminal's live frame and the
+  serve page both show each change ("model calls: 6 at once, down from 8
+  (rate-limited; pausing 2s)"), and `--jsonl` sends it as a `throttle` event.
+  A website refusing a page read, and OpenRouter's daily free-model cap, do
+  not count. A limit lowered this way is kept for a day in `limits.json` in
+  the user cache directory, so the next run starts below the wall instead of
+  hitting it first, and says so; a run with no 429 raises it by one. The
+  file holds no question or result; delete it to forget.
+- `--concurrency N` (and `/concurrency` on the start screen, a control on the
+  serve page, a parameter of the Pi tool) runs one research with fewer
+  searches at once, from 1 up to the configured `concurrency`, which is now
+  a ceiling: a higher value is refused before any call. Below 3 it also
+  limits model calls, so `--concurrency 1` sends one at a time; at 3 or more
+  the fact-check keeps its 8 calls at once. A plan carries the value
+  (`concurrency`) through `--plan-only`, `--plan`, the serve page's review
+  and `--resume`; `--mode instant` sets it to 1. `drsh settings` gives a
+  count's `min`.
+- The run's `.json` and `--trace` file record what each stage took and cost
+  (`stages`): its time, model calls, attempts, retries and 429s, the time
+  calls waited for the limit, input, output and wasted tokens (reasoning and
+  cached tokens when the provider reports them), and its searches. The
+  method to measure a change of concurrency with them is in
+  `docs/evaluation.md`.
+
 - A released drsh says when a newer release exists, in one line with no
   prompt: `drsh vX is available (you have vY): run drsh update`, at the
   bottom of a bare `drsh`'s start screen and in `drsh serve`'s banner. The
@@ -36,6 +68,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   The `.json` records it as `harness`.
 
 ### Changed
+
+- The `parallelism` config key is now `concurrency`
+  (`DEEP_RESEARCH_CONCURRENCY`): it caps how much runs at once, and a lower
+  value only slows a run, which "parallelism" did not say. The old key and
+  `DEEP_RESEARCH_PARALLELISM` are still read; the new name wins when both
+  are set.
 
 - `drsh update` prints a short "What's new": the newest three releases,
   up to five entries each on one line marked added, changed or fixed, and a

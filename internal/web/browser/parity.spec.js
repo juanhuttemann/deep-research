@@ -281,6 +281,41 @@ test("[fact-check-calls] the rows go when the revision starts, and a run without
   await expect(page.locator("#status-now")).toHaveText(line.detail);
 });
 
+// throttleEvent is a change of the run's limits as drsh sends it: the line
+// is drsh's (agent.Throttle.Text), which the page shows as it is.
+const throttleEvent = (resource, from, to, reason, detail) =>
+  ({ type: "throttle", phase: "Fact-Check", detail, throttle: { resource, from, to, reason }, time: run[factCheck].time });
+
+test("[throttle] each resource's latest limit stays under the tree, model calls first, and is a row of its phase", async ({ page }) => {
+  await serve(page, factCheck + 1, [
+    throttleEvent("search", 3, 2, "saved", "searches: 2 at once (rate-limited 3 h ago)"),
+    throttleEvent("model", 8, 6, "rate-limited", "model calls: 6 at once, down from 8 (rate-limited; pausing 2s)"),
+    throttleEvent("model", 6, 4, "rate-limited", "model calls: 4 at once, down from 6 (rate-limited; pausing 2s)"),
+  ]);
+  await expect(page.locator("#throttles .throttle")).toHaveText([
+    "⇣ model calls: 4 at once, down from 6 (rate-limited; pausing 2s)",
+    "⇣ searches: 2 at once (rate-limited 3 h ago)",
+  ]);
+  await page.locator("#activity > summary").click();
+  await expect(page.locator("#log")).toContainText("model calls: 6 at once, down from 8");
+});
+
+test("[throttle] a run with no throttle event shows no limit line", async ({ page }) => {
+  await serve(page);
+  await expect(page.locator("#throttles")).toBeHidden();
+});
+
+test("[throttle] the plan's concurrency survives the review into the run", async ({ page }) => {
+  const launched = [];
+  await serve(page, 1);
+  await page.route("**/api/plan", route => route.fulfill({ json: { ...plan, ...route.request().postDataJSON().plan, ...planSettings } }));
+  await page.route("**/api/run", route => { launched.push(route.request().postDataJSON()); return route.fulfill({ status: 202, body: "" }); });
+  await review(page, { ...plan, concurrency: 1 }, {});
+  await page.locator("#start").click();
+  await expect.poll(() => launched.length).toBe(1);
+  expect(launched[0].plan.concurrency).toBe(1);
+});
+
 test("[counts] counts and times read as the terminal's", async ({ page }) => {
   await serve(page);
   await expect(page.locator("#n-tokens")).toHaveText("1.2M");

@@ -248,7 +248,7 @@ func (s *session) chooseSetting(line string) {
 	} else if o, ok := optionByLabel(set, value); ok {
 		value = o.Value
 	}
-	if err := setSetting(s.cmd, name, value); err != nil {
+	if err := setSetting(s.cmd, s.d.Config, name, value); err != nil {
 		s.say("error: " + err.Error())
 		return
 	}
@@ -276,7 +276,7 @@ func (s *session) imply(set ui.Setting, value string) {
 		for k, v := range o.Implies {
 			f := s.cmd.Flags().Lookup(flagOf(k))
 			before, changed := f.Value.String(), f.Changed
-			if setSetting(s.cmd, k, v) != nil {
+			if setSetting(s.cmd, s.d.Config, k, v) != nil {
 				continue
 			}
 			if snap {
@@ -358,6 +358,15 @@ func (s *session) resumeRun(path string) {
 		if name != "resume" {
 			f.Changed = false
 		}
+	}
+	// A /concurrency chosen on the start screen throttles the resumed run
+	// too; the 1 that /mode instant implied went with the mode.
+	if _, implied := s.implied[ui.SettingConcurrency]; implied {
+		f := s.cmd.Flags().Lookup("concurrency")
+		v, changed := f.Value.String(), f.Changed
+		undo = append(undo, func() { _ = f.Value.Set(v); f.Changed = changed })
+		_ = f.Value.Set("0")
+		f.Changed = false
 	}
 	defer func() {
 		for _, u := range undo {

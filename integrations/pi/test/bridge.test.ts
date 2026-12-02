@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { checkAnswers, maxAnswerChars, maxAnswers, type Answer } from "../src/args.ts";
 import { startBridge } from "../src/bridge.ts";
+import type { Setting } from "../src/settings.ts";
 import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
 import { fakeStream, here, model, tempDir, usage, type Call } from "./helpers.ts";
 
@@ -80,9 +81,18 @@ test("a refused call is answered with its status before anything streams", async
 const drsh = process.env.DRSH_BIN || resolve(here, "../../../drsh");
 const haveDrsh = existsSync(drsh) && spawnSync(drsh, ["settings"], { env: isolated() }).status === 0;
 
-function isolated(): NodeJS.ProcessEnv {
+// isolated is drsh's environment with its own config, history and cache:
+// the cache holds the limits 429s taught a run, which a test's scripted 429
+// must not leave for the user's next run.
+function isolated(cache = tempDir("drsh-cache-")): NodeJS.ProcessEnv {
 	const dir = tempDir("drsh-cfg-");
-	return { ...process.env, DEEP_RESEARCH_CONFIG_DIR: dir, DEEP_RESEARCH_DATA_FILE: join(dir, "history.jsonl"), NO_COLOR: "1" };
+	return {
+		...process.env,
+		DEEP_RESEARCH_CONFIG_DIR: dir,
+		DEEP_RESEARCH_DATA_FILE: join(dir, "history.jsonl"),
+		XDG_CACHE_HOME: cache,
+		NO_COLOR: "1",
+	};
 }
 
 const drshTest = haveDrsh ? test : test.skip;
@@ -121,6 +131,73 @@ drshTest("drsh's clarify and plan calls run on the bridge", async () => {
 	} finally {
 		await b.close();
 	}
+});
+
+drshTest("drsh's concurrency is a setting with no auto, stamped on the plan and held to the configured ceiling", async () => {
+	const env = isolated();
+	const printed = JSON.parse(spawnSync(drsh, ["settings"], { env, encoding: "utf8" }).stdout) as { settings: Setting[] };
+	const p = printed.settings.find((x) => x.key === "concurrency");
+	assert.ok(p, "drsh settings emits concurrency");
+	assert.equal(p.min, 1);
+	assert.equal(p.max, 3, "the default configured concurrency is the ceiling");
+	const b = await startBridge({
+		model,
+		stream: fakeStream(() => ({ text: JSON.stringify({ subtopics: [{ name: "Benchmarks", query: "go rust benchmarks", terms: ["benchmark"] }] }) })),
+	});
+	try {
+		const reports = tempDir("drsh-reports-");
+		const run = { ...env, ...b.env };
+		const out = await exec(drsh, ["--jsonl", `--reports=${reports}`, "--prompt=q", "--clarify=off", "--plan-only", "--concurrency=1"], run);
+		const plan = out.split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((e) => e.type === "plan").plan;
+		assert.equal(plan.concurrency, 1);
+		const over = await promisify(execFile)(drsh, ["--jsonl", `--reports=${reports}`, "--prompt=q", "--plan-only", "--concurrency=4"], {
+			env: run,
+			timeout: 60_000,
+		}).then((r) => r.stdout, (e) => e.stdout as string);
+		const done = JSON.parse(over.trim().split("\n").at(-1)!) as { status: string; detail?: string };
+		assert.equal(done.status, "failed");
+		assert.match(done.detail ?? "", /--concurrency 4: at most 3, the configured concurrency/);
+	} finally {
+		await b.close();
+	}
+});
+
+// The bridge's port is new each run, so a limit saved under its address
+// would never be found again: two runs on two bridges must share one entry.
+drshTest("a 429 through the bridge lowers the model limit once, is said, and the next run on another port starts from it", async () => {
+	const cache = tempDir("drsh-cache-");
+	let calls = 0;
+	const plan = JSON.stringify({ subtopics: [{ name: "Benchmarks", query: "go rust benchmarks", terms: ["benchmark"] }] });
+	const run = async (fail: boolean) => {
+		const b = await startBridge({
+			model,
+			stream: fakeStream(() => (fail && calls++ === 0 ? { error: "429 Too Many Requests" } : { text: plan })),
+		});
+		try {
+			const out = await exec(drsh, ["--jsonl", `--reports=${tempDir("drsh-reports-")}`, "--prompt=q", "--clarify=off", "--plan-only"], {
+				...isolated(cache),
+				...b.env,
+			});
+			return { port: new URL(b.baseURL).port, events: out.split("\n").filter(Boolean).map((l) => JSON.parse(l)) };
+		} finally {
+			await b.close();
+		}
+	};
+	const first = await run(true);
+	const throttles = first.events.filter((e) => e.type === "throttle");
+	assert.equal(throttles.length, 1, "one 429, one decrease");
+	assert.deepEqual(throttles[0].throttle, { resource: "model", from: 8, to: 6, reason: "rate-limited", retry_after_ms: 2000 });
+	assert.equal(throttles[0].detail, "model calls: 6 at once, down from 8 (rate-limited; pausing 2s)");
+	assert.equal(first.events.at(-1).status, "complete", "the call is retried after the cooldown");
+	const saved = readFileSync(join(cache, "deep-research", "limits.json"), "utf8");
+	assert.doesNotMatch(saved, /127\.0\.0\.1|q"/, "keyed by the harness, and nothing of the question");
+	assert.match(saved, /"limit": 6/);
+
+	const second = await run(false);
+	assert.notEqual(second.port, first.port);
+	const said = second.events.find((e) => e.type === "throttle");
+	assert.equal(said?.throttle.reason, "saved");
+	assert.match(said?.detail ?? "", /^model calls: 6 at once \(rate-limited \d+ s ago\)$/);
 });
 
 drshTest("drsh ask's tool calls run on the bridge", async () => {

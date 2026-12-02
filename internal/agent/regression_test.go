@@ -2040,13 +2040,13 @@ func retryServer(t *testing.T, first, second []string, pause time.Duration) *htt
 // parts of a fact-check that were retried printed the same line twice, which
 // read as one call going round.
 func TestRetryNoticeNamesTheCallAndNotItsBudgetAsAPause(t *testing.T) {
-	got := retryNotice("fact_checker claims c1-c6", 500*time.Millisecond, 4*time.Minute, true, 2, 3,
+	got := retryNotice("fact_checker claims c1-c6", 500*time.Millisecond, 4*time.Minute, true, 2, 3, false,
 		fmt.Errorf("%w for 2m", errSilent))
 	want := "retrying fact_checker claims c1-c6 (attempt 2 of 3, allowed 4m of silence): the model sent nothing for 2m"
 	if got != want {
 		t.Errorf("notice = %q\nwant     %q", got, want)
 	}
-	got = retryNotice("search", 30*time.Second, 4*time.Minute, false, 2, 3, errors.New("rate limited"))
+	got = retryNotice("search", 30*time.Second, 4*time.Minute, false, 2, 3, false, errors.New("rate limited"))
 	if want = "retrying search in 30s (attempt 2 of 3, allowed 4m): rate limited"; got != want {
 		t.Errorf("notice = %q\nwant     %q", got, want)
 	}

@@ -23,6 +23,9 @@ test("a run's events fold into what the progress view shows", () => {
 	assert.deepEqual(s.domains.map((d) => d.domain), ["go.dev"]);
 	// The report event moved the run on: the last call's line went with it.
 	assert.equal(s.status, "");
+	// A limit's line holds until it changes again: it is what the run sends
+	// at once now, not a phase's status.
+	assert.deepEqual(s.throttles, { model: "model calls: 6 at once, down from 8 (rate-limited; pausing 2s)" });
 });
 
 test("the status keeps the first line of a transient info, until the phase changes", () => {

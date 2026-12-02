@@ -71,6 +71,12 @@ type Trace struct {
 	// Revisit are the pages the reader chose to read again: a resume reads
 	// those it has no record of, and a replay serves the recorded reads.
 	Revisit []agent.Revisit `json:"revisit,omitempty"`
+	// Concurrency is the plan's chosen concurrency, which a resumed run
+	// keeps unless given another; 0 for the configured value.
+	Concurrency int `json:"concurrency,omitempty"`
+	// Stages are what each stage of the run took and cost, as the run's
+	// .json has them; absent from older traces.
+	Stages []agent.StageStats `json:"stages,omitempty"`
 }
 
 // Search is one recorded search and what it returned. In a written trace the
@@ -141,7 +147,10 @@ func replaceUnread(ctx context.Context, a agent.Assistant, query string, unread 
 // (checkAnalysis drops sources and blocks recommendations), and a pointer
 // kept until the trace was written recorded those edits as the model's.
 type Phase struct {
-	Name   string          `json:"name"`
+	Name string `json:"name"`
+	// Stage is the run's stage the call was made in (agent.StageStats),
+	// whose costs Trace.Stages holds; absent from older traces.
+	Stage  string          `json:"stage,omitempty"`
 	Prompt string          `json:"prompt"`
 	Output json.RawMessage `json:"output,omitempty"`
 	Error  string          `json:"error,omitempty"`
@@ -266,13 +275,13 @@ func (r *Recorder) Seed(t *Trace) {
 // beside the answers, and the phase keeps what the clarifier said.
 func (r *Recorder) Clarify(ctx context.Context, question string) ([]agent.Question, error) {
 	out, err := r.Assistant.Clarify(ctx, question)
-	r.phase("clarify", question, out, err)
+	r.phase(ctx, "clarify", question, out, err)
 	return out, err
 }
 
 func (r *Recorder) FollowUps(ctx context.Context, prompt string) ([]agent.FollowUpQuery, error) {
 	out, err := r.Assistant.FollowUps(ctx, prompt)
-	r.phase(followUpsPhase, prompt, out, err)
+	r.phase(ctx, followUpsPhase, prompt, out, err)
 	return out, err
 }
 
@@ -281,31 +290,31 @@ const followUpsPhase = "follow-ups"
 
 func (r *Recorder) Analyze(ctx context.Context, prompt string) (*agent.Analysis, error) {
 	out, err := r.Assistant.Analyze(ctx, prompt)
-	r.phase("analyze", prompt, out, err)
+	r.phase(ctx, "analyze", prompt, out, err)
 	return out, err
 }
 
 func (r *Recorder) FactCheck(ctx context.Context, prompt string) (*agent.FactCheckResult, error) {
 	out, err := r.Assistant.FactCheck(ctx, prompt)
-	r.phase("fact-check", prompt, out, err)
+	r.phase(ctx, "fact-check", prompt, out, err)
 	return out, err
 }
 
 func (r *Recorder) Summarize(ctx context.Context, prompt string) (*agent.Summary, error) {
 	out, err := r.Assistant.Summarize(ctx, prompt)
-	r.phase("summarize", prompt, out, err)
+	r.phase(ctx, "summarize", prompt, out, err)
 	return out, err
 }
 
 func (r *Recorder) Answer(ctx context.Context, prompt string) (*agent.Summary, error) {
 	out, err := r.Assistant.Answer(ctx, prompt)
-	r.phase("answer", prompt, out, err)
+	r.phase(ctx, "answer", prompt, out, err)
 	return out, err
 }
 
-func (r *Recorder) phase(name, prompt string, out any, err error) {
+func (r *Recorder) phase(ctx context.Context, name, prompt string, out any, err error) {
 	b, _ := json.Marshal(out)
-	p := Phase{Name: name, Prompt: prompt, Output: b}
+	p := Phase{Name: name, Stage: agent.StageName(ctx), Prompt: prompt, Output: b}
 	if err != nil {
 		p.Error = err.Error()
 	}
@@ -327,6 +336,7 @@ type PlanSettings struct {
 	Questions   []agent.Question
 	Answers     []agent.Clarification
 	Revisit     []agent.Revisit
+	Concurrency int
 }
 
 // SetPlan records the plan the run actually used, with its tier and pinned
@@ -344,8 +354,16 @@ func (r *Recorder) SetPlan(subs []agent.SubTopic, s PlanSettings) {
 	r.trace.Instant, r.trace.Title = s.Instant, s.Title
 	r.trace.Questions, r.trace.Clarifications = slices.Clone(s.Questions), slices.Clone(s.Answers)
 	r.trace.Revisit = slices.Clone(s.Revisit)
+	r.trace.Concurrency = s.Concurrency
 	r.mu.Unlock()
 	r.save()
+}
+
+// SetStages records what each stage of the run took and cost.
+func (r *Recorder) SetStages(stages []agent.StageStats) {
+	r.mu.Lock()
+	r.trace.Stages = slices.Clone(stages)
+	r.mu.Unlock()
 }
 
 // SetDomains records the run's source list; SetPlan, which follows it, saves.
@@ -752,6 +770,7 @@ func (r *Resumer) SetStatus(f func(string))                 { setStatus(r.Assist
 func (r *Resumer) SetThinking(f func(string, string, bool)) { setThinking(r.Assistant, f) }
 func (r *Resumer) SetUsage(f func(int))                     { setUsage(r.Assistant, f) }
 func (r *Resumer) SetCalls(f func(string, agent.CallState)) { setCalls(r.Assistant, f) }
+func (r *Resumer) SetThrottle(f func(agent.Throttle))       { setThrottle(r.Assistant, f) }
 
 // A resumed run searches live for what its checkpoint lacks, so it is
 // scoped like any other; a Player searches nothing and is not a scoper.
@@ -771,6 +790,7 @@ func (r *Recorder) SetStatus(f func(string))                 { setStatus(r.Assis
 func (r *Recorder) SetThinking(f func(string, string, bool)) { setThinking(r.Assistant, f) }
 func (r *Recorder) SetUsage(f func(int))                     { setUsage(r.Assistant, f) }
 func (r *Recorder) SetCalls(f func(string, agent.CallState)) { setCalls(r.Assistant, f) }
+func (r *Recorder) SetThrottle(f func(agent.Throttle))       { setThrottle(r.Assistant, f) }
 func (p *Player) ModelInfo() (string, string)                { return modelInfo(p.Assistant) }
 func (p *Player) Harness() string                            { return harness(p.Assistant) }
 func (p *Player) ServedModels() []string                     { return servedModels(p.Assistant) }
@@ -778,6 +798,7 @@ func (p *Player) SetStatus(f func(string))                   { setStatus(p.Assis
 func (p *Player) SetThinking(f func(string, string, bool))   { setThinking(p.Assistant, f) }
 func (p *Player) SetUsage(f func(int))                       { setUsage(p.Assistant, f) }
 func (p *Player) SetCalls(f func(string, agent.CallState))   { setCalls(p.Assistant, f) }
+func (p *Player) SetThrottle(f func(agent.Throttle))         { setThrottle(p.Assistant, f) }
 
 func (r *Recorder) CheckDomains(ctx context.Context, domains []string) ([]agent.DomainCheck, error) {
 	return checkDomains(ctx, r.Assistant, domains)
@@ -835,6 +856,12 @@ func setThinking(a agent.Assistant, f func(string, string, bool)) {
 func setUsage(a agent.Assistant, f func(int)) {
 	if s, ok := a.(interface{ SetUsage(func(int)) }); ok {
 		s.SetUsage(f)
+	}
+}
+
+func setThrottle(a agent.Assistant, f func(agent.Throttle)) {
+	if s, ok := a.(interface{ SetThrottle(func(agent.Throttle)) }); ok {
+		s.SetThrottle(f)
 	}
 }
 

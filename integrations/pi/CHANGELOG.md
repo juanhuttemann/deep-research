@@ -8,6 +8,16 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- A `concurrency` parameter and settings row: how many searches a research
+  runs at once, from 1 up to the user's configured `concurrency` (an agent
+  can lower it, never raise it); below 3 it also limits model calls. The
+  live view shows, in drsh's words, when drsh slows down because the model
+  or the search engine answered 429 ("⇣ model calls: 6 at once, down from
+  8"). Needs drsh with rate limits; an older one has no such setting or
+  line.
+
 ## [0.11.1] - 2026-12-03
 
 ### Fixed
