@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-02
+
 ### Changed
 
 - Fact-checking now separates cited-source verification from cross-source
