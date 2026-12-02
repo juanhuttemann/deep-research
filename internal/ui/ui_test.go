@@ -2321,6 +2321,27 @@ func TestStartScreenFrame(t *testing.T) {
 	}
 }
 
+// A newer release is one quiet line under the screen: the arrow in cyan, the
+// text dim, not the yellow of a step that went wrong, and no question to
+// answer. It sits beside a failure note without taking its colour.
+func TestStartScreenUpdateNotice(t *testing.T) {
+	r := NewRenderer(&bytes.Buffer{}, Theme{Enabled: true})
+	r.width, r.rows, r.plain = 100, 30, false
+	note := "error: research failed: no key\n" + UpdateNote("v0.47.0", "v0.48.0")
+	r.RenderStart(agent.Setup{}, nil, "an example?", note)
+	frame := strings.Join(r.frameLines(), "\n")
+	line := "drsh v0.48.0 is available (you have v0.47.0): run drsh update"
+	if !strings.Contains(frame, cCyan+"↑ "+cReset+cDim+line+cReset) {
+		t.Errorf("start screen lacks the dim notice with a cyan arrow:\n%q", frame)
+	}
+	if strings.Contains(frame, cYellow+line) || strings.Contains(frame, "[y/n]") {
+		t.Errorf("notice drawn as a warning or a prompt:\n%q", frame)
+	}
+	if !strings.Contains(frame, "research failed: no key") {
+		t.Errorf("the failure note is lost beside the notice:\n%s", frame)
+	}
+}
+
 // The settings row names what is set away from its default and counts the
 // rest: all eight at auto, on and standard overran the screen's width saying
 // nothing was chosen. The depth at its default was shown too, and read as

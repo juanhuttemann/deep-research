@@ -77,8 +77,8 @@ func sentence(s string) string {
 }
 
 // noteLines is one line of a start-screen note, wrapped to width and
-// coloured by its prefix (see FailureNote); any other line is a notice,
-// in yellow as before.
+// coloured by its prefix (see FailureNote and UpdateNote); any other line
+// is a notice, in yellow as before.
 func (r *Renderer) noteLines(para string, width int) []string {
 	var lead, cont string
 	paint := r.T.yellow
@@ -89,6 +89,8 @@ func (r *Renderer) noteLines(para string, width int) []string {
 		para, lead, cont, paint = strings.TrimPrefix(para, "error: "), r.T.red("✗ "), "  ", r.T.bold
 	case strings.HasPrefix(para, "→ "):
 		para, lead, cont, paint = strings.TrimPrefix(para, "→ "), r.T.green("→ "), "  ", noPaint
+	case strings.HasPrefix(para, updateNoteLead):
+		para, lead, cont, paint = strings.TrimPrefix(para, updateNoteLead), r.T.cyan(updateNoteLead), "  ", r.T.dim
 	case strings.HasPrefix(para, "  "):
 		para, lead, cont, paint = strings.TrimPrefix(para, "  "), "  ", "  ", r.T.dim
 	}

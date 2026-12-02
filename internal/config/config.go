@@ -49,6 +49,11 @@ type Config struct {
 	// so a deep run with six sub-topics could not be widened or, on a rate-
 	// limited provider, narrowed.
 	Parallelism int
+	// NoUpdateCheck turns off the daily look for a newer release behind the
+	// start screen's and serve's "is available" line (update_check: false).
+	// A negative, as NoFollowUps is, so a Config built without Load checks
+	// as the default does.
+	NoUpdateCheck bool
 	// fallback is the key from the environment or config.yaml for each
 	// transport, with the endpoint it goes with: the one the environment and
 	// config.yaml name, before `drsh login`'s choice. See
@@ -524,6 +529,7 @@ func Load() (Config, error) {
 	v.SetDefault("report_words", 0)
 	v.SetDefault("report_tables", "auto")
 	v.SetDefault("clarify", "auto")
+	v.SetDefault("update_check", true)
 	// The setting was originally spelled max_depth back when it capped a run's
 	// total sources. Config files on disk still use that name, so it keeps
 	// resolving to the same value.
@@ -595,6 +601,7 @@ func runKeys(v *viper.Viper) (Config, error) {
 		SubTopics:       max(v.GetInt("sub_topics"), 0),
 		NoFollowUps:     !v.GetBool("follow_ups"),
 		Parallelism:     v.GetInt("parallelism"),
+		NoUpdateCheck:   !v.GetBool("update_check"),
 	}
 	// A file or env var setting this to 0 or a negative number would
 	// otherwise mean "no sub-agent runs at all".

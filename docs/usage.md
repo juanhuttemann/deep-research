@@ -1351,6 +1351,38 @@ replacing it with a release could install an older version than it is.
 On Windows the running `.exe` cannot be deleted, so the previous version is
 left beside it as `drsh.exe.old-*`; the next update removes it.
 
+### The "is available" line
+
+A released drsh says when a newer release exists, in one line and without
+asking anything:
+
+```
+↑ drsh v0.48.0 is available (you have v0.47.0): run drsh update
+```
+
+It shows at the bottom of a bare `drsh`'s start screen and as an `update`
+row in `drsh serve`'s banner (not on the serve page itself). Nothing waits
+for it. The line comes from the last check, kept in the user cache directory
+(`deep-research/update-check.json` under `~/.cache` on Linux,
+`~/Library/Caches` on macOS, `%LocalAppData%` on Windows). When that check is
+a day old, drsh starts the next one in the background, with a five-second
+limit, and the answer shows the next time the start screen opens or the next
+launch. A check that fails (offline, rate-limited), or does not finish
+before drsh quits, shows nothing, not even a release an earlier check found,
+and is not tried again until the next day. The check is claimed in the cache,
+under an OS file lock (`update-check.json.lock` beside it), before it is
+sent, so several drsh launched at once make one request between them. A
+cache past its day still names the release its last successful check found
+while the next check runs. The request is the same anonymous one
+`drsh update --check` makes, and it carries nothing about you or your
+research. Nothing is ever installed without `drsh update`.
+
+There is no line and no request under `-p` (even on a terminal), `--silent`,
+`--jsonl`, a pipe, or serve with its stdout or stderr not on a terminal; nor for a
+source build, which `drsh update` refuses anyway. `update_check: false` in
+`config.yaml`, or `DEEP_RESEARCH_UPDATE_CHECK=false`, turns it off (see
+[configuration](configuration.md)).
+
 ## Keys
 
 The interactive UI is unix-only. On other platforms (Windows) raw terminal

@@ -81,6 +81,10 @@ JavaScript functions in `index.html` that draw it on the page.
   terminal has no audit view: its report names claims in words (`names.go`).
 - **Citations.** Neither surface gives a citation a row of its own. The
   read's green dot already says the page was kept.
+- **Update notice.** A newer release is named on the terminal's start
+  screen (`ui.UpdateNote`) and in `drsh serve`'s banner, never on the page.
+  The terminal that launched serve already says it, and the page is about
+  runs, not about the binary serving it.
 
 ## Tests
 

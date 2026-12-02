@@ -454,6 +454,25 @@ func TestBreadthAndFollowUpKeys(t *testing.T) {
 	}
 }
 
+// update_check takes all three channels: on by default, off from
+// config.yaml, and the environment over the file either way.
+func TestUpdateCheckKey(t *testing.T) {
+	if loadIn(t, "model_call_retries: 2\n").NoUpdateCheck {
+		t.Error("default: update check off, want on")
+	}
+	if !loadIn(t, "update_check: false\n").NoUpdateCheck {
+		t.Error("config.yaml update_check: false: check still on")
+	}
+	t.Setenv("DEEP_RESEARCH_UPDATE_CHECK", "true")
+	if loadIn(t, "update_check: false\n").NoUpdateCheck {
+		t.Error("env true over config.yaml false: check off, want on")
+	}
+	t.Setenv("DEEP_RESEARCH_UPDATE_CHECK", "false")
+	if !loadIn(t, "model_call_retries: 2\n").NoUpdateCheck {
+		t.Error("env false: check still on")
+	}
+}
+
 // The report keys take the three channels too, are stored normalized (the
 // standard report is the zero spec whichever channel named it), and a
 // misspelt format fails the load rather than a run.

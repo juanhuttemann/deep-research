@@ -72,6 +72,12 @@ report_tables: auto
 # this, and they queue: raise it to finish a wide plan sooner, lower it when the
 # search backend or a rate-limited model provider cannot take the concurrency.
 parallelism: 3
+# Once a day, in the background, a released drsh asks GitHub which release is
+# the latest (the same anonymous request `drsh update --check` makes), and the
+# start screen and serve's banner say so in one line when a newer one exists.
+# It never prompts or installs, and never runs under -p, --jsonl or a pipe.
+# false turns the check and the line off.
+update_check: true
 
 # LLM provider. `drsh setup` (or `drsh login`) picks one from a list and
 # stores its key; what it picks wins over the settings below, and the

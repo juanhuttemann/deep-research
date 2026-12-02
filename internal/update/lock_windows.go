@@ -1,0 +1,20 @@
+//go:build windows
+
+package update
+
+import (
+	"os"
+
+	"golang.org/x/sys/windows"
+)
+
+// lockFile locks f's first byte exclusively without waiting. The lock
+// belongs to the handle, so a second open, even in the same process, is
+// refused, as flock refuses it on unix.
+func lockFile(f *os.File) (unlock func(), ok bool) {
+	h := windows.Handle(f.Fd())
+	if windows.LockFileEx(h, windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, new(windows.Overlapped)) != nil {
+		return nil, false
+	}
+	return func() { _ = windows.UnlockFileEx(h, 0, 1, 0, new(windows.Overlapped)) }, true
+}

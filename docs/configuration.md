@@ -303,6 +303,7 @@ the run says so once and leaves it out from then on.
 | `report_tables` | `auto` | how much of the report is in tables: `auto` (the format's), `none`, `some` or `many`. `--tables` for one run |
 | `clarify` | `auto` | before planning, ask up to three questions about what the question leaves open, none for a clear one (`auto`), or never (`off`). Only runs someone can answer ask: the terminal and the serve page. `--clarify` for one run, `/clarify` on the start screen. Another value fails the load |
 | `parallelism` | `3` | sub-agents searching at once; a plan with more sub-topics queues them |
+| `update_check` | `true` | once a day, in the background, look up the latest release, and say in one line on the start screen and in `drsh serve`'s banner when it is newer than this one; never under `-p`, `--jsonl` or a pipe, never for a source build, and never a prompt. `false` turns off the check and the line (see `update` in [usage](usage.md)) |
 | `reasoning_effort.<phase>` | see below | how hard each phase's model reasons: `default`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |
 
 ### Reasoning effort

@@ -5,6 +5,18 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- A released drsh says when a newer release exists, in one line with no
+  prompt: `drsh vX is available (you have vY): run drsh update`, at the
+  bottom of a bare `drsh`'s start screen and in `drsh serve`'s banner. The
+  line comes from a check cached for a day in the user cache directory. A
+  stale cache is refreshed in the background with a five-second limit, so
+  startup never waits on the network; a failed check shows nothing and
+  waits a day, and launches that start together make one request. There is no line and no request under `-p`, `--silent`,
+  `--jsonl`, a pipe, or for a source build. `update_check: false` (or
+  `DEEP_RESEARCH_UPDATE_CHECK=false`) turns it off.
+
 ### Changed
 
 - `drsh update` prints a short "What's new": the newest three releases,

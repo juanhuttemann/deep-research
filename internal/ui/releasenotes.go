@@ -51,6 +51,23 @@ func UpdateStatus(o UpdateOutcome, current, latest string, color bool) string {
 	}
 }
 
+// UpdateNotice is the line a launch shows when a newer release exists: which
+// one, which is installed, and the command that installs it. It asks nothing
+// and waits for nothing; the person can read past it.
+func UpdateNotice(current, latest string) string {
+	return "drsh " + latest + " is available (you have " + current + "): run drsh update"
+}
+
+// updateNoteLead marks a start-screen note paragraph as the update notice, so
+// it is drawn as a quiet line rather than in the yellow of a step that went
+// wrong.
+const updateNoteLead = "↑ "
+
+// UpdateNote is UpdateNotice as a start-screen note paragraph.
+func UpdateNote(current, latest string) string {
+	return updateNoteLead + UpdateNotice(current, latest)
+}
+
 type noteRelease struct {
 	version, date string
 	items         []noteItem

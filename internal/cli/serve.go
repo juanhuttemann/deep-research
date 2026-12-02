@@ -19,7 +19,7 @@ func wantsColor(w io.Writer) bool {
 // serveBanner says where the page is and what its runs will use. It was
 // one bare "serving on" line, which said nothing of which model or search
 // a launch from the page would get, or how to stop the server.
-func serveBanner(w io.Writer, url, reports string, s agent.Setup, color bool) {
+func serveBanner(w io.Writer, url, reports string, s agent.Setup, notice string, color bool) {
 	paint := func(code, text string) string {
 		if !color {
 			return text
@@ -50,5 +50,9 @@ func serveBanner(w io.Writer, url, reports string, s agent.Setup, color bool) {
 	row("model", model)
 	row("search", search)
 	row("reports", reports)
+	if notice != "" {
+		// A row like the others, not a question: serve starts all the same.
+		row("update", paint("\x1b[33m", notice))
+	}
 	_, _ = fmt.Fprintf(w, "\n  %s\n\n", paint("\x1b[2m", "ctrl+c to stop"))
 }

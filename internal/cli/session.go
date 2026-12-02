@@ -30,7 +30,10 @@ type session struct {
 	run  string // the .json asked about; "" at the research box
 	chat *talk
 	note string // for the start screen: why the last step ended
-	in   *bufio.Scanner
+	// update names a newer release on the start screen; nil when there is
+	// no start screen, the check is off, or this is a source build.
+	update *updateNotice
+	in     *bufio.Scanner
 	// implied holds, while an option that implies others is chosen (instant
 	// on), each implied setting's flag as it was before, by setting key.
 	implied map[string]impliedFlag
@@ -62,7 +65,9 @@ func interactive(cmd *cobra.Command, load func() (Deps, error)) error {
 	if err != nil {
 		return err
 	}
-	return newSession(cmd, d, true).loop()
+	s := newSession(cmd, d, true)
+	s.update = newUpdateNotice(cmd.Root().Version, d.Config)
+	return s.loop()
 }
 
 func (s *session) loop() error {
@@ -112,7 +117,7 @@ func (s *session) read() (string, bool) {
 		// Read again each time the box opens, so the run just finished is
 		// the first Up brings back.
 		q := ui.AskQuestion(s.cmd.InOrStdin(), s.cmd.OutOrStdout(), s.noColor(), s.d.Config.Describe(),
-			ui.Settings(runSettings(s.cmd, s.d)), s.note, store.Open(s.d.Config.DataFile).Questions(questionHistory))
+			ui.Settings(runSettings(s.cmd, s.d)), joinNotes(s.note, s.update.note()), store.Open(s.d.Config.DataFile).Questions(questionHistory))
 		s.note = ""
 		return q, q != ""
 	}
