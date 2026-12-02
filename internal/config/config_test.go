@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -101,21 +102,72 @@ func TestInitReportsFreshCreation(t *testing.T) {
 	}
 }
 
-// clearProviderEnv isolates a test from the developer's own shell. These
-// variables override the config file by design, so a machine that exports
-// OPENAI_BASE_URL would otherwise fail every test about file-sourced settings.
+// providerEnv names the variables, outside DEEP_RESEARCH_*, that override
+// the config file by design.
+var providerEnv = []string{
+	"OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL",
+	"OPENROUTER_API_KEY", "OPENROUTER_BASE_URL", "OPENROUTER_MODEL",
+	"SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY",
+	"EXA_API_KEY", "TAVILY_API_KEY",
+	"ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL",
+}
+
+// TestMain starts the package from a clean environment. Every config.yaml key
+// resolves from DEEP_RESEARCH_<KEY> over the file, so a developer who
+// exported one (DEEP_RESEARCH_UPDATE_CHECK=false is a documented opt-out)
+// failed every test that asserts that key's default. Matching the prefix
+// rather than listing keys keeps a new key from bringing the leak back.
+// Unset, not set empty: an empty variable still counts as set to
+// os.LookupEnv (the max_depth fallback) and to godotenv, which never
+// overrides one. Tests set what they need with t.Setenv.
+func TestMain(m *testing.M) {
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); overridesConfig(k) {
+			_ = os.Unsetenv(k)
+		}
+	}
+	os.Exit(m.Run())
+}
+
+// overridesConfig reports whether an inherited variable can override the
+// config file. Names match in any case: Windows looks variables up
+// case-insensitively, so a deep_research_update_check set there still reaches
+// Viper. On unix a lowercase name is merely unset needlessly.
+func overridesConfig(name string) bool {
+	name = strings.ToUpper(name)
+	return strings.HasPrefix(name, EnvPrefix+"_") || slices.Contains(providerEnv, name)
+}
+
+// The shell's own variables are cleared by TestMain whatever case Windows
+// stored them in, and nothing unrelated to the config is touched.
+func TestOverridesConfigMatchesAnyCase(t *testing.T) {
+	for name, want := range map[string]bool{
+		"DEEP_RESEARCH_UPDATE_CHECK": true,
+		"deep_research_update_check": true,
+		"Deep_Research_Harness":      true,
+		"OPENAI_BASE_URL":            true,
+		"openai_api_key":             true,
+		"DEEP_RESEARCHER":            false,
+		"PATH":                       false,
+		"OPENAI_ORG":                 false,
+	} {
+		if got := overridesConfig(name); got != want {
+			t.Errorf("overridesConfig(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+// clearProviderEnv resets, within one test, the variables a test may have set
+// earlier to override the file. The developer's own shell is already cleared
+// by TestMain.
 func clearProviderEnv(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{
-		"OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL",
-		"OPENROUTER_API_KEY", "OPENROUTER_BASE_URL", "OPENROUTER_MODEL",
-		"SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY",
-		"EXA_API_KEY", "TAVILY_API_KEY", "DEEP_RESEARCH_SEARCH_ENGINE", "DEEP_RESEARCH_SCRAPER",
-		"ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL",
+	for _, k := range slices.Concat(providerEnv, []string{
+		"DEEP_RESEARCH_SEARCH_ENGINE", "DEEP_RESEARCH_SCRAPER",
 		"DEEP_RESEARCH_PROVIDER", "DEEP_RESEARCH_CLAUDE_MODEL", "DEEP_RESEARCH_REASONING_EFFORT",
 		"DEEP_RESEARCH_REASONING_EFFORT_PLAN", "DEEP_RESEARCH_REASONING_EFFORT_ANALYZE",
 		"DEEP_RESEARCH_REASONING_EFFORT_FACT_CHECK", "DEEP_RESEARCH_REASONING_EFFORT_SUMMARIZE",
-	} {
+	}) {
 		t.Setenv(k, "")
 	}
 }
@@ -476,9 +528,6 @@ func TestUpdateCheckKey(t *testing.T) {
 // The harness is set by the program drsh runs inside, through the
 // environment; config.yaml takes it too, and drsh alone has none.
 func TestHarnessKey(t *testing.T) {
-	// Not in clearProviderEnv, which loadIn applies: it would clear the env
-	// case below. Cleared here for a shell that runs under Pi.
-	t.Setenv("DEEP_RESEARCH_HARNESS", "")
 	if got := loadIn(t, "model_call_retries: 2\n").Harness; got != "" {
 		t.Errorf("default: harness %q, want none", got)
 	}
