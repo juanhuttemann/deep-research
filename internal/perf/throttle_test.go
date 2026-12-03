@@ -120,6 +120,8 @@ type providerAssistant struct {
 	*stubAssistant
 	real      agent.Assistant
 	decreases atomic.Int64
+	// lowest is the lowest model limit a decrease reached, 0 for none.
+	lowest atomic.Int64
 }
 
 func (p *providerAssistant) Analyze(ctx context.Context, prompt string) (*agent.Analysis, error) {
@@ -146,6 +148,7 @@ type outcome struct {
 	err       error
 	stages    []agent.StageStats
 	decreases int
+	lowest    int64
 	limited   int64
 	peak      int64
 	wall      time.Duration
@@ -179,6 +182,11 @@ func runCapped(tb testing.TB, cap int64, limited bool, store limit.Store) outcom
 	a.(interface{ SetThrottle(func(agent.Throttle)) }).SetThrottle(func(t agent.Throttle) {
 		if t.Reason == limit.ReasonRateLimited {
 			pa.decreases.Add(1)
+			for lo := pa.lowest.Load(); lo == 0 || int64(t.To) < lo; lo = pa.lowest.Load() {
+				if pa.lowest.CompareAndSwap(lo, int64(t.To)) {
+					break
+				}
+			}
 		}
 	})
 	if limited {
@@ -204,7 +212,7 @@ func runCapped(tb testing.TB, cap int64, limited bool, store limit.Store) outcom
 		Stdout:          io.Discard,
 		Stderr:          io.Discard,
 	})
-	o := outcome{err: err, decreases: int(pa.decreases.Load()), limited: prov.limited.Load(), peak: prov.peak.Load(), wall: time.Since(began)}
+	o := outcome{err: err, decreases: int(pa.decreases.Load()), lowest: pa.lowest.Load(), limited: prov.limited.Load(), peak: prov.peak.Load(), wall: time.Since(began)}
 	if err == nil && res.Report != nil {
 		o.stages = res.Report.Stages
 		if res.Report.Error != "" {
@@ -266,7 +274,7 @@ func TestRateLimitBenchmark(t *testing.T) {
 				checkUncapped(t, now)
 				return
 			}
-			checkCapped(t, now, next, before)
+			checkCapped(t, c.cap, now, next, before)
 		})
 	}
 }
@@ -284,10 +292,13 @@ func checkUncapped(t *testing.T, now outcome) {
 // checkCapped holds a capped case's runs to what the limit promises: the
 // first under it (now), the next from the limit it saved, and the same run
 // without a limit (before).
-func checkCapped(t *testing.T, now, next, before outcome) {
+func checkCapped(t *testing.T, limitCap int64, now, next, before outcome) {
 	t.Helper()
-	if now.decreases == 0 || int64(now.decreases) >= now.limited {
-		t.Errorf("%d decreases for %d 429s: want at least one, and fewer than the 429s", now.decreases, now.limited)
+	// Lowered, and never below what the provider takes: a live run against
+	// a provider that took 2 was cut to 1, and went one call at a time.
+	if now.decreases == 0 || now.lowest < limitCap {
+		t.Errorf("%d decreases to a lowest limit of %d against a provider taking %d: want at least one, never below it",
+			now.decreases, now.lowest, limitCap)
 	}
 	if f := failedChecks(now); f != 0 {
 		t.Errorf("%d fact-check parts failed under the limit", f)
@@ -310,8 +321,8 @@ func checkCapped(t *testing.T, now, next, before outcome) {
 
 func report(t *testing.T, arm string, o outcome) {
 	t.Helper()
-	t.Logf("%-8s wall %6s  429s %3d  peak in flight %d  limit decreases %d  failed fact-check parts %d  wasted tokens %d  err %v",
-		arm, o.wall.Round(10*time.Millisecond), o.limited, o.peak, o.decreases, failedChecks(o), wasted(o), o.err)
+	t.Logf("%-8s wall %6s  429s %3d  peak in flight %d  limit decreases %d  lowest %d  failed fact-check parts %d  wasted tokens %d  err %v",
+		arm, o.wall.Round(10*time.Millisecond), o.limited, o.peak, o.decreases, o.lowest, failedChecks(o), wasted(o), o.err)
 	for _, s := range o.stages {
 		if s.ModelCalls == 0 {
 			continue

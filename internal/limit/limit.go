@@ -102,17 +102,18 @@ type Options struct {
 //     never below 1 (3→2→1; halving dropped 3 to 1 at once), and starts a
 //     new epoch: only a call admitted after it can start another decrease.
 //   - The burst's other 429s, from calls admitted before that decrease,
-//     lower the limit to what the burst showed the resource takes: its
-//     calls less its refusals (8 sent, 6 refused: 2), never below 1. NeMo
-//     counts them without applying them, so the limit learned a provider
-//     that takes 2 in four bursts (8→6→4→3→2), each with its refusals and
-//     its pause, and a run came out slower than one with no limit that
-//     dropped the parts it could not retry. Cutting by one per 429 instead
-//     took 8 to 1 on one burst; counting successes as ending the burst cut
-//     a mixed one again and again (against Exa, 64 to 20). The burst's
-//     count is its own calls, a success included, so a mixed one lowers it
-//     no further than its successes: Exa's 64 with 34 refused gives 30,
-//     what it took.
+//     lower the limit to the calls still in flight and not refused when
+//     each arrives, never below 1: refusals come back at once and the
+//     calls the resource took run on, so the last refusal of a burst of 8
+//     against a resource that takes 2 finds those 2 in flight. NeMo counts
+//     them without applying them, so the limit learned a resource that
+//     takes 2 in four bursts (8→6→4→3→2), each with its refusals and its
+//     pause. Counting every call since the last decrease instead took in a
+//     run's earlier calls (plan, analysis): it stopped at 3, the retries
+//     went out beside the 2 still running, were all refused, and that
+//     burst read as one that took none, which cut it to 1. Cutting by one
+//     per 429 took 8 to 1 on one burst; counting successes as ending the
+//     burst cut a mixed one again and again (against Exa, 64 to 20).
 //   - A 429 also holds every new admission for its Retry-After, or
 //     DefaultCooldown, at most MaxCooldown.
 //   - Each run of Limit successes in a row raises the limit by one, up to
@@ -139,15 +140,15 @@ type Limiter struct {
 	// epoch counts the decreases; a slot carries the one it was admitted
 	// in, and only a 429 of the current epoch lowers the limit.
 	epoch int
-	// burst counts, per epoch, the calls admitted in it and the ones of
-	// those refused with a 429.
-	burst   map[int]*[2]int
-	until   time.Time
-	timer   Timer
-	waiters []*waiter
-	used    bool
-	limited int
-	lowest  int
+	// refusedInFlight are the calls in flight that already got a 429 and
+	// go on (Slot.RateLimited): they hold a slot, not the resource's.
+	refusedInFlight int
+	until           time.Time
+	timer           Timer
+	waiters         []*waiter
+	used            bool
+	limited         int
+	lowest          int
 }
 
 type waiter struct {
@@ -180,9 +181,11 @@ type Slot struct {
 	l     *Limiter
 	once  sync.Once
 	epoch int
-	// refused is set once the slot's call got a 429: a call refused twice
-	// (a search's JSON and then its HTML page) is one refusal of its burst.
-	refused bool
+	// refused is set once the slot's call got a 429, and inFlightRefused
+	// while it goes on after it (Slot.RateLimited).
+	refused, inFlightRefused bool
+	// released is set by Done: a 429 reported after it is not in flight.
+	released bool
 	// Limit is the limit the call was admitted under; Before and After are
 	// the limit as Done found it and as Done left it. All three are read
 	// under the limiter's lock: read from Limit() around the call, another
@@ -207,7 +210,6 @@ func (l *Limiter) Acquire(ctx context.Context) (*Slot, error) {
 	began := l.clock.Now()
 	if len(l.waiters) == 0 && l.admits(began) {
 		l.inFlight++
-		l.countAdmitted(l.epoch)
 		slot := &Slot{l: l, epoch: l.epoch, Limit: l.limit}
 		l.mu.Unlock()
 		return slot, nil
@@ -253,6 +255,10 @@ func (s *Slot) RateLimited(retryAfter time.Duration) {
 	}
 	l := s.l
 	l.mu.Lock()
+	if !s.released && !s.inFlightRefused {
+		s.inFlightRefused = true
+		l.refusedInFlight++
+	}
 	ch := l.rateLimitedLocked(retryAfter, s)
 	l.pumpLocked()
 	l.mu.Unlock()
@@ -265,6 +271,10 @@ func (l *Limiter) release(o Outcome, retryAfter time.Duration, s *Slot) {
 	l.mu.Lock()
 	s.Before = l.limit
 	l.inFlight--
+	s.released = true
+	if s.inFlightRefused {
+		l.refusedInFlight--
+	}
 	var ch *Change
 	switch o {
 	case Success:
@@ -306,13 +316,9 @@ func (l *Limiter) rateLimitedLocked(retryAfter time.Duration, s *Slot) *Change {
 	if until := l.clock.Now().Add(wait); until.After(l.until) {
 		l.until = until
 	}
-	b := l.burstOf(epoch)
-	if !s.refused {
-		s.refused = true
-		b[1]++
-	}
+	s.refused = true
 	if epoch != l.epoch {
-		return l.toObservedLocked(epoch, b, wait)
+		return l.toInFlightLocked(wait)
 	}
 	l.epoch++
 	from := l.limit
@@ -322,27 +328,11 @@ func (l *Limiter) rateLimitedLocked(retryAfter time.Duration, s *Slot) *Change {
 	return &Change{Resource: l.name, From: from, To: l.limit, Reason: ReasonRateLimited, RetryAfter: wait}
 }
 
-func (l *Limiter) burstOf(epoch int) *[2]int {
-	if l.burst == nil {
-		l.burst = map[int]*[2]int{}
-	}
-	b := l.burst[epoch]
-	if b == nil {
-		b = &[2]int{}
-		l.burst[epoch] = b
-	}
-	return b
-}
-
-func (l *Limiter) countAdmitted(epoch int) { l.burstOf(epoch)[0]++ }
-
-// toObservedLocked lowers the limit to what the burst that caused the last
-// decrease showed the resource takes: its calls less its refusals.
-func (l *Limiter) toObservedLocked(epoch int, b *[2]int, wait time.Duration) *Change {
-	if epoch != l.epoch-1 {
-		return nil
-	}
-	took := max(1, b[0]-b[1])
+// toInFlightLocked lowers the limit to the calls in flight now that have not
+// been refused: what the resource is taking at the moment its refusals of
+// the same burst come back.
+func (l *Limiter) toInFlightLocked(wait time.Duration) *Change {
+	took := max(1, l.inFlight-l.refusedInFlight)
 	if took >= l.limit {
 		return nil
 	}
@@ -365,7 +355,6 @@ func (l *Limiter) pumpLocked() {
 		l.waiters = l.waiters[1:]
 		w.admitted, w.epoch, w.limit = true, l.epoch, l.limit
 		l.inFlight++
-		l.countAdmitted(l.epoch)
 		close(w.ch)
 	}
 	if len(l.waiters) == 0 || !now.Before(l.until) || l.timer != nil {

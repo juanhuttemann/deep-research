@@ -391,9 +391,9 @@ flight, which starts at its ceiling and lowers itself when the service answers
 **429** (too many requests), Anthropic's **529** (overloaded) included:
 
 - The first 429 of a burst multiplies the limit by 0.75, rounded down,
-  never below 1. The burst's other 429s then lower it to what the burst
-  showed the service takes: the calls sent at once less those refused (8
-  sent, 6 refused: 2 at once), never below 1. Taking a quarter off per
+  never below 1. The burst's other 429s then lower it to what the service
+  is taking: the calls still running, not refused, when each refusal comes
+  back (8 sent, 6 refused and 2 running: 2 at once), never below 1. Taking a quarter off per
   burst instead needed four bursts, each with its refusals and its pause,
   to get from 8 to 2. Only a call started after the limit fell can start
   another decrease.

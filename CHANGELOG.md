@@ -22,8 +22,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 - Model calls and searches slow down on their own when the provider or the
   search engine answers 429 (too many requests). Each has a limit on calls
-  at once that a 429 cuts to what the burst showed the service takes (the
-  calls sent at once less those refused), with a pause of the
+  at once that a 429 cuts to what the service is taking (the calls still
+  running when its refusals come back), with a pause of the
   provider's `Retry-After` (else 2 s) before anything new starts; a retried
   call waits its turn, and its timeout starts only once it is sent. A 429
   no longer uses up one of `model_call_retries`: the call goes back in the

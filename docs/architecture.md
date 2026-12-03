@@ -412,9 +412,10 @@ resource limit, decided apart from it, and never by a model.
 `internal/limit` is that limit: an additive-increase, multiplicative-decrease
 limiter (`limit.Limiter`) after NVIDIA NeMo Data Designer's, adapted to
 drsh's small integer limits. A 429 (or 529) from the resource itself lowers
-it by a quarter, and the same burst's other 429s take it down to what the
-burst showed the resource takes (its calls less its refusals; only a call
-admitted after the last decrease starts another), and holds
+it by a quarter, and the same burst's other 429s take it down to the calls
+still in flight and not refused when each comes back, what the resource is
+taking (only a call admitted after the last decrease starts another), and
+holds
 new admissions for its `Retry-After`; each run of `limit` successes raises it
 by one, never back to the level that got the 429 in the same run. A run has
 one per resource, made by the CLI before the first call (`cli.throttle`,

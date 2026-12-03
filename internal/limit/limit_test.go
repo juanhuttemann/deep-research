@@ -464,29 +464,64 @@ func TestNullStoreFileIsEmpty(t *testing.T) {
 
 // A burst's answers come back mixed. Each success between its 429s opened
 // a new burst, and against Exa one burst of 64 searches took the limit from
-// 64 to 20 in four steps. A mixed burst lowers the limit to its successes
-// and no further; only a call admitted after that may lower it again.
-func TestMixedBurstLowersToItsSuccesses(t *testing.T) {
+// 64 to 20 in four steps. A burst's refusals come back at once and the
+// calls the resource took run on: its limit ends at those, and only a call
+// admitted after that may lower it again.
+func TestMixedBurstLowersToTheCallsItTook(t *testing.T) {
 	clk := newClock()
 	l := New(Options{Name: "search", Ceiling: 8, Clock: clk})
 	slots := make([]*Slot, 8)
 	for i := range slots {
 		slots[i] = acquire(t, l)
 	}
-	for i, s := range slots {
-		if i%2 == 0 {
-			s.Done(RateLimited, 0)
-		} else {
-			s.Done(Success, 0)
-		}
+	for _, s := range slots[:4] {
+		s.Done(RateLimited, 0)
 	}
 	if got := l.Limit(); got != 4 {
-		t.Fatalf("a burst of 4 429s between 4 successes left the limit at %d, want 4 (what it took)", got)
+		t.Fatalf("4 of 8 refused, 4 still running: limit %d, want 4", got)
+	}
+	for _, s := range slots[4:] {
+		s.Done(Success, 0)
 	}
 	clk.Advance(DefaultCooldown)
 	acquire(t, l).Done(RateLimited, 0)
 	if got := l.Limit(); got != 3 {
 		t.Fatalf("a 429 of a call admitted after the decrease left the limit at %d, want 3", got)
+	}
+}
+
+// A live run against a provider that takes 2: the plan and the analysis
+// had gone through, then the fact-check sent 5 parts, the provider took 2
+// and refused 3. Counted from every call since the last decrease (the
+// earlier ones too), the limit stopped at 3; the 3 retries went out beside
+// the 2 still running, were all refused, and that burst read as one that
+// took none: 1. Taken from the calls still in flight, it is 2, and the
+// retries wait for one of those 2 to end.
+func TestBurstAfterEarlierCallsLowersToTheCallsInFlight(t *testing.T) {
+	clk := newClock()
+	l := New(Options{Name: "model", Ceiling: 8, Clock: clk})
+	for range 3 { // plan, follow-ups, analysis, one after another
+		acquire(t, l).Done(Success, 0)
+	}
+	parts := make([]*Slot, 5)
+	for i := range parts {
+		parts[i] = acquire(t, l)
+	}
+	for _, s := range parts[2:] {
+		s.Done(RateLimited, 0)
+	}
+	if got := l.Limit(); got != 2 {
+		t.Fatalf("5 parts, 3 refused, 2 running: limit %d, want 2", got)
+	}
+	clk.Advance(DefaultCooldown)
+	retry := pending(l, context.Background())
+	waitQueued(t, l, 1)
+	if admitted(retry) {
+		t.Fatal("a retry went out beside the 2 calls the provider is running")
+	}
+	parts[0].Done(Success, 0)
+	if !admitted(retry) {
+		t.Fatal("the retry was not admitted once one of the 2 ended")
 	}
 }
 

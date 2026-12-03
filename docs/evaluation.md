@@ -159,7 +159,8 @@ runs go now, a second time from the limit the first one saved, and as they
 went before the model limit (no limit started: a 429 is one of the call's
 retries, which waits out `Retry-After` and rejoins the burst). It asserts
 counts only, never times: with no cap no 429s and a steady limit; with a cap
-fewer decreases than 429s, no fact-check part lost, no more 429s or
+a decrease that never takes the limit below what the provider takes, no
+fact-check part lost, no more 429s or
 wasted tokens than without the limit, and fewer 429s on the second run. The
 per-stage table is logged (`-v`). No model, no network; about a minute.
 
