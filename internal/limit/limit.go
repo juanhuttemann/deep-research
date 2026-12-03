@@ -98,16 +98,21 @@ type Options struct {
 
 // Limiter admits calls to one resource, at most Limit at once.
 //
-//   - A 429 multiplies the limit by 0.75, rounded down, never below 1
-//     (3→2→1; halving dropped 3 to 1 at once). Only the first 429 of a
-//     burst does: calls already in flight when the limit fell answer 429
-//     too, and each cutting it again took a limit of 8 to 1 on one burst.
-//     The 429s of calls admitted before that decrease are counted, not
-//     applied: they are the same burst. NeMo closes the burst at the next
-//     success, but a burst's answers come back mixed, and against Exa each
-//     success between its 429s opened a new burst, which took a limit of
-//     64 to 20 on one. Here only a call admitted after the last decrease
-//     can lower the limit again.
+//   - The first 429 of a burst multiplies the limit by 0.75, rounded down,
+//     never below 1 (3→2→1; halving dropped 3 to 1 at once), and starts a
+//     new epoch: only a call admitted after it can start another decrease.
+//   - The burst's other 429s, from calls admitted before that decrease,
+//     lower the limit to what the burst showed the resource takes: its
+//     calls less its refusals (8 sent, 6 refused: 2), never below 1. NeMo
+//     counts them without applying them, so the limit learned a provider
+//     that takes 2 in four bursts (8→6→4→3→2), each with its refusals and
+//     its pause, and a run came out slower than one with no limit that
+//     dropped the parts it could not retry. Cutting by one per 429 instead
+//     took 8 to 1 on one burst; counting successes as ending the burst cut
+//     a mixed one again and again (against Exa, 64 to 20). The burst's
+//     count is its own calls, a success included, so a mixed one lowers it
+//     no further than its successes: Exa's 64 with 34 refused gives 30,
+//     what it took.
 //   - A 429 also holds every new admission for its Retry-After, or
 //     DefaultCooldown, at most MaxCooldown.
 //   - Each run of Limit successes in a row raises the limit by one, up to
@@ -133,7 +138,10 @@ type Limiter struct {
 	streak int
 	// epoch counts the decreases; a slot carries the one it was admitted
 	// in, and only a 429 of the current epoch lowers the limit.
-	epoch   int
+	epoch int
+	// burst counts, per epoch, the calls admitted in it and the ones of
+	// those refused with a 429.
+	burst   map[int]*[2]int
 	until   time.Time
 	timer   Timer
 	waiters []*waiter
@@ -172,6 +180,9 @@ type Slot struct {
 	l     *Limiter
 	once  sync.Once
 	epoch int
+	// refused is set once the slot's call got a 429: a call refused twice
+	// (a search's JSON and then its HTML page) is one refusal of its burst.
+	refused bool
 	// Limit is the limit the call was admitted under; Before and After are
 	// the limit as Done found it and as Done left it. All three are read
 	// under the limiter's lock: read from Limit() around the call, another
@@ -196,6 +207,7 @@ func (l *Limiter) Acquire(ctx context.Context) (*Slot, error) {
 	began := l.clock.Now()
 	if len(l.waiters) == 0 && l.admits(began) {
 		l.inFlight++
+		l.countAdmitted(l.epoch)
 		slot := &Slot{l: l, epoch: l.epoch, Limit: l.limit}
 		l.mu.Unlock()
 		return slot, nil
@@ -230,6 +242,25 @@ func (s *Slot) Done(o Outcome, retryAfter time.Duration) {
 	s.once.Do(func() { s.l.release(o, retryAfter, s) })
 }
 
+// RateLimited applies a 429 the slot's call got now, while the call goes on
+// (a search falling back to another request): the pause starts when the 429
+// arrived, and the decrease is made then, not when the call ends. End the
+// call with Done(Other) afterwards: Done(RateLimited) would start the pause
+// again from its end.
+func (s *Slot) RateLimited(retryAfter time.Duration) {
+	if s == nil {
+		return
+	}
+	l := s.l
+	l.mu.Lock()
+	ch := l.rateLimitedLocked(retryAfter, s)
+	l.pumpLocked()
+	l.mu.Unlock()
+	if ch != nil && l.onChange != nil {
+		l.onChange(*ch)
+	}
+}
+
 func (l *Limiter) release(o Outcome, retryAfter time.Duration, s *Slot) {
 	l.mu.Lock()
 	s.Before = l.limit
@@ -239,7 +270,7 @@ func (l *Limiter) release(o Outcome, retryAfter time.Duration, s *Slot) {
 	case Success:
 		ch = l.succeededLocked()
 	case RateLimited:
-		ch = l.rateLimitedLocked(retryAfter, s.epoch)
+		ch = l.rateLimitedLocked(retryAfter, s)
 	default:
 		// Recovery counts consecutive successes: a failure between two of
 		// them breaks the run.
@@ -263,7 +294,8 @@ func (l *Limiter) succeededLocked() *Change {
 	return &Change{Resource: l.name, From: l.limit - 1, To: l.limit, Reason: ReasonRecovered}
 }
 
-func (l *Limiter) rateLimitedLocked(retryAfter time.Duration, epoch int) *Change {
+func (l *Limiter) rateLimitedLocked(retryAfter time.Duration, s *Slot) *Change {
+	epoch := s.epoch
 	l.limited++
 	l.streak = 0
 	wait := retryAfter
@@ -274,13 +306,48 @@ func (l *Limiter) rateLimitedLocked(retryAfter time.Duration, epoch int) *Change
 	if until := l.clock.Now().Add(wait); until.After(l.until) {
 		l.until = until
 	}
+	b := l.burstOf(epoch)
+	if !s.refused {
+		s.refused = true
+		b[1]++
+	}
 	if epoch != l.epoch {
-		return nil // the burst an earlier 429 already answered for
+		return l.toObservedLocked(epoch, b, wait)
 	}
 	l.epoch++
 	from := l.limit
 	l.cap = max(1, from-1)
 	l.limit = max(1, from*3/4)
+	l.lowest = min(l.lowest, l.limit)
+	return &Change{Resource: l.name, From: from, To: l.limit, Reason: ReasonRateLimited, RetryAfter: wait}
+}
+
+func (l *Limiter) burstOf(epoch int) *[2]int {
+	if l.burst == nil {
+		l.burst = map[int]*[2]int{}
+	}
+	b := l.burst[epoch]
+	if b == nil {
+		b = &[2]int{}
+		l.burst[epoch] = b
+	}
+	return b
+}
+
+func (l *Limiter) countAdmitted(epoch int) { l.burstOf(epoch)[0]++ }
+
+// toObservedLocked lowers the limit to what the burst that caused the last
+// decrease showed the resource takes: its calls less its refusals.
+func (l *Limiter) toObservedLocked(epoch int, b *[2]int, wait time.Duration) *Change {
+	if epoch != l.epoch-1 {
+		return nil
+	}
+	took := max(1, b[0]-b[1])
+	if took >= l.limit {
+		return nil
+	}
+	from := l.limit
+	l.limit = took
 	l.lowest = min(l.lowest, l.limit)
 	return &Change{Resource: l.name, From: from, To: l.limit, Reason: ReasonRateLimited, RetryAfter: wait}
 }
@@ -298,6 +365,7 @@ func (l *Limiter) pumpLocked() {
 		l.waiters = l.waiters[1:]
 		w.admitted, w.epoch, w.limit = true, l.epoch, l.limit
 		l.inFlight++
+		l.countAdmitted(l.epoch)
 		close(w.ch)
 	}
 	if len(l.waiters) == 0 || !now.Before(l.until) || l.timer != nil {
@@ -351,25 +419,6 @@ func (l *Limiter) Lower(n int) {
 	l.ceiling = n
 	l.limit = min(l.limit, n)
 	l.lowest = min(l.lowest, l.limit)
-}
-
-// Hold stops new admissions for d (DefaultCooldown when d is 0, at most
-// MaxCooldown) from now, without changing the limit: a 429 that came back
-// in the middle of a call (a search falling back to another request) holds
-// the next calls at once, before the call that got it is done.
-func (l *Limiter) Hold(d time.Duration) {
-	if l == nil {
-		return
-	}
-	if d <= 0 {
-		d = DefaultCooldown
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if until := l.clock.Now().Add(min(d, MaxCooldown)); until.After(l.until) {
-		l.until = until
-	}
-	l.pumpLocked()
 }
 
 func (l *Limiter) Limit() int {

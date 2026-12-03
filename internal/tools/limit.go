@@ -24,7 +24,7 @@ func WithSearchObserver(ctx context.Context, o SearchObserver) context.Context {
 }
 
 // engineSearch is every query to the engine, behind the run's search limit.
-// Only the engine's own HTTP 429 lowers it, counted where each response
+// Only the engine's own HTTP 429 lowers it, applied where each response
 // arrives (saw429): the query's final error can be a cached refusal from a
 // resting pool member this query never asked, or hide a fresh 429 behind an
 // HTML fallback or another instance that answered. A site refusing a page
@@ -35,75 +35,88 @@ func (s *SearchTools) engineSearch(ctx context.Context, query string, domains []
 	if err != nil {
 		return nil, err
 	}
-	seen := &refusals{lim: s.Limiter}
+	seen := &refusals{lim: s.Limiter, slot: slot}
+	if slot != nil {
+		seen.queued = slot.Queued
+	}
 	res, err := searchIn(context.WithValue(ctx, refusalsKey{}, seen), s.Engine, query, domains)
-	n, wait := seen.result()
+	n, slot, queued := seen.result()
 	switch {
 	case n > 0:
-		slot.Done(limit.RateLimited, wait)
+		// Each 429 was applied when it came (Slot.RateLimited); reported
+		// again here, its pause started over from the query's end.
+		slot.Done(limit.Other, 0)
 	case err == nil:
 		slot.Done(limit.Success, 0)
 	default:
 		slot.Done(limit.Other, 0)
 	}
-	var queued time.Duration
-	if slot != nil {
-		queued = slot.Queued
-	}
 	observe(ctx, queued, n)
 	return res, err
 }
 
-// refusals are the engine's 429s during one query, with the longest
-// Retry-After any of them named. SearchStatus also says "rate-limited" for
-// a SearXNG that answered 200 with its upstream engines suspended or behind
-// a CAPTCHA: that is Google's verdict on the instance, which lasts minutes
-// to hours and which fewer searches at once from this run do not lift.
-// Taken as a 429, it held a run's searches at one at a time, each after a
-// pause and each failing all the same, and saved that limit for the next
-// day's runs. Only an HTTP 429 is recorded here, each one counted, and each
-// holds the search limit at once (Limiter.Hold): applied only when the
-// query was over, the pause let the query's own fallback and other queued
-// queries go to the engine inside its Retry-After.
+// refusals are the engine's 429s during one query, and the slot the query
+// holds now. SearchStatus also says "rate-limited" for a SearXNG that
+// answered 200 with its upstream engines suspended or behind a CAPTCHA: that
+// is Google's verdict on the instance, which lasts minutes to hours and which
+// fewer searches at once from this run do not lift. Taken as a 429, it held
+// a run's searches at one at a time, each after a pause and each failing all
+// the same, and saved that limit for the next day's runs. Only an HTTP 429
+// is recorded here, each one counted.
+//
+// A 429 is applied to the limit when it arrives, and the query's next
+// request (its HTML page, another instance) waits to be admitted again
+// (readmit): applied only when the query was over, the pause let the
+// query's own fallbacks reach the engine inside the Retry-After it asked
+// for, under a slot taken before the limit fell.
 type refusals struct {
-	lim  *limit.Limiter
-	mu   sync.Mutex
-	n    int
-	wait time.Duration
-	last time.Duration
+	lim    *limit.Limiter
+	mu     sync.Mutex
+	slot   *limit.Slot
+	n      int
+	queued time.Duration
+	// fresh is a 429 since the slot was admitted: the next request waits.
+	fresh bool
 }
 
 type refusalsKey struct{}
 
-func (r *refusals) result() (int, time.Duration) {
+func (r *refusals) result() (int, *limit.Slot, time.Duration) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.n, r.wait
+	return r.n, r.slot, r.queued
 }
 
-// waitOut429 sleeps out the Retry-After of the 429 the query just got, before
-// it asks the same instance again another way (its HTML page): asked at
-// once, the engine got a second request inside the pause it asked for.
-func waitOut429(ctx context.Context) {
+// readmit is called before a query sends another request after one of its
+// requests got a 429: it gives its slot back and waits for a new one, under
+// the lowered limit and after the pause, whichever request set it.
+func readmit(ctx context.Context) error {
 	r, ok := ctx.Value(refusalsKey{}).(*refusals)
-	if !ok {
-		return
+	if !ok || r.lim == nil {
+		return nil
 	}
 	r.mu.Lock()
-	d := r.last
+	if !r.fresh {
+		r.mu.Unlock()
+		return nil
+	}
+	r.fresh = false
+	old := r.slot
+	r.slot = nil
 	r.mu.Unlock()
-	if d <= 0 {
-		d = limit.DefaultCooldown
+	old.Done(limit.Other, 0)
+	slot, err := r.lim.Acquire(ctx)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.slot = slot
+	if slot != nil {
+		r.queued += slot.Queued
 	}
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-t.C:
-	case <-ctx.Done():
-	}
+	return err
 }
 
-// saw429 records resp when it is a 429 answering a query engineSearch sent.
+// saw429 records resp when it is a 429 answering a query engineSearch sent,
+// and applies it to the search limit at once.
 func saw429(ctx context.Context, resp *http.Response) {
 	if resp.StatusCode != http.StatusTooManyRequests {
 		return
@@ -115,9 +128,10 @@ func saw429(ctx context.Context, resp *http.Response) {
 	wait := min(limit.RetryAfter(resp.Header.Get("Retry-After"), time.Now()), limit.MaxCooldown)
 	r.mu.Lock()
 	r.n++
-	r.wait, r.last = max(r.wait, wait), wait
+	r.fresh = true
+	slot := r.slot
 	r.mu.Unlock()
-	r.lim.Hold(wait)
+	slot.RateLimited(wait)
 }
 
 func observe(ctx context.Context, queued time.Duration, limited int) {

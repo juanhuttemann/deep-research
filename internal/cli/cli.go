@@ -787,6 +787,9 @@ func effectiveConcurrency(cmd *cobra.Command, d Deps, st start) int {
 // requestedConcurrency is the concurrency asked for, replay or not: the
 // flag's (an instant run's 1 included), the plan's, or the configured one.
 func requestedConcurrency(cmd *cobra.Command, d Deps, st start) int {
+	if st.plan != nil && st.plan.Instant {
+		return 1 // instant holds it there, a flag's included (concurrencyOnPlan)
+	}
 	if p := runSettings(cmd, d).Concurrency; p > 0 && (st.plan == nil || cmd.Flags().Changed("concurrency")) {
 		return p
 	}
@@ -988,11 +991,13 @@ func concurrencyOnPlan(cmd *cobra.Command, st *start) {
 	if p, _ := cmd.Flags().GetInt("concurrency"); p > 0 {
 		st.plan.Concurrency = p
 	}
-	// An instant plan from before plans carried a concurrency is instant
-	// all the same: at 1 before the limits open. Read as the configured
-	// one, its --domains check searched at 3 before the final plan
+	// An instant plan runs at 1 whatever it or the flag says (instant holds
+	// it there, as the final plan does), and that has to hold before the
+	// limits open: an instant plan without the field (written before plans
+	// had one), or one switched to instant on the serve page keeping the
+	// brief's 2 or 3, checked its domains at that before the final plan
 	// lowered anything.
-	if st.plan.Instant && st.plan.Concurrency == 0 {
+	if st.plan.Instant {
 		st.plan.Concurrency = 1
 	}
 }

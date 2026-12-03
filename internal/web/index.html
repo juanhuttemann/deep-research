@@ -1706,6 +1706,10 @@ async function applyPlanEdit(key, value) {
     const turned = !!p.instant !== !!brief.instant;
     brief.depth = p.depth; brief.pinned_per_topic = p.pinned_per_topic || 0; brief.no_follow_ups = !!p.no_follow_ups;
     brief.report = p.report || {}; brief.instant = !!p.instant; brief.before = p.before || null;
+    // Its concurrency too: instant holds it at 1 and leaving puts the
+    // previous one back. Kept from before, a brief switched to instant
+    // launched its plan at 2 or 3.
+    brief.concurrency = p.concurrency || 0;
     if (turned) {
       // The topics as edited here, with what the page knows of each edit
       // (a typed search, the planner's name and search), are kept while

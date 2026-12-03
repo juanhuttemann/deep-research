@@ -128,7 +128,12 @@ func TestDecreaseIsThreeQuartersWithFloorOne(t *testing.T) {
 	}
 }
 
-func TestBurstOf429sLowersOnceAndANewCallsLowersAgain(t *testing.T) {
+// A burst of 8 calls with 7 refused shows the resource takes one: the
+// first 429 starts the decrease, the others take the limit to what the
+// burst showed. Applied once per burst, the limit took four bursts and four
+// pauses to get from 8 to 2. A 429 of a call admitted after that starts a
+// new decrease.
+func TestBurstOf429sLowersToWhatItShowedAndANewCallLowersAgain(t *testing.T) {
 	clk := newClock()
 	var changes []Change
 	l := New(Options{Name: "model", Ceiling: 8, Clock: clk, OnChange: func(c Change) { changes = append(changes, c) }})
@@ -139,20 +144,29 @@ func TestBurstOf429sLowersOnceAndANewCallsLowersAgain(t *testing.T) {
 	for _, s := range slots[:7] {
 		s.Done(RateLimited, 0)
 	}
-	if got := l.Limit(); got != 6 {
-		t.Fatalf("limit after a burst of 7 429s = %d, want 6 (one decrease)", got)
+	if got := l.Limit(); got != 1 {
+		t.Fatalf("limit after a burst of 8 with 7 429s = %d, want 1 (8 − 7)", got)
 	}
 	if st := l.Stats(); st.RateLimited != 7 {
 		t.Errorf("RateLimited = %d, want every 429 counted", st.RateLimited)
 	}
 	slots[7].Done(Success, 0)
 	clk.Advance(DefaultCooldown)
-	acquire(t, l).Done(RateLimited, 0)
-	if got := l.Limit(); got != 4 {
-		t.Fatalf("limit after a 429 following a success = %d, want 4 (a new cascade)", got)
+	acquire(t, l).Done(Success, 0) // a run of `limit` (1) successes raises it
+	if got := l.Limit(); got != 2 {
+		t.Fatalf("limit after a success at 1 = %d, want 2", got)
 	}
-	if len(changes) != 2 || changes[0].Reason != ReasonRateLimited || changes[0].From != 8 || changes[0].To != 6 {
+	acquire(t, l).Done(RateLimited, 0)
+	if got := l.Limit(); got != 1 {
+		t.Fatalf("limit 2 after a 429 of a later call = %d, want 1 (a new decrease)", got)
+	}
+	if len(changes) < 2 || changes[0].Reason != ReasonRateLimited || changes[0].From != 8 || changes[0].To != 6 {
 		t.Errorf("changes = %+v", changes)
+	}
+	for _, c := range changes {
+		if c.Reason == ReasonRateLimited && c.To >= c.From {
+			t.Errorf("rate-limited change %+v does not lower the limit", c)
+		}
 	}
 }
 
@@ -450,9 +464,9 @@ func TestNullStoreFileIsEmpty(t *testing.T) {
 
 // A burst's answers come back mixed. Each success between its 429s opened
 // a new burst, and against Exa one burst of 64 searches took the limit from
-// 64 to 20 in four steps; only a call admitted after the decrease may lower
-// it again.
-func TestMixedBurstLowersOnce(t *testing.T) {
+// 64 to 20 in four steps. A mixed burst lowers the limit to its successes
+// and no further; only a call admitted after that may lower it again.
+func TestMixedBurstLowersToItsSuccesses(t *testing.T) {
 	clk := newClock()
 	l := New(Options{Name: "search", Ceiling: 8, Clock: clk})
 	slots := make([]*Slot, 8)
@@ -466,13 +480,13 @@ func TestMixedBurstLowersOnce(t *testing.T) {
 			s.Done(Success, 0)
 		}
 	}
-	if got := l.Limit(); got != 6 {
-		t.Fatalf("a burst of 4 429s between 4 successes left the limit at %d, want 6 (one decrease)", got)
+	if got := l.Limit(); got != 4 {
+		t.Fatalf("a burst of 4 429s between 4 successes left the limit at %d, want 4 (what it took)", got)
 	}
 	clk.Advance(DefaultCooldown)
 	acquire(t, l).Done(RateLimited, 0)
-	if got := l.Limit(); got != 4 {
-		t.Fatalf("a 429 of a call admitted after the decrease left the limit at %d, want 4", got)
+	if got := l.Limit(); got != 3 {
+		t.Fatalf("a 429 of a call admitted after the decrease left the limit at %d, want 3", got)
 	}
 }
 
@@ -492,5 +506,39 @@ func TestSlotRecordsTheLimitsAroundIt(t *testing.T) {
 	}
 	if a.Before != 6 || a.After != 6 {
 		t.Errorf("the later success saw %d → %d, want 6 → 6", a.Before, a.After)
+	}
+}
+
+// A 429 that came back in the middle of a call (a search falling back to
+// another request) holds new admissions from when it arrived, for the
+// longest pause any call has asked for; the call ending afterwards does not
+// start the pause again. Applied at the call's end, the pause let the call's
+// own fallbacks through, and started over once it ended.
+func TestRateLimitedHoldsFromArrivalAndTheEndAddsNoPause(t *testing.T) {
+	clk := newClock()
+	l := New(Options{Name: "search", Ceiling: 4, Clock: clk})
+	a, b := acquire(t, l), acquire(t, l)
+	a.RateLimited(time.Second)
+	b.RateLimited(3 * time.Second) // another call's longer pause
+	if got := l.Limit(); got != 1 {
+		t.Fatalf("limit after both calls of a burst got 429s = %d, want 1 (none went through)", got)
+	}
+	clk.Advance(500 * time.Millisecond)
+	// Their fallbacks answered, inside the pause. Done(RateLimited) here
+	// started the pause over, from now.
+	a.Done(Other, 0)
+	b.Done(Other, 0)
+	ch := pending(l, context.Background())
+	waitQueued(t, l, 1)
+	clk.Advance(time.Second)
+	if admitted(ch) {
+		t.Fatal("admitted when the shorter pause ended, inside the longer one")
+	}
+	clk.Advance(1500 * time.Millisecond)
+	if !admitted(ch) {
+		t.Fatal("not admitted when the longest pause, counted from its 429, ended")
+	}
+	if st := l.Stats(); st.RateLimited != 2 {
+		t.Errorf("RateLimited = %d, want the two 429s", st.RateLimited)
 	}
 }

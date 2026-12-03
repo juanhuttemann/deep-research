@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -281,8 +282,7 @@ func TestStagesRoundTripBesideOlderRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := Open(path)
-	stages := []agent.StageStats{{Name: "Fact-Check", WallMS: 5200, ModelCalls: 8, Attempts: 10, Retries: 2, RateLimited: 2,
-		QueuedMS: 2100, InputTokens: 41000, OutputTokens: 6200, LimitMin: 6, LimitMax: 8}}
+	stages := []agent.StageStats{fullStage()}
 	if err := st.Save(&ResearchResult{ID: "new", ResearchResult: agent.ResearchResult{Question: "q2", Stages: stages}}); err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +293,17 @@ func TestStagesRoundTripBesideOlderRecords(t *testing.T) {
 	if runs[0].Stages != nil || runs[1].Stages != nil || runs[0].Analysis == nil || runs[1].Analysis == nil {
 		t.Errorf("older records = %+v, %+v", runs[0], runs[1])
 	}
-	if got := runs[2].Stages; len(got) != 1 || got[0] != stages[0] {
+	if got := runs[2].Stages; !reflect.DeepEqual(got, stages) {
 		t.Errorf("stages = %+v, want %+v", got, stages)
 	}
+}
+
+// fullStage has every field set and none at its zero value: a field lost on
+// the way to the file only shows when it was not zero to begin with.
+func fullStage() agent.StageStats {
+	reasoning, cached := int64(900), int64(12000)
+	return agent.StageStats{Name: "Fact-Check", WallMS: 5200, ModelCalls: 8, Attempts: 10, Retries: 2, RateLimited: 2,
+		QueuedMS: 2100, CallMS: 31000, InputTokens: 41000, OutputTokens: 6200, ReasoningTokens: &reasoning,
+		CachedTokens: &cached, WastedTokens: 3100, Searches: 4, SearchRateLimited: 1, SearchQueuedMS: 800,
+		LimitMin: 2, LimitMax: 8}
 }

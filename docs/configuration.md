@@ -390,16 +390,19 @@ calls at once, during the fact-check) and the search engine (up to
 flight, which starts at its ceiling and lowers itself when the service answers
 **429** (too many requests), Anthropic's **529** (overloaded) included:
 
-- A 429 multiplies the limit by 0.75, rounded down, never below 1 (8 → 6 → 4
-  → 3 → 2 → 1). Only the first 429 of a burst counts: the calls already in
-  flight when it came answer 429 too, and each one cutting the limit again
-  would take 8 to 1 in one burst. Only a call started after the limit fell
-  can lower it again: a burst's answers come back mixed, and taking each
-  success between its 429s as the end of the burst cut it four times.
+- The first 429 of a burst multiplies the limit by 0.75, rounded down,
+  never below 1. The burst's other 429s then lower it to what the burst
+  showed the service takes: the calls sent at once less those refused (8
+  sent, 6 refused: 2 at once), never below 1. Taking a quarter off per
+  burst instead needed four bursts, each with its refusals and its pause,
+  to get from 8 to 2. Only a call started after the limit fell can start
+  another decrease.
 - After a 429, nothing new starts for the provider's `Retry-After`, else 2
   seconds, at most a minute. A retried call waits its turn like any other.
   A call's 429s do not use up its `model_call_retries`: it goes back in the
-  queue, up to 8 times.
+  queue, up to 8 times. A search that gets a 429 and tries again another way
+  (the instance's HTML page, the next instance of a pool) waits its turn
+  the same way first.
 - Each run of as many answered calls in a row as the limit raises it by one,
   never back to the level that got the 429 in the same run.
 - A page a website refuses with 429 while the run reads it does not count: one

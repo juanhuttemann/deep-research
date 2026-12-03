@@ -39,10 +39,12 @@ func TestSearXNG429LowersTheSearchLimit(t *testing.T) {
 	if _, err := st.Search(ctx, "heat pumps", nil); SearchStatus(err) != "rate-limited" {
 		t.Fatalf("err = %v, want the engine's 429", err)
 	}
-	if got := st.Limiter.Limit(); got != 2 {
-		t.Errorf("limit = %d after a 429 at 3, want 2", got)
+	// Its JSON answered 429 (3 → 2), and its HTML page, asked only once
+	// the query was admitted again after the pause, answered 429 too: a
+	// refusal after the pause, which lowers it again (2 → 1).
+	if got := st.Limiter.Limit(); got != 1 {
+		t.Errorf("limit = %d after a 429 at 3 and another after its pause, want 1", got)
 	}
-	// Its JSON and then its HTML page both answered 429: two refusals.
 	if seen.searches != 1 || seen.rl != 2 {
 		t.Errorf("observed %d searches, %d 429s; want 1 and 2", seen.searches, seen.rl)
 	}
@@ -147,16 +149,19 @@ func TestSearchCountsFreshEngine429sOnly(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatalf("first query: %v, want the second instance's answer", err)
 	}
-	if got := st.Limiter.Limit(); got != 2 || seen.rl != 2 {
-		t.Fatalf("after two 429s then an answer: limit %d, %d 429s observed; want 2 (one decrease) and 2", got, seen.rl)
+	ended := time.Now()
+	// The query ended on an answer: its end starts no pause of its own.
+	admittedAtOnce(t, st.Limiter)
+	// The JSON's 429 (3 → 2), then the HTML page's, asked after the pause
+	// under the lower limit (2 → 1).
+	if got := st.Limiter.Limit(); got != 1 || seen.rl != 2 {
+		t.Fatalf("after two 429s then an answer: limit %d, %d 429s observed; want 1 and 2", got, seen.rl)
 	}
 	mu.Lock()
-	if len(at) != 2 || at[1].Sub(at[0]) < 900*time.Millisecond {
-		t.Errorf("the HTML fallback asked %v after the JSON's 429, want its Retry-After of 1s", at[len(at)-1].Sub(at[0]))
-	}
+	pausedBetween(t, at, ended)
 	mu.Unlock()
-	if len(changes) != 1 || changes[0].RetryAfter != time.Second {
-		t.Errorf("changes %+v, want one decrease holding for the 429's Retry-After of 1s", changes)
+	if len(changes) != 2 || changes[0].RetryAfter != time.Second || changes[1].RetryAfter != time.Second {
+		t.Errorf("changes %+v, want two decreases, each holding for its 429's Retry-After of 1s", changes)
 	}
 	mu.Lock()
 	asked := hitsA
@@ -168,5 +173,35 @@ func TestSearchCountsFreshEngine429sOnly(t *testing.T) {
 	defer mu.Unlock()
 	if hitsA != asked || seen.rl != 2 {
 		t.Errorf("second query: the resting instance asked %d more times, %d 429s observed in all; want 0 and 2", hitsA-asked, seen.rl)
+	}
+}
+
+// admittedAtOnce fails t when l does not admit a call within 300ms.
+func admittedAtOnce(t *testing.T, l *limit.Limiter) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	slot, err := l.Acquire(ctx)
+	if err != nil {
+		t.Errorf("a query right after the first ended waited: %v; want none once the first has waited out its pauses", err)
+		return
+	}
+	slot.Done(limit.Success, 0)
+}
+
+// pausedBetween checks the refusing instance's two requests (JSON, then
+// HTML) and the query's end were each a Retry-After (1s) apart: the HTML
+// page and the pool's next instance, the same engine's, were asked only
+// once the query was admitted again after the 429 before them.
+func pausedBetween(t *testing.T, at []time.Time, ended time.Time) {
+	t.Helper()
+	if len(at) != 2 {
+		t.Fatalf("the refusing instance was asked %d times, want 2 (JSON, then HTML)", len(at))
+	}
+	if d := at[1].Sub(at[0]); d < 900*time.Millisecond {
+		t.Errorf("the HTML fallback asked %v after the JSON's 429, want its Retry-After of 1s", d)
+	}
+	if d := ended.Sub(at[1]); d < 900*time.Millisecond {
+		t.Errorf("the second instance answered %v after the HTML's 429, want its Retry-After of 1s first", d)
 	}
 }

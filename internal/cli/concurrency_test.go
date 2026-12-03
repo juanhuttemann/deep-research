@@ -8,7 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -287,6 +287,25 @@ func TestLegacyInstantPlanOpensItsLimitsAtOne(t *testing.T) {
 	}
 }
 
+// An instant plan carrying a higher concurrency (a serve brief switched to
+// instant kept its 3) still opens its limits at 1, the limits its domains
+// are then checked under, and so does one handed a --concurrency within the
+// ceiling. (This harness has no web search to check domains with.)
+func TestInstantPlanOpensItsLimitsAtOneWhateverItCarries(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "plan.json")
+	plan := `{"question":"q","instant":true,"concurrency":3,"depth":{"key":"instant"},"sub_topics":[{"id":"1","name":"q","query":"q"}]}`
+	if err := os.WriteFile(path, []byte(plan), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"--plan", path}, {"--plan", path, "--concurrency", "3"}} {
+		got := limitsOf(t, dir, 3, args...)
+		if got.SearchCeiling != 1 || got.ModelCeiling != 1 {
+			t.Errorf("%v: an instant plan at 3 opened its limits at search %d, model %d; want 1 and 1", args, got.SearchCeiling, got.ModelCeiling)
+		}
+	}
+}
+
 // The stages a run measured reach both of its files as they were recorded:
 // the .json beside the report and the trace.
 func TestStagesReachTheRunJSONAndTheTrace(t *testing.T) {
@@ -319,9 +338,7 @@ func TestStagesReachTheRunJSONAndTheTrace(t *testing.T) {
 	}
 	read("*.json", &run)
 	read("*.trace.json", &trace)
-	if len(run.Stages) == 0 || !slices.EqualFunc(run.Stages, trace.Stages, func(a, b agent.StageStats) bool {
-		return a.Name == b.Name && a.WallMS == b.WallMS && a.ModelCalls == b.ModelCalls && a.WastedTokens == b.WastedTokens
-	}) {
+	if len(run.Stages) == 0 || !reflect.DeepEqual(run.Stages, trace.Stages) {
 		t.Errorf("run .json stages %+v, trace stages %+v; want the same, and some", run.Stages, trace.Stages)
 	}
 }

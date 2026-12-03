@@ -412,9 +412,9 @@ resource limit, decided apart from it, and never by a model.
 `internal/limit` is that limit: an additive-increase, multiplicative-decrease
 limiter (`limit.Limiter`) after NVIDIA NeMo Data Designer's, adapted to
 drsh's small integer limits. A 429 (or 529) from the resource itself lowers
-it by a quarter, once per burst (only a call admitted after the last decrease
-lowers it again: the burst's other answers, 429s and successes mixed, are
-counted, not applied), and holds
+it by a quarter, and the same burst's other 429s take it down to what the
+burst showed the resource takes (its calls less its refusals; only a call
+admitted after the last decrease starts another), and holds
 new admissions for its `Retry-After`; each run of `limit` successes raises it
 by one, never back to the level that got the 429 in the same run. A run has
 one per resource, made by the CLI before the first call (`cli.throttle`,
@@ -429,7 +429,7 @@ one per resource, made by the CLI before the first call (`cli.throttle`,
   timeout (`tries`): the limit's cooldown is its pause, and the call goes
   back in the queue, up to 8 rate-limited tries (`maxRateLimited`). Counted
   as retries, they ran a call out of attempts while the limit was still
-  coming down: from 8 to 2 takes four bursts. Its ceiling is
+  coming down. Its ceiling is
   `ui.ModelCeiling`: the fact-check's fan-out (`MaxCheckCalls`, 8) at the
   default concurrency or above, the concurrency below it. The fact-check
   still launches its parts at once (`checkAll`); they queue here. A daily
@@ -438,10 +438,14 @@ one per resource, made by the CLI before the first call (`cli.throttle`,
   the lead searches, the sub-agents' queries, the domain check). Its ceiling is
   the run's concurrency. Page reads are not under it: they go to many sites,
   and one site refusing a reader is not the engine's capacity. Only the
-  engine's own HTTP 429 lowers it, recorded where each response arrives
-  (`saw429`, with its Retry-After) rather than read from the query's final
-  error: that can be a resting pool member's old refusal, or hide a fresh 429
-  behind an HTML fallback or another instance that answered. A SearXNG that
+  engine's own HTTP 429 lowers it, applied where each response arrives
+  (`saw429` → `limit.Slot.RateLimited`, with its Retry-After) rather than
+  read from the query's final error: that can be a resting pool member's old
+  refusal, or hide a fresh 429 behind an HTML fallback or another instance
+  that answered. A query's next request after a 429 (the instance's HTML
+  page, the pool's next instance) gives its slot back and waits to be
+  admitted again (`readmit`), so it goes out under the lowered limit and
+  after the pause, and the query's end adds no pause of its own. A SearXNG that
   answers 200 with its upstream engines suspended or behind a CAPTCHA is
   reported as rate-limited, but fewer searches from this run do not lift a
   suspension, and taken as a 429 it held a run's searches at one at a time.

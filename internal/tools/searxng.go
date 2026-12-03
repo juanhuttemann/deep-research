@@ -167,6 +167,12 @@ func (c *SearXNGClient) Search(ctx context.Context, query string) ([]SearchResul
 			failed.errs = append(failed.errs, fmt.Errorf("%s: %w", in.url, why))
 			continue
 		}
+		// After a 429 the next instance is asked only once the query is
+		// admitted again: one limit covers the engine's instances.
+		if err := readmit(ctx); err != nil {
+			failed.errs = append(failed.errs, fmt.Errorf("%s: %w", in.url, err))
+			break
+		}
 		res, err := c.searchOne(ctx, in, query)
 		if err == nil && (len(res) > 0 || !pool) {
 			c.prefer(in)
@@ -427,11 +433,11 @@ func (c *SearXNGClient) searchOne(ctx context.Context, in *searxInstance, query 
 		if html = refusedJSON(err); html {
 			in.html.Store(true)
 		}
-		if he, ok := errors.AsType[*httpError](err); ok && he.Code == http.StatusTooManyRequests && html {
-			waitOut429(ctx)
-		}
 	}
 	if html {
+		if err := readmit(ctx); err != nil {
+			return nil, err
+		}
 		res, err = c.searchHTML(ctx, in.url, query)
 	}
 	for i := range res {

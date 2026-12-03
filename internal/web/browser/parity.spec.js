@@ -316,6 +316,26 @@ test("[throttle] the plan's concurrency survives the review into the run", async
   expect(launched[0].plan.concurrency).toBe(1);
 });
 
+test("[throttle] a brief switched to instant launches its plan at the instant's concurrency", async ({ page }) => {
+  // Kept from before the switch, the brief's 3 went to the run with an
+  // instant plan, whose domain checks then searched at 3.
+  const launched = [];
+  await serve(page, 1);
+  await page.route("**/api/plan", route => {
+    const body = route.request().postDataJSON();
+    const instant = body.key === "mode" && body.value === "instant";
+    route.fulfill({ json: { ...plan, ...body.plan, ...planSettings,
+      ...(instant ? { instant: true, concurrency: 1, depth: { key: "instant" }, sub_topics: [{ id: "1", name: question, query: question }] } : {}) } });
+  });
+  await page.route("**/api/run", route => { launched.push(route.request().postDataJSON()); return route.fulfill({ status: 202, body: "" }); });
+  await review(page, { ...plan, concurrency: 3 }, {});
+  await page.evaluate(() => refreshPlan("mode", "instant"));
+  await page.locator("#start").click();
+  await expect.poll(() => launched.length).toBe(1);
+  expect(launched[0].plan.instant).toBe(true);
+  expect(launched[0].plan.concurrency).toBe(1);
+});
+
 test("[counts] counts and times read as the terminal's", async ({ page }) => {
   await serve(page);
   await expect(page.locator("#n-tokens")).toHaveText("1.2M");

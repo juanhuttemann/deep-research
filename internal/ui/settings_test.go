@@ -322,3 +322,19 @@ func TestPlanKeepsItsConcurrency(t *testing.T) {
 		t.Errorf("a negative concurrency was read")
 	}
 }
+
+// A plan switched to instant in the review comes back at concurrency 1,
+// and leaving instant puts its own back: the serve page takes the
+// concurrency from that answer, and kept its 3 into an instant run.
+func TestInstantSwitchCarriesItsConcurrency(t *testing.T) {
+	p := newTestPlan("standard", []SubTopic{{ID: "1", Name: "a", Query: "a"}, {ID: "2", Name: "b", Query: "b"}})
+	p.Concurrency = 3
+	ip, err := ApplyToPlan(p, SettingMode, ModeInstant)
+	if err != nil || !ip.Instant || ip.Concurrency != 1 {
+		t.Fatalf("to instant: %+v, %v; want instant at concurrency 1", ip, err)
+	}
+	back, err := ApplyToPlan(ip, SettingMode, "standard")
+	if err != nil || back.Instant || back.Concurrency != 3 {
+		t.Errorf("back from instant: concurrency %d, %v; want its 3", back.Concurrency, err)
+	}
+}

@@ -1541,11 +1541,17 @@ took and cost, in the order it ran them: `name` (`Plan`, `Revisits`,
 the model limit, summed over calls) and `call_ms` (time in attempts),
 `input_tokens` and `output_tokens` (every token billed, failed attempts
 included), `reasoning_tokens` and `cached_tokens` when the provider reports
-them, `wasted_tokens` (those of attempts that failed), `searches`,
+them, `wasted_tokens` (those of attempts that failed, and of answers billed
+and thrown away: cut off, declined, or a fact-check with nothing usable in
+it), `searches`,
 `search_rate_limited` and `search_queued_ms`, and `limit_min` and
 `limit_max`, the lowest and highest model limit a call of the stage started
-under. The Plan stage includes the time a clarifying question waited for
-its answer. `tokens` stays the run's total. A `--trace` file carries the
+under. The Plan stage leaves out the time a clarifying question waited for
+its answer. A run started from a plan made elsewhere (`--plan`, the serve
+page's or the Pi extension's review) counts only its own process: the
+planning, clarifying and refining done before the plan was handed over are
+not in it, and a plan with no planning in this run records no Plan stage.
+`tokens` stays the run's total. A `--trace` file carries the
 same `stages`, and each of its `phases` names its `stage`.
 `passages` lists every quote the fact-check gave, with `verdict` (its index
 in `fact_check.verdicts`), `page` (its key in `pages`, empty when the run

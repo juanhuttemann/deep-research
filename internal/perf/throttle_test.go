@@ -287,7 +287,7 @@ func checkUncapped(t *testing.T, now outcome) {
 func checkCapped(t *testing.T, now, next, before outcome) {
 	t.Helper()
 	if now.decreases == 0 || int64(now.decreases) >= now.limited {
-		t.Errorf("%d decreases for %d 429s: want at least one, and at most one per burst", now.decreases, now.limited)
+		t.Errorf("%d decreases for %d 429s: want at least one, and fewer than the 429s", now.decreases, now.limited)
 	}
 	if f := failedChecks(now); f != 0 {
 		t.Errorf("%d fact-check parts failed under the limit", f)

@@ -715,3 +715,28 @@ func TestARetriedRevisitIsRecordedThroughTwoResumes(t *testing.T) {
 		t.Errorf("replayed after two resumes: %+v (%v), want the page read on resume", det, err)
 	}
 }
+
+// A trace keeps each stage as the run measured it, every field: the run's
+// .json and the trace are compared against each other elsewhere, which a
+// field dropped from both would pass.
+func TestTraceKeepsEveryStageField(t *testing.T) {
+	reasoning, cached := int64(900), int64(12000)
+	stages := []agent.StageStats{{Name: "Fact-Check", WallMS: 5200, ModelCalls: 8, Attempts: 10, Retries: 2, RateLimited: 2,
+		QueuedMS: 2100, CallMS: 31000, InputTokens: 41000, OutputTokens: 6200, ReasoningTokens: &reasoning,
+		CachedTokens: &cached, WastedTokens: 3100, Searches: 4, SearchRateLimited: 1, SearchQueuedMS: 800,
+		LimitMin: 2, LimitMax: 8}}
+	r := Record(nil, "q", "standard", 3)
+	r.trace.Plan = []agent.SubTopic{{ID: "1"}}
+	r.SetStages(stages)
+	path := filepath.Join(t.TempDir(), "run.trace.json")
+	if err := r.Write(path); err != nil {
+		t.Fatal(err)
+	}
+	tr, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(tr.Stages, stages) {
+		t.Errorf("trace stages %+v, want %+v", tr.Stages, stages)
+	}
+}

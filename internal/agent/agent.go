@@ -1039,7 +1039,10 @@ func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt stri
 		u := out.Usage()
 		rec.in, rec.out, rec.reasoning, rec.cached = u.InputTokenCount, u.OutputTokenCount, u.ReasoningTokenCount, u.CachedInputTokenCount
 	}
-	if bill, ok := ctx.Value(billKey{}).(*atomic.Int64); ok {
+	// Only an answer the caller gets can be thrown away by it: a failed
+	// attempt's tokens are already waste, and adding them here counted
+	// them twice when the final answer was unusable too.
+	if bill, ok := ctx.Value(billKey{}).(*atomic.Int64); ok && callErr == nil {
 		bill.Add(rec.in + rec.out)
 	}
 	stageOf(ctx).attempt(rec)

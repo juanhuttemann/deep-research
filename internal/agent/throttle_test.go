@@ -512,3 +512,33 @@ func TestReplayUpdatesTheModelEntryOnly(t *testing.T) {
 		t.Errorf("search entry %+v, %v; want the 1 it had", e, ok)
 	}
 }
+
+// An attempt billed and then failed mid-stream is waste once, when it
+// fails. When the retry's answer was unusable too, the discard added the
+// failed attempt's tokens a second time.
+func TestFailedThenUnusableFactCheckIsWastedOnce(t *testing.T) {
+	var n atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"I could not check these claims.\"},\"finish_reason\":null}]}\n\n")
+		if n.Add(1) == 1 {
+			fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[],\"usage\":{\"prompt_tokens\":300,\"completion_tokens\":40,\"total_tokens\":340}}\n\n")
+			fmt.Fprint(w, "data: {\"error\":{\"message\":\"upstream reset\",\"code\":502}}\n\n")
+			return
+		}
+		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n")
+		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	t.Cleanup(srv.Close)
+	a, _, _ := throttled(t, srv, 5*time.Second, limit.Store{})
+	st := NewStage("Fact-Check", time.Now())
+	fc, err := a.FactCheck(WithPart(WithStage(context.Background(), st), "part 1"), "claims")
+	if err != nil || len(fc.Verdicts) != 0 || n.Load() != 2 {
+		t.Fatalf("FactCheck = %+v, %v after %d requests; want an empty answer on the second", fc, err, n.Load())
+	}
+	s := st.Stats()
+	if s.Attempts != 2 || s.InputTokens != 400 || s.OutputTokens != 60 || s.WastedTokens != 460 {
+		t.Errorf("stage %+v; want 2 attempts, 400 in, 60 out, all 460 wasted once", s)
+	}
+}
