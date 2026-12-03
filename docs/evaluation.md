@@ -208,3 +208,61 @@ Thresholds a change of concurrency is held to:
   fewer 429s than the first.
 
 A threshold missed is reported with its numbers, not loosened.
+
+Two things to know before reading the time thresholds:
+
+- **Run-to-run spread dwarfs them.** The same question, build and settings
+  took from 43 s to 150 s with no 429 at all: the model writes a longer or
+  shorter plan and analysis, plans a follow-up round or not, finds more or
+  fewer claims, and the provider answers the same call in 10 s or 40 s. A
+  normal-provider arm, where no limit ever acts, moved 6–12 s between two
+  batches of nine. A median of nine runs cannot show a 5–10% difference;
+  that takes many times more runs per arm. What the limits change is
+  steadier and is what to compare first: 429s per run, queued time in the
+  Fact-Check stage, retries, and claims checked.
+- **A baseline that does less is faster.** Under a rate limit the baseline
+  gives up a fact-check part once its retries are spent, so it ends sooner
+  having checked fewer claims. Report claims checked beside time.
+
+A baseline from before `stages` records none. Measure it from outside: log
+every request the harness or proxy sends (start, end, outcome, the
+provider's usage) and assign each to the phase it started in, by the
+`--jsonl` phase events. Queued time cannot be seen that way, retries are
+the 429s, and a billed answer the run threw away cannot be told from a
+used one, so its wasted tokens read 0 whatever was discarded.
+
+### Results: adaptive concurrency
+
+deepseek/deepseek-v4.1-flash-1017 through the Pi bridge, SearXNG and
+Firecrawl, three public questions (quick, standard, deep) three times each:
+nine runs per arm and condition. Rate-limited is the proxy at `-k 2`. A is
+the baseline (485cfde), measured from outside as above. B (a fresh cache)
+and X (a cache seeded from a rate-limited B run's saved limits, kept across
+its runs) are 6ff4e0d. Medians over nine runs, ranges in brackets:
+
+| condition | arm | total s | 429s | tokens k | claims checked / made | failed runs |
+|---|---|---|---|---|---|---|
+| rate-limited | A | 72 (55–96) | 9 (5–15) | 79 (70–91) | 62 / 176 | 0 |
+| rate-limited | B | 97 (43–150) | 7 (1–10) | 115 (78–129) | 193 / 193 | 0 |
+| rate-limited | X | 84 (60–139) | 1 (1–1) | 103 (98–119) | 177 / 177 | 0 |
+| normal | A | 67 (49–142) | 0 | 101 (61–124) | 179 / 179 | 0 |
+| normal | B | 80 (43–108) | 0 | 107 (61–121) | 166 / 173 | 0 |
+| normal | X | 81 (55–119) | 0 | 100 (92–123) | 150 / 150 | 0 |
+
+Against the thresholds:
+
+- **Missed: median total time**, in both conditions and both new arms. It
+  was accepted, on the spread above.
+- **Missed: 429s on a first run** (B: 7 vs 9, not 50% fewer). A first run
+  starts at the ceiling and takes the same opening burst as the baseline.
+- **Met: 429s with a saved limit** (X: 1 vs 9). Every X run took a single
+  429.
+- **No difference to measure: failed runs and wasted tokens.** No arm
+  failed a run. Wasted tokens are 0 in every arm: a 429 bills nothing, and
+  no answer was cut off. A's 0 cannot include discarded answers (see
+  above).
+- **Claims checked, rate-limited:** the baseline checked 62 of 176 claims.
+  B and X checked every claim they made.
+- **Normal B, 7 claims unchecked:** in one run the model answered its
+  fact-check calls at the first try, with no 429 and the limit at 8, but
+  gave verdicts for four of eleven claims.
