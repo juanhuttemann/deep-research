@@ -412,12 +412,26 @@ resource limit, decided apart from it, and never by a model.
 `internal/limit` is that limit: an additive-increase, multiplicative-decrease
 limiter (`limit.Limiter`) after NVIDIA NeMo Data Designer's, adapted to
 drsh's small integer limits. A 429 (or 529) from the resource itself lowers
-it by a quarter, and the same burst's other 429s take it down to the calls
-still in flight and not refused when each comes back, what the resource is
-taking (only a call admitted after the last decrease starts another), and
-holds
-new admissions for its `Retry-After`; each run of `limit` successes raises it
-by one, never back to the level that got the 429 in the same run. A run has
+it by a quarter and opens a burst: the calls in flight at that moment not
+yet refused. The burst's other 429s take the limit down to what the
+resource took while it refused them: for each refused call of the burst,
+the most calls not refused so far that were in flight at one moment of its
+life (`Slot.overlap`, `busiest`), admitted before it or after, running or
+done, even those answered before the first 429 came back; calls that ran
+one after another on one slot count once. Opening a burst moves the
+limiter's epoch; trimming it does not. Only a call admitted after the
+burst opened can open another; a 429 of a call refused in an earlier burst
+is counted and extends the pause, but changes the limit no more. Every
+cut, the opening and each trim (`cuts`), makes a search admitted before
+it and not yet sent wait for a new admission (`Slot.Sent`). Each 429
+holds new admissions for its `Retry-After`; each run of `limit` successes raises it
+by one, never back to the level that got the 429 in the same run. Its
+changes reach the run's throttle event (`Options.OnChange`) one at a time,
+in the order they were made, outside its lock, so a later decrease is never
+shown before an earlier one; a decrease is saved (`Options.Save`,
+`Store.Lower`, which keeps the least) at once by the call that made it,
+never waiting behind an earlier event, and its event is told only once it
+is saved, so no event shows a limit the file does not hold yet. A run has
 one per resource, made by the CLI before the first call (`cli.throttle`,
 `agent.impl.Throttle`):
 
@@ -440,13 +454,49 @@ one per resource, made by the CLI before the first call (`cli.throttle`,
   the run's concurrency. Page reads are not under it: they go to many sites,
   and one site refusing a reader is not the engine's capacity. Only the
   engine's own HTTP 429 lowers it, applied where each response arrives
-  (`saw429` → `limit.Slot.RateLimited`, with its Retry-After) rather than
+  (`sawResponse` → `limit.Slot.RateLimited`, with its Retry-After) rather than
   read from the query's final error: that can be a resting pool member's old
   refusal, or hide a fresh 429 behind an HTML fallback or another instance
-  that answered. A query's next request after a 429 (the instance's HTML
-  page, the pool's next instance) gives its slot back and waits to be
-  admitted again (`readmit`), so it goes out under the lowered limit and
-  after the pause, and the query's end adds no pause of its own. A SearXNG that
+  that answered. Every request of a query after its first (the instance's
+  HTML page, the pool's next instance), whatever the one before it got,
+  gives its slot back and waits to be admitted again (`admitRequest`), so
+  it goes out under the limit and after any pause as they stand, another
+  query's included, and the query's end adds no pause of its own. Each
+  request's slot is settled by its own answer: a 2xx is a success the limit
+  recovers on once its whole body has been read as an answer (`readAnswer`:
+  a JSON object whose `results` are a list, empty or not, with nothing cut
+  off or after it, within the read cap, or a results page read whole
+  within its 4 MiB cap and parsed; a page cut off by its connection is a
+  failed search, and a pool asks its next instance),
+  whatever the query ends with; a 2xx whose body times out, is cut short,
+  runs past the cap, does not decode, or is `null` or an error envelope is
+  a failure. A 429, already applied when its
+  headers arrived, ends as `limit.Applied`, changing nothing a second time.
+  A query that sends no request (every pool instance resting) ends as
+  `limit.Unsent`: it changes nothing, is not counted as a search, is no
+  part of a burst's load, and does not make the run a clean one that
+  raises the saved limit. The search limiter is `Deferred`: a slot is part
+  of the engine's load from the moment its request goes out
+  (`Slot.Sent`, in `admitRequest`), not from admission, so a query still
+  looking at a pool of resting instances never adds to what a burst's
+  refusals say the engine took. A slot a 429 overtook before its request
+  went out (a cut since its admission, or a pause running) may not send:
+  it ends unsent and the request waits for a new admission, after the
+  pause, rather than going out inside it as one of that burst. Once
+  admitted, a pool's request goes out only if its instance may still be
+  asked (`WithReady`, which checks the instance's rest and marks the slot
+  sent as one step under the instance's lock, so a rest set first always
+  stops it; the request itself goes out after): one another query benched
+  while it waited is
+  skipped as a resting one is, and the query keeps its slot, unsent, for
+  the next instance; one this query already sent its JSON request to was
+  searched, and its refusal is kept rather than counted as a skip, under
+  the rest the other query set (not rested again for it). A 429 to an
+  instance's HTML page, the last request a query makes to it, rests a
+  pool's instance as its headers arrive, before the limiter is told and
+  before its body is read, and only then: the end of that answer does not
+  rest it again over a newer rest another query set. A JSON request
+  benched before it went out is a skip, whatever the rest it found. A SearXNG that
   answers 200 with its upstream engines suspended or behind a CAPTCHA is
   reported as rate-limited, but fewer searches from this run do not lift a
   suspension, and taken as a 429 it held a run's searches at one at a time.

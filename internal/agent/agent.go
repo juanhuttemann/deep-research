@@ -220,6 +220,11 @@ type Analysis struct {
 	// transiently in memory so governance can distinguish question-echoed
 	// figures from invented ones.
 	Question string `json:"-"`
+	// Billed is the tokens of the attempt that gave this answer, as
+	// FactCheckResult.Billed: the Driver counts them as waste (Waste) when
+	// it discards the whole answer (a malformed analysis asked again, a
+	// repair with no revision it can use).
+	Billed int64 `json:"-"`
 }
 
 // Computation is one operation over claims' stated values or earlier
@@ -349,6 +354,15 @@ type FactCheckResult struct {
 	// SweepVerdicts holds candidate contradiction/dispute findings from the
 	// global cross-source sweep; verified against fetched pages before overriding.
 	SweepVerdicts []Verdict `json:"-"`
+	// Billed is the tokens of the attempt that gave this answer: the Driver
+	// counts them as waste (Waste) when it can use nothing of the answer.
+	// Failed attempts before it are not in it; they are counted as waste
+	// when they fail. An answer with no judgement at all is counted as
+	// waste here, where it is parsed (a sweep's empty verdicts list aside).
+	Billed int64 `json:"-"`
+	// SweepBilled is the bill of the sweep answers in SweepVerdicts, which
+	// the Driver counts as waste if they change no verdict.
+	SweepBilled int64 `json:"-"`
 	// RepairNote records any syntax repair or salvage applied while parsing
 	// the model's fact-check reply.
 	RepairNote string `json:"-"`
@@ -849,7 +863,12 @@ type openAttempt func(context.Context) (ctx context.Context, report func(string)
 func (a *impl) callStreaming(ctx context.Context, ag *agent.Agent, prompt, effort string,
 	newProgress func() streamProgress, opts ...agent.Option) (string, error) {
 	streamOpts := slices.Concat([]agent.Option{agent.Stream(true)}, a.params(effort, true), opts)
-	out, err := a.callWith(ctx, ag, prompt, func(ctx context.Context) (context.Context, func(string), func()) {
+	// The stream's bill is its own until it is known to be the answer: an
+	// empty stream is asked again without streaming, and kept in the
+	// caller's bill, its tokens went for used with the answer that replaced
+	// it.
+	sctx, streamBill := withBill(ctx)
+	out, err := a.callWith(sctx, ag, prompt, func(ctx context.Context) (context.Context, func(string), func()) {
 		var th thoughts
 		part, progress := partOf(ctx), newProgress()
 		report, stop := tickProgress(func(p string) {
@@ -870,9 +889,13 @@ func (a *impl) callStreaming(ctx context.Context, ag *agent.Agent, prompt, effor
 	// all. Asking again without streaming costs one call on those servers and
 	// nothing on the rest.
 	if err == nil && strings.TrimSpace(out) == "" {
+		stageOf(ctx).discard(streamBill.Load()) // billed, and nothing in it
 		a.log("no streamed response; asking again without streaming")
 		a.callState(ctx, CallState{State: CallWaiting, Attempt: 1})
 		return a.call(ctx, ag, prompt, effort, opts...)
+	}
+	if bill, ok := ctx.Value(billKey{}).(*atomic.Int64); ok {
+		bill.Add(streamBill.Load())
 	}
 	return out, err
 }
@@ -2183,12 +2206,16 @@ type FollowUpQuery struct {
 // that does not parse is no follow-up, not a failed run.
 func (a *impl) FollowUps(ctx context.Context, prompt string) ([]FollowUpQuery, error) {
 	a.log(fmt.Sprintf("%-10s  %s · %s", "follow-up", a.model, a.effortLabel(a.effort.Analyze)))
+	ctx, bill := withBill(ctx)
 	out, err := a.followUps(ctx, prompt)
 	if err != nil {
 		return nil, err
 	}
 	m, ok := parseJSONObject(out)
 	if !ok {
+		// Billed, and thrown away: the run goes on as if no follow-up was
+		// asked for, and its tokens were counted as used.
+		stageOf(ctx).discard(bill.Load())
 		a.log(fmt.Sprintf("the follow-up searches did not parse (%d characters): %q", len(out), clip(strings.TrimSpace(out), 200)))
 		return nil, nil
 	}
@@ -2199,16 +2226,42 @@ func (a *impl) FollowUps(ctx context.Context, prompt string) ([]FollowUpQuery, e
 			qs = append(qs, FollowUpQuery{Name: strings.TrimSpace(names[raw]), Query: q})
 		}
 	}
+	if len(qs) == 0 && !noFollowUpsAsked(m) {
+		// An object with no query in it — no list, a list of something
+		// else, or entries without a query — is thrown away as prose is.
+		// An empty list says nothing is left open, and is an answer.
+		stageOf(ctx).discard(bill.Load())
+		a.log(fmt.Sprintf("the follow-up searches held no query (%d characters): %q", len(out), clip(strings.TrimSpace(out), 200)))
+	}
 	return qs, nil
+}
+
+// noFollowUpsAsked reports whether m answers with an empty list of
+// follow-up searches: the list the queries are read from (followUpEntries)
+// is there, and empty. Checked under either key apart from that choice, a
+// reply whose queries were read from a list holding none was credited for
+// an empty list under the other key.
+func noFollowUpsAsked(m map[string]any) bool {
+	if v, ok := m["follow_up"].([]any); ok && len(v) > 0 {
+		return false // the list read, and not empty
+	}
+	if v, ok := m["follow_up_queries"].([]any); ok {
+		return len(v) == 0
+	}
+	v, ok := m["follow_up"].([]any)
+	return ok && len(v) == 0
 }
 
 func (a *impl) Analyze(ctx context.Context, prompt string) (*Analysis, error) {
 	a.log(fmt.Sprintf("%-10s  %s · %s", "analyze", a.model, a.effortLabel(a.effort.Analyze)))
+	ctx, bill := withBill(ctx)
 	out, err := a.analyzer(ctx, prompt)
 	if err != nil {
 		return nil, err
 	}
-	return parseAnalysis(out), nil
+	an := parseAnalysis(out)
+	an.Billed = bill.Load()
+	return an, nil
 }
 
 func (a *impl) FactCheck(ctx context.Context, claims string) (*FactCheckResult, error) {
@@ -2225,12 +2278,17 @@ func (a *impl) FactCheck(ctx context.Context, claims string) (*FactCheckResult, 
 		a.log(withPart(ctx, "fact-check reply repaired: "+fc.RepairNote))
 	}
 	// What came back is the only clue to why nothing was judged: a stream that
-	// ended early, an answer under other keys, or prose.
-	if len(fc.Verdicts) == 0 && len(fc.Inferences) == 0 && partOf(ctx) != "contradiction sweep" {
+	// ended early, an answer under other keys, or prose. A contradiction
+	// sweep that found nothing says so in the form it was asked for, an
+	// empty verdicts list, and is a used answer; prose or JSON without the
+	// list is not, from the sweep either. Exempted on its part's name alone,
+	// a sweep's unusable reply was counted as used.
+	if len(fc.Verdicts) == 0 && len(fc.Inferences) == 0 && (partOf(ctx) != "contradiction sweep" || !emptyVerdicts(out)) {
 		// Billed, and nothing in it the run can use.
 		stageOf(ctx).discard(bill.Load())
 		a.log(fmt.Sprintf("the fact-check answered with no verdicts (%d characters): %q", len(out), clip(strings.TrimSpace(out), 4000)))
 	}
+	fc.Billed = bill.Load()
 	return fc, nil
 }
 
@@ -3063,6 +3121,18 @@ func stripCodeFence(out string) string {
 	// literal ```markdown line at the top of the report and of the executive
 	// summary extracted from it.
 	return strings.TrimSpace(body)
+}
+
+// emptyVerdicts is whether out is a JSON object whose verdicts are an empty
+// list: the answer a contradiction sweep is told to give when nothing
+// conflicts.
+func emptyVerdicts(out string) bool {
+	m, ok := parseJSONObject(out)
+	if !ok {
+		return false
+	}
+	v, ok := m["verdicts"].([]any)
+	return ok && len(v) == 0
 }
 
 func parseFactCheck(out string) *FactCheckResult {

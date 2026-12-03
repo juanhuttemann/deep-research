@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -34,6 +35,14 @@ type Store struct {
 	// Now is the wall clock when nil.
 	Now func() time.Time
 }
+
+// storeMu makes each change to the file one read, check and write within
+// the process: a run's decreases are saved from the goroutines that saw
+// them, outside the limiter's lock, and two that overlapped could each read
+// the old file and the later rename win, saving 6 over the 2 an overlapping
+// decrease had just saved. Other processes may still overwrite each other
+// (see Store).
+var storeMu sync.Mutex
 
 // Entry is one resource's saved limit.
 type Entry struct {
@@ -89,6 +98,44 @@ func (s Store) Set(key string, n int) {
 	if s.Path == "" {
 		return
 	}
+	storeMu.Lock()
+	defer storeMu.Unlock()
+	s.setLocked(key, n)
+}
+
+// Lower saves n as key's limit, or keeps a saved entry already below it: it
+// never raises one. Either way the entry's age starts over, as a 429 just
+// confirmed it.
+func (s Store) Lower(key string, n int) {
+	if s.Path == "" {
+		return
+	}
+	storeMu.Lock()
+	defer storeMu.Unlock()
+	if e, ok := s.Get(key); ok && e.Limit < n {
+		n = e.Limit
+	}
+	s.setLocked(key, n)
+}
+
+// Raise replaces key's entry with n (n < 1 removes it), but only while the
+// entry is still opened, the one a run started from: a clean run's step up
+// must not undo a decrease another run in this process saved meanwhile,
+// or a newer entry's age.
+func (s Store) Raise(key string, opened Entry, n int) {
+	if s.Path == "" {
+		return
+	}
+	storeMu.Lock()
+	defer storeMu.Unlock()
+	cur, ok := s.Get(key)
+	if !ok || cur.Limit != opened.Limit || !cur.Updated.Equal(opened.Updated) {
+		return
+	}
+	s.setLocked(key, n)
+}
+
+func (s Store) setLocked(key string, n int) {
 	all := s.read()
 	now := s.now()
 	for k, e := range all {
@@ -160,8 +207,10 @@ type Remembered struct {
 	*Limiter
 	store Store
 	key   string
-	// saved is the entry the run started from; 0 for none.
-	saved int
+	// saved is the limit of the entry the run started from, opened; 0 for
+	// none.
+	saved  int
+	opened Entry
 	// top is the limit at which an entry stops mattering: the ceiling of a
 	// run at the configured concurrency.
 	top int
@@ -183,20 +232,21 @@ func Open(store Store, key string, top int, o Options, notice func(Change)) *Rem
 	}
 	var since time.Duration
 	if e, ok := store.Get(key); ok {
-		r.saved = e.Limit
+		r.saved, r.opened = e.Limit, e
 		since = store.now().Sub(e.Updated)
 		o.Start = min(start, e.Limit)
 	}
-	onChange := o.OnChange
-	o.OnChange = func(c Change) {
+	save := o.Save
+	o.Save = func(c Change) {
 		// A 429 at the floor lowers nothing: its cooldown and its event
 		// stand, but a run held at 1 by its own setting must not save 1
-		// for runs that start higher.
+		// for runs that start higher. Saved at once, not behind the
+		// change's event (Options.Save).
 		if c.Reason == ReasonRateLimited && c.To < c.From {
 			r.lowered(c.To)
 		}
-		if onChange != nil {
-			onChange(c)
+		if save != nil {
+			save(c)
 		}
 	}
 	r.Limiter = New(o)
@@ -210,10 +260,7 @@ func Open(store Store, key string, top int, o Options, notice func(Change)) *Rem
 // leaves it for the next. It never raises an entry: a run that a lower
 // --concurrency held under the saved limit learned nothing above it.
 func (r *Remembered) lowered(n int) {
-	if e, ok := r.store.Get(r.key); ok && e.Limit < n {
-		n = e.Limit
-	}
-	r.store.Set(r.key, n)
+	r.store.Lower(r.key, n)
 }
 
 // Close settles the entry once the run is over. A run with no call to the
@@ -221,7 +268,9 @@ func (r *Remembered) lowered(n int) {
 // limit fell). A clean run that started from the saved limit raises it by
 // one, one step of additive increase per run, and removes it once that
 // reaches top. A run started below the entry by its own lower
-// setting says nothing about the entry, and leaves it.
+// setting says nothing about the entry, and leaves it, as does one whose
+// entry another run (a serve page's question about an older report, a
+// second launch) changed after it started.
 func (r *Remembered) Close() {
 	if r == nil {
 		return
@@ -236,5 +285,5 @@ func (r *Remembered) Close() {
 	if next >= r.top {
 		next = 0
 	}
-	r.store.Set(r.key, next)
+	r.store.Raise(r.key, r.opened, next)
 }

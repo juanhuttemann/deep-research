@@ -333,6 +333,59 @@ func TestStoreKeepsLoweredLimitAndRecoversPerCleanRun(t *testing.T) {
 	}
 }
 
+// A run's decreases are saved from the goroutines that saw them, after the
+// limiter's lock is let go. Two that overlapped could each read the file
+// before the other wrote it, and the later rename won: a 6 saved over the 2
+// saved just before, and the next run started at 6 against a resource
+// that takes 2. Whatever the order, the lowest saved stands.
+func TestOverlappingDecreasesSaveTheLowest(t *testing.T) {
+	for range 20 {
+		clk := newClock()
+		store := Store{Path: filepath.Join(t.TempDir(), StoreFile), Now: clk.Now}
+		r := Open(store, "k", 8, Options{Name: "model", Ceiling: 8, Clock: clk}, nil)
+		var wg sync.WaitGroup
+		for n := 7; n >= 1; n-- {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				r.lowered(n)
+			}()
+		}
+		wg.Wait()
+		if e, ok := store.Get("k"); !ok || e.Limit != 1 {
+			t.Fatalf("after overlapping saves of 7…1 the entry is %+v, %v; want 1", e, ok)
+		}
+	}
+}
+
+// Two runs in one process (serve's research run and a question about an
+// older report) share the model's entry. The research run opened it at 7;
+// the other run's 429 lowered it to 5 while the first was still going. The
+// first then ended clean and, from the 7 it had read, stepped the entry to
+// 8, the ceiling, and removed it: the 5 the provider had just taught was
+// gone for the next run.
+func TestCleanRunLeavesAnEntryAnotherRunLowered(t *testing.T) {
+	clk := newClock()
+	store := Store{Path: filepath.Join(t.TempDir(), StoreFile), Now: clk.Now}
+	store.Set("k", 7)
+	research := Open(store, "k", 8, Options{Name: "model", Ceiling: 8, Clock: clk}, nil)
+	clk.Advance(time.Minute)
+	ask := Open(store, "k", 8, Options{Name: "model", Ceiling: 8, Clock: clk}, nil)
+	acquire(t, ask.Limiter).Done(RateLimited, 0) // 7 → 5, saved
+	acquire(t, research.Limiter).Done(Success, 0)
+	research.Close()
+	if e, ok := store.Get("k"); !ok || e.Limit != 5 {
+		t.Fatalf("after a clean run opened at 7 ended, the entry is %+v, %v; want the 5 saved meanwhile", e, ok)
+	}
+	// With nothing changed since it opened, a clean run still steps it up.
+	again := Open(store, "k", 8, Options{Name: "model", Ceiling: 8, Clock: clk}, nil)
+	acquire(t, again.Limiter).Done(Success, 0)
+	again.Close()
+	if e, _ := store.Get("k"); e.Limit != 6 {
+		t.Errorf("a clean run from an unchanged 5 left %d, want 6", e.Limit)
+	}
+}
+
 func TestCancelledRunKeepsItsLoweredLimit(t *testing.T) {
 	clk := newClock()
 	store := Store{Path: filepath.Join(t.TempDir(), StoreFile), Now: clk.Now}
@@ -525,6 +578,137 @@ func TestBurstAfterEarlierCallsLowersToTheCallsInFlight(t *testing.T) {
 	}
 }
 
+// A burst of 8 against a resource that takes 2, with one of the 2 ending
+// before the last refusal comes back. Counted from the calls still in
+// flight, that last refusal found 1 and cut the limit to 1; the burst
+// showed 2, and its accepted call is counted whether it is still running
+// or done.
+func TestInterleavedBurstCountsTheCallsItTookAfterTheyEnd(t *testing.T) {
+	l := New(Options{Name: "model", Ceiling: 8, Clock: newClock()})
+	slots := make([]*Slot, 8)
+	for i := range slots {
+		slots[i] = acquire(t, l)
+	}
+	took, refused := slots[:2], slots[2:]
+	refused[0].Done(RateLimited, 0)
+	refused[1].Done(RateLimited, 0)
+	took[0].Done(Success, 0)
+	for _, s := range refused[2:5] {
+		s.Done(RateLimited, 0)
+	}
+	took[1].Done(Success, 0)
+	refused[5].Done(RateLimited, 0)
+	if got := l.Limit(); got != 2 {
+		t.Fatalf("burst of 8, 2 taken (one ended mid-burst), 6 refused: limit %d, want 2", got)
+	}
+}
+
+// A call sent before the first cut that is still waiting for its answer
+// when a later burst begins stays in the first burst. Moved into the later
+// one, its first 429, arriving late, cut that burst for a load it was never
+// part of (8 → 6 → 4, then 2). A second 429 of a call already refused (a
+// search going on to its fallback) changes nothing either.
+func TestRefusalFromAnEarlierBurstLeavesTheLaterOne(t *testing.T) {
+	clk := newClock()
+	l := New(Options{Name: "model", Ceiling: 8, Clock: clk})
+	a, b := acquire(t, l), acquire(t, l)
+	a.RateLimited(0) // burst 1 (a, b): 8 → 6
+	clk.Advance(DefaultCooldown)
+	c, d, e := acquire(t, l), acquire(t, l), acquire(t, l)
+	c.Done(RateLimited, 0) // burst 2 (c, d, e): 6 → 4
+	if got := l.Limit(); got != 4 {
+		t.Fatalf("after the second burst's first 429: limit %d, want 4", got)
+	}
+	b.Done(RateLimited, 0) // b, sent before the first cut, refused late
+	a.RateLimited(0)       // a's fallback refused too
+	a.Done(Other, 0)
+	if got := l.Limit(); got != 4 {
+		t.Errorf("calls of the earlier burst lowered the later one to %d, want 4", got)
+	}
+	if st := l.Stats(); st.RateLimited != 4 {
+		t.Errorf("RateLimited = %d, want every 429 counted", st.RateLimited)
+	}
+	d.Done(RateLimited, 0)
+	if got := l.Limit(); got != 1 {
+		t.Errorf("the later burst's second refusal (3 calls, 2 refused): limit %d, want 1", got)
+	}
+	e.Done(Success, 0)
+}
+
+// Calls of an earlier burst still running through a later one hold slots of
+// the resource all along, and count as calls it took. Left out, a resource
+// that takes 2, holding two accepted calls through the second burst, refused
+// all four of its new calls, and the burst cut the limit, and the saved
+// entry, to 1.
+func TestCallsHeldThroughALaterBurstCountAsTaken(t *testing.T) {
+	clk := newClock()
+	store := Store{Path: filepath.Join(t.TempDir(), StoreFile), Now: clk.Now}
+	r := Open(store, "model k", 8, Options{Name: "model", Ceiling: 8, Clock: clk}, nil)
+	a, b, c := acquire(t, r.Limiter), acquire(t, r.Limiter), acquire(t, r.Limiter)
+	c.Done(RateLimited, 0) // burst 1 (a, b, c): 8 → 6; a and b run on
+	if got := r.Limit(); got != 6 {
+		t.Fatalf("after the first 429: limit %d, want 6", got)
+	}
+	clk.Advance(DefaultCooldown)
+	d, e, f, g := acquire(t, r.Limiter), acquire(t, r.Limiter), acquire(t, r.Limiter), acquire(t, r.Limiter)
+	for _, s := range []*Slot{d, e, f, g} {
+		s.Done(RateLimited, 0) // a and b hold both of the resource's slots
+	}
+	if got := r.Limit(); got != 2 {
+		t.Errorf("a burst refused in full while two calls ran: limit %d, want 2", got)
+	}
+	a.Done(Success, 0)
+	b.Done(Success, 0)
+	if e, ok := store.Get("model k"); !ok || e.Limit != 2 {
+		t.Errorf("saved %+v (found %v), want limit 2", e, ok)
+	}
+}
+
+// A call that held a slot while a later burst was sent counts even when its
+// own answer arrives before the burst's first 429 does: the resource was
+// serving it when it refused the burst. Counted only while still running,
+// a's success landing first left b alone held, and the four refusals cut a
+// resource that takes 2, and the saved entry, to 1.
+func TestCallThatEndedBeforeTheBurstsFirst429StillHeldASlot(t *testing.T) {
+	clk := newClock()
+	store := Store{Path: filepath.Join(t.TempDir(), StoreFile), Now: clk.Now}
+	r := Open(store, "model k", 8, Options{Name: "model", Ceiling: 8, Clock: clk}, nil)
+	a, b, c := acquire(t, r.Limiter), acquire(t, r.Limiter), acquire(t, r.Limiter)
+	c.Done(RateLimited, 0) // burst 1: 8 → 6; a and b run on
+	clk.Advance(DefaultCooldown)
+	d, e, f, g := acquire(t, r.Limiter), acquire(t, r.Limiter), acquire(t, r.Limiter), acquire(t, r.Limiter)
+	a.Done(Success, 0) // a's answer reaches the client first
+	for _, s := range []*Slot{d, e, f, g} {
+		s.Done(RateLimited, 0)
+	}
+	if got := r.Limit(); got != 2 {
+		t.Errorf("limit %d, want 2: a and b held the resource's two slots", got)
+	}
+	b.Done(Success, 0)
+	if e, ok := store.Get("model k"); !ok || e.Limit != 2 {
+		t.Errorf("saved %+v (found %v), want limit 2", e, ok)
+	}
+}
+
+// A call that ended before any of a burst's calls was sent held no slot
+// while the resource refused it, and does not count.
+func TestCallEndedBeforeTheBurstWasSentDoesNotCount(t *testing.T) {
+	clk := newClock()
+	l := New(Options{Name: "model", Ceiling: 8, Clock: clk})
+	a, b, c := acquire(t, l), acquire(t, l), acquire(t, l)
+	c.Done(RateLimited, 0) // 8 → 6
+	a.Done(Success, 0)
+	b.Done(Success, 0)
+	clk.Advance(DefaultCooldown)
+	d, e, f := acquire(t, l), acquire(t, l), acquire(t, l)
+	d.Done(RateLimited, 0) // 6 → 4
+	e.Done(RateLimited, 0)
+	if got := l.Limit(); got != 1 {
+		t.Errorf("limit %d, want 1: of three calls sent alone, the resource took one", got)
+	}
+	f.Done(Success, 0)
+}
+
 // A slot says the limit it was admitted under and the limit around its own
 // outcome, read under the lock. Read from Limit() after the fact, a call
 // admitted at 8 that saw another call's 429 recorded only the lowered 6.
@@ -575,5 +759,398 @@ func TestRateLimitedHoldsFromArrivalAndTheEndAddsNoPause(t *testing.T) {
 	}
 	if st := l.Stats(); st.RateLimited != 2 {
 		t.Errorf("RateLimited = %d, want the two 429s", st.RateLimited)
+	}
+}
+
+// Changes are told in the order they were made, though each is told outside
+// the lock: a decrease to 2 made while the decrease to 6 was still being
+// told (its file being written, its event sent) waits behind it. Told by
+// the goroutine that made it, 6→2 could come first, and both surfaces then
+// replaced their line with 6. Admission does not wait on the telling.
+func TestChangesAreToldInTheOrderTheyWereMade(t *testing.T) {
+	clk := newClock()
+	hold, held := make(chan struct{}), make(chan struct{})
+	var mu sync.Mutex
+	var told []Change
+	l := New(Options{Name: "model", Ceiling: 8, Clock: clk, OnChange: func(c Change) {
+		if c.From == 8 {
+			close(held)
+			<-hold // the first change's telling is slow
+		}
+		mu.Lock()
+		told = append(told, c)
+		mu.Unlock()
+	}})
+	a, b, c, d := acquire(t, l), acquire(t, l), acquire(t, l), acquire(t, l)
+	first := make(chan struct{})
+	go func() {
+		a.Done(RateLimited, 0) // 8 → 6, told slowly
+		close(first)
+	}()
+	<-held
+	b.Done(RateLimited, 0) // burst of four, two refused: 6 → 2
+	c.Done(Success, 0)     // leaves room under 2
+	mu.Lock()
+	early := len(told)
+	mu.Unlock()
+	if early != 0 {
+		t.Errorf("%d later changes told before the first", early)
+	}
+	clk.Advance(DefaultCooldown)
+	short, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if s, err := l.Acquire(short); err != nil {
+		t.Errorf("admission waited on the telling: %v", err)
+	} else {
+		s.Done(Other, 0)
+	}
+	close(hold)
+	<-first
+	d.Done(Success, 0)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(told) == 0 || told[0].From != 8 || told[len(told)-1].To != l.Limit() {
+		t.Fatalf("told %+v, want 8→… first and the current limit %d last", told, l.Limit())
+	}
+	for i := 1; i < len(told); i++ {
+		if told[i].From != told[i-1].To {
+			t.Errorf("told %+v: change %d does not follow from the one before", told, i)
+		}
+	}
+}
+
+// Calls run on their own after admission, so the provider can get them in
+// another order. Six admitted first and two admitted last: the provider
+// takes the last two, answers them before the client hears of any refusal,
+// and refuses the six. Counted only when admitted before a burst's call,
+// the two were in no overlap of the six, and the refusals cut a resource
+// that takes 2, and the saved entry, to 1.
+func TestCallsAdmittedAfterTheBurstsCallsStillHeldSlots(t *testing.T) {
+	clk := newClock()
+	store := Store{Path: filepath.Join(t.TempDir(), StoreFile), Now: clk.Now}
+	r := Open(store, "model k", 8, Options{Name: "model", Ceiling: 8, Clock: clk}, nil)
+	var refused []*Slot
+	for range 6 {
+		refused = append(refused, acquire(t, r.Limiter))
+	}
+	a, b := acquire(t, r.Limiter), acquire(t, r.Limiter)
+	a.Done(Success, 0) // answered before any 429 reaches the client
+	b.Done(Success, 0)
+	for _, s := range refused {
+		s.Done(RateLimited, 0)
+	}
+	if got := r.Limit(); got != 2 {
+		t.Errorf("limit %d, want 2: the provider was serving a and b", got)
+	}
+	if e, ok := store.Get("model k"); !ok || e.Limit != 2 {
+		t.Errorf("saved %+v (found %v), want limit 2", e, ok)
+	}
+}
+
+// A decrease is saved the moment it is made, whatever the earlier change's
+// event is doing. Saved through the ordered telling, 6→2 waited for 8→6's
+// event to be delivered, the file held 6 meanwhile, and a run killed then
+// sent the next one into the 429s at 6. The events still come in order.
+func TestDecreaseIsSavedWhileAnEarlierEventIsHeld(t *testing.T) {
+	clk := newClock()
+	store := Store{Path: filepath.Join(t.TempDir(), StoreFile), Now: clk.Now}
+	hold, held := make(chan struct{}), make(chan struct{})
+	var mu sync.Mutex
+	var told []Change
+	r := Open(store, "model k", 8, Options{Name: "model", Ceiling: 8, Clock: clk, OnChange: func(c Change) {
+		if c.From == 8 {
+			close(held)
+			<-hold // the 8→6 event's delivery blocks
+		}
+		mu.Lock()
+		told = append(told, c)
+		mu.Unlock()
+	}}, nil)
+	a, b, c, d := acquire(t, r.Limiter), acquire(t, r.Limiter), acquire(t, r.Limiter), acquire(t, r.Limiter)
+	first := make(chan struct{})
+	go func() {
+		a.Done(RateLimited, 0) // 8 → 6
+		close(first)
+	}()
+	<-held
+	b.Done(RateLimited, 0) // burst of four, two refused: 6 → 2
+	if e, ok := store.Get("model k"); !ok || e.Limit != 2 {
+		t.Errorf("saved %+v (found %v) while 8→6's event was held, want 2", e, ok)
+	}
+	close(hold)
+	<-first
+	c.Done(Other, 0)
+	d.Done(Other, 0)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(told) != 2 || told[0].From != 8 || told[0].To != 6 || told[1].From != 6 || told[1].To != 2 {
+		t.Errorf("told %+v, want 8→6 then 6→2", told)
+	}
+}
+
+// Only the calls in flight with a refused call show the resource was busy
+// when it refused. A long call a ran while five short ones came and went on
+// the resource's other slot; then b was taken and six more refused, with a
+// and b running. Counted from a's company, the five, ended before anything
+// was refused, made seven calls taken, and the limit and the saved entry
+// stayed at 6 against a resource that takes 2.
+func TestShortCallsBeforeTheBurstDoNotCount(t *testing.T) {
+	clk := newClock()
+	store := Store{Path: filepath.Join(t.TempDir(), StoreFile), Now: clk.Now}
+	r := Open(store, "model k", 8, Options{Name: "model", Ceiling: 8, Clock: clk}, nil)
+	a := acquire(t, r.Limiter)
+	for range 5 {
+		acquire(t, r.Limiter).Done(Success, 0)
+	}
+	b := acquire(t, r.Limiter)
+	var refused []*Slot
+	for range 6 {
+		refused = append(refused, acquire(t, r.Limiter))
+	}
+	for _, s := range refused {
+		s.Done(RateLimited, 0)
+	}
+	if got := r.Limit(); got != 2 {
+		t.Errorf("limit %d, want 2: a and b were all the resource took", got)
+	}
+	if e, ok := store.Get("model k"); !ok || e.Limit != 2 {
+		t.Errorf("saved %+v (found %v), want limit 2", e, ok)
+	}
+	a.Done(Success, 0)
+	b.Done(Success, 0)
+}
+
+// A change is told only once it is saved. With 8→6's event held and 6→2's
+// save slow, releasing the event told 6→2 at once while the file still held
+// 6, and a run stopped then started the next at 6.
+func TestChangeIsToldOnlyOnceSaved(t *testing.T) {
+	clk := newClock()
+	holdEvent, eventHeld := make(chan struct{}), make(chan struct{})
+	holdSave, saveHeld := make(chan struct{}), make(chan struct{})
+	var mu sync.Mutex
+	var told []Change
+	saved := 0
+	l := New(Options{Name: "model", Ceiling: 8, Clock: clk,
+		OnChange: func(c Change) {
+			if c.From == 8 {
+				close(eventHeld)
+				<-holdEvent
+			}
+			mu.Lock()
+			told = append(told, c)
+			mu.Unlock()
+		},
+		Save: func(c Change) {
+			if c.To == 2 {
+				close(saveHeld)
+				<-holdSave
+			}
+			mu.Lock()
+			saved = c.To
+			mu.Unlock()
+		}})
+	a, b, c, d := acquire(t, l), acquire(t, l), acquire(t, l), acquire(t, l)
+	first, second := make(chan struct{}), make(chan struct{})
+	go func() { a.Done(RateLimited, 0); close(first) }() // 8 → 6, its event held
+	<-eventHeld
+	go func() { b.Done(RateLimited, 0); close(second) }() // 6 → 2, its save held
+	<-saveHeld
+	close(holdEvent)
+	<-first
+	mu.Lock()
+	if len(told) != 1 {
+		t.Errorf("told %+v while 6→2 was still being saved, want 8→6 alone", told)
+	}
+	mu.Unlock()
+	close(holdSave)
+	<-second
+	c.Done(Other, 0)
+	d.Done(Other, 0)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(told) != 2 || told[1].To != 2 || saved != 2 {
+		t.Errorf("told %+v, saved %d; want 8→6 then 6→2, and 2 saved", told, saved)
+	}
+}
+
+// Calls that ran one after another on one slot of the resource are one
+// slot. a and b1 were taken, six more refused, and their 429s came back
+// late: meanwhile b1 ended and b2 to b5 used its slot in turn. Counted as
+// every call that overlapped a refused one, the five b calls and a made
+// six taken, and the limit and the saved entry stayed at 6 against a
+// resource that takes 2.
+func TestCallsInTurnOnOneSlotCountOnce(t *testing.T) {
+	clk := newClock()
+	store := Store{Path: filepath.Join(t.TempDir(), StoreFile), Now: clk.Now}
+	r := Open(store, "model k", 8, Options{Name: "model", Ceiling: 8, Clock: clk}, nil)
+	a, b := acquire(t, r.Limiter), acquire(t, r.Limiter)
+	var refused []*Slot
+	for range 6 {
+		refused = append(refused, acquire(t, r.Limiter))
+	}
+	for range 4 { // b1 ends, b2..b5 take its slot in turn
+		b.Done(Success, 0)
+		b = acquire(t, r.Limiter)
+	}
+	b.Done(Success, 0)
+	for _, s := range refused {
+		s.Done(RateLimited, 0)
+	}
+	if got := r.Limit(); got != 2 {
+		t.Errorf("limit %d, want 2: a and one b at a time were all the resource took", got)
+	}
+	if e, ok := store.Get("model k"); !ok || e.Limit != 2 {
+		t.Errorf("saved %+v (found %v), want limit 2", e, ok)
+	}
+	a.Done(Success, 0)
+}
+
+// A call that never reached the resource (Unsent: a search whose every
+// instance was resting) is no clean run. Admission set Used, and a run
+// whose searches all sent nothing raised the saved limit by one.
+func TestRunThatSentNothingLeavesItsEntry(t *testing.T) {
+	clk := newClock()
+	store := Store{Path: filepath.Join(t.TempDir(), StoreFile), Now: clk.Now}
+	store.Set("search", 1)
+	r := Open(store, "search", 3, Options{Name: "search", Ceiling: 3, Clock: clk}, nil)
+	acquire(t, r.Limiter).Done(Unsent, 0)
+	r.Close()
+	if e, _ := store.Get("search"); e.Limit != 1 {
+		t.Fatalf("a run that sent no request changed the entry to %d", e.Limit)
+	}
+}
+
+// Nor is a call that has not gone out yet part of the resource's load when
+// a burst comes (Options.Deferred), whether it ends unsent before the
+// burst's refusals or after them. Counted from admission, a query still
+// looking at its pool raised what the refusals showed the resource took to
+// 3, and that was saved, for a resource that took 2.
+func TestUnsentCallIsNotPartOfABurstsLoad(t *testing.T) {
+	for _, unsentFirst := range []bool{true, false} {
+		clk := newClock()
+		store := Store{Path: filepath.Join(t.TempDir(), StoreFile), Now: clk.Now}
+		r := Open(store, "search", 8, Options{Name: "search", Ceiling: 8, Clock: clk, Deferred: true}, nil)
+		sent := func() *Slot {
+			s := acquire(t, r.Limiter)
+			s.Sent()
+			return s
+		}
+		a, b, u := sent(), sent(), acquire(t, r.Limiter)
+		var refused []*Slot
+		for range 5 {
+			refused = append(refused, sent())
+		}
+		if unsentFirst {
+			u.Done(Unsent, 0)
+		}
+		for _, s := range refused {
+			s.Done(RateLimited, 0)
+		}
+		if !unsentFirst {
+			u.Done(Unsent, 0)
+		}
+		if got := r.Limit(); got != 2 {
+			t.Errorf("unsent first %v: limit %d, want 2: a and b were all the resource took", unsentFirst, got)
+		}
+		if e, ok := store.Get("search"); !ok || e.Limit != 2 {
+			t.Errorf("unsent first %v: saved %+v (found %v), want limit 2", unsentFirst, e, ok)
+		}
+		a.Done(Success, 0)
+		b.Done(Success, 0)
+	}
+}
+
+// A slot a 429 overtook before its call went out may not send
+// (Options.Deferred): it waits for a new admission, after the pause, and
+// its call is no part of the burst the 429 began. Sent anyway, it went out
+// inside the pause, and its own 429 was read as the burst's, lowering 6 to
+// what that burst took, 1, instead of starting a decrease of its own.
+func TestSlotOvertakenByA429BeforeSendingWaits(t *testing.T) {
+	clk := newClock()
+	var to []int
+	l := New(Options{Name: "search", Ceiling: 8, Clock: clk, Deferred: true, OnChange: func(c Change) { to = append(to, c.To) }})
+	a := acquire(t, l)
+	if !a.Sent() {
+		t.Fatal("a fresh slot may not send")
+	}
+	b := acquire(t, l) // admitted, not sent yet
+	a.Done(RateLimited, time.Second)
+	if b.Sent() {
+		t.Fatal("a slot admitted before the 429 sent inside its pause")
+	}
+	b.Done(Unsent, 0)
+	got := make(chan *Slot)
+	go func() { got <- acquire(t, l) }()
+	select {
+	case <-got:
+		t.Fatal("admitted inside the pause")
+	case <-time.After(20 * time.Millisecond):
+	}
+	clk.Advance(time.Second)
+	var c *Slot
+	select {
+	case c = <-got:
+	case <-time.After(5 * time.Second):
+		t.Fatal("never admitted after the pause")
+	}
+	if !c.Sent() {
+		t.Fatal("a slot admitted after the pause may not send")
+	}
+	c.Done(RateLimited, 0)
+	if len(to) != 2 || to[0] != 6 || to[1] != 4 {
+		t.Errorf("limit changes %v, want 6 then 4: the resent call began a burst of its own", to)
+	}
+}
+
+// A trim of a burst cuts the limit without moving its epoch, and a slot
+// admitted between the burst's first cut and the trim may not send either:
+// let through on the epoch alone, it went out next to the one call the trim
+// had left room for, at a limit of 1.
+func TestSlotAdmittedBeforeATrimWaits(t *testing.T) {
+	clk := newClock()
+	l := New(Options{Name: "search", Ceiling: 8, Clock: clk, Deferred: true})
+	sent := func() *Slot {
+		s := acquire(t, l)
+		if !s.Sent() {
+			t.Fatal("a fresh slot may not send")
+		}
+		return s
+	}
+	a, r1, r2 := sent(), sent(), sent()
+	r1.Done(RateLimited, time.Second) // 8 → 6, a pause
+	clk.Advance(time.Second)
+	b := acquire(t, l)                // admitted at 6, not sent yet
+	r2.Done(RateLimited, time.Second) // the burst took a alone: 6 → 1
+	if got := l.Limit(); got != 1 {
+		t.Fatalf("limit %d after the trim, want 1", got)
+	}
+	clk.Advance(time.Second)
+	if b.Sent() {
+		t.Fatal("a slot admitted before the trim sent next to a, at a limit of 1")
+	}
+	b.Done(Unsent, 0)
+	got := make(chan *Slot, 1)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	go func() {
+		s, err := l.Acquire(ctx)
+		if err == nil {
+			got <- s
+		}
+	}()
+	select {
+	case <-got:
+		t.Fatal("admitted while a holds the one slot")
+	case <-time.After(20 * time.Millisecond):
+	}
+	a.Done(Success, 0)
+	select {
+	case c := <-got:
+		if !c.Sent() {
+			t.Error("a slot admitted after the trim may not send")
+		}
+		c.Done(Success, 0)
+	case <-ctx.Done():
+		t.Fatal("never admitted once a ended")
 	}
 }

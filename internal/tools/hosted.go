@@ -79,6 +79,9 @@ func (c *hostedClient) post(ctx context.Context, path string, body, out any) err
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "deep-research-agent/1.0")
 	c.setAuth(req, c.APIKey)
+	if err := admitRequest(ctx); err != nil { // a search's one request
+		return err
+	}
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
 		if reason, ok := DialFailure(err); ok {
@@ -87,13 +90,17 @@ func (c *hostedClient) post(ctx context.Context, path string, body, out any) err
 		return fmt.Errorf("%s request failed: %w", c.service, err)
 	}
 	defer resp.Body.Close()
+	sawResponse(ctx, resp)
 	if resp.StatusCode != http.StatusOK {
-		saw429(ctx, resp)
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return fmt.Errorf("%s: %w", c.service, &httpError{Code: resp.StatusCode, Body: strings.TrimSpace(string(msg)), Keyed: true, Service: true})
 	}
-	if err := json.NewDecoder(cappedJSON(resp.Body, maxJSONString, hostedBodyLimit)).Decode(out); err != nil {
+	b, err = readJSON(resp.Body, maxJSONString, hostedBodyLimit, out)
+	if err != nil {
 		return fmt.Errorf("decode %s response: %w", c.service, err)
+	}
+	if hasResults(b) { // a search's answer; a page read has no limit to tell
+		readAnswer(ctx)
 	}
 	return nil
 }

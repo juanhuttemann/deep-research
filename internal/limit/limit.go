@@ -10,6 +10,7 @@ package limit
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -47,6 +48,15 @@ const (
 	Success
 	// RateLimited is a 429 from the resource itself.
 	RateLimited
+	// Applied ends a call whose 429 was already applied (Slot.RateLimited):
+	// it changes nothing more. Ended as Other, the one 429 reset the run of
+	// successes a second time, wiping those that came between.
+	Applied
+	// Unsent ends a call that never reached the resource (a search whose
+	// every instance was resting): it says nothing of the resource and
+	// changes nothing. Ended as Other, cached refusals reset the run of
+	// successes the resource had earned.
+	Unsent
 )
 
 // Reasons a limit changes, on Change.
@@ -91,9 +101,27 @@ type Options struct {
 	Start int
 	// Clock is the wall clock when nil.
 	Clock Clock
-	// OnChange, when set, is told of every change of the limit. It is
-	// called outside the limiter's lock, from the goroutine that caused it.
+	// OnChange, when set, is told of every change of the limit, one at a
+	// time and in the order they were made. It is called outside the
+	// limiter's lock, from the goroutine that caused the change or from one
+	// still telling an earlier change, which tells the later ones after it.
 	OnChange func(Change)
+	// Save, when set, is told of every change of the limit at once, by the
+	// goroutine that made it, outside the lock and before OnChange, which
+	// is not told the change until Save returns: never behind an earlier
+	// change's telling, so in no set order. It is for
+	// what must not wait and does not depend on order, as saving a lowered
+	// limit (Store.Lower keeps the least) does. Saved through OnChange, a
+	// decrease waited for the event of the one before it, and a run killed
+	// meanwhile left the higher limit for the next run.
+	Save func(Change)
+	// Deferred says a slot's call may not go out at admission: it is part
+	// of what the resource holds only from Slot.Sent. A search admitted
+	// before it looks at its pool can find every instance resting and send
+	// nothing; counted from admission, it raised what a burst's refusals
+	// showed the resource took, and the limit saved for the next run, while
+	// it was still deciding.
+	Deferred bool
 }
 
 // Limiter admits calls to one resource, at most Limit at once.
@@ -101,19 +129,29 @@ type Options struct {
 //   - The first 429 of a burst multiplies the limit by 0.75, rounded down,
 //     never below 1 (3→2→1; halving dropped 3 to 1 at once), and starts a
 //     new epoch: only a call admitted after it can start another decrease.
-//   - The burst's other 429s, from calls admitted before that decrease,
-//     lower the limit to the calls still in flight and not refused when
-//     each arrives, never below 1: refusals come back at once and the
-//     calls the resource took run on, so the last refusal of a burst of 8
-//     against a resource that takes 2 finds those 2 in flight. NeMo counts
-//     them without applying them, so the limit learned a resource that
-//     takes 2 in four bursts (8→6→4→3→2), each with its refusals and its
-//     pause. Counting every call since the last decrease instead took in a
-//     run's earlier calls (plan, analysis): it stopped at 3, the retries
-//     went out beside the 2 still running, were all refused, and that
-//     burst read as one that took none, which cut it to 1. Cutting by one
-//     per 429 took 8 to 1 on one burst; counting successes as ending the
-//     burst cut a mixed one again and again (against Exa, 64 to 20).
+//     The burst is the calls in flight at that moment that had not been
+//     refused yet, the refused call among them.
+//   - Each later 429 of one of the burst's calls lowers the limit to what
+//     the resource took while it refused the burst, never below 1: for each
+//     of the burst's refused calls, the most calls not refused (so far)
+//     that were in flight at one moment of its life, admitted before it or
+//     after, still running or ended since, even before its first 429 came
+//     back; the largest of these. NeMo counts these 429s
+//     without applying them, so the limit learned a resource that takes 2
+//     in four bursts (8→6→4→3→2), each with its refusals and its pause.
+//     Counting every call since the last decrease took in a run's earlier
+//     calls (plan, analysis) and stopped at 3; counting only the calls
+//     still in flight forgot an accepted call that ended before the last
+//     refusal came back, and cut to 1 a burst that showed 2. Cutting by
+//     one per 429 took 8 to 1 on one burst; counting successes as ending
+//     the burst cut a mixed one again and again (against Exa, 64 to 20).
+//     Left out, two accepted calls held through a second burst's pause
+//     made every one of its four refused, and cut a resource that takes 2
+//     to 1. Counting every call that overlapped a refused one, at any time,
+//     took calls that ran one after another on the same slot for several,
+//     and left a resource that takes 2 at 6. A 429 of a call outside the
+//     current burst changes nothing, but that call no longer counts as one
+//     the resource took.
 //   - A 429 also holds every new admission for its Retry-After, or
 //     DefaultCooldown, at most MaxCooldown.
 //   - Each run of Limit successes in a row raises the limit by one, up to
@@ -128,6 +166,8 @@ type Limiter struct {
 	name     string
 	clock    Clock
 	onChange func(Change)
+	save     func(Change)
+	deferred bool
 
 	mu       sync.Mutex
 	ceiling  int
@@ -140,22 +180,41 @@ type Limiter struct {
 	// epoch counts the decreases; a slot carries the one it was admitted
 	// in, and only a 429 of the current epoch lowers the limit.
 	epoch int
-	// refusedInFlight are the calls in flight that already got a 429 and
-	// go on (Slot.RateLimited): they hold a slot, not the resource's.
-	refusedInFlight int
-	until           time.Time
-	timer           Timer
-	waiters         []*waiter
-	used            bool
-	limited         int
-	lowest          int
+	// cuts counts every lowering by a 429, a burst's first and each trim
+	// of it after (the epoch moves only at the first). A Deferred slot
+	// admitted before a cut may not send (Slot.Sent).
+	cuts int
+	// live are the slots in flight.
+	live map[*Slot]struct{}
+	// burst numbers the bursts; refusedIn are the current one's calls that
+	// got a 429.
+	burst     int
+	refusedIn []*Slot
+	// seq numbers admissions and ends, to tell which calls were in flight
+	// at once (Slot.from, Slot.to).
+	seq     uint64
+	until   time.Time
+	timer   Timer
+	waiters []*waiter
+	// pending are the changes not yet told to onChange, in the order they
+	// were made; publishing is set while one goroutine tells them.
+	pending    []*told
+	publishing bool
+	used       bool
+	limited    int
+	lowest     int
+}
+
+// told is a change waiting to be told to onChange; ready once Save has
+// saved it.
+type told struct {
+	c     Change
+	ready bool
 }
 
 type waiter struct {
-	ch       chan struct{}
-	admitted bool
-	epoch    int
-	limit    int
+	ch   chan struct{}
+	slot *Slot
 }
 
 // New returns a Limiter for o.
@@ -169,8 +228,9 @@ func New(o Options) *Limiter {
 	if clock == nil {
 		clock = wallClock{}
 	}
-	return &Limiter{name: o.Name, clock: clock, onChange: o.OnChange,
-		ceiling: ceiling, limit: start, start: start, cap: ceiling, lowest: start}
+	return &Limiter{name: o.Name, clock: clock, onChange: o.OnChange, save: o.Save, deferred: o.Deferred,
+		ceiling: ceiling, limit: start, start: start, cap: ceiling, lowest: start,
+		live: map[*Slot]struct{}{}}
 }
 
 // Name is the resource the limiter is for.
@@ -181,11 +241,27 @@ type Slot struct {
 	l     *Limiter
 	once  sync.Once
 	epoch int
-	// refused is set once the slot's call got a 429, and inFlightRefused
-	// while it goes on after it (Slot.RateLimited).
-	refused, inFlightRefused bool
-	// released is set by Done: a 429 reported after it is not in flight.
-	released bool
+	// cuts is the limiter's cuts at admission.
+	cuts int
+	// burst is the burst the call belongs to, 0 for none; refused is set
+	// once the call got a 429, and void when it was admitted as its caller
+	// gave up, and never sent.
+	burst         int
+	refused, void bool
+	// unsent is a Deferred limiter's slot whose call has not gone out yet
+	// (Sent).
+	unsent bool
+	// from and to are the limiter's seq at admission and at the end, to 0
+	// while the call runs.
+	from, to uint64
+	// overlap are the calls in flight at the same time as this one, admitted
+	// before it or after: those the resource may have been serving when it
+	// got this call, whichever reached it first. Callers run on their own
+	// after admission, so a call admitted later can reach the resource,
+	// and be answered, before one admitted earlier is refused. Dropped once
+	// the call ends, unless it is a refused call of the current burst,
+	// whose company is counted again at each of the burst's refusals.
+	overlap []*Slot
 	// Limit is the limit the call was admitted under; Before and After are
 	// the limit as Done found it and as Done left it. All three are read
 	// under the limiter's lock: read from Limit() around the call, another
@@ -206,11 +282,9 @@ func (l *Limiter) Acquire(ctx context.Context) (*Slot, error) {
 		return nil, err
 	}
 	l.mu.Lock()
-	l.used = true
 	began := l.clock.Now()
 	if len(l.waiters) == 0 && l.admits(began) {
-		l.inFlight++
-		slot := &Slot{l: l, epoch: l.epoch, Limit: l.limit}
+		slot := l.admitLocked()
 		l.mu.Unlock()
 		return slot, nil
 	}
@@ -220,12 +294,19 @@ func (l *Limiter) Acquire(ctx context.Context) (*Slot, error) {
 	l.mu.Unlock()
 	select {
 	case <-w.ch:
-		return &Slot{l: l, epoch: w.epoch, Limit: w.limit, Queued: l.clock.Now().Sub(began)}, nil
+		// Written before ch closed, and read only by this goroutine.
+		w.slot.Queued = l.clock.Now().Sub(began)
+		return w.slot, nil
 	case <-ctx.Done():
 		l.mu.Lock()
-		if w.admitted {
+		if w.slot != nil {
 			// Admitted as the context ended: the slot goes to the next.
 			l.inFlight--
+			delete(l.live, w.slot)
+			w.slot.void = true
+			w.slot.overlap = nil
+			l.seq++
+			w.slot.to = l.seq
 		} else {
 			l.waiters = slices.DeleteFunc(l.waiters, func(o *waiter) bool { return o == w })
 		}
@@ -247,51 +328,109 @@ func (s *Slot) Done(o Outcome, retryAfter time.Duration) {
 // RateLimited applies a 429 the slot's call got now, while the call goes on
 // (a search falling back to another request): the pause starts when the 429
 // arrived, and the decrease is made then, not when the call ends. End the
-// call with Done(Other) afterwards: Done(RateLimited) would start the pause
-// again from its end.
+// call with Done(Applied) afterwards, which changes nothing more:
+// Done(RateLimited) would start the pause again from its end, and
+// Done(Other) would reset the run of successes a second time.
 func (s *Slot) RateLimited(retryAfter time.Duration) {
 	if s == nil {
 		return
 	}
 	l := s.l
 	l.mu.Lock()
-	if !s.released && !s.inFlightRefused {
-		s.inFlightRefused = true
-		l.refusedInFlight++
-	}
 	ch := l.rateLimitedLocked(retryAfter, s)
+	t := l.queueLocked(ch)
 	l.pumpLocked()
 	l.mu.Unlock()
-	if ch != nil && l.onChange != nil {
-		l.onChange(*ch)
-	}
+	l.settle(ch, t)
 }
 
 func (l *Limiter) release(o Outcome, retryAfter time.Duration, s *Slot) {
 	l.mu.Lock()
 	s.Before = l.limit
 	l.inFlight--
-	s.released = true
-	if s.inFlightRefused {
-		l.refusedInFlight--
-	}
+	delete(l.live, s)
+	l.seq++
+	s.to = l.seq
 	var ch *Change
 	switch o {
 	case Success:
 		ch = l.succeededLocked()
 	case RateLimited:
 		ch = l.rateLimitedLocked(retryAfter, s)
+	case Applied:
+	case Unsent:
+		// Never reached the resource: no part of its load, at this
+		// burst's later refusals or any other's (busiest).
+		s.void = true
 	default:
 		// Recovery counts consecutive successes: a failure between two of
 		// them breaks the run.
 		l.streak = 0
 	}
+	if o != Unsent {
+		l.used = true
+	}
 	s.After = l.limit
+	if !s.refused || s.burst != l.burst || s.burst == 0 {
+		s.overlap = nil // see Slot.overlap
+	}
+	t := l.queueLocked(ch)
 	l.pumpLocked()
 	l.mu.Unlock()
-	if ch != nil && l.onChange != nil {
-		l.onChange(*ch)
+	l.settle(ch, t)
+}
+
+// settle saves ch, made by this goroutine, at once (Save), marks its place
+// in the queue ready, and tells what is ready. A change is told only once
+// it is saved: told first, its event could show 2 while the file still
+// held 6, and a run stopped then started the next at 6.
+func (l *Limiter) settle(ch *Change, t *told) {
+	if ch != nil && l.save != nil {
+		l.save(*ch)
 	}
+	if t != nil {
+		l.mu.Lock()
+		t.ready = true
+		l.mu.Unlock()
+	}
+	l.publish()
+}
+
+// queueLocked adds ch, made under the lock, to the changes to tell, so they
+// are told in the order they were made; it is not ready until saved.
+func (l *Limiter) queueLocked(ch *Change) *told {
+	if ch == nil || l.onChange == nil {
+		return nil
+	}
+	t := &told{c: *ch}
+	l.pending = append(l.pending, t)
+	return t
+}
+
+// publish tells onChange the queued changes in order, outside the lock, so
+// admission never waits on what onChange does (a saved file, a surface's
+// event). One goroutine tells them at a time; one that finds another at it
+// leaves its change to it. Told by the goroutine that made each, a change
+// could overtake an earlier one: 6→2 told before 8→6 left both surfaces
+// showing 6 and the event stream going backwards.
+func (l *Limiter) publish() {
+	l.mu.Lock()
+	if l.publishing {
+		l.mu.Unlock()
+		return
+	}
+	l.publishing = true
+	// The first change not yet saved holds the rest back; its own
+	// goroutine tells it, and those after it, once saved (settle).
+	for len(l.pending) > 0 && l.pending[0].ready {
+		c := l.pending[0].c
+		l.pending = l.pending[1:]
+		l.mu.Unlock()
+		l.onChange(c)
+		l.mu.Lock()
+	}
+	l.publishing = false
+	l.mu.Unlock()
 }
 
 func (l *Limiter) succeededLocked() *Change {
@@ -316,30 +455,140 @@ func (l *Limiter) rateLimitedLocked(retryAfter time.Duration, s *Slot) *Change {
 	if until := l.clock.Now().Add(wait); until.After(l.until) {
 		l.until = until
 	}
+	first := !s.refused
 	s.refused = true
-	if epoch != l.epoch {
-		return l.toInFlightLocked(wait)
+	if epoch == l.epoch {
+		l.startBurstLocked(s)
+		from := l.limit
+		l.cap = max(1, from-1)
+		l.limit = max(1, from*3/4)
+		l.cuts++
+		l.lowest = min(l.lowest, l.limit)
+		return &Change{Resource: l.name, From: from, To: l.limit, Reason: ReasonRateLimited, RetryAfter: wait}
 	}
-	l.epoch++
-	from := l.limit
-	l.cap = max(1, from-1)
-	l.limit = max(1, from*3/4)
-	l.lowest = min(l.lowest, l.limit)
-	return &Change{Resource: l.name, From: from, To: l.limit, Reason: ReasonRateLimited, RetryAfter: wait}
+	if !first || s.burst != l.burst || s.burst == 0 {
+		return nil
+	}
+	l.refusedIn = append(l.refusedIn, s)
+	return l.toBurstLocked(wait)
 }
 
-// toInFlightLocked lowers the limit to the calls in flight now that have not
-// been refused: what the resource is taking at the moment its refusals of
-// the same burst come back.
-func (l *Limiter) toInFlightLocked(wait time.Duration) *Change {
-	took := max(1, l.inFlight-l.refusedInFlight)
+// startBurstLocked opens a burst at s's 429: s, and every call in flight
+// that belongs to no burst yet, whose later refusals lower the limit to
+// what the resource took. A call already in a burst keeps it: moved into
+// the new one, a call sent before the first cut that was refused late cut
+// the new burst for a load it was never part of.
+func (l *Limiter) startBurstLocked(s *Slot) {
+	l.epoch++
+	l.burst++
+	s.burst = l.burst
+	for _, r := range l.refusedIn {
+		if r.to != 0 {
+			r.overlap = nil // ended, and its burst is over
+		}
+	}
+	l.refusedIn = []*Slot{s}
+	for o := range l.live {
+		if o != s && o.burst == 0 && !o.refused {
+			o.burst = l.burst
+		}
+	}
+}
+
+// toBurstLocked lowers the limit to what the resource took while it refused
+// the burst: the most calls not refused that were in flight at one moment
+// of the life of one of the burst's refused calls.
+func (l *Limiter) toBurstLocked(wait time.Duration) *Change {
+	took := 1
+	for _, m := range l.refusedIn {
+		took = max(took, busiest(m))
+	}
 	if took >= l.limit {
 		return nil
 	}
 	from := l.limit
 	l.limit = took
+	l.cuts++
 	l.lowest = min(l.lowest, l.limit)
 	return &Change{Resource: l.name, From: from, To: l.limit, Reason: ReasonRateLimited, RetryAfter: wait}
+}
+
+// busiest is the most calls, not refused and sent, in flight at one moment
+// while m was: the resource held them all at once, and m was refused then
+// or later. Not their count: calls that ran one after another on one slot
+// of the resource are one slot.
+func busiest(m *Slot) int {
+	type span struct{ from, to uint64 }
+	var spans []span
+	for _, o := range m.overlap {
+		if o.refused || o.void || o.unsent {
+			continue
+		}
+		spans = append(spans, span{max(o.from, m.from), min(endOf(o), endOf(m))})
+	}
+	most := 0
+	// Calls in flight together all are at the latest of their starts, so
+	// the most is reached at some call's start.
+	for _, at := range spans {
+		n := 0
+		for _, sp := range spans {
+			if sp.from <= at.from && at.from < sp.to {
+				n++
+			}
+		}
+		most = max(most, n)
+	}
+	return most
+}
+
+// Sent is called just before s's call goes out to the resource
+// (Options.Deferred), and reports whether it may. From then on the call is
+// part of the resource's load. It may not when a 429 came while the slot
+// waited to send: any cut since its admission (a burst's first, or a trim
+// of it, which leaves the epoch), or a pause running. Admitted before it,
+// the call would go out inside the pause and be taken for one of the
+// burst, or go out above a limit a trim had lowered under it. The caller
+// ends s as Unsent and asks for a new slot. A nil slot, or one already
+// sent, may.
+func (s *Slot) Sent() bool {
+	if s == nil {
+		return true
+	}
+	l := s.l
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !s.unsent || s.to != 0 {
+		return true
+	}
+	if s.cuts != l.cuts || l.clock.Now().Before(l.until) {
+		return false
+	}
+	s.unsent = false
+	l.seq++
+	s.from = l.seq
+	return true
+}
+
+// endOf is s's end, or past every seq while it runs.
+func endOf(s *Slot) uint64 {
+	if s.to == 0 {
+		return math.MaxUint64
+	}
+	return s.to
+}
+
+// admitLocked starts a call. Its slot is made here, under the lock, so a
+// burst that begins before its caller wakes counts it.
+func (l *Limiter) admitLocked() *Slot {
+	l.inFlight++
+	l.seq++
+	s := &Slot{l: l, epoch: l.epoch, cuts: l.cuts, Limit: l.limit, from: l.seq, unsent: l.deferred}
+	for o := range l.live {
+		s.overlap = append(s.overlap, o)
+		o.overlap = append(o.overlap, s)
+	}
+	l.live[s] = struct{}{}
+	return s
 }
 
 func (l *Limiter) admits(now time.Time) bool {
@@ -353,8 +602,7 @@ func (l *Limiter) pumpLocked() {
 	for len(l.waiters) > 0 && l.admits(now) {
 		w := l.waiters[0]
 		l.waiters = l.waiters[1:]
-		w.admitted, w.epoch, w.limit = true, l.epoch, l.limit
-		l.inFlight++
+		w.slot = l.admitLocked()
 		close(w.ch)
 	}
 	if len(l.waiters) == 0 || !now.Before(l.until) || l.timer != nil {
@@ -370,7 +618,9 @@ func (l *Limiter) pumpLocked() {
 
 // Stats are what a limiter saw over a run.
 type Stats struct {
-	// Used is whether any call asked for admission.
+	// Used is whether any call reached the resource: ended other than
+	// Unsent. Set on admission, a run whose searches all found every
+	// instance resting closed as a clean run, and raised the saved limit.
 	Used bool
 	// RateLimited counts the 429s, dampened or not.
 	RateLimited int
@@ -389,7 +639,6 @@ func (l *Limiter) Stats() Stats {
 	return Stats{Used: l.used, RateLimited: l.limited, Start: l.start, Limit: l.limit, Lowest: l.lowest, Ceiling: l.ceiling}
 }
 
-// Limit is the current limit.
 // Lower brings the ceiling down to n, and the limit with it when it is
 // above; what the limiter learned (a lower limit, its cooldown, the cap
 // after a 429) stands. A run lowers it once its final plan asks for fewer
@@ -410,6 +659,7 @@ func (l *Limiter) Lower(n int) {
 	l.lowest = min(l.lowest, l.limit)
 }
 
+// Limit is the current limit.
 func (l *Limiter) Limit() int {
 	if l == nil {
 		return 0

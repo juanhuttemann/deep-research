@@ -312,6 +312,17 @@ func applySweepContradictions(fc *agent.FactCheckResult, findings []agent.Findin
 	return applied
 }
 
+// sweepBill takes the bill of fc's sweep answers that were kept by their
+// IDs, once: the Driver counts it as waste if the sweep changes no verdict.
+func sweepBill(fc *agent.FactCheckResult) int64 {
+	if fc == nil {
+		return 0
+	}
+	bill := fc.SweepBilled
+	fc.SweepBilled = 0
+	return bill
+}
+
 func locatedSweepOverrides(sweep []agent.Verdict, findings []agent.Finding, pages map[string]*pageText) map[string]agent.Verdict {
 	overrides := map[string]agent.Verdict{}
 	for _, sv := range sweep {

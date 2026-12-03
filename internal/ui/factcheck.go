@@ -292,13 +292,37 @@ func checkAll(ctx context.Context, parts []checkPart,
 		}()
 	}
 	wg.Wait()
+	wasteUnasked(ctx, parts, results, errs)
 	if len(parts) == 1 && parts[0].ids == nil {
 		if errs[0] != nil {
 			return nil, errs[0]
 		}
 		return results[0], nil
 	}
-	return merge(parts, results, errs)
+	merged, err := merge(parts, results, errs)
+	if merged == nil {
+		wasteDiscarded(ctx, parts, results, errs)
+	}
+	return merged, err
+}
+
+// wasteDiscarded counts as waste the bills of the parts that answered with
+// judgements of what they were asked, when the check as a whole failed and
+// returns none of them: no claim call succeeded, so the sweep's and the
+// recommendations' answers go with it. Those that answered nothing, or
+// judged only what they were not asked, were settled already (the agent,
+// wasteUnasked).
+func wasteDiscarded(ctx context.Context, parts []checkPart, results []*agent.FactCheckResult, errs []error) {
+	for i, p := range parts {
+		r := results[i]
+		if errs[i] != nil || r == nil {
+			continue
+		}
+		kept := keptOf(p, r)
+		if kept > 0 {
+			agent.Waste(ctx, r.Billed)
+		}
+	}
 }
 
 // merge combines the parts' results; see checkAll.
@@ -320,7 +344,10 @@ func merge(parts []checkPart, results []*agent.FactCheckResult, errs []error) (*
 		}
 		switch {
 		case p.sweep:
-			merged.SweepVerdicts = append(merged.SweepVerdicts, asked(results[i].Verdicts, p.ids, verdictID)...)
+			if kept := asked(results[i].Verdicts, p.ids, verdictID); len(kept) > 0 {
+				merged.SweepVerdicts = append(merged.SweepVerdicts, kept...)
+				merged.SweepBilled += results[i].Billed
+			}
 		case p.claims:
 			claimsJudged = true
 			merged.Verdicts = append(merged.Verdicts, asked(results[i].Verdicts, p.ids, verdictID)...)
@@ -339,6 +366,34 @@ func merge(parts []checkPart, results []*agent.FactCheckResult, errs []error) (*
 		return merged, &partialCheck{claims: unchecked, err: errors.New(strings.Join(failed, "; "))}
 	}
 	return merged, nil
+}
+
+// wasteUnasked counts as waste the billed tokens of each part that answered
+// with judgements, none of them of an ID it was asked about: merge drops
+// them all, and the stage counted the part's tokens as used. A part that
+// answered nothing was already counted as waste where it was parsed, except
+// a contradiction sweep, which may rightly find nothing and is not waste
+// here either. A sweep that did judge, only claims it was not given, is:
+// exempted whole, its dropped verdicts' tokens stayed counted as used.
+func wasteUnasked(ctx context.Context, parts []checkPart, results []*agent.FactCheckResult, errs []error) {
+	for i, p := range parts {
+		r := results[i]
+		if errs[i] != nil || r == nil || p.ids == nil || len(r.Verdicts)+len(r.Inferences) == 0 {
+			continue
+		}
+		kept := keptOf(p, r)
+		if kept == 0 {
+			agent.Waste(ctx, r.Billed)
+		}
+	}
+}
+
+// keptOf is how many of r's judgements are of what part p asked about.
+func keptOf(p checkPart, r *agent.FactCheckResult) int {
+	if p.claims || p.sweep {
+		return len(asked(r.Verdicts, p.ids, verdictID))
+	}
+	return len(asked(r.Inferences, p.ids, inferenceID))
 }
 
 func verdictID(v agent.Verdict) string     { return v.ID }

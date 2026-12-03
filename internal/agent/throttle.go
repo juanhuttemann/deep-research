@@ -108,7 +108,7 @@ func (a *impl) Throttle(t Throttling) {
 		return
 	}
 	a.limits.search = limit.Open(t.Store, searchKey(st), t.SearchTop,
-		limit.Options{Name: "search", Ceiling: t.SearchCeiling, OnChange: notify}, notify)
+		limit.Options{Name: "search", Ceiling: t.SearchCeiling, OnChange: notify, Deferred: true}, notify)
 	st.Limiter = a.limits.search.Limiter
 }
 

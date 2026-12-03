@@ -391,18 +391,24 @@ flight, which starts at its ceiling and lowers itself when the service answers
 **429** (too many requests), Anthropic's **529** (overloaded) included:
 
 - The first 429 of a burst multiplies the limit by 0.75, rounded down,
-  never below 1. The burst's other 429s then lower it to what the service
-  is taking: the calls still running, not refused, when each refusal comes
-  back (8 sent, 6 refused and 2 running: 2 at once), never below 1. Taking a quarter off per
-  burst instead needed four bursts, each with its refusals and its pause,
-  to get from 8 to 2. Only a call started after the limit fell can start
-  another decrease.
+  never below 1. The burst is the calls running at that moment. Its other
+  429s then lower the limit to what the service took of it: the most calls
+  not refused so far that were in flight at one moment while one of its
+  refused calls was, sent before it or after, still running or already
+  answered, even before the first 429 came back (8 sent, 6 refused: 2 at
+  once), never below 1. Calls that ran one after another count once. Taking a quarter off per burst
+  instead needed four bursts, each with its refusals and its pause, to get
+  from 8 to 2. Only a call started after a burst's first 429 can start
+  another burst; a 429 of a call refused in an earlier burst is counted
+  and holds new calls for its pause, but lowers the limit no further. A
+  search waiting to send when the limit falls, at a burst's first 429 or
+  any later one, waits for a new turn under the lowered limit.
 - After a 429, nothing new starts for the provider's `Retry-After`, else 2
   seconds, at most a minute. A retried call waits its turn like any other.
   A call's 429s do not use up its `model_call_retries`: it goes back in the
-  queue, up to 8 times. A search that gets a 429 and tries again another way
-  (the instance's HTML page, the next instance of a pool) waits its turn
-  the same way first.
+  queue, up to 8 times. A search that tries again another way (the
+  instance's HTML page, the next instance of a pool), after a 429 or any
+  other failure, waits its turn the same way first.
 - Each run of as many answered calls in a row as the limit raises it by one,
   never back to the level that got the 429 in the same run.
 - A page a website refuses with 429 while the run reads it does not count: one
@@ -420,8 +426,9 @@ A limit lowered by a 429 is kept for the next run, in `limits.json` in the
 user cache directory: `~/.cache/deep-research/` on Linux (`$XDG_CACHE_HOME`
 when set), `~/Library/Caches/deep-research/` on macOS,
 `%LocalAppData%\deep-research\` on Windows. The next run starts there and
-says so (`model calls: 2 at once (rate-limited 3 h ago)`); a run with no 429
-raises it by one, and it is removed once it is back at the ceiling. An entry
+says so (`model calls: 2 at once (rate-limited 3 h ago)`); a run that sent
+the resource requests and got no 429 raises it by one (one that sent none,
+its searches all finding every instance resting, leaves it), and it is removed once it is back at the ceiling. An entry
 older than 24 hours is ignored. The file holds one entry per model and per
 search engine, keyed by the endpoint without credentials or query (or by the
 harness and the model, behind the Pi extension's bridge, whose port changes

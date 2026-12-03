@@ -137,8 +137,10 @@ paid for again. A run's `.json` and `--trace` file record that per stage
 `retries`, `rate_limited` (429s), `queued_ms` (time calls waited for the
 model limit), `call_ms`, `input_tokens`, `output_tokens`, `reasoning_tokens`
 and `cached_tokens` when the provider reports them, `wasted_tokens` (those of
-failed attempts), `searches`, `search_rate_limited`, `search_queued_ms`, and
-the model limit's range (`limit_min`, `limit_max`). A 429 usually costs time,
+failed attempts, and of answers the run could use nothing of), `searches`, `search_rate_limited`, `search_queued_ms`, and
+the model limit's range (`limit_min`, `limit_max`: the limit at each
+attempt's admission and just before and after its outcome, so the lowest
+can be one a 429 cut it to that no call started under). A 429 usually costs time,
 not tokens; tokens are wasted by attempts that die partway, which are billed
 all the same.
 
@@ -212,12 +214,17 @@ A threshold missed is reported with its numbers, not loosened.
 
 Two things to know before reading the time thresholds:
 
-- **Run-to-run spread dwarfs them.** The same question, build and settings
-  took from 43 s to 150 s with no 429 at all: the model writes a longer or
+- **Run-to-run spread dwarfs them.** The baseline, on the normal provider
+  where no 429 came, took 51 s, 67 s and 142 s for the same standard
+  question, with the same build and settings: the model writes a longer or
   shorter plan and analysis, plans a follow-up round or not, finds more or
   fewer claims, and the provider answers the same call in 10 s or 40 s. A
-  normal-provider arm, where no limit ever acts, moved 6–12 s between two
-  batches of nine. A median of nine runs cannot show a 5–10% difference;
+  normal-provider arm, where no 429 came, moved between two batches of
+  nine: from 68 s to 80 s (B) and from 74 s to 81 s (X). They are two
+  builds, the change as first handed to review and 6ff4e0d; their 429
+  changes did not act in these runs, but 6ff4e0d also changed which billed
+  failures count as wasted and how an instant plan is normalized. A median
+  of nine runs cannot show a 5–10% difference;
   that takes many times more runs per arm. What the limits change is
   steadier and is what to compare first: 429s per run, queued time in the
   Fact-Check stage, retries, and claims checked.
@@ -239,31 +246,105 @@ Firecrawl, three public questions (quick, standard, deep) three times each:
 nine runs per arm and condition. Rate-limited is the proxy at `-k 2`. A is
 the baseline (485cfde), measured from outside as above. B (a fresh cache)
 and X (a cache seeded from a rate-limited B run's saved limits, kept across
-its runs) are 6ff4e0d. Medians over nine runs, ranges in brackets:
+its runs) are, under the rate limit, 1e94681 with its review's next fixes
+(Go diff `8563946b30fc` on it), and under the normal provider 6ff4e0d.
+Neither is the revision proposed for release, which changed since:
 
-| condition | arm | total s | 429s | tokens k | claims checked / made | failed runs |
+- What a burst's later 429s lower the limit to. The measured build counted
+  the burst's calls not refused, running or done, and every other call not
+  refused that was in flight when one of the burst's calls was sent, even
+  one answered before the burst began. The release revision counts, for each refused call, the most
+  calls not refused in flight at one moment of its life. No limit in the
+  measured runs fell below the proxy's 2, but this does not show the
+  release revision would have cut them the same.
+- When a lowered limit is saved and told: saved at once, told only once
+  saved. This changes when the file is written and its event shown, not
+  the limit.
+- A search 429's slot, once its 429 is applied, ends without resetting the
+  run of successes again. With the same answers the release revision can
+  recover the search limit where the measured build did not (a test shows
+  7 where it stayed at 6); what that did in these runs is not known.
+- Which fact-check answers count as wasted, and how each search request's
+  answer counts toward the search limit, which act without a 429 too.
+
+The user accepted these runs as the evidence for the release revision
+without a rerun. In the 27 normal runs, no model call was answered 429:
+B's and X's `stages` record 0 in every stage, and so do A's model requests
+as the bridge recorded them. Search 429s were recorded for B and X only,
+0 in every stage of every run; A's searches do not go through the bridge
+and were not counted. So no 429 cut a limit in these runs, and the 429
+handling revised since did not act in them; the changes that act without
+a 429 did. A limit did act all the same: X started from the lower model
+limit its seeded cache had saved, and its Fact-Check stage queued for it
+0.7, 3.1 and 4.5 s in three runs (0 s in the other six). Medians over
+nine runs, ranges in brackets (the 429 column too):
+
+| condition | arm | total s | model 429s per run | tokens k | claims checked / made | failed runs |
 |---|---|---|---|---|---|---|
 | rate-limited | A | 72 (55–96) | 9 (5–15) | 79 (70–91) | 62 / 176 | 0 |
-| rate-limited | B | 97 (43–150) | 7 (1–10) | 115 (78–129) | 193 / 193 | 0 |
-| rate-limited | X | 84 (60–139) | 1 (1–1) | 103 (98–119) | 177 / 177 | 0 |
-| normal | A | 67 (49–142) | 0 | 101 (61–124) | 179 / 179 | 0 |
-| normal | B | 80 (43–108) | 0 | 107 (61–121) | 166 / 173 | 0 |
-| normal | X | 81 (55–119) | 0 | 100 (92–123) | 150 / 150 | 0 |
+| rate-limited | B | 75 (48–153) | 4 (1–6) | 102 (84–136) | 174 / 175 | 0 |
+| rate-limited | X | 77 (61–184) | 1 (1–4) | 112 (103–125) | 186 / 186 | 0 |
+| normal | A | 67 (49–142) | 0 (0–0) | 101 (61–124) | 179 / 179 | 0 |
+| normal | B | 80 (43–108) | 0 (0–0) | 107 (61–121) | 166 / 173 | 0 |
+| normal | X | 81 (55–119) | 0 (0–0) | 100 (92–123) | 150 / 150 | 0 |
+
+Rate-limited, the Fact-Check stage: B took 4 429s (1–6), waited 9 s (2–41)
+for the limit and ran 12 s (8–21); X took 1 (1–4), waited 19 s (10–43) and
+ran 13 s (10–25); A ran it in 10 s (4–17), giving parts up. No run's model
+limit went below 2, the proxy's capacity.
 
 Against the thresholds:
 
-- **Missed: median total time**, in both conditions and both new arms. It
-  was accepted, on the spread above.
-- **Missed: 429s on a first run** (B: 7 vs 9, not 50% fewer). A first run
-  starts at the ceiling and takes the same opening burst as the baseline.
-- **Met: 429s with a saved limit** (X: 1 vs 9). Every X run took a single
-  429.
-- **No difference to measure: failed runs and wasted tokens.** No arm
-  failed a run. Wasted tokens are 0 in every arm: a 429 bills nothing, and
-  no answer was cut off. A's 0 cannot include discarded answers (see
-  above).
+- **Met under the rate limit: 429s and total time.** Model 429s per run 56%
+  fewer on a first run (B 4 vs 9) and 89% fewer from a saved limit (X 1 vs
+  9). Median total time 4% longer (B 75 s) and 7% longer (X 77 s) than the
+  baseline's 72 s, inside the 10% allowed. B and X spent more tokens than
+  A (102k and 112k against 79k) and checked more claims (174 of 175 and
+  186 of 186 against 62 of 176); the comparison did not isolate how much
+  of the difference the claims account for. The token band is the normal
+  provider's.
+- **No observed reduction: failed runs.** No run failed in any arm, the
+  baseline included, so there was none to reduce.
+- **Not measurable under the rate limit: lower wasted tokens.** The target
+  is less waste than the baseline, and every arm recorded 0. A's 0 is
+  measured from outside and cannot include answers it discarded (see
+  below), so it cannot show that B and X waste less.
+- **Met: saved limits.** X took a median of one model 429 a run, against
+  B's 4.
+- **Missed: median total time, normal provider** (B 80 s, X 81 s, A 67 s).
+  No 429 cut a limit there. X's saved model limit did queue its
+  Fact-Check calls, 8.3 s over its nine runs (3 runs, 0.7–4.5 s), against
+  a 14 s gap in median total time to A; B queued none. Accepted on the
+  spread above.
+- **Met: the Fact-Check stage's time, normal provider.** Median 11 s
+  (5–17) for A, 10 s (4–15) for B and 8 s (6–24) for X.
+- **Tokens, normal provider: X met, B missed.** X 100k against A's 101k
+  (−1%). B 107k (+5.9%, against the ±5% band), with ranges that overlap
+  almost entirely (B 61–121k, A 61–124k), and no model 429 for a limit to
+  cut on. Accepted as run-to-run variance.
+- **No observed reduction, normal provider: failed runs.** No arm failed
+  a run.
+- **Not measurable, normal provider: wasted tokens.** Every arm recorded
+  0, and A's 0, measured from outside, cannot include answers it
+  discarded, as under the rate limit.
 - **Claims checked, rate-limited:** the baseline checked 62 of 176 claims.
-  B and X checked every claim they made.
+  B left one of 175 unchecked, X none.
+- **Earlier revisions, rate-limited.** One cut per burst (the first
+  measured) walked the limit 8→6→4→3→2 with a burst of refusals and a pause
+  at each step. Counting every call since the last cut (6ff4e0d: B 97 s, 7
+  429s) took in the run's earlier calls and cut 7 of 9 runs to 1 against a
+  proxy taking 2. Counting only the calls still in flight (1e94681) could
+  forget an accepted call that ended before the last refusal, a flaw
+  found in review; its six runs before it was replaced stayed at 2. Its
+  successor counted the earlier calls still running when a burst began
+  (1e94681 with the round-5 fixes: B 64 s, 4 429s; X 70 s, 1 429), and
+  missed one answered just before the burst's first 429 came back. The
+  measured build counted the burst's calls, running or done, and every
+  other call in flight when one of them was sent; the release revision
+  counts the most calls in flight at one moment (above). An earlier
+  normal-provider
+  batch, on the change as first handed to review, took 68 s for B and
+  74 s for X.
 - **Normal B, 7 claims unchecked:** in one run the model answered its
   fact-check calls at the first try, with no 429 and the limit at 8, but
   gave verdicts for four of eleven claims.

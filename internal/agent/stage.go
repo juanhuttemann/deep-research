@@ -145,6 +145,12 @@ func (s *Stage) SearchDone(queued time.Duration, rateLimited int) {
 	})
 }
 
+// SearchWaited records a wait for the search limit that ended before the
+// search was admitted: time queued, no search (tools.SearchObserver).
+func (s *Stage) SearchWaited(queued time.Duration) {
+	s.update(func(st *StageStats) { st.SearchQueuedMS += queued.Milliseconds() })
+}
+
 // attemptRecord is one attempt at a model call, as a stage keeps it.
 type attemptRecord struct {
 	first, rateLimited, failed bool
@@ -170,6 +176,15 @@ type billKey struct{}
 func withBill(ctx context.Context) (context.Context, *atomic.Int64) {
 	b := &atomic.Int64{}
 	return context.WithValue(ctx, billKey{}, b), b
+}
+
+// Waste counts n billed tokens of an answer the caller could use nothing of
+// as waste, in ctx's stage: a fact-check part whose every judgement was of
+// an ID it was not asked about (FactCheckResult.Billed).
+func Waste(ctx context.Context, n int64) {
+	if n > 0 {
+		stageOf(ctx).discard(n)
+	}
 }
 
 // discard counts n billed tokens of an answer that was thrown away (cut off

@@ -478,3 +478,31 @@ func TestQuestionFiguresAuditedByInferenceWhileInventedFiguresHardBlock(t *testi
 		t.Errorf("k2 (invented non-question figure 42) must still hard-block; blocked=%q", a.Conclusions[1].Blocked)
 	}
 }
+
+// A contradiction sweep whose verdicts are all for claims it was not given is
+// billed and thrown away, so its tokens are waste; a sweep that
+// found nothing is not. Exempted whole, the sweep's discarded verdicts left
+// their tokens counted as used.
+func TestSweepOfUnaskedClaimsIsWasteAndAnEmptyOneIsNot(t *testing.T) {
+	sweep := checkPart{label: "contradiction sweep", sweep: true, ids: []string{"c1"}}
+	for _, tc := range []struct {
+		name   string
+		result *agent.FactCheckResult
+		want   int64
+	}{
+		{"verdicts for unasked claims", &agent.FactCheckResult{Billed: 120, Verdicts: []agent.Verdict{{ID: "c9", Status: "contradicted"}}}, 120},
+		{"nothing found", &agent.FactCheckResult{Billed: 120}, 0},
+		{"a verdict for its claim", &agent.FactCheckResult{Billed: 120, Verdicts: []agent.Verdict{{ID: "c1", Status: "contradicted"}, {ID: "c9", Status: "contradicted"}}}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := agent.NewStage("Fact-Check", time.Now())
+			ctx := agent.WithStage(context.Background(), st)
+			results := []*agent.FactCheckResult{tc.result}
+			errs := []error{nil}
+			wasteUnasked(ctx, []checkPart{sweep}, results, errs)
+			if got := st.Stats().WastedTokens; got != tc.want {
+				t.Errorf("wasted %d, want %d", got, tc.want)
+			}
+		})
+	}
+}

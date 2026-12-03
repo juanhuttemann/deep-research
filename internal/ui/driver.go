@@ -477,9 +477,18 @@ func (d *Driver) Run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 	// The fetched pages' texts, read once for the verdicts' quotes and the
 	// report's: each keeps the normalised forms it was compared in.
 	pages := fetchedPages(findings)
+	// A sweep that answered with judgements is used only where it changes
+	// a verdict: kept by their IDs, a claim it calls supported (which its
+	// prompt says to leave out), a quote no page holds, or a contradiction
+	// of a claim already not supported all left its bill counted as used.
+	// One that rightly found nothing answered with no judgements, and has
+	// no bill here.
+	bill := sweepBill(fc)
 	if n := applySweepContradictions(fc, findings, pages); n > 0 {
 		d.emit(Event{Type: Info, Phase: "Fact-Check", Detail: fmt.Sprintf(
 			"cross-source sweep surfaced %d %s", n, plural(n, "contradiction", "contradictions"))})
+	} else {
+		agent.Waste(fcCtx, bill)
 	}
 	d.applyVerdicts(analysis, fc, checkErr, findings, pages)
 	d.rescueQuotes(fcCtx, analysis, fc, checkErr, findings, pages)
@@ -653,10 +662,16 @@ func (d *Driver) rescueQuotes(ctx context.Context, a *agent.Analysis, fc *agent.
 		len(missed), plural(len(missed), "claim", "claims"))})
 	prompt := quoteRescuePrompt(missed, fc.Verdicts, findings, findingBudget(findings))
 	rescued, err := d.factCheck(agent.WithPart(ctx, "quote rescue"), prompt, true)
-	if err != nil || rescued == nil || len(rescued.Verdicts) == 0 {
-		return
+	if err != nil || rescued == nil {
+		return // failed: its attempts are waste already
 	}
 	if !replaceVerdicts(fc, rescued.Verdicts, missedSet) {
+		// Judged only claims it was not asked about, or only
+		// recommendations: billed, and nothing of it is used. An answer
+		// with no judgement at all was counted where it was parsed.
+		if len(rescued.Verdicts)+len(rescued.Inferences) > 0 {
+			agent.Waste(ctx, rescued.Billed)
+		}
 		return
 	}
 	for i := range a.Claims {
@@ -752,6 +767,8 @@ func (d *Driver) repair(ctx context.Context, question string, a *agent.Analysis,
 	}
 	added := acceptRevisions(a, rev)
 	if len(added) == 0 {
+		// Billed, and no revision the run can use: the answer is dropped.
+		agent.Waste(ctx, rev.Billed)
 		return
 	}
 	a.Question = question
@@ -798,6 +815,13 @@ func (d *Driver) recheckRevisions(ctx context.Context, a *agent.Analysis, toChec
 		return false
 	}
 	judgeRevisions(a, toCheck, fc, recheck)
+	// Judged, but none of the revisions it was asked about: billed, and
+	// nothing of it is used. An answer with no judgement at all was
+	// counted where it was parsed.
+	if recheck != nil && len(recheck.Verdicts)+len(recheck.Inferences) > 0 &&
+		len(asked(recheck.Inferences, toCheck, inferenceID)) == 0 {
+		agent.Waste(ctx, recheck.Billed)
+	}
 	return true
 }
 
@@ -835,8 +859,13 @@ func (d *Driver) analyze(ctx context.Context, prompt string) (*agent.Analysis, e
 		return a, err
 	}
 	d.emit(Event{Type: Info, Phase: "Analyze", Detail: "the analysis returned no claims; asking once more"})
-	if again, err2 := d.Agent.Analyze(ctx, prompt); err2 == nil && !malformed(again) {
+	again, err2 := d.Agent.Analyze(ctx, prompt)
+	if err2 == nil && !malformed(again) {
+		agent.Waste(ctx, a.Billed) // replaced whole
 		return again, nil
+	}
+	if err2 == nil {
+		agent.Waste(ctx, again.Billed) // malformed too: the first is kept
 	}
 	return a, nil
 }

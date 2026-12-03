@@ -1542,11 +1542,22 @@ the model limit, summed over calls) and `call_ms` (time in attempts),
 `input_tokens` and `output_tokens` (every token billed, failed attempts
 included), `reasoning_tokens` and `cached_tokens` when the provider reports
 them, `wasted_tokens` (those of attempts that failed, and of answers billed
-and thrown away: cut off, declined, or a fact-check with nothing usable in
-it), `searches`,
-`search_rate_limited` and `search_queued_ms`, and `limit_min` and
-`limit_max`, the lowest and highest model limit a call of the stage started
-under. The Plan stage leaves out the time a clarifying question waited for
+and thrown away: cut off, declined, an empty stream asked again without
+streaming, a fact-check call with nothing usable
+in it, no verdict at all or none for what it was asked about, an analysis
+replaced or dropped as malformed, a follow-up reply with no query in it
+(prose, or JSON without a list or whose entries hold no query; an empty
+list is an answer), or a repair pass with no usable
+revision), `searches` (queries that sent a request to the engine; one
+whose every instance was resting sent none and is not counted),
+`search_rate_limited` and `search_queued_ms` (time searches
+waited for the search limit, a wait cut off by a deadline included), and
+`limit_min` and
+`limit_max`, the lowest and highest model limit the stage's attempts saw,
+sampled three times an attempt: when it was admitted, and just before and
+just after its outcome was applied. The after sample is what a 429 cut the
+limit to, so `limit_min` can be a limit no call of the stage started under
+(a fact-check that took 8 → 6 → 2 shows 2). The Plan stage leaves out the time a clarifying question waited for
 its answer. A run started from a plan made elsewhere (`--plan`, the serve
 page's or the Pi extension's review) counts only its own process: the
 planning, clarifying and refining done before the plan was handed over are

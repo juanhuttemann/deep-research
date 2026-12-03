@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -167,13 +168,10 @@ func (c *SearXNGClient) Search(ctx context.Context, query string) ([]SearchResul
 			failed.errs = append(failed.errs, fmt.Errorf("%s: %w", in.url, why))
 			continue
 		}
-		// After a 429 the next instance is asked only once the query is
-		// admitted again: one limit covers the engine's instances.
-		if err := readmit(ctx); err != nil {
-			failed.errs = append(failed.errs, fmt.Errorf("%s: %w", in.url, err))
-			break
+		res, err := c.searchOne(c.readyFor(ctx, in, pool), in, query)
+		if failed.benched(in, err) {
+			continue
 		}
-		res, err := c.searchOne(ctx, in, query)
 		if err == nil && (len(res) > 0 || !pool) {
 			c.prefer(in)
 			return res, nil
@@ -196,6 +194,82 @@ func (c *SearXNGClient) Search(ctx context.Context, query string) ([]SearchResul
 		return nil, failed.errs[0]
 	}
 	return nil, failed
+}
+
+// benchedError is a pool member another query benched while this one waited
+// to send to it (WithReady): no request went out.
+type benchedError struct{ why error }
+
+func (e *benchedError) Error() string { return "resting: " + e.why.Error() }
+func (e *benchedError) Unwrap() error { return e.why }
+
+// readyFor is ctx with in's requests sent only while it is not resting, for
+// a pool: one benched by another query while this one waited its turn is
+// skipped as a resting one is, never asked.
+func (c *SearXNGClient) readyFor(ctx context.Context, in *searxInstance, pool bool) context.Context {
+	if !pool {
+		return ctx
+	}
+	ctx = context.WithValue(ctx, benchKey{}, func(err error) { in.rest(c.clock(), err) })
+	return WithReady(ctx, func(send func() bool) (bool, error) {
+		return in.dispatch(c.clock(), send)
+	})
+}
+
+// dispatch decides, under in's lock, whether a request goes to in: never
+// while it rests at now (benchedError), else as send decides. A rest set
+// first stops it; one set after it was sent rests in for the next query.
+// The request itself goes out after, outside the lock.
+func (in *searxInstance) dispatch(now time.Time, send func() bool) (bool, error) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if now.Before(in.restUntil) {
+		return false, &benchedError{why: in.refusal}
+	}
+	return send(), nil
+}
+
+type benchKey struct{}
+
+// benchNow rests ctx's pool instance (readyFor) at once, for a 429 to its
+// HTML page, the last request this query makes to it, and reports whether
+// it did (not outside a pool). Rested only once the
+// query was over, after its error body had been read, it took new requests
+// while that body was still open: another query that queued behind the
+// 429's pause found it free when the pause ended, and got a 429 of its own.
+func benchNow(ctx context.Context, err error) bool {
+	bench, ok := ctx.Value(benchKey{}).(func(error))
+	if ok && bench != nil {
+		bench(err)
+	}
+	return ok && bench != nil
+}
+
+// restedAlready is an instance that refused this query, whose rest is
+// already set: by another query, which benched it before this one's HTML
+// page could be asked after its JSON request was refused, or by this
+// refusal's own headers (benchNow). A failure of this query; rested again
+// for it, the tail of an old answer replaced a newer, longer rest another
+// query had set meanwhile.
+type restedAlready struct{ err error }
+
+func (e *restedAlready) Error() string { return e.err.Error() }
+func (e *restedAlready) Unwrap() error { return e.err }
+
+// benched records err, when another query benched in while this one waited
+// to send to it, and reports whether it did: as a skip if this query sent
+// it nothing, else as this query's failure, without resting in again.
+func (e *poolError) benched(in *searxInstance, err error) bool {
+	if ab, ok := errors.AsType[*restedAlready](err); ok {
+		e.errs = append(e.errs, fmt.Errorf("%s: %w", in.url, ab.err))
+		return true
+	}
+	be, ok := errors.AsType[*benchedError](err)
+	if ok {
+		e.skipped++
+		e.errs = append(e.errs, fmt.Errorf("%s: %w", in.url, be.why))
+	}
+	return ok
 }
 
 // failed rests an instance of a pool that failed a query with err, and
@@ -428,17 +502,29 @@ func (c *SearXNGClient) searchOne(ctx context.Context, in *searxInstance, query 
 	// after the JSON answer, a refusal another query got meanwhile threw this
 	// query's good JSON answer away for an HTML request.
 	html := in.html.Load()
+	var jsonErr error
 	if !html {
 		res, err = c.searchJSON(ctx, in.url, query)
+		if _, benched := errors.AsType[*benchedError](err); benched {
+			// Nothing was sent: the rest it carries is another query's
+			// refusal, not this one's to fall back from.
+			return nil, err
+		}
 		if html = refusedJSON(err); html {
 			in.html.Store(true)
+			jsonErr = err
 		}
 	}
 	if html {
-		if err := readmit(ctx); err != nil {
-			return nil, err
-		}
 		res, err = c.searchHTML(ctx, in.url, query)
+		if _, benched := errors.AsType[*benchedError](err); benched && jsonErr != nil {
+			// The JSON request went out: the instance was searched, and
+			// its refusal is this query's answer from it, not a skip. The
+			// rest another query gave it stands: rested again for this
+			// 403, an instance whose HTML page had just said 429 was
+			// blocked for ten minutes rather than two.
+			err = &restedAlready{err: jsonErr}
+		}
 	}
 	for i := range res {
 		res[i].instance = in.url
@@ -500,6 +586,11 @@ func (c *SearXNGClient) get(ctx context.Context, base, query string, asJSON bool
 	} else {
 		req.Header.Set("Accept", "text/html")
 	}
+	// Every request is admitted under the run's search limit; one limit
+	// covers the engine's instances, its JSON and its HTML pages.
+	if err := admitRequest(ctx); err != nil {
+		return nil, err
+	}
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
 		if reason, ok := DialFailure(err); ok {
@@ -507,11 +598,20 @@ func (c *SearXNGClient) get(ctx context.Context, base, query string, asJSON bool
 		}
 		return nil, fmt.Errorf("search request failed: %w", err)
 	}
+	// Before the limiter is told (its save and event can wait) and before
+	// the body is read; a JSON page's 429 still leaves the instance's HTML
+	// page to ask.
+	rested := resp.StatusCode == http.StatusTooManyRequests && !asJSON &&
+		benchNow(ctx, &httpError{Code: resp.StatusCode})
+	sawResponse(ctx, resp)
 	if resp.StatusCode != http.StatusOK {
-		saw429(ctx, resp)
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		resp.Body.Close()
-		return nil, &httpError{Code: resp.StatusCode, Body: strings.TrimSpace(string(body))}
+		var err error = &httpError{Code: resp.StatusCode, Body: strings.TrimSpace(string(body))}
+		if rested {
+			err = &restedAlready{err: err}
+		}
+		return nil, err
 	}
 	return resp, nil
 }
@@ -530,8 +630,13 @@ func (c *SearXNGClient) searchJSON(ctx context.Context, base, query string) ([]S
 		Results      []SearchResult `json:"results"`
 		Unresponsive [][]string     `json:"unresponsive_engines"`
 	}
-	if err := json.NewDecoder(cappedJSON(resp.Body, maxJSONString, 2*1024*1024)).Decode(&data); err != nil {
+	b, err := readJSON(resp.Body, maxJSONString, 2*1024*1024, &data)
+	if err != nil {
 		return nil, fmt.Errorf("decode search response: %w", err)
+	}
+	// The instance answered, even if its own engines did not.
+	if hasResults(b) {
+		readAnswer(ctx)
 	}
 	if len(data.Results) == 0 && len(data.Unresponsive) > 0 {
 		return nil, newEnginesDown(data.Unresponsive)
@@ -576,7 +681,24 @@ func (c *SearXNGClient) searchHTML(ctx context.Context, base, query string) ([]S
 		return nil, err
 	}
 	defer resp.Body.Close()
-	res, err := parseResultsHTML(io.LimitReader(resp.Body, 4*1024*1024))
+	const htmlLimit = 4 * 1024 * 1024
+	b, err := io.ReadAll(io.LimitReader(resp.Body, htmlLimit+1))
+	if err != nil {
+		// Cut off by the connection: a failed search, and the pool asks the
+		// next instance. Parsed from what came, a page with a result
+		// passed for an answer and the failed instance was preferred.
+		return nil, fmt.Errorf("read search page: %w", err)
+	}
+	// A page past the cap is parsed for what fits, as it always was, but is
+	// no answer the limit recovers on: read through a LimitReader, the cap
+	// hid what came after it, and a page that never finished raised the
+	// limit.
+	whole := len(b) <= htmlLimit
+	res, err := parseResultsHTML(bytes.NewReader(b[:min(len(b), htmlLimit)]))
+	var down *enginesDownError
+	if whole && (err == nil || errors.As(err, &down)) {
+		readAnswer(ctx) // a results page, as searchJSON's answer
+	}
 	if err != nil {
 		return nil, err
 	}
