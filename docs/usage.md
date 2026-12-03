@@ -829,7 +829,12 @@ row with no page read, with a scraper set up, put up a notice that the
 scraper may be down, while the run can still be cancelled. A quote is highlighted where it appears verbatim; one
 the check located only after normalising markup and whitespace is marked
 located but not highlighted. The start screen lists the 50 most recent runs
-in the reports directory, and `/?run=<name>.json` opens any of them.
+in the reports directory, and `/?run=<name>.json` opens any of them. The
+search box beside Recent runs searches every run in the directory, not only
+those 50, as you type. It keeps the finished runs holding every word typed,
+in any case, in their headline, question or file name, as `/resume` does
+(`GET /api/runs?q=…`). `/` puts the cursor in it from anywhere on the start
+screen but a field, Enter opens the top match, and Esc clears the search.
 It needs no terminal, so it is also the live view where the terminal UI is
 not available (Windows). Copy report, beside the views, copies the run's
 `.md` report to the clipboard. Below them, Ask about this report takes

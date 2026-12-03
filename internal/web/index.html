@@ -149,6 +149,13 @@ main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
 .runs .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .runs .when { color: var(--dim); white-space: nowrap; }
 .empty { padding: 8px 1ch; color: var(--dim); list-style: none; }
+.runs-head { display: flex; align-items: baseline; gap: 2ch; }
+.runs-head h2 { flex: 1; }
+.runs-head input { width: 24ch; max-width: 50%; background: transparent; border: 1px solid var(--rule); border-radius: 0; padding: 1px 1ch; color: var(--fg); font: inherit; }
+.runs-head input:focus { outline: none; border-color: var(--cyan); }
+.runs-head input::placeholder { color: var(--dim); }
+/* Esc clears the search; the browser's own clear button is off the theme. */
+.runs-head input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 .runs .stopped { display: flex; align-items: center; gap: 2ch; padding: 4px 0 4px 1ch; }
 .runs .stopped::before { content: "✗"; color: var(--yellow); }
 .runs .stopped .btn { flex-shrink: 0; }
@@ -539,7 +546,10 @@ mark { background: var(--yellow); color: var(--bg); }
       <h2 class="heading section-title">Interrupted runs</h2>
       <ul id="stopped" class="runs"></ul>
     </div>
-    <h2 class="heading section-title">Recent runs</h2>
+    <div class="section-title runs-head">
+      <h2 class="heading">Recent runs</h2>
+      <input type="search" id="run-search" placeholder="search  /" aria-label="Search runs" autocomplete="off" spellcheck="false" data-feature="run-search" hidden>
+    </div>
     <ul id="runs" class="runs" data-feature="run-numbers"><li class="empty">loading…</li></ul>
   </section>
 
@@ -752,7 +762,9 @@ function show(view) {
   $("clarify").hidden = view !== "clarify";
   $("run").hidden = view !== "run";
   $("new").hidden = view !== "run" || running;
-  if (view === "home") { loadRuns(); $("q").focus(); }
+  // The start screen opens on the whole list: the Interrupted runs list is
+  // drawn only from it, so a search kept from before would leave it stale.
+  if (view === "home") { $("run-search").value = ""; loadRuns(); $("q").focus(); }
 }
 
 // loadSetup shows the model and the search the server's runs use, loaded
@@ -2015,14 +2027,27 @@ function ago(iso) {
   if (s < 172800) return "yesterday";
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
+// runsSeq numbers the list's loads, and a key typed in the search counts as
+// one: an answer for anything but the latest is dropped, so the list never
+// shows a search the box no longer says. runsShown is the search the list
+// shows, null before the first answer. fullSeq numbers the loads without a
+// search alone: the Interrupted runs list is drawn from the latest of them
+// even when a search started before it was answered.
+let runsSeq = 0, runsShown = null, fullSeq = 0;
+// loadRuns lists the past runs, or those holding every word in the search
+// box. The server searches the whole reports directory before it cuts the
+// list to 50, as a filter here could not; it leaves interrupted runs out of
+// a search, so their list is drawn only from the full one.
 async function loadRuns() {
-  const ul = $("runs");
+  const ul = $("runs"), q = $("run-search").value.trim(), seq = ++runsSeq, full = q ? 0 : ++fullSeq;
   try {
-    const all = await (await fetch("/api/runs")).json();
+    const all = await (await fetch("/api/runs" + (q ? "?q=" + encodeURIComponent(q) : ""))).json();
+    if (full && full === fullSeq) drawFull(all);
+    if (seq !== runsSeq) return;
     const runs = all.filter(r => !r.interrupted);
-    stoppedRuns(all.filter(r => r.interrupted));
+    runsShown = q;
     ul.replaceChildren();
-    if (!runs.length) { ul.append(el("li", "empty", "No runs yet. Your reports will appear here.")); return; }
+    if (!runs.length) { ul.append(el("li", "empty", q ? "No runs match \u201c" + q + "\u201d." : "No runs yet. Your reports will appear here.")); return; }
     for (const r of runs) {
       const a = el("a"); a.href = "/?run=" + encodeURIComponent(r.name);
       // The run's headline when it has one; the file name read back otherwise.
@@ -2031,8 +2056,67 @@ async function loadRuns() {
       a.append(el("span", "t", r.title || runTitle(r.name)), el("span", "when", ago(r.modified) + (r.number ? " · run " + r.number : "")));
       const li = el("li"); li.append(a); ul.append(li);
     }
-  } catch { ul.replaceChildren(el("li", "empty", "Could not list the reports directory.")); }
+  } catch { if (seq === runsSeq) { runsShown = null; ul.replaceChildren(el("li", "empty", "Could not list the reports directory.")); } }
 }
+// drawFull draws what only the full list says: the interrupted runs, and
+// whether there is anything to search. No box over a directory with nothing
+// in it; checkpoints count, as the 50 listed can all be interrupted runs,
+// with finished ones only a search reaches.
+function drawFull(all) {
+  stoppedRuns(all.filter(r => r.interrupted));
+  $("run-search").hidden = !all.length;
+  // A search hidden with its box would go on filtering out of sight.
+  if (!all.length && $("run-search").value) { $("run-search").value = ""; loadRuns(); }
+}
+// loadStopped redraws the interrupted runs from a full list while a search
+// holds the runs list.
+async function loadStopped() {
+  const full = ++fullSeq;
+  try {
+    const all = await (await fetch("/api/runs")).json();
+    if (full === fullSeq) drawFull(all);
+  } catch {}
+}
+// The search runs as you type, a moment after the last key, so a word typed
+// fast asks the server once.
+let runsTimer = 0;
+$("run-search").addEventListener("input", () => { runsSeq++; clearTimeout(runsTimer); runsTimer = setTimeout(loadRuns, 150); });
+// Enter opens the top match of what the box says, waiting for that search
+// when the list still shows an earlier one; Esc clears the search, and
+// leaves the box when it is already empty.
+$("run-search").addEventListener("keydown", async ev => {
+  if (ev.isComposing) return;
+  if (ev.key === "Enter") {
+    ev.preventDefault();
+    const q = $("run-search").value.trim();
+    if (runsShown !== q) {
+      clearTimeout(runsTimer);
+      const load = loadRuns(), mine = runsSeq;
+      await load;
+      // A key typed or a list loaded while it waited, even one that came
+      // back to the same words: the Enter was for a search since replaced.
+      // Nor once the start screen is gone, as when a resumed run took it.
+      if (runsSeq !== mine || $("home").hidden) return;
+    }
+    const a = runsShown === q && $("runs").querySelector("a");
+    if (a) location.href = a.href;
+  } else if (ev.key === "Escape") {
+    ev.preventDefault();
+    if (!$("run-search").value) { $("run-search").blur(); return; }
+    $("run-search").value = "";
+    clearTimeout(runsTimer);
+    loadRuns();
+  }
+});
+// "/" goes to the search from anywhere on the start screen but a field, the
+// research box included: there it is part of a question.
+document.addEventListener("keydown", ev => {
+  if (ev.key !== "/" || $("home").hidden || $("run-search").hidden || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const t = ev.target;
+  if (t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName))) return;
+  ev.preventDefault();
+  $("run-search").focus();
+});
 
 // Interrupted runs left a checkpoint: Resume continues one without searching
 // again what it searched; Discard gives that work up.
@@ -2048,7 +2132,10 @@ function stoppedRuns(list) {
     drop.onclick = async () => {
       const res = await fetch("/api/runs/" + encodeURIComponent(r.name), { method: "DELETE" });
       if (!res.ok) $("msg").textContent = (await res.text()).trim();
-      loadRuns();
+      // A full list asked after the delete: one asked before it, answered
+      // after, may still hold the checkpoint, and is older, so not drawn. A
+      // search's answer leaves this list alone, so it gets one of its own.
+      if ($("run-search").value.trim()) loadStopped(); else loadRuns();
     };
     li.append(el("span", "t", runTitle(r.name)), el("span", "when", "stopped " + ago(r.modified)), resume, drop);
     return li;

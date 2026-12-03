@@ -356,6 +356,252 @@ test("[run-numbers] the past runs number a question's several runs, as /resume d
   await expect(page.locator("#stopped li")).not.toContainText("run ");
 });
 
+test("[run-search] the past runs are searched by every word, beyond the 50 listed", async ({ page }) => {
+  const hash = "0123456789abcdef0123456789abcdef", now = Date.now();
+  // Invented runs, newest first: 60 fillers and, past the cut of 50, the
+  // one the search is for. The route answers as /api/runs does: 50 runs
+  // without q, and with q the finished runs holding every word, from all.
+  const all = [];
+  for (let i = 0; i < 60; i++) all.push({ name: `filler-${i}-${hash}.json`, modified: new Date(now - i * 60e3).toISOString(), title: `Filler question ${i}` });
+  all.push({ name: `why-do-otters-hold-hands-${hash}.json`, modified: new Date(now - 100 * 3600e3).toISOString(), title: "Otters asleep" });
+  let stopped = [{ name: `tidal-locking-${hash}.ab12.partial.json`, modified: new Date(now).toISOString(), interrupted: true }];
+  const asked = [];
+  await page.route("**/*", route => {
+    const u = new URL(route.request().url());
+    if (u.host !== "drsh.test") return route.abort();
+    switch (u.pathname) {
+    case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
+    case "/api/info": return route.fulfill({ json: {} });
+    case "/api/runs": {
+      const q = u.searchParams.get("q");
+      asked.push(q);
+      if (!q) return route.fulfill({ json: [...stopped, ...all].slice(0, 50) });
+      const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+      return route.fulfill({ json: all.filter(r => words.every(w => (r.title + " " + r.name).toLowerCase().includes(w))) });
+    }
+    case "/api/events": return route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body: "retry: 86400000\n\n" });
+    }
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("http://drsh.test/");
+  const rows = page.locator("#runs li"), box = page.locator("#run-search");
+  await expect(rows).toHaveCount(49);
+  await expect(page.locator("#runs")).not.toContainText("Otters");
+
+  // "/" from the page, not from the research box, where it is typed.
+  await page.locator("#q").press("/");
+  await expect(page.locator("#q")).toHaveValue("/");
+  await page.locator("#q").fill("");
+  await page.locator("#runs").click({ position: { x: 1, y: 1 } });
+  await page.keyboard.press("/");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue("");
+
+  await page.keyboard.type("OTTERS hands");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first().locator(".t")).toHaveText("Otters asleep");
+  expect(asked.at(-1)).toBe("OTTERS hands");
+  // A search leaves the interrupted runs' list as it was.
+  await expect(page.locator("#stopped li")).toHaveCount(1);
+
+  await box.fill("otters zebras");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toHaveText("No runs match “otters zebras”.");
+
+  await box.press("Escape");
+  await expect(box).toHaveValue("");
+  await expect(rows).toHaveCount(49);
+  await box.press("Escape");
+  await expect(box).not.toBeFocused();
+
+  // Back on the start screen, the list is the whole one again, with the
+  // interrupted runs drawn from it: a checkpoint resumed meanwhile is gone.
+  await box.fill("zebras");
+  await expect(rows.first()).toHaveText("No runs match \u201czebras\u201d.");
+  stopped = [];
+  await page.evaluate(() => show("home"));
+  await expect(box).toHaveValue("");
+  await expect(rows).toHaveCount(50);
+  await expect(page.locator("#stopped-wrap")).toBeHidden();
+
+  // Enter before the search is answered waits for it: the top match is the
+  // search's, never the list it replaces.
+  await box.fill("otters");
+  await box.press("Enter");
+  await expect(page).toHaveURL(/\?run=why-do-otters-hold-hands-/);
+});
+
+test("[run-search] an answer that comes late never shows or opens a search the box no longer says", async ({ page }) => {
+  const hash = "0123456789abcdef0123456789abcdef", now = new Date().toISOString();
+  const runs = [
+    { name: `why-do-otters-hold-hands-${hash}.json`, modified: now, title: "Otters asleep" },
+    { name: `lighthouse-lenses-${hash}.json`, modified: now, title: "Lighthouse lenses" },
+  ];
+  let stopped = [{ name: `tidal-locking-${hash}.ab12.partial.json`, modified: now, interrupted: true }];
+  // held keeps an answer back until the test lets it go: the full list
+  // first, then each "otters" search and each discard.
+  const held = [];
+  const hold = () => new Promise(go => held.push(go));
+  let holdFull = true;
+  await page.route("**/*", async route => {
+    const u = new URL(route.request().url());
+    if (u.host !== "drsh.test") return route.abort();
+    if (route.request().method() === "DELETE") {
+      await hold();
+      stopped = [];
+      return route.fulfill({ status: 204, body: "" });
+    }
+    switch (u.pathname) {
+    case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
+    case "/api/info": return route.fulfill({ json: {} });
+    case "/api/runs": {
+      const q = (u.searchParams.get("q") || "").toLowerCase();
+      if (!q && holdFull) { holdFull = false; await hold(); }
+      if (q === "otters") await hold();
+      return route.fulfill({ json: q ? runs.filter(r => r.title.toLowerCase().includes(q)) : [...stopped, ...runs] });
+    }
+    case "/api/events": return route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body: "retry: 86400000\n\n" });
+    }
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("http://drsh.test/");
+  const rows = page.locator("#runs li"), box = page.locator("#run-search");
+  await expect.poll(() => held.length).toBe(1);
+  // A search answered before the full list: the full list still draws the
+  // interrupted runs when it comes.
+  // The box shows once a full list is in; on a return home one already was.
+  await page.evaluate(() => { $("run-search").hidden = false; });
+  await box.fill("lighthouse");
+  await expect(rows.locator(".t")).toHaveText("Lighthouse lenses");
+  held.shift()();
+  await expect(page.locator("#stopped li")).toHaveCount(1);
+  await expect(rows.locator(".t")).toHaveText("Lighthouse lenses");
+
+  // A search typed over: its answer, come before the next search is even
+  // asked, is never drawn, not even for a moment.
+  await page.evaluate(() => new MutationObserver(() => {
+    if ($("runs").textContent.includes("Otters")) window.sawOtters = true;
+  }).observe($("runs"), { childList: true, subtree: true }));
+  await box.fill("otters");
+  await expect.poll(() => held.length).toBe(1);
+  await box.fill("lighthouse");
+  held.shift()();
+  await page.waitForTimeout(400);
+  await expect(rows.locator(".t")).toHaveText("Lighthouse lenses");
+  expect(await page.evaluate(() => !!window.sawOtters)).toBe(false);
+
+  // Enter waiting on a search typed over opens nothing.
+  await box.fill("otters");
+  await box.press("Enter");
+  await expect.poll(() => held.length).toBe(1);
+  await box.fill("lighthouse");
+  await expect(rows.locator(".t")).toHaveText("Lighthouse lenses");
+  held.shift()();
+  await page.waitForTimeout(300);
+  expect(page.url()).toBe("http://drsh.test/");
+
+  // Nor does one whose search was typed over and typed back to the same
+  // words: it was for the search replaced.
+  await box.fill("otters");
+  await box.press("Enter");
+  await expect.poll(() => held.length).toBe(1);
+  await box.fill("otter");
+  await box.fill("otters");
+  await expect.poll(() => held.length).toBe(2);
+  // The search typed back is answered first, then the one Enter waits on.
+  held.pop()();
+  await expect(rows.locator(".t")).toHaveText("Otters asleep");
+  held.shift()();
+  await page.waitForTimeout(300);
+  expect(page.url()).toBe("http://drsh.test/");
+
+  // A discard waiting on the server while the interrupted runs are drawn
+  // again, from a full list asked before it was done: once it is, the
+  // checkpoint goes, though a search holds the runs list by then.
+  await box.fill("");
+  await expect(page.locator("#stopped li")).toHaveCount(1);
+  await box.fill("lighthouse");
+  await expect(rows.locator(".t")).toHaveText("Lighthouse lenses");
+  await page.locator("#stopped button", { hasText: "discard" }).click();
+  await expect.poll(() => held.length).toBe(1);
+  await box.fill("");
+  await expect(rows).toHaveCount(2);
+  await box.fill("lighthouse");
+  await expect(rows).toHaveCount(1);
+  held.shift()();
+  await expect(page.locator("#stopped-wrap")).toBeHidden();
+
+  // A return home whose full list comes late, after a search was typed: the
+  // checkpoint resumed meanwhile goes when it does.
+  stopped = [{ name: `tidal-locking-${hash}.ab12.partial.json`, modified: now, interrupted: true }];
+  await box.fill("");
+  await expect(page.locator("#stopped li")).toHaveCount(1);
+  stopped = [];
+  holdFull = true;
+  await page.evaluate(() => show("home"));
+  await expect.poll(() => held.length).toBe(1);
+  await box.fill("lighthouse");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.locator(".t")).toHaveText("Lighthouse lenses");
+  held.shift()();
+  await expect(page.locator("#stopped-wrap")).toBeHidden();
+  await expect(rows.locator(".t")).toHaveText("Lighthouse lenses");
+
+  // Enter waiting while the start screen gave way to a run opens nothing.
+  await box.fill("otters");
+  await box.press("Enter");
+  await expect.poll(() => held.length).toBe(1);
+  await page.evaluate(() => show("run"));
+  held.shift()();
+  await page.waitForTimeout(300);
+  expect(page.url()).toBe("http://drsh.test/");
+});
+
+test("[run-search] discarding the last run in the directory takes the search away with its box", async ({ page }) => {
+  const hash = "0123456789abcdef0123456789abcdef", now = new Date().toISOString();
+  let all = [{ name: `tidal-locking-${hash}.ab12.partial.json`, modified: now, interrupted: true }];
+  await page.route("**/*", route => {
+    const u = new URL(route.request().url());
+    if (u.host !== "drsh.test") return route.abort();
+    if (route.request().method() === "DELETE") { all = []; return route.fulfill({ status: 204, body: "" }); }
+    switch (u.pathname) {
+    case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
+    case "/api/info": return route.fulfill({ json: {} });
+    case "/api/runs": return route.fulfill({ json: u.searchParams.get("q") ? [] : all });
+    case "/api/events": return route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body: "retry: 86400000\n\n" });
+    }
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("http://drsh.test/");
+  const box = page.locator("#run-search");
+  await box.fill("tides");
+  await expect(page.locator("#runs li")).toHaveText("No runs match \u201ctides\u201d.");
+  await page.locator("#stopped button", { hasText: "discard" }).click();
+  await expect(box).toBeHidden();
+  await expect(box).toHaveValue("");
+  await expect(page.locator("#runs li")).toHaveText("No runs yet. Your reports will appear here.");
+});
+
+test("[run-search] the search is offered when the 50 listed are all interrupted runs", async ({ page }) => {
+  const hash = "0123456789abcdef0123456789abcdef", now = new Date().toISOString();
+  const stopped = Array.from({ length: 50 }, (_, i) => ({ name: `stopped-${i}-${hash}.ab12.partial.json`, modified: now, interrupted: true }));
+  await page.route("**/*", route => {
+    const u = new URL(route.request().url());
+    if (u.host !== "drsh.test") return route.abort();
+    switch (u.pathname) {
+    case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
+    case "/api/info": return route.fulfill({ json: {} });
+    case "/api/runs": return route.fulfill({ json: u.searchParams.get("q") ? [{ name: `older-${hash}.json`, modified: now, title: "An older run" }] : stopped });
+    case "/api/events": return route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body: "retry: 86400000\n\n" });
+    }
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("http://drsh.test/");
+  await expect(page.locator("#stopped li")).toHaveCount(50);
+  await page.locator("#run-search").fill("older");
+  await expect(page.locator("#runs li .t")).toHaveText("An older run");
+});
+
 test("[refine-plan] the review takes a change in words and shows the plan made for it", async ({ page }) => {
   const launched = [];
   await serveReview(page, launched);

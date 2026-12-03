@@ -326,6 +326,8 @@ type run struct {
 	// several: 1 for "<slug>.json", N for a rerun's "<slug>-N.json". It is
 	// counted over the whole directory, before the listing is cut to 50.
 	Number int `json:"number,omitempty"`
+	// question is what the run was asked, for a search; not sent.
+	question string
 }
 
 // slugRun matches a run's .json as ui's claimStem names it: the slug,
@@ -358,11 +360,27 @@ func numberRuns(out []run) {
 
 // runs lists the .json artifacts in the reports directory, newest first: the
 // reports are the run history the page can open, so it keeps none of its own.
-func (s *Server) runs(w http.ResponseWriter, _ *http.Request) {
-	entries, err := fs.ReadDir(s.reports, ".")
+// With q it lists only the finished runs holding every word of q, as
+// /resume's picker keeps them, searched over the whole directory before the
+// cut to 50: a filter in the page would never see a run past the cut.
+func (s *Server) runs(w http.ResponseWriter, r *http.Request) {
+	out, err := s.listRuns()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+	if words := strings.Fields(strings.ToLower(r.URL.Query().Get("q"))); len(words) > 0 {
+		out = s.searchRuns(out, words)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out[:min(len(out), 50)])
+}
+
+// listRuns is every run in the reports directory, newest first and numbered.
+func (s *Server) listRuns() ([]run, error) {
+	entries, err := fs.ReadDir(s.reports, ".")
+	if err != nil {
+		return nil, err
 	}
 	// While a run is active its checkpoint is not an interrupted run, and
 	// no other can be resumed until it ends.
@@ -379,47 +397,94 @@ func (s *Server) runs(w http.ResponseWriter, _ *http.Request) {
 		if info, err := e.Info(); err == nil {
 			r := run{Name: name, Modified: info.ModTime(), Interrupted: interrupted}
 			if !interrupted {
-				r.Title = s.runTitle(name)
+				h := s.runHead(name)
+				r.Title, r.question = h.title, h.question
 			}
 			out = append(out, r)
 		}
 	}
 	slices.SortFunc(out, func(a, b run) int { return b.Modified.Compare(a.Modified) })
+	// Numbered before any search or cut, so a run keeps its number in both.
 	numberRuns(out)
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(out[:min(len(out), 50)])
+	return out, nil
 }
 
-// runTitle is the headline a run's .json records, read from the head of
-// the file: the sidecar writes it before the timestamp, so the decoder
-// stops there and never reads a report's findings and timeline (megabytes,
-// fifty runs to a listing). "" when it has none.
-func (s *Server) runTitle(name string) string {
+// searchRuns keeps the finished runs whose headline, question or name read
+// back holds every word. The question is what /resume's picker shows and
+// filters on, and a run listed under its headline is still found by the
+// words it was asked in. Interrupted runs have their own list, which a
+// search leaves alone.
+func (s *Server) searchRuns(all []run, words []string) []run {
+	out := []run{}
+	for _, r := range all {
+		if r.Interrupted {
+			continue
+		}
+		text := strings.ToLower(r.Title + " " + r.question + " " + nameWords(r.Name))
+		if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(text, w) }) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// possessive is a slug's "s" standing alone after a word, where the
+// question had "'s".
+var possessive = regexp.MustCompile(`(\w) s\b`)
+
+// nameWords is a run's file name read back as the page's runTitle shows a
+// run with no headline: without its hash, rerun number and extension, its
+// dashes as spaces and "word s" also as "word's". A run whose head records
+// no question is found by the words the list shows for it.
+func nameWords(name string) string {
+	if p := slugRun.FindStringSubmatch(name); p != nil {
+		name = p[1][:len(p[1])-33]
+	}
+	words := strings.Join(strings.Fields(strings.ReplaceAll(strings.TrimSuffix(name, ".json"), "-", " ")), " ")
+	if shown := possessive.ReplaceAllString(words, "${1}'s"); shown != words {
+		return words + " " + shown
+	}
+	return words
+}
+
+// head is what a run's .json records ahead of its timestamp.
+type head struct{ title, question string }
+
+// runHead reads a run's headline and question from the head of its .json:
+// the sidecar writes both before the timestamp, so the decoder stops there
+// and never reads a report's findings and timeline (megabytes, a listing's
+// worth of runs). A field the run has none of is "".
+func (s *Server) runHead(name string) head {
+	var h head
 	f, err := s.reports.Open(name)
 	if err != nil {
-		return ""
+		return h
 	}
 	defer func() { _ = f.Close() }()
 	dec := json.NewDecoder(io.LimitReader(f, 64<<10))
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
-		return ""
+		return h
 	}
 	for dec.More() {
 		key, err := dec.Token()
 		if err != nil || key == "timestamp" {
-			return ""
+			return h
 		}
 		var v json.RawMessage
 		if err := dec.Decode(&v); err != nil {
-			return ""
+			return h
 		}
-		if key == "title" {
-			var title string
-			_ = json.Unmarshal(v, &title)
-			return strings.Join(strings.Fields(title), " ")
+		var text string
+		switch key {
+		case "title":
+			_ = json.Unmarshal(v, &text)
+			h.title = strings.Join(strings.Fields(text), " ")
+		case "question":
+			_ = json.Unmarshal(v, &text)
+			h.question = text
 		}
 	}
-	return ""
+	return h
 }
 
 // launch starts a run. It insists on a JSON body: a form or text/plain POST

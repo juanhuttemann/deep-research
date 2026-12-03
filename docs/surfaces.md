@@ -51,6 +51,7 @@ JavaScript functions in `index.html` that draw it on the page.
 | `report-title` | A run is headed by the planner's short title, with the question under it in smaller type. A run with no title (instant, older runs, a planner that gave none) is headed by its question alone. | `ReportTitle`, `writeTitle`, `Renderer.reportLines` | `showTitle` |
 | `refine-plan` | The plan's review takes a change in words, and shows the plan made again for it, with "refined" and the change under the question. One that fails or is cancelled leaves the plan as it was, with the reason. An instant plan takes none. | `Options.refined`, `Options.refineBrief`, `readRefinement`, `Renderer.readingRows` | `#refine-form`, `handle` and `done` (`refining`), `readingNodes` |
 | `run-numbers` | The past runs (`/resume` in the terminal, the start screen's list on the page) number the runs of one question when there are several: 1 for `<name>.json`, N for a rerun's `<name>-N.json`, after the time ("· run 2"). A question run once, and a stopped run, are not numbered. | `Sessions`, `numberRuns` | `loadRuns` (the number from `/api/runs`, counted by the server over the whole directory) |
+| `run-search` | The past runs can be searched: typing keeps the runs holding every word typed, any case, searched over every run in the reports directory, not only those listed. Enter opens a run of those kept, and a search that keeps none says so ("nothing matches" in the terminal, "No runs match "…"" on the page). | `matching`, `Renderer.RenderPick` | `loadRuns` (the server's `searchRuns` behind `/api/runs?q=`) |
 
 ## Deliberate differences
 
@@ -81,6 +82,15 @@ JavaScript functions in `index.html` that draw it on the page.
   terminal has no audit view: its report names claims in words (`names.go`).
 - **Citations.** Neither surface gives a citation a row of its own. The
   read's green dot already says the page was kept.
+- **What a run search reads.** `/resume` matches each run's question and
+  its time and number, and lists stopped runs among the rest. The page's
+  search matches the headline the list shows, the question and the file
+  name, and leaves the interrupted runs' list as it is, as its runs are not
+  part of Recent runs.
+- **Run search keys.** In the terminal the arrows pick the run Enter opens,
+  and Esc leaves the picker. The page has no highlighted row: Enter opens
+  the top match, Esc clears the search and, with it already empty, leaves
+  the box, and `/` puts the cursor in the box.
 - **Update notice.** A newer release is named on the terminal's start
   screen (`ui.UpdateNote`) and in `drsh serve`'s banner, never on the page.
   The terminal that launched serve already says it, and the page is about

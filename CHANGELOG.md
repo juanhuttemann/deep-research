@@ -5,6 +5,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- The serve page's Recent runs can be searched. The box beside the heading
+  keeps the finished runs holding every word typed, in their headline,
+  question or file name, as `/resume` does. The server searches the whole
+  reports directory (`GET /api/runs?q=…`), so a run older than the 50
+  listed is found too. `/` goes to the box, Enter opens the top match and
+  Esc clears it.
+
 ## [0.48.0] - 2026-12-03
 
 ### Added

@@ -287,6 +287,62 @@ func TestRunsNumberAQuestionsRunsBeforeTheCut(t *testing.T) {
 	}
 }
 
+// A search covers every run in the directory, not the 50 the page lists: a
+// filter over the listing could never find an older run. It keeps the runs
+// holding every word, as /resume's picker does, in the headline, the
+// question or the name, and leaves interrupted runs to their own list.
+func TestRunsSearchFindsARunPastTheCut(t *testing.T) {
+	now := time.Now()
+	hash := strings.Repeat("ab", 16)
+	sidecar := func(question, title string) []byte {
+		b, _ := json.Marshal(map[string]string{"version": "1", "question": question, "title": title})
+		return append(b[:len(b)-1], []byte(`,"timestamp":"2026-01-01T00:00:00Z"}`)...)
+	}
+	reports := fstest.MapFS{
+		"why-do-otters-hold-hands-" + hash + ".json": {
+			ModTime: now.Add(-100 * time.Hour), Data: sidecar("Why do otters hold hands while drifting?", "Otters asleep"),
+		},
+		"why-do-otters-hold-hands-" + hash + "-2.json":              {ModTime: now, Data: sidecar("Why do otters hold hands?", "")},
+		"lighthouse-lenses-" + hash + ".json":                       {ModTime: now.Add(-200 * time.Hour)},
+		"the-earth-s-core-" + hash + ".json":                        {ModTime: now.Add(-300 * time.Hour)},
+		"why-do-otters-hold-hands-" + hash + ".c0ffee.partial.json": {ModTime: now},
+	}
+	for i := range 60 {
+		reports[fmt.Sprintf("filler-%02d-%s.json", i, hash)] = &fstest.MapFile{ModTime: now.Add(-time.Duration(i+1) * time.Minute)}
+	}
+	srv := httptest.NewServer(New(context.Background(), reports, nil).Handler())
+	defer srv.Close()
+
+	if got := listRuns(t, srv.URL+"/api/runs"); len(got) != 50 {
+		t.Fatalf("no search lists %d runs, want the 50 most recent", len(got))
+	}
+	got := listRuns(t, srv.URL+"/api/runs?q=%20%20OTTERS%20%20%20hands%20")
+	if len(got) != 2 || got[0].Name != "why-do-otters-hold-hands-"+hash+"-2.json" || got[1].Number != 1 || got[0].Number != 2 {
+		t.Fatalf("otters search = %+v, want both finished runs, numbered 2 then 1", got)
+	}
+	otters1 := "why-do-otters-hold-hands-" + hash + ".json"
+	for _, c := range []struct {
+		why, q string
+		want   []string
+	}{
+		{"a word only the question holds", "drifting", []string{otters1}},
+		{"a word only the headline holds", "asleep", []string{otters1}},
+		{"a run with no head, by its name", "lighthouse+lenses", []string{"lighthouse-lenses-" + hash + ".json"}},
+		{"a name as the list reads it back", "earth's+core", []string{"the-earth-s-core-" + hash + ".json"}},
+		{"a name as it is spelled", "earth+s+core", []string{"the-earth-s-core-" + hash + ".json"}},
+		{"a run must hold every word", "otters+lighthouse", nil},
+		{"the name's hash is not searched", hash[:8], nil},
+	} {
+		var names []string
+		for _, r := range listRuns(t, srv.URL+"/api/runs?q="+c.q) {
+			names = append(names, r.Name)
+		}
+		if !slices.Equal(names, c.want) {
+			t.Errorf("%s: search %q = %v, want %v", c.why, c.q, names, c.want)
+		}
+	}
+}
+
 // The page shows the model and search the server's runs use.
 func TestInfoServesTheSetup(t *testing.T) {
 	calls := 0
@@ -470,10 +526,10 @@ func TestLaunchPassesThePlanThrough(t *testing.T) {
 	}
 }
 
-// listRuns is the start screen's list of runs.
+// listRuns is the start screen's list of runs at a URL of /api/runs.
 func listRuns(t *testing.T, url string) []run {
 	t.Helper()
-	resp, err := http.Get(url + "/api/runs")
+	resp, err := http.Get(url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -521,7 +577,7 @@ func checkpointServer(t *testing.T) (srv *httptest.Server, reports fstest.MapFS,
 func TestInterruptedRunsAreOfferedForResume(t *testing.T) {
 	srv, _, got, release := checkpointServer(t)
 	defer close(release)
-	if l := listRuns(t, srv.URL); len(l) != 2 || !slices.ContainsFunc(l, func(r run) bool { return r.Interrupted && r.Name == "q-1.ab12.partial.json" }) {
+	if l := listRuns(t, srv.URL+"/api/runs"); len(l) != 2 || !slices.ContainsFunc(l, func(r run) bool { return r.Interrupted && r.Name == "q-1.ab12.partial.json" }) {
 		t.Errorf("runs = %+v, want the report and the checkpoint marked interrupted", l)
 	}
 	for _, bad := range []string{"../q-1.ab12.partial.json", "sub/q.partial.json", "q-1.json"} {
@@ -540,7 +596,7 @@ func TestInterruptedRunsAreOfferedForResume(t *testing.T) {
 	if r := <-got; r.Resume != "q-1.ab12.partial.json" {
 		t.Errorf("the run got resume %q", r.Resume)
 	}
-	if l := listRuns(t, srv.URL); len(l) != 1 || l[0].Interrupted {
+	if l := listRuns(t, srv.URL+"/api/runs"); len(l) != 1 || l[0].Interrupted {
 		t.Errorf("runs while one is active = %+v, want no checkpoint offered", l)
 	}
 }
