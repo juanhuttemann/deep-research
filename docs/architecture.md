@@ -425,7 +425,11 @@ is counted and extends the pause, but changes the limit no more. Every
 cut, the opening and each trim (`cuts`), makes a search admitted before
 it and not yet sent wait for a new admission (`Slot.Sent`). Each 429
 holds new admissions for its `Retry-After`; each run of `limit` successes raises it
-by one, never back to the level that got the 429 in the same run. Its
+by one, never back to the level that got the 429 in the same run. Only a
+success of a call admitted since the last cut (`Slot.cuts`) counts toward
+it: a burst's accepted calls, ending after its trim, made such a run at once
+and climbed straight back into the next 429. Recovery is not held at what a
+burst took, which would pin a run that met a rate window as it reset. Its
 changes reach the run's throttle event (`Options.OnChange`) one at a time,
 in the order they were made, outside its lock, so a later decrease is never
 shown before an earlier one; a decrease is saved (`Options.Save`,

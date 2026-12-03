@@ -157,9 +157,14 @@ type Options struct {
 //   - Each run of Limit successes in a row raises the limit by one, up to
 //     the ceiling. NeMo waits for 25, which a run of twenty model calls
 //     never reaches.
+//   - Only a success of a call admitted since the last cut counts toward
+//     recovery: a burst's accepted calls ending after its trim are no
+//     evidence the trimmed limit can grow.
 //   - After a 429 at limit L, recovery in this run stops at L−1. NeMo stops
 //     at 110% of L, which at drsh's limits of 2 or 3 rounds to L and climbs
-//     straight back into the 429.
+//     straight back into the 429. Recovery is not held at what a burst
+//     took: a burst that met a rate window as it reset would pin the run
+//     there (7 of 8 refused: 1 for the rest of the run).
 //
 // A lowered limit binds as calls finish: the ones already in flight run on.
 type Limiter struct {
@@ -354,7 +359,14 @@ func (l *Limiter) release(o Outcome, retryAfter time.Duration, s *Slot) {
 	var ch *Change
 	switch o {
 	case Success:
-		ch = l.succeededLocked()
+		// Only a call admitted since the last cut says the resource takes
+		// the limit as it stands. A burst's accepted calls, ending after
+		// its trim, made a run of `limit` successes at once and raised the
+		// limit straight back into the next 429 (2→3 against a provider
+		// taking 2). Not counted toward recovery, they break no run either.
+		if s.cuts == l.cuts {
+			ch = l.succeededLocked()
+		}
 	case RateLimited:
 		ch = l.rateLimitedLocked(retryAfter, s)
 	case Applied:

@@ -453,7 +453,9 @@ func TestHTMLAnswerAfterA429CountsTowardRecovery(t *testing.T) {
 // arrived and its slot then ended as a failure, it reset the run a second
 // time: five searches that succeeded while the refusal's body was still
 // being read were lost, and its own HTML page's success, the sixth after
-// the only 429, left the limit at 6.
+// the only 429, left the limit at 6. The five are admitted after the cut:
+// a call admitted before it is no evidence the lowered limit can grow, and
+// counts for no recovery.
 func TestOne429ResetsTheRecoveryOnce(t *testing.T) {
 	release := make(chan struct{})
 	var once sync.Once
@@ -480,15 +482,6 @@ func TestOne429ResetsTheRecoveryOnce(t *testing.T) {
 			close(cut)
 		}
 	}})
-	// Five searches admitted alongside the one that will be refused.
-	var slots []*limit.Slot
-	for range 5 {
-		s, err := st.Limiter.Acquire(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-		slots = append(slots, s)
-	}
 	done := make(chan struct{})
 	go func() {
 		_, _ = st.Search(context.Background(), "heat pumps", nil)
@@ -499,7 +492,13 @@ func TestOne429ResetsTheRecoveryOnce(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the 429 was never applied")
 	}
-	for _, s := range slots {
+	// Five searches admitted after the cut, once its pause is over,
+	// answered while the refusal's body is still on its way.
+	for range 5 {
+		s, err := st.Limiter.Acquire(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
 		s.Done(limit.Success, 0)
 	}
 	free()

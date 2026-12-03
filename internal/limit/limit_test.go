@@ -128,45 +128,99 @@ func TestDecreaseIsThreeQuartersWithFloorOne(t *testing.T) {
 	}
 }
 
-// A burst of 8 calls with 7 refused shows the resource takes one: the
-// first 429 starts the decrease, the others take the limit to what the
-// burst showed. Applied once per burst, the limit took four bursts and four
-// pauses to get from 8 to 2. A 429 of a call admitted after that starts a
-// new decrease.
-func TestBurstOf429sLowersToWhatItShowedAndANewCallLowersAgain(t *testing.T) {
-	clk := newClock()
-	var changes []Change
-	l := New(Options{Name: "model", Ceiling: 8, Clock: clk, OnChange: func(c Change) { changes = append(changes, c) }})
+// burstOf8Taking2 sends 8 calls at a limit of 8 and has the resource
+// refuse 6 of them, the 2 it took still running; it returns those 2.
+func burstOf8Taking2(t *testing.T, l *Limiter) []*Slot {
+	t.Helper()
 	slots := make([]*Slot, 8)
 	for i := range slots {
 		slots[i] = acquire(t, l)
 	}
-	for _, s := range slots[:7] {
+	for _, s := range slots[2:] {
 		s.Done(RateLimited, 0)
 	}
-	if got := l.Limit(); got != 1 {
-		t.Fatalf("limit after a burst of 8 with 7 429s = %d, want 1 (8 − 7)", got)
+	return slots[:2]
+}
+
+// A burst of 8 calls with 6 refused shows the resource takes two: the
+// first 429 opens one decrease, the others trim the limit to what the burst
+// showed. Applied once per burst, the limit took four bursts and four
+// pauses to get from 8 to 2. The burst's 2 accepted calls ending after it
+// do not raise it again: counted as a run of 2 successes at 2, they took it
+// to 3, and the next round drew a 429 the burst had already shown.
+func TestBurstOf429sLowersToWhatItShowedInOneDecrease(t *testing.T) {
+	var changes []Change
+	l := New(Options{Name: "model", Ceiling: 8, Clock: newClock(), OnChange: func(c Change) { changes = append(changes, c) }})
+	took := burstOf8Taking2(t, l)
+	if got := l.Limit(); got != 2 {
+		t.Fatalf("limit after a burst of 8 with 6 429s = %d, want 2 (8 − 6)", got)
 	}
-	if st := l.Stats(); st.RateLimited != 7 {
+	if l.burst != 1 || l.epoch != 1 {
+		t.Errorf("one burst opened %d bursts and %d decreases, want 1 of each (the rest are its trims)", l.burst, l.epoch)
+	}
+	if st := l.Stats(); st.RateLimited != 6 {
 		t.Errorf("RateLimited = %d, want every 429 counted", st.RateLimited)
 	}
-	slots[7].Done(Success, 0)
-	clk.Advance(DefaultCooldown)
-	acquire(t, l).Done(Success, 0) // a run of `limit` (1) successes raises it
+	took[0].Done(Success, 0)
+	took[1].Done(Success, 0)
 	if got := l.Limit(); got != 2 {
-		t.Fatalf("limit after a success at 1 = %d, want 2", got)
+		t.Fatalf("limit after the burst's 2 accepted calls ended = %d, want 2 (they are no new evidence)", got)
 	}
-	acquire(t, l).Done(RateLimited, 0)
-	if got := l.Limit(); got != 1 {
-		t.Fatalf("limit 2 after a 429 of a later call = %d, want 1 (a new decrease)", got)
-	}
-	if len(changes) < 2 || changes[0].Reason != ReasonRateLimited || changes[0].From != 8 || changes[0].To != 6 {
-		t.Errorf("changes = %+v", changes)
+	if len(changes) == 0 || changes[0].From != 8 || changes[0].To != 6 {
+		t.Fatalf("changes = %+v, want the decrease 8 → 6 first", changes)
 	}
 	for _, c := range changes {
-		if c.Reason == ReasonRateLimited && c.To >= c.From {
-			t.Errorf("rate-limited change %+v does not lower the limit", c)
+		if c.Reason != ReasonRateLimited || c.To >= c.From {
+			t.Errorf("change %+v: want only decreases", c)
 		}
+	}
+}
+
+// After the trim, calls admitted since count toward recovery as before, and
+// a 429 of one starts a new decrease.
+func TestCallsAfterATrimRecoverAndANewCallLowersAgain(t *testing.T) {
+	clk := newClock()
+	l := New(Options{Name: "model", Ceiling: 8, Clock: clk})
+	for _, s := range burstOf8Taking2(t, l) {
+		s.Done(Success, 0)
+	}
+	clk.Advance(DefaultCooldown)
+	acquire(t, l).Done(Success, 0)
+	acquire(t, l).Done(Success, 0)
+	if got := l.Limit(); got != 3 {
+		t.Fatalf("limit after 2 successes admitted after the trim = %d, want 3 (recovery)", got)
+	}
+	acquire(t, l).Done(RateLimited, 0)
+	if got := l.Limit(); got != 2 {
+		t.Fatalf("limit 3 after a 429 of a later call = %d, want 2 (a new decrease)", got)
+	}
+}
+
+// A burst that meets a rate window as it resets: 1 of 8 taken, 7 refused,
+// the limit trimmed to 1. Held at what the burst took, it stayed at 1 for
+// the rest of the run while every later call went through; calls admitted
+// after the pause raise it again, up to one below the limit that got the
+// 429.
+func TestBurstAtARateWindowRecoversOnLaterCalls(t *testing.T) {
+	clk := newClock()
+	l := New(Options{Name: "model", Ceiling: 8, Clock: clk})
+	slots := make([]*Slot, 8)
+	for i := range slots {
+		slots[i] = acquire(t, l)
+	}
+	for _, s := range slots[1:] {
+		s.Done(RateLimited, 0)
+	}
+	slots[0].Done(Success, 0)
+	if got := l.Limit(); got != 1 {
+		t.Fatalf("1 of 8 taken: limit %d, want 1", got)
+	}
+	clk.Advance(DefaultCooldown)
+	for range 100 {
+		acquire(t, l).Done(Success, 0)
+	}
+	if got := l.Limit(); got != 7 {
+		t.Fatalf("after 100 successes past the window: limit %d, want 7 (one below the 8 that got the 429)", got)
 	}
 }
 
@@ -600,6 +654,63 @@ func TestInterleavedBurstCountsTheCallsItTookAfterTheyEnd(t *testing.T) {
 	refused[5].Done(RateLimited, 0)
 	if got := l.Limit(); got != 2 {
 		t.Fatalf("burst of 8, 2 taken (one ended mid-burst), 6 refused: limit %d, want 2", got)
+	}
+}
+
+// One burst of 64 searches against an engine that takes about 30: 30 go
+// through, 34 are refused. Cut by a quarter once per burst, the limit went
+// 64→48→36→27→20 over four bursts, well under what the engine takes. The
+// burst's refusals must land it at the 30 it took, and never below on the
+// way, whether the accepted calls are still running when the refusals come
+// back or some ended first.
+func TestBurstOf64Against30LandsAt30(t *testing.T) {
+	for _, endedFirst := range []int{0, 15, 30} {
+		lowest := 64
+		l := New(Options{Name: "search", Ceiling: 64, Clock: newClock(), OnChange: func(c Change) { lowest = min(lowest, c.To) }})
+		slots := make([]*Slot, 64)
+		for i := range slots {
+			slots[i] = acquire(t, l)
+		}
+		took, refused := slots[:30], slots[30:]
+		for _, s := range took[:endedFirst] {
+			s.Done(Success, 0)
+		}
+		for _, s := range refused {
+			s.Done(RateLimited, 0)
+		}
+		for _, s := range took[endedFirst:] {
+			s.Done(Success, 0)
+		}
+		if got := l.Limit(); got != 30 {
+			t.Errorf("%d of the 30 taken ended before the refusals: limit %d, want 30", endedFirst, got)
+		}
+		if lowest < 30 {
+			t.Errorf("%d of the 30 taken ended before the refusals: limit fell to %d on the way", endedFirst, lowest)
+		}
+	}
+}
+
+// One refusal in a burst the resource otherwise took is no evidence that it
+// takes much less: the limit is cut by a quarter, not to the calls that
+// went through nor below. (The successes after it may raise it again.)
+func TestOneRefusalAmongManySuccessesCutsAQuarterAtMost(t *testing.T) {
+	for _, at := range []int{0, 10, 19} { // the refusal's place among the ends
+		lowest := 20
+		l := New(Options{Name: "search", Ceiling: 20, Clock: newClock(), OnChange: func(c Change) { lowest = min(lowest, c.To) }})
+		slots := make([]*Slot, 20)
+		for i := range slots {
+			slots[i] = acquire(t, l)
+		}
+		for i, s := range slots {
+			if i == at {
+				s.Done(RateLimited, 0)
+				continue
+			}
+			s.Done(Success, 0)
+		}
+		if lowest != 15 {
+			t.Errorf("one refusal among 20, after %d ends: limit fell to %d, want 15 (20 × 3/4)", at, lowest)
+		}
 	}
 }
 

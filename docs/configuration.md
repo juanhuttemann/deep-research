@@ -410,7 +410,10 @@ flight, which starts at its ceiling and lowers itself when the service answers
   instance's HTML page, the next instance of a pool), after a 429 or any
   other failure, waits its turn the same way first.
 - Each run of as many answered calls in a row as the limit raises it by one,
-  never back to the level that got the 429 in the same run.
+  never back to the level that got the 429 in the same run. Only calls
+  started after the last cut count: a burst's accepted calls ending after it
+  do not raise the limit straight back into the next 429 (8 sent, 6
+  refused: 2, and it grows again only once later calls go through).
 - A page a website refuses with 429 while the run reads it does not count: one
   site turning a reader away says nothing about the search engine. Nor does
   OpenRouter's daily cap on free models, which ends the run, nor a SearXNG

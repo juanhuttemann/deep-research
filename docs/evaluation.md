@@ -156,19 +156,44 @@ real assistant to a fake provider: a fixed overhead plus a cost per output
 token for each call, and a 429 (with `Retry-After`) to any call arriving
 while k are in flight. The plan and the research stay the captured ones; the
 search limit is covered by its own tests. Three cases (no cap, cap 4 below
-the fact-check's 8 calls, cap 2 below the default concurrency), each run as
+the fact-check's 7 parts under a model ceiling of 8, cap 2 below the
+default concurrency), each run as
 runs go now, a second time from the limit the first one saved, and as they
 went before the model limit (no limit started: a 429 is one of the call's
 retries, which waits out `Retry-After` and rejoins the burst). It asserts
 counts only, never times: with no cap no 429s and a steady limit; with a cap
 a decrease that never takes the limit below what the provider takes, no
-fact-check part lost, no more 429s or
-wasted tokens than without the limit, and fewer 429s on the second run. The
-per-stage table is logged (`-v`). No model, no network; about a minute.
+fact-check part lost, no more 429s than without the limit and at most one
+(a probe one step up) after the first run's opening wave, no more wasted
+tokens than the same run with no cap, and a next run that starts at the
+limit the first one saved and takes one 429 at most. On a first run the
+fake provider holds each request of the opening wave, taken or refused,
+until all 7 of its fact-check requests have arrived, so no request sent
+after a 429 can arrive among them and none ends before the last is
+counted: the first 7 fact-check arrivals are the wave, the cap of them
+are taken and the rest refused (asserted, with the limit and without), a
+429 to any later request (or another agent's) is late, and a wave that
+never fills fails the run. Both counts come from the provider's records
+once its server has drained. Its peak in flight then includes the held
+requests. The uncapped run that waste is compared with must itself answer
+all 7 parts with no 429 and no retry in any stage. A failed fact-check
+part is read from the run's own `--jsonl` events (the phase's error, or a
+part's failed call, which is all a failed contradiction sweep leaves), not
+inferred from its attempts: an answer cut off at the output limit is
+billed, not a 429 and not retried, and fails its part all the same. A
+complete answer the run cannot use fails nothing: its tokens are counted
+as waste. The per-stage table is logged (`-v`). No model, no network;
+about a minute.
 
-A first run with a fresh limit takes as many 429s as before: the parts go
-out at once at 8, and the first burst is the same. What the limit saves is
-the parts the retries lost, and the next run's burst.
+A first run with a fresh limit cannot avoid its opening wave: the
+fact-check's 7 parts go out at once under the ceiling of 8, before any 429
+says what the provider takes, and all but the cap are refused (5 at cap 2;
+the baseline takes 9, 4 of them after its opening wave). That is why the
+benchmark holds a first run to its opening wave and one probe rather than
+to half the baseline's 429s; the live A/B, whose calls do not all arrive at
+once, is where that threshold is measured. Waste is compared with the
+uncapped run, not the baseline: under a cap the baseline gives fact-check
+parts up, and an answer never given is never thrown away.
 
 ### Live A/B
 

@@ -30,7 +30,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   no longer uses up one of `model_call_retries`: the call goes back in the
   queue, up to 8 times, so the fact-check's parts finish against a provider
   that takes far fewer than 8 at once instead of failing. Answered
-  calls raise it again one step at a time. The terminal's live frame and the
+  calls raise it again one step at a time, counting only calls started after
+  the last cut. The terminal's live frame and the
   serve page both show each change ("model calls: 6 at once, down from 8
   (rate-limited; pausing 2s)"), and `--jsonl` sends it as a `throttle` event.
   A website refusing a page read, and OpenRouter's daily free-model cap, do
