@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-03
+
 ### Fixed
 
 - Reports of a research run said the model ran `via 127.0.0.1`, the

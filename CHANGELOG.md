@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-03
+
 ### Added
 
 - A released drsh says when a newer release exists, in one line with no
