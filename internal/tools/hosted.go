@@ -52,6 +52,10 @@ type hostedClient struct {
 	// answers both its per-second limit and its monthly quota with 429).
 	// Nil keeps the status.
 	status func(code int, body string) int
+	// answer reports whether a 2xx body is a search's answer, which the
+	// run's search limit counts as a success. Nil is hasResults, the
+	// top-level results list Exa and Tavily answer with.
+	answer func(b []byte) bool
 }
 
 func newHostedClient(service, baseURL, apiKey string, timeout time.Duration, setAuth func(*http.Request, string)) hostedClient {
@@ -97,6 +101,7 @@ func (c *hostedClient) get(ctx context.Context, path string, params url.Values, 
 }
 
 func (c *hostedClient) send(req *http.Request, out any) error {
+	ctx := req.Context()
 	req.Header.Set("User-Agent", "deep-research-agent/1.0")
 	c.setAuth(req, c.APIKey)
 	if err := admitRequest(ctx); err != nil { // a search's one request
@@ -110,15 +115,34 @@ func (c *hostedClient) send(req *http.Request, out any) error {
 		return fmt.Errorf("%s request failed: %w", c.service, err)
 	}
 	defer resp.Body.Close()
-	sawResponse(ctx, resp)
 	if resp.StatusCode != http.StatusOK {
-		return c.failed(resp)
+		if c.status == nil {
+			// The status says it all: a 429's pause starts now, before a
+			// slow error body holds back the searches it should stop.
+			sawResponse(ctx, resp)
+			_, err := c.failed(resp)
+			return err
+		}
+		code, err := c.failed(resp)
+		// The limit sees the status the body says, not the one sent: Brave's
+		// spent monthly quota comes as a 429, and taken as one it cut the
+		// run's searches and saved that cut for a day, when fewer searches
+		// at once would not bring the quota back.
+		seen := *resp
+		seen.StatusCode = code
+		sawResponse(ctx, &seen)
+		return err
 	}
-	b, err = readJSON(resp.Body, maxJSONString, hostedBodyLimit, out)
+	sawResponse(ctx, resp)
+	b, err := readJSON(resp.Body, maxJSONString, hostedBodyLimit, out)
 	if err != nil {
 		return fmt.Errorf("decode %s response: %w", c.service, err)
 	}
-	if hasResults(b) { // a search's answer; a page read has no limit to tell
+	answer := c.answer
+	if answer == nil {
+		answer = hasResults
+	}
+	if answer(b) { // a search's answer; a page read has no limit to tell
 		readAnswer(ctx)
 	}
 	return nil
@@ -129,7 +153,9 @@ func (c *hostedClient) send(req *http.Request, out any) error {
 // shows: Brave's says what its 429 is at the end of a body that already runs
 // to 341 bytes. Any other is read no further than shown, so a body that
 // never ends holds the failure no longer than its first 512 bytes take.
-func (c *hostedClient) failed(resp *http.Response) error {
+//
+// It returns the status drsh reads the answer as, with the error.
+func (c *hostedClient) failed(resp *http.Response) (int, error) {
 	read := int64(512)
 	if c.status != nil {
 		read = 4096
@@ -140,7 +166,7 @@ func (c *hostedClient) failed(resp *http.Response) error {
 	if c.status != nil {
 		code = c.status(code, body)
 	}
-	return fmt.Errorf("%s: %w", c.service, &httpError{Code: code, Body: truncateUTF8(body, 512), Keyed: true, Service: true})
+	return code, fmt.Errorf("%s: %w", c.service, &httpError{Code: code, Body: truncateUTF8(body, 512), Keyed: true, Service: true})
 }
 
 // cappedJSON is r, a JSON document, with every string in it cut to max

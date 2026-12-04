@@ -187,8 +187,9 @@ search are still read, see [When search fails](#when-search-fails)). There is no
 query, which Brave honours; Brave takes at most 600 characters, so a long
 site list is split across several searches, each a request billed on its
 own. A refusal by Brave's per-second limit is reported as `rate-limited`
-like any engine's 429 (a split search's later part waits a second and is
-sent once more); its monthly quota, which Brave also answers with 429, is
+like any engine's 429 (a split search's later part waits a second, and
+any pause the run's search limit holds after the 429, and is sent once
+more); its monthly quota, which Brave also answers with 429, is
 reported as `quota`. Brave's
 Search plan, as published in December 2026, bills $5 per 1,000 successful
 searches (a refused one is not billed) and gives $5 of credit each month.

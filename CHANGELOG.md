@@ -14,30 +14,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   Exa or Tavily) reads the pages of the results a run keeps, unless
   `scraper: none` keeps them snippets; there is no `scraper: brave`.
   Brave's monthly quota, which it answers with the same 429 as its
-  per-second limit, is reported as `quota`; a rejected key is reported as
+  per-second limit, is reported as `quota` and does not slow the run's
+  searches as a 429 does; a rejected key is reported as
   `unauthorized`. A `--domains` list too long for Brave's 600-character
   query is split across several searches.
-
-### Fixed
-
-- Changing the search engine in `drsh setup` with the built-in page reader
-  set no longer reopens the page-reader picker, and setup's review names
-  that reader instead of calling it Firecrawl.
-
-## [0.49.0] - 2026-12-03
-
-### Added
-
-- The serve page's Recent runs can be searched. The box beside the heading
-  keeps the finished runs holding every word typed, in their headline,
-  question or file name, as `/resume` does. The server searches the whole
-  reports directory (`GET /api/runs?q=…`), so a run older than the 50
-  listed is found too. `/` goes to the box, Enter opens the top match and
-  Esc clears it.
-
-## [0.48.0] - 2026-12-03
-
-### Added
 
 - Model calls and searches slow down on their own when the provider or the
   search engine answers 429 (too many requests). Each has a limit on calls
@@ -83,6 +63,35 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   method to measure a change of concurrency with them is in
   `docs/evaluation.md`.
 
+### Changed
+
+- The `parallelism` config key is now `concurrency`
+  (`DEEP_RESEARCH_CONCURRENCY`): it caps how much runs at once, and a lower
+  value only slows a run, which "parallelism" did not say. The old key and
+  `DEEP_RESEARCH_PARALLELISM` are still read; the new name wins when both
+  are set.
+
+### Fixed
+
+- Changing the search engine in `drsh setup` with the built-in page reader
+  set no longer reopens the page-reader picker, and setup's review names
+  that reader instead of calling it Firecrawl.
+
+## [0.49.0] - 2026-12-03
+
+### Added
+
+- The serve page's Recent runs can be searched. The box beside the heading
+  keeps the finished runs holding every word typed, in their headline,
+  question or file name, as `/resume` does. The server searches the whole
+  reports directory (`GET /api/runs?q=…`), so a run older than the 50
+  listed is found too. `/` goes to the box, Enter opens the top match and
+  Esc clears it.
+
+## [0.48.0] - 2026-12-03
+
+### Added
+
 - A released drsh says when a newer release exists, in one line with no
   prompt: `drsh vX is available (you have vY): run drsh update`, at the
   bottom of a bare `drsh`'s start screen and in `drsh serve`'s banner. The
@@ -99,12 +108,6 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   The `.json` records it as `harness`.
 
 ### Changed
-
-- The `parallelism` config key is now `concurrency`
-  (`DEEP_RESEARCH_CONCURRENCY`): it caps how much runs at once, and a lower
-  value only slows a run, which "parallelism" did not say. The old key and
-  `DEEP_RESEARCH_PARALLELISM` are still read; the new name wins when both
-  are set.
 
 - `drsh update` prints a short "What's new": the newest three releases,
   up to five entries each on one line marked added, changed or fixed, and a

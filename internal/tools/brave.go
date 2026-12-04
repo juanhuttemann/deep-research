@@ -39,6 +39,7 @@ func NewBraveClient(baseURL, apiKey string, timeout time.Duration) *BraveClient 
 		r.Header.Set("X-Subscription-Token", key)
 	})
 	c.status = braveStatus
+	c.answer = braveIsAnswer
 	return &BraveClient{hostedClient: c, ResultLimit: 10}
 }
 
@@ -212,4 +213,15 @@ func braveStatus(code int, body string) int {
 		return http.StatusPaymentRequired
 	}
 	return code
+}
+
+// braveIsAnswer reports whether b is Brave's answer to a search: an object
+// of type "search". Its results sit under web, which Brave leaves out when
+// it found nothing, so hasResults' top-level list never matched it, and no
+// Brave search counted toward raising a lowered limit again.
+func braveIsAnswer(b []byte) bool {
+	var env struct {
+		Type string `json:"type"`
+	}
+	return json.Unmarshal(b, &env) == nil && env.Type == "search"
 }

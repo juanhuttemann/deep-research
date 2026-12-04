@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/juanhuttemann/deep-research/internal/limit"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -1499,5 +1500,90 @@ func TestScraperServiceStatusIsNotThePages(t *testing.T) {
 	got := r.Read(context.Background(), "q", []SearchResult{{Title: "t", URL: "https://public.example/page"}})
 	if len(got.Signals) != 1 || got.Signals[0].Code != "scraper_401" || Refused(got.Signals[0]) || PageGone(got.Signals[0]) {
 		t.Errorf("signals = %+v, want the scraper's own code, neither refused nor gone", got.Signals)
+	}
+}
+
+// Brave answers its spent monthly quota with the same 429 as its per-second
+// limit; only its body tells them apart. Seen by the search limit as the
+// 429 it was sent with, a spent quota cut the run's searches and saved that
+// cut for a day, though fewer searches at once never bring a quota back.
+// Its per-second 429 still lowers the limit.
+func TestBraveQuotaLeavesTheSearchLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, status string
+		want               int
+	}{
+		{"monthly quota", `{"type":"ErrorResponse","error":{"status":429,"code":"QUOTA_LIMITED"}}`, "quota", 3},
+		{"per-second limit", `{"type":"ErrorResponse","error":{"status":429,"meta":{"rate_limit":1,"quota_limit":2000,"quota_current":4},"code":"RATE_LIMITED"}}`, "rate-limited", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusTooManyRequests)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			t.Cleanup(srv.Close)
+			st := newSearchTools(srv.URL, "", 0)
+			st.Engine = NewBraveClient(srv.URL, "k", 0)
+			st.Limiter = limit.New(limit.Options{Name: "search", Ceiling: 3})
+			if _, err := st.Search(context.Background(), "heat pumps", nil); SearchStatus(err) != tc.status {
+				t.Fatalf("err = %v (%q), want %q", err, SearchStatus(err), tc.status)
+			}
+			if got := st.Limiter.Limit(); got != tc.want {
+				t.Errorf("limit = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+// Brave answers a search with {"type":"search","web":{"results":[...]}},
+// and leaves web out when it found nothing. The search limit took only a
+// top-level results list as an answer, so no Brave search counted as a
+// success, and a limit a 429 had lowered never grew back during the run.
+func TestBraveAnswersRaiseALoweredSearchLimit(t *testing.T) {
+	for _, body := range []string{braveAnswer, `{"type":"search","query":{"original":"heat pumps"}}`} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(srv.Close)
+		st := newSearchTools(srv.URL, "", 0)
+		st.Engine = NewBraveClient(srv.URL, "k", 0)
+		st.Limiter = limit.New(limit.Options{Name: "search", Start: 1, Ceiling: 3})
+		for range 6 {
+			if _, err := st.Search(context.Background(), "heat pumps", nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := st.Limiter.Limit(); got == 1 {
+			t.Errorf("limit still 1 after six answered Brave searches (%.40s…)", body)
+		}
+	}
+}
+
+// Exa's and Tavily's 429 says all it means in its status. Its pause starts
+// when the status arrives: applied only once its error body was read, a
+// body slow to come let the run send more searches into the refusal.
+func TestHosted429PausesBeforeItsBodyIsRead(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
+		w.(http.Flusher).Flush()
+		<-release
+		_, _ = w.Write([]byte(`{"error":"Too Many Requests"}`))
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(release) })
+	st := newSearchTools(srv.URL, "", 0)
+	st.Engine = NewTavilyClient(srv.URL, "k", 0)
+	st.Limiter = limit.New(limit.Options{Name: "search", Ceiling: 3})
+	go func() { _, _ = st.Search(context.Background(), "heat pumps", nil) }()
+	deadline := time.Now().Add(2 * time.Second)
+	for st.Limiter.Limit() == 3 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := st.Limiter.Limit(); got == 3 {
+		t.Error("the 429 lowered nothing while its body was still coming")
 	}
 }

@@ -3,10 +3,12 @@ package tools
 import (
 	"context"
 	"errors"
+	"github.com/juanhuttemann/deep-research/internal/limit"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -283,5 +285,71 @@ func TestBraveIsAnEngineOnly(t *testing.T) {
 	s, err := NewScraper(Options{Engine: "brave", BraveAPIKey: "k"}, 0)
 	if err != nil || s == nil || s.Name() != ScraperDirect {
 		t.Errorf("default scraper behind brave: %v, %v", s, err)
+	}
+}
+
+// A split search's later part refused by Brave's per-second limit goes
+// through the run's search limit (engineSearch, under Search) like any
+// request: the 429 lowers the limit,
+// the part is sent again only after the limit's pause (2 s, as Brave sends
+// no Retry-After), and the search
+// returns the results of both parts.
+func TestBraveSplitRetryWaitsForTheSearchLimit(t *testing.T) {
+	defer func(w time.Duration) { braveRetryWait = w }(braveRetryWait)
+	braveRetryWait = 0 // only the limit's pause is left to wait
+	var refused atomic.Bool
+	var refusedAt, retriedAt atomic.Int64
+	var mu sync.Mutex
+	var sent []string
+	sv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		q := r.URL.Query().Get("q")
+		mu.Lock()
+		sent = append(sent, q)
+		mu.Unlock()
+		if strings.Contains(q, "site:b") {
+			if refused.CompareAndSwap(false, true) {
+				refusedAt.Store(time.Now().UnixNano())
+				// Brave sends no Retry-After: the limit's own pause applies.
+				w.WriteHeader(http.StatusTooManyRequests)
+				_, _ = w.Write([]byte(`{"type":"ErrorResponse","error":{"status":429,"meta":{"rate_limit":1,"quota_limit":2000,"quota_current":4},"code":"RATE_LIMITED"}}`))
+				return
+			}
+			retriedAt.Store(time.Now().UnixNano())
+			_, _ = w.Write([]byte(`{"type":"search","web":{"results":[{"title":"B","url":"https://b.example/1","description":"heat pumps from b"}]}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"type":"search","web":{"results":[{"title":"A","url":"https://a.example/1","description":"heat pumps from a"}]}}`))
+	}))
+	t.Cleanup(sv.Close)
+	st := newSearchTools(sv.URL, "", 0)
+	st.Engine = NewBraveClient(sv.URL, "k", 0)
+	st.Limiter = limit.New(limit.Options{Name: "search", Ceiling: 3})
+	a, b := "a"+strings.Repeat("x", 300)+".example", "b"+strings.Repeat("x", 300)+".example"
+	// engineSearch is where Search meets the limit, with the domains it
+	// scopes the run to.
+	got, err := st.engineSearch(context.Background(), "heat pumps", []string{a, b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	urls := map[string]bool{}
+	for _, r := range got {
+		urls[r.URL] = true
+	}
+	if !urls["https://a.example/1"] || !urls["https://b.example/1"] {
+		t.Errorf("results %v, want both parts'", urls)
+	}
+	if retriedAt.Load() == 0 {
+		t.Fatal("the refused part was never sent again")
+	}
+	if wait := time.Duration(retriedAt.Load() - refusedAt.Load()); wait < 1900*time.Millisecond {
+		t.Errorf("the refused part was sent again after %v, inside the limit's 2s pause", wait)
+	}
+	if got := st.Limiter.Limit(); got >= 3 {
+		t.Errorf("limit = %d after Brave's 429, want it lowered", got)
+	}
+	// Three requests: part a, part b refused, the same part b once more.
+	if len(sent) != 3 || sent[2] != sent[1] || !strings.Contains(sent[1], "site:b") || !strings.Contains(sent[0], "site:a") {
+		t.Errorf("queries sent %q, want part a, part b, and part b again unchanged", sent)
 	}
 }

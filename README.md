@@ -83,7 +83,7 @@ you confirm:
 | Step | Choices |
 | ---- | ------- |
 | Model | any provider's model; a free OpenRouter key (no card) is at <https://openrouter.ai/keys> |
-| Web search | public SearXNG (the default), a local SearXNG in Docker, your own SearXNG, Exa, Tavily, Brave |
+| Web search | public SearXNG (the default), a local SearXNG in Docker, your own SearXNG, [Exa](https://exa.ai), [Tavily](https://tavily.com), [Brave](https://brave.com/search/api/) |
 | Page extraction | built-in HTML reader, Firecrawl, Exa, Tavily, or snippets only |
 
 To change one part later:
