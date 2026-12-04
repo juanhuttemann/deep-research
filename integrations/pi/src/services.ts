@@ -64,7 +64,7 @@ export function sourceProblem(source: string): string | undefined {
 
 // searchProblem is why search has nothing of its own, read from drsh
 // doctor's search line, or undefined where it has: a SearXNG or a hosted
-// service (Exa, Tavily, with its key) that answered. No search line (a
+// service (Exa, Tavily, Brave, with its key) that answered. No search line (a
 // doctor that did not get that far) offers nothing.
 export function searchProblem(doctor: string): string | undefined {
 	const m = doctor.match(/^([✓✗!]) search[ \t]*(.*)$/m);

@@ -1529,7 +1529,7 @@ func publicRefusal(f *Failure, so string) {
 	f.Reason = "Public SearXNG instances challenge automated queries by design, so " + so
 	f.Fix = []string{
 		"Run SearXNG in Docker: drsh setup search sets it up and prints the one command that starts it",
-		"Without Docker, choose a hosted engine there: Exa or Tavily",
+		"Without Docker, choose a hosted engine there: Exa, Tavily or Brave",
 	}
 	f.Doc = tools.ServicesDoc
 }

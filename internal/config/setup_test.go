@@ -17,9 +17,9 @@ import (
 func clearSearchEnv(t *testing.T) {
 	t.Helper()
 	clearProviderEnv(t)
-	for _, k := range []string{"SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY",
+	for _, k := range []string{"SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY",
 		"DEEP_RESEARCH_SEARCH_ENGINE", "DEEP_RESEARCH_SCRAPER", "DEEP_RESEARCH_SEARXNG_URL", "DEEP_RESEARCH_FIRECRAWL_URL",
-		"DEEP_RESEARCH_EXA_API_KEY", "DEEP_RESEARCH_TAVILY_API_KEY", "DEEP_RESEARCH_FIRECRAWL_API_KEY"} {
+		"DEEP_RESEARCH_EXA_API_KEY", "DEEP_RESEARCH_TAVILY_API_KEY", "DEEP_RESEARCH_BRAVE_API_KEY", "DEEP_RESEARCH_FIRECRAWL_API_KEY"} {
 		t.Setenv(k, "")
 		_ = os.Unsetenv(k)
 	}
@@ -94,6 +94,34 @@ func TestStoredServiceKeyBeatsTheEnvironment(t *testing.T) {
 	}
 	if cfg.OpenAIAPIKey != "" {
 		t.Errorf("a service key reached the model: %q", cfg.OpenAIAPIKey)
+	}
+}
+
+// TestStoredBraveKeyIsUsedOnBrave: setup stores Brave's key like Exa's,
+// for Brave's address, and a run on Brave takes it over BRAVE_API_KEY.
+func TestStoredBraveKeyIsUsedOnBrave(t *testing.T) {
+	clearSearchEnv(t)
+	t.Setenv("BRAVE_API_KEY", "brave-env")
+	t.Setenv("DEEP_RESEARCH_SEARCH_ENGINE", "brave")
+	cfg := loginIn(t, nil, map[string]auth.Credential{
+		auth.ServiceID("brave"): {Type: auth.TypeService, Key: "brave-stored", BaseURL: agent.BraveURL}})
+	if cfg.BraveAPIKey != "brave-stored" {
+		t.Errorf("brave %q", cfg.BraveAPIKey)
+	}
+	if cfg.ServiceFallbackKey("brave") != "brave-env" {
+		t.Errorf("fallback %q", cfg.ServiceFallbackKey("brave"))
+	}
+}
+
+// TestBraveAsScraperResolvesNoKey: scraper: brave is refused as a setting;
+// a stored Brave key behind a command that fails must not be run first.
+func TestBraveAsScraperResolvesNoKey(t *testing.T) {
+	clearSearchEnv(t)
+	t.Setenv("DEEP_RESEARCH_SCRAPER", "brave")
+	cfg := loginIn(t, nil, map[string]auth.Credential{
+		auth.ServiceID("brave"): {Type: auth.TypeService, Key: "!exit 1", BaseURL: agent.BraveURL}})
+	if cfg.BraveAPIKey != "" {
+		t.Errorf("brave key resolved: %q", cfg.BraveAPIKey)
 	}
 }
 

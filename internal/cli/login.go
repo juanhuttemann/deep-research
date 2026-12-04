@@ -55,7 +55,7 @@ func modelCmd() *cobra.Command {
 
 func logoutCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "logout [provider|exa|tavily|firecrawl]",
+		Use:   "logout [provider|exa|tavily|brave|firecrawl]",
 		Short: "remove a stored API key",
 		Args:  cobra.MaximumNArgs(1),
 		RunE:  runLogout,

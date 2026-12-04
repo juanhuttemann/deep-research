@@ -83,8 +83,8 @@ Saved text is what a page said when the run read it.
 
 ## Search
 
-drsh's search settings apply: SearXNG needs no setup, and Exa, Tavily and
-Firecrawl use their keys from `drsh setup`. Public SearXNG instances often
+drsh's search settings apply: SearXNG needs no setup, and Exa, Tavily, Brave
+and Firecrawl use their keys from `drsh setup`. Public SearXNG instances often
 refuse searches, so where drsh has no search of its own, the extension
 offers to have Pi set up a local one in Docker or Podman
 ([guide](https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md)).

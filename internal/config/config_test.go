@@ -108,7 +108,7 @@ var providerEnv = []string{
 	"OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL",
 	"OPENROUTER_API_KEY", "OPENROUTER_BASE_URL", "OPENROUTER_MODEL",
 	"SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY",
-	"EXA_API_KEY", "TAVILY_API_KEY",
+	"EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY",
 	"ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL",
 }
 
@@ -333,6 +333,33 @@ func TestHostedSearchSettings(t *testing.T) {
 	}
 	if cfg.SearchEngine != "tavily" || cfg.ExaAPIKey != "e-env" || cfg.TavilyAPIKey != "t-env" {
 		t.Errorf("the environment should win: %+v", cfg.Config)
+	}
+}
+
+// Brave's key comes from the same three places: config.yaml, then
+// DEEP_RESEARCH_BRAVE_API_KEY, then BRAVE_API_KEY over both.
+func TestBraveSearchSettings(t *testing.T) {
+	if cfg := loadIn(t, "search_engine: Brave\nbrave_api_key: b-file\n"); cfg.SearchEngine != "brave" || cfg.BraveAPIKey != "b-file" {
+		t.Errorf("file settings not read: %+v", cfg.Config)
+	}
+	clearProviderEnv(t)
+	cfgDir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", cfgDir)
+	writeFile(t, filepath.Join(cfgDir, "config.yaml"), "search_engine: brave\nbrave_api_key: b-file\n")
+	t.Setenv("DEEP_RESEARCH_BRAVE_API_KEY", "b-prefixed")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.BraveAPIKey != "b-prefixed" {
+		t.Errorf("DEEP_RESEARCH_BRAVE_API_KEY should win over the file: %q", cfg.BraveAPIKey)
+	}
+	t.Setenv("BRAVE_API_KEY", "b-env")
+	if cfg, err = Load(); err != nil || cfg.BraveAPIKey != "b-env" {
+		t.Errorf("BRAVE_API_KEY should win: %q, %v", cfg.BraveAPIKey, err)
+	}
+	if o := cfg.SearchOptions(); o.Engine != "brave" || o.BraveAPIKey != "b-env" {
+		t.Errorf("search options %+v", o)
 	}
 }
 

@@ -102,6 +102,19 @@ func TestDiagnoseHostedSearch(t *testing.T) {
 	}
 }
 
+// Brave sends snippets only: with no scraper, doctor says so rather than
+// that the engine brings the pages.
+func TestDiagnoseBraveWithoutAScraper(t *testing.T) {
+	cfg := Config{SearchEngine: "brave", ModelCallTimeout: time.Second}
+	if c := checkSearch(context.Background(), cfg); c.OK || !strings.Contains(c.Detail, "BRAVE_API_KEY") {
+		t.Errorf("a missing Brave key passed: %+v", c)
+	}
+	cfg.BraveAPIKey, cfg.Scraper = "k", "none"
+	if c := checkScraper(context.Background(), cfg); !c.Warn || !strings.Contains(c.Detail, "snippets only") {
+		t.Errorf("scraper check = %+v", c)
+	}
+}
+
 // The free-model daily cap is counted in requests, and the key endpoint
 // reports it; doctor showed usage in dollars only, which says nothing about
 // how many free-model runs are left today.

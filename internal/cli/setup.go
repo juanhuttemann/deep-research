@@ -72,7 +72,7 @@ func setupSearchCmd() *cobra.Command {
 			return runSetup(cmd, sections{search: true})
 		},
 	}
-	cmd.Flags().String("engine", "", "for a script: searxng, exa, tavily or off")
+	cmd.Flags().String("engine", "", "for a script: searxng, exa, tavily, brave or off")
 	cmd.Flags().String("url", "", "with --engine searxng: your instance(s), comma-separated (default: public instances)")
 	scriptFlags(cmd)
 	return cmd
@@ -252,7 +252,7 @@ func serviceOptions(st loginState, cur setup.Services, sec sections) setup.Servi
 	return setup.ServiceOptions{
 		Current: cur, Search: sec.search, Scraper: sec.scraper,
 		KeyMark:      func(service, base string) string { return keyMark(st, service, base) },
-		LocalSearXNG: config.LocalSearXNG, ExaURL: agent.ExaURL, TavilyURL: agent.TavilyURL, FirecrawlURL: agent.FirecrawlURL,
+		LocalSearXNG: config.LocalSearXNG, ExaURL: agent.ExaURL, TavilyURL: agent.TavilyURL, BraveURL: agent.BraveURL, FirecrawlURL: agent.FirecrawlURL,
 	}
 }
 
@@ -390,6 +390,8 @@ func serviceTitle(name string) string {
 		return "Exa"
 	case config.ServiceTavily:
 		return "Tavily"
+	case config.ServiceBrave:
+		return "Brave"
 	}
 	return "Firecrawl"
 }
@@ -427,6 +429,8 @@ func scraperLine(s setup.Services) string {
 		return "none (search snippets only)"
 	case config.ServiceFirecrawl:
 		return "Firecrawl at " + shownURL(s.FirecrawlURL)
+	case "direct":
+		return "built-in page reader"
 	}
 	return serviceTitle(s.Scraper)
 }
@@ -625,11 +629,11 @@ func scriptedSearch(cmd *cobra.Command) error {
 	switch s.Engine {
 	case "searxng":
 		s.SearXNGURL = cmp.Or(strings.TrimSpace(addr), "auto")
-	case config.ServiceExa, config.ServiceTavily, "off":
+	case config.ServiceExa, config.ServiceTavily, config.ServiceBrave, "off":
 	default:
-		return fmt.Errorf("--engine %q: want searxng, exa, tavily or off", engine)
+		return fmt.Errorf("--engine %q: want searxng, exa, tavily, brave or off", engine)
 	}
-	if s.Engine == config.ServiceExa || s.Engine == config.ServiceTavily {
+	if s.Engine != "searxng" && s.Engine != "off" {
 		if s, err = scriptedServiceKey(cmd, st, s, s.Engine); err != nil {
 			return err
 		}
@@ -672,7 +676,7 @@ func scriptedScraper(cmd *cobra.Command) error {
 // is an error before any request; a self-hosted Firecrawl needs none.
 func scriptedServiceKey(cmd *cobra.Command, st loginState, s setup.Services, service string) (setup.Services, error) {
 	s.Keys = map[string]auth.Credential{}
-	base := map[string]string{config.ServiceExa: agent.ExaURL, config.ServiceTavily: agent.TavilyURL}[service]
+	base := map[string]string{config.ServiceExa: agent.ExaURL, config.ServiceTavily: agent.TavilyURL, config.ServiceBrave: agent.BraveURL}[service]
 	if service == config.ServiceFirecrawl {
 		base = s.FirecrawlURL
 	}

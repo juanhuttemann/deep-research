@@ -83,7 +83,7 @@ type Config struct {
 	ModelCallRetries int
 	// Effort is each phase's reasoning effort; a phase left "" sends none.
 	Effort Effort
-	// SearchEngine is searxng (also when empty), exa, tavily or off.
+	// SearchEngine is searxng (also when empty), exa, tavily, brave or off.
 	SearchEngine    string
 	SearXNGURL      string
 	Scraper         string
@@ -91,6 +91,7 @@ type Config struct {
 	FirecrawlAPIKey string
 	ExaAPIKey       string
 	TavilyAPIKey    string
+	BraveAPIKey     string
 }
 
 // SearchEnabled reports whether research searches the web. SearXNG is off
@@ -111,7 +112,7 @@ func (c Config) SearchOptions() tools.Options {
 	return tools.Options{
 		Engine: c.SearchEngine, SearXNGURL: c.SearXNGURL,
 		Scraper: c.Scraper, FirecrawlURL: c.FirecrawlURL, FirecrawlAPIKey: c.FirecrawlAPIKey,
-		ExaAPIKey: c.ExaAPIKey, TavilyAPIKey: c.TavilyAPIKey,
+		ExaAPIKey: c.ExaAPIKey, TavilyAPIKey: c.TavilyAPIKey, BraveAPIKey: c.BraveAPIKey,
 	}
 }
 

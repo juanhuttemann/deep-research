@@ -92,6 +92,8 @@ const EnvTemplate = `# Environment overrides for deep-research, for CI and one-o
 # DEEP_RESEARCH_PROVIDER=claude
 # ANTHROPIC_API_KEY=
 # SEARXNG_URL=http://localhost:8888
+# FIRECRAWL_URL and DEEP_RESEARCH_SCRAPER choose what reads the pages; which
+# reader each setup uses: docs/configuration.md, "Research modes".
 # FIRECRAWL_URL=http://localhost:3002
 # FIRECRAWL_API_KEY=
 # Hosted search instead of SearXNG (page text comes with each result):
@@ -99,6 +101,10 @@ const EnvTemplate = `# Environment overrides for deep-research, for CI and one-o
 # EXA_API_KEY=
 # DEEP_RESEARCH_SEARCH_ENGINE=tavily
 # TAVILY_API_KEY=
+# Brave searches its own index and returns snippets; the page reader reads
+# the pages unless DEEP_RESEARCH_SCRAPER=none:
+# DEEP_RESEARCH_SEARCH_ENGINE=brave
+# BRAVE_API_KEY=
 `
 
 // DefaultModel is the model a fresh checkout uses.
@@ -363,6 +369,7 @@ func applyEnvDefaults(cfg *Config, v *viper.Viper, sel auth.Selection) {
 	cfg.Scraper = strings.ToLower(pick("scraper", "", ""))
 	cfg.ExaAPIKey = pick("exa_api_key", "", "", "EXA_API_KEY")
 	cfg.TavilyAPIKey = pick("tavily_api_key", "", "", "TAVILY_API_KEY")
+	cfg.BraveAPIKey = pick("brave_api_key", "", "", "BRAVE_API_KEY")
 }
 
 // savedFor is the saved selection when it is for transport, else nothing:
@@ -436,7 +443,7 @@ func anthropicHost(base string) bool {
 // only for a service the run uses.
 func applyServiceKeys(cfg *Config, store *auth.Store) error {
 	cfg.serviceFallback = map[string]string{
-		ServiceExa: cfg.ExaAPIKey, ServiceTavily: cfg.TavilyAPIKey, ServiceFirecrawl: cfg.FirecrawlAPIKey,
+		ServiceExa: cfg.ExaAPIKey, ServiceTavily: cfg.TavilyAPIKey, ServiceBrave: cfg.BraveAPIKey, ServiceFirecrawl: cfg.FirecrawlAPIKey,
 	}
 	for _, s := range cfg.serviceSlots() {
 		if !cfg.usesService(s.name) {
@@ -860,7 +867,7 @@ func loadDotEnv(dirs []string) error {
 // other tool uses. OPENAI_API_KEY is not one of them, since a project's .env
 // holding it is the project's.
 var strayKeys = []string{
-	"DEEP_RESEARCH_", "SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY",
+	"DEEP_RESEARCH_", "SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY",
 	"sources_per_topic", "searxng_url", "firecrawl_url", "model_call_timeout", "search_engine",
 }
 

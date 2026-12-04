@@ -15,7 +15,7 @@ import (
 // Services is what setup asks about web search: the engine and the page
 // scraper, in config.yaml's words, plus what config.yaml does not hold.
 type Services struct {
-	Engine     string // searxng, exa, tavily or off
+	Engine     string // searxng, exa, tavily, brave or off
 	SearXNGURL string // "auto", or one or more URLs
 	// Docker is a local SearXNG that setup writes the Docker files for.
 	Docker       bool
@@ -42,7 +42,7 @@ type ServiceOptions struct {
 	// ("✓ key stored"), or "" when there is none.
 	KeyMark func(service, baseURL string) string
 	// The addresses the choices stand for.
-	LocalSearXNG, ExaURL, TavilyURL, FirecrawlURL string
+	LocalSearXNG, ExaURL, TavilyURL, BraveURL, FirecrawlURL string
 }
 
 type svcStep int
@@ -103,6 +103,8 @@ func serviceName(id string) string {
 		return "Exa"
 	case "tavily":
 		return "Tavily"
+	case "brave":
+		return "Brave"
 	}
 	return "Firecrawl"
 }
@@ -114,6 +116,8 @@ func (m ServicesModel) baseURL(service string) string {
 		return m.opts.ExaURL
 	case "tavily":
 		return m.opts.TavilyURL
+	case "brave":
+		return m.opts.BraveURL
 	}
 	return m.s.FirecrawlURL
 }
@@ -140,6 +144,8 @@ func (m ServicesModel) engineItems() []item {
 			detail: "hosted, about $0.007 a search, page text included; needs a key"},
 		{id: "tavily", title: "Tavily", mark: m.opts.KeyMark("tavily", m.opts.TavilyURL),
 			detail: "hosted, one credit a search, page text included; needs a key"},
+		{id: "brave", title: "Brave", mark: m.opts.KeyMark("brave", m.opts.BraveURL),
+			detail: "hosted, its own index, about $0.005 a search, snippets only; needs a key"},
 		{id: "off", title: "no web search", detail: "the model suggests URLs and drsh fetches them; weaker than a search"},
 	}
 }
@@ -206,6 +212,10 @@ func (m ServicesModel) needScraper() bool {
 	switch m.s.Scraper {
 	case "", "none":
 		return inline(m.s.Engine)
+	case "direct":
+		// The built-in reader needs nothing: taken for a hosted service
+		// with no key, it reopened the reader picker on every engine change.
+		return false
 	case "firecrawl":
 		// A self-hosted Firecrawl needs no key; the hosted one does.
 		return m.s.FirecrawlURL == "" || (m.hostedFirecrawl() && !m.hasKey("firecrawl"))

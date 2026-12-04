@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -38,14 +39,19 @@ const (
 	tavilyKeyLimit  = 433
 )
 
-// hostedClient is what Exa and Tavily share: a JSON POST with a key, whose
-// failures are classified the same way as SearXNG's and Firecrawl's.
+// hostedClient is what Exa, Tavily and Brave share: a request with a key,
+// whose failures are classified the same way as SearXNG's and Firecrawl's.
 type hostedClient struct {
 	service    string
 	BaseURL    string
 	APIKey     string
 	HTTPClient *http.Client
 	setAuth    func(req *http.Request, key string)
+	// status maps a failed answer's status and body to the status drsh
+	// reads it as, for a service whose status alone does not say (Brave
+	// answers both its per-second limit and its monthly quota with 429).
+	// Nil keeps the status.
+	status func(code int, body string) int
 }
 
 func newHostedClient(service, baseURL, apiKey string, timeout time.Duration, setAuth func(*http.Request, string)) hostedClient {
@@ -66,7 +72,7 @@ func newHostedClient(service, baseURL, apiKey string, timeout time.Duration, set
 	}
 }
 
-// post sends body to path and decodes the answer into out.
+// post sends body to path as JSON and decodes the answer into out.
 func (c *hostedClient) post(ctx context.Context, path string, body, out any) error {
 	b, err := json.Marshal(body)
 	if err != nil {
@@ -77,6 +83,20 @@ func (c *hostedClient) post(ctx context.Context, path string, body, out any) err
 		return fmt.Errorf("create %s request: %w", c.service, err)
 	}
 	req.Header.Set("Content-Type", "application/json")
+	return c.send(req, out)
+}
+
+// get asks path with params and decodes the answer into out.
+func (c *hostedClient) get(ctx context.Context, path string, params url.Values, out any) error {
+	req, err := http.NewRequestWithContext(ctx, "GET", c.BaseURL+path+"?"+params.Encode(), nil)
+	if err != nil {
+		return fmt.Errorf("create %s request: %w", c.service, err)
+	}
+	req.Header.Set("Accept", "application/json")
+	return c.send(req, out)
+}
+
+func (c *hostedClient) send(req *http.Request, out any) error {
 	req.Header.Set("User-Agent", "deep-research-agent/1.0")
 	c.setAuth(req, c.APIKey)
 	if err := admitRequest(ctx); err != nil { // a search's one request
@@ -92,8 +112,7 @@ func (c *hostedClient) post(ctx context.Context, path string, body, out any) err
 	defer resp.Body.Close()
 	sawResponse(ctx, resp)
 	if resp.StatusCode != http.StatusOK {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("%s: %w", c.service, &httpError{Code: resp.StatusCode, Body: strings.TrimSpace(string(msg)), Keyed: true, Service: true})
+		return c.failed(resp)
 	}
 	b, err = readJSON(resp.Body, maxJSONString, hostedBodyLimit, out)
 	if err != nil {
@@ -103,6 +122,25 @@ func (c *hostedClient) post(ctx context.Context, path string, body, out any) err
 		readAnswer(ctx)
 	}
 	return nil
+}
+
+// failed reads a failed answer into its error. A service whose status alone
+// does not say what failed (status) has its body read past what the error
+// shows: Brave's says what its 429 is at the end of a body that already runs
+// to 341 bytes. Any other is read no further than shown, so a body that
+// never ends holds the failure no longer than its first 512 bytes take.
+func (c *hostedClient) failed(resp *http.Response) error {
+	read := int64(512)
+	if c.status != nil {
+		read = 4096
+	}
+	msg, _ := io.ReadAll(io.LimitReader(resp.Body, read))
+	body := strings.TrimSpace(string(msg))
+	code := resp.StatusCode
+	if c.status != nil {
+		code = c.status(code, body)
+	}
+	return fmt.Errorf("%s: %w", c.service, &httpError{Code: code, Body: truncateUTF8(body, 512), Keyed: true, Service: true})
 }
 
 // cappedJSON is r, a JSON document, with every string in it cut to max

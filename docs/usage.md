@@ -432,9 +432,11 @@ event.
 | `unreadable` | pages found, but none of the first three could be read (blocked, an error status, or a JavaScript shell with no text) and none came with a snippet | no |
 | `search-failed` | the search itself failed (a refusal, a rate limit, an outage, or SearXNG's own engines not answering) | no |
 
-Exa and Tavily take the list as their own domain filter. SearXNG has no
-such parameter, so the list goes into the query as `site:` operators, which
-Google, Bing, DuckDuckGo and Brave honour and other engines ignore. Either
+Exa and Tavily take the list as their own domain filter. SearXNG and the
+Brave Search API have no such parameter, so the list goes into the query as
+`site:` operators, which Google, Bing, DuckDuckGo and Brave honour and other
+engines ignore (on Brave, a list too long for its 600-character query is
+split across several searches). Either
 way, a result from a site not on the list is dropped before it is ranked,
 so the scope holds even when an engine ignores it. A site that SearXNG's
 engines do not index is reported `unindexed` before the run starts.
@@ -453,7 +455,7 @@ engines:
     disabled: false
 ```
 
-Exa and Tavily need none of this.
+Exa, Tavily and Brave's own API need none of this.
 
 A plan made with `--domains` carries the list (`domains` in `--plan-only`
 output), and so does a checkpoint. `--plan` and `--resume` check the sites
@@ -755,7 +757,7 @@ settings should draw from it too, rather than keep its own copy of the
 tiers and counts. Beside the list, `search_source` says where a run's
 searches go, read from the configuration without a request: `off`,
 `public_searxng`, `configured_searxng` (a `searxng_url` of your own, here
-or elsewhere), `hosted` (Exa or Tavily) or `invalid` (a setting the engine
+or elsewhere), `hosted` (Exa, Tavily or Brave) or `invalid` (a setting the engine
 refuses, such as a hosted engine without its key).
 
 For [Pi](https://pi.dev), [`integrations/pi`](../integrations/pi/README.md)
@@ -1176,7 +1178,7 @@ The choices:
 - **Model**: any provider's model, searchable; it asks for the key when the
   provider needs one, and checks it with one free request.
 - **Web search**: public SearXNG instances (free, the default), a local
-  SearXNG in Docker, your own SearXNG, Exa, Tavily, or none. With none, the
+  SearXNG in Docker, your own SearXNG, Exa, Tavily, Brave, or none. With none, the
   model suggests URLs and drsh fetches them; with any of the
   others, a search that fails or finds nothing on the subject is followed
   the same way (`model suggesting URLs to fetch` in the activity log, see
@@ -1210,7 +1212,7 @@ drsh setup scraper --scraper none
 
 | Flag | Meaning |
 | ---- | ------- |
-| `--engine` | `setup search`: `searxng`, `exa`, `tavily` or `off` |
+| `--engine` | `setup search`: `searxng`, `exa`, `tavily`, `brave` or `off` |
 | `--scraper` | `setup scraper`: `none`, `firecrawl`, `exa` or `tavily` |
 | `--url` | the SearXNG address(es), or Firecrawl's |
 | `--key-stdin` | read the service's key from stdin |
@@ -1284,7 +1286,7 @@ only for the URL it was entered with, so a new URL asks for its own.
 
 `logout` with no argument removes the only stored key, or lists them when
 there are several. Removing a search service's key (`exa`, `tavily`,
-`firecrawl`) leaves a run on its `*_API_KEY` from the environment or
+`brave`, `firecrawl`) leaves a run on its `*_API_KEY` from the environment or
 `config.yaml`, if one is set.
 
 Without a terminal, script it; the key comes from stdin, so it stays out of
@@ -1343,11 +1345,13 @@ non-zero when it fails; it does not combine with `--domains`.
 Each line is marked `✓` (fine), `!` (works, at lower quality) or `✗`
 (broken), and an `→` line under a `!` or `✗` gives the next step: the
 command to run or the setting to change. Two setups warn rather than pass:
-a search that answers with no results for a common query, and no scraper,
-which leaves every claim checked against a search snippet instead of the
-page. When public SearXNG instances refuse the check, the `→` line names
+a search that answers with no results for a common query, and no scraper
+behind an engine that sends no page text (SearXNG, Brave), which leaves
+every claim on a search result checked against its snippet
+instead of the page (URLs the model suggests after a failed search are
+still read). When public SearXNG instances refuse the check, the `→` line names
 both ways out, both chosen with `drsh setup search`: a local SearXNG in
-Docker, or a hosted engine (Exa or Tavily). Public instances warn even when
+Docker, or a hosted engine (Exa, Tavily or Brave). Public instances warn even when
 they answer, since they often refuse a run's later searches; the `→` line
 recommends the local SearXNG. A missing key points at `drsh setup`, no
 scraper at `drsh setup scraper`. The `config` line names the `config.yaml` read, or where

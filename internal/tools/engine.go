@@ -13,6 +13,7 @@ const (
 	EngineSearXNG    = "searxng"
 	EngineExa        = "exa"
 	EngineTavily     = "tavily"
+	EngineBrave      = "brave"
 	ScraperFirecrawl = "firecrawl"
 	ScraperNone      = "none"
 	ScraperDirect    = "direct"
@@ -21,7 +22,7 @@ const (
 // Options selects the search engine and the scraper, and carries what each
 // needs to reach its service.
 type Options struct {
-	// Engine is searxng (the default when empty), exa or tavily.
+	// Engine is searxng (the default when empty), exa, tavily or brave.
 	Engine     string
 	SearXNGURL string
 	// Scraper is direct, firecrawl, exa, tavily or none. Empty means Firecrawl when
@@ -31,6 +32,7 @@ type Options struct {
 	FirecrawlAPIKey string
 	ExaAPIKey       string
 	TavilyAPIKey    string
+	BraveAPIKey     string
 }
 
 // ErrSearchConfig marks a search setting that cannot work as written: an
@@ -38,8 +40,8 @@ type Options struct {
 // reader's search setting to fix, not the model's key.
 var ErrSearchConfig = errors.New("search setting")
 
-// errNoKey marks a hosted service chosen without its key. Exa and Tavily
-// both answer every request with 401 then, so it is said before any is made.
+// errNoKey marks a hosted service chosen without its key. Exa, Tavily and
+// Brave refuse every request then, so it is said before any is made.
 var errNoKey = errors.New("no API key")
 
 // NewEngine builds the configured search engine. timeout bounds one SearXNG
@@ -58,8 +60,13 @@ func NewEngine(o Options, timeout time.Duration) (Searcher, error) {
 			return nil, fmt.Errorf("%w: search_engine tavily: %w: set TAVILY_API_KEY", ErrSearchConfig, errNoKey)
 		}
 		return NewTavilyClient(TavilyURL, o.TavilyAPIKey, 0), nil
+	case EngineBrave:
+		if o.BraveAPIKey == "" {
+			return nil, fmt.Errorf("%w: search_engine brave: %w: set BRAVE_API_KEY", ErrSearchConfig, errNoKey)
+		}
+		return NewBraveClient(BraveURL, o.BraveAPIKey, 0), nil
 	default:
-		return nil, fmt.Errorf("%w: search_engine: unknown %q (want searxng, exa, tavily or off)", ErrSearchConfig, name)
+		return nil, fmt.Errorf("%w: search_engine: unknown %q (want searxng, exa, tavily, brave or off)", ErrSearchConfig, name)
 	}
 }
 
@@ -97,6 +104,9 @@ func NewScraper(o Options, timeout time.Duration) (Scraper, error) {
 			return nil, fmt.Errorf("%w: scraper tavily: %w: set TAVILY_API_KEY", ErrSearchConfig, errNoKey)
 		}
 		return NewTavilyClient(TavilyURL, o.TavilyAPIKey, timeout), nil
+	case EngineBrave:
+		// Brave answers with snippets and reads no page.
+		return nil, fmt.Errorf("%w: scraper brave: Brave searches but reads no pages (want direct, firecrawl, exa, tavily or none)", ErrSearchConfig)
 	default:
 		return nil, fmt.Errorf("%w: scraper: unknown %q (want direct, firecrawl, exa, tavily or none)", ErrSearchConfig, name)
 	}
@@ -108,6 +118,13 @@ func NewScraper(o Options, timeout time.Duration) (Scraper, error) {
 func InlineText(engine string) bool {
 	e := strings.ToLower(strings.TrimSpace(engine))
 	return e == EngineExa || e == EngineTavily
+}
+
+// Hosted reports whether the engine is a paid third-party API: every query
+// goes to it, and each one answered spends its credit. Brave is one without the page text.
+func Hosted(engine string) bool {
+	e := strings.ToLower(strings.TrimSpace(engine))
+	return InlineText(e) || e == EngineBrave
 }
 
 // NewSearchToolsFrom builds SearchTools from o. SearXNG.URL is one instance,

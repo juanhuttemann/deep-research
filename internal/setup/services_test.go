@@ -20,7 +20,7 @@ func driveSvc(t *testing.T, m ServicesModel, msgs ...tea.Msg) ServicesModel {
 
 func svcOpts(cur Services, search, scraper bool) ServiceOptions {
 	return ServiceOptions{Current: cur, Search: search, Scraper: scraper,
-		LocalSearXNG: "http://localhost:8888", ExaURL: "https://api.exa.ai", TavilyURL: "https://api.tavily.com",
+		LocalSearXNG: "http://localhost:8888", ExaURL: "https://api.exa.ai", TavilyURL: "https://api.tavily.com", BraveURL: "https://api.search.brave.com/res/v1",
 		FirecrawlURL: "https://api.firecrawl.dev"}
 }
 
@@ -86,6 +86,27 @@ func TestHostedEngineOffersItsOwnScraper(t *testing.T) {
 	}
 }
 
+// TestBraveAsksOnlyItsKey: Brave brings no page text, so like SearXNG it
+// leaves page reading to the scraper already set and does not ask about it;
+// it is not offered as a scraper.
+func TestBraveAsksOnlyItsKey(t *testing.T) {
+	m := driveSvc(t, moveTo(t, NewServices(svcOpts(public, true, false)), "brave"), enterKey)
+	if m.step != svcKey || m.keyFor != "brave" {
+		t.Fatalf("step %d for %q, want Brave's key", m.step, m.keyFor)
+	}
+	m = driveSvc(t, m, append(typed("brave-1"), enterKey)...)
+	s, ok := m.Result()
+	if !ok || s.Engine != "brave" || s.ScraperAsked || s.Keys["brave"].Key != "brave-1" ||
+		s.Keys["brave"].BaseURL != "https://api.search.brave.com/res/v1" {
+		t.Errorf("result %+v, %v", s, ok)
+	}
+	for _, it := range NewServices(svcOpts(public, false, true)).scraperItems() {
+		if it.id == "brave" {
+			t.Error("Brave offered as a scraper")
+		}
+	}
+}
+
 // TestSearchLeavesAWorkingScraperAlone: a scraper that still works is not
 // asked about when only search changes.
 func TestSearchLeavesAWorkingScraperAlone(t *testing.T) {
@@ -94,6 +115,22 @@ func TestSearchLeavesAWorkingScraperAlone(t *testing.T) {
 	s, ok := m.Result()
 	if !ok || !s.Docker || s.SearXNGURL != "http://localhost:8888" || s.ScraperAsked || s.Scraper != "firecrawl" {
 		t.Errorf("result %+v, %v", s, ok)
+	}
+}
+
+// TestEngineChangeKeepsTheBuiltInReader: the built-in reader works behind
+// any engine and needs no key, so changing the engine does not ask about it.
+func TestEngineChangeKeepsTheBuiltInReader(t *testing.T) {
+	for _, id := range []string{"brave", "docker"} {
+		cur := Services{Engine: "searxng", SearXNGURL: "auto", Scraper: "direct"}
+		m := driveSvc(t, moveTo(t, NewServices(svcOpts(cur, true, false)), id), enterKey)
+		if id == "brave" {
+			m = driveSvc(t, m, append(typed("brave-1"), enterKey)...)
+		}
+		s, ok := m.Result()
+		if !ok || s.ScraperAsked || s.Scraper != "direct" {
+			t.Errorf("%s: result %+v, %v (step %d)", id, s, ok, m.step)
+		}
 	}
 }
 

@@ -4210,7 +4210,7 @@ func TestRefusedSearchFailureIsLaidOutOnTheStartScreen(t *testing.T) {
 	err := fmt.Errorf("research failed: %w", d.searchFailure(nil))
 
 	line := err.Error()
-	for _, want := range []string{"research failed: no search answered (challenge): ", "Run SearXNG in Docker: drsh setup search", "Exa or Tavily (" + tools.ServicesDoc + ")"} {
+	for _, want := range []string{"research failed: no search answered (challenge): ", "Run SearXNG in Docker: drsh setup search", "Exa, Tavily or Brave (" + tools.ServicesDoc + ")"} {
 		if !strings.Contains(line, want) || strings.Contains(line, "\n") {
 			t.Errorf("one-line error lacks %q: %q", want, line)
 		}
@@ -4224,7 +4224,7 @@ func TestRefusedSearchFailureIsLaidOutOnTheStartScreen(t *testing.T) {
 	head := slices.IndexFunc(rows, func(s string) bool { return strings.Contains(s, "✗ No search answered") })
 	docker := slices.IndexFunc(rows, func(s string) bool { return strings.Contains(s, "→ Run SearXNG in Docker") })
 	hosted := slices.IndexFunc(rows, func(s string) bool {
-		return strings.Contains(s, "→ Without Docker, choose a hosted engine there: Exa or Tavily.")
+		return strings.Contains(s, "→ Without Docker, choose a hosted engine there: Exa, Tavily or Brave.")
 	})
 	if head < 0 || docker <= head+1 || hosted <= docker {
 		t.Errorf("failure not laid out as headline, detail, then fixes:\n%s", frame)

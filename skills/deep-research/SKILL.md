@@ -162,7 +162,7 @@ run or the setting to change.
 - A missing or rejected model key is fixed by the user running
   `drsh setup`, which is interactive: do not run it for them, and
   never ask them to paste a key into the conversation. The same goes for any
-  `→` step that needs an API key (Exa, Tavily, hosted Firecrawl): the user
+  `→` step that needs an API key (Exa, Tavily, Brave, hosted Firecrawl): the user
   enters it in `drsh setup search` or `drsh setup scraper` themselves.
 - **Search through public instances** (the `search` line says "a public
   instance"): recommend the user's own SearXNG in Docker. It is free, keeps

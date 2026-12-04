@@ -21,11 +21,12 @@ import (
 const (
 	ServiceExa       = "exa"
 	ServiceTavily    = "tavily"
+	ServiceBrave     = "brave"
 	ServiceFirecrawl = "firecrawl"
 )
 
 // SearchSettings are the config.yaml keys `drsh setup` writes. Engine is
-// searxng, exa, tavily or off; SearXNGURL "auto" or one or more URLs;
+// searxng, exa, tavily, brave or off; SearXNGURL "auto" or one or more URLs;
 // Scraper none, firecrawl, exa or tavily, or "" when nothing chose one.
 type SearchSettings struct {
 	Engine, SearXNGURL, Scraper, FirecrawlURL string
@@ -161,6 +162,7 @@ func (c *Config) serviceSlots() []serviceSlot {
 	return []serviceSlot{
 		{ServiceExa, agent.ExaURL, &c.ExaAPIKey},
 		{ServiceTavily, agent.TavilyURL, &c.TavilyAPIKey},
+		{ServiceBrave, agent.BraveURL, &c.BraveAPIKey},
 		{ServiceFirecrawl, c.FirecrawlURL, &c.FirecrawlAPIKey},
 	}
 }
@@ -171,7 +173,9 @@ func (c *Config) serviceSlots() []serviceSlot {
 // searches with SearXNG.
 func (c Config) usesService(name string) bool {
 	s := c.Search()
-	return s.Engine != "off" && (s.Engine == name || s.Scraper == name)
+	// Brave reads no pages: a scraper: brave is refused for that, not
+	// after a key nothing would use was resolved.
+	return s.Engine != "off" && (s.Engine == name || (s.Scraper == name && name != ServiceBrave))
 }
 
 // Override is an environment variable that wins over what setup saves.

@@ -20,6 +20,9 @@ func TestDescribe(t *testing.T) {
 		{Config{Provider: "claude", ClaudeAPIOnly: true, ClaudeModel: "c", AnthropicBaseURL: "https://api.anthropic.com",
 			SearchEngine: "tavily", TavilyAPIKey: "k", Scraper: "firecrawl", FirecrawlURL: "https://api.firecrawl.dev"},
 			Setup{"c", "api.anthropic.com", "tavily", "firecrawl (api.firecrawl.dev)", "", ""}},
+		// Brave brings snippets: the default reader reads the pages.
+		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "brave", BraveAPIKey: "k", SearXNGURL: "auto"},
+			Setup{"m", "x.example", "brave", "direct", "", ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "searxng", SearXNGURL: "auto", Scraper: "exa", ExaAPIKey: "k"},
 			Setup{"m", "x.example", "searxng (public instances)", "exa", "", ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "off", SearXNGURL: "auto"},
@@ -27,7 +30,7 @@ func TestDescribe(t *testing.T) {
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "off", Scraper: "none"},
 			Setup{"m", "x.example", "off (model suggests URLs)", "direct", "", ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "bing"},
-			Setup{"m", "x.example", `not usable: search setting: search_engine: unknown "bing" (want searxng, exa, tavily or off)`, "none", "", ""}},
+			Setup{"m", "x.example", `not usable: search setting: search_engine: unknown "bing" (want searxng, exa, tavily, brave or off)`, "none", "", ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearXNGURL: "auto", Scraper: "firecrawl"},
 			Setup{"m", "x.example", "searxng (public instances)", "not usable: search setting: scraper firecrawl: set FIRECRAWL_URL", "", ""}},
 	}
@@ -55,6 +58,8 @@ func TestSearchSource(t *testing.T) {
 		{"public, any case", Config{SearchEngine: "SearXNG", SearXNGURL: "AUTO"}, SearchPublic},
 		{"configured", Config{SearXNGURL: "http://localhost:8888"}, SearchConfigured},
 		{"hosted", Config{SearchEngine: "exa", ExaAPIKey: "k"}, SearchHosted},
+		{"brave", Config{SearchEngine: "brave", BraveAPIKey: "k"}, SearchHosted},
+		{"brave without its key", Config{SearchEngine: "brave"}, SearchInvalid},
 		{"hosted without its key", Config{SearchEngine: "tavily"}, SearchInvalid},
 		{"unknown engine", Config{SearchEngine: "bing"}, SearchInvalid},
 	}

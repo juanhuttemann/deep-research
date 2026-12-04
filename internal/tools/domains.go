@@ -103,7 +103,8 @@ func InDomains(rawURL string, domains []string) bool {
 }
 
 // DomainSearcher is an engine that restricts a search to a set of sites
-// itself (Exa, Tavily). Any other engine is scoped through the query text.
+// itself (Exa, Tavily), or builds its own site: queries (Brave, whose query
+// length is capped). Any other engine is scoped through the query text.
 type DomainSearcher interface {
 	SearchIn(ctx context.Context, query string, domains []string) ([]SearchResult, error)
 }
@@ -372,7 +373,8 @@ func (s *SearchTools) engineName() string {
 // Leads is a search of query without fetching a page: the engine's titles and
 // snippets, deduplicated and kept to the source list, at most n of them in
 // the engine's order. It is what the planner is shown of today's web before
-// it names what to research, so it costs one search and no scrape.
+// it names what to research, so it costs one search and no scrape (on
+// Brave, one request for each part a long source list is split into).
 func (s *SearchTools) Leads(ctx context.Context, query string, n int) ([]SearchResult, error) {
 	res, err := s.engineSearch(ctx, query, s.Domains)
 	if err != nil {

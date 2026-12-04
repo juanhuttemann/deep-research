@@ -37,6 +37,7 @@ const ServicesDoc = tools.ServicesDoc
 const (
 	ExaURL       = tools.ExaURL
 	TavilyURL    = tools.TavilyURL
+	BraveURL     = tools.BraveURL
 	FirecrawlURL = "https://api.firecrawl.dev"
 )
 
@@ -303,7 +304,7 @@ func checkSearch(ctx context.Context, cfg Config) Check {
 		c.Fix = "a search for a common subject came back empty, so a run may find nothing; " + tools.SearchFix
 	}
 	switch {
-	case strings.EqualFold(cfg.SearXNGURL, "auto") && !tools.InlineText(cfg.SearchEngine):
+	case strings.EqualFold(cfg.SearXNGURL, "auto") && !tools.Hosted(cfg.SearchEngine):
 		c.Detail += " — a public instance: every query goes to a third party you did not pick"
 		// Public instances answer doctor's one query and then refuse a
 		// run's dozens, so a ✓ here promised what a run rarely gets.
@@ -311,8 +312,8 @@ func checkSearch(ctx context.Context, cfg Config) Check {
 			c.Warn = true
 			c.Fix = "public instances often refuse a run's searches partway; for more reliable search, " + tools.SearchFix
 		}
-	case tools.InlineText(cfg.SearchEngine):
-		c.Detail += " — a hosted service: every query goes to it and spends credit"
+	case tools.Hosted(cfg.SearchEngine):
+		c.Detail += " — a hosted service: every query goes to it, and each answered one spends credit"
 	}
 	return c
 }
@@ -343,6 +344,8 @@ func searchEndpoint(e tools.Searcher) string {
 		return e.BaseURL
 	case *tools.TavilyClient:
 		return e.BaseURL
+	case *tools.BraveClient:
+		return e.BaseURL
 	}
 	return "search"
 }
@@ -366,11 +369,11 @@ func checkScraper(ctx context.Context, cfg Config) Check {
 			c.Detail = "none needed — " + strings.ToLower(cfg.SearchEngine) + " returns page text with each result"
 			return c
 		}
-		// Not a failure, but every claim is then checked against a search
-		// snippet of a page, never the page: the default setup said ✓ for
+		// Not a failure, but every claim on a search result is then checked
+		// against its snippet, never the page: the default setup said ✓ for
 		// the weakest evidence a run can have.
 		c.Warn = true
-		c.Detail = "none — sources are search snippets only, never the full page"
+		c.Detail = "none — search results are snippets only, never the full page (URLs the model suggests after a failed search are still read)"
 		c.Fix = "for full page text choose Firecrawl, Exa or Tavily: drsh setup scraper (" + ServicesDoc + ")"
 		return c
 	}

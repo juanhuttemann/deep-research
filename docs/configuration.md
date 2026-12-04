@@ -8,7 +8,7 @@ live in the config directory:
 
 | File | Holds | Written by |
 | ---- | ----- | ---------- |
-| `auth.json` | API keys: the model provider's, and Exa's, Tavily's and hosted Firecrawl's | `setup`, `login` |
+| `auth.json` | API keys: the model provider's, and Exa's, Tavily's, Brave's and hosted Firecrawl's | `setup`, `login` |
 | `model.json` | the chosen provider, endpoint and model; no secrets | `setup`, `setup model`, `login`, `model` |
 | `config.yaml` | everything else; setup writes `search_engine`, `searxng_url`, `scraper` and `firecrawl_url` and leaves the rest as you wrote it | `setup search`, `setup scraper`, `init`, you |
 | `.env` | environment variables, read at start | you (`init` writes a commented template) |
@@ -28,7 +28,7 @@ Settings resolve in one order, highest first:
 
 API keys resolve differently: a key stored by `drsh setup` or `drsh login`
 wins, and the environment (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
-`EXA_API_KEY`, `TAVILY_API_KEY`, `FIRECRAWL_API_KEY`) is the fallback, then
+`EXA_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY`, `FIRECRAWL_API_KEY`) is the fallback, then
 `config.yaml`. See [Stored keys](#stored-keys-drsh-login).
 
 The config directory is `$DEEP_RESEARCH_CONFIG_DIR` when set, else
@@ -64,8 +64,9 @@ Two files, in `$DEEP_RESEARCH_CONFIG_DIR` when set, else
   It has no secrets.
 
 A search service's key is stored as its own entry, `service:exa`,
-`service:tavily` or `service:firecrawl`, of type `service`, with the address
-it was entered for: Exa's and Tavily's APIs, or the Firecrawl it was typed for.
+`service:tavily`, `service:brave` or `service:firecrawl`, of type `service`,
+with the address it was entered for: Exa's, Tavily's and Brave's APIs, or the
+Firecrawl it was typed for.
 A hosted Firecrawl key is not sent to a `FIRECRAWL_URL` pointed at another
 server. The entries are flat, so a release from before `setup` keeps them
 when it rewrites the file; such a release does not know to keep them apart
@@ -120,10 +121,11 @@ choice made later in setup, which is why setup's review lists them.
 | `SEARXNG_URL` | SearXNG for web search: one URL, a comma-separated list, `auto` (public instances) or `off` (the model suggests URLs to fetch) | `auto` |
 | `FIRECRAWL_URL` | Firecrawl instance for page scraping | — (empty: built-in HTML reader) |
 | `FIRECRAWL_API_KEY` | bearer token for hosted Firecrawl (self-hosted needs none), when `setup` stored none for that address | — |
-| `DEEP_RESEARCH_SEARCH_ENGINE` | `searxng`, `exa`, `tavily` or `off` (the model suggests URLs to fetch) | `searxng` |
-| `DEEP_RESEARCH_SCRAPER` | `firecrawl`, `exa`, `tavily` or `none` | `firecrawl` when `FIRECRAWL_URL` is set, else `none` |
+| `DEEP_RESEARCH_SEARCH_ENGINE` | `searxng`, `exa`, `tavily`, `brave` or `off` (the model suggests URLs to fetch) | `searxng` |
+| `DEEP_RESEARCH_SCRAPER` | `direct` (the built-in reader), `firecrawl`, `exa`, `tavily` or `none` | `firecrawl` when `FIRECRAWL_URL` is set, else nothing on Exa and Tavily (their results bring the pages), else `direct`; Brave and SearXNG take `direct` |
 | `EXA_API_KEY` | key for [Exa](https://exa.ai), as engine or scraper, when `setup` stored none | — |
 | `TAVILY_API_KEY` | key for [Tavily](https://tavily.com), as engine or scraper, when `setup` stored none | — |
+| `BRAVE_API_KEY` | key for the [Brave Search API](https://brave.com/search/api/), as engine (it reads no pages), when `setup` stored none | — |
 
 A trailing slash on `FIRECRAWL_URL` is ignored when building API paths.
 
@@ -150,7 +152,7 @@ Firecrawl, Exa or Tavily for broader extraction support. Snippet evidence
 is explicitly identified to analysis and checking, not represented as a
 full page.
 
-### Hosted search: Exa and Tavily
+### Hosted search: Exa, Tavily and Brave
 
 `search_engine: exa` or `search_engine: tavily` searches through that service
 instead of SearXNG. Each search asks for every result's page text too (Exa
@@ -164,7 +166,8 @@ back without text.
 engine, SearXNG included.
 
 The engine is chosen, never inferred from an exported key: with a hosted
-engine every query goes to that company and spends its credit. Measured
+engine every query goes to that company, and each one answered spends its
+credit. Measured
 October 2026: Exa charged a flat $0.007 per search, the ten results' text and
 highlights included, and about $0.001 per extracted page; Tavily charges one credit per basic search and one
 per five extracted pages. An engine chosen without its key fails at start, and
@@ -172,6 +175,27 @@ a rejected key or exhausted credit is reported as `unauthorized` or `quota`
 rather than falling back to SearXNG. Like any failed search, it is followed
 by URLs the model suggests (see [When search fails](#when-search-fails)),
 and the error stands when none of them loads.
+
+`search_engine: brave` searches Brave's own web index. Unlike Exa and
+Tavily it answers with titles, URLs and snippets only (with up to five
+extra snippets a result on plans that include them), so the scraper reads
+the pages as it does behind SearXNG: the one `scraper` names, else Firecrawl
+when `firecrawl_url` is set, else the built-in reader; with `scraper: none`
+every search result stays a snippet (URLs the model suggests after a failed
+search are still read, see [When search fails](#when-search-fails)). There is no
+`scraper: brave`. A search scoped to some sites goes through `site:` in the
+query, which Brave honours; Brave takes at most 600 characters, so a long
+site list is split across several searches, each a request billed on its
+own. A refusal by Brave's per-second limit is reported as `rate-limited`
+like any engine's 429 (a split search's later part waits a second and is
+sent once more); its monthly quota, which Brave also answers with 429, is
+reported as `quota`. Brave's
+Search plan, as published in December 2026, bills $5 per 1,000 successful
+searches (a refused one is not billed) and gives $5 of credit each month.
+Limits depend on the key's plan: one key checked in December 2026, which
+Brave's answers named as on its `Free` plan, was allowed one search a second
+and 2,000 a month, a limit a run's parallel
+searches meet from the start.
 
 ### The default model
 
@@ -222,7 +246,7 @@ names are still read as a fallback, so existing `.env` files keep working.
 Each of these can also be written in `config.yaml` under the lower-case key
 (`openai_base_url`, `openai_model`, `harness`, `searxng_url`, `firecrawl_url`,
 `firecrawl_api_key`, `search_engine`, `scraper`, `exa_api_key`,
-`tavily_api_key`); the environment variable wins where both are set. Keep
+`tavily_api_key`, `brave_api_key`); the environment variable wins where both are set. Keep
 keys in `auth.json` (`drsh setup` puts them there) or `.env`, not in the
 config file.
 
@@ -470,10 +494,16 @@ version.
 Which mode a run uses is decided by what is configured:
 
 - **Web search** — `searxng_url` set, which it is by default (`auto`), or
-  `search_engine` set to `exa` or `tavily` (see above).
-  Findings come from real web search. With `firecrawl_url` set too, each
-  result page is scraped for its full text. Otherwise the built-in reader
-  extracts HTML unless `scraper: none` was explicitly selected. Unsupported
+  `search_engine` set to `exa`, `tavily` or `brave` (see above).
+  Findings come from real web search. A `scraper` setting picks what reads
+  the pages of the results a run keeps (within its source budget); without
+  one, `firecrawl_url` set too means Firecrawl
+  scrapes it for its full text, Exa and Tavily need none (their results
+  bring the page), and otherwise the built-in reader extracts HTML.
+  `scraper: none` reads no search result's page: a result keeps its snippet,
+  or on Exa and Tavily the page text it came with; URLs the model suggests
+  after a failed search are still read (see
+  [When search fails](#when-search-fails)). Unsupported
   or refused pages retain their search snippets. Firecrawl is given 60 seconds per page, and the request gives
   up at 70 whatever `model_call_timeout` says: a page it cannot fetch in
   that time falls back to its search snippet, like any failed scrape. Each source is labelled by how it was obtained: `✓ fetched`,

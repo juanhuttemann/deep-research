@@ -222,7 +222,8 @@ live assistant and the replay recorder and resumer implement). Each site is
 searched on its own and its first page read (`tools.SearchTools.CheckDomains`).
 The ones that pass are handed to the search (`SearchTools.Domains`): Exa and
 Tavily filter by them natively (`tools.DomainSearcher`), SearXNG gets
-`site:` operators in the query, and `SearchTools.Search` drops any result
+`site:` operators in the query, as does Brave, split across searches when
+they pass its 600-character limit, and `SearchTools.Search` drops any result
 from elsewhere before ranking, because an engine may ignore the operator.
 A list where nothing passes ends the run before the planner's model call.
 
@@ -666,7 +667,7 @@ internal/
             Resume serves a checkpoint's finished searches to --resume
   store     append-only JSONL run history
   tools     search engines behind Searcher (SearXNG: JSON or HTML, one or
-            many instances, searx.space discovery; Exa; Tavily) and
+            many instances, searx.space discovery; Exa; Tavily; Brave) and
             scrapers behind Scraper (Firecrawl, Exa, Tavily) — HTTP clients;
             the --domains list: parsing, scoping and the preflight check
   update    `update`: latest release from GitHub, checksum-verified,

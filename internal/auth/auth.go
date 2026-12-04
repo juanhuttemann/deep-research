@@ -102,7 +102,7 @@ func warnPermissive(p string, warn io.Writer) {
 	}
 }
 
-// Service keys — Exa, Tavily, hosted Firecrawl — sit beside the providers'
+// Service keys — Exa, Tavily, Brave, hosted Firecrawl — sit beside the providers'
 // as flat "service:<name>" entries of type "service". A nested "services"
 // object would load in an older binary as one empty credential and be dropped
 // on its next save; a flat entry survives it, though an older binary's KeyFor

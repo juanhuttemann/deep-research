@@ -5,6 +5,25 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Brave Search as a web search engine: `search_engine: brave` with
+  `BRAVE_API_KEY` (or the key `drsh setup search` stores), offered in the
+  setup's engine list and `--engine brave`. Brave searches its own index
+  and returns snippets, not pages, so the page reader (built-in, Firecrawl,
+  Exa or Tavily) reads the pages of the results a run keeps, unless
+  `scraper: none` keeps them snippets; there is no `scraper: brave`.
+  Brave's monthly quota, which it answers with the same 429 as its
+  per-second limit, is reported as `quota`; a rejected key is reported as
+  `unauthorized`. A `--domains` list too long for Brave's 600-character
+  query is split across several searches.
+
+### Fixed
+
+- Changing the search engine in `drsh setup` with the built-in page reader
+  set no longer reopens the page-reader picker, and setup's review names
+  that reader instead of calling it Firecrawl.
+
 ## [0.49.0] - 2026-12-03
 
 ### Added

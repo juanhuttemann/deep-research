@@ -17,8 +17,9 @@ import (
 func setupEnv(t *testing.T) (dir, searxng string) {
 	t.Helper()
 	dir, _ = loginEnv(t, "sk-good")
-	for _, k := range []string{"SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY",
-		"DEEP_RESEARCH_SEARCH_ENGINE", "DEEP_RESEARCH_SCRAPER", "DEEP_RESEARCH_SEARXNG_URL", "DEEP_RESEARCH_FIRECRAWL_URL"} {
+	for _, k := range []string{"SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY",
+		"DEEP_RESEARCH_SEARCH_ENGINE", "DEEP_RESEARCH_SCRAPER", "DEEP_RESEARCH_SEARXNG_URL", "DEEP_RESEARCH_FIRECRAWL_URL",
+		"DEEP_RESEARCH_EXA_API_KEY", "DEEP_RESEARCH_TAVILY_API_KEY", "DEEP_RESEARCH_BRAVE_API_KEY", "DEEP_RESEARCH_FIRECRAWL_API_KEY"} {
 		t.Setenv(k, "")
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -105,6 +106,28 @@ func TestScriptedHostedEngineNeedsAKey(t *testing.T) {
 	store, _ = auth.Load(dir, nil)
 	if _, ok := store.Service("exa"); ok {
 		t.Error("the Exa key is still stored")
+	}
+}
+
+// TestScriptedBraveSearch: Brave takes its key like Exa, and is an engine
+// only: no --scraper brave.
+func TestScriptedBraveSearch(t *testing.T) {
+	dir, _ := setupEnv(t)
+	if _, err := runLoginCLI(t, "", "setup", "search", "--engine", "brave", "--no-check"); err == nil || !strings.Contains(err.Error(), "needs a key") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := runLoginCLI(t, "brave-1\n", "setup", "search", "--engine", "brave", "--key-stdin", "--no-check"); err != nil {
+		t.Fatal(err)
+	}
+	store, err := auth.Load(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, ok := store.Service("brave"); !ok || c.Key != "brave-1" || c.BaseURL != "https://api.search.brave.com/res/v1" {
+		t.Errorf("stored %+v, %v", c, ok)
+	}
+	if _, err := runLoginCLI(t, "", "setup", "scraper", "--scraper", "brave"); err == nil || !strings.Contains(err.Error(), "want none, firecrawl, exa or tavily") {
+		t.Errorf("--scraper brave: %v", err)
 	}
 }
 

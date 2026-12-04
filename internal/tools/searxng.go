@@ -378,7 +378,7 @@ const ServicesDoc = "https://github.com/juanhuttemann/deep-research/blob/main/do
 // this machine, else a hosted engine. Each names the exact step, since "set
 // search_engine" left the reader to find out where and to what.
 const SearchFix = "run SearXNG in Docker: drsh setup search sets it up and prints the one command" +
-	" that starts it (" + ServicesDoc + "). Without Docker, choose a hosted engine there: Exa or Tavily"
+	" that starts it (" + ServicesDoc + "). Without Docker, choose a hosted engine there: Exa, Tavily or Brave"
 
 // PublicSearchRefused reports whether err is every public SearXNG instance
 // refusing a query with a challenge, a block or a limiter: not a fault to fix
@@ -854,7 +854,7 @@ func (e *unreachableError) Error() string {
 func (e *unreachableError) Unwrap() error { return e.err }
 
 // UnreachableService names the service err could not reach — "SearXNG",
-// "Exa" or "Tavily" — or "" when err is not a failure to reach one. The hint
+// "Exa", "Tavily" or "Brave" — or "" when err is not a failure to reach one. The hint
 // that follows a failed run depends on it: SEARXNG_URL is no help when the
 // service nothing answered at was Exa.
 func UnreachableService(err error) string {

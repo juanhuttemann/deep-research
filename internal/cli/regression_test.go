@@ -776,6 +776,20 @@ func TestSetupReviewHidesEndpointCredentials(t *testing.T) {
 	}
 }
 
+// Setup's review named the built-in reader "Firecrawl": the scraper line
+// took every name it did not know for Firecrawl's.
+func TestSetupReviewNamesTheBuiltInReader(t *testing.T) {
+	for _, engine := range []string{"searxng", "brave"} {
+		s := setup.Services{Engine: engine, SearXNGURL: "auto", Scraper: "direct"}
+		if got := scraperLine(s); got != "built-in page reader" {
+			t.Errorf("%s: scraper line %q", engine, got)
+		}
+	}
+	if got := engineLine(setup.Services{Engine: "brave"}); got != "Brave" {
+		t.Errorf("engine line %q", got)
+	}
+}
+
 // --plan-only -o into a directory not made yet failed after the planner was
 // paid for, and with -o set stdout had no copy: the plan was lost.
 func TestPlanOutputMakesItsDirectory(t *testing.T) {
