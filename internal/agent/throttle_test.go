@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -540,5 +541,35 @@ func TestFailedThenUnusableFactCheckIsWastedOnce(t *testing.T) {
 	s := st.Stats()
 	if s.Attempts != 2 || s.InputTokens != 400 || s.OutputTokens != 60 || s.WastedTokens != 460 {
 		t.Errorf("stage %+v; want 2 attempts, 400 in, 60 out, all 460 wasted once", s)
+	}
+}
+
+// A kept cut-off answer takes back only the waste it added. Billed at
+// MaxCount, its waste clipped against what the stage already held, and
+// taking back its whole bill also erased the empty stream's 100 tokens
+// thrown away before it.
+func TestKeptCutOffAtMaxCountKeepsEarlierWaste(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(body), `"stream":true`) {
+			// A stream that yields no text, billed 100.
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n")
+			fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[],\"usage\":{\"prompt_tokens\":80,\"completion_tokens\":20,\"total_tokens\":100}}\n\n")
+			fmt.Fprint(w, "data: [DONE]\n\n")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"id":"2","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"# Report\n\nMost of a report"},"finish_reason":"length"}],"usage":{"prompt_tokens":%d,"completion_tokens":0,"total_tokens":%d}}`, int64(MaxCount), int64(MaxCount))
+	}))
+	t.Cleanup(srv.Close)
+	a, _, _ := throttled(t, srv, 5*time.Second, limit.Store{})
+	st := NewStage("Summarize", time.Now())
+	sum, err := a.Summarize(WithStage(context.Background(), st), "findings")
+	if err != nil || !strings.Contains(sum.Report, "Most of a report") {
+		t.Fatalf("Summarize = %+v, %v; want the cut-off report kept", sum, err)
+	}
+	if s := st.Stats(); s.WastedTokens < 100 {
+		t.Errorf("stage %+v; want the empty stream's 100 tokens still wasted", s)
 	}
 }

@@ -288,15 +288,21 @@ func addBill(b *atomic.Int64, n int64) {
 }
 
 // discard counts n billed tokens of an answer that was thrown away (cut off
-// or declined) as waste; a negative n takes back one that was kept.
-func (s *Stage) discard(n int64) {
+// or declined) as waste; a negative n takes back one that was kept. It
+// returns the waste it added, which is less than n when the count was
+// held at MaxCount: a take-back of all n then erased waste recorded
+// before it.
+func (s *Stage) discard(n int64) (added int64) {
 	s.update(func(st *StageStats) {
 		if n > 0 {
+			was := st.WastedTokens
 			st.WastedTokens = sat(st.WastedTokens, n)
+			added = st.WastedTokens - was
 		} else {
 			st.WastedTokens = max(st.WastedTokens+n, 0)
 		}
 	})
+	return added
 }
 
 // attempt adds one attempt at a model call, every count held at MaxCount

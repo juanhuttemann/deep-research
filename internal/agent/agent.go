@@ -981,8 +981,7 @@ func (a *impl) answered(ctx context.Context, ag *agent.Agent, out *agent.Respons
 		// a cut-off answer.
 		// Billed and, for the phases parsed as JSON, thrown away: wasted
 		// until a caller that keeps it says so (keptCutOff).
-		n := billed(out)
-		stageOf(ctx).discard(n)
+		n := stageOf(ctx).discard(billed(out))
 		return responseText(ctx, out), fmt.Errorf("%s: %w", ag.Name(), cutOffError{tokens: n})
 	case "content_filter":
 		// A declined request comes back as an answer with no text; a
@@ -1277,8 +1276,9 @@ func refusesTools(err error) bool {
 // after the cut would be missing without a trace.
 var errCutOff = errors.New("the model's answer was cut off at its output limit")
 
-// cutOffError is errCutOff with what the cut-off answer was billed, so a
-// caller that keeps the text can take it back out of the stage's waste.
+// cutOffError is errCutOff with the waste the cut-off answer added to its
+// stage, so a caller that keeps the text can take back that much and no
+// more: its bill, unless the stage's count was held at MaxCount.
 type cutOffError struct{ tokens int64 }
 
 func (e cutOffError) Error() string        { return errCutOff.Error() }
