@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-03
+
 ### Added
 
 - The serve page's Recent runs can be searched. The box beside the heading
