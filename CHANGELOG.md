@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-04
+
 ### Added
 
 - Brave Search as a web search engine: `search_engine: brave` with
