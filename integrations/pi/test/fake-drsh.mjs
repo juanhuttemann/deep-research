@@ -152,6 +152,8 @@ if (flag("refine") !== undefined) {
 		process.exit(1);
 	}
 	if (process.env.FAKE_REFINE === "fail") {
+		// The failed change's call was billed: drsh sends what it took.
+		process.stdout.write(JSON.stringify({ type: "cost", cost: { name: "Plan", wall_ms: 2600, model_calls: 3, attempts: 3, input_tokens: 1500, output_tokens: 160 } }) + "\n");
 		process.stdout.write(JSON.stringify({ type: "done", status: "failed", detail: "the planner gave no changed plan" }) + "\n");
 		process.exit(1);
 	}

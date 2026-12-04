@@ -3123,3 +3123,69 @@ func TestFinalPlanLowersTheRunsConcurrency(t *testing.T) {
 		t.Errorf("a replay's 1 under a plan's 3 ran at %d", n)
 	}
 }
+
+// A plan's cost is the planning before the run that will count it: read
+// from the file and named for the Plan stage, kept when the review changes
+// a setting or switches to instant, refused when no stage could have
+// recorded it, and absent from a plan written before it existed.
+func TestPlanCostIsReadCheckedAndKept(t *testing.T) {
+	const topics = `"depth":{"key":"standard"},"sub_topics":[{"name":"a","query":"a"}]`
+	p, err := ReadPlan(strings.NewReader(`{"question":"q",` + topics + `,"cost":{"name":"x","wall_ms":900,"model_calls":2,"input_tokens":50}}`))
+	if err != nil || p.Cost == nil || p.Cost.Name != "Plan" || p.Cost.ModelCalls != 2 || p.Cost.WallMS != 900 {
+		t.Fatalf("read cost %+v, %v", p, err)
+	}
+	for _, key := range []struct{ k, v string }{{SettingMode, "instant"}, {SettingFormat, "brief"}} {
+		np, err := ApplyToPlan(p, key.k, key.v)
+		if err != nil || np.Cost == nil || *np.Cost != *p.Cost {
+			t.Errorf("%s=%s: cost %+v, %v; want it kept", key.k, key.v, np, err)
+		}
+	}
+	if _, err := ReadPlan(strings.NewReader(`{"question":"q",` + topics + `,"cost":{"model_calls":-1}}`)); err == nil {
+		t.Error("a negative cost was read")
+	}
+	old, err := ReadPlan(strings.NewReader(`{"question":"q",` + topics + `}`))
+	if err != nil || old.Cost != nil {
+		t.Errorf("a plan without a cost: %+v, %v", old, err)
+	}
+}
+
+// Answers carry the clarifier's cost as a plan carries its own: named for
+// the Plan stage, and refused when negative.
+func TestAnswersCostIsReadAndChecked(t *testing.T) {
+	c, err := ParseAnswers(`{"questions":[],"answers":[],"cost":{"model_calls":1,"output_tokens":7}}`)
+	if err != nil || c.Cost == nil || c.Cost.Name != "Plan" || c.Cost.OutputTokens != 7 {
+		t.Errorf("answers' cost %+v, %v", c, err)
+	}
+	if _, err := ParseAnswers(`{"questions":[],"answers":[],"cost":{"wall_ms":-5}}`); err == nil {
+		t.Error("answers with a negative cost were read")
+	}
+}
+
+// The planning a plan carries is its run's Plan stage, added to what the
+// run's own process did, with no time of its own between them.
+func TestHandedInCostSeedsThePlanStage(t *testing.T) {
+	p := PlanFor("q", depthMode("quick"), []SubTopic{{ID: "1", Name: "a", Query: "a"}}, 0)
+	p.Cost = &agent.StageStats{Name: "Plan", WallMS: 1234, ModelCalls: 3, Attempts: 3, InputTokens: 300}
+	res, err := Run(context.Background(), Options{Question: "q", Assistant: &fakeAssistant{summary: "report"}, Plan: p,
+		OutDir: t.TempDir(), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, JSONL: true})
+	if err != nil || res.Report == nil || len(res.Report.Stages) == 0 {
+		t.Fatalf("run: %v", err)
+	}
+	if s := res.Report.Stages[0]; s.Name != "Plan" || s.ModelCalls != 3 || s.InputTokens != 300 || s.WallMS < 1234 {
+		t.Errorf("Plan stage %+v; want the carried 3 calls, 300 tokens, 1234ms and up", s)
+	}
+}
+
+// Every count in a cost is int64 on the wire and in drsh, so a plan a
+// 64-bit drsh wrote, counts past 2^31 included, reads the same on a 32-bit
+// one: its calls and limits were int there, and the plan was refused.
+func TestCostCountsReadOnEveryArchitecture(t *testing.T) {
+	p, err := ReadPlan(strings.NewReader(`{"question":"q","depth":{"key":"quick"},"sub_topics":[{"name":"a"}],` +
+		`"cost":{"model_calls":2147483648,"attempts":9007199254740991,"searches":4294967296,"limit_min":2147483648,"limit_max":9007199254740991}}`))
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if c := p.Cost; c.ModelCalls != 2147483648 || c.Attempts != agent.MaxCount || c.Searches != 4294967296 || c.LimitMax != agent.MaxCount {
+		t.Errorf("cost read as %+v", c)
+	}
+}

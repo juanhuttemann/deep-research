@@ -1,2 +1,2 @@
-{"type":"clarify","time":"2026-10-31T16:08:58Z","questions":[]}
+{"type":"clarify","time":"2026-10-31T16:08:58Z","questions":[],"cost":{"name":"Plan","wall_ms":700,"model_calls":1,"attempts":1,"retries":0,"rate_limited":0,"queued_ms":0,"call_ms":650,"input_tokens":500,"output_tokens":40,"wasted_tokens":0,"searches":1,"search_rate_limited":0,"search_queued_ms":0}}
 {"type":"done","time":"2026-10-31T16:08:58Z","status":"complete"}

@@ -57,6 +57,11 @@ const (
 	// ClarifyReady carries the questions a --clarify-only run asked, none
 	// for a clear question; the caller answers them with --answers.
 	ClarifyReady EventType = "clarify"
+	// PlanCost carries what a --plan-only or --refine step took when it
+	// ended with no plan (failed or stopped), the cost it was handed
+	// included: the calls were billed all the same, so the caller keeps it
+	// on the plan it still has (a refine's), for the run to count.
+	PlanCost EventType = "cost"
 	// SourceCheck is the preflight's finding for one domain of a --domains
 	// list, sent before planning. Check carries it whole.
 	SourceCheck EventType = "source"
@@ -137,6 +142,10 @@ type Event struct {
 	// Questions are a clarify event's; a clear question sends an empty
 	// list, so that a caller can tell it from a run that never asked.
 	Questions *[]Question `json:"questions,omitempty"`
+	// Cost is what asking the questions took (clarify), or what a plan step
+	// that made no plan took (cost): the caller hands it back, with the
+	// answers in --answers or on the plan it keeps, for the run's Plan stage.
+	Cost *agent.StageStats `json:"cost,omitempty"`
 	// Check is one domain's preflight result (SourceCheck only).
 	Check *agent.DomainCheck `json:"check,omitempty"`
 	// Throttle is the limit's change (Throttle only).

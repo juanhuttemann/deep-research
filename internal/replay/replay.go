@@ -74,6 +74,10 @@ type Trace struct {
 	// Concurrency is the plan's chosen concurrency, which a resumed run
 	// keeps unless given another; 0 for the configured value.
 	Concurrency int `json:"concurrency,omitempty"`
+	// PlanCost is the planning the plan took (ui.Plan.Cost), the steps
+	// before the run's included, which a resumed run counts again in its
+	// Plan stage; absent from older checkpoints and traces.
+	PlanCost *agent.StageStats `json:"plan_cost,omitempty"`
 	// Stages are what each stage of the run took and cost, as the run's
 	// .json has them; absent from older traces.
 	Stages []agent.StageStats `json:"stages,omitempty"`
@@ -337,6 +341,7 @@ type PlanSettings struct {
 	Answers     []agent.Clarification
 	Revisit     []agent.Revisit
 	Concurrency int
+	Cost        *agent.StageStats
 }
 
 // SetPlan records the plan the run actually used, with its tier and pinned
@@ -354,7 +359,7 @@ func (r *Recorder) SetPlan(subs []agent.SubTopic, s PlanSettings) {
 	r.trace.Instant, r.trace.Title = s.Instant, s.Title
 	r.trace.Questions, r.trace.Clarifications = slices.Clone(s.Questions), slices.Clone(s.Answers)
 	r.trace.Revisit = slices.Clone(s.Revisit)
-	r.trace.Concurrency = s.Concurrency
+	r.trace.Concurrency, r.trace.PlanCost = s.Concurrency, s.Cost
 	r.mu.Unlock()
 	r.save()
 }

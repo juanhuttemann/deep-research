@@ -132,7 +132,7 @@ func TestFactCheckPartsFinishUnderAProviderCap(t *testing.T) {
 		t.Errorf("%d decreases for %d 429s: want at least one, and fewer than the 429s (one per burst)", decreases, limited)
 	}
 	st := stage.Stats()
-	if st.ModelCalls != 8 || st.RateLimited != limited || st.Retries != st.Attempts-8 {
+	if st.ModelCalls != 8 || st.RateLimited != int64(limited) || st.Retries != st.Attempts-8 {
 		t.Errorf("stage = %+v; want 8 calls, %d 429s, retries = attempts - calls", st, limited)
 	}
 	if st.QueuedMS == 0 || st.LimitMin >= st.LimitMax {

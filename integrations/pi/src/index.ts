@@ -721,6 +721,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 					if (signal?.aborted) return "stop";
 					if ("failed" in r) {
 						notice = `The plan is as it was: ${r.failed}`;
+						// It carries what the failed change took, for the run to count.
+						if (r.kept) plan = r.kept as Plan;
 						continue;
 					}
 					plan = (r.plan ?? {}) as Plan;

@@ -43,6 +43,9 @@ export function checkAnswers(answers: Answer[]): void {
 export interface Clarified {
 	questions: Question[];
 	answers: Answer[];
+	// cost is what asking took, as --clarify-only sent it: drsh adds it to
+	// the plan's, so the run counts its clarifier call.
+	cost?: unknown;
 }
 
 export interface NewRun {

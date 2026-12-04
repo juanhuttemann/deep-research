@@ -27,7 +27,9 @@ export interface Hooks {
 
 // Refined is the changed plan, or why there is none: the review goes on with
 // the plan it has.
-export type Refined = { plan: unknown } | { failed: string };
+// A failed change may still have been billed: kept is then the plan as it
+// was, carrying what the change took, for the review to go on with.
+export type Refined = { plan: unknown } | { failed: string; kept?: unknown };
 
 export interface Call {
 	bin: string;
@@ -160,6 +162,9 @@ async function clarify(c: Call, run: NewRun, details: ResearchDetails): Promise<
 	if (failed) return failed;
 	const qs = r.questions ?? [];
 	if (qs.length === 0) {
+		// Nothing to ask, but the check was paid for: its cost goes on with
+		// no answers, as the page sends it, for the run to count.
+		if (r.cost !== undefined) run.answers = { questions: [], answers: [], cost: r.cost };
 		return undefined;
 	}
 	if (!c.hooks.ask) {
@@ -182,7 +187,9 @@ async function clarify(c: Call, run: NewRun, details: ResearchDetails): Promise<
 	if (answers === "stop") {
 		return stopped(details, "the clarifying questions were dismissed");
 	}
-	run.answers = { questions: qs, answers };
+	// The questions' cost goes back with the answers: the run of the plan
+	// counts it in its Plan stage.
+	run.answers = r.cost === undefined ? { questions: qs, answers } : { questions: qs, answers, cost: r.cost };
 	return undefined;
 }
 
@@ -226,10 +233,12 @@ async function refine(c: Call, details: ResearchDetails, plan: unknown, text: st
 		c.hooks.update(details);
 		const r = await stage(c, details, refineArgs(file, c.reports, text));
 		if (r.done?.status === "complete" && r.plan) return { plan: r.plan };
-		if (r.aborted) return { failed: "stopped" };
+		// The change's calls were billed though it made no plan.
+		const kept = r.cost === undefined ? {} : { kept: { ...(plan as object), cost: r.cost } };
+		if (r.aborted) return { failed: "stopped", ...kept };
 		const why = r.done?.detail || r.stderr.trim().slice(-300) || "drsh ended without a plan";
 		// drsh 0.45 and older have no --refine.
-		return { failed: /unknown flag: --refine/.test(why) ? "this drsh cannot change a plan in words: run `drsh update` (0.46 or newer)" : why };
+		return { failed: /unknown flag: --refine/.test(why) ? "this drsh cannot change a plan in words: run `drsh update` (0.46 or newer)" : why, ...kept };
 	} catch (err) {
 		return { failed: (err as Error).message };
 	} finally {

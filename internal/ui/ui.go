@@ -147,12 +147,15 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 
 	script := o.scriptInput()
 	// The plan's stage: the sites' check, the questions and the planner.
-	planStage := agent.NewStage("Plan", o.Now())
+	planStage := agent.NewStage(planStageName, o.Now())
+	// The planning done in the steps before this one, handed in with the
+	// plan or the answers: this process's own is added to it.
+	planStage.Carry(o.handedCost())
 	plan, usable, err := o.scopedPlan(agent.WithStage(ctx, planStage), sink, o.asker(ctx, renderer, interactive, script))
-	if err != nil {
-		return endedBeforePlan(ctx, err)
-	}
 	planStage.End(o.Now())
+	if err != nil {
+		return o.endedBeforePlan(ctx, sink, err, planStage)
+	}
 
 	sig := catchSignals(interactive)
 	input := o.openInput(interactive, script)
@@ -165,7 +168,7 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	if plan, cancelled = o.confirmBrief(agent.WithStage(ctx, planStage), input, renderer, plan, interactive); cancelled {
 		return RunResult{Cancelled: true}, nil
 	}
-	if plan, err = o.ready(plan, sink); err != nil {
+	if plan, err = o.ready(withCost(plan, planStage), sink); err != nil {
 		return RunResult{}, err
 	}
 	res := RunResult{Plan: plan}
@@ -256,14 +259,21 @@ func (o Options) ready(plan *Plan, sink *MultiSink) (*Plan, error) {
 
 // endedBeforePlan reports a run that stopped before it had a plan: at the
 // questions, by the reader's Ctrl-C or with a --clarify-only run's
-// questions, or on err.
-func endedBeforePlan(ctx context.Context, err error) (RunResult, error) {
+// questions, sent with what asking them took (planned), or on err. A plan
+// step that failed sends what it took too (PlanCost).
+func (o Options) endedBeforePlan(ctx context.Context, sink *MultiSink, err error, planned *agent.Stage) (RunResult, error) {
 	var stopped errStopped
 	switch {
 	case errors.As(err, &stopped) && stopped.c != nil:
-		return RunResult{Clarified: stopped.c}, nil
+		c := *stopped.c
+		c.Cost = costOf(planned)
+		sink.Emit(Event{Type: ClarifyReady, Questions: &c.Questions, Cost: c.Cost})
+		return RunResult{Clarified: &c}, nil
 	case errors.As(err, &stopped):
 		return RunResult{Cancelled: true}, nil
+	}
+	if cost := costOf(planned); o.PlanOnly && cost != nil {
+		sink.Emit(Event{Type: PlanCost, Cost: cost})
 	}
 	// A cancel can arrive while the plan call is still out (the browser's
 	// cancel button can press it there); it is the same stop as Esc later.
@@ -347,7 +357,7 @@ func (o Options) clarifyOnly(ctx context.Context, sink *MultiSink) error {
 	if qs == nil {
 		qs = []Question{}
 	}
-	sink.Emit(Event{Type: ClarifyReady, Questions: &qs})
+	// Sent by endedBeforePlan, once the stage that asked them has ended.
 	return errStopped{c: &Clarified{Questions: qs, Answers: []Clarification{}}}
 }
 
@@ -543,9 +553,47 @@ func wireProgress(a agent.Assistant, emit func(Event)) {
 	}
 }
 
+// planStageName names the stage planning is recorded in, carried in from
+// the steps before the run included.
+const planStageName = "Plan"
+
+// handedCost is the planning done before this step, in the steps that made
+// the plan or asked the questions it is handed: none for a plan written by
+// hand, or answers typed in.
+func (o Options) handedCost() agent.StageStats {
+	var c agent.StageStats
+	if o.Plan != nil && o.Plan.Cost != nil {
+		c = c.Plus(*o.Plan.Cost)
+	}
+	if o.Answers != nil && o.Answers.Cost != nil {
+		c = c.Plus(*o.Answers.Cost)
+	}
+	return c
+}
+
+// withCost is plan carrying what it took so far (planned), the steps
+// before this one and the brief's replanning included: the plan a
+// --plan-only or --refine step hands on for the run of it to count, and the
+// one a run records in its checkpoint, for a resumed run to count.
+func withCost(plan *Plan, planned *agent.Stage) *Plan {
+	np := *plan
+	np.Cost = costOf(planned)
+	return &np
+}
+
+// costOf is what s recorded, to hand on to the next step: nil for no model
+// call and no search, as planned records no stage for it.
+func costOf(s *agent.Stage) *agent.StageStats {
+	if len(planned(s, false)) == 0 {
+		return nil
+	}
+	st := s.Stats()
+	return &st
+}
+
 // planned is the run's Plan stage when it did planning work: it made its
-// plan, or it checked a handed-in one with model calls or searches (the
-// sites' check). A run of a plan made elsewhere (--plan, the serve page's
+// plan, it checked a handed-in one with model calls or searches (the
+// sites' check), or the plan carried the calls that made it (Plan.Cost). A run of a plan made elsewhere (--plan, the serve page's
 // review, a resume) recorded a Plan stage of no time and no calls, which
 // read as planning that took nothing.
 func planned(s *agent.Stage, madeHere bool) []*agent.Stage {

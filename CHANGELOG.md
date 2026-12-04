@@ -51,7 +51,16 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - The run's `.json` and `--trace` file record what each stage took and cost
   (`stages`): its time, model calls, attempts, retries and 429s, the time
   calls waited for the limit, input, output and wasted tokens (reasoning and
-  cached tokens when the provider reports them), and its searches. The
+  cached tokens when the provider reports them), and its searches. A
+  reviewed run (the serve page's review, the Pi extension's, or
+  `--clarify-only` → `--plan-only` → `--refine` → `--plan` by hand) counts
+  the planning done before it too: each step writes what it took into what
+  it hands on (`cost` in the plan and in the `--clarify-only` JSON and
+  `clarify` event), and the run adds it to its Plan stage, without the time
+  spent answering and reviewing in between, and a `--resume` of it keeps
+  that planning (`plan_cost` in the checkpoint). A change that fails
+  after its call was billed sends what it took (a `cost` event), and the
+  plan kept under review carries it. The
   method to measure a change of concurrency with them is in
   `docs/evaluation.md`.
 

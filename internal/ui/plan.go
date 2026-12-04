@@ -113,6 +113,12 @@ type Plan struct {
 	// value. A run of the plan (--plan, the page's review, Pi's) is a new
 	// process, and without it there the choice was dropped.
 	Concurrency int `json:"concurrency,omitempty"`
+	// Cost is the planning this plan took in the steps that made it before
+	// the run (--clarify-only, --plan-only, --refine: the page's review and
+	// Pi's), summed: each step adds its own to what it was handed. A run of
+	// the plan starts its Plan stage from it, so a reviewed run's report
+	// counts what its plan cost; a plan written by hand has none.
+	Cost *agent.StageStats `json:"cost,omitempty"`
 }
 
 // PerTopic is the source budget for a single sub-agent: the whole-
@@ -212,6 +218,9 @@ func ReadPlan(r io.Reader) (*Plan, error) {
 	plan.Asked = strings.TrimSpace(p.Asked)
 	plan.NoFollowUps, plan.Instant = p.NoFollowUps, p.Instant
 	plan.Concurrency = p.Concurrency
+	if plan.Cost, err = CheckedCost(p.Cost); err != nil {
+		return nil, fmt.Errorf("read plan: %w", err)
+	}
 	if p.Instant && p.Before != nil {
 		// Read as any plan is, one level deep: it is input too.
 		inner := *p.Before
@@ -229,6 +238,22 @@ func ReadPlan(r io.Reader) (*Plan, error) {
 		return nil, fmt.Errorf("read plan: %w", err)
 	}
 	return plan, nil
+}
+
+// CheckedCost is a handed-in plan's, answers' or checkpoint's cost, checked
+// as input and named for the stage it is carried into; nil stays nil.
+func CheckedCost(c *agent.StageStats) (*agent.StageStats, error) {
+	if c == nil {
+		return nil, nil
+	}
+	if err := c.Check(); err != nil {
+		return nil, fmt.Errorf("cost: %w", err)
+	}
+	// Held at agent.MaxCount, as every sum is: a larger count would come
+	// back rounded from the page or Pi.
+	out := agent.StageStats{}.Plus(*c)
+	out.Name = planStageName
+	return &out, nil
 }
 
 // readReading puts p's clarifications and pages to revisit on plan,
@@ -312,6 +337,8 @@ func (p *Plan) Instantly() *Plan {
 	np.Asked, np.Domains, np.Concurrency = p.Asked, p.Domains, 1
 	np.Questions, np.Clarifications = p.Questions, p.Clarifications
 	np.NoFollowUps, np.Report = true, ReportSpec{Format: "brief", Tables: "none"}
+	// What the plan took to make was spent whatever depth it runs at.
+	np.Cost = p.Cost
 	return np
 }
 

@@ -54,6 +54,9 @@ test("answers asked in Pi reach the run, and the run's report comes back", async
 	assert.match(r.text, /Rust is faster \[1\]/);
 	const runArgs = c.argv()[1];
 	assert.ok(runArgs.some((a) => a.startsWith("--answers=") && a.includes("web servers")));
+	// The questions' cost goes back with the answers, for the run to count.
+	const sent = JSON.parse(runArgs.find((a) => a.startsWith("--answers="))!.slice("--answers=".length));
+	assert.deepEqual([sent.cost?.model_calls, sent.cost?.input_tokens], [1, 900]);
 	assert.ok(runArgs.includes("--topics=2"));
 	assert.equal(r.record?.json, join(c.reports, "run.json"));
 	assert.ok(c.updates.some((d) => d.state?.subagents.length === 2), "progress reached the view");
@@ -75,6 +78,12 @@ test("a reviewed plan is what runs", async () => {
 	assert.ok(planArg, `the run took the plan file: ${last}`);
 	assert.match(readFileSync(planArg.slice("--plan=".length), "utf8"), /Edited/);
 	assert.ok(!last.some((a) => a.startsWith("--prompt=")), "a plan carries its question");
+	// A clear question asks nothing, but its check was paid for: the plan
+	// step is handed its cost with no answers, so the plan carries it on.
+	const planned = c.argv().find((a) => a.includes("--plan-only")) ?? [];
+	const sent = planned.find((a) => a.startsWith("--answers="));
+	assert.ok(sent, `the plan step got no answers: ${planned}`);
+	assert.deepEqual(JSON.parse(sent.slice("--answers=".length)), { questions: [], answers: [], cost: JSON.parse(readFileSync(new URL("./fixtures/clarify-none.jsonl", import.meta.url), "utf8").split("\n")[0]).cost });
 });
 
 // Stopped at the step into the run, before drsh's first checkpoint, a run
@@ -278,7 +287,7 @@ test("a plan refined at its review runs as changed; a change that fails leaves i
 				review: async (plan, refine) => {
 					const r = await refine(plan, "Memory use");
 					if ("failed" in r) failed = r.failed;
-					return "plan" in r ? r.plan : plan;
+					return "plan" in r ? r.plan : (r.kept ?? plan);
 				},
 			},
 			{ FAKE_QUESTIONS: "none", ...(mode ? { FAKE_REFINE: mode } : {}) },
@@ -289,6 +298,9 @@ test("a plan refined at its review runs as changed; a change that fails leaves i
 		else assert.equal(failed, undefined);
 		const ran = JSON.parse(readFileSync(join(c.reports, "plan.json"), "utf8"));
 		assert.deepEqual(ran.sub_topics.map((t: { name: string }) => t.name), want ? ["Benchmarks"] : ["Benchmarks", "Memory use"]);
+		// A change that failed after its call was billed: the plan that runs
+		// carries what it took.
+		if (mode === "fail") assert.equal(ran.cost?.model_calls, 3, JSON.stringify(ran));
 		assert.ok(c.argv().some((a) => a.includes("--refine=Memory use")));
 	}
 });

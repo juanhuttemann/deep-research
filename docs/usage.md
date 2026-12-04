@@ -299,7 +299,13 @@ for the standard report: `{"format": "brief", "words": 300, "tables":
 `--tables`, `--clarify`, `--clarify-only` or `--answers` (an instant plan
 also has `"instant": true`); it also carries
 the clarifying questions and answers it was made for (`questions`,
-`clarifications`). A format or table amount that is not one of the choices is
+`clarifications`) and what making it took (`cost`, absent from a plan
+written by hand or before drsh recorded it): the steps that made it,
+`--clarify-only`, `--plan-only` and each `--refine`, add their own planning
+to it, and the run of the plan counts it in its Plan stage (see `stages`
+under [Output and exports](#output-and-exports)). Edit it and the run's figures are yours; a
+negative count or time is refused, and one past 2^53-1 (the largest a
+JavaScript reader keeps exact) is read as 2^53-1, as every sum is held. A format or table amount that is not one of the choices is
 refused. It is checked before it runs: the tier must exist,
 at least one sub-topic must have a name and at most 8 may (the `--topics`
 ceiling), sub-topics are renumbered in
@@ -346,6 +352,11 @@ drsh -p "best heat pump" --clarify-only > questions.json   # one model request
 # fill in "answers": [{"question": "...", "answer": "..."}]
 drsh -p "best heat pump" --answers "$(cat questions.json)"
 ```
+
+What `--clarify-only` prints (and its `clarify` event) also carries
+`cost`, what asking took; handed back in `--answers`, it goes into the
+plan's `cost`, so the run counts the clarifier's call too. Answers typed
+without it plan as before.
 
 `--answers '{"answers":[]}'` answers nothing and asks nothing. An answer
 with no `question` is an instruction of your own, as a refinement is
@@ -716,6 +727,11 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
 
 The `plan` event arrives once, before the first search, and carries the
 plan the run is about to execute in `plan`: the input `--plan` reads.
+A `--plan-only` or `--refine` step that ends with no plan (a planner that
+gave none, a cancel) sends a `cost` event first, with what it took in
+`cost`, the cost of the plan it was given included: the calls were billed,
+so a review that keeps the plan it had puts this on it (the serve page and
+the Pi extension do), for the run to count them.
 A run with `--domains` first sends one `source` event per site, before
 planning, with the check's result in `check` (`domain`, `status`, `pages`,
 `sample`, `chars`, `detail`).
@@ -1559,9 +1575,14 @@ just after its outcome was applied. The after sample is what a 429 cut the
 limit to, so `limit_min` can be a limit no call of the stage started under
 (a fact-check that took 8 → 6 → 2 shows 2). The Plan stage leaves out the time a clarifying question waited for
 its answer. A run started from a plan made elsewhere (`--plan`, the serve
-page's or the Pi extension's review) counts only its own process: the
-planning, clarifying and refining done before the plan was handed over are
-not in it, and a plan with no planning in this run records no Plan stage.
+page's or the Pi extension's review) adds the plan's `cost` to its Plan
+stage: the clarifying, planning and refining calls of the steps before it,
+each step's time its own, so the time the reader spent answering and
+reviewing between them is not counted. A plan with no `cost` and no
+planning in this run (one written by hand) records no Plan stage. The
+checkpoint keeps the plan's `cost` (`plan_cost`), so a `--resume`d run
+counts that planning once in its Plan stage; a checkpoint written before
+it resumes with no Plan stage.
 `tokens` stays the run's total. A `--trace` file carries the
 same `stages`, and each of its `phases` names its `stage`.
 `passages` lists every quote the fact-check gave, with `verdict` (its index

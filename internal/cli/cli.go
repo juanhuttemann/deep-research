@@ -1145,6 +1145,11 @@ func givenPlan(cmd *cobra.Command, d Deps, tr *replay.Trace, question string) (*
 		// its sub-agents one at a time whatever it was.
 		if replaying, _ := cmd.Flags().GetString("replay"); replaying == "" {
 			plan.Concurrency = tr.Concurrency
+			// The planning before the interruption is the resumed run's
+			// too; a replay measures its own.
+			if plan.Cost, err = ui.CheckedCost(tr.PlanCost); err != nil {
+				return nil, "", fmt.Errorf("resume: %w", err)
+			}
 		}
 		// Normalized here as a plan file is in ReadPlan: a hand-edited
 		// trace's format is input too.
@@ -1279,7 +1284,7 @@ func recordPlan(rec *replay.Recorder) func(*ui.Plan) {
 func tracedSettings(p *ui.Plan) replay.PlanSettings {
 	return replay.PlanSettings{Mode: p.Depth.Key, Sources: p.PinnedPerTopic, NoFollowUps: p.NoFollowUps, Instant: p.Instant,
 		Scope: p.Scope, Title: p.Title, Report: p.Report, Questions: p.Questions, Answers: p.Clarifications, Revisit: p.Revisit,
-		Concurrency: p.Concurrency}
+		Concurrency: p.Concurrency, Cost: p.Cost}
 }
 
 // writeTrace saves a recorded run next to its report, named after it.

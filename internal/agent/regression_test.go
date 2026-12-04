@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -2273,5 +2274,33 @@ func TestParseClaimsReadsPassageRefs(t *testing.T) {
 	a := parseAnalysis(`{"answer":"ok","claims":[{"id":"c1","claim":"Alpha runs on port 5432.","sources":["https://a.example"],"refs":["1.3","2.1"]}]}`)
 	if len(a.Claims) != 1 || !reflect.DeepEqual(a.Claims[0].Refs, []string{"1.3", "2.1"}) {
 		t.Fatalf("claims = %+v, want refs [1.3 2.1]", a.Claims)
+	}
+}
+
+// A provider's usage is input. Counts it reported past what a stage holds
+// wrapped negative, and the plan carrying them was refused by the next
+// step; held at MaxCount, the sum is what the page and Pi read exactly.
+func TestStageHoldsAbsurdUsageAtMaxCount(t *testing.T) {
+	s := NewStage("Plan", time.Unix(0, 0))
+	huge := int64(math.MaxInt64)
+	for range 2 {
+		s.attempt(attemptRecord{first: true, failed: true, in: huge, out: huge, reasoning: huge, cached: huge, limits: []int{math.MaxInt}})
+	}
+	s.SearchDone(time.Duration(math.MaxInt64), math.MaxInt)
+	s.Carry(StageStats{InputTokens: huge, WallMS: huge})
+	s.End(time.Unix(0, 0).Add(time.Hour))
+	st := s.Stats()
+	for name, v := range map[string]int64{"input": st.InputTokens, "output": st.OutputTokens, "wasted": st.WastedTokens,
+		"reasoning": *st.ReasoningTokens, "cached": *st.CachedTokens, "wall": st.WallMS, "search queued": st.SearchQueuedMS,
+		"search 429s": int64(st.SearchRateLimited), "limit": int64(st.LimitMax)} {
+		if v < 0 || v > MaxCount {
+			t.Errorf("%s = %d; want held within [0, %d]", name, v, int64(MaxCount))
+		}
+	}
+	if st.InputTokens != MaxCount || st.ModelCalls != 2 {
+		t.Errorf("input %d, calls %d; want %d and 2", st.InputTokens, st.ModelCalls, int64(MaxCount))
+	}
+	if err := st.Check(); err != nil {
+		t.Errorf("the stage's own stats are refused: %v", err)
 	}
 }

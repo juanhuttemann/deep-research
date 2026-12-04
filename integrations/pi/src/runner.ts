@@ -22,6 +22,8 @@ export interface JsonlResult {
 	done?: DrshEvent;
 	plan?: unknown;
 	questions?: DrshEvent["questions"];
+	// cost is the clarify step's, to hand back with the answers.
+	cost?: unknown;
 	stderr: string;
 	code: number | null;
 	aborted: boolean;
@@ -109,7 +111,12 @@ export async function runJsonl(
 		if (!e) return;
 		if (e.type === "done") out.done = e;
 		if (e.type === "plan") out.plan = e.plan;
-		if (e.type === "clarify") out.questions = e.questions ?? [];
+		if (e.type === "clarify") {
+			out.questions = e.questions ?? [];
+			out.cost = e.cost;
+		}
+		// What a plan step that made no plan still took.
+		if (e.type === "cost") out.cost = e.cost;
 		o.onEvent?.(e);
 	});
 	const closed = new Promise<void>((resolve) => lines.on("close", resolve));

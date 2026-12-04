@@ -32,6 +32,9 @@ type (
 type Clarified struct {
 	Questions []Question      `json:"questions"`
 	Answers   []Clarification `json:"answers"`
+	// Cost is what asking took (the clarifier's call), handed on to the
+	// step that plans for the answers, which adds it to the plan's Cost.
+	Cost *agent.StageStats `json:"cost,omitempty"`
 }
 
 // maxAnswer bounds an answer typed or handed in: it is a reading, not a
@@ -81,7 +84,14 @@ func ParseAnswers(s string) (Clarified, error) {
 	if err := dec.Decode(&c); err != nil {
 		return Clarified{}, fmt.Errorf("--answers: want {\"questions\":[...],\"answers\":[{\"question\":\"...\",\"answer\":\"...\"}]}: %w", err)
 	}
-	return c.Checked()
+	out, err := c.Checked()
+	if err != nil {
+		return Clarified{}, err
+	}
+	if out.Cost, err = CheckedCost(c.Cost); err != nil {
+		return Clarified{}, fmt.Errorf("--answers: %w", err)
+	}
+	return out, nil
 }
 
 // statedQuestion is the question as the analysis and the report are given

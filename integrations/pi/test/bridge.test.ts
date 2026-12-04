@@ -121,11 +121,30 @@ drshTest("drsh's clarify and plan calls run on the bridge", async () => {
 		assert.deepEqual(asked.find((e) => e.type === "clarify").questions.map((q: { text: string }) => q.text), ["Which workload?"]);
 		assert.equal(asked.at(-1).status, "complete");
 
-		const answers = JSON.stringify({ questions: [], answers: [{ question: "Which workload?", answer: "web servers" }] });
+		const cost = asked.find((e) => e.type === "clarify").cost;
+		assert.equal(cost?.model_calls, 1, "the clarify event carries the clarifier's call");
+		const answers = JSON.stringify({ questions: [], answers: [{ question: "Which workload?", answer: "web servers" }], cost });
 		const plan = await exec(drsh, ["--jsonl", `--reports=${reports}`, "--prompt=Is Go faster than Rust?", "--plan-only", `--answers=${answers}`], env);
 		const planned = plan.split("\n").filter(Boolean).map((l) => JSON.parse(l));
 		const p = planned.find((e) => e.type === "plan").plan;
 		assert.deepEqual(p.sub_topics.map((t: { name: string }) => t.name), ["Benchmarks"]);
+		assert.equal(p.cost?.model_calls, 2, "the plan carries the clarifier's call and its own");
+		// A change at the review adds its call to what the plan carried.
+		const file = join(reports, "refine.json");
+		writeFileSync(file, JSON.stringify(p));
+		const refined = await exec(drsh, ["--jsonl", `--reports=${reports}`, `--plan=${file}`, "--refine=cover memory too"], env);
+		const changed = refined.split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((e) => e.type === "plan").plan;
+		assert.equal(changed.cost?.model_calls, 3, "the changed plan carries every planning call");
+		// A hand-edited count past what JavaScript holds exactly comes back
+		// held at 2^53-1, so the plan read here and written back is the one
+		// drsh wrote: rounded past int64, drsh refused it.
+		writeFileSync(file, JSON.stringify(changed).replace(/"input_tokens":\d+/, '"input_tokens":9223372036854775807'));
+		const held = await exec(drsh, ["--jsonl", `--reports=${reports}`, `--plan=${file}`, "--refine=cover startup time too"], env);
+		const heldPlan = held.split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((e) => e.type === "plan").plan;
+		assert.equal(heldPlan.cost?.input_tokens, Number.MAX_SAFE_INTEGER);
+		writeFileSync(file, JSON.stringify(heldPlan));
+		const again = await exec(drsh, ["--jsonl", `--reports=${reports}`, `--plan=${file}`, "--refine=cover binary size too"], env);
+		assert.ok(again.includes('"type":"plan"'), `drsh refused the plan it wrote: ${again.slice(-300)}`);
 		assert.ok(JSON.stringify(calls.at(-1)?.context).includes("web servers"), "the answer reached the planner");
 		assert.ok(b.usage.totalTokens > 0);
 	} finally {

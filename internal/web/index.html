@@ -945,6 +945,12 @@ let instantRun = false;
 // runAsked is the request the run's start event echoes: what the next step
 // launches with.
 let clarifying = false, asked = null, runAsked = null;
+// askedCost is what the clarify step took, handed back with the answers so
+// the run of the plan counts it.
+let askedCost = null;
+// refineCost is what a change that made no plan still took (the cost
+// event), kept on the plan it leaves under review so the run counts it.
+let refineCost = null;
 // refining is a run that changes the plan under review, and refineFrom that
 // plan in the tab that asked, back on screen if the change is not made.
 let refining = false, refineFrom = null;
@@ -1484,7 +1490,7 @@ function handle(e) {
   case "start":
     reset(); setRunning(true);
     planning = !!e.plan_only; madePlan = null; planStamp = e.time; instantRun = false;
-    clarifying = !!e.clarify_only; asked = null; runAsked = e;
+    clarifying = !!e.clarify_only; asked = null; askedCost = null; refineCost = null; runAsked = e;
     refining = planning && !!e.refine;
     holdReview(false);
     if (!refining) { refineFrom = null; keepDraft(null); }
@@ -1503,7 +1509,8 @@ function handle(e) {
     if (e.domains && e.domains.length) status("Checking " + e.domains.length + (e.domains.length === 1 ? " site…" : " sites…"));
     break;
   case "source": source(e); break;
-  case "clarify": if (clarifying) asked = e.questions || []; break;
+  case "clarify": if (clarifying) { asked = e.questions || []; askedCost = e.cost || null; } break;
+  case "cost": if (refining) refineCost = e.cost || null; break;
   case "plan":
     if (planning) madePlan = e.plan;
     instantRun = !!e.plan.instant; runPlan = e.plan; stepper(); loadPlanSettings(e.plan); touch("Plan");
@@ -1567,15 +1574,17 @@ function done(e) {
   if (refining && (refineFrom || draft)) {
     if (refineFrom) { brief = refineFrom; refineFrom = null; show("brief"); }
     else { showBrief(draft); $("refine-text").value = runAsked.refine; }
+    // The change was billed though it made no plan: the plan carries it on.
+    if (refineCost) brief.cost = refineCost;
     $("brief-msg").textContent = e.status === "cancelled" ? "Cancelled; the plan is as it was." : "Could not change the plan (" + (e.detail || e.status) + "); it is as it was.";
     return;
   }
   if (clarifying && e.status === "complete" && asked) {
     if (planStamp === discardedPlan()) { show("home"); return; }
-    if (asked.length) { showQuestions(runAsked, asked, null, false); return; }
+    if (asked.length) { showQuestions(runAsked, asked, null, false, askedCost); return; }
     // Nothing to ask: the plan is made straight away, by the tab that asked
     // for the check, and neither by another tab nor by a reload.
-    if (ownStep) { ownStep = false; launchPlan(runAsked, { questions: [], answers: [] }, null, true); return; }
+    if (ownStep) { ownStep = false; launchPlan(runAsked, { questions: [], answers: [], cost: askedCost }, null, true); return; }
     show("home"); return;
   }
   // A run that ended before this page opened is history: it is in Recent
@@ -1836,6 +1845,8 @@ function editedPlan() {
     // The pages a plan revisits are its own: the page cannot choose them,
     // and an edited plan sent back without them read none.
     revisit: brief.revisit || [],
+    // The planning the plan took so far, for the run of it to count.
+    cost: brief.cost || null,
     sub_topics: brief.sub_topics.filter(t => t.name.trim()).map(t => {
       const name = t.name.trim(), query = (t.query || "").trim(), notes = t.notes || "";
       // The planner's terms judge results for the planner's query, so they
@@ -1907,8 +1918,11 @@ let planAsked = null, reviewValues = {};
 // they were opened from the review.
 let clarifyFor = null;
 
-function showQuestions(req, qs, prior, review) {
-  clarifyFor = { req, qs, review };
+// cost is the planning done so far, carried into the plan the answers make:
+// the questions' own, or the reviewed plan's when they are answered again,
+// whose planning was spent all the same.
+function showQuestions(req, qs, prior, review, cost) {
+  clarifyFor = { req, qs, review, cost: cost || null };
   $("clarify-question").textContent = req.question;
   $("clarify-lede").textContent = review
     ? "A new reading is a new plan: the sub-topics are planned again, and edits to them are replaced."
@@ -1964,7 +1978,7 @@ $("clarify-form").onsubmit = ev => {
   if (!c) return;
   // What was asked of the plan still holds for the new answers.
   const asked = c.review && brief ? (brief.clarifications || []).filter(a => !a.question) : [];
-  launchPlan(c.req, { questions: c.qs, answers: [...answersFor(c.qs), ...asked] }, $("clarify-msg"));
+  launchPlan(c.req, { questions: c.qs, answers: [...answersFor(c.qs), ...asked], cost: c.cost }, $("clarify-msg"));
 };
 $("clarify-back").onclick = () => {
   const review = clarifyFor && clarifyFor.review;
@@ -2013,7 +2027,7 @@ function showReading() {
   change.title = brief.instant ? "Instant holds every option at its least: pick another depth to change the answers" : "";
   // A setting chosen just before is worked out first, or the new plan took
   // the one from before it, as Start research waits for it.
-  change.onclick = async () => { await planEdits; if (brief && !brief.instant) showQuestions(reviewAsked(), qs, cs, true); };
+  change.onclick = async () => { await planEdits; if (brief && !brief.instant) showQuestions(reviewAsked(), qs, cs, true, brief.cost); };
   p.replaceChildren(...(answers.length ? [] : [el("span", "k", "read as "), "the research's guess: no question answered", ...(cs.length ? [" · "] : [])]), ...readingNodes(cs), change);
 }
 // readingNodes are the answers, each after the question it answers: the

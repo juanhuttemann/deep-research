@@ -895,7 +895,7 @@ func (a *impl) callStreaming(ctx context.Context, ag *agent.Agent, prompt, effor
 		return a.call(ctx, ag, prompt, effort, opts...)
 	}
 	if bill, ok := ctx.Value(billKey{}).(*atomic.Int64); ok {
-		bill.Add(streamBill.Load())
+		addBill(bill, streamBill.Load())
 	}
 	return out, err
 }
@@ -1066,7 +1066,7 @@ func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt stri
 	// attempt's tokens are already waste, and adding them here counted
 	// them twice when the final answer was unusable too.
 	if bill, ok := ctx.Value(billKey{}).(*atomic.Int64); ok && callErr == nil {
-		bill.Add(rec.in + rec.out)
+		addBill(bill, sat(rec.in, rec.out))
 	}
 	stageOf(ctx).attempt(rec)
 	return out, callErr
@@ -1298,7 +1298,9 @@ func billed(out *agent.Response) int64 {
 		return 0
 	}
 	u := out.Usage()
-	return u.InputTokenCount + u.OutputTokenCount
+	// Held at MaxCount: a provider's usage is input, and a sum wrapped
+	// negative read as a take-back of waste (discard).
+	return sat(u.InputTokenCount, u.OutputTokenCount)
 }
 
 // errDeclined is a request the model refused to answer.

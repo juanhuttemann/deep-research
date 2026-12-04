@@ -10,6 +10,11 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ### Added
 
+- A reviewed research's report counts the planning done before it: the
+  clarifying questions' cost goes back to drsh with the answers, and the
+  plan carries its own, so the run's Plan stage has every planning call,
+  a refinement that failed after it was billed included.
+
 - A `concurrency` parameter and settings row: how many searches a research
   runs at once, from 1 up to the user's configured `concurrency` (an agent
   can lower it, never raise it); below 3 it also limits model calls. The

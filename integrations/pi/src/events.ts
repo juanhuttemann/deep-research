@@ -75,6 +75,10 @@ export interface DrshEvent {
 	checkpoint?: string;
 	plan?: unknown;
 	questions?: Question[];
+	// cost is what a clarify step took (drsh's StageStats), handed back in
+	// --answers, or what a refine that made no plan took (the cost event),
+	// kept on the plan: both for the run's Plan stage; read nowhere here.
+	cost?: unknown;
 	check?: DomainCheck;
 	throttle?: Throttle;
 }

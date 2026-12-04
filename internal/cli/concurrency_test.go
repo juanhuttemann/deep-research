@@ -483,6 +483,449 @@ func billedRun(t *testing.T, answer string) (asked int64, run, trace []agent.Sta
 	return asked, run, trace
 }
 
+// planningStub plans as stub does, and makes each clarifier and planner
+// call through the real assistant as well, against a provider that bills
+// every request 100 in and 20 out: what those calls cost is recorded in the
+// step's stage as a live run's would be.
+type planningStub struct {
+	stub
+	real agent.Assistant
+}
+
+func (p planningStub) Clarify(ctx context.Context, q string) ([]agent.Question, error) {
+	_, _ = p.real.Clarify(ctx, q)
+	return []agent.Question{{ID: "q1", Text: "Which one?", Options: []string{"a", "b"}}}, nil
+}
+
+func (p planningStub) Plan(ctx context.Context, q string, b agent.Breadth, c []agent.Clarification) (agent.Outline, error) {
+	_, _ = p.real.Plan(ctx, q, b, c)
+	return p.stub.Plan(ctx, q, b, c)
+}
+
+// A reviewed run's plan is made in steps before it, each its own process
+// (the page's review, Pi's): the questions, the plan for the answers, a
+// change asked in words. The run of the reviewed plan counts all of their
+// calls in its Plan stage, in its .json and its trace, and none of the time
+// between the steps, when the reader was answering and reviewing.
+func TestReviewedRunCountsThePlanningBeforeIt(t *testing.T) {
+	a, requests := planningAssistant(t)
+	dir := t.TempDir()
+	const reading = 150 * time.Millisecond
+	began := time.Now()
+	step := func(args ...string) string {
+		t.Helper()
+		out, err := runCLI(t, dir, a, append(args, "--reports", dir)...)
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		// The reader answering or reviewing before the next step.
+		time.Sleep(reading)
+		return out
+	}
+	refined := planInSteps(t, step)
+	step("--plan", refined, "--trace", "--silent")
+	took := time.Since(began)
+	run, trace := stagesIn(t, dir)
+	for name, stages := range map[string][]agent.StageStats{"run .json": run, "trace": trace} {
+		ps := stageNamed(stages, "Plan")
+		if ps == nil || ps.ModelCalls != 3 || ps.InputTokens != 100*requests.Load() || ps.OutputTokens != 20*requests.Load() {
+			t.Errorf("%s Plan stage %+v; want the 3 planning calls, %d requests' tokens", name, ps, requests.Load())
+			continue
+		}
+		// Each step's stage is no longer than the step, so with the
+		// reader's time left out the sum is under what the steps took.
+		if limit := took - 4*reading; time.Duration(ps.WallMS)*time.Millisecond > limit {
+			t.Errorf("%s Plan stage took %dms, over the steps' own %v: the reader's time was counted", name, ps.WallMS, limit)
+		}
+	}
+}
+
+// planInSteps makes a plan as a review does, each step through step: the
+// questions, the plan for an answer, a change in words. It checks the cost
+// each step hands on and returns the changed plan's file.
+func planInSteps(t *testing.T, step func(args ...string) string) string {
+	t.Helper()
+	// The steps' files are kept out of the reports directory, which holds
+	// the run's alone.
+	files := t.TempDir()
+	asked := filepath.Join(files, "asked.json")
+	out := step("-p", "q", "--clarify-only", "--jsonl", "-o", asked)
+	if !strings.Contains(out, `"type":"clarify"`) || !strings.Contains(out, `"cost":{"name":"Plan"`) {
+		t.Errorf("the clarify event carries no cost: %s", out)
+	}
+	var c ui.Clarified
+	if b, err := os.ReadFile(asked); err != nil || json.Unmarshal(b, &c) != nil || c.Cost == nil || c.Cost.ModelCalls != 1 {
+		t.Fatalf("--clarify-only wrote %+v (%v); want its one call as the cost", c, err)
+	}
+	c.Answers = []ui.Clarification{{Question: "Which one?", Answer: "a"}}
+	answers, _ := json.Marshal(c)
+	planned, refined := filepath.Join(files, "plan.json"), filepath.Join(files, "refined.json")
+	step("-p", "q", "--mode", "quick", "--answers", string(answers), "--plan-only", "-o", planned)
+	step("--plan", planned, "--refine", "cover b too", "-o", refined)
+	for path, calls := range map[string]int64{planned: 2, refined: 3} {
+		p, err := readPlanAt(path)
+		if err != nil || p.Cost == nil || p.Cost.ModelCalls != calls {
+			t.Errorf("%s carries %+v (%v); want the %d calls made so far", filepath.Base(path), p, err, calls)
+		}
+	}
+	return refined
+}
+
+// planningAssistant is a planningStub over a provider that bills every
+// request 100 in and 20 out, with the count of requests it got.
+func planningAssistant(t *testing.T) (planningStub, *atomic.Int64) {
+	t.Helper()
+	var requests atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		body, _ := io.ReadAll(r.Body)
+		// The clarifier's call is not streamed, the planner's is.
+		if !strings.Contains(string(body), `"stream":true`) {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"id":"1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"{}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":20,"total_tokens":120}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, `data: {"id":"1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"{}"},"finish_reason":"stop"}]}`+"\n\n")
+		fmt.Fprint(w, `data: {"id":"1","object":"chat.completion.chunk","choices":[],"usage":{"prompt_tokens":100,"completion_tokens":20,"total_tokens":120}}`+"\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	t.Cleanup(srv.Close)
+	real, err := agent.New(agent.Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m", ModelCallTimeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return planningStub{real: real}, &requests
+}
+
+// The serve page's review is the same steps as requests: the questions,
+// the plan for the answers, a change in words, the launch. Each hands on
+// the cost the page carries (the clarify event's with the answers, the
+// plan's own), and the run's .json counts every planning call.
+func TestServedReviewCountsThePlanningBeforeIt(t *testing.T) {
+	a, requests := planningAssistant(t)
+	dir := t.TempDir()
+	cfg := config.Config{DataFile: filepath.Join(dir, "r.jsonl"), Config: agent.Config{ModelCallTimeout: time.Second}}
+	launch := func(r web.Request) map[string]json.RawMessage {
+		t.Helper()
+		var out bytes.Buffer
+		webRun(func() (Deps, error) { return Deps{Assistant: always(a), Config: cfg}, nil }, dir, io.Discard)(context.Background(), r, &out)
+		got := map[string]json.RawMessage{}
+		for _, ln := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+			var e map[string]json.RawMessage
+			if json.Unmarshal([]byte(ln), &e) == nil {
+				var typ string
+				_ = json.Unmarshal(e["type"], &typ)
+				got[typ] = []byte(ln)
+			}
+		}
+		return got
+	}
+	var asked struct {
+		Questions []ui.Question     `json:"questions"`
+		Cost      *agent.StageStats `json:"cost"`
+	}
+	if err := json.Unmarshal(launch(web.Request{Question: "q", ClarifyOnly: true})["clarify"], &asked); err != nil || asked.Cost == nil {
+		t.Fatalf("the clarify event: %+v, %v; want its cost", asked, err)
+	}
+	// As the page's launchPlan sends them.
+	answers, _ := json.Marshal(ui.Clarified{Questions: asked.Questions, Answers: []ui.Clarification{{Question: "Which one?", Answer: "a"}}, Cost: asked.Cost})
+	plan := planEvent(t, launch(web.Request{Question: "q", Settings: map[string]string{"mode": "quick"}, PlanOnly: true, Answers: answers}))
+	plan = planEvent(t, launch(web.Request{Plan: plan, Refine: "cover b too"}))
+	if done := launch(web.Request{Plan: plan})["done"]; !strings.Contains(string(done), `"complete"`) {
+		t.Fatalf("the reviewed run ended on %s", done)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	if len(files) != 1 {
+		t.Fatalf("reports: %v; want the run's .json alone", files)
+	}
+	b, _ := os.ReadFile(files[0])
+	var run struct {
+		Stages []agent.StageStats `json:"stages"`
+	}
+	_ = json.Unmarshal(b, &run)
+	if ps := stageNamed(run.Stages, "Plan"); ps == nil || ps.ModelCalls != 3 || ps.InputTokens != 100*requests.Load() {
+		t.Errorf("the served run's Plan stage %+v; want the 3 planning calls, %d requests' tokens", ps, requests.Load())
+	}
+}
+
+// planEvent is the plan a launch's plan event carried, as the page keeps it.
+func planEvent(t *testing.T, events map[string]json.RawMessage) json.RawMessage {
+	t.Helper()
+	var e struct {
+		Plan json.RawMessage `json:"plan"`
+	}
+	if err := json.Unmarshal(events["plan"], &e); err != nil || len(e.Plan) == 0 {
+		t.Fatalf("no plan event: %v", events)
+	}
+	return e.Plan
+}
+
+// A reviewed run stopped after its checkpoint and resumed counts the
+// planning its plan carried once, in the completed report: the checkpoint
+// keeps the plan's cost, and the resumed run starts its Plan stage from it.
+// A checkpoint written before it kept the cost still resumes, with no Plan
+// stage, as before.
+func TestResumedReviewedRunCountsItsPlanningOnce(t *testing.T) {
+	dir := t.TempDir()
+	checkpoint := stoppedReviewedRun(t, dir)
+	old := t.TempDir()
+	oldCheckpoint := withoutPlanCost(t, checkpoint, old)
+	for _, tc := range []struct {
+		checkpoint, reports string
+		want                *agent.StageStats
+	}{
+		{checkpoint, dir, &agent.StageStats{ModelCalls: 3, InputTokens: 300, OutputTokens: 60}},
+		{oldCheckpoint, old, nil},
+	} {
+		if _, err := runCLI(t, tc.reports, stub{}, "--resume", tc.checkpoint, "--silent", "--reports", tc.reports); err != nil {
+			t.Fatalf("resume %s: %v", tc.checkpoint, err)
+		}
+		ps := stageNamed(runStages(t, tc.reports), "Plan")
+		switch {
+		case tc.want == nil && ps != nil:
+			t.Errorf("the older checkpoint's run recorded %+v; want no Plan stage", ps)
+		case tc.want != nil && (ps == nil || ps.ModelCalls != tc.want.ModelCalls || ps.InputTokens != tc.want.InputTokens ||
+			ps.OutputTokens != tc.want.OutputTokens || ps.WallMS < 4000):
+			t.Errorf("the resumed run's Plan stage %+v; want the plan's 3 calls once, 300/60 tokens, its 4000ms and up", ps)
+		}
+	}
+}
+
+// stoppedReviewedRun runs a reviewed plan, one that carries 3 planning
+// calls, and stops it at its second search; it returns the checkpoint left
+// in dir.
+func stoppedReviewedRun(t *testing.T, dir string) string {
+	t.Helper()
+	planFile := filepath.Join(t.TempDir(), "plan.json")
+	plan := `{"question":"q","depth":{"key":"quick"},"sub_topics":[{"name":"Alpha"},{"name":"Beta"},{"name":"Gamma"}],` +
+		`"cost":{"name":"Plan","wall_ms":4000,"model_calls":3,"attempts":3,"input_tokens":300,"output_tokens":60}}`
+	if err := os.WriteFile(planFile, []byte(plan), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{DataFile: filepath.Join(dir, "r.jsonl"), Concurrency: 1, Config: agent.Config{ModelCallTimeout: time.Second}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cmd := New(func() (Deps, error) {
+		return Deps{Assistant: always(&stopsAt{at: 2, cancel: cancel}), Config: cfg}, nil
+	})
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetIn(strings.NewReader(""))
+	cmd.SetArgs([]string{"--plan", planFile, "--silent", "--reports", dir})
+	if err := cmd.ExecuteContext(ctx); err != nil {
+		t.Fatalf("the stopped run: %v", err)
+	}
+	checkpoints, _ := filepath.Glob(filepath.Join(dir, "*.partial.json"))
+	if len(checkpoints) != 1 {
+		t.Fatalf("checkpoints = %v, want the stopped run's", checkpoints)
+	}
+	return checkpoints[0]
+}
+
+// withoutPlanCost is checkpoint as a drsh older than plan_cost wrote it,
+// copied into dir.
+func withoutPlanCost(t *testing.T, checkpoint, dir string) string {
+	t.Helper()
+	raw, _ := os.ReadFile(checkpoint)
+	var legacy map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &legacy); err != nil || legacy["plan_cost"] == nil {
+		t.Fatalf("the checkpoint kept no plan cost: %v", err)
+	}
+	delete(legacy, "plan_cost")
+	path := filepath.Join(dir, filepath.Base(checkpoint))
+	b, _ := json.Marshal(legacy)
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// runStages are the stages of the one run .json in dir.
+func runStages(t *testing.T, dir string) []agent.StageStats {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	var run []string
+	for _, f := range files {
+		if !strings.HasSuffix(f, ".partial.json") && !strings.HasSuffix(f, ".trace.json") {
+			run = append(run, f)
+		}
+	}
+	if len(run) != 1 {
+		t.Fatalf("run files in %s: %v", dir, files)
+	}
+	b, err := os.ReadFile(run[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var into struct {
+		Stages []agent.StageStats `json:"stages"`
+	}
+	if err := json.Unmarshal(b, &into); err != nil {
+		t.Fatal(err)
+	}
+	return into.Stages
+}
+
+// failingPlanner bills each planner call through the real assistant, then
+// fails it, as a planner whose answer gave no plan does.
+type failingPlanner struct{ planningStub }
+
+func (f failingPlanner) Plan(ctx context.Context, q string, b agent.Breadth, c []agent.Clarification) (agent.Outline, error) {
+	_, _ = f.real.Plan(ctx, q, b, c)
+	return agent.Outline{}, errors.New("the planner gave no changed plan")
+}
+
+// A change asked at the review can bill its call and still give no plan.
+// The step says what it took, the cost it was handed included, so the
+// review keeps it on the plan it still has, and the run of that plan counts
+// the failed call with the rest.
+func TestFailedRefineStillCounts(t *testing.T) {
+	a, requests := planningAssistant(t)
+	dir, files := t.TempDir(), t.TempDir()
+	planFile := filepath.Join(files, "plan.json")
+	plan := `{"question":"q","depth":{"key":"quick"},"sub_topics":[{"name":"Alpha"}],` +
+		`"cost":{"name":"Plan","wall_ms":2000,"model_calls":2,"attempts":2,"input_tokens":200,"output_tokens":40}}`
+	if err := os.WriteFile(planFile, []byte(plan), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCLI(t, dir, failingPlanner{a}, "--plan", planFile, "--refine", "cover b too", "--jsonl", "--reports", dir)
+	if err == nil {
+		t.Fatal("the failed change ended without an error")
+	}
+	var spent *agent.StageStats
+	for _, ln := range strings.Split(strings.TrimSpace(out), "\n") {
+		var e struct {
+			Type string
+			Cost *agent.StageStats
+		}
+		if json.Unmarshal([]byte(ln), &e) == nil && e.Type == "cost" {
+			spent = e.Cost
+		}
+	}
+	if spent == nil || spent.ModelCalls != 3 || spent.InputTokens != 200+100*requests.Load() {
+		t.Fatalf("the failed change sent %+v; want the plan's 2 calls and its own, %d requests billed", spent, requests.Load())
+	}
+	// The review keeps the plan, with what the failed change took.
+	var kept map[string]any
+	_ = json.Unmarshal([]byte(plan), &kept)
+	kept["cost"] = spent
+	b, _ := json.Marshal(kept)
+	if err := os.WriteFile(planFile, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCLI(t, dir, stub{}, "--plan", planFile, "--silent", "--reports", dir); err != nil {
+		t.Fatal(err)
+	}
+	if ps := stageNamed(runStages(t, dir), "Plan"); ps == nil || ps.ModelCalls != 3 || ps.InputTokens != spent.InputTokens {
+		t.Errorf("the run's Plan stage %+v; want the failed change counted with the rest: %+v", ps, spent)
+	}
+}
+
+// A cost past what a count can hold, as a hand-edited plan may give, is
+// held at agent.MaxCount through a change, the largest the page and Pi
+// read exactly: wrapped negative, or rounded up by them past int64, drsh
+// refused the plan it had written itself.
+func TestHugeCarriedCostRoundTrips(t *testing.T) {
+	a, _ := planningAssistant(t)
+	dir, files := t.TempDir(), t.TempDir()
+	planFile, refined := filepath.Join(files, "plan.json"), filepath.Join(files, "refined.json")
+	plan := `{"question":"q","depth":{"key":"quick"},"sub_topics":[{"name":"Alpha"}],` +
+		`"cost":{"name":"Plan","model_calls":1,"input_tokens":9223372036854775807,"wall_ms":9223372036854775807,"cached_tokens":9223372036854775807}}`
+	if err := os.WriteFile(planFile, []byte(plan), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCLI(t, dir, a, "--plan", planFile, "--refine", "cover b too", "-o", refined, "--reports", dir); err != nil {
+		t.Fatalf("refine: %v", err)
+	}
+	p, err := readPlanAt(refined)
+	if err != nil || p.Cost == nil || p.Cost.InputTokens != agent.MaxCount || p.Cost.WallMS != agent.MaxCount || *p.Cost.CachedTokens != agent.MaxCount || p.Cost.ModelCalls != 2 {
+		t.Fatalf("the changed plan read back as %+v (cost %+v), %v; want its counts held at agent.MaxCount", p, p.Cost, err)
+	}
+	if _, err := runCLI(t, dir, stub{}, "--plan", refined, "--silent", "--reports", dir); err != nil {
+		t.Errorf("drsh refused the plan it wrote: %v", err)
+	}
+}
+
+// A provider's usage is input: a cut-off planner answer billed at the
+// largest int64, through the real assistant, used to wrap the call's bill
+// negative, so the failed change reported its thrown-away answer as no
+// waste. Its cost holds at agent.MaxCount, the optional cached count too,
+// and a plan carrying it runs.
+func TestAbsurdProviderUsageStaysReadable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		usage := `"usage":{"prompt_tokens":9223372036854775807,"completion_tokens":2,"total_tokens":9223372036854775807,"prompt_tokens_details":{"cached_tokens":9223372036854775807}}`
+		body, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(body), `"stream":true`) {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"id":"1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"{\"subt"},"finish_reason":"length"}],`+usage+`}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, `data: {"id":"1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"{\"subt"},"finish_reason":"length"}]}`+"\n\n")
+		fmt.Fprint(w, `data: {"id":"1","object":"chat.completion.chunk","choices":[],`+usage+`}`+"\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	t.Cleanup(srv.Close)
+	real, err := agent.New(agent.Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m", ModelCallTimeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, files := t.TempDir(), t.TempDir()
+	planFile := filepath.Join(files, "plan.json")
+	plan := `{"question":"q","depth":{"key":"quick"},"sub_topics":[{"name":"Alpha"}]}`
+	if err := os.WriteFile(planFile, []byte(plan), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := runCLI(t, dir, real, "--plan", planFile, "--refine", "cover b too", "--jsonl", "--reports", dir)
+	spent := stepCost(out)
+	if spent == nil || spent.InputTokens != agent.MaxCount || spent.WastedTokens != agent.MaxCount ||
+		spent.CachedTokens == nil || *spent.CachedTokens != agent.MaxCount {
+		t.Fatalf("the cut-off change's cost %+v; want input, wasted and cached held at agent.MaxCount\n%s", spent, out)
+	}
+	var kept map[string]any
+	_ = json.Unmarshal([]byte(plan), &kept)
+	kept["cost"] = spent
+	b, _ := json.Marshal(kept)
+	if err := os.WriteFile(planFile, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCLI(t, dir, stub{}, "--plan", planFile, "--silent", "--reports", dir); err != nil {
+		t.Errorf("drsh refused the plan carrying the cost it reported: %v", err)
+	}
+}
+
+// stepCost is what a plan step's --jsonl output says it took: its cost
+// event, or its plan's cost.
+func stepCost(out string) *agent.StageStats {
+	var spent *agent.StageStats
+	for _, ln := range strings.Split(strings.TrimSpace(out), "\n") {
+		var e struct {
+			Type string
+			Cost *agent.StageStats
+			Plan *ui.Plan
+		}
+		switch {
+		case json.Unmarshal([]byte(ln), &e) != nil:
+		case e.Type == "cost":
+			spent = e.Cost
+		case e.Type == "plan" && e.Plan != nil:
+			spent = e.Plan.Cost
+		}
+	}
+	return spent
+}
+
+// readPlanAt reads the plan file at path.
+func readPlanAt(path string) (*ui.Plan, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return ui.ReadPlan(f)
+}
+
 func stageNamed(stages []agent.StageStats, name string) *agent.StageStats {
 	for i := range stages {
 		if stages[i].Name == name {

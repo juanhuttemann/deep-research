@@ -640,12 +640,12 @@ func wasted(o outcome) (n int64) {
 // attempts ran out. The run still finishes, its claims unchecked.
 func failedChecks(o outcome) int {
 	fc := stage(o, "Fact-Check")
-	return fc.ModelCalls - int(okCalls(fc))
+	return int(fc.ModelCalls - okCalls(fc))
 }
 
 // okCalls is a stage's calls that were answered: every attempt that was not
 // a 429 here is answered, and each call is answered once at most.
-func okCalls(s agent.StageStats) int64 { return int64(s.Attempts - s.RateLimited) }
+func okCalls(s agent.StageStats) int64 { return s.Attempts - s.RateLimited }
 
 // TestRateLimitBenchmark is the hermetic benchmark of the model limit (make
 // perf). It asserts counts, never times; the times are logged for the
