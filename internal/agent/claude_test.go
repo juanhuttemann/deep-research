@@ -435,25 +435,33 @@ func TestClaudeAPIRequestShape(t *testing.T) {
 	if _, err := a.ResearchDetail(context.Background(), "query", nil); err != nil {
 		t.Fatal(err)
 	}
-	if api.requests() != 2 {
-		t.Fatalf("requests = %d, want the plan and the search", api.requests())
+	if _, err := a.Clarify(context.Background(), "question"); err != nil {
+		t.Fatal(err)
 	}
-	plan, search := api.bodies[0], api.bodies[1]
+	if api.requests() != 3 {
+		t.Fatalf("requests = %d, want the plan, search and clarify", api.requests())
+	}
+	plan, search, clarify := api.bodies[0], api.bodies[1], api.bodies[2]
 	if api.headers[0].Get("X-Api-Key") != "sk" {
 		t.Errorf("x-api-key = %q", api.headers[0].Get("X-Api-Key"))
 	}
-	noFieldsOutsideTheClaudeAPI(t, plan, search)
-	if plan["stream"] != true || plan["max_tokens"] != float64(64000) {
-		t.Errorf("plan: stream=%v max_tokens=%v, want a streamed 64000", plan["stream"], plan["max_tokens"])
-	}
+	noFieldsOutsideTheClaudeAPI(t, plan, search, clarify)
+	assertClaudeStreamShape(t, "plan", plan, true, 64000)
 	if th, _ := plan["thinking"].(map[string]any); th["type"] != "adaptive" || th["display"] != "summarized" {
 		t.Errorf("plan thinking = %v, want adaptive and summarized", plan["thinking"])
 	}
-	if search["stream"] == true || search["max_tokens"] != float64(16000) {
-		t.Errorf("search: stream=%v max_tokens=%v, want an unstreamed 16000", search["stream"], search["max_tokens"])
-	}
+	assertClaudeStreamShape(t, "search", search, true, 64000)
+	assertClaudeStreamShape(t, "clarify", clarify, false, 16000)
 	if got := api.headers[0].Get("Anthropic-Beta"); strings.Contains(got, "fallback") {
 		t.Errorf("anthropic-beta = %q on a host that is not the Claude API", got)
+	}
+}
+
+func assertClaudeStreamShape(t *testing.T, name string, body map[string]any, streamed bool, maxTokens float64) {
+	t.Helper()
+	gotStream, _ := body["stream"].(bool)
+	if gotStream != streamed || body["max_tokens"] != maxTokens {
+		t.Errorf("%s: stream=%v max_tokens=%v, want stream=%v max_tokens=%.0f", name, body["stream"], body["max_tokens"], streamed, maxTokens)
 	}
 }
 
@@ -655,7 +663,7 @@ func TestClaudeEffortGoesInOutputConfig(t *testing.T) {
 	api := newAnthropicServer(t, func(int) anthropicReply { return text(`{"findings":[]}`) })
 	a, err := New(Config{Provider: "claude", ClaudeModel: "claude-opus-5-5", ClaudeAPIOnly: true,
 		AnthropicAPIKey: "sk", AnthropicBaseURL: api.URL, ModelCallTimeout: 10 * time.Second,
-		Effort: Effort{Analyze: "none", Search: "high"}})
+		Effort: Effort{Analyze: "none", Search: "medium", Clarify: "high"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -669,12 +677,15 @@ func TestClaudeEffortGoesInOutputConfig(t *testing.T) {
 	if _, err := a.ResearchDetail(ctx, "q", nil); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := a.Clarify(ctx, "q"); err != nil {
+		t.Fatal(err)
+	}
 	effort := func(b map[string]any) any { oc, _ := b["output_config"].(map[string]any); return oc["effort"] }
 	thinking := func(b map[string]any) any { th, _ := b["thinking"].(map[string]any); return th["type"] }
 	for i, want := range []struct {
 		effort, thinking any
 		maxTokens        float64
-	}{{"low", "adaptive", streamedMaxTokens}, {nil, "adaptive", streamedMaxTokens}, {"high", nil, unstreamedMaxTokens}} {
+	}{{"low", "adaptive", streamedMaxTokens}, {nil, "adaptive", streamedMaxTokens}, {"medium", "adaptive", streamedMaxTokens}, {"high", nil, unstreamedMaxTokens}} {
 		b := api.bodies[i]
 		if effort(b) != want.effort || thinking(b) != want.thinking || b["max_tokens"] != want.maxTokens {
 			t.Errorf("request %d: effort %v thinking %v max_tokens %v; want %v %v %v",

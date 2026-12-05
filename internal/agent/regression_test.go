@@ -785,14 +785,9 @@ func TestFailedSearchIsNotReplacedByTheModel(t *testing.T) {
 	var modelCalls atomic.Int32
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		modelCalls.Add(1)
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{
-			"id": "1", "object": "chat.completion", "model": "test",
-			"choices": []any{map[string]any{"index": 0, "finish_reason": "stop", "message": map[string]any{
-				"role":    "assistant",
-				"content": `{"findings":[{"title":"T","content":"invented","url":"https://127.0.0.1/"}]}`,
-			}}},
-		})
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"{\\\"findings\\\":[{\\\"title\\\":\\\"T\\\",\\\"content\\\":\\\"invented\\\",\\\"url\\\":\\\"https://127.0.0.1/\\\"}]}\"},\"finish_reason\":\"stop\"}]}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
 	}))
 	defer model.Close()
 	sx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1007,7 +1002,7 @@ func TestModelInfoRecordsTheServedModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.ResearchDetail(context.Background(), "q", nil); err != nil {
+	if _, err := a.Clarify(context.Background(), "q"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.Summarize(context.Background(), "p"); err != nil {
@@ -1846,11 +1841,17 @@ func TestOpenAICallsStateTheirOutputLimit(t *testing.T) {
 	if _, err := a.ResearchDetail(ctx, "q", nil); err != nil {
 		t.Fatalf("ResearchDetail: %v", err)
 	}
+	if _, err := a.Clarify(ctx, "q"); err != nil {
+		t.Fatalf("Clarify: %v", err)
+	}
 	if got := srv.body(0)["max_completion_tokens"]; got != float64(streamedMaxTokens) {
 		t.Errorf("the streamed analysis asked for %v output tokens, want %d", got, streamedMaxTokens)
 	}
-	if got := srv.body(1)["max_completion_tokens"]; got != float64(unstreamedMaxTokens) {
-		t.Errorf("the unstreamed search asked for %v output tokens, want %d", got, unstreamedMaxTokens)
+	if got := srv.body(1)["max_completion_tokens"]; got != float64(streamedMaxTokens) {
+		t.Errorf("the streamed search asked for %v output tokens, want %d", got, streamedMaxTokens)
+	}
+	if got := srv.body(2)["max_completion_tokens"]; got != float64(unstreamedMaxTokens) {
+		t.Errorf("the unstreamed clarify asked for %v output tokens, want %d", got, unstreamedMaxTokens)
 	}
 }
 
@@ -1954,8 +1955,8 @@ func TestOverBudgetOutputLimitIsAskedAgainWithout(t *testing.T) {
 	if n := srv.requests(); n != 2 || srv.body(1)["max_completion_tokens"] != nil {
 		t.Fatalf("want the refused request and one without the limit, got %d requests", n)
 	}
-	if _, err := a.ResearchDetail(ctx, "q", nil); err != nil {
-		t.Fatalf("ResearchDetail: %v", err)
+	if _, err := a.Clarify(ctx, "q"); err != nil {
+		t.Fatalf("Clarify: %v", err)
 	}
 	if got := srv.body(2)["max_completion_tokens"]; got != float64(unstreamedMaxTokens) {
 		t.Errorf("the next call asked for %v output tokens, want %d", got, unstreamedMaxTokens)
@@ -2302,5 +2303,307 @@ func TestStageHoldsAbsurdUsageAtMaxCount(t *testing.T) {
 	}
 	if err := st.Check(); err != nil {
 		t.Errorf("the stage's own stats are refused: %v", err)
+	}
+}
+
+// searchSSEServer answers chat completions with SSE reasoning and content
+// chunks and records every request body.
+func searchSSEServer(t *testing.T, reasoning, content string) (*httptest.Server, func() []map[string]any) {
+	t.Helper()
+	var mu sync.Mutex
+	var bodies []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		bodies = append(bodies, body)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		fmt.Fprintf(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning\":%q}}]}\n\n", reasoning)
+		if flusher != nil {
+			flusher.Flush()
+		}
+		fmt.Fprintf(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":%q},\"finish_reason\":\"stop\"}]}\n\n", content)
+		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[],\"usage\":{\"prompt_tokens\":4,\"completion_tokens\":6,\"total_tokens\":10}}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	t.Cleanup(srv.Close)
+	return srv, func() []map[string]any {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(bodies)
+	}
+}
+
+// URL-suggestion calls (recall, search fallback and ReplaceUnread) used to run
+// unstreamed in JSON mode, holding reasoning models silent for a minute or
+// more. They now stream without response_format, attribute thinking to the
+// topic part, and route progress ticks to the sub-agent's WithSearchStatus
+// callback rather than the global status channel.
+func TestSearchStreamsProgressWithoutJSONMode(t *testing.T) {
+	const topic = "Grid storage"
+	const reasoning = "Checking tidal storage references"
+	for _, mode := range []string{"recall", "readNamed", "replaceUnread"} {
+		t.Run(mode, func(t *testing.T) {
+			assertSearchStreamPath(t, mode, topic, reasoning)
+		})
+	}
+}
+
+func assertSearchStreamPath(t *testing.T, mode, topic, reasoning string) {
+	t.Helper()
+	pageURL := "http://public.example/study"
+	if mode == "replaceUnread" {
+		pageURL = "http://copies.example/copy"
+	}
+	reply := fmt.Sprintf("Here are the pages:\n{\"findings\":[{\"title\":\"Tidal study\",\"content\":\"overview\",\"url\":%q}]}", pageURL)
+	srv, bodies := searchSSEServer(t, reasoning, reply)
+	a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m",
+		Scraper: "none", ModelCallTimeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	impl := a.(*impl)
+	switch mode {
+	case "readNamed":
+		impl.searchTools = &tools.SearchTools{
+			Engine:          refusingEngine{},
+			Scraper:         namedPageReader(t, map[string]string{"/study": tidalPage}),
+			MaxURLsPerQuery: 3,
+		}
+	case "replaceUnread":
+		impl.reader = &tools.SearchTools{
+			Scraper:         namedPageReader(t, map[string]string{"/copy": tidalPage}),
+			MaxURLsPerQuery: 3,
+		}
+	}
+
+	var mu sync.Mutex
+	var topicStatus, globalStatus, thoughtText, thoughtParts []string
+	impl.SetStatus(func(msg string) { mu.Lock(); globalStatus = append(globalStatus, msg); mu.Unlock() })
+	impl.SetThinking(func(text, part string, _ bool) {
+		mu.Lock()
+		thoughtText = append(thoughtText, text)
+		thoughtParts = append(thoughtParts, part)
+		mu.Unlock()
+	})
+	ctx := WithSearchStatus(WithPart(context.Background(), topic), func(msg string) {
+		mu.Lock()
+		topicStatus = append(topicStatus, msg)
+		mu.Unlock()
+	})
+
+	det, err := runSearchPath(ctx, impl, mode)
+	if err != nil {
+		t.Fatalf("%s failed: %v", mode, err)
+	}
+	if det == nil || len(det.Findings) != 1 || det.Findings[0].URL != pageURL {
+		t.Fatalf("findings = %+v, want %q recovered from prose-wrapped JSON", det, pageURL)
+	}
+	assertSearchStreamRequest(t, bodies())
+	mu.Lock()
+	defer mu.Unlock()
+	assertSearchStreamCallbacks(t, topic, reasoning, thoughtText, thoughtParts, globalStatus, topicStatus)
+}
+
+func runSearchPath(ctx context.Context, impl *impl, mode string) (*ResearchDetail, error) {
+	if mode == "replaceUnread" {
+		unread := []SourceSignal{{URL: "http://walled.example/paper", Domain: "walled.example", Status: "unverified", Code: "403"}}
+		return impl.ReplaceUnread(ctx, "tidal storage", unread)
+	}
+	return impl.ResearchDetail(ctx, "tidal storage", nil)
+}
+
+func assertSearchStreamRequest(t *testing.T, reqs []map[string]any) {
+	t.Helper()
+	if len(reqs) != 1 {
+		t.Fatalf("requests = %d, want 1", len(reqs))
+	}
+	so, _ := reqs[0]["stream_options"].(map[string]any)
+	if reqs[0]["stream"] != true || so["include_usage"] != true || reqs[0]["response_format"] != nil {
+		t.Errorf("request = %v, want stream=true, include_usage=true, no response_format", reqs[0])
+	}
+}
+
+func assertSearchStreamCallbacks(t *testing.T, topic, reasoning string, thoughtText, thoughtParts, globalStatus, topicStatus []string) {
+	t.Helper()
+	if strings.Join(thoughtText, "") != reasoning {
+		t.Errorf("thinking text = %q, want %q", strings.Join(thoughtText, ""), reasoning)
+	}
+	if len(thoughtParts) == 0 || slices.ContainsFunc(thoughtParts, func(p string) bool { return p != topic }) {
+		t.Errorf("thinking parts = %q, want every piece labelled %q", thoughtParts, topic)
+	}
+	if len(globalStatus) != 0 {
+		t.Errorf("global status received %q; WithSearchStatus should keep progress off it", globalStatus)
+	}
+	joined := strings.Join(topicStatus, "\n")
+	for _, want := range []string{"suggesting URLs — waiting for the model to start", "suggesting URLs — thinking ·", "suggesting URLs — 1 URL ·"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("topic statuses missing %q:\n%s", want, joined)
+		}
+	}
+	if strings.Contains(joined, topic) {
+		t.Errorf("topic status duplicated topic name %q:\n%s", topic, joined)
+	}
+}
+
+// Without WithSearchStatus, search progress falls back to the global status
+// channel with the part name; with it, retry-wait pauses stay on the topic
+// callback too.
+func TestSearchStatusFallbackAndRetryWait(t *testing.T) {
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if attempts.Add(1) == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusTooManyRequests)
+			fmt.Fprint(w, `{"error":{"message":"slow down"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"{\\\"findings\\\":[{\\\"title\\\":\\\"T\\\",\\\"content\\\":\\\"c\\\",\\\"url\\\":\\\"https://a.example/p\\\"}]}\"},\"finish_reason\":\"stop\"}]}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m",
+		Scraper: "none", ModelCallTimeout: 5 * time.Second, ModelCallRetries: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var topicStatus, globalStatus []string
+	a.(interface{ SetStatus(func(string)) }).SetStatus(func(msg string) {
+		mu.Lock()
+		globalStatus = append(globalStatus, msg)
+		mu.Unlock()
+	})
+	ctx := WithSearchStatus(WithPart(context.Background(), "Grid storage"), func(msg string) {
+		mu.Lock()
+		topicStatus = append(topicStatus, msg)
+		mu.Unlock()
+	})
+	if _, err := a.ResearchDetail(ctx, "q", nil); err != nil {
+		t.Fatalf("ResearchDetail with retry: %v", err)
+	}
+	mu.Lock()
+	if !slices.ContainsFunc(topicStatus, func(s string) bool { return strings.HasPrefix(s, "suggesting URLs — attempt 2 of 2 starts in ") }) {
+		t.Errorf("topic statuses missing retry countdown: %q", topicStatus)
+	}
+	if len(globalStatus) != 0 {
+		t.Errorf("global status received %q during retry with WithSearchStatus bound", globalStatus)
+	}
+	mu.Unlock()
+
+	if _, err := a.ResearchDetail(WithPart(context.Background(), "Grid storage"), "q", nil); err != nil {
+		t.Fatalf("ResearchDetail fallback: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.ContainsFunc(globalStatus, func(s string) bool { return strings.HasPrefix(s, "suggesting URLs Grid storage — ") }) {
+		t.Errorf("global status fallback = %q, want part-labelled suggesting URLs status", globalStatus)
+	}
+}
+
+// WithThinking routes a call's streamed reasoning to its context callback
+// instead of the assistant-wide SetThinking callback.
+func TestWithThinkingOverridesGlobalThinkingCallback(t *testing.T) {
+	srv, _ := searchSSEServer(t, "Topic specific thought", `{"findings":[{"title":"T","content":"c","url":"https://a.example/p"}]}`)
+	a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m",
+		Scraper: "none", ModelCallTimeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var globalThought, ctxThought, ctxParts []string
+	a.(interface {
+		SetThinking(func(string, string, bool))
+	}).SetThinking(func(text, _ string, _ bool) {
+		mu.Lock()
+		globalThought = append(globalThought, text)
+		mu.Unlock()
+	})
+	ctx := WithThinking(WithPart(context.Background(), "Specs"), func(text, part string, _ bool) {
+		mu.Lock()
+		ctxThought = append(ctxThought, text)
+		ctxParts = append(ctxParts, part)
+		mu.Unlock()
+	})
+	if _, err := a.ResearchDetail(ctx, "q", nil); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(globalThought) != 0 {
+		t.Errorf("global thinking received %q; want routed to WithThinking", globalThought)
+	}
+	if strings.Join(ctxThought, "") != "Topic specific thought" || !slices.Contains(ctxParts, "Specs") {
+		t.Errorf("WithThinking got text=%q parts=%q", ctxThought, ctxParts)
+	}
+}
+
+// When an OpenAI-compatible server ignores stream:true and answers with a plain
+// JSON body, callStreaming retries once without streaming. Topic-scoped
+// elapsed progress must keep ticking through that unstreamed wait so the row
+// does not freeze on the first attempt's last line.
+func TestSearchUnstreamedFallbackKeepsTicking(t *testing.T) {
+	ticked := make(chan struct{})
+	var tickOnce sync.Once
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := attempts.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		if n == 1 {
+			// Non-SSE response to stream:true leaves the stream empty and
+			// triggers the unstreamed compatibility retry.
+			fmt.Fprint(w, `{"id":"1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"{}"}}]}`)
+			return
+		}
+		select {
+		case <-ticked:
+		case <-r.Context().Done():
+			return
+		case <-time.After(3 * time.Second):
+		}
+		fmt.Fprint(w, `{"id":"2","object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"{\"findings\":[{\"title\":\"T\",\"content\":\"c\",\"url\":\"https://a.example/p\"}]}"}}]}`)
+	}))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer func() {
+		tickOnce.Do(func() { close(ticked) })
+		cancel()
+		srv.Close()
+	}()
+
+	a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m",
+		Scraper: "none", ModelCallTimeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var statuses []string
+	var waitingTicks int
+	sctx := WithSearchStatus(ctx, func(msg string) {
+		mu.Lock()
+		statuses = append(statuses, msg)
+		if strings.HasPrefix(msg, "suggesting URLs — waiting for response · ") {
+			waitingTicks++
+			if waitingTicks >= 2 {
+				tickOnce.Do(func() { close(ticked) })
+			}
+		}
+		mu.Unlock()
+	})
+	det, err := a.ResearchDetail(sctx, "q", nil)
+	if err != nil {
+		t.Fatalf("ResearchDetail: %v", err)
+	}
+	if len(det.Findings) != 1 || det.Findings[0].URL != "https://a.example/p" {
+		t.Fatalf("findings = %+v, want https://a.example/p", det.Findings)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if waitingTicks < 2 {
+		t.Errorf("waiting ticks = %d, want at least 2 during unstreamed fallback:\n%s", waitingTicks, strings.Join(statuses, "\n"))
 	}
 }

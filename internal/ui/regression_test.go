@@ -4837,3 +4837,191 @@ func TestSessionsNumberTheRunsOfOneQuestion(t *testing.T) {
 		t.Errorf("listed %d sessions, want %d", len(got), len(want))
 	}
 }
+
+// During search-off or fallback URL suggestions, the Driver streams progress
+// onto each topic's tree row and attributes streamed thinking to the topic's
+// name, without flooding the activity tail, unhiding the Research status row,
+// or repeating "running" lines in plain log mode.
+func TestResearchStreamsURLSuggestionProgressAndThinking(t *testing.T) {
+	const topic = "Grid storage"
+	thinkingSent := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unblock)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning\":\"Checking official grid publications.\"}}]}\n\n")
+		if flusher != nil {
+			flusher.Flush()
+		}
+		select {
+		case <-thinkingSent:
+		default:
+			close(thinkingSent)
+		}
+		select {
+		case <-release:
+		case <-r.Context().Done():
+			return
+		}
+		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{\\\"findings\\\":[{\\\"title\\\":\\\"Grid report\\\",\\\"content\\\":\\\"overview\\\",\\\"url\\\":\\\"https://grid.example/report\\\"}]}\"},\"finish_reason\":\"stop\"}]}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer func() {
+		// Unblock the handler and cancel the research context before closing
+		// the server so an early failure cannot stall srv.Close.
+		unblock()
+		cancel()
+		srv.Close()
+	}()
+
+	a, err := agent.New(agent.Config{
+		OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m",
+		Scraper: "none", ModelCallTimeout: 5 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var liveBuf, plainBuf bytes.Buffer
+	live := NewRenderer(&liveBuf, Theme{})
+	live.plain, live.width, live.rows = false, 120, 24
+	plain := NewRenderer(&plainBuf, Theme{})
+	plain.plain = true
+	sink := &MultiSink{Sinks: []Sink{live, plain}}
+	d := NewDriver(a, sink, nil, 1)
+	d.now = time.Now
+	wireProgress(a, d.emit)
+
+	d.emit(Event{Type: Phase, Phase: "Research", Detail: "Researching sub-topics"})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		d.research(ctx, &Plan{
+			Question:   "Grid storage capacity",
+			MaxSources: 3,
+			SubTopics:  []agent.SubTopic{{ID: "1", Name: topic, Query: "grid storage capacity"}},
+		})
+	}()
+
+	select {
+	case <-thinkingSent:
+	case <-done:
+		t.Fatalf("research exited before contacting fake provider; timeline: %+v", sink.TimelineSnapshot())
+	case <-time.After(2 * time.Second):
+		t.Fatalf("timed out waiting for streamed thinking; timeline: %+v", sink.TimelineSnapshot())
+	}
+	liveLine := waitSubAgentLine(live, "1", "suggesting URLs — thinking", 2*time.Second)
+	assertLiveResearchState(t, live, liveLine)
+
+	unblock()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for research to finish")
+	}
+
+	assertResearchStreamEvents(t, sink.TimelineSnapshot(), plainBuf.String(), live, topic)
+}
+
+func waitSubAgentLine(r *Renderer, id, substr string, timeout time.Duration) string {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		r.mu.Lock()
+		n := r.nodes[id]
+		var line string
+		if n != nil {
+			line = n.Line
+		}
+		r.mu.Unlock()
+		if strings.Contains(line, substr) {
+			return line
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return ""
+}
+
+func assertLiveResearchState(t *testing.T, r *Renderer, liveLine string) {
+	t.Helper()
+	if liveLine == "" {
+		t.Error("topic row never showed streamed URL-suggestion thinking")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.statusShown() {
+		t.Error("global status row must stay hidden during Research")
+	}
+	for _, act := range r.acts {
+		if strings.Contains(act.text, "suggesting URLs") {
+			t.Errorf("URL-suggestion progress tick leaked into activity tail: %q", act.text)
+		}
+	}
+}
+
+func assertResearchStreamEvents(t *testing.T, timeline []Event, plainOut string, live *Renderer, topic string) {
+	t.Helper()
+	assertResearchTimeline(t, timeline, topic)
+	if n := strings.Count(plainOut, "[1] Grid storage — running"); n != 1 {
+		t.Errorf("plain log printed running %d times, want 1:\n%s", n, plainOut)
+	}
+	live.mu.Lock()
+	live.view = phaseView{phase: "Research"}
+	pv := strings.Join(live.viewContent(), "\n")
+	live.mu.Unlock()
+	if !strings.Contains(pv, topic) || !strings.Contains(pv, "Checking official grid publications.") {
+		t.Errorf("Research phase view missing topic-labelled reasoning:\n%s", pv)
+	}
+}
+
+func assertResearchTimeline(t *testing.T, timeline []Event, topic string) {
+	t.Helper()
+	var sawTick, sawThinking bool
+	for _, e := range timeline {
+		if e.Type == SubAgent && e.SubID == "1" && strings.HasPrefix(e.Line, "suggesting URLs — ") {
+			sawTick = true
+			if e.SubState != "" {
+				t.Errorf("URL-suggestion progress event set SubState = %q, want empty", e.SubState)
+			}
+		}
+		if e.Type == Thinking && e.Phase == "Research" && e.SubID == "1" && e.Part == topic && strings.Contains(e.Detail, "Checking official grid publications.") {
+			sawThinking = true
+		}
+	}
+	if !sawTick || !sawThinking {
+		t.Errorf("sawTick=%v sawThinking=%v; want both", sawTick, sawThinking)
+	}
+}
+
+// Two topics in a hand-edited plan can share a name. Routing Research Thinking
+// chunks by SubID as well as Part keeps interleaved chunks from each topic in
+// its own reasoning block while keeping the topic name as the heading.
+func TestInterleavedSameNameTopicsKeepReasoningSeparate(t *testing.T) {
+	r := NewRenderer(&bytes.Buffer{}, Theme{})
+	r.plain, r.width, r.rows = false, 120, 24
+	r.Emit(Event{Type: Phase, Phase: "Research", Detail: "Researching sub-topics"})
+	r.Emit(Event{Type: Thinking, Phase: "Research", SubID: "1", Part: "Specs", Status: "start", Detail: "First A. "})
+	r.Emit(Event{Type: Thinking, Phase: "Research", SubID: "2", Part: "Specs", Status: "start", Detail: "Second A. "})
+	r.Emit(Event{Type: Thinking, Phase: "Research", SubID: "1", Part: "Specs", Detail: "First B."})
+	r.Emit(Event{Type: Thinking, Phase: "Research", SubID: "2", Part: "Specs", Detail: "Second B."})
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	l := r.phases["Research"]
+	if l == nil || len(l.thoughts) != 2 {
+		t.Fatalf("thoughts = %+v, want 2 separate blocks", l)
+	}
+	if got := l.thoughts[0].text.String(); got != "First A. First B." {
+		t.Errorf("topic 1 reasoning = %q, want %q", got, "First A. First B.")
+	}
+	if got := l.thoughts[1].text.String(); got != "Second A. Second B." {
+		t.Errorf("topic 2 reasoning = %q, want %q", got, "Second A. Second B.")
+	}
+	if l.thoughts[0].part != "Specs" || l.thoughts[1].part != "Specs" {
+		t.Errorf("headings = %q, %q; want both %q", l.thoughts[0].part, l.thoughts[1].part, "Specs")
+	}
+}

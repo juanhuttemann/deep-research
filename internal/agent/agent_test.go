@@ -901,7 +901,7 @@ func (s *effortServer) requests() int {
 func TestEffortIsSentWithTheCallsOtherParameters(t *testing.T) {
 	srv := newEffortServer(t, "")
 	a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "test",
-		Effort: Effort{Analyze: "high", Search: "low"}})
+		Effort: Effort{Analyze: "high", Search: "low", Clarify: "low"}})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -915,6 +915,9 @@ func TestEffortIsSentWithTheCallsOtherParameters(t *testing.T) {
 	if _, err := a.ResearchDetail(ctx, "q", nil); err != nil {
 		t.Fatalf("ResearchDetail: %v", err)
 	}
+	if _, err := a.Clarify(ctx, "q"); err != nil {
+		t.Fatalf("Clarify: %v", err)
+	}
 	usage := func(b map[string]any) any { so, _ := b["stream_options"].(map[string]any); return so["include_usage"] }
 	if b := srv.body(0); b["reasoning_effort"] != "high" || usage(b) != true {
 		t.Errorf("analyze sent effort %v, include_usage %v; want high and true", b["reasoning_effort"], usage(b))
@@ -922,8 +925,12 @@ func TestEffortIsSentWithTheCallsOtherParameters(t *testing.T) {
 	if b := srv.body(1); b["reasoning_effort"] != nil || usage(b) != true {
 		t.Errorf("summarize, left to the provider, sent effort %v, include_usage %v", b["reasoning_effort"], usage(b))
 	}
-	if b := srv.body(2); b["reasoning_effort"] != "low" || b["response_format"] == nil {
-		t.Errorf("search sent effort %v, response_format %v; want low and JSON mode kept", b["reasoning_effort"], b["response_format"])
+	if b := srv.body(2); b["reasoning_effort"] != "low" || usage(b) != true || b["response_format"] != nil {
+		t.Errorf("search sent effort %v, include_usage %v, response_format %v; want low, true and no JSON mode",
+			b["reasoning_effort"], usage(b), b["response_format"])
+	}
+	if b := srv.body(3); b["reasoning_effort"] != "low" || b["response_format"] == nil {
+		t.Errorf("clarify sent effort %v, response_format %v; want low and JSON mode kept", b["reasoning_effort"], b["response_format"])
 	}
 }
 

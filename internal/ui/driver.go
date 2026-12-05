@@ -1077,6 +1077,10 @@ func (d *Driver) research(ctx context.Context, plan *Plan, prior ...agent.Findin
 	}
 	sem := make(chan struct{}, limit)
 
+	// Share one sibling tracker across the round's sub-agents so parallel
+	// streamed URL-suggestion calls on a serializing local server do not trip
+	// errSilent while a sibling is actively streaming.
+	ctx = agent.WithSiblingTracker(ctx, agent.NewSiblingTracker())
 	for i, sub := range plan.SubTopics {
 		if ctx.Err() != nil {
 			break
@@ -1230,6 +1234,24 @@ func (d *Driver) runSubAgent(ctx context.Context, question string, sub agent.Sub
 	d.emit(Event{Type: SubAgent, SubID: id, SubName: sub.Name, SubState: "running", Line: "starting"})
 
 	sctx, read := d.announceReads(ctx, id)
+	// Tag the sub-agent's context with its topic name and bind a topic-scoped
+	// thinking callback so streamed URL-suggestion reasoning carries both the
+	// stable SubID (keeping same-name topics apart) and the topic name in Part.
+	sctx = agent.WithPart(sctx, sub.Name)
+	sctx = agent.WithThinking(sctx, func(text, part string, first bool) {
+		e := Event{Type: Thinking, Detail: text, Part: part, SubID: id}
+		if first {
+			e.Status = "start"
+		}
+		d.emit(e)
+	})
+	// Streamed URL-suggestion progress updates this topic's tree row directly
+	// rather than the global status row (hidden during Research) or the
+	// activity tail. SubState is omitted so non-TTY plain logs do not repeat
+	// "running" on every tick.
+	sctx = agent.WithSearchStatus(sctx, func(msg string) {
+		d.emit(Event{Type: SubAgent, SubID: id, SubName: sub.Name, Line: msg})
+	})
 	// The engine's line for each search is this sub-agent's: untagged, the
 	// activity tail could not file it under its topic.
 	sctx = tools.WithSearchLog(sctx, func(msg string) {

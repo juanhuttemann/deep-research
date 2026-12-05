@@ -28,6 +28,21 @@ test("a run's events fold into what the progress view shows", () => {
 	assert.deepEqual(s.throttles, { model: "model calls: 6 at once, down from 8 (rate-limited; pausing 2s)" });
 });
 
+test("a line-only URL-suggestion tick updates the topic row while keeping its running state and progress", () => {
+	const list = events("complete.jsonl");
+	const tick = list.findIndex((e) => e.type === "subagent" && e.line === "suggesting URLs — thinking · 0:15");
+	assert.ok(tick > 0, "complete.jsonl should include a URL-suggestion progress tick");
+	const s = list.slice(0, tick + 1).reduce(reduce, initialState());
+	const a = s.subagents.find((x) => x.id === "1");
+	assert.deepEqual(a, {
+		id: "1",
+		name: "Benchmarks",
+		state: "running",
+		progress: 50,
+		line: "suggesting URLs — thinking · 0:15",
+	});
+});
+
 test("the status keeps the first line of a transient info, until the phase changes", () => {
 	// In drsh 0.39 and earlier the rest is the reasoning, which has its own event.
 	let s = reduce(initialState(), { type: "phase", phase: "Analyze" });

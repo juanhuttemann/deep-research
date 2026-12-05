@@ -618,20 +618,17 @@ func New(cfg Config) (Assistant, error) {
 	}
 
 	// newRunJSON constrains the model to emit a JSON object where the provider
-	// has a mode for it (impl.jsonOpts). Search and the planner parse JSON back
-	// out, so forcing structured output stops freeform models from emitting
-	// prose that the parser cannot recover.
+	// has a mode for it (impl.jsonOpts), used for short unstreamed JSON calls.
 	newRunJSON := func(a *agent.Agent, effort *string) runFunc {
 		return func(ctx context.Context, prompt string) (string, error) {
 			return impl.call(ctx, a, prompt, *effort, impl.jsonOpts...)
 		}
 	}
 
-	// The post-research phases are the long ones — each re-reads every finding
-	// — and they used to print one line on starting and nothing again until
-	// they finished or the deadline killed them. Streaming lets them report
-	// how much of the answer has arrived. Search is left unstreamed: it runs in
-	// parallel across sub-agents, where interleaved progress is noise.
+	// Streamed phases report progress as reasoning and answer text arrive so
+	// long calls do not sit silent until completion or timeout. Parallel
+	// URL-suggestion searches route their progress to each sub-agent's own
+	// callback (WithSearchStatus) instead of the global status row.
 	newRunStreaming := func(a *agent.Agent, effort *string, label string, unit progressUnit) runFunc {
 		return func(ctx context.Context, prompt string) (string, error) {
 			return impl.callStreaming(ctx, a, prompt, *effort, impl.streamProgress(ctx, label, unit))
@@ -640,7 +637,13 @@ func New(cfg Config) (Assistant, error) {
 	if cfg.PlanningInstructions == "" {
 		cfg.PlanningInstructions = defaultPlanningInstructions
 	}
-	impl.search = newRunJSON(newAgent("search", cfg.SearchInstructions, nil), &impl.effort.Search)
+	// Search (URL suggestion: recall, search fallback and ReplaceUnread)
+	// streams without JSON mode for the same reason as analysis and
+	// fact-check below: in JSON mode providers held back a reasoning model's
+	// thinking until completion, and parseSearchResults already recovers JSON
+	// from plain text via jsonPayloads.
+	impl.search = newRunStreaming(newAgent("search", cfg.SearchInstructions, nil), &impl.effort.Search,
+		"suggesting URLs", entriesUnit("URL", "URLs", "url"))
 	// The analysis and the fact-check are not sent in JSON mode, though both
 	// are parsed as JSON. In that mode the provider held back a reasoning
 	// model's thinking and sent it in one piece after a minute of silence;
@@ -879,13 +882,13 @@ func (a *impl) callStreaming(ctx context.Context, ag *agent.Agent, prompt, effor
 		report, stop := tickProgress(func(p string) {
 			progress(p, th.String())
 			text, first := th.fresh(time.Now(), false)
-			a.thinking(text, part, first)
+			a.thinking(ctx, text, part, first)
 		}, progressTick)
 		report("") // the wait starts now, before the first byte arrives
 		return context.WithValue(ctx, reasoningKey{}, th.add), report, func() {
 			stop()
 			text, first := th.fresh(time.Now(), true)
-			a.thinking(text, part, first)
+			a.thinking(ctx, text, part, first)
 		}
 	}, streamOpts...)
 	// Not every OpenAI-compatible server honours stream:true — proxies and
@@ -897,6 +900,10 @@ func (a *impl) callStreaming(ctx context.Context, ag *agent.Agent, prompt, effor
 		stageOf(ctx).discard(streamBill.Load()) // billed, and nothing in it
 		a.log("no streamed response; asking again without streaming")
 		a.callState(ctx, CallState{State: CallWaiting, Attempt: 1})
+		if f := searchStatusOf(ctx); f != nil {
+			stop := tickUnstreamedSearch(f)
+			defer stop()
+		}
 		return a.call(ctx, ag, prompt, effort, opts...)
 	}
 	if bill, ok := ctx.Value(billKey{}).(*atomic.Int64); ok {
@@ -1093,8 +1100,8 @@ func (a *impl) beforeRetry(ctx context.Context, call string, streamed bool, t tr
 	}
 	a.log(retryNotice(call, wait, budget, streamed, n, of, t.limitedLast, err))
 	a.callState(ctx, CallState{State: CallRetrying, Attempt: attempt + 1})
-	if streamed && wait >= time.Second && a.statusf != nil {
-		a.statusf(fmt.Sprintf("%s — attempt %d of %d starts in %s", call, n, of, roundDuration(wait)))
+	if streamed && wait >= time.Second {
+		a.retryStatus(ctx, call, n, of, wait)
 	}
 	select {
 	case <-time.After(wait):
@@ -1105,6 +1112,19 @@ func (a *impl) beforeRetry(ctx context.Context, call string, streamed bool, t tr
 		return true
 	case <-ctx.Done():
 		return false
+	}
+}
+
+// retryStatus reports a retry pause on the active status channel: the
+// sub-agent's own callback when one is bound (WithSearchStatus), otherwise the
+// global status row.
+func (a *impl) retryStatus(ctx context.Context, call string, n, of int, wait time.Duration) {
+	if f := searchStatusOf(ctx); f != nil {
+		f(fmt.Sprintf("suggesting URLs — attempt %d of %d starts in %s", n, of, roundDuration(wait)))
+		return
+	}
+	if a.statusf != nil {
+		a.statusf(fmt.Sprintf("%s — attempt %d of %d starts in %s", call, n, of, roundDuration(wait)))
 	}
 }
 
@@ -1485,12 +1505,19 @@ func pick(n int, one, many string) string {
 }
 
 // streamProgress reports each attempt of a streamed phase on the status
-// channel, and of a call the Driver tracks (WithAsked) its state as well.
+// channel (or the sub-agent's WithSearchStatus callback when bound), and of a
+// call the Driver tracks (WithAsked) its state as well.
 func (a *impl) streamProgress(ctx context.Context, label string, unit progressUnit) func() streamProgress {
 	attempt := 0
+	reportLabel, log := withPart(ctx, label), a.status
+	if f := searchStatusOf(ctx); f != nil {
+		// A sub-agent's tree row already displays the topic name, so repeating
+		// partOf(ctx) in the line would duplicate it beside the name.
+		reportLabel, log = label, f
+	}
 	return func() streamProgress {
 		attempt++
-		line := newStreamReporter(withPart(ctx, label), unit, time.Now, a.status)
+		line := newStreamReporter(reportLabel, unit, time.Now, log)
 		if askedOf(ctx) == 0 || a.callf == nil {
 			return line
 		}
@@ -1872,6 +1899,56 @@ func withPart(ctx context.Context, label string) string {
 	return label
 }
 
+// searchStatusKey carries the per-topic status callback WithSearchStatus binds.
+type searchStatusKey struct{}
+
+// WithSearchStatus routes streamed URL-suggestion progress under ctx to f
+// instead of the global status channel. During Research the global status row
+// is hidden and parallel sub-agents report on their own tree rows, so each
+// sub-agent binds its own callback here.
+func WithSearchStatus(ctx context.Context, f func(string)) context.Context {
+	return context.WithValue(ctx, searchStatusKey{}, f)
+}
+
+func searchStatusOf(ctx context.Context) func(string) {
+	f, _ := ctx.Value(searchStatusKey{}).(func(string))
+	return f
+}
+
+// tickUnstreamedSearch keeps a topic's row ticking while the unstreamed
+// compatibility retry waits for a whole JSON body from an endpoint that
+// ignored stream:true. No call to f happens after stop returns.
+func tickUnstreamedSearch(f func(string)) func() {
+	start := time.Now()
+	var last time.Time
+	logged := false
+	report, stop := tickProgress(func(string) {
+		now := time.Now()
+		if logged && now.Sub(last) < progressInterval {
+			return
+		}
+		last, logged = now, true
+		f("suggesting URLs — waiting for response · " + clockTime(now.Sub(start)))
+	}, progressTick)
+	report("")
+	return stop
+}
+
+// thinkingCallbackKey carries the per-call thinking callback WithThinking binds.
+type thinkingCallbackKey struct{}
+
+// WithThinking routes streamed reasoning under ctx to f instead of the
+// assistant-wide SetThinking callback. Parallel sub-agents bind it so each
+// topic's Thinking events carry its stable SubID alongside its display name.
+func WithThinking(ctx context.Context, f func(text, part string, first bool)) context.Context {
+	return context.WithValue(ctx, thinkingCallbackKey{}, f)
+}
+
+func thinkingOf(ctx context.Context) func(text, part string, first bool) {
+	f, _ := ctx.Value(thinkingCallbackKey{}).(func(text, part string, first bool))
+	return f
+}
+
 type siblingTrackerKey struct{}
 
 // SiblingTracker coordinates concurrent calls of one phase so a call queued
@@ -2165,8 +2242,15 @@ func (a *impl) SetUsage(f func(total int)) { a.usagef = f }
 // (WithAsked). Like SetStatus it is not part of Assistant.
 func (a *impl) SetCalls(f func(part string, s CallState)) { a.callf = f }
 
-func (a *impl) thinking(text, part string, first bool) {
-	if text != "" && a.thinkf != nil {
+func (a *impl) thinking(ctx context.Context, text, part string, first bool) {
+	if text == "" {
+		return
+	}
+	if f := thinkingOf(ctx); f != nil {
+		f(text, part, first)
+		return
+	}
+	if a.thinkf != nil {
 		a.thinkf(text, part, first)
 	}
 }

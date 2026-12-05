@@ -172,6 +172,29 @@ test("[tree-lines] an error on a topic puts its detail on the topic's row", asyn
   await expect(page.locator("#agents .agent").nth(1).locator(".ln")).toHaveText("search failed: rate-limited");
 });
 
+test("[tree-lines] streamed URL-suggestion progress updates the topic row without flooding the tail, and Research thinking stays separated by sub_id", async ({ page }) => {
+  const cut = before(e => e.type === "read");
+  const t = run[cut - 1].time;
+  await serve(page, cut, [
+    { type: "subagent", phase: "Research", sub_id: "1", sub_name: "Wind and solar share", line: "suggesting URLs — thinking · 0:15", time: t },
+    { type: "thinking", phase: "Research", sub_id: "1", part: "Wind and solar share", status: "start", detail: "First A. ", time: t },
+    { type: "thinking", phase: "Research", sub_id: "2", part: "Wind and solar share", status: "start", detail: "Second A. ", time: t },
+    { type: "thinking", phase: "Research", sub_id: "1", part: "Wind and solar share", detail: "First B.", time: t },
+    { type: "thinking", phase: "Research", sub_id: "2", part: "Wind and solar share", detail: "Second B.", time: t },
+  ]);
+  await expect(page.locator("#agents .agent").nth(0).locator(".ln")).toHaveText("suggesting URLs — thinking · 0:15");
+  await expect(page.locator("#status")).toBeHidden();
+  await page.keyboard.press("a");
+  await expect(page.locator("#log")).not.toContainText("suggesting URLs");
+  // Interleaved chunks from same-name topics stay in their own sections.
+  await expect(page.locator("#thought-log .thought-head").filter({ hasText: "Research · Wind and solar share" })).toHaveCount(2);
+  await expect(page.locator("#thought-log .thought-text").nth(1)).toHaveText("First A. First B.");
+  await expect(page.locator("#thought-log .thought-text").nth(2)).toHaveText("Second A. Second B.");
+  await page.locator("#stepper button.step", { hasText: "Research" }).click();
+  await expect(page.locator("#pv-body .reason").nth(0)).toHaveText("First A. First B.");
+  await expect(page.locator("#pv-body .reason").nth(1)).toHaveText("Second A. Second B.");
+});
+
 test("[phase-nav] reached phases on the strip open their view; Esc and the open phase go back", async ({ page }) => {
   await serve(page, before(e => e.type === "phase" && e.phase === "Analyze"));
   await expect(page.locator("#stepper button.step")).toHaveText(["✓ Plan", "▸ Research"]);

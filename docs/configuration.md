@@ -322,9 +322,9 @@ often set to an alias the API does not know. The `ANTHROPIC_*` variables are
 removed from the environment `claude -p` runs in, so a key kept for the
 fallback is never what Claude Code bills.
 
-On the API, the streamed phases (plan, analysis, fact-check, report) allow
-64000 output tokens with adaptive thinking shown on the status line; the
-others allow 16000. JSON is asked for in the prompt only, because the
+On the API, the streamed phases (plan, URL suggestions, follow-ups, analysis,
+fact-check, report) allow 64000 output tokens with adaptive thinking shown on
+the status line; the others allow 16000. JSON is asked for in the prompt only, because the
 Messages API has no JSON mode without a schema. On `api.anthropic.com` with
 Opus 5.5, Opus 5, Sonnet 5.5 or Fable 5.1, a request a safety classifier
 declines is answered by another model within the same call (the server-side
@@ -341,7 +341,7 @@ the run says so once and leaves it out from then on.
 | Key | Default | Meaning |
 | --- | ------- | ------- |
 | `data_file` | `~/.deep-research/research.jsonl` | append-only run history |
-| `model_call_timeout` | `120s` | one attempt at one model call. For the streamed phases (plan, analysis, fact-check, report) it is how long the model may send nothing: each piece of reasoning or answer restarts it, so a model still working is not cut off. A streamed attempt stops at five times this (10 minutes at the default) however steadily it streams, and is not retried: the same prompt would run as long again |
+| `model_call_timeout` | `120s` | one attempt at one model call. For the streamed phases (plan, URL suggestions, follow-ups, analysis, fact-check, report) it is how long the model may send nothing: each piece of reasoning or answer restarts it, so a model still working is not cut off. A streamed attempt stops at five times this (10 minutes at the default) however steadily it streams, and is not retried: the same prompt would run as long again |
 | `model_call_retries` | `2` | extra attempts for a failed call; each retry doubles that timeout. A rejected key (401) is not retried. A 429 during a research run is not counted here: the call waits for the model limit and tries again, up to 8 times (see [Rate limits](#rate-limits)) |
 | `run_timeout` | `30m` | the whole run, including search and scraping. A duration needs its unit (`30m`, `1800s`): a bare number, here or in `model_call_timeout`, is refused, since it would read as nanoseconds, and so is text that is not a duration (`30 min`), which used to fall back to the default without a word |
 | `sources_per_topic` | `0` | sources per sub-agent; `0` lets the `--mode` tier decide. The older `max_depth` spelling still works, `DEEP_RESEARCH_MAX_DEPTH` included; `DEEP_RESEARCH_SOURCES_PER_TOPIC` wins when both are set |
@@ -412,8 +412,9 @@ says so. Claude cannot turn thinking off, so it is sent `low` for `none` and
 
 Reasoning counts against the output limit, so every call states one: an
 OpenAI-compatible endpoint is sent `max_completion_tokens` of 64000 for a
-streamed phase (the analysis, the fact-check, the summary) and 16000 for the
-rest, the room a Claude call gets. Left to pick its own, a server may pick
+streamed request (plan, URL suggestions, follow-ups, analysis, fact-check,
+report) and 16000 for an unstreamed one (such as `clarify` or a non-streaming
+compatibility fallback), the room a Claude call gets. Left to pick its own, a server may pick
 4096, which a reasoning model spends thinking before the report begins.
 A refused limit is handled per request:
 

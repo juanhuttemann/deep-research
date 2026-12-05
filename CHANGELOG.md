@@ -5,6 +5,16 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- URL-suggestion calls (search-off mode, search-fallback suggestions, and
+  replacement searches for unread pages) now stream without JSON mode,
+  recovering JSON from plain text via `jsonPayloads`. Their reasoning streams
+  as `Thinking` events labelled with the sub-topic name in both the terminal
+  and serve page Research views, and live progress (`suggesting URLs — …`)
+  ticks on each sub-topic's tree row without flooding the activity log or
+  piped plain output.
+
 ### Added
 
 - `reasoning_effort.follow_up` (`DEEP_RESEARCH_REASONING_EFFORT_FOLLOW_UP`),

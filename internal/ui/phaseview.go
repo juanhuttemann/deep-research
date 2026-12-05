@@ -21,8 +21,10 @@ type phaseLog struct {
 }
 
 // thought is one call's streamed reasoning; part names the call when the
-// phase runs several at once (the fact-check's parts).
+// phase runs several at once (the fact-check's parts, or a research topic's
+// name), and sub keeps same-name research topics apart.
 type thought struct {
+	sub  string
 	part string
 	text strings.Builder
 	cut  bool // its start was dropped to keep it under thoughtKeep
@@ -76,13 +78,13 @@ func (r *Renderer) think(e Event) {
 	l := r.phaseLog(r.phase)
 	var t *thought
 	for i := len(l.thoughts) - 1; i >= 0 && e.Status != "start"; i-- {
-		if l.thoughts[i].part == e.Part {
+		if l.thoughts[i].sub == e.SubID && l.thoughts[i].part == e.Part {
 			t = l.thoughts[i]
 			break
 		}
 	}
 	if t == nil {
-		t = &thought{part: e.Part}
+		t = &thought{sub: e.SubID, part: e.Part}
 		l.thoughts = append(l.thoughts, t)
 	}
 	t.text.WriteString(e.Detail)

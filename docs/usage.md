@@ -717,10 +717,16 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
   the call they belong to in `part` ("claims c1-c6", "conclusions k2-k4"):
   join each `part`'s own. Retries and which model is asked are `info` lines too,
   planning included. The calls where the model suggests URLs (search off,
-  or a search that failed) are unstreamed: they emit a start line
-  and can stay silent until the per-call timeout (doubled on retry). Search
-  and scraping also have no periodic heartbeat; silence alone does not
-  establish that the process is stuck.
+  search fallback, and unread-page replacement) also stream: their per-second
+  progress arrives on each topic's `subagent` event (`line`, with `sub_state`
+  omitted so the topic stays running), and their reasoning arrives as `Research`
+  `thinking` events carrying the topic's name in `part` and its ID in `sub_id`
+  (join by `sub_id` and `part`, since two topics in a hand-edited plan can share
+  a name). On an OpenAI-compatible endpoint that ignores `stream: true`, drsh
+  retries once without streaming and keeps ticking `suggesting URLs — waiting
+  for response · …` on the topic's `subagent` event, though such endpoints
+  cannot send live reasoning. Web search HTTP requests, scraping and `clarify` have no periodic
+  heartbeat; silence alone does not establish that the process is stuck.
 - When the run's limit on model calls or searches at once changes, a
   `throttle` event says so: `throttle` holds `resource` (`model` or
   `search`), `from`, `to`, `reason` (`rate-limited`, `recovered`, or
