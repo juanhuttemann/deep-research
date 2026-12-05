@@ -26,7 +26,7 @@ import (
 // the phases do not need it alike: the analysis and the fact-check are what
 // the answer rests on, the plan only writes search queries.
 type Effort struct {
-	Plan, Clarify, Search, Analyze, FactCheck, Summarize, Answer, Chat string
+	Plan, Clarify, Search, FollowUp, Analyze, FactCheck, Summarize, Answer, Chat string
 }
 
 // EffortLevels are the levels a phase takes besides "default". Not every
@@ -34,6 +34,11 @@ type Effort struct {
 // Claude has no "none" or "minimal", and a model without reasoning ignores
 // the field. What a provider refuses is handled per request (effortFallback).
 var EffortLevels = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+
+// RunEffortChoices are the choices a per-run effort setting offers: auto
+// keeps each phase's configured level, and the rest cap pipeline phases at
+// that level.
+var RunEffortChoices = slices.Concat([]string{"auto"}, EffortLevels)
 
 // ParseEffort normalizes a configured level: "" or "default" is "", which
 // sends nothing.
@@ -46,6 +51,45 @@ func ParseEffort(s string) (string, error) {
 		return "", fmt.Errorf("%q is not an effort level (want default, %s)", s, strings.Join(EffortLevels, ", "))
 	}
 	return s, nil
+}
+
+// ParseRunEffort normalizes a per-run effort choice: "" or "auto" is "",
+// which leaves every phase at its configured level.
+func ParseRunEffort(s string) (string, error) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" || s == "auto" {
+		return "", nil
+	}
+	if !slices.Contains(EffortLevels, s) {
+		return "", fmt.Errorf("%q is not an effort level (want auto, %s)", s, strings.Join(EffortLevels, ", "))
+	}
+	return s, nil
+}
+
+// Cap returns e with every pipeline phase capped at level: phases left at
+// the provider's default ("") or configured above level take level, while
+// phases already configured at or below level stay there. Chat is left on
+// its own configured level. An empty or unrecognized level leaves e as it is.
+func (e Effort) Cap(level string) Effort {
+	limit := slices.Index(EffortLevels, level)
+	if limit < 0 {
+		return e
+	}
+	for _, dst := range []*string{
+		&e.Plan, &e.Clarify, &e.Search, &e.FollowUp,
+		&e.Analyze, &e.FactCheck, &e.Summarize, &e.Answer,
+	} {
+		if i := slices.Index(EffortLevels, *dst); i < 0 || i > limit {
+			*dst = level
+		}
+	}
+	return e
+}
+
+// CapEffort caps every pipeline phase's reasoning effort at level before the
+// run begins, leaving post-run chat untouched.
+func (a *impl) CapEffort(level string) {
+	a.effort = a.effort.Cap(level)
 }
 
 // openAIParams are an OpenAI-compatible call's request parameters at effort.

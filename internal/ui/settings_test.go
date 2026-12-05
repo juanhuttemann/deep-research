@@ -329,12 +329,67 @@ func TestPlanKeepsItsConcurrency(t *testing.T) {
 func TestInstantSwitchCarriesItsConcurrency(t *testing.T) {
 	p := newTestPlan("standard", []SubTopic{{ID: "1", Name: "a", Query: "a"}, {ID: "2", Name: "b", Query: "b"}})
 	p.Concurrency = 3
+	p.Effort = "low"
 	ip, err := ApplyToPlan(p, SettingMode, ModeInstant)
-	if err != nil || !ip.Instant || ip.Concurrency != 1 {
-		t.Fatalf("to instant: %+v, %v; want instant at concurrency 1", ip, err)
+	if err != nil || !ip.Instant || ip.Concurrency != 1 || ip.Effort != "low" {
+		t.Fatalf("to instant: %+v, %v; want instant at concurrency 1 and effort low", ip, err)
 	}
 	back, err := ApplyToPlan(ip, SettingMode, "standard")
-	if err != nil || back.Instant || back.Concurrency != 3 {
-		t.Errorf("back from instant: concurrency %d, %v; want its 3", back.Concurrency, err)
+	if err != nil || back.Instant || back.Concurrency != 3 || back.Effort != "low" {
+		t.Errorf("back from instant: concurrency %d, effort %q, %v; want its 3 and low", back.Concurrency, back.Effort, err)
+	}
+}
+
+// effort is a start-only setting defaulting to auto, offering the exact
+// provider levels and untouched by instant mode.
+func TestEffortSetting(t *testing.T) {
+	s, ok := SettingFor(Settings(RunSettings{}), SettingEffort)
+	if !ok {
+		t.Fatal("no effort setting")
+	}
+	wantMeta := Setting{Key: SettingEffort, Label: "effort", Default: "auto", Value: "auto", Start: true, CLIFlag: "effort"}
+	gotMeta := Setting{Key: s.Key, Label: s.Label, Default: s.Default, Value: s.Value, Start: s.Start, Review: s.Review, CLIFlag: s.CLIFlag}
+	if !reflect.DeepEqual(gotMeta, wantMeta) {
+		t.Errorf("effort meta = %+v, want %+v", gotMeta, wantMeta)
+	}
+	var choices []string
+	for _, o := range s.Opts {
+		choices = append(choices, o.Value)
+	}
+	if got := strings.Join(choices, " "); got != "auto none minimal low medium high xhigh max" {
+		t.Errorf("effort choices = %q", got)
+	}
+	if name, val, err := s.Flag("low"); err != nil || name != "effort" || val != "low" {
+		t.Errorf("Flag(low) = %s %s %v", name, val, err)
+	}
+	for _, bad := range []string{"default", "fast"} {
+		if _, _, err := s.Flag(bad); err == nil {
+			t.Errorf("effort accepted %q", bad)
+		}
+	}
+	if got, err := (RunSettings{Mode: ModeInstant, Effort: "low"}).WithImplied(); err != nil || got.Effort != "low" {
+		t.Errorf("instant altered effort: %+v, %v", got, err)
+	}
+}
+
+// A plan carries the run's effort cap through JSON and clone, and rejects
+// invalid effort values.
+func TestPlanKeepsItsEffort(t *testing.T) {
+	p := PlanFor("q", DepthModes[1], []SubTopic{{Name: "a"}}, 0)
+	p.Effort = "medium"
+	raw, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := ReadPlan(bytes.NewReader(raw))
+	if err != nil || back.Effort != "medium" {
+		t.Fatalf("read back: %v, effort %q", err, back.Effort)
+	}
+	if c := back.clone(); c.Effort != "medium" {
+		t.Errorf("clone dropped effort: %q", c.Effort)
+	}
+	bad := strings.Replace(string(raw), `"effort":"medium"`, `"effort":"turbo"`, 1)
+	if _, err := ReadPlan(strings.NewReader(bad)); err == nil {
+		t.Errorf("an invalid effort on a plan was read")
 	}
 }

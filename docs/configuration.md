@@ -362,6 +362,7 @@ the run says so once and leaves it out from then on.
 
 | To | Set |
 | --- | --- |
+| cap every pipeline phase for one run | `drsh -p "…" --effort low` (or `/effort`, the serve page, or Pi's `effort` setting) |
 | speed up the fact-check for one run | `DEEP_RESEARCH_REASONING_EFFORT_FACT_CHECK=medium drsh -p "…"` |
 | make every run's analysis think harder | `reasoning_effort:` / `  analyze: high` in `config.yaml` |
 | go back to what the provider does | the phase's value `default` |
@@ -375,7 +376,8 @@ reasoning_effort:
   plan: low          # writes the search queries
   clarify: low       # asks what the question leaves open, before the plan
   search: default    # only runs with no search engine, and then it writes the findings
-  analyze: default   # the claims and conclusions the answer rests on; also the follow-up searches' choice
+  follow_up: low     # picks up to three follow-up search queries from the findings
+  analyze: default   # the claims and conclusions the answer rests on
   fact_check: default
   summarize: default # the report's prose below the Answer section
   answer: default    # an instant run's one call: the answer, from the findings
@@ -387,12 +389,18 @@ differently: DeepSeek V4.1 Flash on OpenRouter reasons as much as at `high`,
 Claude Opus 5.5 defaults to `medium`. That is why analyze and fact-check are
 not set to one level for every provider. Each phase is its own key, so a
 `config.yaml` that names one phase keeps the others' defaults, and
-`DEEP_RESEARCH_REASONING_EFFORT_<PHASE>` (`PLAN`, `CLARIFY`, `SEARCH`, `ANALYZE`,
-`FACT_CHECK`, `SUMMARIZE`, `ANSWER`, `CHAT`) overrides one from the environment. An
-empty variable changes nothing; write `default`. The call that chooses the
-follow-up searches has no key of its own and uses the analyze level, so
-raising `analyze` slows it too. The repair pass uses the analyze and
-fact-check levels.
+`DEEP_RESEARCH_REASONING_EFFORT_<PHASE>` (`PLAN`, `CLARIFY`, `SEARCH`,
+`FOLLOW_UP`, `ANALYZE`, `FACT_CHECK`, `SUMMARIZE`, `ANSWER`, `CHAT`) overrides
+one from the environment. An empty variable changes nothing; write `default`.
+The repair pass uses the analyze and fact-check levels.
+
+For a single run, `--effort` (`auto`, `none`, `minimal`, `low`, `medium`,
+`high`, `xhigh` or `max`) caps every pipeline phase at that level without
+editing `config.yaml`: `auto` keeps each phase's configured
+`reasoning_effort`, while any other level caps phases left at `default` or set
+higher while leaving lighter phases (such as `plan: low`, `clarify: low` and
+`follow_up: low` under `--effort high`) at their lower configured level.
+Post-run `chat` stays on `reasoning_effort.chat`.
 
 What a provider does with a level is its own: an OpenAI-compatible endpoint
 is sent `reasoning_effort`, Claude `output_config.effort` (and `claude -p

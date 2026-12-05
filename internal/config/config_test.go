@@ -461,7 +461,7 @@ func TestUseLocalSearXNG(t *testing.T) {
 // provider's default.
 func TestReasoningEffortDefaults(t *testing.T) {
 	got := loadIn(t, "").Effort
-	want := agent.Effort{Plan: "low", Clarify: "low", Chat: "medium"}
+	want := agent.Effort{Plan: "low", Clarify: "low", FollowUp: "low", Chat: "medium"}
 	if got != want {
 		t.Errorf("effort = %+v, want %+v", got, want)
 	}
@@ -471,18 +471,23 @@ func TestReasoningEffortDefaults(t *testing.T) {
 // naming one phase keeps the others' defaults: a config.yaml on disk replaces
 // the embedded one whole.
 func TestReasoningEffortComesFromFileAndEnv(t *testing.T) {
+	// config.yaml alone overrides the embedded follow_up default (low).
+	if got := loadIn(t, "reasoning_effort:\n  follow_up: high\n").Effort.FollowUp; got != "high" {
+		t.Errorf("config.yaml follow_up = %q, want high", got)
+	}
 	clearProviderEnv(t)
 	cfgDir := t.TempDir()
 	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", cfgDir)
 	writeFile(t, filepath.Join(cfgDir, "config.yaml"),
-		"reasoning_effort:\n  analyze: Medium\n  fact_check: high\n  summarize: low\n")
+		"reasoning_effort:\n  follow_up: medium\n  analyze: Medium\n  fact_check: high\n  summarize: low\n")
 	t.Setenv("DEEP_RESEARCH_REASONING_EFFORT_FACT_CHECK", "low")
 	t.Setenv("DEEP_RESEARCH_REASONING_EFFORT_PLAN", "default")
+	t.Setenv("DEEP_RESEARCH_REASONING_EFFORT_FOLLOW_UP", "minimal")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	want := agent.Effort{Clarify: "low", Analyze: "medium", FactCheck: "low", Summarize: "low", Chat: "medium"}
+	want := agent.Effort{Clarify: "low", FollowUp: "minimal", Analyze: "medium", FactCheck: "low", Summarize: "low", Chat: "medium"}
 	if cfg.Effort != want {
 		t.Errorf("effort = %+v, want %+v", cfg.Effort, want)
 	}

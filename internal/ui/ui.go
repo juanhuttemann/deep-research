@@ -44,6 +44,9 @@ type Options struct {
 	// ChosenConcurrency is the concurrency the run was given (a flag, the
 	// start screen), stamped on the plan it makes; 0 when none was.
 	ChosenConcurrency int
+	// Effort is the run's chosen reasoning effort cap (--effort, the start
+	// screen), stamped on the plan it makes; "" for auto.
+	Effort string
 	// OnConcurrency is told the final plan's concurrency when it is below
 	// Concurrency, before any search: the CLI lowers the run's limits to it.
 	OnConcurrency func(n int)
@@ -419,7 +422,7 @@ func (o Options) buildPlan(ctx context.Context, c Clarified) (*Plan, error) {
 	instant := depthMode(o.DepthMode).IsInstant()
 	if instant && o.SubTopics == 1 {
 		plan := InstantPlan(o.Question, depthMode(o.DepthMode), o.SourcesPerTopic)
-		plan.NoFollowUps, plan.Report, plan.Concurrency = o.NoFollowUps, o.Report, o.ChosenConcurrency
+		plan.NoFollowUps, plan.Report, plan.Concurrency, plan.Effort = o.NoFollowUps, o.Report, o.ChosenConcurrency, o.Effort
 		plan.Questions, plan.Clarifications = c.Questions, c.Answers
 		return plan, nil
 	}
@@ -434,7 +437,7 @@ func (o Options) buildPlan(ctx context.Context, c Clarified) (*Plan, error) {
 		return nil, fmt.Errorf("plan: %w", err)
 	}
 	plan.NoFollowUps, plan.Report, plan.Instant = o.NoFollowUps, o.Report, instant
-	plan.Concurrency = o.ChosenConcurrency
+	plan.Concurrency, plan.Effort = o.ChosenConcurrency, o.Effort
 	plan.Questions, plan.Clarifications = c.Questions, c.Answers
 	if o.SourcesPerTopic <= 0 {
 		return plan, nil

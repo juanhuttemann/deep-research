@@ -728,6 +728,8 @@ var effortPhases = []struct {
 	// The check reads one question and asks at most three things.
 	{"clarify", "low", func(e *agent.Effort) *string { return &e.Clarify }},
 	{"search", "default", func(e *agent.Effort) *string { return &e.Search }},
+	// Follow-ups only pick up to three search queries for gaps in the findings.
+	{"follow_up", "low", func(e *agent.Effort) *string { return &e.FollowUp }},
 	{"analyze", "default", func(e *agent.Effort) *string { return &e.Analyze }},
 	{"fact_check", "default", func(e *agent.Effort) *string { return &e.FactCheck }},
 	{"summarize", "default", func(e *agent.Effort) *string { return &e.Summarize }},
@@ -767,7 +769,7 @@ func loadEffort(v *viper.Viper) (agent.Effort, error) {
 	}
 	for k := range v.GetStringMap("reasoning_effort") {
 		if !known[k] {
-			return e, fmt.Errorf("reasoning_effort.%s: no such phase (want plan, clarify, search, analyze, fact_check, summarize, answer or chat)", k)
+			return e, fmt.Errorf("reasoning_effort.%s: no such phase (want plan, clarify, search, follow_up, analyze, fact_check, summarize, answer or chat)", k)
 		}
 	}
 	return e, nil

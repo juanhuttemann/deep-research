@@ -30,6 +30,7 @@ reasoning_effort:
   plan: low
   clarify: low
   search: default
+  follow_up: low
   analyze: default
   fact_check: default
   summarize: default

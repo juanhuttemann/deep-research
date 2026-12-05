@@ -113,6 +113,10 @@ type Plan struct {
 	// value. A run of the plan (--plan, the page's review, Pi's) is a new
 	// process, and without it there the choice was dropped.
 	Concurrency int `json:"concurrency,omitempty"`
+	// Effort is the run's chosen reasoning effort cap (--effort, the start
+	// screen, the page, Pi), "" for auto (each phase's configured level).
+	// Carried on the plan so a reviewed run (--plan, --refine) keeps it.
+	Effort string `json:"effort,omitempty"`
 	// Cost is the planning this plan took in the steps that made it before
 	// the run (--clarify-only, --plan-only, --refine: the page's review and
 	// Pi's), summed: each step adds its own to what it was handed. A run of
@@ -205,6 +209,10 @@ func ReadPlan(r io.Reader) (*Plan, error) {
 	if p.Concurrency < 0 {
 		return nil, fmt.Errorf("read plan: concurrency %d: at least 1", p.Concurrency)
 	}
+	effort, err := agent.ParseRunEffort(p.Effort)
+	if err != nil {
+		return nil, fmt.Errorf("read plan: effort %w", err)
+	}
 	// An edited list is input like any other: a private host typed into it
 	// is refused here as it is on the command line.
 	domains, err := tools.ParseDomains(p.Domains)
@@ -217,7 +225,7 @@ func ReadPlan(r io.Reader) (*Plan, error) {
 	// so a run of it still reports what the planner corrected.
 	plan.Asked = strings.TrimSpace(p.Asked)
 	plan.NoFollowUps, plan.Instant = p.NoFollowUps, p.Instant
-	plan.Concurrency = p.Concurrency
+	plan.Concurrency, plan.Effort = p.Concurrency, effort
 	if plan.Cost, err = CheckedCost(p.Cost); err != nil {
 		return nil, fmt.Errorf("read plan: %w", err)
 	}
@@ -334,7 +342,7 @@ func (p *Plan) clone() *Plan {
 // whatever was planned or edited. Every instant plan is launched through it.
 func (p *Plan) Instantly() *Plan {
 	np := InstantPlan(p.Question, depthMode(ModeInstant), 2)
-	np.Asked, np.Domains, np.Concurrency = p.Asked, p.Domains, 1
+	np.Asked, np.Domains, np.Concurrency, np.Effort = p.Asked, p.Domains, 1, p.Effort
 	np.Questions, np.Clarifications = p.Questions, p.Clarifications
 	np.NoFollowUps, np.Report = true, ReportSpec{Format: "brief", Tables: "none"}
 	// What the plan took to make was spent whatever depth it runs at.

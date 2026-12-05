@@ -181,6 +181,38 @@ drshTest("drsh's concurrency is a setting with no auto, stamped on the plan and 
 	}
 });
 
+drshTest("drsh's effort is a setting emitted by drsh settings, stamped on the plan, and validated", async () => {
+	const env = isolated();
+	const printed = JSON.parse(spawnSync(drsh, ["settings"], { env, encoding: "utf8" }).stdout) as { settings: Setting[] };
+	const e = printed.settings.find((x) => x.key === "effort");
+	assert.ok(e, "drsh settings emits effort");
+	assert.equal(e.default, "auto");
+	assert.deepEqual(
+		e.choices.map((o) => o.value),
+		["auto", "none", "minimal", "low", "medium", "high", "xhigh", "max"],
+	);
+	const b = await startBridge({
+		model,
+		stream: fakeStream(() => ({ text: JSON.stringify({ subtopics: [{ name: "Benchmarks", query: "go rust benchmarks", terms: ["benchmark"] }] }) })),
+	});
+	try {
+		const reports = tempDir("drsh-reports-");
+		const run = { ...env, ...b.env };
+		const out = await exec(drsh, ["--jsonl", `--reports=${reports}`, "--prompt=q", "--clarify=off", "--plan-only", "--effort=low"], run);
+		const plan = out.split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((ev) => ev.type === "plan").plan;
+		assert.equal(plan.effort, "low");
+		const bad = await promisify(execFile)(drsh, ["--jsonl", `--reports=${reports}`, "--prompt=q", "--plan-only", "--effort=turbo"], {
+			env: run,
+			timeout: 60_000,
+		}).then((r) => r.stdout, (err) => err.stdout as string);
+		const done = JSON.parse(bad.trim().split("\n").at(-1)!) as { status: string; detail?: string };
+		assert.equal(done.status, "failed");
+		assert.match(done.detail ?? "", /--effort "turbo" is not an effort level/);
+	} finally {
+		await b.close();
+	}
+});
+
 // The bridge's port is new each run, so a limit saved under its address
 // would never be found again: two runs on two bridges must share one entry.
 drshTest("a 429 through the bridge lowers the model limit once, is said, and the next run on another port starts from it", async () => {

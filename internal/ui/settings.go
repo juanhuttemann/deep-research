@@ -77,6 +77,9 @@ type RunSettings struct {
 	// only stay under, 0 for DefaultConcurrency.
 	Concurrency    int
 	MaxConcurrency int
+	// Effort caps every pipeline phase's reasoning effort for this run; ""
+	// (auto) keeps each phase's configured reasoning_effort.
+	Effort string
 }
 
 // DefaultConcurrency is the concurrency with none configured.
@@ -113,6 +116,7 @@ const (
 	SettingTables      = "tables"
 	SettingClarify     = "clarify"
 	SettingConcurrency = "concurrency"
+	SettingEffort      = "effort"
 )
 
 // instantImplies are the values the instant tier gives the other settings:
@@ -168,6 +172,8 @@ func settingsAt(rs RunSettings) []Setting {
 			" Lowered on its own when a service says too many requests (429).",
 			Value: strconv.Itoa(cmp.Or(rs.Concurrency, rs.ceiling())), Opts: rangeOptions(1, min(rs.ceiling(), MaxSubTopics)),
 			Start: true, Count: true, Min: 1, Max: rs.ceiling()},
+		{Key: SettingEffort, Label: "effort", Help: "Cap how hard each pipeline phase reasons before answering. Auto keeps each phase's configured reasoning_effort.",
+			Value: cmp.Or(rs.Effort, "auto"), Opts: plainOptions(agent.RunEffortChoices), Start: true},
 	}
 	for i := range out {
 		out[i].Opts = withValue(out[i], out[i].Value)
@@ -349,6 +355,12 @@ func (rs *RunSettings) set(key, v string) error {
 		rs.NoClarify = v == "off"
 	case SettingConcurrency:
 		rs.Concurrency = n
+	case SettingEffort:
+		e, err := agent.ParseRunEffort(v)
+		if err != nil {
+			return err
+		}
+		rs.Effort = e
 	default:
 		return fmt.Errorf("unknown setting %q", key)
 	}

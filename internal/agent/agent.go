@@ -621,9 +621,9 @@ func New(cfg Config) (Assistant, error) {
 	// has a mode for it (impl.jsonOpts). Search and the planner parse JSON back
 	// out, so forcing structured output stops freeform models from emitting
 	// prose that the parser cannot recover.
-	newRunJSON := func(a *agent.Agent, effort string) runFunc {
+	newRunJSON := func(a *agent.Agent, effort *string) runFunc {
 		return func(ctx context.Context, prompt string) (string, error) {
-			return impl.call(ctx, a, prompt, effort, impl.jsonOpts...)
+			return impl.call(ctx, a, prompt, *effort, impl.jsonOpts...)
 		}
 	}
 
@@ -632,46 +632,44 @@ func New(cfg Config) (Assistant, error) {
 	// they finished or the deadline killed them. Streaming lets them report
 	// how much of the answer has arrived. Search is left unstreamed: it runs in
 	// parallel across sub-agents, where interleaved progress is noise.
-	newRunStreaming := func(a *agent.Agent, effort, label string, unit progressUnit) runFunc {
+	newRunStreaming := func(a *agent.Agent, effort *string, label string, unit progressUnit) runFunc {
 		return func(ctx context.Context, prompt string) (string, error) {
-			return impl.callStreaming(ctx, a, prompt, effort, impl.streamProgress(ctx, label, unit))
+			return impl.callStreaming(ctx, a, prompt, *effort, impl.streamProgress(ctx, label, unit))
 		}
 	}
 	if cfg.PlanningInstructions == "" {
 		cfg.PlanningInstructions = defaultPlanningInstructions
 	}
-	impl.search = newRunJSON(newAgent("search", cfg.SearchInstructions, nil), cfg.Effort.Search)
+	impl.search = newRunJSON(newAgent("search", cfg.SearchInstructions, nil), &impl.effort.Search)
 	// The analysis and the fact-check are not sent in JSON mode, though both
 	// are parsed as JSON. In that mode the provider held back a reasoning
 	// model's thinking and sent it in one piece after a minute of silence;
 	// without it the same request streamed its thinking from the first second.
 	// Their prompts ask for JSON only, and jsonPayloads repairs what comes back
 	// broken.
-	impl.analyzer = newRunStreaming(newAgent("analyzer", cfg.AnalyzerInstructions, nil), cfg.Effort.Analyze,
+	impl.analyzer = newRunStreaming(newAgent("analyzer", cfg.AnalyzerInstructions, nil), &impl.effort.Analyze,
 		"analyzing", analysisUnit)
-	// The follow-up call has no effort key of its own: it reads the findings
-	// as the analysis does, and takes the analysis's level.
-	impl.followUps = newRunStreaming(newAgent("follow_up", cfg.FollowUpInstructions, nil), cfg.Effort.Analyze,
+	impl.followUps = newRunStreaming(newAgent("follow_up", cfg.FollowUpInstructions, nil), &impl.effort.FollowUp,
 		"choosing follow-up searches", entriesUnit("search", "searches", "query"))
 	// A verdict opens with its status and an inference with follows. Counting
 	// "claim", which only a verdict split out of prose carries, read "0 claims
 	// checked" through a whole check that ended with 22 verdicts.
-	impl.factCheck = newRunStreaming(newAgent("fact_checker", cfg.FactCheckerInstructions, nil), cfg.Effort.FactCheck,
+	impl.factCheck = newRunStreaming(newAgent("fact_checker", cfg.FactCheckerInstructions, nil), &impl.effort.FactCheck,
 		"fact-checking", entriesUnit("judged", "judged", "status", "follows"))
 	if cfg.ClarifierInstructions == "" {
 		cfg.ClarifierInstructions = defaultClarifierInstructions
 	}
-	impl.clarify = newRunJSON(newAgent("clarifier", cfg.ClarifierInstructions, nil), cfg.Effort.Clarify)
-	impl.summarizer = newRunStreaming(newAgent("summarizer", cfg.SummarizerInstructions, nil), cfg.Effort.Summarize,
+	impl.clarify = newRunJSON(newAgent("clarifier", cfg.ClarifierInstructions, nil), &impl.effort.Clarify)
+	impl.summarizer = newRunStreaming(newAgent("summarizer", cfg.SummarizerInstructions, nil), &impl.effort.Summarize,
 		"writing the report", wordsUnit)
-	impl.answerer = newRunStreaming(newAgent("answerer", cfg.AnswererInstructions, nil), cfg.Effort.Answer,
+	impl.answerer = newRunStreaming(newAgent("answerer", cfg.AnswererInstructions, nil), &impl.effort.Answer,
 		"writing the answer", wordsUnit)
 	// The planner streams: it is the only phase with nothing on screen behind
 	// it, so the wait is dead air unless the run can say how much of the plan
 	// has arrived.
 	planner := newAgent("planner", cfg.PlanningInstructions, nil)
 	impl.plan = func(ctx context.Context, prompt string) (string, error) {
-		return impl.callStreaming(ctx, planner, prompt, cfg.Effort.Plan, func() streamProgress {
+		return impl.callStreaming(ctx, planner, prompt, impl.effort.Plan, func() streamProgress {
 			reported := 0
 			return func(partial, _ string) {
 				// Report on whole sub-topics, not on every chunk: a counter that
@@ -2214,7 +2212,7 @@ type FollowUpQuery struct {
 // in; this call took 13 seconds and 4 thousand on the same findings. An answer
 // that does not parse is no follow-up, not a failed run.
 func (a *impl) FollowUps(ctx context.Context, prompt string) ([]FollowUpQuery, error) {
-	a.log(fmt.Sprintf("%-10s  %s · %s", "follow-up", a.model, a.effortLabel(a.effort.Analyze)))
+	a.log(fmt.Sprintf("%-10s  %s · %s", "follow-up", a.model, a.effortLabel(a.effort.FollowUp)))
 	ctx, bill := withBill(ctx)
 	out, err := a.followUps(ctx, prompt)
 	if err != nil {

@@ -50,6 +50,21 @@ test("instant holds concurrency at 1", () => {
 	assert.equal(implied(s, { mode: "instant" }).concurrency, "1");
 });
 
+test("effort offers auto and all provider levels, and is untouched by instant", () => {
+	const e = get("effort");
+	assert.equal(e.default, "auto");
+	assert.equal(e.value, "auto");
+	assert.deepEqual(
+		e.choices.map((o) => o.value),
+		["auto", "none", "minimal", "low", "medium", "high", "xhigh", "max"],
+	);
+	assert.equal(settingArg(e, "low"), "--effort=low");
+	assert.throws(() => settingArg(e, "turbo"));
+	assert.equal(implied(s, { mode: "instant" }).effort, undefined);
+	assert.equal(effective(s, { mode: "instant", effort: "low" }).effort, "low");
+	assert.equal(parseCommandArgs(s, "--effort low Is Go fast?").values.effort, "low");
+});
+
 test("instant holds the others at their least, and that is shown", () => {
 	const held = implied(s, { mode: "instant" });
 	assert.equal(held["follow-ups"], "off");

@@ -90,6 +90,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	root.Flags().String("tables", "auto", "how much of the report is in tables: auto (the --format's) | none | some | many")
 	root.Flags().String("clarify", "auto", "before planning, ask what the question leaves open: auto (only when it does) | off")
 	root.Flags().Int("concurrency", 0, "searches at once, 1 up to the configured concurrency (0 = that value); below 3 it also limits model calls")
+	root.Flags().String("effort", "auto", "cap how hard each pipeline phase reasons: auto (per-phase config) | none | minimal | low | medium | high | xhigh | max")
 	root.Flags().Bool("clarify-only", false, "ask the clarifying questions, print them (as the clarify event under --jsonl) and stop before planning")
 	root.Flags().String("answers", "", "plan for these answers instead of asking: the JSON --clarify-only printed, with \"answers\" filled in")
 	root.Flags().String("reports", "reports", "directory for the .md / .pdf / .json artifacts")
@@ -620,8 +621,9 @@ func runSettings(cmd *cobra.Command, d Deps) ui.RunSettings {
 		report = d.Config.Report
 	}
 	p, _ := cmd.Flags().GetInt("concurrency")
+	effort, _ := runEffort(cmd)
 	rs := ui.RunSettings{Mode: mode, SubTopics: subTopics(cmd, d), Sources: sourceBudget(cmd, d), NoFollowUps: noFollowUps(cmd, d),
-		Report: report, NoClarify: noClarify(cmd, d), Concurrency: max(p, 0), MaxConcurrency: d.Config.Concurrency}
+		Report: report, NoClarify: noClarify(cmd, d), Concurrency: max(p, 0), MaxConcurrency: d.Config.Concurrency, Effort: effort}
 	// The instant tier is every option at its least, over the config's
 	// values and the flags alike (checkInstant warns about the flags).
 	if implied, err := rs.WithImplied(); err == nil {
@@ -739,6 +741,9 @@ func checkRun(cmd *cobra.Command, d Deps, question string) error {
 	}
 	if v, _ := cmd.Flags().GetString("clarify"); !slices.Contains([]string{"auto", "off"}, strings.ToLower(strings.TrimSpace(v))) {
 		return fmt.Errorf("--clarify %q: want auto or off", v)
+	}
+	if _, err := runEffort(cmd); err != nil {
+		return fmt.Errorf("--effort %w", err)
 	}
 	if _, err := answers(cmd); err != nil {
 		return err
@@ -886,6 +891,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 		return ui.RunResult{}, err
 	}
 	concurrencyOnPlan(cmd, &st)
+	effortOnPlan(cmd, &st)
 	mode, _ := cmd.Flags().GetString("mode")
 	rawDomains, _ := cmd.Flags().GetStringSlice("domains")
 	domains, err := agent.ParseDomains(rawDomains)
@@ -896,6 +902,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 	if err != nil {
 		return ui.RunResult{}, err
 	}
+	applyEffort(assistant, effectiveEffort(cmd, st))
 	closeLimits := throttle(assistant, cmd, d, st)
 	// Only a run that finished raises or removes a saved limit: one that
 	// failed or was cancelled, maybe before any answer, learned nothing
@@ -945,6 +952,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 		// A flag given with a plan already went on it; an instant run's
 		// implied 1 goes on with its plan.
 		ChosenConcurrency: rs.Concurrency,
+		Effort:            rs.Effort,
 		OnConcurrency:     lower,
 		JSONL:             jsonl,
 		Quiet:             silent,
@@ -999,6 +1007,47 @@ func concurrencyOnPlan(cmd *cobra.Command, st *start) {
 	// lowered anything.
 	if st.plan.Instant {
 		st.plan.Concurrency = 1
+	}
+}
+
+// runEffort is the --effort flag's normalized cap, "" for auto.
+func runEffort(cmd *cobra.Command) (string, error) {
+	v, _ := cmd.Flags().GetString("effort")
+	return agent.ParseRunEffort(v)
+}
+
+// effortOnPlan puts an explicit --effort given with a plan, checkpoint or
+// replay on it, over its own: a refine, checkpoint, emitted plan or replay
+// trace keeps the cap the run actually used.
+func effortOnPlan(cmd *cobra.Command, st *start) {
+	if st.plan == nil || !cmd.Flags().Changed("effort") {
+		return
+	}
+	e, _ := runEffort(cmd)
+	st.plan.Effort = e
+}
+
+// effectiveEffort is the reasoning effort cap for the run: an explicit
+// --effort flag wins (including "auto" to clear a plan's cap), otherwise
+// the plan's or checkpoint's carried effort, else "" (auto).
+func effectiveEffort(cmd *cobra.Command, st start) string {
+	if cmd.Flags().Changed("effort") {
+		e, _ := runEffort(cmd)
+		return e
+	}
+	if st.plan != nil {
+		return st.plan.Effort
+	}
+	return ""
+}
+
+// applyEffort caps the assistant's pipeline phases before the run starts.
+func applyEffort(a agent.Assistant, level string) {
+	if level == "" {
+		return
+	}
+	if e, ok := a.(interface{ CapEffort(string) }); ok {
+		e.CapEffort(level)
 	}
 }
 
@@ -1141,10 +1190,14 @@ func givenPlan(cmd *cobra.Command, d Deps, tr *replay.Trace, question string) (*
 		plan := ui.PlanFor(tr.Question, depth, tr.Plan, sourceBudget(cmd, d))
 		plan.NoFollowUps, plan.Scope, plan.Instant, plan.Title = tr.NoFollowUps, tr.Scope, tr.Instant, tr.Title
 		plan.Questions, plan.Clarifications, plan.Revisit = tr.Questions, tr.Clarifications, tr.Revisit
-		// A resumed run keeps the concurrency its run chose; a replay runs
-		// its sub-agents one at a time whatever it was.
+		// A resumed run keeps the concurrency and effort its run chose; a
+		// replay runs its sub-agents one at a time and uses current effort
+		// unless --effort overrides.
 		if replaying, _ := cmd.Flags().GetString("replay"); replaying == "" {
 			plan.Concurrency = tr.Concurrency
+			if plan.Effort, err = agent.ParseRunEffort(tr.Effort); err != nil {
+				return nil, "", fmt.Errorf("resume: effort %w", err)
+			}
 			// The planning before the interruption is the resumed run's
 			// too; a replay measures its own.
 			if plan.Cost, err = ui.CheckedCost(tr.PlanCost); err != nil {
@@ -1284,7 +1337,7 @@ func recordPlan(rec *replay.Recorder) func(*ui.Plan) {
 func tracedSettings(p *ui.Plan) replay.PlanSettings {
 	return replay.PlanSettings{Mode: p.Depth.Key, Sources: p.PinnedPerTopic, NoFollowUps: p.NoFollowUps, Instant: p.Instant,
 		Scope: p.Scope, Title: p.Title, Report: p.Report, Questions: p.Questions, Answers: p.Clarifications, Revisit: p.Revisit,
-		Concurrency: p.Concurrency, Cost: p.Cost}
+		Concurrency: p.Concurrency, Effort: p.Effort, Cost: p.Cost}
 }
 
 // writeTrace saves a recorded run next to its report, named after it.

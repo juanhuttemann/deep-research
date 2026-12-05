@@ -342,6 +342,58 @@
       "max": 3,
       "min": 1,
       "flag": "concurrency"
+    },
+    {
+      "key": "effort",
+      "label": "effort",
+      "help": "Cap how hard each pipeline phase reasons before answering. Auto keeps each phase's configured reasoning_effort.",
+      "value": "auto",
+      "default": "auto",
+      "choices": [
+        {
+          "value": "auto",
+          "label": "auto",
+          "arg": "--effort=auto"
+        },
+        {
+          "value": "none",
+          "label": "none",
+          "arg": "--effort=none"
+        },
+        {
+          "value": "minimal",
+          "label": "minimal",
+          "arg": "--effort=minimal"
+        },
+        {
+          "value": "low",
+          "label": "low",
+          "arg": "--effort=low"
+        },
+        {
+          "value": "medium",
+          "label": "medium",
+          "arg": "--effort=medium"
+        },
+        {
+          "value": "high",
+          "label": "high",
+          "arg": "--effort=high"
+        },
+        {
+          "value": "xhigh",
+          "label": "xhigh",
+          "arg": "--effort=xhigh"
+        },
+        {
+          "value": "max",
+          "label": "max",
+          "arg": "--effort=max"
+        }
+      ],
+      "start": true,
+      "review": false,
+      "flag": "effort"
     }
   ],
   "search_source": "hosted"

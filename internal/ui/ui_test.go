@@ -2355,12 +2355,12 @@ func TestStartSettingsRowShowsChanges(t *testing.T) {
 	}
 	r.RenderStart(agent.Setup{}, Settings(RunSettings{Mode: "deep", Report: ReportSpec{Words: 1000}}), "an example?", "")
 	row := r.startSettingsRow()
-	for _, want := range []string{"depth deep", "words 1000", "+7 more"} {
+	for _, want := range []string{"depth deep", "words 1000", "+8 more"} {
 		if !strings.Contains(row, want) {
 			t.Errorf("row lacks %q: %q", want, row)
 		}
 	}
-	for _, hidden := range []string{"sub-topics", "follow-ups", "clarify"} {
+	for _, hidden := range []string{"sub-topics", "follow-ups", "clarify", "effort"} {
 		if strings.Contains(row, hidden) {
 			t.Errorf("row shows default %q: %q", hidden, row)
 		}

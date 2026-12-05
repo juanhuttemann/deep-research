@@ -1719,6 +1719,7 @@ async function applyPlanEdit(key, value) {
     // previous one back. Kept from before, a brief switched to instant
     // launched its plan at 2 or 3.
     brief.concurrency = p.concurrency || 0;
+    brief.effort = p.effort || "";
     if (turned) {
       // The topics as edited here, with what the page knows of each edit
       // (a typed search, the planner's name and search), are kept while
@@ -1832,6 +1833,8 @@ function editedPlan() {
     // The run's chosen concurrency goes on with the plan it reviewed: left
     // out, the run of it took the configured value.
     concurrency: brief.concurrency || 0,
+    // The run's chosen reasoning effort cap goes on with the plan too.
+    effort: brief.effort || "",
     scope: brief.scope || "",
     domains: brief.domains || [],
     // The round's setting is the plan's, as in the CLI brief's f key; left
@@ -2048,7 +2051,7 @@ function showRunReading(cs) {
 // review clears (ui.ApplyToPlan).
 function reviewAsked() {
   const req = planAsked || { question: brief.asked || brief.question, settings: {} };
-  const settings = { ...(req.settings || {}), ...reviewValues, sources: String(brief.pinned_per_topic || 0) };
+  const settings = { ...(req.settings || {}), ...(brief.effort ? { effort: brief.effort } : {}), ...reviewValues, sources: String(brief.pinned_per_topic || 0) };
   return { question: req.question, settings, domains: brief.domains || [] };
 }
 

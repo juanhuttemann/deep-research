@@ -118,23 +118,24 @@ because public SearXNG refused the run) is headed by the problem, with the
 cause and reason under it and each fix on its own `→` line.
 Under the box is the next run's settings row: any of `depth`,
 `sub-topics`, `pages per topic`, `follow-ups`, `format`, `words`, `tables`,
-`clarify` and `concurrency` that the config, the flags or a command set away from its
+`clarify`, `concurrency` and `effort` that the config, the flags or a command set away from its
 default, none when all are at theirs (the brief shows the depth, and `d`
-changes it there); the rest are counted (`+8 more`), and `/` lists them all. They
+changes it there); the rest are counted (`+9 more`), and `/` lists them all. They
 are the same settings the serve page's form draws. Each setting has a
 command that changes it for every run the screen starts after: `/mode`,
-`/topics`, `/sources`, `/follow-ups`, `/format`, `/words`, `/tables`, `/clarify`
-and `/concurrency` (1 up to the configured `concurrency`; a higher value is refused),
+`/topics`, `/sources`, `/follow-ups`, `/format`, `/words`, `/tables`, `/clarify`,
+`/concurrency` (1 up to the configured `concurrency`; a higher value is refused)
+and `/effort` (`auto`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`),
 alone for a list of its choices or with the value (`/mode deep`,
-`/topics 2`, `/follow-ups off`, `/format brief`). `/mode instant` also sets
+`/topics 2`, `/follow-ups off`, `/format brief`, `/effort low`). `/mode instant` also sets
 the settings it stands for (see [Instant answers](#instant-answers)) and
 holds them: a command for one of them says to pick another depth first,
 and another depth puts back what it replaced.
 Flags given
 with it (`--mode`, `--topics`, `--sources`, `--no-follow-ups`, `--format`,
-`--words`, `--tables`, `--domains`,
+`--words`, `--tables`, `--effort`, `--domains`,
 `--reports`, `-o`, `--trace`) apply to every run it starts. A run resumed
-from `/resume` keeps its checkpoint's tier, budget and report shape whatever
+from `/resume` keeps its checkpoint's tier, budget, report shape and effort whatever
 the row says. With `--silent`, `--jsonl` or a
 pipe on either side it prints the help, as it always did.
 
@@ -200,6 +201,7 @@ runs it.
 | `--tables auto\|none\|some\|many` | `auto` | how much of the report is in tables, over the format's own amount; `report_tables` sets the default |
 | `--clarify auto\|off` | `auto` | before planning, ask up to three questions about what the question leaves open (the audience, the market, the period, which product), none for a clear question; `off` never asks. Only a run someone can answer asks: the terminal, or `--clarify-only`. `clarify` in `config.yaml` sets the default; see [Clarifying questions](#clarifying-questions) |
 | `--concurrency N` | `0` | searches at once for this run, 1 up to the configured `concurrency` (`0` takes that value); below 3 it also limits model calls, otherwise up to 8. A value above the configured one is refused: raise `concurrency` in `config.yaml` to allow more. Allowed with `--plan` (over the plan's) and `--resume`, not with `--replay`. Both limits also drop on their own on a 429; see [Rate limits](configuration.md#rate-limits) |
+| `--effort LEVEL` | `auto` | cap how hard each pipeline phase reasons for this run: `auto` (keep each phase's configured `reasoning_effort`), `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Phases left at `default` or configured higher take this level; phases already configured lower (such as `plan`, `clarify` and `follow_up` at `low` under `--effort high`) stay lower, and post-run `chat` stays on `reasoning_effort.chat`. Untouched by `--mode instant`; carried on plans (`--plan-only`) and checkpoints (`--resume`), and allowed beside `--plan`, `--resume` and `--replay` to override |
 | `--clarify-only` | off | ask the clarifying questions, print them as JSON (under `--jsonl`, as the `clarify` event) and stop before planning |
 | `--refine TEXT` | — | change the plan given with `--plan` as asked in words, print the new one (under `--jsonl`, as the `plan` event) and stop before the research; not with `--resume`, `--replay` or `--trace` |
 | `--answers JSON` | — | plan for these answers instead of asking: the JSON `--clarify-only` printed, with `answers` filled in |
@@ -294,7 +296,9 @@ for the standard report: `{"format": "brief", "words": 300, "tables":
 "none"}`, each part optional) and the concurrency the run was given
 (`concurrency`, absent for the configured value; `--concurrency` beside
 `--plan` replaces it, and a plan whose value is above the configured
-`concurrency` is refused before any search), so `--plan` cannot be combined with `-p`,
+`concurrency` is refused before any search) and any per-run reasoning effort
+cap (`effort`, absent for `auto`; `--effort` beside `--plan` replaces it, and
+`--effort auto` clears it), so `--plan` cannot be combined with `-p`,
 `--mode`, `--sources`, `--topics`, `--no-follow-ups`, `--format`, `--words`,
 `--tables`, `--clarify`, `--clarify-only` or `--answers` (an instant plan
 also has `"instant": true`); it also carries
@@ -568,10 +572,13 @@ did, so its evidence is close to, not always identical with, what that run
 would have reached. `--resume` cannot be combined with `-p`, `--plan`,
 `--replay`, `--mode`, `--sources`, `--topics`, `--no-follow-ups`, `--format`,
 `--words` or `--tables`: the checkpoint carries all of them, instant or not.
-It carries the concurrency the run was given too, and `--concurrency` beside
-`--resume` throttles the resumed run: a run that kept hitting rate limits can
-go on gentler. A `/concurrency` chosen on the start screen applies to a run
-resumed from `/resume` as well; the 1 that `/mode instant` set does not.
+It carries the concurrency and reasoning effort cap the run was given too:
+`--concurrency` beside `--resume` throttles the resumed run (a run that kept
+hitting rate limits can go on gentler), and `--effort` beside `--resume`
+overrides the checkpoint's effort cap (`--effort auto` clears it). A
+`/concurrency` chosen on the start screen applies to a run resumed from
+`/resume` as well (the 1 that `/mode instant` set does not); `/effort` does
+not, so a checkpoint resumed from `/resume` keeps its own effort.
 
 A run killed before its plan was confirmed has nothing saved beyond the
 question; run it again.
@@ -607,7 +614,9 @@ so; compare replays with replays. `--replay` cannot be combined with `-p`.
 A replay of an instant run ends in its answer call, and of a checked run in
 the analysis and check, whatever `--mode` it is given.
 It writes the report in the shape the trace recorded, and takes `--format`,
-`--words` and `--tables` to write it in another: each replaces its own
+`--words`, `--tables` and `--effort` to change the report or cap the replay's
+reasoning effort (without `--effort`, a replay uses the current
+`reasoning_effort` config rather than the trace's cap): each replaces its own
 part of the recorded shape (`--words 600` keeps the recorded format). The
 analysis and the fact-check run again too, so a reshaped replay is not
 only the same decision written differently.

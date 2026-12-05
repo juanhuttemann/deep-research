@@ -1004,6 +1004,75 @@ func TestParseEffort(t *testing.T) {
 	}
 }
 
+func TestParseRunEffortAndCap(t *testing.T) {
+	for in, want := range map[string]string{"": "", "auto": "", " AUTO ": "", " Low ": "low", "none": "none", "max": "max"} {
+		if got, err := ParseRunEffort(in); err != nil || got != want {
+			t.Errorf("ParseRunEffort(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"default", "hgih"} {
+		if _, err := ParseRunEffort(bad); err == nil || !strings.Contains(err.Error(), "want auto, none") {
+			t.Errorf("ParseRunEffort(%q): err = %v", bad, err)
+		}
+	}
+
+	base := Effort{Plan: "low", Clarify: "low", FollowUp: "low", Analyze: "xhigh", FactCheck: "low", Chat: "medium"}
+	if got := base.Cap(""); got != base {
+		t.Errorf("Cap(\"\") = %+v, want %+v", got, base)
+	}
+	wantHigh := Effort{Plan: "low", Clarify: "low", Search: "high", FollowUp: "low", Analyze: "high", FactCheck: "low", Summarize: "high", Answer: "high", Chat: "medium"}
+	if got := base.Cap("high"); got != wantHigh {
+		t.Errorf("Cap(high) = %+v, want %+v", got, wantHigh)
+	}
+	wantMinimal := Effort{Plan: "minimal", Clarify: "minimal", Search: "minimal", FollowUp: "minimal", Analyze: "minimal", FactCheck: "minimal", Summarize: "minimal", Answer: "minimal", Chat: "medium"}
+	if got := base.Cap("minimal"); got != wantMinimal {
+		t.Errorf("Cap(minimal) = %+v, want %+v", got, wantMinimal)
+	}
+}
+
+// FollowUps uses its own FollowUp effort level (not Analyze), and CapEffort
+// propagates to both the HTTP request body and the phase's progress log.
+func TestFollowUpsEffortAndCapEffort(t *testing.T) {
+	srv := newEffortServer(t, "")
+	var mu sync.Mutex
+	var lines []string
+	a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "test",
+		Effort: Effort{Plan: "low", Clarify: "low", FollowUp: "low", Analyze: "high", Chat: "medium"}})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	a.SetProgress(func(msg string) { mu.Lock(); lines = append(lines, msg); mu.Unlock() })
+	ctx := context.Background()
+	if _, err := a.FollowUps(ctx, "p"); err != nil {
+		t.Fatalf("FollowUps: %v", err)
+	}
+	if b := srv.body(0); b["reasoning_effort"] != "low" {
+		t.Errorf("follow-up sent effort %v, want low (independent of Analyze=high)", b["reasoning_effort"])
+	}
+	a.(*impl).CapEffort("medium")
+	if _, err := a.Analyze(ctx, "p"); err != nil {
+		t.Fatalf("Analyze: %v", err)
+	}
+	if _, err := a.FollowUps(ctx, "p"); err != nil {
+		t.Fatalf("FollowUps after cap: %v", err)
+	}
+	if b := srv.body(1); b["reasoning_effort"] != "medium" {
+		t.Errorf("capped analyze sent effort %v, want medium", b["reasoning_effort"])
+	}
+	if b := srv.body(2); b["reasoning_effort"] != "low" {
+		t.Errorf("capped follow-up sent effort %v, want low kept under medium cap", b["reasoning_effort"])
+	}
+	mu.Lock()
+	joined := strings.Join(lines, "\n")
+	mu.Unlock()
+	if !strings.Contains(joined, "follow-up   test · effort low") {
+		t.Errorf("follow-up progress log did not report its own effort:\n%s", joined)
+	}
+	if !strings.Contains(joined, "analyze     test · effort medium") {
+		t.Errorf("analyze progress log did not report capped effort:\n%s", joined)
+	}
+}
+
 // A fact-check answer with no verdict is logged with its opening, the only
 // clue to why: a replay's check judged nothing and nothing it sent was kept.
 func TestFactCheckWithNoVerdictsLogsWhatCameBack(t *testing.T) {

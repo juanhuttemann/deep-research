@@ -8,6 +8,13 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- An `effort` parameter and settings row (`auto`, `none`, `minimal`, `low`,
+  `medium`, `high`, `xhigh`, `max`): caps each pipeline phase's reasoning
+  effort for a research run while keeping lighter phases at their configured
+  level. Needs a drsh with `--effort`; an older one has no such setting.
+
 ## [0.12.0] - 2026-12-04
 
 ### Added

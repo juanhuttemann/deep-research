@@ -7,6 +7,20 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Added
 
+- `reasoning_effort.follow_up` (`DEEP_RESEARCH_REASONING_EFFORT_FOLLOW_UP`),
+  defaulting to `low`: follow-up query selection now has its own reasoning
+  effort key instead of inheriting `reasoning_effort.analyze`, and logs its
+  own level.
+- `--effort` (and `/effort` on the start screen, a control on the serve page,
+  and a parameter of the Pi tool) caps how hard each pipeline phase reasons
+  for one run (`auto`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or
+  `max`). `auto` keeps each phase's configured `reasoning_effort`; any other
+  level caps phases left at `default` or configured higher while leaving
+  already-lighter phases (such as `plan`, `clarify` and `follow_up` at `low`
+  under `--effort high`) at their lower level, and leaves post-run `chat` on
+  `reasoning_effort.chat`. Untouched by `--mode instant`; carried on plans
+  (`effort`) through `--plan-only`, `--refine`, `--plan` and `--resume`, and
+  accepted beside `--plan`, `--resume` and `--replay` to override.
 - The built-in page reader can read PDFs with LiteParse's `lit` command
   (`npm install -g @llamaindex/liteparse`), installed on your machine and
   named by `liteparse_path` (or `LITEPARSE_PATH`). It is off until set: a
