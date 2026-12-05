@@ -927,10 +927,31 @@ func (s *SearchTools) body(ctx context.Context, r SearchResult) (*ScrapedContent
 	if strings.TrimSpace(r.Body) != "" {
 		return &ScrapedContent{URL: r.URL, Content: r.Body, Reader: r.Engine + "/search"}, nil
 	}
+	reader := s.Scraper
 	if r.Engine == EngineModel && s.Scraper == nil {
-		return s.namedReader().ScrapeURL(ctx, r.URL)
+		reader = s.namedReader()
+	}
+	ctx = pdfScope(ctx, reader, s.Domains)
+	if r.Engine == EngineModel && s.Scraper == nil {
+		return reader.ScrapeURL(ctx, r.URL)
 	}
 	return s.scrapeShared(ctx, r.URL)
+}
+
+// pdfScope holds reader's redirects to domains when reader is the built-in
+// reader that reads PDFs, as a revisit's are: a listed URL that redirected
+// off the list had an unlisted site's PDF read by lit and cited under the
+// listed URL. The plain HTML reader, and any read without a list, are left
+// as they were. A scope the caller already set wins: the --domains check
+// holds its reads to the list it was given, not to a list stored earlier.
+func pdfScope(ctx context.Context, reader Scraper, domains []string) context.Context {
+	if len(redirectScope(ctx)) > 0 {
+		return ctx
+	}
+	if d, ok := reader.(*DirectClient); ok && d.Docs != nil && len(domains) > 0 {
+		return WithRedirectScope(ctx, domains)
+	}
+	return ctx
 }
 
 // scrapeShared scrapes url once for every search that asks for it while it

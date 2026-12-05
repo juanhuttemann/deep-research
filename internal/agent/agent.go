@@ -92,6 +92,11 @@ type Config struct {
 	ExaAPIKey       string
 	TavilyAPIKey    string
 	BraveAPIKey     string
+	// LiteParse* are what reads PDFs for the built-in reader (see
+	// tools.LiteParse); an empty path leaves them to the snippet.
+	LiteParsePath     string
+	LiteParseMaxPages int
+	LiteParseTimeout  time.Duration
 }
 
 // SearchEnabled reports whether research searches the web. SearXNG is off
@@ -113,6 +118,7 @@ func (c Config) SearchOptions() tools.Options {
 		Engine: c.SearchEngine, SearXNGURL: c.SearXNGURL,
 		Scraper: c.Scraper, FirecrawlURL: c.FirecrawlURL, FirecrawlAPIKey: c.FirecrawlAPIKey,
 		ExaAPIKey: c.ExaAPIKey, TavilyAPIKey: c.TavilyAPIKey, BraveAPIKey: c.BraveAPIKey,
+		LiteParsePath: c.LiteParsePath, LiteParseMaxPages: c.LiteParseMaxPages, LiteParseTimeout: c.LiteParseTimeout,
 	}
 }
 

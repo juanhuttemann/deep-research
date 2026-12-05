@@ -105,6 +105,8 @@ const EnvTemplate = `# Environment overrides for deep-research, for CI and one-o
 # the pages unless DEEP_RESEARCH_SCRAPER=none:
 # DEEP_RESEARCH_SEARCH_ENGINE=brave
 # BRAVE_API_KEY=
+# LiteParse's lit command reads PDFs for the built-in reader (docs/services.md):
+# LITEPARSE_PATH=lit
 `
 
 // DefaultModel is the model a fresh checkout uses.
@@ -370,6 +372,7 @@ func applyEnvDefaults(cfg *Config, v *viper.Viper, sel auth.Selection) {
 	cfg.ExaAPIKey = pick("exa_api_key", "", "", "EXA_API_KEY")
 	cfg.TavilyAPIKey = pick("tavily_api_key", "", "", "TAVILY_API_KEY")
 	cfg.BraveAPIKey = pick("brave_api_key", "", "", "BRAVE_API_KEY")
+	cfg.LiteParsePath = pick("liteparse_path", "", "", "LITEPARSE_PATH")
 }
 
 // savedFor is the saved selection when it is for transport, else nothing:
@@ -540,6 +543,8 @@ func Load() (Config, error) {
 	v.SetDefault("report_tables", "auto")
 	v.SetDefault("clarify", "auto")
 	v.SetDefault("update_check", true)
+	v.SetDefault("liteparse_max_pages", 50)
+	v.SetDefault("liteparse_timeout", "60s")
 	// The setting was originally spelled max_depth back when it capped a run's
 	// total sources. Config files on disk still use that name, so it keeps
 	// resolving to the same value.
@@ -700,6 +705,10 @@ func loadModelCalls(cfg *Config, v *viper.Viper) (err error) {
 		return err
 	}
 	cfg.ModelCallRetries = v.GetInt("model_call_retries")
+	cfg.LiteParseMaxPages = max(v.GetInt("liteparse_max_pages"), 0)
+	if cfg.LiteParseTimeout, err = duration(v, "liteparse_timeout"); err != nil {
+		return err
+	}
 	cfg.Effort, err = loadEffort(v)
 	return err
 }

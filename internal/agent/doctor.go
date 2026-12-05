@@ -49,7 +49,34 @@ const diagnoseTimeout = 20 * time.Second
 // run that produced nothing useful otherwise gave no way to tell which one was
 // the cause. It spends no model tokens.
 func Diagnose(ctx context.Context, cfg Config) []Check {
-	return []Check{checkModel(ctx, cfg), checkSearch(ctx, cfg), checkScraper(ctx, cfg)}
+	checks := []Check{checkModel(ctx, cfg), checkSearch(ctx, cfg), checkScraper(ctx, cfg)}
+	// No line without liteparse_path: reading PDFs is an extra nobody
+	// without it has asked for.
+	if lp := tools.NewLiteParse(cfg.SearchOptions()); lp != nil {
+		checks = append(checks, checkPDF(ctx, cfg, lp))
+	}
+	return checks
+}
+
+// checkPDF runs the lit command liteparse_path names. A wrong path is
+// otherwise found only as PDFs quietly left to their snippets.
+func checkPDF(ctx context.Context, cfg Config, lp *tools.LiteParse) Check {
+	c := Check{Name: "pdf"}
+	version, err := lp.Version(ctx)
+	if err != nil {
+		c.Detail = fmt.Sprintf("liteparse %s: %v", lp.Path, err)
+		c.Fix = "install it with npm install -g @llamaindex/liteparse, or set liteparse_path to its full path (" + ServicesDoc + ")"
+		return c
+	}
+	c.OK, c.Detail = true, "liteparse "+version+" reads PDFs"
+	// Only the built-in reader hands PDFs to lit: with another scraper the
+	// setting does nothing for search results.
+	if s, err := tools.NewScraper(cfg.SearchOptions(), diagnoseTimeout); err == nil && s != nil && s.Name() != tools.ScraperDirect {
+		c.Warn = true
+		c.Detail = "liteparse " + version + " is installed, but the " + s.Name() + " scraper reads pages, not the built-in reader"
+		c.Fix = "to read PDFs with liteparse, choose the built-in reader in drsh setup scraper, or set scraper: direct"
+	}
+	return c
 }
 
 // DiagnoseDomains runs a run's source-list preflight on its own: one line per

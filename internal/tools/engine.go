@@ -33,6 +33,12 @@ type Options struct {
 	ExaAPIKey       string
 	TavilyAPIKey    string
 	BraveAPIKey     string
+	// LiteParsePath is the lit command that reads PDFs for the built-in
+	// reader; "" leaves PDFs to the snippet. Zero max pages and timeout
+	// mean the LiteParse defaults.
+	LiteParsePath     string
+	LiteParseMaxPages int
+	LiteParseTimeout  time.Duration
 }
 
 // ErrSearchConfig marks a search setting that cannot work as written: an
@@ -84,7 +90,7 @@ func NewScraper(o Options, timeout time.Duration) (Scraper, error) {
 	}
 	switch name {
 	case ScraperDirect:
-		return NewDirectClient(timeout), nil
+		return newDirect(o, timeout), nil
 	case ScraperNone, "off":
 		return nil, nil
 	case ScraperFirecrawl:
@@ -140,7 +146,7 @@ func NewSearchToolsFrom(o Options, timeout time.Duration) (*SearchTools, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &SearchTools{Engine: engine, Scraper: scraper, MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
+	return &SearchTools{Engine: engine, Scraper: scraper, Named: namedDirect(o, scraper), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
 }
 
 // NewReader builds the tools that fetch the URLs a model suggests with web
@@ -151,5 +157,23 @@ func NewReader(o Options) (*SearchTools, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &SearchTools{Scraper: scraper, MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
+	return &SearchTools{Scraper: scraper, Named: namedDirect(o, scraper), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
+}
+
+// newDirect is the built-in reader, with lit for PDFs when o names it.
+func newDirect(o Options, timeout time.Duration) *DirectClient {
+	c := NewDirectClient(timeout)
+	c.Docs = NewLiteParse(o)
+	return c
+}
+
+// namedDirect is the built-in reader for the URLs a model names when there
+// is no scraper, made here only when it reads PDFs: nil leaves SearchTools
+// to make its plain one on first use. A revisit never gets it (see
+// directReader), since its readings compare only at DirectReader.
+func namedDirect(o Options, scraper Scraper) Scraper {
+	if scraper != nil || NewLiteParse(o) == nil {
+		return nil
+	}
+	return newDirect(o, 0)
 }

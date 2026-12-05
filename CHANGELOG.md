@@ -5,6 +5,20 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- The built-in page reader can read PDFs with LiteParse's `lit` command
+  (`npm install -g @llamaindex/liteparse`), installed on your machine and
+  named by `liteparse_path` (or `LITEPARSE_PATH`). It is off until set: a
+  PDF then keeps its search snippet as before. drsh still downloads the PDF
+  itself, with the same address checks as any page, up to 20 MiB, and hands it to `lit`, with OCR off, which reads up to
+  `liteparse_max_pages` pages (50) within `liteparse_timeout` (60s). A PDF
+  it cannot read in time or at all keeps its snippet. Such pages carry the
+  reader `liteparse` in the run's `.json`. Only the built-in reader uses it
+  (not Firecrawl, Exa, Tavily or `--revisit`). Under `--domains`, a PDF
+  read this way is held to the list at every redirect. `drsh doctor` shows
+  a `pdf` line when it is set.
+
 ## [0.50.0] - 2026-12-04
 
 ### Added

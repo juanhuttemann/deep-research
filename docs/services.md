@@ -12,7 +12,8 @@ adding Firecrawl supports more page types, including PDFs and JavaScript:
 Point `drsh setup search` at your SearXNG, and `drsh setup scraper` at your
 Firecrawl to scrape the pages (or set `SEARXNG_URL` and `FIRECRAWL_URL`). SearXNG alone is enough for web search. Without an extraction service the
 built-in reader fetches HTML; unsupported or refused pages keep their
-search snippet, marked `snippet only`. Explicit `scraper: none` keeps all
+search snippet, marked `snippet only`. The built-in reader can read PDFs
+too with LiteParse installed ([Reading PDFs with LiteParse](#reading-pdfs-with-liteparse-optional)). Explicit `scraper: none` keeps all
 sources as snippets
 ([configuration.md](configuration.md#research-modes)).
 
@@ -352,6 +353,57 @@ when `FIRECRAWL_URL` is set, else the built-in reader:
 DEEP_RESEARCH_SEARCH_ENGINE=brave
 BRAVE_API_KEY=...
 ```
+
+## Reading PDFs with LiteParse (optional)
+
+The built-in reader fetches HTML and plain text; a PDF keeps its search
+snippet. With [LiteParse](https://github.com/run-llama/liteparse)'s `lit`
+command installed, the built-in reader reads PDFs too: it downloads the PDF
+itself, with the same address checks as any page (and, under `--domains`,
+every redirect held to the list), and
+hands the bytes to `lit` on this machine. `lit` never fetches anything.
+
+`lit` is a Node package (Node 18 or later), with native builds for macOS,
+Linux and Windows:
+
+```sh
+npm install -g @llamaindex/liteparse
+lit --version
+```
+
+Then point deep-research at it, in `config.yaml` or the environment:
+
+```sh
+export LITEPARSE_PATH=lit            # or the full path to lit
+drsh doctor
+```
+
+or, to keep it, in `config.yaml`:
+
+```yaml
+liteparse_path: lit
+```
+
+`drsh doctor` then shows a `pdf` line with the version `lit` reports. A PDF
+read this way is labelled `✓ fetched` like any page, and its reader in the
+run's `.json` is `liteparse`.
+
+What it does and does not do:
+
+- Only the built-in reader uses it (`scraper: direct`, the default without
+  Firecrawl, and the URLs a model names when there is no scraper).
+  Firecrawl, Exa and Tavily read PDFs their own way. `--revisit` keeps to
+  the built-in HTML reader.
+- A PDF is one served as `application/pdf`, or as
+  `application/octet-stream` that starts like one; other files are never
+  handed to `lit`. Downloads stop at 20 MiB.
+- OCR is off, so a scanned PDF with no text layer keeps its snippet.
+- Up to `liteparse_max_pages` pages are read (50 by default). A PDF `lit`
+  has not finished in `liteparse_timeout` (60s by default) is stopped and
+  keeps its snippet, and so does one `lit` cannot read.
+- The text is Markdown. Prose and headings come out in reading order, two
+  columns included; tables come out as tables when the PDF lays them out
+  as one, and a figure or a loosely set table may come out as loose lines.
 
 ## Troubleshooting
 

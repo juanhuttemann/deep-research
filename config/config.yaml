@@ -136,3 +136,15 @@ update_check: true
 # docs/configuration.md has costs.
 # search_engine: searxng
 # scraper: direct
+
+# PDFs for the built-in reader (scraper: direct): with liteparse_path set to
+# LiteParse's lit command, a PDF the reader downloads (20 MiB at most) is
+# read by it, on this machine, instead of keeping its search snippet.
+# Unset, PDFs keep their snippets as before. Install:
+# npm install -g @llamaindex/liteparse (Node 18 or later). Up to
+# liteparse_max_pages pages are read, and a PDF lit has not finished in
+# liteparse_timeout keeps its snippet. LITEPARSE_PATH overrides the path.
+# docs/services.md has the details.
+# liteparse_path: lit
+liteparse_max_pages: 50
+liteparse_timeout: 60s

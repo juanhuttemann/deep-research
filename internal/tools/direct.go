@@ -18,9 +18,16 @@ import (
 	"golang.org/x/net/html"
 )
 
-// DirectClient reads public HTML without a separate extraction service. PDFs
-// and JavaScript-only pages fall back to the search snippet through SearchTools.
-type DirectClient struct{ HTTPClient *http.Client }
+// DirectClient reads public HTML without a separate extraction service.
+// JavaScript-only pages fall back to the search snippet through SearchTools,
+// and so do PDFs unless Docs is set.
+type DirectClient struct {
+	HTTPClient *http.Client
+	// Docs reads the PDFs this client downloads; nil leaves them to the
+	// snippet. Its pages are named ReaderLiteParse, never DirectReader, so
+	// the built-in reader's pinned output does not change with it.
+	Docs *LiteParse
+}
 
 func NewDirectClient(timeout time.Duration) *DirectClient {
 	if timeout <= 0 || timeout > 20*time.Second {
@@ -85,7 +92,11 @@ func (c *DirectClient) ScrapeURL(ctx context.Context, target string) (*ScrapedCo
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "deep-research-agent/1.0")
-	req.Header.Set("Accept", "text/html,text/plain;q=0.9")
+	accept := "text/html,text/plain;q=0.9"
+	if c.Docs != nil {
+		accept += ",application/pdf;q=0.8"
+	}
+	req.Header.Set("Accept", accept)
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
 		return nil, err
@@ -94,9 +105,9 @@ func (c *DirectClient) ScrapeURL(ctx context.Context, target string) (*ScrapedCo
 	if resp.StatusCode != http.StatusOK {
 		return nil, &httpError{Code: resp.StatusCode}
 	}
-	kind := strings.ToLower(resp.Header.Get("Content-Type"))
-	if !strings.Contains(kind, "text/html") && !strings.Contains(kind, "text/plain") {
-		return nil, fmt.Errorf("direct extraction does not support %q", kind)
+	kind, doc, err := c.route(ctx, target, resp)
+	if doc != nil || err != nil {
+		return doc, err
 	}
 	const bodyLimit = 2 << 20
 	body, err := io.ReadAll(io.LimitReader(resp.Body, bodyLimit+1))
@@ -120,6 +131,23 @@ func (c *DirectClient) ScrapeURL(ctx context.Context, target string) (*ScrapedCo
 	}
 	page.Content = truncateUTF8Bare(page.Content, hostedContentLimit)
 	return page, nil
+}
+
+// route is the response's content type when the reader extracts it as HTML
+// or text, or the document lit read from it, or why neither.
+func (c *DirectClient) route(ctx context.Context, target string, resp *http.Response) (string, *ScrapedContent, error) {
+	kind := strings.ToLower(resp.Header.Get("Content-Type"))
+	if c.Docs != nil {
+		var doc *ScrapedContent
+		var err error
+		if kind, doc, err = c.routeDocument(ctx, target, resp, kind); doc != nil || err != nil {
+			return kind, doc, err
+		}
+	}
+	if !strings.Contains(kind, "text/html") && !strings.Contains(kind, "text/plain") {
+		return kind, nil, fmt.Errorf("direct extraction does not support %q", kind)
+	}
+	return kind, nil, nil
 }
 
 // errorTitle matches one part of a title that is nothing but a not-found

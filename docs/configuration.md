@@ -146,11 +146,31 @@ page has them, a link as its words without its target, and struck text as
 `[Superseded text: …]`. It leaves out navigation, headers, footers, forms,
 scripts and hidden elements and reads the page's `main` or `article` when it
 has one. It checks public addresses at connection time and on redirects, and
-bounds response size and time. It does not execute JavaScript or extract PDFs;
-those and refused pages keep their snippets, marked as such. Choose
+bounds response size and time. It does not execute JavaScript, and it reads
+PDFs only with LiteParse set up (below); other PDFs and refused pages keep
+their snippets, marked as such. Choose
 Firecrawl, Exa or Tavily for broader extraction support. Snippet evidence
 is explicitly identified to analysis and checking, not represented as a
 full page.
+
+### PDFs: LiteParse
+
+| Key | Default | Env override | Meaning |
+| --- | ------- | ------------ | ------- |
+| `liteparse_path` | empty (off) | `LITEPARSE_PATH`, `DEEP_RESEARCH_LITEPARSE_PATH` | LiteParse's `lit` command, a name on `PATH` or a full path |
+| `liteparse_max_pages` | `50` | `DEEP_RESEARCH_LITEPARSE_MAX_PAGES` | pages of a PDF read at most |
+| `liteparse_timeout` | `60s` | `DEEP_RESEARCH_LITEPARSE_TIMEOUT` | how long `lit` gets for one PDF before it is stopped; give a unit, as in `90s` |
+
+With `liteparse_path` set, the built-in reader (`scraper: direct`, and the
+URLs a model names when there is no scraper) downloads a PDF it meets, up
+to 20 MiB, and reads it with `lit parse - --format markdown --no-ocr`
+instead of keeping the search snippet. It is never detected on its own: an
+installed `lit` does nothing until this key names it. A PDF `lit` cannot
+read in time, or at all, keeps its snippet, and the run goes on. Pages read
+this way carry the reader `liteparse` in the run's `.json`; `--revisit`
+reads with the built-in HTML reader only. Installing `lit`, and what its
+text looks like: [services.md](services.md#reading-pdfs-with-liteparse-optional).
+`drsh doctor` runs `lit --version` when the key is set.
 
 ### Hosted search: Exa, Tavily and Brave
 
@@ -247,7 +267,7 @@ names are still read as a fallback, so existing `.env` files keep working.
 Each of these can also be written in `config.yaml` under the lower-case key
 (`openai_base_url`, `openai_model`, `harness`, `searxng_url`, `firecrawl_url`,
 `firecrawl_api_key`, `search_engine`, `scraper`, `exa_api_key`,
-`tavily_api_key`, `brave_api_key`); the environment variable wins where both are set. Keep
+`tavily_api_key`, `brave_api_key`, `liteparse_path`); the environment variable wins where both are set. Keep
 keys in `auth.json` (`drsh setup` puts them there) or `.env`, not in the
 config file.
 
@@ -333,6 +353,9 @@ the run says so once and leaves it out from then on.
 | `clarify` | `auto` | before planning, ask up to three questions about what the question leaves open, none for a clear one (`auto`), or never (`off`). Only runs someone can answer ask: the terminal and the serve page. `--clarify` for one run, `/clarify` on the start screen. Another value fails the load |
 | `concurrency` | `3` | searches at once, at most: a plan with more sub-topics queues its sub-agents. It is the ceiling and the starting point: a run may be given `1` up to it (`--concurrency`, `/concurrency`, the serve page, the Pi extension's `concurrency`), never more, and a value above it is refused before any call. Below `3` it also caps model calls at once; at `3` or more they go up to 8, the fact-check's parallel calls. Precedence: `--concurrency` (`0` means unset), then the plan's (`--plan`, a checkpoint), then this key (env > `config.yaml` > `3`), always under the ceiling. A replay runs its sub-agents one at a time whatever is set. Both limits adapt to 429s: see [Rate limits](#rate-limits) Formerly `parallelism` (`DEEP_RESEARCH_PARALLELISM`), which is still read; `concurrency` wins when both are set |
 | `update_check` | `true` | once a day, in the background, look up the latest release, and say in one line on the start screen and in `drsh serve`'s banner when it is newer than this one; never under `-p`, `--jsonl` or a pipe, never for a source build, and never a prompt. `false` turns off the check and the line (see `update` in [usage](usage.md)) |
+| `liteparse_path` | empty (off) | LiteParse's `lit` command, which reads PDFs for the built-in reader (see [PDFs: LiteParse](#pdfs-liteparse)) |
+| `liteparse_max_pages` | `50` | pages of a PDF `lit` reads at most |
+| `liteparse_timeout` | `60s` | how long `lit` gets for one PDF; a duration needs its unit, as for `run_timeout` |
 | `reasoning_effort.<phase>` | see below | how hard each phase's model reasons: `default`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |
 
 ### Reasoning effort
@@ -628,3 +651,9 @@ by the scraper itself, not here, so a name that
 resolves into private space is not caught by this check: run a self-hosted
 Firecrawl where you would run any other service that fetches arbitrary URLs,
 not somewhere it can reach admin interfaces.
+
+LiteParse (`liteparse_path`) is not a fetcher: the built-in reader downloads
+the PDF under these checks and hands `lit` the bytes on its standard input,
+so `lit` reads untrusted files but never reaches the network on a URL's
+behalf. A malformed PDF is stopped by `liteparse_timeout`; `lit` runs with
+your user's rights and no memory limit of its own.

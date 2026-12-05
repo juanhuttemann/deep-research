@@ -482,7 +482,8 @@ The pages are read before the sub-topics search, always by the built-in
 reader, which fetches each page itself: a hosted reader (Firecrawl, Exa,
 Tavily) may answer from its cache and does not say where redirects led.
 Under `--domains` every redirect is held to the list before it is followed.
-A page only a browser can render, or a PDF, comes back `unreadable`. A page
+A page only a browser can render, or a PDF, comes back `unreadable` (a
+revisit does not use LiteParse, even with `liteparse_path` set). A page
 that is read is a source like any other. Its text is the page as it is now, it is cited under the URL the text
 came from, and the analysis and fact-check judge it with the rest. A page
 that cannot be read adds nothing.
@@ -1335,7 +1336,8 @@ whether runs go through your Claude Code subscription or the key, checked
 by looking the model up;
 and where the key came from (`auth.json`, the environment or `config.yaml`);
 whether the search backend answers a real query, and which instance did;
-whether the scraper can fetch a page; and how many model requests a run at
+whether the scraper can fetch a page; with `liteparse_path` set, whether
+`lit` runs (`pdf`, see [PDFs: LiteParse](configuration.md#pdfs-liteparse)); and how many model requests a run at
 each `--mode` tier spends. With `--domains`, one more line per site says
 whether a run could search and read it (see "Researching only your own
 sites"). It exits non-zero when any check fails. `--only search` prints
@@ -1612,6 +1614,8 @@ adds explanatory substance rather than a paragraph for every claim.
 
 For fuller evidence without another service, choose `direct` in
 `drsh setup scraper`, or run with `DEEP_RESEARCH_SCRAPER=direct`. It reads
-HTML; PDFs and pages requiring JavaScript can still be snippet-only.
+HTML; PDFs and pages requiring JavaScript can still be snippet-only. PDFs
+are read too with LiteParse installed and `liteparse_path` set
+([services.md](services.md#reading-pdfs-with-liteparse-optional)).
 A report based entirely on snippets says so beside its confidence.
 The saved `.json` and `.trace.json` retain the evidence and checking details.

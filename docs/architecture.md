@@ -215,6 +215,12 @@ sites too.
 The built-in reader writes a page as Markdown through
 html-to-markdown, after pruning what is not the page's text
 (`tools.extractHTML`).
+With `liteparse_path` set, a PDF it downloads goes to LiteParse's `lit`
+command instead (`tools.LiteParse`, `DirectClient.Docs`): drsh keeps the
+download and its address checks, and `lit` reads the bytes on stdin. The
+page is named `tools.ReaderLiteParse`, never `DirectReader`, so the pinned
+HTML output and `--revisit`'s comparisons are untouched; a revisit's reader
+(`SearchTools.directReader`) never has it.
 
 A run given `--domains` checks its sites first, before the plan
 (`ui.Options.checkSources`, through the optional `agent.SourceScoper` the

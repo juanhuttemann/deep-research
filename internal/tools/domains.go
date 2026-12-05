@@ -215,6 +215,11 @@ func (c DomainCheck) Line() string {
 // them must be readable through the scraper (or come with its text, on Exa
 // and Tavily). The checks run in parallel; results keep the list's order.
 func (s *SearchTools) CheckDomains(ctx context.Context, domains []string) []DomainCheck {
+	// The check runs before the run's list is stored (ScopeTo), and doctor
+	// --domains never stores it: its reads are held to the list it is given,
+	// so a listed result that redirects off it is not proved readable by an
+	// unlisted site's PDF (see pdfScope).
+	ctx = pdfScope(ctx, s.Scraper, domains)
 	out := make([]DomainCheck, len(domains))
 	sem := make(chan struct{}, max(s.ScrapeParallelism, 1))
 	var wg sync.WaitGroup

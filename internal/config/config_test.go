@@ -108,7 +108,7 @@ var providerEnv = []string{
 	"OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL",
 	"OPENROUTER_API_KEY", "OPENROUTER_BASE_URL", "OPENROUTER_MODEL",
 	"SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY",
-	"EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY",
+	"EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY", "LITEPARSE_PATH",
 	"ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL",
 }
 
@@ -604,5 +604,50 @@ func TestAnswerEffortAndInstructions(t *testing.T) {
 	}
 	if cfg.Effort.Answer != "low" || cfg.AnswererInstructions == "" {
 		t.Errorf("answer effort %q, answerer instructions %d bytes", cfg.Effort.Answer, len(cfg.AnswererInstructions))
+	}
+}
+
+// The PDF reader's three settings come from the embedded defaults, then
+// config.yaml, then DEEP_RESEARCH_<KEY>, and the path from LITEPARSE_PATH
+// over all of them. Unset, the path is empty, which leaves PDFs to their
+// snippets.
+func TestLiteParseSettings(t *testing.T) {
+	cfg := loadIn(t, "")
+	if cfg.LiteParsePath != "" || cfg.LiteParseMaxPages != 50 || cfg.LiteParseTimeout != 60*time.Second {
+		t.Errorf("defaults: path %q, pages %d, timeout %s", cfg.LiteParsePath, cfg.LiteParseMaxPages, cfg.LiteParseTimeout)
+	}
+	cfg = loadIn(t, "liteparse_path: /opt/lit\nliteparse_max_pages: 10\nliteparse_timeout: 2m\n")
+	if cfg.LiteParsePath != "/opt/lit" || cfg.LiteParseMaxPages != 10 || cfg.LiteParseTimeout != 2*time.Minute {
+		t.Errorf("file: path %q, pages %d, timeout %s", cfg.LiteParsePath, cfg.LiteParseMaxPages, cfg.LiteParseTimeout)
+	}
+}
+
+// The environment wins over config.yaml for all three, LITEPARSE_PATH over
+// DEEP_RESEARCH_LITEPARSE_PATH, and a timeout without a unit fails the load.
+func TestLiteParseSettingsFromEnv(t *testing.T) {
+	clearProviderEnv(t)
+	cfgDir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", cfgDir)
+	writeFile(t, filepath.Join(cfgDir, "config.yaml"), "liteparse_path: /opt/lit\nliteparse_max_pages: 10\nliteparse_timeout: 2m\n")
+	t.Setenv("DEEP_RESEARCH_LITEPARSE_PATH", "lit-prefixed")
+	t.Setenv("DEEP_RESEARCH_LITEPARSE_MAX_PAGES", "7")
+	t.Setenv("DEEP_RESEARCH_LITEPARSE_TIMEOUT", "5s")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.LiteParsePath != "lit-prefixed" || cfg.LiteParseMaxPages != 7 || cfg.LiteParseTimeout != 5*time.Second {
+		t.Errorf("env: path %q, pages %d, timeout %s", cfg.LiteParsePath, cfg.LiteParseMaxPages, cfg.LiteParseTimeout)
+	}
+	t.Setenv("LITEPARSE_PATH", "lit-env")
+	if cfg, err = Load(); err != nil || cfg.LiteParsePath != "lit-env" {
+		t.Errorf("LITEPARSE_PATH should win: %q, %v", cfg.LiteParsePath, err)
+	}
+	if o := cfg.SearchOptions(); o.LiteParsePath != "lit-env" || o.LiteParseMaxPages != 7 || o.LiteParseTimeout != 5*time.Second {
+		t.Errorf("search options %+v", o)
+	}
+	t.Setenv("DEEP_RESEARCH_LITEPARSE_TIMEOUT", "60")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "liteparse_timeout") {
+		t.Errorf("a timeout with no unit was accepted: %v", err)
 	}
 }
