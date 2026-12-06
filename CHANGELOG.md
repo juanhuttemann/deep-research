@@ -5,6 +5,19 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- Instant mode (`--mode instant` / `/mode instant`) now derives lexical
+  relevance terms from the question (`tools.QuestionTerms`) so off-topic search
+  results are ranked down and skipped, and filters fetched pages for lexical
+  overlap (`tools.TermOverlap`) before calling `Answer`, failing cleanly when
+  no relevant pages remain instead of summarizing unrelated scrapes.
+- Instant mode now uses a dedicated answer prompt (`writeFindings` without
+  `[source.block]` tags, research-plan boilerplate, or Summarize's 300-word
+  brief target), defensively strips stray `[N.M]` passage tags outside code
+  blocks and Markdown links, and no longer emits the misleading
+  `"follow-up round off: analysing what the plan found"` progress event.
+
 ### Changed
 
 - URL-suggestion calls (search-off mode, search-fallback suggestions, and

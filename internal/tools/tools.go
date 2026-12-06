@@ -667,7 +667,13 @@ func (s *SearchTools) Search(ctx context.Context, query string, terms []string) 
 	// spent every slot on whatever they ranked first, which on a long
 	// technical question is routinely unrelated to it; the pages that answer
 	// the question are usually present but buried below them.
-	ranked, offTopic := rankByRelevance(s.inScope(ctx, dedupeResults(searchResults)), terms)
+	inScope := s.inScope(ctx, dedupeResults(searchResults))
+	var ranked, offTopic []ScoredResult
+	if anyTermMatch(ctx) {
+		ranked, offTopic = rankByRelevanceAny(inScope, terms)
+	} else {
+		ranked, offTopic = rankByRelevance(inScope, terms)
+	}
 	ranked, known := s.splitKnown(ranked)
 	if len(ranked) > s.MaxURLsPerQuery {
 		// Results past the budget were not rejected, only not reached, so they
@@ -885,6 +891,22 @@ type fetchStartKey struct{}
 // read.
 func WithFetchStart(ctx context.Context, onStart func(url string)) context.Context {
 	return context.WithValue(ctx, fetchStartKey{}, onStart)
+}
+
+type anyTermMatchKey struct{}
+
+// WithAnyTermMatch marks a search context whose relevance terms come from raw
+// question tokens (instant mode) rather than a planner's two to five curated
+// terms. Search still ranks by share of matched terms and drops zero-overlap
+// results, but keeps any positive match even when six or more terms were
+// extracted.
+func WithAnyTermMatch(ctx context.Context) context.Context {
+	return context.WithValue(ctx, anyTermMatchKey{}, true)
+}
+
+func anyTermMatch(ctx context.Context) bool {
+	v, _ := ctx.Value(anyTermMatchKey{}).(bool)
+	return v
 }
 
 // offTopicRester is an engine that can rest the instance whose answer was

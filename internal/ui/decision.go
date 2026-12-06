@@ -12,6 +12,10 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/compute"
 	"github.com/juanhuttemann/deep-research/internal/tools"
+	"github.com/yuin/goldmark/ast"
+	extast "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/text"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -970,9 +974,382 @@ func writeChoice(sb *strings.Builder, r agent.Recommendation) {
 // nothing to a reader of the report.
 var claimRefs = regexp.MustCompile(`\s*[(\[](?:(?:[cmkr]\d+(?:\.\d+)?|(?:findings?|entr(?:y|ies)|sources?)\s+\d+)(?:\s*[,;]\s*|\s+and\s+)?)+[)\]]`)
 
+// answerInternalRef matches stray internal passage tags ("[1.1]", "[1.1, 2.3]")
+// and claim/finding refs ("(c1)", "(finding 2)") on a single line.
+var answerInternalRef = regexp.MustCompile(`\[\d+\.\d+(?:[ \t]*[,;][ \t]*\d+\.\d+)*\]|[(\[](?:(?:[cmkr]\d+(?:\.\d+)?|(?:findings?|entr(?:y|ies)|sources?)[ \t]+\d+)(?:[ \t]*[,;][ \t]*|[ \t]+and[ \t]+)?)+[)\]]`)
+
 // readerText is a statement as the answer prints it, without claim IDs.
 func readerText(s string) string {
 	return strings.TrimSpace(claimRefs.ReplaceAllString(s, ""))
+}
+
+// cleanAnswerSummary cleans an instant answer's report with all of its link
+// reference definitions in scope, then keeps Executive aligned with the
+// cleaned report (re-deriving it when it came from ExtractExecutive, or
+// cleaning an independent excerpt with the report's reference definitions).
+func cleanAnswerSummary(summary *agent.Summary) {
+	if summary == nil {
+		return
+	}
+	rawReport, rawExec := summary.Report, summary.Executive
+	pctx := parser.NewContext()
+	summary.Report = cleanAnswerText(rawReport, pctx)
+	if rawExec == "" {
+		return
+	}
+	if rawExec == agent.ExtractExecutive(rawReport) {
+		summary.Executive = agent.ExtractExecutive(summary.Report)
+		return
+	}
+	summary.Executive = cleanAnswerText(rawExec, pctx)
+}
+
+// cleanAnswerText removes stray internal passage tags ("[1.1]") and claim or
+// finding refs from Markdown prose using goldmark's AST so code blocks
+// (fenced, indented, nested in blockquotes or lists), inline code spans,
+// inline links, resolved reference links and their definitions stay intact.
+// When pctx is non-nil, its link reference definitions remain in scope.
+func cleanAnswerText(s string, pctx parser.Context) string {
+	if s == "" {
+		return ""
+	}
+	info := answerProseMask([]byte(s), pctx)
+	locs := answerInternalRef.FindAllIndex(info.masked, -1)
+	if len(locs) == 0 {
+		return s
+	}
+	var out strings.Builder
+	pos := 0
+	var carryOpeners []int
+	for _, loc := range locs {
+		start, end := loc[0], loc[1]
+		if start < pos {
+			continue
+		}
+		openers := info.emphOpeners[start]
+		if start == pos && len(carryOpeners) > 0 {
+			openers = append(slices.Clone(carryOpeners), openers...)
+		}
+		carryOpeners = nil
+		out.WriteString(s[pos:start])
+		pos = end
+		closingEmph := len(info.emphClosers[end]) > 0
+		if closingEmph && trimClosingEmphasisBreak(&out) {
+			escapeClosingBackslash(&out)
+			continue
+		}
+		if trimLineSpace(&out) {
+			if closingEmph {
+				escapeClosingBackslash(&out)
+			}
+			continue
+		}
+		pos, carryOpeners = settleRemovedTag(&out, s, pos, openers, info.inQuote[start])
+	}
+	out.WriteString(s[pos:])
+	return strings.Trim(out.String(), "\n")
+}
+
+// escapeClosingBackslash doubles an unescaped literal backslash that trimming
+// placed immediately before a closing emphasis delimiter ("**Lift limit\ \n[1.1]**"
+// -> "**Lift limit\\**"), keeping the literal backslash without escaping '*'.
+func escapeClosingBackslash(out *strings.Builder) {
+	if hasOddTrailingBackslashes(out.String()) {
+		out.WriteByte('\\')
+	}
+}
+
+// trimClosingEmphasisBreak removes every trailing line break (LF or CRLF,
+// including a backslash hard break and any blockquote continuation markers or
+// horizontal spaces on emptied lines) when a removed tag sat at the end of an
+// emphasis/strikethrough span ("**Lift limit\n[1.1]**",
+// "**Lift limit\\\n[1.1]**", "**Lift limit\n[1.1]\n[1.2]**",
+// "> **Lift limit\n> [1.1]**"), so the closing delimiter stays attached to the
+// preceding word without being escaped.
+func trimClosingEmphasisBreak(out *strings.Builder) bool {
+	cur := out.String()
+	trimmedAny := false
+	for {
+		lineStart := strings.LastIndexByte(cur, '\n')
+		if lineStart < 0 || !onlySpaceOrQuote(cur[lineStart+1:]) {
+			break
+		}
+		prevEnd := lineStart
+		if prevEnd > 0 && cur[prevEnd-1] == '\r' {
+			prevEnd--
+		}
+		if hasOddTrailingBackslashes(cur[:prevEnd]) {
+			prevEnd--
+		}
+		cur = strings.TrimRight(cur[:prevEnd], " \t")
+		trimmedAny = true
+	}
+	if !trimmedAny {
+		return false
+	}
+	out.Reset()
+	out.WriteString(cur)
+	return true
+}
+
+func hasOddTrailingBackslashes(s string) bool {
+	n := 0
+	for i := len(s) - 1; i >= 0 && s[i] == '\\'; i-- {
+		n++
+	}
+	return n%2 == 1
+}
+
+func onlySpaceOrQuote(s string) bool {
+	for i := range len(s) {
+		if s[i] != ' ' && s[i] != '\t' && s[i] != '>' {
+			return false
+		}
+	}
+	return true
+}
+
+// settleRemovedTag fixes whitespace and empty Markdown emphasis around a
+// removed tag when no preceding space was trimmed. openers holds the exact
+// delimiter widths of emphasis/strikethrough spans whose opening text begins
+// at the removed tag (outermost to innermost), so nested runs such as
+// "***[1.1]* Lift.**" peel only the inner span's delimiter width while
+// keeping the outer span intact. Any remaining unclosed openers carry forward
+// if another stripped tag immediately follows.
+func settleRemovedTag(out *strings.Builder, s string, pos int, openers []int, inQuote bool) (int, []int) {
+	for len(openers) > 0 {
+		w := openers[len(openers)-1]
+		ch, run := trailingEmphasisOpener(out.String())
+		if run < w {
+			break
+		}
+		if !hasPrefixRepeat(s[pos:], ch, w) {
+			return skipEmphasisSpace(s, pos, inQuote), openers
+		}
+		cur := out.String()
+		out.Reset()
+		out.WriteString(cur[:len(cur)-w])
+		pos += w
+		openers = openers[:len(openers)-1]
+	}
+	if trimLineSpace(out) {
+		return pos, nil
+	}
+	if lineHasOnlyIndent(out.String()) {
+		return skipHorizSpace(s, pos), nil
+	}
+	return pos, nil
+}
+
+// skipEmphasisSpace skips horizontal whitespace and a line break (LF, CRLF, or
+// backslash hard break, plus blockquote continuation markers when inside a
+// parsed blockquote container, including blockquotes nested inside lists)
+// after a removed leading tag inside emphasis so the opening delimiter stays
+// attached to the following text.
+func skipEmphasisSpace(s string, pos int, inQuote bool) int {
+	pos = skipHorizSpace(s, pos)
+	if pos < len(s) && s[pos] == '\\' && (hasPrefixRepeat(s[pos+1:], '\n', 1) || strings.HasPrefix(s[pos+1:], "\r\n")) {
+		pos++
+	}
+	if pos+1 < len(s) && s[pos] == '\r' && s[pos+1] == '\n' {
+		pos++
+	}
+	if pos < len(s) && s[pos] == '\n' {
+		pos = skipHorizSpace(s, pos+1)
+		if inQuote {
+			for pos < len(s) && s[pos] == '>' {
+				pos = skipHorizSpace(s, pos+1)
+			}
+		}
+	}
+	return pos
+}
+
+// trailingEmphasisOpener returns the delimiter byte ('*', '_', '~') and run
+// length if s ends with an emphasis/strikethrough delimiter run.
+func trailingEmphasisOpener(s string) (byte, int) {
+	if len(s) == 0 {
+		return 0, 0
+	}
+	ch := s[len(s)-1]
+	if ch != '*' && ch != '_' && ch != '~' {
+		return 0, 0
+	}
+	i := len(s)
+	for i > 0 && s[i-1] == ch {
+		i--
+	}
+	return ch, len(s) - i
+}
+
+func hasPrefixRepeat(s string, ch byte, n int) bool {
+	if len(s) < n {
+		return false
+	}
+	for i := range n {
+		if s[i] != ch {
+			return false
+		}
+	}
+	return true
+}
+
+// firstEmphTextStart returns the starting byte offset of the first non-empty
+// text node inside emphasis/strikethrough node n, unless a non-text inline
+// (such as a code span or link) comes first.
+func firstEmphTextStart(n ast.Node) (int, bool) {
+	pos, found := -1, false
+	_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering || c == n {
+			return ast.WalkContinue, nil
+		}
+		switch t := c.(type) {
+		case *ast.Emphasis, *extast.Strikethrough:
+			return ast.WalkContinue, nil
+		case *ast.Text:
+			if t.Segment.Start < t.Segment.Stop {
+				pos, found = t.Segment.Start, true
+				return ast.WalkStop, nil
+			}
+			return ast.WalkContinue, nil
+		default:
+			return ast.WalkStop, nil
+		}
+	})
+	return pos, found
+}
+
+// lastEmphTextStop returns the ending byte offset of the last non-empty text
+// node inside emphasis/strikethrough node n, unless a non-text inline (such as
+// a code span or link) comes last.
+func lastEmphTextStop(n ast.Node) (int, bool) {
+	pos, found := -1, false
+	_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering || c == n {
+			return ast.WalkContinue, nil
+		}
+		switch t := c.(type) {
+		case *ast.Emphasis, *extast.Strikethrough:
+			return ast.WalkContinue, nil
+		case *ast.Text:
+			if t.Segment.Start < t.Segment.Stop {
+				pos, found = t.Segment.Stop, true
+			}
+			return ast.WalkContinue, nil
+		default:
+			pos, found = -1, false
+			return ast.WalkSkipChildren, nil
+		}
+	})
+	return pos, found
+}
+
+// emphDelimiterWidth returns the delimiter width of emphasis or strikethrough
+// node n opening immediately before text offset p in src.
+func emphDelimiterWidth(n ast.Node, src []byte, p int) int {
+	if e, ok := n.(*ast.Emphasis); ok {
+		return e.Level
+	}
+	if p >= 2 && src[p-1] == '~' && src[p-2] == '~' {
+		return 2
+	}
+	return 1
+}
+
+type proseMaskInfo struct {
+	masked      []byte
+	emphOpeners [][]int
+	emphClosers [][]int
+	inQuote     []bool
+}
+
+// answerProseMask copies only editable prose text segments into a byte mask of
+// the same length as src, leaving code blocks, inline code spans, links, link
+// reference definitions, images, autolinks and raw HTML masked as 'x'. It also
+// records the delimiter widths of emphasis/strikethrough spans opening and
+// closing at each byte offset, and whether each prose byte is inside a
+// blockquote container.
+func answerProseMask(src []byte, pctx parser.Context) proseMaskInfo {
+	info := proseMaskInfo{
+		masked:      make([]byte, len(src)),
+		emphOpeners: make([][]int, len(src)),
+		emphClosers: make([][]int, len(src)+1),
+		inQuote:     make([]bool, len(src)),
+	}
+	for i, c := range src {
+		if c == '\n' {
+			info.masked[i] = '\n'
+		} else {
+			info.masked[i] = 'x'
+		}
+	}
+	var opts []parser.ParseOption
+	if pctx != nil {
+		opts = append(opts, parser.WithContext(pctx))
+	}
+	doc := markdownParser.Parse(text.NewReader(src), opts...)
+	quoteDepth := 0
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		switch t := n.(type) {
+		case *ast.CodeSpan, *ast.CodeBlock, *ast.FencedCodeBlock,
+			*ast.Link, *ast.Image, *ast.AutoLink, *ast.RawHTML, *ast.HTMLBlock:
+			return ast.WalkSkipChildren, nil
+		case *ast.Blockquote:
+			if entering {
+				quoteDepth++
+			} else {
+				quoteDepth--
+			}
+		case *ast.Emphasis, *extast.Strikethrough:
+			if entering {
+				if p, ok := firstEmphTextStart(n); ok {
+					info.emphOpeners[p] = append(info.emphOpeners[p], emphDelimiterWidth(n, src, p))
+				}
+				if p, ok := lastEmphTextStop(n); ok {
+					info.emphClosers[p] = append(info.emphClosers[p], 1)
+				}
+			}
+		case *ast.Text:
+			if entering {
+				copy(info.masked[t.Segment.Start:t.Segment.Stop], src[t.Segment.Start:t.Segment.Stop])
+				if quoteDepth > 0 {
+					for i := t.Segment.Start; i < t.Segment.Stop; i++ {
+						info.inQuote[i] = true
+					}
+				}
+			}
+		}
+		return ast.WalkContinue, nil
+	})
+	return info
+}
+
+// trimLineSpace strips trailing horizontal space on the current line of out
+// when non-space text precedes it on that line, returning whether it trimmed.
+func trimLineSpace(out *strings.Builder) bool {
+	cur := out.String()
+	lineStart := strings.LastIndexByte(cur, '\n') + 1
+	prefix := cur[lineStart:]
+	trimmed := strings.TrimRight(prefix, " \t")
+	if len(trimmed) == len(prefix) || len(trimmed) == 0 {
+		return false
+	}
+	out.Reset()
+	out.WriteString(cur[:lineStart])
+	out.WriteString(trimmed)
+	return true
+}
+
+func lineHasOnlyIndent(s string) bool {
+	lineStart := strings.LastIndexByte(s, '\n') + 1
+	return strings.TrimRight(s[lineStart:], " \t") == ""
+}
+
+func skipHorizSpace(s string, pos int) int {
+	for pos < len(s) && (s[pos] == ' ' || s[pos] == '\t') {
+		pos++
+	}
+	return pos
 }
 
 // Why nothing was approved. A single "no recommendation passed" read as the

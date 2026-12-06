@@ -1,9 +1,12 @@
 package tools
 
 import (
+	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/text/transform"
 )
@@ -382,5 +385,491 @@ func TestExcerptWithRefsKeepsSecondBlockForCitingClaim(t *testing.T) {
 	got := ExcerptWithRefs(b.String(), "AlphaStore", 400, []string{"AlphaStore uses append-only segments and reached 42,500 writes/sec on NVMe"}, nil, 500)
 	if !strings.Contains(got, "append-only segments") || !strings.Contains(got, "42,500 writes/sec") {
 		t.Errorf("expected both blocks of citing claim to survive:\n%s", got)
+	}
+}
+
+func TestQuestionTermsExtractsDistinctiveTokens(t *testing.T) {
+	cases := []struct {
+		name     string
+		question string
+		want     []string
+	}{
+		{
+			name:     "english interrogative and stopwords filtered",
+			question: "How much did the Orion Bridge project cost?",
+			want:     []string{"Orion", "Bridge", "project", "cost"},
+		},
+		{
+			name:     "qualified identifiers preserved",
+			question: "What are the trade-offs between sync.Mutex and sync.RWMutex in Go?",
+			want:     []string{"trade", "offs", "sync.Mutex", "sync.RWMutex"},
+		},
+		{
+			name:     "contractions filtered",
+			question: "Why doesn't AcmeDB support nested transactions?",
+			want:     []string{"AcmeDB", "support", "nested", "transactions"},
+		},
+		{
+			name:     "non-english accents preserved and deduped by fold",
+			question: "¿Cuánto costó la energía nuclear y la energia solar en Iberia?",
+			want:     []string{"Cuánto", "costó", "energía", "nuclear", "solar", "Iberia"},
+		},
+		{
+			name:     "unsegmented japanese abstains rather than keeping clause",
+			question: "東京の人口は？",
+			want:     nil,
+		},
+		{
+			name:     "punctuated unsegmented japanese abstains rather than keeping clauses",
+			question: "東京と大阪、人口が多いのはどちらですか？",
+			want:     nil,
+		},
+		{
+			name:     "mixed japanese with segmented latin identifiers keeps latin terms",
+			question: "PostgreSQL と MySQL、どちらが速い？",
+			want:     []string{"PostgreSQL", "MySQL"},
+		},
+		{
+			name:     "short or stopword-only yields none",
+			question: "What is it?",
+			want:     nil,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := QuestionTerms(tc.question)
+			if len(got) != len(tc.want) {
+				t.Fatalf("QuestionTerms(%q) = %q, want %q", tc.question, got, tc.want)
+			}
+			for i := range tc.want {
+				if got[i] != tc.want[i] {
+					t.Errorf("QuestionTerms(%q)[%d] = %q, want %q (all=%q)", tc.question, i, got[i], tc.want[i], got)
+				}
+			}
+		})
+	}
+}
+
+func TestTermOverlapScoresDistinctiveTermsAndAbstains(t *testing.T) {
+	terms := QuestionTerms("How much did the Orion Bridge project cost?")
+	if got := TermOverlap("The Orion Bridge project cost 420 million credits.", terms); got <= 0 {
+		t.Errorf("on-topic page scored %.2f, want > 0", got)
+	}
+	// Stopwords alone must not create overlap with an off-topic page.
+	if got := TermOverlap("How much did the bakery charge for what was in the window?", terms); got != 0 {
+		t.Errorf("off-topic page with stopwords scored %.2f, want 0", got)
+	}
+	// Qualified identifiers match their bare last segment.
+	idTerms := QuestionTerms("How does sync.RWMutex handle writer starvation?")
+	if got := TermOverlap("RWMutex blocks readers when a writer waits.", idTerms); got <= 0 {
+		t.Errorf("bare identifier page scored %.2f, want > 0", got)
+	}
+	// Non-English accents match unaccented spellings.
+	esTerms := QuestionTerms("¿Cuánto costó la energía nuclear?")
+	if got := TermOverlap("La energia nuclear tuvo un costo elevado.", esTerms); got <= 0 {
+		t.Errorf("unaccented Spanish page scored %.2f, want > 0", got)
+	}
+	// Fewer than minDistinctiveTerms abstains (returns 1) rather than dropping.
+	for _, few := range [][]string{nil, {"Valkey"}, {"東京の人口は"}, {"Go", "Valkey"}} {
+		if got := TermOverlap("Completely unrelated text.", few); got != 1 {
+			t.Errorf("TermOverlap with %q = %.2f, want 1 (abstain)", few, got)
+		}
+	}
+}
+
+func TestQuestionTermsFiltersOffTopicSearchResults(t *testing.T) {
+	terms := QuestionTerms("What is the payload capacity of the Borealis cargo glider?")
+	in := []SearchResult{
+		{Title: "Spring nursery bulb prices", URL: "https://nursery.example/bulbs", Content: "Seasonal flower bulbs delivered weekly."},
+		{Title: "Borealis glider technical sheet", URL: "https://aero.example/borealis", Content: "The Borealis cargo glider carries a 900 kg payload."},
+		{Title: "Local bus timetable", URL: "https://transit.example/bus", Content: "Weekday departures every fifteen minutes."},
+	}
+	kept, skipped := rankByRelevance(in, terms)
+	if len(kept) != 1 || kept[0].URL != "https://aero.example/borealis" {
+		t.Fatalf("kept = %+v, want only borealis page", kept)
+	}
+	if len(skipped) != 2 {
+		t.Errorf("skipped = %d, want 2 off-topic results", len(skipped))
+	}
+}
+
+// Canonically equivalent NFC and NFD spellings must produce the same terms,
+// search relevance decisions, and page overlap scores.
+func TestQuestionTermsMatchesNFCAndNFDSpellings(t *testing.T) {
+	nfc := "Âge moyen ?"
+	nfd := "A\u0302ge moyen ?"
+	nfcTerms := QuestionTerms(nfc)
+	nfdTerms := QuestionTerms(nfd)
+	if !slices.Equal(nfcTerms, nfdTerms) || len(nfcTerms) != 2 {
+		t.Fatalf("NFC terms = %q, NFD terms = %q; want identical 2-term slice", nfcTerms, nfdTerms)
+	}
+	relevant := "L'age moyen des conducteurs est de 41 ans."
+	unrelated := "Horaires d'ouverture de la boulangerie locale."
+	for _, terms := range [][]string{nfcTerms, nfdTerms} {
+		if got := TermOverlap(relevant, terms); got <= 0 {
+			t.Errorf("relevant page scored %.2f for %q, want > 0", got, terms)
+		}
+		if got := TermOverlap(unrelated, terms); got != 0 {
+			t.Errorf("unrelated page scored %.2f for %q, want 0", got, terms)
+		}
+		kept, skipped := rankByRelevance([]SearchResult{
+			{Title: "Boulangerie", URL: "https://shop.example/bread", Content: unrelated},
+			{Title: "Statistiques", URL: "https://stats.example/age", Content: relevant},
+		}, terms)
+		if len(kept) != 1 || kept[0].URL != "https://stats.example/age" || len(skipped) != 1 {
+			t.Errorf("rankByRelevance(%q): kept=%+v skipped=%+v", terms, kept, skipped)
+		}
+	}
+}
+
+// Instant mode extracts all distinctive question terms (often 6+), so a sparse
+// relevant hit matching 1 of 7 terms must not be rejected by checked mode's
+// 20% planner floor, while checked mode keeps its 20% floor unchanged.
+func TestInstantSearchKeepsSparseRelevantHitWithManyTerms(t *testing.T) {
+	q := "How fast does the Borealis cargo glider fly in cold weather?"
+	terms := QuestionTerms(q)
+	if len(terms) < 6 {
+		t.Fatalf("QuestionTerms(%q) = %q, want >= 6 terms", q, terms)
+	}
+	srv := newSearXNGServer(t, []map[string]any{
+		{"title": "Spring nursery bulb prices", "url": "https://nursery.example/bulbs", "content": "Seasonal bulbs delivered weekly."},
+		{"title": "Borealis", "url": "https://aero.example/borealis", "content": ""},
+	})
+	st := newSearchTools(srv.URL, "", 5*time.Second)
+	st.Scraper = nil // keep snippet/title without live HTTP fetch
+	st.MaxURLsPerQuery = 2
+
+	// Instant search context keeps the sparse 1/7 hit and drops the 0/7 hit.
+	res, err := st.Search(WithAnyTermMatch(context.Background()), q, terms)
+	if err != nil {
+		t.Fatalf("instant search failed: %v", err)
+	}
+	if len(res.URLsFound) != 1 || res.URLsFound[0] != "https://aero.example/borealis" {
+		t.Fatalf("instant URLsFound = %q, want only borealis hit", res.URLsFound)
+	}
+	if len(res.Skipped) != 1 || res.Skipped[0].URL != "https://nursery.example/bulbs" {
+		t.Errorf("instant Skipped = %+v, want only nursery noise", res.Skipped)
+	}
+
+	// Checked mode preserves the 20% minRelevance cutoff (1/7 < 0.2).
+	checkedKept, checkedSkipped := rankByRelevance([]SearchResult{
+		{Title: "Spring nursery bulb prices", URL: "https://nursery.example/bulbs", Content: "Seasonal bulbs delivered weekly."},
+		{Title: "Borealis", URL: "https://aero.example/borealis", Content: ""},
+	}, terms)
+	if len(checkedKept) != 0 || len(checkedSkipped) != 2 {
+		t.Errorf("checked mode rankByRelevance: kept=%+v skipped=%+v, want 0 kept / 2 skipped", checkedKept, checkedSkipped)
+	}
+
+	// With both a sparse and a richer hit, instant mode still ranks richer first.
+	richKept, _ := rankByRelevanceAny([]SearchResult{
+		{Title: "Borealis", URL: "https://aero.example/sparse", Content: ""},
+		{Title: "Borealis cargo glider cold weather speeds", URL: "https://aero.example/rich", Content: "Cruise speed in cold weather."},
+	}, terms)
+	if len(richKept) != 2 || richKept[0].URL != "https://aero.example/rich" {
+		t.Errorf("instant ranking = %+v, want rich hit ranked first", richKept)
+	}
+}
+
+// Punctuation in an unsegmented script (Japanese) must not split a sentence
+// into two clause-long "terms" that cause both search ranking and post-fetch
+// overlap filtering to reject directly relevant pages.
+func TestPunctuatedJapaneseQuestionAbstainsAtBothStages(t *testing.T) {
+	q := "東京と大阪、人口が多いのはどちらですか？"
+	page := "東京都の人口は約1400万人です。大阪府の人口は約880万人です。"
+	terms := QuestionTerms(q)
+	if len(terms) != 0 {
+		t.Fatalf("QuestionTerms(%q) = %q, want empty so unsegmented clauses abstain", q, terms)
+	}
+	srv := newSearXNGServer(t, []map[string]any{
+		{"title": "日本の都市人口", "url": "https://stats.example/jp-pop", "content": page},
+	})
+	st := newSearchTools(srv.URL, "", 5*time.Second)
+	st.Scraper = nil
+	st.MaxURLsPerQuery = 2
+
+	res, err := st.Search(WithAnyTermMatch(context.Background()), q, terms)
+	if err != nil {
+		t.Fatalf("search failed: %v", err)
+	}
+	if len(res.URLsFound) != 1 || res.URLsFound[0] != "https://stats.example/jp-pop" || len(res.Skipped) != 0 {
+		t.Errorf("search dropped relevant Japanese page: urls=%q skipped=%+v", res.URLsFound, res.Skipped)
+	}
+	if got := TermOverlap(page, terms); got <= 0 {
+		t.Errorf("TermOverlap rejected relevant Japanese page: %.2f", got)
+	}
+}
+
+// Punctuation-bearing identifiers such as C++ and C# must survive instant
+// term extraction and match in both search and fetched page overlap, while
+// checked-mode rankByRelevance keeps its existing judgeable (>=3 bytes) rule.
+func TestQuestionTermsPreservesSymbolIdentifiers(t *testing.T) {
+	cppQ := "How does C++ manage heap allocation?"
+	cppTerms := QuestionTerms(cppQ)
+	if !slices.Contains(cppTerms, "C++") {
+		t.Fatalf("QuestionTerms(%q) = %q, want C++ preserved", cppQ, cppTerms)
+	}
+	cppPage := "C++ operator new obtains storage, and operator delete releases it."
+	srv := newSearXNGServer(t, []map[string]any{
+		{"title": "Nursery prices", "url": "https://nursery.example/bulbs", "content": "Seasonal bulbs delivered weekly."},
+		{"title": "C++", "url": "https://docs.example/cpp", "content": cppPage},
+	})
+	st := newSearchTools(srv.URL, "", 5*time.Second)
+	st.Scraper = nil
+	st.MaxURLsPerQuery = 2
+	res, err := st.Search(WithAnyTermMatch(context.Background()), cppQ, cppTerms)
+	if err != nil {
+		t.Fatalf("instant search failed: %v", err)
+	}
+	if len(res.URLsFound) != 1 || res.URLsFound[0] != "https://docs.example/cpp" {
+		t.Fatalf("instant URLsFound = %q, want only C++ hit", res.URLsFound)
+	}
+	if got := TermOverlap(cppPage, cppTerms); got <= 0 {
+		t.Errorf("TermOverlap rejected C++ page: %.2f", got)
+	}
+
+	csQ := "How does C# handle async tasks?"
+	csTerms := QuestionTerms(csQ)
+	if !slices.Contains(csTerms, "C#") {
+		t.Fatalf("QuestionTerms(%q) = %q, want C# preserved", csQ, csTerms)
+	}
+	csPage := "C# awaits continuations on the synchronization context."
+	kept, skipped := rankByRelevanceAny([]SearchResult{
+		{Title: "Nursery prices", URL: "https://nursery.example/bulbs", Content: "Seasonal bulbs."},
+		{Title: "C#", URL: "https://docs.example/cs", Content: ""},
+	}, csTerms)
+	if len(kept) != 1 || kept[0].URL != "https://docs.example/cs" || len(skipped) != 1 {
+		t.Errorf("rankByRelevanceAny(C#): kept=%+v skipped=%+v", kept, skipped)
+	}
+	if got := TermOverlap(csPage, csTerms); got <= 0 {
+		t.Errorf("TermOverlap rejected C# page: %.2f", got)
+	}
+
+	// Checked mode's judgeable rule remains unchanged (2-byte terms excluded).
+	if len(judgeable([]string{"C#", "mutex"})) != 1 {
+		t.Errorf("checked judgeable changed for 2-byte term: %q", judgeable([]string{"C#", "mutex"}))
+	}
+}
+
+// Significant leading punctuation such as the dot in ".NET" must stay attached
+// in instant mode so ".NET" matches .NET pages without admitting unrelated
+// "internet" pages via substring matching on "net".
+func TestQuestionTermsPreservesLeadingDotIdentifier(t *testing.T) {
+	q := "How does .NET manage heap allocation?"
+	terms := QuestionTerms(q)
+	if !slices.Contains(terms, ".NET") {
+		t.Fatalf("QuestionTerms(%q) = %q, want .NET preserved", q, terms)
+	}
+	dotNetPage := "The .NET runtime collects short-lived objects in generation zero."
+	internetPage := "Fast internet for rural homes with satellite dishes."
+	srv := newSearXNGServer(t, []map[string]any{
+		{"title": "Rural broadband", "url": "https://isp.example/rural", "content": internetPage},
+		{"title": ".NET overview", "url": "https://docs.example/dotnet", "content": dotNetPage},
+	})
+	st := newSearchTools(srv.URL, "", 5*time.Second)
+	st.Scraper = nil
+	st.MaxURLsPerQuery = 2
+
+	res, err := st.Search(WithAnyTermMatch(context.Background()), q, terms)
+	if err != nil {
+		t.Fatalf("instant search failed: %v", err)
+	}
+	if len(res.URLsFound) != 1 || res.URLsFound[0] != "https://docs.example/dotnet" {
+		t.Fatalf("instant URLsFound = %q, want only .NET hit", res.URLsFound)
+	}
+	if len(res.Skipped) != 1 || res.Skipped[0].URL != "https://isp.example/rural" {
+		t.Errorf("instant Skipped = %+v, want rural internet page skipped", res.Skipped)
+	}
+	if got := TermOverlap(dotNetPage, terms); got <= 0 {
+		t.Errorf("TermOverlap rejected .NET page: %.2f", got)
+	}
+	if got := TermOverlap(internetPage, terms); got != 0 {
+		t.Errorf("TermOverlap admitted unrelated internet page: %.2f", got)
+	}
+}
+
+// Standalone dot-prefixed identifiers with a >=4-char suffix (".local") must
+// match at their dot — including inside hostnames such as "printer.local" —
+// while rejecting both bare "local" and longer identifiers such as
+// ".localization" at both stages, and preserving qualified-name suffix matching
+// for names such as "sync.RWMutex".
+func TestInstantMatchingRequiresLeadingDotForDotPrefixedIdentifiers(t *testing.T) {
+	q := "How are .local names resolved?"
+	terms := QuestionTerms(q)
+	if !slices.Contains(terms, ".local") {
+		t.Fatalf("QuestionTerms(%q) = %q, want .local preserved", q, terms)
+	}
+	hostnamePage := "Connect to printer.local via multicast DNS."
+	bareLocalPage := "A local garden club meets on Saturdays."
+	longerDotPage := "The .localization setting enables translations."
+	srv := newSearXNGServer(t, []map[string]any{
+		{"title": "Garden club", "url": "https://garden.example/club", "content": bareLocalPage},
+		{"title": "Translations", "url": "https://i18n.example/config", "content": longerDotPage},
+		{"title": "mDNS guide", "url": "https://net.example/mdns", "content": hostnamePage},
+	})
+	st := newSearchTools(srv.URL, "", 5*time.Second)
+	st.Scraper = nil
+	st.MaxURLsPerQuery = 3
+
+	res, err := st.Search(WithAnyTermMatch(context.Background()), q, terms)
+	if err != nil {
+		t.Fatalf("instant search failed: %v", err)
+	}
+	if len(res.URLsFound) != 1 || res.URLsFound[0] != "https://net.example/mdns" {
+		t.Fatalf("instant URLsFound = %q, want only printer.local hit", res.URLsFound)
+	}
+	if len(res.Skipped) != 2 {
+		t.Errorf("instant Skipped = %+v, want bare local and .localization skipped", res.Skipped)
+	}
+	if got := TermOverlap(hostnamePage, terms); got <= 0 {
+		t.Errorf("TermOverlap rejected printer.local page: %.2f", got)
+	}
+	if got := TermOverlap(bareLocalPage, terms); got != 0 {
+		t.Errorf("TermOverlap admitted bare local page: %.2f", got)
+	}
+	if got := TermOverlap(longerDotPage, terms); got != 0 {
+		t.Errorf("TermOverlap admitted .localization page: %.2f", got)
+	}
+	// Qualified identifiers still match their bare last segment in instant mode.
+	idTerms := QuestionTerms("How does sync.RWMutex handle writer starvation?")
+	if got := TermOverlap("RWMutex blocks readers when a writer waits.", idTerms); got <= 0 {
+		t.Errorf("qualified identifier bare-segment match regressed: %.2f", got)
+	}
+}
+
+// Instant matching must require a word/identifier start boundary so inner
+// substrings such as "bats" inside "acrobats" do not pass either search or
+// fetched-page overlap, while inflections and genuine matches still pass.
+func TestInstantMatchingRequiresWordStartBoundary(t *testing.T) {
+	q := "How do bats echolocate?"
+	terms := QuestionTerms(q)
+	if !slices.Equal(terms, []string{"bats", "echolocate"}) {
+		t.Fatalf("QuestionTerms(%q) = %q, want [bats echolocate]", q, terms)
+	}
+	circusPage := "Acrobats train for circus shows every afternoon."
+	batPage := "Bats emit ultrasonic pulses to locate insects in flight."
+	srv := newSearXNGServer(t, []map[string]any{
+		{"title": "Acrobats train for circus shows", "url": "https://circus.example/acrobats", "content": circusPage},
+		{"title": "Nocturnal bats", "url": "https://bio.example/bats", "content": batPage},
+	})
+	st := newSearchTools(srv.URL, "", 5*time.Second)
+	st.Scraper = nil
+	st.MaxURLsPerQuery = 2
+
+	res, err := st.Search(WithAnyTermMatch(context.Background()), q, terms)
+	if err != nil {
+		t.Fatalf("instant search failed: %v", err)
+	}
+	if len(res.URLsFound) != 1 || res.URLsFound[0] != "https://bio.example/bats" {
+		t.Fatalf("instant URLsFound = %q, want only bat page", res.URLsFound)
+	}
+	if len(res.Skipped) != 1 || res.Skipped[0].URL != "https://circus.example/acrobats" {
+		t.Errorf("instant Skipped = %+v, want acrobats page skipped", res.Skipped)
+	}
+	if got := TermOverlap(circusPage, terms); got != 0 {
+		t.Errorf("TermOverlap admitted acrobats page: %.2f", got)
+	}
+	if got := TermOverlap(batPage, terms); got <= 0 {
+		t.Errorf("TermOverlap rejected bat page: %.2f", got)
+	}
+	// Inflections (prefix matches at a word start) still match.
+	inflectTerms := QuestionTerms("How does sync.Mutex handle lock contention?")
+	if got := TermOverlap("Mutexes serialize critical sections cleanly.", inflectTerms); got <= 0 {
+		t.Errorf("inflection match regressed: %.2f", got)
+	}
+}
+
+// Instant matching must accept complete words and recognized inflections in
+// either direction ("bat" <-> "bats") while rejecting unrelated words sharing
+// a prefix ("bat" vs "batch") at both search and fetched-page stages.
+func TestInstantMatchingRejectsUnrelatedPrefixAndMatchesInflections(t *testing.T) {
+	// Singular question "bat" must reject "batch" and keep "bats".
+	singQ := "How does a bat echolocate?"
+	singTerms := QuestionTerms(singQ)
+	batchPage := "Batch jobs run at midnight on the scheduler."
+	batsPage := "Bats emit ultrasonic pulses in complete darkness."
+	srv := newSearXNGServer(t, []map[string]any{
+		{"title": "Batch processing", "url": "https://jobs.example/batch", "content": batchPage},
+		{"title": "Nocturnal bats", "url": "https://bio.example/bats", "content": batsPage},
+	})
+	st := newSearchTools(srv.URL, "", 5*time.Second)
+	st.Scraper = nil
+	st.MaxURLsPerQuery = 2
+
+	res, err := st.Search(WithAnyTermMatch(context.Background()), singQ, singTerms)
+	if err != nil {
+		t.Fatalf("singular instant search failed: %v", err)
+	}
+	if len(res.URLsFound) != 1 || res.URLsFound[0] != "https://bio.example/bats" {
+		t.Fatalf("singular URLsFound = %q, want only bats hit", res.URLsFound)
+	}
+	if len(res.Skipped) != 1 || res.Skipped[0].URL != "https://jobs.example/batch" {
+		t.Errorf("singular Skipped = %+v, want batch hit skipped", res.Skipped)
+	}
+	if got := TermOverlap(batchPage, singTerms); got != 0 {
+		t.Errorf("TermOverlap admitted batch page for bat question: %.2f", got)
+	}
+	if got := TermOverlap(batsPage, singTerms); got <= 0 {
+		t.Errorf("TermOverlap rejected bats page for bat question: %.2f", got)
+	}
+
+	// Plural question "bats" must match singular "bat" at both stages.
+	plurQ := "How do bats echolocate?"
+	plurTerms := QuestionTerms(plurQ)
+	singBatPage := "A bat emits ultrasonic pulses to locate insects."
+	srv2 := newSearXNGServer(t, []map[string]any{
+		{"title": "Batch processing", "url": "https://jobs.example/batch", "content": batchPage},
+		{"title": "Bat acoustics", "url": "https://bio.example/bat", "content": singBatPage},
+	})
+	st2 := newSearchTools(srv2.URL, "", 5*time.Second)
+	st2.Scraper = nil
+	st2.MaxURLsPerQuery = 2
+
+	res2, err := st2.Search(WithAnyTermMatch(context.Background()), plurQ, plurTerms)
+	if err != nil {
+		t.Fatalf("plural instant search failed: %v", err)
+	}
+	if len(res2.URLsFound) != 1 || res2.URLsFound[0] != "https://bio.example/bat" {
+		t.Fatalf("plural URLsFound = %q, want only singular bat hit", res2.URLsFound)
+	}
+	if got := TermOverlap(singBatPage, plurTerms); got <= 0 {
+		t.Errorf("TermOverlap rejected singular bat page for bats question: %.2f", got)
+	}
+}
+
+// Space-delimited scripts with Unicode spacing combining marks (such as
+// Devanagari vowel signs) must keep marks inside word tokens consistently
+// across extraction and instant matching at both search and fetched-page
+// stages.
+func TestInstantMatchingPreservesUnicodeSpacingMarks(t *testing.T) {
+	q := "किताब कहानी"
+	terms := QuestionTerms(q)
+	if !slices.Equal(terms, []string{"किताब", "कहानी"}) {
+		t.Fatalf("QuestionTerms(%q) = %q, want [किताब कहानी]", q, terms)
+	}
+	matchPage := "यह किताब कहानी संग्रह है।"
+	unrelatedPage := "आज मौसम बहुत साफ है।"
+	srv := newSearXNGServer(t, []map[string]any{
+		{"title": "मौसम", "url": "https://weather.example/hi", "content": unrelatedPage},
+		{"title": "किताब कहानी", "url": "https://books.example/hi", "content": matchPage},
+	})
+	st := newSearchTools(srv.URL, "", 5*time.Second)
+	st.Scraper = nil
+	st.MaxURLsPerQuery = 2
+
+	res, err := st.Search(WithAnyTermMatch(context.Background()), q, terms)
+	if err != nil {
+		t.Fatalf("Hindi instant search failed: %v", err)
+	}
+	if len(res.URLsFound) != 1 || res.URLsFound[0] != "https://books.example/hi" {
+		t.Fatalf("Hindi URLsFound = %q, want only books hit", res.URLsFound)
+	}
+	if len(res.Skipped) != 1 || res.Skipped[0].URL != "https://weather.example/hi" {
+		t.Errorf("Hindi Skipped = %+v, want weather hit skipped", res.Skipped)
+	}
+	if got := TermOverlap(matchPage, terms); got <= 0 {
+		t.Errorf("TermOverlap rejected exact Hindi page: %.2f", got)
+	}
+	if got := TermOverlap(unrelatedPage, terms); got != 0 {
+		t.Errorf("TermOverlap admitted unrelated Hindi page: %.2f", got)
 	}
 }

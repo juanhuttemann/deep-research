@@ -5025,3 +5025,331 @@ func TestInterleavedSameNameTopicsKeepReasoningSeparate(t *testing.T) {
 		t.Errorf("headings = %q, %q; want both %q", l.thoughts[0].part, l.thoughts[1].part, "Specs")
 	}
 }
+
+// recordingTermsAssistant captures every ResearchDetail call's query and terms
+// while delegating the rest to fakeAssistant.
+type recordingTermsAssistant struct {
+	*fakeAssistant
+	queries []string
+	terms   [][]string
+}
+
+func (r *recordingTermsAssistant) ResearchDetail(ctx context.Context, query string, terms []string) (*agent.ResearchDetail, error) {
+	r.queries = append(r.queries, query)
+	r.terms = append(r.terms, slices.Clone(terms))
+	return r.fakeAssistant.ResearchDetail(ctx, query, terms)
+}
+
+// InstantPlan used to leave SubTopic.Terms nil so rankByRelevance always
+// abstained and passed noisy engine results straight to scraping. Instant mode
+// must derive distinctive terms from the question, pass them to search, and
+// keep instant runs to a single search query.
+func TestInstantModePopulatesRelevanceTermsForSearch(t *testing.T) {
+	q := "What is the payload capacity of the Borealis cargo glider?"
+	plan := InstantPlan(q, depthMode(ModeInstant), 2)
+	if len(plan.SubTopics) != 1 || len(plan.SubTopics[0].Terms) < 2 {
+		t.Fatalf("InstantPlan terms = %+v, want >= 2 distinctive terms", plan.SubTopics)
+	}
+	fa := &recordingTermsAssistant{fakeAssistant: &fakeAssistant{
+		answer: "The Borealis glider carries 900 kg.",
+		findings: map[string][]agent.Finding{q: {{
+			Query: q, Title: "Borealis specs", URL: "https://aero.example/borealis",
+			Content: "The Borealis cargo glider has a payload capacity of 900 kg.", Status: "ok",
+		}}},
+	}}
+	d := NewDriver(fa, &MultiSink{}, nil, 1)
+	if _, err := d.Run(context.Background(), plan.Instantly()); err != nil {
+		t.Fatalf("instant run failed: %v", err)
+	}
+	if len(fa.queries) != 1 || fa.queries[0] != q {
+		t.Errorf("instant searches = %q, want single query %q", fa.queries, q)
+	}
+	if len(fa.terms) != 1 || !slices.Contains(fa.terms[0], "Borealis") || !slices.Contains(fa.terms[0], "payload") {
+		t.Errorf("search terms = %q, want Borealis and payload", fa.terms)
+	}
+}
+
+// Instant mode used to spend a full Answer call summarizing fetched pages that
+// had zero lexical overlap with the question. Zero-overlap pages must be
+// dropped, and when none remain the run must fail cleanly without calling Answer.
+func TestInstantModeDropsZeroOverlapPagesAndSkipsAnswerCall(t *testing.T) {
+	q := "What is the payload capacity of the Borealis cargo glider?"
+
+	t.Run("all pages off-topic fails without answer call", func(t *testing.T) {
+		fa := &fakeAssistant{
+			answer: "should never run",
+			findings: map[string][]agent.Finding{q: {
+				{Query: q, Title: "Nursery prices", URL: "https://nursery.example/bulbs",
+					Content: "What is the best time of the year to plant tulips and spring flowers?", Status: "ok"},
+				{Query: q, Title: "Bus schedule", URL: "https://transit.example/bus",
+					Content: "How the downtown shuttle runs on weekdays and holidays.", Status: "ok"},
+			}},
+			signals: map[string][]agent.SourceSignal{q: {
+				{URL: "https://nursery.example/bulbs", Domain: "nursery.example", Status: "ok"},
+				{URL: "https://transit.example/bus", Domain: "transit.example", Status: "ok"},
+			}},
+		}
+		sink := &MultiSink{}
+		d := NewDriver(fa, sink, nil, 1)
+		_, err := d.Run(context.Background(), InstantPlan(q, depthMode(ModeInstant), 2).Instantly())
+		if err == nil || !strings.Contains(err.Error(), "no relevant evidence") {
+			t.Fatalf("err = %v, want no relevant evidence error", err)
+		}
+		if fa.answered != "" {
+			t.Errorf("Agent.Answer was called on zero-overlap pages:\n%s", fa.answered)
+		}
+		assertAllOffTopicInstantAudit(t, sink.TimelineSnapshot())
+	})
+
+	t.Run("mixed pages keeps only overlapping source", func(t *testing.T) {
+		fa := &fakeAssistant{
+			answer: "The Borealis glider carries 900 kg.",
+			findings: map[string][]agent.Finding{q: {
+				{Query: q, Title: "Nursery prices", URL: "https://nursery.example/bulbs",
+					Content: "Seasonal flower bulbs delivered weekly.", Status: "ok"},
+				{Query: q, Title: "Borealis specs", URL: "https://aero.example/borealis",
+					Content: "The Borealis cargo glider carries a 900 kg payload.", Status: "ok"},
+			}},
+			signals: map[string][]agent.SourceSignal{q: {
+				{URL: "https://nursery.example/bulbs", Domain: "nursery.example", Status: "ok"},
+				{URL: "https://aero.example/borealis", Domain: "aero.example", Status: "ok"},
+			}},
+		}
+		sink := &MultiSink{}
+		d := NewDriver(fa, sink, nil, 1)
+		res, err := d.Run(context.Background(), InstantPlan(q, depthMode(ModeInstant), 2).Instantly())
+		if err != nil {
+			t.Fatalf("instant run failed: %v", err)
+		}
+		if len(res.Findings) != 1 || res.Findings[0].URL != "https://aero.example/borealis" {
+			t.Errorf("kept findings = %+v, want only borealis page", res.Findings)
+		}
+		if strings.Contains(fa.answered, "flower bulbs") {
+			t.Errorf("off-topic page leaked into answer prompt:\n%s", fa.answered)
+		}
+		if !strings.Contains(res.Summary.Report, "written from 1 source") {
+			t.Errorf("instant note should count only the 1 kept source:\n%s", res.Summary.Report)
+		}
+		assertMixedInstantAudit(t, sink.TimelineSnapshot())
+	})
+}
+
+func assertAllOffTopicInstantAudit(t *testing.T, evs []Event) {
+	t.Helper()
+	if !slices.ContainsFunc(evs, func(e Event) bool {
+		return e.Type == Info && strings.Contains(e.Detail, "dropped 2 pages with no overlap")
+	}) {
+		t.Errorf("missing drop info event in %+v", evs)
+	}
+	for _, e := range evs {
+		if e.Type == Citation {
+			t.Errorf("off-topic instant run emitted Citation: %+v", e)
+		}
+	}
+}
+
+func assertMixedInstantAudit(t *testing.T, evs []Event) {
+	t.Helper()
+	const rejected = "https://nursery.example/bulbs"
+	const kept = "https://aero.example/borealis"
+	if !slices.ContainsFunc(evs, func(e Event) bool { return e.Type == Read && e.URL == rejected }) {
+		t.Errorf("audit trail missing Read event for rejected page %s", rejected)
+	}
+	if !slices.ContainsFunc(evs, func(e Event) bool { return e.Type == Verify && e.URL == rejected && e.Status == "offtopic" }) {
+		t.Errorf("audit trail missing offtopic Verify event for rejected page %s", rejected)
+	}
+	if slices.ContainsFunc(evs, func(e Event) bool { return e.Type == Citation && (e.URL == rejected || e.SourceURL == rejected) }) {
+		t.Errorf("rejected page %s emitted as Citation", rejected)
+	}
+	if !slices.ContainsFunc(evs, func(e Event) bool { return e.Type == Citation && e.URL == kept }) {
+		t.Errorf("missing Citation event for kept page %s", kept)
+	}
+	if !slices.ContainsFunc(evs, func(e Event) bool { return e.Type == Report && e.Sources == 1 }) {
+		t.Errorf("missing Report event with Sources=1")
+	}
+}
+
+// Driver.answer used to reuse plannedEvidencePrompt + reportShape, leaking
+// [1.1] passage tags, empty research-plan requirements, and Summarize's
+// 300-word brief target into instant mode. It must send plain findings and
+// defensively strip any stray [N.M] tags outside code blocks and links.
+func TestInstantModeUsesDedicatedAnswerPromptAndStripsPassageTags(t *testing.T) {
+	q := "What is the payload capacity of the Borealis cargo glider?"
+	fa := &fakeAssistant{
+		answer: "The Borealis glider carries 900 kg [1.1]. See [1.1](https://aero.example/borealis) and `[1.1]`.\n\n```txt\n[1.1] verbatim\n```",
+		findings: map[string][]agent.Finding{q: {{
+			Query: q, Title: "Borealis specs", URL: "https://aero.example/borealis",
+			Content: "The Borealis cargo glider carries a 900 kg payload.\n\nIts wingspan is 18 meters.", Status: "ok",
+		}}},
+	}
+	d := NewDriver(fa, &MultiSink{}, nil, 1)
+	res, err := d.Run(context.Background(), InstantPlan(q, depthMode(ModeInstant), 2).Instantly())
+	if err != nil {
+		t.Fatalf("instant run failed: %v", err)
+	}
+	for _, unwanted := range []string{
+		"[1.1]",
+		"[source.block]",
+		"Answer requirements from the research plan",
+		"About 300 words",
+		"not counting the answer section",
+	} {
+		if strings.Contains(fa.answered, unwanted) {
+			t.Errorf("answer prompt must not contain %q:\n%s", unwanted, fa.answered)
+		}
+	}
+	if !strings.Contains(fa.answered, "900 kg payload") || !strings.Contains(fa.answered, "No tables") {
+		t.Errorf("answer prompt missing finding content or concise prose guidance:\n%s", fa.answered)
+	}
+	report := res.Summary.Report
+	if strings.Contains(report, "900 kg [1.1]") {
+		t.Errorf("stray passage tag leaked into instant report:\n%s", report)
+	}
+	if !strings.Contains(report, "900 kg.") ||
+		!strings.Contains(report, "[1.1](https://aero.example/borealis)") ||
+		!strings.Contains(report, "`[1.1]`") ||
+		!strings.Contains(report, "[1.1] verbatim") {
+		t.Errorf("tag cleanup damaged prose, link or code:\n%s", report)
+	}
+}
+
+// Driver.Run used to call followUp before branching on plan.Instant, emitting
+// "follow-up round off: analysing what the plan found" on every instant run.
+func TestInstantModeSkipsMisleadingFollowUpEvent(t *testing.T) {
+	q := "What is the payload capacity of the Borealis cargo glider?"
+	fa := &fakeAssistant{
+		answer: "The Borealis glider carries 900 kg.",
+		findings: map[string][]agent.Finding{q: {{
+			Query: q, Title: "Borealis specs", URL: "https://aero.example/borealis",
+			Content: "The Borealis cargo glider carries a 900 kg payload.", Status: "ok",
+		}}},
+	}
+	instantSink := &MultiSink{}
+	d := NewDriver(fa, instantSink, nil, 1)
+	if _, err := d.Run(context.Background(), InstantPlan(q, depthMode(ModeInstant), 2).Instantly()); err != nil {
+		t.Fatalf("instant run failed: %v", err)
+	}
+	for _, e := range instantSink.TimelineSnapshot() {
+		if strings.Contains(e.Detail, "follow-up round off") || strings.Contains(e.Detail, "analysing what the plan found") {
+			t.Errorf("instant run emitted misleading follow-up event: %+v", e)
+		}
+	}
+
+	// Checked runs with --no-follow-ups still emit the notice.
+	checkedSink := &MultiSink{}
+	p := PlanFor("q", depthMode("quick"), []SubTopic{{ID: "1", Name: "Topic", Query: "q"}}, 2)
+	p.NoFollowUps = true
+	d2 := NewDriver(&fakeAssistant{summary: "report"}, checkedSink, nil, 1)
+	if _, err := d2.Run(context.Background(), p); err != nil {
+		t.Fatalf("checked run failed: %v", err)
+	}
+	if !slices.ContainsFunc(checkedSink.TimelineSnapshot(), func(e Event) bool {
+		return e.Type == Info && strings.Contains(e.Detail, "follow-up round off")
+	}) {
+		t.Errorf("checked run with NoFollowUps lost its follow-up-off event")
+	}
+}
+
+// execAnswerAssistant mimics agent.impl.Answer by deriving Executive from
+// Report via agent.ExtractExecutive.
+type execAnswerAssistant struct {
+	*fakeAssistant
+}
+
+func (e *execAnswerAssistant) Answer(ctx context.Context, prompt string) (*agent.Summary, error) {
+	sum, err := e.fakeAssistant.Answer(ctx, prompt)
+	if err != nil {
+		return nil, err
+	}
+	sum.Executive = agent.ExtractExecutive(sum.Report)
+	return sum, nil
+}
+
+// Cleaning Executive separately from Report lost link definitions placed later
+// in the report, stripping the citation label in Executive and causing
+// MarkdownReport to prepend a duplicate opening paragraph.
+func TestInstantAnswerExportPreservesReferenceLinkInExecutiveAndReport(t *testing.T) {
+	q := "What is the payload capacity of the Borealis cargo glider?"
+	raw := "See [spec][1.1] for the payload figure [2.1].\n\nDetails follow in prose.\n\n[1.1]: https://aero.example/spec"
+	fa := &execAnswerAssistant{fakeAssistant: &fakeAssistant{
+		answer: raw,
+		findings: map[string][]agent.Finding{q: {{
+			Query: q, Title: "Borealis specs", URL: "https://aero.example/spec",
+			Content: "The Borealis cargo glider carries a 900 kg payload.", Status: "ok",
+		}}},
+	}}
+	res, err := Run(context.Background(), Options{
+		Question: q, Assistant: fa, DepthMode: ModeInstant, SubTopics: 1,
+		OutDir: t.TempDir(), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, JSONL: true,
+	})
+	if err != nil {
+		t.Fatalf("instant run failed: %v", err)
+	}
+	wantOpening := "See [spec][1.1] for the payload figure."
+	if res.Report.Summary.Executive != wantOpening {
+		t.Errorf("Summary.Executive = %q, want %q", res.Report.Summary.Executive, wantOpening)
+	}
+	rawJSON, err := os.ReadFile(res.JSONPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var meta Meta
+	if err := json.Unmarshal(rawJSON, &meta); err != nil {
+		t.Fatal(err)
+	}
+	if meta.ExecutiveSummary != wantOpening {
+		t.Errorf("JSON Meta.ExecutiveSummary = %q, want %q", meta.ExecutiveSummary, wantOpening)
+	}
+	md := MarkdownReport(res.Report)
+	if !strings.Contains(md, "[1.1]: https://aero.example/spec") {
+		t.Errorf("Markdown export lost reference definition:\n%s", md)
+	}
+	if n := strings.Count(md, wantOpening); n != 1 {
+		t.Errorf("Markdown export contains opening %d times, want 1:\n%s", n, md)
+	}
+
+	// Independent Executive excerpts also resolve definitions from Report.
+	ind := &agent.Summary{
+		Report:    "## Heading\n\nSee [spec][1.1] for details.\n\n[1.1]: https://aero.example/spec",
+		Executive: "Custom summary citing [spec][1.1] and [2.2].",
+	}
+	cleanAnswerSummary(ind)
+	if ind.Executive != "Custom summary citing [spec][1.1] and." {
+		t.Errorf("independent Executive = %q, want reference link kept and stray tag stripped", ind.Executive)
+	}
+}
+
+// InstantPlan used to derive relevance terms from the 100-column search query,
+// dropping subjects appearing later in a long question so both search and
+// post-fetch overlap rejected pages that named the exact subject.
+func TestInstantPlanLongQuestionKeepsSubjectPastQueryCap(t *testing.T) {
+	q := "I am comparing equipment options for a small municipal maintenance team and need to understand the trade-offs. What is the Borealis glider's payload capacity?"
+	plan := InstantPlan(q, depthMode(ModeInstant), 2)
+	if len(plan.SubTopics[0].Query) > maxQueryLen {
+		t.Fatalf("query length = %d, want <= %d", len(plan.SubTopics[0].Query), maxQueryLen)
+	}
+	if strings.Contains(plan.SubTopics[0].Query, "Borealis") {
+		t.Fatalf("test question must place subject past maxQueryLen: query=%q", plan.SubTopics[0].Query)
+	}
+	if !slices.Contains(plan.SubTopics[0].Terms, "Borealis") {
+		t.Fatalf("InstantPlan terms = %q, want Borealis from full question", plan.SubTopics[0].Terms)
+	}
+	clipped := plan.SubTopics[0].Query
+	fa := &fakeAssistant{
+		answer: "The Borealis carries 900 kg.",
+		findings: map[string][]agent.Finding{clipped: {{
+			Query: clipped, Title: "Borealis", URL: "https://aero.example/borealis",
+			Content: "The Borealis carries 900 kg.", Status: "ok",
+		}}},
+		signals: map[string][]agent.SourceSignal{clipped: {{
+			URL: "https://aero.example/borealis", Domain: "aero.example", Status: "ok",
+		}}},
+	}
+	res, err := NewDriver(fa, &MultiSink{}, nil, 1).Run(context.Background(), plan.Instantly())
+	if err != nil {
+		t.Fatalf("long instant question rejected page naming subject past query cap: %v", err)
+	}
+	if len(res.Findings) != 1 || res.Findings[0].URL != "https://aero.example/borealis" {
+		t.Errorf("kept findings = %+v, want borealis page", res.Findings)
+	}
+}

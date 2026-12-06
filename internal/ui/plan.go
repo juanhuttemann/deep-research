@@ -287,10 +287,11 @@ func PlanFor(question string, depth DepthMode, topics []SubTopic, pin int) *Plan
 // InstantPlan is an instant run's plan, made without the planner: one
 // sub-topic, searched with the question itself. A planner call would take
 // longer than the search it plans, and for one sub-topic it can only
-// rephrase the question.
+// rephrase the question. Terms come from the full question so a subject past
+// maxQueryLen still counts for search ranking and post-fetch overlap.
 func InstantPlan(question string, depth DepthMode, perTopic int) *Plan {
 	q := clipWords(question, maxQueryLen)
-	p := PlanFor(question, depth, []SubTopic{{Name: question, Query: q}}, perTopic)
+	p := PlanFor(question, depth, []SubTopic{{Name: question, Query: q, Terms: tools.QuestionTerms(question)}}, perTopic)
 	p.Instant = true
 	return p
 }

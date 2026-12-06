@@ -21,6 +21,8 @@ import (
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/tools"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/extension"
 )
 
 // ---- test doubles ---------------------------------------------------------
@@ -3187,5 +3189,128 @@ func TestCostCountsReadOnEveryArchitecture(t *testing.T) {
 	}
 	if c := p.Cost; c.ModelCalls != 2147483648 || c.Attempts != agent.MaxCount || c.Searches != 4294967296 || c.LimitMax != agent.MaxCount {
 		t.Errorf("cost read as %+v", c)
+	}
+}
+
+func TestCleanAnswerTextStripsInternalTagsOutsideCodeAndLinks(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "inline and adjacent passage tags",
+			in:   "The bridge cost 420M [1.1]. It opened in 2024 [1.2, 2.1] and held steady [2.2][2.3].",
+			want: "The bridge cost 420M. It opened in 2024 and held steady.",
+		},
+		{
+			name: "paragraph boundary and list items preserved",
+			in:   "First paragraph [1.1].\n\n[1.2] Second paragraph.\n\n- [2.1] Bullet item\n  [2.2] Indented line",
+			want: "First paragraph.\n\nSecond paragraph.\n\n- Bullet item\n  Indented line",
+		},
+		{
+			name: "claim and finding refs stripped",
+			in:   "Throughput doubled (c1, c2) according to the report (finding 2).",
+			want: "Throughput doubled according to the report.",
+		},
+		{
+			name: "inline link and resolved reference link with definition kept",
+			in:   "See [1.1](https://acme.example/spec) and [spec][1.1], not [2.1].\n\n[1.1]: https://aero.example/spec",
+			want: "See [1.1](https://acme.example/spec) and [spec][1.1], not.\n\n[1.1]: https://aero.example/spec",
+		},
+		{
+			name: "unresolved bracketed reference strips stray tag",
+			in:   "See [draft][1.1] before release.",
+			want: "See [draft] before release.",
+		},
+		{
+			name: "inline code and unmatched backticks preserved",
+			in:   "Keep `[1.1]` and `` `[2.1]` `` in code, and `` before `[3.1]` [4.1].",
+			want: "Keep `[1.1]` and `` `[2.1]` `` in code, and `` before `[3.1]`.",
+		},
+		{
+			name: "fenced code blocks preserved",
+			in:   "Before [1.1].\n\n```go\n// [1.1] and (c1) stay inside fences\n```\n\n~~~\n[2.1] stays too\n~~~\n\nAfter [2.2].",
+			want: "Before.\n\n```go\n// [1.1] and (c1) stay inside fences\n```\n\n~~~\n[2.1] stays too\n~~~\n\nAfter.",
+		},
+		{
+			name: "indented code block preserved verbatim",
+			in:   "Intro [1.1].\n\n    [2.1] indented code stays\n\nOutro [3.1].",
+			want: "Intro.\n\n    [2.1] indented code stays\n\nOutro.",
+		},
+		{
+			name: "fenced code inside blockquote and indented code inside list preserved",
+			in:   "> Quoted [1.1].\n>\n> ```\n> [1.2] inside blockquote fence\n> ```\n\n- List item [2.1]\n\n      [2.2] indented code in list",
+			want: "> Quoted.\n>\n> ```\n> [1.2] inside blockquote fence\n> ```\n\n- List item\n\n      [2.2] indented code in list",
+		},
+		{
+			name: "emphasis opening or containing only a tag stays valid markdown",
+			in:   "**[1.1] Lift limit.** *[1.2] Wing load.* **[2.1]** Note **[2.2]** here.",
+			want: "**Lift limit.** *Wing load.* Note here.",
+		},
+		{
+			name: "nested emphasis wrapping only a tag and closing emphasis before tag",
+			in:   "**_[1.1]_** **Lift**[1.2] limit.",
+			want: "**Lift** limit.",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := cleanAnswerText(tc.in, nil); got != tc.want {
+				t.Errorf("cleanAnswerText:\ngot:  %q\nwant: %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCleanAnswerTextPreservesRenderedMarkdownEmphasis(t *testing.T) {
+	md := goldmark.New(goldmark.WithExtensions(extension.GFM))
+	render := func(src string) string {
+		var buf bytes.Buffer
+		if err := md.Convert([]byte(src), &buf); err != nil {
+			t.Fatalf("goldmark convert %q: %v", src, err)
+		}
+		return strings.TrimSpace(buf.String())
+	}
+	cases := []struct {
+		in       string
+		wantHTML string
+	}{
+		{"**[1.1] Lift limit.**", "<p><strong>Lift limit.</strong></p>"},
+		{"*[1.1] Lift limit.*", "<p><em>Lift limit.</em></p>"},
+		{"~~[1.1] Lift limit.~~", "<p><del>Lift limit.</del></p>"},
+		{"**[1.1]** Lift limit.", "<p>Lift limit.</p>"},
+		{"Text **[1.1]** more.", "<p>Text more.</p>"},
+		{"**Lift**[1.1] more.", "<p><strong>Lift</strong> more.</p>"},
+		{"**Lift!**[1.1] Next.", "<p><strong>Lift!</strong> Next.</p>"},
+		{"*(note)*[1.1] Next.", "<p><em>(note)</em> Next.</p>"},
+		{"**The *lift!*[1.1] limit.**", "<p><strong>The <em>lift!</em> limit.</strong></p>"},
+		{"**The *[1.1]* limit.**", "<p><strong>The limit.</strong></p>"},
+		{"**_[1.1]_ Lift.**", "<p><strong>Lift.</strong></p>"},
+		{"***[1.1]* Lift.**", "<p><strong>Lift.</strong></p>"},
+		{"***[1.1]** Lift.*", "<p><em>Lift.</em></p>"},
+		{"**[1.1]\nLift.**", "<p><strong>Lift.</strong></p>"},
+		{"**[1.1]\r\nLift.**", "<p><strong>Lift.</strong></p>"},
+		{"> **[1.1]\n> Lift.**", "<blockquote>\n<p><strong>Lift.</strong></p>\n</blockquote>"},
+		{"**Lift limit\n[1.1]**", "<p><strong>Lift limit</strong></p>"},
+		{"**Lift limit\r\n[1.1]**", "<p><strong>Lift limit</strong></p>"},
+		{"> **Lift limit\n> [1.1]**", "<blockquote>\n<p><strong>Lift limit</strong></p>\n</blockquote>"},
+		{"**Lift limit\n[1.1]\n[1.2]**", "<p><strong>Lift limit</strong></p>"},
+		{"**Lift limit\r\n[1.1]\r\n[1.2]**", "<p><strong>Lift limit</strong></p>"},
+		{"> **Lift limit\n> [1.1]\n> [1.2]**", "<blockquote>\n<p><strong>Lift limit</strong></p>\n</blockquote>"},
+		{"**Lift limit\\\n[1.1]**", "<p><strong>Lift limit</strong></p>"},
+		{"**Lift limit\\\r\n[1.1]**", "<p><strong>Lift limit</strong></p>"},
+		{"**Lift limit\\ \n[1.1]**", "<p><strong>Lift limit\\</strong></p>"},
+		{"**Lift limit\\ [1.1]**", "<p><strong>Lift limit\\</strong></p>"},
+		{"> **Lift limit\\\n> [1.1]**", "<blockquote>\n<p><strong>Lift limit</strong></p>\n</blockquote>"},
+		{"**[1.1]\\\nLift.**", "<p><strong>Lift.</strong></p>"},
+		{"- > **[1.1]\n  > Lift.**", "<ul>\n<li>\n<blockquote>\n<p><strong>Lift.</strong></p>\n</blockquote>\n</li>\n</ul>"},
+		{"**[1.1]\n[1.2]\nLift.**", "<p><strong>Lift.</strong></p>"},
+	}
+	for _, tc := range cases {
+		cleaned := cleanAnswerText(tc.in, nil)
+		if got := render(cleaned); got != tc.wantHTML {
+			t.Errorf("in=%q cleaned=%q rendered=%q, want %q", tc.in, cleaned, got, tc.wantHTML)
+		}
 	}
 }

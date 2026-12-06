@@ -80,6 +80,9 @@ type Driver struct {
 	// searchesEmpty are answered searches with nothing on the subject in
 	// them: every result off-topic, or none at all.
 	searchesEmpty int
+	// instantDropped counts fetched pages rejected by instant mode's
+	// zero-overlap guardrail before claiming or citing them.
+	instantDropped int
 	// searchDown is set while search is refusing: asked nothing, every
 	// instance resting, or answered with a limit or a challenge. Queries
 	// sent then fail too, and push the limit further. downAt is when the
@@ -442,13 +445,12 @@ func (d *Driver) Run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 	if err := d.thinEvidence(findings); err != nil {
 		return nil, err
 	}
+	if plan.Instant {
+		return d.answer(ctx, plan, findings)
+	}
 	findings, uncovered = d.followUp(ctx, plan, findings, uncovered)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
-	}
-
-	if plan.Instant {
-		return d.answer(ctx, plan, findings, uncovered)
 	}
 
 	d.emit(Event{Type: Phase, Phase: "Analyze", Detail: "Synthesizing findings into an answer"})
@@ -524,16 +526,25 @@ func (d *Driver) Run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 const ConfidenceUnchecked = "unchecked"
 
 // answer ends an instant run: one call writes the report from the findings,
-// in place of the analysis, the fact-check and the report call. The quote
-// check still runs, since it is the program's and costs no call: a quote in
-// no fetched page loses its quotation marks.
-func (d *Driver) answer(ctx context.Context, plan *Plan, findings []agent.Finding,
-	uncovered []string) (*agent.ResearchResult, error) {
+// in place of the analysis, the fact-check and the report call. Pages with
+// zero lexical overlap against the question's derived terms were already
+// rejected during research before claiming or citing them, so off-topic
+// scrapes never inflate source counts or waste an answer call. The quote check
+// still runs, since it is the program's and costs no call: a quote in no
+// fetched page loses its quotation marks.
+func (d *Driver) answer(ctx context.Context, plan *Plan, findings []agent.Finding) (*agent.ResearchResult, error) {
+	if len(findings) == 0 {
+		if n := d.droppedInstant(); n > 0 {
+			return nil, fmt.Errorf("no relevant evidence found: fetched %s had no overlap with the question", sourceCount(n))
+		}
+		return nil, errors.New("no relevant evidence found to answer the question")
+	}
 	d.emit(Event{Type: Phase, Phase: "Answer", Detail: "Answering from " + sourceCount(len(findings))})
-	summary, err := d.Agent.Answer(d.stage(ctx, "Answer"), plannedEvidencePrompt(plan, findings, uncovered)+reportShape(plan.Report))
+	summary, err := d.Agent.Answer(d.stage(ctx, "Answer"), answerPrompt(statedQuestion(plan), findings))
 	if err != nil {
 		return d.partial(ctx, plan, findings, nil, nil, nil, "answer failed", err)
 	}
+	cleanAnswerSummary(summary)
 	d.checkQuotes(summary, plan.Question, fetchedPages(findings), "")
 	summary.Report = instantNote(len(findings)) + summary.Report
 	summary.Confidence = ConfidenceUnchecked
@@ -541,6 +552,33 @@ func (d *Driver) answer(ctx context.Context, plan *Plan, findings []agent.Findin
 		Question: plan.Question, Title: plan.Title, Findings: findings, Summary: summary,
 		Clarifications: plan.Clarifications, Instant: true,
 	}), nil
+}
+
+func (d *Driver) droppedInstant() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.instantDropped
+}
+
+// instantTopicTerms returns the relevance terms for an instant sub-topic:
+// its own terms when present, otherwise terms derived from the question.
+func instantTopicTerms(question string, sub agent.SubTopic) []string {
+	if len(sub.Terms) > 0 {
+		return sub.Terms
+	}
+	return tools.QuestionTerms(question)
+}
+
+// answerPrompt formats an instant run's question and plain excerpts without
+// analyzer passage tags, research-plan boilerplate or Summarize's word target.
+func answerPrompt(question string, findings []agent.Finding) string {
+	var sb strings.Builder
+	sb.WriteString("Question: ")
+	sb.WriteString(question)
+	sb.WriteString("\n\nFindings:\n")
+	writeFindings(&sb, findings)
+	sb.WriteString("\nKeep the answer concise and proportional to the question; do not pad to a word target. No tables: everything in prose.\n")
+	return sb.String()
 }
 
 // instantNote opens an instant report: the reader must not take it for a
@@ -1099,7 +1137,7 @@ func (d *Driver) research(ctx context.Context, plan *Plan, prior ...agent.Findin
 				return
 			}
 			defer func() { <-sem }()
-			found[i], kept[i] = d.runSubAgent(ctx, plan.Question, sub, perSource)
+			found[i], kept[i] = d.runSubAgent(ctx, plan.Question, sub, perSource, plan.Instant)
 		}(i, sub)
 	}
 	wg.Wait()
@@ -1145,7 +1183,7 @@ func isFollowUp(id string) bool { return strings.HasPrefix(id, followUpPrefix) }
 // what the first round found.
 func (d *Driver) followUp(ctx context.Context, plan *Plan, findings []agent.Finding,
 	uncovered []string) ([]agent.Finding, []string) {
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || plan.Instant {
 		return findings, uncovered
 	}
 	if plan.NoFollowUps {
@@ -1228,7 +1266,7 @@ func mergeFindings(in []agent.Finding) []agent.Finding {
 // runSubAgent drives a single sub-agent to completion, emitting status,
 // search, read, verify, citation and token events. It returns what it
 // collected and how many of those sources it contributed.
-func (d *Driver) runSubAgent(ctx context.Context, question string, sub agent.SubTopic, perSource int) (found []agent.Finding, kept int) {
+func (d *Driver) runSubAgent(ctx context.Context, question string, sub agent.SubTopic, perSource int, instant bool) (found []agent.Finding, kept int) {
 	id := sub.ID
 	duplicates, offTopic := 0, 0
 	d.emit(Event{Type: SubAgent, SubID: id, SubName: sub.Name, SubState: "running", Line: "starting"})
@@ -1257,7 +1295,13 @@ func (d *Driver) runSubAgent(ctx context.Context, question string, sub agent.Sub
 	sctx = tools.WithSearchLog(sctx, func(msg string) {
 		d.emit(Event{Type: Info, Detail: strings.TrimSpace(msg), SubID: id, SubName: sub.Name})
 	})
-	queries := subQueries(question, sub)
+	var overlapTerms []string
+	if instant {
+		sctx = tools.WithAnyTermMatch(sctx)
+		overlapTerms = instantTopicTerms(question, sub)
+	}
+	zeroOverlap := 0
+	queries := topicQueries(question, sub, instant)
 	for qi, q := range queries {
 		if ctx.Err() != nil {
 			d.emit(Event{Type: SubAgent, SubID: id, SubName: sub.Name, SubState: "done", Line: "aborted"})
@@ -1291,74 +1335,107 @@ func (d *Driver) runSubAgent(ctx context.Context, question string, sub agent.Sub
 			d.emit(Event{Type: Info, Detail: line, SubID: id, SubName: sub.Name})
 		}
 		duplicates += d.noteKnown(id, q, det.Known)
-		for si, f := range det.Findings {
-			// The depth tier's whole effect is this budget: stop once the
-			// sub-agent has taken its share of sources.
-			if kept >= perSource {
-				d.settleSpare(det, si, id, read)
-				break
-			}
-			// A finding with no signal was never confirmed fetched. Defaulting
-			// to "ok" claimed a clean 200 for a page nothing ever requested.
-			signal := agent.SourceSignal{URL: f.URL, Domain: tools.DomainOf(f.URL), Status: "unverified"}
-			if si < len(det.Signals) {
-				signal = det.Signals[si]
-			}
-			// Carry the signal onto the finding: it is the only thing that
-			// survives into the report and the exports.
-			f.Status = signal.Status
-			read(f.URL, signal.Domain)
-			d.emit(Event{Type: Verify, URL: f.URL, Domain: signal.Domain, Status: signal.Status, Code: signal.Code, SubID: id, Line: verifyLabel(signal)})
-
-			// A dropped source retrieved nothing at all: no page text, not even
-			// a search snippet. It is reported above so the reader sees what
-			// failed, but it must not spend a slot of the budget, reach the
-			// model as a blank finding, or appear in the citation list.
-			if signal.Status == "dropped" {
-				continue
-			}
-			// Another sub-agent already took this page. It is reported so the
-			// duplication is visible, and neither counted nor cited again; it is
-			// still collected, so mergeFindings can carry this query onto the
-			// page and the model sees the passage this search was after.
-			if f.Status == "ok" {
-				d.noteInFull(f.URL)
-			}
-			if !d.claimSource(f.URL) {
-				duplicates++
-				d.emit(Event{Type: Verify, URL: f.URL, Domain: signal.Domain,
-					Status: "duplicate", SubID: id, Line: "= " + signal.Domain + " already cited"})
-				found = append(found, f)
-				// Its evidence is this topic's too. Recorded only for the
-				// pages the search knew were cited, a page two searches
-				// fetched at once left the one that lost the race with no
-				// source of its own, and the analysis was told the topic
-				// found nothing.
-				d.markRefound(id)
-				continue
-			}
-			kept++
-
-			sources, tokens := d.record()
-			d.emit(Event{Type: Token, Tokens: tokens, Sources: sources})
-			// URL and Detail repeat the source's identity in the fields the
-			// timeline export keeps; SourceTitle/SourceURL alone left every
-			// exported citation naming no source.
-			d.emit(Event{Type: Citation, SourceTitle: f.Title, SourceURL: f.URL, URL: f.URL, Detail: f.Title,
-				SubID: id, Sources: sources})
-
-			// Report progress per source, not per query. A sub-topic usually
-			// issues a single query, so query-granular progress would leave the
-			// meter at 0% for the whole search and then jump straight to 100%.
-			d.emit(Event{Type: SubAgent, SubID: id, SubName: sub.Name,
-				Progress: queryProgress(qi, len(queries), kept, perSource)})
-
-			found = append(found, f)
+		c := collectParams{
+			sub: sub, det: det, read: read, overlapTerms: overlapTerms,
+			qi: qi, nQueries: len(queries), perSource: perSource, instant: instant,
 		}
+		add, dk, dd, do, dz := d.collectFindings(c, kept)
+		found = append(found, add...)
+		kept += dk
+		duplicates += dd
+		offTopic += do
+		zeroOverlap += dz
 	}
+	d.reportInstantDrops(id, sub.Name, zeroOverlap)
 	d.emit(Event{Type: SubAgent, SubID: id, SubName: sub.Name, SubState: "done", Progress: 100,
 		Line: contributionLine(kept, duplicates, offTopic)})
 	return found, kept
+}
+
+type collectParams struct {
+	sub          agent.SubTopic
+	det          *agent.ResearchDetail
+	read         func(url, domain string)
+	overlapTerms []string
+	qi           int
+	nQueries     int
+	perSource    int
+	instant      bool
+}
+
+// collectFindings verifies, filters, claims and cites a search's findings up
+// to the sub-agent's source budget. Instant mode's zero-overlap rejection runs
+// before claiming, counting or citing so rejected pages stay in the audit read
+// trail without inflating source counts or citations.
+func (d *Driver) collectFindings(c collectParams, kept int) (found []agent.Finding, added, duplicates, offTopic, zeroOverlap int) {
+	id := c.sub.ID
+	for si, f := range c.det.Findings {
+		if kept+added >= c.perSource {
+			d.settleSpare(c.det, si, id, c.read)
+			break
+		}
+		signal := findingSignal(c.det, si, f)
+		f.Status = signal.Status
+		c.read(f.URL, signal.Domain)
+		if d.rejectInstantOverlap(id, f, signal, c.overlapTerms, c.instant) {
+			offTopic++
+			zeroOverlap++
+			continue
+		}
+		d.emit(Event{Type: Verify, URL: f.URL, Domain: signal.Domain, Status: signal.Status, Code: signal.Code, SubID: id, Line: verifyLabel(signal)})
+		if signal.Status == "dropped" {
+			continue
+		}
+		if f.Status == "ok" {
+			d.noteInFull(f.URL)
+		}
+		if !d.claimSource(f.URL) {
+			duplicates++
+			d.emit(Event{Type: Verify, URL: f.URL, Domain: signal.Domain,
+				Status: "duplicate", SubID: id, Line: "= " + signal.Domain + " already cited"})
+			found = append(found, f)
+			d.markRefound(id)
+			continue
+		}
+		added++
+		sources, tokens := d.record()
+		d.emit(Event{Type: Token, Tokens: tokens, Sources: sources})
+		d.emit(Event{Type: Citation, SourceTitle: f.Title, SourceURL: f.URL, URL: f.URL, Detail: f.Title,
+			SubID: id, Sources: sources})
+		d.emit(Event{Type: SubAgent, SubID: id, SubName: c.sub.Name,
+			Progress: queryProgress(c.qi, c.nQueries, kept+added, c.perSource)})
+		found = append(found, f)
+	}
+	return found, added, duplicates, offTopic, zeroOverlap
+}
+
+func findingSignal(det *agent.ResearchDetail, si int, f agent.Finding) agent.SourceSignal {
+	if si < len(det.Signals) {
+		return det.Signals[si]
+	}
+	return agent.SourceSignal{URL: f.URL, Domain: tools.DomainOf(f.URL), Status: "unverified"}
+}
+
+func (d *Driver) rejectInstantOverlap(id string, f agent.Finding, signal agent.SourceSignal, terms []string, instant bool) bool {
+	if !instant || signal.Status == "dropped" || tools.TermOverlap(f.Content, terms) > 0 {
+		return false
+	}
+	d.emit(Event{
+		Type: Verify, URL: f.URL, Domain: signal.Domain, Status: "offtopic", Code: signal.Code,
+		SubID: id, Line: signal.Domain + " — off-topic (no overlap)",
+	})
+	return true
+}
+
+func (d *Driver) reportInstantDrops(id, subName string, n int) {
+	if n == 0 {
+		return
+	}
+	d.mu.Lock()
+	d.instantDropped += n
+	d.mu.Unlock()
+	d.emit(Event{Type: Info, Phase: "Research", SubID: id, SubName: subName,
+		Detail: fmt.Sprintf("dropped %d %s with no overlap with the question", n, plural(n, "page", "pages"))})
 }
 
 // announceReads emits each page's Read as its fetch begins, under the ctx it
@@ -1642,6 +1719,17 @@ const minFacetCols = 30
 // be always, and on a long question it came out as the sentence clipped,
 // with the facet cut mid-phrase after it ("… with all the AI Ruby on Rails
 // 2026 Health and").
+// topicQueries returns the queries a sub-agent issues. Instant mode issues
+// only the single question query; its Terms rank and filter that search
+// rather than triggering a second terms-joined fallback query.
+func topicQueries(question string, sub agent.SubTopic, instant bool) []string {
+	queries := subQueries(question, sub)
+	if instant && len(queries) > 1 {
+		return queries[:1]
+	}
+	return queries
+}
+
 func subQueries(question string, sub agent.SubTopic) []string {
 	var out []string
 	if q := clipWords(sub.Query, maxQueryLen); q != "" {

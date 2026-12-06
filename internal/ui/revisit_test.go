@@ -291,7 +291,14 @@ func TestInstantPlansDoNotRevisit(t *testing.T) {
 	plan := newTestPlan("quick", []agent.SubTopic{{ID: "1", Name: "Flow"}})
 	plan.Instant = true
 	plan.Revisit = []Revisit{{ID: "a1.x", URL: "https://b.example/p"}}
-	fa := &revisitingAssistant{fakeAssistant: fakeAssistant{answer: "a"}}
+	q := subQueries(plan.Question, plan.SubTopics[0])[0]
+	fa := &revisitingAssistant{fakeAssistant: fakeAssistant{
+		answer: "a",
+		findings: map[string][]agent.Finding{q: {{
+			Query: q, Title: "Batteries", URL: "https://a.example/b",
+			Content: "Solid-state batteries are projected to commercialize by 2030.", Status: "ok",
+		}}},
+	}}
 	d := NewDriver(fa, &MultiSink{}, nil, 1)
 	if _, err := d.Run(context.Background(), plan); err != nil {
 		t.Fatal(err)

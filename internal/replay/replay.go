@@ -708,11 +708,12 @@ func (p *Player) Revisit(_ context.Context, _, url string) (*agent.ResearchDetai
 type Resumer struct {
 	agent.Assistant
 	bySearch map[string]Search
+	instant  bool
 }
 
 // Resume continues t on live.
 func Resume(live agent.Assistant, t *Trace) *Resumer {
-	r := &Resumer{Assistant: live, bySearch: map[string]Search{}}
+	r := &Resumer{Assistant: live, bySearch: map[string]Search{}, instant: t.Instant}
 	for _, s := range t.Searches {
 		if k := s.key(); s.Error == "" && s.Result != nil {
 			if _, seen := r.bySearch[k]; !seen {
@@ -727,6 +728,16 @@ func (r *Resumer) ResearchDetail(ctx context.Context, query string, terms []stri
 	if s, ok := r.bySearch[searchKey(query, terms)]; ok {
 		r.noteSignals(s.Result)
 		return s.Result, nil
+	}
+	// Legacy instant checkpoints recorded their single question search with no
+	// terms, while Plan.Instantly now derives lexical terms from the question.
+	// Reuse the recorded empty-terms result instead of repeating a live search;
+	// checked runs keep exact (query, terms) matching.
+	if r.instant && len(terms) > 0 {
+		if s, ok := r.bySearch[searchKey(query, nil)]; ok {
+			r.noteSignals(s.Result)
+			return s.Result, nil
+		}
 	}
 	return r.Assistant.ResearchDetail(ctx, query, terms)
 }

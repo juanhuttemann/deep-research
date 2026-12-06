@@ -67,13 +67,25 @@ An instant run (`Plan.Instant`, from the `instant` depth, `--mode instant`)
 ends differently:
 
 ```
-research → [follow-ups → follow-up research] → answer
+research → answer
 ```
 
-After research the Driver composes the analysis's input (the question, the
-findings, the sub-topics left uncovered) with the report shape and makes one
+`ui.InstantPlan` derives lexical relevance terms from the question via
+`tools.QuestionTerms` (NFC-normalized, filtering English stopwords and
+interrogatives while preserving identifiers and non-English scripts) so
+`SearchTools.Search` (with `tools.WithAnyTermMatch`) ranks by term share and
+drops zero-overlap results without a planner call, while issuing a single
+search query. During research the Driver drops fetched pages with zero
+overlap against those terms (`tools.TermOverlap`) before claiming, counting or
+citing them (preserving the read event for audit). After research it skips
+`followUp`, fails cleanly before Answer if no relevant pages remain, and
+composes a dedicated `answerPrompt` (plain `writeFindings` excerpts without
+`[source.block]` tags, plan boilerplate or Summarize's word target) for one
 call, `agent.Assistant.Answer` (`answerer_instructions`), whose prose is the
-report. There is no analysis, fact-check, repair or summarize call, so
+report. Defensive tag cleanup (`cleanAnswerText`) uses goldmark's AST to strip
+any stray `[N.M]` or internal refs from prose while leaving code blocks,
+inline code, inline links and resolved reference links/definitions intact
+before the quote check runs. There is no analysis, fact-check, repair or summarize call, so
 nothing governs the answer: its confidence is `unchecked`
 (`ui.ConfidenceUnchecked`), its report opens with a note saying so, and
 `ResearchResult.Instant` and the export's `instant` mark it. The quote check
@@ -82,7 +94,8 @@ without the planner (`ui.InstantPlan`, the question searched as asked) and
 is never put on review: `ui.Run` skips the brief and the page launches it
 without its clarify and plan steps. The bit is the plan's, so a plan file, a
 checkpoint and a trace carry it, and a resume or replay of an instant run
-ends in the answer call. Instant is a depth tier (`ui.ModeInstant`) and not quick made faster:
+ends in the answer call when relevant pages remain (or stops with an error
+before Answer if overlap filtering leaves none). Instant is a depth tier (`ui.ModeInstant`) and not quick made faster:
 quick is a checked run, and a run is instant only when it was started at
 the instant tier; a saved plan, checkpoint or trace says so in its own bit,
 never through its tier's name. The settings the tier implies

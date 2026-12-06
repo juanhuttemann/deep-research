@@ -3364,6 +3364,10 @@ func IsEmphasizedHeading(line string) bool {
 	return !strings.ContainsRune(".!?。！？", last)
 }
 
+// ExtractExecutive pulls the report's opening paragraph as its executive
+// summary, skipping leading blank lines, headings and tables.
+func ExtractExecutive(report string) string { return extractExecutive(report) }
+
 // extractExecutive pulls the report's opening paragraph as its executive
 // summary. It stops at a paragraph break rather than a fixed line count, so a
 // six-line opening is not cut mid-sentence, and it skips the leading Markdown

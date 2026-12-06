@@ -229,22 +229,30 @@ drsh -p "how much did the James Webb telescope cost?" --mode instant
 
 `instant` is a depth of its own, beside `quick`, `standard` and `deep`, and
 the only one that is not fact-checked; `quick` is still the smallest checked
-run. An instant run searches the question as asked and makes one model call,
-which answers it from the pages the search fetched, citing each, quoting
-them verbatim and saying what they leave open. There is no planner call, no
-brief to confirm, no clarifying question, no follow-up round, and no
-analysis, fact-check or report call after the search. In runs measured
-side by side on four questions it took a median of 22 seconds and about
-5 thousand tokens, against 113 seconds and 30 thousand for a quick run
-with every setting at its least.
+run. An instant run searches the question as asked, derives lexical relevance
+terms from the question to skip off-topic search results and drop fetched
+pages with zero overlap, and makes one Answer model call when relevant pages
+remain, answering concisely from them, citing each, quoting them verbatim and
+saying what they leave open. If the search engine fails or returns no usable
+results (including when every result is filtered off-topic), search fallback
+can first make a separate model call to suggest URLs to fetch. If search,
+fallback or overlap filtering leaves no relevant pages, the run stops with an
+error before Answer rather than summarizing unrelated scrapes. There is no
+planner call, no brief to confirm, no clarifying question, no follow-up round,
+and no analysis, fact-check or report call after the search. In runs measured side by side on four questions it took a median
+of 22 seconds and about 5 thousand tokens, against 113 seconds and 30 thousand
+for a quick run with every setting at its least.
 
 `--mode instant` puts every option at its least: one sub-topic (the
 question), two pages (`--sources 2`), no follow-ups, no clarifying
-questions, one search and model call at a time (`--concurrency 1`), and a `brief` report without tables (`--words 0` leaves the
-length to the format). Neither the config's values nor flags given beside
-it change that: `--mode instant --format detailed` is still a brief
-report, and the run warns that `--format` was ignored. To change one of
-them, pick another depth.
+questions, one search and model call at a time (`--concurrency 1`), and the
+report settings locked at `brief` with no tables (`--words 0`). Unlike a
+checked `brief` report, the instant answer call is not padded to a 300-word
+target; it writes concise prose proportional to the question with no tables.
+Neither the config's values nor flags given beside it change those settings:
+`--mode instant --format detailed` still runs with instant's defaults, and the
+run warns that `--format` was ignored. To change one of them, pick another
+depth.
 
 The answer is not fact-checked, and says so: the report opens with
 "_Instant answer, written from N sources in one pass and not
@@ -272,8 +280,10 @@ in the brief is refused at launch.
 plan records `"instant": true`, as the checkpoint and the trace do:
 `--plan`, `--resume` and `--replay` end the way the run they continue did,
 whatever `--mode` a replay is given, so a checked run, `quick` included, is
-never replayed unchecked. A replay of an instant trace makes its one answer
-call on the recorded evidence. The answer call's reasoning is
+never replayed unchecked. A replay of an instant trace runs the same lexical
+overlap filter on the recorded evidence and makes its one answer call when
+relevant pages remain (or stops with an error before Answer if none overlap).
+The answer call's reasoning is
 `reasoning_effort.answer`, and its instructions `answerer_instructions` in
 `agent.yaml`.
 
@@ -600,8 +610,10 @@ A replay takes its question, `--mode` and `--sources` from the trace (the
 flags override them) and runs the recorded plan whole: the plan the run
 used, with the sub-topics the brief added, not the planner's first answer.
 It writes its report under `<reports>/replay/` so the
-original is not overwritten, and is not saved to the history. It spends
-model requests on analyze, fact-check and summarize only. Its follow-up
+original is not overwritten, and is not saved to the history. A checked
+replay spends model requests on analyze, fact-check and summarize only; an
+instant replay spends one model request on answer when relevant recorded
+pages remain (and none if overlap filtering drops them all). Its follow-up
 round searches the recorded run's follow-up queries without asking the
 model for new ones, so both runs end on the same evidence; any other
 search that was not recorded fails instead of searching live. Its
@@ -611,15 +623,18 @@ searches return, which changes the pages each counts and whether it runs its
 fallback query. Two replays of one trace therefore see the same evidence,
 but a replay can differ from the live run it was recorded from by a page or
 so; compare replays with replays. `--replay` cannot be combined with `-p`.
-A replay of an instant run ends in its answer call, and of a checked run in
-the analysis and check, whatever `--mode` it is given.
-It writes the report in the shape the trace recorded, and takes `--format`,
-`--words`, `--tables` and `--effort` to change the report or cap the replay's
-reasoning effort (without `--effort`, a replay uses the current
-`reasoning_effort` config rather than the trace's cap): each replaces its own
-part of the recorded shape (`--words 600` keeps the recorded format). The
-analysis and the fact-check run again too, so a reshaped replay is not
-only the same decision written differently.
+A replay of an instant trace ends in its one answer call when relevant
+recorded pages remain (or fails before Answer if none overlap), and of a
+checked trace in analyze, fact-check and summarize, whatever `--mode` it is
+given. Both accept `--effort` to cap the replay's reasoning effort (without
+`--effort`, a replay uses the current `reasoning_effort` config rather than
+the trace's cap). A checked replay writes the report in the shape the trace
+recorded and takes `--format`, `--words` and `--tables` to reshape it: each
+replaces its own part of the recorded shape (`--words 600` keeps the recorded
+format), and analyze and fact-check run again too, so a reshaped replay is
+not only the same decision written differently. An instant replay keeps
+instant's locked settings and dedicated concise, table-free answer prompt
+(discarding `--format`, `--words` and `--tables` and any word target).
 
 An empty question is rejected, and so is a run with no API key; neither
 writes anything.

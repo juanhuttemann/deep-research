@@ -740,3 +740,38 @@ func TestTraceKeepsEveryStageField(t *testing.T) {
 		t.Errorf("trace stages %+v, want %+v", tr.Stages, stages)
 	}
 }
+
+// Legacy instant checkpoints stored the single question search with empty
+// terms. Resuming with derived terms must reuse that saved search without
+// repeating a live search, while checked runs keep exact (query, terms)
+// matching.
+func TestResumeReusesLegacyInstantSearchWithoutTerms(t *testing.T) {
+	q := "What is the payload capacity of the Borealis cargo glider?"
+	saved := &agent.ResearchDetail{Findings: []agent.Finding{{
+		Query: q, Title: "Borealis specs", URL: "https://aero.example/borealis",
+		Content: "The Borealis cargo glider carries a 900 kg payload.",
+	}}}
+	terms := []string{"payload", "capacity", "Borealis", "cargo", "glider"}
+
+	liveInstant := &live{}
+	ri := Resume(liveInstant, &Trace{
+		Question: q, Instant: true,
+		Searches: []Search{{Query: q, Result: saved}},
+	})
+	got, err := ri.ResearchDetail(context.Background(), q, terms)
+	if err != nil || liveInstant.searches != 0 || len(got.Findings) != 1 || got.Findings[0].URL != "https://aero.example/borealis" {
+		t.Fatalf("legacy instant resume: err=%v live=%d findings=%+v; want saved result with 0 live searches", err, liveInstant.searches, got)
+	}
+
+	liveChecked := &live{}
+	rc := Resume(liveChecked, &Trace{
+		Question: q, Instant: false,
+		Searches: []Search{{Query: q, Result: saved}},
+	})
+	if _, err := rc.ResearchDetail(context.Background(), q, terms); err != nil {
+		t.Fatal(err)
+	}
+	if liveChecked.searches != 1 {
+		t.Errorf("checked resume live searches = %d, want 1 (exact terms mismatch must go live)", liveChecked.searches)
+	}
+}

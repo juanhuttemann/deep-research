@@ -423,6 +423,8 @@ answerer_instructions: |
   Return the answer as clean markdown, with no code fences. Never invent
   facts or quotes: a quote must appear verbatim in the finding content you
   were given.
+  The answer is read without this input: never cite a finding by its number;
+  link its source directly.
 
 chat_instructions: |
   You answer follow-up questions about a research run that has finished.

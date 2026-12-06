@@ -1487,3 +1487,88 @@ func TestSetupModelLabel(t *testing.T) {
 		}
 	}
 }
+
+type countingSearchStub struct {
+	stub
+	searches int
+	answered int
+}
+
+func (c *countingSearchStub) ResearchDetail(_ context.Context, _ string, _ []string) (*agent.ResearchDetail, error) {
+	c.searches++
+	return &agent.ResearchDetail{}, nil
+}
+
+func (c *countingSearchStub) Answer(_ context.Context, _ string) (*agent.Summary, error) {
+	c.answered++
+	return &agent.Summary{Report: "The Borealis glider carries 900 kg.", Executive: "The Borealis glider carries 900 kg."}, nil
+}
+
+// Resuming a pre-change instant checkpoint (recorded with empty search terms)
+// must reuse the saved search without issuing a live search, and still apply
+// the post-fetch zero-overlap filter to the saved pages.
+func TestResumeLegacyInstantCheckpointReusesSavedSearchAndFiltersOverlap(t *testing.T) {
+	q := "What is the payload capacity of the Borealis cargo glider?"
+	writeCheckpoint := func(t *testing.T, content string) string {
+		t.Helper()
+		dir := t.TempDir()
+		cp := filepath.Join(dir, "instant.partial.json")
+		tr := map[string]any{
+			"question": q, "mode": "instant", "instant": true, "no_follow_ups": true,
+			"plan": []map[string]any{{"id": "1", "name": q, "query": q}},
+			"searches": []map[string]any{{
+				"query":     q,
+				"page_keys": []string{"https://aero.example/page"},
+				"result": map[string]any{
+					"findings": []map[string]any{{"query": q, "title": "Page", "url": "https://aero.example/page"}},
+					"signals":  []map[string]any{{"url": "https://aero.example/page", "domain": "aero.example", "status": "ok"}},
+				},
+			}},
+			"pages": map[string]string{"https://aero.example/page": content},
+		}
+		raw, err := json.Marshal(tr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(cp, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return cp
+	}
+
+	runResume := func(t *testing.T, cp string, a agent.Assistant) error {
+		t.Helper()
+		dir := t.TempDir()
+		cfg := config.Config{DataFile: filepath.Join(dir, "r.jsonl"),
+			Config: agent.Config{ModelCallTimeout: time.Second, SearXNGURL: "http://127.0.0.1:1"}}
+		cmd := New(func() (Deps, error) { return Deps{Assistant: always(a), Config: cfg}, nil })
+		cmd.SetOut(io.Discard)
+		cmd.SetErr(io.Discard)
+		cmd.SetIn(strings.NewReader(""))
+		cmd.SetArgs([]string{"--resume", cp, "--silent", "--reports", dir})
+		return cmd.Execute()
+	}
+
+	t.Run("overlapping saved page answers without live search", func(t *testing.T) {
+		cp := writeCheckpoint(t, "The Borealis cargo glider carries a 900 kg payload.")
+		a := &countingSearchStub{}
+		if err := runResume(t, cp, a); err != nil {
+			t.Fatalf("resume failed: %v", err)
+		}
+		if a.searches != 0 || a.answered != 1 {
+			t.Errorf("searches=%d answered=%d, want 0 live searches and 1 answer call", a.searches, a.answered)
+		}
+	})
+
+	t.Run("zero-overlap saved page fails before Answer without live search", func(t *testing.T) {
+		cp := writeCheckpoint(t, "Seasonal tulip bulbs and spring nursery hours.")
+		a := &countingSearchStub{}
+		err := runResume(t, cp, a)
+		if err == nil || !strings.Contains(err.Error(), "no relevant evidence") {
+			t.Fatalf("err = %v, want no relevant evidence error", err)
+		}
+		if a.searches != 0 || a.answered != 0 {
+			t.Errorf("searches=%d answered=%d, want 0 live searches and 0 answer calls", a.searches, a.answered)
+		}
+	})
+}

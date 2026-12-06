@@ -166,18 +166,188 @@ func (s *PageScorer) Score(page string) float64 {
 	return mentionedShare(s.terms, foldWith(s.t, " "+page))
 }
 
+// questionStopwords are English function words, interrogatives and common
+// question-framing words of three or more bytes. Filtered when deriving
+// relevance terms directly from a question (instant mode) so off-topic pages
+// mentioning only generic words do not clear lexical overlap checks;
+// non-English scripts are left untouched because they never match these keys.
+var questionStopwords = map[string]bool{
+	"what": true, "which": true, "who": true, "whom": true, "whose": true,
+	"where": true, "when": true, "why": true, "how": true,
+	"the": true, "this": true, "that": true, "these": true, "those": true,
+	"some": true, "any": true, "all": true, "both": true, "each": true,
+	"every": true, "few": true, "more": true, "most": true, "other": true,
+	"such": true, "much": true, "many": true, "several": true,
+	"you": true, "your": true, "yours": true, "she": true, "her": true,
+	"hers": true, "him": true, "his": true, "its": true, "our": true,
+	"ours": true, "they": true, "them": true, "their": true, "theirs": true,
+	"myself": true, "yourself": true, "itself": true, "ourselves": true,
+	"themselves": true, "someone": true, "anyone": true, "everyone": true,
+	"something": true, "anything": true, "everything": true, "nothing": true,
+	"are": true, "was": true, "were": true, "been": true, "being": true,
+	"have": true, "has": true, "had": true, "having": true,
+	"does": true, "did": true, "doing": true, "done": true,
+	"can": true, "could": true, "will": true, "would": true,
+	"shall": true, "should": true, "may": true, "might": true, "must": true,
+	"don": true, "doesn": true, "didn": true, "isn": true, "aren": true,
+	"wasn": true, "weren": true, "won": true, "haven": true, "hasn": true,
+	"hadn": true, "couldn": true, "shouldn": true, "wouldn": true,
+	"and": true, "but": true, "nor": true, "yet": true, "for": true,
+	"not": true, "with": true, "from": true, "into": true, "onto": true,
+	"upon": true, "about": true, "above": true, "after": true, "again": true,
+	"against": true, "between": true, "through": true, "during": true,
+	"before": true, "under": true, "over": true, "out": true, "off": true,
+	"then": true, "than": true, "there": true, "here": true, "very": true,
+	"just": true, "only": true, "also": true, "even": true, "still": true,
+	"too": true, "because": true, "until": true, "while": true, "whether": true,
+	"either": true, "neither": true, "though": true, "although": true,
+	"since": true, "without": true, "within": true, "across": true, "among": true,
+	"around": true, "behind": true, "below": true, "beside": true, "beyond": true,
+	"near": true, "toward": true, "towards": true, "via": true, "per": true,
+	"etc": true, "e.g": true, "i.e": true, "one": true, "own": true,
+	"now": true, "new": true, "way": true, "use": true, "used": true,
+	"using": true, "get": true, "got": true, "see": true, "say": true,
+	"said": true, "make": true, "made": true, "take": true, "give": true,
+	"tell": true, "explain": true, "describe": true, "please": true,
+}
+
+// unsegmentedScripts are writing systems that do not separate words with
+// spaces. Without a morphological segmenter, splitting on punctuation turns
+// whole clauses into "terms" that almost never appear verbatim in relevant
+// pages, so QuestionTerms skips tokens in these scripts and lets relevance
+// abstain unless at least two reliably segmented terms exist.
+var unsegmentedScripts = []*unicode.RangeTable{
+	unicode.Han,
+	unicode.Hiragana,
+	unicode.Katakana,
+	unicode.Thai,
+	unicode.Lao,
+	unicode.Khmer,
+	unicode.Myanmar,
+	unicode.Tibetan,
+}
+
+func hasUnsegmentedRune(s string) bool {
+	for _, r := range s {
+		if unicode.In(r, unsegmentedScripts...) {
+			return true
+		}
+	}
+	return false
+}
+
+// isWordRune reports whether r belongs inside a word token (letters, marks
+// including spacing combining marks such as Devanagari vowel signs, and
+// digits). Shared by QuestionTerms and instant matching so extraction and
+// word-boundary scanning never disagree on scripts with spacing marks.
+func isWordRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsDigit(r)
+}
+
+// QuestionTerms extracts distinctive lexical tokens from a question for
+// relevance ranking and post-fetch overlap checks when no planner ran
+// (instant mode). Normalizes to NFC before tokenizing and keeps combining
+// marks attached so canonically equivalent spellings yield identical terms,
+// skips unsegmented-script clauses that cannot be split into words locally,
+// and preserves accents and symbol/qualified identifiers (e.g. ".NET", "C++",
+// "C#", "sync.RWMutex") while deduplicating by folded form.
+func QuestionTerms(question string) []string {
+	t := newFolder()
+	seen := map[string]bool{}
+	var out []string
+	for _, raw := range strings.FieldsFunc(norm.NFC.String(question), func(r rune) bool {
+		return !isWordRune(r) && r != '.' && r != '_' && r != '+' && r != '#'
+	}) {
+		tok := cleanInstantToken(raw)
+		if tok == "" || hasUnsegmentedRune(tok) {
+			continue
+		}
+		f := foldWith(t, tok)
+		if !isInstantTerm(f) || questionStopwords[f] || seen[f] {
+			continue
+		}
+		seen[f] = true
+		out = append(out, tok)
+	}
+	return out
+}
+
+// cleanInstantToken strips sentence-boundary punctuation while preserving
+// significant identifier punctuation: a single leading dot (".NET", ".env"),
+// underscores ("__init__", "foo_bar"), internal dots ("sync.RWMutex"), and
+// trailing '+'/'#' ("C++", "C#").
+func cleanInstantToken(raw string) string {
+	tok := strings.TrimLeft(raw, "+#")
+	if strings.HasPrefix(tok, "..") {
+		tok = strings.TrimLeft(tok, ".")
+	}
+	tok = strings.TrimRight(tok, ".")
+	for _, r := range tok {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return tok
+		}
+	}
+	return ""
+}
+
+// isInstantTerm reports whether folded token f is distinctive enough for
+// instant-mode matching: at least three bytes (matching judgeable), or a
+// two-byte hash-suffixed identifier such as "c#" or "f#" that cannot match
+// inside ordinary words.
+func isInstantTerm(f string) bool {
+	return len(f) >= 3 || (len(f) == 2 && strings.HasSuffix(f, "#"))
+}
+
+// judgeableInstant keeps terms usable by instant-mode ranking and page
+// overlap, preserving distinctive symbol-bearing identifiers such as "C#"
+// alongside standard >=3-byte terms without altering checked-mode judgeable.
+func judgeableInstant(terms []string) []string {
+	var out []string
+	for _, t := range terms {
+		if isInstantTerm(fold(t)) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// TermOverlap is the share of distinctive terms that content mentions.
+// Like rankByRelevance, it abstains (returns 1) when fewer than
+// minDistinctiveTerms judgeable terms are available.
+func TermOverlap(content string, terms []string) float64 {
+	terms = judgeableInstant(terms)
+	if len(terms) < minDistinctiveTerms {
+		return 1
+	}
+	return mentionedShareWith(foldAll(terms), fold(content), containsInstantWord)
+}
+
 // mentions reports whether folded text contains the folded term. A phrase
 // counts when every one of its words does, in any order — a search engine's
 // AND query: planners write "ventajas energía nuclear" and pages say
 // "ventajas de la energía nuclear". Requiring more words can only reject, so
 // a common one inside a phrase never admits a page.
 func mentions(text, term string) bool {
+	return mentionsWith(text, term, containsWord)
+}
+
+func mentionsWith(text, term string, match func(text, w string) bool) bool {
 	for _, w := range strings.Fields(term) {
-		if !containsWord(text, w) {
+		if !match(text, w) {
 			return false
 		}
 	}
 	return true
+}
+
+func mentionedShareWith(terms []string, text string, match func(text, w string) bool) float64 {
+	matched := 0
+	for _, t := range terms {
+		if mentionsWith(text, t, match) {
+			matched++
+		}
+	}
+	return float64(matched) / float64(len(terms))
 }
 
 // containsWord is a substring match that also lets a qualified identifier
@@ -190,6 +360,157 @@ func containsWord(text, w string) bool {
 	}
 	i := strings.LastIndexAny(w, "._:/")
 	return i >= 0 && utf8.RuneCountInString(w[i+1:]) >= 4 && strings.Contains(text, w[i+1:])
+}
+
+// containsInstantWord matches complete words or recognized inflections in
+// either direction so instant mode does not admit unrelated words sharing a
+// prefix or inner substring ("bat" vs "batch", "bats" vs "acrobats") while
+// keeping singular/plural and verb inflections ("bat" <-> "bats", "mutex" <->
+// "mutexes") and qualified-name suffix matching ("sync.RWMutex" -> "RWMutex",
+// i > 0). Standalone dot-prefixed identifiers (".local", ".NET") match at
+// their dot — including inside hostnames such as "printer.local" — and require
+// an end boundary so ".local" does not match ".localization" or bare "local".
+func containsInstantWord(text, w string) bool {
+	if strings.HasPrefix(w, ".") {
+		return containsDotPrefixed(text, w)
+	}
+	if strings.ContainsAny(w, "+#") {
+		return containsSymbolWord(text, w)
+	}
+	if strings.ContainsAny(w, "._") {
+		if containsExactBounded(text, w) {
+			return true
+		}
+		i := strings.LastIndexAny(w, "._:/")
+		return i > 0 && utf8.RuneCountInString(w[i+1:]) >= 4 && containsInflectedWord(text, w[i+1:])
+	}
+	return containsInflectedWord(text, w)
+}
+
+// containsSymbolWord matches a symbol-bearing identifier ("c++", "c#") at a
+// word start boundary and non-letter/non-mark end boundary (so "c++20" still
+// matches).
+func containsSymbolWord(text, w string) bool {
+	for off := 0; off < len(text); {
+		idx := strings.Index(text[off:], w)
+		if idx < 0 {
+			return false
+		}
+		pos := off + idx
+		end := pos + len(w)
+		endOK := end == len(text)
+		if !endOK {
+			next, _ := utf8.DecodeRuneInString(text[end:])
+			endOK = !unicode.IsLetter(next) && !unicode.IsMark(next)
+		}
+		if isStartBoundary(text, pos) && endOK {
+			return true
+		}
+		off = pos + 1
+	}
+	return false
+}
+
+// containsExactBounded reports whether text contains w bounded on both sides
+// by non-word runes.
+func containsExactBounded(text, w string) bool {
+	for off := 0; off < len(text); {
+		idx := strings.Index(text[off:], w)
+		if idx < 0 {
+			return false
+		}
+		pos := off + idx
+		end := pos + len(w)
+		if isStartBoundary(text, pos) && isEndBoundary(text, end) {
+			return true
+		}
+		off = pos + 1
+	}
+	return false
+}
+
+func isStartBoundary(text string, pos int) bool {
+	if pos == 0 {
+		return true
+	}
+	prev, _ := utf8.DecodeLastRuneInString(text[:pos])
+	return !isWordRune(prev)
+}
+
+func isEndBoundary(text string, end int) bool {
+	if end == len(text) {
+		return true
+	}
+	next, _ := utf8.DecodeRuneInString(text[end:])
+	return !isWordRune(next)
+}
+
+// containsInflectedWord scans word tokens (letters, marks, digits) in text and
+// reports whether any matches w exactly or as a recognized inflection in
+// either direction.
+func containsInflectedWord(text, w string) bool {
+	for i := 0; i < len(text); {
+		r, sz := utf8.DecodeRuneInString(text[i:])
+		if !isWordRune(r) {
+			i += sz
+			continue
+		}
+		start := i
+		for i < len(text) {
+			r, sz = utf8.DecodeRuneInString(text[i:])
+			if !isWordRune(r) {
+				break
+			}
+			i += sz
+		}
+		if inflectionMatch(w, text[start:i]) {
+			return true
+		}
+	}
+	return false
+}
+
+// inflectionMatch reports whether folded words a and b are identical or
+// regular inflections of each other (s, es, ed, d after e, ing with optional
+// dropped silent e, and y <-> ies/ied).
+func inflectionMatch(a, b string) bool {
+	if a == b {
+		return true
+	}
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	if strings.HasPrefix(b, a) {
+		switch b[len(a):] {
+		case "s", "es", "ed", "ing":
+			return true
+		case "d":
+			return strings.HasSuffix(a, "e")
+		}
+	}
+	if strings.HasSuffix(a, "e") && b == a[:len(a)-1]+"ing" {
+		return true
+	}
+	if strings.HasSuffix(a, "y") && (b == a[:len(a)-1]+"ies" || b == a[:len(a)-1]+"ied") {
+		return true
+	}
+	return false
+}
+
+// containsDotPrefixed reports whether text contains dot-prefixed w ending at a
+// non-letter/non-digit boundary.
+func containsDotPrefixed(text, w string) bool {
+	for off := 0; off < len(text); {
+		idx := strings.Index(text[off:], w)
+		if idx < 0 {
+			return false
+		}
+		if isEndBoundary(text, off+idx+len(w)) {
+			return true
+		}
+		off = off + idx + 1
+	}
+	return false
 }
 
 // judgeable drops the terms substring matching cannot judge. Under three
@@ -212,7 +533,28 @@ func judgeable(terms []string) []string {
 // alone is what puts them inside the per-query budget. Ties keep the engines'
 // own order, which is still the best tiebreak available.
 func rankByRelevance(in []SearchResult, terms []string) (kept, skipped []ScoredResult) {
-	terms = judgeable(terms)
+	return rankByRelevanceMode(in, terms, false)
+}
+
+// rankByRelevanceAny orders results by share of matched terms and keeps any
+// positive match (> 0), used by instant mode where raw question terms can
+// exceed the planner's two-to-five term calibration.
+func rankByRelevanceAny(in []SearchResult, terms []string) (kept, skipped []ScoredResult) {
+	return rankByRelevanceMode(in, terms, true)
+}
+
+// rankByRelevanceMode orders results by share of matched terms and splits off
+// those below the cutoff. Checked mode (anyPositive=false) applies minRelevance
+// (0.2), calibrated for the planner's two to five terms. Instant mode
+// (anyPositive=true) keeps any positive match (> 0) so extracting six or more
+// question terms does not drop a sparse relevant hit while still rejecting
+// zero-overlap noise and ranking multi-term hits higher.
+func rankByRelevanceMode(in []SearchResult, terms []string, anyPositive bool) (kept, skipped []ScoredResult) {
+	if anyPositive {
+		terms = judgeableInstant(terms)
+	} else {
+		terms = judgeable(terms)
+	}
 	if len(terms) < minDistinctiveTerms {
 		for _, r := range in {
 			kept = append(kept, ScoredResult{SearchResult: r, Score: 1})
@@ -222,11 +564,19 @@ func rankByRelevance(in []SearchResult, terms []string) (kept, skipped []ScoredR
 	folded := foldAll(terms)
 	scored := make([]ScoredResult, len(in))
 	for i, r := range in {
-		scored[i] = ScoredResult{SearchResult: r, Score: relevance(folded, r.Title, r.Content)}
+		score := relevance(folded, r.Title, r.Content)
+		if anyPositive {
+			score = mentionedShareWith(folded, fold(r.Title+" "+r.Content), containsInstantWord)
+		}
+		scored[i] = ScoredResult{SearchResult: r, Score: score}
 	}
 	sort.SliceStable(scored, func(i, j int) bool { return scored[i].Score > scored[j].Score })
 	for _, r := range scored {
-		if r.Score >= minRelevance {
+		keep := r.Score >= minRelevance
+		if anyPositive {
+			keep = r.Score > 0
+		}
+		if keep {
 			kept = append(kept, r)
 		} else {
 			skipped = append(skipped, r)
