@@ -300,6 +300,7 @@ func TestResumedRecordingKeepsTheSavedSearches(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "q.partial.json")
 	l := &live{}
 	rec := Record(Resume(l, saved), "q", "standard", 0)
+	defer rec.Close()
 	rec.Seed(saved)
 	rec.Checkpoint(path, func(err error) { t.Errorf("save failed: %v", err) })
 	rec.SetPlan(saved.Plan, PlanSettings{Mode: "deep"})
@@ -426,6 +427,7 @@ func TestCheckpointKeepsTheFollowUpSetting(t *testing.T) {
 	rec.Checkpoint(path, func(err error) { t.Errorf("save failed: %v", err) })
 	brief := agent.ReportSpec{Format: "brief", Words: 200}
 	rec.SetPlan([]agent.SubTopic{{ID: "1", Name: "Alpha"}}, PlanSettings{Mode: "quick", NoFollowUps: true, Scope: "narrow", Report: brief})
+	rec.Close()
 	tr, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
@@ -434,6 +436,7 @@ func TestCheckpointKeepsTheFollowUpSetting(t *testing.T) {
 		t.Fatalf("checkpoint lost the follow-up setting, the scope or the report shape: %v %q %+v", tr.NoFollowUps, tr.Scope, tr.Report)
 	}
 	again := Record(&live{}, "q", "standard", 0)
+	defer again.Close()
 	again.Seed(tr)
 	again.Checkpoint(path, func(err error) { t.Errorf("save failed: %v", err) })
 	again.save()
@@ -452,7 +455,9 @@ func TestCheckpointKeepsTheClarifications(t *testing.T) {
 	qs := []agent.Question{{ID: "q1", Text: "Which market?", Options: []string{"US", "EU"}}}
 	answers := []agent.Clarification{{Question: "Which market?", Answer: "EU"}}
 	rec.SetPlan([]agent.SubTopic{{ID: "1", Name: "Alpha"}}, PlanSettings{Mode: "quick", Questions: qs, Answers: answers})
+	rec.Close()
 	again := Record(&live{}, "q", "standard", 0)
+	defer again.Close()
 	tr, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
@@ -476,11 +481,13 @@ func TestCheckpointKeepsInstant(t *testing.T) {
 	if _, err := rec.Answer(context.Background(), "prompt"); err != nil {
 		t.Fatal(err)
 	}
+	rec.Close()
 	tr, err := Load(path)
 	if err != nil || !tr.Instant {
 		t.Fatalf("checkpoint = %+v, %v; want instant", tr, err)
 	}
 	again := Record(&live{}, "q", "quick", 2)
+	defer again.Close()
 	again.Seed(tr)
 	again.Checkpoint(path, func(err error) { t.Errorf("save failed: %v", err) })
 	again.save()

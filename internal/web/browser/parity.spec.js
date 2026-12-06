@@ -726,3 +726,53 @@ test("[refine-plan] a change that fails leaves the plan under review, edits incl
   await expect(page.locator("#topics .topic-name").first()).toHaveValue("My own name");
   await expect(page.locator("#brief-msg")).toContainText("as it was");
 });
+
+test("[active-checkpoints] active checkpoints are omitted until their run ends, and locked resume/discard show the conflict", async ({ page }) => {
+  const hash = "0123456789abcdef0123456789abcdef", now = new Date().toISOString();
+  const done = { name: `tidal-heating-${hash}.json`, modified: now, title: "Tidal heating" };
+  const checkpoint = { name: `ocean-currents-${hash}.ab12.partial.json`, modified: now, interrupted: true };
+  let active = true;
+  let conflict = false;
+  await page.route("**/*", route => {
+    const u = new URL(route.request().url());
+    if (u.host !== "drsh.test") return route.abort();
+    switch (u.pathname) {
+    case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
+    case "/api/info": return route.fulfill({ json: {} });
+    case "/api/runs": return route.fulfill({ json: active ? [done] : [checkpoint, done] });
+    case "/api/run":
+      if (conflict) return route.fulfill({ status: 409, body: "checkpoint is in use by an active run\n" });
+      return route.fulfill({ status: 202, body: "" });
+    case "/api/events": return route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body: "retry: 86400000\n\n" });
+    }
+    if (u.pathname.startsWith("/api/runs/") && route.request().method() === "DELETE") {
+      if (conflict) return route.fulfill({ status: 409, body: "checkpoint is in use by an active run\n" });
+      return route.fulfill({ status: 204, body: "" });
+    }
+    return route.fulfill({ status: 404, body: "" });
+  });
+
+  // While the checkpoint's run is active, only finished runs appear and the
+  // stopped section stays hidden.
+  await page.goto("http://drsh.test/");
+  await expect(page.locator("#runs li")).toHaveCount(1);
+  await expect(page.locator("#stopped-wrap")).toBeHidden();
+
+  // Once the active run stops, reloading shows the checkpoint as stopped.
+  active = false;
+  await page.reload();
+  await expect(page.locator("#stopped-wrap")).toBeVisible();
+  await expect(page.locator("#stopped li")).toHaveCount(1);
+  await expect(page.locator("#stopped li .t")).toHaveText("Ocean currents");
+
+  // If another process re-locks the checkpoint before the user clicks resume
+  // or discard, the 409 conflict is shown without leaving the home screen.
+  conflict = true;
+  await page.locator("#stopped li button", { hasText: "resume" }).click();
+  await expect(page.locator("#msg")).toHaveText("checkpoint is in use by an active run");
+  await expect(page.locator("#home")).toBeVisible();
+
+  await page.locator("#stopped li button", { hasText: "discard" }).click();
+  await expect(page.locator("#msg")).toHaveText("checkpoint is in use by an active run");
+  await expect(page.locator("#stopped li")).toHaveCount(1);
+});

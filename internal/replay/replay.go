@@ -13,9 +13,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -172,6 +170,7 @@ type Recorder struct {
 	// a run that is killed can resume from it (see Resume). saveMu keeps one
 	// save at a time: sub-agents record searches in parallel.
 	checkpoint string
+	lock       *CheckpointLock
 	saveMu     sync.Mutex
 	warn       func(error)
 	warned     bool
@@ -387,7 +386,17 @@ func (r *Recorder) SetDomains(domains []string) {
 // checkpoint could not be written.
 func (r *Recorder) Checkpoint(path string, warn func(error)) {
 	r.saveMu.Lock()
-	r.checkpoint, r.warn = path, warn
+	r.lock.Release()
+	r.checkpoint, r.lock, r.warn = path, nil, warn
+	r.saveMu.Unlock()
+}
+
+// CheckpointWithLock is Checkpoint using an already-acquired lock (for a
+// resumed run, which locks the checkpoint before loading it).
+func (r *Recorder) CheckpointWithLock(path string, lk *CheckpointLock, warn func(error)) {
+	r.saveMu.Lock()
+	r.lock.Release()
+	r.checkpoint, r.lock, r.warn = path, lk, warn
 	r.saveMu.Unlock()
 }
 
@@ -401,8 +410,70 @@ func (r *Recorder) CheckpointPath() string {
 	return r.checkpoint
 }
 
-// Discard removes the checkpoint of a run that finished, and stops saving.
-// A run that records nothing has a nil recorder and nothing to remove.
+// CheckpointExists reports whether the recorder's checkpoint currently exists
+// on disk (checking through its bound os.Root when locked).
+func (r *Recorder) CheckpointExists() bool {
+	if r == nil {
+		return false
+	}
+	r.saveMu.Lock()
+	defer r.saveMu.Unlock()
+	if r.checkpoint == "" {
+		return false
+	}
+	if r.lock.RootBound() {
+		return r.lock.exists()
+	}
+	_, err := os.Stat(r.checkpoint)
+	return err == nil
+}
+
+// CheckpointPathMatches reports whether the recorder's configured checkpoint
+// path on disk still refers to the exact file inside its bound os.Root.
+func (r *Recorder) CheckpointPathMatches() bool {
+	if r == nil {
+		return false
+	}
+	r.saveMu.Lock()
+	path, lk := r.checkpoint, r.lock
+	r.saveMu.Unlock()
+	if path == "" {
+		return false
+	}
+	return lk.pathMatches(path)
+}
+
+// ServedRoot returns the externally-owned os.Root bound to the recorder's
+// checkpoint lock (e.g. drsh serve's open reports root), or nil otherwise.
+func (r *Recorder) ServedRoot() *os.Root {
+	if r == nil {
+		return nil
+	}
+	r.saveMu.Lock()
+	lk := r.lock
+	r.saveMu.Unlock()
+	return lk.ServedRoot()
+}
+
+// Close releases the checkpoint lock without removing the checkpoint file, and
+// stops further checkpoint saves. Call it when a run ends so an in-process
+// caller (interactive drsh, drsh serve) immediately lets a kept checkpoint
+// appear as stopped and resumable.
+func (r *Recorder) Close() {
+	if r == nil {
+		return
+	}
+	r.saveMu.Lock()
+	defer r.saveMu.Unlock()
+	r.checkpoint = ""
+	r.lock.Release()
+	r.lock = nil
+}
+
+// Discard removes the checkpoint of a run that finished, releases and removes
+// its companion lock file, and stops saving. A run that records nothing has a
+// nil recorder and nothing to remove. Only a recorder that owns the
+// checkpoint's lock removes the checkpoint and its companion lock file.
 func (r *Recorder) Discard() error {
 	if r == nil {
 		return nil
@@ -410,14 +481,17 @@ func (r *Recorder) Discard() error {
 	r.saveMu.Lock()
 	defer r.saveMu.Unlock()
 	path := r.checkpoint
-	r.checkpoint = ""
-	if path == "" {
+	lk := r.lock
+	r.checkpoint, r.lock = "", nil
+	if path == "" || lk == nil {
+		lk.Release()
 		return nil
 	}
-	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return nil
+	// Remove the checkpoint while holding the lock so no other process sees it
+	// as resumable, then unlink the companion lock while still holding the OS
+	// lock before releasing it (via os.Root.Remove, which uses POSIX delete
+	// semantics on Windows too).
+	return lk.discard()
 }
 
 // save writes the checkpoint once there is a plan to resume.
@@ -430,7 +504,25 @@ func (r *Recorder) save() {
 	if r.checkpoint == "" || !planned {
 		return
 	}
-	if err := r.Write(r.checkpoint); err != nil && !r.warned {
+	if r.lock == nil {
+		lk, err := LockCheckpoint(r.checkpoint)
+		if err != nil {
+			r.warnOnce(err)
+			return
+		}
+		r.lock = lk
+	}
+	b, err := r.marshalTrace()
+	if err == nil {
+		err = r.lock.writeAtomic(b)
+	}
+	if err != nil {
+		r.warnOnce(err)
+	}
+}
+
+func (r *Recorder) warnOnce(err error) {
+	if !r.warned {
 		r.warned = true
 		if r.warn != nil {
 			r.warn(err)
@@ -440,6 +532,14 @@ func (r *Recorder) save() {
 
 // Write saves the trace to path.
 func (r *Recorder) Write(path string) error {
+	b, err := r.marshalTrace()
+	if err != nil {
+		return err
+	}
+	return writeAtomic(path, b)
+}
+
+func (r *Recorder) marshalTrace() ([]byte, error) {
 	r.mu.Lock()
 	t := r.trace
 	t.Searches = slices.Clone(t.Searches)
@@ -461,11 +561,7 @@ func (r *Recorder) Write(path string) error {
 		s.Result = &det
 		t.Searches[i] = s
 	}
-	b, err := json.MarshalIndent(t, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeAtomic(path, b)
+	return json.MarshalIndent(t, "", "  ")
 }
 
 // writeAtomic replaces path with b whole: a checkpoint is rewritten while the
@@ -498,18 +594,22 @@ func Load(path string) (*Trace, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseTrace(b, path)
+}
+
+func parseTrace(b []byte, name string) (*Trace, error) {
 	var t Trace
 	if err := json.Unmarshal(b, &t); err != nil {
-		return nil, fmt.Errorf("read trace %s: %w", path, err)
+		return nil, fmt.Errorf("read trace %s: %w", name, err)
 	}
 	if t.Question == "" || len(t.Plan) == 0 {
-		return nil, fmt.Errorf("read trace %s: no question or plan recorded", path)
+		return nil, fmt.Errorf("read trace %s: no question or plan recorded", name)
 	}
 	// A search with neither its result nor its error is unreadable, and
 	// served as a result it was a nil the driver dereferenced.
 	for i, s := range t.Searches {
 		if s.Error == "" && s.Result == nil {
-			return nil, fmt.Errorf("read trace %s: search %d (%q) has no result or error", path, i+1, s.Query)
+			return nil, fmt.Errorf("read trace %s: search %d (%q) has no result or error", name, i+1, s.Query)
 		}
 	}
 	for _, s := range t.Searches {

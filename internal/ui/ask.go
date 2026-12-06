@@ -265,7 +265,9 @@ func numberRuns(out []Session) {
 
 // Sessions lists the runs in dir, the last run or asked about first. Traces
 // hold no report, and a replay's runs are under dir/replay, not in dir.
-func Sessions(dir string) ([]Session, error) {
+// When locked is non-nil, checkpoints for which locked(path) is true (active
+// runs in this or another process) are omitted.
+func Sessions(dir string, locked func(path string) bool) ([]Session, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -277,11 +279,15 @@ func Sessions(dir string) ([]Session, error) {
 			continue
 		}
 		path := filepath.Join(dir, name)
+		interrupted := strings.HasSuffix(name, ".partial.json")
+		if interrupted && (!e.Type().IsRegular() || (locked != nil && locked(path))) {
+			continue
+		}
 		info, err := e.Info()
 		if err != nil {
 			continue
 		}
-		s := Session{Path: path, Modified: info.ModTime(), Interrupted: strings.HasSuffix(name, ".partial.json")}
+		s := Session{Path: path, Modified: info.ModTime(), Interrupted: interrupted}
 		if fi, err := os.Stat(ChatLog(path)); err == nil && fi.ModTime().After(s.Modified) {
 			s.Modified = fi.ModTime()
 		}

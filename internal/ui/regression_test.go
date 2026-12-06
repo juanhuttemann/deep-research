@@ -4823,7 +4823,7 @@ func TestSessionsNumberTheRunsOfOneQuestion(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := Sessions(dir)
+	got, err := Sessions(dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

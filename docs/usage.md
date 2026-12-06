@@ -172,7 +172,8 @@ runs it.
   typed; the arrows move and Enter opens one. A finished run prints its
   report and its conversation so far and takes the next question, which
   the model is asked with the earlier ones ahead of it. An interrupted run,
-  marked `stopped`, continues as `--resume` would. A question asked again
+  marked `stopped`, continues as `--resume` would; a checkpoint whose run is
+  still active in another process is omitted until that run ends. A question asked again
   keeps the earlier run, its files and conversation, and saves the new one
   beside it; the finished runs of one question are numbered after the time
   ("· run 2"), as the serve page's list does (a report from before the
@@ -564,7 +565,10 @@ leaves the previous one. It holds the question, the confirmed plan with its
 tier and budget, and every search that finished, with its page text. A run
 that completes in full removes it; one that is cancelled, fails or ends
 incomplete keeps it, and an incomplete run's error names the `--resume`
-command for it. A run cut short by rate limits is best resumed a few minutes
+command for it. While a run is active it holds an OS lock on a hidden
+companion file beside the checkpoint (`.<name>.<id>.partial.json.lock`), so
+another process will not list it as `stopped`, resume it, or discard it until
+the run ends or exits. A run cut short by rate limits is best resumed a few minutes
 later: search engines suspend a client for that long.
 
 ```bash

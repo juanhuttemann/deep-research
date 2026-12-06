@@ -2512,7 +2512,7 @@ func TestSessions(t *testing.T) {
 	if err := AppendTurn(old, agent.Turn{Question: "q", Answer: "a"}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := Sessions(dir)
+	got, err := Sessions(dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2526,6 +2526,115 @@ func TestSessions(t *testing.T) {
 	}
 	if got[0].Path != old {
 		t.Errorf("Path = %s, want %s", got[0].Path, old)
+	}
+}
+
+func TestSessionsOmitsLockedCheckpoints(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	done := write("done-1.json", `{"question":"Done?"}`)
+	stopped := write("stopped-2.abc.partial.json", `{"question":"Stopped?"}`)
+	active := write("active-3.def.partial.json", `{"question":"Active?"}`)
+
+	got, err := Sessions(dir, func(path string) bool { return path == active })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, s := range got {
+		paths = append(paths, s.Path)
+	}
+	if slices.Contains(paths, active) {
+		t.Fatalf("Sessions included active locked checkpoint: %v", paths)
+	}
+	if !slices.Contains(paths, done) || !slices.Contains(paths, stopped) {
+		t.Fatalf("Sessions = %v, want both %s and %s", paths, done, stopped)
+	}
+}
+
+func TestPickRowPreservesNoteInNarrowTerminal(t *testing.T) {
+	note := "Dec 6 12:00 · run 2 · stopped"
+	longTitle := "What is the long-term impact of grid-scale battery storage on wholesale electricity prices across Europe?"
+	shortTitle := "Short question"
+
+	for _, colored := range []bool{false, true} {
+		for _, at := range []bool{false, true} {
+			for _, width := range []int{50, 60, 80} {
+				r := NewRenderer(&bytes.Buffer{}, Theme{Enabled: colored})
+				r.width, r.rows, r.plain = width, 24, false
+				row := r.pickRow(Choice{Title: longTitle, Note: note}, at)
+				if w := dispWidth(row); w > width-1 {
+					t.Errorf("colored=%v at=%v width=%d: row width %d exceeds %d: %q", colored, at, width, w, width-1, stripANSI(row))
+				}
+				plain := stripANSI(row)
+				if !strings.HasSuffix(plain, "  "+note) {
+					t.Errorf("colored=%v at=%v width=%d: note truncated or missing in %q", colored, at, width, plain)
+				}
+				if !strings.Contains(plain, "…  "+note) {
+					t.Errorf("colored=%v at=%v width=%d: title not clipped with ellipsis before note in %q", colored, at, width, plain)
+				}
+			}
+		}
+	}
+
+	// Short title is not truncated.
+	r := NewRenderer(&bytes.Buffer{}, Theme{})
+	r.width, r.rows, r.plain = 80, 24, false
+	shortRow := r.pickRow(Choice{Title: shortTitle, Note: note}, true)
+	if want := "  ▸ " + shortTitle + "  " + note; shortRow != want {
+		t.Errorf("short row = %q, want %q", shortRow, want)
+	}
+
+	// Extremely narrow terminal (narrower than prefix + note) does not panic
+	// and frameLines clamps it to terminal width.
+	r.width = 20
+	sp := pickSpec{title: "RESUME", label: "resume", rows: []Choice{{Title: longTitle, Note: note}}}
+	r.RenderPick(sp, "", 0, []int{0}, 0)
+	for _, line := range r.frameLines() {
+		if w := dispWidth(line); w > r.width {
+			t.Errorf("narrow frame line width %d > %d: %q", w, r.width, line)
+		}
+	}
+}
+
+func TestPickRowNarrowBoundaries(t *testing.T) {
+	note := "Dec 6 12:00 · stopped" // 21 display columns
+	title := "Long question title that overflows narrow terminals"
+	cases := []struct {
+		name  string
+		width int
+		at    bool
+		want  string
+	}{
+		// width 29 => avail 28, room 24, title budget = 24 - 2 - 21 = 1 column.
+		{"one-col-title-at", 29, true, "  ▸ …  Dec 6 12:00 · stopped"},
+		{"one-col-title-plain", 29, false, "    …  Dec 6 12:00 · stopped"},
+		// width 28 => avail 27, room 23, title budget = 0: drop title, keep full note.
+		{"zero-col-title-at", 28, true, "  ▸ Dec 6 12:00 · stopped"},
+		{"zero-col-title-plain", 28, false, "    Dec 6 12:00 · stopped"},
+		// width 20 => avail 19, room 15 (< 21): prioritize status badge intact.
+		{"status-priority", 20, true, "  ▸ · stopped"},
+		// width 10 => avail 9, room 5 (< 9): clip status badge within width-1.
+		{"ultra-narrow", 10, true, "  ▸ · st…"},
+	}
+	for _, tc := range cases {
+		for _, colored := range []bool{false, true} {
+			r := NewRenderer(&bytes.Buffer{}, Theme{Enabled: colored})
+			r.width, r.rows, r.plain = tc.width, 24, false
+			row := r.pickRow(Choice{Title: title, Note: note}, tc.at)
+			if w := dispWidth(row); w > tc.width-1 {
+				t.Errorf("%s colored=%v: width %d > %d: %q", tc.name, colored, w, tc.width-1, stripANSI(row))
+			}
+			if got := stripANSI(row); got != tc.want {
+				t.Errorf("%s colored=%v: got %q, want %q", tc.name, colored, got, tc.want)
+			}
+		}
 	}
 }
 

@@ -97,6 +97,22 @@ func LoadEdits(path string) (*Edits, error) {
 	return &e, nil
 }
 
+// LoadEditsInRoot reads a run's saved edit history through an open os.Root.
+func LoadEditsInRoot(root *os.Root, name string) (*Edits, error) {
+	data, err := root.ReadFile(EditsPath(name))
+	if errors.Is(err, fs.ErrNotExist) {
+		return &Edits{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var e Edits
+	if err := json.Unmarshal(data, &e); err != nil {
+		return nil, fmt.Errorf("%s: %w", EditsPath(name), err)
+	}
+	return &e, nil
+}
+
 // Active is the revision in effect, nil for the original.
 func (e *Edits) Active() *Revision {
 	if len(e.Stack) == 0 {
@@ -255,6 +271,34 @@ func lockEdits(path string, wait time.Duration, fn func() error) error {
 		time.Sleep(50 * time.Millisecond)
 	}
 	defer func() { _ = os.Remove(lock) }()
+	return fn()
+}
+
+// lockEditsInRoot is lockEdits bound to an open os.Root directory handle.
+func lockEditsInRoot(root *os.Root, name string, wait time.Duration, fn func() error) error {
+	lock := strings.TrimSuffix(name, ".json") + ".edits.lock"
+	deadline := time.Now().Add(wait)
+	for {
+		f, err := root.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err == nil {
+			_ = f.Close()
+			break
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+		if fi, err := root.Stat(lock); err == nil && time.Since(fi.ModTime()) > editsLockStale {
+			if err := root.Remove(lock); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			continue
+		}
+		if time.Now().After(deadline) {
+			return errEditsBusy
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	defer func() { _ = root.Remove(lock) }()
 	return fn()
 }
 

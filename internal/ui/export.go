@@ -414,6 +414,35 @@ func writeAtomic(path string, data []byte) error {
 	return err
 }
 
+// writeAtomicInRoot writes data atomically to name inside root so exports for
+// a serve-resumed run always land in the directory inode serve serves from.
+func writeAtomicInRoot(root *os.Root, name string, data []byte) error {
+	perm := os.FileMode(0o644)
+	st, statErr := root.Stat(name)
+	if statErr == nil {
+		perm = st.Mode().Perm()
+	}
+	tmpName := fmt.Sprintf(".%s.%d.tmp", name, rand.Int64())
+	tmp, err := root.OpenFile(tmpName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return err
+	}
+	_, err = tmp.Write(data)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && statErr == nil {
+		err = root.Chmod(tmpName, perm)
+	}
+	if err == nil {
+		err = root.Rename(tmpName, name)
+	}
+	if err != nil {
+		_ = root.Remove(tmpName)
+	}
+	return err
+}
+
 // stagedHook, set only by tests, sees the file beside the report once the
 // report is written into it, before it is renamed over the report.
 var stagedHook func(name string)
@@ -778,6 +807,58 @@ func stemTaken(stem string) (bool, error) {
 		}
 	}
 	entries, err := os.ReadDir(filepath.Dir(stem))
+	if err != nil {
+		return false, err
+	}
+	for _, e := range entries {
+		if isRevisionExport(stem+".json", e.Name()) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// claimStemInRoot is claimStem bound to an open os.Root directory handle.
+func claimStemInRoot(root *os.Root, question string, write func(stem string) error) error {
+	base := slug(question)
+	for n := 1; ; n++ {
+		stem := base
+		if n > 1 {
+			stem = fmt.Sprintf("%s-%d", base, n)
+		}
+		taken, err := stemTakenInRoot(root, stem)
+		if err != nil {
+			return err
+		}
+		if taken {
+			continue
+		}
+		claimed := false
+		err = lockEditsInRoot(root, stem+".json", saveLockWait, func() error {
+			taken, err := stemTakenInRoot(root, stem)
+			if err != nil || taken {
+				return err
+			}
+			claimed = true
+			return write(stem)
+		})
+		if err != nil || claimed {
+			return err
+		}
+	}
+}
+
+func stemTakenInRoot(root *os.Root, stem string) (bool, error) {
+	for _, suffix := range runSuffixes {
+		_, err := root.Lstat(stem + suffix)
+		if err == nil {
+			return true, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return false, err
+		}
+	}
+	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
 		return false, err
 	}

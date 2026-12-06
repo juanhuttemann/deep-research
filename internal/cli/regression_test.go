@@ -1219,13 +1219,13 @@ func TestWebSaveItSavesOnlyThisTabsEdit(t *testing.T) {
 	if _, _, err := talks.ask(context.Background(), run, []web.Turn{{Question: "Say quick", Answer: "Here is edit A."}}, proposal(a), "save it"); err != nil {
 		t.Fatal(err)
 	}
-	if md, _, _ := talks.active(run); md != "Acme is fast." {
+	if md, _, _ := talks.active(nil, run); md != "Acme is fast." {
 		t.Errorf("tab A's \"save it\" saved %q", md)
 	}
 	if _, err := talks.edit(run, "save", proposal(b)); err != nil {
 		t.Errorf("tab B's own edit was lost: %v", err)
 	}
-	if md, _, _ := talks.active(run); md != "Acme is slow." {
+	if md, _, _ := talks.active(nil, run); md != "Acme is slow." {
 		t.Errorf("after tab B's apply the report is %q", md)
 	}
 }

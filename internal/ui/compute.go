@@ -521,6 +521,23 @@ func WriteCharts(a *agent.Analysis, dir string) ([]string, error) {
 	return paths, nil
 }
 
+// writeChartsInRoot is WriteCharts bound to an open os.Root directory handle.
+func writeChartsInRoot(a *agent.Analysis, root *os.Root, dir string) ([]string, error) {
+	var paths []string
+	for name, c := range drawnCharts(a) {
+		svg := compute.SVG(c)
+		if chartFileName(svg) != name {
+			return paths, fmt.Errorf("chart %s does not match its drawing", name)
+		}
+		if err := writeAtomicInRoot(root, name, svg); err != nil {
+			return paths, err
+		}
+		paths = append(paths, filepath.Join(dir, name))
+	}
+	slices.Sort(paths)
+	return paths, nil
+}
+
 // computedBlock is what the checker is told the figures add up to, before
 // any of them is checked.
 func computedBlock(a *agent.Analysis) string {

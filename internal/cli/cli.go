@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -374,7 +375,15 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 			}
 			talks := newWebTalks(load, reports)
 			return web.Serve(cmd.Context(), addr, reports, webRun(load, reports, log),
-				web.Hooks{Ask: talks.ask, Info: webInfo(load), Plan: webPlan, Edit: talks.edit, Active: talks.active},
+				web.Hooks{
+					Ask:    talks.ask,
+					Info:   webInfo(load),
+					Plan:   webPlan,
+					Edit:   talks.edit,
+					Active: talks.active,
+					Locked: webCheckpointLocked,
+					Lock:   webCheckpointLock,
+				},
 				ready)
 		},
 	}
@@ -393,6 +402,50 @@ func openPage(url string, log io.Writer) {
 	} else if !opened {
 		_, _ = fmt.Fprintf(log, "  no display to open a browser on; open %s\n", url)
 	}
+}
+
+// heldLock hands a checkpoint lock acquired synchronously by drsh serve's
+// POST /api/run handler to the in-process --resume command, ensuring it is
+// released once even if the command fails before taking ownership.
+type heldLock struct {
+	mu sync.Mutex
+	lk *replay.CheckpointLock
+}
+
+func (h *heldLock) take() *replay.CheckpointLock {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	lk := h.lk
+	h.lk = nil
+	return lk
+}
+
+func (h *heldLock) release(removeLock bool) {
+	lk := h.take()
+	if lk == nil {
+		return
+	}
+	if removeLock {
+		lk.ReleaseAndRemoveLock()
+		return
+	}
+	lk.Release()
+}
+
+func webCheckpointLocked(root *os.Root, name string) bool {
+	return replay.CheckpointLockedInRoot(root, name)
+}
+
+func webCheckpointLock(root *os.Root, name string) (any, func(bool), bool, error) {
+	lk, err := replay.LockCheckpointInRoot(root, name)
+	if errors.Is(err, replay.ErrCheckpointLocked) {
+		return nil, nil, true, nil
+	}
+	if err != nil {
+		return nil, nil, false, err
+	}
+	h := &heldLock{lk: lk}
+	return h, h.release, false, nil
 }
 
 // webInfo describes the setup from the same load a launch makes. serve loads
@@ -885,6 +938,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 	if err != nil {
 		return ui.RunResult{}, err
 	}
+	defer st.release()
 	question = st.question
 	revisits, err := checkStart(cmd, d, question, st)
 	if err != nil {
@@ -912,7 +966,8 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 	planOnly, refine := stopsAtPlan(cmd)
 	clarifyOnly, _ := cmd.Flags().GetBool("clarify-only")
 	given, _ := answers(cmd) // checkRun refused what does not parse
-	assistant, rec := instrument(cmd, assistant, st, planOnly || clarifyOnly, mode, sourceBudget(cmd, d))
+	assistant, rec := instrument(cmd, assistant, &st, planOnly || clarifyOnly, mode, sourceBudget(cmd, d))
+	defer rec.Close()
 
 	silent, _ := cmd.Flags().GetBool("silent")
 	jsonl, _ := cmd.Flags().GetBool("jsonl")
@@ -958,6 +1013,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 		Quiet:             silent,
 		NoColor:           noColor || os.Getenv("NO_COLOR") != "",
 		OutDir:            outDir,
+		OutRoot:           rec.ServedRoot(),
 		Input:             cmd.InOrStdin(),
 		Stdout:            cmd.OutOrStdout(),
 		Stderr:            cmd.ErrOrStderr(),
@@ -1063,14 +1119,10 @@ func stopsAtPlan(cmd *cobra.Command) (bool, string) {
 // written only once a plan exists, so a run stopped at its questions or its
 // plan call has none to resume from.
 func checkpointLeft(rec *replay.Recorder) string {
-	p := rec.CheckpointPath()
-	if p == "" {
+	if !rec.CheckpointExists() || !rec.CheckpointPathMatches() {
 		return ""
 	}
-	if _, err := os.Stat(p); err != nil {
-		return ""
-	}
-	return p
+	return rec.CheckpointPath()
 }
 
 // finish delivers a run that ended and, once it finished in full, removes its
@@ -1082,9 +1134,8 @@ func finish(cmd *cobra.Command, d Deps, rec *replay.Recorder, res ui.RunResult, 
 		// reader re-ran the whole question, paying again for every search
 		// that had worked. Searches refused by a limit are retried by a
 		// resume; the limit itself lifts in minutes.
-		if p := rec.CheckpointPath(); p != "" && res.Report != nil && res.Report.Error != "" {
-			return fmt.Errorf("%w. Retry only what failed with: drsh --resume %s"+
-				" (if searches were rate-limited, wait a few minutes first)", err, p)
+		if res.Report != nil && res.Report.Error != "" {
+			return incompleteRunError(err, rec)
 		}
 		return err
 	}
@@ -1094,15 +1145,39 @@ func finish(cmd *cobra.Command, d Deps, rec *replay.Recorder, res ui.RunResult, 
 	// removed after it: a paid run ended "complete" with nothing to ask
 	// about or resume. The Markdown and the PDF are made from the record.
 	if res.Report != nil && res.JSONPath == "" {
-		if p := rec.CheckpointPath(); p != "" {
-			return fmt.Errorf("the run's record (.json) could not be saved; its checkpoint is kept: drsh --resume %s", p)
-		}
-		return errors.New("the run's record (.json) could not be saved")
+		return missingRecordError(rec)
 	}
 	if err := rec.Discard(); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not remove the checkpoint: %v\n", err)
 	}
 	return nil
+}
+
+func incompleteRunError(err error, rec *replay.Recorder) error {
+	if p := checkpointLeft(rec); p != "" {
+		return fmt.Errorf("%w. Retry only what failed with: drsh --resume %s"+
+			" (if searches were rate-limited, wait a few minutes first)", err, p)
+	}
+	if rec.CheckpointExists() {
+		if rec.ServedRoot() != nil {
+			return fmt.Errorf("%w. The checkpoint is kept in this server's reports directory; resume it from the page", err)
+		}
+		return fmt.Errorf("%w. The checkpoint is kept in its moved reports directory", err)
+	}
+	return err
+}
+
+func missingRecordError(rec *replay.Recorder) error {
+	if p := checkpointLeft(rec); p != "" {
+		return fmt.Errorf("the run's record (.json) could not be saved; its checkpoint is kept: drsh --resume %s", p)
+	}
+	if rec.CheckpointExists() {
+		if rec.ServedRoot() != nil {
+			return errors.New("the run's record (.json) could not be saved; its checkpoint is kept in this server's reports directory; resume it from the page")
+		}
+		return errors.New("the run's record (.json) could not be saved; its checkpoint is kept in its moved reports directory")
+	}
+	return errors.New("the run's record (.json) could not be saved")
 }
 
 // deliver warns about an empty run, saves it to the history and prints it.
@@ -1134,8 +1209,33 @@ type start struct {
 	question string
 	plan     *ui.Plan
 	trace    *replay.Trace
-	replay   bool   // trace is replayed: its searches only, nothing live
-	resume   string // the checkpoint being resumed
+	replay   bool                   // trace is replayed: its searches only, nothing live
+	resume   string                 // the checkpoint being resumed
+	lock     *replay.CheckpointLock // held for --resume until instrument takes ownership
+}
+
+func (s *start) release() {
+	s.lock.Release()
+	s.lock = nil
+}
+
+// lockResume takes ownership of any checkpoint lock already acquired by
+// drsh serve's POST /api/run handler, or acquires the OS lock directly before
+// loading the checkpoint, so two processes cannot resume the same checkpoint
+// at once and an active run's checkpoint cannot be resumed while running.
+func (s *start) lockResume(ctx context.Context) error {
+	if h, ok := web.CheckpointLock(ctx).(*heldLock); ok {
+		if lk := h.take(); lk != nil {
+			s.lock = lk
+			return nil
+		}
+	}
+	lk, err := replay.LockExistingCheckpoint(s.resume)
+	if err != nil {
+		return err
+	}
+	s.lock = lk
+	return nil
 }
 
 // runStart loads what the run starts from. A trace gives the run its
@@ -1144,8 +1244,13 @@ type start struct {
 // one would not see the same evidence. A replay writes to <reports>/replay:
 // its report is named after the same question, and in the reports directory
 // itself it would overwrite the report it is meant to be compared against.
-func runStart(cmd *cobra.Command, d Deps, question string) (start, error) {
-	st := start{question: question}
+func runStart(cmd *cobra.Command, d Deps, question string) (st start, err error) {
+	st = start{question: question}
+	defer func() {
+		if err != nil {
+			st.release()
+		}
+	}()
 	replayPath, _ := cmd.Flags().GetString("replay")
 	st.resume, _ = cmd.Flags().GetString("resume")
 	// A checkpoint only: resumed, a finished run's .trace.json was taken as
@@ -1154,8 +1259,13 @@ func runStart(cmd *cobra.Command, d Deps, question string) (start, error) {
 	if st.resume != "" && !strings.HasSuffix(st.resume, ".partial.json") {
 		return st, fmt.Errorf("--resume takes a checkpoint (<reports>/*.partial.json), not %s; --replay re-runs a trace", st.resume)
 	}
+	if st.resume != "" {
+		if err := st.lockResume(cmd.Context()); err != nil {
+			return st, err
+		}
+	}
 	if path := cmp.Or(replayPath, st.resume); path != "" {
-		t, err := replay.Load(path)
+		t, err := loadStartTrace(st, path)
 		if err != nil {
 			return st, err
 		}
@@ -1170,9 +1280,17 @@ func runStart(cmd *cobra.Command, d Deps, question string) (start, error) {
 		reports, _ := cmd.Flags().GetString("reports")
 		_ = cmd.Flags().Set("reports", filepath.Join(reports, "replay"))
 	}
-	var err error
 	st.plan, st.question, err = givenPlan(cmd, d, st.trace, question)
 	return st, err
+}
+
+// loadStartTrace reads the replay or resume trace, reading through st.lock's
+// bound os.Root when drsh serve acquired the checkpoint lock on an open root.
+func loadStartTrace(st start, path string) (*replay.Trace, error) {
+	if st.lock.RootBound() {
+		return st.lock.Load()
+	}
+	return replay.Load(path)
 }
 
 // givenPlan is the plan the run is handed instead of planning, with the
@@ -1282,7 +1400,7 @@ func printJSON[T any](cmd *cobra.Command, v *T, jsonl bool) error {
 // checkpoint as it goes and writes --trace. A run that will search is
 // checkpointed; a replay searches nothing and a plan-only run stops before
 // searching. rec is nil when nothing records.
-func instrument(cmd *cobra.Command, a agent.Assistant, st start, planOnly bool, mode string, sources int) (agent.Assistant, *replay.Recorder) {
+func instrument(cmd *cobra.Command, a agent.Assistant, st *start, planOnly bool, mode string, sources int) (agent.Assistant, *replay.Recorder) {
 	switch {
 	case st.replay:
 		a = replay.Play(a, st.trace)
@@ -1299,9 +1417,17 @@ func instrument(cmd *cobra.Command, a agent.Assistant, st start, planOnly bool, 
 		rec.Seed(st.trace)
 	}
 	if checkpoint {
-		rec.Checkpoint(checkpointPath(cmd, st), func(err error) {
+		warn := func(err error) {
 			fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not save the checkpoint, so this run cannot be resumed: %v\n", err)
-		})
+		}
+		path := checkpointPath(cmd, *st)
+		if st.lock != nil {
+			lk := st.lock
+			st.lock = nil
+			rec.CheckpointWithLock(path, lk, warn)
+		} else {
+			rec.Checkpoint(path, warn)
+		}
 	}
 	return rec, rec
 }

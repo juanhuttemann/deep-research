@@ -10,6 +10,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -19,6 +20,7 @@ import (
 	"net/netip"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -112,8 +114,20 @@ type EditFunc func(run, action, proposal string) (any, error)
 
 // ActiveFunc is the report in effect for the run, an edit of it once one is
 // saved: its Markdown, and what the page shows of the revision (its number
-// and downloads), any JSON value.
-type ActiveFunc func(run string) (string, any, error)
+// and downloads), any JSON value. root is the server's open reports directory
+// when backed by a directory (nil in in-memory tests).
+type ActiveFunc func(root *os.Root, run string) (string, any, error)
+
+type checkpointLockKey struct{}
+
+// CheckpointLock returns the pre-acquired checkpoint lock attached to ctx by
+// Server.begin for a resumed run, or nil.
+func CheckpointLock(ctx context.Context) any {
+	if ctx == nil {
+		return nil
+	}
+	return ctx.Value(checkpointLockKey{})
+}
 
 // Hooks are the functions the cli gives the server beside the run. A nil
 // one refuses what it would serve.
@@ -123,6 +137,15 @@ type Hooks struct {
 	Plan   PlanFunc
 	Edit   EditFunc
 	Active ActiveFunc
+	// Locked reports whether a checkpoint in root is owned by an active run
+	// (in this process or another).
+	Locked func(root *os.Root, name string) bool
+	// Lock takes the checkpoint's OS lock in root without blocking, returning
+	// an opaque lock handle (carried into RunFunc's context on resume), an
+	// idempotent release function (removeLock=true unlinks the companion lock
+	// file under the OS lock on Unix before releasing), and busy when another
+	// active run holds it.
+	Lock func(root *os.Root, name string) (held any, release func(removeLock bool), busy bool, err error)
 }
 
 // InfoFunc says what a run launched from the page uses: model, provider,
@@ -146,8 +169,10 @@ const maxLines = 10000
 // One run, not a run per id: a personal CLI writes every run to the same
 // reports directory, and two at once would only race for it.
 type Server struct {
-	run     RunFunc
-	reports fs.FS
+	run        RunFunc
+	reports    fs.FS
+	root       *os.Root
+	reportsDir string
 	// Ask answers questions about a finished run; nil refuses them.
 	Ask AskFunc
 	// Info describes the configured setup; nil serves an empty object.
@@ -158,6 +183,10 @@ type Server struct {
 	Edit EditFunc
 	// Active is the report in effect; nil serves the run's own.
 	Active ActiveFunc
+	// Locked probes whether a checkpoint in root is owned by an active run.
+	Locked func(root *os.Root, name string) bool
+	// Lock acquires a checkpoint's OS lock in root for resume or discard.
+	Lock func(root *os.Root, name string) (held any, release func(removeLock bool), busy bool, err error)
 	// remove deletes a file in the reports directory: a discarded
 	// checkpoint. Nil refuses every discard.
 	remove func(name string) error
@@ -213,30 +242,43 @@ func (s *Server) Handler() http.Handler {
 	return localOnly(http.NewCrossOriginProtection().Handler(mux))
 }
 
+// NewDir opens reports as an os.Root and returns a Server wired to it along
+// with a close function that releases the directory handle.
+func NewDir(ctx context.Context, reports string, run RunFunc, h Hooks) (*Server, func() error, error) {
+	if err := os.MkdirAll(reports, 0o755); err != nil {
+		return nil, nil, err
+	}
+	// os.Root, not http.Dir: http.Dir follows a symlink out of the directory.
+	root, err := os.OpenRoot(reports)
+	if err != nil {
+		return nil, nil, err
+	}
+	s := New(ctx, root.FS(), run)
+	s.root = root
+	s.reportsDir = reports
+	s.remove = root.Remove
+	s.Ask, s.Info, s.Plan, s.Edit, s.Active = h.Ask, h.Info, h.Plan, h.Edit, h.Active
+	s.Locked, s.Lock = h.Locked, h.Lock
+	return s, root.Close, nil
+}
+
 // Serve listens on addr and serves the reports directory read-only. It
 // returns only when the listener fails: ctx bounds the runs, not the server,
 // which stops with the process. ready, when set, is given the page's URL
 // once the listener is bound, so a browser opened on it finds the server;
 // saying where it is is the caller's, which knows the terminal it is on.
 func Serve(ctx context.Context, addr, reports string, run RunFunc, h Hooks, ready func(url string)) error {
-	if err := os.MkdirAll(reports, 0o755); err != nil {
-		return err
-	}
-	// os.Root, not http.Dir: http.Dir follows a symlink out of the directory.
-	root, err := os.OpenRoot(reports)
+	s, closeRoot, err := NewDir(ctx, reports, run, h)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = root.Close() }()
+	defer func() { _ = closeRoot() }()
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
 	// localhost, whatever the bind: localOnly refuses any other name or peer.
 	url := fmt.Sprintf("http://localhost:%d", ln.Addr().(*net.TCPAddr).Port)
-	s := New(ctx, root.FS(), run)
-	s.remove = root.Remove
-	s.Ask, s.Info, s.Plan, s.Edit, s.Active = h.Ask, h.Info, h.Plan, h.Edit, h.Active
 	// No ReadTimeout or WriteTimeout: a question and the event stream run
 	// for minutes, and either one cancels a request that outlives it. Bodies
 	// are read under a deadline of their own (decodeBody), the stream writes
@@ -391,7 +433,8 @@ func (s *Server) listRuns() ([]run, error) {
 	for _, e := range entries {
 		name := e.Name()
 		interrupted := isCheckpoint(name)
-		if e.IsDir() || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".trace.json") || (interrupted && active) {
+		if e.IsDir() || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".trace.json") ||
+			(interrupted && (!e.Type().IsRegular() || active || s.checkpointLocked(name))) {
 			continue
 		}
 		if info, err := e.Info(); err == nil {
@@ -511,23 +554,88 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 	// A change to a plan ends at the plan; the page reads which step it is
 	// from the start line.
 	req.PlanOnly = req.PlanOnly || req.Refine != ""
-	if !s.begin(req) {
-		http.Error(w, "a run is already active", http.StatusConflict)
+	if code, msg := s.begin(req); code != 0 {
+		http.Error(w, msg, code)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
 }
 
-// begin claims the run slot and starts the run, or reports that one is
-// already active. The slot is held until the run function returns, which is
-// after its artifacts, its history record and its done line are written.
-func (s *Server) begin(req Request) bool {
+// lockResume acquires the checkpoint's OS lock synchronously before a resumed
+// run is accepted, revalidating that the checkpoint still exists in the open
+// root while holding the lock so a concurrent discard cannot leave POST
+// returning 202 for a removed checkpoint.
+func (s *Server) lockResume(name string) (held any, release func(bool), code int, msg string) {
+	switch {
+	case s.Lock != nil:
+		if code, msg := s.statCheckpoint(name); code != 0 {
+			return nil, nil, code, msg
+		}
+		h, rel, busy, err := s.Lock(s.root, name)
+		if busy {
+			return nil, nil, http.StatusConflict, "checkpoint is in use by an active run"
+		}
+		if err != nil {
+			return nil, nil, http.StatusInternalServerError, err.Error()
+		}
+		if code, msg := s.statCheckpoint(name); code != 0 {
+			rel(code == http.StatusNotFound)
+			return nil, nil, code, msg
+		}
+		return h, rel, 0, ""
+	case s.root != nil:
+		return nil, nil, http.StatusInternalServerError, "checkpoint locking is not configured"
+	case s.checkpointLocked(name):
+		return nil, nil, http.StatusConflict, "checkpoint is in use by an active run"
+	}
+	return nil, nil, 0, ""
+}
+
+func (s *Server) statCheckpoint(name string) (int, string) {
+	var fi fs.FileInfo
+	var err error
+	if s.root != nil {
+		fi, err = s.root.Lstat(name)
+	} else {
+		fi, err = fs.Stat(s.reports, name)
+	}
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return http.StatusNotFound, err.Error()
+		}
+		return http.StatusInternalServerError, err.Error()
+	}
+	if fi.Mode()&fs.ModeSymlink != 0 || !fi.Mode().IsRegular() {
+		return http.StatusBadRequest, "checkpoint must be a regular file, not a symlink"
+	}
+	return 0, ""
+}
+
+// begin claims the run slot and starts the run, or reports an HTTP error when
+// a run is already active or the requested checkpoint is locked. The slot is
+// held until the run function returns, which is after its artifacts, its
+// history record and its done line are written.
+func (s *Server) begin(req Request) (int, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cancel != nil {
-		return false
+		return http.StatusConflict, "a run is already active"
+	}
+	var held any
+	var release func(bool)
+	if req.Resume != "" {
+		var code int
+		var msg string
+		held, release, code, msg = s.lockResume(req.Resume)
+		if code != 0 {
+			return code, msg
+		}
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
+	runCtx := ctx
+	if held != nil {
+		runCtx = context.WithValue(ctx, checkpointLockKey{}, held)
+	}
 	s.cancel = cancel
 	s.start = s.base + int64(len(s.lines))
 	s.base, s.lines, s.partial = s.start, nil, nil
@@ -544,13 +652,16 @@ func (s *Server) begin(req Request) bool {
 	}{"start", time.Now(), shown})
 	s.appendLocked(start)
 	go func() {
-		s.run(ctx, req, s)
+		if release != nil {
+			defer release(false)
+		}
+		s.run(runCtx, req, s)
 		s.mu.Lock()
 		s.cancel = nil
 		s.mu.Unlock()
 		cancel()
 	}()
-	return true
+	return 0, ""
 }
 
 // discard deletes an interrupted run's checkpoint: the work it saved is given
@@ -572,11 +683,45 @@ func (s *Server) discard(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "a run is active", http.StatusConflict)
 		return
 	}
-	if err := s.remove(name); err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+	if code, err := s.removeCheckpoint(name); err != nil {
+		http.Error(w, err.Error(), code)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) checkpointLocked(name string) bool {
+	return s.Locked != nil && s.Locked(s.root, name)
+}
+
+// removeCheckpoint deletes an idle checkpoint and its companion lock file.
+func (s *Server) removeCheckpoint(name string) (int, error) {
+	release := func(bool) {}
+	switch {
+	case s.Lock != nil:
+		if code, msg := s.statCheckpoint(name); code != 0 {
+			return code, errors.New(msg)
+		}
+		_, rel, busy, err := s.Lock(s.root, name)
+		if busy {
+			return http.StatusConflict, errors.New("checkpoint is in use by an active run")
+		}
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+		release = rel
+	case s.checkpointLocked(name):
+		return http.StatusConflict, errors.New("checkpoint is in use by an active run")
+	}
+	// Remove the checkpoint while holding its OS lock so a concurrent resume
+	// cannot race it, then unlink the companion lock while still holding the
+	// OS lock before releasing it.
+	err := s.remove(name)
+	release(err == nil || errors.Is(err, fs.ErrNotExist))
+	if err != nil {
+		return http.StatusNotFound, err
+	}
+	return http.StatusNoContent, nil
 }
 
 // The report view is for reading; the audit beside it keeps every source. So
@@ -664,7 +809,7 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 // .json's own.
 func (s *Server) reportOf(name string) (string, error) {
 	if s.Active != nil {
-		md, _, err := s.Active(name)
+		md, _, err := s.Active(s.root, name)
 		return md, err
 	}
 	data, err := fs.ReadFile(s.reports, name)
@@ -690,7 +835,7 @@ func (s *Server) revision(w http.ResponseWriter, r *http.Request) {
 	}
 	var info any = struct{}{}
 	if s.Active != nil {
-		_, got, err := s.Active(name)
+		_, got, err := s.Active(s.root, name)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
@@ -726,6 +871,10 @@ func (s *Server) edit(w http.ResponseWriter, r *http.Request) {
 		return
 	case s.Edit == nil:
 		http.Error(w, "editing is not available", http.StatusNotImplemented)
+		return
+	}
+	if !s.sameServedRun(req.Run) {
+		http.Error(w, "reports directory was moved or replaced; restart drsh serve to edit", http.StatusConflict)
 		return
 	}
 	got, err := s.Edit(req.Run, req.Action, req.Proposal)
@@ -777,6 +926,10 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
+	if !s.sameServedRun(req.Run) {
+		http.Error(w, "reports directory was moved or replaced; restart drsh serve to ask", http.StatusConflict)
+		return
+	}
 	answer, edit, err := s.Ask(r.Context(), req.Run, req.Turns, req.Proposal, strings.TrimSpace(req.Question))
 	if err != nil && edit == nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
@@ -802,6 +955,30 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		Edit   any    `json:"edit,omitempty"`
 		Error  string `json:"error,omitempty"`
 	}{answer, out.String(), edit, failed})
+}
+
+// sameServedRun reports whether reportsDir/name still resolves to the exact
+// same file inode as s.root/name. Ask and Edit open the reports directory by
+// path, so if the reports directory was moved or replaced while serve is
+// running they are rejected with 409 rather than touching a replacement run.
+func (s *Server) sameServedRun(name string) bool {
+	if s.root == nil || s.reportsDir == "" {
+		return true
+	}
+	rootDir, err := s.root.Stat(".")
+	if err != nil {
+		return false
+	}
+	pathDir, err := os.Stat(s.reportsDir)
+	if err != nil || !os.SameFile(rootDir, pathDir) {
+		return false
+	}
+	a, err := s.root.Stat(name)
+	if err != nil {
+		return true // let the handler return its normal missing-file error
+	}
+	b, err := os.Stat(filepath.Join(s.reportsDir, name))
+	return err == nil && os.SameFile(a, b)
 }
 
 // plan answers the review's edits with the plan as the run would take it.

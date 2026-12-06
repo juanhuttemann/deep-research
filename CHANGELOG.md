@@ -5,6 +5,22 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- Active runs now hold a non-blocking OS file lock on a hidden companion file
+  beside their checkpoint (`.<name>.<id>.partial.json.lock`), released when
+  the run ends or the process exits and removed when the checkpoint is
+  discarded. Another process running `/resume`, `drsh serve`, or direct
+  `drsh --resume` no longer lists an in-progress checkpoint as `· stopped` or
+  allows resuming or discarding it while running; once the run stops or
+  crashes, the checkpoint immediately appears as `· stopped` and can be
+  resumed.
+- Terminal pickers (`Renderer.pickRow`, used by `/resume`, `/model` and
+  setting menus) now clip long titles with an ellipsis to fit beside their
+  note within the terminal width, keeping the timestamp, run number and
+  status badge (`· stopped`, `· current`, `· now`) intact instead of
+  truncating them at the right edge.
+
 ## [0.51.0] - 2026-12-05
 
 ### Fixed

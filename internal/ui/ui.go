@@ -54,6 +54,7 @@ type Options struct {
 	Quiet         bool      // minimal, non-interactive output
 	NoColor       bool      // disable ANSI colour
 	OutDir        string    // report output dir (default "reports")
+	OutRoot       *os.Root  // when set, binds artifact writes and stem claims to this open root
 	Input         io.Reader // interactive stdin; nil => non-interactive
 	Stdout        io.Writer
 	Stderr        io.Writer
@@ -650,7 +651,12 @@ func (o Options) writeArtifacts(result *agent.ResearchResult, sink *MultiSink, d
 	m.Revisits = driver.Revisits()
 	// The report links its charts by name, so they go beside it, and
 	// before its .json makes the run one the page opens.
-	charts, err := WriteCharts(result.Analysis, o.OutDir)
+	var err error
+	if o.OutRoot != nil {
+		charts, err = writeChartsInRoot(result.Analysis, o.OutRoot, o.OutDir)
+	} else {
+		charts, err = WriteCharts(result.Analysis, o.OutDir)
+	}
 	if err != nil {
 		_, _ = fmt.Fprintf(o.Stderr, "warning: could not write the charts: %v\n", err)
 	}
@@ -680,12 +686,34 @@ func (o Options) keep(path string, err error) string {
 // failed is missing; the page renders the report from the .json.)
 func (o Options) saveArtifacts(result *agent.ResearchResult, m Meta) (md, pdf, meta string) {
 	data, merr := json.MarshalIndent(m, "", "  ")
+	if o.OutRoot != nil {
+		return o.saveArtifactsInRoot(result, data, merr)
+	}
 	err := claimStem(o.OutDir, result.Question, func(stem string) error {
 		base := filepath.Join(o.OutDir, stem)
 		md = o.keep(base+".md", writeAtomic(base+".md", []byte(MarkdownReport(result))))
 		pdf = o.keep(base+".pdf", writePDFAt(result, base+".pdf"))
 		if merr == nil {
 			merr = writeAtomic(base+".json", data)
+		}
+		meta = o.keep(base+".json", merr)
+		return nil
+	})
+	if err != nil {
+		_, _ = fmt.Fprintf(o.Stderr, "warning: could not save the run in %s: %v\n", o.OutDir, err)
+	}
+	return md, pdf, meta
+}
+
+func (o Options) saveArtifactsInRoot(result *agent.ResearchResult, data []byte, merr error) (md, pdf, meta string) {
+	_, sub := ReportTitle(result.Title, result.Question)
+	pdfData := buildReportPDF(MarkdownReport(result), sub, drawnCharts(result.Analysis))
+	err := claimStemInRoot(o.OutRoot, result.Question, func(stem string) error {
+		base := filepath.Join(o.OutDir, stem)
+		md = o.keep(base+".md", writeAtomicInRoot(o.OutRoot, stem+".md", []byte(MarkdownReport(result))))
+		pdf = o.keep(base+".pdf", writeAtomicInRoot(o.OutRoot, stem+".pdf", pdfData))
+		if merr == nil {
+			merr = writeAtomicInRoot(o.OutRoot, stem+".json", data)
 		}
 		meta = o.keep(base+".json", merr)
 		return nil

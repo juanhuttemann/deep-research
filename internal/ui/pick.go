@@ -191,16 +191,56 @@ func (r *Renderer) pickRow(c Choice, at bool) string {
 		return "  " + r.T.magenta("▸ ") + r.T.bold(c.Title+": ") + r.withCursor(r.promptText, r.promptCursor)
 	case c.own && r.promptText != "":
 		return "    " + c.Title + ": " + r.promptText
-	case at:
-		row := "  " + r.T.magenta("▸ ") + r.T.bold(c.Title)
-		if c.Note != "" {
-			row += "  " + r.T.gray(c.Note)
+	}
+	prefix := "    "
+	if at {
+		prefix = "  " + r.T.magenta("▸ ")
+	}
+	avail := r.width - 1
+	if c.Note == "" {
+		title := c.Title
+		if avail > 4 {
+			title = clip(title, avail-4)
 		}
-		return row
+		if at {
+			title = r.T.bold(title)
+		}
+		return prefix + title
 	}
-	row := "    " + c.Title
-	if c.Note != "" {
-		row += "  " + r.T.gray(c.Note)
+	return r.pickRowWithNote(prefix, c.Title, c.Note, at, avail)
+}
+
+// pickRowWithNote lays out prefix + title + "  " + note within avail columns
+// (width-1, region's safe column limit) so status badges like "· stopped" stay
+// intact. When no title column remains, the title is omitted; when the full
+// note cannot fit, its trailing status segment ("· …") is prioritized.
+func (r *Renderer) pickRowWithNote(prefix, title, note string, at bool, avail int) string {
+	if avail > 4 {
+		room := avail - 4
+		if budget := room - 2 - dispWidth(note); budget > 0 {
+			title = clip(title, budget)
+		} else {
+			return prefix + r.T.gray(fitPickNote(note, room))
+		}
 	}
-	return row
+	if at {
+		title = r.T.bold(title)
+	}
+	return prefix + title + "  " + r.T.gray(note)
+}
+
+// fitPickNote fits note into room columns when the title has been dropped,
+// prioritizing the trailing "· <status>" segment when the full note overflows.
+func fitPickNote(note string, room int) string {
+	if dispWidth(note) <= room {
+		return note
+	}
+	if i := strings.LastIndex(note, " · "); i >= 0 {
+		status := strings.TrimSpace(note[i:])
+		if dispWidth(status) <= room {
+			return status
+		}
+		return clip(status, room)
+	}
+	return clip(note, room)
 }

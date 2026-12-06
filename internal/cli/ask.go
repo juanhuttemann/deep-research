@@ -320,8 +320,29 @@ func (w *webTalks) edit(run, action, proposal string) (any, error) {
 }
 
 // active is the report in effect for the page: its Markdown, and the
-// revision and its downloads.
-func (w *webTalks) active(run string) (string, any, error) {
+// revision and its downloads. When root is set (drsh serve), both the sidecar
+// and any saved edit history are read directly through the server's open
+// os.Root so report/revision endpoints stay bound to the served directory even
+// if its path is replaced on disk.
+func (w *webTalks) active(root *os.Root, run string) (string, any, error) {
+	if root != nil {
+		data, err := root.ReadFile(run)
+		if err != nil {
+			return "", nil, err
+		}
+		m, err := ui.DecodeMeta(data, run)
+		if err != nil {
+			return "", nil, err
+		}
+		e, err := ui.LoadEditsInRoot(root, run)
+		if err != nil {
+			return "", nil, err
+		}
+		if r := e.Active(); r != nil {
+			return r.Report, revisionView{Revision: r.N, Saved: r.Time, MD: r.MD, PDF: r.PDF, Report: r.Report}, nil
+		}
+		return m.Report, revisionView{}, nil
+	}
 	t, err := w.talk(run)
 	if err != nil {
 		return "", nil, err

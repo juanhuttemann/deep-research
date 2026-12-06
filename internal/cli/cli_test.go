@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -635,6 +636,597 @@ func TestInterruptedRunResumes(t *testing.T) {
 	if _, err := os.Stat(checkpoints[0]); err == nil {
 		t.Error("the completed resume left its checkpoint")
 	}
+	if _, err := os.Stat(checkpointLockPath(checkpoints[0])); err == nil {
+		t.Error("the completed resume left its companion lock file")
+	}
+}
+
+func stopRunForCheckpoint(t *testing.T, dir string) string {
+	t.Helper()
+	cfg := config.Config{DataFile: filepath.Join(dir, "r.jsonl"), Concurrency: 1,
+		Config: agent.Config{ModelCallTimeout: time.Second}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stopping := &stopsAt{at: 2, cancel: cancel}
+	cmd := New(func() (Deps, error) { return Deps{Assistant: always(stopping), Config: cfg}, nil })
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetIn(strings.NewReader(""))
+	cmd.SetArgs([]string{"-p", "q", "--silent", "--reports", dir})
+	if err := cmd.ExecuteContext(ctx); err != nil {
+		t.Fatalf("stopped run: %v", err)
+	}
+	checkpoints, _ := filepath.Glob(filepath.Join(dir, "*.partial.json"))
+	if len(checkpoints) != 1 {
+		t.Fatalf("checkpoints = %v, want 1", checkpoints)
+	}
+	return checkpoints[0]
+}
+
+func assertWebCheckpointLocked(t *testing.T, dir, cp string) {
+	t.Helper()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	if !webCheckpointLocked(root, filepath.Base(cp)) {
+		t.Error("webCheckpointLocked = false while locked")
+	}
+	if _, _, busy, err := webCheckpointLock(root, filepath.Base(cp)); !busy || err != nil {
+		t.Errorf("webCheckpointLock while locked = busy:%v err:%v; want busy:true err:nil", busy, err)
+	}
+}
+
+func TestResumeRefusesLockedCheckpointAndReleasesOnStop(t *testing.T) {
+	dir := t.TempDir()
+	cp := stopRunForCheckpoint(t, dir)
+
+	// After an in-process cancelled run returns, its lock must already be
+	// released so /resume and drsh serve see it immediately as stopped.
+	if replay.CheckpointLocked(cp) {
+		t.Fatal("checkpoint still locked after cancelled run returned")
+	}
+	sessions, err := ui.Sessions(dir, replay.CheckpointLocked)
+	if err != nil || len(sessions) != 1 || !sessions[0].Interrupted || sessions[0].Path != cp {
+		t.Fatalf("sessions after stop = %+v, %v; want stopped checkpoint", sessions, err)
+	}
+
+	// While another run holds the checkpoint lock, /resume omits it, serve hooks
+	// report it busy, and direct --resume refuses it cleanly.
+	lk, err := replay.LockCheckpoint(cp)
+	if err != nil {
+		t.Fatalf("LockCheckpoint: %v", err)
+	}
+	defer lk.Release()
+
+	if sessions, err := ui.Sessions(dir, replay.CheckpointLocked); err != nil || len(sessions) != 0 {
+		t.Fatalf("sessions while locked = %+v, %v; want empty", sessions, err)
+	}
+	assertWebCheckpointLocked(t, dir, cp)
+	var queries []string
+	if _, err := runCLI(t, dir, handedPlan{mu: &sync.Mutex{}, queries: &queries}, "--resume", cp, "--jsonl", "--reports", dir); !errors.Is(err, replay.ErrCheckpointLocked) {
+		t.Fatalf("--resume while locked = %v, want ErrCheckpointLocked", err)
+	}
+
+	// Releasing the lock lets --resume finish and clean up both files.
+	lk.Release()
+	if _, err := runCLI(t, dir, handedPlan{mu: &sync.Mutex{}, queries: &queries}, "--resume", cp, "--jsonl", "--reports", dir); err != nil {
+		t.Fatalf("--resume after unlock: %v", err)
+	}
+	if _, err := os.Stat(checkpointLockPath(cp)); err == nil {
+		t.Error("completed resume left companion lock file")
+	}
+}
+
+// startServeWithDone launches a directory-backed web.Server on httptest.Server
+// wrapping run so each run's JSONL output and completion are observable and
+// the server and its os.Root are cleanly closed before TempDir cleanup.
+func startServeWithDone(t *testing.T, reports string, load func() (Deps, error), run web.RunFunc) (baseURL string, waitDone func() string) {
+	t.Helper()
+	var mu sync.Mutex
+	var buf bytes.Buffer
+	done := make(chan struct{}, 1)
+	wrapped := func(ctx context.Context, r web.Request, w io.Writer) {
+		defer func() { done <- struct{}{} }()
+		run(ctx, r, io.MultiWriter(w, &lockedWriter{mu: &mu, w: &buf}))
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	talks := newWebTalks(load, reports)
+	s, closeRoot, err := web.NewDir(ctx, reports, wrapped, web.Hooks{
+		Ask:    talks.ask,
+		Edit:   talks.edit,
+		Active: talks.active,
+		Locked: webCheckpointLocked,
+		Lock:   webCheckpointLock,
+	})
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(func() {
+		cancel()
+		srv.Close()
+		_ = closeRoot()
+	})
+	return srv.URL, func() string {
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for web run to complete")
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		return buf.String()
+	}
+}
+
+type lockedWriter struct {
+	mu *sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
+}
+
+func assertNotExist(t *testing.T, paths ...string) {
+	t.Helper()
+	for _, p := range paths {
+		if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("Stat(%s) = %v, want os.ErrNotExist", filepath.Base(p), err)
+		}
+	}
+}
+
+func checkpointLockPath(p string) string {
+	return filepath.Join(filepath.Dir(p), replay.CheckpointLockName(filepath.Base(p)))
+}
+
+func replaceReportsWithLockedCopy(t *testing.T, reports, moved, name, body string) (replCP string, release func()) {
+	t.Helper()
+	if err := os.Rename(reports, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(reports, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	replCP = filepath.Join(reports, name)
+	if err := os.WriteFile(replCP, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	lk, err := replay.LockCheckpoint(replCP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return replCP, lk.Release
+}
+
+func assertDeleteConflict(t *testing.T, baseURL, name, origCP string) {
+	t.Helper()
+	origLock, err := replay.LockCheckpoint(origCP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer origLock.Release()
+	delReq, err := http.NewRequest(http.MethodDelete, baseURL+"/api/runs/"+name, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delResp, err := http.DefaultClient.Do(delReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = delResp.Body.Close()
+	if delResp.StatusCode != http.StatusConflict {
+		t.Fatalf("DELETE after dir replacement = %d, want 409", delResp.StatusCode)
+	}
+	if _, err := os.Stat(origCP); err != nil {
+		t.Fatalf("locked checkpoint in original directory was deleted: %v", err)
+	}
+}
+
+// swapOnSummarize wraps handedPlan and invokes onSummarize right before export
+// runs (after POST /api/run has accepted the resume and searches finished).
+type swapOnSummarize struct {
+	handedPlan
+	report      string
+	err         error
+	onSummarize func()
+}
+
+func (s swapOnSummarize) Summarize(ctx context.Context, prompt string) (*agent.Summary, error) {
+	if s.onSummarize != nil {
+		s.onSummarize()
+	}
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &agent.Summary{Report: s.report, Executive: s.report}, nil
+}
+
+// If the reports directory path is moved and replaced while serve is running,
+// serve's lock probe, DELETE, missing-checkpoint check, and a real web resume
+// (even when the directory swaps mid-run right before export!) all stay bound
+// to serve's open os.Root: replacement files stay untouched and the same
+// server serves the finished report.
+func TestServeLockFollowsOpenRootAfterDirReplacement(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not allow renaming a directory while an os.Root handle is open")
+	}
+	parent := t.TempDir()
+	reports := filepath.Join(parent, "reports")
+	if err := os.MkdirAll(reports, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cp := stopRunForCheckpoint(t, reports)
+	name := filepath.Base(cp)
+	otherName := "other.1234.partial.json"
+	if err := os.WriteFile(filepath.Join(reports, otherName), []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(parent, "reports-moved")
+	replBody := `{"version":1,"question":"replacement active run","plan":[{"id":"1","name":"R"}]}`
+
+	var queries []string
+	var replCP string
+	var releaseRepl func()
+	var swapOnce sync.Once
+	reportBody := "resumed report written to open root"
+	cfg := config.Config{DataFile: filepath.Join(parent, "r.jsonl"), Config: agent.Config{ModelCallTimeout: time.Second}}
+	load := func() (Deps, error) {
+		a := swapOnSummarize{
+			handedPlan: handedPlan{mu: &sync.Mutex{}, queries: &queries},
+			report:     reportBody,
+			onSummarize: func() {
+				swapOnce.Do(func() {
+					replCP, releaseRepl = replaceReportsWithLockedCopy(t, reports, moved, name, replBody)
+				})
+			},
+		}
+		return Deps{Assistant: always(a), Config: cfg}, nil
+	}
+	baseURL, waitDone := startServeWithDone(t, reports, load, webRun(load, reports, io.Discard))
+	t.Cleanup(func() {
+		if releaseRepl != nil {
+			releaseRepl()
+		}
+	})
+
+	// Part 1: while the checkpoint is locked, DELETE returns 409 and leaves it.
+	assertDeleteConflict(t, baseURL, name, cp)
+
+	// Part 2: POST resume for a checkpoint absent from serve's open root fails
+	// with 404 before launch.
+	assertPostStatus(t, baseURL, `{"resume":"missing.cd34.partial.json"}`, http.StatusNotFound)
+
+	// Part 3: POST resume succeeds; Summarize swaps reports -> moved mid-run
+	// right before export. Artifacts must land in serve's open root (moved),
+	// the replacement dir's checkpoint/lock stay untouched, and the same server
+	// serves the completed report.
+	assertPostStatus(t, baseURL, `{"resume":"`+name+`"}`, http.StatusAccepted)
+	jsonName := doneArtifactJSON(t, waitDone())
+
+	origCP := filepath.Join(moved, name)
+	assertNotExist(t, origCP, checkpointLockPath(origCP))
+	assertReplacementUntouched(t, reports, replCP, replBody, jsonName)
+	assertReportServed(t, baseURL, jsonName, reportBody)
+	assertAskAndEditRejectAfterSwap(t, baseURL, reports, jsonName)
+
+	// Part 4: after the swap, DELETE of a locked original checkpoint in moved
+	// still returns 409, and a checkpoint present only in the replacement dir
+	// is rejected with 404 before launch and left intact.
+	assertDeleteConflict(t, baseURL, otherName, filepath.Join(moved, otherName))
+	onlyRepl := filepath.Join(reports, "only-repl.ef56.partial.json")
+	if err := os.WriteFile(onlyRepl, []byte(replBody), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	assertPostStatus(t, baseURL, `{"resume":"only-repl.ef56.partial.json"}`, http.StatusNotFound)
+	if got, err := os.ReadFile(onlyRepl); err != nil || string(got) != replBody {
+		t.Fatalf("replacement-only checkpoint modified or removed: %q, %v", got, err)
+	}
+}
+
+func assertReplacementUntouched(t *testing.T, replDir, replCP, replBody, jsonName string) {
+	t.Helper()
+	if got, err := os.ReadFile(replCP); err != nil || string(got) != replBody {
+		t.Fatalf("replacement checkpoint modified or removed: %q, %v", got, err)
+	}
+	if !replay.CheckpointLocked(replCP) {
+		t.Fatal("replacement checkpoint's lock was disturbed")
+	}
+	if _, err := os.Stat(filepath.Join(replDir, jsonName)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("export leaked %s into replacement directory: Stat = %v", jsonName, err)
+	}
+}
+
+func assertReportServed(t *testing.T, baseURL, jsonName, wantText string) {
+	t.Helper()
+	resp, err := http.Get(baseURL + "/api/report/" + jsonName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), wantText) {
+		t.Fatalf("GET /api/report/%s = %d %q, want 200 containing %q", jsonName, resp.StatusCode, string(body), wantText)
+	}
+	rev, err := http.Get(baseURL + "/api/revision/" + jsonName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = rev.Body.Close()
+	if rev.StatusCode != http.StatusOK {
+		t.Fatalf("GET /api/revision/%s = %d, want 200", jsonName, rev.StatusCode)
+	}
+}
+
+// After a reports-directory swap, Ask and Edit must reject requests with 409
+// rather than reading or mutating a same-named report in the replacement dir.
+func assertAskAndEditRejectAfterSwap(t *testing.T, baseURL, replDir, jsonName string) {
+	t.Helper()
+	replReport := filepath.Join(replDir, jsonName)
+	replJSON := `{"version":"1","question":"replacement","report":"replacement report"}`
+	if err := os.WriteFile(replReport, []byte(replJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	askResp, err := http.Post(baseURL+"/api/ask", "application/json",
+		strings.NewReader(`{"run":"`+jsonName+`","question":"what changed?"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = askResp.Body.Close()
+	if askResp.StatusCode != http.StatusConflict {
+		t.Fatalf("POST /api/ask after dir swap = %d, want 409", askResp.StatusCode)
+	}
+	editResp, err := http.Post(baseURL+"/api/edit", "application/json",
+		strings.NewReader(`{"run":"`+jsonName+`","action":"undo"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = editResp.Body.Close()
+	if editResp.StatusCode != http.StatusConflict {
+		t.Fatalf("POST /api/edit after dir swap = %d, want 409", editResp.StatusCode)
+	}
+	if got, err := os.ReadFile(replReport); err != nil || string(got) != replJSON {
+		t.Fatalf("replacement report modified: %q, %v", got, err)
+	}
+	if _, err := os.Stat(ui.EditsPath(replReport)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("edit wrote to replacement dir: Stat = %v, want os.ErrNotExist", err)
+	}
+}
+
+// When a web resume ends incomplete after the reports directory path has been
+// swapped out from under serve, neither done.checkpoint nor the error hint may
+// point at the stale original path (which now holds a replacement checkpoint).
+func TestServeRetainedCheckpointAfterDirSwapOmitsStalePath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not allow renaming a directory while an os.Root handle is open")
+	}
+	parent := t.TempDir()
+	reports := filepath.Join(parent, "reports")
+	if err := os.MkdirAll(reports, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cp := stopRunForCheckpoint(t, reports)
+	name := filepath.Base(cp)
+	moved := filepath.Join(parent, "reports-moved")
+	replBody := `{"version":1,"question":"replacement active run","plan":[{"id":"1","name":"R"}]}`
+
+	var queries []string
+	var replCP string
+	var releaseRepl func()
+	var swapOnce sync.Once
+	cfg := config.Config{DataFile: filepath.Join(parent, "r.jsonl"), Config: agent.Config{ModelCallTimeout: time.Second}}
+	load := func() (Deps, error) {
+		a := swapOnSummarize{
+			handedPlan: handedPlan{mu: &sync.Mutex{}, queries: &queries},
+			err:        errors.New("summarizer failed"),
+			onSummarize: func() {
+				swapOnce.Do(func() {
+					replCP, releaseRepl = replaceReportsWithLockedCopy(t, reports, moved, name, replBody)
+				})
+			},
+		}
+		return Deps{Assistant: always(a), Config: cfg}, nil
+	}
+	baseURL, waitDone := startServeWithDone(t, reports, load, webRun(load, reports, io.Discard))
+	t.Cleanup(func() {
+		if releaseRepl != nil {
+			releaseRepl()
+		}
+	})
+
+	assertPostStatus(t, baseURL, `{"resume":"`+name+`"}`, http.StatusAccepted)
+	ev := doneEventFromJSONL(t, waitDone())
+	if ev.Status != "incomplete" {
+		t.Fatalf("done status = %q, want incomplete (detail=%q)", ev.Status, ev.Detail)
+	}
+	if ev.Checkpoint != "" {
+		t.Errorf("done.checkpoint = %q after dir swap, want empty", ev.Checkpoint)
+	}
+	if strings.Contains(ev.Detail, "drsh --resume") || strings.Contains(ev.Detail, filepath.Join(reports, name)) {
+		t.Errorf("done.detail leaked stale resume command/path: %q", ev.Detail)
+	}
+	if !strings.Contains(ev.Detail, "resume it from the page") {
+		t.Errorf("done.detail = %q, want hint to resume from the page", ev.Detail)
+	}
+	if _, err := os.Stat(filepath.Join(moved, name)); err != nil {
+		t.Errorf("original checkpoint in moved dir missing: %v", err)
+	}
+	if got, err := os.ReadFile(replCP); err != nil || string(got) != replBody || !replay.CheckpointLocked(replCP) {
+		t.Errorf("replacement checkpoint or lock disturbed: body=%q err=%v locked=%v", got, err, replay.CheckpointLocked(replCP))
+	}
+}
+
+func doneEventFromJSONL(t *testing.T, jsonl string) ui.Event {
+	t.Helper()
+	for line := range strings.SplitSeq(strings.TrimSpace(jsonl), "\n") {
+		var ev ui.Event
+		if json.Unmarshal([]byte(line), &ev) == nil && ev.Type == ui.Done {
+			return ev
+		}
+	}
+	t.Fatalf("no done event in:\n%s", jsonl)
+	return ui.Event{}
+}
+
+// When a checkpoint's companion lock file cannot be opened (probe error), both
+// /resume (ui.Sessions) and drsh serve (/api/runs) fail closed and omit it.
+func TestUnreadableLockOmittedFromBothPickers(t *testing.T) {
+	dir := t.TempDir()
+	cp := stopRunForCheckpoint(t, dir)
+	name := filepath.Base(cp)
+	lockPath := checkpointLockPath(cp)
+	_ = os.Remove(lockPath)
+	if err := os.Mkdir(lockPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if sessions, err := ui.Sessions(dir, replay.CheckpointLocked); err != nil || len(sessions) != 0 {
+		t.Fatalf("Sessions with unreadable lock = %+v, %v; want empty", sessions, err)
+	}
+	load := func() (Deps, error) { return Deps{}, nil }
+	baseURL, _ := startServeWithDone(t, dir, load, func(context.Context, web.Request, io.Writer) {})
+	resp, err := http.Get(baseURL + "/api/runs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if strings.Contains(string(body), name) {
+		t.Fatalf("GET /api/runs listed checkpoint with unreadable lock: %s", body)
+	}
+}
+
+func assertServeRejectsSymlink(t *testing.T, dir, activeName, aliasName string) {
+	t.Helper()
+	load := func() (Deps, error) { return Deps{}, nil }
+	baseURL, _ := startServeWithDone(t, dir, load, func(context.Context, web.Request, io.Writer) {})
+	runsResp, err := http.Get(baseURL + "/api/runs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runsBody, _ := io.ReadAll(runsResp.Body)
+	_ = runsResp.Body.Close()
+	if strings.Contains(string(runsBody), aliasName) || strings.Contains(string(runsBody), activeName) {
+		t.Fatalf("GET /api/runs listed active or symlink checkpoint: %s", runsBody)
+	}
+	assertPostStatus(t, baseURL, `{"resume":"`+aliasName+`"}`, http.StatusBadRequest)
+	delReq, err := http.NewRequest(http.MethodDelete, baseURL+"/api/runs/"+aliasName, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delResp, err := http.DefaultClient.Do(delReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = delResp.Body.Close()
+	if delResp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("DELETE symlink checkpoint = %d, want 400", delResp.StatusCode)
+	}
+}
+
+// A same-directory symlink pointing to an active checkpoint must not appear as
+// stopped in /resume or drsh serve and must be rejected by direct CLI resume,
+// POST /api/run, and DELETE /api/runs/{name}, leaving the live checkpoint and
+// its lock intact.
+func TestSymlinkCheckpointRejectedEverywhere(t *testing.T) {
+	dir := t.TempDir()
+	cp := stopRunForCheckpoint(t, dir)
+	activeName := filepath.Base(cp)
+	aliasName := "alias.cd34.partial.json"
+	aliasPath := filepath.Join(dir, aliasName)
+	if err := os.Symlink(activeName, aliasPath); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlinks unavailable on Windows: %v", err)
+		}
+		t.Fatal(err)
+	}
+	lk, err := replay.LockCheckpoint(cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lk.Release()
+
+	if sessions, err := ui.Sessions(dir, replay.CheckpointLocked); err != nil || len(sessions) != 0 {
+		t.Fatalf("Sessions with active + symlink = %+v, %v; want empty", sessions, err)
+	}
+	var queries []string
+	if _, err := runCLI(t, dir, handedPlan{mu: &sync.Mutex{}, queries: &queries}, "--resume", aliasPath, "--jsonl", "--reports", dir); !errors.Is(err, replay.ErrCheckpointSymlink) {
+		t.Fatalf("CLI --resume symlink = %v, want ErrCheckpointSymlink", err)
+	}
+	assertServeRejectsSymlink(t, dir, activeName, aliasName)
+	if !replay.CheckpointLocked(cp) {
+		t.Fatal("active checkpoint lock disturbed")
+	}
+	if _, err := os.Stat(cp); err != nil {
+		t.Fatalf("active checkpoint removed: %v", err)
+	}
+}
+
+func assertPostStatus(t *testing.T, baseURL, body string, want int) {
+	t.Helper()
+	resp, err := http.Post(baseURL+"/api/run", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != want {
+		t.Fatalf("POST /api/run %s = %d, want %d", body, resp.StatusCode, want)
+	}
+}
+
+func doneArtifactJSON(t *testing.T, jsonl string) string {
+	t.Helper()
+	for line := range strings.SplitSeq(strings.TrimSpace(jsonl), "\n") {
+		var ev ui.Event
+		if json.Unmarshal([]byte(line), &ev) == nil && ev.Type == ui.Done {
+			if ev.Status != "complete" {
+				t.Fatalf("done status = %q, want complete:\n%s", ev.Status, jsonl)
+			}
+			for _, a := range ev.Artifacts {
+				if strings.HasSuffix(a, ".json") {
+					return filepath.Base(a)
+				}
+			}
+		}
+	}
+	t.Fatalf("no complete done event with .json artifact in:\n%s", jsonl)
+	return ""
+}
+
+// A resume launched through drsh serve acquires the checkpoint lock
+// synchronously, transfers ownership to the in-process --resume command,
+// cleans up both checkpoint and lock on completion, and serves the finished
+// report from the same server.
+func TestWebResumeTransfersHeldLockToRecorder(t *testing.T) {
+	dir := t.TempDir()
+	cp := stopRunForCheckpoint(t, dir)
+	name := filepath.Base(cp)
+
+	var queries []string
+	cfg := config.Config{DataFile: filepath.Join(dir, "r.jsonl"), Config: agent.Config{ModelCallTimeout: time.Second}}
+	load := func() (Deps, error) {
+		return Deps{Assistant: always(handedPlan{mu: &sync.Mutex{}, queries: &queries}), Config: cfg}, nil
+	}
+	baseURL, waitDone := startServeWithDone(t, dir, load, webRun(load, dir, io.Discard))
+
+	assertPostStatus(t, baseURL, `{"resume":"`+name+`"}`, http.StatusAccepted)
+	out := waitDone()
+	jsonName := doneArtifactJSON(t, out)
+	assertNotExist(t, cp, checkpointLockPath(cp))
+
+	resp, err := http.Get(baseURL + "/api/report/" + jsonName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /api/report/%s = %d, want 200", jsonName, resp.StatusCode)
+	}
 }
 
 // savedBeside checks that a run's done line (in out) names files saved as
@@ -1179,13 +1771,13 @@ func TestWebEditIsAppliedByTheButton(t *testing.T) {
 	if _, err := talks.edit(run, "save", "an older edit"); !errors.Is(err, ui.ErrNotShown) {
 		t.Errorf("apply of an edit no longer pending = %v, want ErrNotShown", err)
 	}
-	if md, _, _ := talks.active(run); md != "Acme is fast." {
+	if md, _, _ := talks.active(nil, run); md != "Acme is fast." {
 		t.Errorf("a proposal changed the report served: %q", md)
 	}
 	if _, err := talks.edit(run, "save", o.Proposal); err != nil {
 		t.Fatal(err)
 	}
-	md, info, err := talks.active(run)
+	md, info, err := talks.active(nil, run)
 	if rv, _ := info.(revisionView); err != nil || md != "Acme is quick." || rv.Revision != 1 || rv.MD == "" {
 		t.Errorf("after apply: %q %+v %v", md, info, err)
 	}

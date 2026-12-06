@@ -13,6 +13,7 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/auth"
 	"github.com/juanhuttemann/deep-research/internal/config"
+	"github.com/juanhuttemann/deep-research/internal/replay"
 	"github.com/juanhuttemann/deep-research/internal/setup"
 	"github.com/juanhuttemann/deep-research/internal/store"
 	"github.com/juanhuttemann/deep-research/internal/ui"
@@ -319,7 +320,7 @@ func optionByLabel(set ui.Setting, typed string) (ui.Option, bool) {
 // one is run from its checkpoint, as --resume does.
 func (s *session) resume() {
 	reports, _ := s.cmd.Flags().GetString("reports")
-	all, err := ui.Sessions(reports)
+	all, err := ui.Sessions(reports, replay.CheckpointLocked)
 	if err != nil || len(all) == 0 {
 		s.say(fmt.Sprintf("no past runs in %s", reports))
 		return

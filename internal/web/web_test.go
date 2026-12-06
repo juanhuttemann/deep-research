@@ -4,15 +4,19 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -627,6 +631,298 @@ func TestDiscardRemovesOnlyACheckpoint(t *testing.T) {
 	}
 }
 
+func lockedCheckpointServer(t *testing.T) (srv *httptest.Server, dir string, locked map[string]bool, launched chan Request) {
+	t.Helper()
+	dir = t.TempDir()
+	for _, name := range []string{"q-1.json", "active.ab12.partial.json", ".active.ab12.partial.json.lock", "idle.cd34.partial.json", ".idle.cd34.partial.json.lock"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(`{}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+
+	locked = map[string]bool{"active.ab12.partial.json": true}
+	launched = make(chan Request, 1)
+	s := New(context.Background(), root.FS(), func(_ context.Context, r Request, w io.Writer) {
+		launched <- r
+		_, _ = io.WriteString(w, `{"type":"done","status":"complete"}`+"\n")
+	})
+	s.root = root
+	s.remove = root.Remove
+	s.Locked = func(_ *os.Root, name string) bool { return locked[name] }
+	s.Lock = func(r *os.Root, name string) (any, func(bool), bool, error) {
+		if locked[name] {
+			return nil, nil, true, nil
+		}
+		return "tok", func(removeLock bool) {
+			if removeLock {
+				_ = r.Remove("." + name + ".lock")
+			}
+		}, false, nil
+	}
+	srv = httptest.NewServer(s.Handler())
+	t.Cleanup(srv.Close)
+	return srv, dir, locked, launched
+}
+
+func runNames(runs []run) []string {
+	out := make([]string, len(runs))
+	for i, r := range runs {
+		out[i] = r.Name
+	}
+	return out
+}
+
+func assertDiscardUnlocked(t *testing.T, url, dir string) {
+	t.Helper()
+	// Discarding a missing checkpoint returns 404 without creating a lock file.
+	if code := discardRun(t, url, "missing.ef56.partial.json"); code != http.StatusNotFound {
+		t.Errorf("discard missing = %d, want 404", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".missing.ef56.partial.json.lock")); err == nil {
+		t.Error("discard of missing checkpoint created a lock file")
+	}
+	// Discarding an idle checkpoint removes both checkpoint and companion lock.
+	if code := discardRun(t, url, "idle.cd34.partial.json"); code != http.StatusNoContent {
+		t.Errorf("discard idle = %d, want 204", code)
+	}
+	for _, name := range []string{"idle.cd34.partial.json", ".idle.cd34.partial.json.lock"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+			t.Errorf("discard left %s behind", name)
+		}
+	}
+}
+
+func TestLockedCheckpointOmittedAndRefused(t *testing.T) {
+	srv, dir, locked, launched := lockedCheckpointServer(t)
+
+	// While active.ab12.partial.json is locked, it is omitted from /api/runs
+	// while the idle checkpoint and finished report stay listed.
+	names := runNames(listRuns(t, srv.URL+"/api/runs"))
+	if slices.Contains(names, "active.ab12.partial.json") || !slices.Contains(names, "idle.cd34.partial.json") || !slices.Contains(names, "q-1.json") {
+		t.Fatalf("runs = %v, want idle checkpoint and finished report without active checkpoint", names)
+	}
+
+	// Resuming or discarding the locked checkpoint returns 409 Conflict.
+	if code := post(t, srv.URL, `{"resume":"active.ab12.partial.json"}`); code != http.StatusConflict {
+		t.Errorf("resume locked = %d, want 409", code)
+	}
+	if code := discardRun(t, srv.URL, "active.ab12.partial.json"); code != http.StatusConflict {
+		t.Errorf("discard locked = %d, want 409", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "active.ab12.partial.json")); err != nil {
+		t.Errorf("locked checkpoint was deleted: %v", err)
+	}
+
+	assertDiscardUnlocked(t, srv.URL, dir)
+
+	// Once the external lock is released, the checkpoint appears as stopped and
+	// can be resumed.
+	locked["active.ab12.partial.json"] = false
+	runs := listRuns(t, srv.URL+"/api/runs")
+	if !slices.ContainsFunc(runs, func(r run) bool { return r.Interrupted && r.Name == "active.ab12.partial.json" }) {
+		t.Fatalf("unlocked checkpoint not listed as interrupted: %+v", runs)
+	}
+	if code := post(t, srv.URL, `{"resume":"active.ab12.partial.json"}`); code != http.StatusAccepted {
+		t.Fatalf("resume after unlock = %d, want 202", code)
+	}
+	if got := <-launched; got.Resume != "active.ab12.partial.json" {
+		t.Errorf("launched resume = %q", got.Resume)
+	}
+}
+
+// Two servers racing to resume the same checkpoint: the first acquires the
+// lock synchronously before returning 202 and passes it into its run context;
+// the second gets 409 without starting a run or emitting a start event. When
+// the first run ends without taking ownership, the lock is released and the
+// second server can resume.
+func TestResumeContentionRefusesWithoutStarting(t *testing.T) {
+	reports := fstest.MapFS{"shared.ab12.partial.json": {ModTime: time.Now(), Data: []byte(`{}`)}}
+	var lockMu sync.Mutex
+	held := map[string]bool{}
+	lockHook := func(_ *os.Root, name string) (any, func(bool), bool, error) {
+		lockMu.Lock()
+		defer lockMu.Unlock()
+		if held[name] {
+			return nil, nil, true, nil
+		}
+		held[name] = true
+		return "held:" + name, func(bool) {
+			lockMu.Lock()
+			delete(held, name)
+			lockMu.Unlock()
+		}, false, nil
+	}
+
+	gotLock := make(chan any, 1)
+	release := make(chan struct{})
+	s1 := New(context.Background(), reports, func(ctx context.Context, _ Request, _ io.Writer) {
+		gotLock <- CheckpointLock(ctx)
+		<-release
+	})
+	s1.Lock = lockHook
+	srv1 := httptest.NewServer(s1.Handler())
+	t.Cleanup(srv1.Close)
+
+	s2Started := make(chan Request, 1)
+	s2 := New(context.Background(), reports, func(_ context.Context, r Request, _ io.Writer) {
+		s2Started <- r
+	})
+	s2.Lock = lockHook
+	srv2 := httptest.NewServer(s2.Handler())
+	t.Cleanup(srv2.Close)
+
+	if code := post(t, srv1.URL, `{"resume":"shared.ab12.partial.json"}`); code != http.StatusAccepted {
+		t.Fatalf("first resume = %d, want 202", code)
+	}
+	// Contending resume arrives immediately after 202 (before s1 finishes):
+	// must fail synchronously with 409, no run launched, no start line written.
+	if code := post(t, srv2.URL, `{"resume":"shared.ab12.partial.json"}`); code != http.StatusConflict {
+		t.Fatalf("contending resume = %d, want 409", code)
+	}
+	select {
+	case r := <-s2Started:
+		t.Fatalf("contending server started a run: %+v", r)
+	default:
+	}
+	s2.mu.Lock()
+	lines := len(s2.lines)
+	s2.mu.Unlock()
+	if lines != 0 {
+		t.Fatalf("contending server emitted %d lines, want 0", lines)
+	}
+	if tok := <-gotLock; tok != "held:shared.ab12.partial.json" {
+		t.Fatalf("run context lock = %v, want held token", tok)
+	}
+
+	// Releasing s1 drops the lock automatically even if s1's run didn't consume it.
+	close(release)
+	for range 200 {
+		if post(t, srv2.URL, `{"resume":"shared.ab12.partial.json"}`) == http.StatusAccepted {
+			<-s2Started
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("lock was not released after first run exited")
+}
+
+// If a concurrent discard deletes the checkpoint between the initial lookup and
+// lock acquisition, POST /api/run revalidates under the lock, releases it,
+// cleans up any stray companion lock file, and returns 404 without starting a
+// run or emitting a start event.
+func TestResumeRejectsCheckpointRemovedBeforeLock(t *testing.T) {
+	dir := t.TempDir()
+	name := "vanishing.ab12.partial.json"
+	cpPath := filepath.Join(dir, name)
+	lockPath := filepath.Join(dir, "."+name+".lock")
+	if err := os.WriteFile(cpPath, []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var started, released, removedLock bool
+	s, closeRoot, err := NewDir(context.Background(), dir, func(context.Context, Request, io.Writer) {
+		started = true
+	}, Hooks{
+		Lock: func(root *os.Root, n string) (any, func(bool), bool, error) {
+			// Deterministically remove the checkpoint right as lock acquisition
+			// runs (simulating a concurrent discard finishing in that window).
+			if err := root.Remove(n); err != nil {
+				return nil, nil, false, err
+			}
+			f, err := root.OpenFile("."+n+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+			if err != nil {
+				return nil, nil, false, err
+			}
+			return "held", func(rm bool) {
+				released = true
+				_ = f.Close()
+				if rm {
+					removedLock = true
+					_ = root.Remove("." + n + ".lock")
+				}
+			}, false, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = closeRoot() })
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(srv.Close)
+
+	if code := post(t, srv.URL, `{"resume":"`+name+`"}`); code != http.StatusNotFound {
+		t.Fatalf("POST /api/run after concurrent discard = %d, want 404", code)
+	}
+	if !released || !removedLock {
+		t.Errorf("lock cleanup = released:%v removedLock:%v, want both true", released, removedLock)
+	}
+	if started {
+		t.Error("runner was invoked for a discarded checkpoint")
+	}
+	s.mu.Lock()
+	lines := len(s.lines)
+	s.mu.Unlock()
+	if lines != 0 {
+		t.Errorf("server emitted %d lines, want 0", lines)
+	}
+	if _, err := os.Stat(lockPath); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("stray lock file after 404: Stat = %v, want os.ErrNotExist", err)
+	}
+}
+
+// If a second DELETE races behind a first DELETE that removes the checkpoint
+// and its companion lock between the initial lookup and lock acquisition, the
+// losing DELETE cleans up the fresh companion it just created and returns 404.
+func TestDiscardCleansUpOrphanLockWhenCheckpointRemovedBeforeLock(t *testing.T) {
+	dir := t.TempDir()
+	name := "raced.ab12.partial.json"
+	cpPath := filepath.Join(dir, name)
+	lockPath := filepath.Join(dir, "."+name+".lock")
+	if err := os.WriteFile(cpPath, []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var released, removedLock bool
+	s, closeRoot, err := NewDir(context.Background(), dir, nil, Hooks{
+		Lock: func(root *os.Root, n string) (any, func(bool), bool, error) {
+			if err := root.Remove(n); err != nil {
+				return nil, nil, false, err
+			}
+			f, err := root.OpenFile("."+n+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+			if err != nil {
+				return nil, nil, false, err
+			}
+			return "held", func(rm bool) {
+				released = true
+				_ = f.Close()
+				if rm {
+					removedLock = true
+					_ = root.Remove("." + n + ".lock")
+				}
+			}, false, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = closeRoot() })
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(srv.Close)
+
+	if code := discardRun(t, srv.URL, name); code != http.StatusNotFound {
+		t.Fatalf("raced DELETE = %d, want 404", code)
+	}
+	if !released || !removedLock {
+		t.Errorf("lock cleanup = released:%v removedLock:%v, want both true", released, removedLock)
+	}
+	if _, err := os.Stat(lockPath); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("orphan lock file left after raced DELETE: Stat = %v, want os.ErrNotExist", err)
+	}
+}
+
 func post(t *testing.T, url, body string) int {
 	t.Helper()
 	resp, err := http.Post(url+"/api/run", "application/json", strings.NewReader(body))
@@ -787,7 +1083,10 @@ func TestDiscardHoldsOffALaunch(t *testing.T) {
 	launched := make(chan bool, 1)
 	removing := make(chan struct{})
 	s.remove = func(string) error {
-		go func() { launched <- s.begin(Request{Question: "q"}) }()
+		go func() {
+			code, _ := s.begin(Request{Question: "q"})
+			launched <- code == 0
+		}()
 		close(removing)
 		select {
 		case <-launched:
@@ -848,7 +1147,9 @@ func TestEditGuards(t *testing.T) {
 // With an edit saved, the report read is the revision's, not the .json's.
 func TestReportIsTheRevisionInEffect(t *testing.T) {
 	s := New(context.Background(), fstest.MapFS{"r.json": {Data: []byte(`{"report":"the original"}`)}}, nil)
-	s.Active = func(string) (string, any, error) { return "the **edit**", map[string]int{"revision": 2}, nil }
+	s.Active = func(_ *os.Root, _ string) (string, any, error) {
+		return "the **edit**", map[string]int{"revision": 2}, nil
+	}
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
 	r, err := http.Get(srv.URL + "/api/report/r.json")
