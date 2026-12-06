@@ -1144,10 +1144,10 @@ unread, the text says so rather than "not researched before": one of them
 may be a run of the question.
 
 Not searched: checkpoints (`.partial.json`), traces, replays (`replay/`),
-edit histories, `plan.json`, `questions.json` and `options.json` (files
-the skill and the Pi extension write beside a run), hidden files and
-folders, runs that ended with an error, symlinks and anything deeper than
-one subdirectory.
+edit histories, drsh helper JSON files (saved plans, clarifying questions or
+answers, and `drsh settings` output, recognized by schema regardless of
+filename), hidden files and folders, runs that ended with an error, symlinks
+and anything deeper than one subdirectory.
 
 ### `--json`
 

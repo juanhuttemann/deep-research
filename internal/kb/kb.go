@@ -7,6 +7,7 @@
 package kb
 
 import (
+	"errors"
 	"fmt"
 	"time"
 )
@@ -29,7 +30,7 @@ const (
 	SkipUnreadable  = "unreadable"
 	SkipInvalidJSON = "invalid_json"
 	// SkipNotARun is a file that cannot be a run: not an object, or
-	// without a question or a report (a checkpoint, a question or a plan).
+	// without a question or a report (and not a known drsh helper file).
 	SkipNotARun = "not_a_run"
 	// SkipUnsupported is a run this drsh cannot read: another version's, or
 	// with a field missing or of the wrong type.
@@ -49,6 +50,12 @@ func (e *Error) Error() string { return e.Message }
 func errorf(code, format string, args ...any) *Error {
 	return &Error{Code: code, Message: fmt.Sprintf(format, args...)}
 }
+
+// ErrIgnored is returned by a Decoder or HeadReader for a known drsh helper
+// JSON file (such as a saved plan, clarifying questions/answers, or settings)
+// so Search caches it without reporting a skip and Check passes over it
+// silently.
+var ErrIgnored = errors.New("ignored helper file")
 
 // Reject is a decoder's answer for bytes that are not an eligible run, with
 // the skip reason (SkipInvalidJSON, SkipNotARun, SkipUnsupported,

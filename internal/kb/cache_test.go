@@ -453,3 +453,55 @@ func TestColdIndexCreatedByTwoSearchesAtOnce(t *testing.T) {
 	}
 	checkConsistent(t, root)
 }
+
+func TestIgnoredHelpersAreCachedByDigest(t *testing.T) {
+	root := t.TempDir()
+	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "feldspar vein", "https://a.example/"))
+	if err := os.WriteFile(filepath.Join(root, "plan2.json"), []byte(`{"helper":true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := &counting{}
+	a := Base{Root: root, Decode: c.decode}
+	res := cachedSearch(t, a, "feldspar")
+	if got := c.n.Load(); got != 2 || len(res.Results) != 1 || len(res.Skipped) != 0 || res.Unread != 0 {
+		t.Fatalf("cold search: decoded=%d results=%d skipped=%v unread=%d", got, len(res.Results), res.Skipped, res.Unread)
+	}
+	var state string
+	if err := indexDB(t, root).QueryRow(`SELECT state FROM artifacts WHERE path = 'plan2.json'`).Scan(&state); err != nil || state != stateIgnored {
+		t.Fatalf("artifacts state = %q (%v), want %q", state, err, stateIgnored)
+	}
+	// Warm search reuses the cached digest without re-decoding or reporting a skip.
+	res = cachedSearch(t, a, "feldspar")
+	if got := c.n.Load(); got != 2 || len(res.Results) != 1 || len(res.Skipped) != 0 {
+		t.Errorf("warm search: decoded=%d results=%d skipped=%v", got, len(res.Results), res.Skipped)
+	}
+}
+
+func TestIgnoredHelperRewritesInvalidateCache(t *testing.T) {
+	root := t.TempDir()
+	runPath := filepath.Join(root, "a.json")
+	helperPath := filepath.Join(root, "plan2.json")
+	writeRun(t, runPath, run("q", day(1), "feldspar vein", "https://a.example/"))
+	if err := os.WriteFile(helperPath, []byte(`{"helper":true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := &counting{}
+	a := Base{Root: root, Decode: c.decode}
+	cachedSearch(t, a, "feldspar")
+	// Overwriting the ignored file with unrelated JSON invalidates the cached state.
+	if err := os.WriteFile(helperPath, []byte(`{"x":1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := cachedSearch(t, a, "feldspar")
+	if got := c.n.Load(); got != 3 || len(res.Skipped) != 1 || res.Skipped[0].Path != "plan2.json" || res.Skipped[0].Reason != SkipNotARun {
+		t.Errorf("after rewrite: decoded=%d skipped=%v, want 3 and plan2.json not_a_run", got, res.Skipped)
+	}
+	// Overwriting a previously indexed run with a helper removes its sources cleanly.
+	if err := os.WriteFile(runPath, []byte(`{"helper":true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res := cachedSearch(t, a, "feldspar"); len(res.Results) != 0 {
+		t.Errorf("after replacing run with helper: got %d results, want 0", len(res.Results))
+	}
+	checkConsistent(t, root)
+}

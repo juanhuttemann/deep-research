@@ -33,9 +33,10 @@ type Head struct {
 }
 
 // HeadReader reads a Head from the start of a run's .json, or of a
-// checkpoint when checkpoint is set, or rejects it (see Rejected). It is
-// the CLI's, which knows the files' schemas. It should stop reading once it
-// has what it needs: the pages come long after.
+// checkpoint when checkpoint is set, returns ErrIgnored for a known helper
+// file, or rejects it (see Rejected). It is the CLI's, which knows the files'
+// schemas. It should stop reading once it has what it needs: the pages come
+// long after.
 type HeadReader func(r io.Reader, checkpoint bool) (Head, error)
 
 // CheckResult is the answer to a check, the JSON envelope as printed.
@@ -101,6 +102,9 @@ func (a Base) Check(ctx context.Context, question string, limit int) (*CheckResu
 			return nil, err
 		}
 		h, err := a.readHead(root, rel)
+		if errors.Is(err, ErrIgnored) {
+			continue
+		}
 		if err != nil {
 			res.Skipped = append(res.Skipped, Skip{Path: rel, Reason: headSkip(err)})
 			continue

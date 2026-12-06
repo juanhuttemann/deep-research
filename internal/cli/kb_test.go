@@ -441,3 +441,189 @@ func TestKBCheckReadsARecordedCheckpoint(t *testing.T) {
 		}
 	}
 }
+
+func TestHelperSchemasIgnoredInDecodeAndHead(t *testing.T) {
+	planFull := mustJSON(t, ui.Plan{
+		Question:   "How do glaciers carve fjords?",
+		Depth:      ui.DepthModes[1],
+		MaxSources: 16,
+		SubTopics:  []ui.SubTopic{{ID: "1", Name: "Erosion", Query: "glacier fjord erosion"}},
+		Report:     ui.ReportSpec{Format: "brief", Words: 300},
+	})
+	planInstant := mustJSON(t, ui.InstantPlan("How do glaciers carve fjords?", ui.DepthModes[3], 2))
+	clarifiedFull := mustJSON(t, ui.Clarified{
+		Questions: []ui.Question{{ID: "q1", Text: "Which region?", Options: []string{"Norway", "Alaska"}}},
+		Answers:   []ui.Clarification{{Question: "Which region?", Answer: "Norway"}},
+		Cost:      &agent.StageStats{Name: "Clarify", ModelCalls: 1},
+	})
+	clarifiedEmpty := mustJSON(t, ui.Clarified{})
+	settingsJSON := mustJSON(t, struct {
+		Settings     []ui.Setting `json:"settings"`
+		SearchSource string       `json:"search_source"`
+	}{ui.Settings(ui.RunSettings{Mode: "standard"}), "searxng"})
+
+	ignored := map[string]string{
+		"full plan with report spec":  string(planFull),
+		"instant plan":                string(planInstant),
+		"minimal plan":                `{"question":"q?","sub_topics":[{"name":"a"}]}`,
+		"empty sub_topics with depth": `{"question":"q?","depth":{"key":"standard","label":"Standard"},"sub_topics":[]}`,
+		"clarified with cost":         string(clarifiedFull),
+		"empty clarified":             string(clarifiedEmpty),
+		"answers only":                `{"answers":[{"question":"Which coast?","answer":"West"}]}`,
+		"empty answers":               `{"answers":[]}`,
+		"instruction answer":          `{"answers":[{"answer":"focus on alpine valleys"}]}`,
+		"drsh settings":               string(settingsJSON),
+	}
+	for name, data := range ignored {
+		if _, err := decodeRun([]byte(data)); !errors.Is(err, kb.ErrIgnored) {
+			t.Errorf("decodeRun(%s) = %v, want kb.ErrIgnored", name, err)
+		}
+		if _, err := readHead(strings.NewReader(data), false); !errors.Is(err, kb.ErrIgnored) {
+			t.Errorf("readHead(%s) = %v, want kb.ErrIgnored", name, err)
+		}
+	}
+
+	notIgnored := map[string]string{
+		"corrupt plan":               `{"question":"q?","sub_topics":[`,
+		"ad-hoc options":             `{"mode":"standard"}`,
+		"unrelated sub_topics":       `{"sub_topics":[]}`,
+		"empty sub_topics no depth":  `{"question":"q?","sub_topics":[]}`,
+		"string depth with plan key": `{"question":"q?","depth":"standard","sub_topics":[{"name":"a"}]}`,
+		"string report with plan":    `{"question":"q?","report":"body","sub_topics":[{"name":"a"}]}`,
+		"clarified extra key":        `{"questions":[],"other":1}`,
+		"clarified unknown item key": `{"questions":[{"foo":"bar"}]}`,
+		"cost only":                  `{"cost":{"name":"Clarify"}}`,
+		"empty settings":             `{"settings":[],"search_source":"searxng"}`,
+		"settings unknown key":       `{"settings":[{"foo":"bar"}],"search_source":"searxng"}`,
+		"empty object":               `{}`,
+	}
+	for name, data := range notIgnored {
+		if _, err := decodeRun([]byte(data)); err == nil || errors.Is(err, kb.ErrIgnored) {
+			t.Errorf("decodeRun(%s) = %v, want rejection (not ignored)", name, err)
+		}
+		if _, err := readHead(strings.NewReader(data), false); err == nil || errors.Is(err, kb.ErrIgnored) {
+			t.Errorf("readHead(%s) = %v, want rejection (not ignored)", name, err)
+		}
+	}
+}
+
+// kbRunWithCache runs drsh kb using the given cache root so consecutive calls
+// exercise the same on-disk search index.
+func kbRunWithCache(t *testing.T, cache string, args ...string) (string, string, error) {
+	t.Helper()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv("HOME", cache)
+	t.Setenv("LOCALAPPDATA", cache)
+	cmd := New(func() (Deps, error) { t.Fatal("kb loaded the config"); return Deps{}, nil })
+	var out, errOut bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetArgs(append([]string{"kb"}, args...))
+	err := cmd.Execute()
+	return out.String(), errOut.String(), err
+}
+
+func writeHelperFixtures(t *testing.T, root string) {
+	t.Helper()
+	writeJSON(t, filepath.Join(root, "run-1", "How-do-glaciers.json"), sidecar())
+	writeJSON(t, filepath.Join(root, "plan.json"), ui.Plan{
+		Question:  sidecar().Question,
+		Depth:     ui.DepthModes[1],
+		SubTopics: []ui.SubTopic{{ID: "1", Name: "Erosion"}},
+	})
+	writeJSON(t, filepath.Join(root, "plan2.json"), ui.Plan{
+		Question:  sidecar().Question,
+		Depth:     ui.DepthModes[2],
+		SubTopics: []ui.SubTopic{{ID: "1", Name: "Erosion"}, {ID: "2", Name: "Moraines"}},
+		Report:    ui.ReportSpec{Format: "brief", Words: 300},
+	})
+	writeJSON(t, filepath.Join(root, "run-1", "refine.json"), ui.Plan{
+		Question:  sidecar().Question,
+		Depth:     ui.DepthModes[1],
+		SubTopics: []ui.SubTopic{{ID: "1", Name: "Fjords"}},
+	})
+	writeJSON(t, filepath.Join(root, "answers.json"), ui.Clarified{
+		Answers: []ui.Clarification{{Question: "Which region?", Answer: "Norway"}},
+	})
+	writeJSON(t, filepath.Join(root, "questions-v2.json"), ui.Clarified{
+		Questions: []ui.Question{{ID: "q1", Text: "Which region?", Options: []string{"Norway"}}},
+	})
+	writeJSON(t, filepath.Join(root, "my-settings.json"), struct {
+		Settings     []ui.Setting `json:"settings"`
+		SearchSource string       `json:"search_source"`
+	}{ui.Settings(ui.RunSettings{Mode: "standard"}), "searxng"})
+}
+
+func skipMap(skips []kb.Skip) map[string]string {
+	m := make(map[string]string, len(skips))
+	for _, s := range skips {
+		m[s.Path] = s.Reason
+	}
+	return m
+}
+
+func TestKBSearchIgnoresRenamedHelperFiles(t *testing.T) {
+	root, cache := t.TempDir(), t.TempDir()
+	writeHelperFixtures(t, root)
+
+	// Cold and warm searches against the same index cache: zero skipped warnings.
+	for _, pass := range []string{"cold", "warm"} {
+		out, _, err := kbRunWithCache(t, cache, "search", "glacier", "valley", "--reports", root, "--json")
+		var res kb.SearchResult
+		if err != nil || json.Unmarshal([]byte(out), &res) != nil {
+			t.Fatalf("%s search --json: %v\n%s", pass, err, out)
+		}
+		if len(res.Results) != 2 || len(res.Skipped) != 0 || res.Unread != 0 {
+			t.Errorf("%s search --json: results=%d skipped=%+v unread=%d", pass, len(res.Results), res.Skipped, res.Unread)
+		}
+	}
+	if out, _, err := kbRunWithCache(t, cache, "search", "glacier", "valley", "--reports", root); err != nil || strings.Contains(out, "skipped ") {
+		t.Errorf("search text: err=%v out=%q", err, out)
+	}
+}
+
+func TestKBCheckIgnoresRenamedHelperFiles(t *testing.T) {
+	root, cache := t.TempDir(), t.TempDir()
+	writeHelperFixtures(t, root)
+
+	checkOut, _, err := kbRunWithCache(t, cache, "check", "--reports", root, "--json", "--", sidecar().Question)
+	var cres kb.CheckResult
+	if err != nil || json.Unmarshal([]byte(checkOut), &cres) != nil {
+		t.Fatalf("check --json: %v\n%s", err, checkOut)
+	}
+	if cres.Total != 1 || len(cres.Skipped) != 0 || cres.Unread != 0 {
+		t.Errorf("check --json: total=%d skipped=%+v unread=%d", cres.Total, cres.Skipped, cres.Unread)
+	}
+	if out, _, err := kbRunWithCache(t, cache, "check", "--reports", root, "--", sidecar().Question); err != nil || strings.Contains(out, "skipped ") {
+		t.Errorf("check text: err=%v out=%q", err, out)
+	}
+}
+
+func TestKBSearchAndCheckStillWarnOnCorruptAndUnrelatedJSON(t *testing.T) {
+	root, cache := t.TempDir(), t.TempDir()
+	writeHelperFixtures(t, root)
+	if err := os.WriteFile(filepath.Join(root, "plan.json"), []byte(`{"question":`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "options.json"), []byte(`{"mode":"standard"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := kbRunWithCache(t, cache, "search", "glacier", "valley", "--reports", root, "--json")
+	var sres kb.SearchResult
+	if err != nil || json.Unmarshal([]byte(out), &sres) != nil {
+		t.Fatalf("search --json: %v\n%s", err, out)
+	}
+	got := skipMap(sres.Skipped)
+	if len(got) != 2 || got["plan.json"] != kb.SkipInvalidJSON || got["options.json"] != kb.SkipNotARun || sres.Unread != 1 {
+		t.Errorf("search skips = %+v (unread %d), want plan.json=invalid_json and options.json=not_a_run", sres.Skipped, sres.Unread)
+	}
+	checkOut, _, err := kbRunWithCache(t, cache, "check", "--reports", root, "--json", "--", sidecar().Question)
+	var cres kb.CheckResult
+	if err != nil || json.Unmarshal([]byte(checkOut), &cres) != nil {
+		t.Fatalf("check --json: %v\n%s", err, checkOut)
+	}
+	got = skipMap(cres.Skipped)
+	if len(got) != 2 || got["plan.json"] != kb.SkipInvalidJSON || got["options.json"] != kb.SkipNotARun || cres.Unread != 1 {
+		t.Errorf("check skips = %+v (unread %d), want plan.json=invalid_json and options.json=not_a_run", cres.Skipped, cres.Unread)
+	}
+}

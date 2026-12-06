@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -309,6 +310,9 @@ func decodeRun(data []byte) (kb.Record, error) {
 	if err := json.Unmarshal(data, &raw); err != nil || raw == nil {
 		return kb.Record{}, kb.Rejected(kb.SkipNotARun, errors.New("not a JSON object"))
 	}
+	if isHelperObject(rawKeys(raw), raw) {
+		return kb.Record{}, kb.ErrIgnored
+	}
 	if err := checkRunKeys(raw); err != nil {
 		return kb.Record{}, err
 	}
@@ -497,10 +501,13 @@ func readHead(r io.Reader, checkpoint bool) (kb.Head, error) {
 	var h runHead
 	fields := map[string]any{"question": &h.Question, "title": &h.Title, "report": &h.Report,
 		"error": &h.Error, "timestamp": &h.Timestamp, "version": &h.Version}
-	seen, mistyped, err := decodeHead(dec, metaOrder, fields, "question", "report")
+	capture := map[string]json.RawMessage{}
+	seen, mistyped, err := decodeHead(dec, metaOrder, fields, capture, "question", "report")
 	switch {
 	case err != nil:
 		return kb.Head{}, err
+	case isHelperObject(seen, capture):
+		return kb.Head{}, kb.ErrIgnored
 	case blank(h.Question, mistyped["question"]) || blank(h.Report, mistyped["report"]):
 		return kb.Head{}, kb.Rejected(kb.SkipNotARun, errors.New("no question or report"))
 	case !seen["citations"]:
@@ -520,7 +527,7 @@ func readHead(r io.Reader, checkpoint bool) (kb.Head, error) {
 
 func readCheckpointHead(dec *json.Decoder) (kb.Head, error) {
 	var h checkpointHead
-	seen, mistyped, err := decodeHead(dec, traceOrder, map[string]any{"question": &h.Question, "title": &h.Title, "plan": &h.Plan}, "question", "plan")
+	seen, mistyped, err := decodeHead(dec, traceOrder, map[string]any{"question": &h.Question, "title": &h.Title, "plan": &h.Plan}, nil, "question", "plan")
 	switch {
 	case err != nil:
 		return kb.Head{}, err
@@ -533,13 +540,14 @@ func readCheckpointHead(dec *json.Decoder) (kb.Head, error) {
 	return kb.Head{Question: h.Question, Title: h.Title, State: kb.StateComplete}, nil
 }
 
-// decodeHead decodes the object's keys named in fields into them, and
-// returns the keys it read and, by key, why a field's value could not be
-// decoded: what such a file is depends on its other keys, so it reads on.
+// decodeHead decodes the object's keys named in fields into them, optionally
+// capturing raw values for helperKeys into capture, and returns the keys it
+// read and, by key, why a field's value could not be decoded: what such a
+// file is depends on its other keys, so it reads on.
 // It stops at the first of headStops once every
 // key in need is read and every key so far came in order (the writer's);
 // otherwise it reads on.
-func decodeHead(dec *json.Decoder, order map[string]int, fields map[string]any, need ...string) (seen map[string]bool, mistyped map[string]error, err error) {
+func decodeHead(dec *json.Decoder, order map[string]int, fields map[string]any, capture map[string]json.RawMessage, need ...string) (seen map[string]bool, mistyped map[string]error, err error) {
 	invalid := func(err error) error { return kb.Rejected(kb.SkipInvalidJSON, err) }
 	if tok, err := dec.Token(); err != nil {
 		return nil, nil, invalid(err)
@@ -567,11 +575,7 @@ func decodeHead(dec *json.Decoder, order map[string]int, fields map[string]any, 
 		if err := dec.Decode(&value); err != nil {
 			return nil, nil, invalid(err)
 		}
-		if dst, ok := fields[key]; ok {
-			if err := json.Unmarshal(value, dst); err != nil {
-				mistyped[key] = fmt.Errorf("%s: %w", key, err)
-			}
-		}
+		decodeHeadField(key, value, fields, capture, mistyped)
 	}
 	// Read to the end, the object must close: a file cut short in another
 	// order is not JSON.
@@ -579,6 +583,154 @@ func decodeHead(dec *json.Decoder, order map[string]int, fields map[string]any, 
 		return nil, nil, invalid(err)
 	}
 	return seen, mistyped, nil
+}
+
+func decodeHeadField(key string, value json.RawMessage, fields map[string]any, capture map[string]json.RawMessage, mistyped map[string]error) {
+	if capture != nil && helperKeys[key] {
+		capture[key] = value
+	}
+	if dst, ok := fields[key]; ok {
+		if err := json.Unmarshal(value, dst); err != nil {
+			mistyped[key] = fmt.Errorf("%s: %w", key, err)
+		}
+	}
+}
+
+// helperKeys are the top-level JSON keys inspected to recognize drsh helper
+// files (ui.Plan, ui.Clarified, and drsh settings output) during head scans.
+var helperKeys = map[string]bool{
+	"question": true, "sub_topics": true, "depth": true, "report": true,
+	"questions": true, "answers": true, "cost": true,
+	"settings": true, "search_source": true,
+}
+
+// isHelperObject reports whether a JSON object matches a known drsh helper
+// schema (a saved plan, clarifying questions/answers, or drsh settings output)
+// that the knowledge base ignores silently regardless of filename.
+func isHelperObject(seen map[string]bool, raw map[string]json.RawMessage) bool {
+	return isHelperPlan(seen, raw) || isHelperClarified(seen, raw) || isHelperSettings(seen, raw)
+}
+
+func isHelperPlan(seen map[string]bool, raw map[string]json.RawMessage) bool {
+	if hasAny(seen, "citations", "timestamp", "version", "error") || !seen["question"] || !seen["sub_topics"] {
+		return false
+	}
+	var q string
+	if json.Unmarshal(raw["question"], &q) != nil || strings.TrimSpace(q) == "" {
+		return false
+	}
+	var topics []ui.SubTopic
+	if firstJSONByte(raw["sub_topics"]) != '[' || json.Unmarshal(raw["sub_topics"], &topics) != nil {
+		return false
+	}
+	var depth ui.DepthMode
+	if seen["depth"] && !validOptionalObject(raw["depth"], &depth) {
+		return false
+	}
+	var rs ui.ReportSpec
+	if seen["report"] && !validOptionalObject(raw["report"], &rs) {
+		return false
+	}
+	return strings.TrimSpace(depth.Key) != "" || hasNamedSubTopic(topics)
+}
+
+func isHelperClarified(seen map[string]bool, raw map[string]json.RawMessage) bool {
+	if (!seen["questions"] && !seen["answers"]) || !onlyKeys(seen, "questions", "answers", "cost") {
+		return false
+	}
+	var qs []ui.Question
+	if seen["questions"] && !decodeStrict(raw["questions"], &qs) {
+		return false
+	}
+	var ans []ui.Clarification
+	if seen["answers"] && !decodeStrict(raw["answers"], &ans) {
+		return false
+	}
+	var cost *agent.StageStats
+	if seen["cost"] && !decodeStrict(raw["cost"], &cost) {
+		return false
+	}
+	return true
+}
+
+func isHelperSettings(seen map[string]bool, raw map[string]json.RawMessage) bool {
+	if len(seen) != 2 || !seen["settings"] || !seen["search_source"] {
+		return false
+	}
+	var src string
+	if firstJSONByte(raw["search_source"]) != '"' || json.Unmarshal(raw["search_source"], &src) != nil {
+		return false
+	}
+	var list []ui.Setting
+	if firstJSONByte(raw["settings"]) != '[' || !decodeStrict(raw["settings"], &list) || len(list) == 0 {
+		return false
+	}
+	for _, s := range list {
+		if strings.TrimSpace(s.Key) == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func rawKeys(raw map[string]json.RawMessage) map[string]bool {
+	seen := make(map[string]bool, len(raw))
+	for k := range raw {
+		seen[k] = true
+	}
+	return seen
+}
+
+func hasAny(seen map[string]bool, keys ...string) bool {
+	for _, k := range keys {
+		if seen[k] {
+			return true
+		}
+	}
+	return false
+}
+
+func onlyKeys(seen map[string]bool, allowed ...string) bool {
+	for k := range seen {
+		if !slices.Contains(allowed, k) {
+			return false
+		}
+	}
+	return true
+}
+
+func hasNamedSubTopic(topics []ui.SubTopic) bool {
+	for _, t := range topics {
+		if strings.TrimSpace(t.Name) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func validOptionalObject(v json.RawMessage, dst any) bool {
+	if isJSONNull(v) {
+		return true
+	}
+	return firstJSONByte(v) == '{' && json.Unmarshal(v, dst) == nil
+}
+
+func decodeStrict(v json.RawMessage, dst any) bool {
+	dec := json.NewDecoder(bytes.NewReader(v))
+	dec.DisallowUnknownFields()
+	return dec.Decode(dst) == nil
+}
+
+func firstJSONByte(v json.RawMessage) byte {
+	b := bytes.TrimSpace(v)
+	if len(b) == 0 {
+		return 0
+	}
+	return b[0]
+}
+
+func isJSONNull(v json.RawMessage) bool {
+	return bytes.Equal(bytes.TrimSpace(v), []byte("null"))
 }
 
 // blank reports whether a head's text field holds nothing; one that could

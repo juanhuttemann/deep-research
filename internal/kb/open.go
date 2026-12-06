@@ -18,10 +18,6 @@ var (
 	errTooLarge  = errors.New("larger than 16 MiB")
 )
 
-// reserved are .json files the skill and the Pi extension write beside a
-// run: never a run, so never reported as one that failed.
-var reserved = map[string]bool{"plan.json": true, "questions.json": true, "options.json": true}
-
 // skipDir reports a child directory the knowledge base never enters: a replay's
 // runs (they reproduce another run), a report's edit history, and hidden
 // ones.
@@ -31,8 +27,10 @@ func skipDir(name string) bool {
 
 // runFile reports a file name a finished run's .json can have. A checkpoint
 // (.partial.json) and a trace hold no report; a write in progress is a .tmp.
+// Known drsh helper JSON files (plans, clarifications, settings) are
+// classified by content in the decoder rather than by filename.
 func runFile(name string) bool {
-	return strings.HasSuffix(name, ".json") && !strings.HasPrefix(name, ".") && !reserved[name] &&
+	return strings.HasSuffix(name, ".json") && !strings.HasPrefix(name, ".") &&
 		!strings.HasSuffix(name, ".partial.json") && !strings.HasSuffix(name, ".trace.json")
 }
 

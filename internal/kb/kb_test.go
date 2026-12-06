@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -32,9 +33,16 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// testDecode reads a Record written as JSON by writeRun; anything else is
+// testDecode reads a Record written as JSON by writeRun; objects carrying
+// {"helper":true} are silently ignored via ErrIgnored, and anything else is
 // not a run. The CLI's decoder, which reads ui.Meta, is tested in cli.
 func testDecode(data []byte) (Record, error) {
+	var marker struct {
+		Helper bool `json:"helper"`
+	}
+	if json.Unmarshal(data, &marker) == nil && marker.Helper {
+		return Record{}, ErrIgnored
+	}
 	var r Record
 	if err := json.Unmarshal(data, &r); err != nil || r.Question == "" {
 		return Record{}, Rejected(SkipNotARun, errors.New("not a test run"))
@@ -87,7 +95,9 @@ func TestSearchCoversRootAndChildDirectoriesOnly(t *testing.T) {
 	writeRun(t, filepath.Join(root, "a.edits", "e.json"), run("q5", day(5), text, "https://e.example/1"))
 	writeRun(t, filepath.Join(root, "x.partial.json"), run("q6", day(6), text, "https://f.example/1"))
 	writeRun(t, filepath.Join(root, "x.trace.json"), run("q7", day(7), text, "https://g.example/1"))
-	writeRun(t, filepath.Join(root, "pi-run-1", "plan.json"), run("q8", day(8), text, "https://h.example/1"))
+	if err := os.WriteFile(filepath.Join(root, "pi-run-1", "plan2.json"), []byte(`{"helper":true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	res := search(t, root, "zircon crust", 10)
 	var got []string
 	for _, g := range res.Results {
@@ -570,5 +580,37 @@ func TestSameQuestion(t *testing.T) {
 		if got := SameQuestion(c.a, c.b); got != c.same {
 			t.Errorf("SameQuestion(%q, %q) = %v, want %v", c.a, c.b, got, c.same)
 		}
+	}
+}
+
+func TestCheckSilentlyIgnoresErrIgnored(t *testing.T) {
+	root := t.TempDir()
+	writeRun(t, filepath.Join(root, "a.json"), run("How do fjords form?", day(1), "ice", "https://a.example/"))
+	if err := os.WriteFile(filepath.Join(root, "plan-refined.json"), []byte(`{"helper":true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "junk.json"), []byte(`{"other":1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	head := func(r io.Reader, _ bool) (Head, error) {
+		data, err := io.ReadAll(r)
+		if err != nil {
+			return Head{}, err
+		}
+		rec, err := testDecode(data)
+		if err != nil {
+			return Head{}, err
+		}
+		return Head{Question: rec.Question, RunDate: rec.RunDate, State: StateComplete}, nil
+	}
+	res, err := Base{Root: root, Head: head}.Check(context.Background(), "How do fjords form?", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Total != 1 || len(res.Runs) != 1 || res.Unread != 0 {
+		t.Fatalf("check = %+v", res)
+	}
+	if len(res.Skipped) != 1 || res.Skipped[0].Path != "junk.json" || res.Skipped[0].Reason != SkipNotARun {
+		t.Errorf("skipped = %+v, want only junk.json", res.Skipped)
 	}
 }

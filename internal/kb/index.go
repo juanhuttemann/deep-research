@@ -26,8 +26,9 @@ import (
 // matched made every one of them look relevant. Title, URL and body are
 // weighted in that order (see rankWeights).
 // An artifact whose state is "skipped" was read and rejected by the
-// decoder; its digest and reason are kept so the same bytes are not
-// decoded again. meta holds the root the index is of.
+// decoder; one whose state is "ignored" was silently passed over as a known
+// helper file. Either keeps its digest so the same bytes are not decoded
+// again. meta holds the root the index is of.
 var schema = []string{
 	`CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
 	`CREATE TABLE IF NOT EXISTS artifacts(path TEXT PRIMARY KEY, sha256 TEXT NOT NULL, state TEXT NOT NULL,
@@ -43,6 +44,7 @@ var schema = []string{
 const (
 	stateIndexed = "indexed"
 	stateSkipped = "skipped"
+	stateIgnored = "ignored"
 )
 
 // openMemory is an in-memory database on one connection: each connection
@@ -115,12 +117,14 @@ func initMeta(ctx context.Context, tx *sql.Tx, root string) error {
 // decoded run, up to a few megabytes.
 var scanWorkers = min(runtime.GOMAXPROCS(0), 8)
 
-// decoded is one file read and decoded, or why it was skipped.
+// decoded is one file read and decoded, ignored, or why it was skipped.
 type decoded struct {
 	path string
 	sum  string
 	rec  *Record
 	skip *Skip
+	// ignored: the decoder recognized a known helper file to skip silently.
+	ignored bool
 	// readErr: the file could not be read, so nothing of it is current.
 	readErr bool
 	// unchanged: the index has this digest; nothing was decoded.
@@ -221,6 +225,9 @@ func (w *writer) apply(ctx context.Context, d decoded, have map[string]known) (*
 	switch {
 	case d.readErr:
 		return d.skip, nil
+	case d.ignored:
+		_, err := w.artifact.ExecContext(ctx, d.path, d.sum, stateIgnored, nil, nil, nil, nil, nil, nil)
+		return nil, err
 	case d.skip != nil:
 		_, err := w.artifact.ExecContext(ctx, d.path, d.sum, stateSkipped, d.skip.Reason, nil, nil, nil, nil, nil)
 		return d.skip, err
@@ -286,6 +293,9 @@ func (a Base) decodeOne(root *os.Root, path string, k known) decoded {
 		return decoded{path: path, sum: sum, unchanged: true}
 	}
 	rec, err := a.Decode(data)
+	if errors.Is(err, ErrIgnored) {
+		return decoded{path: path, sum: sum, ignored: true}
+	}
 	if err != nil {
 		return decoded{path: path, sum: sum, skip: &Skip{Path: path, Reason: rejectReason(err)}}
 	}

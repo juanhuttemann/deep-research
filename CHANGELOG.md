@@ -7,6 +7,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- `drsh kb search` and `drsh kb check` now classify drsh helper JSON files
+  (saved plans including refined plans and plans with report specs, clarifying
+  questions or answers, and `drsh settings` output) by schema rather than
+  hardcoded filenames (`plan.json`, `questions.json`, `options.json`). Renamed
+  helper files such as `plan2.json`, `plan-refined.json`, `refine.json`, or
+  `answers.json` are silently ignored and cached in the search index by SHA-256
+  digest (`state = "ignored"`, cache schema version bumped to 3) instead of
+  emitting repeated `skipped: not_a_run` or `unsupported_run` warnings, while
+  corrupt and unrelated JSON files still report `skipped` warnings.
 - Plans, refined plans, clarifying questions, answers, and other non-run JSON
   files (or invalid `.partial.json` files) saved in the reports directory no
   longer appear as past runs or stopped checkpoints in `/resume` or the serve
