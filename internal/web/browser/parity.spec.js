@@ -776,3 +776,109 @@ test("[active-checkpoints] active checkpoints are omitted until their run ends, 
   await expect(page.locator("#msg")).toHaveText("checkpoint is in use by an active run");
   await expect(page.locator("#stopped li")).toHaveCount(1);
 });
+
+test("[run-validation] direct /?run= rejects non-run JSON without empty audit, active Ask, or 404 cascade", async ({ page }) => {
+  const files = {
+    "plan.json": JSON.stringify({
+      question: "How do tide pools recover after storms?",
+      depth: { key: "standard", label: "Standard" },
+      max_sources: 16,
+      sub_topics: [{ id: "1", name: "Barnacles", query: "intertidal barnacles" }],
+      report: { format: "brief", words: 500 },
+    }),
+    "questions.json": JSON.stringify({
+      questions: [{ id: "q1", text: "Which coast?" }],
+      answers: [],
+    }),
+    "arbitrary.json": JSON.stringify({ foo: "bar" }),
+    "legacy.json": JSON.stringify({
+      version: "1",
+      question: "Legacy question?",
+      timestamp: "2026-01-01T00:00:00Z",
+      depth: "standard",
+      tokens: 1200,
+      sources: 1,
+      report: "## Answer\n\nLegacy answer.",
+      citations: [{ title: "Example", url: "https://example.com", status: "ok", cited: true }],
+    }),
+    "empty-report.json": JSON.stringify({
+      version: "1",
+      question: "Summarizer wrote nothing?",
+      timestamp: "2026-01-02T00:00:00Z",
+      depth: "quick",
+      tokens: 800,
+      sources: 0,
+      report: "",
+      citations: [],
+    }),
+    "server-rejected.json": JSON.stringify({
+      version: "1",
+      question: "Server rejects report?",
+      timestamp: "2026-01-03T00:00:00Z",
+      report: "",
+      citations: [],
+    }),
+  };
+  let seen = [];
+  await page.route("**/*", route => {
+    const u = new URL(route.request().url());
+    if (u.host !== "drsh.test") return route.abort();
+    seen.push(`${route.request().method()} ${u.pathname}`);
+    switch (u.pathname) {
+    case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
+    case "/api/info": return route.fulfill({ json: {} });
+    case "/api/runs": return route.fulfill({ json: [] });
+    case "/api/report/legacy.json": return route.fulfill({ contentType: "text/html", body: "<h2>Answer</h2><p>Legacy answer.</p>" });
+    case "/api/report/empty-report.json": return route.fulfill({ status: 404, body: "this run has no report" });
+    case "/api/report/server-rejected.json": return route.fulfill({ status: 400, body: "server-rejected.json is not a finished research run" });
+    case "/api/revision/legacy.json":
+    case "/api/revision/empty-report.json":
+    case "/api/revision/server-rejected.json":
+      return route.fulfill({ json: {} });
+    }
+    if (u.pathname.startsWith("/reports/")) {
+      const name = decodeURIComponent(u.pathname.slice("/reports/".length));
+      if (Object.hasOwn(files, name)) return route.fulfill({ contentType: "application/json", body: files[name] });
+      return route.fulfill({ status: 404, body: "" });
+    }
+    return route.fulfill({ status: 404, body: "" });
+  });
+
+  // Non-run files fail immediately after fetching /reports/<name>: no empty
+  // audit, no zero-stats header, disabled Ask controls, and zero 404 cascade.
+  for (const name of ["plan.json", "questions.json", "arbitrary.json"]) {
+    seen = [];
+    await page.goto(`http://drsh.test/?run=${encodeURIComponent(name)}`);
+    await expect(page.locator("#outcome")).toBeVisible();
+    await expect(page.locator("#outcome-msg")).toContainText(`${name} is not a finished research run.`);
+    await expect(page.locator("#audit")).toBeHidden();
+    await expect(page.locator("#run-meta")).toBeHidden();
+    await expect(page.locator("#ask-go")).toBeDisabled();
+    await expect(page.locator("#ask-q")).toBeDisabled();
+    expect(seen.filter(r => r.includes("/api/report/") || r.includes("/api/revision/") || r.endsWith(".md") || r.endsWith(".pdf"))).toEqual([]);
+  }
+
+  // If the server still rejects /api/report/<name> with 400, show the error
+  // state instead of rendering an empty audit or enabling Ask.
+  await page.goto("http://drsh.test/?run=server-rejected.json");
+  await expect(page.locator("#outcome")).toBeVisible();
+  await expect(page.locator("#outcome-msg")).toContainText("server-rejected.json is not a finished research run.");
+  await expect(page.locator("#audit")).toBeHidden();
+  await expect(page.locator("#run-meta")).toBeHidden();
+  await expect(page.locator("#ask-go")).toBeDisabled();
+
+  // Valid legacy finished runs still open normally with Ask enabled.
+  await page.goto("http://drsh.test/?run=legacy.json");
+  await expect(page.locator("#audit")).toBeVisible();
+  await expect(page.locator("#run-meta")).toBeVisible();
+  await expect(page.locator("#question")).toHaveText("Legacy question?");
+  await expect(page.locator("#report")).toContainText("Legacy answer.");
+  await expect(page.locator("#ask-go")).toBeEnabled();
+
+  // A valid finished run whose summarizer wrote nothing (404 from /api/report)
+  // still opens its audit view normally.
+  await page.goto("http://drsh.test/?run=empty-report.json");
+  await expect(page.locator("#audit")).toBeVisible();
+  await expect(page.locator("#run-meta")).toBeVisible();
+  await expect(page.locator("#ask-go")).toBeEnabled();
+});

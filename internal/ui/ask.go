@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -35,15 +36,48 @@ func LoadMeta(path string) (*Meta, error) {
 	return DecodeMeta(data, path)
 }
 
+// ErrNotARun reports that a file is not a finished run's .json sidecar.
+var ErrNotARun = errors.New("not a run's .json")
+
 // DecodeMeta reads a run's .json already read, name saying which in an
 // error. A caller that must read it within a directory (the page's ask,
 // through the reports root) reads it itself.
 func DecodeMeta(data []byte, name string) (*Meta, error) {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, fmt.Errorf("%s is %w: %w", name, ErrNotARun, err)
+	}
+	if raw == nil {
+		return nil, fmt.Errorf("%s is %w: not a JSON object", name, ErrNotARun)
+	}
 	var m Meta
 	if err := json.Unmarshal(data, &m); err != nil {
-		return nil, fmt.Errorf("%s is not a run's .json: %w", name, err)
+		return nil, fmt.Errorf("%s is %w: %w", name, ErrNotARun, err)
+	}
+	if err := validateMetaShape(raw, &m); err != nil {
+		return nil, fmt.Errorf("%s is %w: %w", name, ErrNotARun, err)
 	}
 	return &m, nil
+}
+
+// validateMetaShape rejects JSON objects (plans, clarifications, arbitrary
+// files) that happen to unmarshal into Meta with empty run fields.
+func validateMetaShape(raw map[string]json.RawMessage, m *Meta) error {
+	if strings.TrimSpace(m.Question) == "" {
+		return errors.New("missing question")
+	}
+	hasTimestamp := rawNonNull(raw, "timestamp")
+	hasReport := strings.TrimSpace(m.Report) != ""
+	_, hasCitations := raw["citations"]
+	if !hasTimestamp && !hasReport && !hasCitations {
+		return errors.New("missing timestamp, report, or citations")
+	}
+	return nil
+}
+
+func rawNonNull(raw map[string]json.RawMessage, key string) bool {
+	v, ok := raw[key]
+	return ok && !isJSONNull(v)
 }
 
 // RunOverview is what a follow-up conversation knows of the run before it
@@ -283,6 +317,10 @@ func Sessions(dir string, locked func(path string) bool) ([]Session, error) {
 		if interrupted && (!e.Type().IsRegular() || (locked != nil && locked(path))) {
 			continue
 		}
+		q, ok := sessionQuestion(path, interrupted)
+		if !ok {
+			continue
+		}
 		info, err := e.Info()
 		if err != nil {
 			continue
@@ -291,7 +329,7 @@ func Sessions(dir string, locked func(path string) bool) ([]Session, error) {
 		if fi, err := os.Stat(ChatLog(path)); err == nil && fi.ModTime().After(s.Modified) {
 			s.Modified = fi.ModTime()
 		}
-		s.Title = cmp.Or(OneLine(questionOf(path)), strings.TrimSuffix(name, ".json"))
+		s.Title = OneLine(q)
 		out = append(out, s)
 	}
 	slices.SortFunc(out, func(a, b Session) int { return b.Modified.Compare(a.Modified) })
@@ -299,34 +337,216 @@ func Sessions(dir string, locked func(path string) bool) ([]Session, error) {
 	return out, nil
 }
 
-// questionOf is the question a run's .json or checkpoint was asked, read
-// from the head of the file: it is among the first keys of both, and a
-// finished run's pages, megabytes of them, come long after.
-func questionOf(path string) string {
+// maxHeadBytes bounds how much of a .json file discovery reads when checking
+// whether it is a finished run or checkpoint: both put their identifying keys
+// ahead of megabytes of pages and searches.
+const maxHeadBytes = 512 << 10
+
+// sessionQuestion reads the question from a run's .json or checkpoint head,
+// rejecting helper files (plans, clarifications, arbitrary or corrupt JSON).
+// Keep the schema rules below in sync with internal/web/runschema.go (which
+// stays decoupled from ui) and isRunMeta in internal/web/index.html.
+func sessionQuestion(path string, interrupted bool) (string, bool) {
 	f, err := os.Open(path)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	defer func() { _ = f.Close() }()
-	dec := json.NewDecoder(bufio.NewReader(f))
+	r := bufio.NewReader(io.LimitReader(f, maxHeadBytes))
+	if interrupted {
+		return checkpointHeadQuestion(r)
+	}
+	return finishedRunQuestion(r)
+}
+
+type runHeadState struct {
+	question     string
+	hasTimestamp bool
+	hasMarker    bool
+}
+
+func finishedRunQuestion(r io.Reader) (string, bool) {
+	dec := json.NewDecoder(r)
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
-		return ""
+		return "", false
 	}
+	var st runHeadState
 	for dec.More() {
-		key, err := dec.Token()
+		tok, err := dec.Token()
 		if err != nil {
-			return ""
+			return "", false
 		}
-		var v json.RawMessage
-		if key != "question" {
-			if dec.Decode(&v) != nil {
-				return ""
-			}
-			continue
+		key, _ := tok.(string)
+		if st.question != "" && st.hasMarker && isTrailingRunKey(key) {
+			return st.question, true
 		}
-		var q string
-		_ = dec.Decode(&q)
-		return q
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return "", false
+		}
+		if !st.apply(key, raw) {
+			return "", false
+		}
+		if st.question != "" && st.hasTimestamp {
+			return st.question, true
+		}
 	}
-	return ""
+	if _, err := dec.Token(); err != nil {
+		return "", false
+	}
+	return st.question, st.question != "" && st.hasMarker
+}
+
+func (st *runHeadState) apply(key string, raw json.RawMessage) bool {
+	switch key {
+	case "question":
+		return st.applyQuestion(raw)
+	case "timestamp":
+		return st.applyTimestamp(raw)
+	case "report":
+		return st.applyReport(raw)
+	case "citations":
+		if !isJSONNullOrArray(raw) {
+			return false
+		}
+		st.hasMarker = true
+		return true
+	case "depth", "version", "title":
+		_, ok := decodeJSONStringOrNull(raw)
+		return ok
+	}
+	return true
+}
+
+func (st *runHeadState) applyQuestion(raw json.RawMessage) bool {
+	s, ok := decodeJSONString(raw)
+	if !ok {
+		return false
+	}
+	st.question = strings.TrimSpace(s)
+	return true
+}
+
+func (st *runHeadState) applyTimestamp(raw json.RawMessage) bool {
+	if isJSONNull(raw) {
+		return true
+	}
+	var ts time.Time
+	if json.Unmarshal(raw, &ts) != nil {
+		return false
+	}
+	st.hasTimestamp = true
+	st.hasMarker = true
+	return true
+}
+
+func (st *runHeadState) applyReport(raw json.RawMessage) bool {
+	s, ok := decodeJSONStringOrNull(raw)
+	if !ok {
+		return false
+	}
+	if strings.TrimSpace(s) != "" {
+		st.hasMarker = true
+	}
+	return true
+}
+
+// checkpointHeadQuestion checks that a .partial.json head matches a replay.Trace
+// checkpoint (non-empty question and non-empty plan array of objects).
+func checkpointHeadQuestion(r io.Reader) (string, bool) {
+	dec := json.NewDecoder(r)
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return "", false
+	}
+	var question string
+	var hasPlan bool
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return "", false
+		}
+		key, _ := tok.(string)
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return "", false
+		}
+		if !applyCheckpointField(key, raw, &question, &hasPlan) {
+			return "", false
+		}
+		if question != "" && hasPlan {
+			return question, true
+		}
+	}
+	return "", false
+}
+
+func applyCheckpointField(key string, raw json.RawMessage, question *string, hasPlan *bool) bool {
+	switch key {
+	case "question":
+		s, ok := decodeJSONString(raw)
+		if !ok {
+			return false
+		}
+		*question = strings.TrimSpace(s)
+	case "plan":
+		if !isNonEmptyObjectArray(raw) {
+			return false
+		}
+		*hasPlan = true
+	case "version":
+		if isJSONNull(raw) {
+			return false
+		}
+		var n int
+		if json.Unmarshal(raw, &n) != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func isTrailingRunKey(key string) bool {
+	return key == "pages" || key == "passages" || key == "sub_agent_notes" || key == "timeline"
+}
+
+func isJSONNull(raw json.RawMessage) bool {
+	return bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
+}
+
+func decodeJSONString(raw json.RawMessage) (string, bool) {
+	b := bytes.TrimSpace(raw)
+	if len(b) == 0 || b[0] != '"' {
+		return "", false
+	}
+	var s string
+	if json.Unmarshal(b, &s) != nil {
+		return "", false
+	}
+	return s, true
+}
+
+func decodeJSONStringOrNull(raw json.RawMessage) (string, bool) {
+	if isJSONNull(raw) {
+		return "", true
+	}
+	return decodeJSONString(raw)
+}
+
+func isJSONNullOrArray(raw json.RawMessage) bool {
+	b := bytes.TrimSpace(raw)
+	return bytes.Equal(b, []byte("null")) || (len(b) > 0 && b[0] == '[')
+}
+
+func isNonEmptyObjectArray(raw json.RawMessage) bool {
+	var items []json.RawMessage
+	if json.Unmarshal(raw, &items) != nil || len(items) == 0 {
+		return false
+	}
+	for _, item := range items {
+		b := bytes.TrimSpace(item)
+		if len(b) == 0 || b[0] != '{' {
+			return false
+		}
+	}
+	return true
 }

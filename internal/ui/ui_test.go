@@ -2184,6 +2184,63 @@ func TestLoadMetaReadsTheSidecar(t *testing.T) {
 	}
 }
 
+func TestDecodeMetaRejectsNonRunsAndAcceptsLegacyRuns(t *testing.T) {
+	planJSON, err := json.Marshal(Plan{
+		Question:   "How do tide pools recover after storms?",
+		Depth:      DepthModes[1],
+		MaxSources: 16,
+		SubTopics:  []SubTopic{{ID: "1", Name: "Barnacles", Query: "intertidal barnacles"}},
+		Report:     ReportSpec{Format: "brief", Words: 500},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clarifyJSON, err := json.Marshal(Clarified{
+		Questions: []Question{{ID: "q1", Text: "Which coast?", Options: []string{"Pacific", "Atlantic"}}},
+		Answers:   []Clarification{{Question: "Which coast?", Answer: "Pacific"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		body []byte
+	}{
+		{"plan.json", planJSON},
+		{"minimal-plan.json", []byte(`{"question":"q?","sub_topics":[{"name":"a"}]}`)},
+		{"questions.json", clarifyJSON},
+		{"answers.json", []byte(`{"questions":[],"answers":[{"question":"a","answer":"b"}]}`)},
+		{"trace.json", []byte(`{"version":1,"question":"q?","mode":"quick","plan":[{"name":"a"}]}`)},
+		{"empty-object.json", []byte(`{}`)},
+		{"null.json", []byte(`null`)},
+		{"array.json", []byte(`[]`)},
+		{"corrupt.json", []byte(`not json`)},
+		{"blank-question.json", []byte(`{"question":"   ","timestamp":"2026-01-01T00:00:00Z"}`)},
+		{"null-timestamp.json", []byte(`{"question":"q?","timestamp":null}`)},
+		{"empty-report-only.json", []byte(`{"question":"q?","report":""}`)},
+	} {
+		if _, err := DecodeMeta(tc.body, tc.name); err == nil {
+			t.Errorf("DecodeMeta(%s) succeeded, want rejection", tc.name)
+		} else if !errors.Is(err, ErrNotARun) {
+			t.Errorf("DecodeMeta(%s) err = %v, want ErrNotARun", tc.name, err)
+		}
+	}
+
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"legacy-v010.json", `{"version":"1","question":"Legacy question?","timestamp":"2026-01-01T00:00:00Z","depth":"standard","confidence":"high","tokens":100,"sources":1,"executive_summary":"sum","report":"Body.","citations":[{"url":"https://a.example"}],"sub_agent_notes":[],"timeline":[]}`},
+		{"empty-summarizer.json", `{"version":"1","question":"Summarizer failed?","timestamp":"2026-01-01T00:00:00Z","report":"","citations":[]}`},
+		{"minimal-report.json", `{"question":"Minimal run?","report":"Answer."}`},
+		{"minimal-citations.json", `{"question":"Minimal citations?","citations":null}`},
+	} {
+		if m, err := DecodeMeta([]byte(tc.body), tc.name); err != nil || m == nil {
+			t.Errorf("DecodeMeta(%s) = %v, %v; want valid Meta", tc.name, m, err)
+		}
+	}
+}
+
 // thinkingDuringAnalyze sends reasoning from inside Analyze, the way the real
 // assistant does while the analysis streams.
 type thinkingDuringAnalyze struct {
@@ -2500,9 +2557,9 @@ func TestSessions(t *testing.T) {
 		}
 		return p
 	}
-	old := write("old-1.json", `{"version":"1","question":"Old run?","pages":{"u":"x"}}`, 3*time.Hour)
-	write("new-2.json", `{"version":"1","question":"New run?"}`, 2*time.Hour)
-	write("cut-3.abc.partial.json", `{"version":1,"question":"Cut short?"}`, time.Hour)
+	old := write("old-1.json", `{"version":"1","question":"Old run?","timestamp":"2026-01-01T00:00:00Z","pages":{"u":"x"}}`, 3*time.Hour)
+	write("new-2.json", `{"version":"1","question":"New run?","timestamp":"2026-01-02T00:00:00Z"}`, 2*time.Hour)
+	write("cut-3.abc.partial.json", `{"version":1,"question":"Cut short?","plan":[{"name":"topic"}]}`, time.Hour)
 	write("new-2.trace.json", `{"question":"a trace"}`, 0)
 	write("notes.md", "x", 0)
 	if err := os.Mkdir(filepath.Join(dir, "replay"), 0o755); err != nil {
@@ -2538,9 +2595,9 @@ func TestSessionsOmitsLockedCheckpoints(t *testing.T) {
 		}
 		return p
 	}
-	done := write("done-1.json", `{"question":"Done?"}`)
-	stopped := write("stopped-2.abc.partial.json", `{"question":"Stopped?"}`)
-	active := write("active-3.def.partial.json", `{"question":"Active?"}`)
+	done := write("done-1.json", `{"question":"Done?","timestamp":"2026-01-01T00:00:00Z"}`)
+	stopped := write("stopped-2.abc.partial.json", `{"version":1,"question":"Stopped?","plan":[{"name":"topic"}]}`)
+	active := write("active-3.def.partial.json", `{"version":1,"question":"Active?","plan":[{"name":"topic"}]}`)
 
 	got, err := Sessions(dir, func(path string) bool { return path == active })
 	if err != nil {

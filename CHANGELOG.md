@@ -7,6 +7,13 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- Plans, refined plans, clarifying questions, answers, and other non-run JSON
+  files (or invalid `.partial.json` files) saved in the reports directory no
+  longer appear as past runs or stopped checkpoints in `/resume` or the serve
+  page's Recent and Interrupted runs lists. Passing one to `drsh ask` or opening
+  it directly via `/?run=<file>` now reports cleanly that it is not a finished
+  run instead of showing an empty report screen, leaving Ask enabled, or
+  triggering a cascade of 404 requests.
 - Active runs now hold a non-blocking OS file lock on a hidden companion file
   beside their checkpoint (`.<name>.<id>.partial.json.lock`), released when
   the run ends or the process exits and removed when the checkpoint is

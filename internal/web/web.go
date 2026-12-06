@@ -439,8 +439,15 @@ func (s *Server) listRuns() ([]run, error) {
 		}
 		if info, err := e.Info(); err == nil {
 			r := run{Name: name, Modified: info.ModTime(), Interrupted: interrupted}
-			if !interrupted {
-				h := s.runHead(name)
+			if interrupted {
+				if !s.validCheckpoint(name) {
+					continue
+				}
+			} else {
+				h, ok := s.runHead(name)
+				if !ok {
+					continue
+				}
 				r.Title, r.question = h.title, h.question
 			}
 			out = append(out, r)
@@ -488,46 +495,6 @@ func nameWords(name string) string {
 		return words + " " + shown
 	}
 	return words
-}
-
-// head is what a run's .json records ahead of its timestamp.
-type head struct{ title, question string }
-
-// runHead reads a run's headline and question from the head of its .json:
-// the sidecar writes both before the timestamp, so the decoder stops there
-// and never reads a report's findings and timeline (megabytes, a listing's
-// worth of runs). A field the run has none of is "".
-func (s *Server) runHead(name string) head {
-	var h head
-	f, err := s.reports.Open(name)
-	if err != nil {
-		return h
-	}
-	defer func() { _ = f.Close() }()
-	dec := json.NewDecoder(io.LimitReader(f, 64<<10))
-	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
-		return h
-	}
-	for dec.More() {
-		key, err := dec.Token()
-		if err != nil || key == "timestamp" {
-			return h
-		}
-		var v json.RawMessage
-		if err := dec.Decode(&v); err != nil {
-			return h
-		}
-		var text string
-		switch key {
-		case "title":
-			_ = json.Unmarshal(v, &text)
-			h.title = strings.Join(strings.Fields(text), " ")
-		case "question":
-			_ = json.Unmarshal(v, &text)
-			h.question = text
-		}
-	}
-	return h
 }
 
 // launch starts a run. It insists on a JSON body: a form or text/plain POST
@@ -784,9 +751,13 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "report takes a run's .json name from the reports directory", http.StatusBadRequest)
 		return
 	}
+	if code, msg := s.checkRun(name); code != 0 {
+		http.Error(w, msg, code)
+		return
+	}
 	report, err := s.reportOf(name)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		http.Error(w, err.Error(), runErrorStatus(err))
 		return
 	}
 	// A summarizer that wrote nothing leaves a complete run with an empty
@@ -833,11 +804,15 @@ func (s *Server) revision(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "revision takes a run's .json name from the reports directory", http.StatusBadRequest)
 		return
 	}
+	if code, msg := s.checkRun(name); code != 0 {
+		http.Error(w, msg, code)
+		return
+	}
 	var info any = struct{}{}
 	if s.Active != nil {
 		_, got, err := s.Active(s.root, name)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusNotFound)
+			http.Error(w, err.Error(), runErrorStatus(err))
 			return
 		}
 		info = got
@@ -875,6 +850,10 @@ func (s *Server) edit(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.sameServedRun(req.Run) {
 		http.Error(w, "reports directory was moved or replaced; restart drsh serve to edit", http.StatusConflict)
+		return
+	}
+	if code, msg := s.checkRun(req.Run); code != 0 {
+		http.Error(w, msg, code)
 		return
 	}
 	got, err := s.Edit(req.Run, req.Action, req.Proposal)
@@ -922,8 +901,8 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "asking is not available", http.StatusNotImplemented)
 		return
 	}
-	if _, err := fs.Stat(s.reports, req.Run); err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+	if code, msg := s.checkRun(req.Run); code != 0 {
+		http.Error(w, msg, code)
 		return
 	}
 	if !s.sameServedRun(req.Run) {

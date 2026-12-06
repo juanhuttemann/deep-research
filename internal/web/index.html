@@ -552,7 +552,7 @@ mark { background: var(--yellow); color: var(--bg); }
       <h2 class="heading">Recent runs</h2>
       <input type="search" id="run-search" placeholder="search  /" aria-label="Search runs" autocomplete="off" spellcheck="false" data-feature="run-search" hidden>
     </div>
-    <ul id="runs" class="runs" data-feature="run-numbers"><li class="empty">loading…</li></ul>
+    <ul id="runs" class="runs" data-feature="run-numbers run-validation"><li class="empty">loading…</li></ul>
   </section>
 
   <!-- plan review: the plan, editable before research starts -->
@@ -614,7 +614,7 @@ mark { background: var(--yellow); color: var(--bg); }
         <h1 id="question" data-feature="report-title"></h1>
         <p id="question-sub" class="subtitle" hidden></p>
         <p id="run-reading" class="muted" hidden></p>
-        <div class="run-meta">
+        <div id="run-meta" class="run-meta">
           <span data-feature="source-split"><b id="n-sources">0</b> sources<span id="n-split" class="dim"></span></span>
           <span data-feature="counts"><b id="n-tokens">0</b> tokens</span>
           <span id="mode-label"></span>
@@ -991,6 +991,7 @@ function reset() {
   $("n-sources").textContent = "0"; $("n-tokens").textContent = "0"; $("n-events").textContent = "";
   $("note").hidden = $("scrape-note").hidden = $("status").hidden = $("outcome").hidden = $("audit").hidden = true;
   $("live").hidden = false;
+  $("run-meta").hidden = false;
   // The bar already names the app; the frame's title says what the run is doing.
   $("run-title").textContent = "Researching";
   stepper();
@@ -2203,24 +2204,69 @@ async function get(url) {
   try { const r = await fetch(url); return { status: r.status, body: r.ok ? await r.text() : null }; }
   catch { return { status: 0, body: null }; }
 }
+// isRunMeta reports whether v has the shape of a finished run's .json sidecar
+// (ui.Meta): a JSON object with a non-empty question, string-typed version/
+// depth/report when present, and at least one of a valid RFC3339 timestamp, a
+// non-empty report string, or a citations field. Plans, clarifying questions,
+// and arbitrary JSON objects fail here before any secondary requests are made.
+const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i;
+function isRunMeta(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  if (typeof v.question !== "string" || !v.question.trim()) return false;
+  if ("version" in v && v.version !== null && typeof v.version !== "string") return false;
+  if ("depth" in v && v.depth !== null && typeof v.depth !== "string") return false;
+  if ("report" in v && v.report !== null && typeof v.report !== "string") return false;
+  if ("citations" in v && v.citations !== null && !Array.isArray(v.citations)) return false;
+  let hasTs = false;
+  if ("timestamp" in v && v.timestamp !== null) {
+    if (typeof v.timestamp !== "string" || !RFC3339.test(v.timestamp) || Number.isNaN(Date.parse(v.timestamp))) return false;
+    hasTs = true;
+  }
+  const hasReport = typeof v.report === "string" && v.report.trim() !== "";
+  const hasCitations = "citations" in v;
+  return hasTs || hasReport || hasCitations;
+}
 async function loadAudit(name) {
   const seq = ++loadSeq;
   const url = "/reports/" + encodeURIComponent(name);
-  // The .md beside the .json is the report as a file: title, answer and
-  // citations. Fetched now, so Copy writes to the clipboard within the click.
-  const [audit, report, md, rev] = await Promise.all([get(url), get("/api/report/" + encodeURIComponent(name)),
-    get("/reports/" + encodeURIComponent(name.replace(/\.json$/, ".md"))), revisionOf(name)]);
-  if (seq !== loadSeq) return;
-  try { meta = JSON.parse(audit.body); } catch { meta = null; }
-  reportMd = md.body ?? (meta && meta.report);
-  resetAsk(name);
-  if (!meta) {
+  const fail = msg => {
+    meta = null; reportMd = null;
+    disableAsk();
     // Not the last run's report and audit under this run's header.
     $("audit").hidden = true;
+    $("exports").replaceChildren();
+    if ($("live").hidden) $("run-meta").hidden = true;
     $("outcome").hidden = false;
-    $("outcome-msg").textContent = "Could not load " + url + (audit.status && audit.body === null ? " (" + audit.status + ")" : "") + ".";
+    $("outcome-tag").replaceChildren(tag(["bad", "error"]));
+    $("outcome-msg").textContent = msg;
+  };
+  const audit = await get(url);
+  if (seq !== loadSeq) return;
+  if (audit.body === null) {
+    fail("Could not load " + url + (audit.status ? " (" + audit.status + ")" : "") + ".");
     return;
   }
+  let parsed = null;
+  try { parsed = JSON.parse(audit.body); } catch { parsed = null; }
+  if (!isRunMeta(parsed)) {
+    fail(name + " is not a finished research run.");
+    return;
+  }
+  // The .md beside the .json is the report as a file: title, answer and
+  // citations. Fetched now, so Copy writes to the clipboard within the click.
+  const [report, md, rev] = await Promise.all([
+    get("/api/report/" + encodeURIComponent(name)),
+    get("/reports/" + encodeURIComponent(name.replace(/\.json$/, ".md"))),
+    revisionOf(name),
+  ]);
+  if (seq !== loadSeq) return;
+  if (report.status === 400 || report.status === 422) {
+    fail(name + " is not a finished research run.");
+    return;
+  }
+  meta = parsed;
+  reportMd = md.body ?? meta.report;
+  resetAsk(name);
   askRun.hasMd = md.body !== null; askRun.revision = rev ? rev.revision || 0 : 0;
   await showRevision(name, rev, seq);
   if (seq !== loadSeq) return;
@@ -2585,7 +2631,14 @@ let askRun = null, turns = [];
 function resetAsk(name) {
   askRun = { name }; turns = [];
   $("chat").replaceChildren(); $("ask-msg").textContent = "";
+  $("ask-q").disabled = false;
   $("ask-go").disabled = false;
+}
+function disableAsk() {
+  askRun = null; turns = [];
+  $("chat").replaceChildren(); $("ask-msg").textContent = "";
+  $("ask-q").value = ""; $("ask-q").disabled = true;
+  $("ask-go").disabled = true;
 }
 $("ask-form").onsubmit = async ev => {
   ev.preventDefault();
@@ -2804,11 +2857,13 @@ const permalink = new URLSearchParams(location.search).get("run");
 if (permalink) {
   show("run");
   $("live").hidden = true;
+  $("run-meta").hidden = true;
   $("run-title").textContent = "Research report";
   showTitle("", runTitle(permalink.split("/").pop()));
   $("new").hidden = false;
   loadAudit(permalink).then(() => {
     if (!meta) return;
+    $("run-meta").hidden = false;
     showTitle(meta.title, meta.question);
     showRunReading(meta.clarifications);
     $("n-sources").textContent = meta.sources || (meta.citations || []).length;

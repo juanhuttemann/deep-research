@@ -4819,7 +4819,11 @@ func TestSessionsNumberTheRunsOfOneQuestion(t *testing.T) {
 	dir := t.TempDir()
 	base := slug("q")
 	for _, name := range []string{base + ".json", base + "-2.json", base + "-3.json", slug("other") + ".json", base + ".ab12.partial.json"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(`{"question":"q"}`), 0o644); err != nil {
+		body := `{"question":"q","timestamp":"2026-01-01T00:00:00Z"}`
+		if strings.HasSuffix(name, ".partial.json") {
+			body = `{"version":1,"question":"q","plan":[{"name":"topic"}]}`
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -4835,6 +4839,74 @@ func TestSessionsNumberTheRunsOfOneQuestion(t *testing.T) {
 	}
 	if len(got) != len(want) {
 		t.Errorf("listed %d sessions, want %d", len(got), len(want))
+	}
+}
+
+// Helper JSON files (plans, refined plans, clarifying questions, answers,
+// arbitrary/corrupt JSON, and invalid .partial.json files) saved in --reports
+// must never leak into /resume (ui.Sessions), while legacy finished runs and
+// valid checkpoints continue to list normally.
+func TestSessionsOmitsHelperAndInvalidJSONFiles(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	planBytes, err := json.Marshal(Plan{
+		Question:   "How do tide pools recover after storms?",
+		Depth:      DepthModes[1],
+		MaxSources: 16,
+		SubTopics:  []SubTopic{{ID: "1", Name: "Barnacles", Query: "intertidal barnacles"}},
+		Report:     ReportSpec{Format: "brief"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clarifiedBytes, err := json.Marshal(Clarified{
+		Questions: []Question{{ID: "q1", Text: "Which coast?"}},
+		Answers:   []Clarification{{Question: "Which coast?", Answer: "Pacific"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Non-run files that must be rejected.
+	write("plan.json", planBytes)
+	write("plan-refined.json", []byte(`{"question":"Refined?","sub_topics":[{"name":"a"}],"report":{"format":"brief"}}`))
+	write("questions.json", clarifiedBytes)
+	write("answers.json", []byte(`{"questions":[],"answers":[{"question":"a","answer":"b"}]}`))
+	write("options.json", []byte(`{"mode":"standard"}`))
+	write("arbitrary.json", []byte(`{"foo":"bar"}`))
+	write("null.json", []byte(`null`))
+	write("array.json", []byte(`[1,2,3]`))
+	write("corrupt.json", []byte(`not json`))
+	write("renamed-trace.json", []byte(`{"version":1,"question":"Trace?","plan":[{"name":"a"}]}`))
+	// Invalid checkpoints that must be rejected.
+	write("empty.ab12.partial.json", []byte(`{}`))
+	write("no-plan.ab12.partial.json", []byte(`{"version":1,"question":"No plan?"}`))
+	write("empty-plan.ab12.partial.json", []byte(`{"version":1,"question":"Empty plan?","plan":[]}`))
+	write("bad-plan.ab12.partial.json", []byte(`{"version":1,"question":"Bad plan?","plan":["not-an-object"]}`))
+	write("plan-as-cp.ab12.partial.json", planBytes)
+	write("run-as-cp.ab12.partial.json", []byte(`{"version":"1","question":"Run?","timestamp":"2026-01-01T00:00:00Z","plan":[{"name":"a"}]}`))
+	// Valid finished runs (legacy, empty-summarizer, minimal) and valid checkpoint.
+	write("legacy-run.json", []byte(`{"version":"1","question":"Legacy run?","timestamp":"2026-01-01T00:00:00Z","report":"Body.","citations":[]}`))
+	write("empty-report-run.json", []byte(`{"version":"1","question":"Empty summarizer?","timestamp":"2026-01-02T00:00:00Z","report":"","citations":null}`))
+	write("minimal-run.json", []byte(`{"question":"Minimal run?","report":"Answer.","pages":{"https://a.example":"text"}}`))
+	write("valid.cd34.partial.json", []byte(`{"version":1,"question":"Valid checkpoint?","mode":"quick","plan":[{"id":"1","name":"Topic"}]}`))
+
+	got, err := Sessions(dir, nil)
+	if err != nil {
+		t.Fatalf("Sessions: %v", err)
+	}
+	var names []string
+	for _, s := range got {
+		names = append(names, filepath.Base(s.Path))
+	}
+	slices.Sort(names)
+	want := []string{"empty-report-run.json", "legacy-run.json", "minimal-run.json", "valid.cd34.partial.json"}
+	if !slices.Equal(names, want) {
+		t.Fatalf("Sessions = %v, want %v", names, want)
 	}
 }
 

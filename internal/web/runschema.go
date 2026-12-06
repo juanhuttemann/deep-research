@@ -1,0 +1,307 @@
+package web
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// Finished-run and checkpoint schema rules below mirror internal/ui/ask.go
+// (sessionQuestion/finishedRunQuestion/checkpointHeadQuestion) and isRunMeta
+// in index.html; web stays decoupled from ui, so keep all three in sync.
+//
+// maxHeadBytes bounds how much of a .json file directory listing reads when
+// checking whether it is a finished run or checkpoint: both put their
+// identifying keys ahead of megabytes of pages and searches.
+const maxHeadBytes = 512 << 10
+
+// head is what a run's .json records ahead of its timestamp.
+type head struct{ title, question string }
+
+type runHeadState struct {
+	head
+	hasTimestamp bool
+	hasMarker    bool
+}
+
+// runHead reads a finished run's headline and question from the head of its
+// .json and reports whether the file matches a finished run's schema.
+// Stopping at timestamp once question is seen avoids reading megabytes of
+// findings and timeline during directory listing.
+func (s *Server) runHead(name string) (head, bool) {
+	f, err := s.reports.Open(name)
+	if err != nil {
+		return head{}, false
+	}
+	defer func() { _ = f.Close() }()
+	return readRunHead(bufio.NewReader(io.LimitReader(f, maxHeadBytes)), true)
+}
+
+// validCheckpoint reports whether name's head matches a resumable checkpoint
+// (a JSON object with a non-empty question and a non-empty plan array).
+func (s *Server) validCheckpoint(name string) bool {
+	f, err := s.reports.Open(name)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	return isCheckpointHead(bufio.NewReader(io.LimitReader(f, maxHeadBytes)))
+}
+
+// checkRun verifies that name exists in s.reports as a regular finished-run
+// .json file, returning an HTTP status code and message on failure.
+func (s *Server) checkRun(name string) (int, string) {
+	f, err := s.reports.Open(name)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return http.StatusNotFound, err.Error()
+		}
+		return http.StatusInternalServerError, err.Error()
+	}
+	defer func() { _ = f.Close() }()
+	if info, err := f.Stat(); err != nil {
+		return http.StatusInternalServerError, err.Error()
+	} else if info.IsDir() {
+		return http.StatusBadRequest, fmt.Sprintf("%s is not a finished research run", name)
+	}
+	if _, ok := readRunHead(bufio.NewReader(f), false); !ok {
+		return http.StatusBadRequest, fmt.Sprintf("%s is not a finished research run", name)
+	}
+	return 0, ""
+}
+
+// runErrorStatus maps a hook error after checkRun already validated the file.
+// web cannot import ui.ErrNotARun, so matching DecodeMeta's wording is a
+// defensive fallback when s.Active rejects a file checkRun could not catch.
+func runErrorStatus(err error) int {
+	if errors.Is(err, fs.ErrNotExist) {
+		return http.StatusNotFound
+	}
+	if strings.Contains(err.Error(), "not a run's .json") {
+		return http.StatusBadRequest
+	}
+	return http.StatusInternalServerError
+}
+
+func readRunHead(r io.Reader, fast bool) (head, bool) {
+	dec := json.NewDecoder(r)
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return head{}, false
+	}
+	var st runHeadState
+	for dec.More() {
+		done, ok := st.nextField(dec, fast)
+		if !ok {
+			return head{}, false
+		}
+		if done {
+			return st.head, true
+		}
+	}
+	if !closedObject(dec, !fast) {
+		return head{}, false
+	}
+	return st.head, st.question != "" && st.hasMarker
+}
+
+func (st *runHeadState) nextField(dec *json.Decoder, fast bool) (done, ok bool) {
+	tok, err := dec.Token()
+	if err != nil {
+		return false, false
+	}
+	key, _ := tok.(string)
+	if fast && st.question != "" && st.hasMarker && isTrailingRunKey(key) {
+		return true, true
+	}
+	var raw json.RawMessage
+	if err := dec.Decode(&raw); err != nil {
+		return false, false
+	}
+	if !st.apply(key, raw) {
+		return false, false
+	}
+	return fast && st.question != "" && st.hasTimestamp, true
+}
+
+func closedObject(dec *json.Decoder, checkEOF bool) bool {
+	if _, err := dec.Token(); err != nil {
+		return false
+	}
+	if !checkEOF {
+		return true
+	}
+	_, err := dec.Token()
+	return err == io.EOF
+}
+
+func (st *runHeadState) apply(key string, raw json.RawMessage) bool {
+	switch key {
+	case "question":
+		return st.applyQuestion(raw)
+	case "title":
+		return st.applyTitle(raw)
+	case "timestamp":
+		return st.applyTimestamp(raw)
+	case "report":
+		return st.applyReport(raw)
+	case "citations":
+		if !isJSONNullOrArray(raw) {
+			return false
+		}
+		st.hasMarker = true
+		return true
+	case "depth", "version":
+		_, ok := decodeJSONStringOrNull(raw)
+		return ok
+	}
+	return true
+}
+
+func (st *runHeadState) applyQuestion(raw json.RawMessage) bool {
+	s, ok := decodeJSONString(raw)
+	if !ok {
+		return false
+	}
+	st.question = strings.TrimSpace(s)
+	return true
+}
+
+func (st *runHeadState) applyTitle(raw json.RawMessage) bool {
+	s, ok := decodeJSONStringOrNull(raw)
+	if !ok {
+		return false
+	}
+	if !st.hasTimestamp {
+		st.title = strings.Join(strings.Fields(s), " ")
+	}
+	return true
+}
+
+func (st *runHeadState) applyTimestamp(raw json.RawMessage) bool {
+	if isJSONNull(raw) {
+		return true
+	}
+	var ts time.Time
+	if json.Unmarshal(raw, &ts) != nil {
+		return false
+	}
+	st.hasTimestamp = true
+	st.hasMarker = true
+	return true
+}
+
+func (st *runHeadState) applyReport(raw json.RawMessage) bool {
+	s, ok := decodeJSONStringOrNull(raw)
+	if !ok {
+		return false
+	}
+	if strings.TrimSpace(s) != "" {
+		st.hasMarker = true
+	}
+	return true
+}
+
+func isCheckpointHead(r io.Reader) bool {
+	dec := json.NewDecoder(r)
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return false
+	}
+	var question string
+	var hasPlan bool
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		key, _ := tok.(string)
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return false
+		}
+		if !applyCheckpointField(key, raw, &question, &hasPlan) {
+			return false
+		}
+		if question != "" && hasPlan {
+			return true
+		}
+	}
+	return false
+}
+
+func applyCheckpointField(key string, raw json.RawMessage, question *string, hasPlan *bool) bool {
+	switch key {
+	case "question":
+		s, ok := decodeJSONString(raw)
+		if !ok {
+			return false
+		}
+		*question = strings.TrimSpace(s)
+	case "plan":
+		if !isNonEmptyObjectArray(raw) {
+			return false
+		}
+		*hasPlan = true
+	case "version":
+		if isJSONNull(raw) {
+			return false
+		}
+		var n int
+		if json.Unmarshal(raw, &n) != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func isTrailingRunKey(key string) bool {
+	return key == "pages" || key == "passages" || key == "sub_agent_notes" || key == "timeline"
+}
+
+func isJSONNull(raw json.RawMessage) bool {
+	return bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
+}
+
+func decodeJSONString(raw json.RawMessage) (string, bool) {
+	b := bytes.TrimSpace(raw)
+	if len(b) == 0 || b[0] != '"' {
+		return "", false
+	}
+	var s string
+	if json.Unmarshal(b, &s) != nil {
+		return "", false
+	}
+	return s, true
+}
+
+func decodeJSONStringOrNull(raw json.RawMessage) (string, bool) {
+	if isJSONNull(raw) {
+		return "", true
+	}
+	return decodeJSONString(raw)
+}
+
+func isJSONNullOrArray(raw json.RawMessage) bool {
+	b := bytes.TrimSpace(raw)
+	return bytes.Equal(b, []byte("null")) || (len(b) > 0 && b[0] == '[')
+}
+
+func isNonEmptyObjectArray(raw json.RawMessage) bool {
+	var items []json.RawMessage
+	if json.Unmarshal(raw, &items) != nil || len(items) == 0 {
+		return false
+	}
+	for _, item := range items {
+		b := bytes.TrimSpace(item)
+		if len(b) == 0 || b[0] != '{' {
+			return false
+		}
+	}
+	return true
+}

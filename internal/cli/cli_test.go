@@ -1319,18 +1319,30 @@ func TestAskReadsQuestionsUntilEOF(t *testing.T) {
 	}
 }
 
-// A file that is not a run's .json is refused before any model is asked.
+// A file that is not a run's .json (corrupt JSON, plan, clarifying questions,
+// answers, or an arbitrary object) is refused before any model is asked.
 func TestAskRefusesWhatIsNotARun(t *testing.T) {
-	bad := filepath.Join(t.TempDir(), "notes.json")
-	if err := os.WriteFile(bad, []byte("not json"), 0o644); err != nil {
-		t.Fatal(err)
+	dir := t.TempDir()
+	cases := map[string]string{
+		"notes.json":        "not json",
+		"plan.json":         `{"question":"How do tide pools recover after storms?","depth":{"key":"standard","label":"Standard"},"sub_topics":[{"name":"Barnacles"}],"report":{"format":"brief"}}`,
+		"plan-refined.json": `{"question":"How do tide pools recover after storms?","sub_topics":[{"name":"Barnacles"}]}`,
+		"questions.json":    `{"questions":[{"id":"q1","text":"Which coast?"}],"answers":[]}`,
+		"answers.json":      `{"questions":[],"answers":[{"question":"Which coast?","answer":"Pacific"}]}`,
+		"arbitrary.json":    `{}`,
 	}
-	cmd := New(func() (Deps, error) { return Deps{}, nil })
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"ask", bad, "-p", "q"})
-	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "not a run's .json") {
-		t.Errorf("err = %v", err)
+	for name, body := range cases {
+		bad := filepath.Join(dir, name)
+		if err := os.WriteFile(bad, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cmd := New(func() (Deps, error) { return Deps{}, nil })
+		cmd.SetOut(io.Discard)
+		cmd.SetErr(io.Discard)
+		cmd.SetArgs([]string{"ask", bad, "-p", "q"})
+		if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "not a run's .json") {
+			t.Errorf("ask %s: err = %v, want not a run's .json", name, err)
+		}
 	}
 }
 

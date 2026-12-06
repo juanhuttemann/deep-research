@@ -224,15 +224,20 @@ func TestLaunchGuards(t *testing.T) {
 	}
 }
 
+var (
+	sampleRunJSON        = []byte(`{"version":"1","question":"Sample question?","timestamp":"2026-01-01T00:00:00Z","report":"Sample report.","citations":[]}`)
+	sampleCheckpointJSON = []byte(`{"version":1,"question":"Sample checkpoint?","plan":[{"name":"topic"}]}`)
+)
+
 // The start screen lists past runs from the reports directory, newest first,
 // without the trace files that sit beside them.
 func TestRunsListsReportsNewestFirst(t *testing.T) {
 	now := time.Now()
 	reports := fstest.MapFS{
-		"old-1.json":       {ModTime: now.Add(-time.Hour)},
-		"new-2.json":       {ModTime: now},
+		"old-1.json":       {ModTime: now.Add(-time.Hour), Data: sampleRunJSON},
+		"new-2.json":       {ModTime: now, Data: sampleRunJSON},
 		"new-2.md":         {ModTime: now},
-		"new-2.trace.json": {ModTime: now},
+		"new-2.trace.json": {ModTime: now, Data: sampleCheckpointJSON},
 	}
 	srv := httptest.NewServer(New(context.Background(), reports, nil).Handler())
 	defer srv.Close()
@@ -257,13 +262,13 @@ func TestRunsNumberAQuestionsRunsBeforeTheCut(t *testing.T) {
 	now := time.Now()
 	hash := strings.Repeat("ab", 16)
 	reports := fstest.MapFS{
-		"q-" + hash + ".json":                {ModTime: now.Add(-100 * time.Hour)},
-		"q-" + hash + "-2.json":              {ModTime: now},
-		"q-" + hash + ".c0ffee.partial.json": {ModTime: now},
-		"once-" + hash + ".json":             {ModTime: now},
+		"q-" + hash + ".json":                {ModTime: now.Add(-100 * time.Hour), Data: sampleRunJSON},
+		"q-" + hash + "-2.json":              {ModTime: now, Data: sampleRunJSON},
+		"q-" + hash + ".c0ffee.partial.json": {ModTime: now, Data: sampleCheckpointJSON},
+		"once-" + hash + ".json":             {ModTime: now, Data: sampleRunJSON},
 	}
 	for i := range 60 {
-		reports[fmt.Sprintf("filler-%02d-%s.json", i, hash)] = &fstest.MapFile{ModTime: now.Add(-time.Duration(i+1) * time.Minute)}
+		reports[fmt.Sprintf("filler-%02d-%s.json", i, hash)] = &fstest.MapFile{ModTime: now.Add(-time.Duration(i+1) * time.Minute), Data: sampleRunJSON}
 	}
 	srv := httptest.NewServer(New(context.Background(), reports, nil).Handler())
 	defer srv.Close()
@@ -307,12 +312,12 @@ func TestRunsSearchFindsARunPastTheCut(t *testing.T) {
 			ModTime: now.Add(-100 * time.Hour), Data: sidecar("Why do otters hold hands while drifting?", "Otters asleep"),
 		},
 		"why-do-otters-hold-hands-" + hash + "-2.json":              {ModTime: now, Data: sidecar("Why do otters hold hands?", "")},
-		"lighthouse-lenses-" + hash + ".json":                       {ModTime: now.Add(-200 * time.Hour)},
-		"the-earth-s-core-" + hash + ".json":                        {ModTime: now.Add(-300 * time.Hour)},
-		"why-do-otters-hold-hands-" + hash + ".c0ffee.partial.json": {ModTime: now},
+		"lighthouse-lenses-" + hash + ".json":                       {ModTime: now.Add(-200 * time.Hour), Data: sidecar("How do Fresnel optics work?", "")},
+		"the-earth-s-core-" + hash + ".json":                        {ModTime: now.Add(-300 * time.Hour), Data: sidecar("What is inside the planet?", "")},
+		"why-do-otters-hold-hands-" + hash + ".c0ffee.partial.json": {ModTime: now, Data: sampleCheckpointJSON},
 	}
 	for i := range 60 {
-		reports[fmt.Sprintf("filler-%02d-%s.json", i, hash)] = &fstest.MapFile{ModTime: now.Add(-time.Duration(i+1) * time.Minute)}
+		reports[fmt.Sprintf("filler-%02d-%s.json", i, hash)] = &fstest.MapFile{ModTime: now.Add(-time.Duration(i+1) * time.Minute), Data: sampleRunJSON}
 	}
 	srv := httptest.NewServer(New(context.Background(), reports, nil).Handler())
 	defer srv.Close()
@@ -397,12 +402,20 @@ func TestPageCallsTheServedEndpoints(t *testing.T) {
 // stripping the Markdown source cut it out of both, sending the reader to a
 // different URL.
 func TestReportRendersWithoutCitations(t *testing.T) {
-	sidecar, _ := json.Marshal(map[string]string{"report": "## Answer\n\n" +
-		"Qwen leads ([aireiter](https://a.example/x), [kingy](https://k.example)) on most tests [c4, c6] (c1).\n\n" +
-		"| A | B |\n|---|---|\n| x ([s](https://s.example)) | y |\n\n" +
-		"<script>alert(1)</script>\n\nSee [the docs](https://d.example).\n\n" +
-		"Not citations: [a](https://e.example/a/(c1)), [b](https://e.example/[c4]) and `use [c1] here`.\n"})
-	reports := fstest.MapFS{"r.json": {Data: sidecar}, "failed.json": {Data: []byte(`{"report":""}`)}}
+	sidecar, _ := json.Marshal(map[string]string{
+		"version":   "1",
+		"question":  "Which model leads?",
+		"timestamp": "2026-01-01T00:00:00Z",
+		"report": "## Answer\n\n" +
+			"Qwen leads ([aireiter](https://a.example/x), [kingy](https://k.example)) on most tests [c4, c6] (c1).\n\n" +
+			"| A | B |\n|---|---|\n| x ([s](https://s.example)) | y |\n\n" +
+			"<script>alert(1)</script>\n\nSee [the docs](https://d.example).\n\n" +
+			"Not citations: [a](https://e.example/a/(c1)), [b](https://e.example/[c4]) and `use [c1] here`.\n",
+	})
+	reports := fstest.MapFS{
+		"r.json":      {Data: sidecar},
+		"failed.json": {Data: []byte(`{"version":"1","question":"Empty summarizer?","timestamp":"2026-01-01T00:00:00Z","report":""}`)},
+	}
 	srv := httptest.NewServer(New(context.Background(), reports, nil).Handler())
 	defer srv.Close()
 
@@ -559,8 +572,8 @@ func discardRun(t *testing.T, url, name string) int {
 // runs wait for release.
 func checkpointServer(t *testing.T) (srv *httptest.Server, reports fstest.MapFS, got chan Request, release chan struct{}) {
 	reports = fstest.MapFS{
-		"q-1.json":              {ModTime: time.Now()},
-		"q-1.ab12.partial.json": {ModTime: time.Now()},
+		"q-1.json":              {ModTime: time.Now(), Data: sampleRunJSON},
+		"q-1.ab12.partial.json": {ModTime: time.Now(), Data: sampleCheckpointJSON},
 	}
 	got, release = make(chan Request, 1), make(chan struct{})
 	s := New(context.Background(), reports, func(_ context.Context, r Request, w io.Writer) {
@@ -634,8 +647,15 @@ func TestDiscardRemovesOnlyACheckpoint(t *testing.T) {
 func lockedCheckpointServer(t *testing.T) (srv *httptest.Server, dir string, locked map[string]bool, launched chan Request) {
 	t.Helper()
 	dir = t.TempDir()
-	for _, name := range []string{"q-1.json", "active.ab12.partial.json", ".active.ab12.partial.json.lock", "idle.cd34.partial.json", ".idle.cd34.partial.json.lock"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(`{}`), 0o644); err != nil {
+	files := map[string][]byte{
+		"q-1.json":                       sampleRunJSON,
+		"active.ab12.partial.json":       sampleCheckpointJSON,
+		".active.ab12.partial.json.lock": []byte(`{}`),
+		"idle.cd34.partial.json":         sampleCheckpointJSON,
+		".idle.cd34.partial.json.lock":   []byte(`{}`),
+	}
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -949,7 +969,12 @@ func ask(t *testing.T, url, contentType, body string) (int, string) {
 // names a run's .json in the reports directory and nothing else: not a path
 // out of it, not a checkpoint or a trace, which hold no report.
 func TestAskGuards(t *testing.T) {
-	reports := fstest.MapFS{"r.json": {Data: []byte(`{}`)}, "r.partial.json": {Data: []byte(`{}`)}, "r.trace.json": {Data: []byte(`{}`)}}
+	reports := fstest.MapFS{
+		"r.json":         {Data: sampleRunJSON},
+		"plan.json":      {Data: []byte(`{"question":"Plan?","depth":{"key":"standard"},"sub_topics":[{"name":"a"}]}`)},
+		"r.partial.json": {Data: sampleCheckpointJSON},
+		"r.trace.json":   {Data: sampleCheckpointJSON},
+	}
 	s := New(context.Background(), reports, nil)
 	asked := 0
 	s.Ask = func(context.Context, string, []Turn, string, string) (string, any, error) {
@@ -962,7 +987,7 @@ func TestAskGuards(t *testing.T) {
 	if code, _ := ask(t, srv.URL, "text/plain", `{"run":"r.json","question":"q"}`); code != http.StatusUnsupportedMediaType {
 		t.Errorf("text/plain ask = %d, want 415", code)
 	}
-	for run, want := range map[string]int{"../r.json": 400, "r.partial.json": 400, "r.trace.json": 400, "r.md": 400, "missing.json": 404} {
+	for run, want := range map[string]int{"../r.json": 400, "r.partial.json": 400, "r.trace.json": 400, "r.md": 400, "plan.json": 400, "missing.json": 404} {
 		if code, _ := ask(t, srv.URL, "application/json", `{"run":"`+run+`","question":"q"}`); code != want {
 			t.Errorf("ask about %s = %d, want %d", run, code, want)
 		}
@@ -979,7 +1004,7 @@ func TestAskGuards(t *testing.T) {
 // answer back as written and rendered, its links kept: they are the answer's sources. Raw
 // HTML a model wrote does not survive, as in the report.
 func TestAskRendersTheAnswer(t *testing.T) {
-	s := New(context.Background(), fstest.MapFS{"r.json": {Data: []byte(`{}`)}}, nil)
+	s := New(context.Background(), fstest.MapFS{"r.json": {Data: sampleRunJSON}}, nil)
 	var gotRun, gotQ string
 	var gotTurns []Turn
 	s.Ask = func(_ context.Context, run string, turns []Turn, _, q string) (string, any, error) {
@@ -1114,7 +1139,10 @@ func TestDiscardHoldsOffALaunch(t *testing.T) {
 // guarded as a launch is: JSON only, a run's .json by bare name, and one of
 // the three actions.
 func TestEditGuards(t *testing.T) {
-	s := New(context.Background(), fstest.MapFS{"r.json": {Data: []byte(`{}`)}}, nil)
+	s := New(context.Background(), fstest.MapFS{
+		"r.json":    {Data: sampleRunJSON},
+		"plan.json": {Data: []byte(`{"question":"Plan?","sub_topics":[{"name":"a"}]}`)},
+	}, nil)
 	var got []string
 	s.Edit = func(run, action, _ string) (any, error) {
 		got = append(got, run+" "+action)
@@ -1134,7 +1162,7 @@ func TestEditGuards(t *testing.T) {
 	if code := post("text/plain", `{"run":"r.json","action":"save"}`); code != http.StatusUnsupportedMediaType {
 		t.Errorf("text/plain edit = %d, want 415", code)
 	}
-	for _, body := range []string{`{"run":"../r.json","action":"save"}`, `{"run":"r.partial.json","action":"save"}`, `{"run":"r.json","action":"delete"}`} {
+	for _, body := range []string{`{"run":"../r.json","action":"save"}`, `{"run":"r.partial.json","action":"save"}`, `{"run":"r.json","action":"delete"}`, `{"run":"plan.json","action":"undo"}`} {
 		if code := post("application/json", body); code != http.StatusBadRequest {
 			t.Errorf("edit %s = %d, want 400", body, code)
 		}
@@ -1146,7 +1174,7 @@ func TestEditGuards(t *testing.T) {
 
 // With an edit saved, the report read is the revision's, not the .json's.
 func TestReportIsTheRevisionInEffect(t *testing.T) {
-	s := New(context.Background(), fstest.MapFS{"r.json": {Data: []byte(`{"report":"the original"}`)}}, nil)
+	s := New(context.Background(), fstest.MapFS{"r.json": {Data: []byte(`{"version":"1","question":"Original?","timestamp":"2026-01-01T00:00:00Z","report":"the original"}`)}}, nil)
 	s.Active = func(_ *os.Root, _ string) (string, any, error) {
 		return "the **edit**", map[string]int{"revision": 2}, nil
 	}
@@ -1201,15 +1229,15 @@ func TestReportFilesHoldSVGToDrawing(t *testing.T) {
 }
 
 // A run's headline is listed with it, read from the head of its .json and
-// never past the timestamp; a run before headlines, and one whose file is
-// not JSON, list none.
+// never past the timestamp; a run before headlines lists none, and a corrupt
+// file is omitted rather than listed.
 func TestRunsListTheReportTitle(t *testing.T) {
 	now := time.Now()
 	reports := fstest.MapFS{
-		"titled.json":         {ModTime: now, Data: []byte(`{"version":"1","question":"q?","title":"  EU Power\n Mix ","timestamp":"x"}`)},
-		"older.json":          {ModTime: now.Add(-time.Minute), Data: []byte(`{"version":"1","question":"q?","timestamp":"x","title":"late"}`)},
+		"titled.json":         {ModTime: now, Data: []byte(`{"version":"1","question":"q?","title":"  EU Power\n Mix ","timestamp":"2026-01-01T00:00:00Z"}`)},
+		"older.json":          {ModTime: now.Add(-time.Minute), Data: []byte(`{"version":"1","question":"q?","timestamp":"2026-01-01T00:00:00Z","title":"late"}`)},
 		"broken.json":         {ModTime: now.Add(-time.Hour), Data: []byte(`not json`)},
-		"run.a1.partial.json": {ModTime: now.Add(-2 * time.Hour), Data: []byte(`{"title":"checkpoint"}`)},
+		"run.a1.partial.json": {ModTime: now.Add(-2 * time.Hour), Data: []byte(`{"version":1,"question":"checkpoint?","title":"checkpoint","plan":[{"name":"a"}]}`)},
 	}
 	srv := httptest.NewServer(New(context.Background(), reports, nil).Handler())
 	defer srv.Close()
@@ -1226,8 +1254,78 @@ func TestRunsListTheReportTitle(t *testing.T) {
 	for _, r := range got {
 		titles[r.Name] = r.Title
 	}
-	want := map[string]string{"titled.json": "EU Power Mix", "older.json": "", "broken.json": "", "run.a1.partial.json": ""}
+	want := map[string]string{"titled.json": "EU Power Mix", "older.json": "", "run.a1.partial.json": ""}
 	if !maps.Equal(titles, want) {
 		t.Errorf("titles = %v, want %v", titles, want)
+	}
+}
+
+// Helper JSON files (plans, refined plans, clarifying questions, answers,
+// arbitrary/corrupt JSON, invalid checkpoints) in --reports never appear in
+// /api/runs (full or search) and are rejected with HTTP 400 on /api/report,
+// /api/revision, /api/ask, and /api/edit, while legacy and empty-summarizer
+// runs continue to work normally.
+func TestRunsAndEndpointsRejectNonRunJSON(t *testing.T) {
+	now := time.Now()
+	reports := fstest.MapFS{
+		"plan.json":                    {ModTime: now, Data: []byte(`{"question":"Plan topic?","depth":{"key":"standard"},"sub_topics":[{"name":"a"}],"report":{"format":"brief"}}`)},
+		"plan-refined.json":            {ModTime: now, Data: []byte(`{"question":"Refined plan?","sub_topics":[{"name":"a"}]}`)},
+		"questions.json":               {ModTime: now, Data: []byte(`{"questions":[{"id":"q1","text":"Which coast?"}],"answers":[]}`)},
+		"answers.json":                 {ModTime: now, Data: []byte(`{"questions":[],"answers":[{"question":"Which coast?","answer":"Pacific"}]}`)},
+		"arbitrary.json":               {ModTime: now, Data: []byte(`{"foo":"bar"}`)},
+		"null.json":                    {ModTime: now, Data: []byte(`null`)},
+		"bad.ab12.partial.json":        {ModTime: now, Data: []byte(`{"version":1,"question":"Missing plan?"}`)},
+		"empty-plan.ab12.partial.json": {ModTime: now, Data: []byte(`{"version":1,"question":"Empty plan?","plan":[]}`)},
+		"legacy.json":                  {ModTime: now.Add(-time.Minute), Data: []byte(`{"version":"1","question":"Legacy question?","timestamp":"2026-01-01T00:00:00Z","report":"Legacy body.","citations":[]}`)},
+		"empty-report.json":            {ModTime: now.Add(-2 * time.Minute), Data: []byte(`{"version":"1","question":"No summary?","timestamp":"2026-01-02T00:00:00Z","report":"","citations":null}`)},
+		"valid.cd34.partial.json":      {ModTime: now.Add(-3 * time.Minute), Data: sampleCheckpointJSON},
+	}
+	s := New(context.Background(), reports, nil)
+	s.Ask = func(context.Context, string, []Turn, string, string) (string, any, error) { return "ok", nil, nil }
+	s.Edit = func(string, string, string) (any, error) { return map[string]int{"revision": 1}, nil }
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+
+	names := runNames(listRuns(t, srv.URL+"/api/runs"))
+	slices.Sort(names)
+	want := []string{"empty-report.json", "legacy.json", "valid.cd34.partial.json"}
+	if !slices.Equal(names, want) {
+		t.Fatalf("/api/runs = %v, want %v", names, want)
+	}
+	if searched := runNames(listRuns(t, srv.URL+"/api/runs?q=plan")); len(searched) != 0 {
+		t.Fatalf("/api/runs?q=plan = %v, want empty", searched)
+	}
+
+	for _, bad := range []string{"plan.json", "plan-refined.json", "questions.json", "answers.json", "arbitrary.json", "null.json"} {
+		if code, _ := getReport(t, srv.URL, bad); code != http.StatusBadRequest {
+			t.Errorf("GET /api/report/%s = %d, want 400", bad, code)
+		}
+		resp, err := http.Get(srv.URL + "/api/revision/" + bad)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("GET /api/revision/%s = %d, want 400", bad, resp.StatusCode)
+		}
+		if code, _ := ask(t, srv.URL, "application/json", `{"run":"`+bad+`","question":"q"}`); code != http.StatusBadRequest {
+			t.Errorf("POST /api/ask %s = %d, want 400", bad, code)
+		}
+		editResp, err := http.Post(srv.URL+"/api/edit", "application/json", strings.NewReader(`{"run":"`+bad+`","action":"undo"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = editResp.Body.Close()
+		if editResp.StatusCode != http.StatusBadRequest {
+			t.Errorf("POST /api/edit %s = %d, want 400", bad, editResp.StatusCode)
+		}
+	}
+
+	// Valid runs still work: legacy returns 200, empty-summarizer returns 404.
+	if code, body := getReport(t, srv.URL, "legacy.json"); code != http.StatusOK || !strings.Contains(body, "Legacy body.") {
+		t.Errorf("GET /api/report/legacy.json = %d %q, want 200", code, body)
+	}
+	if code, _ := getReport(t, srv.URL, "empty-report.json"); code != http.StatusNotFound {
+		t.Errorf("GET /api/report/empty-report.json = %d, want 404", code)
 	}
 }
