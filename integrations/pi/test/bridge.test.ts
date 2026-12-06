@@ -81,15 +81,19 @@ test("a refused call is answered with its status before anything streams", async
 const drsh = process.env.DRSH_BIN || resolve(here, "../../../drsh");
 const haveDrsh = existsSync(drsh) && spawnSync(drsh, ["settings"], { env: isolated() }).status === 0;
 
-// isolated is drsh's environment with its own config, history and cache:
-// the cache holds the limits 429s taught a run, which a test's scripted 429
-// must not leave for the user's next run.
+// isolated is drsh's environment with its own config, history and cache, and
+// search turned off: the cache holds the limits 429s taught a run (which a
+// test's scripted 429 must not leave for the user's next run), and leaving
+// search on "auto" lets Plan's lead search hit public SearXNG instances over
+// the network (flaky 429s and slow CI runs).
 function isolated(cache = tempDir("drsh-cache-")): NodeJS.ProcessEnv {
 	const dir = tempDir("drsh-cfg-");
 	return {
 		...process.env,
 		DEEP_RESEARCH_CONFIG_DIR: dir,
 		DEEP_RESEARCH_DATA_FILE: join(dir, "history.jsonl"),
+		DEEP_RESEARCH_SEARCH_ENGINE: "off",
+		SEARXNG_URL: "off",
 		XDG_CACHE_HOME: cache,
 		NO_COLOR: "1",
 	};
