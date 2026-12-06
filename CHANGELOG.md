@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-05
+
 ### Fixed
 
 - Instant mode (`--mode instant` / `/mode instant`) now derives lexical
