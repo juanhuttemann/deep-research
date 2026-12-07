@@ -28,7 +28,7 @@ func TestDiagnosePDFReader(t *testing.T) {
 	// No key, a search address nothing listens on and no scraper: the
 	// other checks make no request beyond the local port.
 	offline := Config{SearXNGURL: "http://127.0.0.1:1", Scraper: "none"}
-	for _, c := range Diagnose(context.Background(), offline) {
+	for _, c := range Diagnose(context.Background(), offline, nil) {
 		if c.Name == "pdf" {
 			t.Errorf("a pdf check without liteparse_path: %+v", c)
 		}
@@ -40,7 +40,7 @@ func TestDiagnosePDFReader(t *testing.T) {
 	t.Setenv(fakeLitVersionEnv, "2.22.0")
 	installed := offline
 	installed.LiteParsePath = self
-	if c := checkNamed(t, Diagnose(context.Background(), installed), "pdf"); !c.OK || c.Warn || !strings.Contains(c.Detail, "liteparse 2.22.0") {
+	if c := checkNamed(t, Diagnose(context.Background(), installed, nil), "pdf"); !c.OK || c.Warn || !strings.Contains(c.Detail, "liteparse 2.22.0") {
 		t.Errorf("installed lit: %+v", c)
 	}
 	fc := Config{Scraper: "firecrawl", FirecrawlURL: "http://127.0.0.1:1", LiteParsePath: self}
@@ -49,12 +49,12 @@ func TestDiagnosePDFReader(t *testing.T) {
 	}
 	// A program that runs and prints no version is not taken for lit.
 	t.Setenv(fakeLitVersionEnv, "  ")
-	if c := checkNamed(t, Diagnose(context.Background(), installed), "pdf"); c.OK || !strings.Contains(c.Detail, "no version") {
+	if c := checkNamed(t, Diagnose(context.Background(), installed, nil), "pdf"); c.OK || !strings.Contains(c.Detail, "no version") {
 		t.Errorf("silent program: %+v", c)
 	}
 	missing := offline
 	missing.LiteParsePath = "deep-research-no-such-lit"
-	if c := checkNamed(t, Diagnose(context.Background(), missing), "pdf"); c.OK || !strings.Contains(c.Fix, "@llamaindex/liteparse") {
+	if c := checkNamed(t, Diagnose(context.Background(), missing, nil), "pdf"); c.OK || !strings.Contains(c.Fix, "@llamaindex/liteparse") {
 		t.Errorf("missing lit: %+v", c)
 	}
 }

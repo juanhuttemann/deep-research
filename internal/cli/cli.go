@@ -284,7 +284,7 @@ func initDocker(out io.Writer, dir string) error {
 	fmt.Fprintln(out, "\nStart the local search; Docker restarts it from then on:")
 	fmt.Fprintf(out, "  docker compose -f %s up -d\n", filepath.Join(dir, "docker-compose.yml"))
 	fmt.Fprintln(out, "then check it: drsh doctor")
-	fmt.Fprintln(out, "For full page text add Firecrawl, which runs from its own repository: "+agent.ServicesDoc)
+	fmt.Fprintln(out, "Full page text is already read by the built-in HTML reader; for JS-rendered pages or PDFs add Firecrawl (from its own repository) or LiteParse: "+agent.ServicesDoc)
 	return nil
 }
 
@@ -1569,10 +1569,14 @@ func runDoctor(cmd *cobra.Command, d Deps, domains []string) error {
 			fmt.Fprintf(out, "  %-8s → move its deep-research settings to %s\n", "", filepath.Join(dirs[0], filepath.Base(f)))
 		}
 	}
-	checks := agent.Diagnose(cmd.Context(), d.Config.Config)
+	progress, stop := doctorSpinner(cmd.ErrOrStderr())
+	checks := agent.Diagnose(cmd.Context(), d.Config.Config, progress)
 	if len(domains) > 0 {
+		progress("checking domains")
 		checks = append(checks, agent.DiagnoseDomains(cmd.Context(), d.Config.Config, domains)...)
 	}
+	// Stopped before printing results so no spinner frame collides with stdout.
+	stop()
 	problems, w := printChecks(out, checks)
 	warnings += w
 	fmt.Fprintf(out, "  budget   %s\n", callBudget(d.Config.SearchEnabled()))
@@ -1590,10 +1594,27 @@ func runDoctor(cmd *cobra.Command, d Deps, domains []string) error {
 // runSearchDoctor is doctor's search line alone (doctor --only search),
 // failing as doctor does when search is broken.
 func runSearchDoctor(cmd *cobra.Command, d Deps) error {
-	if problems, _ := printChecks(cmd.OutOrStdout(), []agent.Check{agent.CheckSearch(cmd.Context(), d.Config.Config)}); problems > 0 {
+	progress, stop := doctorSpinner(cmd.ErrOrStderr())
+	progress("checking search")
+	check := agent.CheckSearch(cmd.Context(), d.Config.Config)
+	stop()
+	if problems, _ := printChecks(cmd.OutOrStdout(), []agent.Check{check}); problems > 0 {
 		return fmt.Errorf("doctor found %d problem(s)", problems)
 	}
 	return nil
+}
+
+// doctorSpinner names each active probe on a terminal's stderr, so slow search
+// or scraper checks read as progress rather than a hang. Anywhere else — piped
+// stderr, a dumb terminal, NO_COLOR, or Windows — it stays silent:
+// StatusSpinner's non-TTY mode would emit extra lines on scripts' stderr, and
+// ANSI erase escapes do not belong under TERM=dumb or NO_COLOR.
+func doctorSpinner(w io.Writer) (progress func(string), stop func()) {
+	f, ok := w.(*os.File)
+	if !ok || !ui.IsTTYFile(f) || os.Getenv("TERM") == "dumb" || os.Getenv("NO_COLOR") != "" {
+		return func(string) {}, func() {}
+	}
+	return ui.StatusSpinner(w, "drsh doctor")
 }
 
 // printChecks prints doctor's lines, each with its next step when it failed

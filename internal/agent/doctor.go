@@ -47,12 +47,26 @@ const diagnoseTimeout = 20 * time.Second
 // Diagnose makes one cheap request per dependency a run has — the model
 // endpoint, the search backend, the scraper — and says what each answered. A
 // run that produced nothing useful otherwise gave no way to tell which one was
-// the cause. It spends no model tokens.
-func Diagnose(ctx context.Context, cfg Config) []Check {
-	checks := []Check{checkModel(ctx, cfg), checkSearch(ctx, cfg), checkScraper(ctx, cfg)}
+// the cause. It spends no model tokens. When progress is non-nil, it is called
+// with the active step before each probe so interactive callers can show live
+// progress during slow checks.
+func Diagnose(ctx context.Context, cfg Config, progress func(step string)) []Check {
+	report := func(step string) {
+		if progress != nil {
+			progress(step)
+		}
+	}
+	report("checking model")
+	model := checkModel(ctx, cfg)
+	report("checking search")
+	search := checkSearch(ctx, cfg)
+	report("checking scraper")
+	scraper := checkScraper(ctx, cfg)
+	checks := []Check{model, search, scraper}
 	// No line without liteparse_path: reading PDFs is an extra nobody
 	// without it has asked for.
 	if lp := tools.NewLiteParse(cfg.SearchOptions()); lp != nil {
+		report("checking pdf")
 		checks = append(checks, checkPDF(ctx, cfg, lp))
 	}
 	return checks
@@ -126,7 +140,7 @@ func checkModel(ctx context.Context, cfg Config) Check {
 			return c
 		}
 		if p == "/key" {
-			tier = keyTier(body)
+			tier = keyTier(body, cfg.OpenAIModel)
 		}
 	}
 	c.OK, c.Detail = true, fmt.Sprintf("%s via %s answers%s%s", cfg.OpenAIModel, host, tier, keyFrom(cfg))
@@ -244,8 +258,17 @@ func ListModels(ctx context.Context, baseURL, key string) ([]string, error) {
 	return ids, nil
 }
 
-// keyTier summarises OpenRouter's key record.
-func keyTier(body []byte) string {
+// isFreeOpenRouterModel reports whether model is OpenRouter's free router or a
+// pinned ":free" variant. OpenRouter returns free-model daily request quotas on
+// the key record regardless of model, which only apply to these models.
+func isFreeOpenRouterModel(model string) bool {
+	m := strings.TrimSpace(model)
+	return strings.EqualFold(m, "openrouter/free") || strings.HasSuffix(strings.ToLower(m), ":free")
+}
+
+// keyTier summarises OpenRouter's key record. Free-model caps and daily
+// request quotas are shown only when a free model is configured.
+func keyTier(body []byte, model string) string {
 	var k struct {
 		Data struct {
 			FreeTier bool     `json:"is_free_tier"`
@@ -263,14 +286,19 @@ func keyTier(body []byte) string {
 	if json.Unmarshal(body, &k) != nil {
 		return ""
 	}
+	free := isFreeOpenRouterModel(model)
 	s := fmt.Sprintf("; key accepted, usage $%.2f", k.Data.Usage)
 	if k.Data.Limit != nil {
 		s += fmt.Sprintf(" of $%.2f", *k.Data.Limit)
 	}
 	if k.Data.FreeTier {
-		s += ", free tier (free models are capped per minute and per UTC day)"
+		if free {
+			s += ", free tier (free models are capped per minute and per UTC day)"
+		} else {
+			s += ", free tier"
+		}
 	}
-	if f := k.Data.FreeDaily; f != nil {
+	if f := k.Data.FreeDaily; f != nil && free {
 		s += fmt.Sprintf("; free-model requests today: %d of %d used, %d left", f.Used, f.Limit, f.Remaining)
 	}
 	return s
@@ -401,7 +429,7 @@ func checkScraper(ctx context.Context, cfg Config) Check {
 		// the weakest evidence a run can have.
 		c.Warn = true
 		c.Detail = "none — search results are snippets only, never the full page (URLs the model suggests after a failed search are still read)"
-		c.Fix = "for full page text choose Firecrawl, Exa or Tavily: drsh setup scraper (" + ServicesDoc + ")"
+		c.Fix = "for full page text choose the built-in reader (or Firecrawl, Exa or Tavily for JS-rendered pages and PDFs): drsh setup scraper (" + ServicesDoc + ")"
 		return c
 	}
 	where := scraperName(cfg, scraper)

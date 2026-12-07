@@ -311,11 +311,24 @@ func TestInitDockerSaysWhatToRun(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"docker compose -f " + filepath.Join(cfgDir, "docker-compose.yml") + " up -d",
-		filepath.Join(cfgDir, "config.yaml") + ": search_engine=searxng, searxng_url=http://localhost:8888", "docs/services.md"} {
+	for _, want := range []string{
+		"docker compose -f " + filepath.Join(cfgDir, "docker-compose.yml") + " up -d",
+		filepath.Join(cfgDir, "config.yaml") + ": search_engine=searxng, searxng_url=http://localhost:8888",
+		"built-in HTML reader",
+		"JS-rendered pages or PDFs",
+		"docs/services.md",
+	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("init --docker output lacks %q:\n%s", want, out.String())
 		}
+	}
+	if strings.Contains(out.String(), "For full page text add Firecrawl") {
+		t.Errorf("init --docker still prints stale Firecrawl hint:\n%s", out.String())
+	}
+	if composeBytes, err := os.ReadFile(filepath.Join(cfgDir, "docker-compose.yml")); err != nil {
+		t.Fatal(err)
+	} else if !strings.Contains(string(composeBytes), "built-in HTML reader") || !strings.Contains(string(composeBytes), "JS-rendered pages and PDFs") {
+		t.Errorf("docker-compose.yml header comment is stale:\n%s", composeBytes)
 	}
 	if envBytes, err := os.ReadFile(filepath.Join(cfgDir, ".env")); err != nil {
 		t.Fatal(err)
@@ -1631,4 +1644,38 @@ func TestResumeLegacyInstantCheckpointReusesSavedSearchAndFiltersOverlap(t *test
 			t.Errorf("searches=%d answered=%d, want 0 live searches and 0 answer calls", a.searches, a.answered)
 		}
 	})
+}
+
+// doctor's progress spinner must stay completely silent on non-TTY stderr
+// (pipes, buffers, scripts) for both full doctor and --only search.
+func TestDoctorSpinnerSilentWhenPiped(t *testing.T) {
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", t.TempDir())
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, `{"data":[]}`)
+	}))
+	defer provider.Close()
+	sx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"results":[{"title":"a","url":"https://a.example","content":"x"}]}`)
+	}))
+	defer sx.Close()
+
+	deps := Deps{Config: config.Config{Config: agent.Config{
+		OpenAIAPIKey: "k", OpenAIBaseURL: provider.URL, OpenAIModel: "m",
+		SearXNGURL: sx.URL, ModelCallTimeout: time.Second, Scraper: "none",
+	}}}
+
+	for _, args := range [][]string{{"doctor"}, {"doctor", "--only", "search"}} {
+		cmd := New(func() (Deps, error) { return deps, nil })
+		var out, errBuf bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(&errBuf)
+		cmd.SetArgs(args)
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		if errBuf.Len() != 0 {
+			t.Errorf("%v wrote to piped stderr: %q", args, errBuf.String())
+		}
+	}
 }

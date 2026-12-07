@@ -1288,8 +1288,9 @@ default Brave, DuckDuckGo and Google CSE: engines rate-limit by IP address,
 so a local SearXNG is still throttled after many searches, and more engines
 keep one engine's limit from leaving a search unanswered. An existing
 `searxng/settings.yml` is never overwritten; add its `engines:` block by
-hand to get them. Firecrawl is not included — it runs from its own repository
-([services.md](services.md)).
+hand to get them. Full page text is already read by the built-in HTML reader;
+optional Firecrawl (for JS-rendered pages and PDFs) is not included — it runs
+from its own repository ([services.md](services.md)).
 
 ## `login`, `model`, `logout`
 
@@ -1368,8 +1369,9 @@ drsh doctor --only search                 # the search check alone
 
 One line per dependency a run has, each from one cheap request that spends
 no model tokens: which `config.yaml` is read; whether the model endpoint
-answers with your key (and, for OpenRouter, the key's usage, tier and
-today's free-model requests used and left), or, with `provider: claude`,
+answers with your key (and, for OpenRouter, the key's usage and tier, plus
+the free-model cap note and today's free-model requests used and left when a
+free model is configured), or, with `provider: claude`,
 whether runs go through your Claude Code subscription or the key, checked
 by looking the model up;
 and where the key came from (`auth.json`, the environment or `config.yaml`);
@@ -1399,6 +1401,12 @@ scraper at `drsh setup scraper`. The `config` line names the `config.yaml` read,
 `config/config.yaml` or `.env` in the working directory that holds
 deep-research settings and is no longer read. A doctor with no failures ends
 on `ready to run`.
+
+On a terminal, a spinner on stderr names the active check (`checking model`,
+`checking search`, `checking scraper`, `checking pdf`, and `checking domains`
+when `--domains` is given, or `checking search` under `--only search`). It
+prints nothing when stderr is not a terminal, under `TERM=dumb` or `NO_COLOR`,
+or on Windows.
 
 ## `update`
 

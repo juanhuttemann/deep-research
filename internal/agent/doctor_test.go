@@ -45,7 +45,7 @@ func TestDiagnoseReportsEachDependency(t *testing.T) {
 	checks := Diagnose(context.Background(), Config{
 		OpenAIAPIKey: "k", OpenAIBaseURL: provider.URL, OpenAIModel: "m",
 		SearXNGURL: sx.URL, ModelCallTimeout: time.Second, Scraper: "none",
-	})
+	}, nil)
 	if c := checkNamed(t, checks, "model"); !c.OK || !strings.Contains(c.Detail, "m") {
 		t.Errorf("model check = %+v", c)
 	}
@@ -70,17 +70,17 @@ func TestDiagnoseFlagsWhatIsBroken(t *testing.T) {
 	checks := Diagnose(context.Background(), Config{
 		OpenAIAPIKey: "bad", OpenAIBaseURL: provider.URL, OpenAIModel: "m",
 		SearXNGURL: sx.URL, ModelCallTimeout: time.Second, Scraper: "none",
-	})
+	}, nil)
 	if c := checkNamed(t, checks, "model"); c.OK || !strings.Contains(c.Detail, "401") {
 		t.Errorf("a rejected key passed: %+v", c)
 	}
 	if c := checkNamed(t, checks, "search"); c.OK || !strings.Contains(c.Detail, "rate-limited") {
 		t.Errorf("a rate-limited search passed: %+v", c)
 	}
-	if c := checkNamed(t, Diagnose(context.Background(), Config{}), "model"); c.OK || !strings.Contains(c.Detail, "openrouter.ai/keys") {
+	if c := checkNamed(t, Diagnose(context.Background(), Config{}, nil), "model"); c.OK || !strings.Contains(c.Detail, "openrouter.ai/keys") {
 		t.Errorf("a missing key passed: %+v", c)
 	}
-	if c := checkNamed(t, Diagnose(context.Background(), Config{OpenAIAPIKey: "k", OpenAIBaseURL: provider.URL}), "search"); !c.OK || !strings.Contains(c.Detail, "unverified") {
+	if c := checkNamed(t, Diagnose(context.Background(), Config{OpenAIAPIKey: "k", OpenAIBaseURL: provider.URL}, nil), "search"); !c.OK || !strings.Contains(c.Detail, "unverified") {
 		t.Errorf("search off should pass and say what it means: %+v", c)
 	}
 }
@@ -117,14 +117,42 @@ func TestDiagnoseBraveWithoutAScraper(t *testing.T) {
 
 // The free-model daily cap is counted in requests, and the key endpoint
 // reports it; doctor showed usage in dollars only, which says nothing about
-// how many free-model runs are left today.
+// how many free-model runs are left today. Paid models must not show the
+// free-model cap or daily request counter, which OpenRouter still returns on
+// the key record regardless of model.
 func TestKeyTierShowsFreeModelDailyRequests(t *testing.T) {
-	got := keyTier([]byte(`{"data":{"usage":0,"limit":null,"is_free_tier":true,
-		"free_model_daily_requests":{"limit":50,"remaining":38,"used":12}}}`))
-	if !strings.Contains(got, "free-model requests today: 12 of 50 used, 38 left") {
-		t.Errorf("keyTier = %q", got)
+	freeTierBody := []byte(`{"data":{"usage":0,"limit":null,"is_free_tier":true,
+		"free_model_daily_requests":{"limit":50,"remaining":38,"used":12}}}`)
+	paidTierBody := []byte(`{"data":{"usage":2.5,"limit":20,"is_free_tier":false,
+		"free_model_daily_requests":{"limit":1000,"remaining":988,"used":12}}}`)
+
+	for _, freeModel := range []string{"openrouter/free", "OPENROUTER/FREE", "acme/model-a:free", "acme/model-b:FREE"} {
+		got := keyTier(freeTierBody, freeModel)
+		if !strings.Contains(got, ", free tier (free models are capped per minute and per UTC day)") {
+			t.Errorf("%s: missing free-tier cap parenthetical in %q", freeModel, got)
+		}
+		if !strings.Contains(got, "free-model requests today: 12 of 50 used, 38 left") {
+			t.Errorf("%s: missing free-model daily requests in %q", freeModel, got)
+		}
 	}
-	if got := keyTier([]byte(`{"data":{"usage":1.5}}`)); strings.Contains(got, "free-model requests") {
+
+	gotPaidOnFreeTier := keyTier(freeTierBody, "acme/model-paid")
+	if !strings.Contains(gotPaidOnFreeTier, ", free tier") {
+		t.Errorf("paid model on free-tier key lost tier label: %q", gotPaidOnFreeTier)
+	}
+	if strings.Contains(gotPaidOnFreeTier, "capped per minute") || strings.Contains(gotPaidOnFreeTier, "free-model requests") {
+		t.Errorf("paid model showed free-model cap or daily quota: %q", gotPaidOnFreeTier)
+	}
+
+	gotPaidOnPaidTier := keyTier(paidTierBody, "acme/model-paid")
+	if !strings.Contains(gotPaidOnPaidTier, "usage $2.50 of $20.00") {
+		t.Errorf("paid model on paid-tier key = %q", gotPaidOnPaidTier)
+	}
+	if strings.Contains(gotPaidOnPaidTier, "free tier") || strings.Contains(gotPaidOnPaidTier, "free-model requests") {
+		t.Errorf("paid model on paid-tier key showed free-model info: %q", gotPaidOnPaidTier)
+	}
+
+	if got := keyTier([]byte(`{"data":{"usage":1.5}}`), "openrouter/free"); strings.Contains(got, "free-model requests") {
 		t.Errorf("a key record without the counter invented one: %q", got)
 	}
 }
@@ -253,8 +281,11 @@ func TestDiagnoseWarnsAboutWeakSetups(t *testing.T) {
 	if c := checkSearch(context.Background(), cfg); !c.OK || !c.Warn || c.Fix == "" {
 		t.Errorf("an empty search answer did not warn: %+v", c)
 	}
-	if c := checkScraper(context.Background(), cfg); !c.OK || !c.Warn || !strings.Contains(c.Fix, "drsh setup scraper") {
-		t.Errorf("no scraper did not warn: %+v", c)
+	if c := checkScraper(context.Background(), cfg); !c.OK || !c.Warn ||
+		!strings.Contains(c.Fix, "built-in reader") ||
+		!strings.Contains(c.Fix, "JS-rendered pages and PDFs") ||
+		!strings.Contains(c.Fix, "drsh setup scraper") {
+		t.Errorf("no scraper fix did not reflect built-in reader and JS/PDF role: %+v", c)
 	}
 	cfg.SearchEngine, cfg.ExaAPIKey = "exa", "k"
 	if c := checkScraper(context.Background(), cfg); c.Warn {
@@ -281,5 +312,46 @@ func TestMisspeltModelFailsOnAnthropicsOwnAPI(t *testing.T) {
 	}
 	if err := lookUpClaudeModel(context.Background(), client, "k3", "api.moonshot.ai"); err != nil {
 		t.Errorf("a compatible endpoint without the route failed: %v", err)
+	}
+}
+
+// Diagnose reports each probe step in order before running it so
+// `drsh doctor` can drive a live spinner during slow checks.
+func TestDiagnoseProgressReportsSteps(t *testing.T) {
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":[]}`)
+	}))
+	defer provider.Close()
+	sx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"results":[{"title":"a","url":"https://a.example","content":"x"}]}`)
+	}))
+	defer sx.Close()
+
+	cfg := Config{
+		OpenAIAPIKey: "k", OpenAIBaseURL: provider.URL, OpenAIModel: "m",
+		SearXNGURL: sx.URL, ModelCallTimeout: time.Second, Scraper: "none",
+	}
+	var steps []string
+	checks := Diagnose(context.Background(), cfg, func(step string) {
+		steps = append(steps, step)
+	})
+	if got := strings.Join(steps, ","); got != "checking model,checking search,checking scraper" {
+		t.Errorf("steps without liteparse = %q, want model,search,scraper", got)
+	}
+	if len(checks) != 3 {
+		t.Errorf("checks = %d, want 3", len(checks))
+	}
+
+	steps = nil
+	cfg.LiteParsePath = "/nonexistent-liteparse-for-test"
+	checks = Diagnose(context.Background(), cfg, func(step string) {
+		steps = append(steps, step)
+	})
+	if got := strings.Join(steps, ","); got != "checking model,checking search,checking scraper,checking pdf" {
+		t.Errorf("steps with liteparse = %q, want model,search,scraper,pdf", got)
+	}
+	if len(checks) != 4 {
+		t.Errorf("checks with liteparse = %d, want 4", len(checks))
 	}
 }

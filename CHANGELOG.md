@@ -7,6 +7,18 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- Updated stale Firecrawl hints in `drsh init --docker`, the generated
+  `docker-compose.yml` header, and `drsh doctor`'s `scraper: none` fix text to
+  reflect that the built-in HTML reader (`scraper: direct`) fetches full page
+  text by default, while Firecrawl/Exa/Tavily (and LiteParse) are optional for
+  JavaScript-rendered pages and PDFs.
+- `drsh doctor` now shows OpenRouter's free-model daily request counter and
+  free-model cap note only when a free model (`openrouter/free` or `*:free`) is
+  configured, omitting them for paid models.
+- `drsh doctor` (including `--domains` and `--only search`) now displays a live
+  per-step spinner on TTY stderr (`checking model`, `checking search`,
+  `checking scraper`, `checking pdf`, `checking domains`) during slow probes,
+  and stays silent when stderr is piped or under `TERM=dumb`/`NO_COLOR`.
 - `drsh init --docker` now writes `search_engine: "searxng"` and
   `searxng_url: "http://localhost:8888"` into `config.yaml` instead of
   appending `SEARXNG_URL` to `.env`, leaving existing explicit search settings
