@@ -5,6 +5,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- `drsh update --check` on a binary built from source (`dev` or a
+  `git describe` version) now queries GitHub and prints the latest published
+  release (`latest release: vX.Y.Z (current: <version>, source build; rebuild
+  from source or reinstall a release to update)`) with exit code 0 instead of
+  refusing. `drsh update` without `--check` still refuses to overwrite a source
+  build, and the startup version notice remains silent on source builds.
+
 ## [0.51.1] - 2026-12-07
 
 ### Fixed

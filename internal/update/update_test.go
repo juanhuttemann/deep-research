@@ -345,6 +345,80 @@ func TestInstallKeepsUserRollbackCopiesOnUnix(t *testing.T) {
 	}
 }
 
+func TestUpdateCheckReportsLatestOnSourceBuild(t *testing.T) {
+	for _, version := range []string{"dev", "v0.50.0-3-gc8b3b08-dirty"} {
+		t.Run(version, func(t *testing.T) {
+			var paths []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				paths = append(paths, r.URL.Path)
+				if r.URL.Path != "/releases/latest" {
+					t.Errorf("unexpected request %s on source-build check", r.URL.Path)
+					http.NotFound(w, r)
+					return
+				}
+				w.Header().Set("Location", "/releases/tag/v0.6.0")
+				w.WriteHeader(http.StatusFound)
+			}))
+			t.Cleanup(srv.Close)
+
+			var steps []Step
+			c := Client{
+				HTTP:     srv.Client(),
+				BaseURL:  srv.URL,
+				Progress: func(s Step) { steps = append(steps, s) },
+			}
+			exe := func() (string, error) {
+				t.Error("source-build check located the executable")
+				return "", nil
+			}
+			got, err := c.Update(context.Background(), version, true, exe, Platform{OS: "linux", Arch: "amd64"})
+			if err != nil {
+				t.Fatalf("checkOnly on %q: %v", version, err)
+			}
+			want := Result{Current: version, Latest: "v0.6.0", State: SourceBuild}
+			if got != want {
+				t.Errorf("got %+v, want %+v", got, want)
+			}
+			if !slices.Equal(steps, []Step{StepLatest}) {
+				t.Errorf("steps = %v, want [%v]", steps, StepLatest)
+			}
+			if !slices.Equal(paths, []string{"/releases/latest"}) {
+				t.Errorf("requested %v, want only /releases/latest", paths)
+			}
+		})
+	}
+}
+
+func TestUpdateInstallRefusesSourceBuild(t *testing.T) {
+	for _, version := range []string{"dev", "v0.50.0-3-gc8b3b08-dirty"} {
+		t.Run(version, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				t.Errorf("install on source build %q reached %s", version, r.URL.Path)
+				http.NotFound(w, r)
+			}))
+			t.Cleanup(srv.Close)
+
+			var steps []Step
+			c := Client{
+				HTTP:     srv.Client(),
+				BaseURL:  srv.URL,
+				Progress: func(s Step) { steps = append(steps, s) },
+			}
+			exe := func() (string, error) {
+				t.Error("refused install located the executable")
+				return "", nil
+			}
+			_, err := c.Update(context.Background(), version, false, exe, Platform{OS: "linux", Arch: "amd64"})
+			if err == nil || !strings.Contains(err.Error(), "source build") {
+				t.Fatalf("got %v, want source-build refusal", err)
+			}
+			if len(steps) != 0 {
+				t.Errorf("steps = %v, want none", steps)
+			}
+		})
+	}
+}
+
 func writeFile(t *testing.T, name, body string, mode os.FileMode) {
 	t.Helper()
 	if err := os.WriteFile(name, []byte(body), mode); err != nil {

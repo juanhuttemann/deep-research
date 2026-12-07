@@ -50,6 +50,7 @@ const (
 	UpToDate State = iota + 1
 	UpgradeAvailable
 	NewerInstalled
+	SourceBuild
 )
 
 // Result is what Run found and did.
@@ -172,10 +173,17 @@ func ChangelogURL(tag string) string {
 // Update is Run with the executable and platform given. exe is a function so
 // a check never has to locate the binary it will not touch.
 func (c Client) Update(ctx context.Context, currentVersion string, checkOnly bool, exe func() (string, error), p Platform) (Result, error) {
+	released := Released(currentVersion)
+	if !released && !checkOnly {
+		return Result{}, fmt.Errorf("%q is a source build, not a release", currentVersion)
+	}
 	c.report(StepLatest)
 	tag, err := c.Latest(ctx)
 	if err != nil {
 		return Result{}, err
+	}
+	if !released {
+		return Result{Current: strings.TrimSpace(currentVersion), Latest: tag, State: SourceBuild}, nil
 	}
 	state, err := CompareVersions(currentVersion, tag)
 	if err != nil {

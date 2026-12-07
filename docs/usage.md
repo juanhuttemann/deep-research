@@ -1424,7 +1424,8 @@ expected `--version` before it replaces the old one; any failure leaves the
 installed binary untouched. It reads no config and needs no API key.
 `--check` changes nothing.
 
-Both print "What's new:", a short summary of the releases between yours and the
+Both print "What's new:" when a newer release is available for a released
+build, a short summary of the releases between yours and the
 latest, read from that release's `CHANGELOG.md`: the newest three releases,
 each with up to five of its entries on one line apiece, marked `added`,
 `changed`, `fixed` or `removed`, cut to the terminal's width, then a link to
@@ -1435,14 +1436,16 @@ On a terminal, a spinner on stderr names the step under way: checking the
 latest release, reading the changelog, downloading, installing. It prints
 nothing when stderr is not a terminal (and so never on Windows, where the
 terminal UI is unavailable). The result line (`updated vX -> vY`,
-`update available: …`, `up to date (…)`) reads the same with or without
-colour; colour is off when stdout is not a terminal, under `--no-color`,
-`NO_COLOR` or `TERM=dumb`.
+`update available: …`, `up to date (…)`, `latest release: …`) reads the same
+with or without colour; colour is off when stdout is not a terminal, under
+`--no-color`, `NO_COLOR` or `TERM=dumb`.
 
 It needs write access to the binary's directory: a root install in
-`/usr/local/bin` needs `sudo drsh update`. A binary built from
-source (`dev`, or a `git describe` version from `make build`) is refused:
+`/usr/local/bin` needs `sudo drsh update`. `drsh update` refuses a binary
+built from source (`dev`, or a `git describe` version from `make build`):
 replacing it with a release could install an older version than it is.
+`drsh update --check` still runs on a source build and reports the latest
+published release (without installing or printing a changelog diff).
 On Windows the running `.exe` cannot be deleted, so the previous version is
 left beside it as `drsh.exe.old-*`; the next update removes it.
 

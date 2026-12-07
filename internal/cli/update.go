@@ -31,10 +31,10 @@ func updateCmd() *cobra.Command {
 
 func runUpdate(cmd *cobra.Command, _ []string) error {
 	version := cmd.Root().Version
-	if !update.Released(version) {
+	check, _ := cmd.Flags().GetBool("check")
+	if !check && !update.Released(version) {
 		return fmt.Errorf("update: %q is a source build, not a release; rebuild from source or reinstall with the install script", version)
 	}
-	check, _ := cmd.Flags().GetBool("check")
 	progress, stop := updateSpinner(cmd.ErrOrStderr())
 	result, err := selfUpdate(cmd.Context(), version, check, progress)
 	// Stopped before anything is printed, so no frame is left on a line
@@ -70,6 +70,8 @@ func updateOutcome(r update.Result) ui.UpdateOutcome {
 		return ui.UpdateAvailable
 	case r.State == update.NewerInstalled:
 		return ui.UpdateNewerInstalled
+	case r.State == update.SourceBuild:
+		return ui.UpdateSourceBuild
 	default:
 		return ui.UpdateUpToDate
 	}

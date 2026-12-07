@@ -41,6 +41,29 @@ func TestUpdateRefusesASourceBuild(t *testing.T) {
 	}
 }
 
+func TestUpdateCheckReportsLatestOnSourceBuild(t *testing.T) {
+	for _, v := range []string{"dev", "v0.50.0-3-gc8b3b08-dirty"} {
+		t.Run(v, func(t *testing.T) {
+			var gotVersion string
+			var gotCheck bool
+			out, err := runUpdateWith(t, v, func(_ context.Context, version string, check bool, _ func(update.Step)) (update.Result, error) {
+				gotVersion, gotCheck = version, check
+				return update.Result{Current: version, Latest: "v0.6.0", State: update.SourceBuild}, nil
+			}, "--check")
+			if err != nil {
+				t.Fatalf("%s: unexpected error: %v", v, err)
+			}
+			if gotVersion != v || !gotCheck {
+				t.Errorf("selfUpdate(%q, %v), want (%q, true)", gotVersion, gotCheck, v)
+			}
+			want := "latest release: v0.6.0 (current: " + v + ", source build; rebuild from source or reinstall a release to update)\n"
+			if out != want {
+				t.Errorf("output = %q, want %q", out, want)
+			}
+		})
+	}
+}
+
 func TestUpdatePassesCheckAndVersionThrough(t *testing.T) {
 	var gotVersion string
 	var gotCheck bool
@@ -67,6 +90,7 @@ func TestUpdateReportsEachOutcome(t *testing.T) {
 		{update.Result{Current: "v0.5.0", Latest: "v0.6.0", State: update.UpgradeAvailable, Updated: true}, "updated v0.5.0 -> v0.6.0"},
 		{update.Result{Current: "v0.6.0", Latest: "v0.6.0", State: update.UpToDate}, "up to date (v0.6.0)"},
 		{update.Result{Current: "v0.7.0", Latest: "v0.6.0", State: update.NewerInstalled}, "newer than the latest release v0.6.0"},
+		{update.Result{Current: "dev", Latest: "v0.6.0", State: update.SourceBuild}, "latest release: v0.6.0 (current: dev, source build; rebuild from source or reinstall a release to update)"},
 		{update.Result{Current: "v0.5.0", Latest: "v0.6.0", State: update.UpgradeAvailable, Updated: true,
 			LeftoverBackup: `C:\bin\drsh.exe.old-1`}, `left at C:\bin\drsh.exe.old-1`},
 		{update.Result{Current: "v0.5.0", Latest: "v0.6.0", State: update.UpgradeAvailable, Updated: true,

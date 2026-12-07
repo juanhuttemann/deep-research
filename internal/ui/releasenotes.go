@@ -32,6 +32,7 @@ const (
 	UpdateAvailable
 	UpdateInstalled
 	UpdateNewerInstalled
+	UpdateSourceBuild
 )
 
 // UpdateStatus is the one line that answers drsh update. Its text is the
@@ -46,6 +47,12 @@ func UpdateStatus(o UpdateOutcome, current, latest string, color bool) string {
 			t.cyan("`drsh update`") + " to install it"
 	case UpdateNewerInstalled:
 		return current + " is newer than the latest release " + latest
+	case UpdateSourceBuild:
+		detail := "source build; rebuild from source or reinstall a release to update"
+		if current != "" {
+			detail = "current: " + current + ", " + detail
+		}
+		return t.cyan("latest release:") + " " + t.bold(latest) + " (" + detail + ")"
 	default:
 		return t.green("up to date") + " (" + latest + ")"
 	}
