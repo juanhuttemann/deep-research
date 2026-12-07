@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.51.1] - 2026-12-07
+
 ### Fixed
 
 - `ui.Setting.Flag` (used by terminal `/command` settings and `drsh serve`
