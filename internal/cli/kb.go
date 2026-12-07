@@ -47,6 +47,7 @@ func kbCmd() *cobra.Command {
 		RunE:  runKBSearch,
 	}
 	search.Flags().Int("limit", kbDefaultLimit, fmt.Sprintf("most pages to list (1-%d)", kbMaxLimit))
+	search.Flags().Bool("full-ids", false, "print full a1.* capture IDs instead of short IDs in text output")
 	show := &cobra.Command{
 		Use:   "show <capture-id>",
 		Short: "show one saved source with its quotes and verdicts",
@@ -81,6 +82,7 @@ func runKBSearch(cmd *cobra.Command, args []string) error {
 	if _, err := kb.ParseQuery(cmd.Context(), query); err != nil {
 		return err
 	}
+	fullIDs, _ := cmd.Flags().GetBool("full-ids")
 	a, asJSON := kbOf(cmd)
 	res, err := a.Search(cmd.Context(), query, limit)
 	if res == nil {
@@ -89,7 +91,7 @@ func runKBSearch(cmd *cobra.Command, args []string) error {
 	if res.Notice != "" {
 		fmt.Fprintln(cmd.ErrOrStderr(), "note:", res.Notice)
 	}
-	return kbOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printSearch(w, res) })
+	return kbOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printSearch(w, res, fullIDs) })
 }
 
 func runKBCheck(cmd *cobra.Command, args []string) error {
@@ -136,6 +138,9 @@ func runKBShow(cmd *cobra.Command, args []string) error {
 	if res == nil {
 		return err
 	}
+	if res.Notice != "" {
+		fmt.Fprintln(cmd.ErrOrStderr(), "note:", res.Notice)
+	}
 	return kbOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printCapture(w, res.Capture) })
 }
 
@@ -162,7 +167,7 @@ func kbOutput(cmd *cobra.Command, asJSON bool, res any, field **kb.Error, err er
 	return nil
 }
 
-func printSearch(w io.Writer, res *kb.SearchResult) {
+func printSearch(w io.Writer, res *kb.SearchResult, fullIDs bool) {
 	for _, s := range res.Skipped {
 		fmt.Fprintf(w, "skipped %s: %s\n", s.Path, s.Reason)
 	}
@@ -182,15 +187,22 @@ func printSearch(w io.Writer, res *kb.SearchResult) {
 			fmt.Fprintf(w, "   excerpt: %s\n", clip(ui.OneLine(*h.Excerpt), 240))
 		}
 		if h.ID != nil {
-			fmt.Fprintf(w, "   id: %s\n", *h.ID)
+			fmt.Fprintf(w, "   id: %s\n", displayID(*h.ID, cmpPtr(h.ShortID, ""), fullIDs))
 		}
 		if n := g.CapturesTotal - 1; n > 0 {
 			fmt.Fprintf(w, "   %d other capture(s) of this page:\n", n)
 			for _, o := range g.Others {
-				fmt.Fprintf(w, "     %s  %s\n", runDate(o.RunDate), o.ID)
+				fmt.Fprintf(w, "     %s  %s\n", runDate(o.RunDate), displayID(o.ID, o.ShortID, fullIDs))
 			}
 		}
 	}
+}
+
+func displayID(fullID, shortID string, full bool) string {
+	if full || shortID == "" {
+		return fullID
+	}
+	return shortID
 }
 
 func printCapture(w io.Writer, c *kb.Capture) {

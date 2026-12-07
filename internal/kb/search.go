@@ -56,6 +56,7 @@ type Group struct {
 type Hit struct {
 	// ID is nil for a source without a web URL: it can be found, not shown.
 	ID          *string `json:"id"`
+	ShortID     *string `json:"short_id"`
 	URL         *string `json:"url"`
 	Title       *string `json:"title"`
 	SearchQuery *string `json:"search_query"`
@@ -83,6 +84,7 @@ type Match struct {
 // Other is another capture of a group's URL, matching the query or not.
 type Other struct {
 	ID      string     `json:"id"`
+	ShortID string     `json:"short_id"`
 	Path    string     `json:"path"`
 	RunDate *time.Time `json:"run_date"`
 	Matched bool       `json:"matched"`
@@ -130,39 +132,58 @@ func (a Base) Search(ctx context.Context, query string, limit int) (*SearchResul
 		return res, errorf(CodeRootUnreadable, "cannot open %s: %v", a.Root, err)
 	}
 	defer func() { _ = root.Close() }()
-	err = a.searchDisk(ctx, root, canonical, terms, limit, res)
-	if ctx.Err() != nil {
-		return nil, ctx.Err() // a stop wins over whatever it interrupted
-	}
-	if err == nil || !cacheFailure(err) {
+	var groups []Group
+	var skips []Skip
+	notice, err := a.withIndex(ctx, root, canonical, "searched", func(ctx context.Context, tx *sql.Tx, s []Skip) error {
+		var err error
+		groups, err = find(ctx, tx, terms, limit)
+		skips = s
+		return err
+	})
+	if err != nil {
 		return answer(res, err)
 	}
-	// The index file failed, wherever in the search it did: once more with
-	// an index in memory, built from the runs as they are now.
-	*res = SearchResult{KB: Version, Query: query, Root: a.Root, Results: []Group{}, Skipped: []Skip{}}
+	res.Skipped = append([]Skip{}, skips...)
+	res.Unread = unread(res.Skipped)
+	res.Results = groups
+	res.Notice = notice
+	return res, nil
+}
+
+// withIndex reconciles the root's index (on disk, falling back to an in-memory
+// index on a cache failure) in one transaction and runs query inside it.
+func (a Base) withIndex(ctx context.Context, root *os.Root, canonical, verb string, query func(context.Context, *sql.Tx, []Skip) error) (string, error) {
+	err := a.runDisk(ctx, root, canonical, query)
+	if ctx.Err() != nil {
+		return "", ctx.Err() // a stop wins over whatever it interrupted
+	}
+	if err == nil || !cacheFailure(err) {
+		return "", err
+	}
+	// The index file failed, wherever it did: once more with an index in
+	// memory, built from the runs as they are now.
 	db, merr := openMemory()
 	if merr != nil {
-		return nil, merr
+		return "", merr
 	}
 	defer func() { _ = db.Close() }()
-	if merr := a.searchIn(ctx, db, root, "", terms, limit, res, ""); merr != nil {
-		return answer(res, merr)
+	if merr := a.runIn(ctx, db, root, "", "", query); merr != nil {
+		return "", merr
 	}
-	res.Notice = fallbackNotice(err)
-	return res, nil
+	return fallbackNotice(err, verb), nil
 }
 
 // fallbackNotice says why the index file was not used: the deletion advice
 // only when there is a file to delete.
-func fallbackNotice(err error) string {
-	note := fmt.Sprintf("%v; searched without it (built in memory)", err)
+func fallbackNotice(err error, verb string) string {
+	note := fmt.Sprintf("%v; %s without it (built in memory)", err, verb)
 	var ce *cacheError
 	var se *sqlite.Error
 	busy := errors.As(err, &se) && (se.Code()&0xff == sqlite3.SQLITE_BUSY || se.Code()&0xff == sqlite3.SQLITE_LOCKED)
-	// A file another search holds is not damaged, and deleting it under
-	// that search would leave the two on different files.
+	// A file another command holds is not damaged, and deleting it under
+	// that command would leave the two on different files.
 	if errors.As(err, &ce) && ce.path != "" && !busy {
-		note += ". The file only speeds searches up: delete it, while no drsh kb search is running, to have it rebuilt."
+		note += ". The file only speeds searches up: delete it, while no drsh kb command is running, to have it rebuilt."
 	}
 	return note
 }
@@ -177,14 +198,14 @@ func answer(res *SearchResult, err error) (*SearchResult, error) {
 	return res, err
 }
 
-// searchDisk searches through the index file of the root.
-func (a Base) searchDisk(ctx context.Context, root *os.Root, canonical string, terms []string, limit int, res *SearchResult) error {
+// runDisk runs query against the index file of the root.
+func (a Base) runDisk(ctx context.Context, root *os.Root, canonical string, query func(context.Context, *sql.Tx, []Skip) error) error {
 	db, path, err := openDisk(canonical)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = db.Close() }()
-	if err := a.searchIn(ctx, db, root, canonical, terms, limit, res, path); err != nil {
+	if err := a.runIn(ctx, db, root, canonical, path, query); err != nil {
 		if cacheFailure(err) {
 			return &cacheError{path: path, err: err}
 		}
@@ -193,14 +214,14 @@ func (a Base) searchDisk(ctx context.Context, root *os.Root, canonical string, t
 	return nil
 }
 
-// searchIn is one search in one transaction on db: the listing, bringing
-// the index up to the files, and the query. On the index file the
-// transaction is BEGIN IMMEDIATE (openDisk's _txlock), taken before the
-// listing, so a second drsh waits for this one rather than writing between
-// its listing and its query, and nothing is kept unless all of it
-// committed. canonicalRoot is checked against the index's own; "" skips
-// the check, for an index in memory.
-func (a Base) searchIn(ctx context.Context, db *sql.DB, root *os.Root, canonicalRoot string, terms []string, limit int, res *SearchResult, file string) error {
+// runIn reconciles the index and runs query in one transaction on db: the
+// listing, bringing the index up to the files, and the query. On the index
+// file the transaction is BEGIN IMMEDIATE (openDisk's _txlock), taken before
+// the listing, so a second drsh waits for this one rather than writing between
+// its listing and its query, and nothing is kept unless all of it committed.
+// canonicalRoot is checked against the index's own; "" skips the check, for an
+// index in memory.
+func (a Base) runIn(ctx context.Context, db *sql.DB, root *os.Root, canonicalRoot, file string, query func(context.Context, *sql.Tx, []Skip) error) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -224,17 +245,10 @@ func (a Base) searchIn(ctx context.Context, db *sql.DB, root *os.Root, canonical
 	if err != nil {
 		return err
 	}
-	groups, err := find(ctx, tx, terms, limit)
-	if err != nil {
+	if err := query(ctx, tx, append(skips, built...)); err != nil {
 		return err
 	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	res.Skipped = append(append(res.Skipped, skips...), built...)
-	res.Unread = unread(res.Skipped)
-	res.Results = groups
-	return nil
+	return tx.Commit()
 }
 
 // unread counts the skips that may hide a run: all but the files that
@@ -455,7 +469,7 @@ func buildGroup(ctx context.Context, db querier, terms []string, counts map[int6
 	})
 	for _, o := range others[:min(len(others), maxOthers)] {
 		om := counts[o.id]
-		g.Others = append(g.Others, Other{ID: o.captureID, Path: o.path, RunDate: datePtr(o.runDate),
+		g.Others = append(g.Others, Other{ID: o.captureID, ShortID: o.shortID, Path: o.path, RunDate: datePtr(o.runDate),
 			Matched: om != nil && om.eligible(len(terms))})
 	}
 	return g, nil
@@ -464,6 +478,7 @@ func buildGroup(ctx context.Context, db querier, terms []string, counts map[int6
 type other struct {
 	id        int64
 	captureID string
+	shortID   string
 	path      string
 	position  int
 	runDate   time.Time
@@ -471,12 +486,12 @@ type other struct {
 
 func loadOthers(ctx context.Context, db querier, canonical string, except int64) ([]other, error) {
 	var out []other
-	err := eachRow(ctx, db, `SELECT s.id, s.capture_id, s.path, s.position, a.run_date
+	err := eachRow(ctx, db, `SELECT s.id, s.capture_id, s.short_id, s.path, s.position, a.run_date
 		FROM sources s JOIN artifacts a ON a.path = s.path WHERE s.canonical = ? AND s.id != ?`,
 		func(rows *sql.Rows) error {
 			var o other
 			var date sql.NullString
-			if err := rows.Scan(&o.id, &o.captureID, &o.path, &o.position, &date); err != nil {
+			if err := rows.Scan(&o.id, &o.captureID, &o.shortID, &o.path, &o.position, &date); err != nil {
 				return err
 			}
 			o.runDate = parseDate(date)
@@ -490,17 +505,17 @@ func loadOthers(ctx context.Context, db querier, canonical string, except int64)
 func loadHit(ctx context.Context, db querier, id int64) (Hit, error) {
 	var h Hit
 	var path, question string
-	var url, title, query, status, kind, captureID, runTitle, date sql.NullString
+	var url, title, query, status, kind, captureID, sid, runTitle, date sql.NullString
 	var cited sql.NullBool
 	var instant, factChecked bool
-	err := db.QueryRowContext(ctx, `SELECT s.path, s.url, s.title, s.query, s.status, s.cited, s.text_kind, s.capture_id,
+	err := db.QueryRowContext(ctx, `SELECT s.path, s.url, s.title, s.query, s.status, s.cited, s.text_kind, s.capture_id, s.short_id,
 		a.question, a.title, a.run_date, a.instant, a.fact_checked
 		FROM sources s JOIN artifacts a ON a.path = s.path WHERE s.id = ?`, id).
-		Scan(&path, &url, &title, &query, &status, &cited, &kind, &captureID, &question, &runTitle, &date, &instant, &factChecked)
+		Scan(&path, &url, &title, &query, &status, &cited, &kind, &captureID, &sid, &question, &runTitle, &date, &instant, &factChecked)
 	if err != nil {
 		return h, err
 	}
-	h = Hit{ID: str(captureID), URL: str(url), Title: str(title), SearchQuery: str(query), Status: str(status),
+	h = Hit{ID: str(captureID), ShortID: str(sid), URL: str(url), Title: str(title), SearchQuery: str(query), Status: str(status),
 		TextKind: str(kind), Run: RunInfo{Path: path, Question: question, Title: str(runTitle),
 			RunDate: datePtr(parseDate(date)), Instant: instant, FactChecked: factChecked}}
 	if cited.Valid {

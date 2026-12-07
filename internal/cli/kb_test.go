@@ -627,3 +627,80 @@ func TestKBSearchAndCheckStillWarnOnCorruptAndUnrelatedJSON(t *testing.T) {
 		t.Errorf("check skips = %+v (unread %d), want plan.json=invalid_json and options.json=not_a_run", cres.Skipped, cres.Unread)
 	}
 }
+
+func setupTwoCaptureKB(t *testing.T) (root string, best kb.Hit, other kb.Other) {
+	t.Helper()
+	root = t.TempDir()
+	m1 := sidecar()
+	m2 := sidecar()
+	m2.Timestamp = m1.Timestamp.Add(24 * time.Hour)
+	writeJSON(t, filepath.Join(root, "run-1", "a.json"), m1)
+	writeJSON(t, filepath.Join(root, "run-2", "b.json"), m2)
+
+	jsonOut, _, err := kbRun(t, "search", "glacier", "valley", "--reports", root, "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res kb.SearchResult
+	if err := json.Unmarshal([]byte(jsonOut), &res); err != nil {
+		t.Fatalf("search --json: %v\n%s", err, jsonOut)
+	}
+	if res.KB != 1 || len(res.Results) == 0 || len(res.Results[0].Others) != 1 {
+		t.Fatalf("unexpected search result: %+v", res)
+	}
+	best, other = res.Results[0].Best, res.Results[0].Others[0]
+	if best.ID == nil || best.ShortID == nil || len(*best.ShortID) != 12 || len(other.ShortID) != 12 {
+		t.Fatalf("best=(%v, %v) other=(%q, %q)", best.ID, best.ShortID, other.ID, other.ShortID)
+	}
+	return root, best, other
+}
+
+func TestKBSearchTextPrintsShortIDsAndFullIDsFlag(t *testing.T) {
+	root, best, other := setupTwoCaptureKB(t)
+
+	textOut, _, err := kbRun(t, "search", "glacier", "valley", "--reports", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(textOut, "id: "+*best.ShortID) || !strings.Contains(textOut, other.ShortID) {
+		t.Errorf("default text output missing short IDs:\n%s", textOut)
+	}
+	if strings.Contains(textOut, "a1.") {
+		t.Errorf("default text output should not print full a1.* IDs:\n%s", textOut)
+	}
+
+	fullOut, _, err := kbRun(t, "search", "glacier", "valley", "--reports", root, "--full-ids")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(fullOut, "id: "+*best.ID) || !strings.Contains(fullOut, other.ID) {
+		t.Errorf("--full-ids output missing full IDs:\n%s", fullOut)
+	}
+}
+
+func TestKBShowResolvesShortIDAndPrefix(t *testing.T) {
+	root, best, _ := setupTwoCaptureKB(t)
+
+	for _, arg := range []string{*best.ShortID, (*best.ShortID)[:8]} {
+		showOut, _, err := kbRun(t, "show", arg, "--reports", root, "--json")
+		if err != nil {
+			t.Fatalf("show %q: %v", arg, err)
+		}
+		var shown kb.ShowResult
+		if err := json.Unmarshal([]byte(showOut), &shown); err != nil || shown.Capture == nil {
+			t.Fatalf("show %q JSON: %v\n%s", arg, err, showOut)
+		}
+		if shown.Capture.ID != *best.ID || shown.Capture.ShortID != *best.ShortID {
+			t.Errorf("show %q = (%q, %q), want (%q, %q)", arg, shown.Capture.ID, shown.Capture.ShortID, *best.ID, *best.ShortID)
+		}
+	}
+
+	missingOut, _, err := kbRun(t, "show", "00000000", "--reports", root, "--json")
+	if err == nil {
+		t.Fatal("unknown short ID succeeded")
+	}
+	var missing kb.ShowResult
+	if json.Unmarshal([]byte(missingOut), &missing) != nil || missing.Error == nil || missing.Error.Code != kb.CodeNotFound {
+		t.Fatalf("unknown short ID stdout = %q", missingOut)
+	}
+}

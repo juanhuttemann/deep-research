@@ -23,6 +23,7 @@ const (
 	CodeStaleCapture      = "stale_capture"
 	CodeCaptureUnreadable = "capture_unreadable"
 	CodeInvalidID         = "invalid_id"
+	CodeAmbiguousID       = "ambiguous_id"
 )
 
 // Skip reasons, a closed set.

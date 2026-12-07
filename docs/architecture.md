@@ -607,7 +607,8 @@ shown, and `ui.Editor.Shown` sets any other aside for the turn: "save it"
 in one tab cannot save the edit another tab proposed since.
 
 A run can revisit pages an earlier run saved (`--revisit`). The CLI resolves
-each capture ID through `kb.Base.Show` and puts only `{id, url, run_date}`
+each capture ID (full `a1.*` or short hex ID/prefix) through `kb.Base.Show`
+and puts only the canonical full `{id, url, run_date}`
 on the plan (`ui.Plan.Revisit`, the type `agent.Revisit`). The Driver reads
 them first, in `Driver.revisit` (`ui/revisit.go`), through the optional
 `agent.Revisiter`: one model-free read per page (`tools.SearchTools.Revisit`,
@@ -767,8 +768,10 @@ and `check` lists the saved runs of one question from the head of each
 file, never the index (the CLI's `kb.HeadReader` knows the schema). Nothing
 it finds goes into a run: the skill and Pi only tell the user. The rest is search,
 with an SQLite FTS5 index built from them (`modernc.org/sqlite`: no cgo,
-so every target still cross-compiles). The run files stay the evidence:
-`show` reads the file itself and checks its digest, never the index. The
+so every target still cross-compiles). The run files stay the evidence: full `a1.*` IDs in `show` read the file
+itself and check its digest without touching the index, while short hex IDs
+and prefixes resolve through the index to the full `a1.*` ID and then read
+and verify the run file the same way. The
 index is a file in the user's cache folder, one per reports root (named by
 the SHA-256 of its resolved path), brought up to the runs in one `BEGIN
 IMMEDIATE` transaction that also holds the listing and the query: files

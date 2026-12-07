@@ -505,3 +505,129 @@ func TestIgnoredHelperRewritesInvalidateCache(t *testing.T) {
 	}
 	checkConsistent(t, root)
 }
+
+func TestShowFullIDSkipsIndexAndOtherFiles(t *testing.T) {
+	root := t.TempDir()
+	pathA := filepath.Join(root, "a.json")
+	writeRun(t, pathA, run("q", day(1), "granite", "https://a.example/"))
+	writeRun(t, filepath.Join(root, "b.json"), run("q", day(2), "basalt", "https://b.example/"))
+	data, err := os.ReadFile(pathA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fullID := captureID("a.json", digest(data), "https://a.example/")
+	c := &counting{}
+	got, err := Base{Root: root, Decode: c.decode}.Show(context.Background(), fullID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Capture == nil || got.Capture.ID != fullID || got.Capture.ShortID != shortID(fullID) {
+		t.Fatalf("capture = %+v", got.Capture)
+	}
+	if c.n.Load() != 1 {
+		t.Errorf("full-ID show decoded %d files, want 1", c.n.Load())
+	}
+	if _, err := os.Stat(indexFile(t, root)); !os.IsNotExist(err) {
+		t.Errorf("full-ID show created or touched the index file: %v", err)
+	}
+}
+
+func TestShowShortIDResolvesOnColdIndexAndAmbiguousPrefix(t *testing.T) {
+	root := t.TempDir()
+	pathA := filepath.Join(root, "a.json")
+	pathB := filepath.Join(root, "b.json")
+	writeRun(t, pathA, run("q1", day(1), "quartz", "https://a.example/"))
+	writeRun(t, pathB, run("q2", day(2), "mica", "https://b.example/"))
+	dataA, err := os.ReadFile(pathA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fullA := captureID("a.json", digest(dataA), "https://a.example/")
+	shortA := shortID(fullA)
+
+	// Cold index: Show builds the index on demand and resolves the short ID.
+	a := Base{Root: root, Decode: testDecode}
+	got, err := a.Show(context.Background(), shortA[:minShortIDPrefix])
+	if err != nil || got.Notice != "" {
+		t.Fatalf("cold short-ID show: %v (notice %q)", err, got.Notice)
+	}
+	if got.Capture.ID != fullA || got.Capture.ShortID != shortA {
+		t.Fatalf("capture = (%q, %q), want (%q, %q)", got.Capture.ID, got.Capture.ShortID, fullA, shortA)
+	}
+
+	// Simulate an 8-char prefix collision in the warm SQLite index without
+	// changing the files on disk, so reconcile keeps both rows intact.
+	db := indexDB(t, root)
+	if _, err := db.Exec(`UPDATE sources SET short_id = 'deadbeef1111' WHERE path = 'a.json'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE sources SET short_id = 'deadbeef2222' WHERE path = 'b.json'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Show(context.Background(), "deadbeef"); code(err) != CodeAmbiguousID || !strings.Contains(err.Error(), "deadbeef1111") || !strings.Contains(err.Error(), "deadbeef2222") {
+		t.Fatalf("ambiguous prefix = %v, want ambiguous_id naming both short IDs", err)
+	}
+	// A 9-char prefix disambiguates and still verifies a.json via os.Root.
+	got, err = a.Show(context.Background(), "deadbeef1")
+	if err != nil || got.Capture == nil || got.Capture.ID != fullA {
+		t.Fatalf("disambiguated prefix = %+v, %v; want %q", got, err, fullA)
+	}
+}
+
+func TestShowShortIDFallsBackToMemoryOnDamagedIndex(t *testing.T) {
+	root := t.TempDir()
+	pathA := filepath.Join(root, "a.json")
+	writeRun(t, pathA, run("q", day(1), "obsidian", "https://a.example/"))
+	dataA, err := os.ReadFile(pathA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fullA := captureID("a.json", digest(dataA), "https://a.example/")
+	shortA := shortID(fullA)
+
+	idx := indexFile(t, root)
+	if err := os.MkdirAll(filepath.Dir(idx), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(idx, []byte(strings.Repeat("not a database ", 100)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Base{Root: root, Decode: testDecode}.Show(context.Background(), shortA[:minShortIDPrefix])
+	if err != nil {
+		t.Fatalf("show on damaged index: %v", err)
+	}
+	if got.Capture == nil || got.Capture.ID != fullA || !strings.Contains(got.Notice, idx) {
+		t.Fatalf("capture=%+v notice=%q, want %q and notice naming %s", got.Capture, got.Notice, fullA, idx)
+	}
+}
+
+func TestSchemaUpgradeRebuildsNewCacheVersionWithShortIDs(t *testing.T) {
+	root := t.TempDir()
+	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "andesite", "https://a.example/"))
+	newPath := indexFile(t, root)
+	oldPath := strings.Replace(newPath, fmt.Sprintf("v%d-", schemaVersion), fmt.Sprintf("v%d-", schemaVersion-1), 1)
+	if oldPath == newPath {
+		t.Fatalf("index path %q did not carry v%d-", newPath, schemaVersion)
+	}
+	if err := os.MkdirAll(filepath.Dir(oldPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(oldPath, []byte("old v3 schema bytes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	res := cachedSearch(t, Base{Root: root, Decode: testDecode}, "andesite")
+	if len(res.Results) != 1 || res.Results[0].Best.ShortID == nil {
+		t.Fatalf("search after upgrade = %+v", res.Results)
+	}
+	if _, err := os.Stat(newPath); err != nil {
+		t.Fatalf("new cache file %s missing: %v", newPath, err)
+	}
+	var sid string
+	if err := indexDB(t, root).QueryRow(`SELECT short_id FROM sources WHERE path = 'a.json'`).Scan(&sid); err != nil || sid != *res.Results[0].Best.ShortID {
+		t.Fatalf("indexed short_id = %q (%v), want %q", sid, err, *res.Results[0].Best.ShortID)
+	}
+	if got, err := os.ReadFile(oldPath); err != nil || string(got) != "old v3 schema bytes" {
+		t.Errorf("old cache file was altered: %q (%v)", string(got), err)
+	}
+}

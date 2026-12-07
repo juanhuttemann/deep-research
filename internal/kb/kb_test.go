@@ -614,3 +614,123 @@ func TestCheckSilentlyIgnoresErrIgnored(t *testing.T) {
 		t.Errorf("skipped = %+v, want only junk.json", res.Skipped)
 	}
 }
+
+func TestShortIDDeterministicAndResolvedByShow(t *testing.T) {
+	root := t.TempDir()
+	path1 := filepath.Join(root, "a.json")
+	path2 := filepath.Join(root, "b.json")
+	writeRun(t, path1, run("q1", day(1), "shale beds", "https://a.example/shale"))
+	writeRun(t, path2, run("q2", day(2), "shale cliffs", "https://a.example/shale"))
+
+	res := search(t, root, "shale", 10)
+	if len(res.Results) != 1 || len(res.Results[0].Others) != 1 {
+		t.Fatalf("search results = %+v", res.Results)
+	}
+	best := res.Results[0].Best
+	other := res.Results[0].Others[0]
+	if best.ID == nil || best.ShortID == nil || len(*best.ShortID) != shortIDLen || *best.ShortID != shortID(*best.ID) {
+		t.Fatalf("best ID=%v ShortID=%v", best.ID, best.ShortID)
+	}
+	if len(other.ShortID) != shortIDLen || other.ShortID != shortID(other.ID) {
+		t.Fatalf("other ID=%q ShortID=%q", other.ID, other.ShortID)
+	}
+
+	// Full 12-char short ID, 8-char prefix, and uppercase hex prefix all resolve to the full capture.
+	for _, query := range []string{*best.ShortID, (*best.ShortID)[:minShortIDPrefix], strings.ToUpper((*best.ShortID)[:minShortIDPrefix])} {
+		got, err := showID(t, root, query)
+		if err != nil {
+			t.Fatalf("show %q: %v", query, err)
+		}
+		if got.Capture.ID != *best.ID || got.Capture.ShortID != *best.ShortID {
+			t.Errorf("show %q = (%q, %q), want (%q, %q)", query, got.Capture.ID, got.Capture.ShortID, *best.ID, *best.ShortID)
+		}
+	}
+
+	// Rewriting the run invalidates both: full a1.* stays stale_capture, old short_id is not_found.
+	writeRun(t, filepath.Join(root, best.Run.Path), run("rewritten", day(3), "limestone", "https://a.example/shale"))
+	if _, err := showID(t, root, *best.ID); code(err) != CodeStaleCapture {
+		t.Errorf("rewritten full ID: %v, want stale_capture", err)
+	}
+	if _, err := showID(t, root, *best.ShortID); code(err) != CodeNotFound {
+		t.Errorf("rewritten short ID: %v, want not_found", err)
+	}
+}
+
+func TestShortIDNilWhenSourceHasNoWebURL(t *testing.T) {
+	root := t.TempDir()
+	r := Record{
+		Question:  "q",
+		RunDate:   day(1),
+		Citations: []Citation{{URL: "not-a-web-url", Title: "dolomite note"}},
+	}
+	writeRun(t, filepath.Join(root, "a.json"), r)
+	res := search(t, root, "dolomite", 10)
+	if len(res.Results) != 1 {
+		t.Fatalf("results = %+v", res.Results)
+	}
+	if res.Results[0].Best.ID != nil || res.Results[0].Best.ShortID != nil {
+		t.Fatalf("non-web source got ID=%v ShortID=%v, want both nil", res.Results[0].Best.ID, res.Results[0].Best.ShortID)
+	}
+}
+
+func TestShowShortIDValidationAndNotFound(t *testing.T) {
+	root := t.TempDir()
+	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "slate", "https://a.example/"))
+
+	for _, bad := range []string{"", "deadbee", "deadbeef01234", "deadbeefzz", "deadbeef-123"} {
+		if _, err := showID(t, root, bad); code(err) != CodeInvalidID {
+			t.Errorf("show %q: %v, want invalid_id", bad, err)
+		}
+	}
+	for _, missing := range []string{"00000000", "000000000000", "FFFFFFFF"} {
+		if _, err := showID(t, root, missing); code(err) != CodeNotFound {
+			t.Errorf("show %q: %v, want not_found", missing, err)
+		}
+	}
+	if _, err := showID(t, filepath.Join(root, "missing-root"), "deadbeef"); code(err) != CodeNotFound {
+		t.Errorf("missing root short ID: %v, want not_found", err)
+	}
+}
+
+func TestShowShortIDStopsWhenCancelled(t *testing.T) {
+	root := t.TempDir()
+	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "chalk", "https://a.example/"))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	res, err := Base{Root: root, Decode: testDecode}.Show(ctx, "deadbeef")
+	if res != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v, %v; want nil result and context.Canceled", res, err)
+	}
+}
+
+func TestPickShortMatchFormatting(t *testing.T) {
+	if _, err := pickShortMatch("deadbeef", "/r", nil); code(err) != CodeNotFound {
+		t.Errorf("0 matches: %v, want not_found", err)
+	}
+	got, err := pickShortMatch("deadbeef", "/r", []shortMatch{{fullID: "a1.one", shortID: "deadbeef1111"}})
+	if err != nil || got != "a1.one" {
+		t.Fatalf("1 match: got %q, %v", got, err)
+	}
+	_, err = pickShortMatch("deadbeef", "/r", []shortMatch{
+		{fullID: "a1.one", shortID: "deadbeef1111"},
+		{fullID: "a1.two", shortID: "deadbeef2222"},
+	})
+	if code(err) != CodeAmbiguousID || !strings.Contains(err.Error(), "deadbeef1111, deadbeef2222") {
+		t.Errorf("2 distinct matches: %v", err)
+	}
+	_, err = pickShortMatch("deadbeef", "/r", []shortMatch{
+		{fullID: "a1.one", shortID: "deadbeef1111"},
+		{fullID: "a1.two", shortID: "deadbeef2222"},
+		{fullID: "a1.three", shortID: "deadbeef3333"},
+	})
+	if code(err) != CodeAmbiguousID || !strings.Contains(err.Error(), "deadbeef1111, deadbeef2222, …") {
+		t.Errorf("3 matches: %v", err)
+	}
+	_, err = pickShortMatch("deadbeef1111", "/r", []shortMatch{
+		{fullID: "a1.one", shortID: "deadbeef1111"},
+		{fullID: "a1.two", shortID: "deadbeef1111"},
+	})
+	if code(err) != CodeAmbiguousID || !strings.Contains(err.Error(), "use the full a1.* ID") {
+		t.Errorf("identical short_id collision: %v", err)
+	}
+}

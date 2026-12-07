@@ -35,9 +35,10 @@ var schema = []string{
 		reason TEXT, question TEXT, title TEXT, run_date TEXT, instant INTEGER, fact_checked INTEGER)`,
 	`CREATE TABLE IF NOT EXISTS sources(id INTEGER PRIMARY KEY, path TEXT NOT NULL, position INTEGER NOT NULL,
 		url TEXT, canonical TEXT, title TEXT, query TEXT, status TEXT, cited INTEGER,
-		text_kind TEXT, capture_id TEXT)`,
+		text_kind TEXT, capture_id TEXT, short_id TEXT)`,
 	`CREATE INDEX IF NOT EXISTS sources_canonical ON sources(canonical)`,
 	`CREATE INDEX IF NOT EXISTS sources_path ON sources(path)`,
+	`CREATE INDEX IF NOT EXISTS sources_short_id ON sources(short_id)`,
 	`CREATE VIRTUAL TABLE IF NOT EXISTS sources_fts USING fts5(title, url, body, tokenize='` + tokenizer + `')`,
 }
 
@@ -327,7 +328,7 @@ func newWriter(ctx context.Context, tx *sql.Tx) (*writer, error) {
 		return nil, err
 	}
 	if w.source, err = tx.PrepareContext(ctx, `INSERT INTO sources(path, position, url, canonical, title, query,
-		status, cited, text_kind, capture_id) VALUES (?,?,?,?,?,?,?,?,?,?)`); err != nil {
+		status, cited, text_kind, capture_id, short_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)`); err != nil {
 		return nil, err
 	}
 	if w.text, err = tx.PrepareContext(ctx, `INSERT INTO sources_fts(rowid, title, url, body) VALUES (?,?,?,?)`); err != nil {
@@ -372,15 +373,16 @@ func (w *writer) add(ctx context.Context, d decoded) error {
 func (w *writer) addSource(ctx context.Context, d decoded, position int, c Citation) error {
 	text, saved := d.rec.Pages[c.URL]
 	saved = saved && c.URL != ""
-	var canonical, id, cited any
+	var canonical, id, sid, cited any
 	if webURL(c.URL) {
-		canonical, id = tools.CanonicalURL(c.URL), captureID(d.path, d.sum, c.URL)
+		full := captureID(d.path, d.sum, c.URL)
+		canonical, id, sid = tools.CanonicalURL(c.URL), full, shortID(full)
 	}
 	if c.Cited != nil {
 		cited = *c.Cited
 	}
 	res, err := w.source.ExecContext(ctx, d.path, position, nullable(c.URL), canonical, nullable(c.Title), nullable(c.Query),
-		nullable(c.Status), cited, nullable(textKind(c.Status, saved)), id)
+		nullable(c.Status), cited, nullable(textKind(c.Status, saved)), id, sid)
 	if err != nil {
 		return err
 	}

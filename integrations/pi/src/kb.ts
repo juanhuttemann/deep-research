@@ -29,6 +29,7 @@ type RunInfo = { path: string; question: string; title: string | null; run_date:
 
 type Hit = {
 	id: string | null;
+	short_id?: string | null;
 	url: string | null;
 	title: string | null;
 	search_query: string | null;
@@ -44,7 +45,7 @@ export type SearchResult = {
 	kb: 1;
 	query: string;
 	root: string;
-	results: { url: string | null; best: Hit; other_captures: { id: string; path: string; run_date: string | null; matched: boolean }[]; captures_total: number }[];
+	results: { url: string | null; best: Hit; other_captures: { id: string; short_id?: string; path: string; run_date: string | null; matched: boolean }[]; captures_total: number }[];
 	skipped: Skip[];
 	unread?: number;
 	error: KBError | null;
@@ -54,6 +55,7 @@ type Passage = { quote: string; located: boolean; verdict: { id: string; status:
 
 export type Capture = {
 	id: string;
+	short_id?: string;
 	path: string;
 	url: string;
 	title: string | null;

@@ -351,3 +351,69 @@ func TestAReplaySaysTheRecordedComparison(t *testing.T) {
 		t.Errorf("replayed outcome %+v, want the page read and its text the same", got)
 	}
 }
+
+func oldCaptureWithShortID(t *testing.T) (root, fullID, shortID string) {
+	t.Helper()
+	root = t.TempDir()
+	m := sidecar()
+	m.Citations[0].Title, m.Citations[0].Query = "OLD-TITLE-SENTINEL", "OLD-QUERY-SENTINEL fjord"
+	m.Pages["https://ice.example/fjord"] = oldText
+	writeJSON(t, filepath.Join(root, "run-1", "fjords.json"), m)
+
+	searchOut, _, err := kbRun(t, "search", "--reports", root, "--json", "--", "fjord valley")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res kb.SearchResult
+	if err := json.Unmarshal([]byte(searchOut), &res); err != nil || len(res.Results) == 0 || res.Results[0].Best.ShortID == nil {
+		t.Fatalf("search: %v\n%s", err, searchOut)
+	}
+	return root, *res.Results[0].Best.ID, *res.Results[0].Best.ShortID
+}
+
+func planFromJSONL(jsonl string) *ui.Plan {
+	for _, line := range strings.Split(strings.TrimSpace(jsonl), "\n") {
+		var e ui.Event
+		if json.Unmarshal([]byte(line), &e) == nil && e.Type == ui.PlanReady {
+			return e.Plan
+		}
+	}
+	return nil
+}
+
+func savedRevisits(dir string) []ui.RevisitOutcome {
+	records, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	for _, r := range records {
+		var m ui.Meta
+		if data, err := os.ReadFile(r); err == nil && json.Unmarshal(data, &m) == nil && len(m.Revisits) > 0 {
+			return m.Revisits
+		}
+	}
+	return nil
+}
+
+func TestRevisitAcceptsShortIDPrefixAndRecordsFullID(t *testing.T) {
+	root, fullID, shortID := oldCaptureWithShortID(t)
+	prefix := shortID[:8]
+
+	out := t.TempDir()
+	planned, err := runCLI(t, out, &revisitStub{}, "-p", "q", "--plan-only", "--jsonl", "--clarify=off", "--reports", out, "--kb", root, "--revisit", prefix)
+	if err != nil {
+		t.Fatalf("plan-only with short prefix: %v", err)
+	}
+	if plan := planFromJSONL(planned); plan == nil || len(plan.Revisit) != 1 || plan.Revisit[0].ID != fullID {
+		t.Fatalf("plan revisit = %+v, want canonical full ID %q", plan, fullID)
+	}
+
+	runDir := t.TempDir()
+	if _, err := runCLI(t, runDir, &revisitStub{}, "-p", "q", "--jsonl", "--clarify=off", "--reports", runDir, "--kb", root, "--revisit", prefix); err != nil {
+		t.Fatalf("run with short prefix: %v", err)
+	}
+	if got := savedRevisits(runDir); len(got) != 1 || got[0].Outcome != ui.RevisitRead || got[0].ID != fullID {
+		t.Errorf("saved revisits = %+v, want read with canonical full ID %q", got, fullID)
+	}
+
+	if _, err := runCLI(t, t.TempDir(), &revisitStub{}, "-p", "q", "--kb", root, "--revisit", "00000000", "--reports", t.TempDir()); err == nil || !strings.Contains(err.Error(), kb.CodeNotFound) {
+		t.Errorf("unknown short ID revisit = %v, want not_found", err)
+	}
+}

@@ -3,6 +3,7 @@ package kb
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"io/fs"
@@ -16,11 +17,15 @@ type ShowResult struct {
 	KB      int      `json:"kb"`
 	Capture *Capture `json:"capture"`
 	Error   *Error   `json:"error"`
+	// Notice is said on stderr, never in the envelope: short-ID resolution
+	// went on without its index file, and why.
+	Notice string `json:"-"`
 }
 
 // Capture is one source of one saved run, with all the run kept of it.
 type Capture struct {
 	ID             string  `json:"id"`
+	ShortID        string  `json:"short_id"`
 	Path           string  `json:"path"`
 	ArtifactSHA256 string  `json:"artifact_sha256"`
 	URL            string  `json:"url"`
@@ -55,13 +60,23 @@ type ShownPassage struct {
 	Claim   *Claim   `json:"claim"`
 }
 
-// Show resolves id against the knowledge base as it is now.
+// Show resolves id against the knowledge base as it is now. Full a1.* IDs
+// read the single run file directly without touching the index; 8-12 char hex
+// short IDs or prefixes resolve through the index first, then read and verify
+// the run file the same way.
 func (a Base) Show(ctx context.Context, id string) (*ShowResult, error) {
 	res := &ShowResult{KB: Version}
-	p, ok := parseID(id)
-	if !ok {
-		return res, errorf(CodeInvalidID, "%q is not a capture ID", id)
+	if p, ok := parseID(id); ok {
+		return a.showFull(ctx, id, p, res)
 	}
+	prefix, ok := parseShortIDPrefix(id)
+	if !ok {
+		return res, errorf(CodeInvalidID, "%q is not a capture ID (expected an a1.* ID or an 8-12 hex character short ID)", id)
+	}
+	return a.showShort(ctx, id, prefix, res)
+}
+
+func (a Base) showFull(ctx context.Context, id string, p parsedID, res *ShowResult) (*ShowResult, error) {
 	root, err := os.OpenRoot(a.Root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return res, errorf(CodeNotFound, "no saved runs at %s", a.Root)
@@ -70,6 +85,91 @@ func (a Base) Show(ctx context.Context, id string) (*ShowResult, error) {
 		return res, errorf(CodeRootUnreadable, "cannot open %s: %v", a.Root, err)
 	}
 	defer func() { _ = root.Close() }()
+	return a.showFromRoot(ctx, root, id, p, res)
+}
+
+type shortMatch struct{ fullID, shortID string }
+
+func (a Base) showShort(ctx context.Context, rawID, prefix string, res *ShowResult) (*ShowResult, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	canonical, err := resolveRoot(a.Root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return res, errorf(CodeNotFound, "no saved runs at %s", a.Root)
+	}
+	if err != nil {
+		return res, errorf(CodeRootUnreadable, "cannot open %s: %v", a.Root, err)
+	}
+	root, err := os.OpenRoot(canonical)
+	if errors.Is(err, fs.ErrNotExist) {
+		return res, errorf(CodeNotFound, "no saved runs at %s", a.Root)
+	}
+	if err != nil {
+		return res, errorf(CodeRootUnreadable, "cannot open %s: %v", a.Root, err)
+	}
+	defer func() { _ = root.Close() }()
+
+	matches, notice, err := a.lookupShortID(ctx, root, canonical, prefix)
+	if err != nil {
+		var ae *Error
+		if errors.As(err, &ae) {
+			return res, err
+		}
+		return nil, err
+	}
+	res.Notice = notice
+	fullID, err := pickShortMatch(rawID, a.Root, matches)
+	if err != nil {
+		return res, err
+	}
+	p, ok := parseID(fullID)
+	if !ok {
+		return res, errorf(CodeCaptureUnreadable, "indexed capture for %q has invalid ID", rawID)
+	}
+	return a.showFromRoot(ctx, root, fullID, p, res)
+}
+
+func (a Base) lookupShortID(ctx context.Context, root *os.Root, canonical, prefix string) ([]shortMatch, string, error) {
+	var matches []shortMatch
+	notice, err := a.withIndex(ctx, root, canonical, "resolved", func(ctx context.Context, tx *sql.Tx, _ []Skip) error {
+		matches = nil
+		// Range bounds use the sources_short_id B-tree index (unlike LIKE,
+		// which is case-insensitive in SQLite by default). Every short_id is
+		// lowercase hex [0-9a-f], all strictly less than 'g'.
+		return eachRow(ctx, tx,
+			`SELECT capture_id, short_id FROM sources WHERE short_id >= ? AND short_id < ? ORDER BY short_id, path, position LIMIT 3`,
+			func(rows *sql.Rows) error {
+				var m shortMatch
+				if err := rows.Scan(&m.fullID, &m.shortID); err != nil {
+					return err
+				}
+				matches = append(matches, m)
+				return nil
+			}, prefix, prefix+"g")
+	})
+	return matches, notice, err
+}
+
+func pickShortMatch(rawID, root string, matches []shortMatch) (string, error) {
+	switch len(matches) {
+	case 0:
+		return "", errorf(CodeNotFound, "no capture matches %q in %s", rawID, root)
+	case 1:
+		return matches[0].fullID, nil
+	}
+	if matches[0].shortID == matches[1].shortID {
+		return "", errorf(CodeAmbiguousID, "short ID %q matches multiple captures; use the full a1.* ID", rawID)
+	}
+	more := ""
+	if len(matches) > 2 {
+		more = ", …"
+	}
+	return "", errorf(CodeAmbiguousID, "short ID prefix %q matches multiple captures (%s, %s%s); use a longer prefix or the full a1.* ID",
+		rawID, matches[0].shortID, matches[1].shortID, more)
+}
+
+func (a Base) showFromRoot(ctx context.Context, root *os.Root, id string, p parsedID, res *ShowResult) (*ShowResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -108,7 +208,7 @@ func findCitation(rec *Record, url string) (Citation, bool) {
 func buildCapture(id string, p parsedID, rec *Record, c Citation) *Capture {
 	text, saved := rec.Pages[c.URL]
 	out := &Capture{
-		ID: id, Path: p.path, ArtifactSHA256: p.digest, URL: c.URL, CanonicalURL: tools.CanonicalURL(c.URL),
+		ID: id, ShortID: shortID(id), Path: p.path, ArtifactSHA256: p.digest, URL: c.URL, CanonicalURL: tools.CanonicalURL(c.URL),
 		Title: optional(c.Title), SearchQuery: optional(c.Query), Status: optional(c.Status), Cited: c.Cited,
 		TextKind: optional(textKind(c.Status, saved)), Run: runInfo(p.path, rec),
 		PassagesAvailable: rec.HasPassages, Passages: []ShownPassage{},

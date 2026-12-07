@@ -20,7 +20,7 @@ import (
 // an old index wrong for the new code: the tables, the tokenizer, what is
 // decoded from a run, why one is skipped or how a URL is canonicalised. A new version is a new
 // file, built from the runs; the old one is never read again.
-const schemaVersion = 3
+const schemaVersion = 4
 
 // cacheDir is where the index files live; tests point it elsewhere.
 var cacheDir = os.UserCacheDir

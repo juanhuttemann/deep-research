@@ -216,7 +216,7 @@ runs it.
 | `--plan FILE` | — | run a plan `--plan-only` wrote, edited or not, without planning again; `-` reads stdin |
 | `--domains LIST` | — | research only these sites (comma-separated hosts or URLs); each is checked before planning; see below |
 | `--resume CHECKPOINT` | — | continue an interrupted run from its `<reports>/*.partial.json`, without searching again what it searched; see below |
-| `--revisit ID` | — | read again, live, a page an earlier run saved, by its capture ID from [`drsh kb search`](#kb); repeatable, up to 10; see below |
+| `--revisit ID` | — | read again, live, a page an earlier run saved, by its short or full capture ID (or unambiguous 8+ hex prefix) from [`drsh kb search`](#kb); repeatable, up to 10; see below |
 | `--kb DIR` | `--reports` | where the `--revisit` capture IDs are looked up |
 | `--depth N` | — | **deprecated** alias for `--sources`, kept for existing scripts; refused beside `--sources` |
 
@@ -494,11 +494,14 @@ list can be proved before a run is started on it.
 ### Revisiting pages from earlier runs
 
 `--revisit ID` reads again, now, a page an earlier run saved: `ID` is a
-capture ID from `drsh kb search` (`best.id`, or an `other_captures` ID),
-looked up in `--kb DIR` (default `--reports`). Give it once per page, up to
-ten. Each ID is resolved before anything else: one that is malformed, gone,
-or whose run's `.json` changed since the search fails the start, with the
-kb's code, before a model request is spent.
+capture ID from `drsh kb search` — either a 12-character short ID (or an
+unambiguous 8+ hex character prefix) or a full `a1.*` capture ID (`best.id` /
+`best.short_id`, or an `other_captures` ID) — looked up in `--kb DIR` (default
+`--reports`). Give it once per page, up to ten. Each ID is resolved before
+anything else, and saved plans, traces and run `.json` artifacts record the
+canonical full `a1.*` ID; an ID that is malformed, ambiguous, gone, or whose
+run's `.json` changed since the search fails the start, with the kb's code,
+before a model request is spent.
 
 Only where the page is goes into the run. Nothing the earlier run kept of it
 reaches a model: not its saved text, title, search query, date or verdicts.
@@ -1082,7 +1085,7 @@ stays unknown.
 ## `kb`
 
 ```bash
-drsh kb search "glacier erosion" [--limit 10] [--reports DIR] [--json]
+drsh kb search "glacier erosion" [--limit 10] [--full-ids] [--reports DIR] [--json]
 drsh kb show <capture-id> [--reports DIR] [--json]
 drsh kb check "<question>" [--limit 10] [--reports DIR] [--json]
 ```
@@ -1140,16 +1143,23 @@ the next search; `show` on an ID from the earlier one then says the capture
 is stale. Deleting the index is safe while no `drsh kb search` is
 running; the next search builds it again, which takes longer (1.6 s for those 312 runs, against 0.3 s once
 built). When the file cannot be used (a full disk, a damaged file, another
-search holding it for more than five seconds), the search builds its index
-in memory instead and says so on stderr; a damaged file is left for you to
-delete. Two searches at once take turns. `show` never uses the index: it
-reads the run's file.
+command holding it for more than five seconds), `search` and short-ID `show`
+build the index in memory instead and say so on stderr; a damaged file is left
+for you to delete. Two commands using the index at once take turns.
 
-A capture ID names the run's file, the exact version of it and the source.
-Rerunning a question in the same directory keeps the earlier run's file, so
-its IDs keep working; when the file at an ID's path has changed since, the
-ID answers `stale_capture`: search again. Moving the whole reports
-directory keeps IDs; moving one run's file within it does not.
+A capture ID (`a1.*`) names the run's file, the exact version of it and the
+source. Each capture also has a deterministic 12-character lowercase hex
+`short_id` (`sha256(id)[:12]`): `drsh kb search` prints short IDs in text
+output (`--full-ids` prints the full `a1.*` IDs instead), and both `drsh kb
+show` and `drsh --revisit` accept either a full `a1.*` ID or a short ID /
+unambiguous 8–12 hex character prefix (case-insensitive). Full `a1.*` IDs never
+touch the index and read the run's file directly; short IDs and prefixes
+resolve through the index to the full ID and then read and digest-verify the
+run's file the same way. Rerunning a question in the same directory keeps the
+earlier run's file, so its IDs keep working; when the file at an ID's path has
+changed since, a full `a1.*` ID answers `stale_capture` while an old short ID
+answers `not_found`: search again. Moving the whole reports directory keeps
+IDs; moving one run's file within it does not.
 
 `check` says whether this same question was researched before: the saved
 runs of it, newest first (a run with no date last), each `complete`,
@@ -1181,12 +1191,12 @@ One document on stdout. Arrays are always present; an unknown value is
 
 ```json
 {"kb": 1, "query": "…", "root": "reports",
- "results": [{"url": "<canonical>", "best": {"id": "a1.…", "url": "…", "title": "…",
+ "results": [{"url": "<canonical>", "best": {"id": "a1.…", "short_id": "…", "url": "…", "title": "…",
    "search_query": "…", "status": "ok", "cited": true, "text_kind": "page_text",
    "match": {"metadata": false, "page": true, "coverage": 1}, "excerpt": "…",
    "run": {"path": "…", "question": "…", "title": "…", "run_date": "…",
            "instant": false, "fact_checked": true}},
-   "other_captures": [{"id": "…", "path": "…", "run_date": "…", "matched": true}],
+   "other_captures": [{"id": "…", "short_id": "…", "path": "…", "run_date": "…", "matched": true}],
    "captures_total": 2}],
  "skipped": [{"path": "…", "reason": "not_a_run"}],
  "unread": 0,
@@ -1194,7 +1204,7 @@ One document on stdout. Arrays are always present; an unknown value is
 ```
 
 `show` prints `{"kb": 1, "capture": {…}, "error": null}`; the capture
-carries `id`, `path`, `artifact_sha256`, `url`, `canonical_url`, `title`,
+carries `id`, `short_id`, `path`, `artifact_sha256`, `url`, `canonical_url`, `title`,
 `search_query`, `status`, `cited`, `text_kind`, `text`, `text_sha256`,
 `reader` (what extracted the saved text: `direct/1` for the built-in HTML
 reader at its version, `direct-pdf/1` for the built-in pure-Go PDF parser,
@@ -1212,7 +1222,7 @@ before drsh recorded it),
 
 `text_kind` is `page_text`, `search_snippet`, `unknown` or `null` (no
 text). `error.code` is one of `root_unreadable`, `not_found`,
-`stale_capture`, `capture_unreadable`, `invalid_id`; a `skipped` reason is
+`stale_capture`, `capture_unreadable`, `invalid_id`, `ambiguous_id`; a `skipped` reason is
 one of `unreadable`, `invalid_json`, `not_a_run` (no question or no report,
 or no question or plan in a checkpoint), `unsupported_run` (a run this drsh
 cannot read: another version's, or with another field missing or any of the

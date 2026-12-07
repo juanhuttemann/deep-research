@@ -1,13 +1,23 @@
 package kb
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"net/url"
 	"strings"
 )
 
 // idScheme leads every capture ID, so a later scheme can be told apart.
 const idScheme = "a1"
+
+const (
+	// shortIDLen is the length of a capture's short hex ID (48 bits).
+	shortIDLen = 12
+	// minShortIDPrefix is the shortest hex prefix Show accepts when resolving
+	// a capture through the index.
+	minShortIDPrefix = 8
+)
 
 // captureID names one source of one version of one run: the run's path
 // under the root, the SHA-256 of its bytes and the source's exact URL. The
@@ -18,6 +28,36 @@ const idScheme = "a1"
 func captureID(path, digest, rawURL string) string {
 	enc := base64.RawURLEncoding
 	return idScheme + "." + enc.EncodeToString([]byte(path)) + "." + digest + "." + enc.EncodeToString([]byte(rawURL))
+}
+
+// shortID derives a deterministic 12-char lowercase hex identifier from a full
+// capture ID so humans can copy and pass it without handling ~300-char base64
+// strings.
+func shortID(fullID string) string {
+	sum := sha256.Sum256([]byte(fullID))
+	return hex.EncodeToString(sum[:])[:shortIDLen]
+}
+
+// parseShortIDPrefix validates an 8-12 character hex short ID or prefix and
+// normalizes it to lowercase.
+func parseShortIDPrefix(s string) (string, bool) {
+	if len(s) < minShortIDPrefix || len(s) > shortIDLen {
+		return "", false
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := range len(s) {
+		c := s[i]
+		switch {
+		case c >= '0' && c <= '9', c >= 'a' && c <= 'f':
+			b.WriteByte(c)
+		case c >= 'A' && c <= 'F':
+			b.WriteByte(c + ('a' - 'A'))
+		default:
+			return "", false
+		}
+	}
+	return b.String(), true
 }
 
 type parsedID struct{ path, digest, url string }

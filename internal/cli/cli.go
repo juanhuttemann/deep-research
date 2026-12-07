@@ -1818,6 +1818,9 @@ func resolveRevisits(cmd *cobra.Command) ([]ui.Revisit, error) {
 	out := make([]ui.Revisit, 0, len(ids))
 	for _, id := range ids {
 		res, err := base.Show(cmd.Context(), id)
+		if res != nil && res.Notice != "" {
+			fmt.Fprintln(cmd.ErrOrStderr(), "note:", res.Notice)
+		}
 		var kerr *kb.Error
 		switch {
 		case errors.As(err, &kerr):
@@ -1826,7 +1829,7 @@ func resolveRevisits(cmd *cobra.Command) ([]ui.Revisit, error) {
 			return nil, fmt.Errorf("--revisit %s: %w", clip(id, 40), err)
 		}
 		c := res.Capture
-		out = append(out, ui.Revisit{ID: id, URL: c.URL, RunDate: c.Run.RunDate,
+		out = append(out, ui.Revisit{ID: c.ID, URL: c.URL, RunDate: c.Run.RunDate,
 			Reader: deref(c.Reader), TextKind: deref(c.TextKind), TextSHA256: deref(c.TextSHA256)})
 	}
 	return out, nil

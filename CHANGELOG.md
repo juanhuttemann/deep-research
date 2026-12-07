@@ -7,6 +7,24 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Added
 
+- Deterministic 12-character hex short capture IDs (`short_id`, derived as
+  `sha256(id)[:12]`) in `drsh kb` alongside full `a1.*` capture IDs:
+  - `drsh kb search` prints 12-character short IDs by default in human text
+    output (for both best hits and other captures); pass `--full-ids` to print
+    full `a1.*` IDs instead.
+  - `drsh kb search --json` and `drsh kb show --json` keep `kb: 1` and full
+    `a1.*` `id` fields unchanged while adding an additive `short_id` field on
+    hits, other captures, and shown captures (cache schema bumped to v4 with
+    an indexed `short_id` column).
+  - `drsh kb show <id>` and `drsh --revisit <id>` accept 12-character short
+    IDs and unambiguous 8–12 hex character prefixes (case-insensitive),
+    resolving via the SQLite index (with in-memory fallback on cache failure)
+    before running the same `os.Root` file read and digest verification.
+    Unknown prefixes return `not_found`, ambiguous prefixes return the new
+    `ambiguous_id` error code, full `a1.*` IDs keep the stateless index-free
+    fast path (including `stale_capture`), and `--revisit <short_id>` records
+    the resolved canonical full `a1.*` ID in plans, traces, JSONL events, and
+    run `.json` artifacts.
 - Built-in pure-Go PDF text extraction (`direct-pdf/1`) in the default built-in
   reader (`scraper: direct`, and model-named URL reads when `scraper: none`).
   When `liteparse_path` is unset, public text-based PDFs (`application/pdf` or
