@@ -231,7 +231,94 @@ func (s *SearchTools) CheckDomains(ctx context.Context, domains []string) []Doma
 		})
 	}
 	wg.Wait()
+	s.disambiguateEnginesDown(ctx, out, sem)
 	return out
+}
+
+// canaryDomains are universally indexed non-Wikipedia sites used to tell an
+// unindexed domain apart from a SearXNG whose site:-capable engines are all
+// down. A second entry avoids re-probing a domain already in the batch.
+var canaryDomains = []string{"w3.org", "iana.org"}
+
+// disambiguateEnginesDown tells an unindexed domain apart from a SearXNG whose
+// upstream engines are all down. SearXNG answers an unindexed site: query with
+// no results, and a single suspended or CAPTCHA'd upstream engine turns that
+// empty answer into an enginesDownError even when other engines worked. When
+// another domain in the batch found pages, or one shared site: canary does,
+// the engine can search and those domains are unindexed rather than failed.
+func (s *SearchTools) disambiguateEnginesDown(ctx context.Context, out []DomainCheck, sem chan struct{}) {
+	if ctx.Err() != nil {
+		return
+	}
+	var cands []int
+	hasResults := false
+	for i := range out {
+		if out[i].Pages > 0 {
+			hasResults = true
+			continue
+		}
+		if out[i].Status == DomainSearchFail && !SearchResting(out[i].searchErr) {
+			if _, ok := errors.AsType[*enginesDownError](out[i].searchErr); ok {
+				cands = append(cands, i)
+			}
+		}
+	}
+	if len(cands) == 0 || (!hasResults && !s.searchCanaryOK(ctx, out)) {
+		return
+	}
+	var wg sync.WaitGroup
+	for _, i := range cands {
+		wg.Go(func() {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			out[i] = s.unindexedEnginesDown(ctx, out[i])
+		})
+	}
+	wg.Wait()
+}
+
+// searchCanaryOK runs one site: probe against a known-indexed domain not
+// already in out, proving that at least one upstream engine honours site: and
+// still answers.
+func (s *SearchTools) searchCanaryOK(ctx context.Context, out []DomainCheck) bool {
+	canary := pickCanaryDomain(out)
+	if canary == "" {
+		return false
+	}
+	on, err := s.probe(ctx, canary)
+	return err == nil && len(on) > 0
+}
+
+func pickCanaryDomain(out []DomainCheck) string {
+	for _, d := range canaryDomains {
+		inBatch := false
+		for _, c := range out {
+			if strings.EqualFold(c.Domain, d) {
+				inBatch = true
+				break
+			}
+		}
+		if !inBatch {
+			return d
+		}
+	}
+	return ""
+}
+
+func (s *SearchTools) unindexedEnginesDown(ctx context.Context, c DomainCheck) DomainCheck {
+	note := ""
+	if ed, ok := errors.AsType[*enginesDownError](c.searchErr); ok && len(ed.engines) > 0 {
+		word := "engines"
+		if len(ed.engines) == 1 {
+			word = "engine"
+		}
+		note = fmt.Sprintf(" (%d upstream %s unresponsive)", len(ed.engines), word)
+	}
+	return DomainCheck{
+		Domain: c.Domain,
+		Status: DomainUnindexed,
+		Detail: s.engineName() + " returned no pages on it, asked twice" + note + s.homepageNote(ctx, c.Domain),
+	}
 }
 
 // probeRetryWait is how long an empty or rate-limited probe waits before it
@@ -240,11 +327,29 @@ func (s *SearchTools) CheckDomains(ctx context.Context, domains []string) []Doma
 // within seconds; a site it does not index stays empty.
 var probeRetryWait = 3 * time.Second
 
+// shouldRetryProbe reports whether a domain probe should wait probeRetryWait
+// and try once more before judging the site: an empty answer, a rate limit, or
+// an enginesDownError (partial or full upstream failure on SearXNG, including
+// CAPTCHA-only failures that may still be reclassified as unindexed).
+func shouldRetryProbe(on []SearchResult, err error) bool {
+	if err == nil {
+		return len(on) == 0
+	}
+	if SearchResting(err) {
+		return false
+	}
+	if SearchStatus(err) == "rate-limited" {
+		return true
+	}
+	_, down := errors.AsType[*enginesDownError](err)
+	return down
+}
+
 // checkDomain is one domain's preflight.
 func (s *SearchTools) checkDomain(ctx context.Context, domain string) DomainCheck {
 	c := DomainCheck{Domain: domain}
 	on, err := s.probe(ctx, domain)
-	if (err == nil && len(on) == 0) || SearchStatus(err) == "rate-limited" {
+	if shouldRetryProbe(on, err) {
 		select {
 		case <-time.After(probeRetryWait):
 			on, err = s.probe(ctx, domain)

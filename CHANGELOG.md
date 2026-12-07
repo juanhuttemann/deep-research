@@ -26,6 +26,19 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   refusing. `drsh update` without `--check` still refuses to overwrite a source
   build, and the startup version notice remains silent on source builds.
 
+### Fixed
+
+- `--domains` preflight and `drsh doctor --domains` on SearXNG (JSON and HTML)
+  now distinguish an unindexed or nonexistent domain from partial upstream
+  engine failures (rate limits, suspensions or CAPTCHAs on 1–2 engines while
+  other engines work). When a domain probe returns zero results alongside
+  unresponsive upstream engines, `CheckDomains` checks whether a sibling domain
+  in the batch found pages or runs at most one shared `site:` canary probe; if
+  other `site:`-capable engines answer, the domain is reported `unindexed`
+  (with its home-page check and unresponsive engine count) instead of
+  `search-failed` (`rate-limited` / `unavailable`). When all upstream engines
+  fail the canary too, `search-failed` is kept.
+
 ## [0.51.1] - 2026-12-07
 
 ### Fixed

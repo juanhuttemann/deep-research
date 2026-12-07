@@ -903,6 +903,46 @@ func TestSearXNGEmptyPageWithFailedEnginesIsAnError(t *testing.T) {
 	}
 }
 
+// Checking an unindexed domain on SearXNG while one upstream engine was
+// suspended and others were healthy returned 0 results alongside
+// unresponsive_engines, which CheckDomains misdiagnosed as search-failed
+// (rate-limited) instead of unindexed. When a site: canary proves other
+// engines still answer, the domain is unindexed; when the canary also fails,
+// it stays search-failed.
+func TestSearXNGPartialUnresponsiveReportsUnindexedNotRateLimited(t *testing.T) {
+	// Partial JSON failure: canary answers, unindexed domain has no pages.
+	partial, _, _ := newPartialSearXNGServer(t,
+		map[string][]map[string]any{
+			"w3.org": {{"title": "W3C", "url": "https://www.w3.org/", "content": "standards"}},
+		},
+		[][]string{{"google", "Suspended: too many requests"}},
+	)
+	got := newSearchTools(partial.URL, "", 0).CheckDomains(context.Background(), []string{"nowhere.example"})[0]
+	if got.Status != DomainUnindexed || got.SearchErr() != nil {
+		t.Errorf("partial JSON: check = %+v (searchErr=%v), want unindexed", got, got.SearchErr())
+	}
+
+	// All engines down on HTML too: canary also fails, so CheckDomains still
+	// reports search-failed (rate-limited), never blaming the site.
+	allDownHTML := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("format") == "json" {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(`<html><body><div id="results"><div id="sidebar"><div id="engines_msg"><details open>` +
+			`<table class="engine-stats" id="engines_msg-table">` +
+			`<tr><td class="engine-name"><a href="/stats?engine=google">google</a></td><td class="response-error">Suspended: too many requests</td></tr>` +
+			`<tr><td class="engine-name"><a href="/stats?engine=wikipedia">wikipedia</a></td><td class="response-time">0.4</td></tr>` +
+			`</table></details></div></div><div id="urls" role="main"><p>No results were found.</p></div></div></body></html>`))
+	}))
+	t.Cleanup(allDownHTML.Close)
+	gotDown := newSearchTools(allDownHTML.URL, "", 0).CheckDomains(context.Background(), []string{"go.dev"})[0]
+	if gotDown.Status != DomainSearchFail || SearchStatus(gotDown.SearchErr()) != "rate-limited" {
+		t.Errorf("all-down HTML: check = %+v (status=%q), want search-failed rate-limited", gotDown, SearchStatus(gotDown.SearchErr()))
+	}
+}
+
 // Each page's outcome was logged here as well as reported by the run, so the
 // activity tail showed "ok en.wikipedia.org" under the row that already said
 // so, and a page fetched past the budget, never used, got a line too. The

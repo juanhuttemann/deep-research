@@ -429,7 +429,8 @@ Before planning, so before any model request, each site is checked the way
 a run will use it. A search scoped to the site must return pages on it,
 and one of the first three must be readable through the scraper (or come
 with its text, on Exa and Tavily), with at least 200 characters of text. A
-search that comes back empty or rate-limited is asked once more, a few
+search that comes back empty, rate-limited, or with unresponsive SearXNG
+upstream engines (such as a CAPTCHA or suspension) is asked once more, a few
 seconds later, before the site is judged: a throttled engine often answers
 the second time. A site that fails is named with the reason and
 dropped, and the run goes on with the rest. A run where none pass stops
@@ -443,7 +444,7 @@ event.
 | ------ | ------- | ---------- |
 | `ok` | pages found and one read in full | yes |
 | `snippet-only` | pages found, but read only from their search snippets: no scraper is configured, or it could not read them | yes |
-| `unindexed` | the search engine returned no pages on the site, asked twice; the detail says whether its home page loads | no |
+| `unindexed` | the search engine returned no pages on the site, asked twice; the detail says whether its home page loads, and on SearXNG notes how many upstream engines were unresponsive if any failed while others worked | no |
 | `unreadable` | pages found, but none of the first three could be read (blocked, an error status, or a JavaScript shell with no text) and none came with a snippet | no |
 | `search-failed` | the search itself failed (a refusal, a rate limit, an outage, or SearXNG's own engines not answering) | no |
 
@@ -454,15 +455,23 @@ engines ignore (on Brave, a list too long for its 600-character query is
 split across several searches). Either
 way, a result from a site not on the list is dropped before it is ranked,
 so the scope holds even when an engine ignores it. A site that SearXNG's
-engines do not index is reported `unindexed` before the run starts.
+engines do not index is reported `unindexed` before the run starts. When a
+probe returns no pages alongside unresponsive upstream engines (for example,
+one or two suspended or CAPTCHA'd engines), `drsh` checks whether another
+site in the list found pages; if none did, it sends one shared `site:`
+check for `w3.org` (or `iana.org` if `w3.org` is in the list). If that
+proves other `site:`-capable engines still answer, the empty sites are
+reported `unindexed` with the unresponsive engine count instead of
+`search-failed`; if it fails too, they stay `search-failed`.
 
 On SearXNG, the list works only as well as the instance's engines that
 honour `site:` and still answer this machine. Google, Brave, DuckDuckGo and
 Qwant suspend or challenge an address that searches in bursts, and Bing
 can answer `site:` with nothing. Yahoo honours `site:` and an OR group of
 them, but SearXNG's default settings leave it out of general search. If the
-check reports `search-failed` naming suspended engines, enable it in
-`searxng/settings.yml`:
+check reports `search-failed` naming suspended engines — or `unindexed`
+with unresponsive upstream engines on a site you expect to be indexed —
+enable it in `searxng/settings.yml`:
 
 ```yaml
 engines:

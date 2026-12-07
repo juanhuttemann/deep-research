@@ -256,3 +256,252 @@ func TestLeadsReadsNoPageAndKeepsToTheList(t *testing.T) {
 		t.Errorf("leads = %+v, want a and b", got)
 	}
 }
+
+// newPartialSearXNGServer serves SearXNG JSON responses where unresponsive
+// upstream engines always appear alongside results from healthy engines (by
+// query substring). It records every q received.
+func newPartialSearXNGServer(t *testing.T, bySite map[string][]map[string]any, unresponsive [][]string) (*httptest.Server, *[]string, *sync.Mutex) {
+	t.Helper()
+	var mu sync.Mutex
+	var queries []string
+	sv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query().Get("q")
+		mu.Lock()
+		queries = append(queries, q)
+		mu.Unlock()
+		results := []map[string]any{}
+		for site, res := range bySite {
+			if strings.Contains(q, "site:"+site) {
+				results = res
+				break
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"results":              results,
+			"unresponsive_engines": unresponsive,
+		})
+	}))
+	t.Cleanup(sv.Close)
+	return sv, &queries, &mu
+}
+
+func TestCheckDomainsDisambiguatesPartialUnresponsiveJSON(t *testing.T) {
+	sv, queries, mu := newPartialSearXNGServer(t,
+		map[string][]map[string]any{
+			"w3.org": {{"title": "W3C", "url": "https://www.w3.org/standards/", "content": "web standards"}},
+		},
+		[][]string{
+			{"google", "Suspended: too many requests"},
+			{"duckduckgo", "CAPTCHA"},
+		},
+	)
+	st := newSearchTools(sv.URL, "", 0)
+	st.Scraper = pageScraper{
+		"https://unseen1.example/": strings.Repeat("page text ", 30),
+	}
+	st.ScrapeParallelism = 2
+
+	got := st.CheckDomains(context.Background(), []string{"unseen1.example", "unseen2.example"})
+	if len(got) != 2 {
+		t.Fatalf("len = %d, want 2", len(got))
+	}
+	for i, c := range got {
+		if c.Status != DomainUnindexed || c.SearchErr() != nil {
+			t.Errorf("got[%d] = %+v (searchErr=%v), want unindexed with nil searchErr", i, c, c.SearchErr())
+		}
+		if !strings.Contains(c.Detail, "asked twice (2 upstream engines unresponsive)") {
+			t.Errorf("got[%d].Detail = %q, want unresponsive engine count note", i, c.Detail)
+		}
+	}
+	if !strings.Contains(got[0].Detail, "though its home page loads") {
+		t.Errorf("unseen1 detail = %q, want home page loads note", got[0].Detail)
+	}
+	if !strings.Contains(got[1].Detail, "home page did not load") {
+		t.Errorf("unseen2 detail = %q, want home page failed note", got[1].Detail)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	canaryHits := 0
+	for _, q := range *queries {
+		if strings.Contains(q, "site:w3.org") {
+			canaryHits++
+		}
+	}
+	if canaryHits != 1 {
+		t.Errorf("canary hits = %d (queries: %v), want exactly 1", canaryHits, *queries)
+	}
+	if len(*queries) != 5 {
+		t.Errorf("total queries = %d (%v), want 2 per unindexed domain + 1 canary", len(*queries), *queries)
+	}
+}
+
+func TestCheckDomainsDisambiguatesPartialUnresponsiveHTML(t *testing.T) {
+	var mu sync.Mutex
+	var htmlQueries []string
+	sv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("format") == "json" {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		q := r.URL.Query().Get("q")
+		mu.Lock()
+		htmlQueries = append(htmlQueries, q)
+		mu.Unlock()
+		urlsBlock := `<div class="dialog-error-block" role="alert"><p>No results were found.</p></div>`
+		if strings.Contains(q, "site:w3.org") {
+			urlsBlock = `<article class="result"><h3><a href="https://www.w3.org/standards/">W3C</a></h3><p class="content">standards</p></article>`
+		}
+		page := `<html><body><div id="results"><div id="sidebar"><div id="engines_msg"><details open>` +
+			`<table class="engine-stats" id="engines_msg-table">` +
+			`<tr><td class="engine-name"><a href="/stats?engine=google">google</a></td><td class="response-error">Suspended: too many requests</td></tr>` +
+			`<tr><td class="engine-name"><a href="/stats?engine=yahoo">yahoo</a></td><td class="response-time"><div class="bar-chart-value">0.3</div></td></tr>` +
+			`</table></details></div></div><div id="urls" role="main">` + urlsBlock + `</div></div></body></html>`
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(page))
+	}))
+	t.Cleanup(sv.Close)
+
+	st := newSearchTools(sv.URL, "", 0)
+	got := st.CheckDomains(context.Background(), []string{"unseen.example"})
+	if got[0].Status != DomainUnindexed || got[0].SearchErr() != nil {
+		t.Fatalf("check = %+v (searchErr=%v), want unindexed", got[0], got[0].SearchErr())
+	}
+	if !strings.Contains(got[0].Detail, "asked twice (1 upstream engine unresponsive)") {
+		t.Errorf("detail = %q, want singular unresponsive engine note", got[0].Detail)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(htmlQueries) != 3 {
+		t.Errorf("html queries = %v, want 2 domain probes + 1 canary", htmlQueries)
+	}
+}
+
+func TestCheckDomainsSiblingSuccessSkipsCanary(t *testing.T) {
+	sv, queries, mu := newPartialSearXNGServer(t,
+		map[string][]map[string]any{
+			"indexed.example": {{"title": "Docs", "url": "https://indexed.example/docs", "content": "snippet"}},
+		},
+		// Non-rate-limited upstream failure (CAPTCHA only): still retried once
+		// and disambiguated via sibling success without spending a canary.
+		[][]string{{"duckduckgo", "CAPTCHA"}},
+	)
+	st := newSearchTools(sv.URL, "", 0)
+	got := st.CheckDomains(context.Background(), []string{"indexed.example", "unseen.example"})
+	if got[0].Status != DomainSnippetOnly || got[0].Pages != 1 {
+		t.Errorf("indexed.example = %+v, want snippet-only with 1 page", got[0])
+	}
+	if got[1].Status != DomainUnindexed || got[1].SearchErr() != nil {
+		t.Errorf("unseen.example = %+v, want unindexed", got[1])
+	}
+	if !strings.Contains(got[1].Detail, "(1 upstream engine unresponsive)") {
+		t.Errorf("unseen.example detail = %q, want 1 upstream engine note", got[1].Detail)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	unseenHits := 0
+	for _, q := range *queries {
+		if strings.Contains(q, "site:w3.org") || strings.Contains(q, "site:iana.org") {
+			t.Errorf("unexpected canary query %q when sibling succeeded", q)
+		}
+		if strings.Contains(q, "site:unseen.example") {
+			unseenHits++
+		}
+	}
+	if unseenHits != 2 {
+		t.Errorf("unseen.example probed %d times, want 2 (retried on CAPTCHA enginesDownError)", unseenHits)
+	}
+}
+
+func TestCheckDomainsCanaryRejectsOffDomainResults(t *testing.T) {
+	// If only a non-site: engine (like Wikipedia) answers the canary with an
+	// off-domain URL while web engines are suspended, the canary must fail and
+	// the checked domain must stay search-failed.
+	sv, _, _ := newPartialSearXNGServer(t,
+		map[string][]map[string]any{
+			"w3.org": {{"title": "W3C", "url": "https://en.wikipedia.org/wiki/W3C", "content": "wiki"}},
+		},
+		[][]string{{"google", "Suspended: too many requests"}},
+	)
+	st := newSearchTools(sv.URL, "", 0)
+	got := st.CheckDomains(context.Background(), []string{"indexed.example"})
+	if got[0].Status != DomainSearchFail || SearchStatus(got[0].SearchErr()) != "rate-limited" {
+		t.Errorf("check = %+v (status=%q), want search-failed rate-limited", got[0], SearchStatus(got[0].SearchErr()))
+	}
+}
+
+func TestCheckDomainsCanaryFallbackWhenPrimaryInBatch(t *testing.T) {
+	sv, queries, mu := newPartialSearXNGServer(t,
+		map[string][]map[string]any{
+			"iana.org": {{"title": "IANA", "url": "https://www.iana.org/domains", "content": "domains"}},
+		},
+		[][]string{{"google", "Suspended: too many requests"}},
+	)
+	st := newSearchTools(sv.URL, "", 0)
+	got := st.CheckDomains(context.Background(), []string{"w3.org"})
+	if got[0].Status != DomainUnindexed {
+		t.Fatalf("check = %+v, want unindexed via fallback canary iana.org", got[0])
+	}
+	mu.Lock()
+	ianaHits := 0
+	for _, q := range *queries {
+		if strings.Contains(q, "site:iana.org") {
+			ianaHits++
+		}
+	}
+	mu.Unlock()
+	if ianaHits != 1 {
+		t.Errorf("iana.org canary hits = %d, want 1", ianaHits)
+	}
+
+	// When every canary domain is itself in the failing batch, no canary runs
+	// and all stay search-failed.
+	svDown, queriesDown, muDown := newPartialSearXNGServer(t, nil, [][]string{{"google", "Suspended: too many requests"}})
+	stDown := newSearchTools(svDown.URL, "", 0)
+	gotDown := stDown.CheckDomains(context.Background(), []string{"w3.org", "iana.org"})
+	for i, c := range gotDown {
+		if c.Status != DomainSearchFail {
+			t.Errorf("gotDown[%d] = %+v, want search-failed", i, c)
+		}
+	}
+	muDown.Lock()
+	defer muDown.Unlock()
+	if len(*queriesDown) != 4 {
+		t.Errorf("queries = %v, want 2 probes per domain and 0 canary probes", *queriesDown)
+	}
+}
+
+type scriptedEngine struct {
+	fn func(query string) ([]SearchResult, error)
+}
+
+func (e scriptedEngine) Name() string { return EngineSearXNG }
+
+func (e scriptedEngine) Search(_ context.Context, query string) ([]SearchResult, error) {
+	return e.fn(query)
+}
+
+func TestCheckDomainsDoesNotReclassifyRestingPoolError(t *testing.T) {
+	resting := &poolError{
+		total:   2,
+		skipped: 2,
+		errs:    []error{newEnginesDown([][]string{{"google", "Suspended: too many requests"}})},
+	}
+	st := &SearchTools{
+		Engine: scriptedEngine{fn: func(q string) ([]SearchResult, error) {
+			if strings.Contains(q, "site:indexed.example") {
+				return []SearchResult{{URL: "https://indexed.example/a", Content: "snippet"}}, nil
+			}
+			return nil, resting
+		}},
+	}
+	got := st.CheckDomains(context.Background(), []string{"indexed.example", "skipped.example"})
+	if got[0].Status != DomainSnippetOnly {
+		t.Fatalf("indexed.example = %+v, want snippet-only", got[0])
+	}
+	if got[1].Status != DomainSearchFail || !SearchResting(got[1].SearchErr()) {
+		t.Errorf("skipped.example = %+v (resting=%v), want search-failed with resting error", got[1], SearchResting(got[1].SearchErr()))
+	}
+}
