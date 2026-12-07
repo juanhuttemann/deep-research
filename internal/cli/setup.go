@@ -350,10 +350,8 @@ func review(st loginState, d setupDraft) string {
 		overrides = append(overrides, config.SearchOverrides(full)...)
 	}
 	if len(overrides) > 0 {
-		b.WriteString("\n  The environment overrides part of this, so a run will not use it as chosen:\n")
-		for _, o := range overrides {
-			fmt.Fprintf(&b, "    %s=%s, set in %s — %s\n", o.Var, shownURL(o.Value), o.Source, overrideFix(o))
-		}
+		b.WriteString("\n")
+		writeOverrides(&b, "  ", overrides)
 	}
 	if (d.services.SearchAsked || d.services.ScraperAsked) && full.Engine != "off" {
 		b.WriteString("\n")
@@ -361,6 +359,16 @@ func review(st loginState, d setupDraft) string {
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+func writeOverrides(w io.Writer, indent string, overrides []config.Override) {
+	if len(overrides) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "%sThe environment overrides part of this, so a run will not use it as chosen:\n", indent)
+	for _, o := range overrides {
+		fmt.Fprintf(w, "%s  %s=%s, set in %s — %s\n", indent, o.Var, shownURL(o.Value), o.Source, overrideFix(o))
+	}
 }
 
 func overrideFix(o config.Override) string {
@@ -701,6 +709,11 @@ func scriptedServiceKey(cmd *cobra.Command, st loginState, s setup.Services, ser
 
 func scriptedSave(cmd *cobra.Command, st loginState, s setup.Services) error {
 	d := setupDraft{services: s, asked: sections{search: s.SearchAsked, scraper: s.ScraperAsked}}
+	full, _ := settings(d.services)
+	if overrides := config.SearchOverrides(full); len(overrides) > 0 {
+		writeOverrides(cmd.OutOrStdout(), "", overrides)
+		fmt.Fprintln(cmd.OutOrStdout())
+	}
 	if noCheck, _ := cmd.Flags().GetBool("no-check"); !noCheck && !checkServices(cmdContext(cmd), cmd.OutOrStdout(), st, d) {
 		return errors.New("check failed, nothing saved (--no-check saves without it)")
 	}

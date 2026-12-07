@@ -256,11 +256,9 @@ func runInit(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
-// initDocker writes the local SearXNG setup into the config dir, points the
-// config's .env at it, and says the one command left. It wrote into the
-// working directory and left the reader to edit a .env by hand, so a
-// project gained a docker-compose.yml and runs elsewhere still searched
-// the public instances.
+// initDocker writes the local SearXNG setup into the config dir, points
+// config.yaml at it, and says the one command left. Writing to config.yaml
+// (rather than .env) keeps later `drsh setup search` changes in control.
 func initDocker(out io.Writer, dir string) error {
 	created, err := config.InitDocker(dir)
 	if err != nil {
@@ -273,11 +271,15 @@ func initDocker(out io.Writer, dir string) error {
 	if err != nil {
 		return err
 	}
-	env := filepath.Join(dir, ".env")
+	cfgPath := filepath.Join(dir, "config.yaml")
 	if pointed {
-		fmt.Fprintf(out, "  - %s: SEARXNG_URL=%s\n", env, config.LocalSearXNG)
+		fmt.Fprintf(out, "  - %s: search_engine=searxng, searxng_url=%s\n", cfgPath, config.LocalSearXNG)
+		if overrides := config.SearchOverridesIn(dir, config.SearchSettings{Engine: "searxng", SearXNGURL: config.LocalSearXNG}); len(overrides) > 0 {
+			fmt.Fprintln(out)
+			writeOverrides(out, "", overrides)
+		}
 	} else {
-		fmt.Fprintf(out, "  - %s already sets SEARXNG_URL; left as it is\n", env)
+		fmt.Fprintf(out, "  - %s already configures search; left as it is\n", cfgPath)
 	}
 	fmt.Fprintln(out, "\nStart the local search; Docker restarts it from then on:")
 	fmt.Fprintf(out, "  docker compose -f %s up -d\n", filepath.Join(dir, "docker-compose.yml"))

@@ -915,31 +915,31 @@ func StrayFiles() []string {
 // LocalSearXNG is the address init --docker's SearXNG answers at.
 const LocalSearXNG = "http://localhost:8888"
 
-// UseLocalSearXNG points dir's .env at the SearXNG init --docker sets up,
-// unless it already names one: the reader's own choice is left alone. It
-// reports whether it wrote the line.
+// UseLocalSearXNG points dir's config.yaml at the SearXNG init --docker sets
+// up, unless config.yaml already configures search: the reader's own choice is
+// left alone. It reports whether it updated config.yaml.
 func UseLocalSearXNG(dir string) (bool, error) {
-	p := filepath.Join(dir, ".env")
+	p := filepath.Join(dir, "config.yaml")
 	b, err := os.ReadFile(p)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return false, err
 	}
-	for _, line := range strings.Split(string(b), "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "SEARXNG_URL=") {
+	if err == nil {
+		v := viper.New()
+		v.SetConfigType("yaml")
+		if err := v.ReadConfig(strings.NewReader(string(b))); err != nil {
+			return false, fmt.Errorf("%s does not parse (%w)", p, err)
+		}
+		if strings.TrimSpace(v.GetString("searxng_url")) != "" || strings.TrimSpace(v.GetString("search_engine")) != "" {
 			return false, nil
 		}
 	}
-	f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	f, err := SearchFile(dir, SearchSettings{Engine: "searxng", SearXNGURL: LocalSearXNG})
 	if err != nil {
 		return false, err
 	}
-	prefix := ""
-	if len(b) > 0 && !strings.HasSuffix(string(b), "\n") {
-		prefix = "\n"
+	if err := f.Write(); err != nil {
+		return false, err
 	}
-	_, err = fmt.Fprintf(f, "%sSEARXNG_URL=%s\n", prefix, LocalSearXNG)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	return err == nil, err
+	return true, nil
 }

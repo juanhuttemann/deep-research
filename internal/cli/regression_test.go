@@ -292,13 +292,17 @@ func TestDoctorReportsProblemsAndBudget(t *testing.T) {
 	}
 }
 
-// init --docker wrote its files into whatever folder it ran in and left
-// SEARXNG_URL for the reader to add, so a run from anywhere else still went
-// to the public instances. It sets up in the config dir and points the
-// config at it, leaving one command to run.
+// init --docker wrote its files into whatever folder it ran in and wrote
+// SEARXNG_URL into .env, which silently overrode later `drsh setup search`
+// changes in config.yaml. It sets up in the config dir and writes local
+// SearXNG to config.yaml, leaving one command to run.
 func TestInitDockerSaysWhatToRun(t *testing.T) {
 	cwd, cfgDir := t.TempDir(), t.TempDir()
 	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", cfgDir)
+	for _, k := range []string{"SEARXNG_URL", "DEEP_RESEARCH_SEARXNG_URL", "DEEP_RESEARCH_SEARCH_ENGINE"} {
+		t.Setenv(k, "")
+		_ = os.Unsetenv(k)
+	}
 	t.Chdir(cwd)
 	cmd := New(func() (Deps, error) { return Deps{}, nil })
 	var out bytes.Buffer
@@ -308,13 +312,69 @@ func TestInitDockerSaysWhatToRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"docker compose -f " + filepath.Join(cfgDir, "docker-compose.yml") + " up -d",
-		filepath.Join(cfgDir, ".env") + ": SEARXNG_URL=http://localhost:8888", "docs/services.md"} {
+		filepath.Join(cfgDir, "config.yaml") + ": search_engine=searxng, searxng_url=http://localhost:8888", "docs/services.md"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("init --docker output lacks %q:\n%s", want, out.String())
 		}
 	}
+	if envBytes, err := os.ReadFile(filepath.Join(cfgDir, ".env")); err != nil {
+		t.Fatal(err)
+	} else if strings.Contains(string(envBytes), "\nSEARXNG_URL=") || strings.HasPrefix(string(envBytes), "SEARXNG_URL=") {
+		t.Errorf("init --docker wrote uncommented SEARXNG_URL to .env:\n%s", envBytes)
+	}
 	if entries, _ := os.ReadDir(cwd); len(entries) > 0 {
 		t.Errorf("init --docker wrote into the folder it ran in: %v", entries)
+	}
+}
+
+// init --docker followed by `drsh setup search` must switch cleanly because
+// both write to config.yaml and neither leaves SEARXNG_URL in .env.
+func TestInitDockerThenSetupSearchSwitchesCleanly(t *testing.T) {
+	_, searxng := setupEnv(t)
+	cmd := New(func() (Deps, error) { return Deps{}, nil })
+	var initOut bytes.Buffer
+	cmd.SetOut(&initOut)
+	cmd.SetArgs([]string{"init", "--docker"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("init --docker: %v", err)
+	}
+	for _, wantURL := range []string{"auto", searxng} {
+		out, err := runLoginCLI(t, "", "setup", "search", "--engine", "searxng", "--url", wantURL, "--no-check")
+		if err != nil {
+			t.Fatalf("setup search --url %s: %v\n%s", wantURL, err, out)
+		}
+		if strings.Contains(out, "The environment overrides") {
+			t.Errorf("unexpected env override warning after init --docker:\n%s", out)
+		}
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.SearchEngine != "searxng" || cfg.SearXNGURL != wantURL {
+			t.Errorf("loaded search = %q %q, want searxng %q", cfg.SearchEngine, cfg.SearXNGURL, wantURL)
+		}
+	}
+}
+
+// init --docker writes local SearXNG to config.yaml and warns when an active
+// .env variable overrides it, naming the exact .env file.
+func TestInitDockerWarnsOnDotEnvOverride(t *testing.T) {
+	cfgDir, _ := setupEnv(t)
+	envPath := filepath.Join(cfgDir, ".env")
+	if err := os.WriteFile(envPath, []byte("SEARXNG_URL=http://override.example:8888\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := New(func() (Deps, error) { return Deps{}, nil })
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"init", "--docker"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("init --docker: %v", err)
+	}
+	for _, want := range []string{"The environment overrides part of this", "SEARXNG_URL=http://override.example:8888", envPath, "remove that line"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("init --docker output lacks %q:\n%s", want, out.String())
+		}
 	}
 }
 

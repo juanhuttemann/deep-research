@@ -439,20 +439,37 @@ func TestAProjectsOwnEnvIsNotStray(t *testing.T) {
 	}
 }
 
-// init --docker left the reader to add SEARXNG_URL to a .env by hand. It is
-// written for them, once, and a URL they chose is left alone.
+// init --docker writes local SearXNG settings into config.yaml (not .env),
+// once, leaving an existing search choice in config.yaml and .env alone.
 func TestUseLocalSearXNG(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, ".env"), "OPENAI_MODEL=m")
+	writeFile(t, filepath.Join(dir, ".env"), "OPENAI_MODEL=m\n")
+	writeFile(t, filepath.Join(dir, "config.yaml"), embeddedConfig("config.yaml"))
 	for i, want := range []bool{true, false} {
 		wrote, err := UseLocalSearXNG(dir)
 		if err != nil || wrote != want {
 			t.Fatalf("call %d: wrote=%v err=%v, want %v", i+1, wrote, err, want)
 		}
 	}
-	b, _ := os.ReadFile(filepath.Join(dir, ".env"))
-	if string(b) != "OPENAI_MODEL=m\nSEARXNG_URL="+LocalSearXNG+"\n" {
-		t.Errorf(".env = %q", b)
+	envBytes, _ := os.ReadFile(filepath.Join(dir, ".env"))
+	if string(envBytes) != "OPENAI_MODEL=m\n" {
+		t.Errorf(".env modified: %q", envBytes)
+	}
+	cfgBytes, _ := os.ReadFile(filepath.Join(dir, "config.yaml"))
+	for _, want := range []string{"search_engine: \"searxng\"", "searxng_url: \"" + LocalSearXNG + "\""} {
+		if !strings.Contains(string(cfgBytes), want) {
+			t.Errorf("config.yaml lacks %q:\n%s", want, cfgBytes)
+		}
+	}
+
+	// An existing explicit search_engine in config.yaml is left alone.
+	other := t.TempDir()
+	writeFile(t, filepath.Join(other, "config.yaml"), "search_engine: exa\n")
+	if wrote, err := UseLocalSearXNG(other); err != nil || wrote {
+		t.Fatalf("existing search_engine: wrote=%v err=%v, want false", wrote, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(other, "config.yaml")); string(b) != "search_engine: exa\n" {
+		t.Errorf("existing search_engine overwritten: %q", b)
 	}
 }
 

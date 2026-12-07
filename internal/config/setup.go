@@ -188,17 +188,46 @@ type Override struct {
 // SearchOverrides lists the variables that will override s once it is saved,
 // each only when it sets a value s does not have.
 func SearchOverrides(s SearchSettings) []Override {
+	return searchOverrides(s, "", nil)
+}
+
+// SearchOverridesIn is SearchOverrides for a command (such as `init --docker`)
+// that has not called Load: it also checks dir's .env without mutating the
+// process environment, matching how Load lets shell variables win over .env.
+func SearchOverridesIn(dir string, s SearchSettings) []Override {
+	envPath := filepath.Join(dir, ".env")
+	dotEnv, _ := godotenv.Read(envPath)
+	return searchOverrides(s, envPath, dotEnv)
+}
+
+func searchOverrides(s SearchSettings, envPath string, dotEnv map[string]string) []Override {
 	var out []Override
 	for _, st := range searchSettings {
-		if !st.used(s) {
+		want := st.get(s)
+		if !st.used(s) || want == "" {
 			continue
 		}
-		name, v, ok := firstSet(st.key, st.env...)
-		if ok && !strings.EqualFold(normalSetting(v), normalSetting(st.get(s))) {
-			out = append(out, Override{Setting: st.key, Var: name, Value: v, Source: envSource(name)})
+		name, v, src, ok := firstSetWithEnv(envPath, dotEnv, st.key, st.env...)
+		if ok && !strings.EqualFold(normalSetting(v), normalSetting(want)) {
+			out = append(out, Override{Setting: st.key, Var: name, Value: v, Source: src})
 		}
 	}
 	return out
+}
+
+func firstSetWithEnv(envPath string, dotEnv map[string]string, key string, names ...string) (name, value, source string, ok bool) {
+	for _, n := range envNames(key, names...) {
+		if v, exists := os.LookupEnv(n); exists {
+			if v = strings.TrimSpace(v); v != "" {
+				return n, v, envSource(n), true
+			}
+			continue
+		}
+		if v := strings.TrimSpace(dotEnv[n]); v != "" {
+			return n, v, envPath, true
+		}
+	}
+	return "", "", "", false
 }
 
 // ModelOverrides lists the variables that will override sel once it is
@@ -237,14 +266,14 @@ func normalSetting(v string) string {
 	return v
 }
 
-// startEnv is the environment the process started with, before a .env was
-// loaded into it. Once loaded, a .env's variables look like the shell's, and
-// setup has to say which file to edit.
-var startEnv = func() map[string]bool {
-	m := map[string]bool{}
+// startEnv is the non-empty environment the process started with, before a
+// .env was loaded into it. Once loaded, a .env's variables look like the
+// shell's, and setup has to say which file to edit.
+var startEnv = func() map[string]string {
+	m := map[string]string{}
 	for _, kv := range os.Environ() {
-		if k, _, ok := strings.Cut(kv, "="); ok {
-			m[k] = true
+		if k, v, ok := strings.Cut(kv, "="); ok && strings.TrimSpace(v) != "" {
+			m[k] = v
 		}
 	}
 	return m
@@ -252,7 +281,7 @@ var startEnv = func() map[string]bool {
 
 // envSource says where the variable name was set.
 func envSource(name string) string {
-	if startEnv[name] {
+	if v, ok := startEnv[name]; ok && v == os.Getenv(name) {
 		return "your shell"
 	}
 	for _, d := range Dirs() {

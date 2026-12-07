@@ -24,7 +24,7 @@ func clearSearchEnv(t *testing.T) {
 		_ = os.Unsetenv(k)
 	}
 	old := startEnv
-	startEnv = map[string]bool{}
+	startEnv = map[string]string{}
 	t.Cleanup(func() { startEnv = old })
 }
 
@@ -241,5 +241,69 @@ func TestUnusedServiceKeyIsNotRun(t *testing.T) {
 	t.Setenv("DEEP_RESEARCH_SEARCH_ENGINE", "tavily")
 	if _, err := Load(); err == nil {
 		t.Error("a run on Tavily loaded without its key")
+	}
+}
+
+// TestUseLocalSearXNGSwitchesCleanlyWithSearchFile: init --docker writes to
+// config.yaml rather than .env, so a later setup search change takes effect
+// on Load without a stale SEARXNG_URL in .env shadowing it.
+func TestUseLocalSearXNGSwitchesCleanlyWithSearchFile(t *testing.T) {
+	clearSearchEnv(t)
+	dir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", dir)
+	writeFile(t, filepath.Join(dir, "config.yaml"), embeddedConfig("config.yaml"))
+	writeFile(t, filepath.Join(dir, ".env"), EnvTemplate)
+	if wrote, err := UseLocalSearXNG(dir); err != nil || !wrote {
+		t.Fatalf("UseLocalSearXNG: wrote=%v err=%v", wrote, err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SearchEngine != "searxng" || cfg.SearXNGURL != LocalSearXNG {
+		t.Fatalf("after UseLocalSearXNG: engine=%q url=%q", cfg.SearchEngine, cfg.SearXNGURL)
+	}
+	p, err := SearchFile(dir, SearchSettings{Engine: "searxng", SearXNGURL: "auto"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Write(); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SearchEngine != "searxng" || cfg.SearXNGURL != "auto" {
+		t.Errorf("after switching to auto: engine=%q url=%q, want searxng auto", cfg.SearchEngine, cfg.SearXNGURL)
+	}
+	if got := SearchOverrides(SearchSettings{Engine: "searxng", SearXNGURL: "auto"}); len(got) != 0 {
+		t.Errorf("unexpected overrides after switching: %+v", got)
+	}
+}
+
+// TestSearchOverridesInReadsDotEnvWithoutMutatingEnv: init --docker has not
+// called Load, so SearchOverridesIn reads dir's .env directly without setting
+// process env vars, lets shell vars win over .env, and skips unset fields.
+func TestSearchOverridesInReadsDotEnvWithoutMutatingEnv(t *testing.T) {
+	clearSearchEnv(t)
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, ".env")
+	writeFile(t, envPath, "SEARXNG_URL=http://other.example:8888\nDEEP_RESEARCH_SCRAPER=firecrawl\n")
+
+	want := SearchSettings{Engine: "searxng", SearXNGURL: LocalSearXNG}
+	got := SearchOverridesIn(dir, want)
+	if len(got) != 1 || got[0].Var != "SEARXNG_URL" || got[0].Value != "http://other.example:8888" || got[0].Source != envPath {
+		t.Fatalf("SearchOverridesIn = %+v, want SEARXNG_URL from %s (and no scraper false positive)", got, envPath)
+	}
+	if _, exists := os.LookupEnv("SEARXNG_URL"); exists {
+		t.Error("SearchOverridesIn mutated process env")
+	}
+
+	// Process env wins over .env, just as Load does.
+	t.Setenv("SEARXNG_URL", "http://shell.example:8888")
+	got = SearchOverridesIn(dir, want)
+	if len(got) != 1 || got[0].Value != "http://shell.example:8888" || got[0].Source != "the environment" {
+		t.Errorf("with env set: SearchOverridesIn = %+v", got)
 	}
 }

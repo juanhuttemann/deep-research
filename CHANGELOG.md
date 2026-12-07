@@ -7,6 +7,17 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- `drsh init --docker` now writes `search_engine: "searxng"` and
+  `searxng_url: "http://localhost:8888"` into `config.yaml` instead of
+  appending `SEARXNG_URL` to `.env`, leaving existing explicit search settings
+  in `config.yaml` untouched and warning if `.env` or shell variables override
+  the written local SearXNG config. Subsequent `drsh setup search` changes now
+  take effect cleanly without a stale `.env` entry shadowing `config.yaml`.
+- Scripted `drsh setup search` and `drsh setup scraper` now warn before running
+  their check (and with `--no-check`) whenever an active `.env` or shell
+  variable overrides what is being saved, naming the overriding variable,
+  value, and exact `.env` path or shell source.
+
 - `drsh kb search` and `drsh kb check` now classify drsh helper JSON files
   (saved plans including refined plans and plans with report specs, clarifying
   questions or answers, and `drsh settings` output) by schema rather than

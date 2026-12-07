@@ -122,16 +122,16 @@ run now uses. `drsh setup search` with no flags asks for the same.
 `drsh doctor --only search` checks search again later, and `drsh doctor`
 checks the whole setup, the model's key included.
 
-Or add the URL to the `.env` that `drsh init` writes in the config
-directory (`~/.config/deep-research/.env`; `init --docker` adds the
-line for you); the environment wins over what setup saved:
+`drsh init --docker` writes the same `search_engine: "searxng"` and
+`searxng_url: "http://localhost:8888"` keys into `config.yaml` (unless
+`config.yaml` already configures search), so a later `drsh setup search` can
+switch cleanly. You can also edit `searxng_url` in `config.yaml` directly, or
+override it via an environment variable in your shell or
+`~/.config/deep-research/.env` (the environment wins over `config.yaml`):
 
 ```sh
 SEARXNG_URL=http://localhost:8888
 ```
-
-You can instead set `searxng_url` in `config.yaml`. Environment variables
-win over that file.
 
 Then run anything, once a model is set up (`drsh setup`; the summary
 above says when it has no key yet):

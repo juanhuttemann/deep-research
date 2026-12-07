@@ -1230,7 +1230,9 @@ or `.env`) will override a choice, and says where to remove it.
 ### Without a terminal
 
 A check runs before saving; if it fails, nothing is saved (`--no-check`
-skips it). The summary after `setup search` or `setup scraper` marks an
+skips it). If an environment variable (from your shell or `.env`) overrides
+what you are saving, `setup search` and `setup scraper` warn before checking
+and name the overriding variable and file. The summary after `setup search` or `setup scraper` marks an
 OpenAI-compatible model that has no API key yet, and names `drsh setup`
 as the next step in place of a run.
 
@@ -1274,12 +1276,14 @@ no `agent.yaml` is written; create one only to override a prompt
 
 `init --docker` also writes a `docker-compose.yml` and `searxng/settings.yml`
 into the config directory: a SearXNG on `127.0.0.1:8888` with the JSON API
-enabled and a generated secret. It adds `SEARXNG_URL=http://localhost:8888`
-to the config directory's `.env` unless that already sets one, and prints the
+enabled and a generated secret. It writes `search_engine: "searxng"` and
+`searxng_url: "http://localhost:8888"` into `config.yaml` (not `.env`) unless
+`config.yaml` already configures search, warns if an active `.env` or shell
+variable overrides it, and prints the
 one command left, `docker compose -f <config dir>/docker-compose.yml up -d`;
 Docker restarts the container from then on. This is the recommended search
-setup; `drsh setup search` writes the same files when "local SearXNG in
-Docker" is chosen, with the address in `config.yaml` instead of `.env`. Its settings turn on Bing, Google, Yahoo and Qwant beside SearXNG's
+setup; `drsh setup search` writes the same files and `config.yaml` keys when
+"local SearXNG in Docker" is chosen. Its settings turn on Bing, Google, Yahoo and Qwant beside SearXNG's
 default Brave, DuckDuckGo and Google CSE: engines rate-limit by IP address,
 so a local SearXNG is still throttled after many searches, and more engines
 keep one engine's limit from leaving a search unanswered. An existing

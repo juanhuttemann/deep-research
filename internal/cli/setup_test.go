@@ -21,6 +21,7 @@ func setupEnv(t *testing.T) (dir, searxng string) {
 		"DEEP_RESEARCH_SEARCH_ENGINE", "DEEP_RESEARCH_SCRAPER", "DEEP_RESEARCH_SEARXNG_URL", "DEEP_RESEARCH_FIRECRAWL_URL",
 		"DEEP_RESEARCH_EXA_API_KEY", "DEEP_RESEARCH_TAVILY_API_KEY", "DEEP_RESEARCH_BRAVE_API_KEY", "DEEP_RESEARCH_FIRECRAWL_API_KEY"} {
 		t.Setenv(k, "")
+		_ = os.Unsetenv(k)
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -144,5 +145,73 @@ func TestSetupWithoutATerminalNamesTheScripts(t *testing.T) {
 	_, err := runLoginCLI(t, "", "setup")
 	if err == nil || !strings.Contains(err.Error(), "drsh setup search --engine") || !strings.Contains(err.Error(), "drsh login --provider") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// TestScriptedSetupSearchWarnsOnDotEnvOverride: a SEARXNG_URL left in .env
+// shadows a later `drsh setup search` change to config.yaml; scripted setup
+// warns before checking (and with --no-check), naming the var and .env path.
+func TestScriptedSetupSearchWarnsOnDotEnvOverride(t *testing.T) {
+	dir, searxng := setupEnv(t)
+	envPath := filepath.Join(dir, ".env")
+	dead := httptest.NewServer(http.NotFoundHandler())
+	dead.Close()
+	if err := os.WriteFile(envPath, []byte("SEARXNG_URL="+dead.URL+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Even when the check fails against the overridden URL, the warning names
+	// the overriding .env variable so the failure makes sense.
+	out, err := runLoginCLI(t, "", "setup", "search", "--engine", "searxng", "--url", searxng)
+	if err == nil {
+		t.Fatalf("expected check against dead overridden URL to fail:\n%s", out)
+	}
+	for _, want := range []string{"The environment overrides part of this", "SEARXNG_URL=" + dead.URL, envPath, "remove that line"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("failed-check output lacks %q:\n%s", want, out)
+		}
+	}
+
+	// With --no-check, it saves config.yaml and still prints the warning.
+	out, err = runLoginCLI(t, "", "setup", "search", "--engine", "searxng", "--url", "auto", "--no-check")
+	if err != nil {
+		t.Fatalf("setup search --no-check: %v\n%s", err, out)
+	}
+	for _, want := range []string{"The environment overrides part of this", "SEARXNG_URL=" + dead.URL, envPath, "remove that line"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("--no-check output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// TestScriptedSetupScraperWarnsOnDotEnvOverride: FIRECRAWL_URL or
+// DEEP_RESEARCH_SCRAPER in .env shadowing `drsh setup scraper` is reported
+// with the exact .env file path.
+func TestScriptedSetupScraperWarnsOnDotEnvOverride(t *testing.T) {
+	dir, _ := setupEnv(t)
+	envPath := filepath.Join(dir, ".env")
+	if err := os.WriteFile(envPath, []byte("FIRECRAWL_URL=http://old-fc.example:3002\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runLoginCLI(t, "", "setup", "scraper", "--scraper", "firecrawl", "--url", "http://new-fc.example:3002", "--no-check")
+	if err != nil {
+		t.Fatalf("setup scraper firecrawl: %v\n%s", err, out)
+	}
+	for _, want := range []string{"The environment overrides part of this", "FIRECRAWL_URL=http://old-fc.example:3002", envPath, "remove that line"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("firecrawl override output lacks %q:\n%s", want, out)
+		}
+	}
+
+	// Shell/env DEEP_RESEARCH_SCRAPER overriding `--scraper none`.
+	t.Setenv("DEEP_RESEARCH_SCRAPER", "firecrawl")
+	out, err = runLoginCLI(t, "", "setup", "scraper", "--scraper", "none", "--no-check")
+	if err != nil {
+		t.Fatalf("setup scraper none: %v\n%s", err, out)
+	}
+	for _, want := range []string{"The environment overrides part of this", "DEEP_RESEARCH_SCRAPER=firecrawl"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("scraper env override output lacks %q:\n%s", want, out)
+		}
 	}
 }

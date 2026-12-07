@@ -10,12 +10,14 @@ live in the config directory:
 | ---- | ----- | ---------- |
 | `auth.json` | API keys: the model provider's, and Exa's, Tavily's, Brave's and hosted Firecrawl's | `setup`, `login` |
 | `model.json` | the chosen provider, endpoint and model; no secrets | `setup`, `setup model`, `login`, `model` |
-| `config.yaml` | everything else; setup writes `search_engine`, `searxng_url`, `scraper` and `firecrawl_url` and leaves the rest as you wrote it | `setup search`, `setup scraper`, `init`, you |
+| `config.yaml` | everything else; setup writes `search_engine`, `searxng_url`, `scraper` and `firecrawl_url` and leaves the rest as you wrote it | `setup search`, `setup scraper`, `init` (`init --docker` writes local SearXNG here), you |
 | `.env` | environment variables, read at start | you (`init` writes a commented template) |
 
 Environment variables still override all of it: for CI, and for a one-off
-run (`OPENAI_MODEL=x drsh -p ...`). `setup`'s review says when one will win
-over a choice and where it was set.
+run (`OPENAI_MODEL=x drsh -p ...`). `setup` (both interactive review and
+scripted `setup search` / `setup scraper`) and `init --docker` warn when an
+environment variable or `.env` entry will win over a choice, naming the
+variable and where it was set.
 
 ## Precedence
 
@@ -110,7 +112,8 @@ login), so a run never bills the plan when you chose the API.
 environment variable, read from the shell or the config directory's `.env`,
 that wins over what setup saved: the way to configure CI, or to change one run
 without touching the saved setup. A variable left set by mistake overrides a
-choice made later in setup, which is why setup's review lists them.
+choice made later in setup, which is why `setup` (both interactive review and
+scripted `setup search` / `setup scraper`) and `init --docker` list them.
 
 | Env var | Meaning | Default |
 | ------- | ------- | ------- |
