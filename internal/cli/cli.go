@@ -174,17 +174,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 		askCmd(load),
 		kbCmd(),
 		updateCmd(),
-		&cobra.Command{
-			Use:   "list",
-			Short: "list past research runs",
-			RunE: func(cmd *cobra.Command, _ []string) error {
-				d, err := load()
-				if err != nil {
-					return err
-				}
-				return runList(cmd, d)
-			},
-		},
+		listCmd(load),
 	)
 	return root
 }
@@ -1131,7 +1121,7 @@ func checkpointLeft(rec *replay.Recorder) string {
 // checkpoint: nothing is left to resume. A cancelled, failed or incomplete
 // run keeps it.
 func finish(cmd *cobra.Command, d Deps, rec *replay.Recorder, res ui.RunResult, save, silent, jsonl bool) error {
-	if err := deliver(cmd, d, res.Report, save, silent || jsonl); err != nil {
+	if err := deliver(cmd, d, res, save, silent || jsonl); err != nil {
 		// An incomplete run keeps its checkpoint, and nothing said so: the
 		// reader re-ran the whole question, paying again for every search
 		// that had worked. Searches refused by a limit are retried by a
@@ -1185,12 +1175,13 @@ func missingRecordError(rec *replay.Recorder) error {
 // deliver warns about an empty run, saves it to the history and prints it.
 // A replay is not saved: it is an experiment on a run the history already
 // holds, and saving it would list the same question twice.
-func deliver(cmd *cobra.Command, d Deps, result *agent.ResearchResult, save, printed bool) error {
+func deliver(cmd *cobra.Command, d Deps, res ui.RunResult, save, printed bool) error {
+	result := res.Report
 	if len(result.Findings) == 0 {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: research produced no findings; the search agent returned nothing usable\n")
 	}
 	if save {
-		if err := saveRun(d, result); err != nil {
+		if err := saveRun(d, result, absPath(res.JSONPath), runDepth(res)); err != nil {
 			fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not save result: %v\n", err)
 		}
 	}
@@ -1514,12 +1505,37 @@ func drawsUI(cmd *cobra.Command, silent, jsonl bool) bool {
 	return ok && ui.IsTTYFile(in)
 }
 
-func saveRun(d Deps, result *agent.ResearchResult) error {
+func saveRun(d Deps, result *agent.ResearchResult, jsonPath, depth string) error {
 	st := store.Open(d.Config.DataFile)
 	return st.Save(&store.ResearchResult{
 		ID:             store.NewID(),
+		JSONPath:       jsonPath,
+		Depth:          depth,
 		ResearchResult: *result,
 	})
+}
+
+func runDepth(res ui.RunResult) string {
+	if res.Plan != nil && res.Plan.Depth.Key != "" {
+		return res.Plan.Depth.Key
+	}
+	if res.Report != nil && res.Report.Instant {
+		return ui.ModeInstant
+	}
+	return ""
+}
+
+// absPath resolves p to an absolute path so global history entries stay usable
+// with `drsh ask` and deleted-file detection regardless of the later working
+// directory.
+func absPath(p string) string {
+	if p == "" {
+		return ""
+	}
+	if abs, err := filepath.Abs(p); err == nil {
+		return abs
+	}
+	return p
 }
 
 // printResult honours -o and otherwise echoes the report body to stdout. The
@@ -1688,52 +1704,6 @@ func callBudget(webSearch bool) string {
 			checkedRunCalls)
 	}
 	return "model requests per run: " + strings.Join(parts, ", ") + "; instant needs web search"
-}
-
-// listed is what drsh list prints of a run, all it keeps of one.
-type listed struct {
-	when                      time.Time
-	question, confidence      string
-	findings, fetched, tokens int
-}
-
-func runList(cmd *cobra.Command, d Deps) error {
-	var results []listed
-	skipped, err := store.Open(d.Config.DataFile).Each(func(r store.ResearchResult) {
-		// The headline is what the run is called everywhere else; a run
-		// before headlines lists its question as before.
-		l := listed{when: r.Timestamp, question: cmp.Or(ui.OneLine(r.Title), r.Question), confidence: "unknown", findings: len(r.Findings), tokens: r.Tokens}
-		if r.Summary != nil {
-			l.confidence = r.Summary.Confidence
-		}
-		for _, f := range r.Findings {
-			if f.Status == "ok" {
-				l.fetched++
-			}
-		}
-		results = append(results, l)
-	})
-	if err != nil {
-		return err
-	}
-	// An unreadable line is a run that will never appear again — most often
-	// the torn last record of a run killed mid-write. Saying so is the only
-	// way the history's total can be trusted.
-	if skipped > 0 {
-		fmt.Fprintf(cmd.ErrOrStderr(),
-			"warning: %d unreadable record(s) in %s were skipped\n", skipped, d.Config.DataFile)
-	}
-	if len(results) == 0 {
-		fmt.Fprintln(cmd.OutOrStdout(), "no research runs found")
-		return nil
-	}
-	for i := len(results) - 1; i >= 0; i-- {
-		r := results[i]
-		fmt.Fprintf(cmd.OutOrStdout(), "[%s] %s\n", r.when.Format("2006-01-02"), ui.OneLine(r.question))
-		fmt.Fprintf(cmd.OutOrStdout(), "Confidence: %s | Findings: %d | Fetched: %d/%d | Tokens: %d\n",
-			r.confidence, r.findings, r.fetched, r.findings, r.tokens)
-	}
-	return nil
 }
 
 // checkStart checks the run before the assistant is built, so a typo is

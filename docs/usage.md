@@ -1065,22 +1065,51 @@ in the run's session.
 
 ```bash
 drsh list
+drsh list -q "wind turbine" --model claude -n 5
+drsh list --all
+drsh list --json
 ```
 
-Shows each past run's findings, successfully fetched sources, and token
-usage, read back from the JSONL history file (`data_file` in
-`config.yaml`, default `~/.deep-research/research.jsonl`).
+Lists past runs from the JSONL history file (`data_file` in `config.yaml`,
+default `~/.deep-research/research.jsonl`), newest first. Each entry shows its
+date, title (or question), confidence, findings, successfully fetched sources,
+and token usage, along with the model, depth tier (`quick`, `standard`, `deep`,
+or `instant`), total duration (sum of recorded stage wall times when present),
+and the saved `.json` artifact path (`Report: <path>`, printed relative to the
+current directory when inside it and absolute otherwise, directly usable with
+[`drsh ask`](#ask)).
+
+Runs whose recorded `json_path` no longer exists on disk are hidden by default;
+pass `--all` to include them, labelled `[deleted]`. Older history records that
+predate `json_path` remain visible.
+
+| Flag | Default | Meaning |
+| ---- | ------- | ------- |
+| `--query`, `-q TEXT` | — | case-insensitive multi-word match: every word must appear across title, question, or model |
+| `--model TEXT` | — | case-insensitive substring filter on the model name |
+| `--limit`, `-n N` | unlimited | cap output to the newest `N` matching runs (`>= 1`) |
+| `--all` | off | include runs whose saved `.json` file was deleted on disk, labelled `[deleted]` |
+| `--json` | off | print a single JSON object `{"runs": [...], "total": N, "skipped": M}` |
+
+In `--json` mode, `runs` is always a JSON array (`[]` when empty) capped by
+`--limit`, `total` is the total number of matching runs before `--limit`, and
+`skipped` counts unreadable lines in the history file (omitting the stderr
+warning printed in text mode). Each entry carries `id`, `timestamp`, `question`,
+`confidence`, `findings`, `fetched`, and `tokens`, plus `title`, `model`,
+`provider`, `depth`, `duration_ms`, `json_path` (stored canonical path),
+`deleted` (`true` under `--all` when the file is missing), and `error` when
+present.
 
 History keeps each source's text bounded — the first 4000 characters, marked
 when cut — because the file is an append-only index that is read back whole.
 The stored text of every fetched source is in that run's `.json` artifact,
 under `pages`.
 
-New history records contain the full research result plus a run `id`:
-structured `analysis`, `fact_check`, `summary`, source statuses and `tokens`.
-Older records still load, with their string analysis and top-level confidence
-and gaps converted on read; verification data that old records never carried
-stays unknown.
+New history records contain the full research result plus a run `id`, its
+absolute `json_path` and `depth` tier, structured `analysis`, `fact_check`,
+`summary`, source statuses and `tokens`. Older records still load, with their
+string analysis and top-level confidence and gaps converted on read; fields and
+verification data that old records never carried stay omitted or unknown.
 
 ## `kb`
 

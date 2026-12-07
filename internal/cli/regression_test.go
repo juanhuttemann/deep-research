@@ -45,7 +45,7 @@ func TestHistoryPreservesResearchAndVerification(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := Deps{Config: config.Config{DataFile: filepath.Join(t.TempDir(), "runs.jsonl")}}
-	if err := saveRun(d, &result); err != nil {
+	if err := saveRun(d, &result, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(d.Config.DataFile)

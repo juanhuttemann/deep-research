@@ -216,3 +216,44 @@ func TestQuestionsAreNewestFirstAndOnce(t *testing.T) {
 		t.Errorf("no history: %q", got)
 	}
 }
+
+// New runs record their .json artifact path and depth tier; legacy records
+// (both string-analysis and earlier structured records) still decode cleanly
+// without them, and empty fields stay omitted from the JSONL line.
+func TestJSONPathAndDepthRoundTripBesideLegacyRecords(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "runs.jsonl")
+	older := `{"id":"old","question":"q0","analysis":"a","confidence":"low"}` + "\n" +
+		`{"id":"mid","question":"q1","analysis":{"answer":"b"}}` + "\n"
+	if err := os.WriteFile(path, []byte(older), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st := Open(path)
+	jsonPath := filepath.Join(t.TempDir(), "q2-deadbeef.json")
+	for _, r := range []ResearchResult{
+		{ID: "new", JSONPath: jsonPath, Depth: "deep", ResearchResult: agent.ResearchResult{Question: "q2", Model: "openai/gpt-4o"}},
+		{ID: "bare", ResearchResult: agent.ResearchResult{Question: "q3"}},
+	} {
+		if err := st.Save(&r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runs, skipped, err := list(st)
+	if err != nil || skipped != 0 || len(runs) != 4 {
+		t.Fatalf("runs=%d skipped=%d err=%v", len(runs), skipped, err)
+	}
+	assertLegacyAnalysis(t, runs[0], "a")
+	assertLegacyAnalysis(t, runs[1], "b")
+	if runs[2].JSONPath != jsonPath || runs[2].Depth != "deep" || runs[2].Model != "openai/gpt-4o" {
+		t.Errorf("new record = %+v, want json_path=%q depth=deep", runs[2], jsonPath)
+	}
+	if runs[3].JSONPath != "" || runs[3].Depth != "" {
+		t.Errorf("bare record should keep empty json_path/depth: %+v", runs[3])
+	}
+}
+
+func assertLegacyAnalysis(t *testing.T, r ResearchResult, wantAnswer string) {
+	t.Helper()
+	if r.Analysis == nil || r.Analysis.Answer != wantAnswer || r.JSONPath != "" || r.Depth != "" {
+		t.Errorf("legacy record = %+v, want answer=%q and empty json_path/depth", r, wantAnswer)
+	}
+}

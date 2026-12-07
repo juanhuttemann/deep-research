@@ -18,6 +18,12 @@ import (
 
 type ResearchResult struct {
 	ID string `json:"id"`
+	// JSONPath is the absolute path of the run's .json artifact, when saved;
+	// absent from legacy records and runs whose artifact write failed.
+	JSONPath string `json:"json_path,omitempty"`
+	// Depth is the depth tier the run used (quick, standard, deep, instant);
+	// absent from legacy records.
+	Depth string `json:"depth,omitempty"`
 	agent.ResearchResult
 }
 
@@ -26,7 +32,9 @@ type ResearchResult struct {
 // Missing verification stays unknown for those legacy records.
 func (r *ResearchResult) UnmarshalJSON(data []byte) error {
 	var wire struct {
-		ID string `json:"id"`
+		ID       string `json:"id"`
+		JSONPath string `json:"json_path"`
+		Depth    string `json:"depth"`
 		agent.ResearchResult
 		Analysis   json.RawMessage `json:"analysis"`
 		Gaps       []string        `json:"gaps"`
@@ -35,7 +43,7 @@ func (r *ResearchResult) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &wire); err != nil {
 		return err
 	}
-	*r = ResearchResult{ID: wire.ID, ResearchResult: wire.ResearchResult}
+	*r = ResearchResult{ID: wire.ID, JSONPath: wire.JSONPath, Depth: wire.Depth, ResearchResult: wire.ResearchResult}
 	if len(wire.Analysis) > 0 {
 		if wire.Analysis[0] == '"' {
 			var answer string

@@ -7,6 +7,23 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Added
 
+- Upgraded `drsh list` and history records (`research.jsonl`):
+  - New runs persist their absolute `.json` artifact path (`json_path`) and
+    depth tier (`depth`: `quick`, `standard`, `deep`, `instant`) in
+    `research.jsonl`; legacy JSONL records without those fields continue to
+    decode cleanly.
+  - `drsh list` now displays each run's model, depth tier (inferring `instant`
+    on older `instant: true` records), total duration (sum of stage `wall_ms`
+    when present), and saved `.json` report path (`Report: <path>`, shown
+    relative to the working directory when inside it and absolute otherwise,
+    directly usable with `drsh ask`).
+  - Runs whose recorded `json_path` no longer exists on disk are hidden by
+    default; pass `--all` to include them labelled `[deleted]` (legacy records
+    without `json_path` remain visible).
+  - Added `--query`/`-q` (case-insensitive multi-word match across title,
+    question, and model), `--model` (case-insensitive model substring filter),
+    `--limit`/`-n` (newest-first cap), `--all`, and `--json`
+    (`{"runs": [...], "total": N, "skipped": M}`) flags to `drsh list`.
 - Related/paraphrased past run detection in `drsh kb check`:
   - `drsh kb check --json` keeps `kb: 1`, `runs`, and `total` strictly
     exact-match while adding an additive `related` array (same entry shape,

@@ -1,0 +1,442 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/juanhuttemann/deep-research/internal/agent"
+	"github.com/juanhuttemann/deep-research/internal/config"
+	"github.com/juanhuttemann/deep-research/internal/store"
+	"github.com/juanhuttemann/deep-research/internal/ui"
+)
+
+func execList(t *testing.T, dataFile string, args ...string) (stdout, stderr string, err error) {
+	t.Helper()
+	d := Deps{Config: config.Config{DataFile: dataFile}}
+	cmd := New(func() (Deps, error) { return d, nil })
+	var out, errOut bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetArgs(append([]string{"list"}, args...))
+	err = cmd.Execute()
+	return out.String(), errOut.String(), err
+}
+
+func saveTestRecords(t *testing.T, dataFile string, recs ...store.ResearchResult) {
+	t.Helper()
+	st := store.Open(dataFile)
+	for i := range recs {
+		r := recs[i]
+		if err := st.Save(&r); err != nil {
+			t.Fatalf("save record %d: %v", i, err)
+		}
+	}
+}
+
+func TestRunRecordsJSONPathAndDepthInHistory(t *testing.T) {
+	dir := t.TempDir()
+	reportsDir := filepath.Join(dir, "reports")
+	dataFile := filepath.Join(dir, "runs.jsonl")
+	deps := Deps{
+		Assistant: always(stub{}),
+		Config: config.Config{
+			DataFile: dataFile,
+			Config:   agent.Config{ModelCallTimeout: time.Second},
+		},
+	}
+	cmd := New(func() (Deps, error) { return deps, nil })
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetIn(strings.NewReader(""))
+	cmd.SetArgs([]string{"-p", "how do ocean tides work", "--silent", "--mode", "quick", "--reports", reportsDir})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	var saved []store.ResearchResult
+	skipped, err := store.Open(dataFile).Each(func(r store.ResearchResult) { saved = append(saved, r) })
+	if err != nil || skipped != 0 || len(saved) != 1 {
+		t.Fatalf("history: len=%d skipped=%d err=%v", len(saved), skipped, err)
+	}
+	rec := saved[0]
+	if rec.Depth != "quick" {
+		t.Errorf("depth = %q, want quick", rec.Depth)
+	}
+	if !filepath.IsAbs(rec.JSONPath) {
+		t.Errorf("json_path = %q, want absolute path", rec.JSONPath)
+	}
+	if _, err := ui.LoadMeta(rec.JSONPath); err != nil {
+		t.Errorf("saved json_path %q is not loadable by LoadMeta (drsh ask): %v", rec.JSONPath, err)
+	}
+
+	out, _, err := execList(t, dataFile)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	for _, want := range []string{"Depth: quick", "Report: " + rec.JSONPath} {
+		if !strings.Contains(out, want) {
+			t.Errorf("list output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestListShowsModelDepthDurationAndPath(t *testing.T) {
+	workDir := t.TempDir()
+	t.Chdir(workDir)
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	insidePath := filepath.Join(cwd, "reports", "inside.json")
+	if err := os.MkdirAll(filepath.Dir(insidePath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(insidePath, []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	outsideDir := t.TempDir()
+	outsidePath := filepath.Join(outsideDir, "outside.json")
+	if err := os.WriteFile(outsidePath, []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	dataFile := filepath.Join(workDir, "runs.jsonl")
+	t1 := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
+	t2 := time.Date(2026, 5, 2, 10, 0, 0, 0, time.UTC)
+	t3 := time.Date(2026, 5, 3, 10, 0, 0, 0, time.UTC)
+	saveTestRecords(t, dataFile,
+		store.ResearchResult{
+			ID: "r1",
+			ResearchResult: agent.ResearchResult{
+				Question:  "older instant run",
+				Timestamp: t1,
+				Instant:   true,
+				Summary:   &agent.Summary{Confidence: "unchecked"},
+			},
+		},
+		store.ResearchResult{
+			ID:       "r2",
+			JSONPath: outsidePath,
+			Depth:    "deep",
+			ResearchResult: agent.ResearchResult{
+				Question:  "external report question",
+				Title:     "External Report Title",
+				Model:     "anthropic/claude-sonnet",
+				Timestamp: t2,
+				Tokens:    12000,
+				Findings:  []agent.Finding{{Status: "ok"}, {Status: "degraded"}},
+				Summary:   &agent.Summary{Confidence: "high"},
+				Stages:    []agent.StageStats{{Name: "Plan", WallMS: 12000}, {Name: "Research", WallMS: 90000}},
+			},
+		},
+		store.ResearchResult{
+			ID:       "r3",
+			JSONPath: insidePath,
+			Depth:    "standard",
+			ResearchResult: agent.ResearchResult{
+				Question:  "local report question",
+				Model:     "openai/gpt-4o",
+				Timestamp: t3,
+				Tokens:    4500,
+				Findings:  []agent.Finding{{Status: "ok"}},
+				Summary:   &agent.Summary{Confidence: "medium"},
+				Stages:    []agent.StageStats{{Name: "Research", WallMS: 42000}},
+			},
+		},
+	)
+
+	out, stderr, err := execList(t, dataFile)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if stderr != "" {
+		t.Errorf("unexpected stderr: %q", stderr)
+	}
+
+	// Newest first: r3 before r2 before r1.
+	i3 := strings.Index(out, "local report question")
+	i2 := strings.Index(out, "External Report Title")
+	i1 := strings.Index(out, "older instant run")
+	if i3 < 0 || i2 < 0 || i1 < 0 || i3 >= i2 || i2 >= i1 {
+		t.Fatalf("entries out of newest-first order:\n%s", out)
+	}
+	for _, want := range []string{
+		"Model: openai/gpt-4o | Depth: standard | Duration: 42s",
+		"Report: " + filepath.Join("reports", "inside.json"),
+		"Model: anthropic/claude-sonnet | Depth: deep | Duration: 1m42s",
+		"Report: " + outsidePath,
+		"Depth: instant",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func execListJSON(t *testing.T, dataFile string, args ...string) (listOutput, string) {
+	t.Helper()
+	raw, stderr, err := execList(t, dataFile, append(args, "--json")...)
+	if err != nil {
+		t.Fatalf("list %v --json: %v", args, err)
+	}
+	var got listOutput
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatalf("unmarshal json: %v\n%s", err, raw)
+	}
+	return got, stderr
+}
+
+func mustWriteFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestListHidesDeletedReportsByDefaultAndShowsWithAll(t *testing.T) {
+	dir := t.TempDir()
+	existingPath := filepath.Join(dir, "kept.json")
+	mustWriteFile(t, existingPath, `{}`)
+	missingPath := filepath.Join(dir, "deleted.json")
+	dataFile := filepath.Join(dir, "runs.jsonl")
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+
+	saveTestRecords(t, dataFile,
+		store.ResearchResult{ID: "legacy", ResearchResult: agent.ResearchResult{Question: "legacy no path", Timestamp: now}},
+		store.ResearchResult{ID: "gone", JSONPath: missingPath, Depth: "quick", ResearchResult: agent.ResearchResult{Question: "deleted run", Timestamp: now}},
+		store.ResearchResult{ID: "kept", JSONPath: existingPath, Depth: "standard", ResearchResult: agent.ResearchResult{Question: "existing run", Timestamp: now}},
+	)
+
+	out, _, err := execList(t, dataFile)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if strings.Contains(out, "deleted run") || !strings.Contains(out, "existing run") || !strings.Contains(out, "legacy no path") {
+		t.Errorf("default list wrong:\n%s", out)
+	}
+
+	outAll, _, err := execList(t, dataFile, "--all")
+	if err != nil {
+		t.Fatalf("list --all: %v", err)
+	}
+	if !strings.Contains(outAll, "deleted run [deleted]") || !strings.Contains(outAll, "Report: "+missingPath) {
+		t.Errorf("list --all wrong:\n%s", outAll)
+	}
+
+	got, _ := execListJSON(t, dataFile, "--all")
+	if got.Total != 3 || len(got.Runs) != 3 {
+		t.Fatalf("got total=%d len=%d, want 3", got.Total, len(got.Runs))
+	}
+	if got.Runs[0].Deleted || !got.Runs[1].Deleted || got.Runs[2].Deleted {
+		t.Errorf("deleted flags = [%v, %v, %v], want [false, true, false]",
+			got.Runs[0].Deleted, got.Runs[1].Deleted, got.Runs[2].Deleted)
+	}
+}
+
+func TestListAllDeletedHintsAboutAllFlag(t *testing.T) {
+	dir := t.TempDir()
+	dataFile := filepath.Join(dir, "runs.jsonl")
+	saveTestRecords(t, dataFile, store.ResearchResult{
+		ID:             "gone",
+		JSONPath:       filepath.Join(dir, "missing.json"),
+		Depth:          "quick",
+		ResearchResult: agent.ResearchResult{Question: "gone run", Timestamp: time.Now()},
+	})
+
+	out, _, err := execList(t, dataFile)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if !strings.Contains(out, "1 hidden") || !strings.Contains(out, "--all") {
+		t.Errorf("expected hint about hidden deleted run and --all, got: %q", out)
+	}
+
+	rawJSON, _, err := execList(t, dataFile, "--json")
+	if err != nil {
+		t.Fatalf("list --json: %v", err)
+	}
+	var got listOutput
+	if err := json.Unmarshal([]byte(rawJSON), &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got.Total != 0 || got.Runs == nil || len(got.Runs) != 0 {
+		t.Errorf("expected empty non-nil runs slice, got: %+v", got)
+	}
+}
+
+func seedFilterHistory(t *testing.T) string {
+	t.Helper()
+	dataFile := filepath.Join(t.TempDir(), "runs.jsonl")
+	now := time.Date(2026, 7, 1, 9, 0, 0, 0, time.UTC)
+	saveTestRecords(t, dataFile,
+		store.ResearchResult{ID: "1", Depth: "quick", ResearchResult: agent.ResearchResult{
+			Question: "compare wind turbines in 2026", Title: "Offshore Wind Outlook", Model: "openai/gpt-4o", Timestamp: now,
+		}},
+		store.ResearchResult{ID: "2", Depth: "standard", ResearchResult: agent.ResearchResult{
+			Question: "solar battery storage costs", Title: "Grid Storage Economics", Model: "anthropic/claude-sonnet", Timestamp: now.Add(time.Hour),
+		}},
+		store.ResearchResult{ID: "3", Depth: "deep", ResearchResult: agent.ResearchResult{
+			Question: "offshore solar and wind hybrid farms", Title: "Hybrid Renewables", Model: "openai/gpt-5", Timestamp: now.Add(2 * time.Hour),
+		}},
+	)
+	return dataFile
+}
+
+func TestListFiltersByQueryModelAndLimit(t *testing.T) {
+	dataFile := seedFilterHistory(t)
+
+	// Multi-word query spanning title/question and model, case-insensitive.
+	out, _, err := execList(t, dataFile, "-q", "OFFSHORE gpt-4o")
+	if err != nil {
+		t.Fatalf("list -q: %v", err)
+	}
+	if !strings.Contains(out, "Offshore Wind Outlook") || strings.Contains(out, "Hybrid Renewables") || strings.Contains(out, "Grid Storage") {
+		t.Errorf("query mismatch:\n%s", out)
+	}
+
+	// --model matches model substring only.
+	out, _, err = execList(t, dataFile, "--model", "CLAUDE")
+	if err != nil {
+		t.Fatalf("list --model: %v", err)
+	}
+	if !strings.Contains(out, "Grid Storage Economics") || strings.Contains(out, "Offshore Wind") {
+		t.Errorf("--model mismatch:\n%s", out)
+	}
+
+	// -n / --limit caps newest-first; --json keeps full matched count in total.
+	got, _ := execListJSON(t, dataFile, "--model", "openai", "-n", "1")
+	if got.Total != 2 || len(got.Runs) != 1 || got.Runs[0].ID != "3" {
+		t.Errorf("limit json = %+v, want total=2 and newest run id=3", got)
+	}
+
+	out, _, err = execList(t, dataFile, "--query", "quantum")
+	if err != nil || !strings.Contains(out, "no matching research runs") {
+		t.Errorf("no-match: out=%q err=%v", out, err)
+	}
+}
+
+func TestListRejectsInvalidLimit(t *testing.T) {
+	dataFile := filepath.Join(t.TempDir(), "runs.jsonl")
+	for _, bad := range []string{"0", "-2"} {
+		out, _, err := execList(t, dataFile, "--limit", bad, "--json")
+		if err == nil {
+			t.Errorf("--limit %s should fail", bad)
+		}
+		if out != "" {
+			t.Errorf("--limit %s should print nothing to stdout, got: %q", bad, out)
+		}
+	}
+}
+
+func TestListJSONEnvelopeAndSkippedCount(t *testing.T) {
+	workDir := t.TempDir()
+	t.Chdir(workDir)
+	reportPath := filepath.Join(workDir, "reports", "kept.json")
+	mustWriteFile(t, reportPath, `{}`)
+
+	emptyJSON, stderr, err := execList(t, filepath.Join(workDir, "missing.jsonl"), "--json")
+	if err != nil || stderr != "" || !strings.Contains(emptyJSON, `"runs": []`) {
+		t.Fatalf("empty list --json: err=%v stderr=%q out=%s", err, stderr, emptyJSON)
+	}
+
+	dataFile := filepath.Join(workDir, "runs.jsonl")
+	want := listed{
+		ID:         "ok-1",
+		Timestamp:  time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC),
+		Question:   "sample question",
+		Title:      "Sample Title",
+		Model:      "openai/gpt-4o",
+		Provider:   "openrouter.ai",
+		Depth:      "standard",
+		Confidence: "high",
+		Findings:   2,
+		Fetched:    1,
+		Tokens:     1234,
+		DurationMS: 4000,
+		JSONPath:   reportPath,
+		Error:      "partial timeout",
+	}
+	saveTestRecords(t, dataFile, store.ResearchResult{
+		ID: want.ID, JSONPath: reportPath, Depth: want.Depth,
+		ResearchResult: agent.ResearchResult{
+			Question: want.Question, Title: want.Title, Model: want.Model, Provider: want.Provider,
+			Tokens: want.Tokens, Findings: []agent.Finding{{Status: "ok"}, {Status: "degraded"}},
+			Summary:   &agent.Summary{Confidence: want.Confidence},
+			Stages:    []agent.StageStats{{Name: "Plan", WallMS: 1500}, {Name: "Research", WallMS: 2500}},
+			Timestamp: want.Timestamp, Error: want.Error,
+		},
+	})
+	f, err := os.OpenFile(dataFile, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.WriteString("{corrupt\n")
+	_ = f.Close()
+
+	got, stderr := execListJSON(t, dataFile)
+	if stderr != "" {
+		t.Errorf("json mode should not print warning to stderr, got: %q", stderr)
+	}
+	if got.Total != 1 || got.Skipped != 1 || len(got.Runs) != 1 {
+		t.Fatalf("envelope = %+v", got)
+	}
+	if got.Runs[0] != want {
+		t.Errorf("json run entry = %+v, want %+v", got.Runs[0], want)
+	}
+}
+
+func TestListRejectsPositionalArgs(t *testing.T) {
+	_, _, err := execList(t, filepath.Join(t.TempDir(), "runs.jsonl"), "unexpected")
+	if err == nil {
+		t.Fatal("expected positional arg to be rejected")
+	}
+}
+
+func TestFormatListDuration(t *testing.T) {
+	cases := []struct {
+		ms   int64
+		want string
+	}{
+		{450, "450ms"},
+		{1000, "1s"},
+		{1499, "1s"},
+		{1500, "2s"},
+		{59499, "59s"},
+		{59500, "1m00s"},
+		{102000, "1m42s"},
+		{3661000, "1h01m01s"},
+	}
+	for _, tc := range cases {
+		if got := formatListDuration(tc.ms); got != tc.want {
+			t.Errorf("formatListDuration(%d) = %q, want %q", tc.ms, got, tc.want)
+		}
+	}
+}
+
+func TestDisplayPath(t *testing.T) {
+	cwd := filepath.Join(string(filepath.Separator), "work", "proj")
+	cases := []struct {
+		p, want string
+	}{
+		{filepath.Join(cwd, "reports", "a.json"), filepath.Join("reports", "a.json")},
+		{filepath.Join(string(filepath.Separator), "work", "proj2", "a.json"), filepath.Join(string(filepath.Separator), "work", "proj2", "a.json")},
+		{filepath.Join(string(filepath.Separator), "other", "a.json"), filepath.Join(string(filepath.Separator), "other", "a.json")},
+		{"reports/rel.json", "reports/rel.json"},
+	}
+	for _, tc := range cases {
+		if got := displayPath(tc.p, cwd); got != tc.want {
+			t.Errorf("displayPath(%q, %q) = %q, want %q", tc.p, cwd, got, tc.want)
+		}
+	}
+}
