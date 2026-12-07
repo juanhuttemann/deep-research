@@ -56,7 +56,7 @@ func kbCmd() *cobra.Command {
 	}
 	check := &cobra.Command{
 		Use:   "check <question>",
-		Short: "list the saved runs of this same question, newest first",
+		Short: "list saved runs of this same question and related past runs",
 		Args:  cobra.MinimumNArgs(1),
 		RunE:  runKBCheck,
 	}
@@ -115,12 +115,18 @@ func printCheck(w io.Writer, res *kb.CheckResult) {
 	for _, s := range res.Skipped {
 		fmt.Fprintf(w, "skipped %s: %s\n", s.Path, s.Reason)
 	}
-	if res.Total == 0 && res.Unread > 0 {
-		fmt.Fprintf(w, "no earlier run of this question in %s, but %d file(s) could not be read\n", res.Root, res.Unread)
-		return
-	}
 	if res.Total == 0 {
-		fmt.Fprintf(w, "not researched before in %s\n", res.Root)
+		if res.Unread > 0 {
+			fmt.Fprintf(w, "no earlier run of this question in %s, but %d file(s) could not be read\n", res.Root, res.Unread)
+		} else {
+			fmt.Fprintf(w, "not researched before in %s\n", res.Root)
+		}
+		if len(res.Related) > 0 {
+			fmt.Fprintln(w, "related past runs:")
+			for _, r := range res.Related {
+				fmt.Fprintf(w, "  %s  %-8s  %s  %s\n", runDate(r.RunDate), r.State, r.Path, ui.OneLine(r.Question))
+			}
+		}
 		return
 	}
 	fmt.Fprintf(w, "researched before: %d run(s) of this question in %s\n", res.Total, res.Root)

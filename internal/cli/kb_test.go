@@ -704,3 +704,77 @@ func TestKBShowResolvesShortIDAndPrefix(t *testing.T) {
 		t.Fatalf("unknown short ID stdout = %q", missingOut)
 	}
 }
+
+func TestKBCheckRelatedTextOutput(t *testing.T) {
+	root := checkRoot(t)
+	multi := sidecar()
+	multi.Timestamp = time.Date(2026, 3, 2, 10, 0, 0, 0, time.UTC)
+	multi.Question = "Glacier carving\nof deep fjords"
+	writeJSON(t, filepath.Join(root, "multi.json"), multi)
+
+	textOut, _, err := kbRun(t, "check", "--reports", root, "--", "How do glaciers form fjords?")
+	if err != nil {
+		t.Fatalf("check paraphrase text: %v\n%s", err, textOut)
+	}
+	for _, want := range []string{
+		"not researched before in " + root,
+		"related past runs:\n",
+		"2026-03-09  complete  c.json  How do glaciers not carve fjords?",
+		"2026-03-03  failed    d.json  How do glaciers carve fjords?",
+		"e.abc1.partial.json  How do glaciers carve fjords?",
+		"2026-03-02  complete  multi.json  Glacier carving of deep fjords",
+	} {
+		if !strings.Contains(textOut, want) {
+			t.Errorf("text output missing %q:\n%s", want, textOut)
+		}
+	}
+
+	// With unread files and no exact match, text still notes unread files AND prints related past runs.
+	if err := os.WriteFile(filepath.Join(root, "newer.json"), []byte(`{"version":"2","question":"q","report":"r","citations":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	unreadOut, _, err := kbRun(t, "check", "--reports", root, "--", "How do glaciers form fjords?")
+	if err != nil {
+		t.Fatalf("check unread text: %v\n%s", err, unreadOut)
+	}
+	if !strings.Contains(unreadOut, "but 1 file(s) could not be read\nrelated past runs:\n") {
+		t.Errorf("unread text output should include both unread warning and related runs:\n%s", unreadOut)
+	}
+}
+
+func TestKBCheckRelatedWithExactMatchAndJSON(t *testing.T) {
+	root := checkRoot(t)
+	multi := sidecar()
+	multi.Timestamp = time.Date(2026, 3, 2, 10, 0, 0, 0, time.UTC)
+	multi.Question = "Glacier carving of deep fjords"
+	writeJSON(t, filepath.Join(root, "multi.json"), multi)
+
+	// Exact match: text output stays uncluttered (no related section), while JSON still populates both runs and related.
+	exactText, _, err := kbRun(t, "check", "--reports", root, "--", sidecar().Question)
+	if err != nil {
+		t.Fatalf("check exact text: %v\n%s", err, exactText)
+	}
+	if !strings.Contains(exactText, "researched before: 5 run(s)") || strings.Contains(exactText, "related past runs:") {
+		t.Errorf("exact text output should not include related section:\n%s", exactText)
+	}
+	exactJSON, _, err := kbRun(t, "check", "--reports", root, "--json", "--", sidecar().Question)
+	if err != nil {
+		t.Fatalf("check exact json: %v\n%s", err, exactJSON)
+	}
+	var res kb.CheckResult
+	if err := json.Unmarshal([]byte(exactJSON), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Total != 5 || len(res.Related) != 2 || res.Related[0].Path != "c.json" {
+		t.Errorf("exact json: total=%d related=%+v", res.Total, res.Related)
+	}
+
+	// Non-match JSON still emits "related": [] (never null).
+	noneJSON, _, err := kbRun(t, "check", "--reports", root, "--json", "--", "Why is the sea salty?")
+	if err != nil {
+		t.Fatalf("check non-match json: %v\n%s", err, noneJSON)
+	}
+	if !strings.Contains(noneJSON, `"related": []`) {
+		t.Errorf("expected empty related array in JSON:\n%s", noneJSON)
+	}
+}

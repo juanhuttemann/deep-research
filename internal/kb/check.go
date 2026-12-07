@@ -10,6 +10,10 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // Run states in a check, a closed set.
@@ -46,8 +50,12 @@ type CheckResult struct {
 	Root     string  `json:"root"`
 	Runs     []Asked `json:"runs"`
 	// Total counts every run of the question, Runs only the first limit.
-	Total   int    `json:"total"`
-	Skipped []Skip `json:"skipped"`
+	Total int `json:"total"`
+	// Related lists non-exact runs whose question and title cover at least
+	// half of the query's distinctive terms, ranked by overlap then recency,
+	// capped at limit.
+	Related []Asked `json:"related"`
+	Skipped []Skip  `json:"skipped"`
 	// Unread counts the skipped files that may be runs (see unread).
 	Unread int    `json:"unread"`
 	Error  *Error `json:"error"`
@@ -73,16 +81,19 @@ func checkFile(name string) bool {
 // equal once Unicode case is folded and runs of white space are one space.
 // Punctuation, numbers and wording count. "cheaper than" and "more
 // expensive than" share nearly every word and ask the opposite, so a
-// question reworded is not this one; drsh kb search finds those.
+// question reworded is not an exact match; Check surfaces close paraphrases
+// separately under Related with their verbatim questions.
 func SameQuestion(a, b string) bool {
 	return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
 }
 
 // Check finds the saved runs of question under the root, newest first, at
-// most limit; finished, failed and stopped ones alike. It reads only each
-// file's head, never the index. A missing root has none.
+// most limit; finished, failed and stopped ones alike. Non-exact runs whose
+// question and title overlap the query's distinctive terms are returned in
+// Related, ranked by overlap coverage then recency, also capped at limit.
+// It reads only each file's head, never the index. A missing root has none.
 func (a Base) Check(ctx context.Context, question string, limit int) (*CheckResult, error) {
-	res := &CheckResult{KB: Version, Question: question, Root: a.Root, Runs: []Asked{}, Skipped: []Skip{}}
+	res := &CheckResult{KB: Version, Question: question, Root: a.Root, Runs: []Asked{}, Related: []Asked{}, Skipped: []Skip{}}
 	root, err := os.OpenRoot(a.Root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return res, nil
@@ -96,7 +107,9 @@ func (a Base) Check(ctx context.Context, question string, limit int) (*CheckResu
 		return res, errorf(CodeRootUnreadable, "cannot list %s: %v", a.Root, err)
 	}
 	res.Skipped = append(res.Skipped, skips...)
+	qTerms := foldTokens(question)
 	var all []Asked
+	var related []relatedRun
 	for _, rel := range files {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -111,6 +124,10 @@ func (a Base) Check(ctx context.Context, question string, limit int) (*CheckResu
 		}
 		if SameQuestion(h.Question, question) {
 			all = append(all, asked(rel, h))
+			continue
+		}
+		if score := relatedScore(qTerms, h); score >= minCoverage {
+			related = append(related, relatedRun{run: asked(rel, h), score: score})
 		}
 	}
 	slices.SortFunc(all, func(x, y Asked) int {
@@ -119,7 +136,99 @@ func (a Base) Check(ctx context.Context, question string, limit int) (*CheckResu
 	res.Total = len(all)
 	res.Unread = unread(res.Skipped)
 	res.Runs = append(res.Runs, all[:min(limit, len(all))]...)
+	res.Related = topRelated(related, limit)
 	return res, nil
+}
+
+type relatedRun struct {
+	run   Asked
+	score float64
+}
+
+func topRelated(related []relatedRun, limit int) []Asked {
+	slices.SortFunc(related, func(x, y relatedRun) int {
+		return cmp.Or(
+			cmp.Compare(y.score, x.score),
+			newerFirst(deref(x.run.RunDate), deref(y.run.RunDate)),
+			strings.Compare(x.run.Path, y.run.Path),
+		)
+	})
+	n := min(limit, len(related))
+	out := make([]Asked, 0, n)
+	for _, r := range related[:n] {
+		out = append(out, r.run)
+	}
+	return out
+}
+
+func relatedScore(qTerms []string, h Head) float64 {
+	if len(qTerms) == 0 {
+		return 0
+	}
+	cTerms := foldTokens(h.Question + " " + h.Title)
+	return overlapCoverage(qTerms, cTerms)
+}
+
+// foldTokens splits s into unique case- and accent-folded alphanumeric tokens
+// with common English stop words dropped, staying pure Go so Check never
+// touches SQLite.
+func foldTokens(s string) []string {
+	var buf strings.Builder
+	seen := map[string]bool{}
+	var out []string
+	flush := func() {
+		if buf.Len() == 0 {
+			return
+		}
+		tok := buf.String()
+		buf.Reset()
+		if !stopWords[tok] && !seen[tok] {
+			seen[tok] = true
+			out = append(out, tok)
+		}
+	}
+	for _, r := range norm.NFD.String(s) {
+		if unicode.Is(unicode.Mn, r) {
+			continue
+		}
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			buf.WriteRune(unicode.ToLower(r))
+			continue
+		}
+		flush()
+	}
+	flush()
+	return out
+}
+
+func overlapCoverage(qTerms, cTerms []string) float64 {
+	if len(qTerms) == 0 || len(cTerms) == 0 {
+		return 0
+	}
+	hits := 0
+	for _, q := range qTerms {
+		for _, c := range cTerms {
+			if termMatch(q, c) {
+				hits++
+				break
+			}
+		}
+	}
+	return float64(hits) / float64(len(qTerms))
+}
+
+// termMatch reports whether two folded tokens are equal or one is a prefix of
+// the other with the shorter token at least minPrefixRunes long, so singular
+// and plural forms ("glacier"/"glaciers") match in either direction without
+// short words ("ice"/"ai") over-matching.
+func termMatch(a, b string) bool {
+	if a == b {
+		return true
+	}
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	return utf8.RuneCountInString(a) >= minPrefixRunes && strings.HasPrefix(b, a)
 }
 
 // readHead reads rel's head. A checkpoint records no finishing time, so

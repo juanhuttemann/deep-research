@@ -1168,15 +1168,25 @@ checkpoint, `.partial.json`, which `--resume` continues; dated when it was
 last written). The same question means equal once case is set aside (simple
 Unicode case folding) and runs of spaces, tabs and newlines are one space;
 punctuation, numbers and wording count, so "cheaper than" and "more
-expensive than" are two questions. A reworded question is `search`'s to
-find. It reads only the head of each file (the question, title, date and
-outcome come before the pages), never the index: about 0.3 s for 312 runs.
-It looks where `search` does, checkpoints included; replays and traces are
-not runs of their own. `--limit` (1–100) counts runs; `total` counts them
-all. Files it passed over are listed in `skipped`, and `unread` counts those
-that may be runs (every reason but `not_a_run`). With no match and any
-unread, the text says so rather than "not researched before": one of them
-may be a run of the question.
+expensive than" are two questions. Non-exact runs (complete, failed or
+stopped) whose question and title cover at least half of the query's
+distinctive terms (Unicode case- and accent-folded, common English words
+dropped, exact or bidirectional 4+ character prefix match) are also
+returned as `related`, ranked by term overlap then newest first, capped by
+`--limit`; stopword-only queries return no related runs. When no exact
+match is found, text output still says so and then lists `related past
+runs:` with each run's date, state, path and verbatim question so you can
+tell whether a paraphrase answers yours; broader source lookup remains
+`search`'s job. `check` reads only the head of each file (the question,
+title, date and outcome come before the pages), never the index: about
+0.3 s for 312 runs. It looks where `search` does, checkpoints included;
+replays and traces are not runs of their own. `--limit` (1–100) caps both
+`runs` and `related`; `total` counts all exact runs. Files it passed over
+are listed in `skipped`, and `unread` counts those that may be runs (every
+reason but `not_a_run`). With no exact match and any unread, the text says
+so rather than "not researched before" (still listing `related past runs:`
+below if any matched): one of the unread files may be a run of the
+question.
 
 Not searched: checkpoints (`.partial.json`), traces, replays (`replay/`),
 edit histories, drsh helper JSON files (saved plans, clarifying questions or
@@ -1216,9 +1226,11 @@ before drsh recorded it),
 
 `check` prints `{"kb": 1, "question": "…", "root": "reports", "runs":
 [{"path": "…", "question": "…", "title": "…", "run_date": "…", "state":
-"complete"}], "total": 1, "skipped": […], "unread": 0, "error": null}`; `state` is
-`complete`, `failed` or `stopped`. No earlier run is `"runs": []`, `"total":
-0`, exit 0, which a failed check (an `error`, exit 1) never is.
+"complete"}], "total": 1, "related": […], "skipped": […], "unread": 0,
+"error": null}`; `related` holds non-exact runs in the same entry shape
+(capped by `--limit`, always `[]` when empty), and `state` is `complete`,
+`failed` or `stopped`. No earlier exact run is `"runs": []`, `"total": 0`,
+exit 0, which a failed check (an `error`, exit 1) never is.
 
 `text_kind` is `page_text`, `search_snippet`, `unknown` or `null` (no
 text). `error.code` is one of `root_unreadable`, `not_found`,

@@ -84,7 +84,7 @@ if (args[0] === "kb") {
 		// The fixture's runs are of its own question; any other is new.
 		const checked = JSON.parse(readFileSync(join(fixtures, "kb-check.json"), "utf8").replaceAll('"REPORTS"', JSON.stringify(reports)));
 		const question = args[args.length - 1];
-		if (question !== checked.question) Object.assign(checked, { question, runs: [], total: 0 });
+		if (question !== checked.question) Object.assign(checked, { question, runs: [], total: 0, related: [] });
 		process.stdout.write(JSON.stringify(checked) + "\n");
 		process.exit(0);
 	}

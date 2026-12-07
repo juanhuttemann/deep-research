@@ -7,6 +7,23 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Added
 
+- Related/paraphrased past run detection in `drsh kb check`:
+  - `drsh kb check --json` keeps `kb: 1`, `runs`, and `total` strictly
+    exact-match while adding an additive `related` array (same entry shape,
+    always present as `[]` when empty, capped by `--limit`). Non-exact
+    complete, failed, and stopped runs whose question and title cover at
+    least half of the query's distinctive terms (pure-Go Unicode case and
+    accent folding, English stopwords dropped, exact or bidirectional
+    4+ rune prefix matching; no SQLite index touched) are ranked by overlap
+    coverage then recency.
+  - In human text output, when no exact match is found (`total == 0`) and
+    related runs exist (including alongside unread-file warnings),
+    `drsh kb check` prints a `related past runs:` section with each run's
+    date, state, path, and single-line verbatim question.
+  - The Pi extension (`integrations/pi`) accepts the additive `related`
+    field in `research_kb` (`action: "check"`) and surfaces related past
+    runs in tool output when no exact match is found while keeping plan
+    review exact-only.
 - Deterministic 12-character hex short capture IDs (`short_id`, derived as
   `sha256(id)[:12]`) in `drsh kb` alongside full `a1.*` capture IDs:
   - `drsh kb search` prints 12-character short IDs by default in human text

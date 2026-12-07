@@ -131,6 +131,9 @@ test("a check reads as each earlier run of the question, or as none", () => {
 	for (const bad of [
 		{ kb: 1, question: "q", root: "/r", runs: [{}], total: 1, skipped: [], error: null },
 		{ ...res, runs: [{ ...res.runs[0], state: "done" }] },
+		{ ...res, related: "not-an-array" },
+		{ ...res, related: [{}] },
+		{ ...res, related: [{ ...res.runs[0], state: "done" }] },
 		{ ...res, total: 0 },
 		{ ...res, total: 1.5 },
 		{ ...res, unread: "1" },
@@ -138,6 +141,20 @@ test("a check reads as each earlier run of the question, or as none", () => {
 	]) {
 		assert.throws(() => readKB(ok(JSON.stringify(bad)), "check"), /incomplete answer/, JSON.stringify(bad));
 	}
+	// Legacy drsh without the related field still parses cleanly.
+	const legacy = JSON.parse(checkJSON());
+	delete legacy.related;
+	assert.equal(readKB<CheckResult>(ok(JSON.stringify(legacy)), "check").total, 1);
+
+	// Related past runs appear in checkText when there is no exact match (including alongside unread warnings),
+	// stay out of checkText when exact matches exist, and leave plan-review earlierLines exact-only.
+	const rel = { ...res.runs[0], path: "run-2/Glaciers.json", question: "Glacier carving\nof fjords", state: "stopped" as const };
+	const withRel: CheckResult = { ...res, question: "How do glaciers form fjords?", runs: [], total: 0, related: [rel] };
+	const relText = checkText(withRel);
+	assert.match(relText, /was not researched before[\s\S]*Related past runs[\s\S]*2026-03-01 · stopped, can be resumed · run-2\/Glaciers\.json · "Glacier carving of fjords"/);
+	assert.match(checkText({ ...withRel, skipped: [{ path: "x.json", reason: "unreadable" }], unread: 1 }), /But 1 saved file could not be read[\s\S]*Related past runs/);
+	assert.ok(!/Related past runs/.test(checkText({ ...res, related: [rel] })));
+	assert.deepEqual(earlierLines(withRel), []);
 });
 
 // drsh 0.44 names the reader that saved a capture's text; a capture from

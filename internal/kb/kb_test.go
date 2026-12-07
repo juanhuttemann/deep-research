@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -732,5 +733,142 @@ func TestPickShortMatchFormatting(t *testing.T) {
 	})
 	if code(err) != CodeAmbiguousID || !strings.Contains(err.Error(), "use the full a1.* ID") {
 		t.Errorf("identical short_id collision: %v", err)
+	}
+}
+
+func writeHeadFile(t *testing.T, path string, h Head) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func jsonHeadReader(r io.Reader, _ bool) (Head, error) {
+	var h Head
+	if err := json.NewDecoder(r).Decode(&h); err != nil {
+		return Head{}, Rejected(SkipInvalidJSON, err)
+	}
+	return h, nil
+}
+
+func TestCheckRelatedMatchesParaphrasesAndRanking(t *testing.T) {
+	root := t.TempDir()
+	// Exact match: must stay in Runs, never duplicated in Related.
+	writeHeadFile(t, filepath.Join(root, "exact.json"), Head{
+		Question: "How do glaciers carve fjords?", Title: "Glacial fjords", RunDate: day(1), State: StateComplete,
+	})
+	// Full-coverage paraphrase (word swap + punctuation change), older date.
+	writeHeadFile(t, filepath.Join(root, "swap-old.json"), Head{
+		Question: "Fjords: how glaciers carve them", RunDate: day(2), State: StateComplete,
+	})
+	// Full-coverage paraphrase, newer date, failed run -> ranks above swap-old.
+	writeHeadFile(t, filepath.Join(root, "swap-new.json"), Head{
+		Question: "Carve fjords with glaciers", RunDate: day(5), State: StateFailed,
+	})
+	// Full-coverage via Question + Title combination ("carved" matches "carve"), undated -> ranks after dated full-coverage matches.
+	writeHeadFile(t, filepath.Join(root, "title-match.json"), Head{
+		Question: "Coastal valley carved", Title: "Glacier fjord formation", State: StateComplete,
+	})
+	// 2/3 coverage stopped checkpoint -> ranks after 3/3 matches.
+	cp := filepath.Join(root, "partial.abc1.partial.json")
+	writeHeadFile(t, cp, Head{
+		Question: "Glacier fjord depth overview", State: StateComplete,
+	})
+	// 1/3 coverage -> below 0.5 threshold, excluded.
+	writeHeadFile(t, filepath.Join(root, "low.json"), Head{
+		Question: "How do rivers carve canyons?", RunDate: day(9), State: StateComplete,
+	})
+
+	base := Base{Root: root, Head: jsonHeadReader}
+	res, err := base.Check(context.Background(), "How do glaciers carve fjords?", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Total != 1 || len(res.Runs) != 1 || res.Runs[0].Path != "exact.json" {
+		t.Fatalf("exact runs = %+v (total %d), want only exact.json", res.Runs, res.Total)
+	}
+	var got []string
+	for _, r := range res.Related {
+		got = append(got, r.Path+":"+r.State)
+	}
+	want := []string{
+		"swap-new.json:failed",
+		"swap-old.json:complete",
+		"title-match.json:complete",
+		"partial.abc1.partial.json:stopped",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("related = %v, want %v", got, want)
+	}
+
+	// Limit caps Related independently.
+	capped, err := base.Check(context.Background(), "How do glaciers carve fjords?", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(capped.Related) != 2 || capped.Related[0].Path != "swap-new.json" || capped.Related[1].Path != "swap-old.json" {
+		t.Errorf("capped related = %+v, want top 2", capped.Related)
+	}
+
+	// Missing root still returns non-nil empty Related slice.
+	missing, err := Base{Root: filepath.Join(root, "missing"), Head: jsonHeadReader}.Check(context.Background(), "glacier", 10)
+	if err != nil || missing.Related == nil || len(missing.Related) != 0 {
+		t.Errorf("missing root related = %#v (%v), want []Asked{}", missing.Related, err)
+	}
+}
+
+func TestCheckRelatedTokenizationPrefixAndNonMatches(t *testing.T) {
+	root := t.TempDir()
+	for _, f := range []struct {
+		name string
+		head Head
+	}{
+		{"accent.json", Head{Question: "Énergie solaire en France", RunDate: day(1), State: StateComplete}},
+		{"plural.json", Head{Question: "Glaciers and fjords", RunDate: day(2), State: StateComplete}},
+		{"singular.json", Head{Question: "Glacier fjord study", RunDate: day(3), State: StateComplete}},
+		{"short-trap.json", Head{Question: "Iceberg aim study", RunDate: day(4), State: StateComplete}},
+		{"opposite.json", Head{Question: "Is wind more expensive than solar?", RunDate: day(5), State: StateComplete}},
+		{"unit.json", Head{Question: "Best 4K monitors under 500", RunDate: day(6), State: StateComplete}},
+	} {
+		writeHeadFile(t, filepath.Join(root, f.name), f.head)
+	}
+	base := Base{Root: root, Head: jsonHeadReader}
+
+	cases := []struct {
+		name      string
+		query     string
+		wantPaths []string
+	}{
+		{"accent folding", "Energie solaire en France", []string{"accent.json"}},
+		{"singular query matches plural and singular", "glacier fjord", []string{"singular.json", "plural.json"}},
+		{"plural query matches singular and plural", "glaciers fjords", []string{"singular.json", "plural.json"}},
+		{"short tokens do not prefix-match", "ice ai", nil},
+		{"dropped unit still matches", "Best 4K monitors under 500 USD", []string{"unit.json"}},
+		{"opposite meaning surfaces verbatim", "Is wind cheaper than solar?", []string{"opposite.json"}},
+		{"stopword-only query", "What is it?", nil},
+		{"stopword-only overlap", "What is the deepest trench in the ocean?", nil},
+	}
+	for _, tc := range cases {
+		res, err := base.Check(context.Background(), tc.query, 10)
+		if err != nil {
+			t.Fatalf("%s (%q): %v", tc.name, tc.query, err)
+		}
+		if len(res.Runs) != 0 {
+			t.Errorf("%s (%q): unexpected exact runs %+v", tc.name, tc.query, res.Runs)
+		}
+		var got []string
+		for _, r := range res.Related {
+			got = append(got, r.Path)
+		}
+		if !slices.Equal(got, tc.wantPaths) {
+			t.Errorf("%s (%q): related paths = %v, want %v", tc.name, tc.query, got, tc.wantPaths)
+		}
 	}
 }

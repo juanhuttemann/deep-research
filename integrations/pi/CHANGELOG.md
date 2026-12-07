@@ -8,6 +8,13 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- `research_kb` (`action: "check"`) now lists related/paraphrased past runs
+  with their verbatim questions when `drsh kb check` finds no exact match
+  (plan review remains exact-only; older drsh binaries without `related`
+  continue to work unchanged).
+
 ## [0.13.0] - 2026-12-05
 
 ### Added

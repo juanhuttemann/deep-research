@@ -75,7 +75,7 @@ export type ShowResult = { kb: 1; capture: Capture | null; error: KBError | null
 // error, its report incomplete) or stopped (a checkpoint, resumable).
 type Asked = { path: string; question: string; title: string | null; run_date: string | null; state: "complete" | "failed" | "stopped" };
 
-export type CheckResult = { kb: 1; question: string; root: string; runs: Asked[]; total: number; skipped: Skip[]; unread?: number; error: KBError | null };
+export type CheckResult = { kb: 1; question: string; root: string; runs: Asked[]; total: number; related?: Asked[]; skipped: Skip[]; unread?: number; error: KBError | null };
 
 type Answer = SearchResult | ShowResult | CheckResult;
 
@@ -130,17 +130,19 @@ function wholeSearch(s: SearchResult): boolean {
 }
 
 const states = new Set(["complete", "failed", "stopped"]);
+const wholeAsked = (r: unknown) => wholeRun(r) && states.has((r as Asked).state) && ((r as Asked).run_date === null || typeof (r as Asked).run_date === "string");
 
 function wholeCheck(c: CheckResult): boolean {
 	return (
 		typeof c.question === "string" &&
 		typeof c.root === "string" &&
 		Array.isArray(c.runs) &&
+		(c.related === undefined || (Array.isArray(c.related) && c.related.every(wholeAsked))) &&
 		Array.isArray(c.skipped) &&
 		wholeCount(c.unread) &&
 		Number.isInteger(c.total) &&
 		c.total >= c.runs.length &&
-		c.runs.every((r) => wholeRun(r) && states.has(r.state) && (r.run_date === null || typeof r.run_date === "string"))
+		c.runs.every(wholeAsked)
 	);
 }
 
@@ -303,13 +305,20 @@ function askedLine(r: Asked): string {
 }
 
 // checkText is a check as the model reads it: whether this exact question
-// was researched before, and each run, newest first.
+// was researched before, and each run, newest first; when there is no exact
+// match, any closely related past runs are listed with their verbatim questions.
 export function checkText(res: CheckResult): string {
 	const note = unreadNote(res);
 	if (res.total === 0) {
 		const scope = `(the same question; a reworded one is found by action search)`;
-		if (!note) return `"${res.question}" was not researched before under ${res.root} ${scope}.`;
-		return `No earlier run of "${res.question}" under ${res.root} ${scope}. But ${note}.`;
+		const head = note
+			? `No earlier run of "${res.question}" under ${res.root} ${scope}. But ${note}.`
+			: `"${res.question}" was not researched before under ${res.root} ${scope}.`;
+		const related = res.related ?? [];
+		if (related.length === 0) return head;
+		const lines = [head, "", "Related past runs (different wording; check whether any covers the question):"];
+		for (const r of related) lines.push(`- ${askedLine(r)} · "${r.question.replace(/\s+/g, " ").trim()}"`);
+		return cap(lines.join("\n"));
 	}
 	const lines = [`"${res.question}" was researched before: ${res.total} run(s) under ${res.root}, newest first:`];
 	for (const r of res.runs) lines.push(`- ${askedLine(r)}`);
