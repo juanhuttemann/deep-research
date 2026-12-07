@@ -2617,7 +2617,7 @@ func TestSessionsOmitsLockedCheckpoints(t *testing.T) {
 
 func TestPickRowPreservesNoteInNarrowTerminal(t *testing.T) {
 	note := "Dec 6 12:00 · run 2 · stopped"
-	longTitle := "What is the long-term impact of grid-scale battery storage on wholesale electricity prices across Europe?"
+	longTitle := "What is the long-term impact of coastal lighthouse automation on maritime navigation logs across Europe?"
 	shortTitle := "Short question"
 
 	for _, colored := range []bool{false, true} {
@@ -3224,8 +3224,8 @@ func TestPDFSourceListIsCompact(t *testing.T) {
 // context to put in the reader's terms.
 func TestSummarizerStatesLimitsInTheReadersTerms(t *testing.T) {
 	a := &agent.Analysis{
-		Claims: []agent.Claim{{ID: "c1", Text: "LFP packs cost $81/kWh", Status: statusPartial}},
-		Conclusions: []agent.Recommendation{{Statement: "LFP was cheaper than NMC in 2024", Claims: []string{"c1"},
+		Claims: []agent.Claim{{ID: "c1", Text: "Brick kilns cost $81/unit", Status: statusPartial}},
+		Conclusions: []agent.Recommendation{{Statement: "Brick was cheaper than slate in 2024", Claims: []string{"c1"},
 			Blocked: "it does not follow from its claims: it states 2024, which none of its claims states"}},
 	}
 	p := summarizePrompt("q", a, &agent.FactCheckResult{}, nil, true)

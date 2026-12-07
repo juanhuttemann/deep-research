@@ -2530,7 +2530,7 @@ func TestPDFWrapKeepsWordsWhole(t *testing.T) {
 // Tables were flattened into "cell — cell — cell" runs of text with no
 // columns at all.
 func TestPDFTablesRenderAsColumns(t *testing.T) {
-	pdf := buildReportPDF("| Dimension | LFP | Sodium-ion |\n|---|---|---|\n| Safety | Proven | Assessed |\n| Cost | Lower | Higher |\n", "", nil)
+	pdf := buildReportPDF("| Dimension | Oak | Sandstone |\n|---|---|---|\n| Safety | Proven | Assessed |\n| Cost | Lower | Higher |\n", "", nil)
 	texts := pdfTexts(t, pdf)
 	if strings.Contains(string(pdf), "—") || strings.Contains(string(pdf), `\227`) || strings.Contains(string(pdf), "|") {
 		t.Error("table cells are still joined by delimiters")
@@ -2597,7 +2597,7 @@ func TestPDFLinksAreClickableAndKeepTheURL(t *testing.T) {
 // A long URL broke mid-word at an arbitrary character and could overflow
 // the line; it must break at its own separators and stay inside the margin.
 func TestPDFLongURLsStayInsideTheMargin(t *testing.T) {
-	url := "https://www.downgraf.com/general/sodium-ion-battery-for-home-storage-best-brands-buyers-guide-2026-with-a-very-long-tail/"
+	url := "https://www.example.com/archive/wooden-bridge-maintenance-handbook-field-edition-2026-with-a-very-long-tail/"
 	texts := pdfTexts(t, buildReportPDF("Source: ["+url+"]("+url+") and ["+url+"]("+url+")", "", nil))
 	for _, tx := range texts {
 		if right := tx.x + pdfWidth(tx.text, pdfFont(tx.font-1), tx.size); right > pdfPageWidth-pdfMargin+0.01 {
@@ -2657,7 +2657,7 @@ func TestPDFPrintsEachLinkDestinationOnce(t *testing.T) {
 // A URL's closing parenthesis was a break point of its own and could start
 // the next line alone.
 func TestPDFURLKeepsItsClosingParenthesis(t *testing.T) {
-	for _, piece := range splitURL("(https://homepowermatrix.com/sodium-ion-batteries-home-backup/)") {
+	for _, piece := range splitURL("(https://example.com/field-notes/wooden-bridge-inspection-log/)") {
 		if piece == ")" {
 			t.Fatal("closing parenthesis split from the URL")
 		}
@@ -4915,7 +4915,7 @@ func TestSessionsOmitsHelperAndInvalidJSONFiles(t *testing.T) {
 // name, without flooding the activity tail, unhiding the Research status row,
 // or repeating "running" lines in plain log mode.
 func TestResearchStreamsURLSuggestionProgressAndThinking(t *testing.T) {
-	const topic = "Grid storage"
+	const topic = "Canal locks"
 	thinkingSent := make(chan struct{})
 	release := make(chan struct{})
 	var releaseOnce sync.Once
@@ -4925,7 +4925,7 @@ func TestResearchStreamsURLSuggestionProgressAndThinking(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		flusher, _ := w.(http.Flusher)
-		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning\":\"Checking official grid publications.\"}}]}\n\n")
+		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning\":\"Checking harbour archive publications.\"}}]}\n\n")
 		if flusher != nil {
 			flusher.Flush()
 		}
@@ -4939,7 +4939,7 @@ func TestResearchStreamsURLSuggestionProgressAndThinking(t *testing.T) {
 		case <-r.Context().Done():
 			return
 		}
-		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{\\\"findings\\\":[{\\\"title\\\":\\\"Grid report\\\",\\\"content\\\":\\\"overview\\\",\\\"url\\\":\\\"https://grid.example/report\\\"}]}\"},\"finish_reason\":\"stop\"}]}\n\n")
+		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{\\\"findings\\\":[{\\\"title\\\":\\\"Canal report\\\",\\\"content\\\":\\\"overview\\\",\\\"url\\\":\\\"https://canal.example/report\\\"}]}\"},\"finish_reason\":\"stop\"}]}\n\n")
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	}))
 	ctx, cancel := context.WithCancel(context.Background())
@@ -4974,9 +4974,9 @@ func TestResearchStreamsURLSuggestionProgressAndThinking(t *testing.T) {
 	go func() {
 		defer close(done)
 		d.research(ctx, &Plan{
-			Question:   "Grid storage capacity",
+			Question:   "Canal lock throughput",
 			MaxSources: 3,
-			SubTopics:  []agent.SubTopic{{ID: "1", Name: topic, Query: "grid storage capacity"}},
+			SubTopics:  []agent.SubTopic{{ID: "1", Name: topic, Query: "canal lock throughput"}},
 		})
 	}()
 
@@ -5038,14 +5038,14 @@ func assertLiveResearchState(t *testing.T, r *Renderer, liveLine string) {
 func assertResearchStreamEvents(t *testing.T, timeline []Event, plainOut string, live *Renderer, topic string) {
 	t.Helper()
 	assertResearchTimeline(t, timeline, topic)
-	if n := strings.Count(plainOut, "[1] Grid storage — running"); n != 1 {
+	if n := strings.Count(plainOut, "[1] Canal locks — running"); n != 1 {
 		t.Errorf("plain log printed running %d times, want 1:\n%s", n, plainOut)
 	}
 	live.mu.Lock()
 	live.view = phaseView{phase: "Research"}
 	pv := strings.Join(live.viewContent(), "\n")
 	live.mu.Unlock()
-	if !strings.Contains(pv, topic) || !strings.Contains(pv, "Checking official grid publications.") {
+	if !strings.Contains(pv, topic) || !strings.Contains(pv, "Checking harbour archive publications.") {
 		t.Errorf("Research phase view missing topic-labelled reasoning:\n%s", pv)
 	}
 }
@@ -5060,7 +5060,7 @@ func assertResearchTimeline(t *testing.T, timeline []Event, topic string) {
 				t.Errorf("URL-suggestion progress event set SubState = %q, want empty", e.SubState)
 			}
 		}
-		if e.Type == Thinking && e.Phase == "Research" && e.SubID == "1" && e.Part == topic && strings.Contains(e.Detail, "Checking official grid publications.") {
+		if e.Type == Thinking && e.Phase == "Research" && e.SubID == "1" && e.Part == topic && strings.Contains(e.Detail, "Checking harbour archive publications.") {
 			sawThinking = true
 		}
 	}

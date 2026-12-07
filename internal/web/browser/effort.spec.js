@@ -26,12 +26,12 @@ const infoSettings = [
 ];
 const qs = [{ id: "q1", text: "Which region?", options: ["EU", "US"] }];
 const basePlan = {
-  question: "Compare grid storage costs",
+  question: "Compare municipal ferry operating costs",
   depth: { key: "standard", label: "Standard" },
   max_sources: 8,
   sub_topics: [
-    { id: "1", name: "Batteries", query: "grid battery storage cost" },
-    { id: "2", name: "Pumped hydro", query: "pumped hydro storage cost" },
+    { id: "1", name: "Hull maintenance", query: "municipal ferry hull maintenance cost" },
+    { id: "2", name: "Crew scheduling", query: "municipal ferry crew scheduling cost" },
   ],
   questions: qs,
   clarifications: [{ question: "Which region?", answer: "EU" }],

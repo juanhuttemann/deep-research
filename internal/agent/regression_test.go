@@ -2342,7 +2342,7 @@ func searchSSEServer(t *testing.T, reasoning, content string) (*httptest.Server,
 // topic part, and route progress ticks to the sub-agent's WithSearchStatus
 // callback rather than the global status channel.
 func TestSearchStreamsProgressWithoutJSONMode(t *testing.T) {
-	const topic = "Grid storage"
+	const topic = "Tidal archives"
 	const reasoning = "Checking tidal storage references"
 	for _, mode := range []string{"recall", "readNamed", "replaceUnread"} {
 		t.Run(mode, func(t *testing.T) {
@@ -2479,7 +2479,7 @@ func TestSearchStatusFallbackAndRetryWait(t *testing.T) {
 		globalStatus = append(globalStatus, msg)
 		mu.Unlock()
 	})
-	ctx := WithSearchStatus(WithPart(context.Background(), "Grid storage"), func(msg string) {
+	ctx := WithSearchStatus(WithPart(context.Background(), "Canal locks"), func(msg string) {
 		mu.Lock()
 		topicStatus = append(topicStatus, msg)
 		mu.Unlock()
@@ -2496,12 +2496,12 @@ func TestSearchStatusFallbackAndRetryWait(t *testing.T) {
 	}
 	mu.Unlock()
 
-	if _, err := a.ResearchDetail(WithPart(context.Background(), "Grid storage"), "q", nil); err != nil {
+	if _, err := a.ResearchDetail(WithPart(context.Background(), "Canal locks"), "q", nil); err != nil {
 		t.Fatalf("ResearchDetail fallback: %v", err)
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if !slices.ContainsFunc(globalStatus, func(s string) bool { return strings.HasPrefix(s, "suggesting URLs Grid storage — ") }) {
+	if !slices.ContainsFunc(globalStatus, func(s string) bool { return strings.HasPrefix(s, "suggesting URLs Canal locks — ") }) {
 		t.Errorf("global status fallback = %q, want part-labelled suggesting URLs status", globalStatus)
 	}
 }
