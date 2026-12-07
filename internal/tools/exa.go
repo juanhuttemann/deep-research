@@ -105,11 +105,20 @@ func (c *ExaClient) ScrapeURL(ctx context.Context, fetchURL string) (*ScrapedCon
 			} `json:"error"`
 		} `json:"statuses"`
 	}
-	// "fallback" crawls live only when Exa has no cached copy, which is most
-	// of what a search result links to and cheaper than always crawling.
-	err := c.post(ctx, "/contents", map[string]any{
-		"urls": []string{fetchURL}, "text": true, "livecrawl": "fallback",
-	}, &data)
+	payload := map[string]any{
+		"urls": []string{fetchURL},
+		"text": true,
+	}
+	if freshScrape(ctx) {
+		// Force a live crawl for --revisit: Exa replaced livecrawl: "always"
+		// with maxAgeHours: 0 and rejects requests that send both together.
+		payload["maxAgeHours"] = 0
+	} else {
+		// "fallback" crawls live only when Exa has no cached copy, which is
+		// most of what a search result links to and cheaper than always crawling.
+		payload["livecrawl"] = "fallback"
+	}
+	err := c.post(ctx, "/contents", payload, &data)
 	if err != nil {
 		return nil, err
 	}
@@ -126,5 +135,5 @@ func (c *ExaClient) ScrapeURL(ctx context.Context, fetchURL string) (*ScrapedCon
 		return nil, errEmptyScrape
 	}
 	r := data.Results[0]
-	return &ScrapedContent{URL: fetchURL, Title: r.Title, Content: truncateUTF8(r.Text, c.ContentLimit), Reader: ReaderExaContents}, nil
+	return &ScrapedContent{URL: fetchURL, FinalURL: strings.TrimSpace(r.URL), Title: r.Title, Content: truncateUTF8(r.Text, c.ContentLimit), Reader: ReaderExaContents}, nil
 }

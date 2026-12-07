@@ -15,7 +15,26 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   redirect scoping, a 50-page cap, a 30s parse timeout, and panic recovery so
   malformed, encrypted, scanned, oversized or timed-out PDFs degrade cleanly to
   search snippets. When `liteparse_path` is configured, LiteParse (`liteparse`)
-  continues to take precedence; `--revisit` stays HTML-only (`direct/1`).
+  continues to take precedence.
+- PDF extraction and configured-scraper fallback in `--revisit`:
+  - `SearchTools.directReader()` now reads PDFs directly (keeping dial-time
+    SSRF checks, hop-by-hop `--domains` redirect enforcement, and `FinalURL`),
+    using LiteParse (`liteparse`) when `liteparse_path` is set and the built-in
+    pure-Go PDF parser (`direct-pdf/1`) otherwise. Both report
+    `not_comparable` (`reader_unknown`) in `compareText`, leaving `direct/1`
+    HTML diffing untouched.
+  - When direct reading fails on an empty JavaScript shell, bot challenge,
+    unsupported content type, or HTTP refusal (`401`, `403`, `429`, `451`),
+    `--revisit` now falls back to a configured external scraper (`firecrawl`,
+    `exa`, or `tavily`) with live/uncached fetch options (Firecrawl `maxAge: 0`
+    and `storeInCache: false`; Exa `maxAgeHours: 0`; Tavily `/extract` fetches
+    live). Static HTML pages still run through `direct/1` first, and missing
+    pages (`404`, `410`), server errors, off-scope redirects, private targets,
+    and cancelled reads never fall back.
+  - Firecrawl (`metadata.url` / `metadata.sourceURL`), Exa (`results[0].url`),
+    and Tavily (`results[0].url`) now populate `ScrapedContent.FinalURL`, and
+    `--revisit` rejects off-scope (`out_of_scope`) or private
+    (`target_rejected`) fallback final URLs.
 
 ### Changed
 

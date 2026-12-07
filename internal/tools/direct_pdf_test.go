@@ -1109,33 +1109,46 @@ func TestDirectPDFValidPDF15XRefStreamWithPredictor12(t *testing.T) {
 	}
 }
 
-func TestDirectPDFWiringAndRevisitStaysHTMLOnly(t *testing.T) {
+func TestDirectPDFWiringIncludesRevisit(t *testing.T) {
 	st, err := NewSearchToolsFrom(Options{SearXNGURL: "http://127.0.0.1:1", Scraper: ScraperDirect}, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, ok := st.Scraper.(*DirectClient); !ok || d.Docs != nil || d.BuiltinPDF == nil {
-		t.Errorf("default direct scraper = %#v, want Docs=nil BuiltinPDF!=nil", st.Scraper)
+	d, ok := st.Scraper.(*DirectClient)
+	if !ok {
+		t.Fatalf("default direct scraper = %#v, want *DirectClient", st.Scraper)
 	}
-	if rev := st.directReader(); rev.Docs != nil || rev.BuiltinPDF != nil {
-		t.Errorf("revisit directReader should stay HTML-only: %#v", rev)
+	assertDirectPDFWiring(t, "scraper", d, false)
+	if st.Direct != nil {
+		t.Errorf("without liteparse_path Direct was made up front: %#v", st.Direct)
 	}
+	assertDirectPDFWiring(t, "revisit", st.directReader(), false)
+
 	plain, err := NewReader(Options{Scraper: ScraperNone})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, ok := plain.namedReader().(*DirectClient); !ok || d.Docs != nil || d.BuiltinPDF == nil {
-		t.Errorf("namedReader = %#v, want BuiltinPDF!=nil", plain.namedReader())
+	nd, ok := plain.namedReader().(*DirectClient)
+	if !ok {
+		t.Fatalf("namedReader = %#v, want *DirectClient", plain.namedReader())
 	}
+	assertDirectPDFWiring(t, "named", nd, false)
+}
 
-	// Revisit refuses a valid PDF instead of reading it as direct-pdf/1.
+func TestRevisitReadsPDFWithBuiltinDirectPDF(t *testing.T) {
+	// Revisit reads a valid PDF with direct-pdf/1, leaving DirectReader HTML
+	// comparisons untouched (IsDirectReader is false for direct-pdf/1).
 	raw := buildTestPDF(t, "Spec", [][]string{
 		{"BT /F1 12 Tf 72 720 Td (Valid PDF content.) Tj ET"},
 	}, false)
 	srv := newPDFServer(t, "application/pdf", raw)
-	revClient := publicDirect(srv.Server, nil)
+	revClient := publicDirectBuiltinPDF(srv.Server, DefaultDirectPDF())
 	revTools := &SearchTools{Direct: revClient}
-	if f, sig := revTools.Revisit(context.Background(), "http://public.example/spec.pdf"); f != nil || sig.Status != "dropped" {
-		t.Errorf("revisit read a PDF: finding=%+v signal=%+v", f, sig)
+	f, sig := revTools.Revisit(context.Background(), "http://public.example/spec.pdf")
+	if f == nil || sig.Status != "ok" || f.Reader != ReaderDirectPDF || f.Engine != EngineRevisit || !strings.Contains(f.Content, "Valid PDF content.") {
+		t.Fatalf("PDF revisit: finding=%+v signal=%+v", f, sig)
+	}
+	if IsDirectReader(f.Reader) {
+		t.Errorf("IsDirectReader(%q) = true, want false so revisit reports not_comparable", f.Reader)
 	}
 }

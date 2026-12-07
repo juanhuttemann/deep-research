@@ -118,6 +118,24 @@ var errNoScraper = errors.New("no scrape service configured")
 // challenges every page, and asking it again wastes the fetch (Refused).
 var errPageChallenge = errors.New("page challenge")
 
+// errUnsupportedContentType marks a response whose media type the built-in
+// reader does not parse (neither HTML, plain text nor a supported PDF).
+var errUnsupportedContentType = errors.New("unsupported content type")
+
+// freshScrapeKey marks a scrape that must bypass any scraper cache (--revisit).
+type freshScrapeKey struct{}
+
+// withFreshScrape asks a hosted scraper called under ctx to fetch live rather
+// than serving a cached copy.
+func withFreshScrape(ctx context.Context) context.Context {
+	return context.WithValue(ctx, freshScrapeKey{}, true)
+}
+
+func freshScrape(ctx context.Context) bool {
+	v, _ := ctx.Value(freshScrapeKey{}).(bool)
+	return v
+}
+
 // checkScrapeTarget vets a URL before it is handed to Firecrawl.
 //
 // The URLs come from search results — and, in LLM-search mode, from a model —
@@ -217,11 +235,18 @@ func (c *FirecrawlClient) ScrapeURL(ctx context.Context, fetchURL string) (*Scra
 	if err := checkScrapeTarget(fetchURL); err != nil {
 		return nil, err
 	}
-	body, _ := json.Marshal(map[string]any{
+	payload := map[string]any{
 		"url":     fetchURL,
 		"formats": []string{"markdown"},
 		"timeout": scrapeTimeout.Milliseconds(),
-	})
+	}
+	if freshScrape(ctx) {
+		// Bypass Firecrawl's cache and do not store a live revisit capture back
+		// into the shared cache.
+		payload["maxAge"] = 0
+		payload["storeInCache"] = false
+	}
+	body, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+"/v2/scrape", bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("create scrape request: %w", err)
@@ -251,6 +276,8 @@ func (c *FirecrawlClient) ScrapeURL(ctx context.Context, fetchURL string) (*Scra
 			Title    string `json:"title"`
 			Metadata struct {
 				Title      string `json:"title"`
+				URL        string `json:"url"`
+				SourceURL  string `json:"sourceURL"`
 				StatusCode int    `json:"statusCode"`
 				Error      string `json:"error"`
 			} `json:"metadata"`
@@ -277,10 +304,11 @@ func (c *FirecrawlClient) ScrapeURL(ctx context.Context, fetchURL string) (*Scra
 	}
 
 	return &ScrapedContent{
-		URL:     fetchURL,
-		Title:   title,
-		Content: truncateUTF8(data.Data.Markdown, c.ContentLimit),
-		Reader:  ReaderFirecrawl,
+		URL:      fetchURL,
+		FinalURL: cmp.Or(strings.TrimSpace(data.Data.Metadata.URL), strings.TrimSpace(data.Data.Metadata.SourceURL)),
+		Title:    title,
+		Content:  truncateUTF8(data.Data.Markdown, c.ContentLimit),
+		Reader:   ReaderFirecrawl,
 	}, nil
 }
 
@@ -374,11 +402,15 @@ type SearchTools struct {
 	directOnce sync.Once
 }
 
-// directReader is the reader of a revisit.
+// directReader is the primary reader of a revisit: it fetches HTML, plain
+// text, and PDFs (with LiteParse when configured, else the built-in pure-Go
+// parser) directly under dial-time SSRF and hop-by-hop redirect checks.
 func (s *SearchTools) directReader() *DirectClient {
 	s.directOnce.Do(func() {
 		if s.Direct == nil {
-			s.Direct = NewDirectClient(0)
+			c := NewDirectClient(0)
+			c.BuiltinPDF = DefaultDirectPDF()
+			s.Direct = c
 		}
 	})
 	return s.Direct
@@ -850,19 +882,93 @@ func (s *SearchTools) Revisit(ctx context.Context, url string) (*SearchFinding, 
 		return nil, sig
 	}
 	sig.Status = "ok"
-	return &SearchFinding{Title: page.Title, Content: page.Content, URL: cmp.Or(page.FinalURL, url), Engine: EngineRevisit, Reader: page.Reader}, sig
+	return &SearchFinding{Title: page.Title, Content: page.Content, URL: cmp.Or(strings.TrimSpace(page.FinalURL), url), Engine: EngineRevisit, Reader: page.Reader}, sig
 }
 
-// revisitRead is Revisit's read, always the built-in direct reader: a
-// hosted reader may answer from its cache (Exa's livecrawl fallback,
-// Firecrawl's), and the reader asked for the page as it is now, and none
-// says where its redirects ended. Under a domain list every hop is held to
-// it. A page only a browser renders, or a PDF, is not read.
+// revisitRead is Revisit's read. It always tries the built-in direct reader
+// first so static HTML pages stay on DirectReader (deterministic diffing) and
+// PDFs, dial-time SSRF checks, and hop-by-hop --domains redirect checks run
+// locally. When direct reading fails with an empty shell, bot challenge,
+// unsupported content type, or site refusal (401/403/429/451) and an external
+// scraper is configured, it falls back to that scraper with fresh/uncached
+// options and checks any reported FinalURL against target safety and Domains.
 func (s *SearchTools) revisitRead(ctx context.Context, url string) (*ScrapedContent, error) {
+	directCtx := ctx
 	if len(s.Domains) > 0 {
-		ctx = WithRedirectScope(ctx, s.Domains)
+		directCtx = WithRedirectScope(directCtx, s.Domains)
 	}
-	return s.directReader().ScrapeURL(ctx, url)
+	page, err := s.directReader().ScrapeURL(directCtx, url)
+	if err == nil && (page == nil || strings.TrimSpace(page.Content) == "") {
+		err = errEmptyScrape
+	}
+	if err == nil || ctx.Err() != nil || !revisitFallbackEligible(err) {
+		return page, err
+	}
+	fallback := s.revisitFallbackScraper()
+	if fallback == nil {
+		return nil, err
+	}
+	page, fErr := fallback.ScrapeURL(withFreshScrape(ctx), url)
+	if fErr != nil {
+		return nil, fErr
+	}
+	if page == nil || strings.TrimSpace(page.Content) == "" {
+		return nil, errEmptyScrape
+	}
+	if err := s.checkRevisitFinalURL(page.FinalURL); err != nil {
+		return nil, err
+	}
+	return page, nil
+}
+
+// revisitFallbackScraper is the configured external scraper a failed direct
+// revisit may fall back to, or nil when none is configured or when Scraper is
+// already DirectClient.
+func (s *SearchTools) revisitFallbackScraper() Scraper {
+	if s.Scraper == nil {
+		return nil
+	}
+	if _, isDirect := s.Scraper.(*DirectClient); isDirect {
+		return nil
+	}
+	return s.Scraper
+}
+
+// revisitFallbackEligible reports direct-reader failures that an external
+// scraper may overcome: empty JS shells, bot challenges, unsupported content
+// types, and HTTP refusals (401, 403, 429, 451). Missing pages (404/410),
+// scope violations, blocked targets, server errors, and cancellations never
+// fall back.
+func revisitFallbackEligible(err error) bool {
+	if errors.Is(err, errEmptyScrape) || errors.Is(err, errPageChallenge) || errors.Is(err, errUnsupportedContentType) {
+		return true
+	}
+	var he *httpError
+	if errors.As(err, &he) && !he.Service {
+		switch he.Code {
+		case http.StatusUnauthorized, http.StatusForbidden, http.StatusTooManyRequests, http.StatusUnavailableForLegalReasons:
+			return true
+		}
+	}
+	return false
+}
+
+// checkRevisitFinalURL validates the final URL reported by a fallback scraper
+// against target safety rules and the run's domain list. Hosted scrapers follow
+// redirects on their own infrastructure and cannot enforce per-hop scope, so
+// rejecting an off-scope or non-public final URL keeps its text out of the run.
+func (s *SearchTools) checkRevisitFinalURL(finalURL string) error {
+	finalURL = strings.TrimSpace(finalURL)
+	if finalURL == "" {
+		return nil
+	}
+	if err := checkScrapeTarget(finalURL); err != nil {
+		return err
+	}
+	if len(s.Domains) > 0 && !InDomains(finalURL, s.Domains) {
+		return errOffScope
+	}
+	return nil
 }
 
 // Refused reports a signal for a page whose site turned the reader away: an

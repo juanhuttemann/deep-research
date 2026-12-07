@@ -86,12 +86,15 @@ func (c *TavilyClient) ScrapeURL(ctx context.Context, fetchURL string) (*Scraped
 	}
 	var data struct {
 		Results []struct {
+			URL        string `json:"url"`
 			RawContent string `json:"raw_content"`
 		} `json:"results"`
 		Failed []struct {
 			Error string `json:"error"`
 		} `json:"failed_results"`
 	}
+	// Tavily /extract fetches live pages directly (no cache-bypass parameter
+	// is needed when freshScrape(ctx) is set).
 	err := c.post(ctx, "/extract", map[string]any{
 		"urls": []string{fetchURL}, "format": "markdown",
 	}, &data)
@@ -104,7 +107,8 @@ func (c *TavilyClient) ScrapeURL(ctx context.Context, fetchURL string) (*Scraped
 	if len(data.Results) == 0 {
 		return nil, errEmptyScrape
 	}
-	return &ScrapedContent{URL: fetchURL, Content: truncateUTF8(data.Results[0].RawContent, c.ContentLimit), Reader: ReaderTavilyExtract}, nil
+	r := data.Results[0]
+	return &ScrapedContent{URL: fetchURL, FinalURL: strings.TrimSpace(r.URL), Content: truncateUTF8(r.RawContent, c.ContentLimit), Reader: ReaderTavilyExtract}, nil
 }
 
 // tavilyFailure turns a failed extract's message into an error. Tavily says

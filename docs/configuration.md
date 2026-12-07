@@ -168,12 +168,12 @@ full page.
 | `liteparse_timeout` | `60s` | `DEEP_RESEARCH_LITEPARSE_TIMEOUT` | how long `lit` gets for one PDF before it is stopped; give a unit, as in `90s` |
 
 With `liteparse_path` unset (the default), the built-in reader (`scraper: direct`,
-and the URLs a model names when there is no scraper) extracts text from public
-text-based PDFs in pure Go — up to 20 MiB downloaded, 50 pages, and a 30s
-parse timeout — tagging them `direct-pdf/1` in the run's `.json`. Malformed,
-encrypted, scanned, oversized or timed-out PDFs degrade cleanly to their
-search snippets. Under `--domains`, every redirect hop is held to the domain
-list.
+`--revisit`, and the URLs a model names when there is no scraper) extracts text
+from public text-based PDFs in pure Go — up to 20 MiB downloaded, 50 pages, and
+a 30s parse timeout — tagging them `direct-pdf/1` in the run's `.json`.
+Malformed, encrypted, scanned, oversized or timed-out PDFs degrade cleanly to
+their search snippets. Under `--domains`, every redirect hop is held to the
+domain list.
 
 With `liteparse_path` set, LiteParse takes precedence over the pure-Go
 fallback: the built-in reader downloads the PDF (up to 20 MiB) and reads it
@@ -181,9 +181,11 @@ with `lit parse - --format markdown --no-ocr` for higher-fidelity table and
 multi-column Markdown. It is never detected on its own: an installed `lit`
 does nothing until this key names it. A PDF `lit` cannot read in time, or at
 all, keeps its snippet, and the run goes on. Pages read this way carry the
-reader `liteparse` in the run's `.json`; `--revisit` reads with the built-in
-HTML reader only (never PDFs). Installing `lit`, and what its text looks
-like: [services.md](services.md#reading-pdfs-with-liteparse-optional).
+reader `liteparse` in the run's `.json`. In `--revisit`, both `liteparse` and
+`direct-pdf/1` report `not_comparable` (`reader_unknown`) against saved
+captures while static HTML revisits keep `direct/1` diffing. Installing `lit`,
+and what its text looks like:
+[services.md](services.md#reading-pdfs-with-liteparse-optional).
 `drsh doctor` runs `lit --version` when the key is set.
 
 ### Hosted search: Exa, Tavily and Brave
@@ -674,7 +676,12 @@ and every redirect target. For external services, hostnames are resolved
 by the scraper itself, not here, so a name that
 resolves into private space is not caught by this check: run a self-hosted
 Firecrawl where you would run any other service that fetches arbitrary URLs,
-not somewhere it can reach admin interfaces.
+not somewhere it can reach admin interfaces. Likewise, when `--revisit` falls
+back to a configured external scraper under `--domains`, intermediate redirect
+hops happen on the scraper's infrastructure and cannot be blocked before they
+are requested; `drsh` validates the final URL the scraper reports and rejects
+any off-scope or private destination so its text never enters the run, but
+relies on the scraper to report that final URL accurately.
 
 Built-in PDF parsing runs in-process on the bytes the built-in reader
 downloaded under these checks (20 MiB cap, 50 pages, 30s timeout, panic

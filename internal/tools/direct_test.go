@@ -359,3 +359,313 @@ func TestAFindingNamesItsReader(t *testing.T) {
 		t.Errorf("snippet: reader %q, status %q", f.Reader, sig.Status)
 	}
 }
+
+// fallbackRecordingScraper records whether freshScrape was requested and
+// returns a configured ScrapedContent or error.
+type fallbackRecordingScraper struct {
+	calls int
+	fresh []bool
+	resp  *ScrapedContent
+	err   error
+}
+
+func (f *fallbackRecordingScraper) Name() string { return "fallback" }
+
+func (f *fallbackRecordingScraper) ScrapeURL(ctx context.Context, url string) (*ScrapedContent, error) {
+	f.calls++
+	f.fresh = append(f.fresh, freshScrape(ctx))
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.resp != nil {
+		cp := *f.resp
+		if cp.URL == "" {
+			cp.URL = url
+		}
+		return &cp, nil
+	}
+	return &ScrapedContent{URL: url, Content: "rendered page", Reader: ReaderFirecrawl}, nil
+}
+
+// directRevisitTestClient returns a DirectClient routed to srv while keeping
+// NewDirectClient's redirect scope and private-target checks intact.
+func directRevisitTestClient(srv *httptest.Server) *DirectClient {
+	c := NewDirectClient(time.Second)
+	c.HTTPClient.Transport = &http.Transport{DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+	}}
+	return c
+}
+
+// When directReader fails with an empty JS shell, bot challenge, unsupported
+// content type, or site refusal (401/403/429/451), Revisit falls back to a
+// configured external scraper with freshScrape enabled.
+func TestRevisitFallsBackToConfiguredScraper(t *testing.T) {
+	cases := map[string]func(http.ResponseWriter){
+		"empty_js_shell": func(w http.ResponseWriter) {
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, `<title>App</title><body><div id="root"></div><script>boot()</script></body>`)
+		},
+		"challenge": func(w http.ResponseWriter) {
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, `<title>Just a moment...</title><body>Checking your browser</body>`)
+		},
+		"unsupported_type": func(w http.ResponseWriter) {
+			w.Header().Set("Content-Type", "application/vnd.ms-excel")
+			fmt.Fprint(w, `binary`)
+		},
+		"401": func(w http.ResponseWriter) { w.WriteHeader(http.StatusUnauthorized) },
+		"403": func(w http.ResponseWriter) { w.WriteHeader(http.StatusForbidden) },
+		"429": func(w http.ResponseWriter) { w.WriteHeader(http.StatusTooManyRequests) },
+		"451": func(w http.ResponseWriter) { w.WriteHeader(http.StatusUnavailableForLegalReasons) },
+	}
+	for name, handle := range cases {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { handle(w) }))
+			defer srv.Close()
+			fb := &fallbackRecordingScraper{resp: &ScrapedContent{
+				Title:    "Rendered",
+				Content:  "Rendered JS content.",
+				FinalURL: "http://docs.example/rendered",
+				Reader:   ReaderFirecrawl,
+			}}
+			st := &SearchTools{Direct: directRevisitTestClient(srv), Scraper: fb}
+			f, sig := st.Revisit(context.Background(), "http://docs.example/app")
+			if f == nil || sig.Status != "ok" || f.Reader != ReaderFirecrawl || f.URL != "http://docs.example/rendered" || f.Content != "Rendered JS content." {
+				t.Fatalf("finding=%+v signal=%+v", f, sig)
+			}
+			if fb.calls != 1 || !fb.fresh[0] {
+				t.Errorf("fallback calls=%d fresh=%v, want 1 fresh call", fb.calls, fb.fresh)
+			}
+		})
+	}
+}
+
+// Revisit never falls back when Scraper is DirectClient or nil (even when
+// Engine is Exa/Tavily).
+func TestRevisitSkipsFallbackWhenNoExternalScraper(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+
+	// Scraper is DirectClient: no redundant second direct read.
+	var secondHits int
+	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		secondHits++
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv2.Close()
+	stDirect := &SearchTools{Direct: directRevisitTestClient(srv), Scraper: directRevisitTestClient(srv2)}
+	if f, sig := stDirect.Revisit(context.Background(), "http://docs.example/blocked"); f != nil || sig.Code != "403" {
+		t.Errorf("direct scraper: finding=%+v signal=%+v", f, sig)
+	}
+	if secondHits != 0 {
+		t.Errorf("DirectClient Scraper was called %d times on fallback, want 0", secondHits)
+	}
+
+	// Scraper is nil with Exa Engine: never spends Exa /contents credits implicitly.
+	exaSrv, bodies, _ := newHostedServer(t, http.StatusOK, map[string]string{"/contents": `{"results":[{"url":"http://docs.example/blocked","text":"ok"}]}`})
+	stNil := &SearchTools{Direct: directRevisitTestClient(srv), Engine: NewExaClient(exaSrv.URL, "k", 0)}
+	if f, sig := stNil.Revisit(context.Background(), "http://docs.example/blocked"); f != nil || sig.Code != "403" {
+		t.Errorf("nil scraper: finding=%+v signal=%+v", f, sig)
+	}
+	if len(*bodies) != 0 {
+		t.Errorf("Exa Engine was called %d times with Scraper=nil, want 0", len(*bodies))
+	}
+}
+
+// Missing pages (404/410, soft 404), server errors (5xx), off-scope redirects,
+// private redirects, and cancelled contexts never fall back to the scraper.
+func TestRevisitDoesNotFallBackOnNonEligibleFailures(t *testing.T) {
+	cases := []struct {
+		name     string
+		domains  []string
+		wantCode string
+		handle   func(http.ResponseWriter, *http.Request)
+	}{
+		{"404", nil, "404", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }},
+		{"410", nil, "410", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusGone) }},
+		{"soft_404", nil, "404", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, `<title>Page Not Found</title><body><p>Nothing here.</p></body>`)
+		}},
+		{"500", nil, "500", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) }},
+		{"off_scope", []string{"docs.example"}, CodeOffScope, func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "http://other.example/p", http.StatusFound)
+		}},
+		{"private_redirect", nil, CodeTargetRejected, func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "http://127.0.0.1/admin", http.StatusFound)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(tc.handle))
+			defer srv.Close()
+			fb := &fallbackRecordingScraper{}
+			st := &SearchTools{Direct: directRevisitTestClient(srv), Scraper: fb, Domains: tc.domains}
+			if f, sig := st.Revisit(context.Background(), "http://docs.example/p"); f != nil || sig.Code != tc.wantCode {
+				t.Errorf("finding=%+v signal=%+v, want code %q", f, sig, tc.wantCode)
+			}
+			if fb.calls != 0 {
+				t.Errorf("fallback called %d times, want 0", fb.calls)
+			}
+		})
+	}
+}
+
+// Fallback scrapers have their reported FinalURL validated against target
+// safety rules and --domains, rejecting off-scope or private destinations.
+func TestRevisitFallbackChecksFinalURLAndDomains(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+
+	cases := []struct {
+		name     string
+		finalURL string
+		wantOK   bool
+		wantCode string
+		wantURL  string
+	}{
+		{"in_scope_redirect", "https://sub.docs.example/new", true, "", "https://sub.docs.example/new"},
+		{"empty_final_url", "", true, "", "http://docs.example/p"},
+		{"off_scope_redirect", "https://other.example/elsewhere", false, CodeOffScope, ""},
+		{"private_final_url", "http://127.0.0.1/admin", false, CodeTargetRejected, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fb := &fallbackRecordingScraper{resp: &ScrapedContent{
+				Content:  "fallback text",
+				FinalURL: tc.finalURL,
+				Reader:   ReaderFirecrawl,
+			}}
+			st := &SearchTools{Direct: directRevisitTestClient(srv), Scraper: fb, Domains: []string{"docs.example"}}
+			f, sig := st.Revisit(context.Background(), "http://docs.example/p")
+			if tc.wantOK {
+				if f == nil || sig.Status != "ok" || f.URL != tc.wantURL {
+					t.Fatalf("finding=%+v signal=%+v, want ok url %q", f, sig, tc.wantURL)
+				}
+				return
+			}
+			if f != nil || sig.Code != tc.wantCode {
+				t.Fatalf("finding=%+v signal=%+v, want dropped code %q", f, sig, tc.wantCode)
+			}
+		})
+	}
+}
+
+// Firecrawl, Exa, and Tavily fallback revisits send fresh/uncached options,
+// populate FinalURL from response metadata, and enforce --domains on FinalURL.
+func TestRevisitFallbackFreshOptionsFirecrawl(t *testing.T) {
+	blocked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer blocked.Close()
+
+	fcSrv, bodies, _ := newHostedServer(t, http.StatusOK, map[string]string{
+		"/v2/scrape": `{"success":true,"data":{"markdown":"Fresh Firecrawl text","metadata":{"title":"Doc","url":"https://www.docs.example/new","sourceURL":"http://docs.example/old","statusCode":200}}}`,
+	})
+	fc := NewFirecrawlClient(fcSrv.URL, time.Second)
+	// Normal scrape omits cache-bypass flags.
+	if p, err := fc.ScrapeURL(context.Background(), "http://docs.example/old"); err != nil || p.FinalURL != "https://www.docs.example/new" {
+		t.Fatalf("normal scrape: %+v, %v", p, err)
+	}
+	if _, hasMaxAge := (*bodies)[0]["maxAge"]; hasMaxAge {
+		t.Errorf("normal Firecrawl scrape sent maxAge: %v", (*bodies)[0])
+	}
+
+	// Revisit fallback sends maxAge: 0 and storeInCache: false.
+	st := &SearchTools{Direct: directRevisitTestClient(blocked), Scraper: fc, Domains: []string{"docs.example"}}
+	f, sig := st.Revisit(context.Background(), "http://docs.example/old")
+	if f == nil || sig.Status != "ok" || f.Reader != ReaderFirecrawl || f.URL != "https://www.docs.example/new" {
+		t.Fatalf("firecrawl revisit: finding=%+v signal=%+v", f, sig)
+	}
+	req := (*bodies)[1]
+	if req["maxAge"] != float64(0) || req["storeInCache"] != false {
+		t.Errorf("firecrawl revisit payload = %v, want maxAge=0 storeInCache=false", req)
+	}
+
+	// sourceURL fallback when metadata.url is absent, and off-scope rejection.
+	fcOff, _, _ := newHostedServer(t, http.StatusOK, map[string]string{
+		"/v2/scrape": `{"success":true,"data":{"markdown":"Off-scope","metadata":{"sourceURL":"https://other.example/away","statusCode":200}}}`,
+	})
+	st.Scraper = NewFirecrawlClient(fcOff.URL, time.Second)
+	if f, sig := st.Revisit(context.Background(), "http://docs.example/old"); f != nil || sig.Code != CodeOffScope {
+		t.Errorf("firecrawl off-scope sourceURL: finding=%+v signal=%+v", f, sig)
+	}
+}
+
+func TestRevisitFallbackFreshOptionsExa(t *testing.T) {
+	blocked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer blocked.Close()
+
+	// Exa: normal scrape uses livecrawl=fallback; revisit sends maxAgeHours=0 without livecrawl.
+	exaSrv, exaBodies, _ := newHostedServer(t, http.StatusOK, map[string]string{
+		"/contents": `{"results":[{"url":"https://www.docs.example/exa-final","title":"Exa Doc","text":"Fresh Exa text"}],"statuses":[{"status":"success"}]}`,
+	})
+	exa := NewExaClient(exaSrv.URL, "k", time.Second)
+	if p, err := exa.ScrapeURL(context.Background(), "http://docs.example/old"); err != nil || p.FinalURL != "https://www.docs.example/exa-final" {
+		t.Fatalf("normal exa scrape: %+v, %v", p, err)
+	}
+	if (*exaBodies)[0]["livecrawl"] != "fallback" {
+		t.Errorf("normal exa payload = %v, want livecrawl=fallback", (*exaBodies)[0])
+	}
+	stExa := &SearchTools{Direct: directRevisitTestClient(blocked), Scraper: exa, Domains: []string{"docs.example"}}
+	f, sig := stExa.Revisit(context.Background(), "http://docs.example/old")
+	if f == nil || sig.Status != "ok" || f.Reader != ReaderExaContents || f.URL != "https://www.docs.example/exa-final" {
+		t.Fatalf("exa revisit: finding=%+v signal=%+v", f, sig)
+	}
+	if (*exaBodies)[1]["maxAgeHours"] != float64(0) {
+		t.Errorf("exa revisit payload = %v, want maxAgeHours=0", (*exaBodies)[1])
+	}
+	if _, hasLivecrawl := (*exaBodies)[1]["livecrawl"]; hasLivecrawl {
+		t.Errorf("exa revisit sent deprecated livecrawl alongside maxAgeHours: %v", (*exaBodies)[1])
+	}
+}
+
+func TestRevisitFallbackFreshOptionsTavily(t *testing.T) {
+	blocked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer blocked.Close()
+
+	// Tavily: populates FinalURL and rejects off-scope FinalURL under --domains.
+	tavSrv, _, _ := newHostedServer(t, http.StatusOK, map[string]string{
+		"/extract": `{"results":[{"url":"https://other.example/redirected","raw_content":"Tavily text"}]}`,
+	})
+	stTav := &SearchTools{Direct: directRevisitTestClient(blocked), Scraper: NewTavilyClient(tavSrv.URL, "k", time.Second), Domains: []string{"docs.example"}}
+	if f, sig := stTav.Revisit(context.Background(), "http://docs.example/old"); f != nil || sig.Code != CodeOffScope {
+		t.Errorf("tavily off-scope FinalURL: finding=%+v signal=%+v", f, sig)
+	}
+	tavOK, _, _ := newHostedServer(t, http.StatusOK, map[string]string{
+		"/extract": `{"results":[{"url":"https://www.docs.example/tav-final","raw_content":"Tavily live text"}]}`,
+	})
+	stTav.Scraper = NewTavilyClient(tavOK.URL, "k", time.Second)
+	if f, sig := stTav.Revisit(context.Background(), "http://docs.example/old"); f == nil || sig.Status != "ok" || f.Reader != ReaderTavilyExtract || f.URL != "https://www.docs.example/tav-final" {
+		t.Errorf("tavily revisit: finding=%+v signal=%+v", f, sig)
+	}
+}
+
+func TestRevisitFallbackFailureReporting(t *testing.T) {
+	blocked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer blocked.Close()
+
+	// Fallback returns a service error -> reported as scraper_500.
+	fbErr := &fallbackRecordingScraper{err: fmt.Errorf("scrape failed: %w", &httpError{Code: http.StatusInternalServerError, Service: true})}
+	st := &SearchTools{Direct: directRevisitTestClient(blocked), Scraper: fbErr}
+	if f, sig := st.Revisit(context.Background(), "http://docs.example/app"); f != nil || sig.Code != "scraper_500" {
+		t.Errorf("service error: finding=%+v signal=%+v", f, sig)
+	}
+
+	// Fallback returns whitespace-only content -> reported as empty.
+	st.Scraper = &fallbackRecordingScraper{resp: &ScrapedContent{Content: "   \n  ", Reader: ReaderFirecrawl}}
+	if f, sig := st.Revisit(context.Background(), "http://docs.example/app"); f != nil || sig.Code != "empty" {
+		t.Errorf("empty fallback: finding=%+v signal=%+v", f, sig)
+	}
+}

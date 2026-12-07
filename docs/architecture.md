@@ -237,8 +237,10 @@ built-in pure-Go parser (`tools.DirectPDF` backed by the hardened
 `internal/tools/pdf` package, `DirectClient.BuiltinPDF`, tagged
 `tools.ReaderDirectPDF`, capped at 50 pages and 30s with context cancellation
 and panic recovery). Neither PDF reader uses `DirectReader`, so the pinned
-HTML output and `--revisit`'s comparisons are untouched; a revisit's reader
-(`SearchTools.directReader`) leaves both nil and stays HTML-only.
+HTML output and `--revisit`'s `direct/1` comparisons are untouched; a revisit's
+built-in reader (`SearchTools.directReader`) wires LiteParse when configured
+and `BuiltinPDF` by default, so PDFs are fetched directly under dial-time SSRF
+and hop-by-hop `--domains` checks.
 
 A run given `--domains` checks its sites first, before the plan
 (`ui.Options.checkSources`, through the optional `agent.SourceScoper` the
@@ -609,8 +611,12 @@ each capture ID through `kb.Base.Show` and puts only `{id, url, run_date}`
 on the plan (`ui.Plan.Revisit`, the type `agent.Revisit`). The Driver reads
 them first, in `Driver.revisit` (`ui/revisit.go`), through the optional
 `agent.Revisiter`: one model-free read per page (`tools.SearchTools.Revisit`,
-which under a domain list uses the direct reader with every redirect hop
-checked, `tools.WithRedirectScope`). It claims the read pages as sources,
+which always tries `directReader()` first with dial-time SSRF and hop-by-hop
+`--domains` redirect checks via `tools.WithRedirectScope`, and falls back to a
+configured external scraper with live/uncached options when direct reading
+fails with an empty shell, bot challenge, unsupported content type, or site
+refusal, validating any reported `FinalURL` against target safety and
+`--domains`). It claims the read pages as sources,
 with the URL as chosen an alias of the one read, and hands them to
 `research` ahead of the sub-topics, whose budget `afterRevisits` reduces.
 The recorder keeps each read as a search with `revisit` set, keyed apart

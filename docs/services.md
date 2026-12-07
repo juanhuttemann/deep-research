@@ -358,14 +358,15 @@ BRAVE_API_KEY=...
 
 ## Reading PDFs with LiteParse (optional)
 
-Out of the box, the built-in reader (`scraper: direct`, and the URLs a model
-names when there is no scraper) already extracts text from public text-based
-PDFs in pure Go — no external tools required. It downloads PDFs up to 20 MiB
-with the same address checks as any page (and, under `--domains`, every
+Out of the box, the built-in reader (`scraper: direct`, `--revisit`, and the
+URLs a model names when there is no scraper) already extracts text from public
+text-based PDFs in pure Go — no external tools required. It downloads PDFs up to
+20 MiB with the same address checks as any page (and, under `--domains`, every
 redirect held to the list), reads up to 50 pages within a 30s parse timeout,
 and tags those reads `direct-pdf/1` in the run's `.json`. Scanned (no text
 layer), encrypted, malformed, oversized or timed-out PDFs keep their search
-snippets.
+snippets (or fall back to a configured external scraper during `--revisit` when
+extraction returns empty text).
 
 For higher-fidelity Markdown on complex tables or multi-column layouts,
 install [LiteParse](https://github.com/run-llama/liteparse)'s `lit` command
@@ -401,10 +402,13 @@ run's `.json` is `liteparse`.
 
 What it does and does not do:
 
-- Only the built-in reader uses it (`scraper: direct`, the default without
-  Firecrawl, and the URLs a model names when there is no scraper).
-  Firecrawl, Exa and Tavily read PDFs their own way. `--revisit` keeps to
-  the built-in HTML reader.
+- Only the built-in reader uses it (`scraper: direct`, `--revisit`, the default
+  without Firecrawl, and the URLs a model names when there is no scraper).
+  Firecrawl, Exa and Tavily read PDFs their own way. During `--revisit`, PDFs
+  are downloaded directly with SSRF and `--domains` hop-by-hop redirect checks
+  and parsed with `lit` (or the built-in pure-Go parser when `liteparse_path`
+  is unset), tagged `liteparse` or `direct-pdf/1` and reported `not_comparable`
+  against saved captures while static HTML revisits keep `direct/1` diffing.
 - A PDF is one served as `application/pdf`, or as
   `application/octet-stream` that starts like one; other files are never
   handed to `lit`. Downloads stop at 20 MiB.

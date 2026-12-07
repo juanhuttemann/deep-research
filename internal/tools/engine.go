@@ -146,7 +146,7 @@ func NewSearchToolsFrom(o Options, timeout time.Duration) (*SearchTools, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &SearchTools{Engine: engine, Scraper: scraper, Named: namedDirect(o, scraper), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
+	return &SearchTools{Engine: engine, Scraper: scraper, Named: namedDirect(o, scraper), Direct: revisitDirect(o), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
 }
 
 // NewReader builds the tools that fetch the URLs a model suggests with web
@@ -157,7 +157,7 @@ func NewReader(o Options) (*SearchTools, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &SearchTools{Scraper: scraper, Named: namedDirect(o, scraper), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
+	return &SearchTools{Scraper: scraper, Named: namedDirect(o, scraper), Direct: revisitDirect(o), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
 }
 
 // newDirect is the built-in reader: HTML/plain text plus PDF extraction
@@ -170,11 +170,21 @@ func newDirect(o Options, timeout time.Duration) *DirectClient {
 }
 
 // namedDirect is the built-in reader for the URLs a model names when there
-// is no scraper, made here only when it reads PDFs: nil leaves SearchTools
-// to make its plain one on first use. A revisit never gets it (see
-// directReader), since its readings compare only at DirectReader.
+// is no scraper, made here only when LiteParse is configured: nil leaves
+// SearchTools to make its built-in PDF-capable reader on first use.
 func namedDirect(o Options, scraper Scraper) Scraper {
 	if scraper != nil || NewLiteParse(o) == nil {
+		return nil
+	}
+	return newDirect(o, 0)
+}
+
+// revisitDirect is the built-in reader for --revisit when LiteParse is
+// configured: nil leaves SearchTools.directReader to build its pure-Go
+// PDF-capable client on first use. Its PDF reads are tagged liteparse or
+// direct-pdf/1, never DirectReader, so HTML revisit diffing stays untouched.
+func revisitDirect(o Options) *DirectClient {
+	if NewLiteParse(o) == nil {
 		return nil
 	}
 	return newDirect(o, 0)

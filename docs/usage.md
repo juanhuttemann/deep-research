@@ -502,15 +502,28 @@ kb's code, before a model request is spent.
 
 Only where the page is goes into the run. Nothing the earlier run kept of it
 reaches a model: not its saved text, title, search query, date or verdicts.
-The pages are read before the sub-topics search, always by the built-in
-reader, which fetches each page itself: a hosted reader (Firecrawl, Exa,
-Tavily) may answer from its cache and does not say where redirects led.
-Under `--domains` every redirect is held to the list before it is followed.
-A page only a browser can render, or a PDF, comes back `unreadable` (a
-revisit stays HTML-only and does not use built-in PDF parsing or LiteParse,
-even with `liteparse_path` set). A page
-that is read is a source like any other. Its text is the page as it is now, it is cited under the URL the text
-came from, and the analysis and fact-check judge it with the rest. A page
+The pages are read before the sub-topics search, always trying the built-in
+reader first: it fetches each page itself under dial-time address checks and,
+under `--domains`, holds every redirect hop to the list before following it.
+Static HTML and plain text stay on `direct/1` (preserving deterministic text
+comparisons). PDFs are also fetched directly under those same checks and parsed
+with LiteParse (`liteparse`) when `liteparse_path` is set, or the built-in
+pure-Go PDF parser (`direct-pdf/1`) otherwise.
+
+When direct reading fails because a page is an empty JavaScript shell, a bot
+challenge, an unsupported content type, or refused by the site (`401`, `403`,
+`429`, `451`), and an external scraper is configured (`firecrawl`, `exa`, or
+`tavily`), `--revisit` falls back to that scraper with live/uncached fetch
+options (Firecrawl `maxAge: 0` and `storeInCache: false`; Exa `maxAgeHours: 0`;
+Tavily `/extract` fetches live directly). Missing pages (`404`, `410`), server
+errors, off-scope redirects, private targets, and stopped reads never fall back.
+Any final URL the fallback scraper reports is checked against target safety
+rules and `--domains`, rejecting off-scope destinations as `out_of_scope` and
+private targets as `target_rejected`; see
+[the scraping trust boundary](configuration.md#scraping-trust-boundary) for the
+redirect scope difference on hosted scrapers. A page that is read is a source
+like any other. Its text is the page as it is now, it is cited under the URL the
+text came from, and the analysis and fact-check judge it with the rest. A page
 that cannot be read adds nothing.
 
 Revisited pages share the run's page budget. At most one sub-topic's share
@@ -542,8 +555,10 @@ of the built-in reader (`direct/1`, …) extracted both. Otherwise it is
 - `no_saved_text`;
 - `saved_text_kind_unknown`;
 - `saved_digest_missing`;
-- `reader_unknown`: either reading's reader is unrecorded or a hosted
-  service's, as it is for every run from before drsh recorded readers;
+- `reader_unknown`: either reading's reader is unrecorded, a PDF reader
+  (`liteparse`, `direct-pdf/1`), or a hosted service's (`firecrawl`,
+  `exa/contents`, `tavily/extract`), as it is for every run from before drsh
+  recorded readers;
 - `reader_differs`: another version of the built-in reader.
 
 The comparison is of the extracted text, within the reader's 40,000-byte

@@ -276,42 +276,107 @@ func TestFailedPDFReadKeepsTheSnippet(t *testing.T) {
 }
 
 // liteparse_path reaches the built-in reader wherever it reads search
-// results or the URLs a model names, but never a revisit, whose readings
-// compare only at DirectReader.
+// results, model-named URLs, or --revisit PDFs.
 func TestLiteParseIsWiredToTheBuiltInReaderOnly(t *testing.T) {
 	o := Options{SearXNGURL: "http://127.0.0.1:1", Scraper: ScraperDirect, LiteParsePath: "lit"}
 	st, err := NewSearchToolsFrom(o, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, ok := st.Scraper.(*DirectClient); !ok || d.Docs == nil || d.Docs.MaxPages != DefaultLiteParseMaxPages || d.Docs.Timeout != DefaultLiteParseTimeout {
-		t.Errorf("scraper = %#v", st.Scraper)
+	d, ok := st.Scraper.(*DirectClient)
+	if !ok {
+		t.Fatalf("scraper = %#v, want *DirectClient", st.Scraper)
 	}
-	if st.directReader().Docs != nil {
-		t.Error("a revisit reads PDFs with lit")
-	}
+	assertDirectPDFWiring(t, "scraper", d, true)
+	assertDirectPDFWiring(t, "revisit", st.directReader(), true)
+
 	none := o
 	none.Scraper = ScraperNone
 	r, err := NewReader(none)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, ok := r.namedReader().(*DirectClient); !ok || d.Docs == nil {
-		t.Errorf("model-named URLs: %#v", r.namedReader())
+	nd, ok := r.namedReader().(*DirectClient)
+	if !ok {
+		t.Fatalf("model-named URLs: %#v", r.namedReader())
 	}
+	assertDirectPDFWiring(t, "named", nd, true)
+	assertDirectPDFWiring(t, "reader revisit", r.directReader(), true)
+
 	plain, err := NewReader(Options{Scraper: ScraperNone})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plain.Named != nil {
-		t.Errorf("without liteparse_path the named reader is made up front: %#v", plain.Named)
+	if plain.Named != nil || plain.Direct != nil {
+		t.Errorf("without liteparse_path direct readers were made up front: named=%#v direct=%#v", plain.Named, plain.Direct)
 	}
+	assertDirectPDFWiring(t, "plain revisit", plain.directReader(), false)
+
 	fc, err := NewSearchToolsFrom(Options{SearXNGURL: "http://127.0.0.1:1", FirecrawlURL: "http://127.0.0.1:2", LiteParsePath: "lit"}, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if fc.Scraper.Name() != ScraperFirecrawl || fc.Named != nil {
 		t.Errorf("firecrawl setup: scraper %s, named %#v", fc.Scraper.Name(), fc.Named)
+	}
+	assertDirectPDFWiring(t, "firecrawl revisit", fc.directReader(), true)
+}
+
+func assertDirectPDFWiring(t *testing.T, label string, d *DirectClient, wantDocs bool) {
+	t.Helper()
+	if d.BuiltinPDF == nil {
+		t.Errorf("%s: BuiltinPDF = nil", label)
+	}
+	if wantDocs {
+		if d.Docs == nil || d.Docs.MaxPages != DefaultLiteParseMaxPages || d.Docs.Timeout != DefaultLiteParseTimeout {
+			t.Errorf("%s: Docs = %#v, want default LiteParse", label, d.Docs)
+		}
+		return
+	}
+	if d.Docs != nil {
+		t.Errorf("%s: Docs = %#v, want nil", label, d.Docs)
+	}
+}
+
+// Revisiting a PDF with LiteParse enabled fetches fresh via DirectClient
+// (preserving SSRF and --domains hop-by-hop redirect checks) and parses via
+// lit, tagging ReaderLiteParse without calling any fallback scraper.
+func TestRevisitReadsPDFWithLiteParseAndDomainScope(t *testing.T) {
+	srv, hits := hostServer(t)
+	direct := publicDirect(srv, fakeLitParser(t, "ok"))
+	direct.HTTPClient.CheckRedirect = NewDirectClient(time.Second).HTTPClient.CheckRedirect
+	hosted := &revisitScraper{}
+	st := &SearchTools{Scraper: hosted, Direct: direct, Domains: []string{"listed.example"}}
+
+	f, sig := st.Revisit(context.Background(), "http://listed.example/in")
+	if f == nil || sig.Status != "ok" || f.Reader != ReaderLiteParse || f.Engine != EngineRevisit || f.URL != "http://listed.example/doc.pdf" {
+		t.Fatalf("in-scope PDF revisit: finding=%+v signal=%+v", f, sig)
+	}
+	if IsDirectReader(f.Reader) {
+		t.Errorf("IsDirectReader(%q) = true, want false so revisit reports not_comparable", f.Reader)
+	}
+	if !strings.Contains(f.Content, "| M4 | 12 kN |") {
+		t.Errorf("content = %q, want LiteParse table", f.Content)
+	}
+	if hosted.n != 0 {
+		t.Errorf("hosted fallback called %d times on readable PDF, want 0", hosted.n)
+	}
+
+	// Off-scope redirect on a PDF is blocked before fetching and never falls
+	// back to the hosted scraper.
+	if f, sig := st.Revisit(context.Background(), "http://listed.example/off"); f != nil || sig.Code != CodeOffScope {
+		t.Errorf("off-scope PDF redirect: finding=%+v signal=%+v", f, sig)
+	}
+	if hits["unlisted.example"].Load() != 0 {
+		t.Errorf("unlisted host fetched %d times, want 0", hits["unlisted.example"].Load())
+	}
+	if hosted.n != 0 {
+		t.Errorf("hosted fallback called %d times after off-scope redirect, want 0", hosted.n)
+	}
+
+	// Private targets are rejected before any request.
+	if f, sig := st.Revisit(context.Background(), "http://127.0.0.1/spec.pdf"); f != nil || sig.Code != CodeTargetRejected {
+		t.Errorf("private PDF target: finding=%+v signal=%+v", f, sig)
 	}
 }
 

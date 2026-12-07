@@ -375,16 +375,21 @@ func TestRevisitTextComparison(t *testing.T) {
 		f            agent.Finding
 		text, reason string
 	}{
-		"same":           {page, read, TextSame, ""},
-		"differs":        {page, agent.Finding{Content: text + " Faster now.", Reader: "direct/1"}, TextDiffers, ""},
-		"snippet":        {with(func(v *Revisit) { v.TextKind = "search_snippet" }), read, TextNotComparable, ReasonSavedSnippet},
-		"no text":        {Revisit{}, read, TextNotComparable, ReasonNoSavedText},
-		"unknown kind":   {with(func(v *Revisit) { v.TextKind = "unknown" }), read, TextNotComparable, ReasonSavedKindUnknown},
-		"no digest":      {with(func(v *Revisit) { v.TextSHA256 = "" }), read, TextNotComparable, ReasonSavedDigest},
-		"old unrecorded": {with(func(v *Revisit) { v.Reader = "" }), read, TextNotComparable, ReasonReaderUnknown},
-		"hosted":         {with(func(v *Revisit) { v.Reader = "firecrawl" }), read, TextNotComparable, ReasonReaderUnknown},
-		"new unrecorded": {page, agent.Finding{Content: text}, TextNotComparable, ReasonReaderUnknown},
-		"other version":  {with(func(v *Revisit) { v.Reader = "direct/2" }), read, TextNotComparable, ReasonReaderDiffers},
+		"same":               {page, read, TextSame, ""},
+		"differs":            {page, agent.Finding{Content: text + " Faster now.", Reader: "direct/1"}, TextDiffers, ""},
+		"snippet":            {with(func(v *Revisit) { v.TextKind = "search_snippet" }), read, TextNotComparable, ReasonSavedSnippet},
+		"no text":            {Revisit{}, read, TextNotComparable, ReasonNoSavedText},
+		"unknown kind":       {with(func(v *Revisit) { v.TextKind = "unknown" }), read, TextNotComparable, ReasonSavedKindUnknown},
+		"no digest":          {with(func(v *Revisit) { v.TextSHA256 = "" }), read, TextNotComparable, ReasonSavedDigest},
+		"old unrecorded":     {with(func(v *Revisit) { v.Reader = "" }), read, TextNotComparable, ReasonReaderUnknown},
+		"hosted saved":       {with(func(v *Revisit) { v.Reader = "firecrawl" }), read, TextNotComparable, ReasonReaderUnknown},
+		"liteparse revisit":  {with(func(v *Revisit) { v.Reader = "liteparse" }), agent.Finding{Content: text, Reader: "liteparse"}, TextNotComparable, ReasonReaderUnknown},
+		"direct-pdf revisit": {with(func(v *Revisit) { v.Reader = "direct-pdf/1" }), agent.Finding{Content: text, Reader: "direct-pdf/1"}, TextNotComparable, ReasonReaderUnknown},
+		"firecrawl fallback": {page, agent.Finding{Content: text, Reader: "firecrawl"}, TextNotComparable, ReasonReaderUnknown},
+		"exa fallback":       {page, agent.Finding{Content: text, Reader: "exa/contents"}, TextNotComparable, ReasonReaderUnknown},
+		"tavily fallback":    {page, agent.Finding{Content: text, Reader: "tavily/extract"}, TextNotComparable, ReasonReaderUnknown},
+		"new unrecorded":     {page, agent.Finding{Content: text}, TextNotComparable, ReasonReaderUnknown},
+		"other version":      {with(func(v *Revisit) { v.Reader = "direct/2" }), read, TextNotComparable, ReasonReaderDiffers},
 	} {
 		var out RevisitOutcome
 		compareText(&out, c.v, c.f)
@@ -456,5 +461,51 @@ func TestAPlanFilesSavedTextIsChecked(t *testing.T) {
 	got, err := checkedRevisits([]Revisit{v})
 	if err != nil || got[0].TextSHA256 != strings.Repeat("ab", 32) {
 		t.Errorf("a well-formed one: %+v (%v), want its digest lower-cased", got, err)
+	}
+}
+
+// Revisiting a PDF (liteparse) or a page read via hosted-scraper fallback
+// records ReadURL on redirects and reports not_comparable (reader_unknown),
+// while a static HTML revisit in the same run still compares under direct/1.
+func TestRevisitPDFAndFallbackOutcomesKeepDirectDiffing(t *testing.T) {
+	htmlText := "Glaciers move by basal sliding."
+	pdfText := "PDF specification text."
+	fbText := "JS rendered content."
+	topics := []agent.SubTopic{{ID: "1", Name: "Flow", Query: "q a"}}
+	plan := newTestPlan("quick", topics)
+	plan.MaxSources = 8
+	plan.Revisit = []Revisit{
+		{ID: "a1.1", URL: "https://docs.example/static", TextKind: "page_text", TextSHA256: savedDigest(htmlText), Reader: "direct/1"},
+		{ID: "a1.2", URL: "https://docs.example/spec.pdf", TextKind: "page_text", TextSHA256: savedDigest(pdfText), Reader: "liteparse"},
+		{ID: "a1.3", URL: "https://docs.example/app", TextKind: "page_text", TextSHA256: savedDigest(fbText), Reader: "direct/1"},
+	}
+	fa := &revisitingAssistant{
+		fakeAssistant: fakeAssistant{
+			planTopics: topics,
+			findings:   map[string][]agent.Finding{"q a": {{Query: "q a", URL: "https://search.example/1", Title: "S1", Content: "s"}}},
+			signals:    map[string][]agent.SourceSignal{"q a": {{URL: "https://search.example/1", Domain: "search.example", Status: "ok"}}},
+		},
+		pages: map[string]agent.Finding{
+			"https://docs.example/static":   {URL: "https://docs.example/static", Title: "Static", Content: htmlText, Reader: "direct/1"},
+			"https://docs.example/spec.pdf": {URL: "https://docs.example/spec.pdf", Title: "Spec", Content: pdfText, Reader: "liteparse"},
+			"https://docs.example/app":      {URL: "https://www.docs.example/app", Title: "App", Content: fbText, Reader: "firecrawl"},
+		},
+	}
+	d := NewDriver(fa, &MultiSink{}, nil, 2)
+	if _, err := d.Run(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+	outs := d.Revisits()
+	if len(outs) != 3 {
+		t.Fatalf("got %d revisit outcomes, want 3: %+v", len(outs), outs)
+	}
+	if outs[0].Outcome != RevisitRead || outs[0].Text != TextSame || outs[0].TextReason != "" {
+		t.Errorf("static HTML revisit = %+v, want read/same", outs[0])
+	}
+	if outs[1].Outcome != RevisitRead || outs[1].Text != TextNotComparable || outs[1].TextReason != ReasonReaderUnknown {
+		t.Errorf("PDF revisit = %+v, want read/not_comparable/reader_unknown", outs[1])
+	}
+	if outs[2].Outcome != RevisitRead || outs[2].ReadURL != "https://www.docs.example/app" || outs[2].Text != TextNotComparable || outs[2].TextReason != ReasonReaderUnknown {
+		t.Errorf("fallback revisit = %+v, want read with ReadURL and not_comparable/reader_unknown", outs[2])
 	}
 }

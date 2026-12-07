@@ -29,9 +29,9 @@ type DirectClient struct {
 	// change with it.
 	Docs *LiteParse
 	// BuiltinPDF reads PDFs with the built-in pure-Go fallback when Docs is
-	// nil, tagging pages ReaderDirectPDF. Left nil on NewDirectClient so
-	// --revisit (directReader) stays HTML-only; newDirect and namedReader set
-	// it by default.
+	// nil, tagging pages ReaderDirectPDF. Left nil on NewDirectClient so bare
+	// callers stay HTML-only unless opted in; newDirect, namedReader, and
+	// directReader set it by default.
 	BuiltinPDF *DirectPDF
 }
 
@@ -153,7 +153,7 @@ func (c *DirectClient) route(ctx context.Context, target string, resp *http.Resp
 		}
 	}
 	if !strings.Contains(kind, "text/html") && !strings.Contains(kind, "text/plain") {
-		return kind, nil, fmt.Errorf("direct extraction does not support %q", kind)
+		return kind, nil, fmt.Errorf("%w: direct extraction does not support %q", errUnsupportedContentType, kind)
 	}
 	return kind, nil, nil
 }

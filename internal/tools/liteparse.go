@@ -218,7 +218,7 @@ func (c *DirectClient) routeDocument(ctx context.Context, target string, resp *h
 // when configured, or to the built-in pure-Go parser otherwise.
 func (c *DirectClient) readPDF(ctx context.Context, target string, resp io.Reader, kind string) (*ScrapedContent, error) {
 	if media, _, _ := mime.ParseMediaType(kind); media != "application/pdf" && media != "application/octet-stream" {
-		return nil, fmt.Errorf("direct extraction does not support %q", kind)
+		return nil, fmt.Errorf("%w: direct extraction does not support %q", errUnsupportedContentType, kind)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp, docLimit+1))
 	if err != nil {
@@ -228,7 +228,7 @@ func (c *DirectClient) readPDF(ctx context.Context, target string, resp io.Reade
 		return nil, fmt.Errorf("document exceeds extraction limit")
 	}
 	if !isPDF(kind, body) {
-		return nil, fmt.Errorf("direct extraction does not support %q", kind)
+		return nil, fmt.Errorf("%w: direct extraction does not support %q", errUnsupportedContentType, kind)
 	}
 	title, text, reader, err := c.parsePDF(ctx, body)
 	if err != nil {
