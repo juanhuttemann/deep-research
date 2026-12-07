@@ -112,9 +112,9 @@ update_check: true
 # (comma-separated) to keep queries local, or "off" to let the model supply
 # findings from memory (all unverified).
 # firecrawl_url is optional: with it the scraper defaults to Firecrawl,
-# which reads PDFs and JavaScript pages too; without it, to the built-in
-# reader, which fetches the page's HTML, and a page it cannot read keeps
-# its search snippet. scraper, below, picks another.
+# which reads JavaScript pages and complex PDFs too; without it, to the
+# built-in reader, which fetches HTML, plain text and text-based PDFs, and a
+# page it cannot read keeps its search snippet. scraper, below, picks another.
 # SEARXNG_URL / FIRECRAWL_URL override these. Running both services:
 # docs/services.md.
 # searxng_url: http://localhost:8888
@@ -131,17 +131,17 @@ update_check: true
 # the snippets). Every query goes to that company, and each one answered
 # spends its credit; it is never chosen just because a key is set.
 # scraper picks the page extractor behind any engine: firecrawl (the default
-# when firecrawl_url is set), direct (built-in HTML, the default otherwise),
+# when firecrawl_url is set), direct (built-in HTML and PDF, the default otherwise),
 # exa, tavily or none. Keys: EXA_API_KEY / TAVILY_API_KEY / BRAVE_API_KEY,
 # or stored by `drsh setup`, rather than here.
 # docs/configuration.md has costs.
 # search_engine: searxng
 # scraper: direct
 
-# PDFs for the built-in reader (scraper: direct): with liteparse_path set to
-# LiteParse's lit command, a PDF the reader downloads (20 MiB at most) is
-# read by it, on this machine, instead of keeping its search snippet.
-# Unset, PDFs keep their snippets as before. Install:
+# PDFs for the built-in reader (scraper: direct): text-based PDFs (up to 20 MiB,
+# 50 pages, 30s parse timeout) are extracted automatically in pure Go. Set
+# liteparse_path to LiteParse's lit command to use LiteParse instead for higher-
+# fidelity table and multi-column Markdown extraction on this machine. Install:
 # npm install -g @llamaindex/liteparse (Node 18 or later). Up to
 # liteparse_max_pages pages are read, and a PDF lit has not finished in
 # liteparse_timeout keeps its snippet. LITEPARSE_PATH overrides the path.

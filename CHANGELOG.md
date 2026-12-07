@@ -5,6 +5,18 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Built-in pure-Go PDF text extraction (`direct-pdf/1`) in the default built-in
+  reader (`scraper: direct`, and model-named URL reads when `scraper: none`).
+  When `liteparse_path` is unset, public text-based PDFs (`application/pdf` or
+  `%PDF-`-prefixed `application/octet-stream`, up to 20 MiB) are extracted in
+  memory with no external tools — enforcing SSRF address checks, `--domains`
+  redirect scoping, a 50-page cap, a 30s parse timeout, and panic recovery so
+  malformed, encrypted, scanned, oversized or timed-out PDFs degrade cleanly to
+  search snippets. When `liteparse_path` is configured, LiteParse (`liteparse`)
+  continues to take precedence; `--revisit` stays HTML-only (`direct/1`).
+
 ### Changed
 
 - `drsh update --check` on a binary built from source (`dev` or a

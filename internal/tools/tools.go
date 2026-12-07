@@ -391,7 +391,9 @@ func (s *SearchTools) namedReader() Scraper {
 	}
 	s.namedOnce.Do(func() {
 		if s.Named == nil {
-			s.Named = NewDirectClient(0)
+			c := NewDirectClient(0)
+			c.BuiltinPDF = DefaultDirectPDF()
+			s.Named = c
 		}
 	})
 	return s.Named
@@ -962,15 +964,15 @@ func (s *SearchTools) body(ctx context.Context, r SearchResult) (*ScrapedContent
 
 // pdfScope holds reader's redirects to domains when reader is the built-in
 // reader that reads PDFs, as a revisit's are: a listed URL that redirected
-// off the list had an unlisted site's PDF read by lit and cited under the
-// listed URL. The plain HTML reader, and any read without a list, are left
-// as they were. A scope the caller already set wins: the --domains check
-// holds its reads to the list it was given, not to a list stored earlier.
+// off the list had an unlisted site's PDF read and cited under the listed URL.
+// The plain HTML reader, and any read without a list, are left as they were.
+// A scope the caller already set wins: the --domains check holds its reads to
+// the list it was given, not to a list stored earlier.
 func pdfScope(ctx context.Context, reader Scraper, domains []string) context.Context {
 	if len(redirectScope(ctx)) > 0 {
 		return ctx
 	}
-	if d, ok := reader.(*DirectClient); ok && d.Docs != nil && len(domains) > 0 {
+	if d, ok := reader.(*DirectClient); ok && d.readsPDF() && len(domains) > 0 {
 		return WithRedirectScope(ctx, domains)
 	}
 	return ctx

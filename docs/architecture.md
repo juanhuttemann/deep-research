@@ -228,12 +228,17 @@ sites too.
 The built-in reader writes a page as Markdown through
 html-to-markdown, after pruning what is not the page's text
 (`tools.extractHTML`).
-With `liteparse_path` set, a PDF it downloads goes to LiteParse's `lit`
-command instead (`tools.LiteParse`, `DirectClient.Docs`): drsh keeps the
-download and its address checks, and `lit` reads the bytes on stdin. The
-page is named `tools.ReaderLiteParse`, never `DirectReader`, so the pinned
+For PDFs (`application/pdf` or `%PDF-`-prefixed `application/octet-stream`,
+up to 20 MiB), `DirectClient` downloads the bytes under its address checks
+and `--domains` redirect scope (`tools.pdfScope`), then parses them with
+LiteParse (`tools.LiteParse`, `DirectClient.Docs`, tagged
+`tools.ReaderLiteParse`) when `liteparse_path` is set, or otherwise with the
+built-in pure-Go parser (`tools.DirectPDF` backed by the hardened
+`internal/tools/pdf` package, `DirectClient.BuiltinPDF`, tagged
+`tools.ReaderDirectPDF`, capped at 50 pages and 30s with context cancellation
+and panic recovery). Neither PDF reader uses `DirectReader`, so the pinned
 HTML output and `--revisit`'s comparisons are untouched; a revisit's reader
-(`SearchTools.directReader`) never has it.
+(`SearchTools.directReader`) leaves both nil and stays HTML-only.
 
 A run given `--domains` checks its sites first, before the plan
 (`ui.Options.checkSources`, through the optional `agent.SourceScoper` the

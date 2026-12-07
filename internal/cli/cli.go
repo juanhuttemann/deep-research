@@ -284,7 +284,7 @@ func initDocker(out io.Writer, dir string) error {
 	fmt.Fprintln(out, "\nStart the local search; Docker restarts it from then on:")
 	fmt.Fprintf(out, "  docker compose -f %s up -d\n", filepath.Join(dir, "docker-compose.yml"))
 	fmt.Fprintln(out, "then check it: drsh doctor")
-	fmt.Fprintln(out, "Full page text is already read by the built-in HTML reader; for JS-rendered pages or PDFs add Firecrawl (from its own repository) or LiteParse: "+agent.ServicesDoc)
+	fmt.Fprintln(out, "Full page text is already read by the built-in HTML and PDF reader; for JS-rendered pages or complex PDFs add Firecrawl (from its own repository) or LiteParse: "+agent.ServicesDoc)
 	return nil
 }
 

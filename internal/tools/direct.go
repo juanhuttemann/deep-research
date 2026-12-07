@@ -20,14 +20,22 @@ import (
 
 // DirectClient reads public HTML without a separate extraction service.
 // JavaScript-only pages fall back to the search snippet through SearchTools,
-// and so do PDFs unless Docs is set.
+// and so do PDFs unless Docs or BuiltinPDF is set.
 type DirectClient struct {
 	HTTPClient *http.Client
-	// Docs reads the PDFs this client downloads; nil leaves them to the
-	// snippet. Its pages are named ReaderLiteParse, never DirectReader, so
-	// the built-in reader's pinned output does not change with it.
+	// Docs reads the PDFs this client downloads with LiteParse; it takes
+	// precedence over BuiltinPDF when set. Its pages are named ReaderLiteParse,
+	// never DirectReader, so the built-in HTML reader's pinned output does not
+	// change with it.
 	Docs *LiteParse
+	// BuiltinPDF reads PDFs with the built-in pure-Go fallback when Docs is
+	// nil, tagging pages ReaderDirectPDF. Left nil on NewDirectClient so
+	// --revisit (directReader) stays HTML-only; newDirect and namedReader set
+	// it by default.
+	BuiltinPDF *DirectPDF
 }
+
+func (c *DirectClient) readsPDF() bool { return c.Docs != nil || c.BuiltinPDF != nil }
 
 func NewDirectClient(timeout time.Duration) *DirectClient {
 	if timeout <= 0 || timeout > 20*time.Second {
@@ -93,7 +101,7 @@ func (c *DirectClient) ScrapeURL(ctx context.Context, target string) (*ScrapedCo
 	}
 	req.Header.Set("User-Agent", "deep-research-agent/1.0")
 	accept := "text/html,text/plain;q=0.9"
-	if c.Docs != nil {
+	if c.readsPDF() {
 		accept += ",application/pdf;q=0.8"
 	}
 	req.Header.Set("Accept", accept)
@@ -134,10 +142,10 @@ func (c *DirectClient) ScrapeURL(ctx context.Context, target string) (*ScrapedCo
 }
 
 // route is the response's content type when the reader extracts it as HTML
-// or text, or the document lit read from it, or why neither.
+// or text, or the document read from a PDF, or why neither.
 func (c *DirectClient) route(ctx context.Context, target string, resp *http.Response) (string, *ScrapedContent, error) {
 	kind := strings.ToLower(resp.Header.Get("Content-Type"))
-	if c.Docs != nil {
+	if c.readsPDF() {
 		var doc *ScrapedContent
 		var err error
 		if kind, doc, err = c.routeDocument(ctx, target, resp, kind); doc != nil || err != nil {

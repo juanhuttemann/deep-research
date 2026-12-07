@@ -498,7 +498,8 @@ reader, which fetches each page itself: a hosted reader (Firecrawl, Exa,
 Tavily) may answer from its cache and does not say where redirects led.
 Under `--domains` every redirect is held to the list before it is followed.
 A page only a browser can render, or a PDF, comes back `unreadable` (a
-revisit does not use LiteParse, even with `liteparse_path` set). A page
+revisit stays HTML-only and does not use built-in PDF parsing or LiteParse,
+even with `liteparse_path` set). A page
 that is read is a source like any other. Its text is the page as it is now, it is cited under the URL the text
 came from, and the analysis and fact-check judge it with the rest. A page
 that cannot be read adds nothing.
@@ -1171,8 +1172,9 @@ One document on stdout. Arrays are always present; an unknown value is
 `show` prints `{"kb": 1, "capture": {…}, "error": null}`; the capture
 carries `id`, `path`, `artifact_sha256`, `url`, `canonical_url`, `title`,
 `search_query`, `status`, `cited`, `text_kind`, `text`, `text_sha256`,
-`reader` (what extracted the saved text: `direct/1` for the built-in reader
-at its version, else `firecrawl`, `exa/search`, `exa/contents`,
+`reader` (what extracted the saved text: `direct/1` for the built-in HTML
+reader at its version, `direct-pdf/1` for the built-in pure-Go PDF parser,
+`liteparse`, `firecrawl`, `exa/search`, `exa/contents`,
 `tavily/search` or `tavily/extract`; `null` for a snippet and for runs from
 before drsh recorded it),
 `run`, `passages_available` and `passages` (`quote`, `located`, `verdict`,
@@ -1288,9 +1290,9 @@ default Brave, DuckDuckGo and Google CSE: engines rate-limit by IP address,
 so a local SearXNG is still throttled after many searches, and more engines
 keep one engine's limit from leaving a search unanswered. An existing
 `searxng/settings.yml` is never overwritten; add its `engines:` block by
-hand to get them. Full page text is already read by the built-in HTML reader;
-optional Firecrawl (for JS-rendered pages and PDFs) is not included — it runs
-from its own repository ([services.md](services.md)).
+hand to get them. Full page text is already read by the built-in HTML and PDF
+reader; optional Firecrawl (for JS-rendered pages and complex PDFs) is not
+included — it runs from its own repository ([services.md](services.md)).
 
 ## `login`, `model`, `logout`
 
@@ -1377,7 +1379,7 @@ by looking the model up;
 and where the key came from (`auth.json`, the environment or `config.yaml`);
 whether the search backend answers a real query, and which instance did;
 whether the scraper can fetch a page; with `liteparse_path` set, whether
-`lit` runs (`pdf`, see [PDFs: LiteParse](configuration.md#pdfs-liteparse)); and how many model requests a run at
+`lit` runs (`pdf`, see [PDFs: built-in fallback and LiteParse](configuration.md#pdfs-built-in-fallback-and-liteparse)); and how many model requests a run at
 each `--mode` tier spends. With `--domains`, one more line per site says
 whether a run could search and read it (see "Researching only your own
 sites"). It exits non-zero when any check fails. `--only search` prints
@@ -1663,8 +1665,9 @@ adds explanatory substance rather than a paragraph for every claim.
 
 For fuller evidence without another service, choose `direct` in
 `drsh setup scraper`, or run with `DEEP_RESEARCH_SCRAPER=direct`. It reads
-HTML; PDFs and pages requiring JavaScript can still be snippet-only. PDFs
-are read too with LiteParse installed and `liteparse_path` set
+HTML, plain text and text-based PDFs; pages requiring JavaScript and scanned
+or complex PDFs can still be snippet-only. For higher-fidelity PDF Markdown
+install LiteParse and set `liteparse_path`
 ([services.md](services.md#reading-pdfs-with-liteparse-optional)).
 A report based entirely on snippets says so beside its confidence.
 The saved `.json` and `.trace.json` retain the evidence and checking details.

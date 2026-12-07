@@ -214,7 +214,8 @@ func (c *DirectClient) routeDocument(ctx context.Context, target string, resp *h
 	return kind, page, nil
 }
 
-// readPDF reads a PDF response's body under docLimit and hands it to lit.
+// readPDF reads a PDF response's body under docLimit and hands it to LiteParse
+// when configured, or to the built-in pure-Go parser otherwise.
 func (c *DirectClient) readPDF(ctx context.Context, target string, resp io.Reader, kind string) (*ScrapedContent, error) {
 	if media, _, _ := mime.ParseMediaType(kind); media != "application/pdf" && media != "application/octet-stream" {
 		return nil, fmt.Errorf("direct extraction does not support %q", kind)
@@ -229,7 +230,7 @@ func (c *DirectClient) readPDF(ctx context.Context, target string, resp io.Reade
 	if !isPDF(kind, body) {
 		return nil, fmt.Errorf("direct extraction does not support %q", kind)
 	}
-	text, err := c.Docs.Parse(ctx, body)
+	title, text, reader, err := c.parsePDF(ctx, body)
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +238,25 @@ func (c *DirectClient) readPDF(ctx context.Context, target string, resp io.Reade
 	if strings.TrimSpace(text) == "" {
 		return nil, errEmptyScrape
 	}
-	return &ScrapedContent{URL: target, Title: litTitle(text), Content: truncateUTF8Bare(text, hostedContentLimit), Reader: ReaderLiteParse}, nil
+	if reader == ReaderLiteParse {
+		title = litTitle(text)
+	}
+	return &ScrapedContent{URL: target, Title: title, Content: truncateUTF8Bare(text, hostedContentLimit), Reader: reader}, nil
+}
+
+func (c *DirectClient) parsePDF(ctx context.Context, body []byte) (title, text, reader string, err error) {
+	if c.Docs != nil {
+		text, err = c.Docs.Parse(ctx, body)
+		if err != nil {
+			return "", "", "", err
+		}
+		return "", text, ReaderLiteParse, nil
+	}
+	title, text, err = c.BuiltinPDF.Parse(ctx, body)
+	if err != nil {
+		return "", "", "", err
+	}
+	return title, text, ReaderDirectPDF, nil
 }
 
 // litTitle is the document's first heading, which lit writes as a Markdown

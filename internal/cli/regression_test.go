@@ -314,8 +314,8 @@ func TestInitDockerSaysWhatToRun(t *testing.T) {
 	for _, want := range []string{
 		"docker compose -f " + filepath.Join(cfgDir, "docker-compose.yml") + " up -d",
 		filepath.Join(cfgDir, "config.yaml") + ": search_engine=searxng, searxng_url=http://localhost:8888",
-		"built-in HTML reader",
-		"JS-rendered pages or PDFs",
+		"built-in HTML and PDF reader",
+		"JS-rendered pages or complex PDFs",
 		"docs/services.md",
 	} {
 		if !strings.Contains(out.String(), want) {
@@ -327,7 +327,7 @@ func TestInitDockerSaysWhatToRun(t *testing.T) {
 	}
 	if composeBytes, err := os.ReadFile(filepath.Join(cfgDir, "docker-compose.yml")); err != nil {
 		t.Fatal(err)
-	} else if !strings.Contains(string(composeBytes), "built-in HTML reader") || !strings.Contains(string(composeBytes), "JS-rendered pages and PDFs") {
+	} else if !strings.Contains(string(composeBytes), "built-in HTML and PDF reader") || !strings.Contains(string(composeBytes), "JS-rendered pages and complex PDFs") {
 		t.Errorf("docker-compose.yml header comment is stale:\n%s", composeBytes)
 	}
 	if envBytes, err := os.ReadFile(filepath.Join(cfgDir, ".env")); err != nil {

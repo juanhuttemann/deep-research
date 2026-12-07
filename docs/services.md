@@ -1,8 +1,9 @@
 # Running SearXNG and Firecrawl
 
 Out of the box, web search uses public SearXNG instances. Running your own
-keeps queries on your machine. The built-in page reader extracts HTML;
-adding Firecrawl supports more page types, including PDFs and JavaScript:
+keeps queries on your machine. The built-in page reader extracts HTML, plain
+text, and text-based PDFs; adding Firecrawl supports JavaScript-rendered
+pages and complex layouts:
 
 | Service | Role | URL used below | API key |
 | ------- | ---- | -------------- | ------- |
@@ -11,9 +12,10 @@ adding Firecrawl supports more page types, including PDFs and JavaScript:
 
 Point `drsh setup search` at your SearXNG, and `drsh setup scraper` at your
 Firecrawl to scrape the pages (or set `SEARXNG_URL` and `FIRECRAWL_URL`). SearXNG alone is enough for web search. Without an extraction service the
-built-in reader fetches HTML; unsupported or refused pages keep their
-search snippet, marked `snippet only`. The built-in reader can read PDFs
-too with LiteParse installed ([Reading PDFs with LiteParse](#reading-pdfs-with-liteparse-optional)). Explicit `scraper: none` keeps all
+built-in reader fetches HTML, plain text and text-based PDFs; unsupported or
+refused pages keep their search snippet, marked `snippet only`. For higher-
+fidelity PDF table and multi-column Markdown, install LiteParse
+([Reading PDFs with LiteParse](#reading-pdfs-with-liteparse-optional)). Explicit `scraper: none` keeps all
 sources as snippets
 ([configuration.md](configuration.md#research-modes)).
 
@@ -356,12 +358,21 @@ BRAVE_API_KEY=...
 
 ## Reading PDFs with LiteParse (optional)
 
-The built-in reader fetches HTML and plain text; a PDF keeps its search
-snippet. With [LiteParse](https://github.com/run-llama/liteparse)'s `lit`
-command installed, the built-in reader reads PDFs too: it downloads the PDF
-itself, with the same address checks as any page (and, under `--domains`,
-every redirect held to the list), and
-hands the bytes to `lit` on this machine. `lit` never fetches anything.
+Out of the box, the built-in reader (`scraper: direct`, and the URLs a model
+names when there is no scraper) already extracts text from public text-based
+PDFs in pure Go — no external tools required. It downloads PDFs up to 20 MiB
+with the same address checks as any page (and, under `--domains`, every
+redirect held to the list), reads up to 50 pages within a 30s parse timeout,
+and tags those reads `direct-pdf/1` in the run's `.json`. Scanned (no text
+layer), encrypted, malformed, oversized or timed-out PDFs keep their search
+snippets.
+
+For higher-fidelity Markdown on complex tables or multi-column layouts,
+install [LiteParse](https://github.com/run-llama/liteparse)'s `lit` command
+and set `liteparse_path`: when configured, `lit` takes precedence over the
+built-in pure-Go parser. The built-in reader still handles the download,
+address checks and `--domains` redirect scope, and hands the bytes to `lit`
+on this machine. `lit` never fetches anything.
 
 `lit` is a Node package (Node 18 or later), with native builds for macOS,
 Linux and Windows:

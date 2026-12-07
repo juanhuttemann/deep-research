@@ -160,10 +160,12 @@ func NewReader(o Options) (*SearchTools, error) {
 	return &SearchTools{Scraper: scraper, Named: namedDirect(o, scraper), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
 }
 
-// newDirect is the built-in reader, with lit for PDFs when o names it.
+// newDirect is the built-in reader: HTML/plain text plus PDF extraction
+// (LiteParse when o names it, else the built-in pure-Go parser).
 func newDirect(o Options, timeout time.Duration) *DirectClient {
 	c := NewDirectClient(timeout)
 	c.Docs = NewLiteParse(o)
+	c.BuiltinPDF = DefaultDirectPDF()
 	return c
 }
 

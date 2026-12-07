@@ -195,8 +195,8 @@ func Init() (dir string, created []string, err error) {
 // dockerCompose runs SearXNG on localhost only: it is a search endpoint for
 // this machine, not a public instance.
 const dockerCompose = `# Local SearXNG for deep-research. Start it with: docker compose up -d
-# Full page text is read by the built-in HTML reader by default.
-# Optional Firecrawl (for JS-rendered pages and PDFs) runs from its own repository:
+# Full page text is read by the built-in HTML and PDF reader by default.
+# Optional Firecrawl (for JS-rendered pages and complex PDFs) runs from its own repository:
 # https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md
 services:
   searxng:
