@@ -284,13 +284,55 @@ func (s Setting) Next(v string) string {
 // value is passed, auto and on included, so a choice made on a screen wins
 // over the config file's.
 func (s Setting) Flag(v string) (name, value string, err error) {
-	if !s.accepts(v) {
-		return "", "", fmt.Errorf("%s: %q is not one of its choices", s.Label, v)
+	if err := s.validate(v); err != nil {
+		return "", "", err
 	}
 	if s.Key == SettingFollowUps {
 		return "no-follow-ups", strconv.FormatBool(v == "off"), nil
 	}
 	return s.Key, v, nil
+}
+
+// validate reports why s refuses v, distinguishing count bounds and the
+// concurrency ceiling from non-count choice lists.
+func (s Setting) validate(v string) error {
+	if s.accepts(v) {
+		return nil
+	}
+	if !s.Count {
+		return fmt.Errorf("%s: %q is not one of its choices", s.Label, v)
+	}
+	return s.countError(v)
+}
+
+func (s Setting) countError(v string) error {
+	n, err := strconv.Atoi(v)
+	if err != nil && !errors.Is(err, strconv.ErrRange) {
+		return fmt.Errorf("%s: %q is not a whole number", s.Label, v)
+	}
+	overflow := err != nil
+	if s.Key == SettingConcurrency && s.Max > 0 && (n > s.Max || overflow && n > 0) {
+		val := v
+		if !overflow {
+			val = strconv.Itoa(n)
+		}
+		return fmt.Errorf("%s: %s exceeds the configured ceiling of %d (raise concurrency in config.yaml or DEEP_RESEARCH_CONCURRENCY to allow more)", s.Label, val, s.Max)
+	}
+	if overflow && s.Max == 0 && n > 0 {
+		return fmt.Errorf("%s: %q is out of range", s.Label, v)
+	}
+	return s.boundsError()
+}
+
+func (s Setting) boundsError() error {
+	switch {
+	case s.Max == 0:
+		return fmt.Errorf("%s: must be at least %d", s.Label, s.Min)
+	case s.Min == s.Max:
+		return fmt.Errorf("%s: must be %d", s.Label, s.Min)
+	default:
+		return fmt.Errorf("%s: must be between %d and %d", s.Label, s.Min, s.Max)
+	}
 }
 
 // Implied is what the chosen options of settings imply for the others, by

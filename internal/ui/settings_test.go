@@ -117,6 +117,74 @@ func TestCountSettingsTakeTheirConfiguredValue(t *testing.T) {
 	}
 }
 
+// Count settings explain their numeric bounds and, for concurrency, the
+// configured ceiling instead of falling back to "not one of its choices".
+func TestSettingFlagErrors(t *testing.T) {
+	all := Settings(RunSettings{})
+	get := func(rs RunSettings, key string) Setting {
+		t.Helper()
+		s, ok := SettingFor(Settings(rs), key)
+		if !ok {
+			t.Fatalf("missing setting %q", key)
+		}
+		return s
+	}
+	concurrency := get(RunSettings{}, SettingConcurrency)
+	concurrencyOne := get(RunSettings{MaxConcurrency: 1}, SettingConcurrency)
+	topics := get(RunSettings{}, SettingTopics)
+	sources := get(RunSettings{}, SettingSources)
+	words := get(RunSettings{}, SettingWords)
+	mode := get(RunSettings{}, SettingMode)
+
+	const ceiling3 = "concurrency: 5 exceeds the configured ceiling of 3 (raise concurrency in config.yaml or DEEP_RESEARCH_CONCURRENCY to allow more)"
+	const ceilingOverflow = "concurrency: 99999999999999999999999 exceeds the configured ceiling of 3 (raise concurrency in config.yaml or DEEP_RESEARCH_CONCURRENCY to allow more)"
+	const ceiling1 = "concurrency: 2 exceeds the configured ceiling of 1 (raise concurrency in config.yaml or DEEP_RESEARCH_CONCURRENCY to allow more)"
+
+	for _, tc := range []struct {
+		s    Setting
+		v    string
+		want string
+	}{
+		{concurrency, "5", ceiling3},
+		{concurrency, "99999999999999999999999", ceilingOverflow},
+		{concurrency, "0", "concurrency: must be between 1 and 3"},
+		{concurrency, "-1", "concurrency: must be between 1 and 3"},
+		{concurrency, "auto", `concurrency: "auto" is not a whole number`},
+		{concurrency, "1.5", `concurrency: "1.5" is not a whole number`},
+		{concurrencyOne, "2", ceiling1},
+		{concurrencyOne, "0", "concurrency: must be 1"},
+		{topics, "9", fmt.Sprintf("sub-topics: must be between 0 and %d", MaxSubTopics)},
+		{topics, "-1", fmt.Sprintf("sub-topics: must be between 0 and %d", MaxSubTopics)},
+		{topics, "abc", `sub-topics: "abc" is not a whole number`},
+		{sources, "-1", "pages per topic: must be at least 0"},
+		{sources, "-99999999999999999999999", "pages per topic: must be at least 0"},
+		{sources, "99999999999999999999999", `pages per topic: "99999999999999999999999" is out of range`},
+		{sources, "x", `pages per topic: "x" is not a whole number`},
+		{words, "6001", "words: must be between 0 and 6000"},
+		{words, "-5", "words: must be between 0 and 6000"},
+		{words, "long", `words: "long" is not a whole number`},
+		{mode, "huge", `depth: "huge" is not one of its choices`},
+	} {
+		_, _, err := tc.s.Flag(tc.v)
+		if err == nil || err.Error() != tc.want {
+			t.Errorf("%s.Flag(%q) = %v, want %q", tc.s.Key, tc.v, err, tc.want)
+		}
+	}
+
+	// Every Count setting must emit a numeric error rather than the choices fallback.
+	for _, s := range all {
+		if !s.Count {
+			continue
+		}
+		for _, bad := range []string{"-1", "notanumber"} {
+			_, _, err := s.Flag(bad)
+			if err == nil || strings.Contains(err.Error(), "not one of its choices") {
+				t.Errorf("%s.Flag(%q) = %v, want a numeric error", s.Key, bad, err)
+			}
+		}
+	}
+}
+
 // Each setting says its default, the value with nothing set, which the
 // start screen and the page compare against to show only what was chosen.
 func TestSettingsCarryTheirDefaults(t *testing.T) {

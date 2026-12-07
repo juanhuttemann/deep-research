@@ -7,6 +7,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- `ui.Setting.Flag` (used by terminal `/command` settings and `drsh serve`
+  requests) now returns clear numeric-bound and whole-number errors for all
+  count settings (`topics`, `sources`, `words`, `concurrency`) instead of
+  `"not one of its choices"`. Entering `/concurrency` above the configured
+  ceiling now explains the ceiling and how to raise it via `config.yaml` or
+  `DEEP_RESEARCH_CONCURRENCY`.
 - Updated stale Firecrawl hints in `drsh init --docker`, the generated
   `docker-compose.yml` header, and `drsh doctor`'s `scraper: none` fix text to
   reflect that the built-in HTML reader (`scraper: direct`) fetches full page

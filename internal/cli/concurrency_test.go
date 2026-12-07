@@ -131,6 +131,35 @@ func TestServeAndSessionHoldConcurrencyToTheConfig(t *testing.T) {
 	}
 }
 
+// Typing /concurrency above the ceiling on the start screen, or sending an
+// out-of-range count from the serve page, explains the ceiling or numeric
+// bounds instead of reporting "not one of its choices".
+func TestStartScreenAndServeExplainCountSettingErrors(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		want string
+	}{
+		{"/concurrency 5", "error: concurrency: 5 exceeds the configured ceiling of 3 (raise concurrency in config.yaml or DEEP_RESEARCH_CONCURRENCY to allow more)"},
+		{"/concurrency 0", "error: concurrency: must be between 1 and 3"},
+		{"/concurrency auto", `error: concurrency: "auto" is not a whole number`},
+		{"/topics 9", fmt.Sprintf("error: sub-topics: must be between 0 and %d", ui.MaxSubTopics)},
+		{"/sources -1", "error: pages per topic: must be at least 0"},
+		{"/words 7000", "error: words: must be between 0 and 6000"},
+	} {
+		cmd := New(func() (Deps, error) { return Deps{}, nil })
+		s := &session{cmd: cmd, home: true}
+		s.chooseSetting(tc.line)
+		if s.note != tc.want {
+			t.Errorf("chooseSetting(%q) note = %q, want %q", tc.line, s.note, tc.want)
+		}
+	}
+	_, _, err := webArgs(web.Request{Question: "q", Settings: map[string]string{"concurrency": "5"}}, "reports", config.Config{})
+	want := "concurrency: 5 exceeds the configured ceiling of 3 (raise concurrency in config.yaml or DEEP_RESEARCH_CONCURRENCY to allow more)"
+	if err == nil || err.Error() != want {
+		t.Errorf("webArgs concurrency 5 = %v, want %q", err, want)
+	}
+}
+
 // The setting's default (ui.DefaultConcurrency) is what the config gives a
 // run with nothing set: apart, the start screen and the page showed the
 // configured value as a change from a default it was not.
