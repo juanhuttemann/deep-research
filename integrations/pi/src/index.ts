@@ -396,11 +396,17 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// withClock runs f with a line above the editor counting its seconds:
 	// outside the terminal there is no loader to draw.
 	async function withClock<T>(ctx: ExtensionContext, message: string, f: () => Promise<T>): Promise<T> {
-		const started = Date.now();
+		const started = performance.now();
+		let ticks = 0;
 		// One short line: as lines, which Pi cuts only past ten.
-		const draw = () => ctx.ui.setWidget("deep-research", [`${message}… ${Math.floor((Date.now() - started) / 1000)}s`]);
-		draw();
-		const timer = setInterval(draw, 1000);
+		// setInterval runs on Node's monotonic clock and can wake 1ms before a
+		// whole second elapses; Math.floor would repeat 0s instead of ticking.
+		const draw = (secs: number) => ctx.ui.setWidget("deep-research", [`${message}… ${secs}s`]);
+		draw(0);
+		const timer = setInterval(() => {
+			ticks += 1;
+			draw(Math.max(ticks, Math.round((performance.now() - started) / 1000)));
+		}, 1000);
 		try {
 			return await f();
 		} finally {
