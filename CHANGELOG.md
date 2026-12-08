@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-08
+
 ### Added
 
 - The follow-up round can read a page that an already-read page links to,

@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-08
+
 ### Changed
 
 - The model is told that a gap a run could not close is not proof that
