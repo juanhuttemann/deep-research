@@ -177,13 +177,15 @@ type Renderer struct {
 	inline *region
 	// The picker's: its rows, the ones the filter keeps, and the highlighted
 	// one among those.
-	pickTitle string
-	pickRows  []Choice
-	pickShown []int
-	pickAt    int
-	pickHints string
-	pickRight string
-	pickLead  string
+	pickTitle    string
+	pickRows     []Choice
+	pickShown    []int
+	pickAt       int
+	pickHints    string
+	pickRight    string
+	pickLead     string
+	pickBody     []string
+	pickNoFilter bool
 
 	startTime time.Time
 	done      bool

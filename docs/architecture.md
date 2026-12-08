@@ -708,8 +708,10 @@ internal/
   web       `serve`: one embedded page, the run's JSONL over SSE with
             Last-Event-ID replay, launch / cancel, the reports directory
             read-only, a run's report rendered without its citations,
-            questions about a run, a reviewed plan re-derived; the run, the
-            answer, the setup and the plan edit are functions cli injects.
+            questions about a run, a reviewed plan re-derived, and offline
+            knowledge base search/show/check (`/api/kb/*`); the run, the
+            answer, the setup, the plan edit, and the knowledge base queries
+            are functions cli injects.
             The page draws the live frame as ui's Renderer does, from the
             same events; docs/surfaces.md is the contract between the two,
             held by TestSurfacesParity and the browser tests in

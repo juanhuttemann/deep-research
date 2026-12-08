@@ -38,6 +38,10 @@ type session struct {
 	// implied holds, while an option that implies others is chosen (instant
 	// on), each implied setting's flag as it was before, by setting key.
 	implied map[string]impliedFlag
+	// revisits holds captures staged via /kb for the next new run.
+	revisits []stagedRevisit
+	// pickKB overrides ui.PickWith in unit tests (nil uses ui.PickWith).
+	pickKB func(ui.PickOptions) (int, string, bool)
 }
 
 // impliedFlag is a flag an option set: as it was before, and what the
@@ -89,6 +93,8 @@ func (s *session) loop() error {
 			s.resume()
 		case line == "/model":
 			s.switchModel()
+		case line == "/kb" || strings.HasPrefix(line, "/kb "):
+			s.browseKB(strings.TrimSpace(strings.TrimPrefix(line, "/kb")))
 		case s.isSetting(line):
 			s.chooseSetting(line)
 		case strings.HasPrefix(line, "/"):
@@ -96,9 +102,7 @@ func (s *session) loop() error {
 		case s.run != "":
 			s.ask(line)
 		default:
-			_ = s.cmd.Flags().Set("prompt", line)
-			res, err := runResearch(s.cmd, s.d, line)
-			s.after(res, err)
+			s.runPrompt(line)
 		}
 	}
 }
@@ -118,7 +122,7 @@ func (s *session) read() (string, bool) {
 		// Read again each time the box opens, so the run just finished is
 		// the first Up brings back.
 		q := ui.AskQuestion(s.cmd.InOrStdin(), s.cmd.OutOrStdout(), s.noColor(), s.d.Config.Describe(),
-			ui.Settings(runSettings(s.cmd, s.d)), joinNotes(s.note, s.update.note()), store.Open(s.d.Config.DataFile).Questions(questionHistory))
+			ui.Settings(runSettings(s.cmd, s.d)), joinNotes(s.revisitNote(), joinNotes(s.note, s.update.note())), store.Open(s.d.Config.DataFile).Questions(questionHistory))
 		s.note = ""
 		return q, q != ""
 	}

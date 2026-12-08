@@ -882,3 +882,203 @@ test("[run-validation] direct /?run= rejects non-run JSON without empty audit, a
   await expect(page.locator("#run-meta")).toBeVisible();
   await expect(page.locator("#ask-go")).toBeEnabled();
 });
+
+test("[brief-revisits] plan review displays revisited pages and preserves them on launch", async ({ page }) => {
+  const launched = [];
+  await serveReview(page, launched);
+  // Plan without revisits hides #brief-revisits.
+  await expect(page.locator("#brief-revisits")).toBeHidden();
+
+  // Plan with revisits displays deduplicated host+path and count, matching Renderer.revisitRow.
+  const revPlan = {
+    ...plan,
+    revisit: [
+      { id: "a1.r1.1", url: "https://ice.example/fjord/" },
+      { id: "a1.r1.2", url: "https://geology.example/glaciers/erosion" },
+    ],
+  };
+  await review(page, revPlan, { revisit: ["a1.r1.1", "a1.r1.2"] });
+  await expect(page.locator("#brief-revisits")).toBeVisible();
+  await expect(page.locator("#brief-revisits")).toHaveText("Revisits 2 pages: ice.example/fjord, geology.example/glaciers/erosion");
+
+  // Starting the reviewed plan preserves revisit in POST /api/run.
+  await page.locator("#start").click();
+  await expect.poll(() => launched.length).toBe(1);
+  expect(launched[0].plan.revisit).toEqual(revPlan.revisit);
+});
+
+test("knowledge base drawer searches captures, inspects verdicts, checks prior runs, and stages revisits", async ({ page }) => {
+  const launched = [];
+  const searchResult = {
+    kb: 1,
+    query: "fjord",
+    root: "reports",
+    results: [
+      {
+        url: "https://ice.example/fjord",
+        captures_total: 1,
+        other_captures: [],
+        best: {
+          id: "a1.cap.fjord1",
+          short_id: "aa11bb22cc33",
+          url: "https://ice.example/fjord",
+          title: "Fjord Formation Guide",
+          status: "ok",
+          cited: true,
+          text_kind: "page_text",
+          excerpt: "A fjord forms where a glacier erodes a deep U-shaped valley.",
+          run: { path: "fjords.json", question: "How do fjords form?", run_date: "2026-04-01T00:00:00Z", fact_checked: true },
+        },
+      },
+      {
+        url: "https://geology.example/glaciers",
+        captures_total: 1,
+        other_captures: [],
+        best: {
+          id: "a1.cap.glacier2",
+          short_id: "dd44ee55ff66",
+          url: "https://geology.example/glaciers",
+          title: "Glacial Erosion Notes",
+          status: "degraded",
+          cited: false,
+          text_kind: "search_snippet",
+          excerpt: "Basal sliding accelerates valley carving.",
+          run: { path: "glaciers.json", question: "How fast do glaciers erode rock?", run_date: "2026-04-02T00:00:00Z", fact_checked: true },
+        },
+      },
+    ],
+    skipped: [],
+    unread: 0,
+  };
+  const showResult = {
+    kb: 1,
+    capture: {
+      id: "a1.cap.fjord1",
+      short_id: "aa11bb22cc33",
+      url: "https://ice.example/fjord",
+      canonical_url: "https://ice.example/fjord",
+      title: "Fjord Formation Guide",
+      status: "ok",
+      cited: true,
+      text_kind: "page_text",
+      text: "A fjord forms where a glacier erodes a deep U-shaped valley below sea level.",
+      run: { path: "fjords.json", question: "How do fjords form?", run_date: "2026-04-01T00:00:00Z", fact_checked: true },
+      passages_available: true,
+      passages: [
+        {
+          quote: "a glacier erodes a deep U-shaped valley",
+          located: true,
+          verdict: { id: "c1", status: "supported" },
+          claim: { id: "c1", claim: "Glaciers carve fjords into U-shaped valleys.", status: "supported" },
+        },
+      ],
+    },
+  };
+  const checkResult = {
+    kb: 1,
+    question: "How do fjords form?",
+    root: "reports",
+    total: 1,
+    runs: [{ path: "fjords.json", question: "How do fjords form?", title: "Fjord Formation", run_date: "2026-04-01T00:00:00Z", state: "complete" }],
+    related: [{ path: "glaciers.json", question: "How fast do glaciers erode rock?", title: "Glacial Erosion", run_date: "2026-04-02T00:00:00Z", state: "complete" }],
+    skipped: [],
+    unread: 0,
+  };
+
+  await page.route("**/*", route => {
+    const u = new URL(route.request().url());
+    if (u.host !== "drsh.test") return route.abort();
+    switch (u.pathname) {
+    case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
+    case "/api/info": return route.fulfill({ json: {
+      max_revisits: 10,
+      settings: [{
+        key: "mode", label: "depth", start: true, value: "standard", default: "standard",
+        choices: [{ value: "standard", label: "standard" }, { value: "instant", label: "instant" }],
+      }],
+    } });
+    case "/api/runs": return route.fulfill({ json: [] });
+    case "/api/events": return route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body: "retry: 86400000\n\nevent: idle\ndata: {}\n\n" });
+    case "/api/kb/search": return route.fulfill({ json: searchResult });
+    case "/api/kb/show": return route.fulfill({ json: showResult });
+    case "/api/kb/check": return route.fulfill({ json: checkResult });
+    case "/api/plan": return route.fulfill({ json: { ...plan, ...route.request().postDataJSON().plan, ...planSettings } });
+    case "/api/run":
+      launched.push(route.request().postDataJSON());
+      return route.fulfill({ status: 202, body: "" });
+    }
+    return route.fulfill({ status: 404, body: "" });
+  });
+
+  await page.goto("http://drsh.test/");
+  await expect(page.locator("#home")).toBeVisible();
+  await expect(page.locator("#kb-panel")).toBeHidden();
+
+  // Open KB drawer and search saved sources.
+  await page.locator("#kb-btn").click();
+  await expect(page.locator("#kb-panel")).toBeVisible();
+  await page.locator("#kb-q").fill("fjord");
+  await page.locator("#kb-go").click();
+  await expect(page.locator("#kb-results .kb-item")).toHaveCount(2);
+
+  // Inspect first capture: quotes, verdict tag, and saved text appear.
+  await page.locator("#kb-results .kb-hit").first().click();
+  await expect(page.locator("#kb-preview")).toBeVisible();
+  await expect(page.locator("#kb-preview")).toContainText("Fjord Formation Guide");
+  await expect(page.locator("#kb-preview")).toContainText("Supported");
+  await expect(page.locator("#kb-preview")).toContainText("below sea level");
+
+  // Stage from preview button and second capture via checkbox.
+  await page.locator("#kb-preview [data-stage-id]").click();
+  await page.locator('#kb-results input[type=checkbox][data-id="a1.cap.glacier2"]').check();
+  await expect(page.locator("#revisit-chips")).toBeVisible();
+  await expect(page.locator("#revisit-chips .kb-chip")).toHaveCount(2);
+  await expect(page.locator("#kb-btn")).toContainText("(2)");
+
+  // Switch to Prior runs mode and verify exact + related runs render.
+  await page.locator('label[for="kb-mode-check"]').click();
+  await expect(page.locator("#kb-results")).toContainText("Exact matches (1)");
+  await expect(page.locator("#kb-results")).toContainText("Related past runs (1)");
+  await expect(page.locator('#kb-results a[href="/?run=fjords.json"]')).toBeVisible();
+
+  // Instant mode rejects launching while revisits are staged.
+  await page.locator('label[for="m-mode-instant"]').click();
+  await page.locator("#q").fill("How do fjords evolve?");
+  await page.locator("#go").click();
+  await expect(page.locator("#msg")).toContainText("instant run reads no page again");
+  expect(launched).toHaveLength(0);
+
+  // Switch back to standard mode and launch: POST /api/run carries staged revisits.
+  await page.locator('label[for="m-mode-standard"]').click();
+  await page.locator("#go").click();
+  await expect.poll(() => launched.length).toBe(1);
+  expect(launched[0].clarify_only).toBe(true);
+  expect(launched[0].revisit).toEqual(["a1.cap.fjord1", "a1.cap.glacier2"]);
+
+  // Simulate clarify completion handing off to plan_only: revisits are forwarded.
+  await page.evaluate(() => {
+    const at = new Date(Date.now() + 5000).toISOString();
+    handle({ type: "start", time: at, clarify_only: true, question: "How do fjords evolve?", settings: { mode: "standard" }, revisit: ["a1.cap.fjord1", "a1.cap.glacier2"] });
+    handle({ type: "clarify", questions: [] });
+    handle({ type: "done", time: at, status: "complete" });
+  });
+  await expect.poll(() => launched.length).toBe(2);
+  expect(launched[1].plan_only).toBe(true);
+  expect(launched[1].revisit).toEqual(["a1.cap.fjord1", "a1.cap.glacier2"]);
+
+  // Discarding a plan review keeps staged revisits on the start screen.
+  const revPlan = { ...plan, revisit: [{ id: "a1.cap.fjord1", url: "https://ice.example/fjord" }, { id: "a1.cap.glacier2", url: "https://geology.example/glaciers" }] };
+  await review(page, revPlan, { revisit: ["a1.cap.fjord1", "a1.cap.glacier2"] });
+  await expect(page.locator("#brief-revisits")).toContainText("Revisits 2 pages");
+  await page.locator("#discard").click();
+  await expect(page.locator("#home")).toBeVisible();
+  await expect(page.locator("#revisit-chips .kb-chip")).toHaveCount(2);
+
+  // Starting the reviewed plan clears staged revisits.
+  await review(page, revPlan, { revisit: ["a1.cap.fjord1", "a1.cap.glacier2"] });
+  await page.locator("#start").click();
+  await expect.poll(() => launched.length).toBe(3);
+  await page.evaluate(() => show("home"));
+  await expect(page.locator("#revisit-chips")).toBeHidden();
+  await expect(page.locator("#kb-btn")).not.toContainText("(2)");
+});

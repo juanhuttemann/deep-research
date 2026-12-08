@@ -55,14 +55,10 @@ JavaScript functions in `index.html` that draw it on the page.
 | `run-search` | The past runs can be searched: typing keeps the runs holding every word typed, any case, searched over every run in the reports directory, not only those listed. Enter opens a run of those kept, and a search that keeps none says so ("nothing matches" in the terminal, "No runs match "…"" on the page). | `matching`, `Renderer.RenderPick` | `loadRuns` (the server's `searchRuns` behind `/api/runs?q=`) |
 | `active-checkpoints` | A checkpoint whose run is still active (in this process or another) is omitted from the stopped/resumable runs list and cannot be resumed or discarded while locked; once the active run ends or exits, the checkpoint returns as stopped and resumable. | `Sessions` | `stoppedRuns`, `loadRuns` (the server's `listRuns`, `launch`, `discard` behind `/api/runs`, `/api/run`, `DELETE /api/runs/{name}`) |
 | `run-validation` | Only valid finished runs (`.json` with a non-empty question and a timestamp, report string, or citations) and resumable checkpoints (`.partial.json` with a non-empty question and non-empty plan) appear in `/resume` and Recent/Interrupted runs; helper JSON files (plans, clarifying questions, answers, arbitrary JSON) are omitted and rejected on direct load without rendering an empty audit or enabling Ask. | `Sessions`, `DecodeMeta` | `loadRuns`, `loadAudit`, `isRunMeta` |
+| `brief-revisits` | The plan's review lists the pages the plan revisits before its searches (`--revisit`), with the count and each page's host and path. | `Renderer.revisitRow` | `showBriefRevisits`, `editedPlan` |
 
 ## Deliberate differences
 
-- **Revisited pages in the brief.** The terminal brief lists the pages a plan
-  revisits (`--revisit`, `Renderer.revisitRow`). The page's review has no
-  such row: a run it starts cannot choose pages to revisit yet, so its plans
-  have none. It still sends back a plan's `revisit` list unchanged. During
-  the run, both show each revisit's read and outcome as the run's own rows.
 - **Keys and clicks.** The terminal opens a topic with its digit and a phase
   with a click on the strip. The page takes both (digits and `a` are ignored
   while typing in a field). The terminal's scroll keys are the page's

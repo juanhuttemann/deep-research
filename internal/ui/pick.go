@@ -40,6 +40,57 @@ func pick(in Input, r *Renderer, title, label string, rows []Choice) int {
 	return got.row
 }
 
+// PickOptions configures a picker shown by PickWith: optional header details,
+// body preview lines above the choices, an inline free-text prompt row
+// (PromptRow), or a static action list without a filter box (NoFilter).
+type PickOptions struct {
+	Title, Right, Lead, Label, Hints string
+	Body                             []string
+	Rows                             []Choice
+	PromptRow                        string
+	NoFilter                         bool
+}
+
+// PickWith shows an inline picker configured by opts. When PromptRow is set,
+// typing and pressing Enter returns row == -1 with typed set; choosing one of
+// opts.Rows returns its 0-based index. ok is false on Esc, Ctrl-C or EOF.
+func PickWith(stdin io.Reader, stdout io.Writer, noColor bool, opts PickOptions) (row int, typed string, ok bool) {
+	sig := catchSignals(true)
+	in := NewInput(stdin, nil)
+	r := NewRenderer(stdout, Theme{Enabled: !noColor})
+	defer guardTerminal(sig, in, r)()
+	keys := &keptInput{Input: in}
+	defer r.Inline(keys)()
+	return pickOptions(keys, r, opts)
+}
+
+func pickOptions(in Input, r *Renderer, opts PickOptions) (int, string, bool) {
+	rows := opts.Rows
+	offset := 0
+	if opts.PromptRow != "" {
+		rows = append([]Choice{{Title: opts.PromptRow, own: true}}, opts.Rows...)
+		offset = 1
+	}
+	sp := pickSpec{
+		title:    opts.Title,
+		right:    opts.Right,
+		lead:     opts.Lead,
+		label:    opts.Label,
+		hints:    opts.Hints,
+		body:     opts.Body,
+		rows:     rows,
+		noFilter: opts.NoFilter,
+	}
+	got := pickWith(in, r, sp)
+	if got.back {
+		return -1, "", false
+	}
+	if got.row < 0 {
+		return -1, got.text, true
+	}
+	return got.row - offset, "", true
+}
+
 // pickSpec is what a picker shows: its rows, the row it opens on, the text
 // already typed and its key hints ("" for the default).
 //
@@ -49,9 +100,11 @@ func pick(in Input, r *Renderer, title, label string, rows []Choice) int {
 type pickSpec struct {
 	// right is shown at the heading's end, lead under it.
 	title, right, lead, label string
+	body                      []string
 	rows                      []Choice
 	at                        int
 	text, hints               string
+	noFilter                  bool
 }
 
 // picked is how a picker ended: a row, typed text (row -1), or back. Ctrl-C
@@ -69,13 +122,17 @@ func pickWith(in Input, r *Renderer, sp pickSpec) picked {
 		keys = &keptInput{Input: in}
 	}
 	own := slices.IndexFunc(sp.rows, func(c Choice) bool { return c.own })
-	text, shown, cursor := sp.text, pickRows(sp.rows, sp.text), len(sp.text)
+	text, shown, cursor := sp.text, pickRowsFor(sp.rows, sp.text, sp.noFilter), len(sp.text)
 	at := max(min(sp.at, len(shown)-1), 0)
-	if sp.text != "" {
+	if sp.text != "" && !sp.noFilter {
 		at = max(own, 0)
 	}
 	paint := func() { r.RenderPick(sp, text, cursor, shown, at) }
 	echo := func(t string, c int) {
+		if sp.noFilter {
+			paint()
+			return
+		}
 		if t != text {
 			text, shown, at = t, pickRows(sp.rows, t), max(own, 0)
 		}
@@ -114,7 +171,11 @@ func pickWith(in Input, r *Renderer, sp pickSpec) picked {
 // pickRows is the rows a picker shows for what is typed: all of them when
 // the text is the own row's answer, else the ones it filters to.
 func pickRows(rows []Choice, text string) []int {
-	if !slices.ContainsFunc(rows, func(c Choice) bool { return c.own }) {
+	return pickRowsFor(rows, text, false)
+}
+
+func pickRowsFor(rows []Choice, text string, noFilter bool) []int {
+	if !noFilter && !slices.ContainsFunc(rows, func(c Choice) bool { return c.own }) {
 		return matching(rows, text)
 	}
 	out := make([]int, len(rows))
@@ -146,7 +207,7 @@ func (r *Renderer) RenderPick(sp pickSpec, text string, cursor int, shown []int,
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.mode, r.pickTitle, r.pickRows, r.pickShown, r.pickAt = "pick", sp.title, sp.rows, shown, at
-	r.pickRight, r.pickLead = sp.right, sp.lead
+	r.pickRight, r.pickLead, r.pickBody, r.pickNoFilter = sp.right, sp.lead, sp.body, sp.noFilter
 	r.pickHints = cmp.Or(sp.hints, "[enter] open   [↑↓] move   [esc] back")
 	r.promptLabel, r.promptText, r.promptCursor, r.example = sp.label, text, cursor, "type to filter"
 	if !r.plain {
@@ -164,10 +225,11 @@ func (r *Renderer) pickLines() []string {
 			out = append(out, "  "+r.T.bold(l))
 		}
 	}
+	out = append(out, r.pickBodyLines(len(out))...)
 	out = append(out, r.rule())
 	// The own row is where the typing shows: a filter box over it would read
 	// as a search.
-	if !slices.ContainsFunc(r.pickRows, func(c Choice) bool { return c.own }) {
+	if !r.pickNoFilter && !slices.ContainsFunc(r.pickRows, func(c Choice) bool { return c.own }) {
 		out = append(out, r.promptRow(), r.rule())
 	}
 	// The rule, the keys and the blank row under them, as the start screen
@@ -181,6 +243,29 @@ func (r *Renderer) pickLines() []string {
 		out = append(out, "  "+r.T.dim("nothing matches"))
 	}
 	return append(out, r.rule(), "  "+r.T.hints(r.pickHints), "")
+}
+
+func (r *Renderer) pickBodyLines(used int) []string {
+	if len(r.pickBody) == 0 {
+		return nil
+	}
+	var wrapped []string
+	w := max(r.width-4, 20)
+	for _, line := range r.pickBody {
+		if line == "" {
+			wrapped = append(wrapped, "")
+			continue
+		}
+		for _, l := range r.wrapNote(line, w) {
+			wrapped = append(wrapped, "  "+l)
+		}
+	}
+	// Reserve room for rules, hints and the action rows below the preview.
+	keep := max(r.rows-1-used-min(len(r.pickShown), 5)-5, 1)
+	if len(wrapped) > keep {
+		wrapped = append(wrapped[:keep-1], "  "+r.T.dim("…"))
+	}
+	return append([]string{""}, wrapped...)
 }
 
 // pickRow is one row, highlighted when at. The own row shows the text typed

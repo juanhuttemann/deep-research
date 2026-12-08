@@ -1329,3 +1329,119 @@ func TestRunsAndEndpointsRejectNonRunJSON(t *testing.T) {
 		t.Errorf("GET /api/report/empty-report.json = %d, want 404", code)
 	}
 }
+
+func assertGETStatus(t *testing.T, url string, want int) {
+	t.Helper()
+	resp, err := http.Get(url)
+	if err != nil {
+		t.Fatalf("GET %s: %v", url, err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != want {
+		t.Errorf("GET %s = %d, want %d", url, resp.StatusCode, want)
+	}
+}
+
+func TestKBEndpoints(t *testing.T) {
+	s := New(context.Background(), fstest.MapFS{}, nil)
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+
+	// Unconfigured hooks return 501.
+	for _, u := range []string{"/api/kb/search?q=glacier", "/api/kb/show?id=abc12345", "/api/kb/check?q=glacier"} {
+		assertGETStatus(t, srv.URL+u, http.StatusNotImplemented)
+	}
+
+	var gotQuery string
+	var gotLimit int
+	s.KBSearch = func(_ context.Context, q string, limit int) (any, error) {
+		gotQuery, gotLimit = q, limit
+		if q == "bad" {
+			return nil, &StatusError{Code: http.StatusBadRequest, Err: errors.New("bad query")}
+		}
+		return map[string]any{"query": q, "limit": limit}, nil
+	}
+	s.KBShow = func(_ context.Context, id string) (any, error) {
+		if id == "missing" {
+			return nil, &StatusError{Code: http.StatusNotFound, Err: errors.New("not found")}
+		}
+		if id == "stale" {
+			return nil, &StatusError{Code: http.StatusConflict, Err: errors.New("stale capture")}
+		}
+		return map[string]any{"capture": map[string]string{"id": id}}, nil
+	}
+	s.KBCheck = func(_ context.Context, q string, limit int) (any, error) {
+		return map[string]any{"question": q, "limit": limit}, nil
+	}
+
+	// Missing parameters, bad limits, StatusError mappings, and happy paths.
+	for _, tc := range []struct {
+		url  string
+		want int
+	}{
+		{"/api/kb/search", http.StatusBadRequest},
+		{"/api/kb/search?q=ok&limit=0", http.StatusBadRequest},
+		{"/api/kb/search?q=ok&limit=101", http.StatusBadRequest},
+		{"/api/kb/show", http.StatusBadRequest},
+		{"/api/kb/check", http.StatusBadRequest},
+		{"/api/kb/check?q=ok&limit=abc", http.StatusBadRequest},
+		{"/api/kb/search?q=bad", http.StatusBadRequest},
+		{"/api/kb/show?id=missing", http.StatusNotFound},
+		{"/api/kb/show?id=stale", http.StatusConflict},
+		{"/api/kb/show?id=abcd1234", http.StatusOK},
+		{"/api/kb/check?q=how+do+glaciers+move", http.StatusOK},
+	} {
+		assertGETStatus(t, srv.URL+tc.url, tc.want)
+	}
+
+	assertGETStatus(t, srv.URL+"/api/kb/search?q=fjords&limit=15", http.StatusOK)
+	if gotQuery != "fjords" || gotLimit != 15 {
+		t.Errorf("search got (%q, %d), want (fjords, 15)", gotQuery, gotLimit)
+	}
+}
+
+func TestLaunchRevisitValidationAndStartEvent(t *testing.T) {
+	gotCh := make(chan Request, 2)
+	s := New(context.Background(), fstest.MapFS{}, func(_ context.Context, r Request, w io.Writer) {
+		gotCh <- r
+		_, _ = io.WriteString(w, `{"type":"done","status":"complete"}`+"\n")
+	})
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+
+	// Revisit cannot be combined with resume or plan.
+	for _, body := range []string{
+		`{"resume":"a.1234.partial.json","revisit":["abcd1234"]}`,
+		`{"plan":{"question":"q"},"revisit":["abcd1234"]}`,
+	} {
+		resp, err := http.Post(srv.URL+"/api/run", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("POST %s = %d, want 400", body, resp.StatusCode)
+		}
+	}
+
+	// Clarify-only launch preserves revisit on both the RunFunc request and the start event.
+	resp, err := http.Post(srv.URL+"/api/run", "application/json",
+		strings.NewReader(`{"question":"How do fjords form?","clarify_only":true,"revisit":["a1.id.1","a1.id.2"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("POST clarify_only+revisit = %d, want 202", resp.StatusCode)
+	}
+	req := <-gotCh
+	if !slices.Equal(req.Revisit, []string{"a1.id.1", "a1.id.2"}) {
+		t.Fatalf("RunFunc Revisit = %v, want [a1.id.1 a1.id.2]", req.Revisit)
+	}
+	s.mu.Lock()
+	startLine := string(s.lines[0])
+	s.mu.Unlock()
+	if !strings.Contains(startLine, `"revisit":["a1.id.1","a1.id.2"]`) {
+		t.Errorf("start event missing revisit: %s", startLine)
+	}
+}

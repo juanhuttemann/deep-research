@@ -7,6 +7,29 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Added
 
+- Integrated Knowledge Base browsing and `--revisit` staging into both the
+  interactive terminal start screen (`/kb`) and `drsh serve`:
+  - `drsh serve` now exposes localhost-only `GET /api/kb/search?q=&limit=`,
+    `GET /api/kb/show?id=`, and `GET /api/kb/check?q=` routes backed by
+    `kb.Base` via injected `web.Hooks` (preserving layering: neither `ui`
+    nor `web` imports `kb`), serves `max_revisits` in `/api/info`, and
+    accepts `revisit` capture IDs on `POST /api/run` (carried across
+    `clarify_only` into `plan_only` via `--revisit`/`--kb`, preserved in
+    `editedPlan()`, and rejected with `instant` mode, `resume`, or `plan`).
+  - Added a collapsible Knowledge Base drawer on `drsh serve`'s start screen
+    with **sources** search, capture preview (saved text, fact-check quotes
+    and verdicts, other captures), **prior runs** check (exact and related
+    runs), and up to 10 staged revisit chips that clear once a reviewed run
+    launches (and stay staged when a plan review is discarded).
+  - Promoted revisited pages in the plan review (`brief-revisits`) to full
+    surface parity between the terminal brief and `drsh serve`
+    (`docs/surfaces.md`, `TestSurfacesParity`, Playwright browser tests).
+  - Added `/kb` (and `/kb <query>`) to the interactive terminal session:
+    search saved captures offline, inspect saved text and fact-check
+    verdicts, stage/unstage up to 10 captures for `--revisit` (or clear all
+    staged pages from bare `/kb`), show staged revisits on the start screen,
+    pass them only to new runs (never to `/resume`), and clear them after a
+    completed run.
 - Upgraded `drsh list` and history records (`research.jsonl`):
   - New runs persist their absolute `.json` artifact path (`json_path`) and
     depth tier (`depth`: `quick`, `standard`, `deep`, `instant`) in

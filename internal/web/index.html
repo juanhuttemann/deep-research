@@ -137,6 +137,47 @@ main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
 .more-panel .scope { border-top: 1px dashed var(--rule); }
 .changed { color: var(--dim); }
 .changed b { color: var(--fg); font-weight: 400; }
+.revisit-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 1ch; padding: 8px 1.5ch; border-top: 1px dashed var(--rule); }
+.revisit-chips[hidden] { display: none; }
+.kb-chip { display: inline-flex; align-items: center; gap: .75ch; padding: 1px 1ch; border: 1px solid var(--rule); background: var(--bg-2); max-width: 40ch; }
+.kb-chip .chip-lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-chip button { background: none; border: 0; color: var(--dim); cursor: pointer; padding: 0; line-height: 1; }
+.kb-chip button:hover { color: var(--red); }
+.kb-panel { margin-top: 12px; border: 1px solid var(--rule); background: var(--surface); }
+.kb-panel[hidden] { display: none; }
+.kb-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 2ch; padding: 10px 1.5ch; border-bottom: 1px solid var(--rule); }
+.kb-form { display: flex; flex: 1 1 32ch; align-items: center; gap: 1ch; min-width: 0; }
+.kb-form input { flex: 1; min-width: 0; background: transparent; border: 1px solid var(--rule); border-radius: 0; padding: 3px 1ch; color: var(--fg); }
+.kb-form input:focus { outline: none; border-color: var(--cyan); }
+.kb-status { color: var(--dim); padding: 6px 1.5ch 0; margin: 0; }
+.kb-status:empty { display: none; }
+.kb-status.err { color: var(--red); }
+.kb-body { display: grid; grid-template-columns: minmax(0, 1fr); }
+.kb-body.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 820px) { .kb-body.split { grid-template-columns: minmax(0, 1fr); } }
+.kb-list { list-style: none; margin: 0; padding: 6px 0; max-height: 440px; overflow: auto; }
+.kb-item { display: flex; align-items: flex-start; gap: 1ch; padding: 6px 1.5ch; border-bottom: 1px solid var(--bg-2); }
+.kb-item:last-child { border-bottom: 0; }
+.kb-item.active { background: var(--bg-2); }
+.kb-item input[type=checkbox] { margin-top: 5px; accent-color: var(--cyan); cursor: pointer; flex-shrink: 0; }
+.kb-hit { flex: 1; min-width: 0; background: none; border: 0; padding: 0; text-align: left; color: var(--fg); cursor: pointer; display: grid; gap: 2px; }
+.kb-hit:hover .kb-title { color: var(--cyan); }
+.kb-title { font-weight: 700; overflow-wrap: anywhere; }
+.kb-meta { color: var(--dim); font-size: .9em; overflow-wrap: anywhere; }
+.kb-excerpt { color: var(--dim); font-size: .9em; overflow-wrap: anywhere; }
+.kb-preview { border-left: 1px solid var(--rule); padding: 10px 1.5ch 14px; max-height: 440px; overflow: auto; display: grid; gap: 8px; align-content: start; }
+.kb-preview[hidden] { display: none; }
+@media (max-width: 820px) { .kb-preview { border-left: 0; border-top: 1px solid var(--rule); } }
+.kb-prev-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 1.5ch; }
+.kb-prev-head .kb-title { flex: 1 1 20ch; }
+.kb-section-lbl { color: var(--cyan); text-transform: uppercase; letter-spacing: .06em; font-size: .85em; margin-top: 4px; }
+.kb-passage { border-left: 2px solid var(--rule); padding: 2px 0 2px 1.2ch; display: grid; gap: 2px; }
+.kb-quote { overflow-wrap: anywhere; }
+.kb-text { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg-2); border: 1px solid var(--rule); padding: 8px 1ch; max-height: 220px; overflow: auto; font-size: .9em; }
+.kb-check-group { padding: 4px 1.5ch 2px; color: var(--cyan); text-transform: uppercase; letter-spacing: .06em; font-size: .85em; }
+.kb-run-row { display: flex; flex-wrap: wrap; gap: 4px 1.5ch; padding: 5px 1.5ch; align-items: baseline; }
+.kb-run-row a { color: var(--fg); font-weight: 700; }
+.kb-run-row a:hover { color: var(--cyan); }
 .form-msg { color: var(--red); margin: 8px 0 0; min-height: 1.6em; }
 .form-msg:empty { min-height: 0; }
 
@@ -527,9 +568,11 @@ mark { background: var(--yellow); color: var(--bg); }
              names only the depth and what was changed. -->
         <span id="start-settings" class="settings"></span>
         <button id="more" class="btn sm ghost" type="button" aria-expanded="false" aria-controls="more-panel">settings ▾</button>
+        <button id="kb-btn" class="btn sm ghost" type="button" aria-expanded="false" aria-controls="kb-panel">knowledge base ▾</button>
         <span id="changed" class="changed"></span>
         <button id="go" class="btn primary" type="submit">research <kbd>↵</kbd></button>
       </div>
+      <div id="revisit-chips" class="revisit-chips" hidden></div>
       <div id="more-panel" class="more-panel" hidden>
         <div id="more-settings" class="more-settings"></div>
       <div class="scope">
@@ -543,6 +586,23 @@ mark { background: var(--yellow); color: var(--bg); }
       </div>
       </div>
     </form>
+    <section id="kb-panel" class="kb-panel" aria-label="Knowledge Base" hidden>
+      <div class="kb-head">
+        <span class="segmented" role="radiogroup" aria-label="Knowledge base mode">
+          <input type="radio" name="kb-mode" id="kb-mode-sources" value="sources" checked><label for="kb-mode-sources">sources</label>
+          <input type="radio" name="kb-mode" id="kb-mode-check" value="check"><label for="kb-mode-check">prior runs</label>
+        </span>
+        <form id="kb-form" class="kb-form">
+          <input id="kb-q" type="search" placeholder="search saved sources…" aria-label="Search knowledge base" autocomplete="off" spellcheck="false">
+          <button id="kb-go" class="btn sm" type="submit">search</button>
+        </form>
+      </div>
+      <p id="kb-status" class="kb-status" role="status"></p>
+      <div id="kb-body" class="kb-body">
+        <ul id="kb-results" class="kb-list"><li class="empty">Search saved sources offline, inspect fact-check verdicts, and stage pages to revisit in your next run.</li></ul>
+        <aside id="kb-preview" class="kb-preview" aria-label="Saved capture preview" hidden></aside>
+      </div>
+    </section>
     <p id="msg" class="form-msg" role="alert"></p>
     <div id="stopped-wrap" data-feature="active-checkpoints" hidden>
       <h2 class="heading section-title">Interrupted runs</h2>
@@ -564,6 +624,7 @@ mark { background: var(--yellow); color: var(--bg); }
         <p>Each sub-topic is researched by its own agent. Rename, add or remove them, or change what they search, before research starts.</p>
         <p id="brief-domains" class="muted" hidden></p>
         <p id="brief-reading" class="muted" hidden></p>
+        <p id="brief-revisits" class="muted" data-feature="brief-revisits" hidden></p>
       </div>
       <div class="brief-bar">
         <span id="review-settings" class="settings"></span>
@@ -819,13 +880,16 @@ function setStart(k, v) {
   }
   showChanged();
 }
+let maxRevisits = 10;
 async function loadSetup() {
   try {
     const s = await (await fetch("/api/info")).json();
+    if (s.max_revisits > 0) maxRevisits = s.max_revisits;
     const start = startList = (s.settings || []).filter(st => st.start);
     for (const st of start) startSettings[st.key] = st.value;
     drawStart();
     showChanged();
+    renderRevisitChips();
     if (!s.model) return;
     fillChip("setup-model", s.model, "Model " + (s.line || s.model));
     setup = s;
@@ -1658,10 +1722,27 @@ function showBrief(plan) {
   $("brief-domains").textContent = sites.length ? "Only on: " + sites.join(", ") : "";
   $("brief-domains").hidden = !sites.length;
   showReading();
+  showBriefRevisits();
   $("review-settings").replaceChildren();
   $("brief-msg").textContent = "";
   renderTopics();
   show("brief");
+}
+// showBriefRevisits lists the pages the plan revisits before its searches,
+// matching Renderer.revisitRow in the terminal brief.
+function showBriefRevisits() {
+  const list = (brief && brief.revisit) || [];
+  const box = $("brief-revisits");
+  if (!list.length) { box.textContent = ""; box.hidden = true; return; }
+  const sites = [];
+  for (const v of list) {
+    let page = domain(v.url || "");
+    try { const u = new URL(v.url); if (u.host) page = u.host + u.pathname.replace(/\/+$/, ""); } catch {}
+    if (page && !sites.includes(page)) sites.push(page);
+  }
+  const n = list.length;
+  box.textContent = "Revisits " + n + (n === 1 ? " page: " : " pages: ") + sites.join(", ");
+  box.hidden = false;
 }
 // A corrected question shows each run of words the planner changed after
 // the words as typed: the fix titles the report, so it is seen here before
@@ -1847,8 +1928,8 @@ function editedPlan() {
     // The reading the plan was made for, and what was asked to get it.
     questions: brief.questions || [],
     clarifications: brief.clarifications || [],
-    // The pages a plan revisits are its own: the page cannot choose them,
-    // and an edited plan sent back without them read none.
+    // The pages a plan revisits are carried from the plan under review so an
+    // edited plan sent back keeps every chosen page.
     revisit: brief.revisit || [],
     // The planning the plan took so far, for the run of it to count.
     cost: brief.cost || null,
@@ -1910,7 +1991,8 @@ $("start").onclick = async () => {
   if (!plan.sub_topics.length) { $("brief-msg").textContent = "Keep at least one named sub-topic."; return; }
   $("brief-msg").textContent = "";
   const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan }) });
-  if (!r.ok) $("brief-msg").textContent = (await r.text()).trim();
+  if (!r.ok) { $("brief-msg").textContent = (await r.text()).trim(); return; }
+  clearRevisits();
 };
 
 // ---- clarifying questions ------------------------------------------------
@@ -1997,6 +2079,7 @@ $("clarify-back").onclick = () => {
 // ends, which may find its slot still held (launchAfter).
 async function launchPlan(req, answers, msg, handoff) {
   const body = { question: req.question, settings: req.settings || {}, domains: req.domains || [], plan_only: true, answers };
+  if (req.revisit && req.revisit.length) body.revisit = req.revisit;
   const r = handoff ? await launchAfter(body)
     : await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (r.ok) return;
@@ -2784,6 +2867,10 @@ $("copy").onclick = async () => {
 $("launch").onsubmit = async ev => {
   ev.preventDefault();
   $("msg").textContent = "";
+  if (stagedRevisits.length && startSettings.mode === "instant") {
+    $("msg").textContent = "An instant run reads no page again: it is not fact-checked, and a revisited page is evidence to check; pick another depth, or clear staged revisits.";
+    return;
+  }
   const body = {
     question: $("q").value.trim(),
     settings: startSettings,
@@ -2793,6 +2880,7 @@ $("launch").onsubmit = async ev => {
     // An instant run has neither: it is launched as it is.
     clarify_only: startSettings.mode !== "instant",
   };
+  if (stagedRevisits.length) body.revisit = stagedRevisits.map(r => r.id);
   if (!body.question) return;
   if (onlySites() && !body.domains.length) { $("msg").textContent = "Add at least one site, or search the web."; showMore(true); $("domains").focus(); return; }
   try { localStorage.setItem("sites", $("domains").value); } catch {}
@@ -2800,6 +2888,314 @@ $("launch").onsubmit = async ev => {
   const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) { ownStep = false; $("msg").textContent = (await r.text()).trim(); }
 };
+
+// ---- knowledge base & revisit staging ------------------------------------
+
+let stagedRevisits = [], kbMode = "sources", kbLastResults = [], kbActiveID = "", kbSeq = 0, kbShowSeq = 0;
+
+function isStaged(id) { return !!id && stagedRevisits.some(r => r.id === id); }
+function stageRevisit(item) {
+  if (!item || !item.id || isStaged(item.id)) return true;
+  if (stagedRevisits.length >= maxRevisits) {
+    setKBStatus("At most " + maxRevisits + " pages can be staged to revisit.", true);
+    return false;
+  }
+  stagedRevisits.push({ id: item.id, shortId: item.shortId || item.id, url: item.url || "", title: item.title || item.url || item.shortId || item.id });
+  renderRevisitChips();
+  syncKBStageButtons();
+  return true;
+}
+function unstageRevisit(id) {
+  stagedRevisits = stagedRevisits.filter(r => r.id !== id);
+  renderRevisitChips();
+  syncKBStageButtons();
+}
+function clearRevisits() {
+  if (!stagedRevisits.length) return;
+  stagedRevisits = [];
+  renderRevisitChips();
+  syncKBStageButtons();
+}
+function renderRevisitChips() {
+  const box = $("revisit-chips");
+  $("kb-btn").textContent = "knowledge base" +
+    (stagedRevisits.length ? " (" + stagedRevisits.length + ")" : "") +
+    ($("kb-panel").hidden ? " ▾" : " ▴");
+  if (!stagedRevisits.length) { box.replaceChildren(); box.hidden = true; return; }
+  box.hidden = false;
+  const chips = stagedRevisits.map(r => {
+    const chip = el("span", "kb-chip");
+    const host = r.url ? domain(r.url) : "";
+    const lbl = el("span", "chip-lbl", host ? host + " · " + r.title : r.title);
+    lbl.title = (r.url || r.title) + " (" + r.shortId + ")";
+    const rm = el("button", "", "✕");
+    rm.type = "button";
+    rm.setAttribute("aria-label", "Remove revisit " + r.title);
+    rm.onclick = () => unstageRevisit(r.id);
+    chip.append(lbl, rm);
+    return chip;
+  });
+  const clear = el("button", "btn sm ghost", "clear");
+  clear.type = "button";
+  clear.onclick = clearRevisits;
+  box.replaceChildren(el("span", "k", "revisit " + stagedRevisits.length + "/" + maxRevisits), ...chips, clear);
+}
+function syncKBStageButtons() {
+  const full = stagedRevisits.length >= maxRevisits;
+  for (const cb of $("kb-results").querySelectorAll("input[type=checkbox][data-id]")) {
+    const on = isStaged(cb.dataset.id);
+    cb.checked = on;
+    cb.disabled = !on && full;
+  }
+  const btn = $("kb-preview").querySelector("[data-stage-id]");
+  if (btn) {
+    const on = isStaged(btn.dataset.stageId);
+    btn.textContent = on ? "staged for revisit ✓" : "stage for revisit";
+    btn.className = "btn sm" + (on ? " primary" : "");
+    btn.disabled = !on && full;
+  }
+}
+function setKBStatus(text, err) {
+  $("kb-status").textContent = text || "";
+  $("kb-status").className = "kb-status" + (err ? " err" : "");
+}
+function showKB(open) {
+  $("kb-panel").hidden = !open;
+  $("kb-btn").setAttribute("aria-expanded", String(open));
+  renderRevisitChips();
+  if (open) $("kb-q").focus();
+}
+$("kb-btn").onclick = () => showKB($("kb-panel").hidden);
+
+for (const r of document.querySelectorAll("input[name=kb-mode]")) {
+  r.onchange = () => {
+    kbMode = r.value;
+    $("kb-q").placeholder = kbMode === "check" ? "check a question against past runs…" : "search saved sources…";
+    $("kb-go").textContent = kbMode === "check" ? "check" : "search";
+    $("kb-preview").hidden = true;
+    $("kb-body").classList.remove("split");
+    kbActiveID = "";
+    if (kbMode === "check" && !$("kb-q").value.trim() && $("q").value.trim()) $("kb-q").value = $("q").value.trim();
+    if ($("kb-q").value.trim()) runKBQuery();
+    else {
+      setKBStatus("");
+      $("kb-results").replaceChildren(el("li", "empty", kbMode === "check"
+        ? "Check whether a question (or a related one) was researched before."
+        : "Search saved sources offline, inspect fact-check verdicts, and stage pages to revisit in your next run."));
+    }
+  };
+}
+$("kb-form").onsubmit = ev => { ev.preventDefault(); runKBQuery(); };
+
+function kbDate(iso) { return iso ? String(iso).slice(0, 10) : "date unknown"; }
+function kbSourceSummary(h) {
+  const parts = [];
+  if (h.status) parts.push(h.status);
+  if (h.cited === true) parts.push("cited");
+  else if (h.cited === false) parts.push("retrieved");
+  if (h.text_kind === "page_text") parts.push("page text");
+  else if (h.text_kind === "search_snippet") parts.push("snippet only");
+  else parts.push("no text");
+  if (h.run && h.run.fact_checked === false) parts.push("not fact-checked");
+  return parts.join(" · ");
+}
+
+async function runKBQuery() {
+  const q = $("kb-q").value.trim();
+  if (!q) { setKBStatus(kbMode === "check" ? "Enter a question to check." : "Enter search terms.", true); return; }
+  const seq = ++kbSeq;
+  setKBStatus(kbMode === "check" ? "Checking past runs…" : "Searching knowledge base…");
+  $("kb-preview").hidden = true;
+  $("kb-body").classList.remove("split");
+  kbActiveID = "";
+  try {
+    const endpoint = kbMode === "check" ? "/api/kb/check?limit=20&q=" : "/api/kb/search?limit=20&q=";
+    const r = await fetch(endpoint + encodeURIComponent(q));
+    if (seq !== kbSeq) return;
+    if (!r.ok) { setKBStatus((await r.text()).trim() || "status " + r.status, true); $("kb-results").replaceChildren(); return; }
+    const data = await r.json();
+    if (seq !== kbSeq) return;
+    if (kbMode === "check") renderKBCheck(data);
+    else renderKBSearch(data);
+  } catch (err) {
+    if (seq === kbSeq) setKBStatus(String(err.message || err), true);
+  }
+}
+
+function renderKBSearch(data) {
+  kbLastResults = data.results || [];
+  const list = $("kb-results");
+  list.replaceChildren();
+  if (!kbLastResults.length) {
+    setKBStatus("");
+    list.append(el("li", "empty", "No saved sources match \u201c" + (data.query || "") + "\u201d."));
+    return;
+  }
+  setKBStatus(kbLastResults.length + (kbLastResults.length === 1 ? " saved source" : " saved sources") +
+    (data.unread ? " · " + data.unread + " unreadable file(s)" : ""));
+  const full = stagedRevisits.length >= maxRevisits;
+  for (const g of kbLastResults) {
+    const h = g.best || {};
+    const li = el("li", "kb-item");
+    const id = h.id || "";
+    const shortId = h.short_id || id;
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.dataset.id = id;
+    cb.checked = isStaged(id);
+    cb.disabled = !id || (!cb.checked && full);
+    cb.setAttribute("aria-label", "Stage " + (h.title || h.url || shortId) + " for revisit");
+    cb.onchange = () => {
+      if (cb.checked) {
+        if (!stageRevisit({ id, shortId, url: h.url || "", title: h.title || h.url || shortId })) cb.checked = false;
+      } else unstageRevisit(id);
+    };
+    const hit = el("button", "kb-hit");
+    hit.type = "button";
+    hit.dataset.hitId = id;
+    const title = h.title || h.url || "(untitled)";
+    const metaParts = [h.url ? domain(h.url) : "", kbDate(h.run && h.run.run_date), kbSourceSummary(h), shortId];
+    if (g.captures_total > 1) metaParts.push("+" + (g.captures_total - 1) + " capture" + (g.captures_total === 2 ? "" : "s"));
+    hit.append(el("span", "kb-title", title), el("span", "kb-meta", metaParts.filter(Boolean).join(" · ")));
+    if (h.excerpt) hit.append(el("span", "kb-excerpt", h.excerpt.replace(/\s+/g, " ").trim()));
+    hit.onclick = () => {
+      if (!id) { setKBStatus("This source has no capture ID to inspect.", true); return; }
+      inspectKBCapture(id, g.other_captures || []);
+    };
+    li.append(cb, hit);
+    list.append(li);
+  }
+}
+
+function renderKBCheck(data) {
+  const list = $("kb-results");
+  list.replaceChildren();
+  const runs = data.runs || [], related = data.related || [];
+  if (!runs.length && !related.length) {
+    setKBStatus("");
+    list.append(el("li", "empty", "No earlier or related runs found for \u201c" + (data.question || "") + "\u201d."));
+    return;
+  }
+  const parts = [];
+  if (data.total) parts.push(data.total + " exact match" + (data.total === 1 ? "" : "es"));
+  if (related.length) parts.push(related.length + " related");
+  setKBStatus(parts.join(" · "));
+  const appendRun = r => {
+    const li = el("li", "kb-run-row");
+    const label = r.title || r.question || r.path;
+    const canOpen = r.state === "complete" && r.path && !r.path.includes("/") && !r.path.includes("\\");
+    if (canOpen) {
+      const a = el("a", "", label);
+      a.href = "/?run=" + encodeURIComponent(r.path);
+      li.append(a);
+    } else li.append(el("span", "kb-title", label));
+    li.append(el("span", "kb-meta", [kbDate(r.run_date), r.state, r.path].filter(Boolean).join(" · ")));
+    list.append(li);
+  };
+  if (runs.length) {
+    list.append(el("li", "kb-check-group", "Exact matches (" + (data.total || runs.length) + ")"));
+    for (const r of runs) appendRun(r);
+  }
+  if (related.length) {
+    list.append(el("li", "kb-check-group", "Related past runs (" + related.length + ")"));
+    for (const r of related) appendRun(r);
+  }
+}
+
+async function inspectKBCapture(id, others) {
+  kbActiveID = id;
+  for (const li of $("kb-results").querySelectorAll(".kb-item")) {
+    const hit = li.querySelector("[data-hit-id]");
+    li.classList.toggle("active", !!hit && hit.dataset.hitId === id);
+  }
+  const seq = ++kbShowSeq;
+  const box = $("kb-preview");
+  box.hidden = false;
+  $("kb-body").classList.add("split");
+  box.replaceChildren(el("div", "kb-meta", "Loading capture…"));
+  try {
+    const r = await fetch("/api/kb/show?id=" + encodeURIComponent(id));
+    if (seq !== kbShowSeq) return;
+    if (!r.ok) { box.replaceChildren(el("div", "kb-status err", (await r.text()).trim() || "status " + r.status)); return; }
+    const data = await r.json();
+    if (seq !== kbShowSeq) return;
+    renderKBPreview(data.capture, others);
+  } catch (err) {
+    if (seq === kbShowSeq) box.replaceChildren(el("div", "kb-status err", String(err.message || err)));
+  }
+}
+
+function renderKBPreview(c, others) {
+  const box = $("kb-preview");
+  box.replaceChildren();
+  if (!c) { box.append(el("div", "kb-meta", "Capture unavailable.")); return; }
+  const head = el("div", "kb-prev-head");
+  const title = c.title || c.url || c.short_id || c.id;
+  head.append(el("span", "kb-title", title));
+  const stageBtn = el("button", "btn sm" + (isStaged(c.id) ? " primary" : ""), isStaged(c.id) ? "staged for revisit ✓" : "stage for revisit");
+  stageBtn.type = "button";
+  stageBtn.dataset.stageId = c.id;
+  stageBtn.disabled = !isStaged(c.id) && stagedRevisits.length >= maxRevisits;
+  stageBtn.onclick = () => {
+    if (isStaged(c.id)) unstageRevisit(c.id);
+    else stageRevisit({ id: c.id, shortId: c.short_id || c.id, url: c.url, title });
+  };
+  const closeBtn = el("button", "btn sm ghost", "close");
+  closeBtn.type = "button";
+  closeBtn.onclick = () => { box.hidden = true; $("kb-body").classList.remove("split"); kbActiveID = ""; };
+  head.append(stageBtn, closeBtn);
+  box.append(head);
+  if (c.url) box.append(link(c.url, c.url));
+  box.append(el("div", "kb-meta", [
+    "id " + (c.short_id || c.id),
+    kbDate(c.run && c.run.run_date),
+    kbSourceSummary(c),
+  ].filter(Boolean).join(" · ")));
+  if (c.run && c.run.question) box.append(el("div", "kb-meta", "Run: " + c.run.question + (c.run.path ? " (" + c.run.path + ")" : "")));
+
+  box.append(el("div", "kb-section-lbl", "Fact-check quotes & verdicts"));
+  if (!c.passages_available) {
+    box.append(el("div", "kb-meta", "This run predates linking fact-check quotes to sources."));
+  } else if (!(c.passages || []).length) {
+    box.append(el("div", "kb-meta", "The fact-check quoted nothing from this source."));
+  } else {
+    for (const p of c.passages) {
+      const row = el("div", "kb-passage");
+      row.append(el("div", "kb-quote", "\u201c" + p.quote + "\u201d"));
+      const details = el("div", "kb-meta");
+      if (p.verdict) {
+        details.append(verdictTag(p.verdict.status), " " + p.verdict.id + " · ");
+      }
+      details.append(p.located ? "quote found in saved text" : "quote not found in saved text");
+      row.append(details);
+      if (p.claim && p.claim.claim) {
+        row.append(el("div", "kb-meta", "Claim: " + p.claim.claim + (p.claim.status ? " (concluded: " + p.claim.status + ")" : "")));
+      }
+      box.append(row);
+    }
+  }
+
+  if (c.text) {
+    const label = c.text_kind === "page_text" ? "Saved page text"
+      : c.text_kind === "search_snippet" ? "Saved search snippet"
+      : "Saved text";
+    box.append(el("div", "kb-section-lbl", label), el("div", "kb-text", c.text));
+  } else {
+    box.append(el("div", "kb-meta", "No text was saved for this source."));
+  }
+
+  if (others && others.length) {
+    box.append(el("div", "kb-section-lbl", "Other captures of this page"));
+    for (const o of others) {
+      const row = el("div", "kb-prev-head");
+      const open = el("button", "btn sm ghost", (o.short_id || o.id) + " · " + kbDate(o.run_date));
+      open.type = "button";
+      open.onclick = () => inspectKBCapture(o.id, others);
+      row.append(open, el("span", "kb-meta", o.path || ""));
+      box.append(row);
+    }
+  }
+}
 // Where to search: the sites box shows only when it is used, so an empty one
 // is never a question to answer. The last list typed is kept for next time.
 function onlySites() { return $("s-sites").checked; }

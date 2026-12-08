@@ -3,11 +3,13 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
 	"reflect"
 	"slices"
 	"strings"
@@ -19,6 +21,7 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/kb"
 	"github.com/juanhuttemann/deep-research/internal/replay"
 	"github.com/juanhuttemann/deep-research/internal/ui"
+	"github.com/juanhuttemann/deep-research/internal/web"
 )
 
 // Limits for --limit: a result is a page with up to five other
@@ -772,4 +775,59 @@ func hasAll(seen map[string]bool, keys []string) bool {
 		}
 	}
 	return true
+}
+
+func webKBBase(reports string) kb.Base {
+	return kb.Base{Root: reports, Decode: decodeRun, Head: readHead}
+}
+
+func webKBSearch(base kb.Base) web.KBSearchFunc {
+	return func(ctx context.Context, query string, limit int) (any, error) {
+		res, err := base.Search(ctx, query, limit)
+		if err != nil {
+			return nil, kbWebError(err)
+		}
+		return res, nil
+	}
+}
+
+func webKBShow(base kb.Base) web.KBShowFunc {
+	return func(ctx context.Context, id string) (any, error) {
+		res, err := base.Show(ctx, id)
+		if err != nil {
+			return nil, kbWebError(err)
+		}
+		return res, nil
+	}
+}
+
+func webKBCheck(base kb.Base) web.KBCheckFunc {
+	return func(ctx context.Context, question string, limit int) (any, error) {
+		res, err := base.Check(ctx, question, limit)
+		if err != nil {
+			return nil, kbWebError(err)
+		}
+		return res, nil
+	}
+}
+
+func kbWebError(err error) error {
+	var qerr *kb.QueryError
+	if errors.As(err, &qerr) {
+		return &web.StatusError{Code: http.StatusBadRequest, Err: err}
+	}
+	var kerr *kb.Error
+	if !errors.As(err, &kerr) {
+		return err
+	}
+	switch kerr.Code {
+	case kb.CodeInvalidID:
+		return &web.StatusError{Code: http.StatusBadRequest, Err: kerr}
+	case kb.CodeNotFound:
+		return &web.StatusError{Code: http.StatusNotFound, Err: kerr}
+	case kb.CodeStaleCapture, kb.CodeAmbiguousID:
+		return &web.StatusError{Code: http.StatusConflict, Err: kerr}
+	default:
+		return kerr
+	}
 }

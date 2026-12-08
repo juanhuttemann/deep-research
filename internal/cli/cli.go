@@ -366,15 +366,19 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 				}
 			}
 			talks := newWebTalks(load, reports)
+			kbBase := webKBBase(reports)
 			return web.Serve(cmd.Context(), addr, reports, webRun(load, reports, log),
 				web.Hooks{
-					Ask:    talks.ask,
-					Info:   webInfo(load),
-					Plan:   webPlan,
-					Edit:   talks.edit,
-					Active: talks.active,
-					Locked: webCheckpointLocked,
-					Lock:   webCheckpointLock,
+					Ask:      talks.ask,
+					Info:     webInfo(load),
+					Plan:     webPlan,
+					Edit:     talks.edit,
+					Active:   talks.active,
+					KBSearch: webKBSearch(kbBase),
+					KBShow:   webKBShow(kbBase),
+					KBCheck:  webKBCheck(kbBase),
+					Locked:   webCheckpointLocked,
+					Lock:     webCheckpointLock,
 				},
 				ready)
 		},
@@ -453,8 +457,9 @@ func webInfo(load func() (Deps, error)) web.InfoFunc {
 		// them, at the values a run started now would take.
 		return struct {
 			agent.Setup
-			Settings []ui.Setting `json:"settings"`
-		}{d.Config.Describe(), ui.Settings(defaultSettings(d.Config))}, nil
+			Settings    []ui.Setting `json:"settings"`
+			MaxRevisits int          `json:"max_revisits"`
+		}{d.Config.Describe(), ui.Settings(defaultSettings(d.Config)), ui.MaxRevisits}, nil
 	}
 }
 
@@ -532,30 +537,19 @@ func webArgs(r web.Request, reports string, cfg config.Config) ([]string, io.Rea
 	}
 	// --flag=value: a question that starts with "-" is still the value.
 	args := []string{"--jsonl", "--prompt=" + r.Question, "--reports=" + reports}
-	// Each setting becomes its flag through the one mapping the terminal's
-	// /commands use, so the page cannot offer a choice the CLI reads
-	// differently. At the config's settings, whose concurrency is the
-	// ceiling: at the defaults a config's 6 was refused and its 2 not held.
-	all := ui.Settings(defaultSettings(cfg))
-	for _, s := range all {
-		v, ok := r.Settings[s.Key]
-		if !ok {
-			continue
-		}
-		name, val, err := s.Flag(v)
-		if err != nil {
-			return nil, nil, err
-		}
-		args = append(args, "--"+name+"="+val)
+	settingArgs, err := webSettingArgs(r.Settings, cfg)
+	if err != nil {
+		return nil, nil, err
 	}
-	for k := range r.Settings {
-		if _, ok := ui.SettingFor(all, k); !ok {
-			return nil, nil, fmt.Errorf("unknown setting %q", k)
-		}
-	}
+	args = append(args, settingArgs...)
 	if len(r.Domains) > 0 {
 		args = append(args, "--domains="+strings.Join(r.Domains, ","))
 	}
+	revisitArgs, err := webRevisitArgs(r, reports)
+	if err != nil {
+		return nil, nil, err
+	}
+	args = append(args, revisitArgs...)
 	if r.PlanOnly {
 		args = append(args, "--plan-only")
 	}
@@ -566,6 +560,62 @@ func webArgs(r web.Request, reports string, cfg config.Config) ([]string, io.Rea
 		args = append(args, "--answers="+string(r.Answers))
 	}
 	return args, strings.NewReader(""), nil
+}
+
+// webSettingArgs turns each setting choice into its CLI flag through the one
+// mapping the terminal's /commands use, at cfg's settings so concurrency's
+// ceiling matches the configured value.
+func webSettingArgs(chosen map[string]string, cfg config.Config) ([]string, error) {
+	all := ui.Settings(defaultSettings(cfg))
+	var args []string
+	for _, s := range all {
+		v, ok := chosen[s.Key]
+		if !ok {
+			continue
+		}
+		name, val, err := s.Flag(v)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "--"+name+"="+val)
+	}
+	for k := range chosen {
+		if _, ok := ui.SettingFor(all, k); !ok {
+			return nil, fmt.Errorf("unknown setting %q", k)
+		}
+	}
+	return args, nil
+}
+
+// webRevisitArgs validates r.Revisit and returns the --revisit/--kb flags.
+// --revisit is mutually exclusive with --clarify-only, so during the clarify
+// step the IDs stay on the start event for launchPlan to send on plan_only.
+func webRevisitArgs(r web.Request, reports string) ([]string, error) {
+	if len(r.Revisit) == 0 {
+		return nil, nil
+	}
+	if len(r.Revisit) > ui.MaxRevisits {
+		return nil, fmt.Errorf("--revisit: %d pages, at most %d", len(r.Revisit), ui.MaxRevisits)
+	}
+	if r.Settings[ui.SettingMode] == "instant" {
+		return nil, errors.New("an instant run reads no page again: it is not fact-checked, and a revisited page is evidence to check; pick another --mode, or drop --revisit")
+	}
+	ids := make([]string, 0, len(r.Revisit))
+	for _, raw := range r.Revisit {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			return nil, errors.New("--revisit: empty capture ID")
+		}
+		ids = append(ids, id)
+	}
+	if r.ClarifyOnly {
+		return nil, nil
+	}
+	args := make([]string, 0, len(ids)+1)
+	for _, id := range ids {
+		args = append(args, "--revisit="+id)
+	}
+	return append(args, "--kb="+reports), nil
 }
 
 // wroteTo records whether anything was written through it.

@@ -3480,3 +3480,52 @@ func TestCleanAnswerTextPreservesRenderedMarkdownEmphasis(t *testing.T) {
 		}
 	}
 }
+
+func TestKBCommandAndPickWith(t *testing.T) {
+	if !slices.Contains(CommandNames(), "/kb") {
+		t.Fatalf("CommandNames() = %v, want /kb included", CommandNames())
+	}
+	if m := completions("/k"); len(m) != 1 || m[0].Title != "/kb" {
+		t.Fatalf("completions(/k) = %+v, want [/kb]", m)
+	}
+
+	// PromptRow lets the user type a query (row == -1, typed set) or arrow to a listed row.
+	r := NewRenderer(&bytes.Buffer{}, Theme{})
+	row, typed, ok := pickOptions(NewByteReader([]byte("glacier\r")), r, PickOptions{
+		Title:     "KNOWLEDGE BASE",
+		PromptRow: "search",
+		Rows:      []Choice{{Title: "staged page"}},
+	})
+	if !ok || row != -1 || typed != "glacier" {
+		t.Fatalf("typed query = (%d, %q, %v), want (-1, glacier, true)", row, typed, ok)
+	}
+	row, typed, ok = pickOptions(NewByteReader([]byte("\x1b[B\r")), r, PickOptions{
+		Title:     "KNOWLEDGE BASE",
+		PromptRow: "search",
+		Rows:      []Choice{{Title: "staged page"}},
+	})
+	if !ok || row != 0 || typed != "" {
+		t.Fatalf("picked row = (%d, %q, %v), want (0, '', true)", row, typed, ok)
+	}
+
+	// NoFilter + Body renders preview lines and selects actions without a filter box.
+	r.width, r.rows, r.plain = 80, 24, false
+	sp := pickSpec{
+		title:    "SAVED CAPTURE",
+		right:    "staged 1/10",
+		lead:     "Fjord Geology",
+		body:     []string{"https://ice.example/fjord", "verdict c1 supported"},
+		rows:     []Choice{{Title: "Stage for revisit"}, {Title: "Back"}},
+		noFilter: true,
+	}
+	r.RenderPick(sp, "", 0, []int{0, 1}, 0)
+	frame := strings.Join(r.frameLines(), "\n")
+	for _, want := range []string{"SAVED CAPTURE", "staged 1/10", "Fjord Geology", "https://ice.example/fjord", "verdict c1 supported", "▸ Stage for revisit"} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("NoFilter body frame missing %q:\n%s", want, frame)
+		}
+	}
+	if strings.Contains(frame, "type to filter") {
+		t.Errorf("NoFilter frame unexpectedly showed filter box:\n%s", frame)
+	}
+}

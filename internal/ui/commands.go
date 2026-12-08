@@ -6,7 +6,11 @@ import "strings"
 // research ▸ and ask ▸ boxes while a "/" is being typed: its own, then one
 // per start setting, from the list the serve page draws its controls from.
 func commands() []Choice {
-	out := []Choice{{Title: "/resume", Note: "past runs"}, {Title: "/model", Note: "change the model"}}
+	out := []Choice{
+		{Title: "/resume", Note: "past runs"},
+		{Title: "/model", Note: "change the model"},
+		{Title: "/kb", Note: "search knowledge base & revisits"},
+	}
 	for _, s := range Settings(RunSettings{}) {
 		if s.Start {
 			out = append(out, Choice{Title: "/" + s.Key, Note: "set the " + s.Label})

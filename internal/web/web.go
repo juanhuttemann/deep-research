@@ -61,6 +61,10 @@ type Request struct {
 	// Domains confines the run to these sites (--domains). The run checks
 	// them; a bad one ends it with the reason in its done event.
 	Domains []string `json:"domains,omitempty"`
+	// Revisit names saved captures to read again live (--revisit). Carried on
+	// the start event through clarify_only so the page's plan_only launch
+	// passes them to the planner.
+	Revisit []string `json:"revisit,omitempty"`
 }
 
 // checkpointSuffix ends the file an interrupted run left in the reports
@@ -132,11 +136,14 @@ func CheckpointLock(ctx context.Context) any {
 // Hooks are the functions the cli gives the server beside the run. A nil
 // one refuses what it would serve.
 type Hooks struct {
-	Ask    AskFunc
-	Info   InfoFunc
-	Plan   PlanFunc
-	Edit   EditFunc
-	Active ActiveFunc
+	Ask      AskFunc
+	Info     InfoFunc
+	Plan     PlanFunc
+	Edit     EditFunc
+	Active   ActiveFunc
+	KBSearch KBSearchFunc
+	KBShow   KBShowFunc
+	KBCheck  KBCheckFunc
 	// Locked reports whether a checkpoint in root is owned by an active run
 	// (in this process or another).
 	Locked func(root *os.Root, name string) bool
@@ -147,6 +154,25 @@ type Hooks struct {
 	// active run holds it.
 	Lock func(root *os.Root, name string) (held any, release func(removeLock bool), busy bool, err error)
 }
+
+// KBSearchFunc searches saved captures in the reports directory.
+type KBSearchFunc func(ctx context.Context, query string, limit int) (any, error)
+
+// KBShowFunc resolves one saved capture by full or short ID.
+type KBShowFunc func(ctx context.Context, id string) (any, error)
+
+// KBCheckFunc lists exact and related earlier runs for a question.
+type KBCheckFunc func(ctx context.Context, question string, limit int) (any, error)
+
+// StatusError attaches an HTTP status code to a hook error so handlers can
+// map domain errors without web importing kb.
+type StatusError struct {
+	Code int
+	Err  error
+}
+
+func (e *StatusError) Error() string { return e.Err.Error() }
+func (e *StatusError) Unwrap() error { return e.Err }
 
 // InfoFunc says what a run launched from the page uses: model, provider,
 // search engine and page source. Any JSON-encodable value; nil serves an
@@ -183,6 +209,10 @@ type Server struct {
 	Edit EditFunc
 	// Active is the report in effect; nil serves the run's own.
 	Active ActiveFunc
+	// KBSearch, KBShow and KBCheck back /api/kb/*; nil refuses each.
+	KBSearch KBSearchFunc
+	KBShow   KBShowFunc
+	KBCheck  KBCheckFunc
 	// Locked probes whether a checkpoint in root is owned by an active run.
 	Locked func(root *os.Root, name string) bool
 	// Lock acquires a checkpoint's OS lock in root for resume or discard.
@@ -235,6 +265,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/edit", s.edit)
 	mux.HandleFunc("GET /api/revision/{name}", s.revision)
 	mux.HandleFunc("POST /api/plan", s.plan)
+	mux.HandleFunc("GET /api/kb/search", s.kbSearch)
+	mux.HandleFunc("GET /api/kb/show", s.kbShow)
+	mux.HandleFunc("GET /api/kb/check", s.kbCheck)
 	mux.Handle("GET /reports/", reportFiles(http.StripPrefix("/reports/", http.FileServerFS(s.reports))))
 	// Cross-origin protection refuses another site's POST (a cancel is a
 	// simple request); the Host check refuses a page that rebound its own
@@ -258,6 +291,7 @@ func NewDir(ctx context.Context, reports string, run RunFunc, h Hooks) (*Server,
 	s.reportsDir = reports
 	s.remove = root.Remove
 	s.Ask, s.Info, s.Plan, s.Edit, s.Active = h.Ask, h.Info, h.Plan, h.Edit, h.Active
+	s.KBSearch, s.KBShow, s.KBCheck = h.KBSearch, h.KBShow, h.KBCheck
 	s.Locked, s.Lock = h.Locked, h.Lock
 	return s, root.Close, nil
 }
@@ -516,6 +550,10 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Resume != "" && req.Refine != "" {
 		http.Error(w, "refine changes a plan: a resumed run has its own", http.StatusBadRequest)
+		return
+	}
+	if len(req.Revisit) > 0 && (req.Resume != "" || len(req.Plan) > 0) {
+		http.Error(w, "revisit chooses pages for a new plan; a plan or checkpoint carries its own", http.StatusBadRequest)
 		return
 	}
 	// A change to a plan ends at the plan; the page reads which step it is
@@ -936,11 +974,9 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 	}{answer, out.String(), edit, failed})
 }
 
-// sameServedRun reports whether reportsDir/name still resolves to the exact
-// same file inode as s.root/name. Ask and Edit open the reports directory by
-// path, so if the reports directory was moved or replaced while serve is
-// running they are rejected with 409 rather than touching a replacement run.
-func (s *Server) sameServedRun(name string) bool {
+// sameServedDir reports whether reportsDir still resolves to the same
+// directory inode as s.root.
+func (s *Server) sameServedDir() bool {
 	if s.root == nil || s.reportsDir == "" {
 		return true
 	}
@@ -949,8 +985,19 @@ func (s *Server) sameServedRun(name string) bool {
 		return false
 	}
 	pathDir, err := os.Stat(s.reportsDir)
-	if err != nil || !os.SameFile(rootDir, pathDir) {
+	return err == nil && os.SameFile(rootDir, pathDir)
+}
+
+// sameServedRun reports whether reportsDir/name still resolves to the exact
+// same file inode as s.root/name. Ask and Edit open the reports directory by
+// path, so if the reports directory was moved or replaced while serve is
+// running they are rejected with 409 rather than touching a replacement run.
+func (s *Server) sameServedRun(name string) bool {
+	if !s.sameServedDir() {
 		return false
+	}
+	if s.root == nil || s.reportsDir == "" {
+		return true
 	}
 	a, err := s.root.Stat(name)
 	if err != nil {
@@ -958,6 +1005,100 @@ func (s *Server) sameServedRun(name string) bool {
 	}
 	b, err := os.Stat(filepath.Join(s.reportsDir, name))
 	return err == nil && os.SameFile(a, b)
+}
+
+const (
+	kbDefaultLimit = 10
+	kbMaxLimit     = 100
+)
+
+func parseKBLimit(raw string) (int, error) {
+	if strings.TrimSpace(raw) == "" {
+		return kbDefaultLimit, nil
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || n < 1 || n > kbMaxLimit {
+		return 0, fmt.Errorf("limit must be between 1 and %d", kbMaxLimit)
+	}
+	return n, nil
+}
+
+func writeKBResult(w http.ResponseWriter, got any, err error) {
+	if err != nil {
+		var se *StatusError
+		if errors.As(err, &se) {
+			http.Error(w, se.Error(), se.Code)
+			return
+		}
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(got)
+}
+
+func (s *Server) kbSearch(w http.ResponseWriter, r *http.Request) {
+	if s.KBSearch == nil {
+		http.Error(w, "knowledge base search is not available", http.StatusNotImplemented)
+		return
+	}
+	if !s.sameServedDir() {
+		http.Error(w, "reports directory was moved or replaced; restart drsh serve", http.StatusConflict)
+		return
+	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" {
+		http.Error(w, "query q is required", http.StatusBadRequest)
+		return
+	}
+	limit, err := parseKBLimit(r.URL.Query().Get("limit"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	got, err := s.KBSearch(r.Context(), q, limit)
+	writeKBResult(w, got, err)
+}
+
+func (s *Server) kbShow(w http.ResponseWriter, r *http.Request) {
+	if s.KBShow == nil {
+		http.Error(w, "knowledge base show is not available", http.StatusNotImplemented)
+		return
+	}
+	if !s.sameServedDir() {
+		http.Error(w, "reports directory was moved or replaced; restart drsh serve", http.StatusConflict)
+		return
+	}
+	id := strings.TrimSpace(r.URL.Query().Get("id"))
+	if id == "" {
+		http.Error(w, "capture id is required", http.StatusBadRequest)
+		return
+	}
+	got, err := s.KBShow(r.Context(), id)
+	writeKBResult(w, got, err)
+}
+
+func (s *Server) kbCheck(w http.ResponseWriter, r *http.Request) {
+	if s.KBCheck == nil {
+		http.Error(w, "knowledge base check is not available", http.StatusNotImplemented)
+		return
+	}
+	if !s.sameServedDir() {
+		http.Error(w, "reports directory was moved or replaced; restart drsh serve", http.StatusConflict)
+		return
+	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" {
+		http.Error(w, "question q is required", http.StatusBadRequest)
+		return
+	}
+	limit, err := parseKBLimit(r.URL.Query().Get("limit"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	got, err := s.KBCheck(r.Context(), q, limit)
+	writeKBResult(w, got, err)
 }
 
 // plan answers the review's edits with the plan as the run would take it.

@@ -162,7 +162,7 @@ terminals send it as Enter.
 
 Each run is a session. Its questions and answers are kept beside its
 `.json`, as `<name>.chat.jsonl`, one JSON line per question. Either box
-takes the setting commands above and two more. In either box, a `/` opens a menu of the commands
+takes the setting commands above and three more. In either box, a `/` opens a menu of the commands
 what is typed can still become, that part of each bold: Tab completes the
 highlighted one, the arrows move, and Enter on the start of one (`/r`)
 runs it.
@@ -186,6 +186,15 @@ runs it.
   `recent`), and the next run and the open report's questions use it. A
   model set in the environment (`OPENAI_MODEL`, `.env`) still wins, and the
   switch says so.
+- `/kb` (or `/kb <query>`) searches saved captures offline in `--reports`,
+  matching the results of [`drsh kb search`](#kb) with each page's title,
+  domain, date, citation/text summary, and 12-character short ID. Selecting a
+  result opens its saved text and fact-check quotes/verdicts and lets you
+  stage or unstage up to ten pages for `--revisit` on the next new run.
+  Opening `/kb` bare also lists any currently staged pages to inspect,
+  unstage, or clear all at once. Staged revisits are shown on the start
+  screen, passed only to new runs (never to `/resume`), and cleared once a
+  run completes.
 
 ### Flags
 
@@ -581,7 +590,10 @@ read. `--revisit` is refused with
 `--plan`, `--resume`, `--replay`, `--clarify-only` and an instant run, and
 the brief or the page's review refuses to switch such a plan to instant: an
 instant answer is not fact-checked, and a revisited page is evidence to
-check. The brief lists the pages before launch.
+check. Both the terminal brief and the serve page's plan review list the
+pages before launch, and pages can also be searched, inspected, and staged
+interactively via `/kb` on the terminal start screen or the Knowledge Base
+drawer in `drsh serve`.
 
 ### Resuming an interrupted run
 
@@ -865,7 +877,17 @@ answer is not fact-checked, and an instant run is launched straight away,
 with no clarifying questions or plan to review, and its stepper shows
 Research and Answer. The depth sits beside the question; the rest, and Search,
 are under "settings", which names beside it whatever is set away from its
-default, as the terminal's row does. Search is the
+default, as the terminal's row does. Beside it, "knowledge base" opens a
+collapsible offline browser backed by the reports directory (`GET /api/kb/search`,
+`GET /api/kb/show`, `GET /api/kb/check`): switch between **sources** (search
+saved captures, inspect their saved text and fact-check quotes/verdicts, and
+stage up to ten pages to revisit in the next run) and **prior runs** (check
+exact and related earlier runs for a question, with links to open completed
+reports). Staged revisits appear as removable chips in the form, are carried
+through clarify into the plan review (where they are listed above the
+sub-topics and preserved in the edited plan), stay staged if a plan review is
+discarded, and clear once the reviewed run starts; instant mode rejects
+launching while revisits are staged. Search is the
 web, or "Only these sites", which opens a box for the list (`--domains`)
 and keeps the last one typed. The empty question box shows an example, and
 Tab takes it as the question: a hot question from Stack Exchange's space,
