@@ -128,6 +128,35 @@ pages, not just model memory. Report required-fact coverage, hedging, errors,
 citation support, per-run results, tokens and time. Three repetitions on one
 question are still a targeted regression experiment, not general accuracy.
 
+## Measure linked-page follow-ups
+
+The follow-up round may read a link from a page the run has
+(`internal/ui/links.go`). To see what it was offered and chose, record a run
+with `--trace`: the `follow-ups` phase's prompt ends with the offered links,
+its output names the reads, and each read is a `searches` entry marked
+`direct_read`.
+
+Results of three quick runs on public questions (restic's repository
+encryption, PostgreSQL autovacuum thresholds, Go and C++ atomic ordering),
+on one local 35B model with the built-in reader. Three runs show the
+mechanism working; they do not measure whether reports got better.
+
+- Choice: the first two runs each read two official documentation pages and
+  searched once; the third searched three times, its links holding little on
+  the open points. No follow-up went to site boilerplate.
+- Cap: the chosen links ranked 3rd, 8th and 3rd, 9th of the 15 offered. The
+  list added 4,100–5,100 characters to a 42,000–56,000-character prompt.
+- Noise: wiki edit and old-revision links and an http/https duplicate took
+  places in two lists; both are now dropped. A code forge's file controls
+  ("History", "Raw") and photo credits still appear.
+- Links per page: 0 to 100 (the per-page limit) after navigation is pruned.
+- 40 KB page cap: a PostgreSQL chapter and restic's design reference were
+  cut at the cap and still held the threshold formulas and the key
+  derivation.
+- Code forge files: a rendered document (`.rst`) reads in full; a source
+  file's `blob` page reads as a few hundred bytes of page shell, since the
+  code is filled in by script.
+
 ## Measure a change of concurrency
 
 How much work a run does comes from its plan; concurrency changes how long

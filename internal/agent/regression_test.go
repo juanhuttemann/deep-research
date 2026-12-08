@@ -2607,3 +2607,19 @@ func TestSearchUnstreamedFallbackKeepsTicking(t *testing.T) {
 		t.Errorf("waiting ticks = %d, want at least 2 during unstreamed fallback:\n%s", waitingTicks, strings.Join(statuses, "\n"))
 	}
 }
+
+// A follow-up may name a page to read instead of a search, under any of the
+// keys a list comes in.
+func TestFollowUpEntriesAreSearchesOrReads(t *testing.T) {
+	for _, key := range followUpKeys {
+		m, _ := parseJSONObject(`{"` + key + `":[{"name":"N","query":"q"},{"name":"R","url":"https://a.example/x","about":"limits"},"plain",{"name":"nothing"}]}`)
+		want := []FollowUpQuery{{Name: "N", Query: "q"}, {Name: "R", URL: "https://a.example/x", About: "limits"}, {Query: "plain"}}
+		if got := followUpAsked(m); !slices.Equal(got, want) {
+			t.Errorf("%s: %+v", key, got)
+		}
+		empty, _ := parseJSONObject(`{"` + key + `":[]}`)
+		if !noFollowUpsAsked(empty) || noFollowUpsAsked(m) {
+			t.Errorf("%s: an empty list and only that says nothing is open", key)
+		}
+	}
+}

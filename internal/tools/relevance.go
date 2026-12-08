@@ -1468,3 +1468,7 @@ func renderWithOverflow(blocks, visible []string, keep []bool, scores []float64,
 	rendered = expandSelectedLines(blocks, visible, keep, citing, nil, rendered, limit)
 	return truncateUTF8Bare(rendered, limit)
 }
+
+// Words are the distinct folded words of s that scoring counts: three bytes
+// or longer.
+func Words(s string) []string { return queryWords(newFolder(), s) }

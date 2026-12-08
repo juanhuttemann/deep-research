@@ -100,6 +100,9 @@ type Search struct {
 	// Revisit marks a page the reader chose to read again (--revisit):
 	// Query is its URL, and the search is that one read, no search's.
 	Revisit bool `json:"revisit,omitempty"`
+	// DirectRead marks a linked page the follow-up round read
+	// (agent.PageReader): Query is its URL, as with Revisit.
+	DirectRead bool `json:"direct_read,omitempty"`
 }
 
 // key is what tells s apart from the other recorded searches.
@@ -107,6 +110,8 @@ func (s Search) key() string {
 	switch {
 	case s.Revisit:
 		return revisitKey(s.Query)
+	case s.DirectRead:
+		return readKey(s.Query)
 	case len(s.Replaces) > 0:
 		return replaceKey(s.Query, s.Replaces)
 	}
@@ -121,6 +126,17 @@ func revisitKey(url string) string { return "\x00revisit\x00" + url }
 func revisit(ctx context.Context, a agent.Assistant, question, url string) (*agent.ResearchDetail, error) {
 	if r, ok := a.(agent.Revisiter); ok {
 		return r.Revisit(ctx, question, url)
+	}
+	return nil, agent.ErrNoReader
+}
+
+// readKey is a linked read's key: the page, however its URL was written.
+func readKey(url string) string { return "\x00read\x00" + agent.CanonicalURL(url) }
+
+// readPage reads url on a when it can.
+func readPage(ctx context.Context, a agent.Assistant, focus, url string) (*agent.ResearchDetail, error) {
+	if r, ok := a.(agent.PageReader); ok {
+		return r.ReadPage(ctx, focus, url)
 	}
 	return nil, agent.ErrNoReader
 }
@@ -225,6 +241,13 @@ func (r *Recorder) Revisit(ctx context.Context, question, url string) (*agent.Re
 	return det, err
 }
 
+// ReadPage is recorded beside the searches, as Revisit is.
+func (r *Recorder) ReadPage(ctx context.Context, focus, url string) (*agent.ResearchDetail, error) {
+	det, err := readPage(ctx, r.Assistant, focus, url)
+	r.record(ctx, Search{Query: url, DirectRead: true, Result: det}, err)
+	return det, err
+}
+
 // record keeps s, a search's or a replacement's outcome.
 func (r *Recorder) record(ctx context.Context, s Search, err error) {
 	switch {
@@ -265,9 +288,9 @@ func (r *Recorder) Seed(t *Trace) {
 		r.finished = map[string]bool{}
 	}
 	for _, s := range t.Searches {
-		// A revisit that failed for a passing reason is read again by the
+		// A read that failed for a passing reason is made again by the
 		// resume (Resumer.Revisit), and that read must be recorded.
-		if s.Revisit && retryable(s.Result) {
+		if (s.Revisit || s.DirectRead) && retryable(s.Result) {
 			continue
 		}
 		if k := s.key(); s.Error == "" && s.Result != nil && !r.finished[k] {
@@ -675,8 +698,8 @@ func Play(live agent.Assistant, t *Trace) *Player {
 	// a failure only stands for a search that never got one.
 	for _, s := range t.Searches {
 		keep(p.byKey, s.key(), s)
-		// A replacement or a revisit is never a query's own search.
-		if len(s.Replaces) == 0 && !s.Revisit {
+		// A replacement or a read is never a query's own search.
+		if len(s.Replaces) == 0 && !s.Revisit && !s.DirectRead {
 			keep(p.byQuery, s.Query, s)
 		}
 	}
@@ -696,14 +719,18 @@ func (p *Player) Clarify(context.Context, string) ([]agent.Question, error) { re
 // round would find nothing and end the replay on less evidence than the run
 // it is compared against.
 //
-// Only those the recorded run searched are served. A trace from before the
+// Only those the recorded run searched or read are served. A trace from before the
 // follow-up call took them from its first analysis; in a later trace whose
 // round did not run, the analysis's queries are suggestions for the reader
 // that no search ever made.
 func (p *Player) FollowUps(context.Context, string) ([]agent.FollowUpQuery, error) {
 	var qs []agent.FollowUpQuery
 	for _, q := range recordedFollowUps(p.trace) {
-		if p.searchedFollowUp(q.Query) {
+		if _, read := p.byKey[readKey(q.URL)]; q.URL != "" && read {
+			qs = append(qs, q)
+		} else if p.searchedFollowUp(q.Query) {
+			// Searched, so any URL it also named was not one to read.
+			q.URL = ""
 			qs = append(qs, q)
 		}
 	}
@@ -719,7 +746,7 @@ func (p *Player) FollowUps(context.Context, string) ([]agent.FollowUpQuery, erro
 func (p *Player) searchedFollowUp(query string) bool {
 	query = strings.TrimSpace(query)
 	for _, s := range p.trace.Searches {
-		if len(s.Terms) == 0 && len(s.Replaces) == 0 && !s.Revisit && s.Query != "" && (s.Query == query || strings.HasPrefix(query, s.Query+" ")) {
+		if len(s.Terms) == 0 && len(s.Replaces) == 0 && !s.Revisit && !s.DirectRead && s.Query != "" && (s.Query == query || strings.HasPrefix(query, s.Query+" ")) {
 			return true
 		}
 	}
@@ -800,6 +827,32 @@ func (p *Player) Revisit(_ context.Context, _, url string) (*agent.ResearchDetai
 	return s.Result, nil
 }
 
+// ReadPage serves the linked read the recorded run made, and never reads.
+func (p *Player) ReadPage(_ context.Context, _, url string) (*agent.ResearchDetail, error) {
+	s, ok := p.byKey[readKey(url)]
+	switch {
+	case !ok:
+		return nil, fmt.Errorf("replay: %s was not read in the recorded run", url)
+	case s.Error != "":
+		return nil, fmt.Errorf("replay: recorded read failed: %s", s.Error)
+	case s.Result == nil:
+		return nil, fmt.Errorf("replay: recorded read of %s has no result", url)
+	}
+	return s.Result, nil
+}
+
+// RecordedReads are the linked pages the recorded run read: replay allows
+// them even if link ranking or filtering later offers a different list.
+func (p *Player) RecordedReads() []string {
+	var out []string
+	for _, s := range p.trace.Searches {
+		if s.DirectRead && s.Query != "" {
+			out = append(out, s.Query)
+		}
+	}
+	return out
+}
+
 // Resumer serves the searches a checkpoint recorded and goes live for the
 // rest: a search the interrupted run never finished, or one that failed,
 // often the failure being recovered from (a search server that was down).
@@ -863,6 +916,15 @@ func (r *Resumer) Revisit(ctx context.Context, question, url string) (*agent.Res
 		return s.Result, nil
 	}
 	return revisit(ctx, r.Assistant, question, url)
+}
+
+// ReadPage serves a linked read the checkpoint recorded, else reads live,
+// with Revisit's rule for one that failed.
+func (r *Resumer) ReadPage(ctx context.Context, focus, url string) (*agent.ResearchDetail, error) {
+	if s, ok := r.bySearch[readKey(url)]; ok && !retryable(s.Result) {
+		return s.Result, nil
+	}
+	return readPage(ctx, r.Assistant, focus, url)
 }
 
 // retryable reports a revisit whose read failed for a reason that may pass.

@@ -304,6 +304,9 @@ sources the report cites from those it only retrieved.
 - Say the confidence the report gives.
 - Say which claims the fact-check did not confirm. Do not present an
   unconfirmed or blocked statement as fact.
+- A gap or open question was not found in the sources the run retrieved,
+  which is no proof it does not exist. Report it as unknown, do not guess
+  why it is missing, and check it directly when you have a source for it.
 - Do not add facts the run did not establish. If the user needs something
   the report does not cover, say so and offer a follow-up question or a new
   run.

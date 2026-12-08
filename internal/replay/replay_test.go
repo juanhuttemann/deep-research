@@ -782,3 +782,64 @@ func TestResumeReusesLegacyInstantSearchWithoutTerms(t *testing.T) {
 		t.Errorf("checked resume live searches = %d, want 1 (exact terms mismatch must go live)", liveChecked.searches)
 	}
 }
+
+// linking is live that reads linked pages.
+type linking struct {
+	live
+	reads int
+}
+
+func (l *linking) ReadPage(_ context.Context, focus, url string) (*agent.ResearchDetail, error) {
+	l.reads++
+	return &agent.ResearchDetail{
+		Findings: []agent.Finding{{Query: focus, URL: url, Content: "linked text",
+			Links: []agent.PageLink{{URL: "https://a.example/next", Text: "next"}}}},
+		Signals: []agent.SourceSignal{{URL: url, Status: "ok"}},
+	}, nil
+}
+
+func (l *linking) FollowUps(context.Context, string) ([]agent.FollowUpQuery, error) {
+	return []agent.FollowUpQuery{{Name: "Read it", URL: "https://a.example/linked", About: "limits"}}, nil
+}
+
+// A follow-up's linked read is served from the trace to a replay and a
+// resume, with the page's links, and neither reads it again.
+func TestRecordedLinkedReadsReplayAndResume(t *testing.T) {
+	ctx := context.Background()
+	rec := Record(&linking{}, "q", "deep", 4)
+	_, _ = rec.Plan(ctx, "q", agent.Breadth{Max: 4}, nil)
+	_, _ = rec.FollowUps(ctx, "p")
+	_, _ = rec.ReadPage(ctx, "limits", "https://a.example/linked")
+	path := filepath.Join(t.TempDir(), "run.trace.json")
+	if err := rec.Write(path); err != nil {
+		t.Fatal(err)
+	}
+	tr, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := &linking{}
+	p := Play(fresh, tr)
+	qs, _ := p.FollowUps(ctx, "p")
+	if len(qs) != 1 || qs[0].URL != "https://a.example/linked" || qs[0].About != "limits" {
+		t.Fatalf("replayed follow-ups = %+v", qs)
+	}
+	if got := p.RecordedReads(); len(got) != 1 || got[0] != "https://a.example/linked" {
+		t.Fatalf("recorded reads = %q", got)
+	}
+	for name, r := range map[string]agent.PageReader{"replay": p, "resume": Resume(fresh, tr)} {
+		det, err := r.ReadPage(ctx, "limits", "https://a.example/linked")
+		if err != nil || det.Findings[0].Content != "linked text" || len(det.Findings[0].Links) != 1 {
+			t.Errorf("%s: %+v, %v", name, det, err)
+		}
+	}
+	if _, err := p.ReadPage(ctx, "", "https://a.example/other"); err == nil {
+		t.Error("a page the recorded run never read was answered")
+	}
+	if _, err := p.ResearchDetail(ctx, "https://a.example/linked", nil); err == nil {
+		t.Error("a linked read was served as a search")
+	}
+	if fresh.reads != 0 {
+		t.Errorf("read live %d times", fresh.reads)
+	}
+}

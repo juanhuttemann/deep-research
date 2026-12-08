@@ -108,6 +108,7 @@ test("the model is told the rules, the unconfirmed claims and where the files ar
 	assert.match(text, /c3 insufficient: Go's GC pauses/);
 	assert.match(text, /BLOCKED conclusion, not established/);
 	assert.match(text, /do not present an unconfirmed claim/);
+	assert.match(text, /gap the run could not close .* no proof it does not exist/);
 	assert.match(text, /Artifacts: \/r\/run.md, \/r\/run.json/);
 });
 

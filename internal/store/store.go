@@ -90,6 +90,8 @@ func trimForHistory(r *ResearchResult) *ResearchResult {
 	copy(out.Findings, r.Findings)
 	for i := range out.Findings {
 		out.Findings[i].Content = clipStored(out.Findings[i].Content)
+		// Only the run that read the page follows its links.
+		out.Findings[i].Links = nil
 	}
 	return &out
 }

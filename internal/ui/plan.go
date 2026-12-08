@@ -123,6 +123,9 @@ type Plan struct {
 	// the plan starts its Plan stage from it, so a reviewed run's report
 	// counts what its plan cost; a plan written by hand has none.
 	Cost *agent.StageStats `json:"cost,omitempty"`
+	// reads are the sub-topics that read a linked page, by ID, in place of
+	// searching: the follow-up round's, never part of a plan a reader sees.
+	reads map[string]string
 }
 
 // PerTopic is the source budget for a single sub-agent: the whole-

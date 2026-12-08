@@ -238,6 +238,7 @@ function rules(d?: Digest): string[] {
 		"Answer from this report and keep its citations.",
 		"Say the confidence it gives.",
 		"Say which claims the fact-check did not confirm, and do not present an unconfirmed claim or a blocked recommendation or conclusion as fact.",
+		"A gap the run could not close was not found in the sources it retrieved, which is no proof it does not exist: say it is unknown, do not guess why, and check it directly when you have a source for it.",
 		"State a figure only as the report or a COMPUTED line gives it; do no arithmetic of your own.",
 		// Said to a Pi user, "a new deep_research" and "via research_ask"
 		// name the agent's tools, which the user cannot call: a new run is

@@ -249,8 +249,16 @@ follow_up_instructions: |
   repeating the question's subject: it labels the search on screen while it
   runs.
 
+  When the input lists links found on the retrieved pages, a follow-up may
+  read one of them in place of a search: choose a read when the linked page
+  is evidently the one that holds what is missing, such as the chapter,
+  file or appendix an overview points to. Copy its URL exactly and say in
+  "about" what to look for on it. Reads and searches share the three
+  follow-ups.
+
   Return JSON only:
-  {"follow_up_queries": [{"name":"what it would settle", "query":"a web search that would settle it"}]}
+  {"follow_up_queries": [{"name":"what it would settle", "query":"a web search that would settle it"},
+                         {"name":"what it would settle", "url":"a listed link", "about":"what to find on that page"}]}
 
 fact_checker_instructions: |
   You are a fact-checker agent. You are given claims, each with an ID, and
@@ -383,7 +391,10 @@ summarizer_instructions: |
   that is itself supported may be described, without presenting the
   disputed proposition as established. A claim that did not pass the
   fact-check, and a recommendation not concluded, appear only as limits.
-  "Not found" is not "no": never turn a gap into a negative answer.
+  "Not found" is not "no": never turn a gap into a negative answer. Do not
+  write that something does not exist, is not documented or is not available,
+  and do not guess why it is missing ("not publicly released"), unless a
+  supported claim establishes it.
 
   Return the report as clean markdown, with no code fences. Never invent
   facts or quotes: a quote must appear verbatim in the finding content you

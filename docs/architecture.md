@@ -52,6 +52,20 @@ the terminal brief's `f` and the serve page's review alike), so a plan
 written out, edited, checkpointed or replayed keeps it; skipped, no call is
 made.
 
+A follow-up may also read a page the run's pages link to, in place of a
+search: an overview (a documentation index, a README) is often retrieved
+while no search returns the page it points to. The readers keep each
+page's links beside its text (`tools.PageLink`): the built-in reader from
+the pruned HTML, whose text holds no link targets, and the others from the
+Markdown or URLs their text spells out. The Driver ranks the unread ones
+by the words of the question and plan (`ui/links.go`), offers the best 15
+to the follow-up call outside the page excerpts, and reads only a URL it
+offered, through `agent.PageReader` and the same direct read as
+`--revisit` (SSRF checks, `--domains` at every redirect, scraper
+fallback). Reads and searches share the three follow-ups, and a read page's
+links are not followed: the round is one hop. Traces record the reads, so
+replay and resume serve them; the history drops the links.
+
 The report's shape is the plan's too (`Plan.Report`, an `agent.ReportSpec`
 so the replay trace can carry it without importing `ui`). The Driver
 appends a "Report shape" block, rendered from the format preset and its

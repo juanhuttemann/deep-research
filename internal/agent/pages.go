@@ -30,7 +30,7 @@ func searchDetail(query string, res *tools.SearchResults) *ResearchDetail {
 		Known:    res.Known,
 	}
 	for i, f := range res.Findings {
-		det.Findings[i] = Finding{Query: query, Title: f.Title, Content: f.Content, URL: f.URL, Confidence: f.Confidence, Reader: f.Reader}
+		det.Findings[i] = Finding{Query: query, Title: f.Title, Content: f.Content, URL: f.URL, Confidence: f.Confidence, Reader: f.Reader, Links: f.Links}
 	}
 	return det
 }
@@ -302,17 +302,39 @@ func replacePrompt(query string, unread []SourceSignal) string {
 // off the reader. It is no model's suggestion, so it is not noted as one:
 // later suggestions are not told the run has it unless the run reads it.
 func (a *impl) Revisit(ctx context.Context, question, url string) (*ResearchDetail, error) {
-	t := a.searchTools
-	if t == nil {
-		t = a.reader
-	}
+	t := a.urlReader()
 	if t == nil {
 		return nil, ErrNoReader
 	}
 	f, sig := t.Revisit(ctx, url)
+	return readDetail(question, f, sig), nil
+}
+
+// ReadPage reads a page the run's pages link to (see PageReader), through
+// the same tools as Revisit.
+func (a *impl) ReadPage(ctx context.Context, focus, url string) (*ResearchDetail, error) {
+	t := a.urlReader()
+	if t == nil {
+		return nil, ErrNoReader
+	}
+	f, sig := t.ReadLinked(ctx, url)
+	return readDetail(focus, f, sig), nil
+}
+
+// urlReader is what reads a page named by its URL: the search tools, or with
+// search off the reader.
+func (a *impl) urlReader() *tools.SearchTools {
+	if a.searchTools != nil {
+		return a.searchTools
+	}
+	return a.reader
+}
+
+// readDetail is one read's outcome in the form the run takes it.
+func readDetail(query string, f *tools.SearchFinding, sig SourceSignal) *ResearchDetail {
 	det := &ResearchDetail{Signals: []SourceSignal{sig}}
 	if f != nil {
-		det.Findings = []Finding{{Query: question, Title: cmp.Or(f.Title, f.URL), Content: f.Content, URL: f.URL, Reader: f.Reader}}
+		det.Findings = []Finding{{Query: query, Title: cmp.Or(f.Title, f.URL), Content: f.Content, URL: f.URL, Reader: f.Reader, Links: f.Links}}
 	}
-	return det, nil
+	return det
 }

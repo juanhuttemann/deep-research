@@ -60,6 +60,9 @@ type Driver struct {
 	// URL: a revisited page as chosen, before the redirect it was read
 	// through.
 	aliases map[string]string
+	// aliasTargets is the URL the run cites each aliased page under, keyed
+	// by its canonical form.
+	aliasTargets map[string]string
 	// revisits are the outcomes of the pages the plan chose to revisit.
 	revisits []RevisitOutcome
 	// foundAgain is, per page, the queries that found it after it was read.
@@ -1137,6 +1140,10 @@ func (d *Driver) research(ctx context.Context, plan *Plan, prior ...agent.Findin
 				return
 			}
 			defer func() { <-sem }()
+			if url := plan.reads[sub.ID]; url != "" {
+				found[i], kept[i] = d.runLinkRead(ctx, sub, url)
+				return
+			}
 			found[i], kept[i] = d.runSubAgent(ctx, plan.Question, sub, perSource, plan.Instant)
 		}(i, sub)
 	}
@@ -1190,7 +1197,9 @@ func (d *Driver) followUp(ctx context.Context, plan *Plan, findings []agent.Find
 		d.emit(Event{Type: Info, Phase: "Research", Detail: "follow-up round off: analysing what the plan found"})
 		return findings, uncovered
 	}
-	if d.isSearchDown() {
+	links := d.candidateLinks(plan, findings, uncovered)
+	allowSearch := !d.isSearchDown()
+	if !allowSearch && len(links) == 0 {
 		// Every query of the round would be refused too, so the call that
 		// chooses them would be spent for nothing.
 		d.emit(Event{Type: Info, Phase: "Research",
@@ -1199,37 +1208,23 @@ func (d *Driver) followUp(ctx context.Context, plan *Plan, findings []agent.Find
 	}
 	ctx = d.stage(ctx, "Follow-ups")
 	d.emit(Event{Type: Phase, Phase: "Research", Detail: "Finding what the evidence leaves open"})
-	qs, err := d.Agent.FollowUps(ctx, plannedEvidencePrompt(plan, findings, uncovered))
+	qs, err := d.Agent.FollowUps(ctx, plannedEvidencePrompt(plan, findings, uncovered)+linksPrompt(links, allowSearch))
 	if err != nil {
 		d.emit(Event{Type: Error, Phase: "Research", Detail: "follow-up searches not chosen, analysing what was found: " + err.Error()})
 		return findings, uncovered
 	}
-	subs := followUpTopics(qs)
+	subs, reads := followUpTopics(plan.Question, qs, d.allowedLinks(links), allowSearch)
 	if len(subs) == 0 || ctx.Err() != nil {
 		return findings, uncovered
 	}
 	d.emit(Event{Type: Phase, Phase: "Research", Detail: fmt.Sprintf("Following up %d open questions", len(subs))})
-	extra, unanswered := d.research(ctx, &Plan{Question: plan.Question, MaxSources: followUpSources * len(subs), SubTopics: subs})
+	extra, unanswered := d.research(ctx, &Plan{Question: plan.Question, MaxSources: followUpSources * len(subs), SubTopics: subs, reads: reads})
 	// Merged even when the round found only pages the run had: their
 	// queries go on those pages, for the passages they were after.
-	findings = d.withFoundAgain(mergeFindings(append(findings, extra...)))
+	// Unaliased first: a linked read that was redirected names the page the
+	// first round may hold a snippet of.
+	findings = d.withFoundAgain(mergeFindings(d.unaliased(append(findings, extra...))))
 	return findings, append(uncovered, unanswered...)
-}
-
-// followUpTopics are the first MaxFollowUps follow-up searches as sub-agents.
-// A follow-up named after its query showed a row cut off at the name column,
-// the query repeated in full beside it: each is named by the call that chose
-// it, and an unnamed query is still its own name. A follow-up has no fallback
-// search: see subQueries.
-func followUpTopics(qs []agent.FollowUpQuery) []SubTopic {
-	var subs []SubTopic
-	for _, q := range qs {
-		if query := strings.TrimSpace(q.Query); query != "" && len(subs) < MaxFollowUps {
-			subs = append(subs, SubTopic{ID: followUpPrefix + strconv.Itoa(len(subs)+1),
-				Name: cmp.Or(strings.TrimSpace(q.Name), query), Query: query})
-		}
-	}
-	return subs
 }
 
 // mergeFindings keeps one finding per page, in first-seen order. A page that
@@ -1257,7 +1252,7 @@ func mergeFindings(in []agent.Finding) []agent.Finding {
 		}
 		// The reader goes with the text it read.
 		if f.Status == "ok" && m.Status != "ok" {
-			m.Content, m.Status, m.Reader = f.Content, f.Status, f.Reader
+			m.Content, m.Status, m.Reader, m.Links = f.Content, f.Status, f.Reader, f.Links
 		}
 	}
 	return out
@@ -2150,7 +2145,10 @@ func writeGaps(sb *strings.Builder, gaps []string) {
 		return
 	}
 	sb.WriteString("Open questions the evidence does not settle. State them as open where they" +
-		" limit the answer, never as a negative answer:\n")
+		" limit the answer, never as a negative answer. A gap means the retrieved sources" +
+		" did not show it: unless a supported claim says so, do not write that something" +
+		" does not exist, is not documented or is not available, and do not guess why it" +
+		" is missing:\n")
 	for _, g := range gaps {
 		sb.WriteString("  - ")
 		sb.WriteString(g)

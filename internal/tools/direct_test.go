@@ -24,7 +24,7 @@ func TestDirectExtractionDoesNotRequireAService(t *testing.T) {
 }
 
 func TestHTMLExtractionKeepsCorrectionAndTableContext(t *testing.T) {
-	p, err := extractHTML(`<html><head><title>Write-Ahead Logging - SQLite</title></head><body><nav>Ignore navigation</nav><main><h2>Overview</h2><p><s>For transactions in excess of a gigabyte, WAL mode may fail.</s> Beginning with version 3.11.0, WAL mode works as efficiently with large transactions as rollback mode.</p><h2>Measurements</h2><table><tr><th>Region</th><th>Share</th></tr><tr><td>Europe</td><td>25%</td></tr></table><script>Ignore script</script></main></body></html>`)
+	p, err := extractHTML(`<html><head><title>Write-Ahead Logging - SQLite</title></head><body><nav>Ignore navigation</nav><main><h2>Overview</h2><p><s>For transactions in excess of a gigabyte, WAL mode may fail.</s> Beginning with version 3.11.0, WAL mode works as efficiently with large transactions as rollback mode.</p><h2>Measurements</h2><table><tr><th>Region</th><th>Share</th></tr><tr><td>Europe</td><td>25%</td></tr></table><script>Ignore script</script></main></body></html>`, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,12 +65,12 @@ func TestDirectPageReaderPreservesBodyAndRejectsPrivateTargets(t *testing.T) {
 // and nor is an article with an error page's title and an article's text.
 func TestSoftNotFoundIsThePages404(t *testing.T) {
 	article := "<title>Page Not Found — How to Fix It</title><main><p>" + strings.Repeat("Check the link, the redirect and the server logs. ", 60) + "</p></main>"
-	if _, err := extractHTML(article); err != nil {
+	if _, err := extractHTML(article, nil); err != nil {
 		t.Errorf("an article titled as an error page was dropped: %v", err)
 	}
 	for _, title := range []string{"404 - Page not found | Animal Web", "Page Not Found", "Error 404", "Not Found (404)",
 		"Example Site | Page not found", "404", "Error 404 | Example Site"} {
-		_, err := extractHTML("<title>" + title + "</title><main><p>Sorry.</p></main>")
+		_, err := extractHTML("<title>"+title+"</title><main><p>Sorry.</p></main>", nil)
 		if sig := (SourceSignal{Code: scrapeCode(err)}); !PageGone(sig) {
 			t.Errorf("%q: code %q, want a 404", title, sig.Code)
 		}
@@ -78,14 +78,14 @@ func TestSoftNotFoundIsThePages404(t *testing.T) {
 	for _, title := range []string{"404 Media", "Not found in the archive: a history", "HTTP status codes explained",
 		"How to Fix Error 404", "Error 404 pages that work | UX Blog", "Error | Example",
 		"404 - What the HTTP status code means", "404 | Media Site"} {
-		if _, err := extractHTML("<title>" + title + "</title><main><p>Article text.</p></main>"); err != nil {
+		if _, err := extractHTML("<title>"+title+"</title><main><p>Article text.</p></main>", nil); err != nil {
 			t.Errorf("%q taken for a not-found page: %v", title, err)
 		}
 	}
 }
 
 func TestHTMLChallengeIsNotSourceEvidence(t *testing.T) {
-	_, err := extractHTML(`<title>Just a moment...</title><p>Checking your browser</p>`)
+	_, err := extractHTML(`<title>Just a moment...</title><p>Checking your browser</p>`, nil)
 	if err == nil {
 		t.Fatal("challenge treated as evidence")
 	}
@@ -120,7 +120,7 @@ func TestDirectRedirectCannotReadPrivateService(t *testing.T) {
 
 func TestExtractedCorrectionSurvivesQueryExcerpt(t *testing.T) {
 	body := `<title>SQLite WAL</title><main>` + strings.Repeat(`<p>Unrelated introductory material about databases and applications.</p>`, 100) + `<p><s>For transactions in excess of a gigabyte, WAL mode may fail with an I/O or disk-full error.</s> Beginning with version 3.11.0, WAL mode works as efficiently with large transactions as does rollback mode.</p></main>`
-	p, err := extractHTML(body)
+	p, err := extractHTML(body, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,10 +135,10 @@ func TestExtractedCorrectionSurvivesQueryExcerpt(t *testing.T) {
 // rows, never saw a table on a page it read. It now writes Markdown: tables,
 // nested lists and code as the page has them, and a link as its words alone.
 func TestHTMLExtractionWritesMarkdown(t *testing.T) {
-	p, err := extractHTML(`<title>Guide</title><main><p>See <a href="https://x.example/a">the guide</a> for C++ <img src="a.png" alt="chart"></p>` +
+	p, err := extractHTML(`<title>Guide</title><main><p>See <a href="https://x.example/a">the guide</a> for C++ <img src="a.png" alt="chart"></p>`+
 		`<ul><li>one<ul><li>nested</li></ul></li></ul><pre><code>go build ./...
-  indented</code></pre>` +
-		`<table><thead><tr><th>Region</th><th>Share</th></tr></thead><tbody><tr><td>Europe</td><td>25%</td></tr></tbody></table></main>`)
+  indented</code></pre>`+
+		`<table><thead><tr><th>Region</th><th>Share</th></tr></thead><tbody><tr><td>Europe</td><td>25%</td></tr></tbody></table></main>`, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,11 +247,11 @@ func (c *revisitScraper) ScrapeURL(_ context.Context, url string) (*ScrapedConte
 // A page with a title and no text, an app's shell a browser fills in, was
 // read as its title alone.
 func TestATitleAloneIsNoPage(t *testing.T) {
-	if _, err := extractHTML(`<title>Dashboard</title><body><div id="app"></div><script>boot()</script></body>`); !errors.Is(err, errEmptyScrape) {
+	if _, err := extractHTML(`<title>Dashboard</title><body><div id="app"></div><script>boot()</script></body>`, nil); !errors.Is(err, errEmptyScrape) {
 		t.Errorf("an empty shell read: %v", err)
 	}
 	// A not-found page with nothing on it is still the page's 404.
-	if _, err := extractHTML(`<title>Page Not Found</title><body></body>`); !PageGone(SourceSignal{Code: scrapeCode(err)}) {
+	if _, err := extractHTML(`<title>Page Not Found</title><body></body>`, nil); !PageGone(SourceSignal{Code: scrapeCode(err)}) {
 		t.Errorf("an empty not-found page: %v, want a 404", err)
 	}
 }

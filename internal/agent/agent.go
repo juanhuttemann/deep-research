@@ -182,6 +182,9 @@ type Finding struct {
 	// Reader names what produced Content (tools' Reader names), "" for a
 	// search snippet or a run from before readers were recorded.
 	Reader string `json:"reader,omitempty"`
+	// Links are the fetched page's links, which the follow-up round may
+	// read. The run's .json keeps them; the history does not.
+	Links []PageLink `json:"links,omitempty"`
 	// AlsoFoundBy are the other queries that returned this page. A page is one
 	// source however many searches reach it, but each query picks its own
 	// excerpt of it for the model. It steers prompts only and is not stored.
@@ -453,8 +456,17 @@ type Revisit struct {
 	TextSHA256 string `json:"text_sha256,omitempty"`
 }
 
-// ErrNoReader is a revisit asked of an assistant with no page reader.
-var ErrNoReader = errors.New("no page reader to revisit pages with")
+// PageReader reads, with no model call, a page that a page of the run links
+// to: the follow-up round's read. focus is what the run wants from it, and is
+// the finding's query, so the page's excerpts are chosen by it. As with
+// Revisiter the detail's one signal says how the read went, for the URL as
+// asked.
+type PageReader interface {
+	ReadPage(ctx context.Context, focus, url string) (*ResearchDetail, error)
+}
+
+// ErrNoReader is a page read asked of an assistant with no page reader.
+var ErrNoReader = errors.New("no page reader")
 
 type Assistant interface {
 	// ResearchDetail runs a query and returns findings together with
@@ -538,6 +550,9 @@ type ResearchDetail struct {
 
 // SkippedSource is a search result rejected as off-topic before any fetch.
 type SkippedSource = tools.SkippedSource
+
+// PageLink is a link extracted from a fetched page.
+type PageLink = tools.PageLink
 
 // DomainCheck is the preflight's finding for one domain of a source list.
 type DomainCheck = tools.DomainCheck
@@ -2180,6 +2195,10 @@ func (a *impl) CheckDomains(ctx context.Context, domains []string) ([]DomainChec
 // not a public name. See tools.ParseDomains.
 func ParseDomains(raw []string) ([]string, error) { return tools.ParseDomains(raw) }
 
+// CanonicalURL normalizes a URL for deduplication and replay keys. See
+// tools.CanonicalURL.
+func CanonicalURL(raw string) string { return tools.CanonicalURL(raw) }
+
 // ScopeTo confines the run's searches to domains.
 func (a *impl) ScopeTo(domains []string) {
 	if a.searchTools != nil {
@@ -2283,11 +2302,14 @@ func (a *impl) ResearchDetail(ctx context.Context, query string, terms []string)
 	return a.recall(ctx, query)
 }
 
-// FollowUpQuery is a search the findings so far call for, and the few words
-// that name it on screen while it runs.
+// FollowUpQuery is a search the findings so far call for, or a read of a
+// page they link to (URL, with About saying what to look for there), and the
+// few words that name it on screen while it runs.
 type FollowUpQuery struct {
 	Name  string `json:"name,omitempty"`
-	Query string `json:"query"`
+	Query string `json:"query,omitempty"`
+	URL   string `json:"url,omitempty"`
+	About string `json:"about,omitempty"`
 }
 
 // FollowUps asks for the searches alone. A whole analysis written only for
@@ -2310,13 +2332,7 @@ func (a *impl) FollowUps(ctx context.Context, prompt string) ([]FollowUpQuery, e
 		a.log(fmt.Sprintf("the follow-up searches did not parse (%d characters): %q", len(out), clip(strings.TrimSpace(out), 200)))
 		return nil, nil
 	}
-	names := followUpNames(m)
-	var qs []FollowUpQuery
-	for _, raw := range followUps(m) {
-		if q := strings.TrimSpace(raw); q != "" {
-			qs = append(qs, FollowUpQuery{Name: strings.TrimSpace(names[raw]), Query: q})
-		}
-	}
+	qs := followUpAsked(m)
 	if len(qs) == 0 && !noFollowUpsAsked(m) {
 		// An object with no query in it — no list, a list of something
 		// else, or entries without a query — is thrown away as prose is.
@@ -2333,14 +2349,33 @@ func (a *impl) FollowUps(ctx context.Context, prompt string) ([]FollowUpQuery, e
 // reply whose queries were read from a list holding none was credited for
 // an empty list under the other key.
 func noFollowUpsAsked(m map[string]any) bool {
-	if v, ok := m["follow_up"].([]any); ok && len(v) > 0 {
+	if len(followUpEntries(m)) > 0 {
 		return false // the list read, and not empty
 	}
-	if v, ok := m["follow_up_queries"].([]any); ok {
-		return len(v) == 0
+	return slices.ContainsFunc(followUpKeys, func(key string) bool {
+		v, ok := m[key].([]any)
+		return ok && len(v) == 0
+	})
+}
+
+// followUpAsked are the searches and reads m names: a query alone or in an
+// object, or an object with the URL of a page to read.
+func followUpAsked(m map[string]any) []FollowUpQuery {
+	var out []FollowUpQuery
+	for _, e := range followUpEntries(m) {
+		q := FollowUpQuery{}
+		if s, ok := e.(string); ok {
+			q.Query = strings.TrimSpace(s)
+		}
+		if o, ok := e.(map[string]any); ok {
+			field := func(key string) string { return strings.TrimSpace(getString(o, key, "")) }
+			q = FollowUpQuery{Name: field("name"), Query: field("query"), URL: field("url"), About: field("about")}
+		}
+		if q.Query != "" || q.URL != "" {
+			out = append(out, q)
+		}
 	}
-	v, ok := m["follow_up"].([]any)
-	return ok && len(v) == 0
+	return out
 }
 
 func (a *impl) Analyze(ctx context.Context, prompt string) (*Analysis, error) {
@@ -3175,12 +3210,16 @@ func followUpNames(m map[string]any) map[string]string {
 	return names
 }
 
+// followUpKeys are the keys a follow-up list comes under, in the order read.
+var followUpKeys = []string{"follow_up", "follow_up_queries", "follow_ups"}
+
 func followUpEntries(m map[string]any) []any {
-	if v, ok := m["follow_up"].([]any); ok && len(v) > 0 {
-		return v
+	for _, key := range followUpKeys {
+		if v, ok := m[key].([]any); ok && len(v) > 0 {
+			return v
+		}
 	}
-	v, _ := m["follow_up_queries"].([]any)
-	return v
+	return nil
 }
 
 // stripCodeFence removes a markdown code fence (```lang ... ```) when a

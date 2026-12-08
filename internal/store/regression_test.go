@@ -87,7 +87,8 @@ func TestHistoryBoundsStoredSourceText(t *testing.T) {
 	long := strings.Repeat("é", maxStoredContentChars)
 	result := &ResearchResult{ID: "1", ResearchResult: agent.ResearchResult{
 		Question: "q",
-		Findings: []agent.Finding{{Title: "T", URL: "https://a.example", Content: long}},
+		Findings: []agent.Finding{{Title: "T", URL: "https://a.example", Content: long,
+			Links: []agent.PageLink{{URL: "https://a.example/next"}}}},
 	}}
 	if err := Open(path).Save(result); err != nil {
 		t.Fatal(err)
@@ -96,9 +97,15 @@ func TestHistoryBoundsStoredSourceText(t *testing.T) {
 	if result.Findings[0].Content != long {
 		t.Error("Save truncated the caller's own findings")
 	}
+	if len(result.Findings[0].Links) != 1 {
+		t.Error("Save dropped the caller's own links")
+	}
 	runs, skipped, err := list(Open(path))
 	if err != nil || skipped != 0 || len(runs) != 1 {
 		t.Fatalf("list: %v runs, %d skipped, %v", len(runs), skipped, err)
+	}
+	if len(runs[0].Findings[0].Links) != 0 {
+		t.Error("the history kept a page's links")
 	}
 	stored := runs[0].Findings[0].Content
 	if len(stored) > maxStoredContentChars+len(" …[truncated]") {

@@ -373,6 +373,10 @@ func (d *Driver) aliasURL(from, to string) {
 		d.aliases = map[string]string{}
 	}
 	d.aliases[a] = b
+	if d.aliasTargets == nil {
+		d.aliasTargets = map[string]string{}
+	}
+	d.aliasTargets[b] = to
 }
 
 // unaliased is findings with each URL that is another name of a page the
@@ -386,12 +390,8 @@ func (d *Driver) unaliased(findings []agent.Finding) []agent.Finding {
 	}
 	for i := range findings {
 		if key := tools.CanonicalURL(findings[i].URL); d.aliases[key] != "" {
-			to := d.resolveKeyLocked(key)
-			for _, r := range d.revisits {
-				if tools.CanonicalURL(r.ReadURL) == to {
-					findings[i].URL = r.ReadURL
-					break
-				}
+			if url := d.aliasTargets[d.resolveKeyLocked(key)]; url != "" {
+				findings[i].URL = url
 			}
 		}
 	}

@@ -75,6 +75,9 @@ type ScrapedContent struct {
 	// Reader names what produced Content (see the Reader* names): two
 	// readings compare only when the same versioned reader made both.
 	Reader string
+	// Links are the pages the text links to (see PageLink). They travel
+	// beside Content, which holds no link targets from the built-in reader.
+	Links []PageLink
 }
 
 // Readers, as a finding and the run's .json name them. Only the built-in
@@ -612,6 +615,8 @@ type SearchFinding struct {
 	Confidence string
 	// Reader names what produced Content, "" for a search snippet.
 	Reader string
+	// Links are the fetched page's links, none for a search snippet.
+	Links []PageLink
 }
 
 // dedupeResults keeps the first result for each distinct URL, in search order.
@@ -852,6 +857,27 @@ const (
 // one signal says how it went, with url as the page asked for; the finding,
 // on a read, carries the URL the text came from.
 func (s *SearchTools) Revisit(ctx context.Context, url string) (*SearchFinding, SourceSignal) {
+	return s.directRead(ctx, url, EngineRevisit, true)
+}
+
+// EngineFollowUp labels a page the follow-up round read because a page the
+// run had read links to it.
+const EngineFollowUp = "follow_up"
+
+// ReadLinked reads url, a link found on a fetched page, with no search: the
+// follow-up round's read. It is held to everything Revisit is, and to Skip,
+// but a scraper may answer from its cache, since nothing compares the text
+// with an earlier reading.
+func (s *SearchTools) ReadLinked(ctx context.Context, url string) (*SearchFinding, SourceSignal) {
+	if s.Skip != nil && s.Skip(url) {
+		return nil, SourceSignal{URL: url, Domain: DomainOf(url), Status: "duplicate"}
+	}
+	return s.directRead(ctx, url, EngineFollowUp, false)
+}
+
+// directRead is the read Revisit and ReadLinked share. fresh asks a fallback
+// scraper not to answer from its cache.
+func (s *SearchTools) directRead(ctx context.Context, url, engine string, fresh bool) (*SearchFinding, SourceSignal) {
 	sig := SourceSignal{URL: url, Domain: DomainOf(url), Status: "dropped"}
 	if checkScrapeTarget(url) != nil {
 		sig.Code = CodeTargetRejected
@@ -864,8 +890,8 @@ func (s *SearchTools) Revisit(ctx context.Context, url string) (*SearchFinding, 
 	if onStart, ok := ctx.Value(fetchStartKey{}).(func(string)); ok {
 		onStart(url)
 	}
-	s.logIn(ctx, fmt.Sprintf("  %-9s reading %s", EngineRevisit, sig.Domain))
-	page, err := s.revisitRead(ctx, url)
+	s.logIn(ctx, fmt.Sprintf("  %-9s reading %s", engine, sig.Domain))
+	page, err := s.revisitRead(ctx, url, fresh)
 	if err == nil && strings.TrimSpace(page.Content) == "" {
 		err = errEmptyScrape
 	}
@@ -882,17 +908,18 @@ func (s *SearchTools) Revisit(ctx context.Context, url string) (*SearchFinding, 
 		return nil, sig
 	}
 	sig.Status = "ok"
-	return &SearchFinding{Title: page.Title, Content: page.Content, URL: cmp.Or(strings.TrimSpace(page.FinalURL), url), Engine: EngineRevisit, Reader: page.Reader}, sig
+	final := cmp.Or(strings.TrimSpace(page.FinalURL), url)
+	return &SearchFinding{Title: page.Title, Content: page.Content, URL: final, Engine: engine, Reader: page.Reader, Links: pageLinks(final, page)}, sig
 }
 
-// revisitRead is Revisit's read. It always tries the built-in direct reader
+// revisitRead is directRead's fetch. It always tries the built-in direct reader
 // first so static HTML pages stay on DirectReader (deterministic diffing) and
 // PDFs, dial-time SSRF checks, and hop-by-hop --domains redirect checks run
 // locally. When direct reading fails with an empty shell, bot challenge,
 // unsupported content type, or site refusal (401/403/429/451) and an external
-// scraper is configured, it falls back to that scraper with fresh/uncached
-// options and checks any reported FinalURL against target safety and Domains.
-func (s *SearchTools) revisitRead(ctx context.Context, url string) (*ScrapedContent, error) {
+// scraper is configured, it falls back to that scraper (with fresh/uncached
+// options when fresh) and checks any reported FinalURL against target safety and Domains.
+func (s *SearchTools) revisitRead(ctx context.Context, url string, fresh bool) (*ScrapedContent, error) {
 	directCtx := ctx
 	if len(s.Domains) > 0 {
 		directCtx = WithRedirectScope(directCtx, s.Domains)
@@ -908,7 +935,10 @@ func (s *SearchTools) revisitRead(ctx context.Context, url string) (*ScrapedCont
 	if fallback == nil {
 		return nil, err
 	}
-	page, fErr := fallback.ScrapeURL(withFreshScrape(ctx), url)
+	if fresh {
+		ctx = withFreshScrape(ctx)
+	}
+	page, fErr := fallback.ScrapeURL(ctx, url)
 	if fErr != nil {
 		return nil, fErr
 	}
@@ -1176,6 +1206,7 @@ func (s *SearchTools) fetch(ctx context.Context, r SearchResult) (SearchFinding,
 		onStart(r.URL)
 	}
 	title, content, reader := r.Title, r.Content, ""
+	var links []PageLink
 	signal := SourceSignal{URL: r.URL, Domain: DomainOf(r.URL), Status: "ok"}
 	scraped, err := s.body(ctx, r)
 	// A 200 with an empty body is a page the scraper could not read (JS-only,
@@ -1190,6 +1221,7 @@ func (s *SearchTools) fetch(ctx context.Context, r SearchResult) (SearchFinding,
 			title = scraped.Title
 		}
 		content, reader = scraped.Content, scraped.Reader
+		links = pageLinks(r.URL, scraped)
 	case strings.TrimSpace(content) != "":
 		// Scraping failed but the search snippet survives: keep it and flag
 		// the source as degraded rather than dropping it.
@@ -1204,5 +1236,5 @@ func (s *SearchTools) fetch(ctx context.Context, r SearchResult) (SearchFinding,
 	// snippet-only one included, and the report printed it beside each
 	// citation. How the source was obtained is the signal's status; how far
 	// it can be trusted depends on the claim it is cited for.
-	return SearchFinding{Title: title, Content: content, URL: r.URL, Engine: r.Engine, Reader: reader}, signal
+	return SearchFinding{Title: title, Content: content, URL: r.URL, Engine: r.Engine, Reader: reader, Links: links}, signal
 }

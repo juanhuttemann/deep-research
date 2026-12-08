@@ -5,6 +5,19 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- The follow-up round can read a page that an already-read page links to,
+  such as the chapter or file an overview points to, instead of only
+  searching. Reads share the three follow-ups, stay within `--domains`, and
+  follow one link, not the links of what they read.
+
+### Changed
+
+- Reports, and agents using the deep-research skill, are told not to turn an
+  open question into a claim that something does not exist, or to guess why
+  it was not found.
+
 ## [0.52.0] - 2026-12-08
 
 ### Added

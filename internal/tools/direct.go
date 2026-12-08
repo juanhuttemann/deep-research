@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -127,7 +128,7 @@ func (c *DirectClient) ScrapeURL(ctx context.Context, target string) (*ScrapedCo
 	}
 	page := &ScrapedContent{URL: target, Content: string(body)}
 	if strings.Contains(kind, "text/html") {
-		page, err = extractHTML(string(body))
+		page, err = extractHTML(string(body), resp.Request.URL)
 		if err != nil {
 			return nil, err
 		}
@@ -188,7 +189,7 @@ func softNotFound(title string) bool {
 	return false
 }
 
-func extractHTML(body string) (*ScrapedContent, error) {
+func extractHTML(body string, at *url.URL) (*ScrapedContent, error) {
 	root, err := html.Parse(strings.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -211,6 +212,9 @@ func extractHTML(body string) (*ScrapedContent, error) {
 		}
 	}
 	prunePage(content)
+	// Collected from the pruned tree, so navigation is already gone, and
+	// before the conversion, which drops every link's target.
+	page.Links = htmlLinks(root, content, at)
 	md, err := pageConverter.ConvertNode(content)
 	if err != nil {
 		return nil, err
