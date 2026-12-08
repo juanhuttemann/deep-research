@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-08
+
 ### Added
 
 - Integrated Knowledge Base browsing and `--revisit` staging into both the
