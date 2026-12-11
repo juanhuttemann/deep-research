@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-10
+
 ### Added
 
 - `/domains` on the terminal start screen limits the runs that follow to a
