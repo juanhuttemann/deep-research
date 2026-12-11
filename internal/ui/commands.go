@@ -5,11 +5,14 @@ import "strings"
 // commands are the session's (cli/session.go), offered in a menu under the
 // research ▸ and ask ▸ boxes while a "/" is being typed: its own, then one
 // per start setting, from the list the serve page draws its controls from.
+// /domains is the session's own: a site list is not one of a setting's
+// choices, and the serve page's box for it sits outside that list too.
 func commands() []Choice {
 	out := []Choice{
 		{Title: "/resume", Note: "past runs"},
 		{Title: "/model", Note: "change the model"},
 		{Title: "/kb", Note: "search knowledge base & revisits"},
+		{Title: "/domains", Note: "limit research to sites"},
 	}
 	for _, s := range Settings(RunSettings{}) {
 		if s.Start {

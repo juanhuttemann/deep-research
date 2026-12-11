@@ -18,8 +18,12 @@ type stagedRevisit struct {
 	ID, ShortID, URL, Title string
 }
 
-// sliceFlag matches pflag.SliceValue without importing pflag directly.
+// sliceFlag matches pflag.SliceValue without importing pflag directly. A
+// list flag is read and put back through it: Set appends to a list given
+// before, and String quotes it as "[a,b]", which Set would read back as two
+// entries with brackets.
 type sliceFlag interface {
+	GetSlice() []string
 	Replace([]string) error
 }
 

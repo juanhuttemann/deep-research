@@ -32,11 +32,13 @@ var examples = []string{
 // the terminal shows (see region). note, when set, says why the last step
 // ended, on the screen where it is read. It returns "" when the reader quit
 // (Esc, Ctrl-C). history is the questions asked before, newest first, which
-// Up brings back into the empty box.
-func AskQuestion(stdin io.Reader, stdout io.Writer, noColor bool, s agent.Setup, settings []Setting, note string, history []string) string {
+// Up brings back into the empty box. domains are the sites the next run is
+// confined to, none for the whole web.
+func AskQuestion(stdin io.Reader, stdout io.Writer, noColor bool, s agent.Setup, settings []Setting, domains []string, note string, history []string) string {
 	sig := catchSignals(true)
 	in := NewInput(stdin, nil)
 	r := NewRenderer(stdout, Theme{Enabled: !noColor})
+	r.startDomains = domains
 	defer guardTerminal(sig, in, r)()
 	keys := &keptInput{Input: in}
 	defer r.Inline(keys)()
@@ -113,6 +115,14 @@ func (r *Renderer) questionRows() []string {
 // shown here from the start it read as fixed until the plan was ready.
 func (r *Renderer) startSettingsRow() string {
 	row, more := "", 0
+	// The serve page names a site list beside its settings button too; the
+	// hosts are said here, as there is no panel to open and read them in.
+	// They come first: a row wider than the screen is clipped at its end,
+	// and a run confined to some sites must not look like one on the whole
+	// web because a few settings were changed too.
+	if sites := sitesLabel(r.startDomains, r.width-len("  sites ")-2); sites != "" {
+		row += fmt.Sprintf("  %s %s ", r.T.dim("sites"), sites)
+	}
 	for _, s := range r.settings {
 		if !s.Start {
 			continue
@@ -128,6 +138,36 @@ func (r *Renderer) startSettingsRow() string {
 		row += "  " + r.T.dim(fmt.Sprintf("+%d more", more))
 	}
 	return row
+}
+
+// StartNoteFits reports whether note fits under the start screen as it
+// would be drawn on w's terminal, with its settings row and sites. The frame
+// drops the rows past the screen's foot, so a note that does not fit loses
+// its end in silence: a caller with a long list shows it another way.
+func StartNoteFits(w io.Writer, s agent.Setup, settings []Setting, domains []string, note string) bool {
+	r := NewRenderer(w, Theme{})
+	r.mode, r.setup, r.settings, r.startDomains, r.briefNote = "start", s, settings, domains, note
+	r.promptLabel = "research"
+	return len(r.startLines()) <= max(r.rows-1, 1)
+}
+
+// sitesLabel is a site list in a few words, in room columns: up to two
+// hosts named, more counted after the first, so a long list keeps the
+// settings row one line. Two hosts too long for the room are said as one
+// and a count, and a first host longer than the room is clipped before its
+// count, so the row never ends without saying how many sites there are.
+func sitesLabel(domains []string, room int) string {
+	if len(domains) == 0 {
+		return ""
+	}
+	if both := strings.Join(domains, ", "); len(domains) <= 2 && dispWidth(both) <= room {
+		return both
+	}
+	if len(domains) == 1 {
+		return clip(domains[0], max(room, 8))
+	}
+	count := fmt.Sprintf(" +%d", len(domains)-1)
+	return clip(domains[0], max(room-len(count), 8)) + count
 }
 
 // AskPrompt is the label a question about a report is typed after, the

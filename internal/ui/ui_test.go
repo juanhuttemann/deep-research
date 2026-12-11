@@ -3529,3 +3529,114 @@ func TestKBCommandAndPickWith(t *testing.T) {
 		t.Errorf("NoFilter frame unexpectedly showed filter box:\n%s", frame)
 	}
 }
+
+// The sites a run is confined to show in the start screen's settings row,
+// as the serve page names them beside its settings button: two hosts by
+// name, a longer list by its first and a count, so the row stays one line.
+func TestStartSettingsRowShowsSites(t *testing.T) {
+	r := NewRenderer(&bytes.Buffer{}, Theme{})
+	r.width, r.rows, r.plain = 100, 30, false
+	cases := []struct {
+		domains []string
+		want    string
+	}{
+		{[]string{"go.dev"}, "sites go.dev "},
+		{[]string{"go.dev", "pkg.go.dev"}, "sites go.dev, pkg.go.dev "},
+		{[]string{"go.dev", "pkg.go.dev", "example.com", "example.org"}, "sites go.dev +3 "},
+	}
+	for _, c := range cases {
+		r.startDomains = c.domains
+		r.RenderStart(agent.Setup{}, Settings(RunSettings{}), "an example?", "")
+		if row := r.startSettingsRow(); !strings.Contains(row, c.want) || !strings.Contains(row, "more") {
+			t.Errorf("%v: row = %q, want %q and the settings counted", c.domains, row, c.want)
+		}
+	}
+	r.startDomains = nil
+	r.RenderStart(agent.Setup{}, Settings(RunSettings{}), "an example?", "")
+	if row := r.startSettingsRow(); row != "" {
+		t.Errorf("whole web: row = %q, want none", row)
+	}
+}
+
+// /domains is in the command menu, and "/d" completes to it alone.
+func TestDomainsCommand(t *testing.T) {
+	if !slices.Contains(CommandNames(), "/domains") {
+		t.Fatalf("CommandNames() = %v, want /domains included", CommandNames())
+	}
+	if m := completions("/d"); len(m) != 1 || m[0].Title != "/domains" || m[0].Note != "limit research to sites" {
+		t.Fatalf("completions(/d) = %+v, want [/domains]", m)
+	}
+}
+
+// A row wider than the screen is clipped at its end, so the sites come
+// first: at 80 columns, with every start setting changed, a run confined to
+// some sites still says so.
+func TestStartSettingsRowKeepsSitesOnNarrowScreen(t *testing.T) {
+	r := NewRenderer(&bytes.Buffer{}, Theme{})
+	r.width, r.rows, r.plain = 80, 30, false
+	r.startDomains = []string{"go.dev", "pkg.go.dev"}
+	settings := Settings(RunSettings{})
+	for i, s := range settings {
+		if s.Start {
+			settings[i].Value = s.Next(s.Default)
+		}
+	}
+	r.RenderStart(agent.Setup{}, settings, "an example?", "")
+	row := r.startSettingsRow()
+	if dispWidth(row) <= r.width {
+		t.Fatalf("row %q fits %d columns; the test needs one that is clipped", row, r.width)
+	}
+	if shown := clip(row, r.width); !strings.Contains(shown, "sites go.dev, pkg.go.dev") {
+		t.Errorf("shown row = %q, want the sites in it", shown)
+	}
+}
+
+// Two hosts too long to share the row are said as the first and a count,
+// and one longer than the screen is clipped before its count: the row never
+// ends without saying how many sites there are.
+func TestSitesLabelFitsItsRoom(t *testing.T) {
+	long1 := strings.Repeat("a", 30) + ".example.com"
+	long2 := strings.Repeat("b", 30) + ".example.org"
+	cases := []struct {
+		domains []string
+		room    int
+		want    string
+	}{
+		{[]string{"go.dev", "pkg.go.dev"}, 70, "go.dev, pkg.go.dev"},
+		{[]string{long1, long2}, 70, long1 + " +1"},
+		{[]string{long1, long2}, 20, "+1"},
+		{[]string{long1}, 20, "…"},
+	}
+	for _, c := range cases {
+		got := sitesLabel(c.domains, c.room)
+		if !strings.HasSuffix(got, c.want) && got != c.want {
+			t.Errorf("sitesLabel(%v, %d) = %q, want it to end %q", c.domains, c.room, got, c.want)
+		}
+		if dispWidth(got) > c.room {
+			t.Errorf("sitesLabel(%v, %d) = %q, %d columns", c.domains, c.room, got, dispWidth(got))
+		}
+	}
+	r := NewRenderer(&bytes.Buffer{}, Theme{})
+	r.width, r.rows, r.plain = 80, 30, false
+	r.startDomains = []string{long1, long2}
+	r.RenderStart(agent.Setup{}, Settings(RunSettings{}), "an example?", "")
+	if shown := clip(r.startSettingsRow(), r.width); !strings.Contains(shown, "+1") {
+		t.Errorf("80 columns, two long hosts: shown row = %q, want the count", shown)
+	}
+}
+
+// StartNoteFits measures the start screen as drawn: on 80x24 a two-line
+// note fits, and twenty hosts of forty columns, one to a line, do not.
+func TestStartNoteFits(t *testing.T) {
+	var buf bytes.Buffer
+	if !StartNoteFits(&buf, agent.Setup{}, Settings(RunSettings{}), []string{"go.dev"}, "only these sites: go.dev") {
+		t.Errorf("a one-line note does not fit 80x24")
+	}
+	var hosts []string
+	for i := range 20 {
+		hosts = append(hosts, fmt.Sprintf("cloudformation-fips.region-%02d.example.com", i))
+	}
+	if StartNoteFits(&buf, agent.Setup{}, Settings(RunSettings{}), hosts, "only these sites: "+strings.Join(hosts, ", ")) {
+		t.Errorf("twenty long hosts fit 80x24")
+	}
+}

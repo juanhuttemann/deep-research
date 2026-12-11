@@ -95,6 +95,8 @@ func (s *session) loop() error {
 			s.switchModel()
 		case line == "/kb" || strings.HasPrefix(line, "/kb "):
 			s.browseKB(strings.TrimSpace(strings.TrimPrefix(line, "/kb")))
+		case isDomains(line):
+			s.domains(strings.TrimPrefix(line, "/domains"))
 		case s.isSetting(line):
 			s.chooseSetting(line)
 		case strings.HasPrefix(line, "/"):
@@ -122,7 +124,7 @@ func (s *session) read() (string, bool) {
 		// Read again each time the box opens, so the run just finished is
 		// the first Up brings back.
 		q := ui.AskQuestion(s.cmd.InOrStdin(), s.cmd.OutOrStdout(), s.noColor(), s.d.Config.Describe(),
-			ui.Settings(runSettings(s.cmd, s.d)), joinNotes(s.revisitNote(), joinNotes(s.note, s.update.note())), store.Open(s.d.Config.DataFile).Questions(questionHistory))
+			ui.Settings(runSettings(s.cmd, s.d)), s.rowSites(), s.startNote(s.note), store.Open(s.d.Config.DataFile).Questions(questionHistory))
 		s.note = ""
 		return q, q != ""
 	}
@@ -354,22 +356,24 @@ func (s *session) resume() {
 // run must not inherit them, so the flags are put back as they were.
 func (s *session) resumeRun(path string) {
 	var undo []func()
-	for _, name := range []string{"resume", "mode", "sources", "topics", "no-follow-ups", "format", "words", "tables", "effort"} {
+	for _, name := range []string{"resume", "mode", "sources", "topics", "no-follow-ups", "format", "words", "tables", "effort", "domains"} {
 		f := s.cmd.Flags().Lookup(name)
-		v, changed := f.Value.String(), f.Changed
-		undo = append(undo, func() { _ = f.Value.Set(v); f.Changed = changed })
+		undo = append(undo, s.keepFlag(name))
 		// A setting chosen on the start screen is for new runs: the
 		// checkpoint carries the tier and budget it was made with.
 		if name != "resume" {
 			f.Changed = false
 		}
 	}
+	// The checkpoint carries its sites too, and a run takes a list given
+	// over its plan's whether the flag counts as changed or not: a
+	// /domains or --domains list replaced the checkpoint's in silence.
+	_ = s.cmd.Flags().Lookup("domains").Value.(sliceFlag).Replace(nil)
 	// A /concurrency chosen on the start screen throttles the resumed run
 	// too; the 1 that /mode instant implied went with the mode.
 	if _, implied := s.implied[ui.SettingConcurrency]; implied {
 		f := s.cmd.Flags().Lookup("concurrency")
-		v, changed := f.Value.String(), f.Changed
-		undo = append(undo, func() { _ = f.Value.Set(v); f.Changed = changed })
+		undo = append(undo, s.keepFlag("concurrency"))
 		_ = f.Value.Set("0")
 		f.Changed = false
 	}

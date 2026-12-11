@@ -5,6 +5,20 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `/domains` on the terminal start screen limits the runs that follow to a
+  list of sites, as `--domains` and the serve page's "Only these sites" do.
+  `/domains clear` or `off` searches the whole web again, and a bare
+  `/domains` says which is set. A site a run would refuse is reported at
+  once. The start screen's settings row names the sites.
+
+### Fixed
+
+- `/resume` on the start screen continued a checkpoint on the sites given by
+  `--domains` instead of the ones it was started with. It now always uses
+  the checkpoint's own list.
+
 ## [0.53.0] - 2026-12-08
 
 ### Added

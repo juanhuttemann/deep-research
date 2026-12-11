@@ -120,7 +120,12 @@ Under the box is the next run's settings row: any of `depth`,
 `sub-topics`, `pages per topic`, `follow-ups`, `format`, `words`, `tables`,
 `clarify`, `concurrency` and `effort` that the config, the flags or a command set away from its
 default, none when all are at theirs (the brief shows the depth, and `d`
-changes it there); the rest are counted (`+9 more`), and `/` lists them all. They
+changes it there); the rest are counted (`+9 more`), and `/` lists them all.
+When `--domains` or `/domains` limits the run to some sites, the row names
+them before the settings (`sites go.dev, pkg.go.dev`; past two, the first and
+a count: `sites go.dev +3`, as two hosts are too when they do not fit the
+screen). A `--domains` list a run would refuse is said under the box, with
+the reason, and the row names no sites, until `/domains` changes it. They
 are the same settings the serve page's form draws. Each setting has a
 command that changes it for every run the screen starts after: `/mode`,
 `/topics`, `/sources`, `/follow-ups`, `/format`, `/words`, `/tables`, `/clarify`,
@@ -162,7 +167,7 @@ terminals send it as Enter.
 
 Each run is a session. Its questions and answers are kept beside its
 `.json`, as `<name>.chat.jsonl`, one JSON line per question. Either box
-takes the setting commands above and three more. In either box, a `/` opens a menu of the commands
+takes the setting commands above and four more. In either box, a `/` opens a menu of the commands
 what is typed can still become, that part of each bold: Tab completes the
 highlighted one, the arrows move, and Enter on the start of one (`/r`)
 runs it.
@@ -195,6 +200,18 @@ runs it.
   unstage, or clear all at once. Staged revisits are shown on the start
   screen, passed only to new runs (never to `/resume`), and cleared once a
   run completes.
+- `/domains a.com, b.org` limits every run the session starts after to those
+  sites, as [`--domains`](#researching-only-your-own-sites) does and as the
+  serve page's "Only these sites" box does for its run. The sites may be
+  separated by commas or spaces. They are checked as a run checks them, so
+  an entry a run would refuse (`localhost`, a private address, more than
+  20 sites) is reported at once, with the reason, and the list stays as it
+  was. A new list replaces the old one. `/domains clear` (or `off`) searches
+  the whole web again, and a bare `/domains` says which it is now; a list
+  too long to read under the box opens as a list that scrolls, as `/resume`'s
+  does (Esc closes it). The list
+  lasts for the session and is not saved. `/resume` ignores it: a
+  checkpoint continues on the sites it was started with.
 
 ### Flags
 
@@ -430,8 +447,8 @@ drsh -p "how do Go generics constrain type parameters" \
 Each entry is a host or a URL, from the flag, an edited plan or a
 checkpoint alike. It is reduced to its lower-case host, without `www.`,
 and covers the host's subdomains, so a path in it is dropped. Only public
-names are accepted: an IP address, `localhost` or a single-label intranet
-name is refused, as it would be as a scrape target. A list holds at most
+sites are accepted: a private or loopback address, `localhost` or a
+single-label intranet name is refused, as it would be as a scrape target. A list holds at most
 20 sites.
 
 Before planning, so before any model request, each site is checked the way

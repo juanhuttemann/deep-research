@@ -94,6 +94,9 @@ type Renderer struct {
 	T Theme
 	// settings are the start screen's, shown under its box.
 	settings []Setting
+	// startDomains are the sites the next run is confined to (/domains,
+	// --domains), named in the start screen's settings row.
+	startDomains []string
 
 	// mu guards every field below. Events arrive from the driver's parallel
 	// sub-agents (serialised by MultiSink) and the animation ticker paints
