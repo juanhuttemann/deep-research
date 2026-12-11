@@ -8,6 +8,14 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-11
+
+### Security
+
+- The extension's development dependencies moved past the `cross-spawn`
+  and `minimatch` advisories `npm audit` reported. The published package
+  never included them: Pi itself provides them when the extension runs.
+
 ## [0.15.0] - 2026-12-11
 
 ### Fixed
