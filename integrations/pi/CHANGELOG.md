@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-11
+
 ### Fixed
 
 - The settings screen offered to read again any page the agent's last
