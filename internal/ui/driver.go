@@ -1213,7 +1213,12 @@ func (d *Driver) followUp(ctx context.Context, plan *Plan, findings []agent.Find
 		d.emit(Event{Type: Error, Phase: "Research", Detail: "follow-up searches not chosen, analysing what was found: " + err.Error()})
 		return findings, uncovered
 	}
-	subs, reads := followUpTopics(plan.Question, qs, d.allowedLinks(links), allowSearch)
+	subs, reads, dropped := followUpTopics(plan.Question, qs, d.allowedLinks(links), allowSearch, d.followUpJudging())
+	if dropped > 0 {
+		d.emit(Event{Type: Info, Phase: "Research",
+			Detail: fmt.Sprintf("%d follow-ups dropped: written in another script than the question (Chinese for English, say)", dropped)})
+	}
+	d.recordFollowUpRound(subs, reads)
 	if len(subs) == 0 || ctx.Err() != nil {
 		return findings, uncovered
 	}
@@ -1225,6 +1230,40 @@ func (d *Driver) followUp(ctx context.Context, plan *Plan, findings []agent.Find
 	// first round may hold a snippet of.
 	findings = d.withFoundAgain(mergeFindings(d.unaliased(append(findings, extra...))))
 	return findings, append(uncovered, unanswered...)
+}
+
+// followUpJudging is how the guard judges the round's follow-ups. A live
+// run's (a resume's too: it asks for them live) are renamed or dropped. A
+// replay's were recorded: the round its trace recorded ran as it is, labels
+// included, and the answer of a trace from before it is renamed but never
+// dropped, so the analysis sees the recorded evidence.
+func (d *Driver) followUpJudging() judging {
+	if r, ok := d.Agent.(interface{ Replaying() bool }); !ok || !r.Replaying() {
+		return judgeLive
+	}
+	if r, ok := d.Agent.(interface{ FollowUpRoundRecorded() bool }); ok && r.FollowUpRoundRecorded() {
+		return judgeNone
+	}
+	return judgeRename
+}
+
+// recordFollowUpRound tells a recording assistant which follow-ups the round
+// runs, so a replay runs those and not the call's whole answer, which this
+// round may have cut, renamed or dropped from.
+func (d *Driver) recordFollowUpRound(subs []SubTopic, reads map[string]string) {
+	rec, ok := d.Agent.(interface{ SetFollowUpRound([]agent.FollowUpQuery) })
+	if !ok {
+		return
+	}
+	round := make([]agent.FollowUpQuery, 0, len(subs))
+	for _, s := range subs {
+		if u := reads[s.ID]; u != "" {
+			round = append(round, agent.FollowUpQuery{Name: s.Name, URL: u, About: s.Query})
+		} else {
+			round = append(round, agent.FollowUpQuery{Name: s.Name, Query: s.Query})
+		}
+	}
+	rec.SetFollowUpRound(round)
 }
 
 // mergeFindings keeps one finding per page, in first-seen order. A page that

@@ -31,6 +31,7 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/config"
 	"github.com/juanhuttemann/deep-research/internal/replay"
 	"github.com/juanhuttemann/deep-research/internal/setup"
+	"github.com/juanhuttemann/deep-research/internal/tools"
 	"github.com/juanhuttemann/deep-research/internal/ui"
 	"github.com/juanhuttemann/deep-research/internal/web"
 	"github.com/spf13/cobra"
@@ -1676,6 +1677,213 @@ func TestDoctorSpinnerSilentWhenPiped(t *testing.T) {
 		}
 		if errBuf.Len() != 0 {
 			t.Errorf("%v wrote to piped stderr: %q", args, errBuf.String())
+		}
+	}
+}
+
+// driftingFollowUps is the stub assistant whose follow-up call drifts into
+// Chinese on an English question as a local model did, and whose searches
+// each find their own page, so a test can tell which reached the analysis.
+type driftingFollowUps struct {
+	stub
+	followUps []agent.FollowUpQuery
+}
+
+func (s driftingFollowUps) FollowUps(context.Context, string) ([]agent.FollowUpQuery, error) {
+	return s.followUps, nil
+}
+
+// limitsPage is the page the stub's planned search finds a link to.
+const limitsPage = "https://docs.example/widgetdb/limits"
+
+func (driftingFollowUps) ResearchDetail(_ context.Context, query string, _ []string) (*agent.ResearchDetail, error) {
+	return searchedPage(query), nil
+}
+
+func searchedPage(query string) *agent.ResearchDetail {
+	u := "https://src.example/" + strings.ReplaceAll(strings.TrimSpace(query), " ", "-")
+	return &agent.ResearchDetail{
+		Findings: []agent.Finding{{Query: query, URL: u, Title: query, Content: "page for " + query, Status: "ok", Confidence: "high",
+			Links: []tools.PageLink{{URL: limitsPage, Text: "WidgetDB row size limits"}}}},
+		Signals: []agent.SourceSignal{{URL: u, Domain: "src.example", Status: "ok"}},
+	}
+}
+
+func (driftingFollowUps) ReadPage(_ context.Context, focus, u string) (*agent.ResearchDetail, error) {
+	return &agent.ResearchDetail{
+		Findings: []agent.Finding{{Query: focus, URL: u, Title: "Limits", Content: "row size limits", Status: "ok", Confidence: "high"}},
+		Signals:  []agent.SourceSignal{{URL: u, Domain: "docs.example", Status: "ok"}},
+	}, nil
+}
+
+// followUpCase is a run whose follow-up call answers answer, recorded and
+// replayed. The plan's one sub-topic searches topic. edit changes the trace
+// before the replay, and traced replays it under a Recorder, as --replay
+// with --trace does.
+type followUpCase struct {
+	question, topic string
+	answer          []agent.FollowUpQuery
+	edit            func(*replay.Trace)
+	traced          bool
+}
+
+// replayedFollowUps records c's run, replays its trace and returns the
+// follow-up rows each run showed and the pages each found.
+func replayedFollowUps(t *testing.T, c followUpCase) (live, replayed []string, livePages, replayedPages []string) {
+	t.Helper()
+	plan := func() *ui.Plan {
+		return &ui.Plan{Question: c.question, MaxSources: 12, SubTopics: []ui.SubTopic{{ID: "1", Name: "Topic", Notes: c.topic, Query: c.topic}}}
+	}
+	run := func(a agent.Assistant) (rows, pages []string) {
+		sink := &ui.MultiSink{}
+		res, err := ui.NewDriver(a, sink, nil, 1).Run(context.Background(), plan())
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen := map[string]bool{}
+		for _, e := range sink.Timeline {
+			if strings.HasPrefix(e.SubID, "f") && e.SubName != "" && !seen[e.SubID] {
+				seen[e.SubID] = true
+				rows = append(rows, e.SubName)
+			}
+		}
+		for _, f := range res.Findings {
+			pages = append(pages, f.URL)
+		}
+		return rows, pages
+	}
+	rec := replay.Record(driftingFollowUps{followUps: c.answer}, c.question, "quick", 0)
+	rec.SetPlan(plan().SubTopics, replay.PlanSettings{Mode: "quick"})
+	live, livePages = run(rec)
+	path := filepath.Join(t.TempDir(), "run.trace.json")
+	if err := rec.Write(path); err != nil {
+		t.Fatal(err)
+	}
+	tr, err := replay.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.edit != nil {
+		c.edit(tr)
+	}
+	var player agent.Assistant = replay.Play(stub{}, tr)
+	if c.traced {
+		player = replay.Record(player, c.question, "quick", 0)
+	}
+	replayed, replayedPages = run(player)
+	return live, replayed, livePages, replayedPages
+}
+
+// A replay serves every recorded follow-up whose search ran, the ones the
+// script guard dropped included. One that asked what a kept one searched came
+// first: the row showed its Chinese label, it took a place in the round, and
+// the last search that ran fell past the limit with its page. Its query
+// lengthened by a word matched the kept one's search as a prefix and did the
+// same.
+func TestReplayKeepsTheLiveFollowUpRound(t *testing.T) {
+	for name, first := range map[string]string{"same query": "取暖 补贴 资格", "longer query": "取暖 补贴 资格 2025"} {
+		t.Run(name, func(t *testing.T) {
+			live, replayed, livePages, replayedPages := replayedFollowUps(t, followUpCase{
+				question: "How can renters apply for widgetdb heating credits?", topic: "widgetdb heating credits", answer: []agent.FollowUpQuery{
+					{Name: "补贴资格", Query: first},
+					{Name: "Local eligibility guidance", Query: "取暖 补贴 资格"},
+					{Name: "Income limits", Query: "widgetdb heating credit income limits"},
+					{Name: "Application deadline", Query: "widgetdb heating credit deadline"},
+				}})
+			// The round runs in parallel: its rows start in any order.
+			want := []string{"Application deadline", "Income limits", "Local eligibility guidance"}
+			slices.Sort(live)
+			slices.Sort(replayed)
+			if !slices.Equal(live, want) || !slices.Equal(replayed, want) {
+				t.Errorf("rows live %q, replayed %q; want %q", live, replayed, want)
+			}
+			deadline := "https://src.example/widgetdb-heating-credit-deadline"
+			if !slices.Contains(livePages, deadline) || !slices.Contains(replayedPages, deadline) {
+				t.Errorf("pages live %q, replayed %q; want the deadline page in both", livePages, replayedPages)
+			}
+		})
+	}
+}
+
+// Two follow-ups naming the same linked page: the round drops the first,
+// named and looking in Chinese, and reads the page for the second. Rebuilt
+// from the answer, a replay read the page for the second and ran the
+// first's unrecorded search. A trace from before the round was recorded,
+// made when the first read the page and the second ran its search, replays
+// in the answer's order, so the second's search and its page still reach
+// the analysis.
+func TestReplayOfTwoFollowUpsNamingOnePage(t *testing.T) {
+	const question = "What row size limits does WidgetDB have?"
+	qs := []agent.FollowUpQuery{
+		{Name: "行大小限制", URL: limitsPage, About: "最大行大小", Query: "WidgetDB maximum row size"},
+		{Name: "Compression exceptions", URL: limitsPage, About: "compressed row size exceptions", Query: "WidgetDB compressed row size exceptions"},
+	}
+	live, replayed, livePages, replayedPages := replayedFollowUps(t, followUpCase{question: question, topic: "widgetdb heating credits", answer: qs})
+	if want := []string{"Compression exceptions"}; !slices.Equal(live, want) || !slices.Equal(replayed, want) {
+		t.Errorf("rows live %q, replayed %q; want %q", live, replayed, want)
+	}
+	compression := "https://src.example/WidgetDB-compressed-row-size-exceptions"
+	if !slices.Contains(livePages, limitsPage) || slices.Contains(livePages, compression) || !slices.Equal(livePages, replayedPages) {
+		t.Errorf("pages live %q, replayed %q; want the same, the limits page read", livePages, replayedPages)
+	}
+	_, replayed, _, replayedPages = replayedFollowUps(t, followUpCase{question: question, topic: "widgetdb heating credits", answer: qs,
+		edit: func(tr *replay.Trace) {
+			tr.FollowUpRound = nil
+			tr.Searches = append(tr.Searches, replay.Search{Query: qs[1].Query, Result: searchedPage(qs[1].Query)})
+		}})
+	if len(replayed) != 2 || !slices.Contains(replayed, "Compression exceptions") {
+		t.Errorf("legacy rows %q, want the read and the second's search", replayed)
+	}
+	if !slices.Contains(replayedPages, compression) || !slices.Contains(replayedPages, limitsPage) {
+		t.Errorf("legacy pages %q, want the limits page and %s", replayedPages, compression)
+	}
+}
+
+// A trace from before the round was recorded ran a follow-up the guard now
+// drops; replayed with --trace, the Recorder around the replay hid it from
+// the Driver, which dropped the follow-up and the page only its recorded
+// search found.
+func TestTracedReplayOfAnOldTraceKeepsItsFollowUps(t *testing.T) {
+	answer := []agent.FollowUpQuery{{Name: "行大小限制", Query: "WidgetDB 最大行大小"}}
+	page := "https://src.example/WidgetDB-最大行大小"
+	for _, traced := range []bool{false, true} {
+		_, replayed, _, pages := replayedFollowUps(t, followUpCase{
+			question: "What row size limits does WidgetDB have?", topic: "widgetdb row size limits", answer: answer, traced: traced,
+			edit: func(tr *replay.Trace) {
+				tr.FollowUpRound = nil
+				tr.Searches = append(tr.Searches, replay.Search{Query: answer[0].Query, Result: searchedPage(answer[0].Query)})
+			}})
+		if len(replayed) != 1 || !slices.Contains(pages, page) {
+			t.Errorf("traced %v: rows %q, pages %q; want the old trace's follow-up and its page", traced, replayed, pages)
+		}
+	}
+}
+
+// A round that dropped every follow-up recorded an empty list, which the
+// trace left out: the replay rebuilt the round from the answer, took the
+// plan's own search, which asked the same, for the follow-up's, and ran it.
+func TestReplayOfARoundThatRanNone(t *testing.T) {
+	const topic = "取暖 补贴 资格"
+	for _, traced := range []bool{false, true} {
+		live, replayed, _, _ := replayedFollowUps(t, followUpCase{
+			question: "How do renters in Beijing apply for heating subsidies?", topic: topic, traced: traced,
+			answer: []agent.FollowUpQuery{{Name: "补贴资格", Query: topic}}})
+		if len(live) != 0 || len(replayed) != 0 {
+			t.Errorf("traced %v: rows live %q, replayed %q; want none", traced, live, replayed)
+		}
+	}
+}
+
+// The round a trace recorded runs as it is: judged again, an unnamed read
+// on a Japanese question, labelled live by its link (Latin script), was
+// renamed by what it looked for, the question itself.
+func TestReplayKeepsTheRecordedLabels(t *testing.T) {
+	for _, traced := range []bool{false, true} {
+		live, replayed, _, _ := replayedFollowUps(t, followUpCase{
+			question: "WidgetDBの最大行サイズは何ですか？", topic: "widgetdb row size limits", traced: traced,
+			answer: []agent.FollowUpQuery{{URL: limitsPage}}})
+		if want := []string{limitsPage}; !slices.Equal(live, want) || !slices.Equal(replayed, want) {
+			t.Errorf("traced %v: rows live %q, replayed %q; want %q", traced, live, replayed, want)
 		}
 	}
 }

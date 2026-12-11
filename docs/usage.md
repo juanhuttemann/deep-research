@@ -675,8 +675,10 @@ original is not overwritten, and is not saved to the history. A checked
 replay spends model requests on analyze, fact-check and summarize only; an
 instant replay spends one model request on answer when relevant recorded
 pages remain (and none if overlap filtering drops them all). Its follow-up
-round searches the recorded run's follow-up queries without asking the
-model for new ones, so both runs end on the same evidence; any other
+round runs the follow-ups the recorded run ran, as it chose them from the
+model's answer, without asking the model for new ones, so both runs end on
+the same evidence (a trace from before the round was recorded serves the
+answer's follow-ups that were searched or read, in its order); any other
 search that was not recorded fails instead of searching live. Its
 sub-agents run one at a time whatever `concurrency` says, and
 `--concurrency` is refused beside it: in parallel they race for pages several

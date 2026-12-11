@@ -5,6 +5,21 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- A model that slipped into another language (a Chinese answer to an
+  English question, for example) could name the follow-up round's rows in
+  it and search in it. The check is by writing system, not language. For a
+  search, a name in another script than the question's falls back to the
+  query, and a query in another script is kept only when its name is in the
+  question's script. For a page read, a name or what to look for written in
+  another script is cleared, and the read is dropped if that leaves both
+  empty; a kept read is labelled by its name, else what it looks for, else
+  its link. Each drop is noted in the activity log. A slip within one
+  script, such as French on an English question, is not caught. A
+  `--trace` now records the follow-ups the round ran (`follow_up_round`),
+  and a replay runs those.
+
 ## [0.54.0] - 2026-12-10
 
 ### Added

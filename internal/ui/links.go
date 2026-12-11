@@ -215,23 +215,37 @@ func (d *Driver) allowedLinks(offered []candidateLink) []candidateLink {
 // follow-up named after its query showed a row cut off at the name column,
 // the query repeated in full beside it: each is named by the call that chose
 // it, and an unnamed one by what it asks. A follow-up has no fallback search:
-// see subQueries.
-func followUpTopics(question string, qs []agent.FollowUpQuery, offered []candidateLink, allowSearch bool) ([]SubTopic, map[string]string) {
+// see subQueries. A follow-up written in another script than the question's
+// is renamed or dropped, and the number dropped returned: see
+// inQuestionScript, as judge says: see Driver.followUpJudging.
+func followUpTopics(question string, qs []agent.FollowUpQuery, offered []candidateLink, allowSearch bool, judge judging) ([]SubTopic, map[string]string, int) {
 	left := map[string]string{}
 	for _, l := range offered {
 		left[tools.CanonicalURL(l.URL)] = l.URL
 	}
 	var subs []SubTopic
 	reads := map[string]string{}
+	script, dropped := mainScript(question), 0
 	for _, q := range qs {
 		if len(subs) == MaxFollowUps {
 			break
 		}
+		key := tools.CanonicalURL(q.URL)
+		link := left[key]
+		if link == "" && (!allowSearch || strings.TrimSpace(q.Query) == "") {
+			continue // a search that cannot run is not one the guard dropped
+		}
+		if judge != judgeNone {
+			var ok bool
+			if q, ok = inQuestionScript(q, script, link != ""); !ok && judge == judgeLive {
+				dropped++
+				continue
+			}
+		}
 		id := followUpPrefix + strconv.Itoa(len(subs)+1)
 		name, query := strings.TrimSpace(q.Name), strings.TrimSpace(q.Query)
 		about := strings.TrimSpace(q.About)
-		key := tools.CanonicalURL(q.URL)
-		if link := left[key]; link != "" {
+		if link != "" {
 			delete(left, key)
 			reads[id] = link
 			subs = append(subs, SubTopic{ID: id, Name: cmp.Or(name, about, link), Query: cmp.Or(about, query, name, question)})
@@ -239,7 +253,45 @@ func followUpTopics(question string, qs []agent.FollowUpQuery, offered []candida
 			subs = append(subs, SubTopic{ID: id, Name: cmp.Or(name, query), Query: query})
 		}
 	}
-	return subs, reads
+	return subs, reads, dropped
+}
+
+// judging is how followUpTopics judges the follow-ups' script.
+type judging int
+
+const (
+	judgeLive   judging = iota // rename, and drop those in another script
+	judgeRename                // rename only: a trace's answer that ran
+	judgeNone                  // as they are: the round a trace recorded
+)
+
+// inQuestionScript keeps a follow-up's words in the question's script. A
+// model that drifts into another language (a Qwen model answering an English
+// question in Chinese) labelled the rows in a script the reader may not read,
+// and searched in it for pages in that language. The name and what to look
+// for on a page must be in the question's language, so one in another script
+// is blanked, and the row is named by what is left. The query may use a
+// source's own names in theirs, but only a name in the question's script
+// shows that the model chose to: a foreign query without one is drift, and
+// the follow-up is dropped. A read blanked of both name and what to look
+// for is dropped too; one that never had them is named by its link. Only a
+// read of an offered link is judged as a read: any other URL is not read, and
+// the follow-up runs as its search.
+func inQuestionScript(q agent.FollowUpQuery, script string, read bool) (agent.FollowUpQuery, bool) {
+	foreignName, foreignAbout := otherScript(q.Name, script), otherScript(q.About, script)
+	if foreignName {
+		q.Name = ""
+	}
+	if foreignAbout {
+		q.About = ""
+	}
+	if read {
+		return q, strings.TrimSpace(q.Name) != "" || q.About != "" || !foreignName && !foreignAbout
+	}
+	// Only words in the question's script vouch for a foreign query: a
+	// name of digits alone ("2025") says nothing of the language.
+	named := strings.TrimSpace(q.Name) != "" && mainScript(q.Name) == script
+	return q, named || !otherScript(q.Query, script)
 }
 
 // runLinkRead is a follow-up sub-agent that reads one linked page, reporting

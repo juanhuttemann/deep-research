@@ -133,8 +133,10 @@ question are still a targeted regression experiment, not general accuracy.
 The follow-up round may read a link from a page the run has
 (`internal/ui/links.go`). To see what it was offered and chose, record a run
 with `--trace`: the `follow-ups` phase's prompt ends with the offered links,
-its output names the reads, and each read is a `searches` entry marked
-`direct_read`.
+its output names the reads, each read is a `searches` entry marked
+`direct_read`, and `follow_up_round` lists the follow-ups the round ran:
+the answer's, after the round cut, renamed or dropped those written in
+another script than the question's.
 
 Results of three quick runs on public questions (restic's repository
 encryption, PostgreSQL autovacuum thresholds, Go and C++ atomic ordering),

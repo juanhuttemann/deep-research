@@ -5425,3 +5425,137 @@ func TestInstantPlanLongQuestionKeepsSubjectPastQueryCap(t *testing.T) {
 		t.Errorf("kept findings = %+v, want borealis page", res.Findings)
 	}
 }
+
+// A local model asked an English question wrote its follow-up searches in
+// Chinese: the rows were labelled in a script the reader could not read, and
+// the searches went out in it. A follow-up named and searched in another
+// script is dropped; a foreign name alone is replaced by the query; a query
+// in a source's own script is kept when its name is in the question's.
+func TestFollowUpsInAnotherScriptDropped(t *testing.T) {
+	const question = "When will widgetdb drop support for 32-bit hosts?"
+	subs, _, dropped := followUpTopics(question, []agent.FollowUpQuery{
+		{Name: "支持结束时间", Query: "widgetdb 32位 主机 支持 结束"},
+		{Name: "供应商路线图", Query: "widgetdb 32-bit end of support"},
+		{Name: "Vendor's notice", Query: "widgetdb 32ビット サポート終了"},
+	}, nil, true, judgeLive)
+	if dropped != 1 || len(subs) != 2 {
+		t.Fatalf("subs = %+v, dropped %d; want the Chinese follow-up dropped and two kept", subs, dropped)
+	}
+	if subs[0].Name != "widgetdb 32-bit end of support" {
+		t.Errorf("name = %q, want the query in place of the Chinese name", subs[0].Name)
+	}
+	if subs[1].Name != "Vendor's notice" || subs[1].Query != "widgetdb 32ビット サポート終了" {
+		t.Errorf("second = %+v, want the English-named Japanese query kept", subs[1])
+	}
+}
+
+// The guard judges the question's script, not English: a Chinese question's
+// Chinese follow-ups stay, and a question of symbols alone judges nothing.
+func TestFollowUpsInTheQuestionsScriptKept(t *testing.T) {
+	qs := []agent.FollowUpQuery{{Name: "官方路线图", Query: "widgetdb 32位 支持 结束"}}
+	const zh = "widgetdb 何时停止支持32位主机？"
+	if subs, _, dropped := followUpTopics(zh, qs, nil, true, judgeLive); dropped != 0 || len(subs) != 1 {
+		t.Errorf("Chinese question: subs = %+v, dropped %d", subs, dropped)
+	}
+	if subs, _, dropped := followUpTopics("2048?", qs, nil, true, judgeLive); dropped != 0 || len(subs) != 1 {
+		t.Errorf("symbols-only question: subs = %+v, dropped %d", subs, dropped)
+	}
+}
+
+// A linked read keeps its page when what to look for on it is in the
+// question's script, and is dropped when neither that nor its name is.
+func TestFollowUpReadsInAnotherScript(t *testing.T) {
+	offered := []candidateLink{{PageLink: tools.PageLink{URL: limitsURL}}, {PageLink: tools.PageLink{URL: outsideURL}}}
+	subs, reads, dropped := followUpTopics("widgetdb row size limits", []agent.FollowUpQuery{
+		{Name: "行大小限制", URL: limitsURL, About: "the maximum row size"},
+		{Name: "附录", URL: outsideURL, About: "最大行大小"},
+	}, offered, true, judgeLive)
+	if dropped != 1 || len(subs) != 1 || reads["f1"] != limitsURL || subs[0].Name != "the maximum row size" {
+		t.Errorf("subs = %+v, reads = %v, dropped %d", subs, reads, dropped)
+	}
+}
+
+// A URL that was not offered is not read: the follow-up runs as its search,
+// and is judged as one. Judged as a read, an unnamed one with a Chinese query
+// on an English question passed and searched in Chinese.
+func TestFollowUpWithUnofferedURLJudgedAsSearch(t *testing.T) {
+	const question = "widgetdb row size limits"
+	subs, reads, dropped := followUpTopics(question, []agent.FollowUpQuery{
+		{URL: outsideURL, Query: "widgetdb 最大 行 大小 限制"},
+	}, nil, true, judgeLive)
+	if dropped != 1 || len(subs) != 0 || len(reads) != 0 {
+		t.Errorf("subs = %+v, reads = %v, dropped %d; want the Chinese search dropped", subs, reads, dropped)
+	}
+}
+
+// A replay serves the follow-ups its run recorded, and the analysis must see
+// the evidence they found, as it sees recorded linked reads: the script guard
+// dropped a recorded Chinese read, and its page with it.
+func TestReplayKeepsRecordedFollowUpsInAnotherScript(t *testing.T) {
+	l, plan := hubRun([]agent.FollowUpQuery{{Name: "行大小限制", URL: limitsURL, About: "每行最大字节"}})
+	r := &replayLinkReader{linkReader: l, recorded: []string{limitsURL}}
+	if _, err := NewDriver(r, &MultiSink{}, nil, 1).Run(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(l.asked, []string{limitsURL}) {
+		t.Errorf("read %q, want the recorded read %q", l.asked, limitsURL)
+	}
+	l, plan = hubRun([]agent.FollowUpQuery{{Name: "行大小限制", URL: limitsURL, About: "每行最大字节"}})
+	if _, err := NewDriver(l, &MultiSink{}, nil, 1).Run(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+	if len(l.asked) != 0 {
+		t.Errorf("a live run read %q, want the Chinese read dropped", l.asked)
+	}
+}
+
+// Only words in the question's script vouch for a query in another: a name
+// of digits alone let a Chinese search through on an English question.
+func TestFollowUpNamedByNumberDoesNotExcuseForeignQuery(t *testing.T) {
+	const question = "widgetdb row size limits"
+	subs, _, dropped := followUpTopics(question, []agent.FollowUpQuery{
+		{Name: "2025", Query: "widgetdb 2025 最大 行 大小"},
+		{Name: "2025", Query: "widgetdb 2025 row size"},
+	}, nil, true, judgeLive)
+	if dropped != 1 || len(subs) != 1 || subs[0].Query != "widgetdb 2025 row size" {
+		t.Errorf("subs = %+v, dropped %d; want the Chinese search dropped, the English one kept", subs, dropped)
+	}
+}
+
+// A replay's follow-ups were recorded: renamed out of another script like
+// live ones, so a replay never shows a label the live run threw away, but
+// never dropped, so the analysis sees the recorded evidence.
+func TestRecordedFollowUpsRenamedNotDropped(t *testing.T) {
+	const question = "widgetdb row size limits"
+	subs, _, dropped := followUpTopics(question, []agent.FollowUpQuery{
+		{Name: "行大小限制", Query: "widgetdb row limit"},
+		{Name: "页面大小", Query: "widgetdb 页面 大小"},
+	}, nil, true, judgeRename)
+	if dropped != 0 || len(subs) != 2 || subs[0].Name != "widgetdb row limit" {
+		t.Errorf("subs = %+v, dropped %d; want both kept, the first named by its query", subs, dropped)
+	}
+}
+
+// A read whose name has no letters keeps it when the guard blanks what to look
+// for: the name rule for searches (only the question's script vouches for a
+// foreign query) dropped a read labelled with a year.
+func TestFollowUpReadLabelledByYearKept(t *testing.T) {
+	offered := []candidateLink{{PageLink: tools.PageLink{URL: limitsURL}}}
+	subs, reads, dropped := followUpTopics("How did widgetdb row limits change in 2025?", []agent.FollowUpQuery{
+		{Name: "2025", URL: limitsURL, About: "行大小限制"},
+	}, offered, true, judgeLive)
+	if dropped != 0 || len(subs) != 1 || subs[0].Name != "2025" || reads["f1"] != limitsURL {
+		t.Errorf("subs = %+v, reads = %v, dropped %d; want the read kept as 2025", subs, reads, dropped)
+	}
+}
+
+// With search down a search follow-up cannot run: counted as dropped for its
+// script, the activity log blamed the language for a search never eligible.
+func TestFollowUpThatCannotSearchIsNotCountedDropped(t *testing.T) {
+	subs, _, dropped := followUpTopics("widgetdb row size limits", []agent.FollowUpQuery{
+		{Name: "行大小限制", Query: "widgetdb 最大 行 大小"},
+	}, nil, false, judgeLive)
+	if dropped != 0 || len(subs) != 0 {
+		t.Errorf("subs = %+v, dropped %d; want nothing run and nothing counted", subs, dropped)
+	}
+}

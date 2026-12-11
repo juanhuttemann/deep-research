@@ -131,9 +131,9 @@ func TestLinksStayWithinTheDomainList(t *testing.T) {
 // Reads and searches share the round, and a page is read once.
 func TestFollowUpTopicsShareTheLimit(t *testing.T) {
 	offered := []candidateLink{{PageLink: tools.PageLink{URL: limitsURL}}, {PageLink: tools.PageLink{URL: outsideURL}}}
-	subs, reads := followUpTopics("q", []agent.FollowUpQuery{
+	subs, reads, _ := followUpTopics("q", []agent.FollowUpQuery{
 		{URL: limitsURL}, {URL: limitsURL + "/"}, {Query: "one"}, {URL: outsideURL, Name: "Other"}, {Query: "two"},
-	}, offered, true)
+	}, offered, true, judgeLive)
 	if len(subs) != MaxFollowUps || len(reads) != 2 || reads["f1"] != limitsURL || reads["f3"] != outsideURL {
 		t.Errorf("subs = %+v, reads = %v", subs, reads)
 	}
@@ -158,6 +158,7 @@ type replayLinkReader struct {
 }
 
 func (r *replayLinkReader) RecordedReads() []string { return r.recorded }
+func (r *replayLinkReader) Replaying() bool         { return true }
 
 // A replay serves linked reads recorded in its trace even if current link
 // ranking or filtering would not offer them.

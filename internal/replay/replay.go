@@ -66,6 +66,14 @@ type Trace struct {
 	// Phases are each model phase's prompt and parsed output, in call order,
 	// for comparing a replay against the run it came from.
 	Phases []Phase `json:"phases"`
+	// FollowUpRound are the follow-ups the round ran, as the Driver chose
+	// them from the follow-up call's answer, which a replay serves in its
+	// place. Rebuilt from the answer, a replay ran what the live round had
+	// rejected (one in another language than the question) and lost a
+	// search the round ran. A trace from before it has the answer alone,
+	// and nil; a round that ran none is an empty list, not nil, or the
+	// replay rebuilt it from the answer it had dropped everything from.
+	FollowUpRound *[]agent.FollowUpQuery `json:"follow_up_round,omitempty"`
 	// Revisit are the pages the reader chose to read again: a resume reads
 	// those it has no record of, and a replay serves the recorded reads.
 	Revisit []agent.Revisit `json:"revisit,omitempty"`
@@ -388,6 +396,41 @@ func (r *Recorder) SetPlan(subs []agent.SubTopic, s PlanSettings) {
 	r.trace.Concurrency, r.trace.Effort, r.trace.PlanCost = s.Concurrency, s.Effort, s.Cost
 	r.mu.Unlock()
 	r.save()
+}
+
+// SetFollowUpRound records the follow-ups the round ran: see
+// Trace.FollowUpRound.
+func (r *Recorder) SetFollowUpRound(qs []agent.FollowUpQuery) {
+	round := append([]agent.FollowUpQuery{}, qs...)
+	r.mu.Lock()
+	r.trace.FollowUpRound = &round
+	r.mu.Unlock()
+	r.save()
+}
+
+// A Recorder around a replay (--replay with --trace) is a replay to the
+// Driver: hidden behind the Recorder, the Driver took the run for a live one
+// and dropped recorded follow-ups the live round had run.
+
+// Replaying reports whether the recorded assistant is a replay.
+func (r *Recorder) Replaying() bool {
+	p, ok := r.Assistant.(interface{ Replaying() bool })
+	return ok && p.Replaying()
+}
+
+// FollowUpRoundRecorded reports whether the replay recorded is serving the
+// round its trace recorded.
+func (r *Recorder) FollowUpRoundRecorded() bool {
+	p, ok := r.Assistant.(interface{ FollowUpRoundRecorded() bool })
+	return ok && p.FollowUpRoundRecorded()
+}
+
+// RecordedReads are those of the replay recorded, none for a live run.
+func (r *Recorder) RecordedReads() []string {
+	if p, ok := r.Assistant.(interface{ RecordedReads() []string }); ok {
+		return p.RecordedReads()
+	}
+	return nil
 }
 
 // SetStages records what each stage of the run took and cost.
@@ -719,11 +762,16 @@ func (p *Player) Clarify(context.Context, string) ([]agent.Question, error) { re
 // round would find nothing and end the replay on less evidence than the run
 // it is compared against.
 //
-// Only those the recorded run searched or read are served. A trace from before the
+// A trace that recorded the round's choice serves it as it ran. Otherwise
+// only those the recorded run searched or read are served, in the answer's
+// order. A trace from before the
 // follow-up call took them from its first analysis; in a later trace whose
 // round did not run, the analysis's queries are suggestions for the reader
 // that no search ever made.
 func (p *Player) FollowUps(context.Context, string) ([]agent.FollowUpQuery, error) {
+	if p.trace.FollowUpRound != nil {
+		return slices.Clone(*p.trace.FollowUpRound), nil
+	}
 	var qs []agent.FollowUpQuery
 	for _, q := range recordedFollowUps(p.trace) {
 		if _, read := p.byKey[readKey(q.URL)]; q.URL != "" && read {
@@ -840,6 +888,13 @@ func (p *Player) ReadPage(_ context.Context, _, url string) (*agent.ResearchDeta
 	}
 	return s.Result, nil
 }
+
+// Replaying reports that p is a replay: its follow-ups were recorded.
+func (p *Player) Replaying() bool { return true }
+
+// FollowUpRoundRecorded reports whether the trace recorded the follow-ups
+// the round ran, which the Driver then runs as they are.
+func (p *Player) FollowUpRoundRecorded() bool { return p.trace.FollowUpRound != nil }
 
 // RecordedReads are the linked pages the recorded run read: replay allows
 // them even if link ranking or filtering later offers a different list.
