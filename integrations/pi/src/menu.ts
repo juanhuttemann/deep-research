@@ -421,6 +421,10 @@ export async function pickFiltered(ctx: ExtensionContext, title: string, options
 // every line after the first indented to where the text began. As one Text
 // a long question or revisit row ran back to the screen's edge on its
 // second line, under the arrow.
+// minHanging is the fewest columns a hanging row's text keeps beside its
+// mark; with fewer it wraps at the full width.
+const minHanging = 20;
+
 export class Hanging {
 	private readonly mark: string;
 	private readonly body: string;
@@ -432,9 +436,11 @@ export class Hanging {
 	render(width: number): string[] {
 		// One column of padding each side, as the list's other rows have.
 		const indent = visibleWidth(this.mark);
-		// Too narrow for the mark and a column of text beside it: wrapped
-		// as one Text, every line within the width, Pi refusing any wider.
-		if (width - 2 - indent < 1) return [...new Text(this.mark + this.body, 1, 0).render(width)];
+		// Too little room beside the mark (a long label on a narrow
+		// terminal, which left a URL a column, a line a letter): wrapped as
+		// one Text at the full width, every line within it, Pi refusing any
+		// wider.
+		if (width - 2 - indent < minHanging) return [...new Text(this.mark + this.body, 1, 0).render(width)];
 		const lines = wrapTextWithAnsi(this.body, width - 2 - indent);
 		return lines.map((l, i) => ` ${i === 0 ? this.mark : " ".repeat(indent)}${l}`);
 	}

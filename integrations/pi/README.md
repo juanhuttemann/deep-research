@@ -33,12 +33,12 @@ Ask Pi to research something, or run `/research question`.
 1. **Settings.** Confirm the question, the depth and the model. Choices the
    agent made are marked `· agent`. Esc stops here, with nothing spent.
 
-   ![The settings screen: Start, then the question, depth, sub-topics, pages per topic, follow-ups, format, words, tables, clarify and the model, with the help for depth under the list](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-settings.png)
+   ![The settings screen: a Start button, then the question in bold, then depth, sub-topics, pages per topic, follow-ups, format, words, tables, clarify, concurrency, effort and the model, with the help for depth under the list](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-settings.png)
 
 2. **Questions and plan.** Answer the clarifying questions, if any, then
    run, refine (say in words what to change), edit or cancel the plan. It lists earlier runs of the same question.
 
-   ![The plan review: four sub-topics, each with its search, the last one added by the change asked for, which is shown above them as refined: cover Cloudflare Workers too, and Run this plan, Refine, Edit sub-topics and Cancel below](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-plan.png)
+   ![The plan review: the two clarifying answers the plan was read as, the change asked for shown as refined: cover Cloudflare Workers too, then five sub-topics, each with its search, the last one added by that change, and a Run this plan button above Refine, Edit sub-topics and Cancel](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-plan.png)
 
 3. **Run.** It takes minutes and many model calls. A run Pi started is
    drawn in its tool call's row, its stage on Pi's working line; a

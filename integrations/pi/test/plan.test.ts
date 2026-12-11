@@ -122,3 +122,19 @@ test("the plan in the terminal hangs each wrapped line under its text, a blank l
 	assert.deepEqual(planLines(long), planRows(long).filter((r) => r.kind !== "gap").map((r) => " ".repeat(r.indent) + r.label + r.text));
 });
 
+// On a narrow terminal a long label ("revisits 1 page first: ") left its
+// URL a column: a line a letter, pushing the plan out of view.
+test("a row with too little room beside its label wraps at the full width", () => {
+	const t = { fg: (_c: string, s: string) => s, bold: (s: string) => s } as unknown as Theme;
+	const url = "https://pages.example/a-long-path";
+	const lines = planView(planRows({ ...plan, revisit: [{ id: "x", url }] }), [], t).render(28);
+	const at = lines.findIndex((l) => l.includes("revisits 1 page first:"));
+	assert.ok(at >= 0, lines.join("\n"));
+	const end = lines.findIndex((l, i) => i > at && !l.trim());
+	assert.ok(end > at, "no blank line after the row");
+	const row = lines.slice(at, end).map((l) => l.trim()).join("");
+	assert.ok(row.includes(url), `the URL was not drawn whole: ${row}`);
+	assert.ok(end - at <= 3, lines.slice(at, end).join("\n"));
+	assert.ok(lines.every((l) => l.length <= 28), lines.join("\n"));
+});
+

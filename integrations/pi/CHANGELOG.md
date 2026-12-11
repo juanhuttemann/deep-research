@@ -33,7 +33,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 - The plan review the same: "Run this plan" is a button, set apart from
   Refine, Edit and Cancel, and the plan above it wraps each line under its
   own text, the sub-topics bold, a blank line between the settings, the
-  reading and the sub-topics.
+  reading and the sub-topics. Where a label leaves its text too little
+  room (a narrow terminal), the row wraps at the full width instead.
 
 ## [0.14.1] - 2026-12-08
 
