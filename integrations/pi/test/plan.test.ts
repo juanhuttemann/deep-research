@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { planLines, subTopicNames, tooMany, withSubTopics, type Plan } from "../src/plan.ts";
+import type { Theme } from "@earendil-works/pi-coding-agent";
+import { planLines, planRows, planView, subTopicNames, tooMany, withSubTopics, type Plan } from "../src/plan.ts";
 
 const plan: Plan = {
 	question: "What is the meaning of life?",
@@ -100,3 +101,24 @@ test("the review shows the reading: each answer, the changes asked for, or that 
 	assert.deepEqual(reading({ questions: [{}], clarifications: [] }), ["  read as: the research's guess (no question answered)"]);
 	assert.deepEqual(reading({ questions: undefined, clarifications: undefined }), []);
 });
+
+// In the terminal the plan was one block of text: a long reading wrapped
+// back to the screen's edge, under the sub-topics' numbers, and nothing
+// set the sub-topics apart from the notes above them.
+test("the plan in the terminal hangs each wrapped line under its text, a blank line between groups", () => {
+	const t = { fg: (_c: string, s: string) => s, bold: (s: string) => s } as unknown as Theme;
+	const long = { ...plan, clarifications: [{ question: "Which sense of the question should the run take?", answer: "word ".repeat(30).trim() }] };
+	const lines = planView(planRows(long), [], t).render(50);
+	const read = lines.findIndex((l) => l.includes("read as:"));
+	const label = lines[read].indexOf("read as:") + "read as: ".length;
+	const topics = lines.findIndex((l) => l.includes("1. Abrahamic"));
+	assert.equal(lines[read - 1].trim(), "", "no blank line before the reading");
+	assert.equal(lines[topics - 1].trim(), "", "no blank line before the sub-topics");
+	for (const l of lines.slice(read + 1, topics - 1)) {
+		assert.equal(l.length - l.trimStart().length, label, `not under the reading's text: ${JSON.stringify(l)}`);
+	}
+	assert.ok(lines.every((l) => l.length <= 50), lines.join("\n"));
+	// The plain lines are the same rows, without the gaps.
+	assert.deepEqual(planLines(long), planRows(long).filter((r) => r.kind !== "gap").map((r) => " ".repeat(r.indent) + r.label + r.text));
+});
+

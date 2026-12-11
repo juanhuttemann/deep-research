@@ -4,6 +4,10 @@
 // back (ui.ReadPlan), which needs only a name per sub-topic and enforces
 // the count itself.
 
+import type { Theme } from "@earendil-works/pi-coding-agent";
+import { Container, Spacer } from "@earendil-works/pi-tui";
+import { Hanging } from "./menu.ts";
+
 export interface SubTopic {
 	name: string;
 	query?: string;
@@ -53,12 +57,24 @@ export function tooMany(plan: Plan, max: number | undefined): string | undefined
 	return max && n > max ? `A plan has at most ${max} sub-topics; this one has ${n}` : undefined;
 }
 
-// planLines is the plan as the review shows it: what it runs at (the depth,
+// PlanRow is one line of the plan as the review shows it: its indent, a
+// label before its text ("search: ", "2. "), and what it is, which the
+// terminal draws it by; a gap is a blank line between groups there.
+export interface PlanRow {
+	kind: "title" | "budget" | "note" | "topic" | "search" | "gap";
+	indent: number;
+	label: string;
+	text: string;
+}
+
+const row = (kind: PlanRow["kind"], indent: number, label: string, text: string): PlanRow => ({ kind, indent, label, text });
+
+// planRows is the plan as the review shows it: what it runs at (the depth,
 // the pages each sub-topic reads, the follow-up round), then each sub-topic
 // with the search it starts from. Names alone left what the plan would do
 // unsaid. planned is the count the planner gave: an edit that changes it
 // changes the budget, which drsh derives again when the run starts.
-export function planLines(plan: Plan, planned?: number): string[] {
+export function planRows(plan: Plan, planned?: number): PlanRow[] {
 	const names = subTopicNames(plan);
 	const n = names.length;
 	const budget: string[] = [];
@@ -70,23 +86,69 @@ export function planLines(plan: Plan, planned?: number): string[] {
 		budget.push(`${per} page${per === 1 ? "" : "s"} per topic`);
 	}
 	budget.push(`follow-ups ${plan.no_follow_ups ? "off" : "on"}`);
-	const lines = [`Plan: ${n} sub-topic${n === 1 ? "" : "s"}${plan.question ? ` for "${plan.question}"` : ""}`, `  ${budget.join(" · ")}`];
+	const rows = [row("title", 0, "Plan: ", `${n} sub-topic${n === 1 ? "" : "s"}${plan.question ? ` for "${plan.question}"` : ""}`), row("budget", 2, "", budget.join(" · "))];
 	// The reading the plan was made for: without it an answer typed at the
 	// questions left no sign of having been taken. One with no question is a
 	// change asked of the plan.
+	const notes: PlanRow[] = [];
 	const reading = plan.clarifications ?? [];
 	const answers = reading.filter((c) => c.question);
-	if (answers.length === 0 && plan.questions?.length) lines.push("  read as: the research's guess (no question answered)");
-	for (const c of answers) lines.push(`  read as: ${c.question} ${c.answer}`);
-	for (const c of reading) if (!c.question) lines.push(`  refined: ${c.answer}`);
+	if (answers.length === 0 && plan.questions?.length) notes.push(row("note", 2, "read as: ", "the research's guess (no question answered)"));
+	for (const c of answers) notes.push(row("note", 2, "read as: ", `${c.question} ${c.answer}`));
+	for (const c of reading) if (!c.question) notes.push(row("note", 2, "refined: ", c.answer));
 	// The pages read again first, which the user approved on the start
 	// screen: the plan says so where it is reviewed.
 	if (plan.revisit?.length) {
-		lines.push(`  revisits ${plan.revisit.length} page${plan.revisit.length === 1 ? "" : "s"} first: ${plan.revisit.map((r) => r.url).join(", ")}`);
+		notes.push(row("note", 2, `revisits ${plan.revisit.length} page${plan.revisit.length === 1 ? "" : "s"} first: `, plan.revisit.map((r) => r.url).join(", ")));
 	}
+	if (notes.length) rows.push(row("gap", 0, "", ""), ...notes);
+	rows.push(row("gap", 0, "", ""));
 	(plan.sub_topics ?? []).forEach((t, i) => {
-		lines.push(`  ${i + 1}. ${t.name}`);
-		lines.push(`     ${t.query ? `search: ${t.query}` : "search worded when the run starts"}`);
+		rows.push(row("topic", 2, `${i + 1}. `, t.name));
+		rows.push(t.query ? row("search", 5, "search: ", t.query) : row("search", 5, "", "search worded when the run starts"));
 	});
-	return lines;
+	return rows;
 }
+
+// planLines is planRows as plain text, a line each, the gaps left out:
+// what a review with no terminal shows.
+export function planLines(plan: Plan, planned?: number): string[] {
+	return planRows(plan, planned)
+		.filter((r) => r.kind !== "gap")
+		.map((r) => `${" ".repeat(r.indent)}${r.label}${r.text}`);
+}
+
+// planView is the review's plan in the terminal: the rows of planRows,
+// each wrapped under its own text, not back to the screen's edge (a long
+// reading ran under the sub-topics' numbers), the title in the accent,
+// the sub-topics bold, labels and searches quiet, and a blank line between
+// the groups. extra is the lines under the plan (earlier runs of the
+// question): a heading at the edge, its items indented.
+export function planView(rows: PlanRow[], extra: string[], t: Theme): Container {
+	const c = new Container();
+	const at = (indent: number, label: string) => " ".repeat(indent) + label;
+	for (const r of rows) {
+		if (r.kind === "gap") {
+			c.addChild(new Spacer(1));
+			continue;
+		}
+		const [label, text] = {
+			title: [t.fg("accent", t.bold(r.label)), t.fg("accent", t.bold(r.text))],
+			budget: [t.fg("muted", r.label), t.fg("muted", r.text)],
+			note: [t.fg("muted", r.label), t.fg("text", r.text)],
+			topic: [t.fg("muted", r.label), t.bold(t.fg("text", r.text))],
+			search: [t.fg("dim", r.label), t.fg("muted", r.text)],
+		}[r.kind];
+		c.addChild(new Hanging(at(r.indent, label), text));
+	}
+	for (const l of extra) {
+		if (!l.trim()) {
+			c.addChild(new Spacer(1));
+			continue;
+		}
+		const indent = l.length - l.trimStart().length;
+		c.addChild(new Hanging(at(indent, ""), t.fg(indent ? "muted" : "warning", l.trimStart())));
+	}
+	return c;
+}
+

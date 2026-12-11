@@ -217,12 +217,12 @@ function callLines(calls: Call[], t: Theme, now: number): string[] {
 // are read from it, so a view redrawn with no new event still moves. What is
 // happening now (the status, an error) comes right under the header, before
 // the list of sub-agents that can run long.
-export function progressLines(d: ResearchDetails, t: Theme, now = Date.now()): string[] {
+export function progressLines(d: ResearchDetails, t: Theme, now = Date.now(), o: { spin?: boolean } = {}): string[] {
 	const s = d.state;
 	const lines: string[] = [];
 	const phase = s?.phase || stageLabel[d.stage];
 	const time = d.started ? t.fg("muted", ` · ${clock(now - d.started)}`) : "";
-	const spin = d.started ? `${spinner(now, t)} ` : "";
+	const spin = d.started && o.spin !== false ? `${spinner(now, t)} ` : "";
 	lines.push(`${spin}${t.fg("accent", phase)}${s?.phaseDetail ? t.fg("muted", ` · ${s.phaseDetail}`) : ""}${time}`);
 	if (!s) {
 		return lines;

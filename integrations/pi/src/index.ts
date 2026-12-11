@@ -19,7 +19,7 @@ import { checkAnswers, clip, maxAnswerChars, maxAnswers, maxRevisits, type Answe
 import { startBridge, type Bridge } from "./bridge.ts";
 import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, runInstaller } from "./install.ts";
 import type { Question } from "./events.ts";
-import { planLines, subTopicNames, tooMany, withSubTopics, type Plan } from "./plan.ts";
+import { planLines, planRows, planView, subTopicNames, tooMany, withSubTopics, type Plan } from "./plan.ts";
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
 import { declined, research, settingUpSearch, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
 import { runPlain } from "./runner.ts";
@@ -231,6 +231,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// does not put back one that a newer search, a started run or a branch
 	// switch ended while it ran.
 	let offerGen = 0;
+	const nestedCalls = new Set<string>();
 	const endOffer = () => {
 		offer = undefined;
 		return ++offerGen;
@@ -714,8 +715,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		let notice: string | undefined;
 		try {
 			for (;;) {
-				showLines(ctx, "deep-research-plan", [...planLines(plan, planned), ...earlier]);
-				const pick = await pickWithNotice(ctx, "Review the plan", [run, change, edit, stop], { notice, signal });
+				showPlan(ctx, plan, planned, earlier);
+				const pick = await pickWithNotice(ctx, "Review the plan", [run, change, edit, stop], { notice, signal, primary: 0 });
 				notice = undefined;
 				if (pick === undefined || pick === stop) return "stop";
 				if (pick === run) return plan;
@@ -749,6 +750,17 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		} finally {
 			showLines(ctx, "deep-research-plan", undefined);
 		}
+	}
+
+	// showPlan puts the plan above the review's menu: in the terminal as
+	// planView draws it, elsewhere as plain lines.
+	function showPlan(ctx: ExtensionContext, plan: Plan, planned: number, earlier: string[]): void {
+		if (ctx.mode !== "tui") {
+			showLines(ctx, "deep-research-plan", [...planLines(plan, planned), ...earlier]);
+			return;
+		}
+		const rows = planRows(plan, planned);
+		ctx.ui.setWidget("deep-research-plan", (_tui, theme) => planView(rows, earlier, theme));
 	}
 
 	// earlierRuns is the review's lines on the earlier runs of question
@@ -900,8 +912,15 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 
 	function renderDetails(d: ResearchDetails | undefined, expanded: boolean, theme: Theme, fallback: string) {
 		if (!d) return new Text(fallback, 0, 0);
-		const lines = d.outcome ? outcomeLines(d, expanded, theme) : progressLines(d, theme);
-		return new Text(lines.join("\n"), 0, 0);
+		// No spinner on the row's first line: Pi's working loader is the
+		// one beside it while the call runs.
+		if (d.outcome) return new Text(outcomeLines(d, expanded, theme).join("\n"), 0, 0);
+		// Progress one line per row, cut to the width, as showLines draws
+		// it above the editor: wrapped, a sub-agent's long search took
+		// lines of its own and pushed the rest down.
+		const c = new Container();
+		for (const l of progressLines(d, theme, Date.now(), { spin: false })) c.addChild(new TruncatedText(l, 0, 0));
+		return c;
 	}
 
 	// toolHeadless is a deep_research call with no UI (print and JSON
@@ -930,11 +949,14 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// session's one research slot, so /research-stop ends it as it ends
 	// /research (Esc still does), the user confirms the question and
 	// settings on the same start screen, the agent's choices marked, and
-	// reviews the plan, and the run draws the same view above the editor.
-	// The agent asking for research was the user asking, and the run spends
-	// as much as one they typed: they got no say in what it searched. In the
-	// terminal the call's row shows no progress of its own, which would be
-	// the same view twice; elsewhere (RPC) it still does.
+	// reviews the plan. The agent asking for research was the user asking,
+	// and the run spends as much as one they typed: they got no say in what
+	// it searched. In the terminal the run is drawn in the call's own row,
+	// and Pi's working loader names its stage (liveView's inRow); elsewhere
+	// (RPC) above the editor and in the row both. A call another tool made
+	// (nested, a Code Mode script's) has no row of its own: Pi draws it in
+	// its caller's, which shows none of its progress, so it keeps the view
+	// above the editor.
 	async function toolWithUI(
 		ctx: ExtensionContext,
 		req: Request,
@@ -942,6 +964,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		signal: AbortSignal | undefined,
 		onUpdate: ToolUpdate | undefined,
 		reread: { requested: string[]; asked: boolean },
+		nested = false,
 	): Promise<{ result: Result; bridge?: Bridge }> {
 		const slot = await claim();
 		if (!slot) return { result: busy(req) };
@@ -975,7 +998,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			if (r.kind === "resume" && !(await fallbackConfirmed(ctx, resumed, abort.signal))) {
 				return { result: declined(`resume ${r.checkpoint}`, `the user did not resume on ${defaultModelLabel(ctx)} in place of the model the run was picked for`) };
 			}
-			const out = await runWithUI(ctx, r, ran, abort.signal, ctx.mode === "tui" ? undefined : toRow(onUpdate));
+			const out = await runWithUI(ctx, r, ran, abort.signal, toRow(onUpdate), ctx.mode === "tui" && !nested);
 			if (r.kind === "new" && req.kind === "new") out.result.text = changes(req.run, r.run, model, ran, added) + out.result.text;
 			return withNote(out, resumed.note);
 		})();
@@ -1051,7 +1074,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 
 	// runResearch is a deep_research call, the real tool's and the
 	// stand-in's once it has drsh.
-	async function runResearch(p: Record<string, unknown>, signal: AbortSignal | undefined, onUpdate: ToolUpdate | undefined, ctx: ExtensionContext) {
+	async function runResearch(p: Record<string, unknown>, signal: AbortSignal | undefined, onUpdate: ToolUpdate | undefined, ctx: ExtensionContext, id = "") {
+		const nested = nestedCalls.has(id);
 		// Before anything runs: pages from earlier runs are read again only
 		// with the user's say-so on the start screen, which a session with
 		// no UI lacks, and a resume reads what its checkpoint chose.
@@ -1081,7 +1105,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		// first call.
 		if (named) resolveModel(ctx, named);
 		const { result, bridge } = ctx.hasUI
-			? await toolWithUI(ctx, req, named, signal, onUpdate, { requested, asked: targets.length > 0 })
+			? await toolWithUI(ctx, req, named, signal, onUpdate, { requested, asked: targets.length > 0 }, nested)
 			: await toolHeadless(ctx, req, named, signal, onUpdate);
 		return {
 			content: [{ type: "text" as const, text: result.text }],
@@ -1128,7 +1152,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			promptSnippet: "Fact-checked, cited web research on a question (minutes per run)",
 			promptGuidelines: [searchFirst, ...researchGuidelines],
 			parameters: schema(s),
-			execute: (_id, params, signal, onUpdate, ctx) => runResearch(params as Record<string, unknown>, signal, onUpdate, ctx),
+			execute: (id, params, signal, onUpdate, ctx) => runResearch(params as Record<string, unknown>, signal, onUpdate, ctx, id),
 			renderCall: (args, theme) => renderResearchCall(s, args, theme),
 			renderResult: (result, { expanded }, theme, context) => renderResearchResult(result, expanded, theme, context?.args),
 		});
@@ -1186,10 +1210,10 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			promptSnippet: "Fact-checked, cited web research on a question (minutes per run)",
 			promptGuidelines: researchGuidelines,
 			parameters: Type.Object({ question: Type.String({ description: "The research question, as the user asked it." }) }),
-			async execute(_id, params, signal, onUpdate, ctx) {
+			async execute(id, params, signal, onUpdate, ctx) {
 				await ensureDrsh(ctx, signal);
 				if (!params.question) throw new Error("drsh is available now; call deep_research again with the question");
-				return runResearch({ question: params.question }, signal, onUpdate, ctx);
+				return runResearch({ question: params.question }, signal, onUpdate, ctx, id);
 			},
 			renderCall: (args, theme) => renderResearchCall(settings, args, theme),
 			renderResult: (result, { expanded }, theme, context) => renderResearchResult(result, expanded, theme, context?.args),
@@ -1230,6 +1254,18 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const box = new Box(1, 1, (t) => theme.bg("customMessageBg", t));
 		box.addChild(new Text(lines.join("\n"), 0, 0));
 		return box;
+	});
+
+	// nestedCalls are the deep_research calls another tool made, by id, from
+	// the tool_call event Pi sends before running one: Pi draws no row for
+	// them (see toolWithUI).
+	pi.on("tool_call", (event) => {
+		if (event.parentToolCallId && event.toolName === "deep_research") nestedCalls.add(event.toolCallId);
+	});
+	// Every call ends here, one that never ran (blocked, or failed before
+	// runResearch) too: its id goes with it.
+	pi.on("tool_execution_end", (event) => {
+		nestedCalls.delete(event.toolCallId);
 	});
 
 	pi.on("session_start", async (_event, ctx) => {
@@ -1348,14 +1384,22 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		model: string | undefined,
 		signal: AbortSignal,
 		pages: Page[] = [],
-		found?: { query: string; pages: Page[] },
+		found?: { query: string; pages: (Page & { coverage?: number })[] },
 		requested: string[] = [],
 		wantsReread = false,
 	): Promise<{ run: NewRun; model: string | undefined; added: Page[] } | undefined> {
-		const offeredPages = [...(found?.pages ?? [])];
+		// drsh's search lists a page holding half the query's words, for the
+		// agent to judge: offered here as "found by" the search, such a page
+		// (two words of four, in a capture of another subject's JSON) read
+		// as earlier research on a question never asked before, after the
+		// agent had judged the search unrelated. The screen offers a page
+		// holding every word; the rest only when the user asked to read
+		// pages again, or by the agent naming one.
+		const searched = found?.pages ?? [];
+		const offeredPages = searched.filter((p) => wantsReread || (p.coverage ?? 1) >= 1);
 		const selected = requested.length ? [] : pages;
 		for (const id of requested) {
-			const page = offeredPages.find((p) => p.id === id) ?? await lookUp(id, signal).catch(() => undefined);
+			const page = searched.find((p) => p.id === id) ?? await lookUp(id, signal).catch(() => undefined);
 			if (signal.aborted) return undefined;
 			if (!page) continue;
 			if (selected.length < maxRevisits) selected.push(page);
@@ -1501,7 +1545,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 					const x = setting(row);
 					return x && heldWhy(x);
 				};
-				const menu = new SettingsMenu(theme, kb, { title, rows, step: stepRow, held, describe, selected }, (m) => {
+				const menu = new SettingsMenu(theme, kb, { title, rows, step: stepRow, held, describe, selected, lead: true }, (m) => {
 					selected = menu.selectedLine;
 					done(m);
 				});
@@ -1784,14 +1828,26 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	}
 
 	// liveView is a run's view while it goes: above the editor with the
-	// stage in Pi's footer when there is a UI, for /research and a
-	// deep_research call alike; each update also goes to also, the tool
-	// call's own row where Pi draws no widget. close clears what it drew.
-	function liveView(ctx: ExtensionContext, also?: (d: ResearchDetails) => void): { update(d: ResearchDetails): void; close(): void } {
+	// stage in Pi's footer when there is a UI; each update also goes to
+	// also, the tool call's own row. inRow is a deep_research call in the
+	// terminal, drawn in its row alone, as Pi's subagent packages draw a
+	// call the agent waits on: above the editor it sat on Pi's working
+	// loader, two spinners one over the other, one saying the stage and the
+	// other only "Working", and the footer said the stage a third time.
+	// There Pi's loader, the one sign the agent is busy, names the stage
+	// instead. A /research run goes in the background, with no loader: it
+	// keeps the widget and the footer. close clears what it drew.
+	function liveView(ctx: ExtensionContext, also?: (d: ResearchDetails) => void, inRow = false): { update(d: ResearchDetails): void; close(): void } {
 		let latest: ResearchDetails | undefined;
+		let working: string | undefined;
 		const tick = ticker(() => {
 			if (!latest) return;
-			if (ctx.hasUI) {
+			if (inRow) {
+				const message = `Researching · ${statusLabel(latest)}`;
+				// Only on a change: the loader redraws itself.
+				if (message !== working) ctx.ui.setWorkingMessage?.(message);
+				working = message;
+			} else if (ctx.hasUI) {
 				showLines(ctx, "deep-research", progressLines(latest, ctx.ui.theme), { cut: true });
 				ctx.ui.setStatus("deep-research", `research: ${statusLabel(latest)}`);
 			}
@@ -1804,7 +1860,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			},
 			close() {
 				tick.cancel();
-				if (ctx.hasUI) {
+				if (inRow) {
+					if (working !== undefined) ctx.ui.setWorkingMessage?.();
+				} else if (ctx.hasUI) {
 					showLines(ctx, "deep-research", undefined);
 					ctx.ui.setStatus("deep-research", undefined);
 				}
@@ -1821,8 +1879,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		modelName: string | undefined,
 		signal: AbortSignal,
 		also?: (d: ResearchDetails) => void,
+		inRow = false,
 	): Promise<{ result: Result; bridge?: Bridge }> {
-		const view = liveView(ctx, also);
+		const view = liveView(ctx, also, inRow);
 		const generation = offerGen;
 		const startTurn = userTurn;
 		const retryOffer = req.kind === "new" ? offered() : undefined;

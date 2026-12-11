@@ -6,7 +6,7 @@
 // place; Enter still hands the row back for the full option list.
 
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
-import { Container, decodeKittyPrintable, type KeybindingsManager, matchesKey, Spacer, Text } from "@earendil-works/pi-tui";
+import { Container, decodeKittyPrintable, type KeybindingsManager, matchesKey, Spacer, Text, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
 // Menu is a list of lines with a cursor and an optional warning under them.
 // Enter picks the line under the cursor, the cancel key closes it.
@@ -15,6 +15,10 @@ export class Menu extends Container {
 	// notice is the warning under the list, until the next key that moves
 	// or changes something.
 	protected notice: string | undefined;
+	// primary is the line that goes ahead (Start, Run this plan), drawn as
+	// a button with a blank line under it: in the list's colour, one row
+	// among the rest, it read as one more option.
+	private readonly primary: number | undefined;
 	private readonly list = new Container();
 	protected readonly theme: Theme;
 	protected readonly kb: KeybindingsManager;
@@ -24,7 +28,7 @@ export class Menu extends Container {
 	constructor(
 		theme: Theme,
 		kb: KeybindingsManager,
-		o: { title: string; lines: () => string[]; selected?: number; notice?: string; arrows?: boolean },
+		o: { title: string; lines: () => string[]; selected?: number; notice?: string; arrows?: boolean; primary?: number },
 		close: (line: number | undefined) => void,
 	) {
 		super();
@@ -34,6 +38,7 @@ export class Menu extends Container {
 		this.close = close;
 		this.selected = o.selected ?? 0;
 		this.notice = o.notice;
+		this.primary = o.primary;
 		this.addChild(new Border(theme));
 		this.addChild(new Spacer(1));
 		this.addChild(new Text(theme.fg("accent", theme.bold(o.title)), 1, 0));
@@ -65,8 +70,9 @@ export class Menu extends Container {
 		this.selected = Math.min(this.selected, lines.length - 1);
 		this.list.clear();
 		lines.forEach((l, i) => {
-			const text = i === this.selected ? this.theme.fg("accent", `→ ${l}`) : `  ${this.theme.fg("text", l)}`;
-			this.list.addChild(new Text(text, 1, 0));
+			const [mark, body] = this.row(l, i, i === this.selected);
+			this.list.addChild(new Hanging(mark, body));
+			if (this.gapAfter(i)) this.list.addChild(new Spacer(1));
 		});
 		const about = this.notice ? undefined : this.about();
 		if (this.notice) {
@@ -76,6 +82,23 @@ export class Menu extends Container {
 			this.list.addChild(new Spacer(1));
 			this.list.addChild(new Text(this.theme.fg("muted", about), 1, 0));
 		}
+	}
+
+	// row draws line i, under the cursor or not: the mark before it (the
+	// cursor's arrow, or its width in spaces) and the text, which wraps
+	// under itself, not under the mark.
+	protected row(l: string, i: number, selected: boolean): [string, string] {
+		const t = this.theme;
+		if (i === this.primary) {
+			const button = t.bold(` ${l} `);
+			return selected ? [t.fg("accent", "→ "), t.inverse(t.fg("success", button))] : ["  ", t.fg("success", button)];
+		}
+		return selected ? [t.fg("accent", "→ "), t.fg("accent", l)] : ["  ", t.fg("text", l)];
+	}
+
+	// gapAfter is true for a line followed by a blank one: the primary's.
+	protected gapAfter(i: number): boolean {
+		return i === this.primary;
 	}
 
 	// about is a line on the line under the cursor, shown under the list
@@ -132,7 +155,7 @@ export async function pick(
 	ctx: ExtensionContext,
 	title: string,
 	options: string[],
-	o: { notice?: string; signal?: AbortSignal } = {},
+	o: { notice?: string; signal?: AbortSignal; primary?: number } = {},
 ): Promise<string | undefined> {
 	if (ctx.mode !== "tui") {
 		if (o.notice) ctx.ui.notify(o.notice, "warning");
@@ -143,7 +166,7 @@ export async function pick(
 	const line = await ctx.ui.custom<number | undefined>((_tui, theme, kb, done) => {
 		onAbort = () => done(undefined);
 		o.signal?.addEventListener("abort", onAbort, { once: true });
-		return new Menu(theme, kb, { title, lines: () => options, notice: o.notice }, done);
+		return new Menu(theme, kb, { title, lines: () => options, notice: o.notice, primary: o.primary }, done);
 	});
 	o.signal?.removeEventListener("abort", onAbort);
 	return line === undefined ? undefined : options[line];
@@ -170,6 +193,9 @@ export interface MenuOptions {
 	describe?: (row: number) => string | undefined;
 	// selected is the line the cursor starts on: 0 is Start, 1 the first row.
 	selected?: number;
+	// lead marks the first row as what the run is about (the question):
+	// its value bold, its label quiet, a blank line under it.
+	lead?: boolean;
 }
 
 export const startLabel = "▶ Start";
@@ -179,12 +205,33 @@ export class SettingsMenu extends Menu {
 	private readonly opts: MenuOptions;
 
 	constructor(theme: Theme, kb: KeybindingsManager, opts: MenuOptions, done: (r: MenuResult) => void) {
-		super(theme, kb, { title: opts.title, lines: () => [startLabel, ...opts.rows()], selected: opts.selected, arrows: true }, (line) =>
+		super(theme, kb, { title: opts.title, lines: () => [startLabel, ...opts.rows()], selected: opts.selected, arrows: true, primary: 0 }, (line) =>
 			done(line === undefined ? { kind: "cancel" } : line === 0 ? { kind: "start" } : { kind: "edit", row: line - 1 }),
 		);
 		this.opts = opts;
 		// The first draw ran in Menu's constructor, before opts was set.
 		this.draw();
+	}
+
+	// Start is the primary line, a button (see Menu).
+	protected override row(l: string, i: number, selected: boolean): [string, string] {
+		if (i === 1 && this.opts?.lead) return this.leadRow(l, selected);
+		return super.row(l, i, selected);
+	}
+
+	// leadRow is the question: in the list's colour it was one more
+	// setting, and the eye went down the settings without reading what
+	// they were for.
+	private leadRow(l: string, selected: boolean): [string, string] {
+		const t = this.theme;
+		const at = l.indexOf(": ");
+		const [label, value] = at < 0 ? ["", l] : [l.slice(0, at + 1), l.slice(at + 2)];
+		const head = label ? `${t.fg(selected ? "accent" : "muted", label)} ` : "";
+		return [selected ? t.fg("accent", "→ ") : "  ", `${head}${t.bold(t.fg(selected ? "accent" : "text", value))}`];
+	}
+
+	protected override gapAfter(i: number): boolean {
+		return super.gapAfter(i) || (i === 1 && !!this.opts?.lead);
 	}
 
 	// A setting's help was only in the list Enter opens: the screen showed
@@ -368,6 +415,29 @@ export async function pickFiltered(ctx: ExtensionContext, title: string, options
 	});
 	signal?.removeEventListener("abort", onAbort);
 	return i === undefined ? undefined : options[i];
+}
+
+// Hanging is a list row: its mark, then its text wrapped beside the mark,
+// every line after the first indented to where the text began. As one Text
+// a long question or revisit row ran back to the screen's edge on its
+// second line, under the arrow.
+export class Hanging {
+	private readonly mark: string;
+	private readonly body: string;
+	constructor(mark: string, body: string) {
+		this.mark = mark;
+		this.body = body;
+	}
+	invalidate(): void {}
+	render(width: number): string[] {
+		// One column of padding each side, as the list's other rows have.
+		const indent = visibleWidth(this.mark);
+		// Too narrow for the mark and a column of text beside it: wrapped
+		// as one Text, every line within the width, Pi refusing any wider.
+		if (width - 2 - indent < 1) return [...new Text(this.mark + this.body, 1, 0).render(width)];
+		const lines = wrapTextWithAnsi(this.body, width - 2 - indent);
+		return lines.map((l, i) => ` ${i === 0 ? this.mark : " ".repeat(indent)}${l}`);
+	}
 }
 
 // Border is DynamicBorder drawn with the theme Pi hands the component: Pi's

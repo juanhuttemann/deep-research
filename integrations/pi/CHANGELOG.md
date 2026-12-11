@@ -8,6 +8,33 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Fixed
+
+- The settings screen offered to read again any page the agent's last
+  saved-research search listed, as "found by" it: a page holding only half
+  the search's words, about another subject, showed on a question never
+  researched before. It offers a page that holds every word; the rest when
+  the user asks to read pages again, or when the agent names one.
+
+### Changed
+
+- A run the agent starts is drawn in its tool call's row, and Pi's working
+  line names its stage (`Researching · Planning`). It was drawn above the
+  editor, right on Pi's own loader: two spinners, one naming the stage and
+  one only "Working", with the stage in the footer a third time. A
+  `/research` run, which goes in the background, keeps its view above the
+  editor, and so does a call another tool made (a Code Mode script's),
+  which Pi gives no row of its own.
+- Start on the settings screen is a button, set apart from the settings
+  and filled while the cursor is on it, and the question under it is bold,
+  with a blank line before the settings: both read as one more setting.
+- A long row on the settings screen (the question, the pages to revisit)
+  wraps under its own text, not back to the screen's edge.
+- The plan review the same: "Run this plan" is a button, set apart from
+  Refine, Edit and Cancel, and the plan above it wraps each line under its
+  own text, the sub-topics bold, a blank line between the settings, the
+  reading and the sub-topics.
+
 ## [0.14.1] - 2026-12-08
 
 ### Changed

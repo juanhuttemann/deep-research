@@ -6,7 +6,7 @@ import { clock, costText, count, filesLines, outcomeLines, progressLines, type R
 
 import { digest } from "../src/result.ts";
 
-const plain = { fg: (_c: string, s: string) => s, bold: (s: string) => s, italic: (s: string) => s } as unknown as Theme;
+const plain = { fg: (_c: string, s: string) => s, bold: (s: string) => s, italic: (s: string) => s, inverse: (s: string) => s } as unknown as Theme;
 
 function running(): ResearchDetails {
 	let s = initialState();

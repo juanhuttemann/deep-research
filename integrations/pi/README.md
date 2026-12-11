@@ -40,8 +40,10 @@ Ask Pi to research something, or run `/research question`.
 
    ![The plan review: four sub-topics, each with its search, the last one added by the change asked for, which is shown above them as refined: cover Cloudflare Workers too, and Run this plan, Refine, Edit sub-topics and Cancel below](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-plan.png)
 
-3. **Run.** It takes minutes and many model calls. Esc stops a run Pi
-   started, `/research-stop` any run; `/research-resume` continues it.
+3. **Run.** It takes minutes and many model calls. A run Pi started is
+   drawn in its tool call's row, its stage on Pi's working line; a
+   `/research` run above the editor. Esc stops a run Pi started,
+   `/research-stop` any run; `/research-resume` continues it.
 
    ![A research run in Pi: the planned sub-topics searched, two follow-up searches running, and the searches, pages and sources so far](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research.png)
 

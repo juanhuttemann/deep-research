@@ -217,9 +217,10 @@ function shownCount(res: SearchResult, named: boolean): number {
 
 // shownPages are the pages a search showed the agent under names, each by
 // its result's own capture: what it could have been asked to revisit.
-export function shownPages(res: SearchResult): { id: string; url: string; position: number }[] {
+// coverage is the share of the query's words the page held.
+export function shownPages(res: SearchResult): { id: string; url: string; position: number; coverage: number }[] {
 	return res.results.slice(0, shownCount(res, true)).flatMap((g, i) =>
-		g.best.id && g.best.url ? [{ id: g.best.id, url: g.best.url, position: i + 1 }] : [],
+		g.best.id && g.best.url ? [{ id: g.best.id, url: g.best.url, position: i + 1, coverage: g.best.match?.coverage ?? 1 }] : [],
 	);
 }
 
