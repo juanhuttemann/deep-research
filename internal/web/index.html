@@ -76,6 +76,24 @@ h1, h2, h3 { font-size: inherit; margin: 0; }
 .setup { display: flex; gap: 3ch; min-width: 0; }
 .setup-chip { display: inline-flex; gap: 1ch; min-width: 0; white-space: nowrap; }
 .setup-chip .v { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* The model's chip is a button: it opens the saved models under it. */
+.model-menu { position: relative; display: flex; min-width: 0; }
+button.setup-chip { padding: 0; border: 0; background: none; cursor: pointer; }
+button.setup-chip::after { content: "▾"; color: var(--dim); }
+button.setup-chip[aria-expanded=true]::after { content: "▴"; }
+button.setup-chip:hover .v { color: var(--cyan); }
+.model-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; width: max-content; min-width: 34ch; max-width: 64ch;
+  max-height: 70vh; overflow: auto; padding: 6px 0; border: 1px solid var(--rule); background: var(--surface); }
+.model-panel p { margin: 0; padding: 4px 1.5ch; color: var(--dim); }
+.model-panel p.warn { color: var(--yellow); overflow-wrap: anywhere; }
+.model-panel p.err { color: var(--red); overflow-wrap: anywhere; }
+.model-row { display: flex; gap: 2ch; width: 100%; padding: 4px 1.5ch; border: 0; background: none; text-align: left; cursor: pointer; }
+.model-row:hover:not(:disabled), .model-row:focus-visible { background: var(--bg-2); }
+.model-row:focus-visible { outline-offset: -1px; }
+.model-row:disabled { cursor: default; }
+.model-row .m { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-row .p { color: var(--dim); white-space: nowrap; }
+.model-row[aria-current] .m { color: var(--cyan); }
 .theme-btn { display: inline-grid; place-items: center; width: 32px; height: 28px; padding: 0; border: 1px solid var(--rule);
   background: none; color: var(--dim); cursor: pointer; flex-shrink: 0; }
 .theme-btn:hover { color: var(--fg); border-color: var(--fg); }
@@ -519,7 +537,12 @@ mark { background: var(--yellow); color: var(--bg); }
 .edit .acts { display: flex; gap: 1ch; flex-wrap: wrap; }
 .revised { color: var(--dim); margin: 0 0 8px; }
 
-@media (max-width: 900px) { .setup { display: none; } }
+/* A narrow bar keeps the model, which is switched there, by its name alone. */
+@media (max-width: 900px) {
+  #setup-search, #setup-model .k { display: none; }
+  .model-menu { position: static; }
+  .model-panel { top: 52px; left: 16px; right: 16px; width: auto; min-width: 0; max-width: none; }
+}
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 @media (max-width: 640px) {
   .topbar-inner, main { padding-left: 16px; padding-right: 16px; }
@@ -543,10 +566,14 @@ mark { background: var(--yellow); color: var(--bg); }
     <a class="brand" href="/">DEEP RESEARCH</a>
     <span class="spacer"></span>
     <div id="setup" class="setup" hidden>
-      <span id="setup-model" class="setup-chip"><span class="k">model</span><span class="v"></span></span>
+      <div id="model-menu" class="model-menu">
+        <button id="setup-model" class="setup-chip" type="button" aria-expanded="false" aria-controls="model-panel"><span class="k">model</span><span class="v"></span></button>
+        <div id="model-panel" class="model-panel" hidden></div>
+      </div>
       <span id="setup-search" class="setup-chip"><span class="k">search</span><span class="v"></span></span>
     </div>
     <span id="state" class="state"><span id="state-mark">·</span><span id="state-text">idle</span></span>
+    <button id="cancel-start" class="btn danger sm" type="button" hidden>cancel</button>
     <button id="new" class="btn sm" hidden>new<span class="wide"> research</span></button>
     <button id="theme" class="theme-btn" type="button" aria-label="Switch theme">
       <svg id="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
@@ -574,7 +601,7 @@ mark { background: var(--yellow); color: var(--bg); }
         <button id="more" class="btn sm ghost" type="button" aria-expanded="false" aria-controls="more-panel">settings ▾</button>
         <button id="kb-btn" class="btn sm ghost" type="button" aria-expanded="false" aria-controls="kb-panel">knowledge base ▾</button>
         <span id="changed" class="changed"></span>
-        <button id="go" class="btn primary" type="submit">research <kbd>↵</kbd></button>
+        <button id="go" class="btn primary" type="submit" data-launch>research <kbd>↵</kbd></button>
       </div>
       <div id="revisit-chips" class="revisit-chips" hidden></div>
       <div id="more-panel" class="more-panel" hidden>
@@ -636,7 +663,7 @@ mark { background: var(--yellow); color: var(--bg); }
       </div>
       <form id="refine-form" class="add-topic" data-feature="refine-plan">
         <input id="refine-text" placeholder="say what to change in the plan, in words…" aria-label="What to change in the plan" maxlength="300">
-        <button id="refine-go" class="btn sm" type="submit">refine plan</button>
+        <button id="refine-go" class="btn sm" type="submit" data-launch>refine plan</button>
       </form>
       <div class="topics-label">planned sub-topics</div>
       <ol id="topics" class="topics"></ol>
@@ -647,7 +674,7 @@ mark { background: var(--yellow); color: var(--bg); }
       </form>
       <div class="brief-foot">
         <button id="discard" class="btn ghost" type="button">discard</button>
-        <button id="start" class="btn primary" type="button">start research</button>
+        <button id="start" class="btn primary" type="button" data-launch>start research</button>
       </div>
     </div>
     <p id="brief-msg" class="form-msg" role="alert"></p>
@@ -665,7 +692,7 @@ mark { background: var(--yellow); color: var(--bg); }
       <div id="questions"></div>
       <div class="brief-foot">
         <button id="clarify-back" class="btn ghost" type="button">discard</button>
-        <button id="clarify-go" class="btn primary" type="submit">make the plan</button>
+        <button id="clarify-go" class="btn primary" type="submit" data-launch>make the plan</button>
       </div>
     </form>
     <p id="clarify-msg" class="form-msg" role="alert"></p>
@@ -846,16 +873,17 @@ function show(view) {
   $("brief").hidden = view !== "brief";
   $("clarify").hidden = view !== "clarify";
   $("run").hidden = view !== "run";
-  $("new").hidden = view !== "run" || running;
+  drawState();
   // The start screen opens on the whole list: the Interrupted runs list is
   // drawn only from it, so a search kept from before would leave it stale.
-  if (view === "home") { $("run-search").value = ""; loadRuns(); $("q").focus(); }
+  if (view === "home") { $("run-search").value = ""; loadRuns(); loadSetup(); $("q").focus(); }
 }
 
-// loadSetup shows the model and the search the server's runs use, loaded
-// once when serve started: their names in the bar, the whole of it on the
-// start screen. A failure hides both, nothing more.
-let setup = null;
+// loadSetup shows the model and the search a run launched now uses. The
+// server reads its configuration again when a file of it changes, so this is
+// asked again whenever a run starts, the start screen opens or a model is
+// picked. A configuration that does not load says why.
+let setup = null, setupAsked = 0, setupLatest = null, setupFetch = null, setupError = "";
 // startSettings are the form's choices by setting key, drawn from the list
 // /api/info serves at the values a run started now takes; the server turns
 // each into its flag, as the terminal's /commands do.
@@ -886,6 +914,7 @@ function setStart(k, v) {
   if (startSettings[k] === v) return;
   const st = startList.find(s => s.key === k), opt = st && st.choices.find(c => c.value === v);
   startSettings[k] = v;
+  chosen.add(k);
   if (opt && opt.implies) {
     const snap = !impliedBefore;
     if (snap) impliedBefore = {};
@@ -902,22 +931,205 @@ function setStart(k, v) {
   showChanged();
 }
 let maxRevisits = 10;
-async function loadSetup() {
+// takeSettings puts the settings as served now in the form. One the reader
+// chose stays, unless the server no longer takes it: concurrency past a
+// ceiling since lowered would be refused at launch. The rest follow the
+// configuration.
+const chosen = new Set();
+let servedList = "[]";
+function takeSettings(list) {
+  const served = JSON.stringify(list);
+  if (served === servedList) return;
+  servedList = served;
+  startList = list;
+  for (const st of list) {
+    const k = st.key;
+    // Under an option that implies it, the form holds the implied value, and
+    // the reader's is the one that comes back after it.
+    const under = impliedBefore && impliedBefore[k];
+    if (!takes(st, under ? under.before : startSettings[k])) chosen.delete(k);
+    if (under && !chosen.has(k)) under.before = st.value;
+    if (under ? !takes(st, startSettings[k]) : !chosen.has(k)) startSettings[k] = st.value;
+    offer(st, startSettings[k]);
+    if (under) offer(st, under.before);
+  }
+  drawStart();
+  showChanged();
+}
+// takes and offer are ui.Setting's accepts and withValue, by the bounds the
+// setting is served with: a count takes any whole number in them, and one
+// that is the value has to be among the choices to show as chosen.
+function takes(st, v) {
+  if (st.choices.some(c => c.value === v)) return true;
+  return !!st.count && /^\d+$/.test(v) && +v >= (st.min || 0) && (!st.max || +v <= st.max);
+}
+function offer(st, v) {
+  if (st.choices.some(c => c.value === v)) return;
+  const i = st.choices.findIndex(c => +c.value > +v);
+  st.choices.splice(i < 0 ? st.choices.length : i, 0, { value: v, label: v });
+}
+// fitting is settings as a launch made now may send them: a step that
+// follows an earlier one (the plan after the questions, the run after the
+// plan) carries that one's values, and one the server no longer takes gives
+// way to the configured.
+async function fitting(settings) {
+  await freshSetup();
+  const now = { ...settings };
+  for (const st of startList) if (st.key in now && !takes(st, String(now[st.key]))) now[st.key] = st.value;
+  return now;
+}
+async function fittingPlan(plan) {
+  if (!plan.concurrency) return plan;
+  return { ...plan, concurrency: +(await fitting({ concurrency: plan.concurrency })).concurrency };
+}
+// freshSetup brings the form up to the configuration a launch would meet, or
+// throws why it could not: a launch does not go out on an older one.
+async function freshSetup() {
+  if (!await unlessCancelled(loadSetup())) throw new Error(setupError || "The server did not answer.");
+}
+// loadSetup is whether the configuration now is on the page. A later call
+// stops the one before it, which is then done when the later one is: settled
+// at once, it let a launch waiting on it go out with the settings from before
+// both, and left to run, it held that launch after the later one's answer.
+function loadSetup() {
+  if (setupFetch) setupFetch.abort();
+  setupFetch = new AbortController();
+  return setupLatest = askSetup(++setupAsked, setupFetch.signal);
+}
+async function askSetup(ask, stopped) {
   try {
-    const s = await (await fetch("/api/info")).json();
+    // A server that never answers must not hold a launch for good. Loading
+    // may run key commands, of 10 seconds each.
+    const r = await fetch("/api/info", { signal: AbortSignal.any([stopped, AbortSignal.timeout(60000)]) });
+    const s = r.ok ? await r.json() : null, err = r.ok ? "" : (await r.text()).trim();
+    // An answer overtaken by a later question is of an older configuration.
+    if (ask !== setupAsked) return setupLatest;
+    if ($("msg").textContent === setupError) $("msg").textContent = "";
+    setupError = err;
+    if (err) {
+      $("msg").textContent = err;
+      fillChip("setup-model", "not usable", err);
+      $("setup").hidden = false;
+      return false;
+    }
     if (s.max_revisits > 0) maxRevisits = s.max_revisits;
-    const start = startList = (s.settings || []).filter(st => st.start);
-    for (const st of start) startSettings[st.key] = st.value;
-    drawStart();
-    showChanged();
+    takeSettings((s.settings || []).filter(st => st.start));
     renderRevisitChips();
-    if (!s.model) return;
+    if (!s.model) return true;
     fillChip("setup-model", s.model, "Model " + (s.line || s.model));
     setup = s;
     fillChip("setup-search", searchChip(s), "Search: " + s.search + "\nPage text: " + s.pages);
     $("setup").hidden = false;
-  } catch {}
+    return true;
+  } catch { return ask !== setupAsked ? setupLatest : false; }
 }
+// launching is the launch this page is making, from the press to the server's
+// answer. Both the refresh before it and the server's own loading of the
+// configuration can wait on a password manager, so all of it can be
+// cancelled, and no other launch is made meanwhile: every request to
+// /api/run goes through launchOnce and postRun, and every button that makes
+// one is marked data-launch. say shows why a launch failed.
+let launching = null;
+const CANCELLED = "The run was cancelled before it started.";
+// follows is a launch that goes on from a step of this tab: another tab's in
+// the slot is the server's to refuse, and said.
+async function launchOnce(launch, say, follows) {
+  if (launching || (!follows && (running || preparing))) return;
+  const l = launching = { id: Date.now().toString(36) + Math.random().toString(36).slice(2), cancelled: false, posted: false, stop: null };
+  l.stopped = new Promise((_, no) => { l.stop = () => no(new Error(CANCELLED)); });
+  l.stopped.catch(() => {});
+  drawState();
+  l.done = (async () => {
+    try { await launch(); } catch (err) { say(String(err.message || err)); }
+    launching = null;
+    drawState();
+  })();
+  return l.done;
+}
+// unlessCancelled is p, or the cancel of the launch that waits for it.
+function unlessCancelled(p) { return launching ? Promise.race([p, launching.stopped]) : p; }
+// postRun sends a launch. One cancelled before is not sent; one cancelled
+// since is the server's to stop, which refuses it if the cancel came first.
+async function postRun(body) {
+  const l = launching;
+  if (l.cancelled) throw new Error(CANCELLED);
+  l.posted = true;
+  const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, launch: l.id }) });
+  l.posted = false;
+  return r;
+}
+// cancelURL names the launch to cancel, so that no other tab's is.
+function cancelURL(id) { return "/api/cancel" + (id ? "?launch=" + encodeURIComponent(id) : ""); }
+function askCancel(id) { fetch(cancelURL(id), { method: "POST" }).catch(() => {}); }
+function cancelLaunch() {
+  const l = launching;
+  if (!l) { askCancel(preparing); return; }
+  l.cancelled = true;
+  if (l.posted) askCancel(l.id); else l.stop();
+}
+// The model menu is the terminal's /model: the model saved and the ones
+// picked before it. Another model may need a key, which the browser never
+// takes, so the menu names the command for it.
+function showModels(open) {
+  $("model-panel").hidden = !open;
+  $("setup-model").setAttribute("aria-expanded", String(open));
+}
+function drawModels(list) {
+  const rows = list.models.map(m => {
+    const b = el("button", "model-row");
+    b.type = "button";
+    b.title = m.model;
+    b.disabled = !!m.current;
+    if (m.current) b.setAttribute("aria-current", "true");
+    b.append(el("span", "m", m.model), el("span", "p", m.provider + (m.current ? " · current" : "")));
+    b.onclick = () => pickModel(m.id);
+    return b;
+  });
+  if (!rows.length) rows.push(el("p", "", "No model saved yet."));
+  if (list.note) rows.push(el("p", "warn", list.note));
+  if (running) rows.push(el("p", "", "The run in progress keeps its model; a pick is for the next one."));
+  rows.push(el("p", "", "Another model: run drsh model in a terminal."));
+  $("model-panel").replaceChildren(...rows);
+}
+function modelsFailed(text) {
+  $("model-panel").querySelector(".err")?.remove();
+  $("model-panel").append(el("p", "err", text));
+}
+$("setup-model").onclick = async () => {
+  if (!$("model-panel").hidden) { showModels(false); return; }
+  $("model-panel").replaceChildren(el("p", "", "loading…"));
+  showModels(true);
+  try {
+    const r = await fetch("/api/models");
+    if (r.ok) drawModels(await r.json());
+    else { $("model-panel").replaceChildren(); modelsFailed((await r.text()).trim()); }
+  } catch { $("model-panel").replaceChildren(); modelsFailed("The server did not answer."); }
+};
+async function pickModel(id) {
+  const rows = [...$("model-panel").querySelectorAll(".model-row:not(:disabled)")];
+  for (const b of rows) b.disabled = true;
+  try {
+    const r = await fetch("/api/model", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+    if (!r.ok) throw new Error((await r.text()).trim());
+    const list = await r.json();
+    drawModels(list);
+    // A note says the pick is not what a run will use: it stays to be read.
+    if (!list.note) showModels(false);
+    $("setup-model").focus();
+    loadSetup();
+  } catch (e) {
+    for (const b of rows) b.disabled = false;
+    modelsFailed(e instanceof TypeError ? "The server did not answer." : e.message);
+  }
+}
+// Esc shuts the menu alone, not also the phase view under it.
+$("model-menu").addEventListener("keydown", ev => {
+  if (ev.key !== "Escape" || $("model-panel").hidden) return;
+  ev.preventDefault(); ev.stopPropagation();
+  showModels(false);
+  $("setup-model").focus();
+});
+document.addEventListener("click", ev => { if (!ev.composedPath().includes($("model-menu"))) showModels(false); });
 // showChanged names, beside the settings button, the settings in the panel
 // set away from their defaults and the sites search, so a closed panel
 // still says what the run will take.
@@ -1044,25 +1256,46 @@ let refining = false, refineFrom = null;
 function keepDraft(d) {
   try { d ? sessionStorage.setItem("refining-plan", JSON.stringify(d)) : sessionStorage.removeItem("refining-plan"); } catch {}
 }
-function holdReview(on) { for (const id of ["start", "discard", "refine-go"]) $(id).disabled = on; }
+let reviewHeld = false;
+function holdReview(on) { reviewHeld = $("discard").disabled = on; drawState(); }
 function keptDraft(refine) {
   try { const d = JSON.parse(sessionStorage.getItem("refining-plan")); return d && d.refine === refine ? d.plan : null; } catch { return null; }
 }
 // ownStep is set by the tab that launched the clarify step, and only that
 // tab carries on to the plan when there is nothing to ask: every tab watching
 // sees the step end, and each launching the plan would pay for one apiece.
-let ownStep = false;
+let ownStep = "";
 // The plan this tab discarded, by its run's start time, so a reload does not
 // bring it back. Per tab and best effort: storage can be unavailable.
 function discardedPlan() { try { return sessionStorage.getItem("discarded-plan") || ""; } catch { return ""; } }
 
 function setRunning(on) {
   running = on;
+  offline = false;
   $("cancel").hidden = !on;
-  $("new").hidden = on || $("run").hidden;
-  $("go").disabled = $("start").disabled = on;
-  setState(on ? "researching" : "idle", on);
+  drawState();
   if (!on && !endedAt) endedAt = Date.now();
+}
+// preparing is the id of the launch, of this tab or another, that the server
+// holds its run slot for while its configuration loads, or "". offline is whether the
+// event stream is down.
+let preparing = "", offline = false;
+// drawState shows what the page is doing, and what can be launched or
+// cancelled meanwhile. A launch on its way is cancelled from the top bar: the
+// run's own button is on a view not shown yet.
+function drawState() {
+  const starting = !running && !!(launching || preparing);
+  $("cancel-start").hidden = !starting;
+  $("new").hidden = running || starting || $("run").hidden;
+  for (const b of document.querySelectorAll("[data-launch]")) holdLaunch(b);
+  if (starting) setState("starting", true);
+  else if (offline) setState("reconnecting…", false);
+  else setState(running ? "researching" : "idle", running);
+}
+// holdLaunch keeps a launch button, a new one too, from a second launch.
+function holdLaunch(b) {
+  b.dataset.launch = "";
+  b.disabled = running || !!launching || !!preparing || (reviewHeld && (b.id === "start" || b.id === "refine-go"));
 }
 function reset() {
   agents = new Map(); phase = ""; finished = false; events = 0; startedAt = Date.now(); endedAt = 0; thoughts = []; reads = { full: 0, snippet: 0 }; revisited = 0;
@@ -1575,7 +1808,10 @@ function handle(e) {
   if (e.sources || e.type === "citation") footer();
   switch (e.type) {
   case "start":
-    reset(); setRunning(true);
+    // Its preparing is over, which the stream says only after these lines: a
+    // step done by then had its next one refused.
+    preparing = "";
+    reset(); setRunning(true); loadSetup();
     planning = !!e.plan_only; madePlan = null; planStamp = e.time; instantRun = false;
     clarifying = !!e.clarify_only; asked = null; askedCost = null; refineCost = null; runAsked = e;
     refining = planning && !!e.refine;
@@ -1671,7 +1907,13 @@ function done(e) {
     if (asked.length) { showQuestions(runAsked, asked, null, false, askedCost); return; }
     // Nothing to ask: the plan is made straight away, by the tab that asked
     // for the check, and neither by another tab nor by a reload.
-    if (ownStep) { ownStep = false; launchPlan(runAsked, { questions: [], answers: [], cost: askedCost }, null, true); return; }
+    if (ownStep && ownStep === runAsked.launch) {
+      ownStep = "";
+      const req = runAsked, cost = askedCost;
+      // The step can end before the answer to its own launch is read.
+      Promise.resolve(launching && launching.done).then(() => launchOnce(() => launchPlan(req, { questions: [], answers: [], cost }, null, true), () => {}, true));
+      return;
+    }
     show("home"); return;
   }
   // A run that ended before this page opened is history: it is in Recent
@@ -1973,28 +2215,26 @@ $("add-topic").onsubmit = ev => {
   $("new-topic").value = $("new-query").value = "";
   renderTopics();
 };
-$("refine-form").onsubmit = async ev => {
+$("refine-form").onsubmit = ev => {
   ev.preventDefault();
   const refine = $("refine-text").value.trim();
-  if (!refine || !brief || brief.instant || refineFrom) return;
+  if (!refine || !brief || brief.instant || refineFrom || launching || running || preparing) return;
   // Held before the wait, or a second press launched the change twice; an
   // edit made just before is part of the plan changed.
-  const from = refineFrom = brief;
+  refineFrom = brief;
   // Nor is the plan started or discarded while it is on its way: both were
   // sent, and whichever the server read first had the run.
   // Held until the change's run is on screen, which is after the answer.
   holdReview(true);
   $("brief-msg").textContent = "";
-  let failed = "";
-  try {
-    await planEdits;
+  launchOnce(async () => {
+    await unlessCancelled(planEdits);
     const plan = editedPlan();
     if (!plan.sub_topics.length) throw new Error("Keep at least one named sub-topic.");
     keepDraft({ refine, plan });
-    const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan, plan_only: true, refine }) });
-    if (!r.ok) failed = (await r.text()).trim();
-  } catch (err) { failed = String(err.message || err); }
-  if (failed) { refineFrom = null; keepDraft(null); holdReview(false); $("brief-msg").textContent = failed; }
+    const r = await postRun({ plan: await fittingPlan(plan), plan_only: true, refine });
+    if (!r.ok) throw new Error((await r.text()).trim());
+  }, failed => { refineFrom = null; keepDraft(null); holdReview(false); $("brief-msg").textContent = failed; });
 };
 $("discard").onclick = () => {
   try { sessionStorage.setItem("discarded-plan", planStamp); } catch {}
@@ -2003,18 +2243,22 @@ $("discard").onclick = () => {
   keepDraft(null);
   brief = null; show("home");
 };
-$("start").onclick = async () => {
-  // A choice made just before is applied first, or the run took the plan
-  // from before it.
-  await planEdits;
+$("start").onclick = () => launchOnce(async () => {
   if (!brief || refineFrom) return;
-  const plan = editedPlan();
-  if (!plan.sub_topics.length) { $("brief-msg").textContent = "Keep at least one named sub-topic."; return; }
+  // Nor is the plan changed or discarded while its run is on the way.
+  holdReview(true);
   $("brief-msg").textContent = "";
-  const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan }) });
-  if (!r.ok) { $("brief-msg").textContent = (await r.text()).trim(); return; }
-  clearRevisits();
-};
+  try {
+    // A choice made just before is applied first, or the run took the plan
+    // from before it.
+    await unlessCancelled(planEdits);
+    const plan = editedPlan();
+    if (!plan.sub_topics.length) throw new Error("Keep at least one named sub-topic.");
+    const r = await postRun({ plan: await fittingPlan(plan) });
+    if (!r.ok) throw new Error((await r.text()).trim());
+    clearRevisits();
+  } finally { holdReview(false); }
+}, text => { $("brief-msg").textContent = text; });
 
 // ---- clarifying questions ------------------------------------------------
 
@@ -2086,7 +2330,8 @@ $("clarify-form").onsubmit = ev => {
   if (!c) return;
   // What was asked of the plan still holds for the new answers.
   const asked = c.review && brief ? (brief.clarifications || []).filter(a => !a.question) : [];
-  launchPlan(c.req, { questions: c.qs, answers: [...answersFor(c.qs), ...asked], cost: c.cost }, $("clarify-msg"));
+  const answers = { questions: c.qs, answers: [...answersFor(c.qs), ...asked], cost: c.cost };
+  launchOnce(() => launchPlan(c.req, answers, $("clarify-msg")), () => {}); // it says its own
 };
 $("clarify-back").onclick = () => {
   const review = clarifyFor && clarifyFor.review;
@@ -2099,12 +2344,18 @@ $("clarify-back").onclick = () => {
 // answers gives. handoff is the launch made the moment the clarify step
 // ends, which may find its slot still held (launchAfter).
 async function launchPlan(req, answers, msg, handoff) {
-  const body = { question: req.question, settings: req.settings || {}, domains: req.domains || [], plan_only: true, answers };
-  if (req.revisit && req.revisit.length) body.revisit = req.revisit;
-  const r = handoff ? await launchAfter(body)
-    : await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (r.ok) return;
-  const text = (await r.text()).trim();
+  const from = clarifyFor;
+  let text = "";
+  try {
+    const settings = await fitting(req.settings || {});
+    // Left for the review or the start screen while it waited.
+    if (!handoff && clarifyFor !== from) return;
+    const body = { question: req.question, settings, domains: req.domains || [], plan_only: true, answers };
+    if (req.revisit && req.revisit.length) body.revisit = req.revisit;
+    const r = handoff ? await launchAfter(body) : await postRun(body);
+    if (r.ok) return;
+    text = (await r.text()).trim();
+  } catch (err) { text = String(err.message || err); }
   if (msg) { msg.textContent = text; return; }
   show("home"); $("msg").textContent = text;
 }
@@ -2113,7 +2364,7 @@ async function launchPlan(req, answers, msg, handoff) {
 // launch made on it can be refused as one too many for a while.
 async function launchAfter(body) {
   for (let i = 0; ; i++) {
-    const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await postRun(body);
     if (r.status !== 409 || i >= 20) return r;
     await new Promise(res => setTimeout(res, 100));
   }
@@ -2272,15 +2523,17 @@ document.addEventListener("keydown", ev => {
 
 // Interrupted runs left a checkpoint: Resume continues one without searching
 // again what it searched; Discard gives that work up.
+async function resumeRun(name) {
+  const r = await postRun({ resume: name });
+  if (!r.ok) throw new Error((await r.text()).trim());
+}
 function stoppedRuns(list) {
   $("stopped-wrap").hidden = !list.length;
   $("stopped").replaceChildren(...list.map(r => {
     const li = el("li", "stopped");
     const resume = el("button", "btn sm primary", "resume"), drop = el("button", "btn sm ghost", "discard");
-    resume.onclick = async () => {
-      const res = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ resume: r.name }) });
-      if (!res.ok) $("msg").textContent = (await res.text()).trim();
-    };
+    holdLaunch(resume);
+    resume.onclick = () => launchOnce(() => resumeRun(r.name), text => { $("msg").textContent = text; });
     drop.onclick = async () => {
       const res = await fetch("/api/runs/" + encodeURIComponent(r.name), { method: "DELETE" });
       if (!res.ok) $("msg").textContent = (await res.text()).trim();
@@ -2898,13 +3151,18 @@ $("copy").onclick = async () => {
   setTimeout(() => { b.textContent = "copy report"; }, 2000);
 };
 
-$("launch").onsubmit = async ev => {
+$("launch").onsubmit = ev => {
   ev.preventDefault();
+  launchOnce(launchQuestion, text => { $("msg").textContent = text; });
+};
+async function launchQuestion() {
   $("msg").textContent = "";
   if (stagedRevisits.length && startSettings.mode === "instant") {
     $("msg").textContent = "An instant run reads no page again: it is not fact-checked, and a revisited page is evidence to check; pick another depth, or clear staged revisits.";
     return;
   }
+  // The configuration may have changed since the page was loaded.
+  await freshSetup();
   const body = {
     question: $("q").value.trim(),
     settings: startSettings,
@@ -2918,10 +3176,10 @@ $("launch").onsubmit = async ev => {
   if (!body.question) return;
   if (onlySites() && !body.domains.length) { $("msg").textContent = "Add at least one site, or search the web."; showMore(true); $("domains").focus(); return; }
   try { localStorage.setItem("sites", $("domains").value); } catch {}
-  ownStep = true;
-  const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok) { ownStep = false; $("msg").textContent = (await r.text()).trim(); }
-};
+  if (body.clarify_only) ownStep = launching.id;
+  const r = await postRun(body);
+  if (!r.ok) { ownStep = ""; $("msg").textContent = (await r.text()).trim(); }
+}
 
 // ---- knowledge base & revisit staging ------------------------------------
 
@@ -3274,10 +3532,11 @@ $("q").addEventListener("keydown", ev => {
 });
 $("cancel").onclick = async () => {
   $("cancel").disabled = true;
-  const r = await fetch("/api/cancel", { method: "POST" });
+  const r = await fetch(cancelURL(runAsked && runAsked.launch), { method: "POST" });
   $("cancel").disabled = false;
   if (!r.ok) { $("note").hidden = false; $("note").textContent = (await r.text()).trim(); }
 };
+$("cancel-start").onclick = cancelLaunch;
 $("new").onclick = () => {
   if (permalink) { location.href = "/"; return; }
   show("home");
@@ -3286,6 +3545,7 @@ $("new").onclick = () => {
 const permalink = new URLSearchParams(location.search).get("run");
 if (permalink) {
   show("run");
+  loadSetup();
   $("live").hidden = true;
   $("run-meta").hidden = true;
   $("run-title").textContent = "Research report";
@@ -3307,8 +3567,10 @@ if (permalink) {
   es.onmessage = m => handle(JSON.parse(m.data));
   // EventSource reconnects by itself; until it does, a frame that still
   // reads "running" must not look live.
-  es.onerror = () => setState("reconnecting…", false);
-  es.onopen = () => setState(running ? "researching" : "idle", running);
+  es.onerror = () => { offline = true; drawState(); };
+  // The server tells each connection anew whether a run is being prepared.
+  es.onopen = () => { preparing = ""; offline = false; drawState(); };
+  es.addEventListener("preparing", m => { preparing = JSON.parse(m.data).launch; drawState(); });
   es.addEventListener("idle", async () => {
     if (!running) return;
     setRunning(false);
@@ -3319,10 +3581,8 @@ if (permalink) {
       const stopped = (await (await fetch("/api/runs")).json()).filter(r => r.interrupted);
       if (!stopped.length) return;
       const b = el("button", "btn sm primary", "resume");
-      b.onclick = async () => {
-        const res = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ resume: stopped[0].name }) });
-        if (!res.ok) $("note").textContent = (await res.text()).trim();
-      };
+      holdLaunch(b);
+      b.onclick = () => launchOnce(() => resumeRun(stopped[0].name), text => { $("note").textContent = text; });
       $("note").append(" What it searched is saved.", b);
     } catch {}
   });
@@ -3335,8 +3595,6 @@ if (permalink) {
     $("note").textContent = "Earlier events of this run were not kept, so the frame starts partway through.";
   });
 }
-// The chips belong on every view, including a run or report opened by URL.
-loadSetup();
 </script>
 </body>
 </html>

@@ -23,6 +23,8 @@ import (
 	"github.com/microsoft/agent-framework-go/agent"
 	"github.com/microsoft/agent-framework-go/tool"
 	"github.com/microsoft/agent-framework-go/tool/functool"
+
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // anthropicServer is a Messages API double. reply gives the content blocks
@@ -851,11 +853,43 @@ func TestUnreadableClaudeSignInIsReported(t *testing.T) {
 	if !strings.Contains(strings.Join(lines, "\n"), "sign-in could not be read") {
 		t.Errorf("the fallback to the API key was not reported: %q", lines)
 	}
-	if _, _, err := claudeCodeLogin(context.Background()); err == nil {
+	if _, _, err := claudeCodeLogin(context.Background(), claudeCodeEnv(Config{})); err == nil {
 		t.Error("an unreadable status was taken for signed out")
 	}
 	fakeClaudeCode(t, `{"loggedIn":false}`, "")
-	if _, _, err := claudeCodeLogin(context.Background()); err != nil {
+	if _, _, err := claudeCodeLogin(context.Background(), claudeCodeEnv(Config{})); err != nil {
 		t.Errorf("signed out is an error: %v", err)
 	}
+}
+
+// serve follows edits to the .env, which land in this process's environment:
+// a run on the subscription read it again for each call, so a token changed
+// midway moved the run to another account. Nor is it read when the run is
+// set up, but with the configuration. The next run takes the new one.
+func TestARunKeepsTheClaudeTokenItStartedWith(t *testing.T) {
+	dir := fakeClaudeCode(t, subscribed, claudeCodeRun("The report."))
+	newRun := func(env []string) Assistant {
+		t.Helper()
+		a, err := New(Config{Env: tools.NewEnv(env), Provider: "claude", ClaudeModel: "claude-opus-5-5", ModelCallTimeout: 10 * time.Second})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	sends := func(a Assistant, want string) {
+		t.Helper()
+		if _, err := a.Summarize(context.Background(), "p"); err != nil {
+			t.Fatal(err)
+		}
+		if env := readFile(t, filepath.Join(dir, "env")); !strings.Contains(env, "CLAUDE_CODE_OAUTH_TOKEN="+want+"\n") {
+			t.Errorf("the call did not carry the token %q", want)
+		}
+	}
+	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "dummy-before")
+	loaded := os.Environ()
+	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "dummy-after")
+	first := newRun(loaded)
+	sends(first, "dummy-before")
+	sends(first, "dummy-before")
+	sends(newRun(os.Environ()), "dummy-after")
 }

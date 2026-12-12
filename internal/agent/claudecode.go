@@ -21,6 +21,8 @@ import (
 	"github.com/microsoft/agent-framework-go/agent"
 	"github.com/microsoft/agent-framework-go/message"
 	"github.com/microsoft/agent-framework-go/tool"
+
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // claudeCode runs model calls through the claude binary, signed in to the
@@ -29,7 +31,10 @@ import (
 // the API is not allowed, so this is the only way a subscription serves a run.
 type claudeCode struct {
 	bin, model string
-	impl       *impl
+	// env is every call's environment, from Config.Env: a
+	// CLAUDE_CODE_OAUTH_TOKEN changed since is another account's.
+	env  []string
+	impl *impl
 	// api builds agents on ANTHROPIC_API_KEY; nil without a key.
 	api newAgentFunc
 	// limited is set once the subscription reports its usage limit. It holds
@@ -50,15 +55,15 @@ const claudeAuthTimeout = 15 * time.Second
 // read at all (a timeout, an answer that is not the status): read as signed
 // out, that failure moved the run to the API key with nothing said, and the
 // key was billed in place of the subscription.
-func claudeCodeLogin(ctx context.Context) (bin, plan string, err error) {
-	bin, err = exec.LookPath("claude")
+func claudeCodeLogin(ctx context.Context, env []string) (bin, plan string, err error) {
+	bin, err = tools.LookPathIn("claude", env)
 	if err != nil {
 		return "", "", nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, claudeAuthTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "auth", "status", "--json")
-	cmd.Env = claudeCodeEnv()
+	cmd.Env = env
 	// A grandchild holding stdout open kept Output waiting past the timeout.
 	cmd.WaitDelay = time.Second
 	out, runErr := cmd.Output() // signed out exits 1, with the JSON still on stdout
@@ -79,18 +84,29 @@ func claudeCodeLogin(ctx context.Context) (bin, plan string, err error) {
 	return bin, cmp.Or(s.SubscriptionType, "claude.ai"), nil
 }
 
-// claudeCodeEnv is this process's environment without the Anthropic API
+// claudeCodeEnv is cfg's environment without the Anthropic API
 // settings. Given ANTHROPIC_API_KEY, claude -p bills the key instead of the
 // subscription, and the .env that holds one for the fallback loads it here.
 // CLAUDE_CODE_EFFORT_LEVEL goes too: it overrides --effort, so a level set for
 // the user's own sessions would run every phase at it while the run said
 // otherwise.
-func claudeCodeEnv() []string {
-	return slices.DeleteFunc(os.Environ(), func(kv string) bool {
+func claudeCodeEnv(cfg Config) []string {
+	env := slices.Clone(cfg.Env.Vars())
+	if env == nil {
+		env = os.Environ()
+	}
+	return slices.DeleteFunc(env, func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
 		return k == "ANTHROPIC_API_KEY" || k == "ANTHROPIC_AUTH_TOKEN" || k == "ANTHROPIC_BASE_URL" ||
 			k == "CLAUDE_CODE_EFFORT_LEVEL"
 	})
+}
+
+// SubscriptionSignedIn reports whether a run on cfg could go through Claude
+// Code's subscription sign-in; err when that could not be read.
+func SubscriptionSignedIn(ctx context.Context, cfg Config) (bool, error) {
+	_, plan, err := claudeCodeLogin(ctx, claudeCodeEnv(cfg))
+	return plan != "", err
 }
 
 func (c *claudeCode) newAgent(name, instructions string, _ []tool.Tool) *agent.Agent {
@@ -184,7 +200,7 @@ func (c *claudeCode) callAt(ctx context.Context, msgs []*message.Message, opts [
 	procCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(procCtx, c.bin, args...)
-	cmd.Env = claudeCodeEnv()
+	cmd.Env = c.env
 	// The prompt goes on stdin: the analysis carries every source, past what
 	// an argument may hold.
 	cmd.Stdin = strings.NewReader(promptOf(msgs))

@@ -219,7 +219,7 @@ func TestPlanAgainstDeadEndpointFailsFast(t *testing.T) {
 // Client.Timeout must stay zero: it also bounds reading the response body, and
 // a report the model is still streaming would die mid-write.
 func TestProviderClientCapsDialWithoutCappingTheResponse(t *testing.T) {
-	c := providerHTTPClient()
+	c := providerHTTPClient(nil)
 	if c.Timeout != 0 {
 		t.Errorf("client timeout %s would cut off a streaming response", c.Timeout)
 	}
@@ -1043,7 +1043,7 @@ func TestDoctorFailuresDoNotExposeURLCredentials(t *testing.T) {
 			fmt.Fprint(w, "invalid JSON")
 		}))
 		endpoint := strings.Replace(srv.URL, "://", "://user:sekret@", 1)
-		_, err := getJSON(context.Background(), endpoint, "key")
+		_, err := getJSON(context.Background(), nil, endpoint, "key")
 		srv.Close()
 		if err == nil || strings.Contains(err.Error(), "user:") || strings.Contains(err.Error(), "sekret") {
 			t.Fatalf("doctor error not redacted: %v", err)
@@ -1051,7 +1051,7 @@ func TestDoctorFailuresDoNotExposeURLCredentials(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := getJSON(ctx, "http://user:sekret@example.com", "key")
+	_, err := getJSON(ctx, nil, "http://user:sekret@example.com", "key")
 	if err == nil || strings.Contains(err.Error(), "sekret") || !errors.Is(err, context.Canceled) {
 		t.Fatalf("doctor transport error: %v", err)
 	}
@@ -2621,5 +2621,79 @@ func TestFollowUpEntriesAreSearchesOrReads(t *testing.T) {
 		if !noFollowUpsAsked(empty) || noFollowUpsAsked(m) {
 			t.Errorf("%s: an empty list and only that says nothing is open", key)
 		}
+	}
+}
+
+// The SDK took the organization from the process's environment when the
+// client was built, and Go the proxy once per process: with serve following
+// the .env, a run could ask with one load's key and the next one's
+// organization, and a changed proxy waited for a restart.
+func TestRequestsGoByTheEnvironmentOfTheirLoad(t *testing.T) {
+	for _, name := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy"} {
+		t.Setenv(name, "")
+	}
+	// What the .env says by the time the clients are built.
+	t.Setenv("OPENAI_ORG_ID", "org-later")
+	t.Setenv("OPENAI_PROJECT_ID", "project-later")
+	t.Setenv("OPENAI_CUSTOM_HEADERS", "X-Mark: later")
+	t.Setenv("ANTHROPIC_CUSTOM_HEADERS", "X-Mark: later")
+
+	// proxy answers for any host and keeps the last request's headers.
+	proxy := func() (env string, last func() http.Header) {
+		var mu sync.Mutex
+		var got http.Header
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			got = r.Header.Clone()
+			mu.Unlock()
+			w.WriteHeader(http.StatusBadRequest)
+		}))
+		t.Cleanup(srv.Close)
+		return "HTTP_PROXY=" + srv.URL, func() http.Header {
+			mu.Lock()
+			defer mu.Unlock()
+			h := got
+			got = nil
+			return h
+		}
+	}
+	proxy1, last1 := proxy()
+	proxy2, last2 := proxy()
+	loads := map[string]Config{
+		"openai": {OpenAIAPIKey: "k", OpenAIBaseURL: "http://model.invalid/v1", OpenAIModel: "m"},
+		"claude": {Provider: "claude", AnthropicAPIKey: "k", AnthropicBaseURL: "http://model.invalid", ClaudeModel: "m"},
+	}
+	for provider, cfg := range loads {
+		cfg.ModelCallTimeout = 5 * time.Second
+		chat := func(env ...string) *Chat {
+			t.Helper()
+			cfg.Env = tools.NewEnv(env)
+			c, err := NewChat(cfg, "overview", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return c
+		}
+		asks := func(c *Chat, through, other func() http.Header, org, project, mark string) {
+			t.Helper()
+			_, _ = c.Ask(context.Background(), "q")
+			h := through()
+			if h == nil || other() != nil {
+				t.Fatalf("%s: the request did not go through its load's proxy", provider)
+			}
+			if provider == "claude" {
+				org, project = "", ""
+			}
+			if h.Get("OpenAI-Organization") != org || h.Get("OpenAI-Project") != project || h.Get("X-Mark") != mark {
+				t.Errorf("%s: organization %q, project %q, mark %q; want %q, %q, %q", provider,
+					h.Get("OpenAI-Organization"), h.Get("OpenAI-Project"), h.Get("X-Mark"), org, project, mark)
+			}
+		}
+		first := chat(proxy1)
+		asks(first, last1, last2, "", "", "")
+		second := chat(proxy2, "OPENAI_ORG_ID=org-b", "OPENAI_PROJECT_ID=project-b",
+			"OPENAI_CUSTOM_HEADERS=X-Mark: b", "ANTHROPIC_CUSTOM_HEADERS=X-Mark: b")
+		asks(second, last2, last1, "org-b", "project-b", "b")
+		asks(first, last1, last2, "", "", "")
 	}
 }

@@ -2,16 +2,21 @@ package config
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -20,6 +25,7 @@ import (
 	embedcfg "github.com/juanhuttemann/deep-research/config"
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/auth"
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // Config holds all configuration for the deep research agent. The embedded
@@ -130,11 +136,8 @@ const defaultConcurrency = 3
 // Node service) read that project's file as its own settings, and the same
 // command behaved differently in every folder.
 func Dirs() []string {
-	if d := os.Getenv("DEEP_RESEARCH_CONFIG_DIR"); d != "" {
+	if d, err := AuthDir(); err == nil {
 		return []string{d}
-	}
-	if ud, err := os.UserConfigDir(); err == nil {
-		return []string{filepath.Join(ud, "deep-research")}
 	}
 	return nil
 }
@@ -278,26 +281,20 @@ func InitDocker(dir string) ([]string, error) {
 }
 
 func writeDir() (string, error) {
-	if dir := os.Getenv("DEEP_RESEARCH_CONFIG_DIR"); dir != "" {
-		return dir, nil
-	}
-	for _, dir := range Dirs() {
-		if _, err := os.Stat(filepath.Join(dir, "config.yaml")); err == nil {
-			return dir, nil
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return "", err
-		}
-	}
-	return UserDir()
+	return AuthDir()
 }
 
-// UserDir returns the per-user config directory.
-func UserDir() (string, error) {
-	base, err := os.UserConfigDir()
-	if err != nil {
-		return "", fmt.Errorf("config: user config dir: %w", err)
+// userConfigDir is os.UserConfigDir, without the XDG_CONFIG_HOME a .env set.
+// d.mu is held.
+func (d *dotEnvVars) userConfigDir() (string, error) {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" || !d.set("XDG_CONFIG_HOME") {
+		return os.UserConfigDir()
 	}
-	return filepath.Join(base, "deep-research"), nil
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".config"), nil
 }
 
 // firstEnv returns the first non-empty environment variable among names. The
@@ -352,8 +349,10 @@ func applyEnvDefaults(cfg *Config, v *viper.Viper, sel auth.Selection) {
 	// Where a key from the environment or config.yaml goes: the endpoint
 	// they name, not the one login chose.
 	cfg.fallback = map[string]fallbackKey{
-		"openai": {baseURL: pick("openai_base_url", "", "https://openrouter.ai/api/v1", "OPENAI_BASE_URL", "OPENROUTER_BASE_URL")},
-		"claude": {baseURL: pick("anthropic_base_url", "", "https://api.anthropic.com", "ANTHROPIC_BASE_URL")},
+		"openai": fallbackFor(fallbackKey{baseURL: pick("openai_base_url", "", "https://openrouter.ai/api/v1", "OPENAI_BASE_URL", "OPENROUTER_BASE_URL")},
+			v, "openai_api_key", "OPENAI_API_KEY", "OPENROUTER_API_KEY"),
+		"claude": fallbackFor(fallbackKey{baseURL: pick("anthropic_base_url", "", "https://api.anthropic.com", "ANTHROPIC_BASE_URL")},
+			v, "anthropic_api_key", "ANTHROPIC_API_KEY"),
 	}
 	// Public instances out of the box ("auto"); "off" is the model-as-search
 	// mode that used to be the default, kept for runs that want no search.
@@ -392,12 +391,10 @@ func savedFor(sel auth.Selection, transport string) auth.Selection {
 // environment and config file name. So an OPENAI_BASE_URL pointed elsewhere
 // for one run never receives the stored OpenRouter key, and a DeepSeek chosen
 // in login never receives the OPENAI_API_KEY meant for OpenRouter.
-func applyKeys(cfg *Config, v *viper.Viper, store *auth.Store, sel auth.Selection) error {
+func applyKeys(cfg *Config, store *auth.Store, sel auth.Selection) error {
 	if err := applyServiceKeys(cfg, store); err != nil {
 		return err
 	}
-	cfg.fallback["openai"] = fallbackFor(cfg.fallback["openai"], v, "openai_api_key", "OPENAI_API_KEY", "OPENROUTER_API_KEY")
-	cfg.fallback["claude"] = fallbackFor(cfg.fallback["claude"], v, "anthropic_api_key", "ANTHROPIC_API_KEY")
 	base, transport := cfg.OpenAIBaseURL, "openai"
 	if cfg.Provider == "claude" {
 		base, transport = cfg.AnthropicBaseURL, "claude"
@@ -479,14 +476,24 @@ func fallbackFor(f fallbackKey, v *viper.Viper, keyName string, envNames ...stri
 // import the catalog for one string.
 const catalogClaudeSubscription = "claude-subscription"
 
-// AuthDir is where `drsh login` keeps auth.json and model.json:
-// DEEP_RESEARCH_CONFIG_DIR when set, else the per-user config directory.
+// AuthDir is the config directory, where `drsh login` keeps auth.json and
+// model.json too: DEEP_RESEARCH_CONFIG_DIR when set, else the per-user one.
 // Never the project's config/ directory, which sits in a checkout.
+//
+// A .env has no say in it: that file was found in this directory, and going
+// by what it set, the next load looked in another, did not find it there,
+// dropped what it had set and came back, over and over under `drsh serve`.
 func AuthDir() (string, error) {
-	if d := os.Getenv("DEEP_RESEARCH_CONFIG_DIR"); d != "" {
+	dotEnv.mu.Lock()
+	defer dotEnv.mu.Unlock()
+	if d := os.Getenv("DEEP_RESEARCH_CONFIG_DIR"); d != "" && !dotEnv.set("DEEP_RESEARCH_CONFIG_DIR") {
 		return d, nil
 	}
-	return UserDir()
+	base, err := dotEnv.userConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("config: user config dir: %w", err)
+	}
+	return filepath.Join(base, "deep-research"), nil
 }
 
 // loadLogin reads what `drsh login` saved. With no user config
@@ -504,8 +511,21 @@ func loadLogin() (*auth.Store, auth.Selection, error) {
 	return store, sel, err
 }
 
+// loadMu keeps loads apart: each puts the .env in the environment and reads
+// it back, and serve may load for a run and a question at once.
+var loadMu sync.Mutex
+
 // Load resolves configuration via the Dirs chain.
-func Load() (Config, error) {
+func Load() (Config, error) { return load(true) }
+
+// LoadSettings is Load without the stored keys, so no key command runs: for
+// a question about the configuration that a locked vault must not stop. It
+// is not a configuration to run on.
+func LoadSettings() (Config, error) { return load(false) }
+
+func load(withKeys bool) (Config, error) {
+	loadMu.Lock()
+	defer loadMu.Unlock()
 	dirs := Dirs()
 	if err := loadDotEnv(dirs); err != nil {
 		return Config{}, err
@@ -563,12 +583,7 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
-	store, sel, err := loadLogin()
-	if err != nil {
-		return Config{}, err
-	}
-	applyEnvDefaults(&cfg, v, sel)
-	if err := applyKeys(&cfg, v, store, sel); err != nil {
+	if err := applyLogin(&cfg, v, withKeys); err != nil {
 		return Config{}, err
 	}
 	if cfg.Provider != "openai" && cfg.Provider != "claude" {
@@ -587,8 +602,24 @@ func Load() (Config, error) {
 	if err := loadAgentConfig(&cfg, a, agentPath); err != nil {
 		return Config{}, err
 	}
+	// Under loadMu, so it goes with the settings read above.
+	cfg.Env = tools.NewEnv(os.Environ())
 
 	return cfg, nil
+}
+
+// applyLogin settles the provider and search settings on what login saved,
+// and with withKeys the keys they need.
+func applyLogin(cfg *Config, v *viper.Viper, withKeys bool) error {
+	store, sel, err := loadLogin()
+	if err != nil {
+		return err
+	}
+	applyEnvDefaults(cfg, v, sel)
+	if !withKeys {
+		return nil
+	}
+	return applyKeys(cfg, store, sel)
 }
 
 // expandHome expands a leading ~ in path to the home directory.
@@ -859,20 +890,143 @@ func embeddedConfig(name string) string {
 // loadDotEnv reads the config directory's .env. A project's own .env is not
 // read: most hold an OPENAI_API_KEY of their own, which silently replaced
 // the one deep-research was set up with whenever a run started there.
+//
+// Each load reads the file anew: a variable an earlier load took from it
+// follows an edit and goes when its line does, as `drsh serve` loads the
+// configuration again while it runs. Variables set outside the file are
+// never touched.
 func loadDotEnv(dirs []string) error {
-	var paths []string
+	vars := map[string]string{}
 	for _, d := range dirs {
-		paths = append(paths, filepath.Join(d, ".env"))
-	}
-	for _, p := range paths {
-		if err := godotenv.Load(p); err != nil {
+		p := filepath.Join(d, ".env")
+		got, err := godotenv.Read(p)
+		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}
+			// The parser's own error quotes the rest of the file, keys
+			// included, and serve shows a failed load in the browser.
+			var pathErr *fs.PathError
+			if !errors.As(err, &pathErr) {
+				err = errors.New("not valid: look for a quote left open or a line that is not NAME=value")
+			}
 			return fmt.Errorf("load %s: %w", p, err)
 		}
+		for _, k := range slices.Sorted(maps.Keys(got)) {
+			if name := envName(k); !hasKey(vars, name) {
+				vars[name] = got[k]
+			}
+		}
+	}
+	return dotEnv.apply(vars)
+}
+
+// envName is the one spelling a variable is kept under. Windows ignores case
+// in names, and one written in lower case was set there but not known for
+// the .env's when asked for by the name drsh uses.
+func envName(k string) string {
+	if runtime.GOOS == "windows" {
+		return strings.ToUpper(k)
+	}
+	return k
+}
+
+func hasKey(m map[string]string, k string) bool {
+	_, ok := m[k]
+	return ok
+}
+
+// dotEnvVars are the variables the last load put in the environment.
+type dotEnvVars struct {
+	mu   sync.Mutex
+	vars map[string]string
+}
+
+var dotEnv = dotEnvVars{vars: map[string]string{}}
+
+// apply makes the environment hold vars where nothing else set them, in
+// place of what the last call put there.
+func (d *dotEnvVars) apply(vars map[string]string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	loadShellRoots(vars)
+	before := maps.Clone(d.vars)
+	// A key command sees these variables: what it printed for the old ones
+	// is not the key for the new.
+	defer func() {
+		if !maps.Equal(before, d.vars) {
+			auth.ForgetCommands()
+		}
+	}()
+	for k, old := range d.vars {
+		_, kept := vars[k]
+		switch cur, set := os.LookupEnv(k); {
+		case !set || cur != old:
+			// Changed since by someone else, whose it now is.
+		case kept:
+			continue
+		default:
+			if err := os.Unsetenv(k); err != nil {
+				return err
+			}
+		}
+		delete(d.vars, k)
+	}
+	for k, v := range vars {
+		cur, set := os.LookupEnv(k)
+		if _, ours := d.vars[k]; set && !ours {
+			continue
+		}
+		if !set || cur != v {
+			if err := os.Setenv(k, v); err != nil {
+				return err
+			}
+		}
+		d.vars[k] = v
 	}
 	return nil
+}
+
+// loadShellRoots makes Go load its trusted certificates before vars change
+// which those are. It does so once per process, and loaded by a .env's they
+// stayed trusted after the .env dropped them; what the .env adds goes to the
+// clients instead (tools.Transport). macOS and Windows have the system's
+// loaded by now (tools.loadPlatformRoots).
+func loadShellRoots(vars map[string]string) {
+	if vars["SSL_CERT_FILE"] != "" || vars["SSL_CERT_DIR"] != "" {
+		_, _ = x509.SystemCertPool()
+	}
+}
+
+// set reports whether name holds the value a .env gave it. d.mu is held.
+func (d *dotEnvVars) set(name string) bool {
+	v, ours := d.vars[name]
+	return ours && v == os.Getenv(name)
+}
+
+// Fingerprint is the same for as long as every file Load reads holds the
+// same content. What only shows the configuration loads again only when it
+// changes: a load runs the stored "!command" keys, which may prompt for a
+// password.
+func Fingerprint() string {
+	var paths []string
+	for _, d := range Dirs() {
+		for _, f := range []string{".env", "config.yaml", "agent.yaml"} {
+			paths = append(paths, filepath.Join(d, f))
+		}
+	}
+	if dir, err := AuthDir(); err == nil {
+		paths = append(paths, filepath.Join(dir, auth.AuthFile), filepath.Join(dir, auth.ModelFile))
+	}
+	h := sha256.New()
+	for _, p := range paths {
+		b, err := os.ReadFile(p)
+		// Lengths and the error keep a missing file apart from an empty one,
+		// and one file's end apart from the next one's start.
+		_, _ = fmt.Fprintf(h, "%s %d %v\n", p, len(b), err)
+		_, _ = h.Write(b)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // strayKeys mark a working-directory file as deep-research's own: names no

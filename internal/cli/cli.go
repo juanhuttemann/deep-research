@@ -37,8 +37,12 @@ type Deps struct {
 	Limits limit.Store
 }
 
-// New builds the root CLI command.
+// New builds the root CLI command. A command runs on one load of the
+// configuration, however often it asks; serve, which outlives an edit to
+// it, calls load for each thing it does.
 func New(load func() (Deps, error)) *cobra.Command {
+	live := load
+	load = sync.OnceValues(load)
 	root := &cobra.Command{
 		Use:          "drsh",
 		Short:        "AI-powered deep research agent",
@@ -170,7 +174,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 		loginCmd(),
 		modelCmd(),
 		logoutCmd(),
-		serveCmd(load),
+		serveCmd(live),
 		askCmd(load),
 		kbCmd(),
 		updateCmd(),
@@ -192,8 +196,8 @@ func validateResearchFlags(cmd *cobra.Command, _ []string) error {
 	return err
 }
 
-// LoadDeps loads the configuration commands run on. main loads it once
-// per process; a session's /model loads it again.
+// LoadDeps loads the configuration commands run on. A session's /model
+// loads it again.
 func LoadDeps() (Deps, error) {
 	cfg, err := config.Load()
 	if err != nil {
@@ -209,6 +213,33 @@ func LoadDeps() (Deps, error) {
 		Config:    cfg,
 		Limits:    limit.Store{Path: path},
 	}, nil
+}
+
+// loadOnChange calls load again only when mark has changed since the last
+// load that worked. A failure is not kept: a locked password manager is
+// unlocked without any file changing.
+func loadOnChange(mark func() string, load func() (Deps, error)) func() (Deps, error) {
+	var (
+		mu     sync.Mutex
+		loaded bool
+		last   string
+		kept   Deps
+	)
+	return func() (Deps, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		// Taken before the load: a file written during it changes the next.
+		now := mark()
+		if loaded && now == last {
+			return kept, nil
+		}
+		d, err := load()
+		if err != nil {
+			return Deps{}, err
+		}
+		loaded, last, kept = true, now, d
+		return d, nil
+	}
 }
 
 // runInit writes the config files and, with --docker, a local SearXNG setup.
@@ -366,12 +397,21 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 				}
 			}
 			talks := newWebTalks(load, reports)
+			// A run and a question load the configuration themselves, so a
+			// "!command" key is as fresh as a run from the terminal has it.
+			// The page's own views ask often and send no key: they load
+			// again only when a file changed, not to run that command.
+			shown := loadOnChange(config.Fingerprint, load)
+			models := &webModels{load: shown}
 			kbBase := webKBBase(reports)
 			return web.Serve(cmd.Context(), addr, reports, webRun(load, reports, log),
 				web.Hooks{
 					Ask:      talks.ask,
-					Info:     webInfo(load),
+					Info:     webInfo(shown),
 					Plan:     webPlan,
+					Models:   models.list,
+					SetModel: models.pick,
+					Pin:      webPin(load),
 					Edit:     talks.edit,
 					Active:   talks.active,
 					KBSearch: webKBSearch(kbBase),
@@ -444,9 +484,7 @@ func webCheckpointLock(root *os.Root, name string) (any, func(bool), bool, error
 	return h, h.release, false, nil
 }
 
-// webInfo describes the setup from the same load a launch makes. serve loads
-// the configuration once, so this is the setup it started with, which is what
-// every run it launches uses.
+// webInfo describes the setup a run launched now uses.
 func webInfo(load func() (Deps, error)) web.InfoFunc {
 	return func() (any, error) {
 		d, err := load()
@@ -483,12 +521,29 @@ func webPlan(raw json.RawMessage, key, value string) (any, error) {
 	}{p, p.PerTopic(), ui.ReviewSettings(p)}, nil
 }
 
+// pinnedDeps is the context key of what webPin loaded.
+type pinnedDeps struct{}
+
+// webPin loads a run's configuration into its context, before the page shows
+// the run: loaded as it started, a run waiting for another load went on the
+// model picked meanwhile, which the menu had said was for the next one.
+func webPin(load func() (Deps, error)) func(context.Context) context.Context {
+	return func(ctx context.Context) context.Context {
+		d, err := load()
+		return context.WithValue(ctx, pinnedDeps{}, func() (Deps, error) { return d, err })
+	}
+}
+
 // webRun is a launch from the page: the same command as
 // `drsh --jsonl -p ...`, run in-process with the stream going to the
 // page. Reusing the command keeps one path for validation, the run deadline,
 // the history record and the done line on every outcome.
 func webRun(load func() (Deps, error), reports string, stderr io.Writer) web.RunFunc {
 	return func(ctx context.Context, r web.Request, w io.Writer) {
+		load := load
+		if pinned, ok := ctx.Value(pinnedDeps{}).(func() (Deps, error)); ok {
+			load = pinned
+		}
 		d, err := load()
 		if err != nil {
 			ui.JSONL{W: w}.Emit(doneEvent(ui.RunResult{}, err))
@@ -500,7 +555,9 @@ func webRun(load func() (Deps, error), reports string, stderr io.Writer) web.Run
 			return
 		}
 		out := &wroteTo{Writer: w}
-		cmd := New(load)
+		// The run keeps the configuration its settings were read against,
+		// whatever is saved from here on.
+		cmd := New(func() (Deps, error) { return d, nil })
 		cmd.SetArgs(args)
 		cmd.SetIn(in)
 		cmd.SetOut(out)
@@ -510,9 +567,25 @@ func webRun(load func() (Deps, error), reports string, stderr io.Writer) web.Run
 		// parse) writes nothing, and the page would wait on a run that never
 		// began.
 		cmd.SilenceErrors = true
-		if err := cmd.ExecuteContext(inProcess(ctx)); err != nil && !out.wrote {
+		if err := cmd.ExecuteContext(context.WithValue(inProcess(ctx), fitsCeiling{}, true)); err != nil && !out.wrote {
 			ui.JSONL{W: w}.Emit(doneEvent(ui.RunResult{}, err))
 		}
+	}
+}
+
+// fitsCeiling is the context key of a run from the page, whose resume takes
+// the configured concurrency when its checkpoint's is above it. Lowering it
+// refuses the checkpoint elsewhere, with --concurrency to answer that; the
+// page's Resume button has nothing to answer with.
+type fitsCeiling struct{}
+
+// fitCeiling lowers a resumed plan's concurrency for such a run.
+func fitCeiling(ctx context.Context, d Deps, st start) {
+	if ctx == nil { // a session's command, run without Execute
+		return
+	}
+	if fits, _ := ctx.Value(fitsCeiling{}).(bool); fits && st.resume != "" && st.plan != nil {
+		st.plan.Concurrency = min(st.plan.Concurrency, configuredConcurrency(d))
 	}
 }
 
@@ -1324,6 +1397,7 @@ func runStart(cmd *cobra.Command, d Deps, question string) (st start, err error)
 		_ = cmd.Flags().Set("reports", filepath.Join(reports, "replay"))
 	}
 	st.plan, st.question, err = givenPlan(cmd, d, st.trace, question)
+	fitCeiling(cmd.Context(), d, st)
 	return st, err
 }
 

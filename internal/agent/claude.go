@@ -18,6 +18,8 @@ import (
 	"github.com/microsoft/agent-framework-go/agent"
 	"github.com/microsoft/agent-framework-go/provider/anthropicprovider"
 	"github.com/microsoft/agent-framework-go/tool"
+
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // connectClaude picks how provider claude reaches the model: the user's own
@@ -43,13 +45,14 @@ func (a *impl) connectClaude(cfg Config, withTools bool) (newAgentFunc, error) {
 		return api, nil
 	}
 	if useClaudeCode(cfg) {
-		bin, _, err := claudeCodeLogin(context.Background())
+		env := claudeCodeEnv(cfg)
+		bin, _, err := claudeCodeLogin(context.Background(), env)
 		if err != nil && api != nil {
 			a.log(fmt.Sprintf("Claude Code's sign-in could not be read (%v); using the API key instead", err))
 		}
 		if bin != "" {
 			a.via = "claude-code"
-			cc := &claudeCode{bin: bin, model: cfg.ClaudeModel, impl: a, api: api}
+			cc := &claudeCode{bin: bin, env: env, model: cfg.ClaudeModel, impl: a, api: api}
 			return cc.newAgent, nil
 		}
 	}
@@ -80,14 +83,14 @@ const (
 
 // anthropicAgents builds agents on the Messages API, paid with key.
 func (a *impl) anthropicAgents(cfg Config, key string) newAgentFunc {
-	opts := []aoption.RequestOption{
+	opts := append(anthropicEnvOptions(cfg.Env),
 		aoption.WithAPIKey(key),
 		aoption.WithBaseURL(cfg.AnthropicBaseURL),
-		aoption.WithHTTPClient(providerHTTPClient()),
+		aoption.WithHTTPClient(providerHTTPClient(cfg.Env)),
 		// Retry policy lives in impl.call; see connect.
 		aoption.WithMaxRetries(0),
 		aoption.WithMiddleware(a.effortFallback, a.sniffServedModel),
-	}
+	)
 	if refusalFallback(cfg.AnthropicBaseURL, cfg.ClaudeModel) {
 		opts = append(opts, refusalFallbackOpts()...)
 	}
@@ -100,6 +103,24 @@ func (a *impl) anthropicAgents(cfg Config, key string) newAgentFunc {
 			Config:       agent.Config{Name: name, Tools: tools, RunOptions: []agent.Option{unstreamed}},
 		})
 	}
+}
+
+// anthropicEnvOptions are the options anthropic.NewClient takes from
+// variables drsh has no setting for, by the SDK's own precedence, read from
+// env instead of the process (see openAIEnvOptions). The SDK's profiles and
+// federation are other ways to a credential, and drsh always gives a key.
+func anthropicEnvOptions(env *tools.Env) []aoption.RequestOption {
+	opts := []aoption.RequestOption{aoption.WithoutEnvironmentDefaults()}
+	if v, _ := tools.LookupEnv(env.Vars(), "ANTHROPIC_API_KEY"); v != "" {
+		return opts
+	}
+	if v, _ := tools.LookupEnv(env.Vars(), "ANTHROPIC_AUTH_TOKEN"); v != "" {
+		return append(opts, aoption.WithAuthToken(v))
+	}
+	for k, v := range customHeaders(env, "ANTHROPIC_CUSTOM_HEADERS") {
+		opts = append(opts, aoption.WithHeader(k, v))
+	}
+	return opts
 }
 
 // fallbackBeta is the beta that takes fallbacks: "default".

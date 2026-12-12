@@ -219,6 +219,14 @@ func (s *Store) KeyFor(baseURL, provider string) (key, from string, err error) {
 	return "", "", nil
 }
 
+// HasKeyFor reports whether a key is stored for baseURL, without running the
+// command that prints it.
+func (s *Store) HasKeyFor(baseURL string) bool {
+	return slices.ContainsFunc(s.Providers(), func(id string) bool {
+		return SameEndpoint(s.creds[id].BaseURL, baseURL)
+	})
+}
+
 // SameEndpoint compares two base URLs, ignoring a trailing slash and case
 // in the scheme and host. An empty stored URL matches nothing.
 func SameEndpoint(a, b string) bool {
@@ -363,6 +371,14 @@ func Resolve(key string) (string, error) {
 	}
 	resolved[cmd] = resolvedKey{v, time.Now()}
 	return v, nil
+}
+
+// ForgetCommands drops what key commands printed, so each runs again when
+// its key is next needed.
+func ForgetCommands() {
+	resolvedMu.Lock()
+	defer resolvedMu.Unlock()
+	clear(resolved)
 }
 
 func runKeyCommand(command string) (string, error) {

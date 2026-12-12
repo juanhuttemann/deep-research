@@ -388,6 +388,9 @@ type SearchTools struct {
 	// set before the run's searches start and not changed during them.
 	Domains []string
 
+	// env is Options.Env, for the readers made on first use.
+	env *Env
+
 	// flights are the scrapes in progress, by canonical URL (see
 	// scrapeShared).
 	flightsMu sync.Mutex
@@ -411,7 +414,7 @@ type SearchTools struct {
 func (s *SearchTools) directReader() *DirectClient {
 	s.directOnce.Do(func() {
 		if s.Direct == nil {
-			c := NewDirectClient(0)
+			c := directClientIn(s.env, 0)
 			c.BuiltinPDF = DefaultDirectPDF()
 			s.Direct = c
 		}
@@ -426,7 +429,7 @@ func (s *SearchTools) namedReader() Scraper {
 	}
 	s.namedOnce.Do(func() {
 		if s.Named == nil {
-			c := NewDirectClient(0)
+			c := directClientIn(s.env, 0)
 			c.BuiltinPDF = DefaultDirectPDF()
 			s.Named = c
 		}

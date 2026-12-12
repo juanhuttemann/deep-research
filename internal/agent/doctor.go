@@ -134,7 +134,7 @@ func checkModel(ctx context.Context, cfg Config) Check {
 	}
 	var tier string
 	for _, p := range paths {
-		body, err := getJSON(ctx, base+p, cfg.OpenAIAPIKey)
+		body, err := getJSON(ctx, cfg.Env, base+p, cfg.OpenAIAPIKey)
 		if err != nil {
 			c.Detail = fmt.Sprintf("%s via %s: %v", cfg.OpenAIModel, host, err)
 			return c
@@ -157,7 +157,7 @@ func checkClaude(ctx context.Context, cfg Config) Check {
 	if !useClaudeCode(cfg) {
 		// Chosen over the subscription, or not Anthropic at all: the key is
 		// what a run would use, so the key is what to check.
-	} else if _, plan, err := claudeCodeLogin(ctx); plan != "" {
+	} else if _, plan, err := claudeCodeLogin(ctx, claudeCodeEnv(cfg)); plan != "" {
 		c.OK, c.Detail = true, fmt.Sprintf("%s via Claude Code (%s subscription)", cfg.ClaudeModel, plan)
 		return c
 	} else if err != nil {
@@ -182,8 +182,8 @@ func checkClaude(ctx context.Context, cfg Config) Check {
 	}
 	ctx, cancel := context.WithTimeout(ctx, diagnoseTimeout)
 	defer cancel()
-	client := anthropic.NewClient(aoption.WithAPIKey(key), aoption.WithBaseURL(cfg.AnthropicBaseURL),
-		aoption.WithHTTPClient(providerHTTPClient()), aoption.WithMaxRetries(0))
+	client := anthropic.NewClient(append(anthropicEnvOptions(cfg.Env), aoption.WithAPIKey(key), aoption.WithBaseURL(cfg.AnthropicBaseURL),
+		aoption.WithHTTPClient(providerHTTPClient(cfg.Env)), aoption.WithMaxRetries(0))...)
 	if err := lookUpClaudeModel(ctx, client, cfg.ClaudeModel, host); err != nil {
 		// The SDK's error text is the URL and the raw body; the status says it.
 		if status, _ := apiResponse(err); status != 0 {
@@ -239,7 +239,7 @@ func CheckModel(ctx context.Context, cfg Config) Check { return checkModel(ctx, 
 func ListModels(ctx context.Context, baseURL, key string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, diagnoseTimeout)
 	defer cancel()
-	body, err := getJSON(ctx, strings.TrimRight(baseURL, "/")+"/models", key)
+	body, err := getJSON(ctx, nil, strings.TrimRight(baseURL, "/")+"/models", key)
 	if err != nil {
 		return nil, err
 	}
@@ -304,7 +304,7 @@ func keyTier(body []byte, model string) string {
 	return s
 }
 
-func getJSON(ctx context.Context, u, key string) ([]byte, error) {
+func getJSON(ctx context.Context, env *tools.Env, u, key string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, diagnoseTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
@@ -312,7 +312,7 @@ func getJSON(ctx context.Context, u, key string) ([]byte, error) {
 		return nil, endpointError(u, err)
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
-	resp, err := providerHTTPClient().Do(req)
+	resp, err := providerHTTPClient(env).Do(req)
 	if err != nil {
 		return nil, endpointError(u, err)
 	}

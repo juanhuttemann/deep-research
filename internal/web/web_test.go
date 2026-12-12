@@ -146,7 +146,7 @@ func TestCursorsAcrossRunsAndGaps(t *testing.T) {
 	lines = 2
 	s.begin(Request{})
 	wait()
-	got, _, _, _ := s.since(-1)
+	got, _, _, _, _ := s.since(-1)
 	if len(got) != 3 {
 		t.Fatalf("first run replays %d lines, want start + 2", len(got))
 	}
@@ -158,14 +158,14 @@ func TestCursorsAcrossRunsAndGaps(t *testing.T) {
 	if s.start <= last {
 		t.Fatalf("second run starts at id %d, not after the first run's %d", s.start, last)
 	}
-	got, from, gap, _ := s.since(last)
+	got, from, gap, _, _ := s.since(last)
 	if !gap || from != s.base || len(got) != s.max {
 		t.Errorf("old cursor: gap=%v from=%d (base %d) lines=%d, want a gap and the %d kept lines", gap, from, s.base, len(got), s.max)
 	}
-	if _, _, gap, _ := s.since(s.base); gap {
+	if _, _, gap, _, _ := s.since(s.base); gap {
 		t.Error("a cursor inside the kept lines reported a gap")
 	}
-	if got, from, _, _ := s.since(1 << 62); from != s.base || len(got) != s.max {
+	if got, from, _, _, _ := s.since(1 << 62); from != s.base || len(got) != s.max {
 		t.Errorf("a cursor ahead of the stream did not restart at the run: from=%d lines=%d", from, len(got))
 	}
 }
@@ -1443,5 +1443,184 @@ func TestLaunchRevisitValidationAndStartEvent(t *testing.T) {
 	s.mu.Unlock()
 	if !strings.Contains(startLine, `"revisit":["a1.id.1","a1.id.2"]`) {
 		t.Errorf("start event missing revisit: %s", startLine)
+	}
+}
+
+func TestModelSwitchGoesToItsHook(t *testing.T) {
+	s := New(context.Background(), fstest.MapFS{}, nil)
+	do := func(method, path, kind, body string) (int, string) {
+		t.Helper()
+		req := httptest.NewRequest(method, "http://localhost"+path, strings.NewReader(body))
+		req.RemoteAddr = "127.0.0.1:40000"
+		req.Header.Set("Content-Type", kind)
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, req)
+		return w.Code, strings.TrimSpace(w.Body.String())
+	}
+	const js = "application/json"
+	if code, _ := do("GET", "/api/models", "", ""); code != http.StatusNotImplemented {
+		t.Errorf("no Models: %d, want 501", code)
+	}
+	if code, _ := do("POST", "/api/model", js, `{}`); code != http.StatusNotImplemented {
+		t.Errorf("no SetModel: %d, want 501", code)
+	}
+	var picked []string
+	s.Models = func() (any, error) { return []string{"a"}, nil }
+	s.SetModel = func(id string) (any, error) {
+		picked = append(picked, id)
+		if id == "bad" {
+			return nil, &StatusError{Code: http.StatusBadRequest, Err: errors.New("not saved")}
+		}
+		return []string{id}, nil
+	}
+	if code, body := do("GET", "/api/models", "", ""); code != http.StatusOK || body != `["a"]` {
+		t.Errorf("models: %d %s", code, body)
+	}
+	if code, body := do("POST", "/api/model", js, `{"id":"a"}`); code != http.StatusOK || body != `["a"]` {
+		t.Errorf("pick: %d %s", code, body)
+	}
+	if code, body := do("POST", "/api/model", js, `{"id":"bad"}`); code != http.StatusBadRequest || body != "not saved" {
+		t.Errorf("refused pick: %d %s", code, body)
+	}
+	for _, c := range []struct{ kind, body string }{{"text/plain", `{"id":"a"}`}, {js, `{`}} {
+		if code, _ := do("POST", "/api/model", c.kind, c.body); code < 400 {
+			t.Errorf("%s %s: %d, want a refusal", c.kind, c.body, code)
+		}
+	}
+	if len(picked) != 2 {
+		t.Errorf("hook called with %q, want the two well-formed picks", picked)
+	}
+}
+
+// The start line says a run has its configuration: it waits for Pin, which
+// holds the slot while every stream says so. A cancel drops the run at once,
+// with the configuration still loading.
+func TestStartWaitsForThePinnedConfiguration(t *testing.T) {
+	type key struct{}
+	pinning, pinned := make(chan struct{}, 2), make(chan struct{})
+	got, finish := make(chan any, 2), make(chan struct{})
+	s := New(context.Background(), fstest.MapFS{}, func(ctx context.Context, _ Request, w io.Writer) {
+		got <- ctx.Value(key{})
+		<-finish
+		_, _ = io.WriteString(w, `{"type":"done","status":"complete"}`+"\n")
+	})
+	s.Pin = func(ctx context.Context) context.Context {
+		pinning <- struct{}{}
+		<-pinned
+		return context.WithValue(ctx, key{}, "the configuration")
+	}
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	code := make(chan int, 1)
+	start := func() {
+		go func() { code <- launch(t, srv.URL) }()
+		<-pinning
+	}
+	start()
+	sc, closeStream := connect(t, srv.URL, "")
+	defer closeStream()
+	says := func(want ...string) {
+		t.Helper()
+		for i, ev := range readEvents(t, sc, len(want)) {
+			if !strings.Contains(ev.event+" "+ev.data, want[i]) {
+				t.Errorf("the stream says %+v, want %s", ev, want[i])
+			}
+		}
+	}
+	says("idle", `preparing {"launch":"`)
+	if c := launch(t, srv.URL); c != http.StatusConflict {
+		t.Errorf("a second launch meanwhile = %d, want 409", c)
+	}
+	// A cancel meant for another launch leaves this one.
+	if c := cancelRun(t, srv.URL, "?launch=other"); c != http.StatusConflict {
+		t.Errorf("another launch's cancel = %d, want 409", c)
+	}
+	if c := cancelRun(t, srv.URL, ""); c != http.StatusAccepted {
+		t.Errorf("cancel = %d, want 202", c)
+	}
+	if c := <-code; c != http.StatusServiceUnavailable {
+		t.Errorf("the cancelled launch = %d, want 503", c)
+	}
+	says(`preparing {"launch":""}`)
+
+	start()
+	says(`preparing {"launch":"`)
+	close(pinned)
+	if c := <-code; c != http.StatusAccepted {
+		t.Errorf("the next launch = %d, want 202", c)
+	}
+	says(`"type":"start"`, `preparing {"launch":""}`)
+	close(finish)
+	says(`"complete"`)
+	if v := <-got; v != "the configuration" || len(got) != 0 {
+		t.Errorf("the run's context holds %v, and %d more runs were made", v, len(got))
+	}
+}
+
+func cancelRun(t *testing.T, url, query string) int {
+	t.Helper()
+	resp, err := http.Post(url+"/api/cancel"+query, "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode
+}
+
+// A launch carries its name to the start line, and a cancel by that name
+// stops it and no other.
+func TestCancelNamesItsLaunch(t *testing.T) {
+	ended := make(chan struct{})
+	srv := httptest.NewServer(New(context.Background(), fstest.MapFS{}, func(ctx context.Context, _ Request, _ io.Writer) {
+		<-ctx.Done()
+		close(ended)
+	}).Handler())
+	defer srv.Close()
+	if c := post(t, srv.URL, `{"question":"q","launch":"mine"}`); c != http.StatusAccepted {
+		t.Fatalf("launch = %d", c)
+	}
+	sc, closeStream := connect(t, srv.URL, "")
+	defer closeStream()
+	if ev := readEvents(t, sc, 1)[0]; !strings.Contains(ev.data, `"launch":"mine"`) {
+		t.Errorf("start line = %s, want the launch's name", ev.data)
+	}
+	if c := cancelRun(t, srv.URL, "?launch=refused"); c != http.StatusConflict {
+		t.Errorf("the refused launch's cancel = %d, want 409", c)
+	}
+	select {
+	case <-ended:
+		t.Fatal("it stopped the other's run")
+	default:
+	}
+	if c := cancelRun(t, srv.URL, "?launch=mine"); c != http.StatusAccepted {
+		t.Errorf("its own cancel = %d, want 202", c)
+	}
+	<-ended
+}
+
+// A cancel that overtook its launch found nothing to stop, and the launch
+// ran: it could not be cancelled while its configuration was loading.
+func TestACancelBeforeItsLaunchRefusesIt(t *testing.T) {
+	ran := make(chan string, 1)
+	s := New(context.Background(), fstest.MapFS{}, func(_ context.Context, r Request, _ io.Writer) { ran <- r.Launch })
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	if c := cancelRun(t, srv.URL, "?launch=early"); c != http.StatusConflict {
+		t.Errorf("early cancel = %d, want 409", c)
+	}
+	if c := post(t, srv.URL, `{"question":"q","launch":"early"}`); c != http.StatusServiceUnavailable {
+		t.Errorf("the cancelled launch = %d, want 503", c)
+	}
+	if c := post(t, srv.URL, `{"question":"q","launch":"next"}`); c != http.StatusAccepted {
+		t.Errorf("the next launch = %d, want 202", c)
+	}
+	if got := <-ran; got != "next" {
+		t.Errorf("%q ran", got)
+	}
+	for range 2 * maxCancelled {
+		cancelRun(t, srv.URL, "?launch=gone")
+	}
+	if n := len(s.cancelled); n != maxCancelled {
+		t.Errorf("%d cancelled launches kept, want %d", n, maxCancelled)
 	}
 }

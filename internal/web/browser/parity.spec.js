@@ -1056,12 +1056,12 @@ test("knowledge base drawer searches captures, inspects verdicts, checks prior r
   expect(launched[0].revisit).toEqual(["a1.cap.fjord1", "a1.cap.glacier2"]);
 
   // Simulate clarify completion handing off to plan_only: revisits are forwarded.
-  await page.evaluate(() => {
+  await page.evaluate(launch => {
     const at = new Date(Date.now() + 5000).toISOString();
-    handle({ type: "start", time: at, clarify_only: true, question: "How do fjords evolve?", settings: { mode: "standard" }, revisit: ["a1.cap.fjord1", "a1.cap.glacier2"] });
+    handle({ type: "start", launch, time: at, clarify_only: true, question: "How do fjords evolve?", settings: { mode: "standard" }, revisit: ["a1.cap.fjord1", "a1.cap.glacier2"] });
     handle({ type: "clarify", questions: [] });
     handle({ type: "done", time: at, status: "complete" });
-  });
+  }, launched[0].launch);
   await expect.poll(() => launched.length).toBe(2);
   expect(launched[1].plan_only).toBe(true);
   expect(launched[1].revisit).toEqual(["a1.cap.fjord1", "a1.cap.glacier2"]);

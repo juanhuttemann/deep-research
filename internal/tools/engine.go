@@ -39,6 +39,9 @@ type Options struct {
 	LiteParsePath     string
 	LiteParseMaxPages int
 	LiteParseTimeout  time.Duration
+	// Env is the environment lit runs in, and whose proxies and trusted
+	// certificates the search and page clients use; nil for this process's.
+	Env *Env
 }
 
 // ErrSearchConfig marks a search setting that cannot work as written: an
@@ -55,22 +58,30 @@ var errNoKey = errors.New("no API key")
 func NewEngine(o Options, timeout time.Duration) (Searcher, error) {
 	switch name := strings.ToLower(strings.TrimSpace(o.Engine)); name {
 	case "", EngineSearXNG:
-		return NewSearXNGClient(o.SearXNGURL, timeout), nil
+		c := NewSearXNGClient(o.SearXNGURL, timeout)
+		c.HTTPClient.Transport = Transport(o.Env)
+		return c, nil
 	case EngineExa:
 		if o.ExaAPIKey == "" {
 			return nil, fmt.Errorf("%w: search_engine exa: %w: set EXA_API_KEY", ErrSearchConfig, errNoKey)
 		}
-		return NewExaClient(ExaURL, o.ExaAPIKey, 0), nil
+		c := NewExaClient(ExaURL, o.ExaAPIKey, 0)
+		c.HTTPClient.Transport = Transport(o.Env)
+		return c, nil
 	case EngineTavily:
 		if o.TavilyAPIKey == "" {
 			return nil, fmt.Errorf("%w: search_engine tavily: %w: set TAVILY_API_KEY", ErrSearchConfig, errNoKey)
 		}
-		return NewTavilyClient(TavilyURL, o.TavilyAPIKey, 0), nil
+		c := NewTavilyClient(TavilyURL, o.TavilyAPIKey, 0)
+		c.HTTPClient.Transport = Transport(o.Env)
+		return c, nil
 	case EngineBrave:
 		if o.BraveAPIKey == "" {
 			return nil, fmt.Errorf("%w: search_engine brave: %w: set BRAVE_API_KEY", ErrSearchConfig, errNoKey)
 		}
-		return NewBraveClient(BraveURL, o.BraveAPIKey, 0), nil
+		c := NewBraveClient(BraveURL, o.BraveAPIKey, 0)
+		c.HTTPClient.Transport = Transport(o.Env)
+		return c, nil
 	default:
 		return nil, fmt.Errorf("%w: search_engine: unknown %q (want searxng, exa, tavily, brave or off)", ErrSearchConfig, name)
 	}
@@ -99,17 +110,22 @@ func NewScraper(o Options, timeout time.Duration) (Scraper, error) {
 		}
 		fc := NewFirecrawlClient(o.FirecrawlURL, timeout)
 		fc.APIKey = o.FirecrawlAPIKey
+		fc.HTTPClient.Transport = Transport(o.Env)
 		return fc, nil
 	case EngineExa:
 		if o.ExaAPIKey == "" {
 			return nil, fmt.Errorf("%w: scraper exa: %w: set EXA_API_KEY", ErrSearchConfig, errNoKey)
 		}
-		return NewExaClient(ExaURL, o.ExaAPIKey, timeout), nil
+		c := NewExaClient(ExaURL, o.ExaAPIKey, timeout)
+		c.HTTPClient.Transport = Transport(o.Env)
+		return c, nil
 	case EngineTavily:
 		if o.TavilyAPIKey == "" {
 			return nil, fmt.Errorf("%w: scraper tavily: %w: set TAVILY_API_KEY", ErrSearchConfig, errNoKey)
 		}
-		return NewTavilyClient(TavilyURL, o.TavilyAPIKey, timeout), nil
+		c := NewTavilyClient(TavilyURL, o.TavilyAPIKey, timeout)
+		c.HTTPClient.Transport = Transport(o.Env)
+		return c, nil
 	case EngineBrave:
 		// Brave answers with snippets and reads no page.
 		return nil, fmt.Errorf("%w: scraper brave: Brave searches but reads no pages (want direct, firecrawl, exa, tavily or none)", ErrSearchConfig)
@@ -146,7 +162,7 @@ func NewSearchToolsFrom(o Options, timeout time.Duration) (*SearchTools, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &SearchTools{Engine: engine, Scraper: scraper, Named: namedDirect(o, scraper), Direct: revisitDirect(o), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
+	return &SearchTools{env: o.Env, Engine: engine, Scraper: scraper, Named: namedDirect(o, scraper), Direct: revisitDirect(o), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
 }
 
 // NewReader builds the tools that fetch the URLs a model suggests with web
@@ -157,13 +173,13 @@ func NewReader(o Options) (*SearchTools, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &SearchTools{Scraper: scraper, Named: namedDirect(o, scraper), Direct: revisitDirect(o), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
+	return &SearchTools{env: o.Env, Scraper: scraper, Named: namedDirect(o, scraper), Direct: revisitDirect(o), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
 }
 
 // newDirect is the built-in reader: HTML/plain text plus PDF extraction
 // (LiteParse when o names it, else the built-in pure-Go parser).
 func newDirect(o Options, timeout time.Duration) *DirectClient {
-	c := NewDirectClient(timeout)
+	c := directClientIn(o.Env, timeout)
 	c.Docs = NewLiteParse(o)
 	c.BuiltinPDF = DefaultDirectPDF()
 	return c

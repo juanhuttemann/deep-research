@@ -44,6 +44,9 @@ type LiteParse struct {
 	Path     string
 	MaxPages int
 	Timeout  time.Duration
+	// Env is the environment lit runs in and is looked up by; nil for this
+	// process's.
+	Env []string
 }
 
 // NewLiteParse is the parser o asks for, or nil when it names no lit
@@ -53,7 +56,7 @@ func NewLiteParse(o Options) *LiteParse {
 	if path == "" {
 		return nil
 	}
-	p := &LiteParse{Path: path, MaxPages: o.LiteParseMaxPages, Timeout: o.LiteParseTimeout}
+	p := &LiteParse{Path: path, MaxPages: o.LiteParseMaxPages, Timeout: o.LiteParseTimeout, Env: o.Env.Vars()}
 	if p.MaxPages <= 0 {
 		p.MaxPages = DefaultLiteParseMaxPages
 	}
@@ -69,12 +72,17 @@ func NewLiteParse(o Options) *LiteParse {
 func (p *LiteParse) Parse(parent context.Context, pdf []byte) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, p.Timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, p.Path, "parse", "-", "--format", "markdown", "--no-ocr",
+	bin, err := LookPathIn(p.Path, p.Env)
+	if err != nil {
+		return "", fmt.Errorf("liteparse: %w", err)
+	}
+	cmd := exec.CommandContext(ctx, bin, "parse", "-", "--format", "markdown", "--no-ocr",
 		"--max-pages", strconv.Itoa(p.MaxPages))
+	cmd.Env = p.Env
 	cmd.Stdin = bytes.NewReader(pdf)
 	out, stderr := &cappedBuffer{limit: litOutputLimit}, &cappedBuffer{limit: 4 << 10}
 	cmd.Stdout, cmd.Stderr = out, stderr
-	err := runTree(cmd)
+	err = runTree(cmd)
 	// The caller's stop is returned as it is: a search waiting on this
 	// read (scrapeShared) retries a read its leader's cancel or deadline
 	// ended, and the killed process's exit error or the timeout message
@@ -100,7 +108,12 @@ func (p *LiteParse) Parse(parent context.Context, pdf []byte) (string, error) {
 func (p *LiteParse) Version(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, p.Path, "--version")
+	bin, err := LookPathIn(p.Path, p.Env)
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.CommandContext(ctx, bin, "--version")
+	cmd.Env = p.Env
 	out := &cappedBuffer{limit: 4 << 10}
 	cmd.Stdout = out
 	if err := runTree(cmd); err != nil {

@@ -11,7 +11,7 @@ live in the config directory:
 | `auth.json` | API keys: the model provider's, and Exa's, Tavily's, Brave's and hosted Firecrawl's | `setup`, `login` |
 | `model.json` | the chosen provider, endpoint and model; no secrets | `setup`, `setup model`, `login`, `model` |
 | `config.yaml` | everything else; setup writes `search_engine`, `searxng_url`, `scraper` and `firecrawl_url` and leaves the rest as you wrote it | `setup search`, `setup scraper`, `init` (`init --docker` writes local SearXNG here), you |
-| `.env` | environment variables, read at start | you (`init` writes a commented template) |
+| `.env` | environment variables, read when drsh starts; `serve` reads it again for each run and question | you (`init` writes a commented template) |
 
 Environment variables still override all of it: for CI, and for a one-off
 run (`OPENAI_MODEL=x drsh -p ...`). `setup` (both interactive review and
@@ -35,7 +35,8 @@ wins, and the environment (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
 
 The config directory is `$DEEP_RESEARCH_CONFIG_DIR` when set, else
 `~/.config/deep-research/` (`%AppData%\deep-research` on Windows,
-`~/Library/Application Support/deep-research` on macOS). It is the only place
+`~/Library/Application Support/deep-research` on macOS). The `.env` in it
+cannot name another one. It is the only place
 `config.yaml` and `.env` are read from, so a run behaves the same whatever
 folder it starts in. A project's own `config/config.yaml` or `.env` is never
 read: most projects' `.env` holds an `OPENAI_API_KEY` of its own, which would
@@ -62,7 +63,7 @@ Two files, in `$DEEP_RESEARCH_CONFIG_DIR` when set, else
   atomically. A group- or world-readable file loads with a warning.
 - `model.json` holds the selection: provider, transport, endpoint and model;
   and under `recent`, the last ten selections before it, which a session's
-  `/model` offers.
+  `/model` and the serve page's model menu offer.
   It has no secrets.
 
 A search service's key is stored as its own entry, `service:exa`,
@@ -85,9 +86,10 @@ environment or `config.yaml` goes to the endpoint the environment and
 selection: `OPENAI_MODEL=x drsh -p ...` is a one-off run on `x`, and
 `login` warns when something in the environment overrides what it just saved.
 
-A key that starts with `!` is a command whose output is the key, run once per
-process with a 10-second limit, so the secret can stay in a password manager
-or the OS keychain:
+A key that starts with `!` is a command whose output is the key, so the
+secret can stay in a password manager or the OS keychain. It has a 10-second
+limit, and its output is used for five minutes before it is run again, or
+until an edit to the `.env` changes a variable the command would see:
 
 ```json
 {"openrouter": {"type": "api_key", "key": "!pass show openrouter", "base_url": "https://openrouter.ai/api/v1"}}

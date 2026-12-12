@@ -5,8 +5,18 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- The serve page switches models: click the model in the top bar to pick the
+  saved one or one used before it, as `/model` does in the terminal. The pick
+  is saved for later runs; a run already going keeps its model.
+
 ### Changed
 
+- `drsh serve` follows configuration changes without a restart: `drsh model`,
+  `drsh login`, `drsh setup` and edits to `config.yaml`, `agent.yaml` or the
+  config directory's `.env` apply from the next run or question. Variables
+  set in the shell still need one.
 - The serve page's Audit names each source by its site, path and query under
   the title, in the source list and in the inspector, so two pages of one
   site with the same title can be told apart. Two sources that would still
@@ -15,6 +25,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- A config directory's `.env` that sets `XDG_CONFIG_HOME` or
+  `DEEP_RESEARCH_CONFIG_DIR` no longer makes runs look for the saved keys and
+  model in another directory than `drsh login` saves them in.
 - A model that slipped into another language (a Chinese answer to an
   English question, for example) could name the follow-up round's rows in
   it and search in it. The check is by writing system, not language. For a

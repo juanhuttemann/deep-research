@@ -38,11 +38,14 @@ type DirectClient struct {
 
 func (c *DirectClient) readsPDF() bool { return c.Docs != nil || c.BuiltinPDF != nil }
 
-func NewDirectClient(timeout time.Duration) *DirectClient {
+func NewDirectClient(timeout time.Duration) *DirectClient { return directClientIn(nil, timeout) }
+
+// directClientIn is NewDirectClient trusting the certificates env names.
+func directClientIn(env *Env, timeout time.Duration) *DirectClient {
 	if timeout <= 0 || timeout > 20*time.Second {
 		timeout = 20 * time.Second
 	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport := Transport(env)
 	// Resolve and dial the checked address ourselves: checking the hostname
 	// alone would let a redirect or DNS rebinding reach a private service.
 	transport.Proxy = nil

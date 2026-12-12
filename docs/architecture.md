@@ -688,7 +688,7 @@ internal/
   auth      auth.json (stored keys, 0600, atomic, each bound to its
             endpoint; "!command" keys; search services' keys as flat
             "service:<name>" entries) and model.json (the selection, and
-            the ones before it for /model)
+            the ones before it for /model and the serve page)
   catalog   the provider/model list for login: Catwalk's catalog, a
             snapshot embedded, refreshed and cached when online
   cli       cobra commands (run / ask / serve / list / setup / init /
@@ -696,7 +696,8 @@ internal/
             steps, its review, checks and the order files are saved in
   config    config resolution (env > login's selection > config dir >
             embedded defaults; stored key > env key) + the config dir's
-            .env; never the working directory. Also what setup needs from
+            .env, read anew by each load, and a fingerprint of those files,
+            by which `serve` knows its page is out of date; never the working directory. Also what setup needs from
             it: a draft resolved as a run would, the variables that would
             override it, and config.yaml with only setup's keys changed
   limit     the AIMD limiter a run puts in front of the model provider and
@@ -715,6 +716,8 @@ internal/
             many instances, searx.space discovery; Exa; Tavily; Brave) and
             scrapers behind Scraper (Firecrawl, Exa, Tavily) — HTTP clients;
             the --domains list: parsing, scoping and the preflight check
+            Env: the variables a run's clients and programs go by (proxy,
+            certificates, PATH), kept as they were when its config loaded
   update    `update`: latest release from GitHub, checksum-verified,
             installed over the running binary
   ui        live terminal frame, event sinks (TUI / JSONL), md+pdf+json export;

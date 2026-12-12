@@ -41,6 +41,12 @@ import (
 // When a search engine is configured (SearchEnabled), research uses the real
 // search+scrape tools; otherwise the search agent (LLM) is used.
 type Config struct {
+	// Env is the environment of the programs a run starts (Claude Code,
+	// LiteParse), as it was when the configuration was loaded; nil for this
+	// process's. `drsh serve` follows edits to the .env while a run goes on,
+	// and a token or PATH changed there must not reach that run.
+	Env *tools.Env
+
 	AnalyzerInstructions    string
 	FollowUpInstructions    string
 	FactCheckerInstructions string
@@ -119,6 +125,7 @@ func (c Config) SearchOptions() tools.Options {
 		Scraper: c.Scraper, FirecrawlURL: c.FirecrawlURL, FirecrawlAPIKey: c.FirecrawlAPIKey,
 		ExaAPIKey: c.ExaAPIKey, TavilyAPIKey: c.TavilyAPIKey, BraveAPIKey: c.BraveAPIKey,
 		LiteParsePath: c.LiteParsePath, LiteParseMaxPages: c.LiteParseMaxPages, LiteParseTimeout: c.LiteParseTimeout,
+		Env: c.Env,
 	}
 }
 
@@ -715,6 +722,7 @@ func New(cfg Config) (Assistant, error) {
 		}
 		impl.searchTools = st
 		impl.github = tools.NewGitHubClient(impl.timeout)
+		impl.github.HTTPClient.Transport = tools.Transport(cfg.Env)
 		return impl, nil
 	}
 	reader, err := tools.NewReader(cfg.SearchOptions())
@@ -756,10 +764,10 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 	// not as http.Client.Timeout: that one also caps reading the response
 	// body, so a report the model was still streaming died mid-write with
 	// "error reading response body" and no chance to retry.
-	client := openai.NewClient(
+	opts := append(openAIEnvOptions(cfg.Env),
 		option.WithBaseURL(cfg.OpenAIBaseURL),
 		option.WithAPIKey(key),
-		option.WithHTTPClient(providerHTTPClient()),
+		option.WithHTTPClient(providerHTTPClient(cfg.Env)),
 		// The SDK retries twice by default, underneath impl.call's own loop.
 		// Nested, the two multiply — up to nine HTTP attempts for one phase —
 		// and the inner loop re-dials hosts the outer one has already judged
@@ -768,6 +776,9 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 		option.WithMaxRetries(0),
 		option.WithMiddleware(impl.effortFallback, impl.outputLimitFallback, impl.sniffServedModel),
 	)
+	// Not openai.NewClient, which adds what the process's environment holds
+	// by now. Chat completions are all the agents use.
+	client := openai.Client{Options: opts, Chat: openai.NewChatService(opts...)}
 	return impl, func(name, instructions string, tools []tool.Tool) *agent.Agent {
 		return openaiprovider.NewChatCompletionsAgent(client, openaiprovider.AgentConfig{
 			Model:        cfg.OpenAIModel,
@@ -775,6 +786,37 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 			Config:       agent.Config{Name: name, Tools: tools},
 		})
 	}, nil
+}
+
+// openAIEnvOptions are the options openai.NewClient takes from variables
+// drsh has no setting for, read from env instead of the process: a request
+// must not carry one load's key and the next one's organization.
+func openAIEnvOptions(env *tools.Env) []option.RequestOption {
+	opts := []option.RequestOption{option.WithEnvironmentProduction()}
+	if v, ok := tools.LookupEnv(env.Vars(), "OPENAI_ORG_ID"); ok {
+		opts = append(opts, option.WithOrganization(v))
+	}
+	if v, ok := tools.LookupEnv(env.Vars(), "OPENAI_PROJECT_ID"); ok {
+		opts = append(opts, option.WithProject(v))
+	}
+	for k, v := range customHeaders(env, "OPENAI_CUSTOM_HEADERS") {
+		opts = append(opts, option.WithHeader(k, v))
+	}
+	return opts
+}
+
+// customHeaders yields the "Name: value" lines of env's variable name, as
+// both SDKs read theirs.
+func customHeaders(env *tools.Env, name string) iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		lines, _ := tools.LookupEnv(env.Vars(), name)
+		for line := range strings.SplitSeq(lines, "\n") {
+			k, v, ok := strings.Cut(line, ":")
+			if ok && !yield(strings.TrimSpace(k), strings.TrimSpace(v)) {
+				return
+			}
+		}
+	}
 }
 
 type impl struct {
@@ -1379,9 +1421,9 @@ func retryWait(err error, attempt int) time.Duration {
 // connection setup and nothing else: Client.Timeout is deliberately left zero
 // because it also caps reading the response body, which would kill a report
 // the model is still streaming. The transport is cloned from the default so
-// proxy support, pooling and HTTP/2 survive.
-func providerHTTPClient() *http.Client {
-	tr := http.DefaultTransport.(*http.Transport).Clone()
+// pooling and HTTP/2 survive, with the proxies of env (see tools.Transport).
+func providerHTTPClient(env *tools.Env) *http.Client {
+	tr := tools.Transport(env)
 	tr.DialContext = (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}).DialContext
 	return &http.Client{Transport: tr}
 }

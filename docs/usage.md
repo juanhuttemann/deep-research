@@ -1004,11 +1004,30 @@ discarded.
   hosts. Page text comes from `firecrawl`,
   `exa`, `tavily`, `page text included` when the engine sends it with each
   result, or `snippets only`; a search setting a run would refuse shows
-  `not usable:` with the reason. It is the configuration `serve` loaded
-  when it started (`/api/info`), which is what every run it launches uses:
-  restart `serve` after `drsh model` to change it. Hover a chip for
-  the full text.
-- One run at a time: a second launch is refused until the first ends.
+  `not usable:` with the reason. Hover a chip for the full text.
+- Click the model to switch it: the menu lists the model saved and the ones
+  picked before it, as [`/model`](#a-bare-drsh) does. A pick is saved for
+  every later `drsh` run, not only this page's, and the next question about a
+  report uses it too. On a Claude model those questions need an Anthropic API
+  key, the subscription's too: Claude Code runs the research but cannot answer
+  them. A model set in the environment (`OPENAI_MODEL`, `.env`) still wins,
+  and the menu says so. A model whose provider has no key any more is
+  refused, and so is a Claude subscription's with Claude Code signed out and
+  no Anthropic API key to use instead. For a model not listed, run
+  `drsh model` in a terminal.
+- A configuration change needs no restart: `drsh model`, `drsh login`, `drsh
+  setup` and edits to `config.yaml`, `agent.yaml` or the config directory's
+  `.env` take effect on the next run or question, and show when the page is
+  refreshed. A run already going keeps the settings it started with. That
+  includes the proxy (`HTTPS_PROXY`) and the trusted certificates
+  (`SSL_CERT_FILE`) a `.env` names. Variables set in the shell that started
+  `serve` are read once: those need a restart. Resuming a run from the page
+  takes the configured concurrency when the run had more. A file that no
+  longer loads fails the next run with the reason, which the start screen
+  shows too.
+- One run at a time: a second launch is refused until the first ends. While
+  a launch waits for its configuration (a key command asking a password
+  manager, for example) the page says "starting", and Cancel drops it.
 - Closing or reloading the tab does not cancel the run; the Cancel button
   does. A dropped connection resumes from the last event it saw
   (`Last-Event-ID`); a reloaded tab replays the run from the events the

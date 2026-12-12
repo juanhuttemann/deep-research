@@ -452,16 +452,9 @@ func chooseModel(cmd *cobra.Command, noColor bool, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	cur, ok, err := auth.LoadSelection(dir)
+	sels, ok, err := savedModels(dir)
 	if err != nil {
 		return err
-	}
-	sels, err := auth.Recent(dir)
-	if err != nil {
-		return err
-	}
-	if ok {
-		sels = append([]auth.Selection{cur}, sels...)
 	}
 	rows := make([]ui.Choice, 0, len(sels)+1)
 	for i, sel := range sels {
@@ -484,4 +477,21 @@ func chooseModel(cmd *cobra.Command, noColor bool, out io.Writer) error {
 	fmt.Fprintf(out, "using %s · %s\n", sels[i].Provider, sels[i].Model)
 	warnOverrides(out, sels[i])
 	return nil
+}
+
+// savedModels lists the model saved in dir, when current says there is one,
+// then those picked before it: what /model and the serve page's menu offer.
+func savedModels(dir string) (sels []auth.Selection, current bool, err error) {
+	cur, ok, err := auth.LoadSelection(dir)
+	if err != nil {
+		return nil, false, err
+	}
+	recent, err := auth.Recent(dir)
+	if err != nil {
+		return nil, false, err
+	}
+	if ok {
+		return append([]auth.Selection{cur}, recent...), true, nil
+	}
+	return recent, false, nil
 }

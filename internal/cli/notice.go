@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/juanhuttemann/deep-research/internal/config"
+	"github.com/juanhuttemann/deep-research/internal/tools"
 	"github.com/juanhuttemann/deep-research/internal/ui"
 	"github.com/juanhuttemann/deep-research/internal/update"
 )
@@ -21,7 +23,7 @@ var (
 	refreshCheck     = func(path string) {
 		// Best effort and unheard: a check that fails is stamped and tried
 		// again tomorrow, and nobody is waiting for it.
-		_, _ = update.Client{}.Refresh(context.Background(), path, time.Now)
+		_, _ = update.Client{HTTP: &http.Client{Transport: tools.Transport(nil)}}.Refresh(context.Background(), path, time.Now)
 	}
 )
 

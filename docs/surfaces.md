@@ -76,6 +76,9 @@ JavaScript functions in `index.html` that draw it on the page.
   warning when the scraper seems down, and the notices for a reconnect, a
   server restart or lost early events have no terminal counterpart. The
   terminal is the process running the run, so it has none of those failures.
+  Nor has it the page's "starting", shown with a Cancel while a launch waits
+  for its configuration: the terminal loads its own before it asks for the
+  question.
 - **Claims in the audit.** The page's audit names claims "Claim #1",
   conclusions "Conclusion #1" and recommendations "Recommendation #1". The
   terminal has no audit view: its report names claims in words (`names.go`).
@@ -90,6 +93,12 @@ JavaScript functions in `index.html` that draw it on the page.
   and Esc leaves the picker. The page has no highlighted row: Enter opens
   the top match, Esc clears the search and, with it already empty, leaves
   the box, and `/` puts the cursor in the box.
+- **Switching the model.** The terminal's `/model` and the menu on the
+  page's model name list the same saved models (`savedModels`) and save a
+  pick the same way. `/model` also opens every provider's models; the page
+  names `drsh model` for that, since a new provider needs a key and the
+  browser never takes one. This is setup, not a run's view, so it has no row
+  in the table; `setup.spec.js` tests it.
 - **Update notice.** A newer release is named on the terminal's start
   screen (`ui.UpdateNote`) and in `drsh serve`'s banner, never on the page.
   The terminal that launched serve already says it, and the page is about

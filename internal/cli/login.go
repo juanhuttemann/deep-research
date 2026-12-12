@@ -18,6 +18,7 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/catalog"
 	"github.com/juanhuttemann/deep-research/internal/config"
 	"github.com/juanhuttemann/deep-research/internal/setup"
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // These commands load no config: they are how a machine with none, or with
@@ -72,7 +73,7 @@ func runLogin(cmd *cobra.Command, _ []string) error {
 
 // loadCatalog is swapped out by tests, which must not reach Catwalk.
 var loadCatalog = func(ctx context.Context) []catalog.Provider {
-	return catalog.Load(ctx, http.DefaultClient, catalog.URL, catalog.CacheDir())
+	return catalog.Load(ctx, &http.Client{Transport: tools.Transport(nil)}, catalog.URL, catalog.CacheDir())
 }
 
 // loginState is what login reads before showing anything.
@@ -225,15 +226,24 @@ func warnOverrides(w io.Writer, sel auth.Selection) {
 	if err != nil {
 		return
 	}
+	if note := overrideNote(cfg, sel); note != "" {
+		fmt.Fprintln(w, "note: "+note)
+	}
+}
+
+// overrideNote says that a run on cfg does not use sel, and what to check;
+// "" when it does.
+func overrideNote(cfg config.Config, sel auth.Selection) string {
 	model, base := cfg.OpenAIModel, cfg.OpenAIBaseURL
 	if cfg.Provider == catalog.TransportClaude {
 		model, base = cfg.ClaudeModel, cfg.AnthropicBaseURL
 	}
-	if cfg.Provider != sel.Transport || model != sel.Model || !auth.SameEndpoint(base, sel.BaseURL) {
-		fmt.Fprintf(w, "note: the environment overrides this choice (a run uses provider %s, %s at %s);"+
-			" check DEEP_RESEARCH_PROVIDER, OPENAI_* and ANTHROPIC_* in your shell and .env\n",
-			cfg.Provider, model, shownURL(base))
+	if cfg.Provider == sel.Transport && model == sel.Model && auth.SameEndpoint(base, sel.BaseURL) {
+		return ""
 	}
+	return fmt.Sprintf("the environment overrides this choice (a run uses provider %s, %s at %s);"+
+		" check DEEP_RESEARCH_PROVIDER, OPENAI_* and ANTHROPIC_* in your shell and .env",
+		cfg.Provider, model, shownURL(base))
 }
 
 // scriptedLogin is login without the picker, for scripts and CI. The key

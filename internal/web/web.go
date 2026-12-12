@@ -8,6 +8,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -40,6 +41,9 @@ var page []byte
 // or the edited plan itself (--plan). The plan passes through as the page
 // wrote it; the run checks it.
 type Request struct {
+	// Launch names this launch, for a cancel to say which it means; the
+	// server makes one up when the client sends none.
+	Launch   string `json:"launch,omitempty"`
 	Question string `json:"question,omitempty"`
 	// Settings are the page's choices by setting key, drawn from the list
 	// /api/info serves; the cli turns each into its flag.
@@ -144,6 +148,13 @@ type Hooks struct {
 	KBSearch KBSearchFunc
 	KBShow   KBShowFunc
 	KBCheck  KBCheckFunc
+	Models   ModelsFunc
+	SetModel SetModelFunc
+	// Pin returns a run's context with the configuration it will use in it.
+	// It is called before the run is announced, and may take its time: from
+	// then on the page says that a change is for the next run. A run cancelled
+	// meanwhile is dropped without waiting for it.
+	Pin func(ctx context.Context) context.Context
 	// Locked reports whether a checkpoint in root is owned by an active run
 	// (in this process or another).
 	Locked func(root *os.Root, name string) bool
@@ -179,6 +190,14 @@ func (e *StatusError) Unwrap() error { return e.Err }
 // empty object.
 type InfoFunc func() (any, error)
 
+// ModelsFunc lists the models the page may switch to. Any JSON-encodable
+// value.
+type ModelsFunc func() (any, error)
+
+// SetModelFunc saves the listed model id names for the runs launched from
+// now on, and returns the list after it. A run already going keeps its own.
+type SetModelFunc func(id string) (any, error)
+
 // PlanFunc re-derives a plan the page's review edited, and applies the
 // review setting key to value when key is set: the budget and what a
 // setting changes are worked out where the terminal brief works them out,
@@ -213,6 +232,11 @@ type Server struct {
 	KBSearch KBSearchFunc
 	KBShow   KBShowFunc
 	KBCheck  KBCheckFunc
+	// Models and SetModel back the model menu; nil refuses each.
+	Models   ModelsFunc
+	SetModel SetModelFunc
+	// Pin is Hooks.Pin; nil leaves the context as it is.
+	Pin func(ctx context.Context) context.Context
 	// Locked probes whether a checkpoint in root is owned by an active run.
 	Locked func(root *os.Root, name string) bool
 	// Lock acquires a checkpoint's OS lock in root for resume or discard.
@@ -225,6 +249,12 @@ type Server struct {
 
 	mu     sync.Mutex
 	cancel context.CancelFunc // nil when no run is active
+	// preparing is whether the active run waits for Pin, not yet announced.
+	preparing bool
+	launchID  string // the active run's Request.Launch
+	// cancelled are the last launches a cancel named that were not active: a
+	// cancel can arrive before its launch, which is then refused.
+	cancelled []string
 	// Ids are one counter across runs, seeded from the clock: a browser
 	// holding an id from the previous run, or from before a restart, must
 	// never be ahead of the run now streaming, or it would skip all of it.
@@ -257,6 +287,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/events", s.events)
 	mux.HandleFunc("GET /api/runs", s.runs)
 	mux.HandleFunc("GET /api/info", s.info)
+	mux.HandleFunc("GET /api/models", s.models)
+	mux.HandleFunc("POST /api/model", s.setModel)
 	mux.HandleFunc("DELETE /api/runs/{name}", s.discard)
 	mux.HandleFunc("POST /api/run", s.launch)
 	mux.HandleFunc("POST /api/cancel", s.stop)
@@ -292,7 +324,8 @@ func NewDir(ctx context.Context, reports string, run RunFunc, h Hooks) (*Server,
 	s.remove = root.Remove
 	s.Ask, s.Info, s.Plan, s.Edit, s.Active = h.Ask, h.Info, h.Plan, h.Edit, h.Active
 	s.KBSearch, s.KBShow, s.KBCheck = h.KBSearch, h.KBShow, h.KBCheck
-	s.Locked, s.Lock = h.Locked, h.Lock
+	s.Models, s.SetModel = h.Models, h.SetModel
+	s.Pin, s.Locked, s.Lock = h.Pin, h.Locked, h.Lock
 	return s, root.Close, nil
 }
 
@@ -387,6 +420,37 @@ func (s *Server) info(w http.ResponseWriter, _ *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// models serves the models the page may switch to.
+func (s *Server) models(w http.ResponseWriter, _ *http.Request) {
+	if s.Models == nil {
+		http.Error(w, "switching models is not available", http.StatusNotImplemented)
+		return
+	}
+	got, err := s.Models()
+	writeResult(w, got, err)
+}
+
+// setModel switches the model runs launched from now on use.
+func (s *Server) setModel(w http.ResponseWriter, r *http.Request) {
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
+		http.Error(w, "model takes application/json", http.StatusUnsupportedMediaType)
+		return
+	}
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := decodeBody(w, r, 4<<10, &req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if s.SetModel == nil {
+		http.Error(w, "switching models is not available", http.StatusNotImplemented)
+		return
+	}
+	got, err := s.SetModel(req.ID)
+	writeResult(w, got, err)
 }
 
 // run is one past run's .json artifact, or an interrupted run's checkpoint,
@@ -559,6 +623,9 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 	// A change to a plan ends at the plan; the page reads which step it is
 	// from the start line.
 	req.PlanOnly = req.PlanOnly || req.Refine != ""
+	if req.Launch == "" {
+		req.Launch = rand.Text()
+	}
 	if code, msg := s.begin(req); code != 0 {
 		http.Error(w, msg, code)
 		return
@@ -621,27 +688,93 @@ func (s *Server) statCheckpoint(name string) (int, string) {
 // held until the run function returns, which is after its artifacts, its
 // history record and its done line are written.
 func (s *Server) begin(req Request) (int, string) {
+	runCtx, release, code, msg := s.claim(req)
+	if code != 0 {
+		return code, msg
+	}
+	// With the slot claimed but s.mu let go: loading the configuration can
+	// wait on a password manager, and the streams must not wait with it.
+	if runCtx = s.pin(runCtx); runCtx == nil {
+		release()
+		return http.StatusServiceUnavailable, cancelledMsg
+	}
+	s.announce(req)
+	go func() {
+		defer release()
+		s.run(runCtx, req, s)
+	}()
+	return 0, ""
+}
+
+// pin is s.Pin, or nil when ctx is cancelled first.
+func (s *Server) pin(ctx context.Context) context.Context {
+	if s.Pin == nil {
+		return ctx
+	}
+	s.mu.Lock()
+	s.preparing = true
+	s.signalLocked()
+	s.mu.Unlock()
+	done := make(chan context.Context, 1)
+	go func() { done <- s.Pin(ctx) }()
+	select {
+	case pinned := <-done:
+		if ctx.Err() == nil {
+			return pinned
+		}
+	case <-ctx.Done():
+	}
+	return nil
+}
+
+// cancelledMsg goes with a 503, not a conflict, which the page's follow-on
+// launches try again.
+const cancelledMsg = "The run was cancelled before it started."
+
+// maxCancelled bounds Server.cancelled: a launch follows its cancel at once.
+const maxCancelled = 32
+
+// claim takes the run slot, and a resumed run's checkpoint. release lets go
+// of both.
+func (s *Server) claim(req Request) (runCtx context.Context, release func(), code int, msg string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if slices.Contains(s.cancelled, req.Launch) {
+		return nil, nil, http.StatusServiceUnavailable, cancelledMsg
+	}
 	if s.cancel != nil {
-		return http.StatusConflict, "a run is already active"
+		return nil, nil, http.StatusConflict, "a run is already active"
 	}
 	var held any
-	var release func(bool)
+	var unlock func(bool)
 	if req.Resume != "" {
-		var code int
-		var msg string
-		held, release, code, msg = s.lockResume(req.Resume)
-		if code != 0 {
-			return code, msg
+		if held, unlock, code, msg = s.lockResume(req.Resume); code != 0 {
+			return nil, nil, code, msg
 		}
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
-	runCtx := ctx
+	runCtx = ctx
 	if held != nil {
 		runCtx = context.WithValue(ctx, checkpointLockKey{}, held)
 	}
-	s.cancel = cancel
+	s.cancel, s.launchID = cancel, req.Launch
+	return runCtx, func() {
+		if unlock != nil {
+			defer unlock(false)
+		}
+		s.mu.Lock()
+		s.cancel, s.preparing = nil, false
+		s.signalLocked()
+		s.mu.Unlock()
+		cancel()
+	}, 0, ""
+}
+
+// announce clears the last run's events and writes the new one's start line.
+func (s *Server) announce(req Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.preparing = false // told with the start line, so no tab looks idle between
 	s.start = s.base + int64(len(s.lines))
 	s.base, s.lines, s.partial = s.start, nil, nil
 	// The first line of every run, so a tab showing the last one knows to
@@ -656,17 +789,6 @@ func (s *Server) begin(req Request) (int, string) {
 		Request
 	}{"start", time.Now(), shown})
 	s.appendLocked(start)
-	go func() {
-		if release != nil {
-			defer release(false)
-		}
-		s.run(runCtx, req, s)
-		s.mu.Lock()
-		s.cancel = nil
-		s.mu.Unlock()
-		cancel()
-	}()
-	return 0, ""
 }
 
 // discard deletes an interrupted run's checkpoint: the work it saved is given
@@ -1023,7 +1145,7 @@ func parseKBLimit(raw string) (int, error) {
 	return n, nil
 }
 
-func writeKBResult(w http.ResponseWriter, got any, err error) {
+func writeResult(w http.ResponseWriter, got any, err error) {
 	if err != nil {
 		var se *StatusError
 		if errors.As(err, &se) {
@@ -1057,7 +1179,7 @@ func (s *Server) kbSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	got, err := s.KBSearch(r.Context(), q, limit)
-	writeKBResult(w, got, err)
+	writeResult(w, got, err)
 }
 
 func (s *Server) kbShow(w http.ResponseWriter, r *http.Request) {
@@ -1075,7 +1197,7 @@ func (s *Server) kbShow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	got, err := s.KBShow(r.Context(), id)
-	writeKBResult(w, got, err)
+	writeResult(w, got, err)
 }
 
 func (s *Server) kbCheck(w http.ResponseWriter, r *http.Request) {
@@ -1098,7 +1220,7 @@ func (s *Server) kbCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	got, err := s.KBCheck(r.Context(), q, limit)
-	writeKBResult(w, got, err)
+	writeResult(w, got, err)
 }
 
 // plan answers the review's edits with the plan as the run would take it.
@@ -1129,12 +1251,21 @@ func (s *Server) plan(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(got)
 }
 
-func (s *Server) stop(w http.ResponseWriter, _ *http.Request) {
+// stop cancels the active run. With ?launch= it cancels that launch and no
+// other, also when the launch has yet to arrive: of two tabs launching at
+// once, the refused one's cancel stopped the other's run.
+func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("launch")
 	s.mu.Lock()
 	cancel := s.cancel
+	if id != "" && (cancel == nil || id != s.launchID) {
+		cancel = nil
+		s.cancelled = append(s.cancelled, id)
+		s.cancelled = s.cancelled[max(0, len(s.cancelled)-maxCancelled):]
+	}
 	s.mu.Unlock()
 	if cancel == nil {
-		http.Error(w, "no run is active", http.StatusConflict)
+		http.Error(w, "that run is not active", http.StatusConflict)
 		return
 	}
 	cancel()
@@ -1164,15 +1295,20 @@ func (s *Server) appendLocked(line []byte) {
 		s.lines = s.lines[1:]
 		s.base++
 	}
+	s.signalLocked()
+}
+
+// signalLocked wakes every stream.
+func (s *Server) signalLocked() {
 	close(s.changed)
 	s.changed = make(chan struct{})
 }
 
 // since returns the lines after cursor, the id of the first, whether lines
-// between the cursor and them were dropped, and the channel that signals the
-// next append. A cursor from an earlier run, a malformed one, or one ahead of
+// between the cursor and them were dropped, the launch being prepared if any,
+// and the channel that signals the next change. A cursor from an earlier run, a malformed one, or one ahead of
 // the stream (a counter from another process) starts at the current run.
-func (s *Server) since(cursor int64) (lines [][]byte, from int64, gap bool, changed <-chan struct{}) {
+func (s *Server) since(cursor int64) (lines [][]byte, from int64, gap bool, preparing string, changed <-chan struct{}) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := s.base + int64(len(s.lines))
@@ -1183,7 +1319,10 @@ func (s *Server) since(cursor int64) (lines [][]byte, from int64, gap bool, chan
 	if from < s.base {
 		from, gap = s.base, true
 	}
-	return slices.Clone(s.lines[from-s.base:]), from, gap, s.changed
+	if s.preparing {
+		preparing = s.launchID
+	}
+	return slices.Clone(s.lines[from-s.base:]), from, gap, preparing, s.changed
 }
 
 // events streams the current run as SSE, resuming after Last-Event-ID.
@@ -1209,9 +1348,10 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	}
 	ping := time.NewTicker(ssePing)
 	defer ping.Stop()
+	told := ""
 	for {
 		_ = rc.SetWriteDeadline(time.Now().Add(sseWriteTimeout))
-		lines, from, gap, changed := s.since(cursor)
+		lines, from, gap, preparing, changed := s.since(cursor)
 		if gap {
 			_, _ = io.WriteString(w, "event: gap\ndata: {}\n\n")
 		}
@@ -1220,6 +1360,13 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(lines) > 0 {
 			cursor = from + int64(len(lines)) - 1
+		}
+		// After the lines: they are the run before it. Without an id, as it
+		// is no part of a run to resume from.
+		if preparing != told {
+			told = preparing
+			data, _ := json.Marshal(map[string]string{"launch": preparing})
+			_, _ = fmt.Fprintf(w, "event: preparing\ndata: %s\n\n", data)
 		}
 		if rc.Flush() != nil {
 			return

@@ -6,12 +6,20 @@ package config
 // read as unfinished work.
 
 import (
+	"crypto/x509"
+	"encoding/pem"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/juanhuttemann/deep-research/internal/auth"
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // chdirTemp points config discovery at fresh directories and returns the
@@ -413,4 +421,246 @@ func TestNewConcurrencyKeyBeatsTheOldInOneFile(t *testing.T) {
 	if cfg, _ := Load(); cfg.Concurrency != 2 {
 		t.Errorf("the old env name over the file: %d, want 2 (env beats file)", cfg.Concurrency)
 	}
+}
+
+// A .env value stayed in the environment after its line was edited or
+// removed, so a process that loads the configuration again kept the first.
+func TestLoadFollowsAnEditedDotEnv(t *testing.T) {
+	clearSearchEnv(t)
+	for _, k := range []string{"OPENAI_MODEL", "OPENAI_BASE_URL"} {
+		_ = os.Unsetenv(k) // clearSearchEnv restores it
+	}
+	dir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", dir)
+	t.Setenv("SEARXNG_URL", "http://shell:1")
+	env := filepath.Join(dir, ".env")
+	for _, c := range []struct{ file, model string }{
+		{"OPENAI_MODEL=first\nSEARXNG_URL=http://file:1\n", "first"},
+		{"OPENAI_MODEL=second\nSEARXNG_URL=http://file:2\n", "second"},
+		{"SEARXNG_URL=http://file:2\n", DefaultModel},
+		{"OPENAI_MODEL=third\n", "third"},
+	} {
+		writeFile(t, env, c.file)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.OpenAIModel != c.model {
+			t.Errorf(".env %q: model = %q, want %q", c.file, cfg.OpenAIModel, c.model)
+		}
+		if cfg.SearXNGURL != "http://shell:1" {
+			t.Errorf(".env %q: searxng = %q, want the shell's", c.file, cfg.SearXNGURL)
+		}
+	}
+	if err := os.Remove(env); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := Load(); err != nil || cfg.OpenAIModel != DefaultModel {
+		t.Errorf("no .env: model = %q, %v", cfg.OpenAIModel, err)
+	}
+}
+
+func TestFingerprintFollowsEveryFileLoadReads(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", dir)
+	last := Fingerprint()
+	for _, f := range []string{".env", "config.yaml", "agent.yaml", "auth.json", "model.json"} {
+		for _, content := range []string{"", "a", "b"} {
+			writeFile(t, filepath.Join(dir, f), content)
+			got := Fingerprint()
+			if got == last {
+				t.Errorf("%s written as %q: the fingerprint did not change", f, content)
+			}
+			if got != Fingerprint() {
+				t.Errorf("%s: the fingerprint changes by itself", f)
+			}
+			last = got
+		}
+	}
+}
+
+// The .env parser's error quotes the file, and serve shows a failed load in
+// the browser.
+func TestABrokenDotEnvDoesNotShowItsKeys(t *testing.T) {
+	clearSearchEnv(t)
+	dir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", dir)
+	for _, content := range []string{"OPENAI_API_KEY=\"dummy-secret\n", "OPENAI_API_KEY='dummy-secret\n", "dummy-secret\n", "A=1\ndummy secret = dummy-secret\n"} {
+		writeFile(t, filepath.Join(dir, ".env"), content)
+		_, err := Load()
+		if err == nil {
+			continue // a line the parser takes
+		}
+		if strings.Contains(err.Error(), "dummy") || !strings.Contains(err.Error(), filepath.Join(dir, ".env")) {
+			t.Errorf("%q: %v, want the file named and nothing from it", content, err)
+		}
+	}
+}
+
+// A key command reads the .env's variables. Its answer was kept for five
+// minutes by the command's text alone, so an edit that pointed it at
+// another entry went on sending the old key.
+func TestAnEditedDotEnvRunsTheKeyCommandAgain(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the command is a sh one")
+	}
+	clearSearchEnv(t)
+	dir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", dir)
+	const base = "https://keys.example/v1"
+	if err := auth.SaveSelection(dir, auth.Selection{Provider: "p", Transport: "openai", BaseURL: base, Model: "m"}); err != nil {
+		t.Fatal(err)
+	}
+	store, err := auth.Load(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ran := filepath.Join(dir, "ran")
+	if err := store.Set("p", auth.Credential{Key: "!echo x >> '" + ran + "'; echo key-$KEY_ENTRY_FOR_TEST", BaseURL: base}); err != nil {
+		t.Fatal(err)
+	}
+	runs := 0
+	for _, entry := range []string{"one", "two"} {
+		writeFile(t, filepath.Join(dir, ".env"), "KEY_ENTRY_FOR_TEST="+entry+"\n")
+		runs++
+		for range 2 {
+			cfg, err := Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.OpenAIAPIKey != "key-"+entry {
+				t.Errorf("entry %s: key = %q", entry, cfg.OpenAIAPIKey)
+			}
+		}
+		if b, _ := os.ReadFile(ran); strings.Count(string(b), "x") != runs {
+			t.Errorf("entry %s: the command ran %d times, want %d: an unchanged .env keeps its answer", entry, strings.Count(string(b), "x"), runs)
+		}
+	}
+	// The variable goes with the file, not into the next test.
+	writeFile(t, filepath.Join(dir, ".env"), "")
+	if _, err := Load(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A run's programs were given the process's environment when they started,
+// by when serve may have loaded an edited .env for another tab.
+func TestALoadKeepsItsOwnEnvironment(t *testing.T) {
+	clearSearchEnv(t)
+	dir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", dir)
+	load := func(token string) Config {
+		writeFile(t, filepath.Join(dir, ".env"), "TOKEN_FOR_TEST="+token+"\n")
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg
+	}
+	first, second := load("a"), load("b")
+	for token, cfg := range map[string]Config{"a": first, "b": second} {
+		if !slices.Contains(cfg.Env.Vars(), "TOKEN_FOR_TEST="+token) {
+			t.Errorf("the load of token %s does not carry it", token)
+		}
+	}
+	writeFile(t, filepath.Join(dir, ".env"), "")
+	if _, err := Load(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Go keeps the certificates it loads first for the whole process: loaded
+// with a .env's SSL_CERT_FILE set, they stayed trusted once it was removed.
+func TestADotEnvsCertificatesAreNotTheProcesss(t *testing.T) {
+	clearSearchEnv(t)
+	for _, name := range []string{"SSL_CERT_FILE", "SSL_CERT_DIR"} {
+		if os.Getenv(name) != "" {
+			t.Skip("the shell sets " + name)
+		}
+	}
+	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	defer srv.Close()
+	dir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", dir)
+	ca := filepath.Join(dir, "ca.pem")
+	writeFile(t, ca, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})))
+	trusts := func() bool {
+		t.Helper()
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := (&http.Client{Transport: tools.Transport(cfg.Env)}).Get(srv.URL)
+		if err != nil {
+			return false
+		}
+		_ = resp.Body.Close()
+		return true
+	}
+	writeFile(t, filepath.Join(dir, ".env"), "SSL_CERT_FILE='"+ca+"'\n")
+	if !trusts() {
+		t.Error("the .env's certificate is not trusted")
+	}
+	// A default client's first handshake, as an update check makes.
+	_, _ = srv.Certificate().Verify(x509.VerifyOptions{})
+	writeFile(t, filepath.Join(dir, ".env"), "")
+	if trusts() {
+		t.Error("the certificate is trusted after the .env dropped it")
+	}
+}
+
+// A .env that set where configuration lives, for a program drsh starts for
+// example, sent the next load to the other directory, which has no .env; the
+// one after came back. serve alternated between the two with no file edited.
+func TestADotEnvDoesNotMoveTheConfigDirectory(t *testing.T) {
+	names := []string{"XDG_CONFIG_HOME", "DEEP_RESEARCH_CONFIG_DIR"}
+	if runtime.GOOS == "windows" {
+		names = append(names, "deep_research_config_dir") // the same one there
+	}
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			clearSearchEnv(t)
+			for _, k := range []string{"XDG_CONFIG_HOME", "DEEP_RESEARCH_CONFIG_DIR", "OPENAI_MODEL", "OPENAI_BASE_URL"} {
+				t.Setenv(k, "")
+				_ = os.Unsetenv(k)
+			}
+			other := filepath.ToSlash(t.TempDir())
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("AppData", t.TempDir())
+			dir := authDir(t)
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(dir, ".env"), name+"="+other+"\nOPENAI_MODEL=from-env\n")
+			mark := Fingerprint()
+			for range 4 {
+				cfg, err := Load()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if v, _ := tools.LookupEnv(cfg.Env.Vars(), name); cfg.OpenAIModel != "from-env" || v != other {
+					t.Errorf("model %q, want the .env's, and %s for the programs", cfg.OpenAIModel, name)
+				}
+				if got := append(Dirs(), authDir(t)); !slices.Equal(got, []string{dir, dir}) {
+					t.Errorf("directories %q, want %q", got, dir)
+				}
+				if Fingerprint() != mark {
+					t.Error("the fingerprint changed with no edit")
+				}
+			}
+			writeFile(t, filepath.Join(dir, ".env"), "")
+			if _, err := Load(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func authDir(t *testing.T) string {
+	t.Helper()
+	dir, err := AuthDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }

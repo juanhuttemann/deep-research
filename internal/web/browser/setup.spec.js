@@ -41,3 +41,444 @@ test("a remote endpoint is named after via", async ({ page }) => {
   await serve(page, { model: "model-x", provider: "api.example.com", line: "model-x via api.example.com" });
   await expect(page.locator("#setup-model")).toHaveAttribute("title", "Model model-x via api.example.com");
 });
+
+// The model menu, on a server that keeps the saved models as drsh does.
+async function serveModels(page, srv) {
+  await page.route("**/*", async route => {
+    const u = new URL(route.request().url());
+    if (u.host !== "drsh.test") return route.abort();
+    switch (u.pathname) {
+    case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
+    case "/api/info":
+      if (srv.broken) return route.fulfill({ status: 500, body: srv.broken + "\n" });
+      return route.fulfill({ json: { ...base, settings: srv.settings || [], model: srv.models[0].model, line: srv.models[0].model } });
+    case "/api/models": return route.fulfill({ json: { models: srv.models, note: srv.note } });
+    case "/api/model": {
+      if (srv.refuse) return route.fulfill({ status: 400, body: srv.refuse + "\n" });
+      const { id } = route.request().postDataJSON();
+      srv.picked = id;
+      srv.models = [srv.models.find(m => m.id === id), ...srv.models.filter(m => m.id !== id)].map((m, i) => ({ ...m, current: i === 0 }));
+      return route.fulfill({ json: { models: srv.models, note: srv.note } });
+    }
+    case "/api/runs": return route.fulfill({ json: [] });
+    case "/api/events": return route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body: srv.events || "retry: 86400000\n\n" });
+    }
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("http://drsh.test/");
+  await expect(page.locator("#setup")).toBeVisible();
+}
+const saved = () => [{ id: "a", model: "model-a", provider: "prov-a", current: true }, { id: "b", model: "model-b", provider: "prov-b" }];
+const depth = { key: "mode", label: "depth", start: true, value: "standard", default: "standard",
+  choices: [{ value: "standard", label: "standard" }, { value: "deep", label: "deep" }] };
+
+test("a model picked in the menu is saved and shown, and the form keeps its choices", async ({ page }) => {
+  const srv = { models: saved(), settings: [depth] };
+  await serveModels(page, srv);
+  await page.locator("#start-settings label", { hasText: "deep" }).click();
+  await page.locator("#setup-model").click();
+  const rows = page.locator(".model-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toBeDisabled();
+  await expect(rows.first()).toContainText("prov-a · current");
+  await expect(page.locator("#model-panel")).toContainText("drsh model");
+  await rows.nth(1).click();
+  await expect(page.locator("#setup-model .v")).toHaveText("model-b");
+  await expect(page.locator("#model-panel")).toBeHidden();
+  expect(srv.picked).toBe("b");
+  await expect(page.locator("#start-settings input[value=deep]")).toBeChecked();
+});
+
+test("a pick the environment overrides says so and stays open", async ({ page }) => {
+  await serveModels(page, { models: saved(), note: "the environment overrides this choice" });
+  await page.locator("#setup-model").click();
+  await page.locator(".model-row").nth(1).click();
+  await expect(page.locator(".model-row").first()).toContainText("model-b");
+  await expect(page.locator("#model-panel .warn")).toHaveText("the environment overrides this choice");
+});
+
+test("a refused pick says why and leaves the model", async ({ page }) => {
+  await serveModels(page, { models: saved(), refuse: "not one of the saved models" });
+  await page.locator("#setup-model").click();
+  await page.locator(".model-row").nth(1).click();
+  await expect(page.locator("#model-panel .err")).toHaveText("not one of the saved models");
+  await expect(page.locator(".model-row").nth(1)).toBeEnabled();
+  await expect(page.locator("#setup-model .v")).toHaveText("model-a");
+});
+
+test("Esc and a click outside shut the menu", async ({ page }) => {
+  await serveModels(page, { models: saved() });
+  await page.locator("#setup-model").click();
+  await expect(page.locator(".model-row")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#model-panel")).toBeHidden();
+  await expect(page.locator("#setup-model")).toBeFocused();
+  await page.locator("#setup-model").click();
+  await expect(page.locator("#model-panel")).toBeVisible();
+  await page.locator("h1.heading").click({ position: { x: 5, y: 5 } });
+  await expect(page.locator("#model-panel")).toBeHidden();
+});
+
+test("during a run the menu says the run keeps its model", async ({ page }) => {
+  const start = { type: "start", time: new Date().toISOString(), question: "q" };
+  await serveModels(page, { models: saved(), events: "retry: 86400000\nid: 1\ndata: " + JSON.stringify(start) + "\n\n" });
+  await expect(page.locator("#run")).toBeVisible();
+  await page.locator("#setup-model").click();
+  await expect(page.locator("#model-panel")).toContainText("The run in progress keeps its model");
+});
+
+// The form sent every setting as it was when the page loaded: with the
+// ceiling lowered since, the launch was refused for a value nobody chose.
+test("a launch from an open tab follows the configuration, and keeps what was chosen", async ({ page }) => {
+  const conc = (value, ...values) => ({ key: "concurrency", label: "at once", start: true, value, default: value, choices: values.map(v => ({ value: v, label: v })) });
+  const srv = { models: saved(), settings: [depth, conc("3", "1", "2", "3")] };
+  await serveModels(page, srv);
+  await page.locator("#start-settings label", { hasText: "deep" }).click();
+  srv.settings = [depth, conc("1", "1")];
+  const sent = page.waitForRequest("**/api/run");
+  await page.locator("#q").fill("a question");
+  await page.locator("#go").click();
+  expect((await sent).postDataJSON().settings).toEqual({ mode: "deep", concurrency: "1" });
+});
+
+// A choice the configuration happened to match for a while is still a choice.
+test("a chosen setting stays through two configuration changes", async ({ page }) => {
+  const conc = (value, ...values) => ({ key: "concurrency", label: "at once", start: true, value, default: value, choices: values.map(v => ({ value: v, label: v })) });
+  const srv = { models: saved(), settings: [depth, conc("3", "1", "2", "3")] };
+  await serveModels(page, srv);
+  await page.locator("#more").click();
+  const sent = [];
+  page.on("request", r => { if (r.url().endsWith("/api/run")) sent.push(r.postDataJSON().settings.concurrency); });
+  const launch = async n => { await page.locator("#q").fill("a question"); await page.locator("#go").click(); await expect.poll(() => sent.length).toBe(n); };
+  await page.evaluate(() => setStart("concurrency", "2"));
+  srv.settings = [depth, conc("2", "1", "2")];
+  await launch(1);
+  srv.settings = [depth, conc("3", "1", "2", "3")];
+  await launch(2);
+  expect(sent).toEqual(["2", "2"]);
+});
+
+// 1200 was offered only as the configured value: chosen, it is still a count
+// the server takes once the configuration names another.
+test("a chosen count outside the presets stays, until the bounds exclude it", async ({ page }) => {
+  const words = (value, max) => ({ key: "words", label: "words", start: true, count: true, max, value, default: "0",
+    choices: ["0", "300", "600", "1000", value, "2500"].map(v => ({ value: v, label: v })) });
+  const srv = { models: saved(), settings: [depth, words("1200", 5000)] };
+  await serveModels(page, srv);
+  await page.locator("#more").click();
+  const select = page.locator("#more-settings select");
+  await select.selectOption("1000");
+  await select.selectOption("1200");
+  const sent = [];
+  page.on("request", r => { if (r.url().endsWith("/api/run")) sent.push(r.postDataJSON().settings.words); });
+  const launch = async n => { await page.locator("#q").fill("a question"); await page.locator("#go").click(); await expect.poll(() => sent.length).toBe(n); };
+  srv.settings = [depth, words("1500", 5000)];
+  await launch(1);
+  await expect(select).toHaveValue("1200");
+  srv.settings = [depth, words("1100", 1150)];
+  await launch(2);
+  await expect(select).toHaveValue("1100");
+  expect(sent).toEqual(["1200", "1100"]);
+});
+
+// A refresh overtaken by a later one settled without its answer, and the
+// launch waiting on it went out with the settings from before both; waiting
+// for both, it hung on the first after the later one was on the page.
+test("a double-click launches once, with the configuration that came last", async ({ page }) => {
+  const conc = (...values) => ({ key: "concurrency", label: "at once", start: true, count: true, min: 1, max: +values.at(-1),
+    value: values.at(-1), default: values.at(-1), choices: values.map(v => ({ value: v, label: v })) });
+  const info = settings => ({ json: { ...base, settings, model: "model-a", line: "model-a" } });
+  await serveModels(page, { models: saved(), settings: [depth, conc("1", "2", "3")] });
+  const sent = [], asked = [];
+  await page.route("**/api/run", route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 202, body: "" }); });
+  await page.route("**/api/info", route => { asked.push(route); });
+  await page.locator("#q").fill("a question");
+  await page.locator("#go").dblclick();
+  await expect.poll(() => asked.length).toBe(1);
+  // Another refresh overtakes the launch's, as a switch of model does.
+  await page.evaluate(() => { loadSetup(); });
+  await expect.poll(() => asked.length).toBe(2);
+  // It has the launch wait for its own answer, and the first is never given.
+  await page.evaluate(() => new Promise(done => setTimeout(done, 50)));
+  expect(sent).toEqual([]);
+  await asked[1].fulfill(info([depth, conc("1")]));
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].settings.concurrency).toBe("1");
+  await page.evaluate(() => new Promise(done => setTimeout(done, 50)));
+  expect(sent.length).toBe(1);
+  // The next press is a launch of its own; unanswered, it says so.
+  await page.locator("#go").click();
+  await expect.poll(() => asked.length).toBe(3);
+  await asked[2].abort();
+  await expect(page.locator("#msg")).toHaveText("The server did not answer.");
+  expect(sent.length).toBe(1);
+});
+
+// The server takes its run slot before it loads the configuration, which can
+// wait on a password manager: the page looked idle, with no way to cancel.
+test("a launch being prepared shows, and can be cancelled", async ({ page }) => {
+  let launched, cancelled = 0;
+  // A stream that stays open, for the test to speak on.
+  await page.addInitScript(() => { window.EventSource = class extends EventTarget { constructor() { super(); window.stream = this; } }; });
+  await serveModels(page, { models: saved(), settings: [depth] });
+  const tell = on => page.evaluate(launch => { stream.dispatchEvent(new MessageEvent("preparing", { data: JSON.stringify({ launch }) })); }, on ? "theirs" : "");
+  // A tab that launched nothing shows it too.
+  await page.evaluate(() => stream.onopen());
+  await tell(true);
+  await expect(page.locator("#state-text")).toHaveText("starting");
+  await expect(page.locator("#go")).toBeDisabled();
+  await page.setViewportSize({ width: 390, height: 700 });
+  await expect(page.locator("#setup-model")).toBeVisible();
+  await expect(page.locator("#cancel-start")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#theme")).toBeInViewport({ ratio: 1 });
+  await tell(false);
+  await expect(page.locator("#state-text")).toHaveText("idle");
+  await expect(page.locator("#cancel-start")).toBeHidden();
+  await page.route("**/api/run", route => { launched = route; });
+  await page.route("**/api/cancel*", route => { cancelled++; return route.fulfill({ status: 202, body: "" }); });
+  await page.locator("#q").fill("a question");
+  await page.locator("#go").click();
+  await expect.poll(() => !!launched).toBe(true);
+  await tell(true);
+  await page.locator("#cancel-start").click();
+  await expect.poll(() => cancelled).toBe(1);
+  await launched.fulfill({ status: 503, body: "The run was cancelled before it started.\n" });
+  await tell(false);
+  await expect(page.locator("#msg")).toHaveText("The run was cancelled before it started.");
+  await expect(page.locator("#cancel-start")).toBeHidden();
+  await expect(page.locator("#go")).toBeEnabled();
+  // Once the run starts, the end of the preparing leaves it running.
+  await tell(true);
+  await page.evaluate(() => handle({ type: "start", time: new Date().toISOString(), question: "q" }));
+  await tell(false);
+  await expect(page.locator("#state-text")).toHaveText("researching");
+  await expect(page.locator("#cancel")).toBeVisible();
+  await expect(page.locator("#cancel-start")).toBeHidden();
+});
+
+// The press first asks for the configuration now, which can wait on a password
+// manager too, before the server has a launch to cancel.
+test("a launch cancelled while the configuration is refreshed is never sent", async ({ page }) => {
+  await serveModels(page, { models: saved(), settings: [depth] });
+  const sent = [], held = [];
+  let cancels = 0;
+  await page.route("**/api/run", route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 202, body: "" }); });
+  await page.route("**/api/cancel*", route => { cancels++; return route.fulfill({ status: 409, body: "" }); });
+  await page.route("**/api/info", route => { held.push(route); });
+  await page.locator("#q").fill("a question");
+  await page.locator("#go").click();
+  await expect(page.locator("#state-text")).toHaveText("starting");
+  await expect(page.locator("#go")).toBeDisabled();
+  await page.locator("#cancel-start").click();
+  await expect(page.locator("#msg")).toHaveText("The run was cancelled before it started.");
+  await expect(page.locator("#cancel-start")).toBeHidden();
+  await expect(page.locator("#go")).toBeEnabled();
+  await held[0].fulfill({ json: { ...base, settings: [depth], model: "model-b", line: "model-b" } });
+  await expect(page.locator("#setup-model")).toContainText("model-b");
+  expect(sent).toEqual([]);
+  expect(cancels).toBe(0);
+  // The next press is a launch of its own.
+  await page.locator("#go").click();
+  await expect.poll(() => held.length).toBe(2);
+  await held[1].fulfill({ json: { ...base, settings: [depth], model: "model-b", line: "model-b" } });
+  await expect.poll(() => sent.length).toBe(1);
+});
+
+// A cancel can reach the server before its launch, which the server then
+// refuses (TestACancelBeforeItsLaunchRefusesIt): it must name it, however
+// often it is pressed.
+test("a pending launch's cancel names it, every time", async ({ page }) => {
+  await serveModels(page, { models: saved(), settings: [depth] });
+  const cancels = [];
+  let launched;
+  await page.route("**/api/run", route => { launched = route; });
+  await page.route("**/api/cancel*", route => { cancels.push(new URL(route.request().url()).searchParams.get("launch")); return route.fulfill({ status: 409, body: "" }); });
+  await page.locator("#q").fill("a question");
+  await page.locator("#go").click();
+  await expect.poll(() => !!launched).toBe(true);
+  const { launch } = launched.request().postDataJSON();
+  for (let n = 1; n <= 2; n++) {
+    await page.locator("#cancel-start").click();
+    await expect.poll(() => cancels).toEqual(Array(n).fill(launch));
+  }
+  await launched.fulfill({ status: 503, body: "The run was cancelled before it started.\n" });
+  await expect(page.locator("#msg")).toHaveText("The run was cancelled before it started.");
+});
+
+// Two tabs launched at once: the one the server refused cancelled the
+// other's. The server here keeps one slot, by name, as drsh does.
+test("the cancel of a refused launch leaves the other tab's", async ({ page, context }) => {
+  const other = await context.newPage(), refused = [], cancels = [];
+  let slot = null;
+  for (const p of [other, page]) {
+    await serveModels(p, { models: saved(), settings: [depth] });
+    await p.route("**/api/run", route => {
+      const { launch } = route.request().postDataJSON();
+      if (slot) { refused.push(route); return; }
+      slot = { launch, route };
+    });
+    await p.route("**/api/cancel*", async route => {
+      const id = new URL(route.request().url()).searchParams.get("launch");
+      cancels.push(id);
+      if (id && id !== slot.launch) return route.fulfill({ status: 409, body: "that run is not active\n" });
+      await slot.route.fulfill({ status: 503, body: "cancelled\n" });
+      return route.fulfill({ status: 202, body: "" });
+    });
+    await p.locator("#q").fill("a question");
+    await p.locator("#go").click();
+    await expect.poll(() => !!slot).toBe(true);
+  }
+  await expect.poll(() => refused.length).toBe(1);
+  await page.locator("#cancel-start").click();
+  await expect.poll(() => cancels.length).toBe(1);
+  expect(cancels[0]).not.toBe(slot.launch);
+  await refused[0].fulfill({ status: 409, body: "a run is already active\n" });
+  await expect(page.locator("#msg")).toHaveText("a run is already active");
+  await expect(other.locator("#state-text")).toHaveText("starting");
+  await expect(other.locator("#msg")).toHaveText("");
+});
+
+// A tab whose last launch was an instant one, or was refused, went on with
+// the next questions step it saw: another tab's.
+for (const [name, mode, status] of [["an instant run", "instant", 202], ["a refused launch", "standard", 409]]) {
+  test(`after ${name} a tab leaves another tab's questions step to it`, async ({ page }) => {
+    await page.addInitScript(() => { window.EventSource = class extends EventTarget { constructor() { super(); window.stream = this; } }; });
+    const instant = { ...depth, value: mode, choices: [...depth.choices, { value: "instant", label: "instant" }] };
+    await serveModels(page, { models: saved(), settings: [instant] });
+    const sent = [];
+    let answer;
+    await page.route("**/api/run", route => { sent.push(route.request().postDataJSON()); answer = () => route.fulfill({ status, body: "a run is already active\n" }); });
+    await page.locator("#q").fill("a question");
+    await page.locator("#go").click();
+    await expect.poll(() => sent.length).toBe(1);
+    if (status === 202) await answer();
+    await page.evaluate(async () => {
+      const time = new Date(Date.now() + 1000).toISOString();
+      for (const e of [{ type: "start", question: "theirs", clarify_only: true, launch: "theirs" }, { type: "clarify", questions: [] }, { type: "done", status: "complete" }]) {
+        stream.onmessage({ data: JSON.stringify({ time, ...e }) });
+        await new Promise(next => setTimeout(next));
+      }
+    });
+    if (status === 409) await answer();
+    await page.waitForTimeout(400);
+    expect(sent.length).toBe(1);
+  });
+}
+
+// The stream says the preparing is over only after the lines of the run: a
+// questions step that ended within them had its plan dropped.
+test("a questions step over at once goes on to its plan, once", async ({ page }) => {
+  await page.addInitScript(() => { window.EventSource = class extends EventTarget { constructor() { super(); window.stream = this; } }; });
+  await serveModels(page, { models: saved(), settings: [depth] });
+  const sent = [];
+  await page.route("**/api/run", route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 202, body: "" }); });
+  await page.locator("#q").fill("a question");
+  await page.locator("#go").click();
+  await expect.poll(() => sent.length).toBe(1);
+  // Each in a task of its own, as a stream delivers them.
+  await page.evaluate(async launch => {
+    const now = new Date(Date.now() + 1000).toISOString(), preparing = launch => stream.dispatchEvent(new MessageEvent("preparing", { data: JSON.stringify({ launch }) }));
+    preparing(launch);
+    for (const e of [{ type: "start", question: "a question", clarify_only: true, launch }, { type: "clarify", questions: [] }, { type: "done", status: "complete" }]) {
+      stream.onmessage({ data: JSON.stringify({ time: now, ...e }) });
+      await new Promise(next => setTimeout(next));
+    }
+    preparing("");
+  }, sent[0].launch);
+  await expect.poll(() => sent.length).toBe(2);
+  await page.waitForTimeout(300);
+  expect(sent.map(b => [!!b.clarify_only, !!b.plan_only])).toEqual([[true, false], [false, true]]);
+});
+
+// Only Research and Start research were held while another tab's launch was
+// prepared: Resume sent a second one, and showed the refusal.
+test("no launch button works while another tab's launch is prepared", async ({ page }) => {
+  await page.addInitScript(() => { window.EventSource = class extends EventTarget { constructor() { super(); window.stream = this; } }; });
+  await serveModels(page, { models: saved(), settings: [depth] });
+  const sent = [];
+  await page.route("**/api/run", route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 202, body: "" }); });
+  await page.route("**/api/runs", route => route.fulfill({ json: [{ name: "q-1.ab12.partial.json", interrupted: true, modified: new Date().toISOString() }] }));
+  const tell = on => page.evaluate(launch => { stream.dispatchEvent(new MessageEvent("preparing", { data: JSON.stringify({ launch }) })); }, on ? "theirs" : "");
+  await tell(true);
+  // Drawn while it is prepared, and there before it.
+  await page.evaluate(() => loadRuns());
+  const resume = page.getByRole("button", { name: "resume" });
+  await expect(resume).toBeDisabled();
+  await tell(false);
+  await expect(resume).toBeEnabled();
+  await tell(true);
+  await expect(resume).toBeDisabled();
+  for (const id of ["go", "start", "refine-go", "clarify-go"]) expect(await page.locator("#" + id).isDisabled(), id).toBe(true);
+  await page.locator("#q").fill("a question");
+  await page.locator("#q").press("Enter");
+  await tell(false);
+  expect(sent).toEqual([]);
+  await resume.click();
+  await expect.poll(() => sent).toEqual([{ resume: "q-1.ab12.partial.json", launch: expect.any(String) }]);
+});
+
+// The steps after the first carried its settings: with the ceiling lowered
+// in between, the answers or the reviewed plan were refused.
+test("the plan after the questions, and the run after the plan, fit a lowered ceiling", async ({ page }) => {
+  const conc = (...values) => ({ key: "concurrency", label: "at once", start: true, count: true, min: 1, max: +values.at(-1),
+    value: values.at(-1), default: values.at(-1), choices: values.map(v => ({ value: v, label: v })) });
+  const srv = { models: saved(), settings: [depth, conc("1", "2", "3")] };
+  await serveModels(page, srv);
+  const sent = [];
+  await page.route("**/api/run", route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 202, body: "" }); });
+  await page.route("**/api/plan", route => route.fulfill({ json: { ...route.request().postDataJSON().plan, per_topic: 3, settings: [] } }));
+  const step = (start, event) => page.evaluate(([start, event]) => {
+    const at = new Date(Date.now() + 5000).toISOString();
+    handle({ type: "start", time: at, ...start });
+    handle(event);
+    handle({ type: "done", time: at, status: "complete" });
+  }, [start, event]);
+  const questions = [{ id: "q1", text: "Which coast?", options: ["east", "west"] }];
+  await step({ question: "q", clarify_only: true, settings: { mode: "deep", concurrency: "3" } }, { type: "clarify", questions });
+  await expect(page.locator("#clarify")).toBeVisible();
+  srv.settings = [depth, conc("1", "2")];
+  await page.locator("#clarify-go").dblclick();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].settings).toEqual({ mode: "deep", concurrency: "2" });
+  expect(sent[0].answers.questions).toEqual(questions);
+  const plan = { question: "q", depth: { key: "standard", label: "Standard" }, concurrency: 2, max_sources: 6,
+    sub_topics: [{ id: "1", name: "Basins", query: "tidal basins" }] };
+  await step({ question: "q", plan_only: true }, { type: "plan", plan });
+  await expect(page.locator("#brief")).toBeVisible();
+  srv.settings = [depth, conc("1")];
+  await page.evaluate(() => { $("start").click(); $("start").click(); });
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[1].plan.concurrency).toBe(1);
+  await expect(page.locator("#start")).toBeEnabled();
+  expect(sent.length).toBe(2);
+});
+
+for (const width of [390, 800]) {
+  test("the model can be switched in a " + width + "px window", async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    const srv = { models: saved() };
+    srv.models[0].model = "vendor/a-long-model-name-for-a-narrow-bar";
+    await serveModels(page, srv);
+    await page.locator("#setup-model").click();
+    const box = await page.locator("#model-panel").boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: "test-results/menu-" + width + ".png" });
+    await page.locator(".model-row").nth(1).click();
+    await expect(page.locator("#setup-model .v")).toHaveText("model-b");
+    await expect(page.locator("#theme")).toBeInViewport();
+  });
+}
+
+// serve used to refuse to start on a broken file; now one can break under it.
+test("a configuration that no longer loads says why, and recovers", async ({ page }) => {
+  const srv = { models: saved(), settings: [depth], broken: "read config.yaml: bad" };
+  await serveModels(page, srv);
+  await expect(page.locator("#msg")).toHaveText("read config.yaml: bad");
+  await expect(page.locator("#setup-model .v")).toHaveText("not usable");
+  srv.broken = "";
+  await page.reload();
+  await expect(page.locator("#setup-model .v")).toHaveText("model-a");
+  await expect(page.locator("#msg")).toHaveText("");
+});
