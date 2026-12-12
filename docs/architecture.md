@@ -313,7 +313,9 @@ r2, ...) are governed alike; "recommendation" below means either. The Driver hol
   `partial`, `contradicted`, `disputed`, `insufficient`). A claim with no
   verdict, several, or one for an ID it does not have is `insufficient`; a
   `supported` verdict must quote contiguous passages that `locate` finds, every
-  one, in the cited pages' stored text, and with search off (no fetched page)
+  one, in the cited pages' stored text (a quote that starts or stops inside
+  a word or a number of the page is not found: "costs 1" is not in "costs
+  1,000", see `ui/edges.go`), and with search off (no fetched page)
   nothing is supported. A recommendation is approved only when every
   claim it names is supported and the fact-check judges (by its ID, r1,
   r2, ...) that it follows from them; otherwise it is kept, `blocked`, for

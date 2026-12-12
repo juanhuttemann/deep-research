@@ -40,6 +40,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   script, such as French on an English question, is not caught. A
   `--trace` now records the follow-ups the round ran (`follow_up_round`),
   and a replay runs those.
+- The fact-check no longer takes a quote cut inside a word or a number as
+  evidence: "size is 10" was found on a page that says "size is 100", and
+  "costs 1" on one that says "costs 1,000" or "costs 1.5".
 
 ## [0.54.0] - 2026-12-10
 

@@ -31,6 +31,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
@@ -4671,6 +4672,433 @@ func TestQuoteAcrossLinkLineBreakIsLocated(t *testing.T) {
 	for _, q := range []string{"Dose: 1.5 mg", "It is 2 units", "Bolt alone"} {
 		if page.locate(q) {
 			t.Errorf("altered quote %q located", q)
+		}
+	}
+}
+
+// The fact-check's quotes were matched anywhere in the page's text, so a
+// quote cut inside a word or a number was evidence for what the page does
+// not say: "size is 10" was located on a page that says 100.
+func TestLocateKeepsWordAndNumberEdges(t *testing.T) {
+	long := strings.Repeat("A", 1400)
+	plans := ""
+	for i := range 40 {
+		plans += fmt.Sprintf("Plan %d: **Up to 10,%d requests** per month.\n", i+1, 100+i)
+	}
+	linked := "It costs **[1](https://a.example/rates?token=" + long + ")**,000 coins."
+	for _, tc := range []struct {
+		page, quote string
+		want        bool
+	}{
+		{"The maximum size is 100 MB.", "size is 10", false},
+		{"The maximum size is 100 MB.", "size is 100", true},
+		{"The maximum size is 100 MB.", "00 MB", false},
+		{"Read the catalog first.", "Read the cat", false},
+		{"It is insecure for production.", "secure for production", false},
+		{"The maximum **size** is 100 MB.", "maximum size is 10", false},
+		{"The maximum **size** is 100 MB.", "maximum size is 100 MB", true},
+		{"The caf\u00e9s open.", "The caf", false},
+		// A later whole match counts after an earlier cut one.
+		{"Plan A size is 100. Plan B size is 10.", "size is 10", true},
+		// A comma or point inside a number is not its end.
+		{"It costs 1,000 coins.", "It costs 1", false},
+		{"It costs 1,000 coins.", "It costs 1,", false},
+		{"It costs 1,000 coins.", "000 coins", false},
+		{"It costs 1,000 coins.", ",000 coins", false},
+		{"It costs 1,000 coins.", "It costs 1,000", true},
+		{"Take 1.5 mg.", "Take 1", false},
+		{"Take 1.5 mg.", "5 mg", false},
+		{"Take **1.5** mg daily.", "Take 1", false},
+		// Punctuation that ends a word or a number is an edge.
+		{"It costs 1, or 2 with tax.", "It costs 1", true},
+		{"It opened in 1907. It closed later.", "It opened in 1907", true},
+		{"It opened in 1907. It closed later.", "It opened in 1907.", true},
+		{"The limit (10) is fixed.", "limit (10)", true},
+		{"Set `cache_size=64` first.", "Set cache_size=64", true},
+		{"a state-of-the-art engine", "state-of-the-art", true},
+		{"The risks\u00b9 are known.", "The risks", true},
+		// A word hyphenated across a line is one word once joined.
+		{"capital re-\nserves grew", "capital reserves grew", true},
+		{"capital re-\nserves grew", "capital reserve", false},
+		// Copies of one line run together are each whole, other text is not.
+		{"Run 2\nerror: widget is stuckerror: widget is stuck What now?", "error: widget is stuck", true},
+		{"error: widget is **stuck**error: widget is stuck", "error: widget is stuck", true},
+		{"error: widget is stuckWhat now?", "error: widget is stuck", false},
+		{"insecure for useinsecure for use", "secure for use", false},
+		{"The byebye song.", "bye", false},
+		{"10 of 1010 of 100", "10 of 10", false},
+		// Nor does a line break or markup inside a word or a number make an edge.
+		{"The system is in-\nsecure for production.", "secure for production", false},
+		{"The system is in-\nsecure for production.", "The system is in", false},
+		{"The system is in-\nsecure for production.", "The system is in-", false},
+		{"The **system** is in-\n  secure for production.", "secure for production", false},
+		{"The system is in-\nsecure for production.", "insecure for production", true},
+		{"Both pre- and post-war models sold.", "and post-war models", true},
+		{"Both pre- and post-war models sold.", "Both pre-", true},
+		{"It costs **1**,000 coins.", "It costs **1**", false},
+		{"It costs **1**,000 coins.", "It costs 1", false},
+		{"It costs **1**,000 coins.", "It costs 1,000", true},
+		{"Ask the [cat](https://a.example/cat)alog first.", "Ask the [cat](https://a.example/cat)", false},
+		{"Save **up to 55%** on it.", "Save **up to 55%", true},
+		{"Price is 2*3 dollars.", "Price is 2", true},
+		{`It costs [1](https://a.example/rates "Rate schedule"),000 coins.`, "000 coins", false},
+		{`It costs [1](https://a.example/rates "Rate schedule"),000 coins.`, "It costs 1,000 coins", true},
+		{"\u6fc3\u5ea6\u306f\uff10\uff0e\uff15\uff05\u3067\u3059\u3002", "\u6fc3\u5ea6\u306f\uff10", false},
+		{"\u6fc3\u5ea6\u306f\uff10\uff0e\uff15\uff05\u3067\u3059\u3002", "\u6fc3\u5ea6\u306f\uff10\uff0e\uff15\uff05", true},
+		{"It opened in 2020\u00b9 and grew.", "It opened in 2020", true},
+		// A link longer than the stretch read around an edge.
+		{"It costs [1](https://a.example/p?t=" + long + "),000 coins.", "000 coins", false},
+		{"It costs [1](https://a.example/p?t=" + long + "),000 coins.", "It costs 1,000 coins", true},
+		{"It costs 1[,000](https://a.example/p?t=" + long + ") coins.", "It costs 1", false},
+		// An exponent is part of its number, a footnote marker is not.
+		{"The count is 1e6 rows.", "The count is 1", false},
+		{"The count is 1e6 rows.", "The count is 1e6", true},
+		{"The rate was 1e-3 per second.", "3 per second", false},
+		{"The rate was 1e-3 per second.", "The rate was 1e", false},
+		{"The rate was 1e-3 per second.", "1e-3 per second", true},
+		{"The count is 10^6 rows.", "The count is 10", false},
+		{"The count is 2\u00d710\u2076 rows.", "The count is 2\u00d710", false},
+		{"The count is 2\u00d710\u2076 rows.", "The count is 2\u00d710\u2076", true},
+		{"The count is 2\u00d710\u2076 rows.", "The count is 2", false},
+		{"The count is 2 \u00d7 10\u2076 rows.", "The count is 2", false},
+		{"The count is 2 x 10^6 rows.", "The count is 2", false},
+		{"The count is **2\u00d710\u2076** rows.", "10\u2076 rows", false},
+		{"The count is **2\u00d710\u2076** rows.", "The count is 2", false},
+		{"The count is **2\u00d710\u2076** rows.", "The count is 2\u00d710", false},
+		{"The count is **2\u00d710\u2076** rows.", "The count is 2\u00d710\u2076 rows", true},
+		{"The count is **2** \u00d7 10\u2076 rows.", "The count is **2**", false},
+		{"The count is **1**e6 rows.", "The count is 1", false},
+		{"The count is **10\u2076** rows.", "The count is 10", false},
+		{"The rate was **10\u207b\u00b3** per second.", "The rate was 10", false},
+		{"It opened in **2020\u00b9** and grew.", "It opened in 2020", true},
+		{"It opened in **2020**\u00b9 and grew.", "It opened in 2020", true},
+		{"It **opened** in 2020.\u00b9 It grew.", "It opened in 2020", true},
+		{"It **opened** in 2020.\u00b9 It grew.", "It opened in 2020.", true},
+		{"It **opened** in 2020\u00b9 and grew.", "It opened in 202", false},
+		{"The **risks\u1d43** are known.", "The risks", true},
+		{"We **measured** 5 x 10 cm panels.", "We measured 5", true},
+		{"The count is 2\u00a0\u00d7\u00a010\u2076 rows.", "The count is 2", false},
+		{"The count is 2\u00a0\u00d7\u00a010\u2076 rows.", "The count is 2 \u00d7 10\u2076 rows", true},
+		// Entities are what they show.
+		{"It opened in **2020&#185;** and grew.", "It opened in 2020", true},
+		{"The count is 2\u00d710&#8310; rows.", "The count is 2", false},
+		{"The count is 2 \u00d7 10&#8310; rows.", "The count is 2", false},
+		{"The count is **2\u00d710&#8310;** rows.", "The count is 2", false},
+		{"The count is 2\u00d710&#8310; rows.", "The count is 2\u00d710\u2076 rows", true},
+		// Fullwidth digits are digits.
+		{"\u7dcf\u6570\u306f\uff12\u00d7\uff11\uff10\u2076\u4ef6\u3067\u3059\u3002", "\u7dcf\u6570\u306f\uff12", false},
+		{"\u7dcf\u6570\u306f\uff12\u00d7\uff11\uff10\u2076\u4ef6\u3067\u3059\u3002", "\u7dcf\u6570\u306f\uff12\u00d7\uff11\uff10\u2076\u4ef6", true},
+		{"\u7dcf\u6570\u306f\uff11\uff45\uff16\u4ef6\u3067\u3059\u3002", "\u7dcf\u6570\u306f\uff11", false},
+		// Emphasis may end inside a power.
+		{"The count is **2 \u00d7 10**\u2076 rows.", "The count is 2", false},
+		{"The count is **2 \u00d7 10**\u2076 rows.", "The count is 2 \u00d7 10", false},
+		{"The count is **2 \u00d7 10**\u2076 rows.", "The count is 2 \u00d7 10\u2076 rows", true},
+		// A subscript is part of its formula.
+		{"The gas is CO\u2082.", "The gas is CO", false},
+		{"The gas is CO\u2082.", "The gas is CO\u2082", true},
+		{"The **gas** is CO\u2082.", "The gas is CO", false},
+		{"The **gas** is CO\u2082.", "The gas is CO\u2082", true},
+		{"The gas (CO\u2082) warms.", "CO\u2082", true},
+		{"Use C\u2086H\u2081\u2082O\u2086 here.", "Use C\u2086H", false},
+		{"Use C\u2086H\u2081\u2082O\u2086 here.", "Use C\u2086H\u2081\u2082O\u2086", true},
+		// A linked number in emphasis, with a scraper's break after the link.
+		{"Article **[721](https://a.example/statute)\n** applies.", "Article 721 applies", true},
+		{"Article **[\u00b9](https://a.example/statute)\n** applies.", "Article \u00b9 applies", true},
+		{"It opened in **2020**[1](https://a.example/#fn1) and grew.", "It opened in 2020", true},
+		{"The count is [2](https://a.example/table) \u00d7 10\u2076 rows.", "The count is 2", false},
+		{"The count is [2](https://a.example/table) \u00d7 10\u2076 rows.", "The count is 2 \u00d7 10\u2076", true},
+		{"The count is [2](https://a.example/table) \u00d7 10\u2076 rows.", "The count is [2](https://a.example/table)", false},
+		{"The count is [2](https://a.example/table) \u00d7 10\u2076 rows.", "The count is [2](https://a.example/table) \u00d7 10\u2076", true},
+		{"La limite est de [1](https://a.example/rates)\u202f000 requ\u00eates.", "La limite est de [1](https://a.example/rates)", false},
+		{"La limite est de [1](https://a.example/rates)\u202f000 requ\u00eates.", "La limite est de [1](https://a.example/rates)\u202f000", true},
+		{"See [the table](https://a.example/table) for rows.", "See [the table](https://a.example/table)", true},
+		{"The count is 2 &times; 10&#8310; rows.", "The count is 2 &times;", false},
+		{"The plot is 5 m\u00b2 wide.", "The plot is 5 m", false},
+		{"The plot is 5 m\u00b2 wide.", "The plot is 5 m\u00b2", true},
+		{"The plot is 5 m\u00b2 wide.", "m\u00b2 wide", true},
+		// Letters and digits side by side are one word.
+		{"The default mask is 0xFF.", "The default mask is 0", false},
+		{"The default mask is 0xFF.", "The default mask is 0xFF", true},
+		{"The host requires IPv6 support.", "The host requires IPv", false},
+		{"The host requires IPv6 support.", "The host requires IPv6", true},
+		{"\u7dcf\u6570\u306f2\u4ef6\u3067\u3059\u3002", "\u7dcf\u6570\u306f2", true},
+		// One marker does not cost another its edge.
+		{"Article **[\u00b9](https://a.example/statute)\n** applies.\nIt opened in **2020\u00b9** and grew.", "Article \u00b9 applies", true},
+		{"Article **[\u00b9](https://a.example/statute)\n** applies.\nIt opened in **2020\u00b9** and grew.", "It opened in 2020", true},
+		// A space made for thousands is inside the number.
+		{"La limite est de 1\u202f000 requ\u00eates.", "La limite est de 1", false},
+		{"La limite est de 1\u202f000 requ\u00eates.", "000 requ\u00eates", false},
+		{"La limite est de 1\u202f000 requ\u00eates.", "La limite est de 1\u202f000", true},
+		{"La **limite** est de 1\u202f000 requ\u00eates.", "La limite est de 1", false},
+		{"La **limite** est de 1\u202f000 requ\u00eates.", "La limite est de 1 000 requ\u00eates", true},
+		{"In\u00a02020\u00a0100 people came.", "In 2020", true},
+		{"La limite est de **1**\u202f000 requ\u00eates.", "La limite est de 1", false},
+		{"La limite est de **1**\u202f000 requ\u00eates.", "La limite est de **1**", false},
+		{"La limite est de **1**\u202f000 requ\u00eates.", "000 requ\u00eates", false},
+		{"La limite est de **1**\u202f000 requ\u00eates.", "La limite est de 1 000 requ\u00eates", true},
+		{"The detected ion is _CO_\u207a in this experiment.", "The detected ion is CO\u207a in this experiment", true},
+		{linked, "000 coins", false},
+		{linked, "It costs 1", false},
+		{linked, "It costs 1,000", true},
+		{linked, "It costs 1,000 coins", true},
+		// Emphasis the quote opens and does not close.
+		{"Save **up to 55,000 coins** on it.", "Save **up to 55,000", true},
+		{"Save **up to 55,000 coins** on it.", "Save **up to 55", false},
+		// An image on the line after a link is no exclamation mark.
+		{"By [Ada](https://a.example/ada)\n![Gold badge](https://a.example/b.png) holder", "Gold badge holder", true},
+		// What a reader does not see parts no word.
+		{"The system is in\u00adsecure for production.", "secure for production", false},
+		{"The system is in\u00adsecure for production.", "insecure for production", true},
+		{"The system is in\u00adsecure for production.", "in\u00adsecure for production", true},
+		{"The system is in&shy;secure for production.", "secure for production", false},
+		{"The system is in&shy;secure for production.", "insecure for production", true},
+		{"The system is in\u00ad\nsecure for production.", "secure for production", false},
+		{"The system is in\u00ad\nsecure for production.", "insecure for production", true},
+		{"Call `print(\"\U0001f469\u200d\U0001f4bb\")` to show it.", "Call `print(\"\U0001f469\U0001f4bb\")` to show it.", false},
+		{"Call `print(\"\U0001f469\u200d\U0001f4bb\")` to show it.", "Call `print(\"\U0001f469\u200d\U0001f4bb\")` to show it.", true},
+		{"Call `cut(\"in\u00adsecure\")` to split it.", "Call `cut(\"insecure\")` to split it.", false},
+		{"Call `cut(\"in\u00adsecure\")` to split it.", "Call `cut(\"in\u00adsecure\")` to split it.", true},
+		{"He wrote \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 there.", "\u062e\u0648\u0627\u0647\u0645 there", false},
+		{"He wrote \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 there.", "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 there", true},
+		{"Read on.\n\u200dCertificate discovery helps.", "Certificate discovery helps", true},
+		{"Read on.\n\u200dCertificate discovery helps.", "\u200dCertificate discovery helps", true},
+		{"The badge \U0001f469\u200d\U0001f4bb is new.", "The badge \U0001f469", false},
+		// A raised sign is no footnote marker.
+		{"The sampling interval is 2\u207b\u00b3 seconds.", "The sampling interval is 2", false},
+		{"The sampling interval is 2\u207b\u00b3 seconds.", "The sampling interval is 2\u207b\u00b3", true},
+		{"The **rate** is 5 s\u207b\u00b9 here.", "The rate is 5 s", false},
+		{"The **rate** is 5 s\u207b\u00b9 here.", "The rate is 5 s\u207b\u00b9", true},
+		{"It binds Ca\u00b2\u207a ions.", "It binds Ca", false},
+		{"It binds Ca\u00b2\u207a ions.", "It binds Ca\u00b2\u207a", true},
+		{"It has 2\u207f states.", "It has 2", false},
+		{"The ion is SO\u2084\u00b2\u207b.", "The ion is SO\u2084", false},
+		{"The ion is SO\u2084\u00b2\u207b.", "The ion is SO\u2084\u00b2", false},
+		{"The ion is SO\u2084\u00b2\u207b.", "The ion is SO\u2084\u00b2\u207b", true},
+		{"The ion is NH\u2084\u207a here.", "The ion is NH\u2084", false},
+		{"The ion is [Fe(CN)\u2086]\u2074\u207b here.", "The ion is [Fe(CN)\u2086]", false},
+		{"The ion is [Fe(CN)\u2086]\u2074\u207b here.", "The ion is [Fe(CN)\u2086]\u2074\u207b", true},
+		{"The ion is [Fe(CN)\u2086]\u2074\u207b here.", "The ion is [Fe(CN)\u2086", false},
+		{"The ion is [Cu(NH3)4]\u00b2\u207a here.", "The ion is [Cu(NH3)4", false},
+		{"The ion is [Cu(NH3)4]\u00b2\u207a here.", "The ion is [Cu(NH3)4]\u00b2\u207a", true},
+		{"The gas (CO\u2082) is here.", "The gas (CO\u2082", true},
+		{"The gas (CO\u2082) is here.", "CO\u2082", true},
+		{"The gas is CO\u2082(g) here.", "The gas is CO\u2082", true},
+		{"\u6392\u653eCO\u2082\u6c14\u4f53", "CO\u2082", true},
+		{"The ion is [Fe(CN)\u2086]\u2074\u207b here.", "CN", false},
+		{"The ion is [Fe(CN)\u2086]\u2074\u207b here.", "Fe", false},
+		{"The ion is [Fe(CN)\u2086]\u2074\u207b here.", "The ion is", true},
+		{"The ion is [Cu(NH3)4]\u00b2\u207a here.", "NH3", false},
+		{"The salt is Ca\u2083(PO\u2084)\u2082 here.", "PO\u2084", false},
+		{"It has the formula K\u2084[Fe(CN)\u2086].", "It has the formula K\u2084", false},
+		{"It has the formula K\u2084[Fe(CN)\u2086].", "[Fe(CN)\u2086]", false},
+		{"It has the formula K\u2084[Fe(CN)\u2086].", "It has the formula K\u2084[Fe(CN)\u2086]", true},
+		{"It has the formula Cu[PtCl\u2084] here.", "It has the formula Cu", false},
+		{"It has the formula Cu[PtCl\u2084] here.", "It has the formula Cu[PtCl\u2084]", true},
+		{"The gas CO\u2082 (and N\u2082) is here.", "The gas CO\u2082", true},
+		{"The gas CO\u2082(dry) is here.", "The gas CO\u2082", true},
+		// The break after a link in emphasis is no part of the page.
+		{"It costs **[1](https://a.example/rates)\n**,000 coins.", "It costs **[1](https://a.example/rates)", false},
+		{"It costs **[1](https://a.example/rates)\n**,000 coins.", "It costs 1,000 coins", true},
+		{"It costs **[10](https://a.example/rates)\n**, not more.", "It costs **[10](https://a.example/rates)", true},
+		{"It costs **[10](https://a.example/rates) now**.", "It costs **[10](https://a.exam", false},
+		{"It costs 5&nbsp;&amp; **up to 1&#44;000 coins** now.", "**up to 1", false},
+		{"See **[release notes](https://a.example/releases/1.5) for details**.", "See **[release notes](https://a.example/releases/1", false},
+		{"See **[release notes](https://a.example/releases/1.5) for details**.", "See **[release notes](https://a.example/", false},
+		{"See **[release notes](https://a.example/releases/1.5) for details**.", "See **[release notes](https://a.example/releases/1.5)", true},
+		{"See **[release notes](https://a.example/releases/1.5) for details**.", "See **[release notes]", true},
+		{"Arms grip[4](https://a.example/r \"Doe, J. Grip of 1.5 N in arms. 2014\") well.", "Arms grip[4](https://a.example/r \"Doe, J. Grip of", true},
+		{"Arms grip[4](https://a.example/r \"Doe, J. Grip of 1.5 N in arms. 2014\") well.", "Doe, J. Grip of 1.5 N in arms", true},
+		{"Arms grip[4](https://a.example/r \"Doe, J. Grip of 1.5 N in arms. 2014\") well.", "Doe, J. Grip of 1", false},
+		{"Arms grip[4](https://a.example/r \"Doe, J. Grip of 1.5 N in arms. 2014\") well.", "Doe, J. Grip of 1.5 N in arm", false},
+		// The hyphen of a broken word may be an entity.
+		{"The system is in&shy;\nsecure for production.", "insecure for production", true},
+		{"The system is in&shy;\nsecure for production.", "secure for production", false},
+		{"The system is in&#45;\nsecure for production.", "insecure for production", true},
+		// However many places cut the quote, one that does not is found.
+		{plans + "Trial: **Up to 10 requests** per month.", "**Up to 10", true},
+		{plans, "**Up to 10", false},
+		// A fraction is one number.
+		{"The valve must be \u00bd inch wide.", "2 inch wide", false},
+		{"The valve must be \u00bd inch wide.", "The valve must be 1", false},
+		{"The valve must be \u00bd inch wide.", "\u00bd inch wide", true},
+		{"The valve must be 1\u00bd inch wide.", "The valve must be 1", false},
+		{"The valve must be 1\u00bd inch wide.", "\u00bd inch wide", false},
+		{"The valve must be 1\u00bd inch wide.", "1\u00bd inch wide", true},
+		{"The valve must be \u00b9\u2044\u2082 inch wide.", "\u2082 inch wide", false},
+		{"The salt is Ca\u2083(PO\u2084)\u2082 here.", "The salt is Ca\u2083", false},
+		{"The salt is Ca\u2083(PO\u2084)\u2082 here.", "The salt is Ca\u2083(PO\u2084)\u2082", true},
+		{"The salt is CuSO\u2084\u00b75H\u2082O here.", "The salt is CuSO\u2084", false},
+		{"The gas is CO\u2082\u00b9 here.", "The gas is CO\u2082", true},
+		{"The gas is CO\u2082 (dry) here.", "The gas is CO\u2082", true},
+		// Code in a block keeps every character, however it is fenced.
+		{"Run it:\n~~~python\nprint(\"in\u00adsecure\")\n~~~\n", "print(\"insecure\")", false},
+		{"Run it:\n~~~python\nprint(\"in\u00adsecure\")\n~~~\n", "print(\"in\u00adsecure\")", true},
+		{"Run it:\n````\n```\nprint(\"in\u00adsecure\")\n````\n", "print(\"insecure\")", false},
+		{"Run it:\n\n    print(\"in\u00adsecure\")\n", "print(\"insecure\")", false},
+		{"Run it:\n\n    print(\"in\u00adsecure\")\n", "print(\"in\u00adsecure\")", true},
+		{"Run it:\n~~~\nprint(\"in\u00adsecure\")\nsprint(\"insecure\")\n~~~\n", "print(\"in\u00adsecure\")", true},
+		{"Run it:\n~~~\nprint(\"in\u00adsecure\")\nsprint(\"insecure\")\n~~~\n", "print(\"insecure\")", false},
+		{"Run it:\n~~~\nsprint(\"in\u00adsecure\")\n~~~\n", "print(\"in\u00adsecure\")", false},
+		{"Call `cut(\"in\u00adsecure\")` to split it.", "secure", false},
+		{"Run it:\n~~~\nprint(\"in\u00adsecure\")\n~~~\n", "secure", false},
+		{"Run `a\nin\u00adsecure` now.", "insecure", false},
+		// Lines may end in CRLF.
+		{"The system is in-\r\nsecure for production.", "secure for production", false},
+		{"The system is in-\r\nsecure for production.", "insecure for production", true},
+		{"The system is\r\nsecure for production.", "system is\r\nsecure for", true},
+		// A marker in brackets or a link is still one.
+		{"It opened in 2020[\u00b9] and grew.", "It opened in 2020 and grew", true},
+		{"It opened in 2020[\u00b9] and grew.", "It opened in 2020", true},
+		{"It opened in 2020[\u00b9](https://a.example/#fn1) and grew.", "It opened in 2020", true},
+		{"It opened in 2020[1](https://a.example/#fn1) and grew.", "It opened in 2020", true},
+		{"It **opened** in 2020[1](https://a.example/#fn1) and grew.", "It opened in 2020", true},
+		{"It opened in 2020[[1]](https://a.example/#fn1) and grew.", "It opened in 2020 and grew", true},
+		// The marks other conventions write in a number.
+		{"\u0627\u0644\u062c\u0631\u0639\u0629 \u0661\u066b\u0665 \u0645\u0644\u063a.", "\u0627\u0644\u062c\u0631\u0639\u0629 \u0661", false},
+		{"\u0627\u0644\u062c\u0631\u0639\u0629 \u0661\u066b\u0665 \u0645\u0644\u063a.", "\u0665 \u0645\u0644\u063a", false},
+		{"\u0627\u0644\u062c\u0631\u0639\u0629 \u0661\u066b\u0665 \u0645\u0644\u063a.", "\u0627\u0644\u062c\u0631\u0639\u0629 \u0661\u066b\u0665 \u0645\u0644\u063a", true},
+		{"It costs 1\u2019000 francs.", "It costs 1", false},
+		{"The ratio was 1\u00b75 overall.", "The ratio was 1", false},
+		{"It ran in the 1990's and '80s.", "It ran in the 1990", true},
+		// A line break counts where the quote is, not elsewhere on the page.
+		{"A well-known limit applies.\nThe well-\nknown exception is documented.", "known limit applies", true},
+		{"A **well-known** limit applies.\nThe well-\nknown exception is documented.", "known limit applies", true},
+		{"A well-known limit applies.\nThe well-\nknown exception is documented.", "known exception is documented", false},
+		{"A well-known limit applies.\nThe well-\nknown exception is documented.", "The well-known exception", true},
+		{"A well-known limit applies.\nThe well-\nknown exception is documented.", "The well- known exception", true},
+		// A number may start at its point.
+		{`The default is ".5%".`, "5%", false},
+		{`The default is ".5%".`, ".5%", true},
+		{"The default is \u201c.5%\u201d.", "5%", false},
+		{`It "grew".5 It fell later.`, "5 It fell later", true},
+		{"The concentration was .5%.", "5%", false},
+		{"The concentration was .5%.", ".5%", true},
+		{"The concentration was .5%.", "The concentration was .5%.", true},
+		{"The share grew.5 It fell later.", "5 It fell later", true},
+		// Digits are one number in a space-less script too.
+		{"\u0e23\u0e32\u0e04\u0e32 \u0e51\u0e50\u0e50 \u0e1a\u0e32\u0e17", "\u0e23\u0e32\u0e04\u0e32 \u0e51\u0e50", false},
+		{"\u0e23\u0e32\u0e04\u0e32 \u0e51\u0e50\u0e50 \u0e1a\u0e32\u0e17", "\u0e23\u0e32\u0e04\u0e32 \u0e51\u0e50\u0e50", true},
+		// A script written without spaces shows no word edges.
+		{"\u6700\u5927\u30b5\u30a4\u30ba\u306f\u56fa\u5b9a\u3067\u3059\u3002", "\u30b5\u30a4\u30ba\u306f\u56fa\u5b9a", true},
+	} {
+		if got := newPageText(tc.page).locate(tc.quote); got != tc.want {
+			t.Errorf("locate(%q, %q) = %v, want %v", tc.page, tc.quote, got, tc.want)
+		}
+		// What is tracked for the edges leaves the text itself alone.
+		if got, want := newPageText(tc.page).visibleForm().text, visibleText(plainChars(tc.page)); got != want {
+			t.Errorf("visible form of %q = %q, want %q", tc.page, got, want)
+		}
+	}
+}
+
+// The characters an edge depends on go through visibleText as codes. One that
+// a rule did not treat as its character left markup in the text both quote
+// checks search ("_CO_⁺"), so each is put in every place a rule looks at.
+func TestCodesLeaveVisibleTextAlone(t *testing.T) {
+	places := []string{
+		"a%sb", "a %s b", "a%s%sb", "1%s000 b", "**1**%s000 b", "1%s**000** b", "**1%s**000 b", "1%s[000](u) b", "12%s3456",
+		"_a_%s b", "_a%s_ b", "_%sa_ b", "%s_a_ b", "_a%sb_ c", "*a*%s b", "*a%s* b", "*%sa* b", "%s*a* b",
+		"**a**%s b", "**a%s** b", "**%sa** b", "%s**a** b", "__a%s__ b", "`a%s` b", "`a`%s b", "a\\%sb",
+		"a[%s] b", "a[1%s] b", "a[[%s]](u) b", "a[%s](u) b", "[a](u%sv) b", "[a](u%s\"t\") b", "[a](u \"t%s\") b", "[a](u)%s b",
+		"[a](u)\n%s b", "[a](u)%s, b", "[a](u)\n.%s b", "_[a](u)\n_%s b", "_[a](u)%s_ b", "**[a](u)\n**%s b", "a-\n%sb", "a%s-\nb", "|%s|",
+	}
+	var chars []rune
+	for r := rune(0x80); r < 0x3100; r++ {
+		if footnoteMark(r) || unicode.IsSpace(r) || strings.ContainsRune(groupSpaces, r) {
+			chars = append(chars, r)
+		}
+	}
+	for _, place := range places {
+		for _, r := range chars {
+			page := strings.ReplaceAll(place, "%s", string(r))
+			if got, want := newPageText(page).visibleForm().text, visibleText(newPageText(page).text); got != want {
+				t.Errorf("visible form of %q = %q, want %q", page, got, want)
+			}
+		}
+	}
+}
+
+// A position followed through the steps to visible text must land where the
+// text before it ends, and following it must not change the text: a mark put
+// in the text once did, and a quote cut in "1,000" was judged in another text.
+func TestPlacedPositionsFollowTheText(t *testing.T) {
+	// "@" is the position, in the page and in its visible text.
+	for page, want := range map[string]string{
+		"costs **[1](https://a.example/r)@\n**,000 coins": "costs 1@,000 coins",
+		"costs @**[1](u)**,000":                           "costs @1,000",
+		"a &amp;@ b":                                      "a &@ b",
+		"a@<br>b":                                         "a@ b",
+		"a  \n @ b":                                       "a@ b",
+		"in@\u00adsecure":                                 "in@secure",
+		"\ufb01@le":                                       "fi@le",
+		"_a_@ _b_":                                        "a@ b",
+		"1[[2]](u)@,000":                                  "1@,000",
+		"\u201ca@\u201d \\*b":                             "\"a@\" *b",
+	} {
+		k := strings.Index(page, "@")
+		page = page[:k] + page[k+1:]
+		got := placed{s: page, at: []int{k}}.decoded().shown()
+		at := strings.Index(want, "@")
+		want = want[:at] + want[at+1:]
+		if got.s != want || got.at[0] != at || got.s != visibleText(page) {
+			t.Errorf("position %d of %q is %d of %q, want %d of %q", k, page, got.at[0], got.s, at, want)
+		}
+	}
+}
+
+// The report's quotes are held to the same visible text, which the fact-check's
+// tracking of edges must not change: a citation in brackets is still removed
+// from it, superscript or not, and so is a break after a link in emphasis.
+func TestReportQuoteAcrossTrackedMarkup(t *testing.T) {
+	for page, quote := range map[string]string{
+		"It opened in 2020[\u00b9] and grew.":                         "It opened in 2020 and grew",
+		"It opened in 2020[1] and grew.":                              "It opened in 2020 and grew",
+		"Article **[721](https://a.example/statute)\n** applies now.": "Article 721 applies now",
+		"The system is in\u00adsecure for production use now.":        "The system is insecure for production use now",
+		"The system is insecure for production use here.":             "The system is in\u00adsecure for production use here",
+		"The detected ion is _CO_\u207a in this experiment.":          "The detected ion is CO\u207a in this experiment",
+	} {
+		if !quoteFound(quote, quotePages(page)) {
+			t.Errorf("quote %q not found in %q", quote, page)
+		}
+	}
+}
+
+// Dropping what a reader does not see must not touch code, whose every
+// character counts: an emoji's joiner left out of a quoted string is another
+// string.
+func TestReportQuoteKeepsInvisibleCharactersOfCode(t *testing.T) {
+	page := "Call `print(\"\U0001f469\u200d\U0001f4bb\")` to show the developer emoji."
+	if !quoteFound(page, quotePages(page)) {
+		t.Error("the page's own code was not found")
+	}
+	if quoteFound(strings.ReplaceAll(page, "\u200d", ""), quotePages(page)) {
+		t.Error("code without its joiner was found")
+	}
+	page = "Call `cut(\"in\u00adsecure\")` to split the word."
+	if quoteFound(strings.ReplaceAll(page, "\u00ad", ""), quotePages(page)) {
+		t.Error("code without its soft hyphen was found")
+	}
+	page = "Run the example:\n~~~python\nprint(\"in\u00adsecure\")\n~~~\n"
+	if !quoteFound("`print(\"in\u00adsecure\")`", quotePages(page)) {
+		t.Error("the fenced code was not found")
+	}
+	if quoteFound("`print(\"insecure\")`", quotePages(page)) {
+		t.Error("fenced code without its soft hyphen was found")
+	}
+}
+
+// A supported verdict whose quote stops inside the page's number left the
+// claim supported by a figure the page does not give.
+func TestQuoteCutInsideANumberSupportsNothing(t *testing.T) {
+	findings := []agent.Finding{{URL: "https://a.example/limits", Status: "ok", Content: "The widget limit is 1,000 per day."}}
+	for quote, want := range map[string]string{
+		"The widget limit is 1":             statusInsufficient,
+		"The widget limit is 1,000 per day": statusSupported,
+	} {
+		vs := []agent.Verdict{verdict("c1", "supported", "1", quote)}
+		if got, why := judge(vs, false, nil, findings, fetchedPages(findings)); got != want {
+			t.Errorf("quote %q: status %s (%s), want %s", quote, got, why, want)
 		}
 	}
 }

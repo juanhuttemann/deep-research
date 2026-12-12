@@ -3,11 +3,11 @@ package ui
 import (
 	"cmp"
 	"fmt"
-	"html"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/compute"
@@ -16,7 +16,6 @@ import (
 	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
-	"golang.org/x/text/unicode/norm"
 )
 
 // The decision: what the run may conclude from the analysis, held to the
@@ -253,11 +252,11 @@ func quotesLocated(evidence []agent.Evidence, findings []agent.Finding, pages ma
 // seconds on a wide fact-check, recomputing a pure function of the page.
 // It is not safe for concurrent use.
 type pageText struct {
-	text string // NFC
+	text string // plainChars
 	// visible and joined are valid once their flags are set: either can
 	// legitimately be empty.
-	visible    string
-	joined     []string
+	visible    textForm
+	joined     []textForm
 	hasVisible bool
 	hasJoined  bool
 	// loose are the visible and joined texts as the report's quotes are
@@ -268,26 +267,36 @@ type pageText struct {
 	hasLoose, hasLiteral bool
 }
 
-func newPageText(page string) *pageText {
-	// One accented letter can be written as one code point or two; a quote
-	// copied from a page may use the other form than the stored text.
-	return &pageText{text: norm.NFC.String(page)}
-}
+func newPageText(page string) *pageText { return &pageText{text: plainChars(page)} }
 
-// locate reports whether quote is a contiguous passage of the page. An
-// exact match comes first; failing that, both sides are compared as the text
-// a reader sees: link targets, emphasis and code delimiters, backslash
-// escapes and table bars removed, typographic quotes and dashes made plain,
-// and whitespace collapsed. Only markup is removed. An underscore inside a
-// word (cache_size) or a lone asterisk (2*3) is text and stays. Case,
-// numbers, word order and accents are kept: they are what a quote is
-// evidence of. A paraphrase or an elided quote is not located.
+// locate reports whether quote is a contiguous passage of the page, both
+// compared as the text a reader sees: link targets, emphasis and code
+// delimiters, backslash escapes and table bars removed, typographic quotes and
+// dashes made plain, and whitespace collapsed. Only markup is removed. An
+// underscore inside a word (cache_size) or a lone asterisk (2*3) is text and
+// stays. Case, numbers, word order and accents are kept: they are what a quote
+// is evidence of. A paraphrase or an elided quote is not located, nor is one
+// that starts or stops inside a word or a number of the page (holdsWhole).
+//
+// A quote the visible text does not hold, as one that opens emphasis and does
+// not close it, is looked for in the page as written. One it holds only cut is
+// not: the page as written is the same passage with the cut harder to see.
+//
+// A quote with invisible characters is tried as given first, whatever the rest
+// finds: it may be code, and not say so, where the page keeps them.
 func (p *pageText) locate(quote string) bool {
-	q := strings.TrimSpace(norm.NFC.String(quote))
+	q := strings.TrimSpace(plainChars(quote))
 	if q == "" {
 		return false
 	}
-	return strings.Contains(p.text, q) || p.locateVisible(visibleText(q), strings.Contains)
+	if given := strings.TrimSpace(composed(quote)); given != q && p.holdsRaw(given) {
+		return true
+	}
+	cut := false
+	return p.locateVisible(visibleText(q), func(f textForm, vq string) bool {
+		cut = cut || strings.Contains(f.text, vq)
+		return f.holdsWhole(vq)
+	}) || !cut && p.holdsRaw(q)
 }
 
 // applySweepContradictions lets a located contradicted/disputed verdict from
@@ -343,8 +352,8 @@ func locatedSweepOverrides(sweep []agent.Verdict, findings []agent.Finding, page
 
 // locateVisible is locate's comparison as visible text, of a quote already
 // made visible text, with has deciding whether a form of the page holds it:
-// the report's quote check also wants word edges kept.
-func (p *pageText) locateVisible(vq string, has func(s, sub string) bool) bool {
+// the report's quote check keeps the word edges its own way (within).
+func (p *pageText) locateVisible(vq string, has func(f textForm, sub string) bool) bool {
 	if vq == "" {
 		return false
 	}
@@ -360,9 +369,9 @@ func (p *pageText) locateVisible(vq string, has func(s, sub string) bool) bool {
 }
 
 // visibleForm is the page's visible text, worked out the first time.
-func (p *pageText) visibleForm() string {
+func (p *pageText) visibleForm() textForm {
 	if !p.hasVisible {
-		p.visible, p.hasVisible = visibleText(p.text), true
+		p.visible, p.hasVisible = newTextForm(p.text), true
 	}
 	return p.visible
 }
@@ -372,23 +381,24 @@ func (p *pageText) visibleForm() string {
 // lines with a hyphen ("capital re-\nserves"), and a real hyphen can fall at
 // a line end too ("well-\nknown"): the line is joined both ways, only as a
 // last attempt.
-func (p *pageText) joinedForms() []string {
+func (p *pageText) joinedForms() []textForm {
 	if !p.hasJoined {
-		for _, j := range hyphenJoins(p.text) {
-			p.joined = append(p.joined, visibleText(j))
+		// Decoded first: the hyphen can be an entity ("&shy;").
+		for _, j := range hyphenJoins(placed{s: p.text}.decoded().s) {
+			p.joined = append(p.joined, decodedForm(j))
 		}
 		p.hasJoined = true
 	}
 	return p.joined
 }
 
-// hyphenJoins is s with its line-end hyphens joined both ways. A text with
-// no "-\n" has nothing to join, and none.
+// hyphenJoins is s with its line-end hyphens joined both ways, those kept
+// each a brokenHyphen. A text with no "-\n" has nothing to join, and none.
 func hyphenJoins(s string) []string {
 	if !strings.Contains(s, "-\n") {
 		return nil
 	}
-	return []string{lineHyphen.ReplaceAllString(s, "$1$2"), lineHyphen.ReplaceAllString(s, "$1-$2")}
+	return []string{lineHyphen.ReplaceAllString(s, "$1$2"), lineHyphen.ReplaceAllString(s, "$1"+string(rune(brokenHyphen))+"$2")}
 }
 
 // lineHyphen is a word hyphenated across a line break.
@@ -397,75 +407,58 @@ var lineHyphen = regexp.MustCompile(`(\p{L})-\n[ \t]*(\p{Ll})`)
 var (
 	// A link's target may hold one level of parentheses (a_(b)), and its
 	// label one pair of brackets: a citation link is "[[43]](...)".
-	mdLink = regexp.MustCompile(`!?\[((?:[^\[\]]|\[[^\]]*\])*)\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"]*")?\)`)
+	mdLink = regexp.MustCompile(`!?\[((?:[^\[\]]|\[[^\]]*\])*)\]\((?:[^()\s` + codedSpaces + `]|\([^()\s` + codedSpaces + `]*\))*(?:[\s` + codedSpaces + `]+"[^"]*")?\)`)
 	// mdLinkBreak is a link and the whitespace after it up to punctuation
-	// or an emphasis marker; joinLinkBreaks decides whether that whitespace
+	// or an emphasis marker; linkBreaks decides whether that whitespace
 	// is the scraper's line break, to drop.
-	mdLinkBreak = regexp.MustCompile(mdLink.String() + `(\s+)([,.;:!?)]|[_*]+)`)
+	mdLinkBreak = regexp.MustCompile(mdLink.String() + `([\s` + codedSpaces + `]+)([,.;:!?)]|[_*]+)`)
 	htmlBreak   = regexp.MustCompile(`(?i)<br\s*/?>`)
 	// A numbered citation marker ("[43]") sits inside the sentence it cites,
 	// and a quote of that sentence leaves it out.
-	mdCite     = regexp.MustCompile(`\[\d{1,4}\]`)
+	mdCite     = regexp.MustCompile(`\[[\d` + codedDigits + `]{1,4}\]`)
 	mdEscape   = regexp.MustCompile("\\\\([\\\\`*_{}\\[\\]()#+\\-.!|>~])")
 	mdCode     = regexp.MustCompile("`([^`]*)`")
-	mdStrong   = regexp.MustCompile(`(\*\*|__)(\S(?:.*?\S)?)(\*\*|__)`)
-	mdStar     = regexp.MustCompile(`(^|[^*\p{L}\p{N}])\*([^*\s](?:[^*]*[^*\s])?)\*`)
-	mdUnder    = regexp.MustCompile(`(^|[^\p{L}\p{N}_])_([^_\s](?:[^_]*[^_\s])?)_($|[^\p{L}\p{N}_])`)
-	plainPunct = strings.NewReplacer("|", " ", "’", "'", "‘", "'", "“", `"`, "”", `"`, "–", "-", "—", "-", " ", " ")
+	mdStrong   = regexp.MustCompile(`(\*\*|__)([^\s` + codedSpaces + `](?:.*?[^\s` + codedSpaces + `])?)(\*\*|__)`)
+	mdStar     = regexp.MustCompile(`(^|[^*\p{L}\p{N}` + codedWords + `])\*([^*\s` + codedSpaces + `](?:[^*]*[^*\s` + codedSpaces + `])?)\*`)
+	mdUnder    = regexp.MustCompile(`(^|[^\p{L}\p{N}_` + codedWords + `])_([^_\s` + codedSpaces + `](?:[^_]*[^_\s` + codedSpaces + `])?)_($|[^\p{L}\p{N}_` + codedWords + `])`)
+	plainPunct = map[rune]string{'|': " ", '’': "'", '‘': "'", '“': `"`, '”': `"`, '–': "-", '—': "-", '\u00a0': " "}
 )
 
-func visibleText(s string) string {
-	// Scraped text keeps HTML entities ("term &lt; currentTerm") and line
-	// breaks inside table cells ("<br>") that a quote writes as what they show.
-	s = html.UnescapeString(htmlBreak.ReplaceAllString(s, " "))
-	// NFKC also makes a PDF's ligature characters ("ﬁ") the letters they are.
-	s = norm.NFKC.String(mdEscape.ReplaceAllString(s, "$1"))
-	s = joinLinkBreaks(s)
-	s = mdCite.ReplaceAllString(mdLink.ReplaceAllString(s, "$1"), "")
-	s = mdCode.ReplaceAllString(s, "$1")
-	// Emphasis rules are applied until nothing changes: a match takes the
-	// space after it, so in "_subprime_ _mortgages_" one pass freed only the
-	// first word.
-	s, settled := stripEmphasis(s)
-	if !settled {
-		return ""
-	}
-	return strings.Join(strings.Fields(plainPunct.Replace(s)), " ")
-}
+func visibleText(s string) string { return placed{s: s}.decoded().shown().s }
 
-// joinLinkBreaks drops the line break a scraper writes after a link when
+// linkBreaks are the line breaks to drop that a scraper writes after a link when
 // punctuation or the emphasis around the link comes next ("[Zorblax](url)\n,
 // built by", "_[Journal](url)\n_ and"). Made a space, the break put
 // "Zorblax , built by" between the page and a verbatim quote of it. Only
 // that whitespace goes, and only where it cannot join what was apart:
 // punctuation before a digit stays apart ("1[[2]](url)\n.5" is not 1.5), and
 // a marker joins only the same marker opening right before the link.
-func joinLinkBreaks(s string) string {
-	ms := mdLinkBreak.FindAllStringSubmatchIndex(s, -1)
-	if ms == nil {
-		return s
-	}
-	var sb strings.Builder
-	last := 0
-	for _, m := range ms {
-		gap, mark := m[4], s[m[6]:m[7]]
-		if !breakJoins(s, m[0], m[1], mark) {
-			continue
+func linkBreaks(s string) []edit {
+	var breaks []edit
+	for _, m := range mdLinkBreak.FindAllStringSubmatchIndex(s, -1) {
+		if breakJoins(s, m[0], m[1], s[m[6]:m[7]]) {
+			breaks = append(breaks, edit{from: m[4], to: m[5]})
 		}
-		sb.WriteString(s[last:gap])
-		last = m[5]
 	}
-	sb.WriteString(s[last:])
-	return sb.String()
+	return breaks
 }
 
 // breakJoins is whether the whitespace before mark, after the link at
 // start, is a scraper's break to drop; end is where mark ends.
 func breakJoins(s string, start, end int, mark string) bool {
-	if mark[0] != '_' && mark[0] != '*' {
-		return end == len(s) || s[end] < '0' || s[end] > '9'
+	next := s[end:]
+	if r, _ := utf8.DecodeRuneInString(next); r >= codeBase {
+		if plain, ok := uncoded(r); ok {
+			next = plain
+		}
 	}
-	return strings.HasSuffix(s[:start], mark) && (end == len(s) || s[end] == ' ' || s[end] == '\n' || strings.ContainsRune(",.;:!?)", rune(s[end])))
+	if mark == "!" && strings.HasPrefix(next, "[") {
+		return false // an image, not the end of a sentence
+	}
+	if mark[0] != '_' && mark[0] != '*' {
+		return next == "" || next[0] < '0' || next[0] > '9'
+	}
+	return strings.HasSuffix(s[:start], mark) && (next == "" || strings.ContainsRune(" \n,.;:!?)", rune(next[0])))
 }
 
 // maxEmphasisPasses bounds stripEmphasis. A pass frees only the innermost
@@ -476,21 +469,22 @@ func breakJoins(s string, start, end int, mark string) bool {
 // real runs settle by the fourth pass, the one that changes nothing.
 const maxEmphasisPasses = 10
 
-// stripEmphasis is s with its emphasis markers removed, and whether that
+// stripEmphasis is t with its emphasis markers removed, and whether that
 // settled within maxEmphasisPasses. Text that has not settled is not taken as
 // visible text: the markers left in it held a quote of "*a" that the settled
 // text does not, so only the exact match can locate a quote in it.
-func stripEmphasis(s string) (string, bool) {
+//
+// Emphasis rules are applied until nothing changes: a match takes the space
+// after it, so in "_subprime_ _mortgages_" one pass freed only the first word.
+func (t placed) stripEmphasis() (placed, bool) {
 	for range maxEmphasisPasses {
-		prev := s
-		s = mdStrong.ReplaceAllString(s, "$2")
-		s = mdStar.ReplaceAllString(s, "$1$2")
-		s = mdUnder.ReplaceAllString(s, "$1$2$3")
-		if s == prev {
-			return s, true
+		prev := t.s
+		t = t.keep(mdStrong, 2).keep(mdStar, 1, 2).keep(mdUnder, 1, 2, 3)
+		if t.s == prev {
+			return t, true
 		}
 	}
-	return s, false
+	return t, false
 }
 
 // unit is one statement of the answer the fact-check governs: a

@@ -368,6 +368,7 @@ func spaceless(r rune) bool {
 // a 75-second watchdog). The piece after a bracketed edit follows the one
 // before it closely, as the edit replaced a word or two, not a passage.
 func quoteFound(q string, pages map[string]*pageText) bool {
+	q = plainChars(q)
 	// A quote of code is compared literally (literalForm): as visible text,
 	// a quoted data[0] matched a page's data[9], and requiring the code
 	// elsewhere on the page let data[0] in another passage vouch for it.
@@ -401,7 +402,7 @@ func quoteFound(q string, pages map[string]*pageText) bool {
 // fallback and never the fact-check's, whose quotes are held to locate.
 func (p *pageText) holds(pc quotePiece) bool {
 	for k, q := range pc.nfc {
-		if q != "" && (pc.within(p.text, q) || p.locateVisible(pc.visible[k], pc.within)) {
+		if q != "" && (pc.within(p.text, q) || p.locateVisible(pc.visible[k], pc.inForm)) {
 			return true
 		}
 	}
@@ -444,16 +445,25 @@ func (pc quotePiece) inText(t string) bool { return pc.within(t, pc.loose) || pc
 // within reports whether s holds sub at the word edges pc keeps.
 func (pc quotePiece) within(s, sub string) bool { return pc.index(s, sub, 0, len(s)) >= 0 }
 
+// inForm is within for a form of the page.
+func (pc quotePiece) inForm(f textForm, sub string) bool { return pc.within(f.text, sub) }
+
 // index is the first place in s[from:to] that holds sub at the word edges
 // pc keeps, or -1. The edges are read in all of s, not in the window: a
 // window that ended at "10" of "100" saw a number end.
 func (pc quotePiece) index(s, sub string, from, to int) int {
+	return indexWhere(s, sub, from, to, func(i, j int) bool { return pc.keepsEdges(s, i, j) })
+}
+
+// indexWhere is the first place in s[from:to] that holds sub and whose start
+// and end in s fits accepts, or -1.
+func indexWhere(s, sub string, from, to int, fits func(i, j int) bool) int {
 	for sub != "" && from < to {
 		j := strings.Index(s[from:to], sub)
 		if j < 0 {
 			return -1
 		}
-		if pc.keepsEdges(s, from+j, from+j+len(sub)) {
+		if fits(from+j, from+j+len(sub)) {
 			return from + j
 		}
 		from += j + 1
@@ -693,10 +703,13 @@ func (p *pageText) looseTexts() []string {
 			return r
 		}, p.text)
 		for _, t := range append([]string{clean}, hyphenJoins(clean)...) {
-			forms = append(forms, visibleText(t))
+			forms = append(forms, newTextForm(t).text)
 		}
 	} else {
-		forms = append([]string{p.visibleForm()}, p.joinedForms()...)
+		forms = append(forms, p.visibleForm().text)
+		for _, f := range p.joinedForms() {
+			forms = append(forms, f.text)
+		}
 	}
 	for i, f := range forms {
 		forms[i] = quoteMark.Replace(spaceBeforePunct.ReplaceAllString(f, "$1"))

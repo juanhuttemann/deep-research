@@ -1783,8 +1783,9 @@ same `stages`, and each of its `phases` names its `stage`.
 `passages` lists every quote the fact-check gave, with `verdict` (its index
 in `fact_check.verdicts`), `page` (its key in `pages`, empty when the run
 fetched no page the quote names) and `located`, whether the check found it
-in that text. `located` proves only that the words are the page's; the
-claim's `status` is what the check concluded.
+in that text, not cut inside one of its words or numbers. `located` proves
+only that the words are the page's; the claim's `status` is what the check
+concluded.
 
 Token counts come from the usage the provider reports.
 
