@@ -959,14 +959,17 @@ every claim with its verdict, each quote inside the saved source text the
 check located it in, every source the run retrieved (cited or not), how
 each key figure was computed and what could not be, and the searches the
 analysis would run next. Every source is marked `fetched`, `snippet only` or
-`never fetched`. Cards use readable kinds (Conclusion or Recommendation)
-instead of internal IDs. Open “Based on … claims” to read the full supporting
-statements and their verdicts, then select “Inspect evidence” to see why each
-claim received its result. Claim references in blocking reasons open the same
-inspector; revision links return to the earlier statement. The inspector
-explains the selected verdict and source availability beside the evidence,
-and distinguishes a quote found in a search snippet from one found in fetched
-page text. “Back to selection” returns to the card or list row you opened.
+`never fetched`, and named by its site, path and query under its title, or
+by its full URL where two sources would read the same; hovering a row in
+the source list shows the full URL. Cards use readable kinds (Conclusion or
+Recommendation) instead of internal IDs. Open “Based on … claims” to read
+the full supporting statements and their verdicts, then select “Inspect
+evidence” to see why each claim received its result. Claim references in
+blocking reasons open the same inspector; revision links return to the
+earlier statement. The inspector explains the selected verdict and source
+availability beside the evidence, and distinguishes a quote found in a
+search snippet from one found in fetched page text. “Back to selection”
+returns to the card or list row you opened.
 A run in which no page was read in full says so above both views: every claim was then
 checked against a search snippet. While a run is going, five snippets in a
 row with no page read, with a scraper set up, put up a notice that the

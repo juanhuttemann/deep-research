@@ -457,6 +457,10 @@ button.step:hover, button.step.open { text-decoration: underline; text-underline
 .row > .tag { min-width: 15ch; }
 .row .txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .row .sub { display: block; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A source's address wraps: cut at the end, two long URLs that differ only
+   there read as the same page. */
+.row .sub.addr { overflow: visible; white-space: normal; }
+.inspector .addr { display: block; color: var(--dim); overflow-wrap: anywhere; }
 
 .inspector { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; padding: 14px 2ch; }
 @media (max-width: 960px) { .inspector { position: static; max-height: none; } }
@@ -782,6 +786,23 @@ function link(u, text) {
   return a;
 }
 function domain(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } }
+// urlDisplay names a page by host, path and query, as two pages of one site
+// can share a title: the address as the run saved it, less the scheme, www.,
+// a trailing slash and the fragment. See sourceAddress for two that read the
+// same without those.
+function urlDisplay(u) {
+  let x;
+  try { x = new URL(u); } catch { return seen(u); }
+  if (!x.host) return seen(u);
+  const rest = u.trim().replace(/^[^:]*:\/\/[^/?#]*/, "").replace(/#.*$/s, "").replace(/^([^?]*?)\/+(?=\?|$)/, "$1");
+  return x.host.replace(/^www\./, "") + seen(rest);
+}
+// seen marks what cannot be seen in an address (a space, a direction mark)
+// by its code point: as a percent escape it would read as one already there.
+// The mark's own ⟨ is marked too, so two addresses never come out the same.
+function seen(s, hidden = /[\p{C}\p{Z}\p{DI}⟨]/gu) {
+  return s.replace(hidden, c => "⟨U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0") + "⟩");
+}
 // The terminal's formatCount and formatDuration (render.go, terminal.go).
 function fmtNum(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n || 0); }
 function clock(ms) {
@@ -2532,8 +2553,8 @@ function renderAudit() {
 
   const srcs = $("srcs"); srcs.replaceChildren();
   for (const c of meta.citations || []) {
-    const b = el("button", "row"); b.dataset.page = c.url;
-    const txt = el("span", "txt"); txt.append(c.title || c.url, el("span", "sub", [domain(c.url), c.cited ? "" : "not cited in the report"].filter(Boolean).join(" · ")));
+    const b = el("button", "row"); b.dataset.page = c.url; b.title = c.url;
+    const txt = el("span", "txt"); txt.append(c.title || c.url, el("span", "sub addr", [sourceAddress(c.url), c.cited ? "" : "not cited in the report"].filter(Boolean).join(" · ")));
     b.append(provenanceTag(c.status), txt);
     b.onclick = () => showPage(c.url, null, false, b);
     const li = el("li"); li.append(b); srcs.append(li);
@@ -2604,9 +2625,24 @@ function highlight(attr, value) {
   for (const n of document.querySelectorAll(`[data-${attr}]`)) if (n.dataset[attr] === value) n.classList.add("active");
 }
 function citation(url) { return (meta.citations || []).find(c => c.url === url) || { url, status: "unverified" }; }
+// sourceAddress is the line that tells a source from the run's others: its
+// short address, or all of it when another source's would read the same. They
+// are compared normalised, as "é" is one character or two and looks the same;
+// in full, whatever is not plain ASCII is marked by its code point.
+function sourceAddress(url) {
+  const short = urlDisplay(url), look = s => s.normalize("NFKC");
+  return (meta.citations || []).some(c => c.url !== url && look(urlDisplay(c.url)) === look(short))
+    ? seen(url, /[^!-~]/gu) : short;
+}
+// sourceLink is a source's title, linked, over its address.
+function sourceLink(url) {
+  const d = el("div");
+  d.append(link(url, citation(url).title || domain(url)), el("span", "addr", sourceAddress(url)));
+  return d;
+}
 function sourceLine(url) {
-  const c = citation(url), d = el("div", "src cited");
-  d.append(provenanceTag(c.status), link(url, c.title || domain(url)));
+  const d = el("div", "src cited");
+  d.append(provenanceTag(citation(url).status), sourceLink(url));
   return d;
 }
 let inspectorOrigin = null;
@@ -2658,9 +2694,7 @@ function showClaim(id, origin = document.activeElement) {
       const info = !available ? QUOTE.nopage : snippet
         ? (ps.located ? QUOTE.snippetFound : QUOTE.snippetMissing) : (ps.located ? QUOTE.found : QUOTE.missing);
       foot.append(tag(info));
-      if (ps.page) {
-        foot.append(link(ps.page, citation(ps.page).title || domain(ps.page)));
-      }
+      if (ps.page) foot.append(sourceLink(ps.page));
       if (available) {
         const b = el("button", "btn sm", snippet ? "view search snippet" : "view saved page text"); b.onclick = () => showPage(ps.page, ps.quote, ps.located);
         foot.append(b);

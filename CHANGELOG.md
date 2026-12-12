@@ -5,6 +5,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- The serve page's Audit names each source by its site, path and query under
+  the title, in the source list and in the inspector, so two pages of one
+  site with the same title can be told apart. Two sources that would still
+  read the same show their full URLs. Hovering a row in the source list
+  shows the full URL.
+
 ### Fixed
 
 - A model that slipped into another language (a Chinese answer to an
