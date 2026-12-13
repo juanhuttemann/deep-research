@@ -41,6 +41,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   broader one and its revision says only what an approved statement already
   does. The revision is left out, and the serve page's Audit and the `.json`
   show it blocked as a duplicate, naming the statement it repeats.
+- The model is now told to copy a claim's figures without rounding them, and
+  to cite the claim behind every figure, specification or scope it mentions,
+  both when it writes the answer and when it revises a blocked statement. A
+  statement that rounded a figure, or left out the claim behind one, was
+  blocked even when the evidence supported it. A figure that no cited claim
+  states is still blocked.
 - "Not confirmed by the sources" no longer names an option the answer
   recommends just above.
 - Every statement in a report's answer ends with a period. Some conditions

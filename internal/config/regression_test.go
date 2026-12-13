@@ -290,6 +290,28 @@ func TestInitLeavesPromptsToTheBinary(t *testing.T) {
 	}
 }
 
+// Conclusions the evidence supported were blocked because the analyzer
+// rounded a claim's figure, or mentioned a specification without naming the
+// claim that states it: the instructions warned of neither.
+func TestAnalyzerPromptForbidsRoundingAndUncitedDetails(t *testing.T) {
+	chdirTemp(t)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	// The block's line breaks are layout, not wording.
+	prompt := strings.Join(strings.Fields(cfg.AnalyzerInstructions), " ")
+	for _, want := range []string{
+		"Copy each number exactly as the cited claim writes it and never round it",
+		`Every figure, specification or scope they mention must be stated by a claim named in "claims"`,
+		"a rounded figure counts as one no claim states",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("the analyzer's instructions lack %q", want)
+		}
+	}
+}
+
 func TestInitDoesNotCreateWorldReadableSecrets(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix permission bits are not supported on Windows")

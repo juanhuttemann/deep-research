@@ -1743,7 +1743,10 @@ func repairPrompt(question string, a *agent.Analysis) string {
 	writeClaims(&sb, supportedClaims(a))
 	sb.WriteString("\nRevise each so these claims justify it exactly as written: narrow a condition or a" +
 		" statement, split it, or drop what the claims do not support. State only numbers its cited claims state," +
-		" and leave out numbers or ranges from the question unless its cited claims cover them. Cite only the claims above, every one a" +
+		" and leave out numbers or ranges from the question unless its cited claims cover them." +
+		" Copy each number exactly as its cited claim writes it and never round it: 41.7 stays 41.7, not 42 or \"about 42\"." +
+		" For every figure, specification or scope a revision keeps, cite the claim above that states it, even if the" +
+		" original did not; drop the detail when none does. Cite only the claims above, every one a" +
 		" revision needs; give in \"revises\" the ID it replaces, a recommendation's (r...) as a recommendation," +
 		" a conclusion's (k...) as a conclusion. Leave out one nothing above can replace." +
 		" Each revision is one sentence of at most 35 words, preserving necessary conditions." +

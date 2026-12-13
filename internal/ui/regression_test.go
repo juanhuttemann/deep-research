@@ -6131,6 +6131,47 @@ func TestRepairPromptListsWhatIsApproved(t *testing.T) {
 	}
 }
 
+// Revisions that followed from the evidence were blocked for rounding a
+// claim's figure, or for keeping a specification without citing the
+// supported claim that states it.
+func TestRepairPromptForbidsRoundingAndUncitedDetails(t *testing.T) {
+	p := repairPrompt("What should I wear?", repeatedConclusion())
+	for _, want := range []string{
+		"Copy each number exactly as its cited claim writes it and never round it",
+		"For every figure, specification or scope a revision keeps, cite the claim above that states it",
+		"drop the detail when none does",
+	} {
+		if !strings.Contains(p, want) {
+			t.Errorf("the repair prompt lacks %q:\n%s", want, p)
+		}
+	}
+}
+
+// The prompts ask for exact figures because the program has no tolerance for
+// rounding: a rounded figure, or one only an uncited claim states, is blocked.
+func TestRoundedAndUncitedFiguresStayBlocked(t *testing.T) {
+	claims := map[string]agent.Claim{
+		"c1": {ID: "c1", Text: "The small kiln holds 12 litres."},
+		"c2": {ID: "c2", Text: "The small kiln fires a load in 41.7 minutes."},
+	}
+	for _, tc := range []struct {
+		name, statement string
+		cites           []string
+		want            string
+	}{
+		{"exact", "The small kiln fires a load in 41.7 minutes.", []string{"c2"}, ""},
+		{"rounded", "The small kiln fires a load in about 42 minutes.", []string{"c2"}, "it states 42, which none of its claims states"},
+		{"uncited", "The 12-litre kiln fires a load in 41.7 minutes.", []string{"c2"}, "it states 12, which none of its claims states"},
+		{"cited", "The 12-litre kiln fires a load in 41.7 minutes.", []string{"c1", "c2"}, ""},
+	} {
+		r := &agent.Recommendation{Statement: tc.statement, Claims: tc.cites}
+		got := strings.Join(unstatedNonQuestionFigures(r, &agent.Analysis{}, claims, "Which kiln is faster?"), "; ")
+		if got != tc.want {
+			t.Errorf("%s: blocked for %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 // A blocked conclusion narrowed into an approved one was printed beside it.
 func TestARevisionRepeatingAnApprovedConclusionIsBlocked(t *testing.T) {
 	a := repeatedConclusion()
