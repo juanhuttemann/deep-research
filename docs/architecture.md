@@ -613,10 +613,27 @@ became is the one in effect; after an undo the repeat is stale. The run's
 own files are never rewritten. A new run is saved under a stem nothing
 owns (`ui.claimStem`, holding that stem's edits lock while it writes the
 `.md`, `.pdf` and, last, the `.json`), so a rerun of the question never
-lands on an earlier run; a replay alone writes over its run, removing the
-edits with the chat log under the same lock, and a save or undo first checks that the `.json` is still the run
-its editor read (its time, question and report), so an edit of the old
-report is refused (`ui.ErrReplaced`) rather than saved onto the new run.
+lands on an earlier run, nor a replay on an earlier replay. A save or undo
+still checks that the `.json` is the run its editor read (its time, question
+and report), so an edit of a file something else replaced is refused
+(`ui.ErrReplaced`).
+
+A finished run's report can be written again in another shape (`drsh
+reshape`, `/reshape`, the page's form; `ui/reshape.go`). `Driver.Reshape`
+makes the pipeline's last call alone, through the `writeReport` a run ends
+with, from the analysis, verdicts, pages and notes the `.json` holds, and the
+result is saved as a run of its own whose `reshaped_from` names the source.
+`ui.CanReshape` is the one rule for which runs have enough: the command, the
+terminal and the revision endpoint (which sends the page the form's settings,
+or none) all ask it. The knowledge base skips a reshape, whose pages are its
+source's, unless that source's report had failed, as it does not index those.
+Of several made from one failed run (`kb.Record.Origin`) it indexes one, and
+another once that one is deleted.
+A run's `.json` says whether it is a replay (`replay`); a replay's reshapes say
+the same and stay out of the history. A run of a version before that says
+neither: one in a `replay` directory that made no Plan call and is absent from
+the history, where every other run is, is taken for a replay. One known not to be
+has its reshapes say so.
 
 What a turn did is the editor's to say (`ui.Outcome`: the diff, the note,
 the revision in effect), not the model's, whose answer is written before
@@ -665,8 +682,7 @@ In the terminal a run is a session (`cli/session.go`): the questions asked
 about it after the run, or after `/resume` reopens it, are appended to
 `<name>.chat.jsonl` beside its `.json` (`ui.AppendTurn`), and handed back
 to `agent.Chat` as its turns when it is reopened. The log is append-only so
-the run's own files are never rewritten, and a replay that writes over its
-run removes it. `ui.Sessions` lists the reports
+the run's own files are never rewritten. `ui.Sessions` lists the reports
 directory's runs and checkpoints by the question at the head of each file.
 `ask` and the page keep no session.
 
@@ -703,7 +719,7 @@ internal/
             the ones before it for /model and the serve page)
   catalog   the provider/model list for login: Catwalk's catalog, a
             snapshot embedded, refreshed and cached when online
-  cli       cobra commands (run / ask / serve / list / setup / init /
+  cli       cobra commands (run / ask / reshape / serve / list / setup / init /
             doctor / login / model / logout / update); setup's sequence of
             steps, its review, checks and the order files are saved in
   config    config resolution (env > login's selection > config dir >
@@ -737,7 +753,8 @@ internal/
   web       `serve`: one embedded page, the run's JSONL over SSE with
             Last-Event-ID replay, launch / cancel, the reports directory
             read-only, a run's report rendered without its citations,
-            questions about a run, a reviewed plan re-derived, and offline
+            questions about a run, a question's other reports to compare
+            (`/api/compare/{name}`), a reviewed plan re-derived, and offline
             knowledge base search/show/check (`/api/kb/*`); the run, the
             answer, the setup, the plan edit, and the knowledge base queries
             are functions cli injects.

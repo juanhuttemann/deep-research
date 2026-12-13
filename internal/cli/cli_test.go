@@ -305,6 +305,14 @@ func (s searchCounter) ResearchDetail(ctx context.Context, q string, terms []str
 	return s.stub.ResearchDetail(ctx, q, terms)
 }
 
+// wantReplayMark fails unless the run at path says it is a replay.
+func wantReplayMark(t *testing.T, path string) {
+	t.Helper()
+	if m, err := ui.LoadMeta(path); err != nil || m.Replay == nil || !*m.Replay {
+		t.Errorf("the replay is not recorded as one: %v", err)
+	}
+}
+
 // A prompt or model change could not be told apart from a change in what the
 // web returned: every live run searched again and planned differently. A
 // traced run is replayed on its recorded plan and searches, without
@@ -340,21 +348,31 @@ func TestTracedRunReplaysWithoutSearching(t *testing.T) {
 	if searches != 0 {
 		t.Errorf("the replay searched %d times", searches)
 	}
-	// A replay writes its run again on purpose: a second one replaces the
-	// first, where a rerun keeps the run before it.
-	mds, _ := filepath.Glob(filepath.Join(dir, "replay", "*.md"))
-	if len(mds) != 1 {
-		t.Fatalf("replay wrote %v, want one report under replay/", mds)
+	// Two replays of one trace are there to be compared: the second replaced
+	// the first, with the questions asked about it and the edits of it.
+	jsons, _ := filepath.Glob(filepath.Join(dir, "replay", "*.json"))
+	if len(jsons) != 1 {
+		t.Fatalf("replay wrote %v, want one run under replay/", jsons)
 	}
-	if err := os.WriteFile(mds[0], []byte("the first replay"), 0o644); err != nil {
-		t.Fatal(err)
+	wantReplayMark(t, jsons[0])
+	stem := strings.TrimSuffix(jsons[0], ".json")
+	first := map[string]string{}
+	for _, suffix := range []string{".json", ".md", ".chat.jsonl", ".edits"} {
+		first[stem+suffix] = "the first replay's " + suffix
+		if err := os.WriteFile(stem+suffix, []byte(first[stem+suffix]), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	run("--replay", traces[0], "--silent", "--reports", dir)
-	if again, _ := filepath.Glob(filepath.Join(dir, "replay", "*.md")); len(again) != 1 {
-		t.Errorf("two replays wrote %v, want one report under replay/", again)
+	for path, want := range first {
+		if got, _ := os.ReadFile(path); string(got) != want {
+			t.Errorf("the second replay changed %s", filepath.Base(path))
+		}
 	}
-	if data, _ := os.ReadFile(mds[0]); string(data) == "the first replay" {
-		t.Error("the second replay did not replace the first")
+	for _, suffix := range []string{"-2.json", "-2.md", "-2.pdf"} {
+		if _, err := os.Stat(stem + suffix); err != nil {
+			t.Errorf("the second replay: %v", err)
+		}
 	}
 	if after, _ := os.ReadFile(history); len(after) != len(saved) {
 		t.Error("the replay was saved to the history")
@@ -1268,7 +1286,7 @@ func fakeProvider(t *testing.T, answer func(n int) string) (url string, bodies *
 // about it, against the provider at url.
 func askRun(t *testing.T, url string, in string, args ...string) (*bytes.Buffer, error) {
 	t.Helper()
-	path, err := ui.WriteMetadata(ui.Meta{Question: "Is Acme worth it?", Report: "Acme is fast.",
+	path, err := saveMeta(ui.Meta{Question: "Is Acme worth it?", Report: "Acme is fast.",
 		Pages: map[string]string{"https://a.example/acme": "Acme costs 12 euros."}}, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -1351,7 +1369,7 @@ func TestAskRefusesWhatIsNotARun(t *testing.T) {
 func TestWebAskCarriesTheConversation(t *testing.T) {
 	url, bodies := fakeProvider(t, func(int) string { return "In dollars, 13." })
 	dir := t.TempDir()
-	path, err := ui.WriteMetadata(ui.Meta{Question: "Is Acme worth it?", Report: "Acme is fast."}, dir)
+	path, err := saveMeta(ui.Meta{Question: "Is Acme worth it?", Report: "Acme is fast."}, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1764,7 +1782,7 @@ func TestWebEditIsAppliedByTheButton(t *testing.T) {
 		[2]string{"edit_report", `{"edits":[{"find":"Acme is fast.","with":"Acme is quick."}]}`},
 		[2]string{"", "Here is the edit."})
 	dir := t.TempDir()
-	path, err := ui.WriteMetadata(ui.Meta{Question: "Is Acme worth it?", Report: "Acme is fast."}, dir)
+	path, err := saveMeta(ui.Meta{Question: "Is Acme worth it?", Report: "Acme is fast."}, dir)
 	if err != nil {
 		t.Fatal(err)
 	}

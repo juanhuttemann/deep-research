@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -51,6 +50,12 @@ type Meta struct {
 	// Instant marks a report answered in one call from the search, with no
 	// analysis or fact-check (instant mode).
 	Instant bool `json:"instant,omitempty"`
+	// ReshapedFrom is the run whose findings this report was written from
+	// again (Reshape), nil for a run that did its own research.
+	ReshapedFrom *ReshapeSource `json:"reshaped_from,omitempty"`
+	// Replay says whether the run is a replay of a trace, or a reshape of
+	// one. Nil is a run saved before the .json said either.
+	Replay *bool `json:"replay,omitempty"`
 	// Topics is the analyzer's per-topic evidence with its own confidence.
 	Topics []agent.Topic `json:"topics,omitempty"`
 	// Analysis is the whole analysis: the decision, its claims and conflicts,
@@ -450,23 +455,6 @@ func writeAtomicInRoot(root *os.Root, name string, data []byte) error {
 // report is written into it, before it is renamed over the report.
 var stagedHook func(name string)
 
-func WriteMarkdown(res *agent.ResearchResult, dir string) (string, error) {
-	path := filepath.Join(dir, slug(res.Question)+".md")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return path, err
-	}
-	return path, writeAtomic(path, []byte(MarkdownReport(res)))
-}
-
-// WritePDF builds a PDF from the report and executive summary and writes it.
-func WritePDF(res *agent.ResearchResult, dir string) (string, error) {
-	path := filepath.Join(dir, slug(res.Question)+".pdf")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return path, err
-	}
-	return path, writePDFAt(res, path)
-}
-
 func writePDFAt(res *agent.ResearchResult, path string) error {
 	_, sub := ReportTitle(res.Title, res.Question)
 	return writeAtomic(path, buildReportPDF(MarkdownReport(res), sub, drawnCharts(res.Analysis)))
@@ -721,27 +709,10 @@ func savedByCanon(findings []agent.Finding) map[string]string {
 	return out
 }
 
-// WriteMetadata marshals the trace metadata to JSON and writes it.
-//
-// It writes over the run saved under the question's slug, as a replay
-// does; a run's own save goes through claimStem instead, which keeps the
-// earlier run.
-func WriteMetadata(m Meta, dir string) (string, error) {
-	data, err := json.MarshalIndent(m, "", "  ")
-	if err != nil {
-		return "", err
-	}
-	path := filepath.Join(dir, slug(m.Question)+".json")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return path, err
-	}
-	return path, lockEdits(path, saveLockWait, func() error { return replaceRun(path, data) })
-}
-
 // saveLockWait is how long a save waits for a run's edits lock. A save
 // checks under that lock that the run is still the one its edit was of,
-// and a rerun landing between that check and the save's write put the old
-// report's edit on the new run. The run is written all the same, so it
+// and a run written there between that check and the save's write would get
+// the old report's edit. The run is written all the same, so it
 // waits past the age at which a lock is one a crash left, never writing
 // beside a save under way.
 const saveLockWait = editsLockStale + editsLockWait
@@ -758,8 +729,8 @@ var runSuffixes = []string{".json", ".md", ".pdf", ".chat.jsonl", ".edits", ".tr
 // downloads, the kb's capture IDs and a conversation still open on it all
 // address it by that name, and moved, they reached the new run or nothing.
 // The slug ends in a digest, so "-N" never lands on another question's.
-// A replay, which writes its run again on purpose, writes over it with
-// WriteMetadata instead.
+// A replay is saved the same way, in a directory of its own: written over
+// the one before it, two models' replays of one trace could not be compared.
 func claimStem(dir, question string, write func(stem string) error) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -871,21 +842,6 @@ func stemTakenInRoot(root *os.Root, stem string) (bool, error) {
 		}
 	}
 	return false, nil
-}
-
-// replaceRun writes a replay's .json over the one before it, and clears
-// what was of that run.
-func replaceRun(path string, data []byte) error {
-	if err := writeAtomic(path, data); err != nil {
-		return err
-	}
-	// The replay writes over the earlier run's files, and the questions
-	// asked about that run's report are not about this one.
-	if err := os.Remove(ChatLog(path)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	// Nor are the edits of its report.
-	return removeEdits(path)
 }
 
 // condStr extracts a field from a Summary, tolerating a nil summary.

@@ -51,22 +51,21 @@ type Revision struct {
 // edit was proposed, in another session or by this one.
 var ErrStale = errors.New("the report was changed in another session since this edit was proposed")
 
-// ErrReplaced is a save or undo refused because the same question was run
-// again and its run written over the one the edit was of. The rerun clears
-// the edits, so their head alone let an edit of the old report through onto
-// the new one.
+// ErrReplaced is a save or undo refused because another run was written over
+// the one the edit was of. drsh names every run apart, but a file can still
+// be replaced from outside, or by an older drsh's replay, whose cleared
+// edits let an edit of the old report through on their head alone.
 var ErrReplaced = errors.New("the report was replaced by a new run of the same question; this edit was of the report it replaced")
 
-// runIdentity names a run by when it was made and what it wrote: a rerun of
-// the question writes to the same path, and the path alone cannot tell the
-// two apart.
+// runIdentity names a run by when it was made and what it wrote: the path
+// alone cannot tell a run from one written over it.
 func runIdentity(m *Meta) string {
 	sum := sha256.Sum256(fmt.Appendf(nil, "%s\x00%s\x00%s", m.Timestamp.UTC().Format(time.RFC3339Nano), m.Question, m.Report))
 	return hex.EncodeToString(sum[:12])
 }
 
 // sameRun reports whether the run at path is still the one m was read
-// from, ErrReplaced when a rerun wrote over it.
+// from, ErrReplaced when another was written over it.
 func sameRun(path string, m *Meta) error {
 	cur, err := LoadMeta(path)
 	if err != nil {
@@ -360,31 +359,4 @@ func isRevisionExport(path, name string) bool {
 	n, ext, _ := strings.Cut(rest, ".")
 	_, err := strconv.Atoi(n)
 	return err == nil && (ext == "md" || ext == "pdf")
-}
-
-// removeEdits deletes a run's edits and their exports: a replay writes a
-// new run over this one, and its edits were of the report it replaces.
-func removeEdits(path string) error {
-	e, err := LoadEdits(path)
-	if err != nil {
-		return os.Remove(EditsPath(path))
-	}
-	dir := filepath.Dir(path)
-	var errs []error
-	for _, r := range e.Revisions {
-		for _, name := range []string{r.MD, r.PDF} {
-			// Only the files a revision is written as: the names come from a
-			// file anyone can edit, and "../x" there removed x.
-			if name == "" || !isRevisionExport(path, name) {
-				continue
-			}
-			if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				errs = append(errs, err)
-			}
-		}
-	}
-	if err := os.Remove(EditsPath(path)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		errs = append(errs, err)
-	}
-	return errors.Join(errs...)
 }

@@ -1,0 +1,118 @@
+package ui
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"path/filepath"
+	"strings"
+
+	"github.com/juanhuttemann/deep-research/internal/agent"
+)
+
+// ReshapeSource names the run a reshaped report was written from.
+type ReshapeSource struct {
+	// Run is that run's .json, in the same directory.
+	Run string `json:"run"`
+	// ID tells that run from another saved under its name since.
+	ID string `json:"id,omitempty"`
+	// Failed is set when that run had no report: its report call failed. The knowledge base passes over a failed run, and reads the
+	// reshaped one in its place; any other it reads once, from the source.
+	Failed bool `json:"failed,omitempty"`
+}
+
+// CanReshape is why m's report cannot be written again from what the run
+// saved, nil when it can.
+func CanReshape(m *Meta) error {
+	switch {
+	case m.Instant:
+		return errors.New("an instant run has no checked findings to write a report from; run the question at another depth")
+	case m.Analysis == nil || malformed(m.Analysis):
+		return errors.New("this run has no analysis to write a report from; run the question again")
+	case len(m.Pages) == 0:
+		// The text a model wrote in place of a page is not saved, and runs
+		// from before pages were kept have none either.
+		return errors.New("this run saved no page text to write a report from; run the question again")
+	}
+	return nil
+}
+
+// savedFindings are the run's findings as its .json keeps them: one per
+// source, in URL order.
+func (m *Meta) savedFindings() []agent.Finding {
+	out := make([]agent.Finding, len(m.Citations))
+	for i, c := range m.Citations {
+		out[i] = agent.Finding{Query: c.Query, Title: c.Title, URL: c.URL, Content: m.Pages[c.URL],
+			Confidence: c.Confidence, Status: c.Status, Reader: c.Reader}
+	}
+	return out
+}
+
+// Reshape writes a saved run's report again in the shape spec, with the one
+// report call. The analysis and its verdicts stand as they were saved, the
+// confidence with them: nothing is searched, analyzed or checked again.
+func (d *Driver) Reshape(ctx context.Context, m *Meta, spec ReportSpec) (*agent.ResearchResult, error) {
+	if err := CanReshape(m); err != nil {
+		return nil, err
+	}
+	plan := &Plan{Question: m.Question, Title: m.Title, Clarifications: m.Clarifications, Report: spec}
+	analysis := *m.Analysis
+	analysis.Question = statedQuestion(plan)
+	findings := m.savedFindings()
+	d.startTime, d.sources, d.domains = d.now(), m.Sources, m.Domains
+	summary, err := d.writeReport(ctx, plan, &analysis, m.FactCheck, findings, fetchedPages(findings))
+	if err != nil {
+		return nil, err
+	}
+	summary.Confidence = cmp.Or(m.Confidence, runConfidence(&analysis, m.FactCheck, nil))
+	result := &agent.ResearchResult{Question: m.Question, Title: m.Title, Findings: findings, Analysis: &analysis,
+		FactCheck: m.FactCheck, Summary: summary, Clarifications: m.Clarifications}
+	// A failed report call is mended by this one; evidence too thin is not.
+	if _, why, thin := strings.Cut(m.Error, incompletePrefix); thin {
+		markIncomplete(result, why)
+	}
+	return d.finish(result), nil
+}
+
+// Reshape writes the report of the run m, saved at path, again in the shape
+// opts.Report, and saves it beside that run under a name of its own.
+func Reshape(ctx context.Context, opts Options, path string, m *Meta) (RunResult, error) {
+	o := opts.withDefaults()
+	o.OutDir = filepath.Dir(path)
+	if err := CanReshape(m); err != nil {
+		return RunResult{}, err
+	}
+	renderer := NewRenderer(o.Stdout, Theme{Enabled: !o.NoColor && isTTYWriter(o.Stdout)})
+	defer renderer.Close()
+	// One call has no tree or tail to draw: a terminal gets the planning
+	// call's spinner, and a pipe the log every run writes there.
+	sink := o.buildSink(renderer, false)
+	driver := NewDriver(o.Assistant, sink, nil, 1)
+	driver.now = o.Now
+	stop := func() {}
+	switch {
+	case o.JSONL:
+		wireProgress(o.Assistant, driver.emit)
+	case !o.Quiet && !renderer.plain:
+		stop = o.planStatus("Writing the report again")
+	}
+	result, err := driver.Reshape(ctx, m, o.Report)
+	stop()
+	if err != nil {
+		return ended(ctx, RunResult{}, err)
+	}
+	if !o.JSONL && !o.Quiet {
+		renderer.RenderCard(result, driver.sources, driver.tokens, driver.startTime)
+	}
+	out := BuildMeta(result, sink.TimelineSnapshot(), m.Depth, driver.tokens, driver.sources)
+	out.ReportSpec, out.Clarifications = o.Report, m.Clarifications
+	out.Revisits, out.Notes, out.Replay = m.Revisits, m.Notes, m.Replay
+	// As saved: a verdict may name its source by its number among the
+	// findings, whose order the .json does not keep.
+	out.Pages, out.Passages = m.Pages, m.Passages
+	out.ReshapedFrom = &ReshapeSource{Run: filepath.Base(path), ID: runIdentity(m), Failed: strings.HasPrefix(m.Error, reportFailed)}
+	res := RunResult{Report: result, Plan: &Plan{Question: m.Question, Title: m.Title, Depth: DepthMode{Key: m.Depth}, Report: o.Report}}
+	res.MDPath, res.PDFPath, res.JSONPath, res.ChartPaths = o.writeArtifacts(result, out)
+	o.announce(result, res)
+	return res, nil
+}

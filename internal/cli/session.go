@@ -42,6 +42,8 @@ type session struct {
 	revisits []stagedRevisit
 	// pickKB overrides ui.PickWith in unit tests (nil uses ui.PickWith).
 	pickKB func(ui.PickOptions) (int, string, bool)
+	// pickShape overrides ui.PickWith for /reshape's pickers in unit tests.
+	pickShape func(ui.PickOptions) (int, string, bool)
 }
 
 // impliedFlag is a flag an option set: as it was before, and what the
@@ -93,6 +95,8 @@ func (s *session) loop() error {
 			s.resume()
 		case line == "/model":
 			s.switchModel()
+		case line == "/reshape" || strings.HasPrefix(line, "/reshape "):
+			s.reshape(strings.TrimPrefix(line, "/reshape"))
 		case line == "/kb" || strings.HasPrefix(line, "/kb "):
 			s.browseKB(strings.TrimSpace(strings.TrimPrefix(line, "/kb")))
 		case isDomains(line):

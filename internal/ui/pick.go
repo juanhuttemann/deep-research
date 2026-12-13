@@ -49,6 +49,9 @@ type PickOptions struct {
 	Rows                             []Choice
 	PromptRow                        string
 	NoFilter                         bool
+	// At is the row the picker opens on, as shown: PromptRow, where there is
+	// one, is the first.
+	At int
 }
 
 // PickWith shows an inline picker configured by opts. When PromptRow is set,
@@ -80,6 +83,7 @@ func pickOptions(in Input, r *Renderer, opts PickOptions) (int, string, bool) {
 		body:     opts.Body,
 		rows:     rows,
 		noFilter: opts.NoFilter,
+		at:       opts.At,
 	}
 	got := pickWith(in, r, sp)
 	if got.back {

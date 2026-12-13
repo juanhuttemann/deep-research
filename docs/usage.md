@@ -167,7 +167,7 @@ terminals send it as Enter.
 
 Each run is a session. Its questions and answers are kept beside its
 `.json`, as `<name>.chat.jsonl`, one JSON line per question. Either box
-takes the setting commands above and four more. In either box, a `/` opens a menu of the commands
+takes the setting commands above and five more. In either box, a `/` opens a menu of the commands
 what is typed can still become, that part of each bold: Tab completes the
 highlighted one, the arrows move, and Enter on the start of one (`/r`)
 runs it.
@@ -212,6 +212,9 @@ runs it.
   does (Esc closes it). The list
   lasts for the session and is not saved. `/resume` ignores it: a
   checkpoint continues on the sites it was started with.
+- `/reshape`, at the `ask ▸` box, writes the open report again in another
+  format, length or table amount, in one model call; see
+  [`reshape`](#reshape). On the start screen it says to open a report first.
 
 ### Flags
 
@@ -670,8 +673,10 @@ OPENAI_MODEL=other/model drsh --replay reports/<name>.trace.json
 A replay takes its question, `--mode` and `--sources` from the trace (the
 flags override them) and runs the recorded plan whole: the plan the run
 used, with the sub-topics the brief added, not the planner's first answer.
-It writes its report under `<reports>/replay/` so the
-original is not overwritten, and is not saved to the history. A checked
+It writes its report under `<reports>/replay/`, apart from the original, and
+is not saved to the history. Each replay is kept: a second one of the same
+question is saved as `<name>-2`, so two models' reports on one trace can be
+read side by side (the serve page's [compare](#serve) does). A checked
 replay spends model requests on analyze, fact-check and summarize only; an
 instant replay spends one model request on answer when relevant recorded
 pages remain (and none if overlap filtering drops them all). Its follow-up
@@ -695,7 +700,8 @@ the trace's cap). A checked replay writes the report in the shape the trace
 recorded and takes `--format`, `--words` and `--tables` to reshape it: each
 replaces its own part of the recorded shape (`--words 600` keeps the recorded
 format), and analyze and fact-check run again too, so a reshaped replay is
-not only the same decision written differently. An instant replay keeps
+not only the same decision written differently; [`drsh reshape`](#reshape)
+is, in one call. An instant replay keeps
 instant's locked settings and dedicated concise, table-free answer prompt
 (discarding `--format`, `--words` and `--tables` and any word target).
 
@@ -996,6 +1002,21 @@ it. The conversation lives in the tab and starts again when another run is
 opened; a proposed edit waits on the server until it is applied or
 discarded.
 
+Beside the downloads, **reshape** writes the report again in another format,
+length or table amount, as [`drsh reshape`](#reshape) does: the form starts on
+the report's own shape, and rewrite makes one model call and opens the new
+report. It is not shown on a run that cannot be reshaped. **compare** lists
+the question's other reports (asked again, reshaped, and the replays in
+`reports/replay`, which Recent runs leaves out; not a run whose report was
+never written) and shows one beside this one:
+model, format, confidence, claims supported, sources, tokens and time, then
+both reports in two columns. Either side can be changed to any of the
+question's reports, so two replays can be compared with each other. A reshaped
+report's tokens and time are its one call's. It is not shown when the question
+has one report. Replays saved away from their run (`--replay` with another
+`--reports`) are opened by serving their own directory, where they are listed
+as its runs: `drsh serve --reports <dir>/replay`.
+
 | Flag | Default | Meaning |
 |---|---|---|
 | `--addr HOST:PORT` | `127.0.0.1:7777` | address to listen on |
@@ -1111,10 +1132,48 @@ report is dropped rather than saved over it. On the serve page each tab's
 conversation saves only the edit it was shown: when another tab on the same
 report has proposed one since, "save it" saves nothing and says so. Running
 the same question again keeps the run, its revisions and its
-conversation, and saves the new run under a name of its own; only
-`--replay`, which writes its run again on purpose, replaces the replayed
-run in `reports/replay`, and an edit still pending in a conversation about
-a replaced run is refused when it is saved.
+conversation, and saves the new run under a name of its own, as a replay
+and a [reshape](#reshape) are. A reshaped report is written from the run's
+findings, so it does not carry the edits over.
+
+### `reshape`
+
+`drsh reshape` writes a finished run's report again in another format, length
+or table amount, from what the run already found and checked:
+
+```bash
+drsh reshape reports/<run>.json --format brief
+drsh reshape reports/<run>.json --words 1200 --tables none
+drsh reshape reports/<run>.json --effort high     # the same shape, written again
+```
+
+It makes one model call. Nothing is searched, analyzed or fact-checked again,
+so the verdicts, the sources and the confidence are the run's own. Where
+[`--replay`](#replaying-a-run) needs a trace and repeats the analysis and the
+fact-check, this needs only the run's `.json`.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--format`, `--words`, `--tables` | the run's | the new shape, as for a run; one not given stays as the run had it, and `--words 0` goes back to the format's own length |
+| `--effort LEVEL` | `auto` | cap how hard the call reasons |
+| `--jsonl`, `--silent`, `--no-color` | off | as for a run |
+
+The new report is saved beside the run as `<name>-2`, `-3` and so on, and the
+run's own files are not touched. It is in `drsh list`, `/resume` and the serve
+page's Recent runs as a run of the same question. A replay's rewrite stays in
+`reports/replay` with it and, like a replay, is in none of those lists; the
+page's compare finds it. Its `.json` names the run it
+came from in `reshaped_from`, and its tokens and times are the one call's.
+
+A run whose report call failed after its findings were checked can be
+reshaped too, which writes the report it never got. One marked as incomplete
+research stays marked. Refused: an instant run, a run that was never
+analyzed, and one that kept no page text (a run without web search).
+
+In the terminal, `/reshape` at a report's `ask ▸` box does the same for the
+report open there. Alone it asks for the format, the length and the tables,
+each starting on the report's own; `/reshape brief 400` takes them as typed.
+The new report is printed and takes the next question.
 
 A run watched in the terminal UI takes questions under "Ask about this
 report" once its report is printed, in an `ask ▸` box with its keys under
@@ -1275,7 +1334,7 @@ tell whether a paraphrase answers yours; broader source lookup remains
 `search`'s job. `check` reads only the head of each file (the question,
 title, date and outcome come before the pages), never the index: about
 0.3 s for 312 runs. It looks where `search` does, checkpoints included;
-replays and traces are not runs of their own. `--limit` (1–100) caps both
+replays, reshaped reports and traces are not runs of their own. `--limit` (1–100) caps both
 `runs` and `related`; `total` counts all exact runs. Files it passed over
 are listed in `skipped`, and `unread` counts those that may be runs (every
 reason but `not_a_run`). With no exact match and any unread, the text says
@@ -1284,10 +1343,13 @@ below if any matched): one of the unread files may be a run of the
 question.
 
 Not searched: checkpoints (`.partial.json`), traces, replays (`replay/`),
+reshaped reports (their pages are the original run's; a run whose report had
+failed is not searched, so one report made from it is),
 edit histories, drsh helper JSON files (saved plans, clarifying questions or
 answers, and `drsh settings` output, recognized by schema regardless of
-filename), hidden files and folders, runs that ended with an error, symlinks
-and anything deeper than one subdirectory.
+filename), hidden files and folders, runs that ended with an error or are
+marked as incomplete research (and reports reshaped from those), symlinks and
+anything deeper than one subdirectory.
 
 ### `--json`
 
@@ -1695,8 +1757,8 @@ name (so links to it, its downloads, its chat log, edits and trace still
 point at it), and the new one is saved as `<name>-2`, `<name>-3` and so on.
 A name whose `.json` is gone but whose report, chat log, edits or trace are
 left is still taken. A resumed run is saved the same way, so a report of
-the question already saved keeps its name. `--replay` is the exception: it
-replaces the saved replay of the same question under `reports/replay`.
+the question already saved keeps its name. Replays, under `reports/replay`,
+and reshaped reports are numbered alike.
 
 When the answer needs figures the sources do not state outright (a total,
 a change, a share, a growth rate), the program computes them rather than

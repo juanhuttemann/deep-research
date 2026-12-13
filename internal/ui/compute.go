@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
@@ -499,8 +500,10 @@ func drawnCharts(a *agent.Analysis) map[string]compute.Chart {
 }
 
 // WriteCharts writes each drawn chart's SVG into dir and returns their
-// paths. The bytes are made again from the analysis, never read from disk,
-// so the file always is the chart its name digests.
+// paths. The bytes are made again from the analysis, and a file holding others
+// is replaced, so the file always is the chart its name digests. One that
+// holds them already is another report's of the same figures, a reshape's
+// source among them, and is left alone.
 func WriteCharts(a *agent.Analysis, dir string) ([]string, error) {
 	var paths []string
 	for name, c := range drawnCharts(a) {
@@ -512,8 +515,10 @@ func WriteCharts(a *agent.Analysis, dir string) ([]string, error) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return paths, err
 		}
-		if err := writeAtomic(path, svg); err != nil {
-			return paths, err
+		if have, err := os.ReadFile(path); err != nil || !bytes.Equal(have, svg) {
+			if err := writeAtomic(path, svg); err != nil {
+				return paths, err
+			}
 		}
 		paths = append(paths, path)
 	}
@@ -529,8 +534,10 @@ func writeChartsInRoot(a *agent.Analysis, root *os.Root, dir string) ([]string, 
 		if chartFileName(svg) != name {
 			return paths, fmt.Errorf("chart %s does not match its drawing", name)
 		}
-		if err := writeAtomicInRoot(root, name, svg); err != nil {
-			return paths, err
+		if have, err := root.ReadFile(name); err != nil || !bytes.Equal(have, svg) {
+			if err := writeAtomicInRoot(root, name, svg); err != nil {
+				return paths, err
+			}
 		}
 		paths = append(paths, filepath.Join(dir, name))
 	}

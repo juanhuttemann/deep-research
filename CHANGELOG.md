@@ -7,6 +7,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Added
 
+- `drsh reshape <run.json>` writes a finished run's report again in another
+  format, length or table amount, in one model call and from the findings
+  already checked. The new report is saved beside the run, which stays as it
+  is. It also writes the report of a run whose report call had failed. In the
+  terminal, `/reshape` does it for the report that is open; on the serve page,
+  the reshape button beside the downloads.
+- The serve page compares two reports of the same question side by side:
+  reruns, reshaped reports and replays, with each one's model, format,
+  confidence, claims supported, sources, tokens and time.
 - Reports say what the fact-check found: one line before the sources counts
   the claims supported, partly supported, contradicted or left without enough
   evidence, and each contradicted claim is named under it. It is in the `.md`,
@@ -21,6 +30,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Changed
 
+- `--replay` keeps every replay. A second replay of a question replaced the
+  first one, its edits and its conversation; it is now saved as `<name>-2`
+  under `reports/replay`.
 - The clarifying check and the planning show what the model is doing from the
   start: waiting, thinking and for how long, then the questions or sub-topics
   written so far, in the terminal, on the serve page, in the Pi extension and

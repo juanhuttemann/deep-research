@@ -631,3 +631,44 @@ func TestSchemaUpgradeRebuildsNewCacheVersionWithShortIDs(t *testing.T) {
 		t.Errorf("old cache file was altered: %q (%v)", string(got), err)
 	}
 }
+
+// Runs of one origin hold the same pages. A second in the index, even left
+// out of the results, changed which of the other pages ranked first.
+func TestOneRunOfAnOriginIsRanked(t *testing.T) {
+	root := t.TempDir()
+	twin := run("rescued", day(2), "barnacles on the rock", "https://b.example/")
+	twin.Origin = "failed-1"
+	writeRun(t, filepath.Join(root, "r-2.json"), twin)
+	writeRun(t, filepath.Join(root, "z.json"), run("other", day(1), "limpets on the rock", "https://l.example/"))
+	a := Base{Root: root, Decode: testDecode}
+	ranks := func() string {
+		var s strings.Builder
+		for _, g := range cachedSearch(t, a, "barnacles limpets").Results {
+			fmt.Fprintf(&s, "%s from %s x%d; ", *g.URL, g.Best.Run.Path, g.CapturesTotal)
+		}
+		checkConsistent(t, root)
+		return s.String()
+	}
+	one := ranks()
+	if !strings.Contains(one, "b.example") || !strings.Contains(one, "l.example") {
+		t.Fatalf("found %q, want both pages", one)
+	}
+	// r-10 sorts ahead of r-2, which stays the one indexed.
+	for _, name := range []string{"r-3.json", "r-10.json"} {
+		writeRun(t, filepath.Join(root, name), twin)
+		if got := ranks(); got != one {
+			t.Errorf("with %s: %s\nwant %s", name, got, one)
+		}
+	}
+	if n := indexedWith(t, root, "barnacles"); n != 1 {
+		t.Errorf("%d rows hold the shared page, want 1", n)
+	}
+	for _, gone := range []string{"r-2.json", "r-10.json"} {
+		if err := os.Remove(filepath.Join(root, gone)); err != nil {
+			t.Fatal(err)
+		}
+		if got := ranks(); strings.Count(got, "b.example") != 1 || !strings.Contains(got, "x1") {
+			t.Errorf("without %s the shared page is not found: %s", gone, got)
+		}
+	}
+}

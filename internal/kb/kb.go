@@ -95,6 +95,9 @@ type Record struct {
 	Passages    []Passage
 	Verdicts    []Verdict
 	Claims      []Claim
+	// Origin, when set, names the evidence the run shares with others: of
+	// the runs on disk with one Origin, a search and a check count one.
+	Origin string
 }
 
 // Citation is one source of a run.

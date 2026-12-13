@@ -331,7 +331,7 @@ func TestSourcesPerTopicReportsWhenItIsCapped(t *testing.T) {
 func TestWritePDFToleratesAMissingSummary(t *testing.T) {
 	dir := t.TempDir()
 	res := &agent.ResearchResult{Question: "q", Timestamp: time.Now()}
-	if _, err := WritePDF(res, dir); err != nil {
+	if _, err := savePDF(res, dir); err != nil {
 		t.Fatalf("WritePDF with no summary: %v", err)
 	}
 }

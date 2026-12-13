@@ -499,19 +499,10 @@ func (d *Driver) Run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 	d.rescueQuotes(fcCtx, analysis, fc, checkErr, findings, pages)
 	d.repair(fcCtx, question, analysis, fc)
 
-	d.emit(Event{Type: Phase, Phase: "Summarize", Detail: "Writing the report"})
-	// The shape goes after either input, checked or prose, and is nothing
-	// for the standard report, whose input stays as it was.
-	prompt := summarizePrompt(statedQuestion(plan), analysis, fc, findings, retrieved) + reportShape(plan.Report)
-	summary, err := d.Agent.Summarize(d.stage(ctx, "Summarize"), prompt)
+	summary, err := d.writeReport(ctx, plan, analysis, fc, findings, pages)
 	if err != nil {
-		return d.partial(ctx, plan, findings, analysis, fc, checkErr, "report writing failed", err)
+		return d.partial(ctx, plan, findings, analysis, fc, checkErr, reportFailed, err)
 	}
-	// Its prompt cites claims by ID and findings by number; the reader has
-	// neither.
-	summary.Report, summary.Executive = readerText(summary.Report), readerText(summary.Executive)
-	summary = withFigures(withAnswer(summary, analysis), analysis)
-	d.checkQuotes(summary, plan.Question, pages, decidedAnswer(analysis))
 	// The summarizer writes prose, so it reports no confidence of its own.
 	// Without the run's the report prints a bare "Confidence:" line and the
 	// exports record an empty string.
@@ -522,6 +513,27 @@ func (d *Driver) Run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 		Question: plan.Question, Title: plan.Title, Findings: findings, Analysis: analysis, FactCheck: fc, Summary: summary,
 		Clarifications: plan.Clarifications,
 	}), nil
+}
+
+// writeReport is the Summarize phase: the report call on the checked
+// analysis, in the plan's shape, with the program's own sections put in.
+// Reshape runs it alone on a saved run.
+func (d *Driver) writeReport(ctx context.Context, plan *Plan, analysis *agent.Analysis, fc *agent.FactCheckResult,
+	findings []agent.Finding, pages map[string]*pageText) (*agent.Summary, error) {
+	d.emit(Event{Type: Phase, Phase: "Summarize", Detail: "Writing the report"})
+	// The shape goes after either input, checked or prose, and is nothing
+	// for the standard report, whose input stays as it was.
+	prompt := summarizePrompt(statedQuestion(plan), analysis, fc, findings, sourcesRetrieved(findings)) + reportShape(plan.Report)
+	summary, err := d.Agent.Summarize(d.stage(ctx, "Summarize"), prompt)
+	if err != nil {
+		return nil, err
+	}
+	// Its prompt cites claims by ID and findings by number; the reader has
+	// neither.
+	summary.Report, summary.Executive = readerText(summary.Report), readerText(summary.Executive)
+	summary = withFigures(withAnswer(summary, analysis), analysis)
+	d.checkQuotes(summary, plan.Question, pages, decidedAnswer(analysis))
+	return summary, nil
 }
 
 // ConfidenceUnchecked is an instant run's confidence: its answer had no
@@ -1011,18 +1023,15 @@ func sourceCount(n int) string {
 // finish stamps a result with the run's final counters and announces it.
 func (d *Driver) finish(result *agent.ResearchResult) *agent.ResearchResult {
 	sources, tokens := d.syncUsage()
-	if why := d.thinSearch(); why != "" && result.Error == "" {
+	if why := d.thinSearch(); why != "" {
 		why += ", so the report rests on " + sourceCount(len(result.Findings))
-		d.emit(Event{Type: Error, Detail: "incomplete research: " + why})
-		result.Error = "incomplete research: " + why
-		if result.Summary != nil {
-			result.Summary.Report = "_Incomplete research: " + why +
-				". Read it as a lead to check, not an answer._\n\n" + result.Summary.Report
-			// An instant answer was rated by nothing; the note above says
-			// it is thin, and "low" would read as a check that marked it.
-			if !result.Instant {
-				result.Summary.Confidence = "low"
-			}
+		if result.Error == "" {
+			d.emit(Event{Type: Error, Detail: incompletePrefix + why})
+			markIncomplete(result, why)
+		} else if strings.HasPrefix(result.Error, reportFailed) {
+			// Its placeholder report says why already; the reason is kept
+			// for the report Reshape writes in its place.
+			result.Error += "; " + incompletePrefix + why
 		}
 	}
 	result.Tokens, result.Timestamp = tokens, d.now()
@@ -1040,6 +1049,30 @@ func (d *Driver) finish(result *agent.ResearchResult) *agent.ResearchResult {
 	d.emit(Event{Type: Report, Phase: "Report", Detail: "Research complete",
 		Tokens: tokens, Sources: sources})
 	return result
+}
+
+// The reasons a run is incomplete, as its Error words them: Reshape reads
+// them back from the saved run.
+const (
+	reportFailed = "report writing failed"
+	// web's compare reads this one too, to tell a report from a notice.
+	incompletePrefix = "incomplete research: "
+)
+
+// markIncomplete marks a report that rests on too little evidence, why
+// saying how little, so that it is not read as a finished one.
+func markIncomplete(result *agent.ResearchResult, why string) {
+	result.Error = incompletePrefix + why
+	if result.Summary == nil {
+		return
+	}
+	result.Summary.Report = "_Incomplete research: " + why +
+		". Read it as a lead to check, not an answer._\n\n" + result.Summary.Report
+	// An instant answer was rated by nothing; the note above says it is
+	// thin, and "low" would read as a check that marked it.
+	if !result.Instant {
+		result.Summary.Confidence = "low"
+	}
 }
 
 // partial delivers a run whose analyze or summarize call failed. Those calls

@@ -34,6 +34,8 @@ type Head struct {
 	// RunDate is when the run finished; zero when the file has none.
 	RunDate time.Time
 	State   string
+	// Origin is Record's: one run of each is listed.
+	Origin string
 }
 
 // HeadReader reads a Head from the start of a run's .json, or of a
@@ -110,6 +112,7 @@ func (a Base) Check(ctx context.Context, question string, limit int) (*CheckResu
 	qTerms := foldTokens(question)
 	var all []Asked
 	var related []relatedRun
+	origins := map[string]bool{}
 	for _, rel := range files {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -122,6 +125,10 @@ func (a Base) Check(ctx context.Context, question string, limit int) (*CheckResu
 			res.Skipped = append(res.Skipped, Skip{Path: rel, Reason: headSkip(err)})
 			continue
 		}
+		if h.Origin != "" && origins[h.Origin] {
+			continue
+		}
+		origins[h.Origin] = true
 		if SameQuestion(h.Question, question) {
 			all = append(all, asked(rel, h))
 			continue

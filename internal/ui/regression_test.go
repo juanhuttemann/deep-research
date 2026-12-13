@@ -103,9 +103,9 @@ func TestArtifactNamesSurviveOldHashCollision(t *testing.T) {
 	paths := map[string]bool{}
 	for _, q := range questions {
 		res := &agent.ResearchResult{Question: q, Summary: &agent.Summary{Report: q}}
-		for _, write := range []func(*agent.ResearchResult, string) (string, error){WriteMarkdown, WritePDF,
+		for _, write := range []func(*agent.ResearchResult, string) (string, error){saveMarkdown, savePDF,
 			func(r *agent.ResearchResult, dir string) (string, error) {
-				return WriteMetadata(BuildMeta(r, nil, "quick", 0, 0), dir)
+				return saveMeta(BuildMeta(r, nil, "quick", 0, 0), dir)
 			},
 		} {
 			path, err := write(res, dir)
@@ -239,7 +239,7 @@ func TestExportsDoNotRepeatOpeningSummary(t *testing.T) {
 		if strings.Contains(report, "More summary context.") && !strings.Contains(md, "More summary context.") {
 			t.Error("lost summary continuation")
 		}
-		path, err := WritePDF(res, t.TempDir())
+		path, err := savePDF(res, t.TempDir())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -277,7 +277,7 @@ func TestExportsKeepEmphasizedExecutiveHeadingOnce(t *testing.T) {
 
 func TestPDFRendersMarkdownAsReadableText(t *testing.T) {
 	res := &agent.ResearchResult{Question: "Question", Summary: &agent.Summary{Report: "# Heading\n\nA **bold** and *italic* [source](https://example.com).\n\n- `code_value`\n\n```go\nx := 2 * 3\n```"}}
-	path, err := WritePDF(res, t.TempDir())
+	path, err := savePDF(res, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1975,7 +1975,7 @@ func TestPDFExportDoesNotSilentlyDropNonLatinText(t *testing.T) {
 		res := testResult()
 		res.Summary.Report = text
 		o := Options{OutDir: t.TempDir(), Stderr: &warnings}
-		_, pdf, _, _ := o.writeArtifacts(res, &MultiSink{}, &Driver{}, newTestPlan("quick", nil))
+		_, pdf, _, _ := o.writeArtifacts(res, BuildMeta(res, nil, "quick", 0, 0))
 		if pdf == "" {
 			t.Fatalf("PDF was not written: %s", warnings.String())
 		}
@@ -2016,7 +2016,7 @@ func TestPDFExportDoesNotWarnForSupportedLatinText(t *testing.T) {
 	res := testResult()
 	res.Summary.Report = "café — €100… “quoted”"
 	o := Options{OutDir: t.TempDir(), Stderr: &warnings}
-	_, pdf, _, _ := o.writeArtifacts(res, &MultiSink{}, &Driver{}, newTestPlan("quick", nil))
+	_, pdf, _, _ := o.writeArtifacts(res, BuildMeta(res, nil, "quick", 0, 0))
 	if pdf == "" || warnings.Len() != 0 {
 		t.Fatalf("supported PDF text: path=%q warnings=%s", pdf, warnings.String())
 	}
@@ -4352,7 +4352,7 @@ func TestPendingEditIsNotSavedOverARerun(t *testing.T) {
 	rerun := *m
 	rerun.Timestamp = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	rerun.Report = "## Price\n\nAcme now costs 15 euros."
-	if _, err := WriteMetadata(rerun, filepath.Dir(path)); err != nil {
+	if _, err := saveMeta(rerun, filepath.Dir(path)); err != nil {
 		t.Fatal(err)
 	}
 	e.Begin()

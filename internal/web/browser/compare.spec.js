@@ -1,0 +1,129 @@
+// The serve page's comparison of two reports of one question, and the
+// launch of a reshape from a saved run's own page. Every request is answered
+// here: nothing reaches a network or a drsh.
+import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+
+const pageHTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const chart = "chart-0123456789abcdef.svg";
+const claims = (...s) => ({ claims: s.map((status, i) => ({ id: "c" + (i + 1), claim: "x", status, sources: [] })), charts: [{ file: chart }] });
+const base = { question: "How do tide pools recover?", timestamp: "2026-01-01T00:00:00Z", citations: [] };
+const saved = {
+  "tides.json": { ...base, report: "One", model: "maker/first", confidence: "high", sources: 12, tokens: 88000,
+    stages: [{ wall_ms: 60000 }, { wall_ms: 30000 }], analysis: claims("supported", "supported", "partial") },
+  "replay/tides.json": { ...base, report: "Two", model: "maker/second", confidence: "low", sources: 12, tokens: 41000,
+    report_spec: { format: "brief", words: 300 }, stages: [{ wall_ms: 5000 }], analysis: claims("supported") },
+};
+const html = { "tides.json": "<p>Barnacles first.</p>", "replay/tides.json": `<p>Limpets first.</p><img src="${chart}"><img src="https://tracker.example/x.png"><script>window.pwned = 1</script>` };
+
+async function open(page, others, launched = []) {
+  await page.route("**/*", route => {
+    const u = new URL(route.request().url()), path = decodeURIComponent(u.pathname);
+    if (u.host !== "drsh.test") return route.abort();
+    if (path === "/") return route.fulfill({ contentType: "text/html", body: pageHTML });
+    if (path === "/api/info") return route.fulfill({ json: {} });
+    if (path === "/api/runs") return route.fulfill({ json: [] });
+    if (path === "/api/run") { launched.push(route.request().postDataJSON()); return route.fulfill({ status: 202, body: "" }); }
+    if (path === "/api/compare/tides.json") return route.fulfill({ json: others });
+    if (path === "/api/revision/tides.json") return route.fulfill({ json: { reshape: [{ key: "format", label: "format", value: "standard", choices: [{ value: "standard", label: "standard" }, { value: "brief", label: "brief" }] }] } });
+    if (path.startsWith("/api/report/") && html[path.slice(12)]) return route.fulfill({ contentType: "text/html", body: html[path.slice(12)] });
+    if (path.startsWith("/reports/") && saved[path.slice(9)]) return route.fulfill({ json: saved[path.slice(9)] });
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("http://drsh.test/?run=tides.json");
+  await expect(page.locator("#report")).toContainText("Barnacles first.");
+}
+const replay = { name: "replay/tides.json", modified: "2026-01-02T00:00:00Z", replay: true, number: 1 };
+
+test("two reports of a question are compared: their facts, then both side by side", async ({ page }) => {
+  await open(page, [replay]);
+  await page.locator("#compare-btn").click();
+  await expect(page.locator("#compare-list button")).toHaveText([/^replay 1 · /]);
+  await page.locator("#compare-list button").click();
+  await expect(page.locator("#audit")).toBeHidden();
+  const rows = page.locator("#compare-facts tbody tr");
+  await expect(rows.nth(0).locator("td")).toHaveText(["maker/first", "standard", "high", "2/3", "12", "88.0k", "1:30"]);
+  await expect(rows.nth(1).locator("td")).toHaveText(["maker/second", "brief, 300 words", "low", "1/1", "12", "41.0k", "0:05"]);
+  const [a, b] = [page.locator("#compare-reports article").nth(0), page.locator("#compare-reports article").nth(1)];
+  await expect(a).toContainText("Barnacles first.");
+  await expect(b).toContainText("Limpets first.");
+  // The other report is untrusted text too, and its chart is in its own folder.
+  await expect(b.locator("img")).toHaveCount(1);
+  expect(await b.locator("img").getAttribute("src")).toBe("/reports/replay/" + chart);
+  expect(await page.evaluate(() => window.pwned)).toBeUndefined();
+  const [ba, bb] = [await a.boundingBox(), await b.boundingBox()];
+  expect(Math.abs(ba.y - bb.y)).toBeLessThan(2);
+  expect(bb.x).toBeGreaterThan(ba.x + ba.width);
+  await page.setViewportSize({ width: 390, height: 800 });
+  const [na, nb] = [await a.boundingBox(), await b.boundingBox()];
+  expect(nb.y).toBeGreaterThanOrEqual(na.y + na.height);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.locator("#compare-close").click();
+  await expect(page.locator("#compare")).toBeHidden();
+  await expect(page.locator("#report")).toBeVisible();
+});
+
+test("two replays are compared with each other from the report they came from", async ({ page }) => {
+  saved["replay/tides-2.json"] = { ...saved["replay/tides.json"], model: "maker/third" };
+  html["replay/tides-2.json"] = "<p>Anemones first.</p>";
+  await open(page, [{ ...replay, name: "replay/tides-2.json", number: 2 }, replay]);
+  await page.locator("#compare-btn").click();
+  await page.locator("#compare-list button").first().click();
+  const sides = page.locator("#compare-reports article");
+  await expect(sides.nth(0)).toContainText("Barnacles first.");
+  await expect(sides.nth(1)).toContainText("Anemones first.");
+  await page.locator("#compare-left").selectOption("replay/tides.json");
+  await expect(sides.nth(0)).toContainText("Limpets first.");
+  await expect(sides.nth(1)).toContainText("Anemones first.");
+  await expect(page.locator("#compare-facts tbody td:nth-child(2)")).toHaveText(["maker/second", "maker/third"]);
+});
+
+test("a question with one report offers no comparison, and one that cannot be read says so", async ({ page }) => {
+  await open(page, []);
+  await expect(page.locator("#reshape-btn")).toBeVisible();
+  await expect(page.locator("#compare-btn")).toBeHidden();
+  await page.unrouteAll();
+  await open(page, [{ ...replay, name: "replay/gone.json" }]);
+  await page.locator("#compare-btn").click();
+  await page.locator("#compare-list button").click();
+  await expect(page.locator("#compare-msg")).toHaveText("Could not load replay/gone.json.");
+});
+
+test("a reshape launched from a saved run's page is followed there, and Back returns to the report", async ({ page }) => {
+  const launched = [];
+  await open(page, [], launched);
+  let loads = 0;
+  page.on("request", r => { if (r.isNavigationRequest()) loads++; });
+  saved["tides-2.json"] = { ...saved["tides.json"], title: "Pools after storms" };
+  html["tides-2.json"] = "<p>Barnacles, briefly.</p>";
+  await page.route("**/api/events", route => {
+    const time = new Date().toISOString(), launch = launched[0].launch;
+    const events = [{ type: "start", time, reshape: "tides.json", launch }, { type: "phase", time, phase: "Summarize" },
+      { type: "done", time, status: "complete", artifacts: ["reports/tides-2.json"] }];
+    return route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body: "retry: 86400000\n\n" + events.map((e, i) => `id: ${i}\ndata: ${JSON.stringify(e)}\n\n`).join("") });
+  });
+  await page.locator("#reshape-btn").click();
+  await page.locator("label[for=r-format-brief]").click();
+  await page.locator("#reshape button[type=submit]").click();
+  await expect(page.locator("#report")).toContainText("Barnacles, briefly.");
+  await expect(page.locator("#run-title")).toHaveText("Reshape complete");
+  expect(launched).toHaveLength(1);
+  expect(launched[0]).toMatchObject({ reshape: "tides.json", settings: { format: "brief" } });
+  // Loading another page took time in which the run could end, and another
+  // tab's begin: the report was then never opened.
+  expect(loads).toBe(0);
+  expect(page.url()).toBe("http://drsh.test/");
+  await page.goBack();
+  await expect(page.locator("#report")).toContainText("Barnacles first.");
+});
+
+test("after a reshape from a saved run's page, new research is the start screen", async ({ page }) => {
+  await open(page, []);
+  await page.locator("#reshape-btn").click();
+  await page.route("**/api/events", route => route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body: "retry: 86400000\n\n" }));
+  await page.locator("#reshape button[type=submit]").click();
+  await expect.poll(() => page.url()).toBe("http://drsh.test/");
+  await page.locator("#new").click();
+  await expect(page.locator("#home")).toBeVisible();
+  await expect(page.locator("#start-settings")).toBeAttached();
+});

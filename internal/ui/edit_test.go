@@ -15,7 +15,7 @@ func editRun(t *testing.T) (string, *Meta) {
 		Report:    "## Background\n\nAcme was founded in 1990.\n\n## Price\n\nAcme costs 12 euros ([docs](https://a.example/acme)).",
 		Citations: []MetaCitation{{Title: "Acme docs", URL: "https://a.example/acme", Status: "ok"}},
 		Pages:     map[string]string{"https://a.example/acme": "Acme costs 12 euros and ships worldwide."}}
-	path, err := WriteMetadata(m, t.TempDir())
+	path, err := saveMeta(m, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,28 +206,6 @@ func TestEditRefusesForeignLinks(t *testing.T) {
 	}
 }
 
-// The same question run again replaces the run, and its edits went with it:
-// left, they were edits of a report no longer there.
-func TestRerunRemovesEdits(t *testing.T) {
-	path, m := editRun(t)
-	e := newTestEditor(t, path, m)
-	if _, err := e.Propose([]Replace{{Find: "1990", With: "1991"}}, "", false); err != nil {
-		t.Fatal(err)
-	}
-	r, err := e.Save()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := WriteMetadata(*m, filepath.Dir(path)); err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range []string{EditsPath(path), filepath.Join(filepath.Dir(path), r.MD), filepath.Join(filepath.Dir(path), r.PDF)} {
-		if _, err := os.Stat(f); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("%s survived the rerun: %v", f, err)
-		}
-	}
-}
-
 // The diff shows what changed and a line either side, with the rest left
 // out.
 func TestDiffKeepsContext(t *testing.T) {
@@ -236,30 +214,6 @@ func TestDiffKeepsContext(t *testing.T) {
 	got := DiffText(Diff(a, b))
 	if want := "  two\n- three\n+ THREE\n  four\n"; got != want {
 		t.Errorf("diff =\n%s\nwant\n%s", got, want)
-	}
-}
-
-// A rerun removes only the files a revision is written as: the names come
-// from the .edits file, and one reading "../x" removed x.
-func TestRerunRemovesOnlyRevisionExports(t *testing.T) {
-	path, m := editRun(t)
-	dir := filepath.Dir(path)
-	outside := filepath.Join(t.TempDir(), "keep.txt")
-	if err := os.WriteFile(outside, []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	rel, _ := filepath.Rel(dir, outside)
-	if err := os.WriteFile(EditsPath(path), []byte(`{"revisions":[{"n":1,"md":"`+rel+`","pdf":"`+filepath.Base(path)+`"}]}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := WriteMetadata(*m, dir); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(outside); err != nil {
-		t.Errorf("a file outside the reports directory was removed: %v", err)
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Errorf("the run's own .json was removed: %v", err)
 	}
 }
 

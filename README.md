@@ -155,7 +155,8 @@ and the model's reasoning as it streams:
 ![The live frame mid-analysis, under the run's title and its question: Plan and Research done, 25 sources split into 16 planned and 9 from follow-ups, seven numbered and coloured sub-agents complete including three follow-ups, and the model thinking through the analysis](docs/images/web-live.jpg)
 
 When the run ends, the report opens below it, with the `.md`, `.pdf` and
-`.json` downloads in the header. The audit shows what the fact-check decided: the statements that passed or
+`.json` downloads in the header, a button that writes it again in another
+shape, and one that puts it beside another report of the same question. The audit shows what the fact-check decided: the statements that passed or
 were blocked, every claim's verdict, and the quote and page each rests on:
 
 ![The audit view: 2 statements passed and 4 blocked, 25 of 27 claims supported, the question as the analysis read it, a conclusion revised from an earlier one, and the inspector showing a supported claim about the ambient-pressure record, with its sources, one of them snippet only, the checker's assessment and the quote](docs/images/web-audit.jpg)
@@ -232,6 +233,7 @@ drsh -p "question" --silent             # just the report
 drsh -p "question" --jsonl              # machine-readable events
 drsh serve                               # launch and audit runs in the browser
 drsh --resume reports/<run>.partial.json # continue an interrupted run
+drsh reshape reports/<run>.json --format brief  # its report in another shape, in one model call
 drsh list                                # past runs
 drsh kb search "words"                   # sources saved runs kept (also: kb check, kb show)
 drsh setup                               # set up the model, search and page extraction

@@ -32,7 +32,8 @@ import (
 var schema = []string{
 	`CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
 	`CREATE TABLE IF NOT EXISTS artifacts(path TEXT PRIMARY KEY, sha256 TEXT NOT NULL, state TEXT NOT NULL,
-		reason TEXT, question TEXT, title TEXT, run_date TEXT, instant INTEGER, fact_checked INTEGER)`,
+		reason TEXT, question TEXT, title TEXT, run_date TEXT, instant INTEGER, fact_checked INTEGER, origin TEXT)`,
+	`CREATE INDEX IF NOT EXISTS artifacts_origin ON artifacts(origin)`,
 	`CREATE TABLE IF NOT EXISTS sources(id INTEGER PRIMARY KEY, path TEXT NOT NULL, position INTEGER NOT NULL,
 		url TEXT, canonical TEXT, title TEXT, query TEXT, status TEXT, cited INTEGER,
 		text_kind TEXT, capture_id TEXT, short_id TEXT)`,
@@ -46,6 +47,10 @@ const (
 	stateIndexed = "indexed"
 	stateSkipped = "skipped"
 	stateIgnored = "ignored"
+	// stateTwin is a run whose Origin another indexed run has: its sources
+	// are not in the index, where a second copy of each would also weigh in
+	// the ranking of every other page (bm25 counts all the rows).
+	stateTwin = "twin"
 )
 
 // openMemory is an in-memory database on one connection: each connection
@@ -187,8 +192,51 @@ func (a Base) reconcile(ctx context.Context, tx *sql.Tx, root *os.Root, paths []
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	more, err := a.promote(ctx, tx, w, root)
+	if err != nil {
+		return nil, err
+	}
+	skips = append(skips, more...)
 	slices.SortFunc(skips, func(x, y Skip) int { return strings.Compare(x.Path, y.Path) })
 	return skips, nil
+}
+
+// promote indexes one run of each origin that has none indexed, the first by
+// path: at first sight of it, and again when the one indexed is deleted. The
+// index alone says which it is. The files cannot: of two written at once,
+// neither knows of the other.
+func (a Base) promote(ctx context.Context, tx *sql.Tx, w *writer, root *os.Root) ([]Skip, error) {
+	var skips []Skip
+	for {
+		var path string
+		err := tx.QueryRowContext(ctx, `SELECT path FROM artifacts t WHERE state = ? AND NOT EXISTS
+			(SELECT 1 FROM artifacts i WHERE i.origin = t.origin AND i.state = ?) ORDER BY path LIMIT 1`,
+			stateTwin, stateIndexed).Scan(&path)
+		if errors.Is(err, sql.ErrNoRows) {
+			return skips, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if err := w.remove(ctx, path); err != nil {
+			return nil, err
+		}
+		// Read again: its text was dropped when it was a twin.
+		d := a.decodeOne(root, path, known{})
+		if d.rec != nil {
+			if err := w.add(ctx, d, stateIndexed); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		skip, err := w.apply(ctx, d, nil)
+		if err != nil {
+			return nil, err
+		}
+		if skip != nil {
+			skips = append(skips, *skip)
+		}
+	}
 }
 
 func loadKnown(ctx context.Context, tx *sql.Tx) (map[string]known, error) {
@@ -227,13 +275,17 @@ func (w *writer) apply(ctx context.Context, d decoded, have map[string]known) (*
 	case d.readErr:
 		return d.skip, nil
 	case d.ignored:
-		_, err := w.artifact.ExecContext(ctx, d.path, d.sum, stateIgnored, nil, nil, nil, nil, nil, nil)
+		_, err := w.artifact.ExecContext(ctx, d.path, d.sum, stateIgnored, nil, nil, nil, nil, nil, nil, nil)
 		return nil, err
 	case d.skip != nil:
-		_, err := w.artifact.ExecContext(ctx, d.path, d.sum, stateSkipped, d.skip.Reason, nil, nil, nil, nil, nil)
+		_, err := w.artifact.ExecContext(ctx, d.path, d.sum, stateSkipped, d.skip.Reason, nil, nil, nil, nil, nil, nil)
 		return d.skip, err
 	}
-	err := w.add(ctx, d)
+	state := stateIndexed
+	if d.rec.Origin != "" {
+		state = stateTwin // until promote chooses
+	}
+	err := w.add(ctx, d, state)
 	if err == nil && afterWrite != nil {
 		afterWrite(d.path)
 	}
@@ -312,7 +364,7 @@ func newWriter(ctx context.Context, tx *sql.Tx) (*writer, error) {
 	var w writer
 	var err error
 	if w.artifact, err = tx.PrepareContext(ctx, `INSERT INTO artifacts(path, sha256, state, reason, question,
-		title, run_date, instant, fact_checked) VALUES (?,?,?,?,?,?,?,?,?)`); err != nil {
+		title, run_date, instant, fact_checked, origin) VALUES (?,?,?,?,?,?,?,?,?,?)`); err != nil {
 		return nil, err
 	}
 	// A file's rows go in this order, its text first: the FTS rows are
@@ -346,16 +398,20 @@ func (w *writer) close() {
 }
 
 // add writes one run: its row, then each source once per exact URL (the
-// first citation of a URL is the one kept, as the exporter keeps it).
-func (w *writer) add(ctx context.Context, d decoded) error {
+// first citation of a URL is the one kept, as the exporter keeps it). A twin
+// is its row alone.
+func (w *writer) add(ctx context.Context, d decoded, state string) error {
 	r := d.rec
 	var date any
 	if !r.RunDate.IsZero() {
 		// As written, offset kept: the JSON shows the run's own date.
 		date = r.RunDate.Format(time.RFC3339Nano)
 	}
-	if _, err := w.artifact.ExecContext(ctx, d.path, d.sum, stateIndexed, nil, r.Question, nullable(r.Title), date, r.Instant, r.FactChecked); err != nil {
+	if _, err := w.artifact.ExecContext(ctx, d.path, d.sum, state, nil, r.Question, nullable(r.Title), date, r.Instant, r.FactChecked, nullable(r.Origin)); err != nil {
 		return err
+	}
+	if state == stateTwin {
+		return nil
 	}
 	seen := map[string]bool{}
 	for i, c := range r.Citations {

@@ -699,16 +699,16 @@ func TestBuildMetaSortsCitationsAndCapturesTimeline(t *testing.T) {
 
 func TestWriteExportsToTempDir(t *testing.T) {
 	dir := t.TempDir()
-	mdPath, err := WriteMarkdown(testResult(), dir)
+	mdPath, err := saveMarkdown(testResult(), dir)
 	if err != nil {
 		t.Fatalf("WriteMarkdown: %v", err)
 	}
-	pdfPath, err := WritePDF(testResult(), dir)
+	pdfPath, err := savePDF(testResult(), dir)
 	if err != nil {
 		t.Fatalf("WritePDF: %v", err)
 	}
 	meta := BuildMeta(testResult(), nil, "standard", 10, 3)
-	jsonPath, err := WriteMetadata(meta, dir)
+	jsonPath, err := saveMeta(meta, dir)
 	if err != nil {
 		t.Fatalf("WriteMetadata: %v", err)
 	}
@@ -1173,8 +1173,7 @@ func TestWriteArtifactsReportsFailures(t *testing.T) {
 	o := Options{OutDir: blocked, Stderr: &stderr}.withDefaults()
 	o.Stderr = &stderr
 
-	d := NewDriver(&fakeAssistant{}, &MultiSink{}, NewByteReader(nil), 1)
-	md, pdf, meta, _ := o.writeArtifacts(testResult(), &MultiSink{}, d, newTestPlan("quick", nil))
+	md, pdf, meta, _ := o.writeArtifacts(testResult(), BuildMeta(testResult(), nil, "quick", 0, 0))
 	if md != "" || pdf != "" || meta != "" {
 		t.Errorf("failed writes reported paths: md=%q pdf=%q meta=%q", md, pdf, meta)
 	}
@@ -2171,7 +2170,7 @@ func TestRunOverviewCarriesClaimStatus(t *testing.T) {
 
 // LoadMeta reads back the sidecar WriteMetadata wrote.
 func TestLoadMetaReadsTheSidecar(t *testing.T) {
-	path, err := WriteMetadata(*askMeta(), t.TempDir())
+	path, err := saveMeta(*askMeta(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2520,25 +2519,6 @@ func TestTurnsPersist(t *testing.T) {
 	}
 	if ChatLog(run) != strings.TrimSuffix(run, ".json")+".chat.jsonl" {
 		t.Errorf("ChatLog = %s", ChatLog(run))
-	}
-}
-
-// A run's files are written over when its question is asked again; the
-// conversation about the earlier report must not attach to the new one.
-func TestWriteMetadataDropsTheEarlierConversation(t *testing.T) {
-	dir := t.TempDir()
-	path, err := WriteMetadata(Meta{Question: "q"}, dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := AppendTurn(path, agent.Turn{Question: "about the old report", Answer: "a"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := WriteMetadata(Meta{Question: "q"}, dir); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := LoadTurns(path); len(got) != 0 {
-		t.Errorf("the new run inherited %+v", got)
 	}
 }
 
@@ -3502,7 +3482,7 @@ func TestKBCommandAndPickWith(t *testing.T) {
 	row, typed, ok = pickOptions(NewByteReader([]byte("\x1b[B\r")), r, PickOptions{
 		Title:     "KNOWLEDGE BASE",
 		PromptRow: "search",
-		Rows:      []Choice{{Title: "staged page"}},
+		Rows:      []Choice{{Title: "staged page"}, {Title: "another"}},
 	})
 	if !ok || row != 0 || typed != "" {
 		t.Fatalf("picked row = (%d, %q, %v), want (0, '', true)", row, typed, ok)

@@ -363,6 +363,12 @@ as `cancelled` with its checkpoint kept.
 - `drsh list`: past runs, their findings and tokens.
 - `drsh serve`: a local page to launch runs and audit claims, for a
   user who wants to look at the evidence themselves.
+- `drsh reshape reports/<run>.json --format brief`: the same run's report in
+  another shape (`--format`, `--words`, `--tables`), from its saved findings
+  in one model call. Use it, not a new run, when the user wants a finished
+  report shorter, longer or in tables; also when a run ended with `report
+  writing failed`. It is saved under a name of its own. `--jsonl` ends with
+  the same `done` line.
 - `--replay TRACE` re-runs only the model phases on a run recorded with
   `--trace`. It is for comparing models or prompts on the same evidence, not
   for answering a question.

@@ -1178,3 +1178,73 @@ test("knowledge base drawer searches captures, inspects verdicts, checks prior r
   await expect(page.locator("#revisit-chips")).toBeHidden();
   await expect(page.locator("#kb-btn")).not.toContainText("(2)");
 });
+
+// shapeSettings is what /api/revision sends with a report that can be
+// written again: the form's controls, at the report's own values.
+const choice = (...v) => v.map(value => ({ value, label: value }));
+const shapeSettings = [
+  { key: "format", label: "format", value: "detailed", choices: choice("standard", "brief", "detailed", "table") },
+  { key: "words", label: "length", value: "0", choices: choice("0", "300", "600", "1000", "1500", "3000") },
+  { key: "tables", label: "tables", value: "auto", choices: choice("auto", "none", "some", "many") },
+];
+async function serveReports(page, reports) {
+  for (const [name, { report, reshape, saved }] of Object.entries(reports)) {
+    const sidecar = { question, title: "A headline", timestamp: "2026-01-01T00:00:00Z", report, citations: [], analysis: { claims: [] }, ...saved };
+    await page.route("**/reports/" + name, route => route.fulfill({ json: sidecar }));
+    await page.route("**/api/report/" + name, route => report ? route.fulfill({ contentType: "text/html", body: "<p>" + report + "</p>" }) : route.fulfill({ status: 404, body: "" }));
+    await page.route("**/api/revision/" + name, route => route.fulfill({ json: reshape ? { reshape } : {} }));
+  }
+}
+const at = ms => new Date(Date.now() + ms).toISOString();
+
+test("[reshape] the form starts on the report's shape, sends one launch, and opens the new report", async ({ page }) => {
+  await serve(page, 1);
+  await serveReports(page, {
+    "grid.json": { report: "The long one.", reshape: shapeSettings },
+    "grid-2.json": { report: "The short one.", reshape: shapeSettings },
+  });
+  const launched = [];
+  await page.route("**/api/run", route => { launched.push(route.request().postDataJSON()); return route.fulfill({ status: 202, body: "" }); });
+  await page.evaluate(t => handle({ type: "done", time: t, status: "complete", artifacts: ["reports/grid.json"] }), at(5000));
+  await expect(page.locator("#report")).toContainText("The long one.");
+  await expect(page.locator("#reshape")).toBeHidden();
+  await page.locator("#reshape-btn").click();
+  await expect(page.locator("#reshape")).toContainText("1 model call");
+  await expect(page.locator("#r-format-detailed")).toBeChecked();
+  await expect(page.locator("#r-tables-auto")).toBeChecked();
+  await page.locator("label[for=r-format-brief]").click();
+  await page.locator("#reshape select").selectOption("300");
+  await page.locator("#reshape button[type=submit]").click();
+  await expect.poll(() => launched.length).toBe(1);
+  expect(launched[0]).toMatchObject({ reshape: "grid.json", settings: { format: "brief", words: "300", tables: "auto" } });
+
+  // Its run has the report's phase alone.
+  await page.evaluate(t => {
+    handle({ type: "start", time: t, reshape: "grid.json" });
+    handle({ type: "phase", time: t, phase: "Summarize", detail: "Writing the report" });
+  }, at(6000));
+  await expect(page.locator("#run-title")).toHaveText("Reshaping the report");
+  await expect(page.locator("#stepper .step")).toHaveText(["▸ Summarize"]);
+  await expect(page.locator("#reshape")).toBeHidden();
+  await expect(page.locator("#reshape-btn")).toBeHidden();
+  await page.evaluate(t => handle({ type: "done", time: t, status: "complete", artifacts: ["reports/grid-2.json"] }), at(7000));
+  await expect(page.locator("#report")).toContainText("The short one.");
+  await expect(page.locator("#question")).toHaveText("A headline");
+  await expect(page.locator("#stepper .step")).toHaveText(["✓ Summarize"]);
+});
+
+test("[reshape] a refused launch says why, and a run that cannot be reshaped has no button", async ({ page }) => {
+  await serve(page, 1);
+  await serveReports(page, { "grid.json": { report: "The long one.", reshape: shapeSettings }, "instant.json": { report: "Quick.", saved: { instant: true } } });
+  await page.route("**/api/run", route => route.fulfill({ status: 409, body: "a run is already going" }));
+  const open = (name, ms) => page.evaluate(([n, t]) => { handle({ type: "start", time: t }); handle({ type: "done", time: t, status: "complete", artifacts: ["reports/" + n] }); }, [name, at(ms)]);
+  await open("grid.json", 5000);
+  await page.locator("#reshape-btn").click();
+  await page.locator("#reshape button[type=submit]").click();
+  await expect(page.locator("#reshape-msg")).toHaveText("a run is already going");
+  await expect(page.locator("#report")).toContainText("The long one.");
+  await open("instant.json", 6000);
+  await expect(page.locator("#report")).toContainText("Quick.");
+  await expect(page.locator("#reshape-btn")).toBeHidden();
+  await expect(page.locator("#compare-btn")).toBeHidden();
+});

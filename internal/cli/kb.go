@@ -341,6 +341,9 @@ func decodeRun(data []byte) (kb.Record, error) {
 	if err != nil {
 		return kb.Record{}, kb.Rejected(kb.SkipUnsupported, err)
 	}
+	if copiesRun(m.ReshapedFrom) {
+		return kb.Record{}, kb.ErrIgnored
+	}
 	return recordOf(m, raw), nil
 }
 
@@ -397,10 +400,26 @@ func checkRunShape(raw map[string]json.RawMessage) error {
 	return nil
 }
 
+// copiesRun reports whether a run's pages are another's, which the
+// knowledge base reads already: a report reshaped from it listed each page
+// twice. One reshaped from a failed run, which is passed over, is a record
+// of its pages, and originOf has the knowledge base count one such.
+func copiesRun(from *ui.ReshapeSource) bool { return from != nil && !from.Failed }
+
+// originOf names the failed run a report was reshaped from, "" for any other
+// run.
+func originOf(from *ui.ReshapeSource) string {
+	if from == nil || !from.Failed {
+		return ""
+	}
+	return from.ID
+}
+
 func recordOf(m *ui.Meta, raw map[string]json.RawMessage) kb.Record {
 	r := kb.Record{
 		Question: m.Question, Title: m.Title, RunDate: m.Timestamp, Instant: m.Instant,
 		FactChecked: !m.Instant && m.FactCheck != nil, Pages: m.Pages,
+		Origin: originOf(m.ReshapedFrom),
 	}
 	cited := citedKeys(raw["citations"])
 	for i, c := range m.Citations {
@@ -502,6 +521,7 @@ func keyOrder(t reflect.Type) map[string]int {
 type runHead struct {
 	Question, Title, Report, Error, Version string
 	Timestamp                               time.Time
+	ReshapedFrom                            *ui.ReshapeSource
 }
 
 type checkpointHead struct {
@@ -521,13 +541,14 @@ func readHead(r io.Reader, checkpoint bool) (kb.Head, error) {
 	}
 	var h runHead
 	fields := map[string]any{"question": &h.Question, "title": &h.Title, "report": &h.Report,
-		"error": &h.Error, "timestamp": &h.Timestamp, "version": &h.Version}
+		"error": &h.Error, "timestamp": &h.Timestamp, "version": &h.Version,
+		"reshaped_from": &h.ReshapedFrom}
 	capture := map[string]json.RawMessage{}
 	seen, mistyped, err := decodeHead(dec, metaOrder, fields, capture, "question", "report")
 	switch {
 	case err != nil:
 		return kb.Head{}, err
-	case isHelperObject(seen, capture):
+	case isHelperObject(seen, capture) || copiesRun(h.ReshapedFrom):
 		return kb.Head{}, kb.ErrIgnored
 	case blank(h.Question, mistyped["question"]) || blank(h.Report, mistyped["report"]):
 		return kb.Head{}, kb.Rejected(kb.SkipNotARun, errors.New("no question or report"))
@@ -539,7 +560,7 @@ func readHead(r io.Reader, checkpoint bool) (kb.Head, error) {
 	if err := firstOf(mistyped); err != nil {
 		return kb.Head{}, kb.Rejected(kb.SkipUnsupported, err)
 	}
-	out := kb.Head{Question: h.Question, Title: h.Title, RunDate: h.Timestamp, State: kb.StateComplete}
+	out := kb.Head{Question: h.Question, Title: h.Title, RunDate: h.Timestamp, State: kb.StateComplete, Origin: originOf(h.ReshapedFrom)}
 	if h.Error != "" {
 		out.State = kb.StateFailed
 	}

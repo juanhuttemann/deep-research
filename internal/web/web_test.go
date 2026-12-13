@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -389,7 +390,7 @@ func TestInfoServesTheSetup(t *testing.T) {
 // The page calls the server by path; a typo in one is invisible until a
 // button does nothing.
 func TestPageCallsTheServedEndpoints(t *testing.T) {
-	for _, path := range []string{`"/api/events"`, `"/api/runs"`, `"/api/run"`, `"/api/cancel"`, `"/reports/"`, `"/api/report/"`, `"/api/ask"`, `"/api/info"`, `"/api/plan"`} {
+	for _, path := range []string{`"/api/events"`, `"/api/runs"`, `"/api/run"`, `"/api/cancel"`, `"/reports/"`, `"/api/report/"`, `"/api/ask"`, `"/api/info"`, `"/api/plan"`, `"/api/revision/"`, `"/api/compare/"`} {
 		if !strings.Contains(string(page), path) {
 			t.Errorf("index.html never calls %s", path)
 		}
@@ -1622,5 +1623,145 @@ func TestACancelBeforeItsLaunchRefusesIt(t *testing.T) {
 	}
 	if n := len(s.cancelled); n != maxCancelled {
 		t.Errorf("%d cancelled launches kept, want %d", n, maxCancelled)
+	}
+}
+
+// A reshape names one finished run in the reports directory and nothing
+// else, and the page reads from the start line which run it was.
+func TestLaunchReshape(t *testing.T) {
+	gotCh := make(chan Request, 1)
+	s := New(context.Background(), fstest.MapFS{
+		"a.json":         {Data: []byte(`{"question":"q","timestamp":"2026-01-01T00:00:00Z","report":"r","citations":[]}`)},
+		"plan.json":      {Data: []byte(`{"question":"q","sub_topics":[]}`)},
+		"replay/b.json":  {Data: []byte(`{"question":"q","timestamp":"2026-01-01T00:00:00Z","report":"r","citations":[]}`)},
+		"c.partial.json": {Data: []byte(`{"question":"q","plan":[{}]}`)},
+	}, func(_ context.Context, r Request, w io.Writer) {
+		gotCh <- r
+		_, _ = io.WriteString(w, `{"type":"done","status":"complete"}`+"\n")
+	})
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	for body, want := range map[string]int{
+		`{"reshape":"../a.json"}`:                     http.StatusBadRequest,
+		`{"reshape":"replay/b.json"}`:                 http.StatusBadRequest,
+		`{"reshape":"c.partial.json"}`:                http.StatusBadRequest,
+		`{"reshape":"plan.json"}`:                     http.StatusBadRequest,
+		`{"reshape":"gone.json"}`:                     http.StatusNotFound,
+		`{"reshape":"a.json","question":"another"}`:   http.StatusBadRequest,
+		`{"reshape":"a.json","plan":{"question":""}}`: http.StatusBadRequest,
+		`{"reshape":"a.json","plan_only":true}`:       http.StatusBadRequest,
+	} {
+		if got := post(t, srv.URL, body); got != want {
+			t.Errorf("POST %s = %d, want %d", body, got, want)
+		}
+	}
+	if got := post(t, srv.URL, `{"reshape":"a.json","settings":{"format":"brief"}}`); got != http.StatusAccepted {
+		t.Fatalf("a reshape = %d, want 202", got)
+	}
+	if r := <-gotCh; r.Reshape != "a.json" || r.Settings["format"] != "brief" {
+		t.Errorf("ran %+v", r)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !strings.Contains(string(s.lines[0]), `"reshape":"a.json"`) {
+		t.Errorf("start line = %s", s.lines[0])
+	}
+}
+
+const compareHash = "-0123456789abcdef0123456789abcdef"
+
+// compareGet serves the runs given by name, as a question, an error and an
+// hour, and returns what a path of theirs answers.
+func compareGet(t *testing.T, runs map[string][2]string) func(path string) (int, string) {
+	t.Helper()
+	fsys, hour := fstest.MapFS{}, 0
+	for _, name := range slices.Sorted(maps.Keys(runs)) {
+		hour++
+		data, err := json.Marshal(map[string]any{"question": runs[name][0], "timestamp": "2026-01-01T00:00:00Z",
+			"report": "**report** " + name, "error": runs[name][1], "citations": []string{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fsys[name] = &fstest.MapFile{Data: data, ModTime: time.Date(2026, 1, 1, hour, 0, 0, 0, time.UTC)}
+	}
+	srv := httptest.NewServer(New(context.Background(), fsys, nil).Handler())
+	t.Cleanup(srv.Close)
+	return func(path string) (int, string) {
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+}
+
+// compared is the runs a report is offered against: name, number, replay.
+func compared(t *testing.T, get func(string) (int, string), name string) []string {
+	t.Helper()
+	code, body := get("/api/compare/" + url.PathEscape(name))
+	var runs []run
+	if err := json.Unmarshal([]byte(body), &runs); code != http.StatusOK || err != nil {
+		t.Fatalf("compare %s = %d %s", name, code, body)
+	}
+	var out []string
+	for _, r := range runs {
+		out = append(out, fmt.Sprintf("%s %d %v", r.Name, r.Number, r.Replay))
+	}
+	return out
+}
+
+// A report is compared with the other finished runs of its question, the
+// replays' included, which no other list shows.
+func TestCompareListsTheRunsOfOneQuestion(t *testing.T) {
+	q := "q" + compareHash
+	get := compareGet(t, map[string][2]string{
+		q + ".json": {"q"}, q + "-2.json": {"q"}, "other" + compareHash + ".json": {"other"},
+		"replay/" + q + ".json": {"q"}, "replay/" + q + "-2.json": {"q"}, "replay/" + q + ".trace.json": {"q"},
+	})
+	// Newest first: the runs' hours follow their names.
+	got := compared(t, get, q+".json")
+	want := []string{"replay/" + q + ".json 1 true", "replay/" + q + "-2.json 2 true", q + "-2.json 2 false"}
+	if !slices.Equal(got, want) {
+		t.Errorf("compared with %v, want %v", got, want)
+	}
+	if got := compared(t, get, "other"+compareHash+".json"); len(got) != 0 {
+		t.Errorf("a question run once is compared with %v", got)
+	}
+	if _, body := get("/api/runs"); strings.Contains(body, "replay/") {
+		t.Errorf("past runs list replays: %s", body)
+	}
+}
+
+// Comparing reaches into the replay directory and nowhere else.
+func TestCompareNames(t *testing.T) {
+	q := "q" + compareHash
+	get := compareGet(t, map[string][2]string{q + ".json": {"q"}, "replay/" + q + ".json": {"q"}, "replay/" + q + ".trace.json": {"q"}})
+	if code, body := get("/api/report/" + url.PathEscape("replay/"+q+".json")); code != http.StatusOK || !strings.Contains(body, "<strong>report</strong> replay/") {
+		t.Errorf("a replay's report = %d %s", code, body)
+	}
+	for _, bad := range []string{"replay/../" + q + ".json", "elsewhere/q.json", "replay/" + q + ".trace.json"} {
+		if code, _ := get("/api/compare/" + url.PathEscape(bad)); code != http.StatusBadRequest {
+			t.Errorf("compare %s = %d, want 400", bad, code)
+		}
+	}
+}
+
+// A run that ended before its report holds a notice in its place: it is
+// neither compared nor offered a comparison. A thin run has its report.
+func TestCompareLeavesOutRunsWithNoReport(t *testing.T) {
+	rescued, thin := "r"+compareHash, "t"+compareHash
+	get := compareGet(t, map[string][2]string{
+		rescued + ".json": {"r", "report writing failed: timeout"}, rescued + "-2.json": {"r"},
+		thin + ".json": {"t", "incomplete research: 3 of 4 searches failed"}, thin + "-2.json": {"t", "analysis failed: timeout"}, thin + "-3.json": {"t"},
+	})
+	for name, want := range map[string][]string{
+		rescued + "-2.json": nil, rescued + ".json": nil,
+		thin + ".json": {thin + "-3.json 3 false"}, thin + "-3.json": {thin + ".json 1 false"},
+	} {
+		if got := compared(t, get, name); !slices.Equal(got, want) {
+			t.Errorf("%s is compared with %v, want %v", name, got, want)
+		}
 	}
 }

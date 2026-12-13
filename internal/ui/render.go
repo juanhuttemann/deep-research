@@ -272,6 +272,15 @@ func (r *Renderer) RenderReport(res *agent.ResearchResult, sources, tokens int) 
 	r.painted, r.cleared = 0, false
 }
 
+// RenderCard prints the completion card where the output stands, for a run
+// that drew no live frame: RenderReport takes back the screen a frame had.
+func (r *Renderer) RenderCard(res *agent.ResearchResult, sources, tokens int, started time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sources, r.tokens, r.result, r.startTime = sources, tokens, res, started
+	r.writeBlock(r.reportLines())
+}
+
 // Close releases the terminal: it stops the animation ticker and makes the
 // cursor visible again. It is safe to call more than once.
 //

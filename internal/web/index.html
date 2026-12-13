@@ -434,6 +434,23 @@ button.step:hover, button.step.open { text-decoration: underline; text-underline
 .prose hr { border: 0; border-top: 1px solid var(--rule); margin: 20px 0; }
 .prose img.chart { display: block; max-width: 100%; height: auto; margin: 14px 0 6px; border: 1px solid var(--rule); }
 
+/* ---- reshape and compare ---- */
+.report-tool { margin-top: 16px; }
+#compare .view-bar { flex-wrap: wrap; gap: 8px 2ch; }
+#compare select { max-width: 28ch; }
+.report-tool > .muted { margin: 0; padding: 10px 1.5ch 0; }
+.report-tool .runs { padding: 4px 1.5ch 8px; }
+.report-tool .runs button { width: 100%; background: none; border: 0; text-align: left; cursor: pointer; }
+.report-tool .runs button:hover { color: var(--cyan); }
+.facts-wrap { overflow-x: auto; margin: 0 0 16px; }
+.facts { width: 100%; border-collapse: collapse; }
+.facts th, .facts td { border-bottom: 1px solid var(--rule); padding: 4px 1.5ch 4px 0; text-align: left; white-space: nowrap; }
+.facts thead th { color: var(--dim); font-weight: 400; }
+.compare-reports { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2ch; align-items: start; }
+.compare-reports .prose { max-width: none; margin: 0; padding: 16px 2ch; }
+.compare-reports .compare-name { color: var(--dim); margin: 0 0 12px; }
+@media (max-width: 960px) { .compare-reports { grid-template-columns: minmax(0, 1fr); } }
+
 /* ---- audit ---- */
 .summary-stats { display: flex; flex-wrap: wrap; gap: 4px 4ch; margin: 0 0 20px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
 .stat .l { color: var(--dim); margin-right: 1ch; }
@@ -713,6 +730,8 @@ mark { background: var(--yellow); color: var(--bg); }
           <span id="fact-check" data-feature="fact-check-counts" hidden></span>
           <button id="cancel" class="btn danger sm" hidden>cancel run</button>
           <span id="exports" class="files exports"></span>
+          <button id="reshape-btn" class="btn sm" type="button" aria-expanded="false" aria-controls="reshape" data-feature="reshape" hidden>reshape</button>
+          <button id="compare-btn" class="btn sm" type="button" aria-expanded="false" aria-controls="compare-pick" hidden>compare</button>
         </div>
       </div>
       <div id="live">
@@ -738,6 +757,27 @@ mark { background: var(--yellow); color: var(--bg); }
       <div id="outcome-msg" class="msg"></div>
       <div id="files" class="files"></div>
     </div>
+
+    <form id="reshape" class="card report-tool" aria-label="Reshape this report" hidden>
+      <p class="muted">Writes the report again from this run's checked findings. Nothing is searched or checked again, and edits made in conversation are not carried over. This report stays as it is.</p>
+      <div id="reshape-settings" class="more-settings"></div>
+      <div class="composer-bar"><span class="k">1 model call</span><button class="btn primary sm" type="submit" data-launch>rewrite</button></div>
+      <p id="reshape-msg" class="form-msg" role="alert"></p>
+    </form>
+    <div id="compare-pick" class="card report-tool" hidden>
+      <p class="muted">Compare this report with another of the same question.</p>
+      <ul id="compare-list" class="runs"></ul>
+    </div>
+    <section id="compare" aria-label="Report comparison" hidden>
+      <div class="view-bar">
+        <label class="field">left <select id="compare-left"></select></label>
+        <label class="field">right <select id="compare-right"></select></label>
+        <button id="compare-close" class="btn sm" type="button">back to the report</button>
+      </div>
+      <p id="compare-msg" class="form-msg" role="alert"></p>
+      <div class="facts-wrap"><table id="compare-facts" class="facts"></table></div>
+      <div id="compare-reports" class="compare-reports"></div>
+    </section>
 
     <div id="audit" hidden>
       <p id="src-warn" class="src-warn" hidden></p>
@@ -1246,6 +1286,10 @@ function meter(p) {
 // ---- live frame -------------------------------------------------------------
 
 const PIPELINE = ["Plan", "Research", "Analyze", "Fact-Check", "Summarize"];
+// reshaping is whether the run shown only writes a finished run's report
+// again (drsh reshape): its one phase is the report's.
+let reshaping = false;
+function runSteps() { return reshaping ? ["Summarize"] : instantRun ? ["Research", "Answer"] : PIPELINE; }
 const loadedAt = Date.now();
 let calls = new Map(), phaseDetail = "";
 // throttles are the latest limit line of each resource (applyThrottle,
@@ -1334,6 +1378,7 @@ function reset() {
   $("n-sources").textContent = "0"; $("n-tokens").textContent = "0"; $("n-events").textContent = "";
   $("note").hidden = $("scrape-note").hidden = $("status").hidden = $("outcome").hidden = $("audit").hidden = true;
   $("live").hidden = false;
+  closeReportTools();
   $("run-meta").hidden = false;
   // The bar already names the app; the frame's title says what the run is doing.
   $("run-title").textContent = "Researching";
@@ -1343,7 +1388,7 @@ function reset() {
 // stepper is the terminal's phase strip (phaseStrip, render.go): a phase
 // the run reached is a button that opens its view, or shuts it when open.
 function stepper() {
-  const steps = instantRun ? ["Research", "Answer"] : PIPELINE;
+  const steps = runSteps();
   let cur = steps.findIndex(p => p.toLowerCase() === phase.toLowerCase());
   if (phase === "Report" || finished) cur = steps.length;
   $("stepper").replaceChildren(...steps.flatMap((p, i) => {
@@ -1702,7 +1747,7 @@ function drawView(force) {
 }
 // nextPhaseAt is when the phase after p started, which ended it (phaseEnd).
 function nextPhaseAt(p) {
-  const steps = instantRun ? ["Research", "Answer"] : PIPELINE, i = steps.indexOf(p);
+  const steps = runSteps(), i = steps.indexOf(p);
   if (i >= 0 && i + 1 < steps.length && phaseAt.has(steps[i + 1])) return phaseAt.get(steps[i + 1]);
   // A run that ended, cancelled and failed ones too, ended its last phase.
   if (!running && endedAt && startedAt && p.toLowerCase() === phase.toLowerCase()) return endedAt - startedAt;
@@ -1837,20 +1882,21 @@ function handle(e) {
     // step done by then had its next one refused.
     preparing = "";
     reset(); setRunning(true); loadSetup();
-    planning = !!e.plan_only; madePlan = null; planStamp = e.time; instantRun = false;
+    planning = !!e.plan_only; madePlan = null; planStamp = e.time; instantRun = false; reshaping = !!e.reshape;
     clarifying = !!e.clarify_only; asked = null; askedCost = null; refineCost = null; runAsked = e;
     refining = planning && !!e.refine;
     holdReview(false);
     if (!refining) { refineFrom = null; keepDraft(null); }
     if (planning) $("run-title").textContent = refining ? "Changing the plan" : "Planning";
+    if (reshaping) $("run-title").textContent = "Reshaping the report";
     if (clarifying) { $("run-title").textContent = "Checking the question"; status("Checking what the question leaves open…"); }
     startedAt = Date.parse(e.time) || Date.now();
     // A run launched from an edited plan names its question in the plan
     // event, which follows.
-    showTitle("", e.question || (e.resume ? runTitle(e.resume) : ""));
+    showTitle("", e.question || (e.resume || e.reshape ? runTitle(e.resume || e.reshape) : ""));
     showRunReading([]);
-    $("mode-label").textContent = (e.mode || "standard") + " mode";
-    phase = "Plan"; stepper();
+    $("mode-label").textContent = reshaping ? "" : (e.mode || "standard") + " mode";
+    phase = reshaping ? "" : "Plan"; stepper();
     // The model's own status replaces this once the plan call streams.
     if (planning) status(refining ? "Changing the plan: " + e.refine : "Planning the sub-topics…");
     // The sites are checked before anything else: no model call until then.
@@ -1945,7 +1991,7 @@ function done(e) {
   // runs, and the page opens on the start screen rather than on it.
   if (endedAt < loadedAt) { show("home"); return; }
   stepper(); status(""); drawCalls(); touch("");
-  $("run-title").textContent = "Research " + (e.status || "ended");
+  $("run-title").textContent = (reshaping ? "Reshape " : "Research ") + (e.status || "ended");
   $("outcome").hidden = false;
   $("outcome-tag").replaceChildren(tag(OUTCOME[e.status] || ["off", e.status]));
   const msg = $("outcome-msg");
@@ -1956,6 +2002,7 @@ function done(e) {
     msg.append(el("span", "", d.charAt(0).toUpperCase() + d.slice(1)));
   }
   else if (e.status === "complete" && instantRun) msg.append(el("strong", "", "The answer is ready."), " It was written in one pass and not fact-checked.");
+  else if (e.status === "complete" && reshaping) msg.append(el("strong", "", "The rewritten report is ready."), " The one it came from is in Recent runs.");
   else if (e.status === "complete") msg.append(el("strong", "", "The report is ready."), " Audit shows what the fact-check decided.");
   // The downloads go in the header, from loadAudit; this box keeps the link
   // back to the run.
@@ -2611,6 +2658,7 @@ function isRunMeta(v) {
 async function loadAudit(name) {
   const seq = ++loadSeq;
   const url = "/reports/" + encodeURIComponent(name);
+  closeReportTools();
   const fail = msg => {
     meta = null; reportMd = null;
     disableAsk();
@@ -2659,7 +2707,141 @@ async function loadAudit(name) {
   if (report.body !== null) renderReport(report.body);
   else renderReport("", report.status === 404 ? "" : "Could not load the report" + (report.status ? " (" + report.status + ")" : "") + ". Audit still shows what the fact-check decided.");
   renderAudit();
+  // The run's own events name neither its headline nor its question.
+  if (reshaping) { showTitle(meta.title, meta.question); showRunReading(meta.clarifications); }
+  offerReshape(rev);
+  offerCompare(name, seq);
 }
+// ---- reshape and compare --------------------------------------------------
+
+// shape is the reshape form's choices by setting key.
+let shape = {};
+function closeReportTools() {
+  for (const id of ["reshape-btn", "compare-btn", "reshape", "compare-pick", "compare"]) $(id).hidden = true;
+  for (const id of ["reshape-btn", "compare-btn"]) $(id).setAttribute("aria-expanded", "false");
+  $("reshape-msg").textContent = "";
+}
+function toggleTool(btn, panel) {
+  const open = $(panel).hidden;
+  $(panel).hidden = !open;
+  $(btn).setAttribute("aria-expanded", String(open));
+}
+// offerReshape draws the form from the settings the server sends with a
+// report that can be written again, at the values it was written with. It
+// sends none with one that cannot be.
+function offerReshape(rev) {
+  const list = (rev && rev.reshape) || [];
+  shape = Object.fromEntries(list.map(st => [st.key, st.value]));
+  $("reshape-settings").replaceChildren(...list.map(st => settingControl(st, "r-", (k, v) => { shape[k] = v; })));
+  $("reshape-btn").hidden = !list.length;
+}
+$("reshape-btn").onclick = () => toggleTool("reshape-btn", "reshape");
+$("reshape").onsubmit = ev => {
+  ev.preventDefault();
+  const run = askRun;
+  if (!run) return;
+  $("reshape-msg").textContent = "";
+  launchOnce(async () => {
+    const r = await postRun({ reshape: run.name, settings: shape });
+    if (!r.ok) throw new Error((await r.text()).trim() || "status " + r.status);
+    // A saved run's own page follows no events: it becomes the main one
+    // where it stands. Loading that instead could take longer than the one
+    // call, and the run be over, or another begun, when it arrived.
+    if (permalink) {
+      permalink = null;
+      window.history.pushState(null, "", "/");
+      window.addEventListener("popstate", () => location.reload());
+      followEvents();
+    }
+  }, text => { $("reshape-msg").textContent = text; });
+};
+
+function reportURL(name) { return "/reports/" + name.split("/").map(encodeURIComponent).join("/"); }
+function compareLabel(r) { return (r.replay ? "replay" : "report") + (r.number ? " " + r.number : "") + " · " + ago(r.modified); }
+// comparable is the open report and the question's others, for either side.
+let comparable = [];
+// offerCompare lists the question's other reports, the replays too, which
+// no other list here shows.
+async function offerCompare(name, seq) {
+  const r = await get("/api/compare/" + encodeURIComponent(name));
+  if (seq !== loadSeq) return;
+  let runs = [];
+  try { runs = JSON.parse(r.body) || []; } catch {}
+  // Either side can be any of them: two replays are compared with each other
+  // as well as with the report they came from.
+  comparable = [{ name, label: "this report" }, ...runs.map(o => ({ name: o.name, label: compareLabel(o) }))];
+  for (const id of ["compare-left", "compare-right"]) $(id).replaceChildren(...comparable.map(o => {
+    const op = el("option", "", o.label);
+    op.value = o.name;
+    return op;
+  }));
+  $("compare-list").replaceChildren(...runs.map(o => {
+    const b = el("button"), li = el("li");
+    b.type = "button";
+    b.append(el("span", "t", compareLabel(o)));
+    b.onclick = () => { $("compare-left").value = name; $("compare-right").value = o.name; showCompare(); };
+    li.append(b);
+    return li;
+  }));
+  $("compare-btn").hidden = !runs.length;
+}
+$("compare-btn").onclick = () => toggleTool("compare-btn", "compare-pick");
+$("compare-left").onchange = $("compare-right").onchange = () => showCompare();
+$("compare-close").onclick = () => { $("compare").hidden = true; $("audit").hidden = false; };
+async function showCompare() {
+  const seq = loadSeq, picked = ["compare-left", "compare-right"].map(id => comparable.find(o => o.name === $(id).value));
+  $("compare-msg").textContent = "";
+  $("compare-facts").replaceChildren(); $("compare-reports").replaceChildren();
+  $("compare-pick").hidden = $("reshape").hidden = $("audit").hidden = true;
+  $("compare-btn").setAttribute("aria-expanded", "false"); $("reshape-btn").setAttribute("aria-expanded", "false");
+  $("compare").hidden = false;
+  const pick = compareSeq = {};
+  const sides = await Promise.all(picked.map(o => compareSide(o.name, o.label)));
+  if (seq !== loadSeq || pick !== compareSeq) return;
+  if (sides.includes(null)) { $("compare-msg").textContent = "Could not load " + picked[sides.indexOf(null)].name + "."; return; }
+  const head = el("tr"), thead = el("thead"), body = el("tbody");
+  head.append(...["", ...COMPARED.map(([k]) => k)].map(k => el("th", "", k)));
+  thead.append(head);
+  for (const s of sides) {
+    const tr = el("tr");
+    tr.append(el("th", "", s.label), ...COMPARED.map(([, f]) => el("td", "", f(s.run))));
+    body.append(tr);
+  }
+  $("compare-facts").replaceChildren(thead, body);
+  $("compare-reports").replaceChildren(...sides.map(s => {
+    const a = el("article", "card prose");
+    a.append(el("p", "compare-name", s.label));
+    if (s.html) a.append(inert(s.html, s.run, s.dir)); else a.append(el("p", "muted", "This run has no report."));
+    return a;
+  }));
+}
+// compareSeq is the comparison asked for last: an answer for another is dropped.
+let compareSeq = null;
+async function compareSide(name, label) {
+  const [saved, report] = await Promise.all([get(reportURL(name)), get("/api/report/" + encodeURIComponent(name))]);
+  let run = null;
+  try { run = JSON.parse(saved.body); } catch {}
+  // 404 is a run with no report; anything else is a report not loaded.
+  if (!isRunMeta(run) || (report.body === null && report.status !== 404)) return null;
+  return { label, run, html: report.body, dir: name.includes("/") ? name.split("/").slice(0, -1).map(encodeURIComponent).join("/") + "/" : "" };
+}
+// COMPARED is what the comparison says of each run above its report.
+const COMPARED = [
+  ["model", m => m.model || "–"],
+  ["format", m => {
+    if (m.instant) return "instant";
+    const s = m.report_spec || {};
+    return [s.format || "standard", s.words ? s.words + " words" : "", s.tables ? "tables: " + s.tables : ""].filter(Boolean).join(", ");
+  }],
+  ["confidence", m => m.confidence || "–"],
+  ["claims supported", m => {
+    const cs = (m.analysis || {}).claims || [];
+    return cs.filter(c => c.status === "supported").length + "/" + cs.length;
+  }],
+  ["sources", m => String(m.sources || (m.citations || []).length)],
+  ["tokens", m => fmtNum(m.tokens)],
+  ["time", m => m.stages && m.stages.length ? clock(m.stages.reduce((t, s) => t + (s.wall_ms || 0), 0)) : "–"],
+];
 // revisionOf is which revision of the run's report is in effect, null when
 // the server cannot say (the original's files are offered then).
 async function revisionOf(name) {
@@ -2697,17 +2879,19 @@ async function reloadReport(name) {
 // The one image kept is a chart this run drew: its name is in the run's own
 // list (meta.analysis.charts), and it is rebuilt as a fresh <img> on the
 // reports directory, nothing of the original's attributes kept but its alt.
-function inert(html) {
+// run and dir are the run the text is of and where its files are, for a
+// report beside the loaded one (compare).
+function inert(html, run = meta, dir = "") {
   const t = document.createElement("template");
   t.innerHTML = html;
-  const charts = drawnCharts();
+  const charts = drawnCharts(run);
   for (const img of t.content.querySelectorAll("img")) {
     const src = img.getAttribute("src") || "";
     if (!charts.has(src)) { img.remove(); continue; }
     const chart = document.createElement("img");
     chart.className = "chart";
     chart.alt = img.getAttribute("alt") || "";
-    chart.src = "/reports/" + encodeURIComponent(src);
+    chart.src = "/reports/" + dir + encodeURIComponent(src);
     img.replaceWith(chart);
   }
   for (const a of t.content.querySelectorAll("a")) {
@@ -2718,9 +2902,9 @@ function inert(html) {
   }
   return t.content;
 }
-// drawnCharts are the file names of the charts the loaded run drew.
-function drawnCharts() {
-  const charts = ((meta && meta.analysis) || {}).charts || [];
+// drawnCharts are the file names of the charts the run drew.
+function drawnCharts(run) {
+  const charts = ((run && run.analysis) || {}).charts || [];
   return new Set(charts.map(c => c && c.file).filter(f => typeof f === "string" && /^chart-[0-9a-f]{16}\.svg$/.test(f)));
 }
 function renderReport(html, error) {
@@ -3568,7 +3752,8 @@ $("new").onclick = () => {
   show("home");
 };
 
-const permalink = new URLSearchParams(location.search).get("run");
+// permalink is the saved run this page was opened on, null on the main page.
+let permalink = new URLSearchParams(location.search).get("run");
 if (permalink) {
   show("run");
   loadSetup();
@@ -3589,6 +3774,10 @@ if (permalink) {
   });
 } else {
   show("home");
+  followEvents();
+}
+// followEvents shows the runs as the server says they go.
+function followEvents() {
   const es = new EventSource("/api/events");
   es.onmessage = m => handle(JSON.parse(m.data));
   // EventSource reconnects by itself; until it does, a frame that still

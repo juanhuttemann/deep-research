@@ -176,6 +176,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 		logoutCmd(),
 		serveCmd(live),
 		askCmd(load),
+		reshapeCmd(load),
 		kbCmd(),
 		updateCmd(),
 		listCmd(load),
@@ -595,6 +596,16 @@ func webArgs(r web.Request, reports string, cfg config.Config) ([]string, io.Rea
 	if r.Resume != "" {
 		// web accepts only a checkpoint's bare name in the reports directory.
 		return []string{"--jsonl", "--resume=" + filepath.Join(reports, r.Resume), "--reports=" + reports}, strings.NewReader(""), nil
+	}
+	if r.Reshape != "" {
+		// web accepts only a run's bare name in the reports directory; joined
+		// to it, and after "--", it cannot read as a flag.
+		args, err := webSettingArgs(r.Settings, cfg)
+		if err != nil {
+			return nil, nil, err
+		}
+		args = append([]string{"reshape", "--jsonl"}, args...)
+		return append(args, "--", filepath.Join(reports, r.Reshape)), strings.NewReader(""), nil
 	}
 	if len(r.Plan) > 0 {
 		args := []string{"--jsonl", "--plan=-", "--reports=" + reports}
@@ -1118,6 +1129,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 		NoFollowUps:     rs.NoFollowUps,
 		SearchOff:       searchOff(d, st),
 		Report:          rs.Report,
+		Replay:          st.replay,
 		Concurrency:     effectiveConcurrency(cmd, d, st),
 		// A flag given with a plan already went on it; an instant run's
 		// implied 1 goes on with its plan.
@@ -1140,7 +1152,6 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 		Clarify:           !rs.NoClarify,
 		ClarifyOnly:       clarifyOnly,
 		Answers:           given,
-		Replace:           st.replay,
 		Revisit:           revisits,
 	})
 	if err != nil {

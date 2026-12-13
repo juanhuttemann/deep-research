@@ -69,6 +69,9 @@ type Request struct {
 	// the start event through clarify_only so the page's plan_only launch
 	// passes them to the planner.
 	Revisit []string `json:"revisit,omitempty"`
+	// Reshape names a finished run in the reports directory whose report is
+	// written again in the shape Settings give (drsh reshape).
+	Reshape string `json:"reshape,omitempty"`
 }
 
 // checkpointSuffix ends the file an interrupted run left in the reports
@@ -135,6 +138,19 @@ func CheckpointLock(ctx context.Context) any {
 		return nil
 	}
 	return ctx.Value(checkpointLockKey{})
+}
+
+type servedRootKey struct{}
+
+// ServedRoot is the open reports directory attached to ctx by Server.begin
+// for a reshape, which reads and saves there, or nil: the directory's path
+// can come to name another one while the run's one call is under way.
+func ServedRoot(ctx context.Context) *os.Root {
+	if ctx == nil {
+		return nil
+	}
+	root, _ := ctx.Value(servedRootKey{}).(*os.Root)
+	return root
 }
 
 // Hooks are the functions the cli gives the server beside the run. A nil
@@ -293,6 +309,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/run", s.launch)
 	mux.HandleFunc("POST /api/cancel", s.stop)
 	mux.HandleFunc("GET /api/report/{name}", s.report)
+	mux.HandleFunc("GET /api/compare/{name}", s.compare)
 	mux.HandleFunc("POST /api/ask", s.ask)
 	mux.HandleFunc("POST /api/edit", s.edit)
 	mux.HandleFunc("GET /api/revision/{name}", s.revision)
@@ -466,6 +483,8 @@ type run struct {
 	// several: 1 for "<slug>.json", N for a rerun's "<slug>-N.json". It is
 	// counted over the whole directory, before the listing is cut to 50.
 	Number int `json:"number,omitempty"`
+	// Replay marks a run in the replay directory, which only compare lists.
+	Replay bool `json:"replay,omitempty"`
 	// question is what the run was asked, for a search; not sent.
 	question string
 }
@@ -620,6 +639,12 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "revisit chooses pages for a new plan; a plan or checkpoint carries its own", http.StatusBadRequest)
 		return
 	}
+	if req.Reshape != "" {
+		if code, msg := s.checkReshape(req); code != 0 {
+			http.Error(w, msg, code)
+			return
+		}
+	}
 	// A change to a plan ends at the plan; the page reads which step it is
 	// from the start line.
 	req.PlanOnly = req.PlanOnly || req.Refine != ""
@@ -631,6 +656,26 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
+}
+
+// checkReshape refuses a reshape that names no finished run here, or that
+// asks for a run of its own as well. The command opens the reports directory
+// by path, as Ask and Edit do, so it must still be the one served.
+func (s *Server) checkReshape(req Request) (int, string) {
+	if !isRunName(req.Reshape) {
+		return http.StatusBadRequest, "reshape takes a run's .json name from the reports directory"
+	}
+	if req.Question != "" || req.Resume != "" || req.Refine != "" || len(req.Plan) > 0 || len(req.Revisit) > 0 ||
+		req.PlanOnly || req.ClarifyOnly {
+		return http.StatusBadRequest, "reshape writes a finished run's report again: it takes no question, plan or checkpoint"
+	}
+	if code, msg := s.checkRun(req.Reshape); code != 0 {
+		return code, msg
+	}
+	if !s.sameServedRun(req.Reshape) {
+		return http.StatusConflict, "reports directory was moved or replaced; restart drsh serve to reshape"
+	}
+	return 0, ""
 }
 
 // lockResume acquires the checkpoint's OS lock synchronously before a resumed
@@ -756,6 +801,9 @@ func (s *Server) claim(req Request) (runCtx context.Context, release func(), cod
 	runCtx = ctx
 	if held != nil {
 		runCtx = context.WithValue(ctx, checkpointLockKey{}, held)
+	}
+	if req.Reshape != "" && s.root != nil {
+		runCtx = context.WithValue(runCtx, servedRootKey{}, s.root)
 	}
 	s.cancel, s.launchID = cancel, req.Launch
 	return runCtx, func() {
@@ -907,7 +955,7 @@ func uncite(html string) string {
 // dangerous link schemes; the page applies its own link rule on top.
 func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	if !isRunName(name) {
+	if !isReportName(name) {
 		http.Error(w, "report takes a run's .json name from the reports directory", http.StatusBadRequest)
 		return
 	}

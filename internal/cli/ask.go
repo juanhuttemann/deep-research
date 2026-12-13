@@ -222,8 +222,8 @@ type webTalks struct {
 }
 
 // webTalk is one run's editor, and the .json's modification time it was
-// read at: a rerun of the question writes a new run over it, and the edit
-// of the old report must not be saved onto the new.
+// read at: an edit of a report must not be saved onto another written in its
+// place since.
 type webTalk struct {
 	mu  sync.Mutex // one question or button at a time per run
 	m   *ui.Meta
@@ -235,7 +235,7 @@ func newWebTalks(load func() (Deps, error), reports string) *webTalks {
 	return &webTalks{load: load, reports: reports, runs: map[string]*webTalk{}}
 }
 
-// talk is the run's editor, read again when the run was written over. It is
+// talk is the run's editor, read again when its file was written over. It is
 // returned locked.
 func (w *webTalks) talk(run string) (*webTalk, error) {
 	path := filepath.Join(w.reports, run)
@@ -339,9 +339,9 @@ func (w *webTalks) active(root *os.Root, run string) (string, any, error) {
 			return "", nil, err
 		}
 		if r := e.Active(); r != nil {
-			return r.Report, revisionView{Revision: r.N, Saved: r.Time, MD: r.MD, PDF: r.PDF, Report: r.Report}, nil
+			return r.Report, revisionView{Revision: r.N, Saved: r.Time, MD: r.MD, PDF: r.PDF, Report: r.Report, Reshape: shapeSettings(m)}, nil
 		}
-		return m.Report, revisionView{}, nil
+		return m.Report, revisionView{Reshape: shapeSettings(m)}, nil
 	}
 	t, err := w.talk(run)
 	if err != nil {
@@ -352,9 +352,9 @@ func (w *webTalks) active(root *os.Root, run string) (string, any, error) {
 	r := t.ed.Active()
 	t.ed.End()
 	if r == nil {
-		return t.m.Report, revisionView{}, nil
+		return t.m.Report, revisionView{Reshape: shapeSettings(t.m)}, nil
 	}
-	return r.Report, revisionView{Revision: r.N, Saved: r.Time, MD: r.MD, PDF: r.PDF, Report: r.Report}, nil
+	return r.Report, revisionView{Revision: r.N, Saved: r.Time, MD: r.MD, PDF: r.PDF, Report: r.Report, Reshape: shapeSettings(t.m)}, nil
 }
 
 // revisionView is the revision in effect as the page shows it: none is
@@ -367,6 +367,23 @@ type revisionView struct {
 	// Report is the revision's text, which Copy falls back to when its .md
 	// could not be written or read.
 	Report string `json:"report,omitempty"`
+	// Reshape are the settings the report can be written again by, at the
+	// values it was written with; none when it cannot be (ui.CanReshape).
+	Reshape []ui.Setting `json:"reshape,omitempty"`
+}
+
+// shapeSettings are m's revisionView.Reshape.
+func shapeSettings(m *ui.Meta) []ui.Setting {
+	if ui.CanReshape(m) != nil {
+		return nil
+	}
+	all := ui.Settings(ui.RunSettings{Report: m.ReportSpec})
+	out := make([]ui.Setting, 0, len(ui.ShapeSettings))
+	for _, key := range ui.ShapeSettings {
+		set, _ := ui.SettingFor(all, key)
+		out = append(out, set)
+	}
+	return out
 }
 
 // outcomePage is an outcome as the page shows it.

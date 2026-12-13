@@ -1273,7 +1273,7 @@ func TestWebSaveItSavesOnlyThisTabsEdit(t *testing.T) {
 		[2]string{"save_edit", `{}`},
 		[2]string{"", "Saved."})
 	dir := t.TempDir()
-	path, err := ui.WriteMetadata(ui.Meta{Question: "Is Acme worth it?", Report: "Acme is fast."}, dir)
+	path, err := saveMeta(ui.Meta{Question: "Is Acme worth it?", Report: "Acme is fast."}, dir)
 	if err != nil {
 		t.Fatal(err)
 	}

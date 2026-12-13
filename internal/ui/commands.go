@@ -11,6 +11,7 @@ func commands() []Choice {
 	out := []Choice{
 		{Title: "/resume", Note: "past runs"},
 		{Title: "/model", Note: "change the model"},
+		{Title: "/reshape", Note: "rewrite the open report in another shape"},
 		{Title: "/kb", Note: "search knowledge base & revisits"},
 		{Title: "/domains", Note: "limit research to sites"},
 	}

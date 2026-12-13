@@ -12,6 +12,10 @@ import (
 // type, so the plan and the replay trace carry the same one.
 type ReportSpec = agent.ReportSpec
 
+// ShapeSettings are the settings that make a ReportSpec, in the order they
+// are asked for: what a finished report can be reshaped by.
+var ShapeSettings = []string{SettingFormat, SettingWords, SettingTables}
+
 // reportPreset is one format: the length and table amount it asks for, and
 // how it organizes the explanation.
 type reportPreset struct {

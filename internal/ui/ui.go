@@ -40,6 +40,7 @@ type Options struct {
 	SubTopics       int        // exact sub-topic count; 0 => the planner chooses up to the tier's
 	NoFollowUps     bool       // skip the follow-up round
 	SearchOff       bool       // no web search: an instant plan is refused
+	Replay          bool       // a replay of a trace, recorded as one
 	Report          ReportSpec // the report's shape; the zero value for standard
 	Concurrency     int        // sub-agents searching concurrently; 0 => 3
 	// ChosenConcurrency is the concurrency the run was given (a flag, the
@@ -89,10 +90,6 @@ type Options struct {
 	// Revisit are the pages the reader chose from earlier runs to read
 	// again, put on a plan the run makes (a plan handed in has its own).
 	Revisit []Revisit
-	// Replace writes the run over the one saved under the same question,
-	// for a replay, which writes its run again on purpose. Otherwise the
-	// earlier run is kept and this one gets a name of its own.
-	Replace bool
 }
 
 // RunResult carries the artifacts produced by a run.
@@ -210,7 +207,13 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	if !o.JSONL && !o.Quiet {
 		renderer.RenderReport(result, driver.sources, driver.tokens)
 	}
-	res.MDPath, res.PDFPath, res.JSONPath, res.ChartPaths = o.writeArtifacts(result, sink, driver, plan)
+	// Snapshot the timeline under the sink's lock so the export never reads
+	// a slice mid-append.
+	m := BuildMeta(result, sink.TimelineSnapshot(), plan.Depth.Key, driver.tokens, driver.sources)
+	m.ReportSpec = plan.Report
+	m.Clarifications = plan.Clarifications
+	m.Revisits, m.Replay = driver.Revisits(), &o.Replay
+	res.MDPath, res.PDFPath, res.JSONPath, res.ChartPaths = o.writeArtifacts(result, m)
 	o.announce(result, res)
 	res.KeysHeld = driver.stopKeys()
 	return res, nil
@@ -670,13 +673,7 @@ func (o Options) openInput(interactive bool, script Input) Input {
 // writeArtifacts persists the markdown, PDF and metadata exports. A write that
 // fails is reported on stderr and yields an empty path, so a missing artifact
 // is visible instead of quietly absent from the "Saved to" list.
-func (o Options) writeArtifacts(result *agent.ResearchResult, sink *MultiSink, driver *Driver, plan *Plan) (md, pdf, meta string, charts []string) {
-	// Snapshot the timeline under the sink's lock so the export never reads
-	// a slice mid-append.
-	m := BuildMeta(result, sink.TimelineSnapshot(), plan.Depth.Key, driver.tokens, driver.sources)
-	m.ReportSpec = plan.Report
-	m.Clarifications = plan.Clarifications
-	m.Revisits = driver.Revisits()
+func (o Options) writeArtifacts(result *agent.ResearchResult, m Meta) (md, pdf, meta string, charts []string) {
 	// The report links its charts by name, so they go beside it, and
 	// before its .json makes the run one the page opens.
 	var err error
@@ -688,11 +685,7 @@ func (o Options) writeArtifacts(result *agent.ResearchResult, sink *MultiSink, d
 	if err != nil {
 		_, _ = fmt.Fprintf(o.Stderr, "warning: could not write the charts: %v\n", err)
 	}
-	if o.Replace {
-		md, pdf, meta = o.replaceArtifacts(result, m)
-	} else {
-		md, pdf, meta = o.saveArtifacts(result, m)
-	}
+	md, pdf, meta = o.saveArtifacts(result, m)
 	if pdf != "" && pdfDropsText(MarkdownReport(result)) {
 		_, _ = fmt.Fprintln(o.Stderr, "warning: PDF export replaced unsupported characters with ?; use the Markdown or JSON artifact for the full Unicode text")
 	}
@@ -749,15 +742,6 @@ func (o Options) saveArtifactsInRoot(result *agent.ResearchResult, data []byte, 
 	if err != nil {
 		_, _ = fmt.Fprintf(o.Stderr, "warning: could not save the run in %s: %v\n", o.OutDir, err)
 	}
-	return md, pdf, meta
-}
-
-// replaceArtifacts writes a replay over the replay before it of the same
-// question, clearing that run's chat log and edits.
-func (o Options) replaceArtifacts(result *agent.ResearchResult, m Meta) (md, pdf, meta string) {
-	md = o.keep(WriteMarkdown(result, o.OutDir))
-	pdf = o.keep(WritePDF(result, o.OutDir))
-	meta = o.keep(WriteMetadata(m, o.OutDir))
 	return md, pdf, meta
 }
 
