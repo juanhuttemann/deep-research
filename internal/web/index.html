@@ -805,22 +805,29 @@ function el(tag, cls, text) {
   if (text != null) e.textContent = text;
   return e;
 }
+// webURL parses an address as new URL does, but throws on an http(s) one with
+// no host: the browser's parser reads "http:///go/x" as the site "go", so a
+// source an older run saved that way became a link to nowhere.
+function webURL(u) {
+  if (/^\s*https?:(?!\/\/[^\/\\?#\s])/i.test(u)) throw new TypeError("no host");
+  return new URL(u);
+}
 function link(u, text) {
   let href = null;
-  try { const x = new URL(u); if (x.protocol === "http:" || x.protocol === "https:") href = x.href; } catch {}
+  try { const x = webURL(u); if (x.protocol === "http:" || x.protocol === "https:") href = x.href; } catch {}
   if (!href) return el("span", "", text || u);
   const a = el("a", "", text || u);
   a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.title = href;
   return a;
 }
-function domain(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } }
+function domain(u) { try { return webURL(u).hostname.replace(/^www\./, ""); } catch { return u; } }
 // urlDisplay names a page by host, path and query, as two pages of one site
 // can share a title: the address as the run saved it, less the scheme, www.,
 // a trailing slash and the fragment. See sourceAddress for two that read the
 // same without those.
 function urlDisplay(u) {
   let x;
-  try { x = new URL(u); } catch { return seen(u); }
+  try { x = webURL(u); } catch { return seen(u); }
   if (!x.host) return seen(u);
   const rest = u.trim().replace(/^[^:]*:\/\/[^/?#]*/, "").replace(/#.*$/s, "").replace(/^([^?]*?)\/+(?=\?|$)/, "$1");
   return x.host.replace(/^www\./, "") + seen(rest);
@@ -1521,7 +1528,7 @@ function pushAct(e, sub, text, extra) {
 // pages of one site read as the same page twice.
 function pushRead(e) {
   let page = e.domain || "";
-  try { const u = new URL(e.url); if (u.host) page = u.host + decodeURIComponent(u.pathname).replace(/\/+$/, ""); } catch {}
+  try { const u = webURL(e.url); if (u.host) page = u.host + decodeURIComponent(u.pathname).replace(/\/+$/, ""); } catch {}
   pushAct(e, e.sub_id, page.replace(/[\u0000-\u001f\u007f]/g, ""), { url: e.url });
 }
 // settleRead turns the row of the page a verify reports on into its dot, in
@@ -2018,7 +2025,7 @@ function showBriefRevisits() {
   const sites = [];
   for (const v of list) {
     let page = domain(v.url || "");
-    try { const u = new URL(v.url); if (u.host) page = u.host + u.pathname.replace(/\/+$/, ""); } catch {}
+    try { const u = webURL(v.url); if (u.host) page = u.host + u.pathname.replace(/\/+$/, ""); } catch {}
     if (page && !sites.includes(page)) sites.push(page);
   }
   const n = list.length;

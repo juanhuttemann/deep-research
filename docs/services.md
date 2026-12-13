@@ -433,5 +433,5 @@ What it does and does not do:
 | `no search answered: cannot reach SearXNG at …` | Nothing is listening at `SEARXNG_URL`. Start it (`docker compose up -d`, or `docker start searxng`) or fix the URL; `drsh doctor` checks it |
 | `no search answered (rate-limited)` | Every instance refused. With `auto`, public instances limit bursts; retry later, or run your own SearXNG |
 | Every source is `snippet only` | Search works, scraping does not. Check Firecrawl with the curl in section 3; if hosted, check `FIRECRAWL_API_KEY` |
-| Sources reported as `blocked` | The target resolved to a private or loopback address and was refused before the request. See [the trust boundary](configuration.md#scraping-trust-boundary) |
+| Sources reported as `blocked` | The page's name resolved to a private or loopback address, or the page redirected to one, and the reader refused it. A proxy or DNS blocker that answers with such addresses does this to public sites. See [the trust boundary](configuration.md#scraping-trust-boundary) |
 | Settings in `.env` appear to be ignored | Variables already exported in your shell take precedence — `.env` does not overwrite them. Run `env \| grep -E 'OPENAI\|SEARXNG\|FIRECRAWL'` and unset what you do not want |

@@ -368,6 +368,12 @@ func TestDomainOf(t *testing.T) {
 		"https://example.com:8443/x":        "example.com:8443",
 		"example.com/path":                  "example.com",
 		"example.com":                       "example.com",
+		"example.com:8443/x":                "example.com:8443",
+		"http:///go/v1/abc":                 "",
+		"HTTPS:///go/v1/abc":                "",
+		" http:///go/v1/abc":                "",
+		"http:///go/%zz":                    "",
+		"http://":                           "",
 		"":                                  "",
 	}
 	for in, want := range cases {

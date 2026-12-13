@@ -133,6 +133,17 @@ test("[read-rows] settled reads show their outcome in place; reads never verifie
   await expect(page.locator("#log")).not.toContainText("example.net");
 });
 
+test("[read-rows] a read of an address with no host is text, never a link", async ({ page }) => {
+  const at = run.findLast(e => e.sub_id === run.find(e => e.type === "read").sub_id);
+  const e = { time: at.time, sub_id: at.sub_id, url: "http:///go/v1/abc", domain: "http:" };
+  await serve(page, before(x => x.type === "verify"), [{ ...e, type: "read" }, { ...e, type: "verify", status: "degraded" }]);
+  await openActivity(page);
+  await head(page, 0).click();
+  await expect(page.locator("#log .act.sub .dot.warn")).toHaveCount(1);
+  await expect(page.locator("#log a[href*='go/v1']")).toHaveCount(0);
+  await expect(page.locator("#log")).not.toContainText("go/v1");
+});
+
 test("[read-rows] a page fetched past the budget says how its fetch went, as text, not as a source", async ({ page }) => {
   const at = before(e => e.type === "verify"), time = run[at - 1].time;
   const url = "https://spare.example.com/paper";

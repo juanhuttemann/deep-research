@@ -1627,3 +1627,79 @@ func TestHosted429PausesBeforeItsBodyIsRead(t *testing.T) {
 		t.Error("the 429 lowered nothing while its body was still coming")
 	}
 }
+
+// SearXNG returned host-less redirects ("http:///go/v1/<token>") with a
+// snippet. Each took a place in the query's budget and was kept as a
+// snippet-only source at an address that leads nowhere, the same page several
+// times over, as its token is new in every result.
+func TestUnfetchableResultsTakeNoPlaceInASearch(t *testing.T) {
+	var results []map[string]any
+	for i := range 12 {
+		results = append(results, map[string]any{
+			"url": fmt.Sprintf("http:///go/v1/token%d", i), "title": "Heat pumps", "content": "heat pumps explained"})
+	}
+	results = append(results,
+		map[string]any{"url": "http://192.168.1.4/wiki", "title": "Heat pumps", "content": "heat pumps explained"},
+		map[string]any{"url": "https://a.example.com/x", "title": "Heat pumps", "content": "heat pumps explained"},
+		map[string]any{"url": "https://b.example.com/x", "title": "Heat pumps", "content": "heat pumps explained"})
+	st := newSearchTools(newSearXNGServer(t, results).URL, "", 0)
+	st.Scraper = nil
+	st.MaxURLsPerQuery = 2
+	var mu sync.Mutex
+	var began []string
+	ctx := WithFetchStart(context.Background(), func(u string) {
+		mu.Lock()
+		defer mu.Unlock()
+		began = append(began, u)
+	})
+	want := []string{"https://a.example.com/x", "https://b.example.com/x"}
+
+	res, err := st.Search(ctx, "heat pumps", []string{"heat", "pumps"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.URLsFound, want) {
+		t.Errorf("URLs = %v, want %v", res.URLsFound, want)
+	}
+	if len(res.Skipped) != 0 || len(res.Known) != 0 {
+		t.Errorf("skipped %v, known %v, want neither", res.Skipped, res.Known)
+	}
+	slices.Sort(began)
+	if !slices.Equal(began, want) {
+		t.Errorf("reads began for %v, want %v", began, want)
+	}
+
+	leads, err := st.Leads(context.Background(), "heat pumps", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(leads) != 2 || leads[0].URL != want[0] || leads[1].URL != want[1] {
+		t.Errorf("leads = %+v, want %v", leads, want)
+	}
+}
+
+// refusingScraper refuses every page as the built-in reader does one whose
+// name resolves to a private address.
+type refusingScraper struct{}
+
+func (refusingScraper) Name() string { return "refusing" }
+func (refusingScraper) ScrapeURL(context.Context, string) (*ScrapedContent, error) {
+	return nil, fmt.Errorf("%w: address 198.18.0.9", errBlockedTarget)
+}
+
+// A result whose own URL may not be fetched was kept on its snippet. A public
+// page refused during the fetch still is: behind a proxy that answers DNS with
+// reserved addresses that is every page, and dropping them left no source.
+func TestBlockedURLKeepsNoSnippetButARefusedPublicPageDoes(t *testing.T) {
+	st := &SearchTools{Scraper: refusingScraper{}}
+	for _, c := range []struct{ url, status, content string }{
+		{"http:///go/v1/abc", "dropped", ""},
+		{"http://127.0.0.1/x", "dropped", ""},
+		{"https://example.com/x", "degraded", "the snippet"},
+	} {
+		f, sig := st.fetch(context.Background(), SearchResult{URL: c.url, Title: "t", Content: "the snippet"})
+		if sig.Status != c.status || sig.Code != "blocked" || f.Content != c.content {
+			t.Errorf("%s: %s %s with %q, want %s blocked with %q", c.url, sig.Status, sig.Code, f.Content, c.status, c.content)
+		}
+	}
+}

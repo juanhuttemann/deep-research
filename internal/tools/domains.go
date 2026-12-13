@@ -490,7 +490,7 @@ func (s *SearchTools) Leads(ctx context.Context, query string, n int) ([]SearchR
 	if err != nil {
 		return nil, err
 	}
-	res = s.inScope(ctx, dedupeResults(res))
+	res = s.inScope(ctx, dedupeResults(readable(res)))
 	res = res[:min(len(res), n)]
 	for i := range res {
 		// Exa and Tavily send the page with the result; the planner is shown

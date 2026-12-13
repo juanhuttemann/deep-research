@@ -552,6 +552,9 @@ func scrapeCode(err error) string {
 //
 // Scheme-less input ("example.com/x") is common in model-supplied URLs, and
 // url.Parse files all of it under Path, so that case is trimmed by hand.
+//
+// A web URL with no host ("http:///x") has no domain, "": trimmed by hand, it
+// was shown and cited as a site called "http:".
 func DomainOf(u string) string {
 	if p, err := url.Parse(u); err == nil && p.Host != "" {
 		return p.Host
@@ -559,6 +562,9 @@ func DomainOf(u string) string {
 	u = strings.TrimPrefix(u, "//")
 	if i := strings.IndexAny(u, "/?#"); i >= 0 {
 		u = u[:i]
+	}
+	if s := strings.TrimSpace(u); strings.EqualFold(s, "http:") || strings.EqualFold(s, "https:") {
+		return ""
 	}
 	return u
 }
@@ -620,6 +626,21 @@ type SearchFinding struct {
 	Reader string
 	// Links are the fetched page's links, none for a search snippet.
 	Links []PageLink
+}
+
+// readable drops the results whose own URL no reader may fetch
+// (checkScrapeTarget). It comes before deduplicating and the budget: SearXNG
+// was seen returning host-less redirects ("http:///go/v1/<token>"), a new
+// token each time, so one page took several of a query's places and was cited
+// from its snippet under an address that leads nowhere.
+func readable(in []SearchResult) []SearchResult {
+	out := make([]SearchResult, 0, len(in))
+	for _, r := range in {
+		if checkScrapeTarget(r.URL) == nil {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // dedupeResults keeps the first result for each distinct URL, in search order.
@@ -709,7 +730,7 @@ func (s *SearchTools) Search(ctx context.Context, query string, terms []string) 
 	// spent every slot on whatever they ranked first, which on a long
 	// technical question is routinely unrelated to it; the pages that answer
 	// the question are usually present but buried below them.
-	inScope := s.inScope(ctx, dedupeResults(searchResults))
+	inScope := s.inScope(ctx, dedupeResults(readable(searchResults)))
 	var ranked, offTopic []ScoredResult
 	if anyTermMatch(ctx) {
 		ranked, offTopic = rankByRelevanceAny(inScope, terms)
@@ -810,10 +831,8 @@ const EngineModel = "model"
 // of a page that has no snippet.
 func (s *SearchTools) Read(ctx context.Context, query string, named []SearchResult) *SearchResults {
 	var pages []SearchResult
-	for _, r := range s.inScope(ctx, dedupeResults(named)) {
-		if checkScrapeTarget(r.URL) == nil {
-			pages = append(pages, SearchResult{Title: r.Title, URL: r.URL, Engine: EngineModel})
-		}
+	for _, r := range s.inScope(ctx, dedupeResults(readable(named))) {
+		pages = append(pages, SearchResult{Title: r.Title, URL: r.URL, Engine: EngineModel})
 	}
 	scored := make([]ScoredResult, len(pages))
 	for i, r := range pages {
@@ -1205,6 +1224,14 @@ func stoppedErr(err error) bool {
 
 // fetch scrapes one search result and labels how its content was obtained.
 func (s *SearchTools) fetch(ctx context.Context, r SearchResult) (SearchFinding, SourceSignal) {
+	// A URL that may not be fetched is no source, whatever its snippet says.
+	// Only the result's own URL is judged: a public page the reader refuses
+	// on the way (its name resolves to a private address behind a proxy or a
+	// DNS blocker, or it redirects to one) keeps its snippet below.
+	if err := checkScrapeTarget(r.URL); err != nil {
+		return SearchFinding{Title: r.Title, URL: r.URL, Engine: r.Engine},
+			SourceSignal{URL: r.URL, Domain: DomainOf(r.URL), Status: "dropped", Code: scrapeCode(err)}
+	}
 	if onStart, ok := ctx.Value(fetchStartKey{}).(func(string)); ok {
 		onStart(r.URL)
 	}

@@ -705,8 +705,18 @@ func (c *SearXNGClient) searchHTML(ctx context.Context, base, query string) ([]S
 	return c.limit(res), nil
 }
 
+// limit caps an answer at ResultLimit. Results with a URL no reader may fetch
+// go last: SearchTools drops them, and cut in the instance's order they took
+// the places of pages that could be read.
 func (c *SearXNGClient) limit(res []SearchResult) []SearchResult {
 	if len(res) > c.ResultLimit {
+		dead := func(r SearchResult) int {
+			if checkScrapeTarget(r.URL) != nil {
+				return 1
+			}
+			return 0
+		}
+		slices.SortStableFunc(res, func(a, b SearchResult) int { return dead(a) - dead(b) })
 		return res[:c.ResultLimit]
 	}
 	return res

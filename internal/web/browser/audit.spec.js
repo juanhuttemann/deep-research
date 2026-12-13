@@ -51,7 +51,7 @@ const saved = {
   pages: { [urls.query]: quote },
 };
 
-async function openAudit(page) {
+async function openAudit(page, run = saved, report = "<p>Barnacles return first.</p>") {
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
@@ -59,15 +59,15 @@ async function openAudit(page) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: {} });
     case "/api/runs": return route.fulfill({ json: [] });
-    case "/api/report/tides.json": return route.fulfill({ contentType: "text/html", body: "<p>Barnacles return first.</p>" });
+    case "/api/report/tides.json": return route.fulfill({ contentType: "text/html", body: report });
     case "/api/revision/tides.json": return route.fulfill({ json: {} });
-    case "/reports/tides.json": return route.fulfill({ json: saved });
+    case "/reports/tides.json": return route.fulfill({ json: run });
     }
     return route.fulfill({ status: 404, body: "" });
   });
   await page.goto("http://drsh.test/?run=tides.json");
   await page.locator("label[for=v-audit]").click();
-  await expect(page.locator("#srcs .row")).toHaveCount(saved.citations.length);
+  await expect(page.locator("#srcs .row")).toHaveCount(run.citations.length);
 }
 
 test("audit sources sharing a title and a site are told apart by path and query", async ({ page }) => {
@@ -147,4 +147,24 @@ test("the inspector shows each source's address under its title", async ({ page 
   await page.locator("#srcs .row").nth(1).click();
   await expect(inspector.locator(".src.cited a")).toHaveText(title);
   await expect(inspector.locator(".src.cited .addr")).toHaveText("tides.example/species?name=limpets");
+});
+
+// The browser's URL parser reads "http:///go/v1/x" as the site "go": sources
+// older runs saved that way were links to http://go/v1/x.
+test("a saved source with no host is shown as text, never as a link", async ({ page }) => {
+  const hostless = ["http:///go/v1/abc", "HTTPS:///go/v1/def", "http:/go/v1/ghi"];
+  const run = { ...saved,
+    citations: [...hostless, urls.barnacles].map(url => ({ title: "", url, status: "degraded", cited: true })),
+    analysis: { claims: [{ id: "c1", claim: "Barnacles return first.", status: "supported", sources: [...hostless, urls.barnacles] }] },
+    passages: [], pages: {} };
+  const report = [...hostless, urls.barnacles].map(u => `<p><a href="${u}">source</a></p>`).join("");
+  await openAudit(page, run, report);
+  expect(await page.locator("#srcs .row .sub").allTextContents()).toEqual([...hostless, "tides.example/species/barnacles"]);
+  await page.locator("#claims .claim-row").click();
+  const cited = page.locator("#inspector .src.cited");
+  await expect(cited.locator(".addr")).toHaveText([...hostless, "tides.example/species/barnacles"]);
+  await expect(cited.locator("a")).toHaveCount(1);
+  // Every link on the page, the report's included: only the real source's.
+  const external = await page.locator("a[target=_blank]").evaluateAll(as => [...new Set(as.map(a => a.href))]);
+  expect(external).toEqual([urls.barnacles]);
 });

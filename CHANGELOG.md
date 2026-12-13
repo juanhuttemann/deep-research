@@ -40,6 +40,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   README, the agent skill and the Pi extension's README say so too, and
   `drsh doctor` suggests the other readers only for JavaScript pages and
   complex PDFs.
+- Search results whose address cannot be read, such as a redirect with no
+  site in it (`http:///go/…`) or a private address, are left out before a
+  search's pages are chosen. They took the place of real pages, were cited
+  from their search snippet as a site called `http:`, and the same page could
+  appear several times. In reports saved before this, the serve page shows
+  such an address as text instead of a link to a site that does not exist.
 
 ## [0.55.0] - 2026-12-12
 

@@ -682,10 +682,13 @@ and in LLM-search mode, from the model — so they are outside input to a
 server-side fetcher that runs inside your network. Only `http`/`https`
 targets are scraped, and targets that name the fetcher's own host, a private
 or link-local address, or the cloud metadata service are refused before any
-request is made (the source is reported with a `blocked` code).
+request is made. A search result with such an address, or with no host at all
+(`http:///…`), is left out before the search's pages are chosen: it is not
+read, cited or listed, and its snippet is not used.
 
 The built-in reader also validates resolved addresses on each connection
-and every redirect target. For external services, hostnames are resolved
+and every redirect target. A public URL it refuses there is reported with a
+`blocked` code, and its search snippet, if it has one, is kept. For external services, hostnames are resolved
 by the scraper itself, not here, so a name that
 resolves into private space is not caught by this check: run a self-hosted
 Firecrawl where you would run any other service that fetches arbitrary URLs,
