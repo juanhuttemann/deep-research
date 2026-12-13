@@ -408,7 +408,7 @@ What it does and does not do:
   are downloaded directly with SSRF and `--domains` hop-by-hop redirect checks
   and parsed with `lit` (or the built-in pure-Go parser when `liteparse_path`
   is unset), tagged `liteparse` or `direct-pdf/1` and reported `not_comparable`
-  against saved captures while static HTML revisits keep `direct/1` diffing.
+  against saved captures while static HTML revisits keep `direct/2` diffing.
 - A PDF is one served as `application/pdf`, or as
   `application/octet-stream` that starts like one; other files are never
   handed to `lit`. Downloads stop at 20 MiB.

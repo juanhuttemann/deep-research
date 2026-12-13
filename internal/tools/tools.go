@@ -97,7 +97,7 @@ const (
 // version, so any change to the bytes it returns for a page (its code, or
 // the converter it depends on) bumps it, with a new golden set beside the
 // old (TestDirectReaderOutputIsPinned).
-const DirectReaderVersion = 1
+const DirectReaderVersion = 2
 
 // DirectReader is the built-in reader's name at its version.
 func DirectReader() string { return ScraperDirect + "/" + strconv.Itoa(DirectReaderVersion) }

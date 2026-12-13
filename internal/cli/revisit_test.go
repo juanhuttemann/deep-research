@@ -324,6 +324,7 @@ func TestAReplaySaysTheRecordedComparison(t *testing.T) {
 	root := t.TempDir()
 	m := sidecar()
 	m.Pages["https://ice.example/fjord"] = liveText
+	m.Citations[0].Reader = tools.DirectReader()
 	writeJSON(t, filepath.Join(root, "run-1", "fjords.json"), m)
 	out, _, err := kbRun(t, "search", "--reports", root, "--json", "--", "fjord")
 	var res kb.SearchResult

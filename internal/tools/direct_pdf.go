@@ -16,8 +16,8 @@ import (
 )
 
 // ReaderDirectPDF names a PDF's text read by the built-in pure-Go parser when
-// LiteParse is not configured. It is distinct from DirectReader ("direct/1")
-// and ReaderLiteParse ("liteparse"): IsDirectReader is false for it, so
+// LiteParse is not configured. It is distinct from DirectReader and
+// ReaderLiteParse ("liteparse"): IsDirectReader is false for it, so
 // --revisit never compares it and TestDirectReaderOutputIsPinned is untouched.
 const ReaderDirectPDF = "direct-pdf/1"
 

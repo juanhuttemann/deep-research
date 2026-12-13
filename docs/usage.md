@@ -534,7 +534,7 @@ reaches a model: not its saved text, title, search query, date or verdicts.
 The pages are read before the sub-topics search, always trying the built-in
 reader first: it fetches each page itself under dial-time address checks and,
 under `--domains`, holds every redirect hop to the list before following it.
-Static HTML and plain text stay on `direct/1` (preserving deterministic text
+Static HTML and plain text stay on `direct/2` (preserving deterministic text
 comparisons). PDFs are also fetched directly under those same checks and parsed
 with LiteParse (`liteparse`) when `liteparse_path` is set, or the built-in
 pure-Go PDF parser (`direct-pdf/1`) otherwise.
@@ -578,7 +578,7 @@ of:
 
 A page that is read is compared with the text the earlier run saved of it,
 in the outcome's `text`. The value is `same` or `differs` when one version
-of the built-in reader (`direct/1`, …) extracted both. Otherwise it is
+of the built-in reader (`direct/2`, …) extracted both. Otherwise it is
 `not_comparable`, with `text_reason` the first that applies:
 - `saved_snippet`: the earlier run kept only a search snippet;
 - `no_saved_text`;
@@ -1308,7 +1308,7 @@ One document on stdout. Arrays are always present; an unknown value is
 `show` prints `{"kb": 1, "capture": {…}, "error": null}`; the capture
 carries `id`, `short_id`, `path`, `artifact_sha256`, `url`, `canonical_url`, `title`,
 `search_query`, `status`, `cited`, `text_kind`, `text`, `text_sha256`,
-`reader` (what extracted the saved text: `direct/1` for the built-in HTML
+`reader` (what extracted the saved text: `direct/2` for the built-in HTML
 reader at its version, `direct-pdf/1` for the built-in pure-Go PDF parser,
 `liteparse`, `firecrawl`, `exa/search`, `exa/contents`,
 `tavily/search` or `tavily/extract`; `null` for a snippet and for runs from

@@ -251,7 +251,7 @@ built-in pure-Go parser (`tools.DirectPDF` backed by the hardened
 `internal/tools/pdf` package, `DirectClient.BuiltinPDF`, tagged
 `tools.ReaderDirectPDF`, capped at 50 pages and 30s with context cancellation
 and panic recovery). Neither PDF reader uses `DirectReader`, so the pinned
-HTML output and `--revisit`'s `direct/1` comparisons are untouched; a revisit's
+HTML output and `--revisit`'s `direct/2` comparisons are untouched; a revisit's
 built-in reader (`SearchTools.directReader`) wires LiteParse when configured
 and `BuiltinPDF` by default, so PDFs are fetched directly under dial-time SSRF
 and hop-by-hop `--domains` checks.

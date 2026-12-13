@@ -43,6 +43,16 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - The fact-check no longer takes a quote cut inside a word or a number as
   evidence: "size is 10" was found on a page that says "size is 100", and
   "costs 1" on one that says "costs 1,000" or "costs 1.5".
+- A page that came back as little more than its buttons and headings no
+  longer counts as a source that was read. GitHub's page for a source file is
+  now read with its code, without the indentation and up to the lines the
+  page holds (the first 1,000). A page with nothing to read, such as a
+  GitLab file page that only says "Loading" or GitHub's page for a very
+  large file, goes to the configured scraper, if there is one, when a run
+  follows a link to it or revisits it. A search result keeps its snippet,
+  marked as one. The built-in reader is now
+  `direct/2`, so a `--revisit` of a page saved by an earlier version reads it
+  but reports its text as `not_comparable` (`reader_differs`).
 
 ## [0.54.0] - 2026-12-10
 

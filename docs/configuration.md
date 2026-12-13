@@ -151,7 +151,14 @@ page has them, a link as its words without its target, and struck text as
 `[Superseded text: …]`. It leaves out navigation, headers, footers, forms,
 scripts and hidden elements and reads the page's `main` or `article` when it
 has one. It checks public addresses at connection time and on redirects, and
-bounds response size and time. It does not execute JavaScript. Text-based
+bounds response size and time. It does not execute JavaScript. A page that
+is only a shell for its scripts counts as not read: one with no text, one
+that only says it is loading, or one whose only text is headings, links and
+buttons around a large block of script data. Before giving up on the last
+two, the reader looks for text the page hides only from screen readers
+(`aria-hidden`), which is where GitHub shows a file's code. Code read that
+way loses its indentation, and only the lines the page itself holds are read
+(the first 1,000 on GitHub as of December 2026). Text-based
 PDFs (`application/pdf`, or `application/octet-stream` starting with `%PDF-`)
 up to 20 MiB are extracted automatically in pure Go (up to 50 pages, 30s
 parse timeout, tagged `direct-pdf/1`), with LiteParse taking precedence when
@@ -185,7 +192,7 @@ does nothing until this key names it. A PDF `lit` cannot read in time, or at
 all, keeps its snippet, and the run goes on. Pages read this way carry the
 reader `liteparse` in the run's `.json`. In `--revisit`, both `liteparse` and
 `direct-pdf/1` report `not_comparable` (`reader_unknown`) against saved
-captures while static HTML revisits keep `direct/1` diffing. Installing `lit`,
+captures while static HTML revisits keep `direct/2` diffing. Installing `lit`,
 and what its text looks like:
 [services.md](services.md#reading-pdfs-with-liteparse-optional).
 `drsh doctor` runs `lit --version` when the key is set.

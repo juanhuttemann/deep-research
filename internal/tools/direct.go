@@ -192,7 +192,36 @@ func softNotFound(title string) bool {
 	return false
 }
 
+// extractHTML reads a page's HTML. A page that looks like a shell is read once
+// more with its aria-hidden blocks kept: a code forge shows a file's text in
+// one, since it offers screen readers another copy that a script fills in. A
+// shell that holds no text there either is not read.
 func extractHTML(body string, at *url.URL) (*ScrapedContent, error) {
+	read, err := convertHTML(body, at, prunePage)
+	if err != nil {
+		return nil, err
+	}
+	if !read.shell {
+		return read.page, nil
+	}
+	if read, err = convertHTML(body, at, pruneShell); err != nil {
+		return nil, err
+	}
+	if read.shell || !read.hasText {
+		return nil, errEmptyScrape
+	}
+	return read.page, nil
+}
+
+// htmlReading is one reading of a page: whether it looks like a shell, and
+// whether it holds text beside its headings, links and controls.
+type htmlReading struct {
+	page           *ScrapedContent
+	shell, hasText bool
+}
+
+// convertHTML reads a page once, pruned by prune.
+func convertHTML(body string, at *url.URL, prune func(*html.Node)) (*htmlReading, error) {
 	root, err := html.Parse(strings.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -214,7 +243,9 @@ func extractHTML(body string, at *url.URL) (*ScrapedContent, error) {
 			break
 		}
 	}
-	prunePage(content)
+	data := scriptData(root)
+	prune(content)
+	hasText := holdsText(content)
 	// Collected from the pruned tree, so navigation is already gone, and
 	// before the conversion, which drops every link's target.
 	page.Links = htmlLinks(root, content, at)
@@ -240,10 +271,11 @@ func extractHTML(body string, at *url.URL) (*ScrapedContent, error) {
 	// A page with a title and no text (an app's empty shell, which a
 	// browser fills in) is not read: with the title written above it, the
 	// title alone was taken for the page.
-	if strings.TrimSpace(cleanPageText(string(md))) == "" {
+	text := cleanPageText(string(md))
+	if text == "" {
 		return nil, errEmptyScrape
 	}
-	return page, nil
+	return &htmlReading{page: page, shell: looksLikeShell(text, hasText, data), hasText: hasText}, nil
 }
 
 // softNotFoundText is the most text, in bytes of Markdown, that a page with
