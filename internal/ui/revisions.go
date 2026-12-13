@@ -324,8 +324,13 @@ func writeRevisionExports(path string, m *Meta, r Revision) (md, pdf string) {
 func RevisedMarkdown(m *Meta, r Revision) string {
 	var sb strings.Builder
 	writeTitle(&sb, m.Title, m.Question)
-	fmt.Fprintf(&sb, "_Revision %d, edited in conversation on %s. The confidence and the sources are the original report's; the edits were not checked against the sources._\n\n",
-		r.N, r.Time.Format("2006-01-02"))
+	// An instant run has no fact-check to name.
+	originals := "The confidence, the fact-check and the sources"
+	if FactCheckCounts(m.Analysis) == "" {
+		originals = "The confidence and the sources"
+	}
+	fmt.Fprintf(&sb, "_Revision %d, edited in conversation on %s. %s are the original report's; the edits were not checked against the sources._\n\n",
+		r.N, r.Time.Format("2006-01-02"), originals)
 	fmt.Fprintf(&sb, "**Confidence (original):** %s\n\n", m.Confidence)
 	if m.Model != "" {
 		fmt.Fprintf(&sb, "**Model:** %s\n\n", m.Model)
@@ -336,6 +341,7 @@ func RevisedMarkdown(m *Meta, r Revision) string {
 	sb.WriteString(ReadingMarkdown(m.Clarifications))
 	sb.WriteString(strings.TrimSpace(r.Report))
 	sb.WriteString("\n\n")
+	writeFactCheck(&sb, m.Analysis, true)
 	cits := slices.Clone(m.Citations)
 	for i := range cits {
 		cits[i].Cited = cits[i].URL != "" && strings.Contains(r.Report, cits[i].URL)

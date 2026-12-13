@@ -401,12 +401,20 @@ func (s *session) reopen(path string) {
 	}
 	out := s.cmd.OutOrStdout()
 	// The report in effect is the one shown: a saved edit, said to be one.
-	report := m.Report
+	report, edited := m.Report, false
 	if e, err := ui.LoadEdits(path); err == nil {
 		if r := e.Active(); r != nil {
-			report = fmt.Sprintf("_Revision %d, edited in conversation on %s; the fact-check covers the original._\n\n%s",
-				r.N, r.Time.Format("2006-01-02"), r.Report)
+			covers := "; the fact-check covers the original"
+			if ui.FactCheckCounts(m.Analysis) == "" {
+				covers = "" // an instant run had none
+			}
+			report = fmt.Sprintf("_Revision %d, edited in conversation on %s%s._\n\n%s",
+				r.N, r.Time.Format("2006-01-02"), covers, r.Report)
+			edited = true
 		}
+	}
+	if line := ui.FactCheckLine(m.Analysis, edited); line != "" {
+		report = strings.TrimSpace(report) + "\n\n" + line
 	}
 	fmt.Fprintf(out, "\n%s\n", ui.FormatMarkdown(out, ui.WithReading(ui.TitleMarkdown(m.Title, m.Question)+report, m.Clarifications), s.noColor()))
 	s.open(path, m, turns)

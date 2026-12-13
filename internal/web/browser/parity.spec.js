@@ -377,6 +377,73 @@ test("[report-title] a run with no title is headed by its question alone", async
   await expect(page.locator("#question-sub")).toBeHidden();
 });
 
+// openSaved opens a saved run on its own page.
+async function openSaved(page, saved) {
+  await page.route("**/*", route => {
+    const u = new URL(route.request().url());
+    if (u.host !== "drsh.test") return route.abort();
+    switch (u.pathname) {
+    case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
+    case "/api/info": return route.fulfill({ json: {} });
+    case "/api/runs": return route.fulfill({ json: [] });
+    case "/api/report/ice.json": return route.fulfill({ contentType: "text/html", body: "<p>Ice floats.</p>" });
+    case "/api/revision/ice.json": return route.fulfill({ json: {} });
+    case "/reports/ice.json": return route.fulfill({ json: { version: "1", question: "Why does ice float?",
+      timestamp: "2026-01-01T00:00:00Z", report: "Ice floats.", citations: [], ...saved } });
+    }
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("http://drsh.test/?run=ice.json");
+  await expect(page.locator("#question")).toHaveText("Why does ice float?");
+  await expect(page.locator("#report")).toContainText("Ice floats.");
+}
+const claimsOf = (...statuses) => ({ analysis: { claims: statuses.map((status, i) => ({ id: "c" + (i + 1), claim: "Claim " + i, status })) } });
+
+test("[fact-check-counts] a saved run's header counts its claims in the Audit's words, once", async ({ page }) => {
+  await openSaved(page, claimsOf("insufficient", "supported", "contradicted", "partial", "supported", "disputed", "unsourced", undefined));
+  await expect(page.locator("#fact-check")).toHaveText("fact-check: 2 supported · 1 partly supported · 1 sources disagree · " +
+    "1 contradicted by sources · 1 not enough evidence · 1 no retrieved source · 1 not checked");
+  await expect(page.locator("#report")).not.toContainText("supported");
+});
+
+test("[fact-check-counts] an instant run, which states no claims, shows none", async ({ page }) => {
+  await openSaved(page, { instant: true, depth: "instant" });
+  await expect(page.locator("#mode-label")).toHaveText("instant");
+  await expect(page.locator("#fact-check")).toBeHidden();
+});
+
+test("[fact-check-counts] a run that just finished shows them, and the next run starts without", async ({ page }) => {
+  await serve(page, run.length - 1);
+  await page.route("**/reports/ice.json", route => route.fulfill({ json: { version: "1", question, timestamp: "2026-01-01T00:00:00Z",
+    report: "Ice floats.", citations: [], ...claimsOf("supported", "contradicted") } }));
+  await expect(page.locator("#fact-check")).toBeHidden();
+  await page.evaluate(() => handle({ type: "done", time: new Date(Date.now() + 5000).toISOString(), status: "complete", artifacts: ["reports/ice.json"] }));
+  await expect(page.locator("#fact-check")).toHaveText("fact-check: 1 supported · 1 contradicted by sources");
+  await page.evaluate(() => handle({ type: "start", time: new Date(Date.now() + 6000).toISOString(), question: "Next?" }));
+  await expect(page.locator("#fact-check")).toBeHidden();
+});
+
+test("[fact-check-counts] a finished run's report that loads late leaves the next run's header alone", async ({ page }) => {
+  await serve(page, run.length - 1);
+  let answer, asked;
+  const wanted = new Promise(r => { asked = r; }), held = new Promise(r => { answer = r; });
+  await page.route("**/reports/ice.json", async route => {
+    asked(); await held;
+    return route.fulfill({ json: { version: "1", question, timestamp: "2026-01-01T00:00:00Z",
+      report: "Ice floats.", citations: [], ...claimsOf("supported", "contradicted") } });
+  });
+  await page.evaluate(() => handle({ type: "done", time: new Date(Date.now() + 5000).toISOString(), status: "complete", artifacts: ["reports/ice.json"] }));
+  await wanted;
+  await page.evaluate(() => handle({ type: "start", time: new Date(Date.now() + 6000).toISOString(), question: "Next?" }));
+  const loaded = page.waitForResponse("**/reports/ice.json");
+  answer();
+  await loaded;
+  await page.waitForTimeout(300);
+  await expect(page.locator("#question")).toHaveText("Next?");
+  await expect(page.locator("#fact-check")).toBeHidden();
+  await expect(page.locator("#exports")).toBeEmpty();
+});
+
 test("[phase-views] the plan view gives the plan's settings as the server reads them", async ({ page }) => {
   await serve(page);
   await page.locator("#stepper button.step", { hasText: "Plan" }).click();

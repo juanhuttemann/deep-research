@@ -710,6 +710,7 @@ mark { background: var(--yellow); color: var(--bg); }
           <span data-feature="source-split"><b id="n-sources">0</b> sources<span id="n-split" class="dim"></span></span>
           <span data-feature="counts"><b id="n-tokens">0</b> tokens</span>
           <span id="mode-label"></span>
+          <span id="fact-check" data-feature="fact-check-counts" hidden></span>
           <button id="cancel" class="btn danger sm" hidden>cancel run</button>
           <span id="exports" class="files exports"></span>
         </div>
@@ -862,6 +863,19 @@ const QUOTE = {
 const OUTCOME = { complete: ["ok", "✓ Complete"], incomplete: ["warn", "Incomplete"], failed: ["bad", "✗ Failed"], cancelled: ["off", "Cancelled"] };
 function tag([cls, text]) { return el("span", "tag " + cls, text); }
 function verdictInfo(s) { return VERDICT[s] || ["off", "? Not checked", "No recognised fact-check result is recorded for this claim."]; }
+// factCheckCounts counts the run's claims by what was concluded of each, in
+// drsh's own words and order (FactCheckCounts, internal/ui/tally.go): "" for
+// a run that states none, as an instant one.
+function factCheckCounts(m) {
+  const counts = new Map([...Object.values(VERDICT), verdictInfo()].map(v => [v[1], 0]));
+  for (const c of (m.analysis || {}).claims || []) { const l = verdictInfo(c.status)[1]; counts.set(l, counts.get(l) + 1); }
+  return [...counts].filter(([, n]) => n).map(([l, n]) => n + " " + l.replace(/^\S+ /, "").toLowerCase()).join(" · ");
+}
+function showFactCheck(m) {
+  const counts = m ? factCheckCounts(m) : "";
+  $("fact-check").textContent = counts && "fact-check: " + counts;
+  $("fact-check").hidden = !counts;
+}
 function verdictTag(s) { return tag(verdictInfo(s)); }
 function provenanceInfo(s) { return PROVENANCE[s || "unverified"] || ["off", "? Retrieval unknown", "The run did not record a recognised retrieval status for this source."]; }
 function provenanceTag(s) { return tag(provenanceInfo(s)); }
@@ -1298,13 +1312,17 @@ function holdLaunch(b) {
   b.disabled = running || !!launching || !!preparing || (reviewHeld && (b.id === "start" || b.id === "refine-go"));
 }
 function reset() {
+  // The last run's report may still be loading: its files and its fact-check
+  // are not this run's.
+  loadSeq++;
   agents = new Map(); phase = ""; finished = false; events = 0; startedAt = Date.now(); endedAt = 0; thoughts = []; reads = { full: 0, snippet: 0 }; revisited = 0;
   acts = []; opened = new Set(); phaseAt = new Map(); view = ""; runPlan = null; runPlanSettings = null; stale = new Set();
   calls = new Map(); phaseDetail = ""; drawCalls();
   throttles = new Map(); drawThrottles();
   $("phase-view").hidden = true; $("agents").hidden = $("activity").hidden = false;
   showTitle("", "");
-  for (const id of ["question", "n-split", "agents", "sources-check", "log", "thought-log", "n-thought", "files", "exports", "outcome-msg", "outcome-tag", "mode-label"]) $(id).replaceChildren();
+  for (const id of ["question", "n-split", "agents", "sources-check", "log", "thought-log", "n-thought", "files", "exports", "outcome-msg", "outcome-tag", "mode-label", "fact-check"]) $(id).replaceChildren();
+  $("fact-check").hidden = true;
   $("sources-check").hidden = $("thinking").hidden = true;
   $("n-sources").textContent = "0"; $("n-tokens").textContent = "0"; $("n-events").textContent = "";
   $("note").hidden = $("scrape-note").hidden = $("status").hidden = $("outcome").hidden = $("audit").hidden = true;
@@ -2591,7 +2609,7 @@ async function loadAudit(name) {
     disableAsk();
     // Not the last run's report and audit under this run's header.
     $("audit").hidden = true;
-    $("exports").replaceChildren();
+    $("exports").replaceChildren(); showFactCheck(null);
     if ($("live").hidden) $("run-meta").hidden = true;
     $("outcome").hidden = false;
     $("outcome-tag").replaceChildren(tag(["bad", "error"]));
@@ -2628,6 +2646,7 @@ async function loadAudit(name) {
   await showRevision(name, rev, seq);
   if (seq !== loadSeq) return;
   exports(name, md.body !== null, rev, seq);
+  showFactCheck(meta);
   // 404 is a complete run whose summarizer wrote nothing. Any other failure
   // is said in the report's place, not passed off as that.
   if (report.body !== null) renderReport(report.body);

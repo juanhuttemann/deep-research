@@ -205,11 +205,14 @@ func MarkdownReport(res *agent.ResearchResult) string {
 		sb.WriteString("\n\n")
 	}
 
-	// The report ends with what it cites. The pipeline's working (the
-	// fact-check's counts and verdicts, the searches the analysis would run
-	// next, the sources fetched but not cited) read as the program talking
-	// to itself, and took more pages than the answer: it is the audit's, in
-	// the .json and the serve page's Audit.
+	// The report ends with what the fact-check made of its claims, in one
+	// line and the claims the sources contradict, and with what it cites: a
+	// reader handed the file alone could not tell whether any claim failed.
+	// The rest of the pipeline's working (each verdict and its reason, the
+	// searches the analysis would run next, the sources fetched but not
+	// cited) read as the program talking to itself, and took more pages than
+	// the answer: it is the audit's, in the .json and the serve page's Audit.
+	writeFactCheck(&sb, res.Analysis, false)
 	writeCitations(&sb, citedOnly(citations(res, condStr(res.Summary, "report"))))
 	sb.WriteString("\n")
 	if res.Model != "" {

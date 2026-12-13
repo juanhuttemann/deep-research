@@ -5,6 +5,16 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Reports say what the fact-check found: one line before the sources counts
+  the claims supported, partly supported, contradicted or left without enough
+  evidence, and each contradicted claim is named under it. It is in the `.md`,
+  the `.pdf`, `--output` and edited reports, where it is marked as the
+  original's. The terminal's completion card, a run reopened with `/resume`
+  and the serve page's run header show the same counts. Instant runs, which
+  are not fact-checked, show none.
+
 ## [0.55.0] - 2026-12-12
 
 ### Added

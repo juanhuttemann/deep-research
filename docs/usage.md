@@ -175,8 +175,8 @@ runs it.
 - `/resume` lists the runs in the reports directory by their question, the
   last one run or asked about first, and keeps those holding every word
   typed; the arrows move and Enter opens one. A finished run prints its
-  report and its conversation so far and takes the next question, which
-  the model is asked with the earlier ones ahead of it. An interrupted run,
+  report, its fact-check counts and its conversation so far and takes the
+  next question, which the model is asked with the earlier ones ahead of it. An interrupted run,
   marked `stopped`, continues as `--resume` would; a checkpoint whose run is
   still active in another process is omitted until that run ends. A question asked again
   keeps the earlier run, its files and conversation, and saves the new one
@@ -1731,10 +1731,16 @@ explanation and the key figures) and the sources it cites, one line each:
 the title linked to the page, its site, and `snippet only` or `never
 fetched` when it was not read in full. The PDF sets that list smaller and
 prints no URLs. A source with no URL is listed by title and marked `no
-URL`. The report is for its reader: the fact-check's verdicts and reasons,
+URL`. Just before the sources, one line counts the claims by what the
+fact-check concluded, in the Audit's words (`Fact-check: 18 supported · 2
+partly supported · 1 contradicted by sources · 3 not enough evidence`;
+statuses no claim has are left out), with a bullet naming each contradicted
+claim. An instant run has no such line. The completion card, a run reopened
+with `/resume` and the serve page's run header show the same counts. The rest
+of the run's working stays out of the report: each verdict and its reason,
 the searches the analysis suggests and the sources retrieved but not cited
-are the run's working, kept in the `.json` and shown by the serve page's
-Audit. The `.json` sidecar carries the same `title` (absent for
+are in the `.json` and the serve page's Audit. The `.json` sidecar carries
+the same `title` (absent for
 a run with none), `model`, `provider` (the endpoint's host; absent for
 a loopback endpoint, which names no provider), `harness` (the program drsh
 ran inside, `Pi` under the Pi extension, whose provider is then the model's

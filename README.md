@@ -129,7 +129,8 @@ conditions), then:
 
 - the comparison and reasoning, each claim linked to its source;
 - the limits that could change the answer, and searches that could settle them;
-- the fact-check: how many claims were confirmed, and each one that was not;
+- the fact-check in one line: how many claims were supported, partly supported,
+  contradicted or left without enough evidence, and each contradicted one named;
 - the sources, each one not read in full marked `snippet only` or
   `never fetched`;
 - the model that wrote it, and which models a router actually served.

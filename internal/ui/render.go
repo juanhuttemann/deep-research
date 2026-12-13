@@ -1480,7 +1480,16 @@ func (r *Renderer) reportLines() []string {
 	}
 	out = append(out,
 		r.rule(),
-		counters,
+		counters)
+	// Counts that wrap stay in their own column, under the first row's.
+	for i, l := range wrapCounts(FactCheckCounts(r.result.Analysis), r.width-16) {
+		label := "fact-check"
+		if i > 0 {
+			label = strings.Repeat(" ", len(label))
+		}
+		out = append(out, "  "+r.T.dim(label)+"  "+l)
+	}
+	out = append(out,
 		"",
 		r.T.bold("  Source Breakdown"),
 	)
