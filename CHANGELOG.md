@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-12
+
 ### Added
 
 - The serve page switches models: click the model in the top bar to pick the
