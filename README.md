@@ -84,7 +84,7 @@ you confirm:
 | ---- | ------- |
 | Model | any provider's model; a free OpenRouter key (no card) is at <https://openrouter.ai/keys> |
 | Web search | public SearXNG (the default), a local SearXNG in Docker, your own SearXNG, [Exa](https://exa.ai), [Tavily](https://tavily.com), [Brave](https://brave.com/search/api/) |
-| Page extraction | built-in HTML reader, Firecrawl, Exa, Tavily, or snippets only |
+| Page extraction | built-in reader (HTML and PDFs), Firecrawl, Exa, Tavily, or snippets only |
 
 To change one part later:
 
@@ -192,9 +192,12 @@ Choose with `drsh setup search`:
 | No search | free | the model suggests URLs and drsh fetches them; a page that cannot be fetched is marked unverified |
 
 Page extraction (`drsh setup scraper`) reads each result's full page, so a
-claim is checked against the page and not just its search snippet: Firecrawl
-(self-hosted and free, or hosted), Exa or Tavily. Self-hosting Firecrawl:
-[docs/services.md](docs/services.md).
+claim is checked against the page and not just its search snippet: the
+built-in reader, Firecrawl (self-hosted and free, or hosted), Exa or Tavily.
+The built-in reader is free, needs nothing installed, and reads HTML and
+text-based PDFs; for PDFs with complex tables or columns it can use
+[LiteParse](docs/services.md#reading-pdfs-with-liteparse-optional), which is
+optional. Self-hosting Firecrawl: [docs/services.md](docs/services.md).
 
 When a search fails (rate limit, bot challenge, outage) or finds nothing on
 the subject, the model suggests up to three URLs and drsh fetches them. Only

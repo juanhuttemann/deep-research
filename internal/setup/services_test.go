@@ -2,9 +2,11 @@ package setup
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/juanhuttemann/deep-research/internal/auth"
 )
@@ -130,6 +132,22 @@ func TestEngineChangeKeepsTheBuiltInReader(t *testing.T) {
 		s, ok := m.Result()
 		if !ok || s.ScraperAsked || s.Scraper != "direct" {
 			t.Errorf("%s: result %+v, %v (step %d)", id, s, ok, m.step)
+		}
+	}
+}
+
+// The picker said the built-in reader leaves PDFs to their snippets after it
+// had learned to read them, a reason to install Firecrawl that was not one.
+// The line must also fit 80 columns: the picker does not wrap.
+func TestBuiltInReaderSaysItReadsPDFs(t *testing.T) {
+	m := moveTo(t, NewServices(svcOpts(Services{Engine: "searxng", SearXNGURL: "auto"}, false, true)), "direct")
+	it, _ := m.list.selected()
+	if want := "free; reads HTML and text-based PDFs; JavaScript pages keep their snippets"; it.detail != want {
+		t.Errorf("built-in reader detail = %q, want %q", it.detail, want)
+	}
+	for line := range strings.SplitSeq(m.View().Content, "\n") {
+		if strings.Contains(line, it.detail) && lipgloss.Width(line) > 80 {
+			t.Errorf("built-in reader line is %d columns wide, want at most 80", lipgloss.Width(line))
 		}
 	}
 }

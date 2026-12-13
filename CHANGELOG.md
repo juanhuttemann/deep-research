@@ -27,6 +27,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   (`response_format`), which made some providers hold the thinking back and
   which some local servers refuse.
 
+### Fixed
+
+- `drsh setup scraper` no longer says the built-in page reader leaves PDFs to
+  their snippets: it reads text-based PDFs, with nothing to install. The
+  README, the agent skill and the Pi extension's README say so too, and
+  `drsh doctor` suggests the other readers only for JavaScript pages and
+  complex PDFs.
+
 ## [0.55.0] - 2026-12-12
 
 ### Added

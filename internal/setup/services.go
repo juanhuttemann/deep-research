@@ -235,7 +235,7 @@ func (m ServicesModel) scraperItems() []item {
 		none.detail = serviceName(m.s.Engine) + "'s results bring their pages' text; one without it stays a snippet"
 	}
 	return []item{
-		{id: "direct", title: "built-in page reader", detail: "free HTML extraction; PDFs and pages requiring JavaScript keep their snippets"},
+		{id: "direct", title: "built-in page reader", detail: "free; reads HTML and text-based PDFs; JavaScript pages keep their snippets"},
 		none,
 		{id: "firecrawl", title: "Firecrawl, self-hosted",
 			detail: "free, full page text; runs from its own repository (docs/services.md)"},

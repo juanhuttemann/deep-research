@@ -93,6 +93,9 @@ offers to have Pi set up a local one in Docker or Podman
 "Don't ask again" stops the offer before runs; `/research-doctor` still
 makes it.
 
+drsh's built-in page reader reads HTML and text-based PDFs with nothing to
+install.
+
 ## Files
 
 Runs are saved in `~/.cache/deep-research-pi/runs/` (your system's cache

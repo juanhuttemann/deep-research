@@ -283,7 +283,7 @@ func TestDiagnoseWarnsAboutWeakSetups(t *testing.T) {
 	}
 	if c := checkScraper(context.Background(), cfg); !c.OK || !c.Warn ||
 		!strings.Contains(c.Fix, "built-in reader") ||
-		!strings.Contains(c.Fix, "JS-rendered pages and PDFs") ||
+		!strings.Contains(c.Fix, "JS-rendered pages and complex PDFs") ||
 		!strings.Contains(c.Fix, "drsh setup scraper") {
 		t.Errorf("no scraper fix did not reflect built-in reader and JS/PDF role: %+v", c)
 	}

@@ -149,13 +149,16 @@ run or the setting to change.
   page, every source is marked degraded, and the report's confidence drops.
   Ask the user to choose, as a multiple-choice question when the client
   offers one:
-  1. Self-hosted Firecrawl: free, no key, about 6 GB of Docker images. Offer
+  1. The built-in reader: free, nothing to install, reads HTML and text-based
+     PDFs; pages that need JavaScript keep their snippets. The user picks it
+     in `drsh setup scraper`.
+  2. Self-hosted Firecrawl: free, no key, about 6 GB of Docker images. Offer
      to set it up following
      [docs/services.md](https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md),
      and ask before running the commands.
-  2. Exa or Tavily: the user runs `drsh setup scraper` themselves and picks
+  3. Exa or Tavily: the user runs `drsh setup scraper` themselves and picks
      one; it asks for the key.
-  3. Run with snippets only, accepting lower confidence.
+  4. Run with snippets only, accepting lower confidence.
 
   Start only after they choose. With no one to ask (a non-interactive
   session), go on and say in the answer that no scraper was used.

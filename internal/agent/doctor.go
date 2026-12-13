@@ -429,7 +429,7 @@ func checkScraper(ctx context.Context, cfg Config) Check {
 		// the weakest evidence a run can have.
 		c.Warn = true
 		c.Detail = "none — search results are snippets only, never the full page (URLs the model suggests after a failed search are still read)"
-		c.Fix = "for full page text choose the built-in reader (or Firecrawl, Exa or Tavily for JS-rendered pages and PDFs): drsh setup scraper (" + ServicesDoc + ")"
+		c.Fix = "for full page text choose the built-in reader (or Firecrawl, Exa or Tavily for JS-rendered pages and complex PDFs): drsh setup scraper (" + ServicesDoc + ")"
 		return c
 	}
 	where := scraperName(cfg, scraper)
