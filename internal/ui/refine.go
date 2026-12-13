@@ -113,7 +113,7 @@ func (o Options) planAgain(ctx context.Context, in Input, r *Renderer, plan *Pla
 	note("")
 	// The planner's progress is the note's: printed, it landed on top of the
 	// brief. Handed back after as buildPlan hands it back.
-	o.Assistant.SetProgress(note)
+	o.Assistant.SetProgress(callProgress(note, true))
 	began := time.Now()
 	np, err := replan()
 	agent.ExtendStage(ctx, time.Since(began))

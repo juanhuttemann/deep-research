@@ -29,9 +29,6 @@ import (
 func (a *impl) connectClaude(cfg Config, withTools bool) (newAgentFunc, error) {
 	a.model, a.baseURL = cfg.ClaudeModel, cfg.AnthropicBaseURL
 	a.keyEnv, a.urlEnv = "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"
-	// No JSON mode: the framework turns a schemaless one into an output format
-	// without a schema, which the Messages API rejects. The prompts ask for
-	// JSON and jsonPayloads repairs it, as it does for the analysis.
 	a.params, a.mapEffort = claudeParams, claudeEffort
 	var api newAgentFunc
 	if key := strings.TrimSpace(cfg.AnthropicAPIKey); key != "" {

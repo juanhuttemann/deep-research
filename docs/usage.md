@@ -723,6 +723,9 @@ it is waiting, thinking, has judged so many of what it was given ("~3 of 7",
 an estimate until it is done), has gone quiet, or is being retried. A frame
 too short for the rows shows one that counts the calls running and names the
 one silent longest.
+The clarifying check and the planning, which come before the live frame, show
+the same progress beside their spinner, with the questions or sub-topics
+written so far.
 The status lines are not added to the activity tail, so they cannot push the
 source lines out of it; `--jsonl` still carries every one
 (`"transient": true`).
@@ -781,7 +784,7 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
   second. A `phase`
   event ends them. A count or clock that is zero is left out, as is one that
   does not apply. Versions 0.44 and earlier send none.
-- During streamed planning, analysis, fact-check and summarization calls,
+- During the clarifying, planning, analysis, fact-check and summarization calls,
   a `transient` `info` line arrives every second — waiting for the model
   to start, thinking, the count so far, or "no new output for Ns" after ten
   seconds without any — each with the call's clock. `detail` is that one
@@ -803,7 +806,7 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
   a name). On an OpenAI-compatible endpoint that ignores `stream: true`, drsh
   retries once without streaming and keeps ticking `suggesting URLs — waiting
   for response · …` on the topic's `subagent` event, though such endpoints
-  cannot send live reasoning. Web search HTTP requests, scraping and `clarify` have no periodic
+  cannot send live reasoning. Web search HTTP requests and scraping have no periodic
   heartbeat; silence alone does not establish that the process is stuck.
 - When the run's limit on model calls or searches at once changes, a
   `throttle` event says so: `throttle` holds `resource` (`model` or

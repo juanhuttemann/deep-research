@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Theme } from "@earendil-works/pi-coding-agent";
 import { initialState, reduce } from "../src/events.ts";
 import { clock, costText, count, filesLines, outcomeLines, progressLines, type ResearchDetails, sourcesLine, statusLabel, tickMs } from "../src/render.ts";
-
 import { digest } from "../src/result.ts";
-
-const plain = { fg: (_c: string, s: string) => s, bold: (s: string) => s, italic: (s: string) => s, inverse: (s: string) => s } as unknown as Theme;
+import { plain } from "./helpers.ts";
 
 function running(): ResearchDetails {
 	let s = initialState();

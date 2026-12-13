@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
@@ -391,13 +392,40 @@ func (o Options) planStatus(label string) func() {
 		return func() {}
 	}
 	setStatus, stop := StatusSpinner(o.Stderr, label)
-	o.Assistant.SetProgress(setStatus)
+	// A log prints the retry notice as a line of its own.
+	o.Assistant.SetProgress(callProgress(setStatus, isTTYWriter(o.Stderr)))
 	return func() {
 		stop()
 		// Hand the logger back once the spinner is gone: it writes to a row
 		// that no longer exists, and the CLI's own stderr logger is what the
 		// non-interactive phases expect.
 		o.Assistant.SetProgress(func(msg string) { _, _ = fmt.Fprintf(o.Stderr, "%s\n", msg) })
+	}
+}
+
+// callProgress is the progress logger of a clarify or plan call shown on one
+// row by set. The row already names the step, so the call's own name is left
+// out of its status: "Planning research — planning — thinking · 0:12". With
+// keepRetry a retry notice stays beside the status: the second attempt's
+// status replaced it at once, and its clock started over with no reason shown.
+func callProgress(set func(string), keepRetry bool) func(string) {
+	var (
+		mu    sync.Mutex
+		retry string
+	)
+	return func(msg string) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, l := range []string{agent.ClarifyLabel, agent.PlanLabel} {
+			if status, ok := strings.CutPrefix(msg, l+" — "); ok {
+				set(status + retry)
+				return
+			}
+		}
+		if keepRetry && strings.HasPrefix(msg, "retrying ") {
+			retry = " · " + msg
+		}
+		set(msg)
 	}
 }
 

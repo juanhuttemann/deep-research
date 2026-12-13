@@ -183,6 +183,8 @@ if (args.includes("--plan-only") && process.env.FAKE_HANG_PLAN) {
 		...(process.env.FAKE_INSTANT ? { instant: true } : {}),
 		...(revisit.length ? { revisit } : {}),
 	};
+	// What the planner's call sends while it streams; an instant plan has none.
+	if (!process.env.FAKE_INSTANT) process.stdout.write(readFileSync(join(fixtures, "plan-progress.jsonl"), "utf8"));
 	process.stdout.write(JSON.stringify({ type: "plan", plan }) + "\n");
 	process.stdout.write(JSON.stringify({ type: "done", status: "complete" }) + "\n");
 	process.exit(0);

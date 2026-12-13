@@ -266,6 +266,24 @@ test("[status-row] the status row stays out of the research", async ({ page }) =
   await expect(page.locator("#status")).toBeHidden();
 });
 
+test("[status-row] the clarifying check and the planning show the model's progress before they finish", async ({ page }) => {
+  await serve(page, 1);
+  for (const [step, label, counted] of [
+    [{ clarify_only: true }, "checking the question", "1 question so far"],
+    [{ plan_only: true }, "planning", "3 sub-topics so far"],
+  ]) {
+    const send = e => page.evaluate(e => handle({ time: new Date(Date.now() + 5000).toISOString(), phase: "Plan", ...e }), e);
+    await send({ type: "start", question, ...step });
+    for (const now of ["waiting for the model to start (2s)", "thinking · 0:12", counted + " · 0:14"]) {
+      await send({ type: "info", transient: true, detail: label + " — " + now });
+      await expect(page.locator("#status")).toBeVisible();
+      await expect(page.locator("#status-now")).toHaveText(label + " — " + now);
+    }
+    await send({ type: "thinking", status: "start", detail: "Weighing " + label });
+    await expect(page.locator("#thought-log")).toContainText("Weighing " + label);
+  }
+});
+
 // The calls' events, after the fact-check starts; times are in the recorded
 // run's clock, which serve moves.
 const factCheck = run.findIndex(e => e.type === "phase" && e.phase === "Fact-Check");

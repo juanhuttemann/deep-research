@@ -663,8 +663,8 @@ directory's runs and checkpoints by the question at the head of each file.
 ## Providers
 
 `agent.connect` is the one place that knows the provider. It builds the
-agents the phases run on and the options a call needs on that provider (a
-JSON mode, what a streamed call asks for); retries, deadlines, progress and
+agents the phases run on and the options a call needs on that provider (its
+effort, output limit, and what a streamed call asks for); retries, deadlines, progress and
 token usage above it are the same for every provider. `provider: claude`
 picks its transport at startup: the Claude Code CLI when it is signed in to a
 subscription, else the Messages API through the framework's

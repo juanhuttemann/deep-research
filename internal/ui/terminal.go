@@ -88,8 +88,12 @@ func formatDuration(d time.Duration) string {
 func StatusSpinner(w io.Writer, msg string) (set func(string), stop func()) {
 	if !isTTYWriter(w) {
 		_, _ = fmt.Fprintf(w, "%s\n", msg)
+		// Statuses come from the call and from its ticker.
+		var mu sync.Mutex
 		var last string
 		return func(s string) {
+			mu.Lock()
+			defer mu.Unlock()
 			if s = strings.TrimSpace(s); s != "" && s != last {
 				last = s
 				_, _ = fmt.Fprintf(w, "%s\n", s)

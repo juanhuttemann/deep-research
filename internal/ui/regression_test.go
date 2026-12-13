@@ -593,6 +593,55 @@ func TestPlanningSurfacesAssistantProgress(t *testing.T) {
 	}
 }
 
+// progressDuringClarify reports progress from inside Clarify.
+type progressDuringClarify struct {
+	*fakeAssistant
+	logf func(string)
+}
+
+func (p *progressDuringClarify) SetProgress(logf func(string)) { p.logf = logf }
+
+func (p *progressDuringClarify) Clarify(ctx context.Context, question string) ([]agent.Question, error) {
+	p.logf(agent.ClarifyLabel + " — thinking · 0:07")
+	return p.fakeAssistant.Clarify(ctx, question)
+}
+
+// The terminal's "Checking the question" spinner dropped the call's progress.
+// The spinner names the step, so the status is shown without its own label.
+func TestCheckingTheQuestionShowsItsProgress(t *testing.T) {
+	fa := &progressDuringClarify{fakeAssistant: &fakeAssistant{}}
+	var stderr bytes.Buffer
+	o := Options{Question: "q", Assistant: fa, Stderr: &stderr, Stdout: &stderr}.withDefaults()
+	if _, err := o.askClarifier(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := stderr.String(); got != "Checking the question\nthinking · 0:07\n" {
+		t.Errorf("stderr = %q", got)
+	}
+}
+
+// Once the plan call reported a status a second, a retry notice was replaced
+// the moment the next attempt started: the clock began again with no reason.
+func TestRetryNoticeStaysBesideTheStatus(t *testing.T) {
+	for keep, want := range map[bool]string{
+		true:  "thinking · 0:01 · retrying planner (attempt 2 of 3)",
+		false: "thinking · 0:01",
+	} {
+		var got string
+		log := callProgress(func(s string) { got = s }, keep)
+		log("asking m for sub-topics")
+		log(agent.PlanLabel + " — thinking · 0:09")
+		if got != "thinking · 0:09" {
+			t.Errorf("before a retry the row reads %q", got)
+		}
+		log("retrying planner (attempt 2 of 3)")
+		log(agent.PlanLabel + " — thinking · 0:01")
+		if got != want {
+			t.Errorf("keepRetry=%v: the row reads %q, want %q", keep, got, want)
+		}
+	}
+}
+
 // progressDuringPlan reports a progress message from inside Plan, the way the
 // real assistant does when it starts the call and when it retries.
 type progressDuringPlan struct {

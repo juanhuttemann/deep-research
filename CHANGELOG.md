@@ -15,6 +15,18 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   and the serve page's run header show the same counts. Instant runs, which
   are not fact-checked, show none.
 
+### Changed
+
+- The clarifying check and the planning show what the model is doing from the
+  start: waiting, thinking and for how long, then the questions or sub-topics
+  written so far, in the terminal, on the serve page, in the Pi extension and
+  under `--jsonl`. With a reasoning model the run looked stuck right after
+  the question was asked. `model_call_timeout` now limits how long the
+  clarifying check may stay silent, not how long it takes.
+- The clarifying check and the planning no longer ask for JSON mode
+  (`response_format`), which made some providers hold the thinking back and
+  which some local servers refuse.
+
 ## [0.55.0] - 2026-12-12
 
 ### Added

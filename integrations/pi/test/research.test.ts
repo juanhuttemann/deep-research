@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { ResearchDetails } from "../src/render.ts";
+import { progressLines, type ResearchDetails } from "../src/render.ts";
 import { research, type Hooks, type Request } from "../src/research.ts";
 import { runJsonl } from "../src/runner.ts";
-import { fakeDrsh, settings, tempDir } from "./helpers.ts";
+import { fakeDrsh, plain, settings, tempDir } from "./helpers.ts";
 
 function call(req: Request, hooks: Partial<Hooks>, env: Record<string, string> = {}, signal?: AbortSignal) {
 	const reports = tempDir("pi-dr-");
@@ -43,6 +43,25 @@ test("with no one to ask, the questions go back to the model and nothing is sear
 	assert.match(r.text, /answers set to/);
 	assert.deepEqual(c.argv().map((a) => a.includes("--clarify-only")), [true], "only the clarify stage ran");	// Pi redraws a finished call from its details: a clock left there spun.
 	assert.equal(r.details.started, undefined, "the handed-back questions kept a running clock");
+});
+
+// The first two calls of a run said nothing until they were done. The clock
+// in the view is the stage's, in its header: the call's own is left out, as
+// in every phase.
+test("the questions and the plan show the model's progress while they are made", async () => {
+	const c = call({ ...fresh(), review: true }, { ask: async () => [], review: async () => "stop" });
+	await c.run;
+	const shown = (stage: string) =>
+		new Set(c.updates.filter((d) => d.stage === stage && d.started).map((d) => progressLines(d, plain, d.started! + 12_000).slice(0, 2).join("\n")));
+	for (const [stage, label, count] of [
+		["clarify", "checking the question", "1 question so far"],
+		["plan", "planning", "1 sub-topic so far"],
+	]) {
+		const views = [...shown(stage)];
+		for (const now of ["waiting for the model to start (0s)", "thinking", count]) {
+			assert.ok(views.some((v) => / · 0:12\n/.test(v) && v.endsWith(`  ${label} — ${now}`)), `${stage} never showed ${now}: ${JSON.stringify(views)}`);
+		}
+	}
 });
 
 test("answers asked in Pi reach the run, and the run's report comes back", async () => {

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Api, AssistantMessage, AssistantMessageEvent, Context, Model, SimpleStreamOptions, ToolCall, Usage } from "@earendil-works/pi-ai";
+import type { Theme } from "@earendil-works/pi-coding-agent";
 import { parseLine, type DrshEvent } from "../src/events.ts";
 import { parseSettings } from "../src/settings.ts";
 
@@ -125,3 +126,6 @@ export async function serve(script: string | undefined): Promise<{ base: string;
 	await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
 	return { base: `http://127.0.0.1:${(server.address() as { port: number }).port}`, server };
 }
+
+// plain is a theme that colours nothing.
+export const plain = { fg: (_c: string, s: string) => s, bold: (s: string) => s, italic: (s: string) => s, inverse: (s: string) => s } as unknown as Theme;

@@ -135,10 +135,7 @@ func (o Options) clarified(ctx context.Context, ask askFunc) (Clarified, bool, e
 // there is one. A failed check is not worth the run: it goes on unclarified,
 // with the reason on stderr. A cancel is the reader's, and stops it.
 func (o Options) askClarifier(ctx context.Context) ([]Question, error) {
-	stopStatus := func() {}
-	if !o.Quiet && !o.JSONL {
-		_, stopStatus = StatusSpinner(o.Stderr, "Checking the question")
-	}
+	stopStatus := o.planStatus("Checking the question")
 	qs, err := o.Assistant.Clarify(ctx, o.Question)
 	stopStatus()
 	switch {

@@ -925,12 +925,11 @@ func TestEffortIsSentWithTheCallsOtherParameters(t *testing.T) {
 	if b := srv.body(1); b["reasoning_effort"] != nil || usage(b) != true {
 		t.Errorf("summarize, left to the provider, sent effort %v, include_usage %v", b["reasoning_effort"], usage(b))
 	}
-	if b := srv.body(2); b["reasoning_effort"] != "low" || usage(b) != true || b["response_format"] != nil {
-		t.Errorf("search sent effort %v, include_usage %v, response_format %v; want low, true and no JSON mode",
-			b["reasoning_effort"], usage(b), b["response_format"])
-	}
-	if b := srv.body(3); b["reasoning_effort"] != "low" || b["response_format"] == nil {
-		t.Errorf("clarify sent effort %v, response_format %v; want low and JSON mode kept", b["reasoning_effort"], b["response_format"])
+	for i, name := range map[int]string{2: "search", 3: "clarify"} {
+		if b := srv.body(i); b["reasoning_effort"] != "low" || usage(b) != true || b["response_format"] != nil {
+			t.Errorf("%s sent effort %v, include_usage %v, response_format %v; want low, true and no JSON mode",
+				name, b["reasoning_effort"], usage(b), b["response_format"])
+		}
 	}
 }
 

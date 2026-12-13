@@ -144,7 +144,7 @@ func BenchmarkStreamedPhase(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		var th thoughts
-		progress := newStreamReporter("analyzing", analysisUnit, time.Now, func(string) {})
+		progress := newStreamReporter("analyzing", analysisUnit, false, time.Now, func(string) {})
 		report, stop := tickProgress(func(p string) { progress(p, th.String()) }, progressTick)
 		resp, err := collectResponse(benchStream(b, th.add), report)
 		stop()

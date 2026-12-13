@@ -45,7 +45,7 @@ JavaScript functions in `index.html` that draw it on the page.
 | `row-styles` | Rows are told apart by kind: a phase starting is a cyan ▸ and bold text; an error a red "!"; a search a dim "search" label and its query; the run's notes, a filter's counts and "= already cited" rows are dim. | `Renderer.styleRow` | `actText` |
 | `tree-lines` | A topic's tree row shows what it is doing now: its latest search, read, verify or streamed URL-suggestion progress line, or the detail of its error. | `Renderer.applySourceEvent`, `Renderer.applySubAgent`, `Renderer.apply` | `sourceEvent`, `agent`, `node` |
 | `source-split` | The source total says how many came from revisited pages and the follow-up round: "N sources (R revisited + X planned + Y follow-up)", each part shown when there are any. | `Renderer.footerLines`, `Renderer.followUpTotal`, `sourceSplit` | `footer`, `sourceSplit` |
-| `status-row` | The status row (the model being asked, its first line of reasoning) shows only outside the research, whose tree already moves. | `Renderer.statusShown` | `status` |
+| `status-row` | The status row (the model being asked, its first line of reasoning) shows only outside the research, whose tree already moves. Before the run, the clarifying check and the planning show theirs (waiting, thinking and its clock, the questions or sub-topics so far): the terminal beside its spinner, the page on this row. | `Renderer.statusShown`, `callProgress` | `status` |
 | `fact-check-calls` | While the fact-check runs as several calls at once, each has a row, in an order that does not change: ○ waiting (yellow when stalled or retrying), ● thinking or writing, ✓ done, ✗ failed; its name ("claims c1-c6", "recommendations r1-r2, conclusion k1"); and its attempt, clock or count. The status row then shows the phase's detail. The rows go when a phase event follows. A run recorded without `call` events keeps the status line. | `Renderer.applyCall`, `Renderer.callLines`, `callText` | `call`, `drawCalls`, `callText` |
 | `throttle` | When the run's limit on model calls or searches at once changes (lowered by a 429, recovered, or started below its ceiling from a limit an earlier run learned), the latest line of each resource stays under the tree, dim and marked ⇣, model calls first, in drsh's own words ("model calls: 6 at once, down from 8 (rate-limited; pausing 2s)"), and the line is a row of its phase. A run with no change shows none. | `ThrottleEvent`, `Renderer.applyThrottle`, `Renderer.throttleLines` | `throttle`, `drawThrottles` |
 | `counts` | Counts read as 12.3k and 1.2M; times as m:ss, and h:mm:ss past an hour. | `formatCount`, `formatDuration` | `fmtNum`, `clock` |
@@ -70,6 +70,9 @@ JavaScript functions in `index.html` that draw it on the page.
 - **Calls in a short frame.** A terminal with no room for a row per call
   shows one that counts those running and names the one silent longest
   (`Renderer.callSummary`). The page scrolls.
+- **The name of the call before the run.** The terminal's spinner names the
+  step ("Planning research"), so its status leaves out the call's own name,
+  which the page's row keeps ("planning — thinking · 0:12").
 - **Thinking.** The page also has a whole-run "thinking" block with every
   call's reasoning, which the terminal shows only inside phase views. A phase
   view on the page hides that block, because the view shows the same text.

@@ -628,6 +628,14 @@ type ResearchResult struct {
 
 type runFunc func(ctx context.Context, prompt string) (string, error)
 
+// ClarifyLabel and PlanLabel open the progress lines of the two calls made
+// before the live frame is up. A spinner that already names the step leaves
+// them out.
+const (
+	ClarifyLabel = "checking the question"
+	PlanLabel    = "planning"
+)
+
 // New creates an Assistant backed by any OpenAI-compatible API.
 //
 // It fails when there is no API key: every phase of the pipeline is a model
@@ -639,39 +647,28 @@ func New(cfg Config) (Assistant, error) {
 		return nil, err
 	}
 
-	// newRunJSON constrains the model to emit a JSON object where the provider
-	// has a mode for it (impl.jsonOpts), used for short unstreamed JSON calls.
-	newRunJSON := func(a *agent.Agent, effort *string) runFunc {
-		return func(ctx context.Context, prompt string) (string, error) {
-			return impl.call(ctx, a, prompt, *effort, impl.jsonOpts...)
-		}
-	}
-
-	// Streamed phases report progress as reasoning and answer text arrive so
-	// long calls do not sit silent until completion or timeout. Parallel
+	// Every phase streams and reports progress as reasoning and answer text
+	// arrive, so long calls do not sit silent until completion or timeout.
+	// None asks for JSON mode, though most are parsed as JSON: in that mode a
+	// provider held back a reasoning model's thinking and sent it in one piece
+	// after a minute of silence, and some local servers refuse the field. The
+	// prompts ask for JSON, and jsonPayloads repairs what comes back broken or
+	// wrapped in prose. Parallel
 	// URL-suggestion searches route their progress to each sub-agent's own
 	// callback (WithSearchStatus) instead of the global status row.
-	newRunStreaming := func(a *agent.Agent, effort *string, label string, unit progressUnit) runFunc {
+	newRun := func(a *agent.Agent, effort *string, label string, unit progressUnit, early bool) runFunc {
 		return func(ctx context.Context, prompt string) (string, error) {
-			return impl.callStreaming(ctx, a, prompt, *effort, impl.streamProgress(ctx, label, unit))
+			return impl.callStreaming(ctx, a, prompt, *effort, impl.streamProgress(ctx, label, unit, early))
 		}
+	}
+	newRunStreaming := func(a *agent.Agent, effort *string, label string, unit progressUnit) runFunc {
+		return newRun(a, effort, label, unit, false)
 	}
 	if cfg.PlanningInstructions == "" {
 		cfg.PlanningInstructions = defaultPlanningInstructions
 	}
-	// Search (URL suggestion: recall, search fallback and ReplaceUnread)
-	// streams without JSON mode for the same reason as analysis and
-	// fact-check below: in JSON mode providers held back a reasoning model's
-	// thinking until completion, and parseSearchResults already recovers JSON
-	// from plain text via jsonPayloads.
 	impl.search = newRunStreaming(newAgent("search", cfg.SearchInstructions, nil), &impl.effort.Search,
 		"suggesting URLs", entriesUnit("URL", "URLs", "url"))
-	// The analysis and the fact-check are not sent in JSON mode, though both
-	// are parsed as JSON. In that mode the provider held back a reasoning
-	// model's thinking and sent it in one piece after a minute of silence;
-	// without it the same request streamed its thinking from the first second.
-	// Their prompts ask for JSON only, and jsonPayloads repairs what comes back
-	// broken.
 	impl.analyzer = newRunStreaming(newAgent("analyzer", cfg.AnalyzerInstructions, nil), &impl.effort.Analyze,
 		"analyzing", analysisUnit)
 	impl.followUps = newRunStreaming(newAgent("follow_up", cfg.FollowUpInstructions, nil), &impl.effort.FollowUp,
@@ -684,30 +681,17 @@ func New(cfg Config) (Assistant, error) {
 	if cfg.ClarifierInstructions == "" {
 		cfg.ClarifierInstructions = defaultClarifierInstructions
 	}
-	impl.clarify = newRunJSON(newAgent("clarifier", cfg.ClarifierInstructions, nil), &impl.effort.Clarify)
+	impl.clarify = newRun(newAgent("clarifier", cfg.ClarifierInstructions, nil), &impl.effort.Clarify,
+		ClarifyLabel, entriesUnit("question so far", "questions so far", "options"), true)
 	impl.summarizer = newRunStreaming(newAgent("summarizer", cfg.SummarizerInstructions, nil), &impl.effort.Summarize,
 		"writing the report", wordsUnit)
 	impl.answerer = newRunStreaming(newAgent("answerer", cfg.AnswererInstructions, nil), &impl.effort.Answer,
 		"writing the answer", wordsUnit)
-	// The planner streams: it is the only phase with nothing on screen behind
-	// it, so the wait is dead air unless the run can say how much of the plan
-	// has arrived.
-	planner := newAgent("planner", cfg.PlanningInstructions, nil)
-	impl.plan = func(ctx context.Context, prompt string) (string, error) {
-		return impl.callStreaming(ctx, planner, prompt, impl.effort.Plan, func() streamProgress {
-			reported := 0
-			return func(partial, _ string) {
-				// Report on whole sub-topics, not on every chunk: a counter that
-				// moves once per token is noise. The notes key is counted, not
-				// the name: the options the planner judges first have names too,
-				// and counted, a plan of four read "9 sub-topics so far".
-				if n := strings.Count(partial, `"notes"`); n > reported {
-					reported = n
-					impl.log(fmt.Sprintf("%d sub-topics so far", n))
-				}
-			}
-		}, impl.jsonOpts...)
-	}
+	// The notes key is counted, not the name: the options the planner judges
+	// first have names too, and counted, a plan of four read "9 sub-topics so
+	// far".
+	impl.plan = newRun(newAgent("planner", cfg.PlanningInstructions, nil), &impl.effort.Plan,
+		PlanLabel, entriesUnit("sub-topic so far", "sub-topics so far", "notes"), true)
 
 	// SearXNG alone is real web search: without a scraper every source keeps
 	// its snippet and is labelled snippet-only. Requiring Firecrawl too sent
@@ -757,7 +741,6 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 	}
 	impl.model, impl.baseURL, impl.harness = cfg.OpenAIModel, cfg.OpenAIBaseURL, cfg.harness()
 	impl.keyEnv, impl.urlEnv = "OPENAI_API_KEY", "OPENAI_BASE_URL"
-	impl.jsonOpts = []agent.Option{agent.WithResponseFormat(agent.ResponseFormat{Kind: "json"})}
 	impl.params = openAIParams
 
 	// The deadline is applied per call as a context timeout (see impl.call),
@@ -850,9 +833,6 @@ type impl struct {
 	via string
 	// harness is Config.Harness.
 	harness string
-	// jsonOpts ask for a JSON answer; empty where the provider has no
-	// schemaless JSON mode.
-	jsonOpts []agent.Option
 	// params are the provider's request parameters for one call at an effort
 	// ("" for none), streamed or not (openAIParams, claudeParams).
 	params func(effort string, streamed bool) []agent.Option
@@ -920,14 +900,14 @@ type openAttempt func(context.Context) (ctx context.Context, report func(string)
 
 // callStreaming is call with the response streamed and each partial reported
 // through the progress logger, with the provider's streamed-call parameters
-// (impl.params) ahead of the caller's options.
+// (impl.params).
 //
 // Each attempt reports through a progress of its own. Shared across attempts,
 // a retry's wait counted the attempt before it, and its answer read "no new
 // output" until it had outgrown what the failed one had sent.
 func (a *impl) callStreaming(ctx context.Context, ag *agent.Agent, prompt, effort string,
-	newProgress func() streamProgress, opts ...agent.Option) (string, error) {
-	streamOpts := slices.Concat([]agent.Option{agent.Stream(true)}, a.params(effort, true), opts)
+	newProgress func() streamProgress) (string, error) {
+	streamOpts := slices.Concat([]agent.Option{agent.Stream(true)}, a.params(effort, true))
 	// The stream's bill is its own until it is known to be the answer: an
 	// empty stream is asked again without streaming, and kept in the
 	// caller's bill, its tokens went for used with the answer that replaced
@@ -961,7 +941,7 @@ func (a *impl) callStreaming(ctx context.Context, ag *agent.Agent, prompt, effor
 			stop := tickUnstreamedSearch(f)
 			defer stop()
 		}
-		return a.call(ctx, ag, prompt, effort, opts...)
+		return a.call(ctx, ag, prompt, effort)
 	}
 	if bill, ok := ctx.Value(billKey{}).(*atomic.Int64); ok {
 		addBill(bill, streamBill.Load())
@@ -988,8 +968,8 @@ func (a *impl) dated(prompt string) string {
 }
 
 // call runs one model call at effort, collecting the response in one step.
-func (a *impl) call(ctx context.Context, ag *agent.Agent, prompt, effort string, opts ...agent.Option) (string, error) {
-	return a.callWith(ctx, ag, prompt, nil, slices.Concat(a.params(effort, false), opts)...)
+func (a *impl) call(ctx context.Context, ag *agent.Agent, prompt, effort string) (string, error) {
+	return a.callWith(ctx, ag, prompt, nil, a.params(effort, false)...)
 }
 
 // callWith runs one model call under its own budget (see attempt), retrying a
@@ -1513,9 +1493,25 @@ func entriesUnit(one, many string, keys ...string) progressUnit {
 	return func(p string) (int, string) {
 		n := 0
 		for _, k := range keys {
-			n += strings.Count(p, `"`+k+`"`)
+			n += keyCount(p, k)
 		}
 		return n, fmt.Sprintf("%d %s", n, pick(n, one, many))
+	}
+}
+
+// keyCount is how often key opens an entry in partial JSON: quoted and
+// followed by a colon. A question offering "options" as an answer counted as
+// two.
+func keyCount(p, key string) int {
+	n, quoted := 0, `"`+key+`"`
+	for {
+		_, rest, ok := strings.Cut(p, quoted)
+		if !ok {
+			return n
+		}
+		if p = rest; strings.HasPrefix(strings.TrimLeft(p, " \t\r\n"), ":") {
+			n++
+		}
 	}
 }
 
@@ -1564,7 +1560,7 @@ func pick(n int, one, many string) string {
 // streamProgress reports each attempt of a streamed phase on the status
 // channel (or the sub-agent's WithSearchStatus callback when bound), and of a
 // call the Driver tracks (WithAsked) its state as well.
-func (a *impl) streamProgress(ctx context.Context, label string, unit progressUnit) func() streamProgress {
+func (a *impl) streamProgress(ctx context.Context, label string, unit progressUnit, early bool) func() streamProgress {
 	attempt := 0
 	reportLabel, log := withPart(ctx, label), a.status
 	if f := searchStatusOf(ctx); f != nil {
@@ -1574,7 +1570,7 @@ func (a *impl) streamProgress(ctx context.Context, label string, unit progressUn
 	}
 	return func() streamProgress {
 		attempt++
-		line := newStreamReporter(reportLabel, unit, time.Now, log)
+		line := newStreamReporter(reportLabel, unit, early, time.Now, log)
 		if askedOf(ctx) == 0 || a.callf == nil {
 			return line
 		}
@@ -1597,14 +1593,22 @@ func (a *impl) streamProgress(ctx context.Context, label string, unit progressUn
 // "waiting for the first token" for minutes: the reasoning was streaming the
 // whole time, but not as answer text.
 //
+// early is for the calls before the run, with nothing else on screen. Each new
+// count is said at once, not once a second: a plan or the clarifier's
+// questions can be written whole within one, and ended on the count they
+// began with. And the clock moves on through a pause too short for the stall
+// notice, where it stood still.
+//
 // It is safe for concurrent use; tickProgress calls it from a ticker.
-func newStreamReporter(label string, unit progressUnit, now func() time.Time, log func(string)) streamProgress {
+func newStreamReporter(label string, unit progressUnit, early bool, now func() time.Time, log func(string)) streamProgress {
 	var (
-		mu                      sync.Mutex
-		start                   = now()
-		lastLog, lastGrowth     time.Time
-		logged, thought, texted bool
-		size, shown             int
+		mu                  sync.Mutex
+		start               = now()
+		lastLog, lastGrowth time.Time
+		logged, thought     bool
+		size                int
+		count               shownCount
+		doing               string // the last status, without its clock
 	)
 	return func(partial, thinking string) {
 		mu.Lock()
@@ -1624,27 +1628,49 @@ func newStreamReporter(label string, unit progressUnit, now func() time.Time, lo
 			size, lastGrowth = len(partial)+len(thinking), t
 			if strings.TrimSpace(partial) == "" {
 				if !thought || due {
-					thought = true
+					thought, doing = true, "thinking"
 					say(thinkingStatus(t.Sub(start)))
 				}
 				return
 			}
 			// Throttled first: unit scans the whole answer so far, and most
 			// updates print nothing.
-			if texted && !due {
+			if count.said && !due && !early {
 				return
 			}
 			n, text := unit(partial)
-			delta := ""
-			if texted && n > shown {
-				delta = fmt.Sprintf(" (+%d in %ds)", n-shown, int(t.Sub(lastLog).Seconds()))
+			if delta, ok := count.next(n, due, t.Sub(lastLog)); ok {
+				doing = text
+				say(fmt.Sprintf("%s%s · %s", text, delta, clockTime(t.Sub(start))))
 			}
-			texted, shown = true, n
-			say(fmt.Sprintf("%s%s · %s", text, delta, clockTime(t.Sub(start))))
-		case due && t.Sub(lastGrowth) >= stallAfter:
-			say(fmt.Sprintf("no new output for %ds · %s", int(t.Sub(lastGrowth).Seconds()), clockTime(t.Sub(start))))
+		case due:
+			if idle := t.Sub(lastGrowth); idle >= stallAfter {
+				say(fmt.Sprintf("no new output for %ds · %s", int(idle.Seconds()), clockTime(t.Sub(start))))
+			} else if early {
+				say(doing + " · " + clockTime(t.Sub(start)))
+			}
 		}
 	}
+}
+
+// shownCount is the count a streamed answer's last line gave, once one did.
+type shownCount struct {
+	said bool
+	n    int
+}
+
+// next takes a new count: whether it is worth a line (the first, one that is
+// due, or one that grew), and the growth to show in a line that is due.
+func (c *shownCount) next(n int, due bool, since time.Duration) (delta string, ok bool) {
+	grew := c.said && n > c.n
+	if c.said && !due && !grew {
+		return "", false
+	}
+	if due && grew {
+		delta = fmt.Sprintf(" (+%d in %ds)", n-c.n, int(since.Seconds()))
+	}
+	c.said, c.n = true, n
+	return delta, true
 }
 
 // blank reports whether nothing but whitespace has arrived. Each half is

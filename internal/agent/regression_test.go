@@ -363,7 +363,7 @@ func TestStreamedPlanReportsProgressAndKeepsUsage(t *testing.T) {
 	defer mu.Unlock()
 	var sawPartial bool
 	for _, msg := range progress {
-		if strings.Contains(msg, "sub-topics so far") {
+		if strings.Contains(msg, "so far") {
 			sawPartial = true
 		}
 	}
@@ -497,7 +497,7 @@ func TestStreamProgressSpeaksInUnitsWithDeltaAndStall(t *testing.T) {
 	var got []string
 	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	now := t0
-	report := newStreamReporter("writing the report", wordsUnit, func() time.Time { return now }, func(m string) { got = append(got, m) })
+	report := newStreamReporter("writing the report", wordsUnit, false, func() time.Time { return now }, func(m string) { got = append(got, m) })
 	step := func(d time.Duration, partial string) {
 		now = t0.Add(d)
 		report(partial, "")
@@ -543,7 +543,7 @@ func TestStreamProgressShowsThinking(t *testing.T) {
 	var got []string
 	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	now := t0
-	report := newStreamReporter("analyzing", analysisUnit, func() time.Time { return now }, func(m string) { got = append(got, m) })
+	report := newStreamReporter("analyzing", analysisUnit, false, func() time.Time { return now }, func(m string) { got = append(got, m) })
 	step := func(d time.Duration, partial, thinking string) {
 		now = t0.Add(d)
 		report(partial, thinking)
@@ -987,9 +987,12 @@ func TestModelLine(t *testing.T) {
 // choice, reported in each response's "model" field — which the agent
 // framework drops. It is read off the wire so the run can record it.
 func TestModelInfoRecordsTheServedModel(t *testing.T) {
+	var clarified atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The clarify call is answered without streaming, so it is asked
+		// again: one model served both. The report streams from another.
 		body, _ := io.ReadAll(r.Body)
-		if strings.Contains(string(body), `"stream":true`) {
+		if strings.Contains(string(body), `"stream":true`) && clarified.Load() {
 			w.Header().Set("Content-Type", "text/event-stream")
 			fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"model\":\"meta/llama:free\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"report\"}}]}\n\ndata: [DONE]\n\n")
 			return
@@ -1005,6 +1008,7 @@ func TestModelInfoRecordsTheServedModel(t *testing.T) {
 	if _, err := a.Clarify(context.Background(), "q"); err != nil {
 		t.Fatal(err)
 	}
+	clarified.Store(true)
 	if _, err := a.Summarize(context.Background(), "p"); err != nil {
 		t.Fatal(err)
 	}
@@ -1830,7 +1834,8 @@ func TestPlanLeadsAreSearchedAgainForANewSourceList(t *testing.T) {
 // call now asks for the room a Claude call gets.
 func TestOpenAICallsStateTheirOutputLimit(t *testing.T) {
 	srv := newEffortServer(t, "")
-	a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "test"})
+	cfg := Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "test"}
+	a, err := New(cfg)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -1841,8 +1846,12 @@ func TestOpenAICallsStateTheirOutputLimit(t *testing.T) {
 	if _, err := a.ResearchDetail(ctx, "q", nil); err != nil {
 		t.Fatalf("ResearchDetail: %v", err)
 	}
-	if _, err := a.Clarify(ctx, "q"); err != nil {
-		t.Fatalf("Clarify: %v", err)
+	im, newAgent, err := connect(cfg, false)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	if _, err := im.call(ctx, newAgent("unstreamed", "", nil), "p", ""); err != nil {
+		t.Fatalf("call: %v", err)
 	}
 	if got := srv.body(0)["max_completion_tokens"]; got != float64(streamedMaxTokens) {
 		t.Errorf("the streamed analysis asked for %v output tokens, want %d", got, streamedMaxTokens)
@@ -1851,7 +1860,7 @@ func TestOpenAICallsStateTheirOutputLimit(t *testing.T) {
 		t.Errorf("the streamed search asked for %v output tokens, want %d", got, streamedMaxTokens)
 	}
 	if got := srv.body(2)["max_completion_tokens"]; got != float64(unstreamedMaxTokens) {
-		t.Errorf("the unstreamed clarify asked for %v output tokens, want %d", got, unstreamedMaxTokens)
+		t.Errorf("the unstreamed call asked for %v output tokens, want %d", got, unstreamedMaxTokens)
 	}
 }
 
@@ -1958,8 +1967,8 @@ func TestOverBudgetOutputLimitIsAskedAgainWithout(t *testing.T) {
 	if _, err := a.Clarify(ctx, "q"); err != nil {
 		t.Fatalf("Clarify: %v", err)
 	}
-	if got := srv.body(2)["max_completion_tokens"]; got != float64(unstreamedMaxTokens) {
-		t.Errorf("the next call asked for %v output tokens, want %d", got, unstreamedMaxTokens)
+	if got := srv.body(2)["max_completion_tokens"]; got != float64(streamedMaxTokens) {
+		t.Errorf("the next call asked for %v output tokens, want %d", got, streamedMaxTokens)
 	}
 }
 
@@ -2540,6 +2549,162 @@ func TestWithThinkingOverridesGlobalThinkingCallback(t *testing.T) {
 	}
 	if strings.Join(ctxThought, "") != "Topic specific thought" || !slices.Contains(ctxParts, "Specs") {
 		t.Errorf("WithThinking got text=%q parts=%q", ctxThought, ctxParts)
+	}
+}
+
+// Clarify ran unstreamed and the plan in JSON mode, where a provider holds a
+// reasoning model's thinking back: the first two calls of a run looked stuck.
+// Both stream without response_format, report the thinking with its clock and
+// then their count, and read JSON wrapped in prose or a code fence.
+func TestClarifyAndPlanShowProgressWithoutJSONMode(t *testing.T) {
+	const reasoning = "Weighing what the question leaves open"
+	questions := `{"questions":[{"id":"a","text":"Which market?","options":["Coastal","Inland"]}]}`
+	plan := `{"subtopics":[{"name":"Siting","notes":"n","query":"siting","terms":["a"]},{"name":"Costs","notes":"n","query":"costs","terms":["b"]}]}`
+	calls := map[string]struct {
+		json, label, count string
+		run                func(Assistant) (int, error)
+		want               int
+	}{
+		"clarify": {questions, ClarifyLabel, "1 question so far", func(a Assistant) (int, error) {
+			qs, err := a.Clarify(context.Background(), "tidal storage")
+			return len(qs), err
+		}, 1},
+		"plan": {plan, PlanLabel, "2 sub-topics so far", func(a Assistant) (int, error) {
+			out, err := a.Plan(context.Background(), "tidal storage", Breadth{Max: 3}, nil)
+			return len(out.SubTopics), err
+		}, 2},
+	}
+	for name, c := range calls {
+		for wrap, reply := range map[string]string{"prose": "Here it is:\n" + c.json + "\nDone.", "fence": "```json\n" + c.json + "\n```"} {
+			t.Run(name+"/"+wrap, func(t *testing.T) {
+				srv, bodies := searchSSEServer(t, reasoning, reply)
+				a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m", ModelCallTimeout: 5 * time.Second})
+				if err != nil {
+					t.Fatal(err)
+				}
+				var mu sync.Mutex
+				var status []string
+				var thought strings.Builder
+				a.(*impl).SetStatus(func(msg string) { mu.Lock(); defer mu.Unlock(); status = append(status, msg) })
+				a.(*impl).SetThinking(func(text, _ string, _ bool) { mu.Lock(); defer mu.Unlock(); thought.WriteString(text) })
+				if n, err := c.run(a); err != nil || n != c.want {
+					t.Fatalf("read %d entries, %v; want %d", n, err, c.want)
+				}
+				assertSearchStreamRequest(t, bodies())
+				mu.Lock()
+				defer mu.Unlock()
+				if thought.String() != reasoning {
+					t.Errorf("reasoning = %q, want %q", thought.String(), reasoning)
+				}
+				for _, want := range []string{"waiting for the model to start (0s)", "thinking · 0:00", c.count + " · 0:00"} {
+					if !slices.Contains(status, c.label+" — "+want) {
+						t.Errorf("status %q lacks %q", status, c.label+" — "+want)
+					}
+				}
+			})
+		}
+	}
+}
+
+// The clock of both calls moves while the model thinks, and an answer written
+// whole within a second still ends on its full count: throttled to a line a
+// second, a plan of three ended on "0 sub-topics so far".
+func TestClarifyAndPlanTickAndEndOnTheirCount(t *testing.T) {
+	// An option that reads as the key is not another question.
+	question := `{"text":"Which?","options":["options","futures"]}`
+	topic := `{"name":"N","notes":"n","query":"q","terms":["a"]}`
+	calls := map[string]struct {
+		open, entry, label, last string
+		run                      func(Assistant) error
+	}{
+		"clarify": {`{"questions":[`, question, ClarifyLabel, "3 questions so far", func(a Assistant) error {
+			_, err := a.Clarify(context.Background(), "tidal storage")
+			return err
+		}},
+		"plan": {`{"subtopics":[`, topic, PlanLabel, "3 sub-topics so far", func(a Assistant) error {
+			_, err := a.Plan(context.Background(), "tidal storage", Breadth{Max: 3}, nil)
+			return err
+		}},
+	}
+	for name, c := range calls {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			moved := make(chan struct{})
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				send := func(field, text string) {
+					fmt.Fprintf(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{%q:%q}}]}\n\n", field, text)
+					w.(http.Flusher).Flush()
+				}
+				// One piece of reasoning, then a pause: the clock must move
+				// with nothing new arriving.
+				send("reasoning", "Weighing it")
+				select {
+				case <-moved:
+				case <-time.After(5 * time.Second):
+				}
+				for _, chunk := range []string{c.open, c.entry, "," + c.entry, "," + c.entry, "]}"} {
+					send("content", chunk)
+				}
+				fmt.Fprint(w, "data: [DONE]\n\n")
+			}))
+			defer srv.Close()
+			a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m", ModelCallTimeout: 20 * time.Second})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var mu sync.Mutex
+			var once sync.Once
+			var status []string
+			a.(*impl).SetStatus(func(msg string) {
+				mu.Lock()
+				defer mu.Unlock()
+				status = append(status, msg)
+				if msg == c.label+" — thinking · 0:01" {
+					once.Do(func() { close(moved) })
+				}
+			})
+			if err := c.run(a); err != nil {
+				t.Fatal(err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if len(status) == 0 || !strings.HasPrefix(status[len(status)-1], c.label+" — "+c.last) {
+				t.Errorf("status %q, want it to end on %q", status, c.last)
+			}
+			if !slices.Contains(status, c.label+" — thinking · 0:01") {
+				t.Errorf("status %q: the clock did not move while the model thought", status)
+			}
+		})
+	}
+}
+
+// The early calls' status keeps its clock through a pause, in thinking and in
+// the answer, until the stall notice takes over at ten seconds.
+func TestEarlyStatusTicksThroughAPause(t *testing.T) {
+	start := time.Now()
+	now := start
+	var got []string
+	report := newStreamReporter(PlanLabel, entriesUnit("sub-topic so far", "sub-topics so far", "notes"), true,
+		func() time.Time { return now }, func(m string) { got = append(got, m) })
+	for _, step := range []struct {
+		at                int
+		partial, thinking string
+		want              string
+	}{
+		{0, "", "hm", "thinking · 0:00"},
+		{5, "", "hm", "thinking · 0:05"},
+		{9, "", "hm", "thinking · 0:09"},
+		{10, "", "hm", "no new output for 10s · 0:10"},
+		{11, `{"notes":`, "hm", "1 sub-topic so far · 0:11"},
+		{15, `{"notes":`, "hm", "1 sub-topic so far · 0:15"},
+		{21, `{"notes":`, "hm", "no new output for 10s · 0:21"},
+	} {
+		now = start.Add(time.Duration(step.at) * time.Second)
+		report(step.partial, step.thinking)
+		if last := got[len(got)-1]; last != PlanLabel+" — "+step.want {
+			t.Errorf("at %ds the status reads %q, want %q", step.at, last, step.want)
+		}
 	}
 }
 

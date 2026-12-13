@@ -453,7 +453,7 @@ func TestClaudeAPIRequestShape(t *testing.T) {
 		t.Errorf("plan thinking = %v, want adaptive and summarized", plan["thinking"])
 	}
 	assertClaudeStreamShape(t, "search", search, true, 64000)
-	assertClaudeStreamShape(t, "clarify", clarify, false, 16000)
+	assertClaudeStreamShape(t, "clarify", clarify, true, 64000)
 	if got := api.headers[0].Get("Anthropic-Beta"); strings.Contains(got, "fallback") {
 		t.Errorf("anthropic-beta = %q on a host that is not the Claude API", got)
 	}
@@ -663,9 +663,10 @@ func TestClaudeAPIOnlySkipsTheSubscription(t *testing.T) {
 func TestClaudeEffortGoesInOutputConfig(t *testing.T) {
 	noClaudeCode(t)
 	api := newAnthropicServer(t, func(int) anthropicReply { return text(`{"findings":[]}`) })
-	a, err := New(Config{Provider: "claude", ClaudeModel: "claude-opus-5-5", ClaudeAPIOnly: true,
+	cfg := Config{Provider: "claude", ClaudeModel: "claude-opus-5-5", ClaudeAPIOnly: true,
 		AnthropicAPIKey: "sk", AnthropicBaseURL: api.URL, ModelCallTimeout: 10 * time.Second,
-		Effort: Effort{Analyze: "none", Search: "medium", Clarify: "high"}})
+		Effort: Effort{Analyze: "none", Search: "medium"}}
+	a, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -679,7 +680,11 @@ func TestClaudeEffortGoesInOutputConfig(t *testing.T) {
 	if _, err := a.ResearchDetail(ctx, "q", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Clarify(ctx, "q"); err != nil {
+	im, newAgent, err := connect(cfg, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := im.call(ctx, newAgent("unstreamed", "", nil), "p", "high"); err != nil {
 		t.Fatal(err)
 	}
 	effort := func(b map[string]any) any { oc, _ := b["output_config"].(map[string]any); return oc["effort"] }
