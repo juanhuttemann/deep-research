@@ -238,7 +238,7 @@ func (m ServicesModel) scraperItems() []item {
 		{id: "direct", title: "built-in page reader", detail: "free; reads HTML and text-based PDFs; JavaScript pages keep their snippets"},
 		none,
 		{id: "firecrawl", title: "Firecrawl, self-hosted",
-			detail: "free, full page text; runs from its own repository (docs/services.md)"},
+			detail: "free; adds JavaScript pages and complex PDFs; to set up: docs/services.md"},
 		{id: "firecrawl-hosted", title: "Firecrawl, hosted", mark: m.opts.KeyMark("firecrawl", m.opts.FirecrawlURL),
 			detail: "firecrawl.dev; needs a key"},
 		{id: "exa", title: "Exa", mark: m.opts.KeyMark("exa", m.opts.ExaURL),

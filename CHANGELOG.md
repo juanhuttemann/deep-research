@@ -40,6 +40,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   README, the agent skill and the Pi extension's README say so too, and
   `drsh doctor` suggests the other readers only for JavaScript pages and
   complex PDFs.
+- `drsh setup scraper` says what self-hosted Firecrawl adds over the built-in
+  page reader: pages that need JavaScript, and complex PDFs. It said "full
+  page text", which the built-in reader gives too.
 - Search results whose address cannot be read, such as a redirect with no
   site in it (`http:///go/…`) or a private address, are left out before a
   search's pages are chosen. They took the place of real pages, were cited

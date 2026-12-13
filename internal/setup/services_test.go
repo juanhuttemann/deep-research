@@ -152,6 +152,30 @@ func TestBuiltInReaderSaysItReadsPDFs(t *testing.T) {
 	}
 }
 
+// The picker sold self-hosted Firecrawl as "full page text", which the
+// built-in reader above it gives too, so nothing said why to run it. The line
+// must fit 80 columns, or the picker cuts the pointer to the guide at its end.
+func TestSelfHostedFirecrawlSaysWhatItAdds(t *testing.T) {
+	m := moveTo(t, NewServices(svcOpts(Services{Engine: "searxng", SearXNGURL: "auto"}, false, true)), "firecrawl")
+	it, _ := m.list.selected()
+	if want := "free; adds JavaScript pages and complex PDFs; to set up: docs/services.md"; it.detail != want {
+		t.Errorf("self-hosted Firecrawl detail = %q, want %q", it.detail, want)
+	}
+	shown := false
+	for line := range strings.SplitSeq(m.View().Content, "\n") {
+		if !strings.Contains(line, it.detail) {
+			continue
+		}
+		shown = true
+		if lipgloss.Width(line) > 80 {
+			t.Errorf("self-hosted Firecrawl line is %d columns wide, want at most 80", lipgloss.Width(line))
+		}
+	}
+	if !shown {
+		t.Error("the picker does not show the self-hosted Firecrawl detail on one line")
+	}
+}
+
 // TestSearchOffSkipsTheScraper: with no search the URLs the model suggests
 // are fetched by the scraper already set, the built-in reader by default, so the
 // full setup does not ask, and the scraper setting is left as it was.
