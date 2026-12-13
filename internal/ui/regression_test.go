@@ -6036,3 +6036,65 @@ func TestFollowUpThatCannotSearchIsNotCountedDropped(t *testing.T) {
 		t.Errorf("subs = %+v, dropped %d; want nothing run and nothing counted", subs, dropped)
 	}
 }
+
+// On a choice, the analyzer wrote each recommendation again as a conclusion
+// on the same claims, and the answer stated every criterion twice.
+func TestAnswerLeavesOutConclusionsARecommendationCovers(t *testing.T) {
+	a := &agent.Analysis{
+		Claims: []agent.Claim{{ID: "c1", Status: statusSupported}, {ID: "c2", Status: statusSupported}, {ID: "c3", Status: statusSupported}, {ID: "c4", Status: statusSupported}},
+		Recommendations: []agent.Recommendation{
+			{Choose: "Clay pots", When: "the balcony is shaded", Claims: []string{"c1", "c2"}},
+			{Choose: "Fabric pots", When: "weight matters", Claims: []string{"c3"}},
+		},
+		Conclusions: []agent.Recommendation{
+			{Statement: "Shaded balconies suit clay pots.", Claims: []string{"c2"}},
+			{Statement: "Fabric pots weigh less than clay ones.", Claims: []string{"c1", "c3"}},
+			{Statement: "Either pot needs a drainage hole.", Claims: []string{"c3", "c4"}},
+		},
+	}
+	const repeated, across, extra = "Shaded balconies suit", "weigh less than clay", "needs a drainage hole"
+	got := withAnswer(&agent.Summary{Report: "## Why\n\nx"}, a)
+	for _, text := range []string{got.Report, got.Executive} {
+		if strings.Contains(text, repeated) {
+			t.Errorf("the answer repeats a recommendation as a conclusion:\n%s", text)
+		}
+		for _, want := range []string{"**Clay pots**", "**Fabric pots**", across, extra} {
+			if !strings.Contains(text, want) {
+				t.Errorf("the answer lost %q, which no single recommendation covers:\n%s", want, text)
+			}
+		}
+	}
+	if len(a.Conclusions) != 3 || a.Conclusions[0].Blocked != "" || len(approvedUnits(a)) != 5 {
+		t.Errorf("the conclusion left out did not stay approved in the analysis: %+v", a.Conclusions)
+	}
+	var sb strings.Builder
+	writeDecided(&sb, a)
+	if p := sb.String(); !strings.Contains(p, "Approved, but not printed there, since a recommendation rests on the same claims: conclude: "+repeated) {
+		t.Errorf("the summarizer is told the answer states a conclusion it leaves out:\n%s", p)
+	}
+
+	// A blocked recommendation is not in the answer, so it covers nothing.
+	a.Recommendations[0].Blocked = "it does not follow from its claims: r"
+	if got := renderAnswer(a); !strings.Contains(got, repeated) {
+		t.Errorf("a blocked recommendation hid an approved conclusion:\n%s", got)
+	}
+}
+
+// A condition the repair pass wrote without a period, printed below others
+// that had theirs, read as cut off mid-sentence.
+func TestAnswerStatementsEndAsSentences(t *testing.T) {
+	a := &agent.Analysis{
+		Claims: []agent.Claim{{ID: "c1", Status: statusSupported}, {ID: "c2", Status: statusSupported}},
+		Recommendations: []agent.Recommendation{
+			{Choose: "Clay pots", When: "the balcony is shaded.", Claims: []string{"c1"}},
+			{Choose: "Fabric pots", When: "weight matters (c1)", Claims: []string{"c1"}},
+			{Choose: "Glazed pots", Claims: []string{"c1"}},
+		},
+		Conclusions: []agent.Recommendation{{Statement: "Either pot needs a drainage hole", Claims: []string{"c2"}}},
+	}
+	want := "## Answer\n\n- **Clay pots**: the balcony is shaded.\n- **Fabric pots**: weight matters.\n" +
+		"- **Glazed pots**\n- Either pot needs a drainage hole.\n"
+	if got := renderAnswer(a); got != want {
+		t.Errorf("answer = %q, want %q", got, want)
+	}
+}

@@ -29,6 +29,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- The answer to a question that asks for a choice no longer says the same
+  thing twice: a conclusion that rests only on claims one of the approved
+  recommendations already rests on is left out of the report's answer. It
+  stays in the `.json` and the serve page's Audit.
+- Every statement in a report's answer ends with a period. Some conditions
+  lacked one and looked cut off beside the others.
 - `drsh setup scraper` no longer says the built-in page reader leaves PDFs to
   their snippets: it reads text-based PDFs, with nothing to install. The
   README, the agent skill and the Pi extension's README say so too, and

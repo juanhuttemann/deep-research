@@ -868,8 +868,11 @@ remain prose evidence and cannot be exact computation inputs or chart points.
 Old claims without this field keep their existing behavior.
 
 The checked answer remains program-written: governance is not bypassed by
-an unrestricted prose rewrite. Prompts ask for at most three concise
-conclusions and keep supporting detail in claims. The opening no longer
-repeats blocked conclusion prose; the audit retains it, while the explanation
+an unrestricted prose rewrite. It prints the approved recommendations and
+conclusions, except a conclusion whose every claim one approved
+recommendation also rests on, which would state the same point twice
+(`answerUnits`); the `.json` and the Audit keep that conclusion, approved.
+Prompts ask for at most three concise conclusions and keep supporting detail
+in claims. The opening no longer repeats blocked conclusion prose; the audit retains it, while the explanation
 states material limitations in reader terms. The summarizer adds explanatory
 substance without repeating the opening or narrating the pipeline.

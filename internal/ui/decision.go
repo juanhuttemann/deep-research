@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
@@ -620,6 +621,36 @@ func approvedUnits(a *agent.Analysis) []agent.Recommendation {
 	return out
 }
 
+// answerUnits splits the approved units into those the answer prints and the
+// conclusions it leaves out because a recommendation covers them. On a choice
+// the analyzer often wrote each recommendation again as a conclusion, and the
+// answer stated every criterion twice. Only the rendering leaves them out: the
+// analysis keeps them, approved, for audit.
+func answerUnits(a *agent.Analysis) (printed, covered []agent.Recommendation) {
+	for _, r := range approvedUnits(a) {
+		if coveredByRecommendation(a, r) {
+			covered = append(covered, r)
+		} else {
+			printed = append(printed, r)
+		}
+	}
+	return printed, covered
+}
+
+// coveredByRecommendation reports whether r is a conclusion whose every claim
+// one approved recommendation rests on too. It takes a single recommendation,
+// never several together: a conclusion drawn across two of them ("A costs
+// less than B") is a comparison neither states.
+func coveredByRecommendation(a *agent.Analysis, r agent.Recommendation) bool {
+	if r.Statement == "" || len(r.Claims) == 0 {
+		return false
+	}
+	return slices.ContainsFunc(a.Recommendations, func(rec agent.Recommendation) bool {
+		return rec.Blocked == "" &&
+			!slices.ContainsFunc(r.Claims, func(id string) bool { return !slices.Contains(rec.Claims, id) })
+	})
+}
+
 // verdictEntry is one line of the fact-check lists the reports render.
 type verdictEntry struct{ text, status, note string }
 
@@ -857,12 +888,16 @@ func writeDecided(sb *strings.Builder, a *agent.Analysis) {
 	sb.WriteString("\" section is written by the program: it states the" +
 		" approved recommendations and conclusions and names the others as not established. Do not write an answer" +
 		" or restate it: open with a heading for the supporting explanation.\n")
-	ok := approvedUnits(a)
-	if len(ok) == 0 {
+	printed, covered := answerUnits(a)
+	if len(printed) == 0 {
 		sb.WriteString("Nothing was approved.\n")
 	}
-	for _, r := range ok {
+	for _, r := range printed {
 		fmt.Fprintf(sb, "  - Approved: %s [%s]\n", statement(r), strings.Join(r.Claims, ", "))
+	}
+	for _, r := range covered {
+		fmt.Fprintf(sb, "  - Approved, but not printed there, since a recommendation rests on the same claims: %s [%s]\n",
+			statement(r), strings.Join(r.Claims, ", "))
 	}
 	sb.WriteString("\n")
 	if blocked := notEstablishedUnits(a); len(blocked) > 0 {
@@ -884,7 +919,8 @@ func writeDecided(sb *strings.Builder, a *agent.Analysis) {
 // renderAnswer is the report's answer section, written from the checked
 // decision rather than left to the summarizer, whose prose could state a
 // recommendation the fact-check blocked. The approved recommendations come
-// first, in the analyzer's own words and the question's language. The
+// first, in the analyzer's own words and the question's language, without
+// the conclusions that only repeat one (see answerUnits). The
 // blocked ones follow as not established, each with the claim that failed:
 // without them a two-option question answered for one option read as a
 // decisive win for it, when the other was only not verified in this run.
@@ -895,7 +931,7 @@ func renderAnswer(a *agent.Analysis) string {
 	sb.WriteString("## ")
 	sb.WriteString(label(a, "answer"))
 	sb.WriteString("\n\n")
-	ok := approvedUnits(a)
+	ok, _ := answerUnits(a)
 	switch {
 	case len(units(a)) == 0:
 		sb.WriteString(label(a, "no_conclusion"))
@@ -949,17 +985,51 @@ func notEstablishedUnits(a *agent.Analysis) []agent.Recommendation {
 func writeChoice(sb *strings.Builder, r agent.Recommendation) {
 	if st := readerText(r.Statement); st != "" {
 		sb.WriteString("- ")
-		sb.WriteString(st)
+		sb.WriteString(endSentence(st))
 	} else {
 		sb.WriteString("- **")
 		sb.WriteString(readerText(r.Choose))
 		sb.WriteString("**")
 		if when := readerText(r.When); when != "" {
 			sb.WriteString(": ")
-			sb.WriteString(when)
+			sb.WriteString(endSentence(when))
 		}
 	}
 	sb.WriteString("\n")
+}
+
+// endSentence is s ending as a sentence does. The analyzer, and the repair
+// pass above all, left the period off some conditions, and one printed below
+// others that had theirs read as cut off. An ending inside a closing quote,
+// bracket or emphasis mark counts, in any script.
+func endSentence(s string) string {
+	inner := strings.TrimRightFunc(s, func(r rune) bool {
+		return strings.ContainsRune("\"'*_`", r) || unicode.In(r, unicode.Pe, unicode.Pf)
+	})
+	last, _ := utf8.DecodeLastRuneInString(inner)
+	if last == '…' || unicode.Is(unicode.Sentence_Terminal, last) {
+		return s
+	}
+	return strings.TrimRight(s, ",;:，、；：") + fullStop(s)
+}
+
+// fullStop is the mark that ends a sentence in s's script: none in Thai and
+// Lao, which use none. Those scripts and Chinese and Japanese put no spaces
+// between words, so text in one has more of its characters than
+// space-separated words, whatever Latin product names it holds.
+func fullStop(s string) string {
+	var cjk, unmarked int
+	for _, r := range s {
+		cjk += btoi(unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana))
+		unmarked += btoi(unicode.In(r, unicode.Thai, unicode.Lao))
+	}
+	switch words := len(strings.Fields(s)); {
+	case unmarked > words:
+		return ""
+	case cjk > words:
+		return "。"
+	}
+	return "."
 }
 
 // claimRefs are the run's references a model wrote into a statement or

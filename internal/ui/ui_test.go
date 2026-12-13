@@ -1337,7 +1337,7 @@ func TestRecommendationStandsOnlyOnSupportedPremises(t *testing.T) {
 		t.Errorf("the blocked recommendation is not marked as not concluded:\n%s", p)
 	}
 	sum := withAnswer(&agent.Summary{Report: "# q\n\n## Answer\n\nNode-based wins.\n\n## Comparison\n\ntable"}, a)
-	if !strings.HasPrefix(sum.Report, "## Answer\n\n- **Serverless**: traffic is spiky\n") ||
+	if !strings.HasPrefix(sum.Report, "## Answer\n\n- **Serverless**: traffic is spiky.\n") ||
 		strings.Contains(sum.Report, "Node-based wins") || strings.Contains(sum.Report, "# q") {
 		t.Errorf("report = %q, want the rendered answer in place of the summarizer's", sum.Report)
 	}
@@ -3638,5 +3638,34 @@ func TestStartNoteFits(t *testing.T) {
 	}
 	if StartNoteFits(&buf, agent.Setup{}, Settings(RunSettings{}), hosts, "only these sites: "+strings.Join(hosts, ", ")) {
 		t.Errorf("twenty long hosts fit 80x24")
+	}
+}
+
+// A statement that already ends keeps its ending, in any script and inside a
+// closing quote, bracket or emphasis mark; one that does not gets its own
+// script's.
+func TestEndSentence(t *testing.T) {
+	for in, want := range map[string]string{
+		"weight matters":              "weight matters.",
+		"weight matters,":             "weight matters.",
+		"weight matters (under 2 kg)": "weight matters (under 2 kg).",
+		"does weight matter?":         "does weight matter?",
+		"it said \"never again.\"":    "it said \"never again.\"",
+		"it said “never again”":       "it said “never again”.",
+		"it dries out (or cracks!)":   "it dries out (or cracks!)",
+		"**weight matters.**":         "**weight matters.**",
+		"and so on…":                  "and so on…",
+		"重量が重要な場合":                    "重量が重要な場合。",
+		"阳台使用 Fabric Pot":             "阳台使用 Fabric Pot。",
+		"重量很重要。":                      "重量很重要。",
+		"the word 花盆 means pot":       "the word 花盆 means pot.",
+		"वज़न मायने रखता है।":         "वज़न मायने रखता है।",
+		"هل الوزن مهم؟":               "هل الوزن مهم؟",
+		"무게가 중요할 때":                   "무게가 중요할 때.",
+		"เมื่อน้ำหนักสำคัญ":           "เมื่อน้ำหนักสำคัญ",
+	} {
+		if got := endSentence(in); got != want {
+			t.Errorf("endSentence(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

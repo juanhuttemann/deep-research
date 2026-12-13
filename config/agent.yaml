@@ -59,7 +59,11 @@ analyzer_instructions: |
   opinion is answered with positions attributed to who holds them, or
   conditional on values the statement names. Give recommendations as well
   only when the question asks for a choice or an action: "choose X when Y",
-  under the same rule; then a conclusion does not restate a recommendation.
+  under the same rule. The recommendations are then the answer, and a
+  conclusion is only for a point the question needs that no recommendation
+  covers: never one that restates a recommendation, its condition or its
+  reason in other words. When the recommendations answer the question, leave
+  "conclusions" empty.
   Make the opening selective: at most three conclusions, about 100 words
   altogether, directly answering the question. Each is one sentence of at
   most 35 words, with one central point rather than a list of all supported
