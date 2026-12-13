@@ -329,12 +329,17 @@ r2, ...) are governed alike; "recommendation" below means either. The Driver hol
   Driver retries it once. Two empty replies mark the check as unavailable.
 - The repair pass: when a recommendation is blocked and some claims passed,
   one analyzer call revises the blocked ones from the supported claims only
-  (`repairPrompt`); code drops a revision that cites any other claim
+  (`repairPrompt`), shown the approved ones so it does not restate them; code drops a revision that cites any other claim
   (`acceptRevisions`) and keeps only the first valid replacement per blocked
   ID; one fact-check call judges whether each revision follows from the
   claims it names, given those claims as premises and no pages: their
-  verdicts are already in. An approved revision takes
-  its original's place in the answer; the original stays, blocked.
+  verdicts are already in. A revision that only repeats an approved unit of
+  its kind is blocked as `duplicate of approved <id>` (`duplicateOf`), before
+  that call or, between two revisions, after it: the same text, or no other
+  claim and no word or figure the approved one lacks. An approved revision
+  takes its original's place in the answer, and a duplicate leaves it to the
+  unit it repeats; the original stays, blocked. The answer does not name an
+  option as not confirmed when it recommends that option above.
 - What the fact-check sees: each page excerpted by the claims under check,
   those citing it first, then the others (`tools.ExcerptFor`), so a
   contradiction on a page a claim does not cite reaches the check; and each

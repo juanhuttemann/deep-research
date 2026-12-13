@@ -132,15 +132,17 @@ function decided(j: RunJSON): Unconfirmed[] {
 // drsh's notEstablishedUnits picks it. The repair pass revises a blocked unit
 // and an approved revision replaces it in the answer, but the original stays
 // in the .json, blocked: listing every blocked unit showed the card and the
-// agent drafts the report had already replaced. A revision that was blocked
-// too is not named; its original stands for it. Units are numbered by
+// agent drafts the report had already replaced. So does a revision blocked
+// for repeating an approved unit ("duplicate of approved k1"): the report
+// says it there. Any other revision that was blocked too is not named; its
+// original stands for it. Units are numbered by
 // position, r1… then k1…, as drsh numbers them.
 function notEstablished(j: RunJSON): Blocked[] {
 	const units = [
 		...(j.analysis?.recommendations ?? []).map((r, i) => ({ id: `r${i + 1}`, kind: "recommendation" as const, r })),
 		...(j.analysis?.conclusions ?? []).map((r, i) => ({ id: `k${i + 1}`, kind: "conclusion" as const, r })),
 	];
-	const replaced = new Set(units.filter((u) => u.r.revises && !u.r.blocked).map((u) => u.r.revises));
+	const replaced = new Set(units.filter((u) => u.r.revises && (!u.r.blocked || u.r.blocked.startsWith("duplicate of approved "))).map((u) => u.r.revises));
 	return units
 		.filter((u) => u.r.blocked && !u.r.revises && !replaced.has(u.id))
 		.map((u) => ({ kind: u.kind, text: recText(u.r), failed: u.r.failed ?? [] }));

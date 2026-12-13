@@ -6098,3 +6098,151 @@ func TestAnswerStatementsEndAsSentences(t *testing.T) {
 		t.Errorf("answer = %q, want %q", got, want)
 	}
 }
+
+// repeatedConclusion has k1 approved on c1 and c2, and a broader k2 blocked
+// because c3 failed: narrowed to what passed, k2 says what k1 does.
+func repeatedConclusion() *agent.Analysis {
+	return &agent.Analysis{
+		Claims: []agent.Claim{{ID: "c1", Text: "Wool dries slowly.", Status: statusSupported},
+			{ID: "c2", Text: "Wool stays warm when wet.", Status: statusSupported}, {ID: "c3", Text: "Wool never smells.", Status: statusPartial}},
+		Conclusions: []agent.Recommendation{
+			{Statement: "Wool dries slowly but stays warm when wet.", Claims: []string{"c1", "c2"}},
+			{Statement: "Wool dries slowly, stays warm when wet and never smells.", Claims: []string{"c1", "c2", "c3"}, Blocked: "c3 partial"},
+		},
+	}
+}
+
+// The repair pass was not told what was already approved, so it narrowed a
+// blocked conclusion into one the answer had.
+func TestRepairPromptListsWhatIsApproved(t *testing.T) {
+	a := repeatedConclusion()
+	a.Recommendations = []agent.Recommendation{{Choose: "Wool", When: "it is cold", Claims: []string{"c2"}}}
+	p := repairPrompt("What should I wear?", a)
+	for _, want := range []string{"Already approved", "Do not restate or duplicate",
+		"  - r1: choose Wool when it is cold [c2]\n",
+		"  - k1: conclude: Wool dries slowly but stays warm when wet. [c1, c2]\n"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("the repair prompt lacks %q:\n%s", want, p)
+		}
+	}
+	a.Recommendations, a.Conclusions = nil, a.Conclusions[1:]
+	if p := repairPrompt("What should I wear?", a); strings.Contains(p, "Already approved") {
+		t.Errorf("with nothing approved the prompt has an empty section:\n%s", p)
+	}
+}
+
+// A blocked conclusion narrowed into an approved one was printed beside it.
+func TestARevisionRepeatingAnApprovedConclusionIsBlocked(t *testing.T) {
+	a := repeatedConclusion()
+	added := acceptRevisions(a, &agent.Analysis{Conclusions: []agent.Recommendation{
+		{Revises: "k2", Statement: "Wool stays warm when wet (c2)", Claims: []string{"c2"}}}})
+	if !slices.Equal(added, []string{"k3"}) || a.Conclusions[2].Blocked != "duplicate of approved k1" {
+		t.Fatalf("added %v, conclusions %+v, want k3 kept as a duplicate of k1", added, a.Conclusions)
+	}
+	if got := prefilterRevisions(a, added); len(got) != 0 {
+		t.Errorf("the duplicate is sent to the fact-check: %v", got)
+	}
+	if a.Conclusions[1].Blocked != "c3 partial" {
+		t.Errorf("the original changed: %+v", a.Conclusions[1])
+	}
+	if got, want := renderAnswer(a), "## Answer\n\n- Wool dries slowly but stays warm when wet.\n"; got != want {
+		t.Errorf("answer = %q, want %q", got, want)
+	}
+}
+
+// A duplicate takes no place from a revision that says something else, which
+// is still accepted, judged and printed.
+func TestADistinctRevisionIsStillAcceptedAfterADuplicate(t *testing.T) {
+	a := repeatedConclusion()
+	a.Claims = append(a.Claims, agent.Claim{ID: "c4", Text: "Wool resists odor for days.", Status: statusSupported})
+	added := acceptRevisions(a, &agent.Analysis{Conclusions: []agent.Recommendation{
+		{Revises: "k2", Statement: "Wool dries slowly but stays warm when wet.", Claims: []string{"c1", "c2"}},
+		{Revises: "k2", Statement: "Wool dries slowly.", Claims: []string{"c1"}},
+		{Revises: "k2", Statement: "Wool resists odor for days.", Claims: []string{"c4"}},
+	}})
+	toCheck := prefilterRevisions(a, added)
+	if !slices.Equal(added, []string{"k3", "k4"}) || !slices.Equal(toCheck, []string{"k4"}) {
+		t.Fatalf("added %v, to check %v, want one duplicate recorded and k4 checked", added, toCheck)
+	}
+	judgeRevisions(a, toCheck, nil, &agent.FactCheckResult{Inferences: follows("k4")})
+	if got := renderAnswer(a); !strings.Contains(got, "- Wool resists odor for days.\n") || strings.Count(got, "- ") != 2 {
+		t.Errorf("answer lacks the distinct revision or repeats one:\n%s", got)
+	}
+}
+
+func TestRepeatsOnlyWithNothingNew(t *testing.T) {
+	conclude := func(s string, claims ...string) agent.Recommendation {
+		return agent.Recommendation{Statement: s, Claims: claims}
+	}
+	choose := func(c, w string, claims ...string) agent.Recommendation {
+		return agent.Recommendation{Choose: c, When: w, Claims: claims}
+	}
+	for name, tc := range map[string]struct {
+		r, other agent.Recommendation
+		want     bool
+	}{
+		"same text, other claims": {conclude("**Wool** is warm", "c9"), conclude("Wool is warm.", "c1"), true},
+		"fewer words and claims":  {conclude("Wool is warm.", "c1"), conclude("Wool is warm, and dries slowly.", "c1", "c2"), true},
+		"fewer words, new claim":  {conclude("Wool is warm.", "c3"), conclude("Wool is warm, and dries slowly.", "c1", "c2"), false},
+		"one other word":          {conclude("The Beta plan includes backups.", "c1"), conclude("The Alpha plan includes backups.", "c1"), false},
+		"another figure":          {conclude("It holds 1.5 litres.", "c1"), conclude("It holds 5.1 litres.", "c1"), false},
+		"a sign that matters":     {conclude("C++ is fast.", "c1"), conclude("C is fast.", "c1"), false},
+		"same option":             {choose("Wool", "it is cold", "c1"), choose("wool", "it is cold or wet", "c1"), true},
+		"another option":          {choose("Linen", "it is hot", "c1"), choose("Cotton", "it is hot", "c1"), false},
+	} {
+		if got := repeats(tc.r, tc.other); got != tc.want {
+			t.Errorf("%s: repeats = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// Two revisions of two blocked units can come out the same. Which stands is
+// known once they are judged: a blocked one hides no other.
+func TestRevisionsRepeatingEachOtherPrintOnce(t *testing.T) {
+	revise := func(judged ...string) *agent.Analysis {
+		a := &agent.Analysis{
+			Claims: []agent.Claim{{ID: "c1", Text: "Wool is warm.", Status: statusSupported}},
+			Conclusions: []agent.Recommendation{{Statement: "x", Blocked: "b"}, {Statement: "y", Blocked: "b"},
+				{Statement: "z", Blocked: "b"}},
+		}
+		added := acceptRevisions(a, &agent.Analysis{Conclusions: []agent.Recommendation{
+			{Revises: "k1", Statement: "Wool is warm.", Claims: []string{"c1"}},
+			{Revises: "k2", Statement: "Wool is warm", Claims: []string{"c1"}},
+			{Revises: "k3", Statement: "Wool is warm.", Claims: []string{"c1"}},
+		}})
+		judgeRevisions(a, added, nil, &agent.FactCheckResult{Inferences: follows(judged...)})
+		return a
+	}
+	a := revise("k4", "k5", "k6")
+	if got, want := renderAnswer(a), "## Answer\n\n- Wool is warm.\n"; got != want {
+		t.Errorf("answer = %q, want %q", got, want)
+	}
+	for _, r := range a.Conclusions[4:] {
+		if r.Blocked != "duplicate of approved k4" {
+			t.Errorf("blocked = %q, want it to name the one that stands", r.Blocked)
+		}
+	}
+	if a := revise("k5"); a.Conclusions[4].Blocked != "" {
+		t.Errorf("a revision repeating one the check blocked is blocked too: %q", a.Conclusions[4].Blocked)
+	}
+}
+
+// An option approved on one condition and blocked on another was recommended
+// and, below, named as not confirmed.
+func TestAnApprovedOptionIsNotNamedAsNotConfirmed(t *testing.T) {
+	a := &agent.Analysis{
+		Claims: []agent.Claim{{ID: "c1", Status: statusSupported}, {ID: "c2", Status: statusPartial}},
+		Recommendations: []agent.Recommendation{
+			{Choose: "Wool", When: "it is cold", Claims: []string{"c1"}},
+			{Choose: "wool", When: "it is hot", Claims: []string{"c2"}, Blocked: "c2 partial"},
+			{Choose: "Linen", When: "it is hot", Claims: []string{"c2"}, Blocked: "c2 partial"},
+		},
+	}
+	if got := renderAnswer(a); !strings.Contains(got, "- Linen\n") || strings.Contains(got, "- wool\n") {
+		t.Errorf("want only Linen named as not confirmed:\n%s", got)
+	}
+	a.Recommendations = a.Recommendations[:2]
+	if got := renderAnswer(a); strings.Contains(got, "- wool\n") || !strings.Contains(got, englishLabels["limits_notice"]) {
+		t.Errorf("with no option left to name, want the limits line:\n%s", got)
+	}
+}

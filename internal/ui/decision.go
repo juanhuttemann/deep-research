@@ -613,12 +613,15 @@ func inferencesByUnit(a *agent.Analysis, fc *agent.FactCheckResult, unknown *[]s
 // stand, recommendations first.
 func approvedUnits(a *agent.Analysis) []agent.Recommendation {
 	var out []agent.Recommendation
-	for _, u := range units(a) {
-		if u.r.Blocked == "" {
-			out = append(out, *u.r)
-		}
+	for _, u := range approved(a) {
+		out = append(out, *u.r)
 	}
 	return out
+}
+
+// approved are the approvedUnits with their IDs.
+func approved(a *agent.Analysis) []unit {
+	return slices.DeleteFunc(units(a), func(u unit) bool { return u.r.Blocked != "" })
 }
 
 // answerUnits splits the approved units into those the answer prints and the
@@ -953,15 +956,21 @@ func renderAnswer(a *agent.Analysis) string {
 		sb.WriteString(":\n\n")
 		// Candidate wording reads like an asserted finding, even below a
 		// caution label. The limits explain the missing evidence; the audit
-		// keeps the candidate and its rejection reason.
+		// keeps the candidate and its rejection reason. An option approved
+		// above on other terms is not named: its bare name here read as the
+		// answer withdrawing what it had just recommended.
 		seen := map[string]bool{}
+		for _, r := range ok {
+			seen[wordKey(r.Choose)] = true
+		}
+		named := false
 		for _, r := range blocked {
-			if name := readerText(r.Choose); name != "" && !seen[name] {
+			if name := readerText(r.Choose); name != "" && !seen[wordKey(name)] {
 				fmt.Fprintf(&sb, "- %s\n", name)
-				seen[name] = true
+				seen[wordKey(name)], named = true, true
 			}
 		}
-		if len(seen) == 0 {
+		if !named {
 			sb.WriteString(label(a, "limits_notice") + "\n")
 		}
 	}
@@ -969,8 +978,8 @@ func renderAnswer(a *agent.Analysis) string {
 }
 
 // notEstablishedUnits are the blocked units the answer names: the analyzer's
-// own, except those a revision replaced. A revision that was blocked too is
-// not named again; its original stands for it.
+// own, except those a revision replaced (see replaced). Any other revision
+// that was blocked too is not named again; its original stands for it.
 func notEstablishedUnits(a *agent.Analysis) []agent.Recommendation {
 	var out []agent.Recommendation
 	for _, u := range units(a) {
@@ -1605,6 +1614,13 @@ func repairPrompt(question string, a *agent.Analysis) string {
 	for _, u := range blockedUnits(a) {
 		fmt.Fprintf(&sb, "  - %s: %s [%s] — %s\n", u.id, statement(*u.r), strings.Join(u.r.Claims, ", "), u.r.Blocked)
 	}
+	if ok := approved(a); len(ok) > 0 {
+		sb.WriteString("\nAlready approved, and printed beside your revisions. Do not restate or duplicate one:" +
+			" leave out an item above when what the claims support of it is already said here.\n")
+		for _, u := range ok {
+			fmt.Fprintf(&sb, "  - %s: %s [%s]\n", u.id, statement(*u.r), strings.Join(u.r.Claims, ", "))
+		}
+	}
 	sb.WriteString("\nSupported claims, the only ones you may cite:\n")
 	writeClaims(&sb, supportedClaims(a))
 	sb.WriteString("\nRevise each so these claims justify it exactly as written: narrow a condition or a" +
@@ -1634,7 +1650,9 @@ func supportedClaims(a *agent.Analysis) []agent.Claim {
 // acceptRevisions appends the revisions that cite only supported claims and
 // revise a blocked unit of their own kind, up to maxRevisions, and returns
 // their IDs. A revision citing any other claim is dropped: it would rest on
-// a fact that has no verdict, or one that failed.
+// a fact that has no verdict, or one that failed. One that only repeats an
+// approved unit is kept for audit, blocked, and takes no place from a later
+// revision that says something else.
 func acceptRevisions(a *agent.Analysis, rev *agent.Analysis) []string {
 	blocked := map[string]bool{}
 	for _, u := range blockedUnits(a) {
@@ -1648,28 +1666,97 @@ func acceptRevisions(a *agent.Analysis, rev *agent.Analysis) []string {
 		return blocked[r.Revises] && strings.HasPrefix(r.Revises, prefix) && len(r.Claims) > 0 &&
 			!slices.ContainsFunc(r.Claims, func(id string) bool { return !supported[id] })
 	}
+	// Taken before any revision is added: those are not judged yet.
+	standing := approved(a)
+	repeated := map[string]bool{}
 	var added []string
-	for _, r := range rev.Recommendations {
-		if len(added) < maxRevisions && ok(r, "r") {
-			delete(blocked, r.Revises)
-			r.Blocked, r.Failed, r.Statement = "", nil, ""
-			a.Recommendations = append(a.Recommendations, r)
-			added = append(added, "r"+strconv.Itoa(len(a.Recommendations)))
+	n := 0
+	accept := func(r agent.Recommendation, prefix string, list *[]agent.Recommendation) {
+		if n >= maxRevisions || !ok(r, prefix) {
+			return
 		}
+		r.Blocked, r.Failed = "", nil
+		if of := duplicateOf(unit{prefix, &r}, standing); of != "" {
+			if repeated[r.Revises] {
+				return
+			}
+			repeated[r.Revises] = true
+			r.Blocked = duplicatePrefix + of
+		} else {
+			delete(blocked, r.Revises)
+			n++
+		}
+		*list = append(*list, r)
+		added = append(added, prefix+strconv.Itoa(len(*list)))
+	}
+	for _, r := range rev.Recommendations {
+		r.Statement = ""
+		accept(r, "r", &a.Recommendations)
 	}
 	for _, r := range rev.Conclusions {
-		if len(added) < maxRevisions && ok(r, "k") {
-			delete(blocked, r.Revises)
-			r.Blocked, r.Failed, r.Choose, r.When = "", nil, "", ""
-			a.Conclusions = append(a.Conclusions, r)
-			added = append(added, "k"+strconv.Itoa(len(a.Conclusions)))
-		}
+		r.Choose, r.When = "", ""
+		accept(r, "k", &a.Conclusions)
 	}
 	return added
 }
 
+// duplicatePrefix opens the reason a revision is blocked for repeating an
+// approved unit, whose ID follows. The Pi extension reads it (notEstablished
+// in integrations/pi/src/result.ts).
+const duplicatePrefix = "duplicate of approved "
+
+// duplicateOf is the ID of the first unit of others that u, of the same
+// kind, only repeats, or "". The repair pass narrowed a blocked conclusion to
+// the claims an approved one rests on, and the answer printed both.
+func duplicateOf(u unit, others []unit) string {
+	for _, o := range others {
+		if o.id != u.id && o.id[0] == u.id[0] && repeats(*u.r, *o.r) {
+			return o.id
+		}
+	}
+	return ""
+}
+
+// repeats reports whether r reads the same as other, or rests on no other
+// claim and has no word or figure other lacks. Similarity short of that is
+// not enough: "the Alpha plan includes backups" and "the Beta plan includes
+// backups" can rest on one claim and differ in a word.
+func repeats(r, other agent.Recommendation) bool {
+	if wordKey(r.Choose) != wordKey(other.Choose) {
+		return false
+	}
+	text, otherText := r.Statement+" "+r.When, other.Statement+" "+other.When
+	if wordKey(text) == wordKey(otherText) {
+		return true
+	}
+	return within(r.Claims, other.Claims) && within(words(text), words(otherText))
+}
+
+// within reports whether every one of list is in all.
+func within(list, all []string) bool {
+	return !slices.ContainsFunc(list, func(s string) bool { return !slices.Contains(all, s) })
+}
+
+// words are the words of a statement as the answer prints it, without case
+// or the punctuation around them. Signs stay: "C++" is not "C", nor "-5%"
+// "5".
+func words(s string) []string {
+	var out []string
+	for _, w := range strings.Fields(strings.ToLower(readerText(s))) {
+		w = strings.TrimLeft(w, "\"'*_`([{“‘«¿¡")
+		if w = strings.TrimRight(w, "\"'*_`)]}”’».,;:!?…。，；：！？、"); w != "" {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// wordKey is a statement's words as one comparable string.
+func wordKey(s string) string { return strings.Join(words(s), " ") }
+
 // judgeRevisions blocks each revision the check did not find following from
-// its claims, and records the check's judgements for audit.
+// its claims, and those that only repeat another approved unit, and records
+// the check's judgements for audit.
 func judgeRevisions(a *agent.Analysis, added []string, fc, recheck *agent.FactCheckResult) {
 	by := map[string][]agent.Inference{}
 	if recheck != nil {
@@ -1693,12 +1780,40 @@ func judgeRevisions(a *agent.Analysis, added []string, fc, recheck *agent.FactCh
 			fc.Inferences = append(fc.Inferences, by[id]...)
 		}
 	}
+	blockRepeated(a, added)
 }
 
-// replaced reports whether a blocked unit has an approved revision, in which
-// case the answer shows the revision and not the original.
+// blockRepeated blocks each approved revision that only repeats another
+// approved unit. Only a judged revision can stand for another, so this
+// waits for the check. The last goes first: of two that read the same, the
+// earlier stays.
+func blockRepeated(a *agent.Analysis, added []string) {
+	for _, id := range slices.Backward(added) {
+		u, ok := unitByID(a, id)
+		if !ok || u.r.Blocked != "" {
+			continue
+		}
+		of := duplicateOf(u, approved(a))
+		if of == "" {
+			continue
+		}
+		u.r.Blocked = duplicatePrefix + of
+		// One blocked for repeating this unit repeats the same one.
+		for _, v := range units(a) {
+			if v.r.Blocked == duplicatePrefix+id {
+				v.r.Blocked = duplicatePrefix + of
+			}
+		}
+	}
+}
+
+// replaced reports whether the answer already says what a blocked unit came
+// to: in its approved revision, or in the approved unit its revision only
+// repeated. The answer then does not name the original as not established.
 func replaced(a *agent.Analysis, id string) bool {
-	return slices.ContainsFunc(units(a), func(u unit) bool { return u.r.Revises == id && u.r.Blocked == "" })
+	return slices.ContainsFunc(units(a), func(u unit) bool {
+		return u.r.Revises == id && (u.r.Blocked == "" || strings.HasPrefix(u.r.Blocked, duplicatePrefix))
+	})
 }
 
 func unitPremiseTexts(r *agent.Recommendation, a *agent.Analysis, claims map[string]agent.Claim) []string {

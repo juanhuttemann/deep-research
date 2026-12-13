@@ -46,6 +46,19 @@ test("the digest leaves out blocked units an approved revision replaced, and blo
 	assert.deepEqual(d.blocked[1].failed, ["c3"]);
 });
 
+// drsh blocks a revision that only repeats an approved statement, and its
+// report does not name the original as not established.
+test("the digest leaves out a blocked unit whose revision repeats an approved one", () => {
+	const j = load("run.json");
+	j.analysis.recommendations = [];
+	j.analysis.conclusions = [
+		{ statement: "Alpha is widely used.", claims: ["c1"] },
+		{ statement: "Alpha is widely used and cheap.", claims: ["c1", "c3"], blocked: "c3 insufficient", failed: ["c3"] },
+		{ statement: "Alpha is widely used.", claims: ["c1"], revises: "k2", blocked: "duplicate of approved k1" },
+	];
+	assert.deepEqual(digest(j).blocked, []);
+});
+
 // The card and the agent counted the checker's verdicts: a run whose claims
 // drsh made insufficient after the check (a quote not in its page) counted
 // them supported, beside the conclusions those claims had failed.

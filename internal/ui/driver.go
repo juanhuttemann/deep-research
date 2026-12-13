@@ -833,6 +833,9 @@ func prefilterRevisions(a *agent.Analysis, added []string) []string {
 	var toCheck []string
 	for _, id := range added {
 		if u, ok := unitByID(a, id); ok {
+			if u.r.Blocked != "" {
+				continue // repeats an approved unit (see acceptRevisions)
+			}
 			if reasons := unstatedNonQuestionFigures(u.r, a, claims, a.Question); len(reasons) > 0 {
 				u.r.Blocked = strings.Join(reasons, "; ")
 				continue

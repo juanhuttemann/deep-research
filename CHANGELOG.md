@@ -33,6 +33,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   thing twice: a conclusion that rests only on claims one of the approved
   recommendations already rests on is left out of the report's answer. It
   stays in the `.json` and the serve page's Audit.
+- The answer no longer repeats a statement when the fact-check blocks a
+  broader one and its revision says only what an approved statement already
+  does. The revision is left out, and the serve page's Audit and the `.json`
+  show it blocked as a duplicate, naming the statement it repeats.
+- "Not confirmed by the sources" no longer names an option the answer
+  recommends just above.
 - Every statement in a report's answer ends with a period. Some conditions
   lacked one and looked cut off beside the others.
 - `drsh setup scraper` no longer says the built-in page reader leaves PDFs to

@@ -8,6 +8,11 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Fixed
+
+- A finished run no longer lists a statement as not established when the
+  report already gives the part of it the sources support.
+
 ## [0.15.1] - 2026-12-11
 
 ### Security
