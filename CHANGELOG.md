@@ -14,6 +14,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   original's. The terminal's completion card, a run reopened with `/resume`
   and the serve page's run header show the same counts. Instant runs, which
   are not fact-checked, show none.
+- When no conclusion or recommendation passes the fact-check, the report's
+  answer lists up to six facts that did, under "What the sources do support",
+  grouped by option. It used to stop at "The sources found do not support a
+  firm answer." Facts the sources disagree on are left out of the list.
 
 ### Changed
 

@@ -1729,7 +1729,9 @@ PDF draws the chart, and `serve` shows the image.
 `--output FILE` writes the same document as the `.md` artifact: the run's
 title with the question under it (the question alone for a run with no
 title), the confidence and model lines, the report body (the answer, with
-what the sources did not confirm under "Not confirmed by the sources", the
+what the sources did not confirm under "Not confirmed by the sources" and,
+when no statement of the answer passed the fact-check, up to six claims that
+did under "What the sources do support", the
 explanation and the key figures) and the sources it cites, one line each:
 the title linked to the page, its site, and `snippet only` or `never
 fetched` when it was not read in full. The PDF sets that list smaller and

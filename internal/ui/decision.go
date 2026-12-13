@@ -895,6 +895,10 @@ func writeDecided(sb *strings.Builder, a *agent.Analysis) {
 	if len(printed) == 0 {
 		sb.WriteString("Nothing was approved.\n")
 	}
+	if len(supportedFacts(a)) > 0 {
+		sb.WriteString("With nothing approved, that section also lists a few of the supported claims below as they" +
+			" are: explain what they mean for the question instead of listing them again.\n")
+	}
 	for _, r := range printed {
 		fmt.Fprintf(sb, "  - Approved: %s [%s]\n", statement(r), strings.Join(r.Claims, ", "))
 	}
@@ -928,7 +932,8 @@ func writeDecided(sb *strings.Builder, a *agent.Analysis) {
 // without them a two-option question answered for one option read as a
 // decisive win for it, when the other was only not verified in this run.
 // They are left out when the check did not run or had nothing to check
-// against, since then there is no reason per option to give.
+// against, since then there is no reason per option to give. When nothing was
+// approved, a few supported claims follow (see writeSupportedFacts).
 func renderAnswer(a *agent.Analysis) string {
 	var sb strings.Builder
 	sb.WriteString("## ")
@@ -974,8 +979,120 @@ func renderAnswer(a *agent.Analysis) string {
 			sb.WriteString(label(a, "limits_notice") + "\n")
 		}
 	}
+	writeSupportedFacts(&sb, a)
 	return sb.String()
 }
+
+// maxSupportedFacts keeps the fallback list an opening, not a dump of every
+// claim: the explanation below the answer covers the rest.
+const maxSupportedFacts = 6
+
+// factGroup is the supported facts about one option or criterion.
+type factGroup struct {
+	name  string
+	facts []string
+}
+
+// writeSupportedFacts lists what did pass the fact-check when no statement
+// of the answer did: the answer was a dead end on runs whose every
+// conclusion overreached, whatever facts they had verified.
+func writeSupportedFacts(sb *strings.Builder, a *agent.Analysis) {
+	groups := supportedFacts(a)
+	if len(groups) == 0 {
+		return
+	}
+	fmt.Fprintf(sb, "\n%s:\n\n", label(a, "supported_facts"))
+	for _, g := range groups {
+		for _, fact := range g.facts {
+			sb.WriteString("- ")
+			if g.name != "" {
+				fmt.Fprintf(sb, "**%s**: ", g.name)
+			}
+			sb.WriteString(endSentence(fact) + "\n")
+		}
+	}
+}
+
+// supportedFacts are the facts writeSupportedFacts lists, none unless the
+// evidence approved nothing. They are taken one from each group in turn, so
+// an option with many claims does not crowd out the others.
+func supportedFacts(a *agent.Analysis) []factGroup {
+	if len(approvedUnits(a)) > 0 || noApproval(a) != noApprovalEvidence {
+		return nil
+	}
+	all := factGroups(standaloneClaims(a))
+	out := make([]factGroup, len(all))
+	for round, n := 0, 0; n < maxSupportedFacts; round++ {
+		before := n
+		for i, g := range all {
+			if n < maxSupportedFacts && round < len(g.facts) {
+				out[i].name = g.name
+				out[i].facts = append(out[i].facts, g.facts[round])
+				n++
+			}
+		}
+		if n == before {
+			break
+		}
+	}
+	return slices.DeleteFunc(out, func(g factGroup) bool { return len(g.facts) == 0 })
+}
+
+// factGroups groups claims by option, or by criterion when none has an
+// option, in the order the analysis first names each.
+func factGroups(claims []agent.Claim) []factGroup {
+	byOption := slices.ContainsFunc(claims, func(c agent.Claim) bool { return factText(c.Option) != "" })
+	var out []factGroup
+	at := map[string]int{}
+	for _, c := range claims {
+		name := factText(c.Criterion)
+		if byOption {
+			name = factText(c.Option)
+		}
+		i, ok := at[wordKey(name)]
+		if !ok {
+			i = len(out)
+			at[wordKey(name)] = i
+			out = append(out, factGroup{name: name})
+		}
+		out[i].facts = append(out[i].facts, factText(c.Text))
+	}
+	return out
+}
+
+// standaloneClaims are the supported claims that can be stated with no
+// approved answer beside them. A claim in a conflict cannot: overruled reads
+// the losing side from what the approved answer rests on, and with nothing
+// approved either side may be the wrong one. Nor can one worded as a blocked
+// statement is, which would print what the check held back.
+func standaloneClaims(a *agent.Analysis) []agent.Claim {
+	disputed := map[string]bool{}
+	for _, c := range a.Conflicts {
+		for _, id := range c.Claims {
+			disputed[id] = true
+		}
+	}
+	// "" drops a claim with no words; the rest fills with those already taken.
+	seen := map[string]bool{"": true}
+	for _, u := range units(a) {
+		seen[wordKey(u.r.Statement)] = true
+		seen[wordKey(u.r.Choose+" "+u.r.When)] = true
+	}
+	var out []agent.Claim
+	for _, c := range supportedClaims(a) {
+		key := wordKey(c.Text)
+		if disputed[c.ID] || seen[key] || seen[wordKey(c.Option+" "+c.Text)] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, c)
+	}
+	return out
+}
+
+// factText is s as the answer prints it, on one line: a line break in a
+// claim would end its list item.
+func factText(s string) string { return strings.Join(strings.Fields(readerText(s)), " ") }
 
 // notEstablishedUnits are the blocked units the answer names: the analyzer's
 // own, except those a revision replaced (see replaced). Any other revision
@@ -1454,6 +1571,7 @@ var englishLabels = map[string]string{
 	"answer":            "Answer",
 	"not_established":   "Not confirmed by the sources",
 	"limits_notice":     "Some parts of the question remain unresolved; see the limits below.",
+	"supported_facts":   "What the sources do support",
 	"no_conclusion":     "No conclusion could be drawn from the sources.",
 	"does_not_follow":   "does not follow from its claims",
 	statusPartial:       "partial",

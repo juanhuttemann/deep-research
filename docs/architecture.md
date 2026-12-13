@@ -445,7 +445,12 @@ to the checked decision.
   recommendations, claims by status, gaps and sources; not the analyzer's
   answer prose. The report's `## Answer` section is rendered from the
   approved recommendations in the analyzer's own words, or says none
-  passed, and a report that cannot be written falls back to that section,
+  passed. When the evidence approved nothing (not when the check did not run
+  or had no pages), it then lists up to six supported claims
+  (`supportedFacts`), taken in turn from each option, or each criterion when
+  no claim names an option. Claims named in a conflict are left out, since
+  with nothing approved no side of it is known to hold, and so is a claim
+  worded as a blocked statement is. A report that cannot be written falls back to that section,
   not to the prose.
 
 The `agent` package knows how to talk to one model and how to parse what

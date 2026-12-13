@@ -195,6 +195,7 @@ analyzer_instructions: |
     "confidence": "low, medium or high, by the order above: low when a gap leaves the central request unanswered",
     "follow_up_queries": [{"name":"what it would settle", "query":"a web search that would settle a gap"}],
     "labels": {"answer":"Answer", "not_established":"Not confirmed by the sources",
+               "supported_facts":"What the sources do support",
                "no_conclusion":"No conclusion could be drawn from the sources.",
                "limits_notice":"Some parts of the question remain unresolved; see the limits below.",
                "does_not_follow":"does not follow from its claims", "partial":"partial",

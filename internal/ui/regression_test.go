@@ -6246,3 +6246,108 @@ func TestAnApprovedOptionIsNotNamedAsNotConfirmed(t *testing.T) {
 		t.Errorf("with no option left to name, want the limits line:\n%s", got)
 	}
 }
+
+// blockedAnswer is an analysis whose claims passed and whose every statement
+// was blocked.
+func blockedAnswer(claims ...agent.Claim) *agent.Analysis {
+	for i := range claims {
+		claims[i].ID, claims[i].Status = fmt.Sprintf("c%d", i+1), statusSupported
+	}
+	return &agent.Analysis{Claims: claims, Recommendations: []agent.Recommendation{
+		{Choose: "Wool", When: "you want the best fabric", Claims: []string{"c1"}, Blocked: "it does not follow"},
+	}}
+}
+
+// With every statement blocked the answer was a dead end, whatever the run
+// had verified. It lists supported facts, and never the blocked wording.
+func TestABlockedAnswerListsTheSupportedFacts(t *testing.T) {
+	a := blockedAnswer(
+		agent.Claim{Option: "Wool", Text: "Wool stays warm\nwhen wet (c1)"},
+		agent.Claim{Option: "Linen", Text: "Linen dries in two hours."},
+		agent.Claim{Option: "wool", Text: "Wool resists odor."},
+		agent.Claim{Text: "Both can be washed cold."},
+	)
+	a.Claims = append(a.Claims, agent.Claim{ID: "c5", Option: "Linen", Text: "Linen never creases.", Status: statusPartial})
+	want := "## Answer\n\nThe sources found do not support a firm answer.\n" +
+		"\nNot confirmed by the sources:\n\n- Wool\n" +
+		"\nWhat the sources do support:\n\n" +
+		"- **Wool**: Wool stays warm when wet.\n- **Wool**: Wool resists odor.\n" +
+		"- **Linen**: Linen dries in two hours.\n- Both can be washed cold.\n"
+	if got := renderAnswer(a); got != want {
+		t.Errorf("answer = %q\nwant %q", got, want)
+	}
+	const told = "lists a few of the supported claims"
+	if p := checkedSummarizePrompt("q", a, &agent.FactCheckResult{}, nil, true); !strings.Contains(p, told) {
+		t.Error("the summarizer is not told the answer lists the facts")
+	}
+
+	a.Labels = map[string]string{"supported_facts": "Lo que las fuentes respaldan"}
+	if got := renderAnswer(a); !strings.Contains(got, "\nLo que las fuentes respaldan:\n") {
+		t.Errorf("the list does not use the analysis's label:\n%s", got)
+	}
+
+	a.Recommendations[0].Blocked = ""
+	if got := renderAnswer(a); got != "## Answer\n\n- **Wool**: you want the best fabric.\n" {
+		t.Errorf("an approved answer changed: %q", got)
+	}
+	if p := checkedSummarizePrompt("q", a, &agent.FactCheckResult{}, nil, true); strings.Contains(p, told) {
+		t.Error("the summarizer is told of a list the answer does not have")
+	}
+}
+
+// A check that did not run, or had no page to check against, is not evidence
+// that approved nothing: the answer says only that.
+func TestAnUncheckedAnswerListsNoFacts(t *testing.T) {
+	for note, key := range map[string]string{
+		"no page was retrieved for it":    noApprovalNoSources,
+		"fact_check_unavailable: timeout": noApprovalUnchecked,
+	} {
+		a := blockedAnswer(agent.Claim{Text: "Wool stays warm when wet."}, agent.Claim{Text: "Linen dries fast."})
+		a.Claims[1].Status, a.Claims[1].Note = statusUnsourced, note
+		if got, want := renderAnswer(a), "## Answer\n\n"+englishLabels[key]+"\n"; got != want {
+			t.Errorf("%s: answer = %q, want %q", note, got, want)
+		}
+	}
+}
+
+// With nothing approved, nothing says which side of a conflict holds
+// (overruled is empty), and a claim worded as a blocked statement would
+// print what the check held back.
+func TestSupportedFactsLeaveOutConflictsAndBlockedWording(t *testing.T) {
+	a := blockedAnswer(
+		agent.Claim{Text: "Wool shrinks by 5%."},
+		agent.Claim{Text: "Wool shrinks by 9%."},
+		agent.Claim{Text: "wool is the better fabric"},
+		agent.Claim{Option: "Wool", Text: "You want the best fabric."},
+		agent.Claim{Text: "Wool takes dye well."},
+		agent.Claim{Text: "Wool takes dye well"},
+	)
+	a.Conclusions = []agent.Recommendation{{Statement: "Wool is the better fabric.", Claims: []string{"c3"}, Blocked: "no"}}
+	a.Conflicts = []agent.Conflict{{Claims: []string{"c1", "c2"}, Resolution: "c1 holds"}}
+	_, list, _ := strings.Cut(renderAnswer(a), englishLabels["supported_facts"]+":\n\n")
+	if want := "- Wool takes dye well.\n"; list != want {
+		t.Errorf("facts = %q, want %q", list, want)
+	}
+	a.Claims = a.Claims[:4]
+	if got := renderAnswer(a); strings.Contains(got, englishLabels["supported_facts"]) {
+		t.Errorf("a list with no fact to show is headed:\n%s", got)
+	}
+}
+
+// One option with many claims filled the list alone.
+func TestSupportedFactsAreCappedAcrossGroups(t *testing.T) {
+	var claims []agent.Claim
+	for i := range 10 {
+		claims = append(claims, agent.Claim{Criterion: "Warmth", Text: fmt.Sprintf("Warmth fact %d.", i)})
+	}
+	claims = append(claims, agent.Claim{Criterion: "Cost", Text: "Wool costs more."})
+	a := blockedAnswer(claims...)
+	a.Recommendations = nil
+	got := renderAnswer(a)
+	if !strings.HasPrefix(got, "## Answer\n\n"+englishLabels["no_conclusion"]+"\n\n"+englishLabels["supported_facts"]+":\n\n- **Warmth**: Warmth fact 0.\n") {
+		t.Errorf("want the facts under the no-conclusion line:\n%s", got)
+	}
+	if n := strings.Count(got, "\n- "); n != maxSupportedFacts || !strings.Contains(got, "- **Cost**: Wool costs more.\n") {
+		t.Errorf("%d facts, want %d with the second criterion among them:\n%s", n, maxSupportedFacts, got)
+	}
+}
