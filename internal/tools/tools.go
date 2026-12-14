@@ -967,7 +967,7 @@ func (s *SearchTools) revisitRead(ctx context.Context, url string, fresh bool) (
 	if page == nil || strings.TrimSpace(page.Content) == "" {
 		return nil, errEmptyScrape
 	}
-	if err := s.checkRevisitFinalURL(page.FinalURL); err != nil {
+	if err := checkFinalURL(page.FinalURL, s.Domains); err != nil {
 		return nil, err
 	}
 	return page, nil
@@ -1005,11 +1005,12 @@ func revisitFallbackEligible(err error) bool {
 	return false
 }
 
-// checkRevisitFinalURL validates the final URL reported by a fallback scraper
-// against target safety rules and the run's domain list. Hosted scrapers follow
+// checkFinalURL validates the final URL a scraper reports against target
+// safety rules and the domain list, when there is one. Hosted scrapers follow
 // redirects on their own infrastructure and cannot enforce per-hop scope, so
-// rejecting an off-scope or non-public final URL keeps its text out of the run.
-func (s *SearchTools) checkRevisitFinalURL(finalURL string) error {
+// rejecting an off-scope or non-public final URL keeps its text out of the
+// run. A scraper that reports none is taken at its word.
+func checkFinalURL(finalURL string, domains []string) error {
 	finalURL = strings.TrimSpace(finalURL)
 	if finalURL == "" {
 		return nil
@@ -1017,7 +1018,7 @@ func (s *SearchTools) checkRevisitFinalURL(finalURL string) error {
 	if err := checkScrapeTarget(finalURL); err != nil {
 		return err
 	}
-	if len(s.Domains) > 0 && !InDomains(finalURL, s.Domains) {
+	if len(domains) > 0 && !InDomains(finalURL, domains) {
 		return errOffScope
 	}
 	return nil
@@ -1109,31 +1110,36 @@ func (s *SearchTools) body(ctx context.Context, r SearchResult) (*ScrapedContent
 	if strings.TrimSpace(r.Body) != "" {
 		return &ScrapedContent{URL: r.URL, Content: r.Body, Reader: r.Engine + "/search"}, nil
 	}
-	reader := s.Scraper
+	ctx = holdToDomains(ctx, s.Domains)
+	var page *ScrapedContent
+	var err error
 	if r.Engine == EngineModel && s.Scraper == nil {
-		reader = s.namedReader()
+		page, err = s.namedReader().ScrapeURL(ctx, r.URL)
+	} else {
+		page, err = s.scrapeShared(ctx, r.URL)
 	}
-	ctx = pdfScope(ctx, reader, s.Domains)
-	if r.Engine == EngineModel && s.Scraper == nil {
-		return reader.ScrapeURL(ctx, r.URL)
+	if err != nil {
+		return nil, err
 	}
-	return s.scrapeShared(ctx, r.URL)
+	// A hosted scraper follows redirects where the scope on ctx cannot
+	// stop it: a listed URL that redirected off the list had an unlisted
+	// site's text read and cited under the listed URL.
+	if err := checkFinalURL(page.FinalURL, redirectScope(ctx)); err != nil {
+		return nil, err
+	}
+	return page, nil
 }
 
-// pdfScope holds reader's redirects to domains when reader is the built-in
-// reader that reads PDFs, as a revisit's are: a listed URL that redirected
-// off the list had an unlisted site's PDF read and cited under the listed URL.
-// The plain HTML reader, and any read without a list, are left as they were.
-// A scope the caller already set wins: the --domains check holds its reads to
-// the list it was given, not to a list stored earlier.
-func pdfScope(ctx context.Context, reader Scraper, domains []string) context.Context {
-	if len(redirectScope(ctx)) > 0 {
+// holdToDomains holds the reads made under ctx to domains: the built-in
+// reader at every redirect hop (see WithRedirectScope), a hosted scraper at
+// the final URL it reports (see checkFinalURL). A scope the caller already
+// set wins: the --domains check holds its reads to the list it was given,
+// not to a list stored earlier.
+func holdToDomains(ctx context.Context, domains []string) context.Context {
+	if len(domains) == 0 || len(redirectScope(ctx)) > 0 {
 		return ctx
 	}
-	if d, ok := reader.(*DirectClient); ok && d.readsPDF() && len(domains) > 0 {
-		return WithRedirectScope(ctx, domains)
-	}
-	return ctx
+	return WithRedirectScope(ctx, domains)
 }
 
 // scrapeShared scrapes url once for every search that asks for it while it

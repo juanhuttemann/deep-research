@@ -501,25 +501,6 @@ func TestTextInATypeParameterIsNotText(t *testing.T) {
 	}
 }
 
-// With LiteParse off, an HTML read under --domains is as it was: the scope
-// that holds lit's PDFs to the list is not applied to it.
-func TestDomainScopeLeavesThePlainReaderAsItWas(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.Host, "listed.example") {
-			http.Redirect(w, r, "http://unlisted.example/page", http.StatusFound)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html")
-		fmt.Fprint(w, "<title>Moved</title><main><p>The page text after the redirect.</p></main>")
-	}))
-	defer server.Close()
-	st := &SearchTools{Domains: []string{"listed.example"}, Named: publicDirect(server, nil), MaxURLsPerQuery: 3, ScrapeParallelism: 1}
-	got := st.Read(context.Background(), "q", []SearchResult{{Title: "Listed", URL: "http://listed.example/page"}})
-	if len(got.Findings) != 1 || !strings.Contains(got.Findings[0].Content, "after the redirect") || got.Findings[0].Reader != DirectReader() {
-		t.Errorf("findings = %+v", got.Findings)
-	}
-}
-
 // A search whose own deadline ends a PDF read while lit runs returns that
 // deadline, so a search waiting on the same read retries it: the killed
 // process's exit error, or the timeout message, read as the PDF's failure,

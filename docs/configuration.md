@@ -692,12 +692,15 @@ and every redirect target. A public URL it refuses there is reported with a
 by the scraper itself, not here, so a name that
 resolves into private space is not caught by this check: run a self-hosted
 Firecrawl where you would run any other service that fetches arbitrary URLs,
-not somewhere it can reach admin interfaces. Likewise, when `--revisit` falls
-back to a configured external scraper under `--domains`, intermediate redirect
-hops happen on the scraper's infrastructure and cannot be blocked before they
-are requested; `drsh` validates the final URL the scraper reports and rejects
-any off-scope or private destination so its text never enters the run, but
-relies on the scraper to report that final URL accurately.
+not somewhere it can reach admin interfaces. Likewise, when an external
+scraper reads a page (a search result, a URL the model named, or a
+`--revisit` fallback), redirect hops happen on the scraper's infrastructure
+and cannot be blocked before they are requested. `drsh` validates the final
+URL the scraper reports: when that is a private address, or off the
+`--domains` list when there is one, the scraped text is discarded. A search
+result keeps its snippet, with the code `blocked` or `off_scope`. This relies
+on the scraper to report the final URL accurately; a page reported without
+one is read as the page asked for.
 
 Built-in PDF parsing runs in-process on the bytes the built-in reader
 downloaded under these checks (20 MiB cap, 50 pages, 30s timeout, panic

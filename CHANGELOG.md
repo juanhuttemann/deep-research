@@ -5,6 +5,16 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- Under `--domains`, when Firecrawl, Exa or Tavily reports that a listed page
+  ended on a site off the list, the scraped text is discarded and the page
+  keeps its search snippet, if it has one, marked `off_scope`. The check of
+  each site before the run no longer counts such a page as read. A page the
+  service reports no final URL for is still used.
+  With or without `--domains`, a page these services report as ending on a
+  private address is not used either.
+
 ## [0.56.0] - 2026-12-13
 
 ### Added

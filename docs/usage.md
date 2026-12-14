@@ -483,7 +483,14 @@ Brave Search API have no such parameter, so the list goes into the query as
 engines ignore (on Brave, a list too long for its 600-character query is
 split across several searches). Either
 way, a result from a site not on the list is dropped before it is ranked,
-so the scope holds even when an engine ignores it. A site that SearXNG's
+so the scope holds even when an engine ignores it. A listed page can
+still redirect to a site off the list. The built-in reader stops at such a
+redirect. Firecrawl, Exa and Tavily follow it themselves: when the final URL
+they report is off the list, `drsh` discards the scraped text. Either way
+the page keeps its search snippet, if it has one, with the code `off_scope`.
+When the service reports no final URL, `drsh` cannot tell and uses the text
+(see [the scraping trust boundary](configuration.md#scraping-trust-boundary)).
+A site that SearXNG's
 engines do not index is reported `unindexed` before the run starts. When a
 probe returns no pages alongside unresponsive upstream engines (for example,
 one or two suspended or CAPTCHA'd engines), `drsh` checks whether another

@@ -244,7 +244,7 @@ html-to-markdown, after pruning what is not the page's text
 (`tools.extractHTML`).
 For PDFs (`application/pdf` or `%PDF-`-prefixed `application/octet-stream`,
 up to 20 MiB), `DirectClient` downloads the bytes under its address checks
-and `--domains` redirect scope (`tools.pdfScope`), then parses them with
+and `--domains` redirect scope (`tools.holdToDomains`), then parses them with
 LiteParse (`tools.LiteParse`, `DirectClient.Docs`, tagged
 `tools.ReaderLiteParse`) when `liteparse_path` is set, or otherwise with the
 built-in pure-Go parser (`tools.DirectPDF` backed by the hardened
@@ -254,7 +254,9 @@ and panic recovery). Neither PDF reader uses `DirectReader`, so the pinned
 HTML output and `--revisit`'s `direct/2` comparisons are untouched; a revisit's
 built-in reader (`SearchTools.directReader`) wires LiteParse when configured
 and `BuiltinPDF` by default, so PDFs are fetched directly under dial-time SSRF
-and hop-by-hop `--domains` checks.
+and hop-by-hop `--domains` checks. A hosted scraper follows redirects itself,
+so `SearchTools.body` checks the final URL it reports (`tools.checkFinalURL`),
+as a revisit's fallback does.
 
 A run given `--domains` checks its sites first, before the plan
 (`ui.Options.checkSources`, through the optional `agent.SourceScoper` the

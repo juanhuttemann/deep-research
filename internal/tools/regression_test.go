@@ -1703,3 +1703,136 @@ func TestBlockedURLKeepsNoSnippetButARefusedPublicPageDoes(t *testing.T) {
 		}
 	}
 }
+
+// Under --domains the built-in reader holds an HTML page's redirects to the
+// list, with no PDF reader set either: a listed page that redirected off it
+// had the unlisted site's text read and cited under the listed URL.
+func TestHTMLRedirectOffTheDomainListIsNeverRequested(t *testing.T) {
+	var unlisted atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.Host, "unlisted.example"):
+			unlisted.Add(1)
+		case r.URL.Path == "/off":
+			http.Redirect(w, r, "http://unlisted.example/page", http.StatusFound)
+			return
+		case r.URL.Path == "/in":
+			http.Redirect(w, r, "http://docs.listed.example/page", http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, "<title>Moved</title><main><p>The page text after the redirect.</p></main>")
+	}))
+	defer server.Close()
+	results := []SearchResult{
+		{Title: "Off", URL: "http://listed.example/off", Content: "Off snippet"},
+		{Title: "In", URL: "http://listed.example/in", Content: "In snippet"},
+	}
+	check := func(name string, got *SearchResults, offStatus, offContent string) {
+		t.Helper()
+		if n := unlisted.Load(); n != 0 {
+			t.Errorf("%s: the unlisted host was requested %d times", name, n)
+		}
+		if len(got.Findings) != 2 {
+			t.Fatalf("%s: findings = %+v", name, got.Findings)
+		}
+		if sig := got.Signals[0]; sig.Status != offStatus || sig.Code != CodeOffScope || got.Findings[0].Content != offContent {
+			t.Errorf("%s: off-list redirect: finding %+v, signal %+v", name, got.Findings[0], sig)
+		}
+		if sig := got.Signals[1]; sig.Status != "ok" || !strings.Contains(got.Findings[1].Content, "after the redirect") {
+			t.Errorf("%s: in-list redirect: finding %+v, signal %+v", name, got.Findings[1], sig)
+		}
+	}
+	for name, reader := range map[string]*DirectClient{
+		"html only": publicDirect(server, nil),
+		"with pdf":  publicDirectBuiltinPDF(server, DefaultDirectPDF()),
+	} {
+		st := &SearchTools{Domains: []string{"listed.example"}, Scraper: reader, MaxURLsPerQuery: 3}
+		fs, sg, _ := st.fetchAll(context.Background(), results)
+		check(name+", search", &SearchResults{Findings: fs, Signals: sg}, "degraded", "Off snippet")
+		st = &SearchTools{Domains: []string{"listed.example"}, Named: reader, MaxURLsPerQuery: 3}
+		check(name+", named", st.Read(context.Background(), "q", results), "dropped", "")
+	}
+}
+
+// A hosted scraper follows redirects on its own side, so the final URL it
+// reports is checked on search and model-named reads as on --revisit: an
+// unlisted site's text entered a --domains run under the listed URL.
+func TestHostedScraperFinalURLIsHeldToTheDomainList(t *testing.T) {
+	scrapers := map[string]func(*testing.T, string) Scraper{
+		"firecrawl": func(t *testing.T, final string) Scraper {
+			sv, _, _ := newHostedServer(t, http.StatusOK, map[string]string{"/v2/scrape": fmt.Sprintf(
+				`{"success":true,"data":{"markdown":"Scraped text","metadata":{"url":%q,"statusCode":200}}}`, final)})
+			return NewFirecrawlClient(sv.URL, time.Second)
+		},
+		"exa": func(t *testing.T, final string) Scraper {
+			sv, _, _ := newHostedServer(t, http.StatusOK, map[string]string{"/contents": fmt.Sprintf(
+				`{"results":[{"url":%q,"text":"Scraped text"}],"statuses":[{"status":"success"}]}`, final)})
+			return NewExaClient(sv.URL, "k", time.Second)
+		},
+		"tavily": func(t *testing.T, final string) Scraper {
+			sv, _, _ := newHostedServer(t, http.StatusOK, map[string]string{"/extract": fmt.Sprintf(
+				`{"results":[{"url":%q,"raw_content":"Scraped text"}]}`, final)})
+			return NewTavilyClient(sv.URL, "k", time.Second)
+		},
+	}
+	listed := []string{"docs.example"}
+	cases := []struct {
+		name, final string
+		domains     []string
+		code        string // "" is a page read
+	}{
+		{"off the list", "https://other.example/away", listed, CodeOffScope},
+		{"on the list", "https://www.docs.example/new", listed, ""},
+		{"none reported", "", listed, ""},
+		{"elsewhere without a list", "https://other.example/away", nil, ""},
+		{"private without a list", "http://127.0.0.1/admin", nil, "blocked"},
+	}
+	for service, newScraper := range scrapers {
+		for _, tc := range cases {
+			t.Run(service+"/"+tc.name, func(t *testing.T) {
+				st := &SearchTools{Scraper: newScraper(t, tc.final), Domains: tc.domains, MaxURLsPerQuery: 3}
+				r := SearchResult{Title: "Old", URL: "https://docs.example/old", Content: "Old snippet"}
+				f, sig := st.fetch(context.Background(), r)
+				named := st.Read(context.Background(), "q", []SearchResult{r})
+				if len(named.Findings) != 1 {
+					t.Fatalf("named findings = %+v", named.Findings)
+				}
+				if tc.code == "" {
+					checkRead(t, "search", f, sig, "Scraped text", "ok", "")
+					checkRead(t, "named", named.Findings[0], named.Signals[0], "Scraped text", "ok", "")
+					return
+				}
+				checkRead(t, "search", f, sig, "Old snippet", "degraded", tc.code)
+				checkRead(t, "named", named.Findings[0], named.Signals[0], "", "dropped", tc.code)
+			})
+		}
+	}
+}
+
+// checkRead compares one read of https://docs.example/old with what it should
+// have kept and how its signal should name it.
+func checkRead(t *testing.T, name string, f SearchFinding, sig SourceSignal, content, status, code string) {
+	t.Helper()
+	if f.Content != content || f.URL != "https://docs.example/old" || sig.Status != status || sig.Code != code {
+		t.Errorf("%s: finding %+v, signal %+v; want content %q, status %q, code %q", name, f, sig, content, status, code)
+	}
+}
+
+// The --domains check reads a site as the run will, before the run's list is
+// stored: a hosted scraper's text from an unlisted site proved a listed one
+// readable.
+func TestDomainCheckRejectsAHostedRedirectOffTheList(t *testing.T) {
+	for final, want := range map[string]string{
+		"https://other.example/away":   DomainSnippetOnly,
+		"https://www.docs.example/new": DomainOK,
+	} {
+		sx := newSearXNGServer(t, []map[string]any{{"title": "Old", "url": "https://docs.example/old", "content": "Old snippet"}})
+		defer sx.Close()
+		st := &SearchTools{Engine: NewSearXNGClient(sx.URL, time.Second), Scraper: &fallbackRecordingScraper{
+			resp: &ScrapedContent{Content: strings.Repeat("Scraped text. ", 40), FinalURL: final, Reader: ReaderFirecrawl}}}
+		if got := st.CheckDomains(context.Background(), []string{"docs.example"})[0]; got.Status != want {
+			t.Errorf("final URL %s: check = %+v, want %s", final, got, want)
+		}
+	}
+}
