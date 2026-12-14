@@ -122,7 +122,8 @@ func PrintDiff(w io.Writer, d []DiffLine, noColor bool) {
 	if f, ok := w.(*os.File); ok {
 		_, width = termSize(f)
 	}
-	if noColor || width < 30 || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
+	noColor = EscapesOff(noColor)
+	if noColor || width < 30 {
 		for _, l := range d {
 			for _, row := range diffRows(l, width) {
 				if !noColor {
@@ -244,6 +245,7 @@ func PrintOutcome(w io.Writer, o Outcome, noColor bool) {
 // keep or drop it: one dim line under the reply. "Proposed an edit" is
 // left out under a pending edit, which the line already says.
 func PrintOutcomeNote(w io.Writer, o Outcome, noColor bool) {
+	noColor = EscapesOff(noColor)
 	var parts []string
 	for p := range strings.SplitSeq(o.Note, "; ") {
 		said := o.Pending && (p == "proposed an edit" || p == "revised the proposed edit")

@@ -394,9 +394,9 @@ func (o Options) planStatus(label string) func() {
 	if o.Quiet || o.JSONL {
 		return func() {}
 	}
-	setStatus, stop := StatusSpinner(o.Stderr, label)
+	setStatus, stop := StatusSpinner(o.Stderr, label, o.NoColor)
 	// A log prints the retry notice as a line of its own.
-	o.Assistant.SetProgress(callProgress(setStatus, isTTYWriter(o.Stderr)))
+	o.Assistant.SetProgress(callProgress(setStatus, CanAnimate(o.Stderr, o.NoColor)))
 	return func() {
 		stop()
 		// Hand the logger back once the spinner is gone: it writes to a row

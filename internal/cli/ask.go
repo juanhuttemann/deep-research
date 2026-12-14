@@ -157,7 +157,8 @@ func converse(cmd *cobra.Command, chat *talk) error {
 	for {
 		if tty {
 			noColor, _ := cmd.Flags().GetBool("no-color")
-			fmt.Fprint(cmd.ErrOrStderr(), ui.AskPrompt(noColor))
+			errOut := cmd.ErrOrStderr()
+			fmt.Fprint(errOut, ui.AskPrompt(!wantsColor(errOut, noColor)))
 		}
 		if !in.Scan() {
 			return in.Err()
@@ -175,11 +176,19 @@ func converse(cmd *cobra.Command, chat *talk) error {
 // answer asks one question and prints the answer, and what it did to the
 // report: the diff of the edit proposed or saved, and the note.
 func answer(cmd *cobra.Command, chat *talk, q string) error {
-	_, stop := ui.StatusSpinner(cmd.ErrOrStderr(), "Reading the run's sources")
+	noColor, _ := cmd.Flags().GetBool("no-color")
+	out, errOut := cmd.OutOrStdout(), cmd.ErrOrStderr()
+	stop := func() {}
+	// A question asked by a script gets its answer alone. A piped stdout is
+	// one even with stderr still on the terminal, and StatusSpinner's plain
+	// lines would be as much noise there as its frames. Only stderr is drawn
+	// on, so stdout need only be a terminal, not one that knows its width.
+	if wantsColor(out, noColor) && ui.CanAnimate(errOut, noColor) {
+		_, stop = ui.StatusSpinner(errOut, "Reading the run's sources", noColor)
+	}
 	a, o, err := chat.ask(cmd.Context(), q)
 	stop()
-	noColor, _ := cmd.Flags().GetBool("no-color")
-	out := cmd.OutOrStdout()
+	noColor = !wantsColor(out, noColor)
 	// The diff comes first and the reply under it, which says what was
 	// changed and what to know about it; under the diff, a reply read as
 	// pointing up to it.

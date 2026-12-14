@@ -35,7 +35,8 @@ func runUpdate(cmd *cobra.Command, _ []string) error {
 	if !check && !update.Released(version) {
 		return fmt.Errorf("update: %q is a source build, not a release; rebuild from source or reinstall with the install script", version)
 	}
-	progress, stop := updateSpinner(cmd.ErrOrStderr())
+	noColor, _ := cmd.Flags().GetBool("no-color")
+	progress, stop := updateSpinner(cmd.ErrOrStderr(), noColor)
 	result, err := selfUpdate(cmd.Context(), version, check, progress)
 	// Stopped before anything is printed, so no frame is left on a line
 	// the result shares.
@@ -44,8 +45,7 @@ func runUpdate(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("update: %w", err)
 	}
 	out := cmd.OutOrStdout()
-	noColor, _ := cmd.Flags().GetBool("no-color")
-	color := !noColor && wantsColor(out)
+	color := wantsColor(out, noColor)
 	fmt.Fprintln(out, ui.UpdateStatus(updateOutcome(result), result.Current, result.Latest, color))
 	if result.Updated && result.LeftoverBackup != "" {
 		// Windows locks the running executable, so the update cannot
@@ -80,14 +80,13 @@ func updateOutcome(r update.Result) ui.UpdateOutcome {
 // updateSpinner names each step of the update on a terminal's stderr, so a
 // slow network reads as a step taking long rather than a hang. Anywhere else
 // it prints nothing: StatusSpinner's line-per-status mode would put new lines
-// on the stderr of every script that runs an update. A dumb terminal gets
-// nothing either, since each frame starts with an erase-line escape.
-func updateSpinner(w io.Writer) (progress func(update.Step), stop func()) {
-	f, ok := w.(*os.File)
-	if !ok || !ui.IsTTYFile(f) || os.Getenv("TERM") == "dumb" {
+// on the stderr of every script that runs an update. Nor does it where escape
+// codes are off, since each frame starts with an erase-line escape.
+func updateSpinner(w io.Writer, noColor bool) (progress func(update.Step), stop func()) {
+	if !ui.CanAnimate(w, noColor) {
 		return nil, func() {}
 	}
-	set, stop := ui.StatusSpinner(w, "drsh update")
+	set, stop := ui.StatusSpinner(w, "drsh update", noColor)
 	return func(s update.Step) { set(stepText(s)) }, stop
 }
 

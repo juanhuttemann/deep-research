@@ -3,17 +3,18 @@ package cli
 import (
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
+	"github.com/juanhuttemann/deep-research/internal/ui"
 )
 
 // wantsColor is whether output to w may use colour: on a terminal, unless
-// NO_COLOR or a dumb terminal says not to. serve's log and update's output
-// are often redirected to a file or a script, where escapes are noise.
-func wantsColor(w io.Writer) bool {
-	return isTerminal(w) && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
+// --no-color (noColor), NO_COLOR or a dumb terminal says not to. The output
+// of serve, update and ask is often redirected to a file or a script, where
+// escapes are noise.
+func wantsColor(w io.Writer, noColor bool) bool {
+	return isTerminal(w) && !ui.EscapesOff(noColor)
 }
 
 // serveBanner says where the page is and what its runs will use. It was

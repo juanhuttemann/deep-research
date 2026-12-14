@@ -392,7 +392,7 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 			log := cmd.ErrOrStderr()
 			notice := serveNotice(cmd, d.Config)
 			ready := func(url string) {
-				serveBanner(log, url, reports, d.Config.Describe(), notice.line(), wantsColor(log))
+				serveBanner(log, url, reports, d.Config.Describe(), notice.line(), wantsColor(log, false))
 				if !noOpen {
 					openPage(url, log)
 				}
@@ -1761,11 +1761,10 @@ func runSearchDoctor(cmd *cobra.Command, d Deps) error {
 // StatusSpinner's non-TTY mode would emit extra lines on scripts' stderr, and
 // ANSI erase escapes do not belong under TERM=dumb or NO_COLOR.
 func doctorSpinner(w io.Writer) (progress func(string), stop func()) {
-	f, ok := w.(*os.File)
-	if !ok || !ui.IsTTYFile(f) || os.Getenv("TERM") == "dumb" || os.Getenv("NO_COLOR") != "" {
+	if !ui.CanAnimate(w, false) {
 		return func(string) {}, func() {}
 	}
-	return ui.StatusSpinner(w, "drsh doctor")
+	return ui.StatusSpinner(w, "drsh doctor", false)
 }
 
 // printChecks prints doctor's lines, each with its next step when it failed

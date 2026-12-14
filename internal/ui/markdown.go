@@ -13,7 +13,7 @@ import (
 // FormatMarkdown styles a report for a terminal, preserving the original
 // Markdown for pipes, files, and callers that disable colour.
 func FormatMarkdown(w io.Writer, body string, noColor bool) string {
-	if noColor || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
+	if EscapesOff(noColor) {
 		return body
 	}
 	f, ok := w.(*os.File)

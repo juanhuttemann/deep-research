@@ -738,7 +738,9 @@ too short for the rows shows one that counts the calls running and names the
 one silent longest.
 The clarifying check and the planning, which come before the live frame, show
 the same progress beside their spinner, with the questions or sub-topics
-written so far.
+written so far. Where escape codes are off (`--no-color`, `NO_COLOR` or
+`TERM=dumb`) nothing is animated there: each status is a plain line on stderr,
+as in a log.
 The status lines are not added to the activity tail, so they cannot push the
 source lines out of it; `--jsonl` still carries every one
 (`"transient": true`).
@@ -1112,7 +1114,7 @@ the model proposes an edit instead of answering: you are shown its diff
 above its reply, and nothing is saved. On a terminal the added text is
 rendered as the report is, under a green bar in the margin, and a removed
 paragraph is one struck-out row under a red one; piped or with
-`--no-color` it is a plain `+`/`-` line diff. The serve page shows it the
+`--no-color`, `NO_COLOR` or `TERM=dumb` it is a plain `+`/`-` line diff. The serve page shows it the
 same way, above the reply, with apply and discard under it. Reply to change it ("keep the first
 paragraph"), or say "save it", "discard that" or "undo the last edit". An
 instruction that says to save ("remove the background and save it") saves
@@ -1191,7 +1193,15 @@ in the run's session.
 | Flag | Default | Meaning |
 |---|---|---|
 | `-p`, `--prompt` | | one question; without it, questions are read one per line from stdin |
-| `--no-color` | `false` | print the answer's Markdown as is |
+| `--no-color` | `false` | print the answer's Markdown as is, with no colour and no spinner |
+
+While it waits, `ask` shows a spinner on stderr. It shows none, and prints no
+status line in its place, when stdout or stderr is not a terminal or under
+`--no-color`, `NO_COLOR` or `TERM=dumb`. The same three settings turn all its
+colour off. Without them, each stream is coloured only if it is a terminal:
+the answer, an edit's diff and its note go to stdout, the `ask ▸` prompt to
+stderr. So with stdout piped the answer is plain, while the prompt on the
+terminal keeps its colour.
 
 ## `list`
 
@@ -1655,8 +1665,8 @@ without it.
 
 On a terminal, a spinner on stderr names the step under way: checking the
 latest release, reading the changelog, downloading, installing. It prints
-nothing when stderr is not a terminal (and so never on Windows, where the
-terminal UI is unavailable). The result line (`updated vX -> vY`,
+nothing under `--no-color`, `NO_COLOR` or `TERM=dumb`, or when stderr is not
+a terminal (and so never on Windows, where the terminal UI is unavailable). The result line (`updated vX -> vY`,
 `update available: …`, `up to date (…)`, `latest release: …`) reads the same
 with or without colour; colour is off when stdout is not a terminal, under
 `--no-color`, `NO_COLOR` or `TERM=dumb`.

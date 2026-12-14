@@ -17,6 +17,18 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - `drsh setup scraper --scraper direct` selects the built-in page reader, so a
   script can switch back to it from `none` or another scraper. It was refused,
   and the command's help and errors did not list `direct`.
+- `drsh ask` no longer writes spinner frames, status lines or colour codes into
+  scripts and logs. The spinner shows only when stdout and stderr are both
+  terminals. An edit's diff and note are coloured only when stdout is a
+  terminal, and the `ask ▸` prompt only when stderr is one. `--no-color`,
+  `NO_COLOR` and `TERM=dumb` turn off the spinner and all of these colours.
+  The spinner, diff and note of questions asked in the terminal session follow
+  the same rules.
+- `drsh update` shows no spinner under `NO_COLOR` or `--no-color`, as it
+  already did not under `TERM=dumb`.
+- The planning, the clarifying check and the check of `--domains` print plain
+  status lines instead of an animated spinner under `--no-color`, `NO_COLOR` or
+  `TERM=dumb`.
 
 ## [0.56.0] - 2026-12-13
 

@@ -9,6 +9,7 @@ package ui
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -180,5 +181,65 @@ func TestKeysTypedBeforeRawModeAreCountedNotApplied(t *testing.T) {
 	}
 	if b, err := tr.NextWithin(50 * time.Millisecond); err == nil {
 		t.Errorf("a key typed before the brief was delivered: %q", b)
+	}
+}
+
+// The planning spinner animated under NO_COLOR, --no-color and TERM=dumb,
+// each frame an erase-line escape. There it prints what a log gets: a line
+// per status, so the wait is still explained.
+func TestStatusSpinnerPrintsLinesWhereEscapesAreOff(t *testing.T) {
+	for _, tc := range []struct {
+		name, env, term string
+		noColor         bool
+		animates        bool
+	}{
+		{name: "terminal", term: "xterm-256color", animates: true},
+		{name: "flag", term: "xterm-256color", noColor: true},
+		{name: "environment", term: "xterm-256color", env: "1"},
+		{name: "dumb", term: "dumb"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("NO_COLOR", tc.env)
+			t.Setenv("TERM", tc.term)
+			master, slave := openPTY(t)
+			if err := unix.IoctlSetWinsize(int(master.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 24, Col: 80}); err != nil {
+				t.Skipf("TIOCSWINSZ: %v", err)
+			}
+			set, stop := StatusSpinner(slave, "Planning research", tc.noColor)
+			set("waiting")
+			set("waiting")
+			stop()
+			_ = slave.Close()
+			b, _ := io.ReadAll(master) // ends with EIO once the slave is closed
+			got := strings.ReplaceAll(string(b), "\r\n", "\n")
+			if tc.animates {
+				if !strings.Contains(got, "\r"+eraseLine) {
+					t.Errorf("no animation on a terminal: %q", got)
+				}
+			} else if got != "Planning research\nwaiting\n" {
+				t.Errorf("got %q, want a plain line per status", got)
+			}
+		})
+	}
+}
+
+// A diff and its note coloured their rows under NO_COLOR and TERM=dumb when
+// the caller had not worked that out itself.
+func TestDiffAndNoteArePlainWhereEscapesAreOff(t *testing.T) {
+	o := Outcome{Note: "saved revision 1", Diff: []DiffLine{{"-", "Acme is fast."}, {"+", "Acme is quick."}}}
+	for _, tc := range []struct{ name, env, term string }{
+		{"environment", "1", "xterm-256color"},
+		{"dumb", "", "dumb"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("NO_COLOR", tc.env)
+			t.Setenv("TERM", tc.term)
+			var b bytes.Buffer
+			PrintOutcome(&b, o, false)
+			PrintOutcomeNote(&b, o, false)
+			if got := b.String(); strings.Contains(got, "\x1b") || !strings.Contains(got, "+ Acme is quick.") || !strings.Contains(got, "Saved revision 1.") {
+				t.Errorf("got %q, want the diff and note without escape codes", got)
+			}
+		})
 	}
 }

@@ -64,6 +64,19 @@ func isTTYReader(in io.Reader) bool {
 	return ok && IsTTYFile(f)
 }
 
+// EscapesOff reports whether the user asked for output without escape codes:
+// --no-color (noColor), NO_COLOR, or a dumb terminal, which prints them as
+// text. It is the one rule for colour and for cursor control alike.
+func EscapesOff(noColor bool) bool {
+	return noColor || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb"
+}
+
+// CanAnimate reports whether w may be repainted in place: a terminal, with
+// escape codes not turned off.
+func CanAnimate(w io.Writer, noColor bool) bool {
+	return isTTYWriter(w) && !EscapesOff(noColor)
+}
+
 // formatDuration renders a duration as H:MM:SS (or M:SS under an hour).
 func formatDuration(d time.Duration) string {
 	total := int(d.Seconds())
@@ -83,10 +96,11 @@ func formatDuration(d time.Duration) string {
 // the brief can be drawn — never looks like a hung process. The returned set
 // func appends a live sub-status ("asking <model> for sub-topics", a retry
 // notice) so the wait says what it is waiting on, not just how long it has
-// been. On a non-terminal writer each distinct status is printed on its own
-// line instead, which is what a log or a piped run wants.
-func StatusSpinner(w io.Writer, msg string) (set func(string), stop func()) {
-	if !isTTYWriter(w) {
+// been. Where w cannot be animated (CanAnimate) each distinct status is
+// printed on its own line instead, which is what a log or a piped run wants;
+// a caller whose output must stay clean there checks CanAnimate first.
+func StatusSpinner(w io.Writer, msg string, noColor bool) (set func(string), stop func()) {
+	if !CanAnimate(w, noColor) {
 		_, _ = fmt.Fprintf(w, "%s\n", msg)
 		// Statuses come from the call and from its ticker.
 		var mu sync.Mutex
