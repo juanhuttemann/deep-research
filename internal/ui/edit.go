@@ -91,7 +91,7 @@ func (e *Editor) Begin() (changed bool) {
 	defer e.mu.Unlock()
 	e.did, e.diff, e.changed = nil, nil, false
 	e.parked, e.proposed, e.lost = nil, false, false
-	if ed, err := LoadEdits(e.path); err == nil {
+	if ed, err := loadEdits(e.path); err == nil {
 		changed = ed.Head != e.edits.Head
 		e.edits = ed
 	}
@@ -191,6 +191,17 @@ func (e *Editor) State() string {
 	}
 	return "A proposed edit of the report is pending, not saved. Its diff against the report in effect:\n" +
 		DiffText(Diff(e.edits.ActiveReport(e.meta), e.proposal.Report))
+}
+
+// PendingDiff is the full diff (FullDiff) of the edit pending against the
+// report in effect, and whether one is pending: what /diff shows.
+func (e *Editor) PendingDiff() ([]DiffLine, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.proposal == nil {
+		return nil, false
+	}
+	return FullDiff(e.edits.ActiveReport(e.meta), e.proposal.Report), true
 }
 
 // Replace is one edit of the report's text: find, which must occur in it
@@ -308,11 +319,9 @@ func (e *Editor) Save() (Revision, error) {
 	if p == nil {
 		return Revision{}, e.noneErr("no edit is pending: propose one first")
 	}
-	before := e.edits.ActiveReport(e.meta)
-	r, err := SaveRevision(e.path, e.meta, p.Head, p.Report, p.Note)
-	if ed, lerr := LoadEdits(e.path); lerr == nil {
-		e.edits = ed
-	}
+	before, head := e.edits.ActiveReport(e.meta), e.edits.Head
+	r, snap, err := SaveRevision(e.path, e.meta, p.Head, p.Report, p.Note)
+	e.writtenLocked(e.reloadLocked(head, err != nil && !errors.Is(err, ErrStale)), snap)
 	switch {
 	case errors.Is(err, ErrStale):
 		e.proposal = nil
@@ -337,18 +346,64 @@ func (e *Editor) Save() (Revision, error) {
 	return r, nil
 }
 
+// undoRevision is UndoRevision, a variable so a test can have another
+// session save between the undo and the editor's reading of the edits.
+var undoRevision = UndoRevision
+
+// loadEdits is LoadEdits, a variable so a test can fail the reading of the
+// edits a save or undo has just written.
+var loadEdits = LoadEdits
+
+// reloadLocked reads the edits again after a save or undo, and reports
+// whether it could. When the call failed and the head moved anyway, another
+// session saved or undid between the two: the report now loaded is not the
+// one the conversation was given, and the next turn's Begin, finding it
+// already loaded, would not say so. head is the head the call was made at.
+func (e *Editor) reloadLocked(head int, failed bool) bool {
+	ed, err := loadEdits(e.path)
+	if err != nil {
+		return false
+	}
+	e.edits = ed
+	if !failed || e.edits.Head == head {
+		return true
+	}
+	e.changed = true
+	if e.proposal != nil && e.proposal.Head != e.edits.Head {
+		e.proposal = nil
+		e.did = append(e.did, "dropped the proposed edit: another session changed the report")
+	}
+	return true
+}
+
+// writtenLocked goes on from snap, the edits as a save or undo just wrote
+// them, when they could not be read back: kept as they were, the note, the
+// diff and the conversation's report described the revision the call had
+// replaced.
+func (e *Editor) writtenLocked(loaded bool, snap *Edits) {
+	if !loaded && snap != nil {
+		e.edits = snap
+	}
+}
+
 // Undo takes back the last save. A proposal pending was made from the
 // report the undo replaces, so it goes too.
 func (e *Editor) Undo() (string, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	before := e.edits.ActiveReport(e.meta)
-	undone, now, err := UndoRevision(e.path, e.meta, e.edits.Head)
-	if ed, lerr := LoadEdits(e.path); lerr == nil {
-		e.edits = ed
-	}
+	before, head := e.edits.ActiveReport(e.meta), e.edits.Head
+	undone, snap, err := undoRevision(e.path, e.meta, head)
+	e.writtenLocked(e.reloadLocked(head, err != nil), snap)
 	if err != nil {
 		return "", err
+	}
+	// What is in effect is what was read after the undo, which the diff and
+	// the conversation's report are made from: another session may have
+	// saved in between, and the revision the undo left was then not it.
+	var now *Revision
+	if r := e.edits.Active(); r != nil {
+		c := *r
+		now = &c
 	}
 	msg := fmt.Sprintf("undid revision %d; the original report is in effect", undone)
 	// The model's instructions still hold the report it undid until the

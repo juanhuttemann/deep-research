@@ -2693,6 +2693,22 @@ func TestAskBox(t *testing.T) {
 	}
 }
 
+// The ask ▸ box offers the edit commands first, then every session command,
+// which work there too; the research box, with no report to edit, does not
+// offer them.
+func TestAskCommandsOfferTheEditCommands(t *testing.T) {
+	ask := AskCommandNames()
+	if !slices.Equal(ask[:4], []string{"/save", "/discard", "/undo", "/diff"}) || !slices.Equal(ask[4:], CommandNames()) {
+		t.Errorf("ask commands = %v", ask)
+	}
+	if m := askCompletions("/di"); len(m) != 2 || m[0].Title != "/discard" || m[1].Title != "/diff" {
+		t.Errorf("askCompletions(/di) = %+v", m)
+	}
+	if slices.Contains(CommandNames(), "/save") || len(completions("/sav")) != 0 {
+		t.Error("the research box offers /save")
+	}
+}
+
 // The ask ▸ box reads a key at a time, as the start screen does, so its
 // commands complete. Esc goes back as an empty line does; Ctrl-C and Ctrl-D
 // end the questions, as they did when the terminal read the line.
@@ -2704,15 +2720,20 @@ func TestAskBoxRead(t *testing.T) {
 		{"a question", "  why so fast \r", "why so fast", true},
 		{"tab completes a command", "/r\t\r", "/resume", true},
 		{"enter runs the start of one", "/m\r", "/model", true},
-		{"down moves the highlight", "/\x1b[B\r", "/model", true},
+		{"down moves the highlight", "/\x1b[B\r", "/discard", true},
+		{"enter runs the start of an edit command", "/sa\r", "/save", true},
 		{"empty enter goes back", "\r", "", true},
 		{"esc goes back", "half\x1b", "", true},
 		{"ctrl-c ends", "half\x03", "", false},
 		{"ctrl-d ends", "\x04", "", false},
 		{"tab has no example here", "\tq\r", "q", true},
+		{"a letter that lowers to fewer bytes", "/dİff\r", "/dİff", true},
 	}
 	for _, c := range cases {
-		b := newAskBox(NewRenderer(&bytes.Buffer{}, Theme{}), "new research", nil)
+		// The size of a screen, so each key paints the box and its menu.
+		r := NewRenderer(&bytes.Buffer{}, Theme{})
+		r.rows, r.width = 24, 80
+		b := newAskBox(r, "new research", nil)
 		if got, ok := b.read(NewByteReader([]byte(c.keys))); got != c.want || ok != c.ok {
 			t.Errorf("%s: read = %q, %v; want %q, %v", c.name, got, ok, c.want, c.ok)
 		}

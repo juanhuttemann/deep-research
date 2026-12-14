@@ -1,6 +1,9 @@
 package ui
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // commands are the session's (cli/session.go), offered in a menu under the
 // research ▸ and ask ▸ boxes while a "/" is being typed: its own, then one
@@ -23,26 +26,54 @@ func commands() []Choice {
 	return out
 }
 
+// editCommands are the ask ▸ box's own, ahead of the session's: the serve
+// page's Apply, Discard and Undo, typed, and the pending edit shown whole.
+// They need a report, so the research box does not offer them.
+var editCommands = []Choice{
+	{Title: "/save", Note: "save the proposed edit"},
+	{Title: "/discard", Note: "drop the proposed edit"},
+	{Title: "/undo", Note: "take back the last save"},
+	{Title: "/diff", Note: "show the proposed edit whole"},
+}
+
+// askCommands are the commands under the ask ▸ box: the edit commands, then
+// the session's, which work there too.
+func askCommands() []Choice { return append(slices.Clone(editCommands), commands()...) }
+
 // CommandNames are the commands' names, for saying which there are.
-func CommandNames() []string {
+func CommandNames() []string { return names(commands()) }
+
+// AskCommandNames are the ask ▸ box's commands' names.
+func AskCommandNames() []string { return names(askCommands()) }
+
+func names(cs []Choice) []string {
 	var out []string
-	for _, c := range commands() {
+	for _, c := range cs {
 		out = append(out, c.Title)
 	}
 	return out
 }
 
-// completions is the commands text is the start of, while it can still be
-// one: a "/" and no space. A command typed whole comes first, so it is the
-// one highlighted and the one Enter runs: /mode is the start of /model,
+// completions is the research box's commands text is the start of.
+func completions(text string) []Choice { return commandsFor(commands(), text) }
+
+// askCompletions is the ask ▸ box's commands text is the start of.
+func askCompletions(text string) []Choice { return commandsFor(askCommands(), text) }
+
+// commandsFor is the commands of cs text is the start of, while it can still
+// be one: a "/" and no space. A command typed whole comes first, so it is
+// the one highlighted and the one Enter runs: /mode is the start of /model,
 // which is listed before it, and Enter on "/mode" opened the model picker.
-func completions(text string) []Choice {
-	if !strings.HasPrefix(text, "/") || strings.ContainsAny(text, " \t\n") {
+func commandsFor(cs []Choice, text string) []Choice {
+	// Commands are ASCII, and so is what can start one: lowered, "/dİff"
+	// matched /diff in fewer bytes than were typed, and the menu, which
+	// bolds the typed part of each title, sliced past the title's end.
+	if !strings.HasPrefix(text, "/") || strings.ContainsAny(text, " \t\n") || !isASCII(text) {
 		return nil
 	}
 	typed := strings.ToLower(text)
 	var out []Choice
-	for _, c := range commands() {
+	for _, c := range cs {
 		switch {
 		case c.Title == typed:
 			out = append([]Choice{c}, out...)
@@ -69,6 +100,15 @@ type commandEditor struct {
 	// back into an empty box; hist is the one shown, -1 for none.
 	history []string
 	hist    int
+	// menu is the commands text is the start of; nil is the research box's.
+	menu func(text string) []Choice
+}
+
+func (e *commandEditor) complete(text string) []Choice {
+	if e.menu != nil {
+		return e.menu(text)
+	}
+	return completions(text)
 }
 
 // read takes a line, its keys handled as the menu needs; an empty line is
@@ -105,7 +145,7 @@ func (e *commandEditor) arrow(k byte) {
 	case 'A':
 		e.at = max(e.at-1, 0)
 	case 'B':
-		e.at = max(min(e.at+1, len(completions(e.text))-1), 0)
+		e.at = max(min(e.at+1, len(e.complete(e.text))-1), 0)
 	}
 	e.paint(e.text, e.at, e.cursor)
 }
@@ -117,7 +157,7 @@ func (e *commandEditor) arrow(k byte) {
 // line's and the command menu's again.
 func (e *commandEditor) recall(up bool, text string) (string, bool) {
 	browsing := e.hist >= 0 && e.hist < len(e.history) && text == e.history[e.hist]
-	if len(e.history) == 0 || !browsing && text != "" || len(completions(text)) > 0 {
+	if len(e.history) == 0 || !browsing && text != "" || len(e.complete(text)) > 0 {
 		return "", false
 	}
 	if !browsing {
@@ -142,7 +182,7 @@ func (e *commandEditor) recall(up bool, text string) (string, bool) {
 // pick is t, or the highlighted command when t is the start of one: Enter
 // on "/r" runs /resume rather than reporting an unknown command.
 func (e *commandEditor) pick(t string) string {
-	if m := completions(t); len(m) > 0 {
+	if m := e.complete(t); len(m) > 0 {
 		return m[min(e.at, len(m)-1)].Title
 	}
 	return t
@@ -171,24 +211,70 @@ func (r *Renderer) armQuit(note string) func(armed bool) {
 }
 
 // commandBlock is what a box shows under its lower rule, a blank row under
-// it as every screen ends: the command menu while a command is typed, keys
-// otherwise. esc is what Esc does there.
-func (r *Renderer) commandBlock(text string, at int, keys, esc string) []string {
-	m := completions(text)
+// it as every screen ends: the command menu m, the commands text is the
+// start of, while a command is typed, keys otherwise. esc is what Esc does
+// there. room is how many rows the block may take, 0 for any: a menu taller
+// than the screen is shown a window of it that keeps the highlighted row.
+func (r *Renderer) commandBlock(text string, m []Choice, at, room int, keys, esc string) []string {
 	if r.quitNote != "" && text == "" {
-		return []string{"  " + r.T.yellow(r.quitNote), ""}
+		return fitRows([]string{"  " + r.T.yellow(r.quitNote), ""}, room)
 	}
 	if len(m) == 0 {
-		return []string{"  " + r.T.hints(keys), ""}
+		return fitRows([]string{"  " + r.T.hints(keys), ""}, room)
 	}
 	n := len(text)
-	out := make([]string, 0, len(m)+3)
-	for i, c := range m {
+	at = min(at, len(m)-1)
+	// On a short screen the menu keeps a row for the highlighted command;
+	// the blank rows and the keys under it go first, the last blank first.
+	pad := 3
+	if room > 0 {
+		pad = min(3, max(room-1, 0))
+	}
+	from, to := menuWindow(len(m), at, room-pad)
+	out := make([]string, 0, to-from+3)
+	for i := from; i < to; i++ {
+		c := m[i]
 		row := "    " + r.T.bold(c.Title[:n]) + r.T.gray(c.Title[n:])
-		if i == min(at, len(m)-1) {
+		if i == at {
 			row = "  " + r.T.magenta("▸ ") + r.T.bold(c.Title[:n]) + c.Title[n:]
 		}
 		out = append(out, row+"  "+r.T.gray(c.Note))
 	}
-	return append(out, "", "  "+r.T.hints("[tab] complete   [enter] run   [↑↓] move   [esc] "+esc), "")
+	foot := []string{"", "  " + r.T.hints("[tab] complete   [enter] run   [↑↓] move   [esc] "+esc), ""}
+	switch pad {
+	case 2:
+		foot = foot[:2]
+	case 1:
+		foot = foot[1:2]
+	case 0:
+		foot = nil
+	}
+	return append(out, foot...)
+}
+
+// fitRows is rows cut to room, 0 for any.
+func fitRows(rows []string, room int) []string {
+	if room > 0 && len(rows) > room {
+		return rows[:room]
+	}
+	return rows
+}
+
+// menuWindow is the rows of an n-row menu shown in fit rows (fit <= 0 or
+// enough: all of them), placed so the highlighted row at is among them.
+func menuWindow(n, at, fit int) (from, to int) {
+	if fit <= 0 || n <= fit {
+		return 0, n
+	}
+	from = min(max(at-fit+1, 0), n-fit)
+	return from, from + fit
+}
+
+func isASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }

@@ -3,6 +3,8 @@ package ui
 import (
 	"strings"
 	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // Display-width helpers. The live frame must fit the terminal exactly: a line
@@ -45,6 +47,7 @@ func isWideRune(r rune) bool {
 // ☕, ✅, ⭐).
 var wideRanges = [...][2]rune{
 	{0x1100, 0x115f}, // Hangul Jamo
+	{0x2329, 0x232a}, // angle brackets (〈)
 	{0x231a, 0x231b}, {0x23e9, 0x23ec}, {0x23f0, 0x23f0}, {0x23f3, 0x23f3}, {0x25fd, 0x25fe},
 	{0x2614, 0x2615}, {0x2648, 0x2653}, {0x267f, 0x267f}, {0x2693, 0x2693}, {0x26a1, 0x26a1},
 	{0x26aa, 0x26ab}, {0x26bd, 0x26be}, {0x26c4, 0x26c5}, {0x26ce, 0x26ce}, {0x26d4, 0x26d4},
@@ -52,12 +55,18 @@ var wideRanges = [...][2]rune{
 	{0x2705, 0x2705}, {0x270a, 0x270b}, {0x2728, 0x2728}, {0x274c, 0x274c}, {0x274e, 0x274e},
 	{0x2753, 0x2755}, {0x2757, 0x2757}, {0x2795, 0x2797}, {0x27b0, 0x27b0}, {0x27bf, 0x27bf},
 	{0x2b1b, 0x2b1c}, {0x2b50, 0x2b50}, {0x2b55, 0x2b55},
+	{0x2630, 0x2637}, {0x268a, 0x268f}, // trigrams and monograms (☰)
 	{0x2e80, 0xa4cf}, // CJK radicals through Yi
+	{0xa960, 0xa97f}, // Hangul Jamo extended-A
 	{0xac00, 0xd7a3}, // Hangul syllables
 	{0xf900, 0xfaff}, // CJK compatibility ideographs
+	{0xfe10, 0xfe19}, // vertical forms
 	{0xfe30, 0xfe6f}, // CJK compatibility forms
 	{0xff00, 0xff60}, // fullwidth forms
 	{0xffe0, 0xffe6},
+	{0x16fe0, 0x16ff6}, {0x17000, 0x18df2}, // Tangut, Khitan and their marks
+	{0x1aff0, 0x1affe}, {0x1b000, 0x1b2fb}, // Kana supplements and extensions, Nushu
+	{0x1d300, 0x1d356}, {0x1d360, 0x1d376}, // Tai Xuan Jing symbols, counting rods
 	{0x1f004, 0x1f004}, {0x1f0cf, 0x1f0cf}, {0x1f18e, 0x1f18e}, {0x1f191, 0x1f19a}, // 🀄 🃏 🆎 🆑-🆚
 	{0x1f200, 0x1f2ff}, // enclosed ideographic supplement (🈁)
 	{0x1f300, 0x1f9ff}, // emoji
@@ -192,6 +201,29 @@ func OneLine(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
+// grapheme is one character as a reader sees it, and its columns.
+type grapheme struct {
+	s string
+	w int
+}
+
+// graphemes splits s where a row may be broken inside a word: between the
+// characters a reader sees, not their runes. Broken between runes, a thumb
+// was left on one row and its skin tone, a swatch, on the next. The widths
+// are the frame's (dispWidth).
+func graphemes(s string) []grapheme {
+	var out []grapheme
+	for len(s) > 0 {
+		c, _ := ansi.FirstGraphemeCluster(s, ansi.GraphemeWidth)
+		if c == "" {
+			c = s
+		}
+		out = append(out, grapheme{c, dispWidth(c)})
+		s = s[len(c):]
+	}
+	return out
+}
+
 // wrapWords breaks plain text onto lines of at most width display columns,
 // splitting on spaces. A word too long for any line is hard-broken so it can
 // never overflow the frame. Input is assumed free of ANSI escapes: colour is
@@ -211,21 +243,21 @@ func wrapWords(s string, width int) []string {
 		}
 	}
 	for word := range strings.FieldsSeq(s) {
-		wordW := 0
-		for _, r := range word {
-			wordW += runeWidth(r)
-		}
+		// Measured as the frame measures (forEachCell): rune by rune, a
+		// symbol made an emoji by the selector after it counted one column
+		// of the two it is drawn in, and its row ran past the width.
+		wordW := dispWidth(word)
 		if lineW > 0 && lineW+1+wordW > width {
 			flush()
 		}
 		if wordW > width {
 			flush()
-			for _, r := range word {
-				if lineW+runeWidth(r) > width {
+			for _, c := range graphemes(word) {
+				if lineW+c.w > width {
 					flush()
 				}
-				line.WriteRune(r)
-				lineW += runeWidth(r)
+				line.WriteString(c.s)
+				lineW += c.w
 			}
 			continue
 		}

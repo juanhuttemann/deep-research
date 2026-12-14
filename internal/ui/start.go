@@ -83,7 +83,7 @@ func (r *Renderer) startLines() []string {
 	if row := r.startSettingsRow(); row != "" && len(completions(r.promptText)) == 0 {
 		out = append(out, row)
 	}
-	out = append(out, r.commandBlock(r.promptText, r.commandAt,
+	out = append(out, r.commandBlock(r.promptText, completions(r.promptText), r.commandAt, 0,
 		"[enter] research   [ctrl+j] new line   [/] settings", "quit")...)
 	if r.briefNote != "" {
 		// Each line of the note wrapped on its own: a model switch says

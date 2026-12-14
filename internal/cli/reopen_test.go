@@ -38,7 +38,7 @@ func TestReopenedRunShowsItsFactCheckCounts(t *testing.T) {
 	if got := reopened(); !strings.Contains(got, "Ice is less dense. Fact-check: "+counts) {
 		t.Errorf("the reopened report lacks its counts:\n%s", got)
 	}
-	if _, err := ui.SaveRevision(path, m, 0, "Shorter.", "cut"); err != nil {
+	if _, _, err := ui.SaveRevision(path, m, 0, "Shorter.", "cut"); err != nil {
 		t.Fatal(err)
 	}
 	if got := reopened(); !strings.Contains(got, "Shorter. Fact-check (original): "+counts) {

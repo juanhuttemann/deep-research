@@ -1452,7 +1452,7 @@ func askedAndEditedRun(t *testing.T, dir string) (string, map[string][]byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rev, err := ui.SaveRevision(stem+".json", m, 0, m.Report+"\n\nEdited.", "an edit"); err != nil || rev.MD != filepath.Base(stem)+".r1.md" {
+	if rev, _, err := ui.SaveRevision(stem+".json", m, 0, m.Report+"\n\nEdited.", "an edit"); err != nil || rev.MD != filepath.Base(stem)+".r1.md" {
 		t.Fatalf("revision %+v: %v", rev, err)
 	}
 	before := map[string][]byte{}

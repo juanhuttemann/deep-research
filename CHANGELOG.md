@@ -5,8 +5,28 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `/save`, `/discard` and `/undo` at the terminal's `ask ▸` prompt and in
+  `drsh ask` keep, drop or take back a report edit at once, without a model
+  call, as the serve page's buttons do. `/diff` prints the pending edit
+  whole. The `/` menu under the `ask ▸` box lists them, and the note under a
+  pending edit names them.
+
 ### Fixed
 
+- The plain diff of a report edit (`--no-color`, `NO_COLOR`, `TERM=dumb`)
+  cut a removed paragraph to one line on a terminal. It now wraps it whole,
+  as it does added text.
+- An undo refused because another session had saved an edit of the same
+  report since left the conversation answering from the report before that
+  save, and kept a proposed edit made from it. It now moves to the report in
+  effect and drops that edit.
+- The `/` menu under the `ask ▸` box no longer runs past the foot of a short
+  terminal: it scrolls with the highlighted command.
+- Text wrapped in the terminal no longer splits an emoji from its skin tone or
+  a letter from its accent, and measures `〈`, some East Asian scripts and a
+  few symbols at their full width, which ran a row past the edge.
 - Under `--domains`, when Firecrawl, Exa or Tavily reports that a listed page
   ended on a site off the list, the scraped text is discarded and the page
   keeps its search snippet, if it has one, marked `off_scope`. The check of

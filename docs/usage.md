@@ -212,6 +212,9 @@ runs it.
   does (Esc closes it). The list
   lasts for the session and is not saved. `/resume` ignores it: a
   checkpoint continues on the sites it was started with.
+- `/save`, `/discard`, `/undo` and `/diff`, at the `ask ▸` box only, act on
+  an edit of the open report without asking the model; see
+  [Editing the report](#editing-the-report).
 - `/reshape`, at the `ask ▸` box, writes the open report again in another
   format, length or table amount, in one model call; see
   [`reshape`](#reshape). On the start screen it says to open a report first.
@@ -1114,9 +1117,18 @@ the model proposes an edit instead of answering: you are shown its diff
 above its reply, and nothing is saved. On a terminal the added text is
 rendered as the report is, under a green bar in the margin, and a removed
 paragraph is one struck-out row under a red one; piped or with
-`--no-color`, `NO_COLOR` or `TERM=dumb` it is a plain `+`/`-` line diff. The serve page shows it the
+`--no-color`, `NO_COLOR` or `TERM=dumb` it is a plain `+`/`-` line diff,
+added and removed paragraphs wrapped whole. The serve page shows it the
 same way, above the reply, with apply and discard under it. Reply to change it ("keep the first
-paragraph"), or say "save it", "discard that" or "undo the last edit". An
+paragraph"), or say "save it", "discard that" or "undo the last edit". In
+the terminal, `/save`, `/discard` and `/undo` do the same at once, without
+asking the model, as the serve page's buttons do, and `/diff` prints the
+pending edit's whole line diff: every changed line wrapped and none cut
+short, blank lines and indentation as written, and a line holding a tab,
+trailing spaces, a carriage return or another character that prints as
+nothing shown in quotes with its escapes (`"\tcode"`, `"a line  "`).
+They work at the `ask ▸` prompt and in `drsh ask`'s line-by-line mode; the
+next question's model is told what they did. An
 instruction that says to save ("remove the background and save it") saves
 in the same turn. A request that can be read more than one way is proposed
 on its likelier reading ("summarize in one sentence" adds a summary at the
@@ -1186,7 +1198,9 @@ The new report is printed and takes the next question.
 
 A run watched in the terminal UI takes questions under "Ask about this
 report" once its report is printed, in an `ask ▸` box with its keys under
-it; an empty line, Esc, Ctrl-D or Ctrl-C twice ends them, and `/resume` and `/model` work as
+it; an empty line, Esc, Ctrl-D or Ctrl-C twice ends them, `/save`,
+`/discard`, `/undo` and `/diff` act on the report's edits ([Editing the
+report](#editing-the-report)), and `/resume` and `/model` work as
 in [a bare `drsh`](#a-bare-drsh). Those questions, unlike `ask`'s, are kept
 in the run's session.
 

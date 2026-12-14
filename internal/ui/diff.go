@@ -5,7 +5,9 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
+	"unicode"
 )
 
 // DiffLine is one line of a report edit's diff: Op is ' ' for a line both
@@ -24,14 +26,26 @@ const diffContext = 1
 // left out: in Markdown they only separate paragraphs, and a diff full of
 // them read as changes to nothing.
 func Diff(a, b string) []DiffLine {
-	all := lineDiff(nonBlank(a), nonBlank(b))
+	return withContext(lineDiff(nonBlank(a), nonBlank(b)))
+}
+
+// FullDiff is the diff /diff shows: every line as written, blank ones too,
+// so an edit that only joins two paragraphs or a trailing newline still has
+// a diff. The context around a change reaches past blank lines to one with
+// words, which places it.
+func FullDiff(a, b string) []DiffLine {
+	return withContext(lineDiff(strings.Split(a, "\n"), strings.Split(b, "\n")))
+}
+
+// withContext is all with only the kept lines near a change: diffContext of
+// them with words, and the blank ones between.
+func withContext(all []DiffLine) []DiffLine {
 	keep := make([]bool, len(all))
 	for i, d := range all {
-		if d.Op == " " {
-			continue
-		}
-		for j := max(0, i-diffContext); j <= min(len(all)-1, i+diffContext); j++ {
-			keep[j] = true
+		if d.Op != " " {
+			keep[i] = true
+			markContext(all, keep, i, -1)
+			markContext(all, keep, i, 1)
 		}
 	}
 	var out []DiffLine
@@ -50,6 +64,18 @@ func Diff(a, b string) []DiffLine {
 	return out
 }
 
+// markContext keeps the kept lines from the change at i in direction step
+// until diffContext of them with words are kept or another change is met.
+func markContext(all []DiffLine, keep []bool, i, step int) {
+	words := 0
+	for j := i + step; j >= 0 && j < len(all) && all[j].Op == " " && words < diffContext; j += step {
+		keep[j] = true
+		if strings.TrimSpace(all[j].Text) != "" {
+			words++
+		}
+	}
+}
+
 func nonBlank(s string) []string {
 	var out []string
 	for line := range strings.SplitSeq(s, "\n") {
@@ -60,23 +86,52 @@ func nonBlank(s string) []string {
 	return out
 }
 
-// lineDiff is the longest-common-subsequence diff of two line lists. A
-// report is a few hundred lines at most, so the quadratic table is small.
+// maxDiffCells bounds lineDiff's table, about two thousand changed lines
+// against two thousand: /diff compares blank lines too, and a table of every
+// pair of them in a very long report asked for gigabytes.
+const maxDiffCells = 1 << 22
+
+// lineDiff is the longest-common-subsequence diff of two line lists. The
+// lines both share at the start are kept without a table, which would keep
+// them too. Those they share at the end are left out of it only when it
+// would be past maxDiffCells: of a heading repeated in an appended section,
+// skipping them first marked the old one as added and the new one as kept.
+// What is past the cap even so is shown removed, then added: still exact, no
+// longer the shortest. A report is a few hundred lines at most, so none real
+// gets there.
 func lineDiff(a, b []string) []DiffLine {
-	n, m := len(a), len(b)
-	lcs := make([][]int, n+1)
-	for i := range lcs {
-		lcs[i] = make([]int, m+1)
+	pre := 0
+	for pre < min(len(a), len(b)) && a[pre] == b[pre] {
+		pre++
 	}
-	for i := n - 1; i >= 0; i-- {
-		for j := m - 1; j >= 0; j-- {
-			if a[i] == b[j] {
-				lcs[i][j] = lcs[i+1][j+1] + 1
-			} else {
-				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
-			}
+	out := appendLines(nil, " ", a[:pre])
+	a, b = a[pre:], b[pre:]
+	suf := 0
+	if !tableFits(a, b) {
+		for suf < min(len(a), len(b)) && a[len(a)-1-suf] == b[len(b)-1-suf] {
+			suf++
 		}
 	}
+	out = append(out, tableDiff(a[:len(a)-suf], b[:len(b)-suf])...)
+	return appendLines(out, " ", a[len(a)-suf:])
+}
+
+func tableFits(a, b []string) bool { return (len(a)+1)*(len(b)+1) <= maxDiffCells }
+
+func appendLines(out []DiffLine, op string, lines []string) []DiffLine {
+	for _, l := range lines {
+		out = append(out, DiffLine{op, l})
+	}
+	return out
+}
+
+// tableDiff is lineDiff of the lines left to compare.
+func tableDiff(a, b []string) []DiffLine {
+	n, m := len(a), len(b)
+	if n == 0 || m == 0 || !tableFits(a, b) {
+		return appendLines(appendLines(nil, "-", a), "+", b)
+	}
+	lcs := lcsTable(a, b)
 	var out []DiffLine
 	i, j := 0, 0
 	for i < n || j < m {
@@ -94,6 +149,26 @@ func lineDiff(a, b []string) []DiffLine {
 		}
 	}
 	return out
+}
+
+// lcsTable holds, at [i][j], the length of the longest common subsequence
+// of a[i:] and b[j:].
+func lcsTable(a, b []string) [][]int {
+	n, m := len(a), len(b)
+	lcs := make([][]int, n+1)
+	for i := range lcs {
+		lcs[i] = make([]int, m+1)
+	}
+	for i := n - 1; i >= 0; i-- {
+		for j := m - 1; j >= 0; j-- {
+			if a[i] == b[j] {
+				lcs[i][j] = lcs[i+1][j+1] + 1
+			} else {
+				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
+			}
+		}
+	}
+	return lcs
 }
 
 // DiffText is a diff as plain text, one line per line with its op ahead of
@@ -116,26 +191,44 @@ const diffGutter = "  "
 // struck-out row under a red one, the user having just read it; kept lines
 // one dim row. Raw Markdown in red and green, a line per paragraph, read as
 // a patch to review rather than a report to read. Elsewhere (a pipe, a file,
-// --no-color) it is the plain line diff, every word kept.
+// --no-color) it is the plain line diff, every added and removed word kept:
+// a removed paragraph cut to a row hid what a save would take out.
 func PrintDiff(w io.Writer, d []DiffLine, noColor bool) {
-	width := 0
-	if f, ok := w.(*os.File); ok {
-		_, width = termSize(f)
-	}
+	width := writerWidth(w)
 	noColor = EscapesOff(noColor)
 	if noColor || width < 30 {
-		for _, l := range d {
-			for _, row := range diffRows(l, width) {
-				if !noColor {
-					row = diffColor[l.Op] + row + cReset
-				}
-				_, _ = fmt.Fprintln(w, row)
-			}
-		}
+		plainDiff(w, d, width, noColor, false)
 		return
 	}
 	for _, row := range styledDiff(d, width) {
 		_, _ = fmt.Fprintln(w, row)
+	}
+}
+
+// PrintFullDiff writes a diff as the plain line diff with nothing cut, kept
+// lines included: /diff, for reading every word of an edit before saving it.
+func PrintFullDiff(w io.Writer, d []DiffLine, noColor bool) {
+	plainDiff(w, d, writerWidth(w), EscapesOff(noColor), true)
+}
+
+func writerWidth(w io.Writer) int {
+	if f, ok := w.(*os.File); ok {
+		_, width := termSize(f)
+		return width
+	}
+	return 0
+}
+
+// plainDiff writes d a line per line, each wrapped in width columns; whole
+// wraps the kept lines too, which otherwise are one row.
+func plainDiff(w io.Writer, d []DiffLine, width int, noColor, whole bool) {
+	for _, l := range d {
+		for _, row := range diffRows(l, width, whole) {
+			if !noColor {
+				row = diffColor[l.Op] + row + cReset
+			}
+			_, _ = fmt.Fprintln(w, row)
+		}
 	}
 }
 
@@ -210,25 +303,123 @@ func stripANSI(s string) string { return ansiSeq.ReplaceAllString(s, "") }
 var diffColor = map[string]string{"-": "\x1b[31m", "+": "\x1b[32m", " ": "\x1b[2m"}
 
 // diffRows lays out one diff line in width columns, or as one line when the
-// width is unknown (a pipe or a file, which keep every word).
-func diffRows(l DiffLine, width int) []string {
+// width is unknown (a pipe or a file, which keep every word). An added or
+// removed line wraps; a kept line, which only places the change, is cut to
+// a row unless whole is set.
+func diffRows(l DiffLine, width int, whole bool) []string {
 	lead := diffGutter + l.Op + " "
-	text := strings.TrimSpace(l.Text)
+	text, wrap := strings.TrimSpace(l.Text), wrapWords
+	switch {
+	case whole:
+		text, wrap = shownExactly(l.Text), wrapKept
+	case l.Op == "-":
+		// The spaces in a removed line are part of what a save takes out.
+		wrap = wrapKept
+	}
 	room := width - dispWidth(lead)
-	if width <= 0 || room < 20 {
+	// A diff wraps on any screen it has a column for: one long row on a
+	// narrow screen was wrapped by the terminal, under no gutter.
+	if width <= 0 || room <= 0 {
 		return []string{lead + text}
 	}
-	if l.Op != "+" {
+	// A tab measures as nothing and is drawn up to eight columns wide: left
+	// in, a row counted as fitting ran past the edge and lost its gutter.
+	// None is left in a whole line, which shownExactly quotes.
+	text = strings.ReplaceAll(text, "\t", "    ")
+	if l.Op == " " && !whole {
 		return []string{lead + clip(text, room)}
 	}
 	var rows []string
-	for i, row := range wrapWords(text, room) {
+	for i, row := range wrap(text, room) {
 		if i > 0 {
 			lead = strings.Repeat(" ", dispWidth(lead))
 		}
 		rows = append(rows, lead+row)
 	}
 	return rows
+}
+
+// shownExactly is a line as /diff shows it: as it is, or quoted with Go's
+// escapes ("\tcode", "a line  ", "end\r") when it holds what reads as
+// nothing or as something else: a tab, a carriage return or another control
+// character, a space that is not one, a mark that draws nothing (drawsNothing),
+// spaces it ends in, or a quote it starts with, which a quoted line would
+// read as. Signs for them (→ for a tab, · for a space) were ambiguous with
+// the same signs written in the report.
+func shownExactly(s string) string {
+	plain := !strings.HasPrefix(s, `"`) && !strings.HasSuffix(s, " ")
+	for _, r := range s {
+		if r != ' ' && !strconv.IsPrint(r) || drawsNothing(r) {
+			plain = false
+			break
+		}
+	}
+	if plain {
+		return s
+	}
+	// strconv.Quote keeps what Go counts as printable, invisible marks
+	// among them; its own escapes are ASCII, so any left are the line's.
+	var sb strings.Builder
+	for _, r := range strconv.Quote(s) {
+		switch {
+		case !drawsNothing(r):
+			sb.WriteRune(r)
+		case r > 0xffff:
+			fmt.Fprintf(&sb, `\U%08x`, r)
+		default:
+			fmt.Fprintf(&sb, `\u%04x`, r)
+		}
+	}
+	return sb.String()
+}
+
+// drawsNothing reports whether r is a mark Go counts as printable that draws
+// nothing: a combining grapheme joiner, a variation selector, a Hangul
+// filler. A line with one removed read the same as before.
+func drawsNothing(r rune) bool {
+	return unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) || unicode.Is(unicode.Variation_Selector, r)
+}
+
+// wrapKept wraps s at spaces in room columns, as wrapWords does, but keeps
+// every character as written, indentation included: the rows put together
+// are s. A row breaks before the spaces it breaks at, which start the next,
+// one column in: dropped, a line with a space there read as one without it,
+// and collapsed, an edit that indents a line into a code block read the
+// same on both sides. A word longer than the row breaks between characters
+// as a reader sees them (graphemes).
+func wrapKept(s string, room int) []string {
+	cells := graphemes(s)
+	text := func(cs []grapheme) string {
+		var sb strings.Builder
+		for _, c := range cs {
+			sb.WriteString(c.s)
+		}
+		return sb.String()
+	}
+	var rows []string
+	for {
+		// A break goes before a run of spaces that follows a word, so the
+		// indentation a row starts with is never one: looking no further
+		// than the row, a line indented by a million spaces did not rescan
+		// them for each row.
+		cut, sp, w := 0, -1, 0
+		for ; cut < len(cells); cut++ {
+			if w+cells[cut].w > room {
+				break
+			}
+			if cut > 0 && cells[cut].s == " " && cells[cut-1].s != " " {
+				sp = cut
+			}
+			w += cells[cut].w
+		}
+		if cut == len(cells) {
+			return append(rows, text(cells))
+		}
+		if sp < 0 {
+			sp = max(cut, 1)
+		}
+		rows, cells = append(rows, text(cells[:sp])), cells[sp:]
+	}
 }
 
 // PrintOutcome shows the diff of what a turn did to the report. It comes
@@ -258,7 +449,7 @@ func PrintOutcomeNote(w io.Writer, o Outcome, noColor bool) {
 		line = strings.ToUpper(line[:1]) + line[1:] + "."
 	}
 	if o.Pending {
-		line = strings.TrimSpace(line + ` Not saved yet: "save it" keeps it, "discard that" drops it, or say what to change.`)
+		line = strings.TrimSpace(line + ` Not saved yet: /save keeps it, /discard drops it, /diff shows it whole, or say what to change.`)
 	}
 	if line == "" {
 		return

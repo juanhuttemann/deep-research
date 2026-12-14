@@ -2,10 +2,15 @@ package ui
 
 import (
 	"errors"
+	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // editRun writes a finished run and returns its .json path and record.
@@ -174,11 +179,11 @@ func TestDuplicateSaveIsOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := e.proposal
-	r1, err := SaveRevision(path, m, p.Head, p.Report, "")
+	r1, _, err := SaveRevision(path, m, p.Head, p.Report, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	r2, err := SaveRevision(path, m, p.Head, p.Report, "")
+	r2, _, err := SaveRevision(path, m, p.Head, p.Report, "")
 	if err != nil || r2.N != r1.N {
 		t.Fatalf("second save = %d, %v; want revision %d again", r2.N, err, r1.N)
 	}
@@ -217,16 +222,21 @@ func TestDiffKeepsContext(t *testing.T) {
 	}
 }
 
-// On a terminal an added paragraph wraps under its marker and a removed one
-// is cut to a row: unwrapped, a replaced section ran off the screen and
-// buried the text replacing it.
+// On a terminal an added or removed paragraph wraps under its marker and a
+// kept one is cut to a row: unwrapped, a replaced section ran off the
+// screen, and the kept lines only place the change.
 func TestDiffFitsTheTerminal(t *testing.T) {
 	long := strings.Repeat("word ", 30)
-	del := diffRows(DiffLine{"-", long}, 40)
-	if len(del) != 1 || dispWidth(del[0]) > 40 || !strings.HasSuffix(del[0], "…") {
-		t.Errorf("removed line = %q, want one clipped row", del)
+	keep := diffRows(DiffLine{" ", long}, 40, false)
+	if len(keep) != 1 || dispWidth(keep[0]) > 40 || !strings.HasSuffix(keep[0], "…") {
+		t.Errorf("kept line = %q, want one clipped row", keep)
 	}
-	add := diffRows(DiffLine{"+", long}, 40)
+	for _, op := range []string{"-", "+"} {
+		if got := diffRows(DiffLine{op, long}, 40, false); strings.Count(strings.Join(got, " "), "word") != 30 {
+			t.Errorf("%s line = %q, want every word kept", op, got)
+		}
+	}
+	add := diffRows(DiffLine{"+", long}, 40, false)
 	if len(add) < 2 || !strings.HasPrefix(add[0], "  + ") || !strings.HasPrefix(add[1], "    word") {
 		t.Errorf("added line = %q, want wrapped under its marker", add)
 	}
@@ -235,7 +245,7 @@ func TestDiffFitsTheTerminal(t *testing.T) {
 			t.Errorf("row %q is wider than the terminal", r)
 		}
 	}
-	if got := diffRows(DiffLine{"+", long}, 0); len(got) != 1 || !strings.Contains(got[0], strings.TrimSpace(long)) {
+	if got := diffRows(DiffLine{"+", long}, 0, false); len(got) != 1 || !strings.Contains(got[0], strings.TrimSpace(long)) {
 		t.Errorf("piped line = %q, want every word on one line", got)
 	}
 }
@@ -245,7 +255,7 @@ func TestDiffFitsTheTerminal(t *testing.T) {
 func TestOutcomeNoteUnderAPendingEdit(t *testing.T) {
 	var sb strings.Builder
 	PrintOutcomeNote(&sb, Outcome{Note: "proposed an edit; revised the proposed edit", Pending: true}, true)
-	if got := sb.String(); strings.Contains(got, "roposed an edit") || !strings.Contains(got, `"save it" keeps it`) {
+	if got := sb.String(); strings.Contains(got, "roposed an edit") || !strings.Contains(got, "/save keeps it") {
 		t.Errorf("note = %q", got)
 	}
 }
@@ -276,6 +286,315 @@ func TestStyledDiffReadsAsTheReport(t *testing.T) {
 		}
 		if dispWidth(stripANSI(r)) > 80 {
 			t.Errorf("row %q is wider than the terminal", stripANSI(r))
+		}
+	}
+}
+
+// /diff shows a pending edit whole: kept lines wrap too, and nothing is cut.
+func TestFullDiffKeepsEveryWord(t *testing.T) {
+	long := strings.Repeat("word ", 30)
+	if got := diffRows(DiffLine{" ", long}, 40, true); len(got) < 2 || strings.Contains(strings.Join(got, ""), "…") {
+		t.Errorf("kept line in a full diff = %q, want it wrapped whole", got)
+	}
+	var sb strings.Builder
+	PrintFullDiff(&sb, []DiffLine{{" ", long}, {"-", long}, {"+", "new"}}, true)
+	if got := sb.String(); strings.Count(got, "word") != 60 || !strings.Contains(got, "  + new") || strings.Contains(got, "\x1b") {
+		t.Errorf("full diff = %q", got)
+	}
+}
+
+// PendingDiff is the edit pending against the report in effect, and nothing
+// once it is dropped.
+func TestPendingDiff(t *testing.T) {
+	path, m := editRun(t)
+	e := newTestEditor(t, path, m)
+	if d, ok := e.PendingDiff(); ok || d != nil {
+		t.Errorf("diff with nothing pending = %+v, %v", d, ok)
+	}
+	e.Begin()
+	if _, err := e.Propose([]Replace{{Find: "## Price", With: "## Cost"}}, "", false); err != nil {
+		t.Fatal(err)
+	}
+	e.End()
+	if d, ok := e.PendingDiff(); !ok || !hasLine(d, "-", "## Price") || !hasLine(d, "+", "## Cost") {
+		t.Errorf("pending diff = %+v, %v", d, ok)
+	}
+	e.Begin()
+	if err := e.Discard(); err != nil {
+		t.Fatal(err)
+	}
+	e.End()
+	if d, ok := e.PendingDiff(); ok || d != nil {
+		t.Errorf("diff after discard = %+v, %v", d, ok)
+	}
+}
+
+// /diff's diff has every line as written: an edit that only joins two
+// paragraphs is still a change, as is one that only indents a line, and the
+// context reaches past blank lines to a line with words.
+func TestFullDiffShowsEveryLineAsWritten(t *testing.T) {
+	report := "Intro.\n\nFirst.\n\nSecond.\n\nOutro."
+	if d := Diff(report, "Intro.\n\nFirst.\nSecond.\n\nOutro."); len(d) != 0 {
+		t.Fatalf("Diff of a joined paragraph = %+v; the case needs Diff to miss it", d)
+	}
+	joined := FullDiff(report, "Intro.\n\nFirst.\nSecond.\n\nOutro.")
+	if !hasLine(joined, "-", "") || !hasLine(joined, " ", "First.") || !hasLine(joined, " ", "Second.") || hasLine(joined, " ", "Intro.") {
+		t.Errorf("joined paragraphs = %+v, want the blank line removed between First and Second, Intro elided", joined)
+	}
+	indented := FullDiff(report, "Intro.\n\n    First.\n\nSecond.\n\nOutro.")
+	if !hasLine(indented, "+", "    First.") || !hasLine(indented, " ", "Intro.") || !hasLine(indented, " ", "Second.") {
+		t.Errorf("indented line = %+v, want its indentation and a worded line either side", indented)
+	}
+	var sb strings.Builder
+	PrintFullDiff(&sb, indented, true)
+	if !strings.Contains(sb.String(), "  +     First.") || !strings.Contains(sb.String(), "  - First.") {
+		t.Errorf("printed indentation lost:\n%s", sb.String())
+	}
+	sb.Reset()
+	PrintFullDiff(&sb, FullDiff("a line", "a line  "), true)
+	if !strings.Contains(sb.String(), `  + "a line  "`) {
+		t.Errorf("trailing spaces not shown:\n%s", sb.String())
+	}
+}
+
+// wrapKept wraps at spaces and keeps every character: the rows put together
+// are the line, indentation and runs of spaces included, and a row breaks
+// before the spaces it breaks at, so the next shows them.
+func TestWrapKeptKeepsWhitespace(t *testing.T) {
+	line := "    code  with   spaces " + strings.Repeat("x", 10)
+	got := wrapKept(line, 20)
+	if strings.Join(got, "") != line || got[0] != "    code  with" || got[1] != "   spaces xxxxxxxxxx" {
+		t.Errorf("wrapKept = %q", got)
+	}
+	for _, r := range got {
+		if dispWidth(r) > 20 {
+			t.Errorf("row %q is wider than 20", r)
+		}
+	}
+	if got := wrapKept(strings.Repeat("y", 45), 20); len(got) != 3 || got[2] != strings.Repeat("y", 5) {
+		t.Errorf("a word longer than the row = %q, want it cut", got)
+	}
+}
+
+// A line holding what reads as nothing or as something else is shown
+// quoted, with Go's escapes, so each pair of lines below, which differ, is
+// shown differing: a tab drawn as the terminal's tab stop lined up with
+// spaces, and signs for tabs and spaces (→, ·) read as the same signs
+// written in the report.
+func TestFullDiffShowsEveryCharacter(t *testing.T) {
+	for _, c := range [][2]string{
+		{"\tcode", "    code"},
+		{"\tcode", "→code"},
+		{"a line ", "a line·"},
+		{"a line\r", "a line"},
+		{"a\u00a0b", "a b"},
+		{"a\u200bb", "ab"},
+		{`"a line "`, "a line "},
+		{`a \t b`, "a \t b"},
+		{"before\u034fafter", "beforeafter"},
+		{"a\u3164b", "ab"},
+		{"\U000e0100x", "x"},
+		{`before\u034fafter`, "before\u034fafter"},
+	} {
+		a, b := shownExactly(c[0]), shownExactly(c[1])
+		if a == b || strings.ContainsAny(a+b, "\t\r\u00a0\u200b\u034f\u3164\U000e0100") {
+			t.Errorf("%q and %q are shown as %s and %s", c[0], c[1], a, b)
+		}
+	}
+	if got := shownExactly("before\u034fafter"); got != `"before\u034fafter"` {
+		t.Errorf("a combining grapheme joiner = %s, want it escaped", got)
+	}
+	if got := shownExactly("plain → text · here"); got != "plain → text · here" {
+		t.Errorf("a plain line = %s, want it as written", got)
+	}
+	rows := diffRows(DiffLine{"+", strings.Repeat("\tword", 20)}, 40, true)
+	if len(rows) < 2 {
+		t.Errorf("a long line of tabs = %q, want it wrapped", rows)
+	}
+	for _, r := range rows {
+		if strings.Contains(r, "\t") || dispWidth(r) > 40 {
+			t.Errorf("row %q holds a tab or is wider than 40", r)
+		}
+	}
+}
+
+// A symbol and the selector that makes it an emoji are measured together,
+// as the frame measures them, and kept on one row: measured apart, a row
+// ending in one was a column wider than counted and the terminal wrapped it.
+func TestFullDiffMeasuresEmojiAsTheFrameDoes(t *testing.T) {
+	for n := 30; n <= 38; n++ {
+		line := strings.Repeat("a", n) + "☀\ufe0f" + strings.Repeat("b", 5)
+		rows := diffRows(DiffLine{"+", line}, 40, true)
+		for _, r := range rows {
+			if dispWidth(r) > 40 || strings.HasPrefix(strings.TrimLeft(r, " "), "\ufe0f") {
+				t.Errorf("%d letters: row %q is wider than 40 or starts with the selector", n, r)
+			}
+		}
+	}
+}
+
+// A line that differs from another only by the space it wraps at is shown
+// differing: the space starts the next row, where it was dropped, and both
+// sides read the same.
+func TestFullDiffShowsTheSpaceItWrapsAt(t *testing.T) {
+	letters := strings.Repeat("a", 35)
+	with := diffRows(DiffLine{"+", letters + " 界"}, 40, true)
+	without := diffRows(DiffLine{"-", letters + "界"}, 40, true)
+	if len(with) != 2 || len(without) != 2 || with[1][4:] == without[1][4:] {
+		t.Errorf("with the space %q, without %q: want the second rows to differ", with, without)
+	}
+}
+
+// On a screen narrower than the rows a plain diff wraps at, /diff still
+// wraps under its gutter: one long row was wrapped by the terminal, the
+// gutter lost.
+func TestFullDiffWrapsOnANarrowScreen(t *testing.T) {
+	for _, op := range []string{" ", "-", "+"} {
+		rows := diffRows(DiffLine{op, strings.Repeat("word ", 10)}, 20, true)
+		if len(rows) < 2 || strings.Join(rows, "") == "" {
+			t.Errorf("%q line at 20 columns = %q, want it wrapped", op, rows)
+		}
+		for _, r := range rows {
+			if dispWidth(r) > 20 || !strings.HasPrefix(r, "    ") && !strings.HasPrefix(r, "  "+op+" ") {
+				t.Errorf("%q row %q is wider than 20 or outside the gutter", op, r)
+			}
+		}
+	}
+}
+
+// /diff of a one-word edit of a report with a long run of blank lines,
+// which it keeps, leaves the shared lines out of its table: one of every
+// pair asked for gigabytes. Past the table's cap, every line replaced is
+// every line removed, then every line added.
+func TestFullDiffBoundsItsMemory(t *testing.T) {
+	blank := strings.Repeat("\n", 20000)
+	a, b := "Acme is fast."+blank+"Acme costs 12 euros.", "Acme is quick."+blank+"Acme costs 12 euros."
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	before := ms.TotalAlloc
+	d := FullDiff(a, b)
+	runtime.ReadMemStats(&ms)
+	if got := ms.TotalAlloc - before; got > 64<<20 {
+		t.Errorf("FullDiff allocated %d MiB", got>>20)
+	}
+	if !hasLine(d, "-", "Acme is fast.") || !hasLine(d, "+", "Acme is quick.") {
+		t.Errorf("diff = %+v", d)
+	}
+	wide := lineDiff(strings.Split("x"+strings.Repeat("\na", 3000), "\n"), strings.Split("y"+strings.Repeat("\nb", 3000), "\n"))
+	if len(wide) != 6002 || wide[0] != (DiffLine{"-", "x"}) || wide[3001] != (DiffLine{"+", "y"}) {
+		t.Errorf("every line replaced: %d lines, first %+v, middle %+v; want the removed ahead of the added", len(wide), wide[0], wide[3001])
+	}
+}
+
+// Two edits around a shared block, of distinct paragraphs, of one
+// paragraph repeated or of blank lines, mark only the edits: shown removed
+// and added again, the block hid two changed lines among red and green rows.
+func TestBoundedDiffKeepsASharedBlockBetweenEdits(t *testing.T) {
+	var distinct, repeated []string
+	for i := range 300 {
+		distinct = append(distinct, fmt.Sprintf("Paragraph %d.", i), "")
+		repeated = append(repeated, "The same paragraph.", "")
+	}
+	blanks := strings.Repeat("\n", 600)
+	for _, block := range []string{strings.Join(distinct, "\n"), strings.Join(repeated, "\n"), blanks} {
+		a := "Acme is fast.\n\n" + block + "\nAcme costs 12 euros."
+		b := "Acme is quick.\n\n" + block + "\nAcme costs 13 euros."
+		checkOnlyTheEdits(t, block[:20], a, b)
+	}
+}
+
+func checkOnlyTheEdits(t *testing.T, name, a, b string) {
+	t.Helper()
+	for mode, d := range map[string][]DiffLine{"FullDiff": FullDiff(a, b), "Diff": Diff(a, b)} {
+		var changed []string
+		for _, l := range d {
+			if l.Op != " " {
+				changed = append(changed, l.Op+l.Text)
+			}
+		}
+		// Diff leaves out blank lines, so across a blank block the two edits
+		// are one run of changes, its removed lines first.
+		want := []string{"+Acme is quick.", "+Acme costs 13 euros.", "-Acme costs 12 euros.", "-Acme is fast."}
+		slices.Sort(changed)
+		slices.Sort(want)
+		if !slices.Equal(changed, want) {
+			t.Errorf("%s of a block of %q: changed lines = %q, want %q", mode, name, changed, want)
+		}
+	}
+}
+
+// lineDiff, with the lines shared at both ends left out of its table, is
+// still a shortest diff: applied, it gives both sides, and it keeps as many
+// lines as their longest common subsequence has.
+func TestLineDiffIsShortest(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(1, 2))
+	words := []string{"a", "b", "c", ""}
+	random := func() []string {
+		out := make([]string, rnd.IntN(12))
+		for i := range out {
+			out[i] = words[rnd.IntN(len(words))]
+		}
+		return out
+	}
+	for range 500 {
+		a, b := random(), random()
+		checkDiff(t, a, b, lineDiff(a, b))
+	}
+}
+
+// checkDiff checks that d turns a into b and keeps a longest common
+// subsequence of them.
+func checkDiff(t *testing.T, a, b []string, d []DiffLine) {
+	t.Helper()
+	var gotA, gotB []string
+	kept := 0
+	for _, l := range d {
+		if l.Op != "+" {
+			gotA = append(gotA, l.Text)
+		}
+		if l.Op != "-" {
+			gotB = append(gotB, l.Text)
+		}
+		if l.Op == " " {
+			kept++
+		}
+	}
+	if !slices.Equal(gotA, a) || !slices.Equal(gotB, b) {
+		t.Fatalf("the diff of %q and %q does not give them back: %+v", a, b, d)
+	}
+	lcs := make([][]int, len(a)+1)
+	for i := range lcs {
+		lcs[i] = make([]int, len(b)+1)
+	}
+	for i := len(a) - 1; i >= 0; i-- {
+		for j := len(b) - 1; j >= 0; j-- {
+			if a[i] == b[j] {
+				lcs[i][j] = lcs[i+1][j+1] + 1
+			} else {
+				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
+			}
+		}
+	}
+	if kept != lcs[0][0] {
+		t.Fatalf("the diff of %q and %q keeps %d lines, the longest common run is %d: %+v", a, b, kept, lcs[0][0], d)
+	}
+}
+
+// A line indented by a million spaces wraps in one pass per row: each row
+// rescanned the indentation left, billions of checks before it printed.
+func TestWrapKeptLongIndentation(t *testing.T) {
+	line := strings.Repeat(" ", 1_000_000) + "word and more"
+	start := time.Now()
+	rows := wrapKept(line, 76)
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("wrapKept took %v", took)
+	}
+	if strings.Join(rows, "") != line {
+		t.Error("the rows put together are not the line")
+	}
+	for _, r := range rows {
+		if dispWidth(r) > 76 {
+			t.Fatalf("a row is %d columns", dispWidth(r))
 		}
 	}
 }

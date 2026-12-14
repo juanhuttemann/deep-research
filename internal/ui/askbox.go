@@ -114,7 +114,7 @@ func (b *askBox) read(in Input) (string, bool) {
 	b.r.write(cursorHide)
 	b.r.hidden = true
 	e := &commandEditor{paint: func(text string, at, cursor int) { b.g.paint(b.lines(text, at, cursor)) },
-		quit: b.r.armQuit("press Ctrl-C again to exit")}
+		quit: b.r.armQuit("press Ctrl-C again to exit"), menu: askCompletions}
 	q, ok := e.read(keys, false)
 	if !ok {
 		q = ""
@@ -141,7 +141,13 @@ func (b *askBox) read(in Input) (string, bool) {
 func (b *askBox) lines(text string, at, cursor int) []string {
 	out := append([]string{"", b.r.rule()}, b.prompt(text, cursor)...)
 	out = append(out, b.r.rule())
-	return append(out, b.r.commandBlock(text, at, "[enter] ask   [ctrl+j] new line   [empty enter] "+b.back, b.back)...)
+	// The region holds no more rows than the screen has: the menu, eighteen
+	// commands under the box, ran past a 24-row screen's foot.
+	room := 0
+	if b.r.rows > 0 {
+		room = max(b.r.rows-len(out), 1)
+	}
+	return append(out, b.r.commandBlock(text, askCompletions(text), at, room, "[enter] ask   [ctrl+j] new line   [empty enter] "+b.back, b.back)...)
 }
 
 // prompt is the label and text, wrapped under the text's first column: a

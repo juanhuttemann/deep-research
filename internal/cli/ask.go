@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -55,6 +56,9 @@ type talk struct {
 	// shown, on the page, is the proposal this conversation was shown: its
 	// editor is shared by every tab on the run (ui.Editor.Shown).
 	shown *string
+	// before is what edit commands did with no turn yet to note it on, said
+	// to the model ahead of the next question and then noted on its turn.
+	before []string
 }
 
 // chatAbout starts a conversation about the run whose .json is at path.
@@ -89,11 +93,22 @@ func (t *talk) connect(turns []agent.Turn) error {
 	if err != nil {
 		return keyHint(t.d, err)
 	}
-	chat.Turns, chat.State = turns, t.ed.State
+	chat.Turns, chat.State = turns, t.state
 	top := ui.ModelCeiling(configuredConcurrency(t.d))
 	chat.Throttle(agent.Throttling{ModelCeiling: top, ModelTop: top, Store: t.d.Limits})
 	t.chat = chat
 	return nil
+}
+
+// state is said ahead of each question: what edit commands did before it,
+// when there was no turn to note it on, and the edit pending.
+func (t *talk) state() string {
+	st := t.ed.State()
+	if len(t.before) > 0 {
+		st = strings.TrimSpace("Before this question, the user's commands did this to the report: " +
+			strings.Join(t.before, "; ") + ".\n\n" + st)
+	}
+	return st
 }
 
 // ask answers q and says what the turn did to the report. The outcome is
@@ -112,7 +127,12 @@ func (t *talk) ask(ctx context.Context, q string) (string, ui.Outcome, error) {
 	a, err := t.chat.Ask(ctx, q)
 	o := t.ed.End()
 	if err == nil {
-		t.chat.Turns[len(t.chat.Turns)-1].Edit = o.Note
+		edit := o.Note
+		if len(t.before) > 0 {
+			edit = strings.TrimSuffix("before it, "+strings.Join(t.before, "; ")+"; "+edit, "; ")
+			t.before = nil
+		}
+		t.chat.Turns[len(t.chat.Turns)-1].Edit = edit
 	}
 	if o.Changed {
 		if cerr := t.connect(t.chat.Turns); cerr != nil && err == nil {
@@ -120,6 +140,77 @@ func (t *talk) ask(ctx context.Context, q string) (string, ui.Outcome, error) {
 		}
 	}
 	return a, o, err
+}
+
+// edit is a typed /save, /discard, /undo or /diff: the editor's action, as
+// the page's buttons take it, with no model call. What it did is added to
+// the last turn's note, as the page adds a button's, so the next question's
+// model knows the edit was kept or dropped; a save or undo starts that
+// model on the report now in effect. full is the pending edit's diff, for
+// /diff.
+func (t *talk) edit(action string) (o ui.Outcome, full []ui.DiffLine, err error) {
+	changed := t.ed.Begin()
+	switch action {
+	case "save":
+		_, err = t.ed.Save()
+	case "discard":
+		err = t.ed.Discard()
+	case "undo":
+		_, err = t.ed.Undo()
+	case "diff":
+		var pending bool
+		if full, pending = t.ed.PendingDiff(); !pending {
+			err = errors.New("no edit is pending")
+		}
+	default:
+		err = fmt.Errorf("unknown edit action %q", action)
+	}
+	o = t.ed.End()
+	switch n := len(t.chat.Turns); {
+	case o.Note == "":
+	case n > 0:
+		last := &t.chat.Turns[n-1]
+		last.Edit = strings.TrimPrefix(last.Edit+"; "+o.Note, "; ")
+	default:
+		t.before = append(t.before, o.Note)
+	}
+	if changed || o.Changed {
+		if cerr := t.connect(t.chat.Turns); cerr != nil && err == nil {
+			err = cerr
+		}
+	}
+	return o, full, err
+}
+
+// editAction is the editor's action a line names, if it is one of the ask
+// prompt's edit commands.
+func editAction(line string) (string, bool) {
+	switch line {
+	case "/save", "/discard", "/undo", "/diff":
+		return strings.TrimPrefix(line, "/"), true
+	}
+	return "", false
+}
+
+// editReport runs an edit command and prints what it did: the diff of an
+// undo, the whole pending edit for /diff, and the note.
+func editReport(cmd *cobra.Command, chat *talk, action string) error {
+	o, full, err := chat.edit(action)
+	noColor, _ := cmd.Flags().GetBool("no-color")
+	out := cmd.OutOrStdout()
+	color := wantsColor(out, noColor)
+	if full != nil {
+		_, _ = fmt.Fprintln(out)
+		ui.PrintFullDiff(out, full, !color)
+		_, _ = fmt.Fprintln(out)
+	} else {
+		ui.PrintOutcome(out, o, !color)
+		if len(o.Diff) > 0 {
+			_, _ = fmt.Fprintln(out)
+		}
+	}
+	ui.PrintOutcomeNote(out, o, !color)
+	return err
 }
 
 // lastTurn is the turn just asked, for the chat log.
@@ -167,7 +258,13 @@ func converse(cmd *cobra.Command, chat *talk) error {
 		if q == "" {
 			return nil
 		}
-		if err := answer(cmd, chat, q); err != nil {
+		var err error
+		if action, ok := editAction(q); ok {
+			err = editReport(cmd, chat, action)
+		} else {
+			err = answer(cmd, chat, q)
+		}
+		if err != nil {
 			fmt.Fprintf(cmd.ErrOrStderr(), "error: %v\n", err)
 		}
 	}

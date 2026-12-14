@@ -644,8 +644,10 @@ save in another session drops a stale proposal, and the conversation is
 reconnected whenever the revision in effect changes, since the report is
 in the model's instructions. `agent.Chat.State` puts the pending edit's
 diff ahead of each question. The terminal session, `ask` and the page drive
-one lifecycle (`cli.talk`); the page's apply and discard buttons call the
-same editor methods the tools do, and the server keeps one editor per run
+one lifecycle (`cli.talk`); the page's apply and discard buttons, and the
+terminal's `/save`, `/discard`, `/undo` and `/diff` (`cli.talk.edit`),
+call the same editor methods the tools do with no model call, and add
+their note to the last turn so the next question's model is told. The server keeps one editor per run
 (`cli.webTalks`), read again when the run's `.json` changes. Its tabs share
 that editor, so each question carries the proposal its conversation was
 shown, and `ui.Editor.Shown` sets any other aside for the turn: "save it"

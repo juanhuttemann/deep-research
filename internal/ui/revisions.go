@@ -148,8 +148,13 @@ func proposalDigest(head int, report string) string {
 // SaveRevision saves report as the run's next revision, made at head, and
 // writes its exports. It returns the revision saved; a proposal already
 // saved returns the revision it became while that revision is in effect.
-func SaveRevision(path string, m *Meta, head int, report, note string) (Revision, error) {
+// On success it also returns the edits as the save left them, read under
+// its lock: an editor that cannot read them back after goes on from these,
+// not from the head it had plus one, which a repeat of a save made since
+// other saves and undos is not.
+func SaveRevision(path string, m *Meta, head int, report, note string) (Revision, *Edits, error) {
 	var saved Revision
+	var snap *Edits
 	err := withEditsLock(path, func(e *Edits) (bool, error) {
 		if err := sameRun(path, m); err != nil {
 			return false, err
@@ -160,7 +165,7 @@ func SaveRevision(path string, m *Meta, head int, report, note string) (Revision
 			// undone since is not in effect, and a success said "it is the
 			// report now" over the original.
 			if a := e.Active(); a != nil && a.N == e.Revisions[i].N {
-				saved = *a
+				saved, snap = *a, e.clone()
 				return false, nil
 			}
 			return false, ErrStale
@@ -179,15 +184,27 @@ func SaveRevision(path string, m *Meta, head int, report, note string) (Revision
 		e.Revisions = append(e.Revisions, saved)
 		e.Stack = append(e.Stack, n)
 		e.Head++
+		snap = e.clone()
 		return true, nil
 	})
-	return saved, err
+	if err != nil {
+		return Revision{}, nil, err
+	}
+	return saved, snap, nil
+}
+
+// clone is a copy of e that shares nothing with it.
+func (e *Edits) clone() *Edits {
+	c := *e
+	c.Revisions, c.Stack = slices.Clone(e.Revisions), slices.Clone(e.Stack)
+	return &c
 }
 
 // UndoRevision takes back the last save, made at head, and returns the
-// revision now in effect, nil for the original. The undone revision is kept
-// in the history, as its exports are.
-func UndoRevision(path string, m *Meta, head int) (undone int, now *Revision, err error) {
+// revision it undid and, on success, the edits as the undo left them, read
+// under its lock (see SaveRevision): their Active is the revision now in
+// effect. The undone revision is kept in the history, as its exports are.
+func UndoRevision(path string, m *Meta, head int) (undone int, snap *Edits, err error) {
 	err = withEditsLock(path, func(e *Edits) (bool, error) {
 		if err := sameRun(path, m); err != nil {
 			return false, err
@@ -201,13 +218,13 @@ func UndoRevision(path string, m *Meta, head int) (undone int, now *Revision, er
 		undone = e.Stack[len(e.Stack)-1]
 		e.Stack = e.Stack[:len(e.Stack)-1]
 		e.Head++
-		if r := e.Active(); r != nil {
-			c := *r
-			now = &c
-		}
+		snap = e.clone()
 		return true, nil
 	})
-	return undone, now, err
+	if err != nil {
+		return 0, nil, err
+	}
+	return undone, snap, nil
 }
 
 // editsLockWait bounds waiting for another session's save, and an older

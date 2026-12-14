@@ -34,6 +34,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/compute"
 	"github.com/juanhuttemann/deep-research/internal/tools"
@@ -6390,5 +6392,371 @@ func TestSupportedFactsAreCappedAcrossGroups(t *testing.T) {
 	}
 	if n := strings.Count(got, "\n- "); n != maxSupportedFacts || !strings.Contains(got, "- **Cost**: Wool costs more.\n") {
 		t.Errorf("%d facts, want %d with the second criterion among them:\n%s", n, maxSupportedFacts, got)
+	}
+}
+
+// An undo refused because another session saved since the turn began says
+// the report changed, so the conversation is given the report now in
+// effect, and drops the proposal made from the one it replaced: the next
+// turn's Begin finds the newer edits already loaded and would not.
+func TestStaleUndoSaysTheReportChanged(t *testing.T) {
+	path, m := editRun(t)
+	mine, other := newTestEditor(t, path, m), newTestEditor(t, path, m)
+	mine.Begin()
+	if _, err := mine.Propose([]Replace{{Find: "## Price", With: "## Cost"}}, "", false); err != nil {
+		t.Fatal(err)
+	}
+	mine.End()
+	mine.Begin()
+	other.Begin()
+	if _, err := other.Propose([]Replace{{Find: "## Background", With: "## History"}}, "", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.Save(); err != nil {
+		t.Fatal(err)
+	}
+	other.End()
+	if _, err := mine.Undo(); !errors.Is(err, ErrStale) {
+		t.Fatalf("undo after another session's save = %v, want ErrStale", err)
+	}
+	o := mine.End()
+	if !o.Changed || o.Pending || !strings.Contains(o.Note, "dropped the proposed edit") {
+		t.Errorf("outcome = %+v, want the report changed and the proposal dropped", o)
+	}
+	if !strings.Contains(mine.Overview(), "## History") {
+		t.Error("the overview the conversation is given is not the other session's revision")
+	}
+}
+
+// Any refused undo whose reading of the edits finds another session's save
+// says the report changed, not only a stale one: an undo with nothing to
+// take back, the other save landing before it read the edits again, left
+// the conversation on the report before that save.
+func TestFailedUndoAdoptingANewHeadSaysTheReportChanged(t *testing.T) {
+	path, m := editRun(t)
+	mine, other := newTestEditor(t, path, m), newTestEditor(t, path, m)
+	mine.Begin()
+	if _, err := mine.Propose([]Replace{{Find: "## Price", With: "## Cost"}}, "", false); err != nil {
+		t.Fatal(err)
+	}
+	mine.End()
+	defer func(f func(string, *Meta, int) (int, *Edits, error)) { undoRevision = f }(undoRevision)
+	undoRevision = func(path string, m *Meta, head int) (int, *Edits, error) {
+		n, r, err := UndoRevision(path, m, head)
+		other.Begin()
+		if _, perr := other.Propose([]Replace{{Find: "## Background", With: "## History"}}, "", false); perr != nil {
+			t.Fatal(perr)
+		}
+		if _, serr := other.Save(); serr != nil {
+			t.Fatal(serr)
+		}
+		other.End()
+		return n, r, err
+	}
+	mine.Begin()
+	if _, err := mine.Undo(); err == nil || errors.Is(err, ErrStale) {
+		t.Fatalf("undo with nothing saved = %v, want the empty-stack error", err)
+	}
+	o := mine.End()
+	if !o.Changed || o.Pending || !strings.Contains(o.Note, "dropped the proposed edit") {
+		t.Errorf("outcome = %+v, want the report changed and the proposal dropped", o)
+	}
+	if !strings.Contains(mine.Overview(), "## History") {
+		t.Error("the overview the conversation is given is not the other session's revision")
+	}
+}
+
+// A successful undo names the report it leaves as it was read after it:
+// another session's save landing in between was the report the diff and the
+// conversation were given, and the note said the original was in effect.
+func TestUndoNamesTheReportReadAfterIt(t *testing.T) {
+	path, m := editRun(t)
+	mine, other := newTestEditor(t, path, m), newTestEditor(t, path, m)
+	mine.Begin()
+	if _, err := mine.Propose([]Replace{{Find: "## Price", With: "## Cost"}}, "", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mine.Save(); err != nil {
+		t.Fatal(err)
+	}
+	mine.End()
+	defer func(f func(string, *Meta, int) (int, *Edits, error)) { undoRevision = f }(undoRevision)
+	undoRevision = func(path string, m *Meta, head int) (int, *Edits, error) {
+		n, r, err := UndoRevision(path, m, head)
+		other.Begin()
+		if _, perr := other.Propose([]Replace{{Find: "## Background", With: "## History"}}, "", false); perr != nil {
+			t.Fatal(perr)
+		}
+		if _, serr := other.Save(); serr != nil {
+			t.Fatal(serr)
+		}
+		other.End()
+		return n, r, err
+	}
+	mine.Begin()
+	tell, err := mine.Undo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := mine.End()
+	if !strings.Contains(o.Note, "undid revision 1; revision 2 is in effect") || !strings.Contains(tell, "revision 2 is in effect") {
+		t.Errorf("note %q, told %q; want revision 2 in effect", o.Note, tell)
+	}
+	if !o.Changed || o.Revision != 2 || !strings.Contains(mine.Overview(), "## History") {
+		t.Errorf("outcome %+v; want revision 2 in effect and in the overview", o)
+	}
+}
+
+// A save or undo written but not read back is shown as written: kept as
+// they were, the edits had the note, the diff and the conversation's report
+// describe the revision the call replaced ("undid revision 1; revision 1 is
+// in effect").
+func TestSaveAndUndoNotReadBack(t *testing.T) {
+	path, m := editRun(t)
+	e := newTestEditor(t, path, m)
+	defer func(f func(string) (*Edits, error)) { loadEdits = f }(loadEdits)
+	loadEdits = func(string) (*Edits, error) { return nil, errors.New("read failed") }
+	e.Begin()
+	if _, err := e.Propose([]Replace{{Find: "## Price", With: "## Cost"}}, "", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Save(); err != nil {
+		t.Fatal(err)
+	}
+	o := e.End()
+	if o.Revision != 1 || !o.Changed || !strings.Contains(e.Overview(), "## Cost") {
+		t.Errorf("after the save: outcome %+v, overview without the revision", o)
+	}
+	e.Begin()
+	if _, err := e.Undo(); err != nil {
+		t.Fatal(err)
+	}
+	o = e.End()
+	if o.Note != "undid revision 1; the original report is in effect" || o.Revision != 0 || !o.Changed {
+		t.Errorf("after the undo: outcome %+v", o)
+	}
+	if !hasLine(o.Diff, "-", "## Cost") || !hasLine(o.Diff, "+", "## Price") {
+		t.Errorf("undo diff = %+v, want the revision taken back", o.Diff)
+	}
+	if ov := e.Overview(); strings.Contains(ov, "## Cost") || strings.Contains(ov, "(Revision 1") {
+		t.Error("the overview after the undo is still the revision")
+	}
+}
+
+// A repeat of a save another session made, with saves and undos since,
+// saves nothing and succeeds; not read back, the editor goes on from the
+// edits as the save found them, not from its head plus one, which left out
+// the history since and refused the next undo as stale.
+func TestRepeatedSaveNotReadBack(t *testing.T) {
+	path, m := editRun(t)
+	mine, other := newTestEditor(t, path, m), newTestEditor(t, path, m)
+	cost := []Replace{{Find: "## Price", With: "## Cost"}}
+	mine.Begin()
+	if _, err := mine.Propose(cost, "", false); err != nil {
+		t.Fatal(err)
+	}
+	mine.End()
+	mine.Begin()
+	// The other session saves the same edit as revision 1, saves revision 2
+	// and undoes it: the disk is at head 3 with revision 1 in effect.
+	other.Begin()
+	for _, edit := range [][]Replace{cost, {{Find: "## Background", With: "## History"}}} {
+		if _, err := other.Propose(edit, "", false); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := other.Save(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := other.Undo(); err != nil {
+		t.Fatal(err)
+	}
+	other.End()
+	defer func(f func(string) (*Edits, error)) { loadEdits = f }(loadEdits)
+	loadEdits = func(string) (*Edits, error) { return nil, errors.New("read failed") }
+	r, err := mine.Save()
+	if err != nil || r.N != 1 {
+		t.Fatalf("repeated save = %+v, %v; want revision 1", r, err)
+	}
+	if _, err := mine.Undo(); err != nil {
+		t.Fatalf("undo after the repeated save = %v, want it taken", err)
+	}
+	if o := mine.End(); o.Revision != 0 || !strings.Contains(o.Note, "undid revision 1; the original report is in effect") {
+		t.Errorf("outcome = %+v", o)
+	}
+	ed, err := LoadEdits(path)
+	if err != nil || ed.Head != 4 || len(ed.Stack) != 0 || len(ed.Revisions) != 2 {
+		t.Errorf("edits on disk = %+v, %v; want head 4, the original in effect, both revisions kept", ed, err)
+	}
+}
+
+// The plain diff wraps an added or removed line on any screen it has a
+// column for, measured as the frame measures: below 24 columns a removed
+// paragraph was one row the terminal wrapped under no gutter, and a row
+// ending in an emoji with its selector was a column wider than counted.
+func TestPlainDiffWrapsNarrowAndMeasuresEmoji(t *testing.T) {
+	long := strings.Repeat("word ", 12)
+	for _, op := range []string{"-", "+"} {
+		rows := diffRows(DiffLine{op, long}, 16, false)
+		if len(rows) < 2 {
+			t.Errorf("%s line at 16 columns = %q, want it wrapped", op, rows)
+		}
+		for _, r := range rows {
+			if dispWidth(r) > 16 || !strings.HasPrefix(r, "  "+op+" ") && !strings.HasPrefix(r, "    ") {
+				t.Errorf("%s row %q is wider than 16 or outside the gutter", op, r)
+			}
+		}
+	}
+	for n := 30; n <= 38; n++ {
+		line := strings.Repeat("a", n) + "☀\ufe0f" + strings.Repeat("b", 5)
+		for _, op := range []string{"-", "+"} {
+			for _, r := range diffRows(DiffLine{op, line}, 40, false) {
+				if dispWidth(r) > 40 || strings.HasPrefix(strings.TrimLeft(r, " "), "\ufe0f") {
+					t.Errorf("%d letters, %s: row %q is wider than 40 or starts with the selector", n, op, r)
+				}
+			}
+		}
+		for _, r := range wrapWords("x "+strings.Repeat("a", n)+"☀\ufe0f", 36) {
+			if dispWidth(r) > 36 {
+				t.Errorf("wrapWords row %q is wider than 36", r)
+			}
+		}
+	}
+}
+
+// On a short screen the ask box's menu, taller than the rows left under the
+// box, shows a window of it that keeps the highlighted command, its keys and
+// blank rows going first, and the box never holds more rows than the screen
+// has: at a 24-row screen's foot the cursor stopped short and the last rows
+// were drawn over the ones above.
+func TestAskMenuFitsTheScreen(t *testing.T) {
+	all := askCompletions("/")
+	for rows := 7; rows <= 30; rows++ {
+		r := NewRenderer(&bytes.Buffer{}, Theme{})
+		r.rows, r.width = rows, 80
+		b := newAskBox(r, "new research", nil)
+		for _, at := range []int{0, len(all) / 2, len(all) - 1} {
+			lines := b.lines("/", at, 1)
+			if len(lines) > rows {
+				t.Errorf("%d rows, at %d: the box takes %d", rows, at, len(lines))
+			}
+			if !slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, "▸ "+all[at].Title) }) {
+				t.Errorf("%d rows, at %d: the highlighted %s is not shown:\n%s", rows, at, all[at].Title, strings.Join(lines, "\n"))
+			}
+		}
+		if lines := b.lines("", 0, 0); len(lines) > rows {
+			t.Errorf("%d rows: the empty box takes %d", rows, len(lines))
+		}
+	}
+	if from, to := menuWindow(18, 17, 5); from != 13 || to != 18 {
+		t.Errorf("menuWindow(18, 17, 5) = %d, %d", from, to)
+	}
+	if from, to := menuWindow(3, 2, 5); from != 0 || to != 3 {
+		t.Errorf("menuWindow(3, 2, 5) = %d, %d", from, to)
+	}
+}
+
+// An edit that changes the overview and appends a section ending in a line
+// the report already ended with marks the appended copy as added, not the
+// old one: matched from the end first, the diff on the terminal and the
+// serve page showed the old heading as new and the new one as kept.
+func TestDiffMarksTheAppendedCopyOfARepeatedLine(t *testing.T) {
+	a := "Old overview.\n\n## Limitations"
+	b := "New overview.\n\n## Limitations\n\nAppended section.\n\n## Limitations"
+	want := "- Old overview.\n+ New overview.\n  ## Limitations\n+ Appended section.\n+ ## Limitations\n"
+	if got := DiffText(Diff(a, b)); got != want {
+		t.Errorf("diff =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// The plain diff shows a removed line's spaces as written, whether it fits
+// on a row or wraps: wrapped as words, two spaces in a row read as one.
+func TestPlainDiffKeepsARemovedLinesSpaces(t *testing.T) {
+	short := `label = "a  b"`
+	if got := diffRows(DiffLine{"-", short}, 40, false); len(got) != 1 || got[0] != "  - "+short {
+		t.Errorf("a line that fits = %q, want %q whole", got, short)
+	}
+	long := strings.Repeat(short+" and ", 4) + "end"
+	rows := diffRows(DiffLine{"-", long}, 40, false)
+	var text strings.Builder
+	for i, r := range rows {
+		if dispWidth(r) > 40 || i > 0 && !strings.HasPrefix(r, "    ") {
+			t.Errorf("row %q is wider than 40 or under no gutter", r)
+		}
+		text.WriteString(r[len("  - "):])
+	}
+	if len(rows) < 2 || text.String() != long {
+		t.Errorf("a line that wraps = %q, want every space of %q", rows, long)
+	}
+}
+
+// On a terminal a tab in the plain diff is written as spaces, so a row is as
+// wide as it was measured: counted as no columns, a line with one fitted its
+// row and was wrapped by the terminal, under no gutter. A pipe keeps it.
+func TestPlainDiffMeasuresTabs(t *testing.T) {
+	for _, op := range []string{"-", "+", " "} {
+		// The 36 columns under the gutter are passed within these lengths.
+		for n := 29; n <= 37; n++ {
+			line := "a\t" + strings.Repeat("b", n)
+			for _, r := range diffRows(DiffLine{op, line}, 40, false) {
+				if strings.Contains(r, "\t") || dispWidth(r) > 40 || !strings.HasPrefix(r, "  ") {
+					t.Errorf("%q, %d letters: row %q holds a tab or is %d columns", op, n, r, dispWidth(r))
+				}
+			}
+		}
+	}
+	if got := diffRows(DiffLine{"-", "a\tb"}, 40, false); !slices.Equal(got, []string{"  - a    b"}) {
+		t.Errorf("on a terminal = %q, want the tab as four spaces", got)
+	}
+	if got := diffRows(DiffLine{"-", "a\tb"}, 0, false); !slices.Equal(got, []string{"  - a\tb"}) {
+		t.Errorf("piped = %q, want the tab as written", got)
+	}
+}
+
+// A character made of several runes is never split across rows, in the plain
+// diff or in /diff: a thumb ended one row and its skin tone began the next.
+func TestDiffRowsKeepACharacterWhole(t *testing.T) {
+	// A skin tone, a flag, and a letter with its accent written apart.
+	for _, char := range []string{"👍🏽", "🇵🇾", "e\u0301"} {
+		for n := 28; n <= 40; n++ {
+			line := strings.Repeat("a", n) + char + "bc"
+			for _, op := range []string{"-", "+"} {
+				for _, whole := range []bool{false, true} {
+					rows := diffRows(DiffLine{op, line}, 40, whole)
+					if !slices.ContainsFunc(rows, func(r string) bool { return strings.Contains(r, char) }) {
+						t.Errorf("%s, %d letters, whole %v: %q is split across %q", op, n, whole, char, rows)
+					}
+					for _, r := range rows {
+						if dispWidth(r) > 40 {
+							t.Errorf("%s, %d letters, whole %v: row %q is %d columns", op, n, whole, r, dispWidth(r))
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// No character measures narrower than a terminal draws it: a row ending in
+// "〈", counted as one column of its two, ran past the edge and was wrapped
+// under no gutter. A regional indicator is left out: it is drawn two wide
+// alone, but a flag is two of them, counted one each.
+func TestNoCharacterMeasuresNarrowerThanItIsDrawn(t *testing.T) {
+	for r := rune(0x20); r <= unicode.MaxRune; r++ {
+		if !unicode.IsPrint(r) || unicode.Is(unicode.Regional_Indicator, r) {
+			continue
+		}
+		if got, want := runeWidth(r), ansi.StringWidth(string(r)); got < want {
+			t.Errorf("%U %c measures %d, drawn in %d", r, r, got, want)
+		}
+	}
+	line := strings.Repeat("a", 35) + "\u2329"
+	for _, op := range []string{"-", "+"} {
+		for _, whole := range []bool{false, true} {
+			want := []string{"  " + op + " " + strings.Repeat("a", 35), "    \u2329"}
+			if got := diffRows(DiffLine{op, line}, 40, whole); !slices.Equal(got, want) {
+				t.Errorf("%s, whole %v: rows = %q, want the bracket on the next", op, whole, got)
+			}
+		}
 	}
 }

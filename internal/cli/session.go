@@ -104,7 +104,7 @@ func (s *session) loop() error {
 		case s.isSetting(line):
 			s.chooseSetting(line)
 		case strings.HasPrefix(line, "/"):
-			s.say("unknown command " + line + "; the commands are " + strings.Join(ui.CommandNames(), ", "))
+			s.editCommand(line)
 		case s.run != "":
 			s.ask(line)
 		default:
@@ -220,6 +220,29 @@ func (s *session) ask(q string) {
 	if err := ui.AppendTurn(s.run, s.chat.lastTurn()); err != nil {
 		fmt.Fprintf(s.cmd.ErrOrStderr(), "warning: could not save the question: %v\n", err)
 	}
+}
+
+// editCommand is a command that is none of the session's: an edit command,
+// with a report open to edit, or one there is not. Nothing is added to the
+// chat log: the command asked the model nothing, and the report it leaves in
+// effect is what a resumed conversation is given.
+func (s *session) editCommand(line string) {
+	action, ok := editAction(line)
+	if !ok || s.run == "" {
+		s.say("unknown command " + line + "; the commands are " + strings.Join(s.commandNames(), ", "))
+		return
+	}
+	if err := editReport(s.cmd, s.chat, action); err != nil {
+		fmt.Fprintf(s.cmd.ErrOrStderr(), "error: %v\n", err)
+	}
+}
+
+// commandNames are the commands of the box the reader is at.
+func (s *session) commandNames() []string {
+	if s.run != "" {
+		return ui.AskCommandNames()
+	}
+	return ui.CommandNames()
 }
 
 // isSetting reports whether line is a start setting's /command, with or
@@ -443,16 +466,24 @@ func (s *session) switchModel() {
 		s.say("error: " + err.Error())
 		return
 	}
+	s.reconnect(d)
+}
+
+// reconnect takes up the session's conversation, if a report is open, on
+// the configuration d: /model's new one.
+func (s *session) reconnect(d Deps) {
 	s.d = d
 	if s.chat == nil {
 		return
 	}
-	path, turns := s.run, s.chat.chat.Turns
+	// What edit commands did before the first question goes with the
+	// conversation to the new model, which has no turn to find it on.
+	path, turns, before := s.run, s.chat.chat.Turns, s.chat.before
 	s.run, s.chat = "", nil
 	if m, err := ui.LoadMeta(path); err != nil {
 		s.say(err.Error())
-	} else {
-		s.open(path, m, turns)
+	} else if s.open(path, m, turns) {
+		s.chat.before = before
 	}
 }
 
