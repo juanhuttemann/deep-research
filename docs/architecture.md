@@ -733,6 +733,13 @@ Lines saved before lines had one are read as the run's that the log goes on
 about. The report shown, the Markdown Copy gives and the revision's
 number come in that one `/api/revision` response, made from the same `.json` (`ui.MetaMarkdown`, `ui.RevisedMarkdown`): the `.md` files do not say
 which run they are of.
+That response has the report twice when its text cites sources: `html`, as
+`/api/report/{name}` gives it, and `cited`, with its source links, as
+`?citations=1` does. Each source group in `cited` is a `source-group` span, and
+the reading view is drawn from it either way: without citations the page takes
+out every group, with them those in which its own URL check opens no link. So
+the "citations" button switches without a request that could answer with
+another revision. With no `cited`, the two are the same and the view is `html`.
 The page reads the saved turns from `GET /api/chat/{name}`, and sends back
 with each question the latest of those it shows, so two tabs do not mix.
 Separately, the file server under `/reports/` refuses names ending in

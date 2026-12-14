@@ -112,6 +112,7 @@ button.setup-chip:hover .v { color: var(--cyan); }
 .btn.danger:hover:not(:disabled) { background: var(--red); border-color: var(--red); color: var(--bg); }
 .btn.ghost { border-color: transparent; color: var(--dim); }
 .btn.ghost:hover:not(:disabled) { color: var(--fg); border-color: var(--rule); }
+.btn.ghost[aria-pressed="true"], .btn.ghost[aria-pressed="true"]:hover:not(:disabled) { color: var(--cyan); border-color: var(--cyan); }
 .btn.sm { min-height: 26px; padding: 1px 1ch; }
 kbd { font: inherit; opacity: .7; }
 /* A choice of a few: the chosen one in reverse video, as a terminal menu marks it. */
@@ -406,8 +407,8 @@ button.step:hover, button.step.open { text-decoration: underline; text-underline
 .tag.bad { color: var(--red); }
 .tag.off { color: var(--dim); }
 
-/* ---- report: the answer to read, without its citations ---- */
-.view-bar { display: flex; justify-content: center; align-items: center; gap: 2ch; margin: 24px 0 16px; }
+/* ---- report: the answer to read, its citations shown on request ---- */
+.view-bar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2ch; margin: 24px 0 16px; }
 .prose { max-width: 90ch; margin: 0 auto; padding: 24px 4ch 28px; line-height: 1.7; overflow-wrap: anywhere; }
 .prose > :first-child { margin-top: 0; }
 /* Headings keep their Markdown marks, as the terminal's renderer shows them. */
@@ -436,7 +437,7 @@ button.step:hover, button.step.open { text-decoration: underline; text-underline
 
 /* ---- reshape and compare ---- */
 .report-tool { margin-top: 16px; }
-#compare .view-bar { flex-wrap: wrap; gap: 8px 2ch; }
+#compare .view-bar { gap: 8px 2ch; }
 #compare select { max-width: 28ch; }
 .report-tool > .muted { margin: 0; padding: 10px 1.5ch 0; }
 .report-tool .runs { padding: 4px 1.5ch 8px; }
@@ -787,6 +788,7 @@ mark { background: var(--yellow); color: var(--bg); }
           <input type="radio" name="view" id="v-audit" value="audit"><label for="v-audit">audit</label>
         </div>
         <button id="copy" class="btn sm ghost" type="button">copy report</button>
+        <button id="cite" class="btn sm ghost" type="button" aria-pressed="false" title="Show the report's links to its sources in the text" hidden>citations</button>
       </div>
       <p id="revised" class="revised" hidden><span id="revised-msg"></span> <button id="undo" class="btn sm ghost" type="button">undo last edit</button></p>
       <article id="report" class="card prose"></article>
@@ -2727,8 +2729,8 @@ async function loadAudit(name) {
   showFactCheck(meta);
   // An empty one is a complete run whose summarizer wrote nothing. A failure
   // is said in the report's place, not passed off as that.
-  if (rev) renderReport(rev.html || "");
-  else renderReport("", "Could not load the report" + (revision.status ? " (" + revision.status + ")" : "") + ". Audit still shows what the fact-check decided.");
+  if (rev) renderReport(rev.html || "", rev.cited);
+  else renderReport("", "", "Could not load the report" + (revision.status ? " (" + revision.status + ")" : "") + ". Audit still shows what the fact-check decided.");
   renderAudit();
   // The run's own events name neither its headline nor its question.
   if (reshaping) { showTitle(meta.title, meta.question); showRunReading(meta.clarifications); }
@@ -2911,7 +2913,7 @@ async function reloadReport(run) {
   run.revision = rev.revision || 0;
   showRevision(rev);
   exports(name, run.hasMd, rev, seq);
-  renderReport(rev.html || "");
+  renderReport(rev.html || "", rev.cited);
 }
 // The server renders the report's and the answers' Markdown; it is still
 // model and web text, so it is parsed inert, images go (a remote one is a
@@ -2947,13 +2949,45 @@ function drawnCharts(run) {
   const charts = ((run && run.analysis) || {}).charts || [];
   return new Set(charts.map(c => c && c.file).filter(f => typeof f === "string" && /^chart-[0-9a-f]{16}\.svg$/.test(f)));
 }
-function renderReport(html, error) {
-  const body = inert(html);
-  // A report that was only citations has nothing left to read: like an empty
-  // one, it leaves the audit alone to show. Read before the move below, which
-  // empties the fragment.
-  $("view-bar").hidden = !body.textContent.trim() && !error;
+// citing is whether the reading view shows the report's source links, kept
+// for every report opened in this browser. shownReport is the report's two
+// renderings, cited "" when the server has no other than the plain one, and
+// toggles whether citing shows links that are not shown without. The view is
+// drawn from cited either way: the plain one can have claim IDs left in, and
+// source groups with a line break or emphasis. Both came with one revision, so
+// switching asks the server for nothing.
+let citing = false, shownReport = { html: "", cited: "", toggles: false };
+try { citing = localStorage.getItem("citations") === "1"; } catch {}
+// shownBody is the report to show, with its source links or without.
+function shownBody(links = citing) { return shownReport.cited ? citedBody(shownReport.cited, links) : inert(shownReport.html); }
+function fillReport() {
+  $("cite").setAttribute("aria-pressed", String(citing));
+  const body = shownBody();
+  if (shownReport.toggles && !citing && !hasLabel(body)) body.append(el("p", "muted", "This report has only citations. Turn on citations to see them."));
   $("report").replaceChildren(body);
+}
+// citedBody is the cited report without the source groups, marked by the
+// server: all of them, or with links those in which none opens, as inert() has
+// made plain text of such links.
+function citedBody(html, links) {
+  const body = inert(html);
+  for (const g of body.querySelectorAll(".source-group")) if (!links || ![...g.querySelectorAll("a")].some(hasLabel)) g.remove();
+  return body;
+}
+// hasLabel is whether a link, or a report, has anything to see: text, or a
+// chart, the one image inert() keeps.
+function hasLabel(a) { return !!a.textContent.trim() || !!a.querySelector("img"); }
+// linksShown are the links a reader can see and open, address and label:
+// inert() turns one that is not http(s) into plain text.
+function linksShown(body) {
+  return [...body.querySelectorAll("a")].filter(hasLabel).map(a => a.href + "\n" + a.textContent.trim()).join("\n");
+}
+function renderReport(html, cited, error) {
+  shownReport = { html, cited: cited || "", toggles: false };
+  const toggles = shownReport.toggles = linksShown(shownBody(true)) !== linksShown(shownBody(false));
+  // A report with nothing to read, nor links to show, leaves the audit alone.
+  $("view-bar").hidden = !hasLabel(shownBody()) && !toggles && !error;
+  fillReport();
   if (error) $("report").append(el("p", "muted", error));
   showView();
 }
@@ -2961,6 +2995,7 @@ function showView() {
   const report = $("v-report").checked && !$("view-bar").hidden;
   $("report").hidden = !report;
   $("audit-body").hidden = report;
+  $("cite").hidden = !report || !shownReport.toggles;
 }
 function unitText(u) { return u.statement || ("Choose " + u.choose + (u.when ? " when " + u.when : "")); }
 function claimName(id) {
@@ -3239,6 +3274,11 @@ function showPage(url, quote, located, origin = document.activeElement) {
 // ---- controls -------------------------------------------------------------
 
 for (const r of document.querySelectorAll("input[name=view]")) r.onchange = showView;
+$("cite").onclick = () => {
+  citing = !citing;
+  try { localStorage.setItem("citations", citing ? "1" : "0"); } catch {}
+  fillReport();
+};
 
 // ---- follow-up questions, answered from the open run's saved sources -----
 

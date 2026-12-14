@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"io/fs"
 	"maps"
@@ -20,6 +21,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -968,11 +970,37 @@ func (s *Server) removeCheckpoint(name string) (int, error) {
 	return http.StatusNoContent, nil
 }
 
+// inlineTags is any run of the inline markup goldmark writes inside a phrase.
+const inlineTags = `(?:</?(?:strong|em|del)>)*`
+
+// What a cited report can have around and between its claim IDs, in brackets of
+// their own, as a link's label or beside a link.
+const (
+	// blank is one space of any kind, those of no width included.
+	blank = `[\s\p{Z}\x{200B}\x{2060}\x{FEFF}]`
+	// space is that or a hard line break. Before the brackets of a citation it
+	// is blank alone that goes with them: a break there is of the prose.
+	space = `(?:` + blank + `|<br>)`
+	// gap is any space and inline markup.
+	gap = `(?:` + space + `|</?(?:strong|em|del)>)*`
+	// joiner is what separates citations, "c1, c2", "c1/c2", "c1–c3", "c1 to c4".
+	// What math is written with stays out: "(c1 * c2)" is no list.
+	joiner = `(?:` + space + `|[,;/\p{Pd}]|&amp;|\b(?:and|or|to|through)\b)`
+	idList = `c\d+(?:(?:` + joiner + `|</?(?:strong|em|del)>)+c\d+)*`
+)
+
+// inBrackets is brackets with nothing but claim IDs.
+const inBrackets = `[\[(]` + gap + idList + gap + `[,;.]?` + gap + `[\])]`
+
+// whole is a link or a piece of code in rendered HTML.
+const whole = `<a\b[^>]*>(?:[^<]|<[^/]|</[^a])*</a>|<code>[^<]*</code>`
+
 // The report view is for reading; the audit beside it keeps every source. So
-// citations come out, and out of the rendered HTML, not the Markdown: there a
-// link's destination is an attribute and "<" and ">" are escaped everywhere
-// else, so a pattern can only match what the reader sees. Rewriting the
-// Markdown cut "(c1)" out of a URL and a code sample.
+// citations come out unless the reader asks for them, and out of the rendered
+// HTML, not the Markdown: there a link's destination is an attribute and "<"
+// and ">" are escaped everywhere else, so a pattern can only match what the
+// reader sees. Rewriting the Markdown cut "(c1)" out of a URL and a code
+// sample.
 var (
 	// citeGroup is parentheses holding only links: "(<a>a</a>, <a>b</a>)",
 	// joined by ",", ";" or "and" as prose joins them, labels with markup or
@@ -984,9 +1012,34 @@ var (
 	citeGroup = regexp.MustCompile(`\s*\((?:\s*(?:and\s+)?<a\b[^>]*>(?:[^<]|<[^/]|</[^a])*</a>\s*[,;]?)+\s*\)`)
 	// claimIDs are claim IDs the summarizer left in, "[c4, c6]" or "(c1)".
 	claimIDs = regexp.MustCompile(`\s*[\[(]c\d+(?:\s*(?:[,;]|and)\s*c\d+)*[\])]`)
+	// bracketedIDs are those of a cited report: any list of claim IDs alone.
+	bracketedIDs = regexp.MustCompile(blank + `*` + inBrackets)
+	inlineTag    = regexp.MustCompile(inlineTags[:len(inlineTags)-1])
 	// htmlToken is a tag, or the text between two. Every byte is in some
 	// token, an unclosed "<" included, so joining them loses nothing.
 	htmlToken = regexp.MustCompile(`<[^>]*>?|[^<]+`)
+	// unnamedLink is a link whose label, its markup aside, is empty or only
+	// claim IDs, and its destination.
+	unnamedLink = regexp.MustCompile(`(<a href="([^"]*)"[^>]*>)` + gap + `(?:` + idList + `)?` + gap + `</a>`)
+	// href is a link's destination.
+	href = regexp.MustCompile(`<a href="([^"]*)"`)
+	// webAddress is an http(s) address with something where its host goes, as
+	// webURL in index.html asks of one first; what is there is the group.
+	webAddress = regexp.MustCompile(`^\s*(?i:https?)://([^/\\?#\s]+)`)
+	// sourceGroup is citeGroup with a gap anywhere between its parts.
+	sourceGroup = regexp.MustCompile(strings.ReplaceAll(blank+`*\(~(?:(?:and\b~)?<a\b[^>]*>(?:[^<]|<[^/]|</[^a])*</a>~[,;]?~)+\)`, "~", gap))
+	// groupPart is a part of rendered text: a link or code, a claim ID or
+	// brackets of them, a word that can join two, an entity, whose ";"
+	// separates nothing, space, or the next tag or character.
+	groupPart = regexp.MustCompile(whole + `|` + inBrackets + `|\b(?:c\d+|and|or|to|through)\b|&#?\w+;|` + space + `+|<[^>]*>|.`)
+	spacePart = regexp.MustCompile(`^` + space + `*$`)
+	joinPart  = regexp.MustCompile(`^` + joiner + `$`)
+	// blockTag is a tag that no pair of brackets goes across.
+	blockTag = regexp.MustCompile(`^</?(?:p|h[1-6]|li|ul|ol|t[dhr]|table|thead|tbody|blockquote|pre|hr)\b`)
+	claimID  = regexp.MustCompile(`^(?:c\d+|` + inBrackets + `)$`)
+	// markupTag is a part that is one tag of inline markup, not a link with
+	// some in its label.
+	markupTag = regexp.MustCompile(`^</?(?:strong|em|del)>$`)
 	// markdown is shared by every request: goldmark sets its parsers up once
 	// and keeps each conversion's state to the call.
 	markdown = goldmark.New(goldmark.WithExtensions(extension.GFM))
@@ -1001,27 +1054,425 @@ func Markdown(md string) (string, error) {
 }
 
 // uncite drops the citations from rendered report HTML: the source groups
-// wherever they are, the claim IDs only in text outside code.
-func uncite(html string) string {
-	var out strings.Builder
+// wherever they are, and the claim IDs.
+func uncite(rendered string) string {
+	return dropClaimIDs(citeGroup.ReplaceAllString(rendered, ""), false)
+}
+
+// dropClaimIDs drops the claim IDs from text outside code, and keeps the
+// source links: an ID names nothing a reader can open, a link does. With
+// across, as a cited report has it, any list of IDs alone goes, also with space
+// or markup in it, "[<strong>c1</strong>]",
+// whose tags stay so that they still pair up; cite drops those left empty.
+func dropClaimIDs(rendered string, across bool) string {
+	var out, text strings.Builder
+	ids := claimIDs
+	if across {
+		ids = bracketedIDs
+	}
+	flush := func() {
+		out.WriteString(ids.ReplaceAllStringFunc(text.String(), func(found string) string {
+			return strings.Join(inlineTag.FindAllString(found, -1), "")
+		}))
+		text.Reset()
+	}
 	code := 0
-	for _, tok := range htmlToken.FindAllString(citeGroup.ReplaceAllString(html, ""), -1) {
+	for _, tok := range htmlToken.FindAllString(rendered, -1) {
+		if code == 0 && (tok[0] != '<' || across && (tok == "<br>" || inlineTag.MatchString(tok))) {
+			text.WriteString(tok)
+			continue
+		}
+		flush()
 		switch {
 		case strings.HasPrefix(tok, "<code") || strings.HasPrefix(tok, "<pre"):
 			code++
 		case tok == "</code>" || tok == "</pre>":
 			code--
-		case tok[0] != '<' && code == 0:
-			tok = claimIDs.ReplaceAllString(tok, "")
 		}
 		out.WriteString(tok)
+	}
+	flush()
+	return out.String()
+}
+
+// dropListedIDs drops the claim IDs listed beside a link in the same brackets,
+// "(<a>Ice</a>, c1)", at any depth of them. It marks the parts to leave out and
+// copies the rest once: a report is cleaned on every load, and text copied again
+// for each bracket around it, or each part of an item, adds up.
+func dropListedIDs(rendered string) string {
+	parts := groupPart.FindAllString(rendered, -1)
+	pair := pairBrackets(parts)
+	drop := make([]bool, len(parts))
+	// links[i] is how many links come before part i.
+	links := make([]int, len(parts)+1)
+	for i, part := range parts {
+		links[i+1] = links[i]
+		if strings.HasPrefix(part, "<a ") {
+			links[i+1]++
+		}
+	}
+	for open, end := range pair {
+		if end > 0 && links[end] > links[open] {
+			markListedIDs(parts, pair, drop, open+1, end)
+		}
+	}
+	var out strings.Builder
+	for i, part := range parts {
+		if drop[i] {
+			// Its markup stays, for the tags to pair up.
+			part = strings.Join(inlineTag.FindAllString(part, -1), "")
+		}
+		out.WriteString(part)
 	}
 	return out.String()
 }
 
+// pairBrackets is, for each part that opens a bracket, the one that closes it,
+// and 0 for the rest. A bracket left open by the end of its paragraph, or by
+// that of the brackets around it, is text, and so is a closing one alone.
+func pairBrackets(parts []string) []int {
+	pair := make([]int, len(parts))
+	var open []int
+	// waiting counts the open ones of each kind, so that a closing one with
+	// nothing to close does not look through them all.
+	waiting := map[string]int{}
+	for i, part := range parts {
+		switch {
+		case part == "(" || part == "[":
+			open = append(open, i)
+			waiting[part]++
+		case part == ")" || part == "]":
+			opener := "("
+			if part == "]" {
+				opener = "["
+			}
+			for found := waiting[opener] == 0; !found; {
+				last := open[len(open)-1]
+				open = open[:len(open)-1]
+				waiting[parts[last]]--
+				if found = parts[last] == opener; found {
+					pair[last] = i
+				}
+			}
+		case blockTag.MatchString(part):
+			open = open[:0]
+			clear(waiting)
+		}
+	}
+	return pair
+}
+
+// phrase is what stands between two commas or semicolons in brackets, and the
+// one before it with its space, each as the indexes of its parts. A pair of
+// brackets within is its opening one.
+type phrase struct{ sep, parts []int }
+
+func isSpace(part string) bool { return spacePart.MatchString(part) }
+func isLink(part string) bool  { return strings.HasPrefix(part, "<a ") }
+
+// isConjunction is whether a part joins a phrase to the one before it, whatever
+// the two are. The other joiners, "to" and a dash, do so between claim IDs only.
+func isConjunction(part string) bool { return part == "and" || part == "or" || part == "&amp;" }
+
+// phrases is parts[from:to] as a list. What leads a phrase, ", or c2", stays in
+// it: whether that is a joiner or prose is for the whole phrase to say (lead).
+func phrases(parts []string, pair []int, from, to int) []phrase {
+	list := []phrase{{}}
+	for i := from; i < to; i++ {
+		last := &list[len(list)-1]
+		if parts[i] != "," && parts[i] != ";" {
+			last.parts = append(last.parts, i)
+			i = max(i, pair[i])
+			continue
+		}
+		var sep []int
+		if n := len(last.parts); n > 0 && isSpace(parts[last.parts[n-1]]) {
+			sep, last.parts = []int{last.parts[n-1]}, last.parts[:n-1]
+		}
+		list = append(list, phrase{sep: append(sep, i)})
+	}
+	return list
+}
+
+// lead is how many of a phrase's first words join it to the list, and whether
+// they go with the claim IDs after them: "and", "or" and "&", with a slash
+// between two, do not, as they can join what is left. Any other joiner counts
+// only between IDs to drop, "c1, to c4"; before prose, "c1, to explain", it is
+// a word of that. afterID is whether the phrase before ends in IDs to drop.
+func lead(parts []string, words []int, afterID bool) (n int, ofIDs bool) {
+	for n < len(words) && joinPart.MatchString(parts[words[n]]) {
+		n++
+	}
+	if afterID && n < len(words) && slices.ContainsFunc(words[:n], func(i int) bool { return !isConjunction(parts[i]) }) {
+		if runs := idRuns(parts, words[n:]); len(runs) > 0 && runs[0].first == 0 {
+			return n, true
+		}
+	}
+	return conjunctions(parts, words, 0), false
+}
+
+// conjunctions is where the conjunctions from word n on end, "and/or" being two.
+func conjunctions(parts []string, words []int, n int) int {
+	for n < len(words) && isConjunction(parts[words[n]]) {
+		n++
+		if n+1 < len(words) && parts[words[n]] == "/" && isConjunction(parts[words[n+1]]) {
+			n++
+		}
+	}
+	return n
+}
+
+// phraseWords is a phrase's parts without its space and markup.
+func phraseWords(parts []string, of []int) []int {
+	return slices.DeleteFunc(slices.Clone(of), func(i int) bool { return isSpace(parts[i]) || markupTag.MatchString(parts[i]) })
+}
+
+// markListedIDs marks in drop the claim IDs in one pair of brackets,
+// parts[from:to]: a phrase of nothing else with its separator, and those beside
+// a link (idRuns).
+func markListedIDs(parts []string, pair []int, drop []bool, from, to int) {
+	mark := func(is []int) {
+		for _, i := range is {
+			drop[i] = true
+		}
+	}
+	kept, afterID := false, false
+	for _, p := range phrases(parts, pair, from, to) {
+		words := phraseWords(parts, p.parts)
+		n, ofIDs := lead(parts, words, afterID)
+		if n == len(words) && (n == 0 || afterID) {
+			// Nothing, or the "and" of "c1, and, c2".
+			mark(p.sep)
+			mark(p.parts)
+			continue
+		}
+		if n == len(words) {
+			n = 0
+		}
+		at := func(word int) int { i, _ := slices.BinarySearch(p.parts, words[word]); return i }
+		joined, first := at(0), at(n)
+		words = words[n:]
+		runs := idRuns(parts, words)
+		afterID = len(runs) > 0 && runs[len(runs)-1].next == len(words)
+		if len(runs) == 1 && runs[0].first == 0 && afterID {
+			mark(p.sep)
+			mark(p.parts)
+			continue
+		}
+		// The first phrase left has nothing before it to be joined to.
+		if !kept && len(p.sep) > 0 {
+			mark(p.sep)
+			mark(p.parts[:first])
+		} else if ofIDs {
+			mark(p.parts[joined:first])
+		}
+		kept = true
+		for _, run := range runs {
+			start, end := run.cut(at, len(words), len(p.parts))
+			mark(p.parts[start:end])
+		}
+	}
+}
+
+// idRun is a run of claim IDs in a phrase, by word: its first and last, and the
+// words around it and what joins it to them, -1 and the phrase's length for its
+// ends.
+type idRun struct {
+	before, first, last, next int
+	// bracketed is whether each is in brackets, "[c1] and [c2]".
+	bracketed bool
+}
+
+// cut is the stretch of a phrase's parts to drop for a run: its IDs and what
+// joins them to the words around them. Of what does on both sides, the second
+// stays, as it then joins those. at is where a word is among the parts.
+func (run idRun) cut(at func(word int) int, words, parts int) (start, end int) {
+	last := run.next == words
+	switch {
+	case run.before < 0 && last:
+		return at(0), parts
+	case run.before < 0:
+		return at(0), at(run.next)
+	case last:
+		return at(run.before) + 1, parts
+	case run.next > run.last+1:
+		return at(run.before) + 1, at(run.last) + 1
+	}
+	return at(run.first-1) + 1, at(run.last) + 1
+}
+
+// idRuns are the runs of claim IDs to drop from a phrase. The whole phrase
+// decides: on each side a run has its end or a link, as in "<a>Ice</a> and c1",
+// and any other word keeps it, as in "c1 and c2 to 4" or "c1 and d from
+// <a>Ice</a>". IDs in brackets of their own are no such words, and always go, as
+// does a label, "c1: to explain".
+func idRuns(parts []string, words []int) []idRun {
+	link := func(i int) bool { return isLink(parts[words[i]]) }
+	var runs []idRun
+	for i := 0; i < len(words); i++ {
+		if !claimID.MatchString(parts[words[i]]) {
+			continue
+		}
+		run := runAt(parts, words, i)
+		i = run.last
+		// A joiner at an end, "to c3", is of words cut off: no list.
+		left := run.first == 0 || run.before >= 0 && link(run.before)
+		right := run.next == len(words) || link(run.next) || isLabel(parts, words, run)
+		if run.before < 0 && run.next < len(words) {
+			run.next = afterIDs(parts, words, run)
+		}
+		if left && right || run.bracketed {
+			runs = append(runs, run)
+		}
+	}
+	return runs
+}
+
+// spaceAfter is whether a part has space after it, past any markup.
+func spaceAfter(parts []string, i int) bool {
+	for i++; i < len(parts) && markupTag.MatchString(parts[i]); i++ {
+	}
+	return i < len(parts) && isSpace(parts[i])
+}
+
+// isLabel is whether a run names what comes after it, "c1: ". With no space,
+// "c1:2", it may be a ratio.
+func isLabel(parts []string, words []int, run idRun) bool {
+	colon := run.last + 1
+	return run.first == 0 && colon < len(words) && parts[words[colon]] == ":" && spaceAfter(parts, words[colon])
+}
+
+// afterIDs is the word that what stays begins with, after a run that opens its
+// phrase. The conjunctions and the colon between go with the IDs, and so does a
+// dash or slash that stands alone before a link, "[c1] – <a>Ice</a>". The rest
+// is of the text: "to" in "[c1] to explain", the sign in "[c1] -5 degrees".
+func afterIDs(parts []string, words []int, run idRun) int {
+	n := conjunctions(parts, words, run.last+1)
+	if n >= run.next {
+		return run.next
+	}
+	switch part := parts[words[n]]; {
+	case part == ":":
+		n++
+	case part != "to" && part != "through" && n+1 < len(words) && isLink(parts[words[n+1]]) && spaceAfter(parts, words[n]):
+		n++
+	}
+	return n
+}
+
+// runAt is the run of claim IDs that starts at a word.
+func runAt(parts []string, words []int, first int) idRun {
+	joins := func(i int) bool { return joinPart.MatchString(parts[words[i]]) }
+	bracketed := func(i int) bool { return strings.ContainsAny(parts[words[i]][:1], "[(") }
+	run := idRun{before: first - 1, first: first, last: first, next: first + 1, bracketed: bracketed(first)}
+	for run.before >= 0 && joins(run.before) {
+		run.before--
+	}
+	for run.next < len(words) {
+		if claimID.MatchString(parts[words[run.next]]) {
+			run.last = run.next
+			run.bracketed = run.bracketed && bracketed(run.next)
+		} else if !joins(run.next) {
+			break
+		}
+		run.next++
+	}
+	if run.next == len(words) {
+		run.next = min(run.next, run.last+1)
+		return run
+	}
+	// "c1: <a>Ice</a>", and the full stop of "<a>Ice</a>, c1."
+	if part := parts[words[run.next]]; part == ":" || part == "." && run.next == len(words)-1 {
+		run.next++
+	}
+	return run
+}
+
+// dropHollow drops the inline markup with nothing in it, "<em><strong></strong></em>",
+// that a claim ID leaves behind.
+func dropHollow(rendered string) string {
+	var kept []string
+	for _, tok := range htmlToken.FindAllString(rendered, -1) {
+		if n := len(kept); n > 0 && markupTag.MatchString(tok) && strings.HasPrefix(tok, "</") && kept[n-1] == "<"+tok[2:] {
+			kept = kept[:n-1]
+			continue
+		}
+		kept = append(kept, tok)
+	}
+	return strings.Join(kept, "")
+}
+
+// editSources is a cited report with each of its source groups as edit has it.
+// One that a run of markup starts or ends in is left as it is: taking it out, or
+// marking it, would part the tags of a pair.
+func editSources(cited string, edit func(string) string) string {
+	return sourceGroup.ReplaceAllStringFunc(cited, func(links string) string {
+		var open []string
+		for _, tag := range inlineTag.FindAllString(links, -1) {
+			if !strings.HasPrefix(tag, "</") {
+				open = append(open, tag)
+				continue
+			}
+			if len(open) == 0 || open[len(open)-1] != "<"+tag[2:] {
+				return links
+			}
+			open = open[:len(open)-1]
+		}
+		if len(open) > 0 {
+			return links
+		}
+		return edit(links)
+	})
+}
+
+// cite is rendered report HTML with its source links and without its claim
+// IDs. A link whose whole label was one, "[[c1]](https://...)", is named by its
+// site instead: with no label there would be nothing to see or click. A source
+// group with no link to the web goes, as it does from the plain report.
+func cite(rendered string) string {
+	// The lists first: "[c1]" goes with its "and" or comma while it is there.
+	rendered = dropHollow(dropClaimIDs(dropListedIDs(rendered), true))
+	// After the IDs: "(<a>A</a>, c1)" is only links once its ID is gone.
+	rendered = editSources(rendered, func(links string) string {
+		if slices.ContainsFunc(href.FindAllStringSubmatch(links, -1), func(m []string) bool { return webHost(m[1]) != "" }) {
+			return links
+		}
+		return ""
+	})
+	return unnamedLink.ReplaceAllStringFunc(rendered, func(link string) string {
+		m := unnamedLink.FindStringSubmatch(link)
+		return m[1] + html.EscapeString(strings.TrimPrefix(webHost(m[2]), "www.")) + "</a>"
+	})
+}
+
+// webHost is the host of a rendered link's http(s) address, to be read, and ""
+// for a link that has none. Whether the rest is a valid address is the page's to
+// say: Go's parser and the browser's disagree on some.
+func webHost(dest string) string {
+	m := webAddress.FindStringSubmatch(html.UnescapeString(dest))
+	if m == nil {
+		return ""
+	}
+	host := m[1][strings.LastIndex(m[1], "@")+1:]
+	if i := strings.LastIndex(host, ":"); i > 0 && !strings.HasSuffix(host, "]") {
+		host = host[:i]
+	}
+	if plain, err := url.PathUnescape(host); err == nil {
+		host = plain
+	}
+	return strings.ToLower(host)
+}
+
+// markSources marks each source group in a cited report, for the page to take
+// out: all of them without citations, else those in which it opens no link.
+func markSources(cited string) string {
+	return editSources(cited, func(links string) string { return `<span class="source-group">` + links + `</span>` })
+}
+
 // report renders a run's report for reading: the .json sidecar's Markdown
-// without its citations. Goldmark's default renderer omits raw HTML and
-// dangerous link schemes; the page applies its own link rule on top.
+// without its citations, or with its source links under ?citations=1.
+// Goldmark's default renderer omits raw HTML and dangerous link schemes; the
+// page applies its own link rule on top.
 func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if !isReportName(name) {
@@ -1045,13 +1496,17 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this run has no report", http.StatusNotFound)
 		return
 	}
-	var out bytes.Buffer
-	if err := markdown.Convert([]byte(report), &out); err != nil {
+	html, err := Markdown(report)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	shown := uncite
+	if r.URL.Query().Get("citations") == "1" {
+		shown = cite
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = io.WriteString(w, uncite(out.String()))
+	_, _ = io.WriteString(w, shown(html))
 }
 
 // active is Active, or without one the .json's own report.
@@ -1097,13 +1552,14 @@ func (s *Server) revision(w http.ResponseWriter, r *http.Request) {
 	got, err := withReport(info, report)
 	if !isRunName(name) {
 		// A replay's is for reading: the page can neither edit nor reshape it.
-		maps.DeleteFunc(got, func(key string, _ any) bool { return key != "html" && key != "markdown" })
+		maps.DeleteFunc(got, func(key string, _ any) bool { return key != "html" && key != "cited" && key != "markdown" })
 	}
 	writeResult(w, got, err)
 }
 
 // withReport is info, what the page shows of a revision, with its report
-// rendered as "html". They go together: asked for apart, a save in another tab
+// rendered as "html", and as "cited" with its source links, marked, when that
+// is not the same. They go together: asked for apart, a save in another tab
 // between the two had the page show one revision and copy another.
 func withReport(info any, report string) (map[string]any, error) {
 	data, err := json.Marshal(info)
@@ -1115,7 +1571,11 @@ func withReport(info any, report string) (map[string]any, error) {
 		return nil, err
 	}
 	html, err := Markdown(report)
-	out["html"] = uncite(html)
+	read, cited := uncite(html), markSources(cite(html))
+	out["html"] = read
+	if cited != read {
+		out["cited"] = cited
+	}
 	return out, err
 }
 

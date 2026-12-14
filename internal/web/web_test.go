@@ -457,6 +457,9 @@ func TestUnciteOnGoldmarkOutput(t *testing.T) {
 		{"x ([a](https://a.example), [b](https://b.example), and [c](https://c.example)).", "<p>x.</p>\n"},
 		{"x ([**a**](https://a.example), [b](https://b.example)).", "<p>x.</p>\n"},
 		{"x [c4 and c6] (c1).", "<p>x.</p>\n"},
+		{"x ([a](https://a.example), c1).", "<p>x (<a href=\"https://a.example\">a</a>, c1).</p>\n"},
+		{"x [ c1, c2 ] [c1, c2, and c3] `[ c1 ]`.", "<p>x [ c1, c2 ] [c1, c2, and c3] <code>[ c1 ]</code>.</p>\n"},
+		{"x [**c1**].", "<p>x [<strong>c1</strong>].</p>\n"},
 		{"([a](https://a.example))", "<p></p>\n"},
 		{"(see [a](https://a.example))", "<p>(see <a href=\"https://a.example\">a</a>)</p>\n"},
 		{"x ([a](https://a.example) argues this, while [b](https://b.example)).",
@@ -484,6 +487,322 @@ func TestUnciteLeavesOtherHTMLWhole(t *testing.T) {
 	for _, html := range []string{"<p>a &lt; b</p>", "<p>a < b", "x <", "<td>[c]</td>", "<!-- raw HTML omitted -->", ""} {
 		if got := uncite(html); got != html {
 			t.Errorf("uncite(%q) = %q, want it unchanged", html, got)
+		}
+	}
+}
+
+// With citations asked for, the source links stay and the claim IDs still go,
+// but not from code.
+func TestReportWithCitations(t *testing.T) {
+	const report = "Ice floats ([Ice](https://ice.example/a), [[c1]](https://sea.example/b)) [c1, c2] ([Sea](https://sea.example), c3, revised (2024)). See ([Appendix](/appendix), c1). Run `f [c1]`. [bad](javascript:alert(1))"
+	const link = `(<a href="https://ice.example/a">Ice</a>, <a href="https://sea.example/b">sea.example</a>)`
+	run := func(report string) *fstest.MapFile {
+		data, err := json.Marshal(map[string]string{"version": "1", "question": "Q?", "timestamp": "2026-01-01T00:00:00Z", "report": report})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &fstest.MapFile{Data: data}
+	}
+	srv := httptest.NewServer(New(context.Background(), fstest.MapFS{
+		"r.json": run(report), "replay/r.json": run(report), "plain.json": run("Ice floats [c1]."),
+	}, nil).Handler())
+	defer srv.Close()
+
+	const sea = `(<a href="https://sea.example">Sea</a>`
+	code, clean := getReport(t, srv.URL, "r.json")
+	if code != http.StatusOK || !strings.Contains(clean, "<p>Ice floats "+sea+", c3, revised (2024)). See (<a href=\"/appendix\">Appendix</a>, c1). Run <code>f [c1]</code>.") {
+		t.Errorf("report = %d %q, want it without citations", code, clean)
+	}
+	for _, query := range []string{"?citations=0", "?citations="} {
+		if _, got := getReport(t, srv.URL, "r.json"+query); got != clean {
+			t.Errorf("report%s = %q, want %q", query, got, clean)
+		}
+	}
+	code, cited := getReport(t, srv.URL, "r.json?citations=1")
+	if code != http.StatusOK || !strings.Contains(cited, "<p>Ice floats "+link+" "+sea+", revised (2024)). See. Run <code>f [c1]</code>.") {
+		t.Errorf("cited report = %d %q, want its source link and no claim IDs", code, cited)
+	}
+	if strings.Contains(cited, "javascript:") {
+		t.Errorf("cited report keeps a javascript: link: %q", cited)
+	}
+
+	// Each group is marked, for the page to judge its links.
+	marked := strings.Replace(cited, " "+link, `<span class="source-group"> `+link+"</span>", 1)
+	// The page switches between the two it got with one revision. A report
+	// with no source link has one only, and the page then shows no button.
+	for name, want := range map[string][2]string{
+		"r.json": {clean, marked}, "replay%2Fr.json": {clean, marked}, "plain.json": {"<p>Ice floats.</p>\n", ""},
+	} {
+		resp, err := http.Get(srv.URL + "/api/revision/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got struct{ HTML, Cited string }
+		err = json.NewDecoder(resp.Body).Decode(&got)
+		_ = resp.Body.Close()
+		if err != nil || got.HTML != want[0] || got.Cited != want[1] {
+			t.Errorf("revision %s = %+v, %v, want %q", name, got, err, want)
+		}
+	}
+}
+
+// Claim IDs go from the cited report whatever markup they are in, and stay in
+// code. One that was a link's whole label left nothing to see or click: that
+// link is named by its site. Other labels stay.
+func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
+	for _, tc := range []struct{ md, want string }{
+		{"x ([[c1]](https://www.ice.example/a?b=1&c=2)).", `<p>x (<a href="https://www.ice.example/a?b=1&amp;c=2">ice.example</a>).</p>`},
+		{"x ([**[c1, c2]**](https://ice.example \"T > (c1)\")).", `<p>x (<a href="https://ice.example" title="T &gt; (c1)">ice.example</a>).</p>`},
+		{"x ([Ice [c1]](https://ice.example)).", `<p>x (<a href="https://ice.example">Ice</a>).</p>`},
+		{"x ([`[c1]`](https://ice.example)).", `<p>x (<a href="https://ice.example"><code>[c1]</code></a>).</p>`},
+		{"x ([[**c1**]](https://ice.example)).", `<p>x (<a href="https://ice.example">ice.example</a>).</p>`},
+		{"x ([[**c1**, *c2* and ~~c3~~]](https://ice.example)).", `<p>x (<a href="https://ice.example">ice.example</a>).</p>`},
+		{"x ([Ice [***c1***]](https://ice.example)).", `<p>x (<a href="https://ice.example">Ice</a>).</p>`},
+		{"x ([c1](https://ice.example), [**c2**, c3](https://sea.example)).", `<p>x (<a href="https://ice.example">ice.example</a>, <a href="https://sea.example">sea.example</a>).</p>`},
+		{"x ([c1 rocket](https://ice.example)).", `<p>x (<a href="https://ice.example">c1 rocket</a>).</p>`},
+		{"x [**c1**] y [*c2*; c3].", `<p>x y.</p>`},
+		{"x [ c1, c2 ] ( **c3** ) y [c1,\nc2].", `<p>x y.</p>`},
+		{"x [c1, c2, and c3] (c1 & c2) [c1–c3; c5] (c1 c2) (c1 to c4) [c1-c3,].", `<p>x.</p>`},
+		{"x [c1 or so] (c1 rocket) `[ c1, c2 ]`.", `<p>x [c1 or so] (c1 rocket) <code>[ c1, c2 ]</code>.</p>`},
+		{"x ([c1–c3](https://ice.example)).", `<p>x (<a href="https://ice.example">ice.example</a>).</p>`},
+		{"x [c1/c2] [c1 — c2] [c1, c2.] (c1 or c2) (c1 through c4) [c1‑c3].", `<p>x.</p>`},
+		{"x\u00a0[\u00a0c1,\u00a0c2\u202f] (&nbsp;c3&nbsp;) [\u200bc4\u2060].", `<p>x.</p>`},
+		// What joins an ID after a comma.
+		{"x ([Ice](https://ice.example), c1, or c2) ([Ice](https://ice.example), or c1; & c2).", `<p>x (<a href="https://ice.example">Ice</a>) (<a href="https://ice.example">Ice</a>).</p>`},
+		{"x ([Ice](https://ice.example), c1, to c4) ([Ice](https://ice.example), **c1**, through c4, / c5, and/or c6).", `<p>x (<a href="https://ice.example">Ice</a>) (<a href="https://ice.example">Ice</a>).</p>`},
+		{"x ([Ice](https://ice.example) c1, to c4).", `<p>x (<a href="https://ice.example">Ice</a>).</p>`},
+		{"x ([Ice](https://ice.example), c1, or [Sea](https://sea.example)) ([Ice](https://ice.example), c1, or rocket).",
+			`<p>x (<a href="https://ice.example">Ice</a>, or <a href="https://sea.example">Sea</a>) (<a href="https://ice.example">Ice</a>, or rocket).</p>`},
+		// What leads a phrase, in markup or not, is of the IDs after it.
+		{"x ([Ice](https://ice.example), c1, **or c2**) ([Ice](https://ice.example), c1, **or** c2) ([Ice](https://ice.example), *c1*, ***to** c4*) ([Ice](https://ice.example), c1, ~~and/or c2~~).",
+			"<p>x (<a href=\"https://ice.example\">Ice</a>) (<a href=\"https://ice.example\">Ice</a>) (<a href=\"https://ice.example\">Ice</a>) (<a href=\"https://ice.example\">Ice</a>).</p>"},
+		{"x ([Ice](https://ice.example), c1, to c4 [Sea](https://sea.example)) ([Ice](https://ice.example), **or c2** [Sea](https://sea.example)) ([Ice](https://ice.example), c1, and, c2).",
+			"<p>x (<a href=\"https://ice.example\">Ice</a>, <a href=\"https://sea.example\">Sea</a>) (<a href=\"https://ice.example\">Ice</a>, <strong>or </strong><a href=\"https://sea.example\">Sea</a>) (<a href=\"https://ice.example\">Ice</a>).</p>"},
+		// Before prose it is of that, unless it joined it to IDs now gone.
+		{"x (c1, to explain [Ice](https://ice.example)) (c1, **to explain** [Ice](https://ice.example)) (c1, through [Ice](https://ice.example)) ([c1] to explain [Ice](https://ice.example)).",
+			"<p>x (to explain <a href=\"https://ice.example\">Ice</a>) (<strong>to explain</strong> <a href=\"https://ice.example\">Ice</a>) (through <a href=\"https://ice.example\">Ice</a>) (to explain <a href=\"https://ice.example\">Ice</a>).</p>"},
+		{"x (c1, -5 degrees by [Ice](https://ice.example)) ([Ice](https://ice.example), c1, to explain [Sea](https://sea.example)) ([Ice](https://ice.example), or, as said, c1).",
+			"<p>x (-5 degrees by <a href=\"https://ice.example\">Ice</a>) (<a href=\"https://ice.example\">Ice</a>, to explain <a href=\"https://sea.example\">Sea</a>) (<a href=\"https://ice.example\">Ice</a>, or, as said).</p>"},
+		{"x (c1, and [Ice](https://ice.example)) (c1, **or** [Ice](https://ice.example)) (c1, and/or [Ice](https://ice.example)) (c1, and to explain [Ice](https://ice.example)).",
+			"<p>x (<a href=\"https://ice.example\">Ice</a>) (<a href=\"https://ice.example\">Ice</a>) (<a href=\"https://ice.example\">Ice</a>) (to explain <a href=\"https://ice.example\">Ice</a>).</p>"},
+		// What follows an ID, and is of the text after it or only joins the two.
+		{"x ([c1] -5 degrees by [Ice](https://ice.example)) ([c1] to [explain Ice](https://ice.example)) (c1 to [explain Ice](https://ice.example)) ([c1] **through** [Ice](https://ice.example)).",
+			"<p>x (-5 degrees by <a href=\"https://ice.example\">Ice</a>) (to <a href=\"https://ice.example\">explain Ice</a>) (to <a href=\"https://ice.example\">explain Ice</a>) (<strong>through</strong> <a href=\"https://ice.example\">Ice</a>).</p>"},
+		{"x ([c1] – [Ice](https://ice.example)) ([c1] / [Ice](https://ice.example)) ([c1] and [Ice](https://ice.example)) ([c1]: [Ice](https://ice.example)) ([c1] and -5 degrees by [Ice](https://ice.example)) ([c1] -[Ice](https://ice.example)).",
+			"<p>x (<a href=\"https://ice.example\">Ice</a>) (<a href=\"https://ice.example\">Ice</a>) (<a href=\"https://ice.example\">Ice</a>) (<a href=\"https://ice.example\">Ice</a>) (-5 degrees by <a href=\"https://ice.example\">Ice</a>) (-<a href=\"https://ice.example\">Ice</a>).</p>"},
+		{"x ([Ice](https://ice.example), c1, and [c2] -5 degrees) ([Ice](https://ice.example) and [c1] -5 degrees).",
+			"<p>x (<a href=\"https://ice.example\">Ice</a>, and -5 degrees) (<a href=\"https://ice.example\">Ice</a> -5 degrees).</p>"},
+		{"x (c1: to [explain Ice](https://ice.example)) (**c1:** to [explain Ice](https://ice.example)) (**c1 and c2:** see [Ice](https://ice.example)) ([Ice](https://ice.example), c1: -5 degrees) ([c1]: to [explain Ice](https://ice.example)).",
+			"<p>x (to <a href=\"https://ice.example\">explain Ice</a>) (to <a href=\"https://ice.example\">explain Ice</a>) (see <a href=\"https://ice.example\">Ice</a>) (<a href=\"https://ice.example\">Ice</a>, -5 degrees) (to <a href=\"https://ice.example\">explain Ice</a>).</p>"},
+		{"x (c1:2 by [Ice](https://ice.example)) (constants c1: [Ice](https://ice.example)) ([Ice](https://ice.example), c1: c2 = 4).",
+			"<p>x (c1:2 by <a href=\"https://ice.example\">Ice</a>) (constants c1: <a href=\"https://ice.example\">Ice</a>) (<a href=\"https://ice.example\">Ice</a>, c2 = 4).</p>"},
+		{"x ([c1] **–** [Ice](https://ice.example)) ([c1] ~~–~~ [Ice](https://ice.example)) (c1 ***/*** [Ice](https://ice.example)) ([c1] **-**[Ice](https://ice.example)) ([c1] **-5** degrees by [Ice](https://ice.example)).",
+			"<p>x (<a href=\"https://ice.example\">Ice</a>) (<a href=\"https://ice.example\">Ice</a>) (<a href=\"https://ice.example\">Ice</a>) (<strong>-</strong><a href=\"https://ice.example\">Ice</a>) (<strong>-5</strong> degrees by <a href=\"https://ice.example\">Ice</a>).</p>"},
+		// A hard line break is space, but for one before the brackets.
+		{"x [c1,  \nc2] (**c1**\\\nand c2) ([Ice](https://ice.example),  \nc1,  \nor c2) ([Ice](https://ice.example)  \nand c1) ([c1,  \nc2](https://ice.example)).",
+			"<p>x (<a href=\"https://ice.example\">Ice</a>) (<a href=\"https://ice.example\">Ice</a>) (<a href=\"https://ice.example\">ice.example</a>).</p>"},
+		{"x  \n[c1] y  \n([A](/a)) z [a  \nb] ([Ice](https://ice.example),  \n[Sea](https://sea.example)).",
+			"<p>x<br> y<br> z [a<br>\nb] (<a href=\"https://ice.example\">Ice</a>,<br>\n<a href=\"https://sea.example\">Sea</a>).</p>"},
+		// In brackets of their own, with what joins them.
+		{"x ([Ice](https://ice.example) and [c1] and [Sea](https://sea.example)) ([Ice](https://ice.example), (c1), and [Sea](https://sea.example)).",
+			`<p>x (<a href="https://ice.example">Ice</a> and <a href="https://sea.example">Sea</a>) (<a href="https://ice.example">Ice</a>, and <a href="https://sea.example">Sea</a>).</p>`},
+		{"x ([Ice](https://ice.example) and [**c1**, c2] & (c3) and rocket) ([c1]; [Ice](https://ice.example) or [c2]).",
+			`<p>x (<a href="https://ice.example">Ice</a> and rocket) (<a href="https://ice.example">Ice</a>).</p>`},
+		{"x (according to [c1] the [Ice](https://ice.example) and c2 [Sea](https://sea.example)).",
+			`<p>x (according to the <a href="https://ice.example">Ice</a> and <a href="https://sea.example">Sea</a>).</p>`},
+		{"x (**[Ice](https://ice.example) and [c1** and c2] and [Sea](https://sea.example)).",
+			`<p>x (<strong><a href="https://ice.example">Ice</a></strong> and <a href="https://sea.example">Sea</a>).</p>`},
+		// Math, and an ID within a phrase, whole.
+		{"x (c1 = c2) (c1 + c2) (c1 < c2) (c1 c2x) (c1 \\* c2) (c1 ^ c2) (c1 · c2) (c1 − c2) (c1|c2) (c1:c2) (c1.c2) (c1 % c2).",
+			`<p>x (c1 = c2) (c1 + c2) (c1 &lt; c2) (c1 c2x) (c1 * c2) (c1 ^ c2) (c1 · c2) (c1 − c2) (c1|c2) (c1:c2) (c1.c2) (c1 % c2).</p>`},
+		{"x ([Ice](https://ice.example), c1 and c2 to 4, c1 * c2, c1 ^ c2, c3 & d, rocket and c4).",
+			`<p>x (<a href="https://ice.example">Ice</a>, c1 and c2 to 4, c1 * c2, c1 ^ c2, c3 &amp; d, rocket and c4).</p>`},
+		{"x ([Ice](https://ice.example) c1 and rocket) (c1 and d from [Ice](https://ice.example)) (rocket and c1 [Ice](https://ice.example)).",
+			`<p>x (<a href="https://ice.example">Ice</a> c1 and rocket) (c1 and d from <a href="https://ice.example">Ice</a>) (rocket and c1 <a href="https://ice.example">Ice</a>).</p>`},
+		{"x ([Ice](https://ice.example) and c1 and [Sea](https://sea.example)) (c1 and [Ice](https://ice.example) and c2, c3 & c4).",
+			`<p>x (<a href="https://ice.example">Ice</a> and <a href="https://sea.example">Sea</a>) (<a href="https://ice.example">Ice</a>).</p>`},
+		// Beside a link in the same brackets.
+		{"x ([Ice](https://ice.example), c1/c2) ([Ice](https://ice.example), c1 to c4).", `<p>x (<a href="https://ice.example">Ice</a>) (<a href="https://ice.example">Ice</a>).</p>`},
+		{"x (c1 / **c2** through c4: [Ice](https://ice.example); c5 or *c6*).", `<p>x (<a href="https://ice.example">Ice</a>).</p>`},
+		{"x ([Ice](https://ice.example),\u00a0c1,\u00a0c2\u00a0) ([Ice](https://ice.example)&nbsp;c1).", `<p>x (<a href="https://ice.example">Ice</a>) (<a href="https://ice.example">Ice</a>).</p>`},
+		{"x ([Ice](https://ice.example), c1/2, c1 to 4, c1 = c2, to c3, I/O).", `<p>x (<a href="https://ice.example">Ice</a>, c1/2, c1 to 4, c1 = c2, to c3, I/O).</p>`},
+		{"x (\u00a0[A](/a),\u00a0c1\u00a0).", `<p>x.</p>`},
+		{"x ([Ice](https://ice.example) & c1) ([Ice](https://ice.example), R&D, c1 – c3).", `<p>x (<a href="https://ice.example">Ice</a>) (<a href="https://ice.example">Ice</a>, R&amp;D).</p>`},
+		{"x ([Ice](https://ice.example), &lt;c1, c2).", `<p>x (<a href="https://ice.example">Ice</a>, &lt;c1).</p>`},
+		{"x ([Ice](https://ice.example), c1).", `<p>x (<a href="https://ice.example">Ice</a>).</p>`},
+		{"x (c1; [Ice](https://ice.example), c2 and c3).", `<p>x (<a href="https://ice.example">Ice</a>).</p>`},
+		{"x [[Ice](https://ice.example), **c1**, and [Sea](https://sea.example)].", `<p>x [<a href="https://ice.example">Ice</a>, and <a href="https://sea.example">Sea</a>].</p>`},
+		{"x ([Ice](https://ice.example) c1, c2: [Sea](https://sea.example)).", `<p>x (<a href="https://ice.example">Ice</a>, <a href="https://sea.example">Sea</a>).</p>`},
+		{"x (see [Ice (c1)](https://ice.example/(c2)), c3, 2024).", `<p>x (see <a href="https://ice.example/(c2)">Ice</a>, 2024).</p>`},
+		{"x ([[c1]](https://ice.example), c1).", `<p>x (<a href="https://ice.example">ice.example</a>).</p>`},
+		{"x ([Ice](https://ice.example), `c1`, constants c1 and d, Iceland).", `<p>x (<a href="https://ice.example">Ice</a>, <code>c1</code>, constants c1 and d, Iceland).</p>`},
+		{"x ([Ice](https://ice.example) and [Sea](https://sea.example)), c1.", `<p>x (<a href="https://ice.example">Ice</a> and <a href="https://sea.example">Sea</a>), c1.</p>`},
+		{"x [`c1`] `[c2]`.", `<p>x [<code>c1</code>] <code>[c2]</code>.</p>`},
+		// No link in the group opens on the page.
+		{"x ([[c1]](/a)).", `<p>x.</p>`},
+		{"x ([A](/a), [B](javascript:alert(1))) y ([A](/a), [Ice](HTTPS://ice.example)).", `<p>x y (<a href="/a">A</a>, <a href="HTTPS://ice.example">Ice</a>).</p>`},
+		{"x ([A](/a), c1).", `<p>x.</p>`},
+		{"x ([A](/a), ***c1***; **c2**).", `<p>x.</p>`},
+		{"x (c1: [A](/a)) ([c2], [A](/a)).", `<p>x.</p>`},
+		{"x ([A](https:///a), [B](http:/b)) ([C](ftp://c.example)).", `<p>x.</p>`},
+		{"x ([A](https:///a), [Ice](https://ice.example), c1).", `<p>x (<a href="https:///a">A</a>, <a href="https://ice.example">Ice</a>).</p>`},
+		{"x (**[A](/a)**, c1) (*[A](/a)* and ~~[B](/b)~~).", `<p>x.</p>`},
+		{"x ([Ice](https://ice.example) , c1 ) ([Ice](https://ice.example) and c2).", `<p>x (<a href="https://ice.example">Ice</a>) (<a href="https://ice.example">Ice</a>).</p>`},
+		// Whether these open is the page's to say: the browser takes the first
+		// and not the second. Go's parser has it the other way round.
+		{"x ([A](https://%65xample.org/a)).", `<p>x (<a href="https://%65xample.org/a">A</a>).</p>`},
+		{"x ([A](https://example.org:65536/a)).", `<p>x (<a href="https://example.org:65536/a">A</a>).</p>`},
+		{"x ([[c1]](https://%65xample.org/a), [c2](https://me@www.Ice.example:8080/b)).", `<p>x (<a href="https://%65xample.org/a">example.org</a>, <a href="https://me@www.Ice.example:8080/b">ice.example</a>).</p>`},
+		// Brackets within the brackets, paired or not.
+		{"x ([Ice](https://ice.example), c1, revised (2024)).", `<p>x (<a href="https://ice.example">Ice</a>, revised (2024)).</p>`},
+		{"x [c1, note (c2; [Ice](https://ice.example) (a (b))), c3].", `<p>x [note (<a href="https://ice.example">Ice</a> (a (b)))].</p>`},
+		{"x ([Ice](https://ice.example), c1, [2024).", `<p>x (<a href="https://ice.example">Ice</a>, [2024).</p>`},
+		{"1) x (a, c1\n\n[Ice](https://ice.example), c1)", "<ol>\n<li>x (a, c1</li>\n</ol>\n<p><a href=\"https://ice.example\">Ice</a>, c1)</p>"},
+	} {
+		rendered, err := Markdown(tc.md)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(cite(rendered)); got != tc.want {
+			t.Errorf("cite(%q) = %q, want %q", tc.md, got, tc.want)
+		}
+	}
+}
+
+// What the cited report alone changes: spaced claim IDs, and the mark on a group
+// that both renderings keep. Without it the page kept the label of a link that
+// does not open, as nothing else told the two apart and only one was sent.
+func TestRevisionSendsTheCitedReportForItsMarksAlone(t *testing.T) {
+	const bad = `(<strong><a href="https://example.org:65536/source">Source</a></strong>)`
+	for name, tc := range map[string]struct{ md, plain, cited, marked string }{
+		"marked group": {"Ice floats (**[Source](https://example.org:65536/source)**).",
+			"<p>Ice floats " + bad + ".</p>\n", "<p>Ice floats " + bad + ".</p>\n",
+			`<p>Ice floats<span class="source-group"> ` + bad + "</span>.</p>\n"},
+		"spaced IDs": {"Ice floats [ c1, c2 ]. Run `[ c1, c2 ]`.",
+			"<p>Ice floats [ c1, c2 ]. Run <code>[ c1, c2 ]</code>.</p>\n", "<p>Ice floats. Run <code>[ c1, c2 ]</code>.</p>\n",
+			"<p>Ice floats. Run <code>[ c1, c2 ]</code>.</p>\n"},
+		"arithmetic, and an ID in a phrase": {"Ice floats (c1 \\* c2) (c1 ^ c2) (see [Ice](https://ice.example), c1 and c2 to 4).",
+			"<p>Ice floats (c1 * c2) (c1 ^ c2) (see <a href=\"https://ice.example\">Ice</a>, c1 and c2 to 4).</p>\n",
+			"<p>Ice floats (c1 * c2) (c1 ^ c2) (see <a href=\"https://ice.example\">Ice</a>, c1 and c2 to 4).</p>\n", ""},
+		"or after a comma": {"Ice floats ([Ice](https://ice.example), c1, or c2).",
+			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>, c1, or c2).</p>\n",
+			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>).</p>\n",
+			"<p>Ice floats<span class=\"source-group\"> (<a href=\"https://ice.example\">Ice</a>)</span>.</p>\n"},
+		"or in bold after a comma": {"Ice floats ([Ice](https://ice.example), c1, **or c2**).",
+			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>, c1, <strong>or c2</strong>).</p>\n",
+			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>).</p>\n",
+			"<p>Ice floats<span class=\"source-group\"> (<a href=\"https://ice.example\">Ice</a>)</span>.</p>\n"},
+		"prose after an ID": {"Ice floats (c1, to explain [Ice](https://ice.example)).",
+			"<p>Ice floats (c1, to explain <a href=\"https://ice.example\">Ice</a>).</p>\n",
+			"<p>Ice floats (to explain <a href=\"https://ice.example\">Ice</a>).</p>\n",
+			"<p>Ice floats (to explain <a href=\"https://ice.example\">Ice</a>).</p>\n"},
+		"sign after a bracketed ID": {"Ice floats ([c1] -5 degrees by [Ice](https://ice.example)).",
+			"<p>Ice floats ( -5 degrees by <a href=\"https://ice.example\">Ice</a>).</p>\n",
+			"<p>Ice floats (-5 degrees by <a href=\"https://ice.example\">Ice</a>).</p>\n",
+			"<p>Ice floats (-5 degrees by <a href=\"https://ice.example\">Ice</a>).</p>\n"},
+		"preposition after a bracketed ID": {"Ice floats ([c1] to [explain Ice](https://ice.example)).",
+			"<p>Ice floats ( to <a href=\"https://ice.example\">explain Ice</a>).</p>\n",
+			"<p>Ice floats (to <a href=\"https://ice.example\">explain Ice</a>).</p>\n",
+			"<p>Ice floats (to <a href=\"https://ice.example\">explain Ice</a>).</p>\n"},
+		"ID as a label": {"Ice floats (c1: to [explain Ice](https://ice.example)).",
+			"<p>Ice floats (c1: to <a href=\"https://ice.example\">explain Ice</a>).</p>\n",
+			"<p>Ice floats (to <a href=\"https://ice.example\">explain Ice</a>).</p>\n",
+			"<p>Ice floats (to <a href=\"https://ice.example\">explain Ice</a>).</p>\n"},
+		"dash in bold after a bracketed ID": {"Ice floats ([c1] **–** [Ice](https://ice.example)).",
+			"<p>Ice floats ( <strong>–</strong> <a href=\"https://ice.example\">Ice</a>).</p>\n",
+			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>).</p>\n",
+			"<p>Ice floats<span class=\"source-group\"> (<a href=\"https://ice.example\">Ice</a>)</span>.</p>\n"},
+		"hard line break in a source group": {"Ice floats ([Ice](https://ice.example),  \n[Sea](https://sea.example)).",
+			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>,<br>\n<a href=\"https://sea.example\">Sea</a>).</p>\n", "<p>Ice floats (<a href=\"https://ice.example\">Ice</a>,<br>\n<a href=\"https://sea.example\">Sea</a>).</p>\n",
+			"<p>Ice floats<span class=\"source-group\"> (<a href=\"https://ice.example\">Ice</a>,<br>\n<a href=\"https://sea.example\">Sea</a>)</span>.</p>\n"},
+		"hard line break in a list": {"Ice floats [c1,  \nc2] ([Ice](https://ice.example)). Run `[c1, c2]`.  \nIt melts.",
+			"<p>Ice floats [c1,<br>\nc2]. Run <code>[c1, c2]</code>.<br>\nIt melts.</p>\n",
+			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>). Run <code>[c1, c2]</code>.<br>\nIt melts.</p>\n",
+			"<p>Ice floats<span class=\"source-group\"> (<a href=\"https://ice.example\">Ice</a>)</span>. Run <code>[c1, c2]</code>.<br>\nIt melts.</p>\n"},
+		"bracketed ID between links": {"Ice floats ([Ice](https://ice.example) and [c1] and [Sea](https://sea.example)).",
+			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a> and and <a href=\"https://sea.example\">Sea</a>).</p>\n",
+			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a> and <a href=\"https://sea.example\">Sea</a>).</p>\n",
+			"<p>Ice floats<span class=\"source-group\"> (<a href=\"https://ice.example\">Ice</a> and <a href=\"https://sea.example\">Sea</a>)</span>.</p>\n"},
+		"joined IDs by a link, and nonbreaking spaces": {"Ice floats ([Ice](https://ice.example), c1/c2, c1 to c4) [\u00a0c1,\u00a0c2\u00a0].",
+			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>, c1/c2, c1 to c4) [\u00a0c1,\u00a0c2\u00a0].</p>\n", "<p>Ice floats (<a href=\"https://ice.example\">Ice</a>).</p>\n",
+			"<p>Ice floats<span class=\"source-group\"> (<a href=\"https://ice.example\">Ice</a>)</span>.</p>\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data, err := json.Marshal(map[string]string{"version": "1", "question": "Q?", "timestamp": "2026-01-01T00:00:00Z", "report": tc.md})
+			if err != nil {
+				t.Fatal(err)
+			}
+			srv := httptest.NewServer(New(context.Background(), fstest.MapFS{"r.json": {Data: data}}, nil).Handler())
+			defer srv.Close()
+			if _, got := getReport(t, srv.URL, "r.json"); got != tc.plain {
+				t.Errorf("report = %q, want %q", got, tc.plain)
+			}
+			if _, got := getReport(t, srv.URL, "r.json?citations=1"); got != tc.cited {
+				t.Errorf("cited report = %q, want %q", got, tc.cited)
+			}
+			resp, err := http.Get(srv.URL + "/api/revision/r.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+			var got struct{ HTML, Cited string }
+			if err := json.NewDecoder(resp.Body).Decode(&got); err != nil || got.HTML != tc.plain || got.Cited != tc.marked {
+				t.Errorf("revision = %+v, %v, want %q and %q", got, err, tc.plain, tc.marked)
+			}
+		})
+	}
+}
+
+// markSources marks a group whatever markup is around its links: one it missed
+// kept, on the page, the label of a link that does not open. A group that a run
+// of markup starts or ends in is left, as a mark would part the tags.
+func TestMarkSources(t *testing.T) {
+	const a, b = `<a href="https://example.org:65536/source">Source</a>`, `<a href="https://b.example">B</a>`
+	for md, want := range map[string]string{
+		"x ([Source](https://example.org:65536/source)).":                                `<p>x<span class="source-group"> (` + a + `)</span>.</p>`,
+		"x (**[Source](https://example.org:65536/source)**, c1).":                        `<p>x<span class="source-group"> (<strong>` + a + `</strong>)</span>.</p>`,
+		"x (***[Source](https://example.org:65536/source)*, [B](https://b.example)**).":  `<p>x<span class="source-group"> (<strong><em>` + a + `</em>, ` + b + `</strong>)</span>.</p>`,
+		"x (see [Source](https://example.org:65536/source)).":                            `<p>x (see ` + a + `).</p>`,
+		"**x ([Source](https://example.org:65536/source)** and [B](https://b.example)).": `<p><strong>x (` + a + `</strong> and ` + b + `).</p>`,
+	} {
+		rendered, err := Markdown(md)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(markSources(cite(rendered))); got != want {
+			t.Errorf("markSources(cite(%q)) = %q, want %q", md, got, want)
+		}
+	}
+}
+
+// The cleanup runs on every load of a report. It copied an item again for each
+// character of it, and text again for each bracket around it, so that a long
+// parenthesis with a link in it took gigabytes. Twice the text takes about twice
+// the memory now, and took four times. It is the growth that is checked: the
+// race detector adds a lot to each call.
+func TestCiteCopiesLongTextOnce(t *testing.T) {
+	const link = `<a href="https://ice.example">Ice</a>`
+	used := func(rendered string) uint64 {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		got := markSources(cite(rendered))
+		runtime.ReadMemStats(&after)
+		if !strings.Contains(got, link) {
+			t.Errorf("the link is gone from %.60q", rendered)
+		}
+		return after.TotalAlloc - before.TotalAlloc
+	}
+	for name, text := range map[string]func(n int) string{
+		"one item":        func(n int) string { return "(" + link + " " + strings.Repeat("x", n) + ")" },
+		"many items":      func(n int) string { return "(" + link + strings.Repeat(", x", n) + ")" },
+		"nested":          func(n int) string { return strings.Repeat("(x ", n) + link + strings.Repeat(")", n) },
+		"left open":       func(n int) string { return strings.Repeat("(x ", n) + link },
+		"closing no pair": func(n int) string { return strings.Repeat("(", n) + link + strings.Repeat("]", n) },
+		"hollow markup":   func(n int) string { return strings.Repeat("<em>", n) + strings.Repeat("</em>", n) + link },
+	} {
+		const n = 10_000
+		if once, twice := used(text(n)), used(text(2*n)); twice > 3*once {
+			t.Errorf("%s: %d bytes for a text and %d for one twice as long", name, once, twice)
 		}
 	}
 }

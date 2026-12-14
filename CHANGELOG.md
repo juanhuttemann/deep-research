@@ -22,6 +22,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   `/resume` does.
 - `drsh ask --fresh` asks without the run's earlier questions. They stay
   saved.
+- A "citations" button above the serve page's reading view shows the report's
+  links to its sources in the text, where they are left out by default. The
+  browser remembers the choice. `GET /api/report/<name>.json?citations=1`
+  returns the report with them. The reading view now also leaves out source
+  links in bold or italic or split by a line break, and claim IDs it missed.
 
 ### Changed
 

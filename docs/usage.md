@@ -973,9 +973,12 @@ screen with Resume (the same as `--resume`) and Discard, which deletes the
 checkpoint. A tab left open while the server was killed and started again
 offers to resume the run it was showing. When it ends it opens on
 the Reading view: the report's text without its inline citations or claim
-IDs. It is not the `.md` or `.pdf` download, which adds the title,
-confidence and the cited sources, and keeps the citations. Audit, beside
-it, reads the run's `.json` artifact and shows what the report leaves out
+IDs. The "citations" button above it shows the links to the sources in the
+text, and hides them again; the browser remembers the choice for every
+report. A report with no such links has no button, and one made only of
+citations says so until they are shown. The Reading view is not
+the `.md` or `.pdf` download, which adds the title, confidence and the cited
+sources, and keeps the citations. Audit, beside it, reads the run's `.json` artifact and shows what the report leaves out
 as working: the answer, the statements the fact-check blocked and why,
 every claim with its verdict, each quote inside the saved source text the
 check located it in, every source the run retrieved (cited or not), how
