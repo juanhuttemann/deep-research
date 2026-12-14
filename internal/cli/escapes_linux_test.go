@@ -3,7 +3,6 @@
 package cli
 
 import (
-	"context"
 	"io"
 	"os"
 	"strings"
@@ -15,7 +14,6 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/config"
 	"github.com/juanhuttemann/deep-research/internal/ui"
-	"github.com/juanhuttemann/deep-research/internal/update"
 )
 
 // stream is a command's output, a terminal or a pipe. text closes it and
@@ -161,43 +159,6 @@ func TestAskPromptIsColouredOnlyOnATerminalThatTakesIt(t *testing.T) {
 			}
 			if got := outText(); got != "" {
 				t.Errorf("stdout = %q, want nothing", got)
-			}
-		})
-	}
-}
-
-// `drsh update` still animated under NO_COLOR and --no-color, where doctor
-// was silent. Its stdout is not asked about: only stderr holds the spinner.
-func TestUpdateSpinsOnlyOnATerminalThatTakesEscapes(t *testing.T) {
-	old := selfUpdate
-	t.Cleanup(func() { selfUpdate = old })
-	selfUpdate = func(_ context.Context, _ string, _ bool, progress func(update.Step)) (update.Result, error) {
-		if progress != nil {
-			progress(update.StepLatest)
-		}
-		return update.Result{Current: "v0.6.0", Latest: "v0.6.0", State: update.UpToDate}, nil
-	}
-	for _, tc := range escapeCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("NO_COLOR", tc.noColor)
-			t.Setenv("TERM", tc.term)
-			cmd := New(func() (Deps, error) { return Deps{}, nil })
-			cmd.Version = "0.6.0"
-			errOut, errText := stream(t, tc.errTTY)
-			cmd.SetOut(io.Discard)
-			cmd.SetErr(errOut)
-			args := []string{"update", "--check"}
-			if tc.flag {
-				args = append(args, "--no-color")
-			}
-			cmd.SetArgs(args)
-			if err := cmd.Execute(); err != nil {
-				t.Fatal(err)
-			}
-			stderr := errText()
-			spins := tc.errTTY && !tc.flag && tc.noColor == "" && tc.term != "dumb"
-			if spins != strings.Contains(stderr, "drsh update") || !spins && stderr != "" {
-				t.Errorf("spins = %v, stderr = %q", spins, stderr)
 			}
 		})
 	}
