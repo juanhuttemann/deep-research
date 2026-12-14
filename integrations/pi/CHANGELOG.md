@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-13
+
 ### Fixed
 
 - A finished run no longer lists a statement as not established when the

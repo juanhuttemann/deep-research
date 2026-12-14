@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-13
+
 ### Added
 
 - `drsh reshape <run.json>` writes a finished run's report again in another
