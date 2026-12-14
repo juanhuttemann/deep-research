@@ -66,6 +66,28 @@ func escapeCases() []escapeCase {
 	}
 }
 
+// checkAskColours checks the colour of each part of an edit's turn on its
+// own: one that lost its colour would hide behind the others.
+func checkAskColours(t *testing.T, tc escapeCase, stdout string) {
+	t.Helper()
+	if got := strings.Contains(stdout, "\x1b["); got != tc.colours || strings.Contains(stdout, "\r") {
+		t.Errorf("stdout coloured = %v, want %v, and no \\r: %q", got, tc.colours, stdout)
+	}
+	for part, code := range map[string]string{
+		"removed line": "\x1b[31m", "added line": "\x1b[32m", "note": "\x1b[2m  Not saved yet",
+	} {
+		if got := strings.Contains(stdout, code); got != tc.colours {
+			t.Errorf("%s coloured = %v, want %v: %q", part, got, tc.colours, stdout)
+		}
+	}
+	// The answer is laid out to the terminal's width, so without one it
+	// stays the Markdown it was written in.
+	styled := tc.colours && !tc.widthless
+	if strings.Contains(stdout, "\x1b[1medit") != styled || strings.Contains(stdout, "**edit**") == styled {
+		t.Errorf("answer styled = %v, want %v: %q", !styled, styled, stdout)
+	}
+}
+
 // `drsh ask` drew its spinner on stderr whatever the output was, and
 // coloured the diff of an edit under NO_COLOR, under TERM=dumb and into a
 // pipe, so scripts and logs held frames and escape codes.
@@ -74,9 +96,10 @@ func TestAskWritesEscapesOnlyToATerminalThatTakesThem(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("NO_COLOR", tc.noColor)
 			t.Setenv("TERM", tc.term)
+			t.Setenv("GLAMOUR_STYLE", "")
 			url, _ := toolProvider(t,
 				[2]string{"edit_report", `{"edits":[{"find":"Acme is fast.","with":"Acme is quick."}],"note":"reword"}`},
-				[2]string{"", "Here is the edit."})
+				[2]string{"", "Here is the **edit**."})
 			path, err := saveMeta(ui.Meta{Question: "Is Acme worth it?", Report: "Acme is fast."}, t.TempDir())
 			if err != nil {
 				t.Fatal(err)
@@ -106,9 +129,7 @@ func TestAskWritesEscapesOnlyToATerminalThatTakesThem(t *testing.T) {
 			if !strings.Contains(stdout, "quick") || !strings.Contains(stdout, "Not saved yet") {
 				t.Errorf("stdout lacks the edit or its note: %q", stdout)
 			}
-			if got := strings.Contains(stdout, "\x1b["); got != tc.colours || strings.Contains(stdout, "\r") {
-				t.Errorf("stdout coloured = %v, want %v, and no \\r: %q", got, tc.colours, stdout)
-			}
+			checkAskColours(t, tc, stdout)
 			if tc.spins {
 				if !strings.Contains(stderr, "\r\x1b[0K") || !strings.Contains(stderr, "Reading the run's sources") {
 					t.Errorf("no spinner on a terminal: %q", stderr)
