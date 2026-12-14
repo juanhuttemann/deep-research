@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-14
+
 ### Added
 
 - `/save`, `/discard` and `/undo` at the terminal's `ask ▸` prompt and in

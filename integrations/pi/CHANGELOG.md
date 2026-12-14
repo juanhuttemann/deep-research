@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.15.3] - 2026-12-14
+
 ### Changed
 
 - With a drsh newer than 0.56.0, `research_ask` continues the run's saved
