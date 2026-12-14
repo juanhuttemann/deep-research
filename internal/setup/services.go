@@ -19,7 +19,7 @@ type Services struct {
 	SearXNGURL string // "auto", or one or more URLs
 	// Docker is a local SearXNG that setup writes the Docker files for.
 	Docker       bool
-	Scraper      string // none, firecrawl, exa or tavily; "" when nothing chose one
+	Scraper      string // direct, none, firecrawl, exa or tavily; "" when nothing chose one
 	FirecrawlURL string
 	// Keys are the keys typed here, by service ("exa"), each with the
 	// address it was typed for: a hosted Firecrawl key typed before an edit

@@ -1430,8 +1430,8 @@ The choices:
   others, a search that fails or finds nothing on the subject is followed
   the same way (`model suggesting URLs to fetch` in the activity log, see
   [When search fails](configuration.md#when-search-fails)).
-- **Page extraction**: none (search snippets only), Firecrawl self-hosted,
-  Firecrawl hosted, Exa or Tavily.
+- **Page extraction**: the built-in page reader (free), none (search snippets
+  only), Firecrawl self-hosted, Firecrawl hosted, Exa or Tavily.
 
 `setup search` also asks about page extraction when the new search needs it,
 e.g. switching to Exa with nothing reading pages.
@@ -1453,16 +1453,25 @@ echo "$KEY" | drsh login --provider openrouter --model openrouter/free --key-std
 drsh setup search --engine searxng                       # public instances
 drsh setup search --engine searxng --url http://localhost:8888
 echo "$EXA_KEY" | drsh setup search --engine exa --key-stdin
-drsh setup search --engine off
 drsh setup scraper --scraper firecrawl --url http://localhost:3002
 echo "$FC_KEY" | drsh setup scraper --scraper firecrawl --url https://api.firecrawl.dev --key-stdin
 drsh setup scraper --scraper none
+drsh setup scraper --scraper direct                      # back to the built-in page reader
 ```
+
+To turn web search off:
+
+```bash
+drsh setup search --engine off
+```
+
+`setup scraper --scraper` needs web search on: with it off, the command stops
+with an error and saves nothing.
 
 | Flag | Meaning |
 | ---- | ------- |
 | `--engine` | `setup search`: `searxng`, `exa`, `tavily`, `brave` or `off` |
-| `--scraper` | `setup scraper`: `none`, `firecrawl`, `exa` or `tavily` |
+| `--scraper` | `setup scraper`: `direct` (the built-in page reader), `none`, `firecrawl`, `exa` or `tavily` |
 | `--url` | the SearXNG address(es), or Firecrawl's |
 | `--key-stdin` | read the service's key from stdin |
 | `--no-check` | save without checking |
@@ -1883,10 +1892,12 @@ labels and quotations only where their wording matters. Detailed format
 adds explanatory substance rather than a paragraph for every claim.
 
 For fuller evidence without another service, choose `direct` in
-`drsh setup scraper`, or run with `DEEP_RESEARCH_SCRAPER=direct`. It reads
-HTML, plain text and text-based PDFs; pages requiring JavaScript and scanned
-or complex PDFs can still be snippet-only. For higher-fidelity PDF Markdown
-install LiteParse and set `liteparse_path`
+`drsh setup scraper` (in a script, with web search on,
+`drsh setup scraper --scraper direct`), or run with
+`DEEP_RESEARCH_SCRAPER=direct`. It reads HTML, plain text and text-based
+PDFs; pages requiring JavaScript and scanned or complex PDFs can still be
+snippet-only. For higher-fidelity PDF Markdown install LiteParse and set
+`liteparse_path`
 ([services.md](services.md#reading-pdfs-with-liteparse-optional)).
 A report based entirely on snippets says so beside its confidence.
 The saved `.json` and `.trace.json` retain the evidence and checking details.

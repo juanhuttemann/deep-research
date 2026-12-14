@@ -29,7 +29,7 @@ type sections struct{ model, search, scraper bool }
 var errSetupTerminal = errors.New("setup needs a terminal; without one, script each part:\n" +
 	"  echo \"$KEY\" | drsh login --provider <id> --model <id> --key-stdin\n" +
 	"  echo \"$KEY\" | drsh setup search --engine exa --key-stdin     (or --engine searxng --url URL, --engine off)\n" +
-	"  drsh setup scraper --scraper firecrawl --url http://localhost:3002   (or --scraper none, exa, tavily)")
+	"  drsh setup scraper --scraper firecrawl --url http://localhost:3002   (or --scraper direct, none, exa, tavily)")
 
 // setupCmd is the one command a new install is pointed at: the model, web
 // search and page extraction, each explained, checked and then saved. login,
@@ -90,7 +90,7 @@ func setupScraperCmd() *cobra.Command {
 			return runSetup(cmd, sections{scraper: true})
 		},
 	}
-	cmd.Flags().String("scraper", "", "for a script: none, firecrawl, exa or tavily")
+	cmd.Flags().String("scraper", "", "for a script: direct (the built-in page reader), none, firecrawl, exa or tavily")
 	cmd.Flags().String("url", "", "with --scraper firecrawl: its address")
 	scriptFlags(cmd)
 	return cmd
@@ -663,7 +663,7 @@ func scriptedScraper(cmd *cobra.Command) error {
 	}
 	s.ScraperAsked, s.Scraper = true, strings.ToLower(strings.TrimSpace(name))
 	switch s.Scraper {
-	case "none":
+	case "direct", "none":
 		return scriptedSave(cmd, st, s)
 	case config.ServiceFirecrawl:
 		if s.FirecrawlURL = strings.TrimRight(strings.TrimSpace(addr), "/"); s.FirecrawlURL == "" {
@@ -671,7 +671,7 @@ func scriptedScraper(cmd *cobra.Command) error {
 		}
 	case config.ServiceExa, config.ServiceTavily:
 	default:
-		return fmt.Errorf("--scraper %q: want none, firecrawl, exa or tavily", name)
+		return fmt.Errorf("--scraper %q: want direct, none, firecrawl, exa or tavily", name)
 	}
 	if s, err = scriptedServiceKey(cmd, st, s, s.Scraper); err != nil {
 		return err

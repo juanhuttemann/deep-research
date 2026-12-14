@@ -127,7 +127,7 @@ func TestScriptedBraveSearch(t *testing.T) {
 	if c, ok := store.Service("brave"); !ok || c.Key != "brave-1" || c.BaseURL != "https://api.search.brave.com/res/v1" {
 		t.Errorf("stored %+v, %v", c, ok)
 	}
-	if _, err := runLoginCLI(t, "", "setup", "scraper", "--scraper", "brave"); err == nil || !strings.Contains(err.Error(), "want none, firecrawl, exa or tavily") {
+	if _, err := runLoginCLI(t, "", "setup", "scraper", "--scraper", "brave"); err == nil || !strings.Contains(err.Error(), "want direct, none, firecrawl, exa or tavily") {
 		t.Errorf("--scraper brave: %v", err)
 	}
 }

@@ -27,7 +27,7 @@ const (
 
 // SearchSettings are the config.yaml keys `drsh setup` writes. Engine is
 // searxng, exa, tavily, brave or off; SearXNGURL "auto" or one or more URLs;
-// Scraper none, firecrawl, exa or tavily, or "" when nothing chose one.
+// Scraper direct, none, firecrawl, exa or tavily, or "" when nothing chose one.
 type SearchSettings struct {
 	Engine, SearXNGURL, Scraper, FirecrawlURL string
 }

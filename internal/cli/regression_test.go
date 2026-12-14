@@ -1887,3 +1887,43 @@ func TestReplayKeepsTheRecordedLabels(t *testing.T) {
 		}
 	}
 }
+
+// The docs and drsh doctor send users to `drsh setup scraper` for the
+// built-in reader, but its scripted form refused --scraper direct: a script
+// that had set none or Firecrawl had no way back.
+func TestScriptedSetupScraperTakesDirect(t *testing.T) {
+	for name, from := range map[string][]string{
+		"none":      {"--scraper", "none"},
+		"firecrawl": {"--scraper", "firecrawl", "--url", "http://fc.example:3002"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, _ := setupEnv(t)
+			args := append([]string{"setup", "scraper", "--no-check"}, from...)
+			if out, err := runLoginCLI(t, "", args...); err != nil {
+				t.Fatalf("%q: %v\n%s", args, err, out)
+			}
+			out, err := runLoginCLI(t, "", "setup", "scraper", "--scraper", "direct", "--no-check")
+			if err != nil {
+				t.Fatalf("--scraper direct: %v\n%s", err, out)
+			}
+			if cfg := readConfig(t, dir); !strings.Contains(cfg, "\nscraper: \"direct\"") {
+				t.Errorf("config.yaml lacks scraper: direct:\n%s", cfg)
+			}
+			// What a run reads back: a Firecrawl address left in the file
+			// must not win over the choice.
+			c, err := config.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s, err := tools.NewScraper(c.SearchOptions(), 0); err != nil || s == nil || s.Name() != tools.ScraperDirect {
+				t.Errorf("a run reads pages with %v, %v; want the built-in reader", s, err)
+			}
+		})
+	}
+	setupEnv(t)
+	for _, args := range [][]string{{"setup", "scraper", "--scraper", "nope"}, {"setup"}} {
+		if _, err := runLoginCLI(t, "", args...); err == nil || !strings.Contains(err.Error(), "direct, none,") {
+			t.Errorf("%q does not list direct: %v", args, err)
+		}
+	}
+}

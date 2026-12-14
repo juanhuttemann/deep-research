@@ -14,6 +14,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   service reports no final URL for is still used.
   With or without `--domains`, a page these services report as ending on a
   private address is not used either.
+- `drsh setup scraper --scraper direct` selects the built-in page reader, so a
+  script can switch back to it from `none` or another scraper. It was refused,
+  and the command's help and errors did not list `direct`.
 
 ## [0.56.0] - 2026-12-13
 
