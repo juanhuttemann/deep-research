@@ -2,16 +2,13 @@ package ui
 
 import (
 	"bytes"
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"math/big"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
@@ -56,6 +53,10 @@ type evaluator struct {
 	// takes computed claims as their computations without deciding them.
 	nudged string
 	probe  bool
+	// stating are the claims that state each computation's result, for the
+	// charts to find what is disputed about it; deciding are those of them
+	// that say whether it was overruled (see statedResults).
+	stating, deciding map[string][]string
 }
 
 func newEvaluator(a *agent.Analysis, usable func(*agent.Claim) string) *evaluator {
@@ -324,25 +325,26 @@ func checkedClaims(claims []agent.Claim) []agent.Claim {
 }
 
 // settleFigures runs in govern once the claims are judged: the computations
-// are evaluated again over supported inputs only, the computed claims are
-// decided against them, and the charts are drawn from what stands.
+// are evaluated again over supported inputs only, and the computed claims
+// are decided against them.
 func settleFigures(a *agent.Analysis, verdicts map[string][]agent.Verdict, findings []agent.Finding,
 	pages map[string]*pageText) {
-	a.Charts = slices.DeleteFunc(a.Charts, func(ch agent.Chart) bool { return ch.Auto })
-	a.Charts = append(a.Charts, autoCharts(a)...)
-	if len(a.Computations) == 0 && len(a.Charts) == 0 && !hasComputedClaim(a) {
+	if len(a.Computations) == 0 && !hasComputedClaim(a) {
 		return
 	}
-	e := newEvaluator(a, func(c *agent.Claim) string { return quotedValue(c, verdicts[c.ID], findings, pages) })
+	e := checkedEvaluator(a, verdicts, findings, pages)
 	e.record(a, true)
 	for i := range a.Claims {
 		if c := &a.Claims[i]; c.Computed != "" {
 			c.Status, c.Note = e.decide(c)
 		}
 	}
-	for i := range a.Charts {
-		drawChart(&a.Charts[i], e)
-	}
+}
+
+// checkedEvaluator evaluates over the figures the fact-check let stand.
+func checkedEvaluator(a *agent.Analysis, verdicts map[string][]agent.Verdict, findings []agent.Finding,
+	pages map[string]*pageText) *evaluator {
+	return newEvaluator(a, func(c *agent.Claim) string { return quotedValue(c, verdicts[c.ID], findings, pages) })
 }
 
 // quotedValue says why a claim's value cannot be an input, "" when it can:
@@ -357,15 +359,27 @@ func quotedValue(c *agent.Claim, vs []agent.Verdict, findings []agent.Finding, p
 	if !compute.InText(c.Text, n) {
 		return c.ID + " does not itself state the figure " + c.Value
 	}
-	if len(vs) == 1 {
-		for _, ev := range vs[0].Evidence {
-			page := pages[tools.CanonicalURL(resolveSource(ev.Source, findings))]
-			if page != nil && page.locate(ev.Quote) && compute.InText(ev.Quote, n) {
-				return ""
-			}
+	if figureSource(c, vs, findings, pages) == "" {
+		return "the passages supporting " + c.ID + " do not state its figure " + c.Value
+	}
+	return ""
+}
+
+// figureSource is the page whose passage, quoted in support of the claim,
+// writes its figure, "" when none does.
+func figureSource(c *agent.Claim, vs []agent.Verdict, findings []agent.Finding, pages map[string]*pageText) string {
+	n, ok := compute.ParseValue(c.Value)
+	if !ok || len(vs) != 1 {
+		return ""
+	}
+	for _, ev := range vs[0].Evidence {
+		url := resolveSource(ev.Source, findings)
+		page := pages[tools.CanonicalURL(url)]
+		if page != nil && page.locate(ev.Quote) && compute.InText(ev.Quote, n) {
+			return url
 		}
 	}
-	return "the passages supporting " + c.ID + " do not state its figure " + c.Value
+	return ""
 }
 
 // decide is a computed claim's status and why.
@@ -408,79 +422,12 @@ func withUnit(v, unit string) string {
 	return v + " " + strings.TrimSpace(unit)
 }
 
-// drawChart resolves a chart's points and names the file it is drawn in,
-// or says why it is not drawn. A point that is not a supported figure is left
-// out, with why, and the rest are drawn when at least two stand: one year a
-// source does not state made a run's whole series disappear. Points in
-// another unit than the first that stands are left out too, since one axis
-// cannot show both.
-func drawChart(ch *agent.Chart, e *evaluator) {
-	ch.Unit, ch.File, ch.Reason = "", "", ""
-	if ch.Kind != compute.KindLine {
-		ch.Kind = compute.KindBar
-	}
-	if len(ch.Points) > compute.MaxPoints {
-		ch.Reason = fmt.Sprintf("it has %d points, more than %d", len(ch.Points), compute.MaxPoints)
-		return
-	}
-	standing, first := 0, ""
-	for j := range ch.Points {
-		p := &ch.Points[j]
-		p.Reason = pointReason(p, e, ch)
-		if p.Reason != "" {
-			first = cmp.Or(first, p.Reason)
-			continue
-		}
-		standing++
-	}
-	if standing < 2 {
-		ch.Unit, ch.Reason = "", fmt.Sprintf("%d of its %d points stand", standing, len(ch.Points))
-		if first != "" {
-			ch.Reason += "; " + first
-		}
-		return
-	}
-	ch.File = chartFileName(compute.SVG(chartOf(*ch)))
-}
-
-// pointReason resolves one point, setting its value and the chart's unit,
-// and says why it is left out, "" when it is drawn.
-func pointReason(p *agent.ChartPoint, e *evaluator, ch *agent.Chart) string {
-	p.Value = ""
-	in, why := e.input(p.Ref)
-	switch {
-	case why != "":
-		return why
-	case !compute.Drawable(in.Value.Float()):
-		return p.Ref + " is too large to draw"
-	case ch.Unit == "" && in.Unit != "":
-		ch.Unit = in.Unit
-	case compute.UnitKey(in.Unit) != compute.UnitKey(ch.Unit):
-		return p.Ref + " is in " + cmp.Or(in.Unit, "no unit") + ", the chart in " + ch.Unit
-	}
-	p.Value = in.Value.Plain()
-	return ""
-}
-
 // chartFileName names a chart's SVG by its content: the same chart is the
 // same file, and a later run of the question never redraws the chart an
 // earlier report or revision links to.
 func chartFileName(svg []byte) string {
 	sum := sha256.Sum256(svg)
 	return "chart-" + hex.EncodeToString(sum[:8]) + ".svg"
-}
-
-// chartOf is a drawn chart in the compute package's terms.
-func chartOf(ch agent.Chart) compute.Chart {
-	c := compute.Chart{Title: ch.Title, Kind: ch.Kind, Unit: ch.Unit}
-	for _, p := range ch.Points {
-		if p.Value == "" {
-			continue // left out (see drawChart)
-		}
-		n, _ := compute.ParseValue(p.Value)
-		c.Points = append(c.Points, compute.Point{Label: p.Label, Value: n.Float(), Text: n.String()})
-	}
-	return c
 }
 
 // drawnCharts are the analysis's charts that were drawn, by file name: the
@@ -635,8 +582,14 @@ func figuresSection(a *agent.Analysis) string {
 		sb.WriteString("\n")
 	}
 	for _, ch := range a.Charts {
-		if ch.File != "" {
+		switch {
+		case ch.File != "":
 			writeChart(&sb, a, ch, n)
+		case !ch.Auto && slices.ContainsFunc(ch.Points, func(p agent.ChartPoint) bool { return strings.HasSuffix(p.Reason, overruledReason) }):
+			// Asked for, and left with too little to draw by the answer's own
+			// choice between sources: what it would have shown is still said.
+			fmt.Fprintf(&sb, "**%s**\n\n", mdText(n.say(firstNonEmpty(ch.Title, "Chart"), false)))
+			writeNotShown(&sb, a, ch, n)
 		}
 	}
 	if sb.Len() == 0 {
@@ -667,9 +620,13 @@ func writeChart(sb *strings.Builder, a *agent.Analysis, ch agent.Chart, n *namer
 		fmt.Fprintf(sb, "| %s | %s |\n", mdText(firstNonEmpty(p.Label, n.short[p.Ref], p.Ref)), v.String())
 	}
 	sb.WriteString("\n")
-	// A point left out is said, in the reader's words: a series missing a
-	// quarter, unmarked, reads as the quarter having none. Why the check
-	// held its value back is the audit's.
+	writeNotShown(sb, a, ch, n)
+}
+
+// writeNotShown names the points left out, in the reader's words: a series
+// missing a quarter, unmarked, reads as the quarter having none. Why the check
+// held a value back is the audit's.
+func writeNotShown(sb *strings.Builder, a *agent.Analysis, ch agent.Chart, n *namer) {
 	var gone []string
 	for _, p := range ch.Points {
 		if p.Value == "" {
@@ -723,183 +680,6 @@ func inferValues(a *agent.Analysis) {
 	}
 }
 
-// maxAutoCharts bounds the charts drawn unasked.
-const maxAutoCharts = 3
-
-// autoCharts are the charts the program draws of the analysis's figures
-// when they make a series the analyzer did not chart: two or more claims
-// with a value measuring the same thing (the same criterion and unit),
-// labelled by what each is about. Charts are the program's to draw when
-// the numbers are there, not only when a model remembers to ask; the claims
-// that do not pass the check are left out of them with why (drawChart).
-func autoCharts(a *agent.Analysis) []agent.Chart {
-	charted, quantities := chartedAlready(a)
-	groups, order := map[string][]agent.Claim{}, []string{}
-	for _, c := range a.Claims {
-		if c.Qualifier != "" || c.Computed != "" || charted[c.ID] || quantities[quantityKey(c.Criterion)] ||
-			strings.TrimSpace(c.Criterion) == "" && strings.TrimSpace(c.Unit) == "" {
-			continue
-		}
-		if _, ok := compute.ParseValue(c.Value); !ok || isRank(c) {
-			continue
-		}
-		key := quantityKey(c.Criterion) + "|" + compute.UnitKey(c.Unit)
-		if groups[key] == nil {
-			order = append(order, key)
-		}
-		groups[key] = append(groups[key], c)
-	}
-	var out []agent.Chart
-	for _, key := range order {
-		for _, g := range byYear(groups[key]) {
-			if ch, ok := autoChart(g, len(out)+1); ok && len(out) < maxAutoCharts {
-				out = append(out, ch)
-			}
-		}
-	}
-	return out
-}
-
-// byYear splits a group comparing subjects by the year each figure is for:
-// one chart compares subjects in one year. A run's chart of GDP put
-// Mexico's 2025 figure beside Brazil's 2023 one, which its own analysis said
-// did not answer for 2023. A series of one subject over years is one group,
-// as it is. A figure with no year is compared only with others with none.
-func byYear(cs []agent.Claim) [][]agent.Claim {
-	if distinctCount(cs, func(c agent.Claim) string { return c.Option }) == 1 {
-		return [][]agent.Claim{cs}
-	}
-	if series := seriesOf(cs); len(series) > 0 {
-		return series
-	}
-	groups, order := map[string][]agent.Claim{}, []string{}
-	for _, c := range cs {
-		year := claimYear(c)
-		if groups[year] == nil {
-			order = append(order, year)
-		}
-		groups[year] = append(groups[year], c)
-	}
-	out := make([][]agent.Claim, 0, len(order))
-	for _, y := range order {
-		out = append(out, groups[y])
-	}
-	return out
-}
-
-// claimYear is the year a claim's figure is for: its subject's when the
-// subject is a year (a model filed the 2012 minimum under "2012"), else its
-// scope's, else its text's; "" when none names exactly one. A scope may also
-// name the year a report was published, which is not the figure's.
-func claimYear(c agent.Claim) string {
-	return cmp.Or(compute.SoleYear(c.Option), compute.SoleYear(c.Scope), compute.SoleYear(c.Text))
-}
-
-// autoChart is one group's chart, when its claims have two or more
-// distinct labels: what each is about (its option, else its scope), each
-// label once. Years in order make a line, anything else bars.
-func autoChart(cs []agent.Claim, n int) (agent.Chart, bool) {
-	byScope := !distinct(cs, func(c agent.Claim) string { return c.Option })
-	points, years := autoPoints(cs, byScope)
-	if len(points) < 2 {
-		return agent.Chart{}, false
-	}
-	ch := agent.Chart{ID: "auto" + strconv.Itoa(n), Auto: true, Title: autoTitle(cs, byScope), Points: points,
-		Kind: compute.KindBar}
-	if years {
-		ch.Kind = compute.KindLine
-	}
-	return ch, true
-}
-
-// autoPoints are a group's points, each label once: the subject, or for one
-// subject over a series the year in its scope (a scope is a sentence,
-// "Germany, calendar year 2023; …"). years reports whether the labels are
-// years, put in order, which a line draws.
-func autoPoints(cs []agent.Claim, byScope bool) (points []agent.ChartPoint, years bool) {
-	seen := map[string]bool{}
-	years = true
-	for _, c := range cs {
-		label := firstNonEmpty(c.Option, c.Scope)
-		if byScope {
-			// Labelled by year, or not at all: a scope sentence is no label.
-			// Two figures for one year are alternatives, and the first stands.
-			label = claimYear(c)
-		}
-		if label == "" || seen[label] {
-			continue
-		}
-		seen[label] = true
-		points = append(points, agent.ChartPoint{Label: label, Ref: c.ID})
-		_, err := strconv.Atoi(label)
-		years = years && err == nil
-	}
-	// A series is drawn in time order, whatever order the claims came in
-	// (a run gave 2024, 2023, then 2019).
-	if years {
-		slices.SortStableFunc(points, func(a, b agent.ChartPoint) int { return strings.Compare(a.Label, b.Label) })
-	}
-	return points, years
-}
-
-// autoTitle names what a group's chart shows: its criterion (else unit),
-// the subject when one subject runs over years, and the scope or year its
-// subjects share.
-func autoTitle(cs []agent.Claim, byScope bool) string {
-	title := capitalized(firstNonEmpty(cs[0].Criterion, cs[0].Unit))
-	if byScope {
-		// A series spans years: a year its first claim's criterion carries
-		// ("battery-electric share, 2023") is no title of all of them.
-		title = capitalized(strings.Trim(oneLine(yearWords.ReplaceAllString(title, "")), " ,;:-"))
-	}
-	if subject := oneLine(cs[0].Option); byScope && subject != "" && distinctCount(cs, func(c agent.Claim) string { return c.Option }) == 1 {
-		title = subject + ": " + title
-	}
-	// Only a scope short enough to read as part of a title: a model's scope
-	// is often a sentence ("U.S. Census Bureau Vintage 2024 estimates;
-	// resident population of an incorporated place; July 1, 2024; …").
-	if scope := shortScope(sharedScope(cs)); scope != "" && !strings.Contains(title, scope) {
-		return title + ", " + scope
-	}
-	if year := claimYear(cs[0]); !byScope && year != "" && !strings.Contains(title, year) {
-		return title + ", " + year // the year every subject's figure is for (byYear)
-	}
-	return title
-}
-
-// sharedScope is the scope every claim gives, "" when they differ.
-func sharedScope(cs []agent.Claim) string {
-	s := oneLine(cs[0].Scope)
-	for _, c := range cs[1:] {
-		if oneLine(c.Scope) != s {
-			return ""
-		}
-	}
-	return s
-}
-
-// distinct reports whether field gives every claim its own non-empty value.
-func distinct(cs []agent.Claim, field func(agent.Claim) string) bool {
-	seen := map[string]bool{}
-	for _, c := range cs {
-		v := oneLine(field(c))
-		if v == "" || seen[v] {
-			return false
-		}
-		seen[v] = true
-	}
-	return true
-}
-
-// distinctCount is how many different values field gives the claims.
-func distinctCount(cs []agent.Claim, field func(agent.Claim) string) int {
-	seen := map[string]bool{}
-	for _, c := range cs {
-		seen[oneLine(field(c))] = true
-	}
-	return len(seen)
-}
-
 // resolveRenamed points a computation's input or a chart's point at the
 // figure it meant when the analyzer gave two claims one ID. References go
 // to the first claim with the ID (checkAnalysis), and a run that numbered
@@ -949,77 +729,4 @@ func resolveRenamed(a *agent.Analysis, renamed map[string][]string) {
 			a.Charts[i].Points[j].Ref = meant(a.Charts[i].Points[j].Ref)
 		}
 	}
-}
-
-// chartedAlready are the claims the analyzer's charts draw and the
-// quantities (criteria) they draw. Neither is charted again: a run's own
-// chart of revenue in USD billion was followed by a second of the same
-// revenue from another site in USD million.
-func chartedAlready(a *agent.Analysis) (claims, quantities map[string]bool) {
-	claims, quantities = map[string]bool{}, map[string]bool{}
-	for _, ch := range a.Charts {
-		for _, p := range ch.Points {
-			claims[p.Ref] = true
-		}
-	}
-	for _, c := range a.Claims {
-		if claims[c.ID] && strings.TrimSpace(c.Criterion) != "" {
-			quantities[quantityKey(c.Criterion)] = true
-		}
-	}
-	return claims, quantities
-}
-
-// yearWords are years in a criterion ("battery-electric share, 2023").
-var yearWords = regexp.MustCompile(`\b(?:18|19|20)\d\d\b`)
-
-// quantityKey is a criterion as quantities are grouped: lower case, with
-// any year taken out. A model wrote "battery-electric share, 2023" and
-// "battery-electric share, 2024", one quantity in two years, and the two
-// were never charted together.
-func quantityKey(criterion string) string {
-	k := yearWords.ReplaceAllString(strings.ToLower(criterion), "")
-	return strings.Trim(oneLine(strings.NewReplacer(" ,", ",", ",,", ",").Replace(k)), " ,;:-")
-}
-
-// isRank reports whether a claim's figure is a rank or position, an order
-// rather than a quantity: a run's chart of "2024 population rank" drew New
-// York's 1 beside Los Angeles's 2.
-func isRank(c agent.Claim) bool {
-	for _, w := range strings.Fields(strings.ToLower(c.Criterion + " " + c.Unit)) {
-		switch strings.Trim(w, ",;:()") {
-		case "rank", "ranking", "ranked", "position", "place":
-			return true
-		}
-	}
-	return false
-}
-
-// seriesOf are the subjects of a group with figures for two or more years,
-// each its own series. When a subject has one, it is charted over its years
-// rather than beside other subjects in one year: a Schiphol run charted the
-// airport's 2024 passengers beside the group total that includes them, and
-// not the group's own 2019, 2023 and 2024 figures.
-func seriesOf(cs []agent.Claim) [][]agent.Claim {
-	bySubject, order := map[string][]agent.Claim{}, []string{}
-	for _, c := range cs {
-		s := oneLine(c.Option)
-		if bySubject[s] == nil {
-			order = append(order, s)
-		}
-		bySubject[s] = append(bySubject[s], c)
-	}
-	var out [][]agent.Claim
-	for _, s := range order {
-		years := map[string]bool{}
-		for _, c := range bySubject[s] {
-			if y := claimYear(c); y != "" {
-				years[y] = true
-			}
-		}
-		if len(years) >= 2 {
-			out = append(out, bySubject[s])
-		}
-	}
-	return out
 }

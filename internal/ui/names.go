@@ -105,10 +105,7 @@ func shortClaimName(c agent.Claim, all []agent.Claim) string {
 func nameCandidates(c agent.Claim) []string {
 	option := oneLine(c.Option)
 	year := cmp.Or(compute.SoleYear(c.Scope), compute.SoleYear(c.Text))
-	site := ""
-	if len(c.Sources) > 0 {
-		site = strings.TrimPrefix(tools.DomainOf(c.Sources[0]), "www.")
-	}
+	site := claimSite(c)
 	withSite := func(s string) string {
 		if s == "" || site == "" {
 			return ""
@@ -120,6 +117,16 @@ func nameCandidates(c agent.Claim) []string {
 	return []string{option, optYear, withSite(optYear), withSite(option), optCrit, year,
 		shortScope(c.Scope), withSite(optCrit), withSite(year)}
 }
+
+// claimSite is the site a claim was read on, "" when it cites none.
+func claimSite(c agent.Claim) string {
+	if len(c.Sources) == 0 {
+		return ""
+	}
+	return siteOf(c.Sources[0])
+}
+
+func siteOf(url string) string { return strings.TrimPrefix(tools.DomainOf(url), "www.") }
 
 // quoted is a claim's words in quotation marks, shortened to a line.
 func quoted(s string) string {

@@ -418,10 +418,17 @@ to the checked decision.
   check only asks whether it follows, so arithmetic done in a statement's
   own words would reach the answer unchecked. Charts are the program's to
   draw when the numbers are there: `autoCharts` groups the claims with a
-  value by criterion and unit and draws each group of two or more that the
-  analyzer did not chart, and `inferValues` gives a claim with no value the
+  value by criterion and unit and draws the groups the analyzer did not
+  chart (a line from three years up, else bars; see `figureGroups`), and `inferValues` gives a claim with no value the
   one number its text states (years and its scope's numbers aside), so a
   model that skips the value fields does not leave a run with no figures.
+  Charts are drawn (`drawCharts`, `ui/charts.go`) after the recommendations
+  and conclusions are approved or blocked, and again when the repair pass
+  approves one: which side of a conflict lost, and is left out, is read from
+  what the approved ones rest on. Point labels are settled there and saved
+  with the chart, so the drawing, the table and the Audit agree. A chart's
+  file name digests its drawing, so a reshape of a run an older version drew
+  names its charts anew.
   The Markdown and PDF reports cite no ID: `ui/names.go` names each
   claim by its subject (or year, or own words), each computation by its
   label and each of the checker's "finding N" by that source's title,

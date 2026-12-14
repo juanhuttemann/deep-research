@@ -182,7 +182,7 @@ func TestApplyRefusesWhatIsNotArithmetic(t *testing.T) {
 
 func TestSVGEscapesAndIsDeterministic(t *testing.T) {
 	c := Chart{Title: `Throughput <script>alert(1)</script> & "more"`, Kind: KindBar, Unit: "TEU",
-		Points: []Point{{"Q1 <b>", 61200, "61,200"}, {"Q2", 58900, "58,900"}, {"Q3", -100, "-100"}}}
+		Points: []Point{{Label: "Q1 <b>", Value: 61200, Text: "61,200"}, {Label: "Q2", Value: 58900, Text: "58,900"}, {Label: "Q3", Value: -100, Text: "-100"}}}
 	a, b := SVG(c), SVG(c)
 	if !bytes.Equal(a, b) {
 		t.Fatal("the same chart drew two different SVGs")
@@ -242,7 +242,7 @@ func TestPercentSpellingsAreOneUnit(t *testing.T) {
 }
 
 func TestALineSpansItsDataAndABarStartsAtZero(t *testing.T) {
-	pts := []Point{{"2020", 5367580, ""}, {"2025", 5594340, ""}}
+	pts := []Point{{Label: "2020", Value: 5367580}, {Label: "2025", Value: 5594340}}
 	lowest := func(kind string) string {
 		for _, s := range Layout(Chart{Kind: kind, Points: pts}, 600, 300) {
 			if s.Kind == ShapeText && s.Role == RoleLabel && s.Anchor == "end" {
@@ -260,7 +260,7 @@ func TestALineSpansItsDataAndABarStartsAtZero(t *testing.T) {
 }
 
 func TestANarrowLineDrawsFiniteCoordinates(t *testing.T) {
-	for _, pts := range [][]Point{{{"a", -1e15, ""}, {"b", -999999999999999.9, ""}}, {{"a", 5, ""}, {"b", 5, ""}}} {
+	for _, pts := range [][]Point{{{Label: "a", Value: -1e15}, {Label: "b", Value: -999999999999999.9}}, {{Label: "a", Value: 5}, {Label: "b", Value: 5}}} {
 		if svg := string(SVG(Chart{Title: "t", Kind: KindLine, Points: pts})); strings.Contains(svg, "NaN") || strings.Contains(svg, "Inf") {
 			t.Errorf("chart of %v drew non-finite coordinates", pts)
 		}

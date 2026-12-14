@@ -530,11 +530,12 @@ func TestAutoChartsGroupLikeFiguresAndLabelThem(t *testing.T) {
 		{ID: "c1", Option: "Germany", Criterion: "GDP growth", Scope: "Germany, calendar year 2023", Value: "-0.87", Unit: "%"},
 		{ID: "c2", Option: "Germany", Criterion: "GDP growth", Scope: "Germany, calendar year 2024", Value: "-0.50", Unit: "%"},
 		{ID: "c3", Option: "Germany", Criterion: "GDP growth", Scope: "2024, base year 2015", Text: "growth in 2024 was -0.50%", Value: "-0.50", Unit: "%"},
+		{ID: "c7", Option: "Germany", Criterion: "GDP growth", Scope: "Germany, calendar year 2022", Value: "1.4", Unit: "%"},
 		// A lone figure of another quantity, and one with nothing to group by.
 		{ID: "c4", Option: "Germany", Criterion: "Population", Value: "84,000,000"},
 		{ID: "c5", Value: "7"}, {ID: "c6", Value: "8"},
 	}}
-	got := autoCharts(a)
+	got := statedCharts(a)
 	if len(got) != 1 {
 		t.Fatalf("auto charts = %+v, want the one GDP series", got)
 	}
@@ -542,12 +543,12 @@ func TestAutoChartsGroupLikeFiguresAndLabelThem(t *testing.T) {
 	if ch.Title != "Germany: GDP growth" {
 		t.Errorf("title = %q, want the one subject named", ch.Title)
 	}
-	if ch.Kind != "line" || len(ch.Points) != 2 || ch.Points[0].Label != "2023" || ch.Points[1].Label != "2024" {
-		t.Errorf("chart = %+v, want a line over 2023 and 2024, the second 2024 once", ch)
+	if ch.Kind != "line" || len(ch.Points) != 3 || ch.Points[0].Label != "2022" || ch.Points[1].Label != "2023" || ch.Points[2].Label != "2024" {
+		t.Errorf("chart = %+v, want a line over 2022 to 2024, the second 2024 once", ch)
 	}
 	// What the analyzer charted itself is not charted again.
-	a.Charts = []agent.Chart{{ID: "g1", Points: []agent.ChartPoint{{Ref: "c1"}, {Ref: "c2"}, {Ref: "c3"}}}}
-	if got := autoCharts(a); len(got) != 0 {
+	a.Charts = []agent.Chart{{ID: "g1", Points: []agent.ChartPoint{{Ref: "c1"}, {Ref: "c2"}, {Ref: "c3"}, {Ref: "c7"}}}}
+	if got := statedCharts(a); len(got) != 0 {
 		t.Errorf("charted again: %+v", got)
 	}
 }
@@ -690,7 +691,7 @@ func TestAQuantityTheAnalyzerChartedIsNotChartedAgain(t *testing.T) {
 		},
 		Charts: []agent.Chart{{ID: "g1", Points: []agent.ChartPoint{{Label: "2023", Ref: "c1"}, {Label: "2024", Ref: "c2"}}}},
 	}
-	if got := autoCharts(a); len(got) != 0 {
+	if got := statedCharts(a); len(got) != 0 {
 		t.Errorf("charted the same quantity again: %+v", got)
 	}
 }
@@ -723,12 +724,12 @@ func TestAutoChartsCompareSubjectsInOneYear(t *testing.T) {
 		{ID: "c1", Option: "Mexico", Criterion: "GDP", Scope: "Year 2025", Value: "1.83", Unit: "USD trillion"},
 		{ID: "c2", Option: "Brazil", Criterion: "GDP", Scope: "Year 2023", Value: "2.3", Unit: "USD trillion"},
 	}}
-	if got := autoCharts(a); len(got) != 0 {
+	if got := statedCharts(a); len(got) != 0 {
 		t.Errorf("charted figures of different years together: %+v", got)
 	}
 	a.Claims = append(a.Claims,
 		agent.Claim{ID: "c3", Option: "Chile", Criterion: "GDP", Scope: "Year 2023", Value: "0.34", Unit: "USD trillion"})
-	got := autoCharts(a)
+	got := statedCharts(a)
 	if len(got) != 1 || len(got[0].Points) != 2 || got[0].Points[0].Label != "Brazil" || got[0].Points[1].Label != "Chile" ||
 		got[0].Title != "GDP, Year 2023" {
 		t.Errorf("charts = %+v, want Brazil and Chile in 2023", got)
@@ -745,18 +746,19 @@ func TestAlternativeFiguresForOneYearAreNoSeries(t *testing.T) {
 		{ID: "c4", Option: "2012", Criterion: "annual minimum extent (record low)", Value: "3.39", Unit: "million square kilometers",
 			Scope: "NSIDC Sea Ice Index data as cited in the September 2023 analysis"},
 	}}
-	if got := autoCharts(a); len(got) != 0 {
+	if got := statedCharts(a); len(got) != 0 {
 		t.Errorf("charted two figures for one year as a series: %+v", got)
 	}
 	// One quantity over years, the year written in its criterion, is one series.
 	b := &agent.Analysis{Claims: []agent.Claim{
 		{ID: "c1", Option: "Norway", Criterion: "battery-electric share, 2023", Scope: "Calendar year 2023", Value: "82.4", Unit: "percent"},
 		{ID: "c2", Option: "Norway", Criterion: "battery-electric share, 2024", Scope: "Calendar year 2024", Value: "88.9", Unit: "percent"},
+		{ID: "c3", Option: "Norway", Criterion: "battery-electric share, 2022", Scope: "Calendar year 2022", Value: "79.3", Unit: "percent"},
 	}}
-	got := autoCharts(b)
-	if len(got) != 1 || got[0].Kind != "line" || got[0].Points[0].Label != "2023" || got[0].Points[1].Label != "2024" ||
+	got := statedCharts(b)
+	if len(got) != 1 || got[0].Kind != "line" || len(got[0].Points) != 3 || got[0].Points[0].Label != "2022" || got[0].Points[2].Label != "2024" ||
 		got[0].Title != "Norway: Battery-electric share" {
-		t.Errorf("charts = %+v, want one line over 2023 and 2024", got)
+		t.Errorf("charts = %+v, want one line over 2022 to 2024", got)
 	}
 }
 
@@ -807,7 +809,7 @@ func TestRanksAreNotCharted(t *testing.T) {
 		{ID: "c3", Option: "New York City", Criterion: "2024 population rank", Value: "1", Unit: "rank"},
 		{ID: "c4", Option: "Los Angeles", Criterion: "2024 population rank", Value: "2", Unit: "rank"},
 	}}
-	if got := autoCharts(a); len(got) != 0 {
+	if got := statedCharts(a); len(got) != 0 {
 		t.Errorf("charted ranks: %+v", got)
 	}
 }
@@ -843,7 +845,7 @@ func TestASubjectsSeriesIsChartedBeforeComparisons(t *testing.T) {
 		{ID: "c5", Option: "Royal Schiphol Group Dutch airports", Criterion: "passengers", Scope: "2023", Value: "70.9", Unit: "million passengers"},
 		{ID: "c6", Option: "Royal Schiphol Group Dutch airports", Criterion: "passengers", Scope: "2019", Value: "80.5", Unit: "million passengers"},
 	}}
-	got := autoCharts(a)
+	got := statedCharts(a)
 	if len(got) != 1 || got[0].Kind != "line" || len(got[0].Points) != 3 || got[0].Points[0].Ref != "c6" || got[0].Points[2].Ref != "c4" {
 		t.Errorf("charts = %+v, want the group's series alone", got)
 	}

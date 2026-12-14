@@ -586,14 +586,14 @@ func layoutPDF(blocks []pdfBlock) []*pdfPage {
 	l := &pdfLayout{}
 	l.newPage()
 	for i, b := range blocks {
-		if b.kind == blockHeading && chartFollowsHeading(blocks, i) {
+		if chart := chartAfterHeading(blocks, i); b.kind == blockHeading && chart != nil {
 			left := pdfMargin + float64(min(b.indent, pdfMaxIndent))*pdfIndentStep
 			width := pdfPageWidth - pdfMargin - left
 			size := pdfHeadingSizes[min(b.level, 6)]
 			lines := wrapAtoms(pdfAtoms(bolded(b.runs)), width, size)
 			// A chart is indivisible: reserving three prose lines leaves
 			// the heading behind when the figure moves to the next page.
-			l.room(width*pdfChartAspect + float64(len(lines))*size*1.3 + size*1.35 + 20)
+			l.room(pdfChartHeight(pdfChartParts(*chart, width)[0], width) + float64(len(lines))*size*1.3 + size*1.35 + 20)
 		}
 		l.block(b)
 	}
@@ -602,14 +602,17 @@ func layoutPDF(blocks []pdfBlock) []*pdfPage {
 
 // An image-only Markdown paragraph leaves an empty paragraph before the
 // chart block. It must not defeat the heading's keep-with-figure rule.
-func chartFollowsHeading(blocks []pdfBlock, index int) bool {
+func chartAfterHeading(blocks []pdfBlock, index int) *compute.Chart {
 	for _, b := range blocks[index+1:] {
 		if b.kind == blockPara && len(b.runs) == 0 {
 			continue
 		}
-		return b.kind == blockChart
+		if b.kind == blockChart {
+			return b.chart
+		}
+		return nil
 	}
-	return false
+	return nil
 }
 
 func (l *pdfLayout) newPage() {

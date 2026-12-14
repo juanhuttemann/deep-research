@@ -281,12 +281,18 @@ type Chart struct {
 }
 
 // ChartPoint is one labelled point of a chart. Value is set when it is
-// drawn; Reason says why a point was left out.
+// drawn; Reason says why a point was left out. Disputed marks a figure the
+// sources disagree on: its label names the site it was read on, and is
+// always drawn.
 type ChartPoint struct {
-	Label  string `json:"label"`
-	Ref    string `json:"ref"`
-	Value  string `json:"value,omitempty"`
-	Reason string `json:"reason,omitempty"`
+	Label    string `json:"label"`
+	Ref      string `json:"ref"`
+	Value    string `json:"value,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+	Disputed bool   `json:"disputed,omitempty"`
+	// Given is the label the point came with, nil until the program names it
+	// (Label): naming it again starts from this one.
+	Given *string `json:"-"`
 }
 
 // Claim is one atomic assertion the analysis rests on, with what it is about

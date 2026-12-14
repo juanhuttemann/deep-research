@@ -134,6 +134,7 @@ func govern(a *agent.Analysis, fc *agent.FactCheckResult, fcErr error, findings 
 	if len(a.Claims) == 0 {
 		settleFigures(a, nil, findings, pages)
 		blockUnits(a, nil)
+		drawCharts(a, nil, findings, pages)
 		if fc != nil && len(fc.Verdicts) > 0 {
 			fillVerdictLists(fc, proseEntries(fc.Verdicts, findings, pages))
 		}
@@ -157,6 +158,7 @@ func govern(a *agent.Analysis, fc *agent.FactCheckResult, fcErr error, findings 
 	// or falls with the arithmetic.
 	settleFigures(a, verdicts, findings, pages)
 	blockUnits(a, inferences)
+	drawCharts(a, verdicts, findings, pages)
 	// Derived even when the checker answered in the older list shape: its
 	// lists say nothing about the claims by ID, and kept as they came they
 	// reported as confirmed a claim this pass had rejected.
@@ -862,12 +864,7 @@ func checkedSummarizePrompt(question string, a *agent.Analysis, fc *agent.FactCh
 // nothing to say it lost. Which side lost is read from what the approved
 // answer rests on, not from the resolution's words.
 func overruled(a *agent.Analysis) map[string]bool {
-	used := map[string]bool{}
-	for _, r := range approvedUnits(a) {
-		for _, id := range r.Claims {
-			used[id] = true
-		}
-	}
+	used := approvedClaims(a)
 	lost := map[string]bool{}
 	for _, c := range a.Conflicts {
 		if !slices.ContainsFunc(c.Claims, func(id string) bool { return used[id] }) {
@@ -880,6 +877,17 @@ func overruled(a *agent.Analysis) map[string]bool {
 		}
 	}
 	return lost
+}
+
+// approvedClaims are the claims the approved units rest on.
+func approvedClaims(a *agent.Analysis) map[string]bool {
+	used := map[string]bool{}
+	for _, r := range approvedUnits(a) {
+		for _, id := range r.Claims {
+			used[id] = true
+		}
+	}
+	return used
 }
 
 // writeDecided tells the summarizer the program writes the answer, from the
@@ -1060,18 +1068,24 @@ func factGroups(claims []agent.Claim) []factGroup {
 	return out
 }
 
-// standaloneClaims are the supported claims that can be stated with no
-// approved answer beside them. A claim in a conflict cannot: overruled reads
-// the losing side from what the approved answer rests on, and with nothing
-// approved either side may be the wrong one. Nor can one worded as a blocked
-// statement is, which would print what the check held back.
-func standaloneClaims(a *agent.Analysis) []agent.Claim {
+// disputedClaims are the claims a conflict names.
+func disputedClaims(a *agent.Analysis) map[string]bool {
 	disputed := map[string]bool{}
 	for _, c := range a.Conflicts {
 		for _, id := range c.Claims {
 			disputed[id] = true
 		}
 	}
+	return disputed
+}
+
+// standaloneClaims are the supported claims that can be stated with no
+// approved answer beside them. A claim in a conflict cannot: overruled reads
+// the losing side from what the approved answer rests on, and with nothing
+// approved either side may be the wrong one. Nor can one worded as a blocked
+// statement is, which would print what the check held back.
+func standaloneClaims(a *agent.Analysis) []agent.Claim {
+	disputed := disputedClaims(a)
 	// "" drops a claim with no words; the rest fills with those already taken.
 	seen := map[string]bool{"": true}
 	for _, u := range units(a) {

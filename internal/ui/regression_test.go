@@ -6760,3 +6760,618 @@ func TestNoCharacterMeasuresNarrowerThanItIsDrawn(t *testing.T) {
 		}
 	}
 }
+
+// cargo is a checked claim of a port's cargo in a year, its page and verdict.
+type cargo struct{ id, port, year, value, site string }
+
+func cargoRun(rows ...cargo) (*agent.Analysis, []agent.Finding, *agent.FactCheckResult) {
+	a, fc := &agent.Analysis{}, &agent.FactCheckResult{}
+	var findings []agent.Finding
+	for _, r := range rows {
+		url := "https://www." + r.site + "/" + r.id
+		text := r.port + " handled " + r.value + " tonnes of cargo in " + r.year + "."
+		findings = append(findings, agent.Finding{URL: url, Title: r.id, Content: text, Status: "ok"})
+		a.Claims = append(a.Claims, agent.Claim{ID: r.id, Text: text, Option: r.port, Criterion: "Cargo", Scope: r.year,
+			Value: r.value, Unit: "tonnes", Sources: []string{url}})
+		fc.Verdicts = append(fc.Verdicts, agent.Verdict{ID: r.id, Status: statusSupported,
+			Evidence: []agent.Evidence{{Source: url, Quote: text}}})
+	}
+	return a, findings, fc
+}
+
+func pointLabels(ch agent.Chart) string {
+	var out []string
+	for _, p := range ch.Points {
+		if p.Value != "" {
+			out = append(out, p.Label)
+		}
+	}
+	return strings.Join(out, " | ")
+}
+
+func onlyChart(t *testing.T, a *agent.Analysis) agent.Chart {
+	t.Helper()
+	if len(a.Charts) != 1 || a.Charts[0].File == "" {
+		t.Fatalf("charts = %+v, want one, drawn", a.Charts)
+	}
+	return a.Charts[0]
+}
+
+// Three ports in two years came out as three lines of two points each.
+func TestSubjectsOverTheSameTwoYearsAreOneChart(t *testing.T) {
+	rows := []cargo{{"c1", "Velmar", "2024", "210", "a.example"}, {"c2", "Velmar", "2023", "200", "a.example"},
+		{"c3", "Ostrand", "2023", "320", "a.example"}, {"c4", "Ostrand", "2024", "310", "a.example"},
+		{"c5", "Kelby", "2023", "90", "a.example"}, {"c6", "Kelby", "2024", "95", "a.example"}}
+	a, findings, fc := cargoRun(rows...)
+	checkAnalysis(a, findings)
+	governAll(a, fc, nil, findings)
+	ch := onlyChart(t, a)
+	if got := pointLabels(ch); ch.Kind != compute.KindBar || ch.Title != "Cargo" ||
+		got != "Velmar 2023 | Velmar 2024 | Ostrand 2023 | Ostrand 2024 | Kelby 2023 | Kelby 2024" {
+		t.Errorf("%s %q: %s", ch.Kind, ch.Title, got)
+	}
+	// Left with one port, or two figures of different years, it compares
+	// nothing.
+	for _, failed := range [][]int{{2, 3, 4, 5}, {0, 2, 4, 5}} {
+		a, findings, fc := cargoRun(rows...)
+		for _, i := range failed {
+			fc.Verdicts[i].Status = statusInsufficient
+		}
+		checkAnalysis(a, findings)
+		governAll(a, fc, nil, findings)
+		if a.Charts[0].File != "" {
+			t.Errorf("without %v drew %s", failed, pointLabels(a.Charts[0]))
+		}
+	}
+}
+
+func TestTwoYearsOfOneSubjectAreNotCharted(t *testing.T) {
+	velmar := []cargo{{"c1", "Velmar", "2023", "200", "a.example"}, {"c2", "Velmar", "2024", "210", "a.example"}}
+	a, _, _ := cargoRun(velmar...)
+	if got := statedCharts(a); len(got) != 0 {
+		t.Errorf("charted two figures: %+v", got)
+	}
+	// Nor is its figure for one year put beside a total that includes it.
+	a, _, _ = cargoRun(append(velmar, cargo{"c3", "All ports", "2024", "900", "a.example"})...)
+	if got := statedCharts(a); len(got) != 0 {
+		t.Errorf("charted a part beside its total: %+v", got)
+	}
+	// A line left with two of its three years is no line either.
+	a, findings, fc := cargoRun(append(velmar, cargo{"c3", "Velmar", "2022", "190", "a.example"})...)
+	fc.Verdicts[0].Status = statusInsufficient
+	checkAnalysis(a, findings)
+	governAll(a, fc, nil, findings)
+	if ch := a.Charts[0]; ch.File != "" || !strings.HasPrefix(ch.Reason, "2 of its 3 points stand") {
+		t.Errorf("chart = %+v, want it not drawn", ch)
+	}
+}
+
+// A chart the analyzer asked for drew bars with no label, and two with the
+// same one.
+func TestEveryChartedPointHasALabelOfItsOwn(t *testing.T) {
+	a, findings, fc := cargoRun(cargo{"c1", "Velmar", "2024", "210", "a.example"}, cargo{"c2", "Ostrand", "2024", "310", "a.example"},
+		cargo{"c3", "Kelby", "2024", "95", "b.example"}, cargo{"c4", "Kelby", "2024", "97", "c.example"})
+	a.Charts = []agent.Chart{{ID: "g1", Title: "Cargo", Points: []agent.ChartPoint{
+		{Ref: "c1"}, {Label: " ", Ref: "c2"}, {Label: "Kelby", Ref: "c3"}, {Label: "kelby", Ref: "c4"}, {Label: "Same", Ref: "c1"}, {Label: "Same", Ref: "c1"}}}}
+	checkAnalysis(a, findings)
+	governAll(a, fc, nil, findings)
+	want := "Velmar | Ostrand | Kelby, b.example | kelby, c.example | Same (1) | Same (2)"
+	if got := pointLabels(onlyChart(t, a)); got != want {
+		t.Errorf("labels = %s\nwant     %s", got, want)
+	}
+	// Drawn again, as after a repair, nothing changes.
+	file := a.Charts[0].File
+	governAll(a, fc, nil, findings)
+	if got := pointLabels(onlyChart(t, a)); got != want || a.Charts[0].File != file {
+		t.Errorf("drawn again: %s", got)
+	}
+	if !strings.Contains(figuresSection(a), "| Kelby, b.example | 95 |") {
+		t.Errorf("the table names the points otherwise:\n%s", figuresSection(a))
+	}
+}
+
+// Two sites disagreed on one port's cargo, and a bar gave one site's figure
+// as the port's.
+func TestDisputedFiguresNameTheirSource(t *testing.T) {
+	a, findings, fc := cargoRun(cargo{"c1", "Velmar", "2024", "210", "a.example"}, cargo{"c2", "Velmar", "2024", "250", "b.example"},
+		cargo{"c3", "Ostrand", "2024", "310", "a.example"})
+	a.Conflicts = []agent.Conflict{{Claims: []string{"c1", "c2"}}}
+	checkAnalysis(a, findings)
+	governAll(a, fc, nil, findings)
+	ch := onlyChart(t, a)
+	if got := pointLabels(ch); got != "Velmar, a.example | Velmar, b.example | Ostrand" || !ch.Points[0].Disputed || ch.Points[2].Disputed {
+		t.Errorf("labels = %s (%+v)", got, ch.Points)
+	}
+
+	// A line has one figure for each year, the disputed one with its site.
+	a, findings, fc = cargoRun(cargo{"c1", "Velmar", "2022", "190", "a.example"}, cargo{"c2", "Velmar", "2023", "200", "a.example"},
+		cargo{"c3", "Velmar", "2024", "210", "a.example"}, cargo{"c4", "Velmar", "2024", "250", "b.example"})
+	a.Conflicts = []agent.Conflict{{Claims: []string{"c3", "c4"}}}
+	checkAnalysis(a, findings)
+	governAll(a, fc, nil, findings)
+	ch = onlyChart(t, a)
+	if got := pointLabels(ch); ch.Kind != compute.KindLine || got != "2022 | 2023 | 2024, a.example" {
+		t.Errorf("%s: %s", ch.Kind, got)
+	}
+
+	// So does a figure computed from a disputed one.
+	a, findings, fc = cargoRun(cargo{"c1", "Velmar", "2024", "210", "a.example"}, cargo{"c2", "Velmar", "2024", "250", "b.example"},
+		cargo{"c3", "Ostrand", "2024", "310", "a.example"})
+	a.Conflicts = []agent.Conflict{{Claims: []string{"c1", "c2"}}}
+	a.Computations = []agent.Computation{{ID: "m1", Label: "Both ports", Op: "sum", Inputs: []string{"c2", "c3"}}}
+	a.Charts = []agent.Chart{{ID: "g1", Title: "Cargo", Points: []agent.ChartPoint{{Label: "Ostrand", Ref: "c3"}, {Label: "Both", Ref: "m1"}}}}
+	checkAnalysis(a, findings)
+	governAll(a, fc, nil, findings)
+	if got := pointLabels(onlyChart(t, a)); got != "Ostrand | Both, b.example" {
+		t.Errorf("labels = %s", got)
+	}
+}
+
+// The approved answer rested on one side of a disagreement, and a chart drew
+// the other as if it stood.
+func TestTheLosingSideOfADisagreementIsNotCharted(t *testing.T) {
+	run := func(chart bool) *agent.Analysis {
+		a, findings, fc := cargoRun(cargo{"c1", "Velmar", "2024", "210", "a.example"}, cargo{"c2", "Velmar", "2024", "250", "b.example"},
+			cargo{"c3", "Ostrand", "2024", "310", "a.example"})
+		a.Conflicts = []agent.Conflict{{Claims: []string{"c1", "c2"}}}
+		a.Conclusions = []agent.Recommendation{{Statement: "Velmar handled 250 tonnes in 2024.", Claims: []string{"c2"}}}
+		fc.Inferences = []agent.Inference{{ID: "k1", Follows: true}}
+		if chart {
+			a.Computations = []agent.Computation{{ID: "m1", Label: "Both ports", Op: "sum", Inputs: []string{"c1", "c3"}}}
+			a.Charts = []agent.Chart{{ID: "g1", Title: "Cargo", Points: []agent.ChartPoint{
+				{Label: "Velmar", Ref: "c1"}, {Label: "Velmar", Ref: "c2"}, {Label: "Ostrand", Ref: "c3"}, {Label: "Both", Ref: "m1"}}}}
+		}
+		checkAnalysis(a, findings)
+		governAll(a, fc, nil, findings)
+		return a
+	}
+	if got := pointLabels(onlyChart(t, run(false))); got != "Velmar, b.example | Ostrand" {
+		t.Errorf("automatic chart: %s", got)
+	}
+	a := run(true)
+	ch := onlyChart(t, a)
+	if got := pointLabels(ch); got != "Velmar, b.example | Ostrand" {
+		t.Errorf("analyzer's chart: %s", got)
+	}
+	for _, i := range []int{0, 3} {
+		if !strings.Contains(ch.Points[i].Reason, "c1 is on the side of a disagreement") {
+			t.Errorf("point %d left out: %q", i, ch.Points[i].Reason)
+		}
+	}
+	if s := figuresSection(a); !strings.Contains(s, "Not shown, for want of a confirmed figure: Velmar, a.example, Both, a.example") {
+		t.Errorf("the report does not name what it left out:\n%s", s)
+	}
+}
+
+// A run saved by a version that drew its charts another way: the file names
+// did not match the drawing, and the report written again had no chart.
+func TestReshapeDrawsAnOlderRunsChart(t *testing.T) {
+	old := agent.Chart{Title: "Cargo", Kind: "bar", File: "chart-0123456789abcdef.svg",
+		Points: []agent.ChartPoint{{Ref: "v1", Value: "210"}, {Ref: "v2", Value: "310"}}}
+	path, m := reshapeRun(t, func(m *Meta) {
+		m.Analysis.Claims = append(m.Analysis.Claims, agent.Claim{ID: "v1", Text: "Velmar: 210", Option: "Velmar"},
+			agent.Claim{ID: "v2", Text: "Ostrand: 310", Option: "Ostrand"})
+		m.Analysis.Charts = []agent.Chart{old}
+	})
+	res, err := Reshape(t.Context(), Options{Assistant: &reportWriter{}, Quiet: true, Stdout: io.Discard, Stderr: io.Discard}, path, m)
+	if err != nil || len(res.ChartPaths) != 1 {
+		t.Fatalf("charts = %v, %v; want one", res.ChartPaths, err)
+	}
+	ch := res.Report.Analysis.Charts[0]
+	if pointLabels(ch) != "Velmar | Ostrand" || ch.File == old.File || !strings.Contains(res.Report.Summary.Report, ch.File) {
+		t.Errorf("chart = %+v", ch)
+	}
+	if m.Analysis.Charts[0].File != old.File || m.Analysis.Charts[0].Points[0].Label != "" {
+		t.Errorf("the saved run changed: %+v", m.Analysis.Charts[0])
+	}
+}
+
+// A chart in rows can be taller than a page: the PDF goes on over the next,
+// with every label whole, and keeps the heading with its first part.
+func TestAChartInRowsGoesOnOverPDFPages(t *testing.T) {
+	c := compute.Chart{Title: "Plot sample", Kind: compute.KindBar}
+	for i := range compute.MaxPoints {
+		c.Points = append(c.Points, compute.Point{Value: 2, Text: "2",
+			Label: fmt.Sprintf("Annual passengers at harbour number %d, provider-%d.regionalstatistics.example.org", i, i)})
+	}
+	md := strings.Repeat("An ordinary paragraph.\n\n", 9) + "## Graph section\n\n![Plot sample](plot.svg)\n"
+	all, pages := "", 0
+	for _, page := range layoutPDF(parsePDFBlocks(md, map[string]compute.Chart{"plot.svg": c})) {
+		ops := page.ops.String()
+		if strings.Contains(ops, "Graph section") && !strings.Contains(ops, "Plot sample") {
+			t.Error("the heading is stranded before its chart")
+		}
+		if strings.Contains(ops, "Plot sample") {
+			pages++
+		}
+		all += ops
+	}
+	if pages < 2 {
+		t.Errorf("the chart is on %d pages, want it split", pages)
+	}
+	for i := range c.Points {
+		if !strings.Contains(all, fmt.Sprintf("provider-%d.", i)) {
+			t.Errorf("row %d does not name its provider", i)
+		}
+	}
+	for _, part := range pdfChartParts(c, pdfPageWidth-2*pdfMargin) {
+		if h := pdfChartHeight(part, pdfPageWidth-2*pdfMargin); h > pdfTop-pdfMargin {
+			t.Errorf("a part is %v high, more than a page", h)
+		}
+	}
+}
+
+// disputingAssistant scripts a run whose only conclusion is approved by the
+// repair pass, which settles which side of a disagreement lost.
+type disputingAssistant struct {
+	*fakeAssistant
+	analysis *agent.Analysis
+	verdicts []agent.Verdict
+}
+
+func (d *disputingAssistant) Analyze(_ context.Context, p string) (*agent.Analysis, error) {
+	if strings.Contains(p, "were not established") {
+		return &agent.Analysis{Conclusions: []agent.Recommendation{
+			{Revises: "k1", Statement: "Velmar handled 250 tonnes in 2024.", Claims: []string{"c2"}}}}, nil
+	}
+	return d.analysis, nil
+}
+
+func (d *disputingAssistant) FactCheck(_ context.Context, p string) (*agent.FactCheckResult, error) {
+	switch {
+	case !isInferenceCheck(p):
+		return &agent.FactCheckResult{Verdicts: d.verdicts}, nil
+	case strings.Contains(p, "  - k2:"):
+		return &agent.FactCheckResult{Inferences: []agent.Inference{{ID: "k2", Follows: true}}}, nil
+	}
+	return &agent.FactCheckResult{Inferences: []agent.Inference{{ID: "k1", Reason: "it says only"}}}, nil
+}
+
+// The charts were drawn before the repair pass approved the conclusion that
+// settled a disagreement, and kept the side it was decided against.
+func TestARepairThatSettlesADisagreementRedrawsTheCharts(t *testing.T) {
+	a, findings, fc := cargoRun(cargo{"c1", "Velmar", "2024", "210", "a.example"}, cargo{"c2", "Velmar", "2024", "250", "b.example"},
+		cargo{"c3", "Ostrand", "2024", "310", "a.example"})
+	a.Conflicts = []agent.Conflict{{Claims: []string{"c1", "c2"}}}
+	a.Conclusions = []agent.Recommendation{{Statement: "Velmar handled only 250 tonnes in 2024.", Claims: []string{"c2"}}}
+	topics := []agent.SubTopic{{ID: "1", Name: "Cargo"}}
+	plan := newTestPlan("quick", topics)
+	q := subQueries(plan.Question, topics[0])[0]
+	var signals []agent.SourceSignal
+	for i := range findings {
+		findings[i].Query = q
+		signals = append(signals, agent.SourceSignal{URL: findings[i].URL, Status: "ok"})
+	}
+	fa := &disputingAssistant{fakeAssistant: &fakeAssistant{planTopics: topics, findings: map[string][]agent.Finding{q: findings},
+		signals: map[string][]agent.SourceSignal{q: signals}}, analysis: a, verdicts: fc.Verdicts}
+	res, err := NewDriver(fa, &MultiSink{}, nil, 1).Run(t.Context(), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch := onlyChart(t, res.Analysis)
+	if got := pointLabels(ch); got != "Velmar, b.example | Ostrand" {
+		t.Errorf("labels = %s; conclusions %+v", got, res.Analysis.Conclusions)
+	}
+	if !strings.Contains(res.Summary.Report, ch.File) {
+		t.Error("the report links another drawing")
+	}
+}
+
+// A disputed figure was credited to the first page its claim cites, a summary,
+// and not to the one the figure was confirmed on.
+func TestADisputedFigureNamesThePageThatConfirmedIt(t *testing.T) {
+	a, findings, fc := cargoRun(cargo{"c1", "Velmar", "2024", "210", "a.example"}, cargo{"c2", "Velmar", "2024", "250", "b.example"},
+		cargo{"c3", "Ostrand", "2024", "310", "a.example"})
+	findings = append(findings, agent.Finding{URL: "https://summary.example/ports", Content: "Velmar is a busy port.", Status: "ok"})
+	for i := range 2 {
+		a.Claims[i].Sources = append([]string{"https://summary.example/ports"}, a.Claims[i].Sources...)
+		fc.Verdicts[i].Evidence = append([]agent.Evidence{{Source: "https://summary.example/ports", Quote: "Velmar is a busy port."}}, fc.Verdicts[i].Evidence...)
+	}
+	a.Conflicts = []agent.Conflict{{Claims: []string{"c1", "c2"}}}
+	checkAnalysis(a, findings)
+	governAll(a, fc, nil, findings)
+	if got := pointLabels(onlyChart(t, a)); got != "Velmar, a.example | Velmar, b.example | Ostrand" {
+		t.Errorf("labels = %s", got)
+	}
+	if a.Claims[0].Sources[0] != "https://summary.example/ports" {
+		t.Errorf("the claim's own sources changed: %v", a.Claims[0].Sources)
+	}
+	// A reshape reads the page from the saved passages.
+	m := &Meta{Analysis: a, FactCheck: fc}
+	m.Pages, m.Passages = passages(&agent.ResearchResult{Findings: findings, FactCheck: fc})
+	a.Charts[0].Points[0].Label, a.Charts[0].Points[1].Label = "", ""
+	if got := redrawnCharts(m); len(got) != 1 || !strings.HasPrefix(pointLabels(got[0]), "Velmar 2024, a.example | Velmar 2024, b.example") {
+		t.Errorf("redrawn: %+v", got)
+	}
+}
+
+// Losing a point to the approved answer left a chart the analyzer asked for
+// with one, and the report said nothing of either.
+func TestAChartLeftTooShortStillNamesWhatWasOverruled(t *testing.T) {
+	a, findings, fc := cargoRun(cargo{"c1", "Velmar", "2024", "210", "a.example"}, cargo{"c2", "Velmar", "2024", "250", "b.example"})
+	a.Conflicts = []agent.Conflict{{Claims: []string{"c1", "c2"}}}
+	a.Conclusions = []agent.Recommendation{{Statement: "Velmar handled 250 tonnes in 2024.", Claims: []string{"c2"}}}
+	fc.Inferences = []agent.Inference{{ID: "k1", Follows: true}}
+	a.Charts = []agent.Chart{{ID: "g1", Title: "Cargo at Velmar", Points: []agent.ChartPoint{{Label: "First count", Ref: "c1"}, {Label: "Second count", Ref: "c2"}}}}
+	checkAnalysis(a, findings)
+	governAll(a, fc, nil, findings)
+	s := figuresSection(a)
+	if a.Charts[0].File != "" || !strings.Contains(s, "**Cargo at Velmar**") ||
+		!strings.Contains(s, "Not shown, for want of a confirmed figure: First count, a.example_") {
+		t.Errorf("chart %+v, section:\n%s", a.Charts[0], s)
+	}
+}
+
+// An older version drew the side the answer was decided against, and a report
+// written again from its run drew it once more.
+func TestReshapeLeavesOutAnOverruledFigure(t *testing.T) {
+	m := &Meta{Analysis: &agent.Analysis{
+		Claims: []agent.Claim{{ID: "c1", Option: "Velmar", Value: "210", Sources: []string{"https://a.example/"}},
+			{ID: "c2", Option: "Velmar", Value: "250", Sources: []string{"https://b.example/"}}, {ID: "c3", Option: "Ostrand", Value: "310"}},
+		Conflicts:   []agent.Conflict{{Claims: []string{"c1", "c2"}}},
+		Conclusions: []agent.Recommendation{{Statement: "Velmar handled 250 tonnes.", Claims: []string{"c2"}}},
+		Charts: []agent.Chart{
+			{Title: "Both", Kind: "bar", File: "chart-0123456789abcdef.svg", Points: []agent.ChartPoint{
+				{Label: "Velmar", Ref: "c1", Value: "210"}, {Label: "Velmar", Ref: "c2", Value: "250"}, {Label: "Ostrand", Ref: "c3", Value: "310"}}},
+			{Title: "Short", Kind: "bar", File: "chart-0123456789abcdee.svg", Points: []agent.ChartPoint{
+				{Label: "Velmar", Ref: "c1", Value: "210"}, {Label: "Ostrand", Ref: "c3", Value: "310"}}}},
+	}}
+	got := redrawnCharts(m)
+	if labels := pointLabels(got[0]); labels != "Velmar, b.example | Ostrand" || got[0].File == "" {
+		t.Errorf("redrawn: %s, file %q", labels, got[0].File)
+	}
+	if got[1].File != "" || got[1].Reason == "" {
+		t.Errorf("a chart of one point is still drawn: %+v", got[1])
+	}
+	if m.Analysis.Charts[0].Points[0].Value != "210" {
+		t.Error("the saved run changed")
+	}
+}
+
+// statedCharts are the automatic charts of claims taken as they state their
+// figures, before any check.
+func statedCharts(a *agent.Analysis) []agent.Chart {
+	return autoCharts(a, newEvaluator(a, func(*agent.Claim) string { return "" }))
+}
+
+// A figure not located was credited to the first page its claim cites; quote
+// rescue confirmed it on another, and the bar then named both.
+func TestARescuedFigureNamesOnlyThePageThatConfirmedIt(t *testing.T) {
+	a, findings, fc := cargoRun(cargo{"c1", "Velmar", "2024", "210", "a.example"}, cargo{"c2", "Velmar", "2024", "250", "b.example"},
+		cargo{"c3", "Ostrand", "2024", "310", "a.example"})
+	findings = append(findings, agent.Finding{URL: "https://summary.example/ports", Content: "Velmar is a busy port.", Status: "ok"})
+	a.Claims[0].Sources = append([]string{"https://summary.example/ports"}, a.Claims[0].Sources...)
+	a.Conflicts = []agent.Conflict{{Claims: []string{"c1", "c2"}}}
+	a.Charts = []agent.Chart{{ID: "g1", Title: "Cargo", Points: []agent.ChartPoint{
+		{Label: "Velmar", Ref: "c1"}, {Label: "Velmar", Ref: "c2"}, {Label: "Ostrand", Ref: "c3"}}}}
+	confirmed := fc.Verdicts[0]
+	fc.Verdicts[0].Evidence = []agent.Evidence{{Source: "https://summary.example/ports", Quote: "Velmar handled 210 tonnes."}}
+	checker := &fnChecker{fakeAssistant: &fakeAssistant{}, fn: func(context.Context, string) (*agent.FactCheckResult, error) {
+		return &agent.FactCheckResult{Verdicts: []agent.Verdict{confirmed}}, nil
+	}}
+	checkAnalysis(a, findings)
+	pages := fetchedPages(findings)
+	d := NewDriver(checker, &MultiSink{}, nil, 1)
+	d.applyVerdicts(a, fc, nil, findings, pages)
+	if got := a.Charts[0].Points[0]; got.Value != "" || got.Label != "Velmar, summary.example" {
+		t.Fatalf("before the rescue: %+v, want it left out and credited to the first page cited", got)
+	}
+	d.rescueQuotes(t.Context(), a, fc, nil, findings, pages)
+	if got := pointLabels(onlyChart(t, a)); got != "Velmar, a.example | Velmar, b.example | Ostrand" {
+		t.Errorf("labels = %s", got)
+	}
+}
+
+// A computation took an overruled claim that is itself computed, and the chart
+// drew its result: only the claims at the bottom were looked at.
+func TestAFigureRestingOnAnOverruledComputedClaimIsNotCharted(t *testing.T) {
+	a, findings, fc := cargoRun(cargo{"c1", "Velmar", "2024", "210", "a.example"}, cargo{"c2", "Ostrand", "2024", "310", "a.example"},
+		cargo{"c3", "Both ports", "2024", "560", "b.example"})
+	a.Claims = append(a.Claims, agent.Claim{ID: "c4", Text: "Both ports handled 520 tonnes of cargo in 2024.", Value: "520", Unit: "tonnes", Computed: "m1"})
+	a.Computations = []agent.Computation{{ID: "m1", Label: "Sum of the ports", Op: "sum", Inputs: []string{"c1", "c2"}},
+		{ID: "m2", Label: "Mean of a port", Op: "mean", Inputs: []string{"c4", "c1"}}}
+	a.Conflicts = []agent.Conflict{{Claims: []string{"c3", "c4"}}}
+	a.Conclusions = []agent.Recommendation{{Statement: "Both ports handled 560 tonnes in 2024.", Claims: []string{"c3"}}}
+	fc.Inferences = []agent.Inference{{ID: "k1", Follows: true}}
+	a.Charts = []agent.Chart{{ID: "g1", Title: "Cargo", Points: []agent.ChartPoint{
+		{Label: "Velmar", Ref: "c1"}, {Label: "Ostrand", Ref: "c2"}, {Label: "Mean", Ref: "m2"}}}}
+	checkAnalysis(a, findings)
+	governAll(a, fc, nil, findings)
+	if !a.Computations[1].Valid {
+		t.Fatalf("m2 = %+v, want it computed", a.Computations[1])
+	}
+	ch := onlyChart(t, a)
+	if got := pointLabels(ch); got != "Velmar | Ostrand" || ch.Points[2].Reason != "c4"+overruledReason {
+		t.Errorf("drew %s; the mean's reason: %q", got, ch.Points[2].Reason)
+	}
+}
+
+// The first of two figures for a year was taken before the check was looked
+// at: unconfirmed, it cost the line the year, and the line its third point.
+func TestAYearTakesTheFigureThatStands(t *testing.T) {
+	run := func(rows ...cargo) *agent.Analysis {
+		a, findings, fc := cargoRun(rows...)
+		for i, r := range rows {
+			if r.id == "bad" {
+				fc.Verdicts[i].Status = statusInsufficient
+			}
+		}
+		a.Conflicts = []agent.Conflict{{Claims: []string{"bad", "good"}}}
+		checkAnalysis(a, findings)
+		governAll(a, fc, nil, findings)
+		return a
+	}
+	a := run(cargo{"c1", "Velmar", "2022", "190", "a.example"}, cargo{"c2", "Velmar", "2023", "200", "a.example"},
+		cargo{"bad", "Velmar", "2024", "210", "a.example"}, cargo{"good", "Velmar", "2024", "250", "b.example"})
+	if ch := onlyChart(t, a); ch.Kind != compute.KindLine || pointLabels(ch) != "2022 | 2023 | 2024, b.example" {
+		t.Errorf("%s: %s", ch.Kind, pointLabels(ch))
+	}
+	// The same for two figures of one site, which share a bar's label.
+	a = run(cargo{"c1", "Velmar", "2023", "200", "a.example"}, cargo{"bad", "Velmar", "2024", "210", "a.example"},
+		cargo{"good", "Velmar", "2024", "250", "a.example"}, cargo{"c4", "Ostrand", "2023", "320", "a.example"},
+		cargo{"c5", "Ostrand", "2024", "310", "a.example"})
+	if got := pointLabels(onlyChart(t, a)); got != "Velmar 2023 | Velmar 2024, a.example | Ostrand 2023 | Ostrand 2024" {
+		t.Errorf("bars: %s", got)
+	}
+}
+
+// A chart that named a computation, and not the claim stating its result,
+// drew the total the approved answer was decided against, or a disputed one
+// with no source.
+func TestAChartedComputationIsHeldToTheClaimStatingIt(t *testing.T) {
+	// c3 publishes another total than c4 and c5, which state m1's.
+	run := func(conflict []string, approved string) *agent.Analysis {
+		a, findings, fc := cargoRun(cargo{"c1", "Velmar", "2024", "210", "a.example"}, cargo{"c2", "Ostrand", "2024", "310", "a.example"},
+			cargo{"c3", "Both ports", "2024", "560", "b.example"})
+		a.Claims = append(a.Claims,
+			agent.Claim{ID: "c4", Text: "Both ports handled 520 tonnes of cargo in 2024.", Value: "520", Unit: "tonnes", Computed: "m1"},
+			agent.Claim{ID: "c5", Text: "The two together handled 520 tonnes.", Value: "520", Unit: "tonnes", Computed: "m1"})
+		a.Computations = []agent.Computation{{ID: "m1", Label: "Sum of the ports", Op: "sum", Inputs: []string{"c1", "c2"}}}
+		a.Conflicts = []agent.Conflict{{Claims: conflict}}
+		if approved != "" {
+			a.Conclusions = []agent.Recommendation{{Statement: "The answer rests on one total.", Claims: []string{approved}}}
+			fc.Inferences = []agent.Inference{{ID: "k1", Follows: true}}
+		}
+		a.Charts = []agent.Chart{{ID: "g1", Title: "Cargo", Points: []agent.ChartPoint{
+			{Label: "Velmar", Ref: "c1"}, {Label: "Ostrand", Ref: "c2"}, {Label: "Total", Ref: "m1"}}}}
+		checkAnalysis(a, findings)
+		governAll(a, fc, nil, findings)
+		return a
+	}
+	a := run([]string{"c3", "c4"}, "c3")
+	ch := onlyChart(t, a)
+	if got := pointLabels(ch); got != "Velmar | Ostrand" || ch.Points[2].Reason != "c4"+overruledReason {
+		t.Errorf("overruled: drew %s; the total's reason: %q", got, ch.Points[2].Reason)
+	}
+	if s := figuresSection(a); !strings.Contains(s, "Not shown, for want of a confirmed figure: Total, a.example_") {
+		t.Errorf("the report does not name the total it left out:\n%s", s)
+	}
+	// A report written again from a run that drew it leaves it out too.
+	a.Charts[0].Points[2].Value, a.Charts[0].Points[2].Reason = "520", ""
+	if got := redrawnCharts(&Meta{Analysis: a}); pointLabels(got[0]) != "Velmar | Ostrand" {
+		t.Errorf("redrawn: %s", pointLabels(got[0]))
+	}
+	for _, c := range []struct {
+		name, approved string
+		conflict       []string
+	}{
+		{"unresolved", "", []string{"c3", "c4"}},
+		{"decided for it", "c4", []string{"c3", "c4"}},
+		{"lost to a claim stating the same result", "c5", []string{"c4", "c5"}},
+		{"decided for it by a claim outside the conflict", "c5", []string{"c3", "c4"}},
+	} {
+		if got := pointLabels(onlyChart(t, run(c.conflict, c.approved))); got != "Velmar | Ostrand | Total, a.example" {
+			t.Errorf("%s: drew %s", c.name, got)
+		}
+	}
+}
+
+// One port's unconfirmed third year made a line of it, which was then too
+// short to draw, and the years it shared with another port went uncharted.
+func TestAnUnconfirmedYearDoesNotCostAComparison(t *testing.T) {
+	velmar := []cargo{{"c1", "Velmar", "2023", "200", "a.example"}, {"c2", "Velmar", "2024", "210", "a.example"}, {"bad", "Velmar", "2025", "220", "a.example"}}
+	ostrand := []cargo{{"c3", "Ostrand", "2023", "320", "a.example"}, {"c4", "Ostrand", "2024", "310", "a.example"}}
+	for _, c := range []struct {
+		name, want string
+		rows       []cargo
+	}{
+		{"first", "Velmar 2023 | Velmar 2024 | Ostrand 2023 | Ostrand 2024", slices.Concat(velmar, ostrand)},
+		{"last", "Ostrand 2023 | Ostrand 2024 | Velmar 2023 | Velmar 2024", slices.Concat(ostrand, velmar)},
+		{"both", "Velmar 2023 | Velmar 2024 | Ostrand 2023 | Ostrand 2024", slices.Concat(velmar, ostrand, []cargo{{"bad2", "Ostrand", "2022", "330", "a.example"}})},
+		{"with one of the two years", "Velmar 2023 | Ostrand 2023 | Ostrand 2024",
+			slices.Concat([]cargo{velmar[0], {"bad2", "Velmar", "2024", "210", "a.example"}, velmar[2]}, ostrand)},
+	} {
+		a, findings, fc := cargoRun(c.rows...)
+		for i, r := range c.rows {
+			if strings.HasPrefix(r.id, "bad") {
+				fc.Verdicts[i].Status = statusInsufficient
+			}
+		}
+		checkAnalysis(a, findings)
+		governAll(a, fc, nil, findings)
+		if ch := onlyChart(t, a); ch.Kind != compute.KindBar || pointLabels(ch) != c.want {
+			t.Errorf("%s: %s %s", c.name, ch.Kind, pointLabels(ch))
+		}
+	}
+}
+
+// Figures left for one year of two ports that each state three are not put
+// side by side: neither the line nor a comparison over two years stands.
+func TestSeriesLeftWithAYearEachAreNotCompared(t *testing.T) {
+	var rows []cargo
+	for _, port := range []string{"Velmar", "Ostrand"} {
+		for _, year := range []string{"2022", "2023", "2024"} {
+			rows = append(rows, cargo{port + year, port, year, "2" + year[2:], "a.example"})
+		}
+	}
+	a, findings, fc := cargoRun(rows...)
+	for i, r := range rows {
+		if r.year != "2022" {
+			fc.Verdicts[i].Status = statusInsufficient
+		}
+	}
+	checkAnalysis(a, findings)
+	governAll(a, fc, nil, findings)
+	if len(a.Charts) != 2 {
+		t.Fatalf("charts = %+v, want each port's line, with why it is not drawn", a.Charts)
+	}
+	for _, ch := range a.Charts {
+		if ch.File != "" || !strings.HasPrefix(ch.Reason, "1 of its 3 points stand") {
+			t.Errorf("chart = %+v, want it not drawn", ch)
+		}
+	}
+}
+
+// Two sites' figures for one port in a year counted as two bars, and let
+// another port's figure for the other year stand beside them.
+func TestPortsWithNoYearInCommonAreNotCompared(t *testing.T) {
+	run := func(failed int) agent.Chart {
+		a, findings, fc := cargoRun(cargo{"c1", "Velmar", "2023", "200", "a.example"}, cargo{"c2", "Velmar", "2023", "240", "b.example"},
+			cargo{"c3", "Velmar", "2024", "210", "a.example"}, cargo{"c4", "Ostrand", "2023", "320", "a.example"},
+			cargo{"c5", "Ostrand", "2024", "310", "a.example"})
+		a.Conflicts = []agent.Conflict{{Claims: []string{"c1", "c2"}}}
+		fc.Verdicts[2].Status, fc.Verdicts[failed].Status = statusInsufficient, statusInsufficient
+		checkAnalysis(a, findings)
+		governAll(a, fc, nil, findings)
+		if len(a.Charts) != 1 {
+			t.Fatalf("charts = %+v, want one", a.Charts)
+		}
+		return a.Charts[0]
+	}
+	if ch := run(3); ch.File != "" || !strings.HasPrefix(ch.Reason, "3 of its 5 points stand") {
+		t.Errorf("drew %s, reason %q", pointLabels(ch), ch.Reason)
+	}
+	// With 2023 in common the two sites' figures are both drawn.
+	if ch := run(4); ch.File == "" || pointLabels(ch) != "Velmar 2023, a.example | Velmar 2023, b.example | Ostrand 2023" {
+		t.Errorf("drew %s, reason %q", pointLabels(ch), ch.Reason)
+	}
+}
+
+// Totals with no option counted as a second subject, and were drawn as bars
+// labelled only by year beside the port they include.
+func TestFiguresNamingNoSubjectAreNotCompared(t *testing.T) {
+	velmar := []cargo{{"c1", "Velmar", "2023", "200", "a.example"}, {"c2", "Velmar", "2024", "210", "a.example"}}
+	ostrand := []cargo{{"c3", "Ostrand", "2023", "320", "a.example"}, {"c4", "Ostrand", "2024", "310", "a.example"}}
+	totals := []cargo{{"t1", "", "2023", "900", "a.example"}, {"t2", "", "2024", "950", "a.example"}}
+	run := func(rows ...cargo) *agent.Analysis {
+		a, findings, fc := cargoRun(rows...)
+		checkAnalysis(a, findings)
+		governAll(a, fc, nil, findings)
+		return a
+	}
+	for _, rows := range [][]cargo{slices.Concat(velmar, totals), slices.Concat(totals, velmar)} {
+		if a := run(rows...); len(a.Charts) != 0 {
+			t.Errorf("charted a port beside unnamed totals: %+v", a.Charts)
+		}
+	}
+	// Two named ports are still compared, without the totals.
+	a := run(slices.Concat(velmar, totals, ostrand)...)
+	if got := pointLabels(onlyChart(t, a)); got != "Velmar 2023 | Velmar 2024 | Ostrand 2023 | Ostrand 2024" {
+		t.Errorf("drew %s", got)
+	}
+	// Over three years the totals are a line of their own.
+	a = run(slices.Concat(velmar, totals, []cargo{{"t3", "", "2022", "880", "a.example"}})...)
+	if ch := onlyChart(t, a); ch.Kind != compute.KindLine || pointLabels(ch) != "2022 | 2023 | 2024" {
+		t.Errorf("%s: %s", ch.Kind, pointLabels(ch))
+	}
+}

@@ -497,7 +497,7 @@ func (d *Driver) Run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 	}
 	d.applyVerdicts(analysis, fc, checkErr, findings, pages)
 	d.rescueQuotes(fcCtx, analysis, fc, checkErr, findings, pages)
-	d.repair(fcCtx, question, analysis, fc)
+	d.repairAndRedraw(fcCtx, question, analysis, fc, findings, pages)
 
 	summary, err := d.writeReport(ctx, plan, analysis, fc, findings, pages)
 	if err != nil {
@@ -802,32 +802,43 @@ func priorQuotesByID(prior []agent.Verdict) map[string][]string {
 	return out
 }
 
+// repairAndRedraw runs the repair pass, and draws the charts again when it
+// approved a revision: one can settle a disagreement the charts show.
+func (d *Driver) repairAndRedraw(ctx context.Context, question string, a *agent.Analysis, fc *agent.FactCheckResult,
+	findings []agent.Finding, pages map[string]*pageText) {
+	if d.repair(ctx, question, a, fc) {
+		verdicts, _ := verdictsByClaim(a, fc)
+		drawCharts(a, verdicts, findings, pages)
+	}
+}
+
 // repair runs the repair pass (see repairPrompt) when the check blocked a
 // recommendation and some claims passed: one analyzer call to revise, one
 // fact-check call to judge whether the revisions follow from their claims. A
 // failure in either leaves the recommendations as the first check left them.
-func (d *Driver) repair(ctx context.Context, question string, a *agent.Analysis, fc *agent.FactCheckResult) {
+// It reports whether it approved any.
+func (d *Driver) repair(ctx context.Context, question string, a *agent.Analysis, fc *agent.FactCheckResult) bool {
 	n := len(blockedUnits(a))
 	if fc == nil || n == 0 || len(supportedClaims(a)) == 0 || ctx.Err() != nil {
-		return
+		return false
 	}
 	ctx = d.stage(ctx, "Revise")
 	d.emit(Event{Type: Phase, Phase: "Fact-Check", Detail: fmt.Sprintf("Revising %d statements the check did not approve", n)})
 	rev, err := d.Agent.Analyze(ctx, repairPrompt(question, a))
 	if err != nil {
 		d.emit(Event{Type: Error, Phase: "Fact-Check", Detail: "repair pass failed, keeping the check's result: " + err.Error()})
-		return
+		return false
 	}
 	added := acceptRevisions(a, rev)
 	if len(added) == 0 {
 		// Billed, and no revision the run can use: the answer is dropped.
 		agent.Waste(ctx, rev.Billed)
-		return
+		return false
 	}
 	a.Question = question
 	toCheck := prefilterRevisions(a, added)
 	if len(toCheck) > 0 && !d.recheckRevisions(ctx, a, toCheck, fc) {
-		return
+		return false
 	}
 	var ok int
 	for _, id := range added {
@@ -835,6 +846,7 @@ func (d *Driver) repair(ctx context.Context, question string, a *agent.Analysis,
 		ok += btoi(u.r != nil && u.r.Blocked == "")
 	}
 	d.emit(Event{Type: Info, Phase: "Fact-Check", Detail: fmt.Sprintf("%d of %d revisions approved", ok, len(added))})
+	return ok > 0
 }
 
 func prefilterRevisions(a *agent.Analysis, added []string) []string {

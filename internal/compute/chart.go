@@ -27,13 +27,19 @@ type Chart struct {
 	Kind   string
 	Unit   string
 	Points []Point
+
+	// whole is set on a part of a chart (Split): all of its points.
+	whole []Point
 }
 
 // Point is a labelled value; Text is the value as the report writes it.
+// Keep marks a label the reader must see, such as the source of a disputed
+// figure: a line's dense axis may leave out any other.
 type Point struct {
 	Label string
 	Value float64
 	Text  string
+	Keep  bool
 }
 
 // Shape kinds and the roles they are drawn in. SVG and PDF draw the same
@@ -57,7 +63,8 @@ const (
 
 // Shape is one drawn element, in a frame with its origin at the top left.
 // A rect's Y is its top; Up says which end is the data end (rounded in the
-// SVG), true for a positive bar.
+// SVG), true for a positive bar. Across marks a horizontal bar, whose data
+// end is its right when Up.
 type Shape struct {
 	Kind, Role string
 	X, Y, W, H float64
@@ -67,14 +74,22 @@ type Shape struct {
 	Anchor     string // start, middle, end
 	Size       float64
 	Up         bool
+	Across     bool
 }
 
-// Layout draws c into a w by h frame.
+// The margins around an upright chart's plot.
+const plotLeft, plotRight, plotBottom = 64.0, 16.0, 40.0
+
+// Layout draws c into a w by h frame. A chart whose labels need a row each
+// (inRows) is drawn as horizontal bars, in a frame as high as Height says.
 func Layout(c Chart, w, h float64) []Shape {
-	const left, right, bottom = 64.0, 16.0, 40.0
+	const left, right, bottom = plotLeft, plotRight, plotBottom
 	out, top := chartHeader(c, w)
 	if len(c.Points) == 0 {
 		return out
+	}
+	if inRows(c, w) {
+		return append(out, rowShapes(c, w, top)...)
 	}
 	plotW, plotH := w-left-right, h-top-bottom
 	// A bar's length is its value, so its axis starts at zero. A line shows
@@ -101,17 +116,13 @@ func Layout(c Chart, w, h float64) []Shape {
 			Shape{Kind: ShapeText, Role: RoleLabel, X: left - 6, Y: y(t) + 3.5, Text: tickText(t, step), Anchor: "end", Size: 10})
 	}
 	band := plotW / float64(len(c.Points))
-	every := labelEvery(c.Points, band)
-	fit := max(int(band*float64(every)/6), 3)
-	for i, p := range c.Points {
-		cx := left + band*(float64(i)+0.5)
-		if i%every == 0 {
-			out = append(out, Shape{Kind: ShapeText, Role: RoleLabel, X: cx, Y: top + plotH + 16,
-				Text: clip(p.Label, fit), Anchor: "middle", Size: 10})
-		}
-	}
 	if c.Kind == KindLine {
+		out = append(out, lineLabels(c.Points, band, top+plotH+16)...)
 		return append(out, lineMarks(c.Points, band, left, y)...)
+	}
+	for i, p := range c.Points {
+		lines, _ := wrapLabel(p.Label, band-labelGap)
+		out = append(out, labelShapes(lines, left+band*(float64(i)+0.5), top+plotH+16)...)
 	}
 	return append(out, barMarks(c.Points, band, left, y)...)
 }
@@ -215,6 +226,59 @@ func labelEvery(pts []Point, band float64) int {
 	return max(1, int(math.Ceil(float64(longest)*6/band)))
 }
 
+// lineLabels labels a line's axis, thinned when the points are dense. Labels
+// marked Keep are all drawn, whole, and the others give way to them.
+func lineLabels(pts []Point, band, y float64) []Shape {
+	every := labelEvery(pts, band)
+	fit := max(int(band*float64(every)/6), 3)
+	kept := keptSpans(pts, band)
+	var out []Shape
+	for i, p := range pts {
+		cx := plotLeft + band*(float64(i)+0.5)
+		if p.Keep {
+			lines, _ := wrapLabel(p.Label, longestWord(p.Label))
+			out = append(out, labelShapes(lines, cx, y)...)
+			continue
+		}
+		text := clip(p.Label, fit)
+		if i%every == 0 && !overlaps(span(cx, textWidth(text)), kept) {
+			out = append(out, labelShapes([]string{text}, cx, y)...)
+		}
+	}
+	return out
+}
+
+func labelShapes(lines []string, x, y float64) []Shape {
+	var out []Shape
+	for i, line := range lines {
+		out = append(out, Shape{Kind: ShapeText, Role: RoleLabel, X: x, Y: y + labelLead*float64(i),
+			Text: line, Anchor: "middle", Size: 10})
+	}
+	return out
+}
+
+func span(cx, width float64) [2]float64 { return [2]float64{cx - width/2, cx + width/2} }
+
+func overlaps(s [2]float64, with [][2]float64) bool {
+	for _, o := range with {
+		if s[0] < o[1]+labelGap && o[0] < s[1]+labelGap {
+			return true
+		}
+	}
+	return false
+}
+
+// keptSpans are the widths a line's Keep labels take on its axis.
+func keptSpans(pts []Point, band float64) [][2]float64 {
+	var out [][2]float64
+	for i, p := range pts {
+		if p.Keep {
+			out = append(out, span(plotLeft+band*(float64(i)+0.5), longestWord(p.Label)))
+		}
+	}
+	return out
+}
+
 func clip(s string, n int) string {
 	if utf8.RuneCountInString(s) <= n {
 		return s
@@ -288,7 +352,8 @@ const svgStyle = `.bg{fill:#fcfcfb}.t{fill:#0b0b0b}.s{fill:#52514e}.m{fill:#8987
 // reference, every text escaped. Its bytes depend only on the chart, so a
 // file named by their digest is the same chart wherever it is linked.
 func SVG(c Chart) []byte {
-	const w, h = 640.0, 320.0
+	const w = 640.0
+	h := Height(c, w-24, 308) + 12
 	var b bytes.Buffer
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %s %s" width="%s" height="%s" role="img">`,
 		num(w), num(h), num(w), num(h))
@@ -338,6 +403,9 @@ func writeShape(b *bytes.Buffer, s Shape) {
 func barPath(s Shape) string {
 	r := math.Min(4, math.Min(s.W/2, s.H))
 	x0, x1, top, bot := s.X, s.X+s.W, s.Y, s.Y+s.H
+	if s.Across {
+		return acrossPath(s)
+	}
 	if s.Up {
 		return fmt.Sprintf("M%s %sV%sQ%s %s %s %sH%sQ%s %s %s %sV%sZ",
 			num(x0), num(bot), num(top+r), num(x0), num(top), num(x0+r), num(top),
@@ -346,6 +414,19 @@ func barPath(s Shape) string {
 	return fmt.Sprintf("M%s %sV%sQ%s %s %s %sH%sQ%s %s %s %sV%sZ",
 		num(x0), num(top), num(bot-r), num(x0), num(bot), num(x0+r), num(bot),
 		num(x1-r), num(x1), num(bot), num(x1), num(bot-r), num(top))
+}
+
+// acrossPath is barPath for a horizontal bar.
+func acrossPath(s Shape) string {
+	r := math.Min(4, math.Min(s.W, s.H/2))
+	x0, x1, top, bot := s.X, s.X+s.W, s.Y, s.Y+s.H
+	base, end, in := x0, x1, x1-r
+	if !s.Up {
+		base, end, in = x1, x0, x0+r
+	}
+	return fmt.Sprintf("M%s %sH%sQ%s %s %s %sV%sQ%s %s %s %sH%sZ",
+		num(base), num(top), num(in), num(end), num(top), num(end), num(top+r),
+		num(bot-r), num(end), num(bot), num(in), num(bot), num(base))
 }
 
 func num(v float64) string { return strconv.FormatFloat(math.Round(v*100)/100, 'f', -1, 64) }

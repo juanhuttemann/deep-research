@@ -65,19 +65,32 @@ func (p *pdfParser) image(dest string) bool {
 	return true
 }
 
+// pdfChartParts are a chart's parts at width w, each at most a page high less
+// what a heading over it takes: rows go on over the page, never cut short.
+func pdfChartParts(c compute.Chart, w float64) []compute.Chart {
+	const heading = 60
+	return compute.Split(c, w, pdfTop-pdfMargin-heading)
+}
+
+func pdfChartHeight(c compute.Chart, w float64) float64 {
+	return compute.Height(c, w, w*pdfChartAspect)
+}
+
 // chart draws a chart block at the full text width.
 func (l *pdfLayout) chart(b pdfBlock, left float64) {
 	w := pdfPageWidth - pdfMargin - left
-	h := w * pdfChartAspect
-	l.space(6)
-	l.room(h)
-	top := l.y
-	at := func(x, y float64) (float64, float64) { return left + x, top - y }
-	for _, s := range compute.Layout(*b.chart, w, h) {
-		l.page.chartShape(s, at)
+	for _, part := range pdfChartParts(*b.chart, w) {
+		h := pdfChartHeight(part, w)
+		l.space(6)
+		l.room(h)
+		top := l.y
+		at := func(x, y float64) (float64, float64) { return left + x, top - y }
+		for _, s := range compute.Layout(part, w, h) {
+			l.page.chartShape(s, at)
+		}
+		l.y -= h
+		l.space(6)
 	}
-	l.y -= h
-	l.space(6)
 }
 
 func (p *pdfPage) chartShape(s compute.Shape, at func(x, y float64) (float64, float64)) {

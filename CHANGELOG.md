@@ -45,9 +45,22 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - Copy report on the serve page makes the Markdown from the saved run and the
   revision in effect instead of reading the `.md` file. Changes made to the
   `.md` by hand are no longer copied.
+- Several subjects with figures for the same two years are one bar chart, a
+  bar for each subject and year, instead of a two-point line for each. Two
+  years of a single subject are no longer charted unless the analysis asks
+  for it.
 
 ### Fixed
 
+- Every bar in a chart has a label, in the SVG and the PDF. Bars were left
+  unnamed when the labels were wide or the analysis gave none, and two could
+  share a name. Labels that do not fit under their bars now make the chart
+  horizontal, with a row for each bar.
+- A chart says where a figure the sources disagree on was read ("Acme,
+  example.org"), and leaves out the side the approved answer was decided
+  against, named under the chart when the analysis asked for it.
+- A line over the years no longer loses a year because the first of two figures
+  for it was not confirmed. The one that was is drawn.
 - `drsh list` showed a deleted run again once the same question was asked
   again, as the new run takes the deleted one's file name. It now hides it, and
   labels it `[deleted]` under `--all`.

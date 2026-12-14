@@ -1861,17 +1861,36 @@ when it matches the result at its own precision, and contradicted when it
 does not. The operations are `sum`, `difference`, `product`, `ratio`,
 `share`, `percent_change`, `mean`, `min`, `max` and `cagr`; they are exact
 (`cagr`'s root is a float), and they never convert units. Charts are drawn whenever the figures make a
-series, asked for or not: two or more checked claims measuring the same
-thing (the same criterion and unit) become a bar chart labelled by what
-each is about, or a line when the labels are years in order. A claim with
-no value given takes the one number its text states, when it states
+series, asked for or not, from the checked claims measuring the same thing
+(the same criterion and unit):
+
+- one subject over three or more years is a line, with one figure for each
+  year: the first that passed the check when the sources give several;
+- two or more subjects in one year are a bar chart, a bar for each;
+- two or more subjects over the same two years are one bar chart, a bar for
+  each subject and year ("Acme 2023", "Acme 2024", "Beta 2023");
+- two years of a single subject are not charted unless the analysis asks for
+  it: they are clear in a sentence.
+
+The years counted are those with a figure that passed the check.
+
+Every point has a label of its own. A figure the sources disagree on names
+the site it was confirmed on ("Acme, example.org"), and both sides are shown in
+a bar chart when their sites differ; a side the approved answer was decided
+against is left out. Bars whose labels do not fit whole under them, on two
+lines at most, are drawn as horizontal bars, a row each, in a taller chart.
+In a PDF, a chart higher than a page goes on over the next.
+
+A claim with no value given takes the one number its text states, when it states
 exactly one besides years and its scope's numbers, under the same checks. A chart is drawn
 from the same figures as `chart-<digest>.svg` beside the report, named by
 its content so a rerun never changes a chart an earlier report links to,
 and followed by its points as a table. A point that is not a supported
 figure is left out, and a line under the chart names it ("Not shown, for
 want of a confirmed figure: Q1"; the Audit says why); a chart needs two
-points that stand: the terminal shows the table, the
+points that stand. One the analysis asked for that has fewer, since the
+approved answer was decided against a figure in it, is not drawn, but its
+title and that line are in the report. The terminal shows the table, the
 PDF draws the chart, and `serve` shows the image.
 
 `--output FILE` writes the same document as the `.md` artifact: the run's
