@@ -14,11 +14,19 @@ func openNoFollow(root *os.Root, log string, flag int) (*os.File, error) {
 	return root.OpenFile(log, flag|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
 }
 
-// flockChat is tryLockChat by LockFileEx. Its lock stops others reading what
-// it covers, so it covers a byte no log reaches.
-func flockChat(f *os.File) (unlock func(), err error) {
+// flockChat is tryLockChat by LockFileEx.
+func flockChat(f *os.File) (unlock func(), err error) { return flock(f, false) }
+
+// flock takes the system's lock on f without waiting: one shared with others
+// that share it, or one nothing else holds. That stops others reading what
+// it covers, so it covers a byte no log or run reaches.
+func flock(f *os.File, shared bool) (unlock func(), err error) {
 	h, at := windows.Handle(f.Fd()), windows.Overlapped{OffsetHigh: 1 << 30}
-	err = windows.LockFileEx(h, windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &at)
+	how := uint32(windows.LOCKFILE_FAIL_IMMEDIATELY)
+	if !shared {
+		how |= windows.LOCKFILE_EXCLUSIVE_LOCK
+	}
+	err = windows.LockFileEx(h, how, 0, 1, 0, &at)
 	switch {
 	case errors.Is(err, windows.ERROR_LOCK_VIOLATION):
 		return nil, errChatLocked

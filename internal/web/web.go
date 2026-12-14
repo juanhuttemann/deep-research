@@ -162,6 +162,13 @@ type LastAskedFunc func(root *os.Root, run string) time.Time
 // when backed by a directory (nil in in-memory tests).
 type ActiveFunc func(root *os.Root, run string) (md string, info any, id string, err error)
 
+// DeleteFunc deletes the finished run named run in root, the server's open
+// reports directory, with every file that is its alone. loaded is the run the page shows, by
+// RunIDFunc, and written the modification time its .json was listed with,
+// each zero when the page did not say: another run saved under the name since
+// is refused. A StatusError says how to answer a refusal.
+type DeleteFunc func(root *os.Root, run, loaded string, written time.Time) error
+
 type checkpointLockKey struct{}
 
 // CheckpointLock returns the pre-acquired checkpoint lock attached to ctx by
@@ -211,6 +218,7 @@ type Hooks struct {
 	Plan      PlanFunc
 	Edit      EditFunc
 	Active    ActiveFunc
+	Delete    DeleteFunc
 	KBSearch  KBSearchFunc
 	KBShow    KBShowFunc
 	KBCheck   KBCheckFunc
@@ -300,6 +308,8 @@ type Server struct {
 	Edit EditFunc
 	// Active is the report in effect; nil serves the run's own.
 	Active ActiveFunc
+	// Delete deletes a finished run; nil refuses.
+	Delete DeleteFunc
 	// KBSearch, KBShow and KBCheck back /api/kb/*; nil refuses each.
 	KBSearch KBSearchFunc
 	KBShow   KBShowFunc
@@ -324,6 +334,9 @@ type Server struct {
 	// preparing is whether the active run waits for Pin, not yet announced.
 	preparing bool
 	launchID  string // the active run's Request.Launch
+	// deleting is whether a finished run is being deleted, which holds off a
+	// launch: a reshape of that run, or a run that draws a chart it shares.
+	deleting bool
 	// cancelled are the last launches a cancel named that were not active: a
 	// cancel can arrive before its launch, which is then refused.
 	cancelled []string
@@ -361,7 +374,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/info", s.info)
 	mux.HandleFunc("GET /api/models", s.models)
 	mux.HandleFunc("POST /api/model", s.setModel)
-	mux.HandleFunc("DELETE /api/runs/{name}", s.discard)
+	mux.HandleFunc("DELETE /api/runs/{name}", s.remover)
 	mux.HandleFunc("POST /api/run", s.launch)
 	mux.HandleFunc("POST /api/cancel", s.stop)
 	mux.HandleFunc("GET /api/report/{name}", s.report)
@@ -399,6 +412,7 @@ func NewDir(ctx context.Context, reports string, run RunFunc, h Hooks) (*Server,
 	s.remove = root.Remove
 	s.RunID = h.RunID
 	s.Ask, s.Chat, s.LastAsked, s.Info, s.Plan, s.Edit, s.Active = h.Ask, h.Chat, h.LastAsked, h.Info, h.Plan, h.Edit, h.Active
+	s.Delete = h.Delete
 	s.KBSearch, s.KBShow, s.KBCheck = h.KBSearch, h.KBShow, h.KBCheck
 	s.Models, s.SetModel = h.Models, h.SetModel
 	s.Pin, s.Locked, s.Lock = h.Pin, h.Locked, h.Lock
@@ -532,8 +546,11 @@ func (s *Server) setModel(w http.ResponseWriter, r *http.Request) {
 // run is one past run's .json artifact, or an interrupted run's checkpoint,
 // as the start screen lists it.
 type run struct {
-	Name        string    `json:"name"`
-	Modified    time.Time `json:"modified"`
+	Name     string    `json:"name"`
+	Modified time.Time `json:"modified"`
+	// Written is when a finished run's .json was, where Modified can be its
+	// last question's: a delete names the run listed by it.
+	Written     time.Time `json:"written,omitzero"`
 	Interrupted bool      `json:"interrupted,omitempty"`
 	// Title is the report's headline, "" for a run with none (older and
 	// instant runs, checkpoints): the page reads the file name back then.
@@ -542,7 +559,8 @@ type run struct {
 	// several: 1 for "<slug>.json", N for a rerun's "<slug>-N.json". It is
 	// counted over the whole directory, before the listing is cut to 50.
 	Number int `json:"number,omitempty"`
-	// Replay marks a run in the replay directory, which only compare lists.
+	// Replay marks a replay: one in the replay directory, which only compare
+	// lists, or one listed with the others, which the page does not delete.
 	Replay bool `json:"replay,omitempty"`
 	// question is what the run was asked, for a search; not sent.
 	question string
@@ -591,7 +609,12 @@ func (s *Server) runs(w http.ResponseWriter, r *http.Request) {
 		out = s.searchRuns(out, words)
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(out[:min(len(out), 50)])
+	// Only of those sent: it takes reading each one's report.
+	out = out[:min(len(out), 50)]
+	for i := range out {
+		out[i].Replay = !out[i].Interrupted && s.replays(out[i].Name)
+	}
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 // listRuns is every run in the reports directory, newest first and numbered.
@@ -624,7 +647,7 @@ func (s *Server) listRuns() ([]run, error) {
 				if !ok {
 					continue
 				}
-				r.Title, r.question = h.title, h.question
+				r.Title, r.question, r.Written = h.title, h.question, r.Modified
 				r.Modified = s.lastAsked(name, r.Modified)
 			}
 			out = append(out, r)
@@ -861,6 +884,9 @@ func (s *Server) claim(req Request) (runCtx context.Context, release func(), cod
 	if s.cancel != nil {
 		return nil, nil, http.StatusConflict, "a run is already active"
 	}
+	if s.deleting {
+		return nil, nil, http.StatusConflict, "a run is being deleted; try again"
+	}
 	var held any
 	var unlock func(bool)
 	if req.Resume != "" {
@@ -910,13 +936,69 @@ func (s *Server) announce(req Request) {
 	s.appendLocked(start)
 }
 
+// remover deletes what the start screen lists: an interrupted run's
+// checkpoint (discard) or a finished run (deleteRun).
+func (s *Server) remover(w http.ResponseWriter, r *http.Request) {
+	if isRunName(r.PathValue("name")) {
+		s.deleteRun(w, r)
+		return
+	}
+	s.discard(w, r)
+}
+
+// deleteRun deletes a finished run and its files, not while a run is active,
+// which may be writing beside it or reading it for a reshape.
+func (s *Server) deleteRun(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if s.Delete == nil {
+		http.Error(w, "deleting runs is not available", http.StatusNotImplemented)
+		return
+	}
+	var written time.Time
+	if at := r.URL.Query().Get("written"); at != "" {
+		var err error
+		if written, err = time.Parse(time.RFC3339Nano, at); err != nil {
+			http.Error(w, "written takes the time the run was listed with", http.StatusBadRequest)
+			return
+		}
+	}
+	if code, msg := s.checkRun(name); code != 0 {
+		http.Error(w, msg, code)
+		return
+	}
+	if s.replays(name) {
+		http.Error(w, "a replay is not deleted from the page", http.StatusBadRequest)
+		return
+	}
+	// Marked, not held: the delete can wait on another session's lock and
+	// read every other run, and the streams must not wait with it.
+	s.mu.Lock()
+	busy := s.cancel != nil || s.deleting
+	s.deleting = s.deleting || !busy
+	s.mu.Unlock()
+	if busy {
+		http.Error(w, "a run is active or being deleted; try again when it is done", http.StatusConflict)
+		return
+	}
+	defer func() {
+		s.mu.Lock()
+		s.deleting = false
+		s.mu.Unlock()
+	}()
+	if err := s.Delete(s.root, name, r.URL.Query().Get("loaded"), written); err != nil {
+		writeResult(w, nil, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // discard deletes an interrupted run's checkpoint: the work it saved is given
 // up. Only a checkpoint, and not while a run is active, which may be the one
 // writing it.
 func (s *Server) discard(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if !isCheckpoint(name) || s.remove == nil {
-		http.Error(w, "only an interrupted run's checkpoint can be discarded", http.StatusBadRequest)
+		http.Error(w, "only a finished run or an interrupted run's checkpoint can be deleted", http.StatusBadRequest)
 		return
 	}
 	// Held across the removal, as begin takes it: checked and then removed
@@ -2061,6 +2143,9 @@ func (s *Server) runFile(w http.ResponseWriter, r *http.Request) {
 	if fi, err := fs.Stat(s.reports, name); s.RunID != nil && isReportName(name) && err == nil && fi.Mode().IsRegular() {
 		if data, err := fs.ReadFile(s.reports, name); err == nil {
 			sayRun(w, s.RunID(data))
+			if s.isReplay(name, bytes.NewReader(data)) {
+				w.Header().Set("X-Drsh-Replay", "true")
+			}
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))

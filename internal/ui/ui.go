@@ -674,6 +674,34 @@ func (o Options) openInput(interactive bool, script Input) Input {
 // fails is reported on stderr and yields an empty path, so a missing artifact
 // is visible instead of quietly absent from the "Saved to" list.
 func (o Options) writeArtifacts(result *agent.ResearchResult, m Meta) (md, pdf, meta string, charts []string) {
+	write := func() error {
+		md, pdf, meta, charts = o.writeRun(result, m)
+		return nil
+	}
+	// Held from the charts to the .json that names them: a chart another run
+	// drew too is left as it is, and that run deleted in between (DeleteRun)
+	// took it, seeing no run that names it. The run is written all the same
+	// when the lock cannot be taken.
+	if len(drawnCharts(result.Analysis)) == 0 || o.lockCharts(write) != nil {
+		_ = write()
+	}
+	return md, pdf, meta, charts
+}
+
+// lockCharts runs fn holding the output directory's charts lock. An error is
+// the lock not taken, and fn not run: fn itself returns none.
+func (o Options) lockCharts(fn func() error) error {
+	if o.OutRoot != nil {
+		return lockFileInRoot(o.OutRoot, chartsLock, saveLockWait, fn)
+	}
+	if err := os.MkdirAll(o.OutDir, 0o755); err != nil {
+		return err
+	}
+	return lockFile(filepath.Join(o.OutDir, chartsLock), saveLockWait, fn)
+}
+
+// writeRun is writeArtifacts under the charts lock.
+func (o Options) writeRun(result *agent.ResearchResult, m Meta) (md, pdf, meta string, charts []string) {
 	// The report links its charts by name, so they go beside it, and
 	// before its .json makes the run one the page opens.
 	var err error

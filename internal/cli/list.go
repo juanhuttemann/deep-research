@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -149,7 +150,7 @@ func toListed(r store.ResearchResult) listed {
 		Tokens:     r.Tokens,
 		DurationMS: stagesDurationMS(r.Stages),
 		JSONPath:   r.JSONPath,
-		Deleted:    pathDeleted(r.JSONPath),
+		Deleted:    reportGone(r.JSONPath, r.Timestamp),
 		Error:      r.Error,
 	}
 	if r.Summary != nil && r.Summary.Confidence != "" {
@@ -183,12 +184,45 @@ func stagesDurationMS(stages []agent.StageStats) int64 {
 	return total
 }
 
-func pathDeleted(p string) bool {
+// reportGone reports whether the .json of the run made at is no longer at p:
+// no file is, or another run's, saved since under the name a deleted one
+// left. A file that does not say when its run was made is taken for it.
+func reportGone(p string, at time.Time) bool {
 	if p == "" {
 		return false
 	}
-	_, err := os.Stat(p)
-	return errors.Is(err, fs.ErrNotExist)
+	f, err := os.Open(p)
+	if err != nil {
+		return errors.Is(err, fs.ErrNotExist)
+	}
+	defer func() { _ = f.Close() }()
+	saved := savedAt(bufio.NewReader(f))
+	return !at.IsZero() && !saved.IsZero() && !saved.Equal(at)
+}
+
+// savedAt is the timestamp of the run whose .json r reads, zero for none. It
+// comes ahead of the report and the pages, which are not read.
+func savedAt(r io.Reader) time.Time {
+	dec := json.NewDecoder(r)
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return time.Time{}
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return time.Time{}
+		}
+		if key == "timestamp" {
+			var at time.Time
+			_ = dec.Decode(&at)
+			return at
+		}
+		var skip json.RawMessage
+		if dec.Decode(&skip) != nil {
+			return time.Time{}
+		}
+	}
+	return time.Time{}
 }
 
 func filterListed(all []listed, opts listOptions) (matched []listed, hiddenDeleted int) {

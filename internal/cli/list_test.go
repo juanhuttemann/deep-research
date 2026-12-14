@@ -244,6 +244,28 @@ func TestListHidesDeletedReportsByDefaultAndShowsWithAll(t *testing.T) {
 	}
 }
 
+// A rerun takes the file name a deleted run left, and the history then listed
+// the deleted run again, with the new one's report as its own.
+func TestListKeepsADeletedRunHiddenOnceItsNameIsTaken(t *testing.T) {
+	dir := t.TempDir()
+	at := time.Date(2026, 6, 1, 12, 0, 0, 123456789, time.FixedZone("", 7200))
+	path, err := saveMeta(ui.Meta{Question: "q", Report: "new", Timestamp: at.Add(time.Hour)}, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dataFile := filepath.Join(dir, "runs.jsonl")
+	saveTestRecords(t, dataFile,
+		store.ResearchResult{ID: "old", JSONPath: path, ResearchResult: agent.ResearchResult{Question: "q", Timestamp: at}},
+		store.ResearchResult{ID: "new", JSONPath: path, ResearchResult: agent.ResearchResult{Question: "q", Timestamp: at.Add(time.Hour)}},
+	)
+	if got, _ := execListJSON(t, dataFile); len(got.Runs) != 1 || got.Runs[0].ID != "new" {
+		t.Errorf("listed %+v, want the new run alone", got.Runs)
+	}
+	if got, _ := execListJSON(t, dataFile, "--all"); len(got.Runs) != 2 || got.Runs[0].Deleted || !got.Runs[1].Deleted {
+		t.Errorf("listed with --all %+v, want the old run marked deleted", got.Runs)
+	}
+}
+
 func TestListAllDeletedHintsAboutAllFlag(t *testing.T) {
 	dir := t.TempDir()
 	dataFile := filepath.Join(dir, "runs.jsonl")

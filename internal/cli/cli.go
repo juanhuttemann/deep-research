@@ -418,6 +418,7 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 					Pin:       webPin(load),
 					Edit:      talks.edit,
 					Active:    talks.active,
+					Delete:    talks.delete,
 					KBSearch:  webKBSearch(kbBase),
 					KBShow:    webKBShow(kbBase),
 					KBCheck:   webKBCheck(kbBase),
@@ -428,7 +429,7 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 		},
 	}
 	cmd.Flags().String("addr", "127.0.0.1:7777", "address to listen on")
-	cmd.Flags().String("reports", "reports", "directory for the .md / .pdf / .json artifacts, served read-only")
+	cmd.Flags().String("reports", "reports", "directory for the .md / .pdf / .json artifacts, which the page lists and can delete")
 	cmd.Flags().Bool("no-open", false, "do not open the page in the default browser")
 	return cmd
 }
@@ -1621,7 +1622,21 @@ func writeTrace(cmd *cobra.Command, rec *replay.Recorder, res *ui.RunResult) {
 		rec.SetStages(res.Report.Stages)
 	}
 	path := stem + ".trace.json"
-	if err := rec.Write(path); err != nil {
+	write := func() error { return rec.Write(path) }
+	// The .json has the run listed already, and the serve page can delete it
+	// before this: the trace was then left with no run. A run with no .json
+	// is not listed.
+	if res.JSONPath != "" && res.Report != nil {
+		write = func() error {
+			return ui.BesideRun(res.JSONPath, func() error {
+				if reportGone(res.JSONPath, res.Report.Timestamp) {
+					return errors.New("the run was deleted")
+				}
+				return rec.Write(path)
+			})
+		}
+	}
+	if err := write(); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not write the trace: %v\n", err)
 		return
 	}

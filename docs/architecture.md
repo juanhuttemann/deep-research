@@ -620,6 +620,24 @@ still checks that the `.json` is the run its editor read (its time, question
 and report), so an edit of a file something else replaced is refused
 (`ui.ErrReplaced`).
 
+The page deletes a finished run through `ui.DeleteRun`, all within the
+server's `os.Root`: the files of `runSuffixes`, the revision exports, then the
+charts no other `.json` there names, and the `.json` last, so a delete that
+fails partway can be asked again. It holds the run's edits lock and, before
+it, the directory's charts lock, which a run being saved holds from its charts
+to its `.json` (`Options.writeArtifacts`). The page says which run it shows,
+by `RunID` or by the listed file's time, and another saved under the name is
+refused. `web.Server` marks the delete under way, which holds off a launch,
+and `cli.webTalks.delete` refuses while that run's editor is in use and lets
+the editor go with the run. A question holds a shared system lock on the run's
+`.json` until its answer is saved (`ui.HoldRun`, in `talk.ask`, which the
+terminal, `ask` and the page share), as a save, discard or undo does until it
+is noted in the conversation (`talk.edit`, `webTalks.edit`), and a delete needs that lock alone. None
+of the locks is waited for: a delete that outwaited a save took the revision
+just saved. A `--trace` file, written once the `.json` has listed the run, is
+written under the edits lock too (`ui.BesideRun`), and not once the run is
+gone.
+
 A finished run's report can be written again in another shape (`drsh
 reshape`, `/reshape`, the page's form; `ui/reshape.go`). `Driver.Reshape`
 makes the pipeline's last call alone, through the `writeReport` a run ends
@@ -812,8 +830,8 @@ internal/
   ui        live terminal frame, event sinks (TUI / JSONL), md+pdf+json export;
             the .json read back, with the tools a question reads it by
   web       `serve`: one embedded page, the run's JSONL over SSE with
-            Last-Event-ID replay, launch / cancel, the reports directory
-            read-only, a run's report rendered without its citations,
+            Last-Event-ID replay, launch / cancel, the reports directory,
+            a finished run's deletion, a run's report rendered without its citations,
             questions about a run, a question's other reports to compare
             (`/api/compare/{name}`), a reviewed plan re-derived, and offline
             knowledge base search/show/check (`/api/kb/*`); the run, the

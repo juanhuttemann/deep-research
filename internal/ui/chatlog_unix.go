@@ -38,9 +38,16 @@ func openNoFollow(root *os.Root, log string, flag int) (*os.File, error) {
 // flockChat is tryLockChat by flock, as fcntl's locks would let two opens in
 // one process both have it. ENOLCK is a lock that failed, not a disk without
 // them: the system gives it when it has run out of locks too.
-func flockChat(f *os.File) (unlock func(), err error) {
-	fd := int(f.Fd())
-	switch err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err {
+func flockChat(f *os.File) (unlock func(), err error) { return flock(f, false) }
+
+// flock takes the system's lock on f without waiting: one shared with others
+// that share it, or one nothing else holds.
+func flock(f *os.File, shared bool) (unlock func(), err error) {
+	fd, how := int(f.Fd()), unix.LOCK_EX
+	if shared {
+		how = unix.LOCK_SH
+	}
+	switch err := unix.Flock(fd, how|unix.LOCK_NB); err {
 	case nil:
 		return func() { _ = unix.Flock(fd, unix.LOCK_UN) }, nil
 	case unix.EWOULDBLOCK, unix.EINTR:

@@ -758,6 +758,7 @@ func startServeWithDone(t *testing.T, reports string, load func() (Deps, error),
 		RunID:     webRunID,
 		Edit:      talks.edit,
 		Active:    talks.active,
+		Delete:    talks.delete,
 		Locked:    webCheckpointLocked,
 		Lock:      webCheckpointLock,
 	})

@@ -1007,6 +1007,23 @@ those 50, as you type. It keeps the finished runs holding every word typed,
 in any case, in their headline, question or file name, as `/resume` does
 (`GET /api/runs?q=…`). `/` puts the cursor in it from anywhere on the start
 screen but a field, Enter opens the top match, and Esc clears the search.
+
+**delete**, on each of the Recent runs and beside an open report's downloads,
+deletes a finished run for good. It asks first, in place of the button; keep
+or Esc leaves the run alone. The run's `.json`, `.md`, `.pdf`, `.chat.jsonl`,
+`.trace.json` and `.edits` go, with the exports of its edits
+(`<name>.r<N>.md` and `.pdf`) and the charts no other run in the directory
+uses; when another run's file cannot be read, the charts are kept. Its saved
+sources leave the [knowledge base](#kb) with it. The run's record in the
+history file stays: `drsh list` leaves it out, and `drsh list --all` labels it
+`[deleted]`. A delete is refused while a run is active, while a question about
+the report is being answered or an edit of it saved, and when another run was
+saved under the same name since the page listed or opened it: reload the page
+then. A question counts wherever it was asked, `drsh ask` and the terminal
+session included. Replays have no delete, also when their own directory is the
+one served.
+(`DELETE /api/runs/<name>.json`.)
+
 It needs no terminal, so it is also the live view where the terminal UI is
 not available (Windows). Copy report, beside the views, copies the report
 shown to the clipboard as Markdown. It is made from the saved run and the
@@ -1048,7 +1065,7 @@ as its runs: `drsh serve --reports <dir>/replay`.
 | Flag | Default | Meaning |
 |---|---|---|
 | `--addr HOST:PORT` | `127.0.0.1:7777` | address to listen on |
-| `--reports DIR` | `reports` | where runs write their artifacts; served read-only at `/reports/`, with a directory listing |
+| `--reports DIR` | `reports` | where runs write their artifacts, which the page can [delete](#serve); served at `/reports/`, with a directory listing |
 | `--no-open` | off | do not open the page in the default browser |
 
 - The top bar shows what the next run uses: the model, and the search
@@ -1263,8 +1280,9 @@ and the saved `.json` artifact path (`Report: <path>`, printed relative to the
 current directory when inside it and absolute otherwise, directly usable with
 [`drsh ask`](#ask)).
 
-Runs whose recorded `json_path` no longer exists on disk are hidden by default;
-pass `--all` to include them, labelled `[deleted]`. Older history records that
+Runs whose recorded `json_path` no longer exists on disk, or now holds a later
+run saved under the same name, are hidden by default; pass `--all` to include
+them, labelled `[deleted]`. Older history records that
 predate `json_path` remain visible.
 
 | Flag | Default | Meaning |
@@ -1281,7 +1299,7 @@ In `--json` mode, `runs` is always a JSON array (`[]` when empty) capped by
 warning printed in text mode). Each entry carries `id`, `timestamp`, `question`,
 `confidence`, `findings`, `fetched`, and `tokens`, plus `title`, `model`,
 `provider`, `depth`, `duration_ms`, `json_path` (stored canonical path),
-`deleted` (`true` under `--all` when the file is missing), and `error` when
+`deleted` (`true` under `--all` when the file is missing or is a later run's), and `error` when
 present.
 
 History keeps each source's text bounded — the first 4000 characters, marked

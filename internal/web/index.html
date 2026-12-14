@@ -216,6 +216,11 @@ main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
 .runs-head input::placeholder { color: var(--dim); }
 /* Esc clears the search; the browser's own clear button is off the theme. */
 .runs-head input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.runs .saved { display: flex; align-items: center; flex-wrap: wrap; gap: 0 1ch; }
+.runs .saved a { flex: 1 1 30ch; min-width: 0; }
+.delete { display: inline-flex; margin-left: auto; align-items: center; flex-wrap: wrap; gap: 4px 1ch; }
+#delete-run .delete { margin-left: 0; }
+.delete .sure { color: var(--yellow); }
 .runs .stopped { display: flex; align-items: center; gap: 2ch; padding: 4px 0 4px 1ch; }
 .runs .stopped::before { content: "✗"; color: var(--yellow); }
 .runs .stopped .btn { flex-shrink: 0; }
@@ -733,7 +738,9 @@ mark { background: var(--yellow); color: var(--bg); }
           <span id="exports" class="files exports"></span>
           <button id="reshape-btn" class="btn sm" type="button" aria-expanded="false" aria-controls="reshape" data-feature="reshape" hidden>reshape</button>
           <button id="compare-btn" class="btn sm" type="button" aria-expanded="false" aria-controls="compare-pick" hidden>compare</button>
+          <span id="delete-run" hidden></span>
         </div>
+        <p id="delete-msg" class="form-msg" role="alert"></p>
       </div>
       <div id="live">
         <div id="stepper" class="stepper" data-feature="phase-nav"></div>
@@ -2523,6 +2530,7 @@ async function loadRuns() {
     if (seq !== runsSeq) return;
     const runs = all.filter(r => !r.interrupted);
     runsShown = q;
+    keepRun = null; // its row goes with the list
     ul.replaceChildren();
     if (!runs.length) { ul.append(el("li", "empty", q ? "No runs match \u201c" + q + "\u201d." : "No runs yet. Your reports will appear here.")); return; }
     for (const r of runs) {
@@ -2531,9 +2539,65 @@ async function loadRuns() {
       // The server numbers a question's several runs over the whole
       // directory, as /resume does; the list it sends is cut to 50.
       a.append(el("span", "t", r.title || runTitle(r.name)), el("span", "when", ago(r.modified) + (r.number ? " · run " + r.number : "")));
-      const li = el("li"); li.append(a); ul.append(li);
+      const li = el("li", "saved");
+      li.append(a);
+      // A replay served from its own directory is listed as a run, and kept.
+      if (!r.replay) li.append(deleteControl(r.title || runTitle(r.name), async () => {
+        $("msg").textContent = await deleteRun(r.name, "written", r.written);
+        // As for a checkpoint's discard: a search leaves the full list's
+        // parts alone, the box to search with among them.
+        if ($("run-search").value.trim()) loadStopped();
+        loadRuns();
+      }));
+      ul.append(li);
     }
   } catch { if (seq === runsSeq) { runsShown = null; ul.replaceChildren(el("li", "empty", "Could not list the reports directory.")); } }
+}
+// keepRun puts back the delete button of the run asked about, null when none
+// is: one question is open at a time, and Esc answers it.
+let keepRun = null;
+document.addEventListener("keydown", ev => {
+  if (ev.key !== "Escape" || !keepRun) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  keepRun();
+}, true);
+// deleteControl is a delete button that asks first, in its own place, and
+// calls remove once it is told to. title names the run to a screen reader.
+function deleteControl(title, remove) {
+  const box = el("span", "delete"), ask = el("button", "btn sm ghost", "delete");
+  ask.type = "button"; ask.setAttribute("aria-label", "Delete " + title);
+  ask.onclick = () => {
+    if (keepRun) keepRun();
+    const yes = el("button", "btn sm danger", "delete"), no = el("button", "btn sm ghost", "keep");
+    yes.type = no.type = "button";
+    const close = keepRun = () => {
+      const back = box.contains(document.activeElement);
+      keepRun = null;
+      box.replaceChildren(ask);
+      if (back) ask.focus();
+    };
+    no.onclick = close;
+    yes.onclick = async () => {
+      yes.disabled = no.disabled = true;
+      // Past keeping: Esc is no longer an answer.
+      if (keepRun === close) keepRun = null;
+      await remove();
+      box.replaceChildren(ask);
+    };
+    box.replaceChildren(el("span", "sure", "Delete this run and its files? This can't be undone."), yes, no);
+    no.focus();
+  };
+  box.append(ask);
+  return box;
+}
+// deleteRun deletes a finished run and returns what went wrong, "" when it is
+// gone. which and value say which run the page shows under that name: one
+// saved there since is not deleted in its place.
+async function deleteRun(name, which, value) {
+  try {
+    const r = await fetch("/api/runs/" + encodeURIComponent(name) + (value ? "?" + which + "=" + encodeURIComponent(value) : ""), { method: "DELETE" });
+    return r.ok ? "" : (await r.text()).trim() || "Could not delete the run (" + r.status + ").";
+  } catch { return "Could not delete the run: the server did not answer."; }
 }
 // drawFull draws what only the full list says: the interrupted runs, and
 // whether there is anything to search. No box over a directory with nothing
@@ -2634,12 +2698,13 @@ let loadSeq = 0;
 // counts as dropped.
 async function get(url, ms) {
   // Kept when the body then cannot be read: it still says whose that was.
-  let run = "";
+  let run = "", replay = false;
   try {
     const r = await fetch(url, ms ? { signal: AbortSignal.timeout(ms) } : {});
     run = r.headers.get("X-Drsh-Run") || "";
-    return { status: r.status, run, body: r.ok ? await r.text() : null };
-  } catch { return { status: 0, run, body: null }; }
+    replay = !!r.headers.get("X-Drsh-Replay");
+    return { status: r.status, run, replay, body: r.ok ? await r.text() : null };
+  } catch { return { status: 0, run, replay, body: null }; }
 }
 // isRunMeta reports whether v has the shape of a finished run's .json sidecar
 // (ui.Meta): a JSON object with a non-empty question, string-typed version/
@@ -2735,6 +2800,7 @@ async function loadAudit(name) {
   // The run's own events name neither its headline nor its question.
   if (reshaping) { showTitle(meta.title, meta.question); showRunReading(meta.clarifications); }
   offerReshape(rev);
+  if (!audit.replay) offerDelete(name, meta.title || meta.question, audit.run);
   offerCompare(name, seq);
 }
 // ---- reshape and compare --------------------------------------------------
@@ -2744,7 +2810,24 @@ let shape = {};
 function closeReportTools() {
   for (const id of ["reshape-btn", "compare-btn", "reshape", "compare-pick", "compare"]) $(id).hidden = true;
   for (const id of ["reshape-btn", "compare-btn"]) $(id).setAttribute("aria-expanded", "false");
-  $("reshape-msg").textContent = "";
+  $("reshape-msg").textContent = $("delete-msg").textContent = "";
+  $("delete-run").hidden = true; $("delete-run").replaceChildren();
+  keepRun = null;
+}
+// offerDelete puts the delete button by the open report's other tools.
+function offerDelete(name, title, loaded) {
+  const control = deleteControl(title, async () => {
+    $("delete-msg").textContent = "";
+    const wrong = await deleteRun(name, "loaded", loaded);
+    // Another run was opened or started here meanwhile.
+    if (!control.isConnected) return;
+    $("delete-msg").textContent = wrong;
+    if (wrong) return;
+    // Replaced: Back would open a run that is gone.
+    if (permalink) location.replace("/"); else show("home");
+  });
+  $("delete-run").hidden = false;
+  $("delete-run").replaceChildren(control);
 }
 function toggleTool(btn, panel) {
   const open = $(panel).hidden;

@@ -27,6 +27,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   browser remembers the choice. `GET /api/report/<name>.json?citations=1`
   returns the report with them. The reading view now also leaves out source
   links in bold or italic or split by a line break, and claim IDs it missed.
+- The serve page can delete a finished run: a "delete" button on each of the
+  Recent runs and in an open report's header, which asks before it deletes.
+  The run's report, downloads, questions, edits and trace go, and the charts no
+  other run uses; its saved sources leave the knowledge base. The run's record
+  in the history file stays.
 
 ### Changed
 
@@ -43,6 +48,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- `drsh list` showed a deleted run again once the same question was asked
+  again, as the new run takes the deleted one's file name. It now hides it, and
+  labels it `[deleted]` under `--all`.
 - The plain diff of a report edit (`--no-color`, `NO_COLOR`, `TERM=dumb`)
   cut a removed paragraph to one line on a terminal. It now wraps it whole,
   as it does added text.

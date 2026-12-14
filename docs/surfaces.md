@@ -99,6 +99,10 @@ JavaScript functions in `index.html` that draw it on the page.
   search matches the headline the list shows, the question and the file
   name, and leaves the interrupted runs' list as it is, as its runs are not
   part of Recent runs.
+- **Deleting a finished run.** The page deletes one from Recent runs or from
+  its report, after asking in place (`deleteControl`). The terminal has no
+  command for it, as it has none to discard a checkpoint: there the files are
+  at hand. `delete.spec.js` tests the page's.
 - **Run search keys.** In the terminal the arrows pick the run Enter opens,
   and Esc leaves the picker. The page has no highlighted row: Enter opens
   the top match, Esc clears the search and, with it already empty, leaves

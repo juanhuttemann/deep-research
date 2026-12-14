@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -91,6 +92,8 @@ type talk struct {
 	save     func(t agent.Turn, id string, before []ui.Note) error
 	saveNote func(did ui.Note, before []ui.Note) (bool, error)
 	unsaved  error
+	// hold keeps the run from being deleted until release (ui.HoldRun).
+	hold func() (release func(), err error)
 	// waiting are the IDs of the notes the last write did not save, and
 	// noteID is the last note's.
 	waiting []string
@@ -267,6 +270,7 @@ func chatWith(d Deps, h *history, m *ui.Meta, turns []agent.Turn) (*talk, error)
 	name := filepath.Base(h.path)
 	ours := func() (string, error) { return ui.RunID(m), h.ours(m) }
 	t := &talk{d: d, m: m, ed: ed, history: h,
+		hold: func() (func(), error) { return ui.HoldRun(h.root, name) },
 		here: func() error {
 			if err := sameDir(h.root, filepath.Dir(h.path)); err != nil {
 				return err
@@ -367,6 +371,12 @@ func (t *talk) begin() (changed bool, err error) {
 // save made before the call failed is still saved, and noted as a command's
 // is.
 func (t *talk) ask(ctx context.Context, q string) (string, ui.Outcome, error) {
+	// Before the run is looked at, and until the answer is saved with it.
+	release, err := t.hold()
+	if err != nil {
+		return "", ui.Outcome{}, err
+	}
+	defer release()
 	changed, err := t.begin()
 	if err != nil {
 		return "", ui.Outcome{}, err
@@ -408,6 +418,13 @@ func (t *talk) ask(ctx context.Context, q string) (string, ui.Outcome, error) {
 // the last turn; a save or undo starts the next question's model on the
 // report now in effect. full is the pending edit's diff, for /diff.
 func (t *talk) edit(action string) (o ui.Outcome, full []ui.DiffLine, err error) {
+	// A save is made in two writes, the revision's and its note's: a delete
+	// between them took the revision this then said was saved.
+	release, err := t.hold()
+	if err != nil {
+		return o, nil, err
+	}
+	defer release()
 	changed, err := t.begin()
 	if err != nil {
 		return o, nil, err
@@ -638,6 +655,13 @@ func (w *webTalks) talkIn(root *os.Root, run string, t *webTalk, before []web.Be
 		return write(r)
 	}
 	return &talk{m: m, ed: t.ed, before: before,
+		hold: func() (release func(), err error) {
+			err = in(func(r *os.Root) error {
+				release, err = ui.HoldRun(r, run)
+				return err
+			})
+			return release, err
+		},
 		here: func() error {
 			if err := w.here(root); err != nil {
 				return err
@@ -707,6 +731,43 @@ func isLoaded(m *ui.Meta, loaded string) bool {
 	return loaded == "" || loaded == ui.RunID(m)
 }
 
+// delete deletes a run from the page, and the editor kept of it. It does not
+// wait for a question about the run or an edit of it under way, which can
+// take minutes and would be saved to a run that is gone.
+func (w *webTalks) delete(root *os.Root, run, loaded string, written time.Time) error {
+	w.mu.Lock()
+	t := w.runs[run]
+	if t == nil {
+		t = &webTalk{}
+		w.runs[run] = t
+	}
+	w.mu.Unlock()
+	if !t.mu.TryLock() {
+		return &web.StatusError{Code: http.StatusConflict, Err: ui.ErrAsked}
+	}
+	defer t.mu.Unlock()
+	err := ui.DeleteRun(root, run, ui.Expected{ID: loaded, Written: written})
+	switch {
+	case err == nil:
+		// Not after a refusal: the editor holds the edit another tab was
+		// just offered. Whoever waits for this one reads the run again.
+		t.ed = nil
+		w.mu.Lock()
+		delete(w.runs, run)
+		w.mu.Unlock()
+		return nil
+	case errors.Is(err, ui.ErrReplaced):
+		return &web.StatusError{Code: http.StatusConflict, Err: errNotLoaded}
+	case errors.Is(err, ui.ErrAsked):
+		return &web.StatusError{Code: http.StatusConflict, Err: err}
+	case errors.Is(err, ui.ErrEditsBusy):
+		return &web.StatusError{Code: http.StatusConflict, Err: errors.New("another session is saving an edit of this report, or a run; try again")}
+	case errors.Is(err, fs.ErrNotExist):
+		return &web.StatusError{Code: http.StatusNotFound, Err: err}
+	}
+	return err
+}
+
 // webRunID is the RunID of a run's .json, "" when data is none.
 func webRunID(data []byte) string {
 	m, err := ui.DecodeMeta(data, "")
@@ -765,6 +826,12 @@ func (w *webTalks) edit(ctx context.Context, run string, before []web.Before, ac
 	}
 	defer t.mu.Unlock()
 	chat := w.talkIn(root, run, t, before)
+	// t.mu holds off this server's deletes; another's, as in talk.edit.
+	release, err := chat.hold()
+	if err != nil {
+		return nil, nil, err
+	}
+	defer release()
 	if _, err := chat.begin(); err != nil {
 		if errors.Is(err, ui.ErrReplaced) {
 			t.ed = nil

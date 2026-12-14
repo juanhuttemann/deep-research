@@ -9,6 +9,8 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"path"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -42,6 +44,63 @@ func (s *Server) runHead(name string) (head, bool) {
 	}
 	defer func() { _ = f.Close() }()
 	return readRunHead(bufio.NewReader(io.LimitReader(f, maxHeadBytes)), true)
+}
+
+// isReplay reports whether the run name, whose .json r reads, is a replay (or
+// a reshape of one), which the page does not delete. One saved before its
+// .json said either is taken by its directory's name, as serving
+// <dir>/replay gives its runs bare names.
+func (s *Server) isReplay(name string, r io.Reader) bool {
+	if said := readReplay(bufio.NewReader(r)); said != nil {
+		return *said
+	}
+	dir := path.Dir(name)
+	if dir == "." && s.reportsDir != "" {
+		if abs, err := filepath.Abs(s.reportsDir); err == nil {
+			dir = filepath.Base(abs)
+		}
+	}
+	return dir == replayDir
+}
+
+// replays is isReplay for a listed run.
+func (s *Server) replays(name string) bool {
+	f, err := s.reports.Open(name)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	return s.isReplay(name, f)
+}
+
+// readReplay is what a run's .json says of being a replay, nil for nothing.
+// The evidence and the pages, most of the file, come after it (ui.Meta) and
+// are not read.
+func readReplay(r io.Reader) *bool {
+	dec := json.NewDecoder(r)
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return nil
+	}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return nil
+		}
+		var raw json.RawMessage
+		switch tok {
+		case "topics", "analysis", "fact_check", "citations":
+			return nil
+		}
+		if dec.Decode(&raw) != nil {
+			return nil
+		}
+		if tok == "replay" {
+			var said *bool
+			_ = json.Unmarshal(raw, &said)
+			return said
+		}
+	}
+	return nil
 }
 
 // validCheckpoint reports whether name's head matches a resumable checkpoint

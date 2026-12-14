@@ -260,15 +260,19 @@ func withEditsLock(path string, fn func(*Edits) (bool, error)) error {
 	})
 }
 
-// errEditsBusy is the edits lock still held when the wait is over.
-var errEditsBusy = errors.New("another session is saving an edit to this report; try again")
+// ErrEditsBusy is the edits lock still held when the wait is over.
+var ErrEditsBusy = errors.New("another session is saving an edit to this report; try again")
 
 // lockEdits runs fn holding the run's edits lock, a lock file which the
 // terminal and the serve page, separate processes on one reports directory,
 // both take, as a rerun writing over the run does. It waits up to wait, and
 // fn does not run when the lock is not taken.
 func lockEdits(path string, wait time.Duration, fn func() error) error {
-	lock := EditsPath(path) + ".lock"
+	return lockFile(EditsPath(path)+".lock", wait, fn)
+}
+
+// lockFile is lockEdits for the lock file at lock.
+func lockFile(lock string, wait time.Duration, fn func() error) error {
 	deadline := time.Now().Add(wait)
 	for {
 		f, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
@@ -288,7 +292,7 @@ func lockEdits(path string, wait time.Duration, fn func() error) error {
 			continue
 		}
 		if time.Now().After(deadline) {
-			return errEditsBusy
+			return ErrEditsBusy
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -298,7 +302,11 @@ func lockEdits(path string, wait time.Duration, fn func() error) error {
 
 // lockEditsInRoot is lockEdits bound to an open os.Root directory handle.
 func lockEditsInRoot(root *os.Root, name string, wait time.Duration, fn func() error) error {
-	lock := strings.TrimSuffix(name, ".json") + ".edits.lock"
+	return lockFileInRoot(root, EditsPath(name)+".lock", wait, fn)
+}
+
+// lockFileInRoot is lockFile bound to an open os.Root directory handle.
+func lockFileInRoot(root *os.Root, lock string, wait time.Duration, fn func() error) error {
 	deadline := time.Now().Add(wait)
 	for {
 		f, err := root.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
@@ -316,7 +324,7 @@ func lockEditsInRoot(root *os.Root, name string, wait time.Duration, fn func() e
 			continue
 		}
 		if time.Now().After(deadline) {
-			return errEditsBusy
+			return ErrEditsBusy
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

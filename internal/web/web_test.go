@@ -959,8 +959,8 @@ func TestDiscardRemovesOnlyACheckpoint(t *testing.T) {
 	if _, ok := reports["q-1.ab12.partial.json"]; ok {
 		t.Error("discard left the checkpoint")
 	}
-	if code := discardRun(t, srv.URL, "q-1.json"); code != http.StatusBadRequest {
-		t.Errorf("discard of a report = %d, want 400", code)
+	if code := discardRun(t, srv.URL, "q-1.json"); code != http.StatusNotImplemented {
+		t.Errorf("delete of a report with no Delete hook = %d, want 501", code)
 	}
 }
 
@@ -2180,4 +2180,90 @@ func TestReportFilesLeaveOutChatLogs(t *testing.T) {
 			t.Errorf("GET /reports/%s = %d, want %d", name, r.StatusCode, want)
 		}
 	}
+}
+
+// deleteServer serves a finished run, a plan and a checkpoint, with del as
+// its Delete hook; its runs wait for release.
+func deleteServer(t *testing.T, del DeleteFunc) (url string, s *Server, release chan struct{}) {
+	t.Helper()
+	release = make(chan struct{})
+	s = New(context.Background(), fstest.MapFS{
+		"q-1.json":  {ModTime: time.Now(), Data: sampleRunJSON},
+		"plan.json": {ModTime: time.Now(), Data: []byte(`{"question":"q","sub_topics":[]}`)},
+	}, func(context.Context, Request, io.Writer) { <-release })
+	s.Delete = del
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(srv.Close)
+	return srv.URL, s, release
+}
+
+// A delete names a finished run by its bare name: a path, a checkpoint, a
+// trace or a helper file never reaches the hook, nor another site's request.
+func TestDeleteTakesOnlyAFinishedRun(t *testing.T) {
+	var got []string
+	url, _, _ := deleteServer(t, func(_ *os.Root, run, loaded string, written time.Time) error {
+		got = append(got, run+" "+loaded+" "+written.UTC().Format(time.RFC3339Nano))
+		return nil
+	})
+	for name, want := range map[string]int{
+		"..%2Fq-1.json": http.StatusBadRequest, "sub%2Fq-1.json": http.StatusBadRequest, "replay%2Fq-1.json": http.StatusBadRequest,
+		"..%5Cq-1.json": http.StatusBadRequest, "q-1.md": http.StatusBadRequest, "q-1.trace.json": http.StatusBadRequest,
+		"plan.json": http.StatusBadRequest, "gone.json": http.StatusNotFound, "q-1.json?written=yesterday": http.StatusBadRequest,
+	} {
+		if code := discardRun(t, url, name); code != want {
+			t.Errorf("delete %s = %d, want %d", name, code, want)
+		}
+	}
+	req, _ := http.NewRequest("DELETE", url+"/api/runs/q-1.json", nil)
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("another site's delete = %d, want 403", resp.StatusCode)
+	}
+	if len(got) != 0 {
+		t.Fatalf("the hook was asked to delete %v", got)
+	}
+	if code := discardRun(t, url, "q-1.json?loaded=ab12&written=2026-01-02T03:04:05.000000006Z"); code != http.StatusNoContent {
+		t.Errorf("delete = %d, want 204", code)
+	}
+	if want := []string{"q-1.json ab12 2026-01-02T03:04:05.000000006Z"}; !slices.Equal(got, want) {
+		t.Errorf("the hook got %v, want %v", got, want)
+	}
+}
+
+// Neither a run and a delete nor two deletes go at once, and a delete that
+// waits does not hold the streams.
+func TestDeleteAndARunHoldEachOtherOff(t *testing.T) {
+	deleting, finish := make(chan struct{}), make(chan struct{})
+	url, s, release := deleteServer(t, func(*os.Root, string, string, time.Time) error {
+		deleting <- struct{}{}
+		<-finish
+		return &StatusError{Code: http.StatusConflict, Err: errors.New("busy")}
+	})
+	code := make(chan int, 1)
+	go func() { code <- discardRun(t, url, "q-1.json") }()
+	<-deleting
+	if got := launch(t, url); got != http.StatusConflict {
+		t.Errorf("launch during a delete = %d, want 409", got)
+	}
+	if got := discardRun(t, url, "q-1.json"); got != http.StatusConflict {
+		t.Errorf("second delete = %d, want 409", got)
+	}
+	s.since(-1) // takes the lock the streams take
+	close(finish)
+	if got := <-code; got != http.StatusConflict {
+		t.Errorf("a refused delete = %d, want the hook's 409", got)
+	}
+	// Refused or not, it lets launches go again.
+	if got := launch(t, url); got != http.StatusAccepted {
+		t.Fatalf("launch after the delete = %d", got)
+	}
+	if got := discardRun(t, url, "q-1.json"); got != http.StatusConflict {
+		t.Errorf("delete during a run = %d, want 409", got)
+	}
+	close(release)
 }
