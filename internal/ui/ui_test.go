@@ -2495,11 +2495,11 @@ func TestPickFrame(t *testing.T) {
 // a torn line (a crash mid-write) loses that turn, not the conversation.
 func TestTurnsPersist(t *testing.T) {
 	run := filepath.Join(t.TempDir(), "q-abc.json")
-	if got, err := LoadTurns(run); len(got) != 0 || err != nil {
+	if got, err := LoadTurns(run, ""); len(got) != 0 || err != nil {
 		t.Fatalf("LoadTurns before any = %+v, %v", got, err)
 	}
 	for _, turn := range []agent.Turn{{Question: "q1", Answer: "a1"}, {Question: "q2", Answer: "a2"}} {
-		if err := AppendTurn(run, turn); err != nil {
+		if err := appendTurn(run, turn, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -2510,15 +2510,299 @@ func TestTurnsPersist(t *testing.T) {
 	_, _ = f.WriteString(`{"question":"q3","ans`)
 	_ = f.Close()
 	// The next turn is not glued to the torn one.
-	if err := AppendTurn(run, agent.Turn{Question: "q4", Answer: "a4"}); err != nil {
+	if err := appendTurn(run, agent.Turn{Question: "q4", Answer: "a4"}, ""); err != nil {
 		t.Fatal(err)
 	}
-	got, err := LoadTurns(run)
+	got, err := LoadTurns(run, "")
 	if err != nil || len(got) != 3 || got[0].Answer != "a1" || got[1].Question != "q2" || got[2].Question != "q4" {
 		t.Fatalf("LoadTurns = %+v, %v", got, err)
 	}
 	if ChatLog(run) != strings.TrimSuffix(run, ".json")+".chat.jsonl" {
 		t.Errorf("ChatLog = %s", ChatLog(run))
+	}
+}
+
+// An edit made with no question is a line of its note alone, read back on
+// the turn before it; with none before it there is nothing to note it on.
+func TestAnEditWithNoQuestionGoesOnTheTurnBefore(t *testing.T) {
+	run := filepath.Join(t.TempDir(), "q-abc.json")
+	if noted, err := noteEdit(run, Note{Edit: "undid revision 1"}); noted || err != nil {
+		t.Fatalf("NoteEdit before any question = %v, %v", noted, err)
+	}
+	if _, err := os.Stat(ChatLog(run)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a run never asked about has a chat log: %v", err)
+	}
+	if err := appendTurn(run, agent.Turn{Question: "q1", Answer: "a1", Edit: "proposed an edit"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if noted, err := noteEdit(run, Note{Edit: "saved revision 1"}); !noted || err != nil {
+		t.Fatalf("NoteEdit = %v, %v", noted, err)
+	}
+	got, err := LoadTurns(run, "")
+	if err != nil || len(got) != 1 || got[0].Edit != "proposed an edit; saved revision 1" {
+		t.Fatalf("LoadTurns = %+v, %v", got, err)
+	}
+	if data, _ := os.ReadFile(ChatLog(run)); !strings.HasSuffix(string(data), "\n"+`{"edit":"saved revision 1"}`+"\n") {
+		t.Errorf("the edit's line holds more than its note:\n%s", data)
+	}
+}
+
+func writeFile(t *testing.T, path, data string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// lastAskedAt is LastAsked of the run at path, made when there is none.
+func lastAskedAt(t *testing.T, path string) time.Time {
+	t.Helper()
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	if _, err := os.Stat(path); err != nil {
+		writeFile(t, path, `{"question":"q"}`)
+	}
+	return LastAsked(root, filepath.Base(path))
+}
+
+// A run is dated by its last question's own time, whatever has touched the
+// file since. A question saved with no time goes by the file's, kept by the
+// edits noted after it.
+func TestLastAskedIsTheLastQuestions(t *testing.T) {
+	const old, undone = `{"question":"q","answer":"a"}` + "\n", `{"edit":"undid revision 1","asked":"2026-01-02T00:00:00Z"}` + "\n"
+	const timed = `{"question":"q","answer":"a","asked":"2026-01-03T00:00:00Z"}` + "\n"
+	day := func(n int) time.Time { return time.Date(2026, 1, n, 0, 0, 0, 0, time.UTC) }
+	for name, tc := range map[string]struct {
+		log  string
+		want time.Time
+	}{
+		"none":                          {"", time.Time{}},
+		"timed":                         {timed, day(3)},
+		"timed, then an edit":           {timed + `{"edit":"undid revision 1"}` + "\n", day(3)},
+		"untimed":                       {old, day(9)},
+		"untimed, then an edit":         {old + undone, day(2)},
+		"asked while an edit was noted": {old + timed + undone, day(3)},
+		"an older version asks last":    {timed + old, day(9)},
+	} {
+		run := filepath.Join(t.TempDir(), "q-abc.json")
+		if err := os.WriteFile(ChatLog(run), []byte(tc.log), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(ChatLog(run), day(9), day(9)); err != nil {
+			t.Fatal(err)
+		}
+		if got := lastAskedAt(t, run); !got.Equal(tc.want) {
+			t.Errorf("%s: LastAsked = %v, want %v", name, got, tc.want)
+		}
+		if tc.log == "" {
+			continue
+		}
+		if _, err := noteEdit(run, Note{Edit: "undid revision 2"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := lastAskedAt(t, run); !got.Equal(tc.want) {
+			t.Errorf("%s, after another edit: LastAsked = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// A run put back over its replacement was dated, and sorted, by what was asked
+// of the replacement.
+func TestARunIsDatedByItsOwnQuestions(t *testing.T) {
+	const first, second = `{"version":"1","question":"q","timestamp":"2026-01-01T00:00:00Z","report":"a","pages":{}}`,
+		`{"question":"q","timestamp":"2026-01-04T00:00:00Z","report":"b"}`
+	ids := make([]string, 2)
+	for i, data := range []string{first, second} {
+		m, err := DecodeMeta([]byte(data), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[i] = RunID(m)
+		if got, err := runIDOf(func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(data)), nil }); got != ids[i] || err != nil {
+			t.Errorf("runIDOf = %q, %v; want RunID's %q", got, err, ids[i])
+		}
+	}
+	dir := t.TempDir()
+	run := filepath.Join(dir, "q-abc.json")
+	line := func(id string, n int) string {
+		return fmt.Sprintf(`{"question":"q","answer":"a","run":%q,"asked":"2026-01-%02dT00:00:00Z"}`+"\n", id, n)
+	}
+	writeFile(t, ChatLog(run), line(ids[0], 3)+line(ids[1], 5))
+	for _, tc := range []struct {
+		json string
+		day  int
+	}{{first, 3}, {second, 5}} {
+		writeFile(t, run, tc.json)
+		made, want := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 1, tc.day, 0, 0, 0, 0, time.UTC)
+		if err := os.Chtimes(run, made, made); err != nil {
+			t.Fatal(err)
+		}
+		if got := lastAskedAt(t, run); !got.Equal(want) {
+			t.Errorf("LastAsked = %v, want %v", got, want)
+		}
+		if all, err := Sessions(dir, nil); err != nil || len(all) != 1 || !all[0].Modified.Equal(want) {
+			t.Errorf("Sessions = %+v, %v; want it dated %v", all, err, want)
+		}
+	}
+	// A question that does not say when goes by the file's time, which the
+	// other run's questions moved.
+	writeFile(t, run, first)
+	writeFile(t, ChatLog(run), `{"question":"q","answer":"a","run":"`+ids[0]+`"}`+"\n"+line(ids[1], 5))
+	if got := lastAskedAt(t, run); !got.IsZero() {
+		t.Errorf("LastAsked = %v, want none known", got)
+	}
+}
+
+// The past runs' listing read a run's name its own way, and did not count the
+// questions of a run the two read differently.
+func TestARunHasOneNameHoweverItIsRead(t *testing.T) {
+	const pages = `"pages":{"u":"text"}`
+	for name, json := range map[string]string{
+		"as written":                  `{"version":"1","question":"q","timestamp":"2026-01-01T00:00:00Z","report":"a",` + pages + `}`,
+		"no timestamp":                `{"question":"q","report":"a",` + pages + `}`,
+		"null timestamp":              `{"question":"q","timestamp":null,"report":"a",` + pages + `}`,
+		"keys in any case":            `{"question":"q","report":"a","Timestamp":"2026-01-01T00:00:00Z",` + pages + `}`,
+		"timestamp last":              `{"question":"q","report":"a",` + pages + `,"timestamp":"2026-01-01T00:00:00Z"}`,
+		"timestamp again after pages": `{"question":"q","timestamp":"2026-01-01T00:00:00Z","report":"a",` + pages + `,"timestamp":"2026-01-02T00:00:00Z"}`,
+		"report again after pages":    `{"question":"q","timestamp":"2026-01-01T00:00:00Z","report":"a",` + pages + `,"Report":"b"}`,
+		"null again after pages":      `{"question":"q","timestamp":"2026-01-01T00:00:00Z","report":"a",` + pages + `,"question":null}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, err := DecodeMeta([]byte(json), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := runIDOf(func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(json)), nil })
+			if err != nil || got != RunID(m) {
+				t.Errorf("listed as %q (%v), saved as %q", got, err, RunID(m))
+			}
+			run := filepath.Join(t.TempDir(), "q-abc.json")
+			writeFile(t, run, json)
+			writeFile(t, ChatLog(run), `{"question":"q","answer":"a","run":"`+RunID(m)+`","asked":"2026-01-03T00:00:00Z"}`+"\n")
+			if at := lastAskedAt(t, run); at.IsZero() {
+				t.Error("its question is not counted")
+			}
+		})
+	}
+}
+
+// Two runs of one question with one report, made at different times, are two,
+// wherever the .json says when.
+func TestRunsMadeAtDifferentTimesHaveDifferentNames(t *testing.T) {
+	for _, head := range []string{"", `"timestamp":"2026-01-01T00:00:00Z",`} {
+		name := func(day string) string {
+			m, err := DecodeMeta([]byte(`{"question":"q",`+head+`"report":"a","pages":{},"timestamp":"2026-01-`+day+`T00:00:00Z"}`), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return RunID(m)
+		}
+		if name("02") == name("03") {
+			t.Errorf("both have the same name, after %q", head)
+		}
+	}
+}
+
+// What Copy gives is made from the .json, and is the .md the run was saved with.
+func TestASavedRunsMarkdownIsItsMD(t *testing.T) {
+	snippets := testResult()
+	for i := range snippets.Findings {
+		snippets.Findings[i].Status = "degraded"
+	}
+	told := testResult()
+	told.Title, told.Domains, told.Model, told.Provider, told.ServedBy = "A title", []string{"go.dev"}, "m", "p", []string{"m2"}
+	told.Analysis = claimed(statusContradicted, statusSupported).Analysis
+	for name, res := range map[string]*agent.ResearchResult{"plain": testResult(), "snippets": snippets, "told": told, "empty": {Question: "q"}} {
+		data, err := json.Marshal(BuildMeta(res, nil, "", 0, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := DecodeMeta(data, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := MetaMarkdown(m), MarkdownReport(res); got != want {
+			t.Errorf("%s: from the .json\n%s\nwant the .md's\n%s", name, got, want)
+		}
+	}
+}
+
+// A chat log from before lines named their run has nothing to tell apart, and
+// the .json beside it, which may have to be read whole, is not read.
+func TestARunWithAnOldChatLogIsDatedWithoutItsJSON(t *testing.T) {
+	run := filepath.Join(t.TempDir(), "q-abc.json")
+	writeFile(t, ChatLog(run), `{"question":"q","answer":"a","asked":"2026-01-03T00:00:00Z"}`+"\n")
+	root, err := os.OpenRoot(filepath.Dir(run))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	at := lastAsked(root, filepath.Base(run), func() (io.ReadCloser, error) {
+		t.Error("the .json was read")
+		return nil, os.ErrNotExist
+	})
+	if at.IsZero() {
+		t.Error("its question is not counted")
+	}
+}
+
+// loggedLines reads a chat log line by line: when its last question says it
+// was asked, and how many edits are noted. Every line must parse.
+func loggedLines(t *testing.T, run string) (asked time.Time, notes int) {
+	t.Helper()
+	data, err := os.ReadFile(ChatLog(run))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range bytes.Lines(data) {
+		var l chatLine
+		if err := json.Unmarshal(line, &l); err != nil {
+			t.Fatal(err)
+		}
+		if l.Question != "" {
+			asked = l.Asked
+		} else {
+			notes++
+		}
+	}
+	return asked, notes
+}
+
+// Questions and edits saved at once, by the page and a terminal, lose
+// neither a line nor the last question's time.
+func TestLastAskedUnderConcurrentSaves(t *testing.T) {
+	run := filepath.Join(t.TempDir(), "q-abc.json")
+	if err := appendTurn(run, agent.Turn{Question: "first", Answer: "a"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	const each = 40
+	var wg sync.WaitGroup
+	for i := range each {
+		wg.Go(func() {
+			if err := appendTurn(run, agent.Turn{Question: fmt.Sprint("q", i), Answer: "a"}, ""); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Go(func() {
+			if noted, err := noteEdit(run, Note{Edit: "undid revision 1"}); err != nil || !noted {
+				t.Errorf("NoteEdit = %v, %v", noted, err)
+			}
+		})
+	}
+	wg.Wait()
+	turns, err := LoadTurns(run, "")
+	if err != nil || len(turns) != each+1 {
+		t.Fatalf("%d turns, %v; want %d", len(turns), err, each+1)
+	}
+	want, notes := loggedLines(t, run)
+	if notes != each {
+		t.Errorf("%d edits noted, want %d", notes, each)
+	}
+	if got := lastAskedAt(t, run); want.IsZero() || !got.Equal(want) {
+		t.Errorf("LastAsked = %v, want the last question's %v", got, want)
 	}
 }
 
@@ -2546,7 +2830,7 @@ func TestSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Asked about a minute ago: the oldest run is the latest session.
-	if err := AppendTurn(old, agent.Turn{Question: "q", Answer: "a"}); err != nil {
+	if err := appendTurn(old, agent.Turn{Question: "q", Answer: "a"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	got, err := Sessions(dir, nil)

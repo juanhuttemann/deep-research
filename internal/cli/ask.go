@@ -3,11 +3,14 @@ package cli
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -31,19 +34,38 @@ func askCmd(load func() (Deps, error)) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			chat, err := chatAbout(d, args[0])
+			fresh, _ := cmd.Flags().GetBool("fresh")
+			chat, err := chatAbout(d, args[0], fresh, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
+			defer chat.history.close()
 			if q, _ := cmd.Flags().GetString("prompt"); q != "" {
 				return answer(cmd, chat, q)
 			}
+			sayContinuing(cmd, len(chat.chat.Turns))
 			return converse(cmd, chat)
 		},
 	}
 	cmd.Flags().StringP("prompt", "p", "", "one question; without it, questions are read one per line")
+	cmd.Flags().Bool("fresh", false, "start without the run's earlier questions; they stay saved, and the new ones are saved after them")
 	cmd.Flags().Bool("no-color", false, "disable ANSI colour")
 	return cmd
+}
+
+// sayContinuing tells someone typing questions that the model is given
+// earlier ones they cannot see here. A script is told nothing.
+func sayContinuing(cmd *cobra.Command, earlier int) {
+	in, inOK := cmd.InOrStdin().(*os.File)
+	errOut, errOK := cmd.ErrOrStderr().(*os.File)
+	if earlier == 0 || !inOK || !errOK || !ui.IsTTYFile(in) || !ui.IsTTYFile(errOut) {
+		return
+	}
+	s := "s"
+	if earlier == 1 {
+		s = ""
+	}
+	fmt.Fprintf(errOut, "continuing after %d earlier question%s; --fresh starts without them\n", earlier, s)
 }
 
 // talk is a conversation about one run, with the edits of its report it
@@ -56,28 +78,207 @@ type talk struct {
 	// shown, on the page, is the proposal this conversation was shown: its
 	// editor is shared by every tab on the run (ui.Editor.Shown).
 	shown *string
-	// before is what edit commands did with no turn yet to note it on, said
-	// to the model ahead of the next question and then noted on its turn.
-	before []string
+	// before is what was done to the report that is on no turn of this
+	// conversation yet, and is told to the model ahead of the next question,
+	// or that the last write to the run's chat log did not save. Each write
+	// is given all of it, and adds what its log does not have.
+	before []web.Before
+	// save adds a turn to the run's chat log and saveNote what was done to
+	// the report with none, each after what of before the log lacks;
+	// saveNote reports whether the log had a question to note it on. unsaved
+	// is why the last of them failed: the caller says so once the answer is
+	// out, as nothing else is lost by it.
+	save     func(t agent.Turn, id string, before []ui.Note) error
+	saveNote func(did ui.Note, before []ui.Note) (bool, error)
+	unsaved  error
+	// waiting are the IDs of the notes the last write did not save, and
+	// noteID is the last note's.
+	waiting []string
+	noteID  string
+	// history is the terminal's, nil for the page's conversations.
+	history *history
+	// here fails once the run is no longer the one at the path the editor
+	// reads its edits by: another was written over it, or another directory
+	// put there.
+	here func() error
 }
 
-// chatAbout starts a conversation about the run whose .json is at path.
-func chatAbout(d Deps, path string) (*talk, error) {
-	m, err := ui.LoadMeta(path)
+// notes are before as the chat log's, but those not to be saved yet.
+func notes(before []web.Before) []ui.Note {
+	var out []ui.Note
+	for _, b := range before {
+		if !b.Later {
+			out = append(out, ui.Note{ID: b.ID, Edit: b.Edit})
+		}
+	}
+	return out
+}
+
+// untold are the notes of before that are on no turn of the conversation.
+func untold(before []web.Before) []string {
+	var did []string
+	for _, b := range before {
+		if !b.Told {
+			did = append(did, b.Edit)
+		}
+	}
+	return did
+}
+
+// settle ends a write to the chat log, made unless saved is false. What was
+// saved, and is also told, on a turn of this conversation, is done with. The
+// rest is given to the next write, saved or not, as the log may have been
+// replaced since.
+func (t *talk) settle(saved, told bool) {
+	var wait *ui.NotesWait
+	waits := func(string) bool { return !saved }
+	if errors.As(t.unsaved, &wait) {
+		waits = func(id string) bool { return slices.Contains(wait.IDs, id) }
+	}
+	t.waiting = []string{}
+	var left []web.Before
+	for _, b := range t.before {
+		b.Told = b.Told || told
+		if b.Later || waits(b.ID) {
+			t.waiting = append(t.waiting, b.ID)
+		} else if b.Told {
+			continue
+		}
+		left = append(left, b)
+	}
+	t.before = left
+}
+
+// history is where a terminal conversation is kept: the run at path, in its
+// directory as it was when the run was read. Opened by its path for each
+// write, a directory put in its place while the model was answering got the
+// answer.
+type history struct {
+	path string
+	root *os.Root
+	// linked is set when the .json is a link, which may lead out of root.
+	linked bool
+}
+
+// openRun reads the run whose .json is at path and opens its history.
+func openRun(path string) (*history, *ui.Meta, error) {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, nil, err
+	}
+	h := &history{path: path, root: root}
+	if fi, err := root.Lstat(filepath.Base(path)); err == nil {
+		h.linked = fi.Mode()&fs.ModeSymlink != 0
+	}
+	m, err := h.load()
+	if err != nil {
+		h.close()
+		return nil, nil, err
+	}
+	return h, m, nil
+}
+
+// load reads the run. It is read by its path, as it may be a link out of its
+// directory, which must then still be the one opened.
+func (h *history) load() (*ui.Meta, error) {
+	m, err := ui.LoadMeta(h.path)
 	if err != nil {
 		return nil, err
 	}
-	return chatWith(d, path, m, nil)
+	if err := sameDir(h.root, filepath.Dir(h.path)); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// ours fails once the history's run is no longer m, as when another was
+// written over it. It is looked for where the history is, which need not be
+// at the path any more.
+func (h *history) ours(m *ui.Meta) error {
+	if h.linked {
+		cur, err := ui.LoadMeta(h.path)
+		if err != nil {
+			return err
+		}
+		return ui.SameRun(cur, m)
+	}
+	return oursInRoot(h.root, "", filepath.Base(h.path), m)
+}
+
+// oursInRoot is ours for the run named run in root, or, with none, in the
+// directory reports.
+func oursInRoot(root *os.Root, reports, run string, m *ui.Meta) error {
+	cur, err := readInRoot(root, reports, run)
+	if err != nil {
+		return err
+	}
+	return ui.SameRun(cur, m)
+}
+
+// sameDir fails when the directory at dir is not the one open as root.
+func sameDir(root *os.Root, dir string) error {
+	was, err := root.Stat(".")
+	if err != nil {
+		return err
+	}
+	if is, err := os.Stat(dir); err != nil || !os.SameFile(was, is) {
+		return errors.Join(fmt.Errorf("%s was moved or replaced since the run was opened", dir), err)
+	}
+	return nil
+}
+
+func (h *history) close() { _ = h.root.Close() }
+
+// turns is the conversation saved with the run, m. One that cannot be read is
+// said to errOut and costs the earlier questions alone.
+func (h *history) turns(m *ui.Meta, errOut io.Writer) []agent.Turn {
+	turns, err := ui.LoadTurnsInRoot(h.root, filepath.Base(h.path), ui.RunID(m))
+	if err != nil {
+		fmt.Fprintf(errOut, "warning: the earlier questions could not be read: %v\n", err)
+	}
+	return turns
+}
+
+// chatAbout takes up the conversation saved with the run whose .json is at
+// path, or, when fresh, starts one that is told nothing of it.
+func chatAbout(d Deps, path string, fresh bool, errOut io.Writer) (*talk, error) {
+	h, m, err := openRun(path)
+	if err != nil {
+		return nil, err
+	}
+	var turns []agent.Turn
+	if !fresh {
+		turns = h.turns(m, errOut)
+	}
+	t, err := chatWith(d, h, m, turns)
+	if err != nil {
+		h.close()
+	}
+	return t, err
 }
 
 // chatWith is chatAbout for a run already read, under the conversation so
 // far.
-func chatWith(d Deps, path string, m *ui.Meta, turns []agent.Turn) (*talk, error) {
-	ed, err := ui.NewEditor(path, m)
+func chatWith(d Deps, h *history, m *ui.Meta, turns []agent.Turn) (*talk, error) {
+	ed, err := ui.NewEditor(h.path, m)
 	if err != nil {
 		return nil, err
 	}
-	t := &talk{d: d, m: m, ed: ed}
+	name := filepath.Base(h.path)
+	ours := func() (string, error) { return ui.RunID(m), h.ours(m) }
+	t := &talk{d: d, m: m, ed: ed, history: h,
+		here: func() error {
+			if err := sameDir(h.root, filepath.Dir(h.path)); err != nil {
+				return err
+			}
+			return h.ours(m)
+		},
+		save: func(turn agent.Turn, id string, before []ui.Note) error {
+			return ui.AppendTurnInRoot(h.root, name, ours, turn, id, before...)
+		},
+		saveNote: func(did ui.Note, before []ui.Note) (bool, error) {
+			return ui.NoteEditInRoot(h.root, name, ours, did, before...)
+		}}
 	if err := t.connect(turns); err != nil {
 		return nil, err
 	}
@@ -104,18 +305,72 @@ func (t *talk) connect(turns []agent.Turn) error {
 // when there was no turn to note it on, and the edit pending.
 func (t *talk) state() string {
 	st := t.ed.State()
-	if len(t.before) > 0 {
+	if did := untold(t.before); len(did) > 0 {
 		st = strings.TrimSpace("Before this question, the user's commands did this to the report: " +
-			strings.Join(t.before, "; ") + ".\n\n" + st)
+			strings.Join(did, "; ") + ".\n\n" + st)
 	}
 	return st
 }
 
-// ask answers q and says what the turn did to the report. The outcome is
-// the editor's, so it is given even when the answer failed: a save made
-// before the call failed is still saved.
+// warnUnsaved says when what was just asked or done could not be saved.
+func (t *talk) warnUnsaved(w io.Writer) {
+	if t.unsaved != nil {
+		fmt.Fprintf(w, "warning: could not save to the conversation: %v\n", t.unsaved)
+		t.unsaved = nil
+	}
+}
+
+// note puts what was done to the report, with no turn of its own, on the
+// last one, as the page does with a button's, so the next question's model
+// knows of it. With no turn yet it waits for the first. The chat log's last
+// question is another matter: it may be one this conversation was not given.
+func (t *talk) note(did string) {
+	if did == "" {
+		return
+	}
+	n := len(t.chat.Turns)
+	if n > 0 {
+		t.chat.Turns[n-1].AddEdit(did)
+	}
+	t.logNote(did, n > 0)
+}
+
+// logNote writes did to the chat log, after what of t.before that lacks.
+// told is set when did is on a turn of the conversation.
+func (t *talk) logNote(did string, told bool) {
+	t.noteID = rand.Text()
+	var saved bool
+	saved, t.unsaved = t.saveNote(ui.Note{ID: t.noteID, Edit: did}, notes(t.before))
+	t.before = append(t.before, web.Before{ID: t.noteID, Edit: did, Told: told})
+	t.settle(saved, false)
+}
+
+// begin starts a turn of the editor, which reads the edits again by the run's
+// path. A directory put in the place of the run's had its report answered
+// about, and the answer saved in the run's own history: the turn is refused,
+// looked at before so nothing of the editor's is lost to the other's edits,
+// and after as it may have come between.
+func (t *talk) begin() (changed bool, err error) {
+	if err := t.here(); err != nil {
+		return false, err
+	}
+	changed = t.ed.Begin()
+	if err := t.here(); err != nil {
+		t.ed.End()
+		return false, err
+	}
+	return changed, nil
+}
+
+// ask answers q, saves the turn and says what it did to the report. The
+// outcome is the editor's, so it is given even when the answer failed: a
+// save made before the call failed is still saved, and noted as a command's
+// is.
 func (t *talk) ask(ctx context.Context, q string) (string, ui.Outcome, error) {
-	changed := t.ed.Begin()
+	changed, err := t.begin()
+	if err != nil {
+		return "", ui.Outcome{}, err
+	}
 	if t.shown != nil {
 		t.ed.Shown(*t.shown)
 	}
@@ -127,12 +382,18 @@ func (t *talk) ask(ctx context.Context, q string) (string, ui.Outcome, error) {
 	a, err := t.chat.Ask(ctx, q)
 	o := t.ed.End()
 	if err == nil {
-		edit := o.Note
-		if len(t.before) > 0 {
-			edit = strings.TrimSuffix("before it, "+strings.Join(t.before, "; ")+"; "+edit, "; ")
-			t.before = nil
+		last := &t.chat.Turns[len(t.chat.Turns)-1]
+		saved := *last
+		last.Edit, saved.Edit = ui.WithBefore(untold(t.before), o.Note), o.Note
+		t.noteID = rand.Text()
+		t.unsaved = t.save(saved, t.noteID, notes(t.before))
+		// A question that could not be saved still did this to the report.
+		if o.Note != "" {
+			t.before = append(t.before, web.Before{ID: t.noteID, Edit: o.Note})
 		}
-		t.chat.Turns[len(t.chat.Turns)-1].Edit = edit
+		t.settle(t.unsaved == nil, true)
+	} else {
+		t.note(o.Note)
 	}
 	if o.Changed {
 		if cerr := t.connect(t.chat.Turns); cerr != nil && err == nil {
@@ -143,13 +404,14 @@ func (t *talk) ask(ctx context.Context, q string) (string, ui.Outcome, error) {
 }
 
 // edit is a typed /save, /discard, /undo or /diff: the editor's action, as
-// the page's buttons take it, with no model call. What it did is added to
-// the last turn's note, as the page adds a button's, so the next question's
-// model knows the edit was kept or dropped; a save or undo starts that
-// model on the report now in effect. full is the pending edit's diff, for
-// /diff.
+// the page's buttons take it, with no model call. What it did is noted on
+// the last turn; a save or undo starts the next question's model on the
+// report now in effect. full is the pending edit's diff, for /diff.
 func (t *talk) edit(action string) (o ui.Outcome, full []ui.DiffLine, err error) {
-	changed := t.ed.Begin()
+	changed, err := t.begin()
+	if err != nil {
+		return o, nil, err
+	}
 	switch action {
 	case "save":
 		_, err = t.ed.Save()
@@ -166,14 +428,7 @@ func (t *talk) edit(action string) (o ui.Outcome, full []ui.DiffLine, err error)
 		err = fmt.Errorf("unknown edit action %q", action)
 	}
 	o = t.ed.End()
-	switch n := len(t.chat.Turns); {
-	case o.Note == "":
-	case n > 0:
-		last := &t.chat.Turns[n-1]
-		last.Edit = strings.TrimPrefix(last.Edit+"; "+o.Note, "; ")
-	default:
-		t.before = append(t.before, o.Note)
-	}
+	t.note(o.Note)
 	if changed || o.Changed {
 		if cerr := t.connect(t.chat.Turns); cerr != nil && err == nil {
 			err = cerr
@@ -210,11 +465,9 @@ func editReport(cmd *cobra.Command, chat *talk, action string) error {
 		}
 	}
 	ui.PrintOutcomeNote(out, o, !color)
+	chat.warnUnsaved(cmd.ErrOrStderr())
 	return err
 }
-
-// lastTurn is the turn just asked, for the chat log.
-func (t *talk) lastTurn() agent.Turn { return t.chat.Turns[len(t.chat.Turns)-1] }
 
 // askAfter offers a conversation about the -p run that just finished, in
 // the terminal that watched it: a session with no research box, which an
@@ -226,13 +479,13 @@ func askAfter(cmd *cobra.Command, d Deps, path string, interactive bool) error {
 	}
 	// The run is delivered by now; a chat that cannot start costs the offer,
 	// not the run's exit status.
-	m, err := ui.LoadMeta(path)
+	h, m, err := openRun(path)
 	if err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "Questions about this report are unavailable: %v\n", err)
 		return nil
 	}
 	s := newSession(cmd, d, false)
-	if !s.open(path, m, nil) {
+	if !s.open(h, m, nil) {
 		return nil
 	}
 	return s.loop()
@@ -294,6 +547,7 @@ func answer(cmd *cobra.Command, chat *talk, q string) error {
 		fmt.Fprintf(out, "\n%s\n\n", ui.FormatMarkdown(out, a, !color))
 	}
 	ui.PrintOutcomeNote(out, o, !color)
+	chat.warnUnsaved(errOut)
 	return err
 }
 
@@ -301,13 +555,16 @@ func answer(cmd *cobra.Command, chat *talk, q string) error {
 // page's report and download routes do: through an os.Root, which refuses a
 // symlink out of it. Read by its joined path, a .json symlink in reports
 // sent a file from anywhere the process could read to the model as the
-// run's.
-func readInRoot(reports, run string) (*ui.Meta, error) {
-	root, err := os.OpenRoot(reports)
-	if err != nil {
-		return nil, err
+// run's. root is the server's, nil for one opened here.
+func readInRoot(root *os.Root, reports, run string) (*ui.Meta, error) {
+	if root == nil {
+		r, err := os.OpenRoot(reports)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = r.Close() }()
+		root = r
 	}
-	defer func() { _ = root.Close() }()
 	data, err := fs.ReadFile(root.FS(), run)
 	if err != nil {
 		return nil, err
@@ -315,13 +572,15 @@ func readInRoot(reports, run string) (*ui.Meta, error) {
 	return ui.DecodeMeta(data, run)
 }
 
-// webTalks are the page's conversations' edits, one editor per run: the
-// page keeps the conversation and hands it back with each question, but the
-// proposal it is shown must still be there when it says "save it" or
-// presses Apply, so the server keeps that much.
+// webTalks are the page's conversations' edits, one editor per run. The
+// page hands back with each question the conversation it shows, so two tabs
+// do not mix, and what is asked and done is saved in the run's chat log for
+// the next time it is opened. The proposal a tab is shown must still be
+// there when it says "save it" or presses Apply, so the server keeps that.
 type webTalks struct {
 	load    func() (Deps, error)
 	reports string
+	log     io.Writer // told of a turn that could not be saved
 
 	mu   sync.Mutex
 	runs map[string]*webTalk
@@ -337,13 +596,72 @@ type webTalk struct {
 	mod time.Time
 }
 
-func newWebTalks(load func() (Deps, error), reports string) *webTalks {
-	return &webTalks{load: load, reports: reports, runs: map[string]*webTalk{}}
+func newWebTalks(load func() (Deps, error), reports string, log io.Writer) *webTalks {
+	return &webTalks{load: load, reports: reports, log: log, runs: map[string]*webTalk{}}
+}
+
+// turns is the conversation saved with the run there now, and its RunID, read
+// through root, the server's open reports directory.
+func (w *webTalks) turns(root *os.Root, run string) ([]web.Turn, string, error) {
+	m, err := readInRoot(root, w.reports, run)
+	if err != nil {
+		return nil, "", err
+	}
+	id := ui.RunID(m)
+	var ts []agent.Turn
+	if root != nil {
+		ts, err = ui.LoadTurnsInRoot(root, run, id)
+	} else {
+		ts, err = ui.LoadTurns(filepath.Join(w.reports, run), id)
+	}
+	out := make([]web.Turn, len(ts))
+	for i, t := range ts {
+		out[i] = web.Turn(t)
+	}
+	return out, id, err
+}
+
+// talkIn is a conversation of the page's about run, as t has it: what it asks
+// and does is saved through root, as turns reads it, while run is still that.
+func (w *webTalks) talkIn(root *os.Root, run string, t *webTalk, before []web.Before) *talk {
+	m := t.m
+	ours := func() (string, error) { return ui.RunID(m), oursInRoot(root, w.reports, run, m) }
+	in := func(write func(root *os.Root) error) error {
+		if root != nil {
+			return write(root)
+		}
+		r, err := os.OpenRoot(w.reports)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = r.Close() }()
+		return write(r)
+	}
+	return &talk{m: m, ed: t.ed, before: before,
+		here: func() error {
+			if err := w.here(root); err != nil {
+				return err
+			}
+			_, err := ours()
+			return err
+		},
+		save: func(turn agent.Turn, id string, before []ui.Note) error {
+			return in(func(r *os.Root) error { return ui.AppendTurnInRoot(r, run, ours, turn, id, before...) })
+		},
+		saveNote: func(did ui.Note, before []ui.Note) (noted bool, err error) {
+			err = in(func(r *os.Root) error {
+				noted, err = ui.NoteEditInRoot(r, run, ours, did, before...)
+				return err
+			})
+			return noted, err
+		}}
 }
 
 // talk is the run's editor, read again when its file was written over. It is
-// returned locked.
-func (w *webTalks) talk(run string) (*webTalk, error) {
+// returned locked. root is the server's open reports directory, if any: the
+// run is the one there. loaded is the RunID of the one the page shows, "" when it
+// does not say: its conversation and its edits are not another's written over it.
+func (w *webTalks) talk(root *os.Root, run string, loaded string) (*webTalk, error) {
 	path := filepath.Join(w.reports, run)
 	fi, err := os.Stat(path)
 	if err != nil {
@@ -357,10 +675,16 @@ func (w *webTalks) talk(run string) (*webTalk, error) {
 	}
 	w.mu.Unlock()
 	t.mu.Lock()
-	if t.ed == nil || !fi.ModTime().Equal(t.mod) {
-		m, err := readInRoot(w.reports, run)
+	// A run written over another can have its time: one that is not the
+	// page's is read again before it is refused.
+	if t.ed == nil || !fi.ModTime().Equal(t.mod) || !isLoaded(t.m, loaded) {
+		m, err := readInRoot(root, w.reports, run)
 		if err == nil {
 			t.ed, err = ui.NewEditor(path, m)
+		}
+		// The edits are read by the path.
+		if err == nil {
+			err = w.here(root)
 		}
 		if err != nil {
 			t.ed = nil
@@ -369,43 +693,84 @@ func (w *webTalks) talk(run string) (*webTalk, error) {
 		}
 		t.m, t.mod = m, fi.ModTime()
 	}
+	if !isLoaded(t.m, loaded) {
+		t.mu.Unlock()
+		return nil, errNotLoaded
+	}
 	return t, nil
+}
+
+var errNotLoaded = errors.New("the report was replaced by another run since this page loaded it; reload the page")
+
+// isLoaded reports whether m is the run the page loaded, as far as it says.
+func isLoaded(m *ui.Meta, loaded string) bool {
+	return loaded == "" || loaded == ui.RunID(m)
+}
+
+// webRunID is the RunID of a run's .json, "" when data is none.
+func webRunID(data []byte) string {
+	m, err := ui.DecodeMeta(data, "")
+	if err != nil {
+		return ""
+	}
+	return ui.RunID(m)
+}
+
+// here fails once the reports directory is not the one the server opened.
+func (w *webTalks) here(root *os.Root) error {
+	if root == nil {
+		return nil
+	}
+	return sameDir(root, w.reports)
 }
 
 // ask answers a question from the page about a run in the reports
 // directory; web passes only a bare .json name there. shown is the edit
 // pending in the page's conversation, which alone "save it" may save.
-func (w *webTalks) ask(ctx context.Context, run string, turns []web.Turn, shown, q string) (string, any, error) {
+func (w *webTalks) ask(ctx context.Context, run string, turns []web.Turn, before []web.Before, shown, q string) (string, any, []string, error) {
 	d, err := w.load()
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
-	t, err := w.talk(run)
+	root := web.ServedRoot(ctx)
+	t, err := w.talk(root, run, web.Loaded(ctx))
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	defer t.mu.Unlock()
 	var ts []agent.Turn
 	for _, turn := range turns {
 		ts = append(ts, agent.Turn(turn))
 	}
-	chat := &talk{d: d, m: t.m, ed: t.ed, shown: &shown}
+	chat := w.talkIn(root, run, t, before)
+	chat.d, chat.shown = d, &shown
 	if err := chat.connect(ts); err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	a, o, err := chat.ask(ctx, q)
-	return a, outcomeView(o), err
+	if errors.Is(err, ui.ErrReplaced) {
+		t.ed = nil // read again, were its time the same
+	}
+	chat.warnUnsaved(w.log)
+	return a, outcomeView(o, chat.noteID), chat.waiting, err
 }
 
 // edit is the page's Apply, Discard and Undo: the same actions the model's
 // tools take, pressed instead of asked for.
-func (w *webTalks) edit(run, action, proposal string) (any, error) {
-	t, err := w.talk(run)
+func (w *webTalks) edit(ctx context.Context, run string, before []web.Before, action, proposal string) (any, []string, error) {
+	root := web.ServedRoot(ctx)
+	t, err := w.talk(root, run, web.Loaded(ctx))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer t.mu.Unlock()
-	t.ed.Begin()
+	chat := w.talkIn(root, run, t, before)
+	if _, err := chat.begin(); err != nil {
+		if errors.Is(err, ui.ErrReplaced) {
+			t.ed = nil
+		}
+		return nil, nil, err
+	}
 	switch {
 	case action != "undo" && !t.ed.Holds(proposal):
 		err = ui.ErrNotShown
@@ -420,47 +785,57 @@ func (w *webTalks) edit(run, action, proposal string) (any, error) {
 	}
 	o := t.ed.End()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return outcomeView(o), nil
+	if o.Note != "" {
+		chat.logNote(o.Note, false)
+		chat.warnUnsaved(w.log)
+	}
+	return outcomeView(o, chat.noteID), chat.waiting, nil
 }
 
-// active is the report in effect for the page: its Markdown, and the
-// revision and its downloads. When root is set (drsh serve), both the sidecar
+// active is the report in effect for the page: its Markdown, the revision and
+// its downloads, and the RunID of the run it is of, also with an error when
+// that is known. When root is set (drsh serve), both the sidecar
 // and any saved edit history are read directly through the server's open
 // os.Root so report/revision endpoints stay bound to the served directory even
 // if its path is replaced on disk.
-func (w *webTalks) active(root *os.Root, run string) (string, any, error) {
+func (w *webTalks) active(root *os.Root, run string) (string, any, string, error) {
 	if root != nil {
-		data, err := root.ReadFile(run)
+		m, err := readInRoot(root, "", run)
 		if err != nil {
-			return "", nil, err
-		}
-		m, err := ui.DecodeMeta(data, run)
-		if err != nil {
-			return "", nil, err
+			return "", nil, "", err
 		}
 		e, err := ui.LoadEditsInRoot(root, run)
 		if err != nil {
-			return "", nil, err
+			return "", nil, ui.RunID(m), err
 		}
-		if r := e.Active(); r != nil {
-			return r.Report, revisionView{Revision: r.N, Saved: r.Time, MD: r.MD, PDF: r.PDF, Report: r.Report, Reshape: shapeSettings(m)}, nil
+		// The edits could be those of a run written over it since.
+		if err := oursInRoot(root, "", run, m); err != nil {
+			return "", nil, "", err
 		}
-		return m.Report, revisionView{Reshape: shapeSettings(m)}, nil
+		md, view := activeView(m, e.Active())
+		return md, view, ui.RunID(m), nil
 	}
-	t, err := w.talk(run)
+	t, err := w.talk(nil, run, "")
 	if err != nil {
-		return "", nil, err
+		return "", nil, "", err
 	}
 	defer t.mu.Unlock()
 	t.ed.Begin()
 	r := t.ed.Active()
 	t.ed.End()
+	md, view := activeView(t.m, r)
+	return md, view, ui.RunID(t.m), nil
+}
+
+// activeView is m's report in effect, and how the page shows it: r's, or with
+// none the run's own.
+func activeView(m *ui.Meta, r *ui.Revision) (string, revisionView) {
 	if r == nil {
-		return t.m.Report, revisionView{Reshape: shapeSettings(t.m)}, nil
+		return m.Report, revisionView{Markdown: ui.MetaMarkdown(m), Reshape: shapeSettings(m)}
 	}
-	return r.Report, revisionView{Revision: r.N, Saved: r.Time, MD: r.MD, PDF: r.PDF, Report: r.Report, Reshape: shapeSettings(t.m)}, nil
+	return r.Report, revisionView{Revision: r.N, Saved: r.Time, MD: r.MD, PDF: r.PDF, Markdown: ui.RevisedMarkdown(m, *r), Reshape: shapeSettings(m)}
 }
 
 // revisionView is the revision in effect as the page shows it: none is
@@ -470,9 +845,9 @@ type revisionView struct {
 	Saved    time.Time `json:"saved,omitzero"`
 	MD       string    `json:"md,omitempty"`
 	PDF      string    `json:"pdf,omitempty"`
-	// Report is the revision's text, which Copy falls back to when its .md
-	// could not be written or read.
-	Report string `json:"report,omitempty"`
+	// Markdown is the report in effect as its .md has it, which Copy gives.
+	// The .md itself can be another run's by the time the page reads it.
+	Markdown string `json:"markdown"`
 	// Reshape are the settings the report can be written again by, at the
 	// values it was written with; none when it cannot be (ui.CanReshape).
 	Reshape []ui.Setting `json:"reshape,omitempty"`
@@ -496,6 +871,9 @@ func shapeSettings(m *ui.Meta) []ui.Setting {
 type outcomePage struct {
 	ui.Outcome
 	Blocks []diffBlock `json:"blocks,omitempty"`
+	// NoteID is the ID of the outcome's note, which the page sends it back
+	// with (web.Before).
+	NoteID string `json:"noteId,omitempty"`
 }
 
 // diffBlock is one of ui.DiffBlocks, an added one with its HTML.
@@ -508,11 +886,11 @@ type diffBlock struct {
 // outcomeView is an outcome for the page, nil when the turn left the report
 // alone. Its blocks are the diff as the terminal shows it, the added text
 // rendered as the report is: raw Markdown in red and green read as a patch.
-func outcomeView(o ui.Outcome) any {
+func outcomeView(o ui.Outcome, noteID string) any {
 	if o.Note == "" && !o.Pending && len(o.Diff) == 0 {
 		return nil
 	}
-	v := outcomePage{Outcome: o}
+	v := outcomePage{Outcome: o, NoteID: noteID}
 	for _, b := range ui.DiffBlocks(o.Diff) {
 		if b.Op != "+" {
 			v.Blocks = append(v.Blocks, diffBlock{Op: b.Op, Text: b.Text})

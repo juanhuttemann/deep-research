@@ -211,16 +211,315 @@ func searchPages(m *Meta, query string) string {
 
 // ChatLog is where the questions about the run whose .json is at path are
 // kept: beside it, one JSON line per question and its answer, appended, so
-// a session can be resumed and the run's own files are never rewritten.
+// a session can be resumed and the run's own files are never rewritten. The
+// terminal session, drsh ask and the serve page all keep them there.
+//
+// A line with an edit note and no question is what was done to the report
+// after the question before it, by a command or a button, which asked the
+// model nothing (NoteEditInRoot).
 func ChatLog(path string) string { return strings.TrimSuffix(path, ".json") + ".chat.jsonl" }
 
-// AppendTurn adds t to the run's chat log.
-func AppendTurn(path string, t agent.Turn) error {
-	line, err := json.Marshal(t)
+// chatLine is a line of the chat log. Each question carries when it was
+// asked: the past runs are listed by their last question, and the file's own
+// time is also moved by an edit's note. A question saved before questions
+// carried it has the file's time, which the first edit noted on it writes
+// down before moving it.
+type chatLine struct {
+	agent.Turn
+	// Run is the RunID of the run it is about: another can be written over
+	// that one, with the log left where it was. Lines saved before lines
+	// said have none (ofRun).
+	Run   string    `json:"run,omitempty"`
+	Asked time.Time `json:"asked,omitzero"`
+	// Notes are the IDs of the Notes in Edit.
+	Notes []string `json:"notes,omitempty"`
+}
+
+// noteLine is a chatLine of an edit's note alone; Asked, when set, is the
+// question's before it.
+type noteLine struct {
+	Edit  string    `json:"edit"`
+	Run   string    `json:"run,omitempty"`
+	Asked time.Time `json:"asked,omitzero"`
+	Notes []string  `json:"notes,omitempty"`
+}
+
+// Note is what was done to the report, as noted in the run's chat log. Its ID
+// is given when it is first written and kept in the line it is in. A
+// conversation that is not sure the log has one, as the reply saying so was
+// lost or the log replaced since, gives it again with its next write, and
+// only the log then written to decides whether it is missing there.
+type Note struct{ ID, Edit string }
+
+// WithBefore is a turn's edit note with what was done before the turn ahead.
+func WithBefore(before []string, edit string) string {
+	if len(before) == 0 {
+		return edit
+	}
+	return strings.TrimSuffix("before it, "+strings.Join(before, "; ")+"; "+edit, "; ")
+}
+
+// AppendTurnInRoot adds t to the chat log of the run named name in root, with
+// what was done to the report before it. id is the ID of the note that is t's
+// own Edit. ours is the RunID of the run it is about, and fails once another is
+// there: nothing is then written.
+func AppendTurnInRoot(root *os.Root, name string, ours func() (string, error), t agent.Turn, id string, before ...Note) error {
+	// Asked before the log is opened too, or one would be made for the other run.
+	if _, err := ours(); err != nil {
+		return err
+	}
+	f, err := openChat(root, name, os.O_RDWR|os.O_APPEND|os.O_CREATE)
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(ChatLog(path), os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o644)
+	err = turnIn(root, name, f, ours, t, id, before)
+	if cerr := f.Close(); cerr != nil {
+		return cerr
+	}
+	return err
+}
+
+// turnIn is AppendTurnInRoot in the run's chat log, open as f. What the log
+// has of before is looked up here, in the file written and under its lock:
+// looked up ahead of the model's answer, it could be in a log replaced since,
+// or be written by another server meanwhile. ours is asked once the log is
+// open and locked: a run written over this one, with a log of its own, had the
+// answer about this one added to that.
+func turnIn(root *os.Root, name string, f *os.File, ours func() (string, error), t agent.Turn, id string, before []Note) error {
+	unlock, held, err := lockChat(f)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	run, err := ours()
+	if err != nil {
+		return err
+	}
+	c, err := readTurns(f, run)
+	if err != nil {
+		return err
+	}
+	edits, ids, wait := c.toAdd(before, held)
+	if t.Edit != "" && id != "" {
+		ids = append(ids, id)
+	}
+	t.Edit = WithBefore(edits, t.Edit)
+	if err := addChatLine(root, name, f, chatLine{t, run, time.Now(), ids}); err != nil {
+		return err
+	}
+	return wait
+}
+
+// NoteEditInRoot notes what was done to the report, did after before, on the
+// last question in the chat log of the run named name in root, whichever
+// conversation asked it, and reports whether there was one to note it on.
+// ours is as for AppendTurnInRoot.
+func NoteEditInRoot(root *os.Root, name string, ours func() (string, error), did Note, before ...Note) (bool, error) {
+	f, err := openChat(root, name, os.O_RDWR|os.O_APPEND)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	noted, err := noteIn(root, name, f, ours, did, before)
+	if cerr := f.Close(); cerr != nil {
+		// Not noted, for all that is known: the caller then keeps the note
+		// for the conversation's next turn.
+		return false, cerr
+	}
+	return noted, err
+}
+
+// noteIn is NoteEditInRoot in the run's chat log, open as f. The question is
+// looked for and the note written in that one file: opened again for the
+// write, a log removed meanwhile was made anew, with a note on no question.
+func noteIn(root *os.Root, name string, f *os.File, ours func() (string, error), did Note, before []Note) (bool, error) {
+	unlock, held, err := lockChat(f)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	run, err := ours()
+	if err != nil {
+		return false, err
+	}
+	c, err := readTurns(f, run)
+	if err != nil || len(c.turns) == 0 {
+		return false, err
+	}
+	edits, ids, wait := c.toAdd(before, held)
+	if did.ID != "" {
+		ids = append(ids, did.ID)
+	}
+	line := noteLine{Run: run, Edit: strings.Join(append(edits, did.Edit), "; "), Notes: ids}
+	if c.asked.IsZero() && !c.shared {
+		fi, err := f.Stat()
+		if err != nil {
+			return false, err
+		}
+		line.Asked = fi.ModTime()
+	}
+	if err := addChatLine(root, name, f, line); err != nil {
+		return false, err
+	}
+	return true, wait
+}
+
+// chatLockWait is how long a write waits for another's to finish, which takes
+// a moment: past it something else holds the file.
+const chatLockWait = 5 * time.Second
+
+// NotesWait is the error of a write that was made, but without those of the
+// notes it was given that have IDs: the log does not have them either, and
+// they are to be given to the next write.
+type NotesWait struct{ IDs []string }
+
+func (*NotesWait) Error() string {
+	return "this disk has no file locks, so earlier edits are not noted, as they could be noted twice"
+}
+
+// lockChat keeps the run's chat log, open as f, from every other writer, in
+// this process or another, until unlock. held is false on a disk that has no
+// locks, where a conversation is still saved (savedChat.toAdd).
+func lockChat(f *os.File) (unlock func(), held bool, err error) {
+	for end := time.Now().Add(chatLockWait); ; time.Sleep(5 * time.Millisecond) {
+		unlock, err := tryLockChat(f)
+		switch {
+		case err == nil:
+			return unlock, true, nil
+		case errors.Is(err, errors.ErrUnsupported):
+			return func() {}, false, nil
+		case !errors.Is(err, errChatLocked):
+			return nil, false, fmt.Errorf("locking %s: %w", filepath.Base(f.Name()), err)
+		case time.Now().After(end):
+			return nil, false, fmt.Errorf("%s is locked by another program", filepath.Base(f.Name()))
+		}
+	}
+}
+
+// errChatLocked is tryLockChat's when another open of the file has the lock.
+var errChatLocked = errors.New("locked")
+
+// tryLockChat locks a chat log without waiting, by the system's own lock. A
+// disk without locks gives errors.ErrUnsupported. Tests stand in for one.
+var tryLockChat = flockChat
+
+// LastAsked is when the last question in the run's chat log was asked, zero
+// for a run never asked about or a log that cannot be read. A question about
+// another run, written over this one or the other way round, is not its.
+func LastAsked(root *os.Root, name string) time.Time {
+	return lastAsked(root, name, func() (io.ReadCloser, error) { return root.Open(name) })
+}
+
+// lastAsked is LastAsked of the run whose .json open opens: one listed by its
+// path can be a link out of root.
+func lastAsked(root *os.Root, name string, open func() (io.ReadCloser, error)) time.Time {
+	// Before the read: an edit noted between the two moves the file's time,
+	// and the read then finds the question's written down.
+	fi, err := root.Lstat(ChatLog(name))
+	if err != nil {
+		return time.Time{}
+	}
+	c, err := readChat(root, name, "")
+	if err == nil && c.named {
+		var run string
+		if run, err = runIDOf(open); err == nil {
+			c, err = readChat(root, name, run)
+		}
+	}
+	if err != nil || len(c.turns) == 0 {
+		return time.Time{}
+	}
+	if c.asked.IsZero() && !c.shared {
+		return fi.ModTime()
+	}
+	return c.asked
+}
+
+// runIDOf is the RunID of the .json open opens. It is decoded whole, pages and
+// all, as DecodeMeta does it: read only as far as its parts, a run with one of
+// them given again after the pages had two names.
+func runIDOf(open func() (io.ReadCloser, error)) (string, error) {
+	f, err := open()
+	if err != nil {
+		return "", err
+	}
+	data, err := io.ReadAll(f)
+	if err := errors.Join(err, f.Close()); err != nil {
+		return "", err
+	}
+	// Of the Meta's fields only those RunID reads, by the same names.
+	var m struct {
+		Timestamp time.Time `json:"timestamp"`
+		Question  string    `json:"question"`
+		Report    string    `json:"report"`
+	}
+	if err := json.Unmarshal(data, &m); err != nil {
+		return "", err
+	}
+	return RunID(&Meta{Timestamp: m.Timestamp, Question: m.Question, Report: m.Report}), nil
+}
+
+// openChat opens the run's chat log, made when flag says to and there is
+// none. Only a regular file is opened. root follows a symlink that stays in
+// it, and one to another run's log mixed the two conversations, or to a
+// run's .json had questions appended to that; a named pipe held up every
+// listing of the past runs, which reads each log.
+func openChat(root *os.Root, name string, flag int) (*os.File, error) {
+	log := ChatLog(name)
+	was, err := root.Lstat(log)
+	if errors.Is(err, fs.ErrNotExist) && flag&os.O_CREATE != 0 {
+		// O_EXCL follows no link put there since.
+		f, err := root.OpenFile(log, flag|os.O_EXCL, 0o644)
+		if !errors.Is(err, fs.ErrExist) {
+			return f, err
+		}
+		// Another session's first question made it meanwhile.
+		return openChat(root, name, flag&^os.O_CREATE)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !was.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", log)
+	}
+	return openSame(root, log, flag&^os.O_CREATE, was)
+}
+
+// openSame opens log, which must still be the file was describes: what
+// replaced it since could be a link or a pipe.
+func openSame(root *os.Root, log string, flag int, was fs.FileInfo) (*os.File, error) {
+	f, err := openNoFollow(root, log, flag)
+	if err != nil {
+		return nil, err
+	}
+	if is, err := f.Stat(); err != nil || !os.SameFile(was, is) {
+		return nil, errors.Join(fmt.Errorf("%s was replaced while it was opened", log), err, f.Close())
+	}
+	return f, nil
+}
+
+// addChatLine adds v to the run's chat log, open as f, which must still be
+// the run's once it is written: a line in a log removed or replaced since it
+// was opened is in no conversation, and was said to be saved.
+func addChatLine(root *os.Root, name string, f *os.File, v any) error {
+	if err := writeChatLine(f, v); err != nil {
+		return err
+	}
+	was, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if is, err := root.Lstat(ChatLog(name)); err != nil || !os.SameFile(was, is) {
+		return errors.Join(fmt.Errorf("%s was replaced while it was written", ChatLog(name)), err)
+	}
+	return nil
+}
+
+// writeChatLine adds v to the chat log open as f as a line of JSON.
+func writeChatLine(f *os.File, v any) error {
+	line, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
@@ -233,27 +532,129 @@ func AppendTurn(path string, t agent.Turn) error {
 		}
 	}
 	_, err = f.Write(append(line, '\n'))
-	return errors.Join(err, f.Close())
+	return err
 }
 
-// LoadTurns reads the run's chat log; a run never asked about has none. A
-// line that does not parse, cut short by a crash, is skipped.
-func LoadTurns(path string) ([]agent.Turn, error) {
-	data, err := os.ReadFile(ChatLog(path))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
+// LoadTurns reads what the chat log beside path has of the run whose RunID is
+// run; a run never asked about has none. A line that does not parse, cut short
+// by a crash, is skipped.
+func LoadTurns(path, run string) ([]agent.Turn, error) {
+	root, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
 		return nil, err
 	}
-	var turns []agent.Turn
-	for line := range bytes.Lines(data) {
-		var t agent.Turn
-		if json.Unmarshal(line, &t) == nil && t.Question != "" {
-			turns = append(turns, t)
+	defer func() { _ = root.Close() }()
+	return LoadTurnsInRoot(root, filepath.Base(path), run)
+}
+
+// LoadTurnsInRoot is LoadTurns for the run named name in root.
+func LoadTurnsInRoot(root *os.Root, name, run string) ([]agent.Turn, error) {
+	c, err := readChat(root, name, run)
+	return c.turns, err
+}
+
+// savedChat is a chat log's text: its turns, when the last was asked, zero
+// when no line says, and the IDs of the notes in it.
+type savedChat struct {
+	turns []agent.Turn
+	asked time.Time
+	notes map[string]bool
+	// named is set when a line says which run it is about.
+	named bool
+	// shared is set when the log has another run's lines too, which move the
+	// file's time.
+	shared bool
+}
+
+// toAdd are the notes of before that c does not have, and their IDs. With no
+// lock held on the log there are none to add, as another writer could be
+// adding them too: wait then names them.
+func (c savedChat) toAdd(before []Note, held bool) (edits, ids []string, wait error) {
+	for _, n := range before {
+		if c.notes[n.ID] {
+			continue
+		}
+		edits = append(edits, n.Edit)
+		if n.ID != "" {
+			ids = append(ids, n.ID)
 		}
 	}
-	return turns, nil
+	if len(edits) > 0 && !held {
+		return nil, nil, &NotesWait{IDs: ids}
+	}
+	return edits, ids, nil
+}
+
+// readChat is the named run's chat log, empty when there is none: the lines
+// that are about run, or with "" all of them.
+func readChat(root *os.Root, name, run string) (savedChat, error) {
+	f, err := openChat(root, name, os.O_RDONLY)
+	if errors.Is(err, fs.ErrNotExist) {
+		return savedChat{}, nil
+	}
+	if err != nil {
+		return savedChat{}, err
+	}
+	c, err := readTurns(f, run)
+	return c, errors.Join(err, f.Close())
+}
+
+// readTurns is readChat of a chat log's text.
+func readTurns(r io.Reader, run string) (savedChat, error) {
+	c := savedChat{notes: map[string]bool{}}
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return c, err
+	}
+	var lines []chatLine
+	for line := range bytes.Lines(data) {
+		var l chatLine
+		if json.Unmarshal(line, &l) == nil {
+			lines = append(lines, l)
+		}
+	}
+	own := ofRun(lines, run)
+	c.shared = len(own) < len(lines)
+	c.named = slices.ContainsFunc(lines, func(l chatLine) bool { return l.Run != "" })
+	for _, l := range own {
+		switch n := len(c.turns); {
+		case l.Question != "":
+			c.turns, c.asked = append(c.turns, l.Turn), l.Asked
+		case l.Edit != "" && n > 0:
+			c.turns[n-1].AddEdit(l.Edit)
+			if c.asked.IsZero() {
+				c.asked = l.Asked
+			}
+		default:
+			continue
+		}
+		for _, id := range l.Notes {
+			c.notes[id] = true
+		}
+	}
+	return c, nil
+}
+
+// ofRun are the lines about run, or with "" all of them. One that does not say
+// is about the run the line before it is, or, with none before that says, the
+// first that does: a log goes on being written for its run. Where no line
+// says, all are the run's that is there.
+func ofRun(lines []chatLine, run string) []chatLine {
+	if run == "" {
+		return lines
+	}
+	about := ""
+	if i := slices.IndexFunc(lines, func(l chatLine) bool { return l.Run != "" }); i >= 0 {
+		about = lines[i].Run
+	}
+	var out []chatLine
+	for _, l := range lines {
+		about = cmp.Or(l.Run, about)
+		if about == "" || about == run {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // Session is a run in the reports directory: a finished one, asked about
@@ -306,6 +707,11 @@ func Sessions(dir string, locked func(path string) bool) ([]Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
 	var out []Session
 	for _, e := range entries {
 		name := e.Name()
@@ -326,8 +732,8 @@ func Sessions(dir string, locked func(path string) bool) ([]Session, error) {
 			continue
 		}
 		s := Session{Path: path, Modified: info.ModTime(), Interrupted: interrupted}
-		if fi, err := os.Stat(ChatLog(path)); err == nil && fi.ModTime().After(s.Modified) {
-			s.Modified = fi.ModTime()
+		if at := lastAsked(root, name, func() (io.ReadCloser, error) { return os.Open(path) }); at.After(s.Modified) {
+			s.Modified = at
 		}
 		s.Title = OneLine(q)
 		out = append(out, s)

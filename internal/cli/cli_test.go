@@ -750,13 +750,16 @@ func startServeWithDone(t *testing.T, reports string, load func() (Deps, error),
 		run(ctx, r, io.MultiWriter(w, &lockedWriter{mu: &mu, w: &buf}))
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	talks := newWebTalks(load, reports)
+	talks := newWebTalks(load, reports, io.Discard)
 	s, closeRoot, err := web.NewDir(ctx, reports, wrapped, web.Hooks{
-		Ask:    talks.ask,
-		Edit:   talks.edit,
-		Active: talks.active,
-		Locked: webCheckpointLocked,
-		Lock:   webCheckpointLock,
+		Ask:       talks.ask,
+		Chat:      talks.turns,
+		LastAsked: ui.LastAsked,
+		RunID:     webRunID,
+		Edit:      talks.edit,
+		Active:    talks.active,
+		Locked:    webCheckpointLocked,
+		Lock:      webCheckpointLock,
 	})
 	if err != nil {
 		cancel()
@@ -1375,8 +1378,8 @@ func TestWebAskCarriesTheConversation(t *testing.T) {
 	}
 	deps := Deps{Config: config.Config{Config: agent.Config{OpenAIAPIKey: "k", OpenAIBaseURL: url,
 		OpenAIModel: "test", ModelCallTimeout: 5 * time.Second}}}
-	got, _, err := newWebTalks(func() (Deps, error) { return deps, nil }, dir).ask(context.Background(),
-		filepath.Base(path), []web.Turn{{Question: "How much?", Answer: "12 euros"}}, "", "And in dollars?")
+	got, _, _, err := newWebTalks(func() (Deps, error) { return deps, nil }, dir, io.Discard).ask(context.Background(),
+		filepath.Base(path), []web.Turn{{Question: "How much?", Answer: "12 euros"}}, nil, "", "And in dollars?")
 	if err != nil || got != "In dollars, 13." {
 		t.Fatalf("webAsk = %q, %v", got, err)
 	}
@@ -1788,9 +1791,9 @@ func TestWebEditIsAppliedByTheButton(t *testing.T) {
 	}
 	deps := Deps{Config: config.Config{Config: agent.Config{OpenAIAPIKey: "k", OpenAIBaseURL: url,
 		OpenAIModel: "test", ModelCallTimeout: 5 * time.Second}}}
-	talks := newWebTalks(func() (Deps, error) { return deps, nil }, dir)
+	talks := newWebTalks(func() (Deps, error) { return deps, nil }, dir, io.Discard)
 	run := filepath.Base(path)
-	_, got, err := talks.ask(context.Background(), run, nil, "", "Say quick instead")
+	_, got, _, err := talks.ask(context.Background(), run, nil, nil, "", "Say quick instead")
 	page, ok := got.(outcomePage)
 	o := page.Outcome
 	if err != nil || !ok || !o.Pending || o.Proposal == "" {
@@ -1798,20 +1801,20 @@ func TestWebEditIsAppliedByTheButton(t *testing.T) {
 	}
 	checkRenderedBlocks(t, page.Blocks)
 	// A button shown with another edit than the one pending saves nothing.
-	if _, err := talks.edit(run, "save", "an older edit"); !errors.Is(err, ui.ErrNotShown) {
+	if _, _, err := talks.edit(context.Background(), run, nil, "save", "an older edit"); !errors.Is(err, ui.ErrNotShown) {
 		t.Errorf("apply of an edit no longer pending = %v, want ErrNotShown", err)
 	}
-	if md, _, _ := talks.active(nil, run); md != "Acme is fast." {
+	if md, _, _, _ := talks.active(nil, run); md != "Acme is fast." {
 		t.Errorf("a proposal changed the report served: %q", md)
 	}
-	if _, err := talks.edit(run, "save", o.Proposal); err != nil {
+	if _, _, err := talks.edit(context.Background(), run, nil, "save", o.Proposal); err != nil {
 		t.Fatal(err)
 	}
-	md, info, err := talks.active(nil, run)
+	md, info, _, err := talks.active(nil, run)
 	if rv, _ := info.(revisionView); err != nil || md != "Acme is quick." || rv.Revision != 1 || rv.MD == "" {
 		t.Errorf("after apply: %q %+v %v", md, info, err)
 	}
-	if _, err := talks.edit(run, "save", o.Proposal); err == nil {
+	if _, _, err := talks.edit(context.Background(), run, nil, "save", o.Proposal); err == nil {
 		t.Error("apply with nothing pending succeeded")
 	}
 }

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -78,6 +79,7 @@ func interactive(cmd *cobra.Command, load func() (Deps, error)) error {
 }
 
 func (s *session) loop() error {
+	defer s.leave()
 	for {
 		line, ok := s.read()
 		switch {
@@ -87,7 +89,7 @@ func (s *session) loop() error {
 			// Only the ask prompt returns an empty line. With a start
 			// screen to go back to, it starts on a clear one; a -p run's
 			// report stays where it was printed.
-			s.run, s.chat = "", nil
+			s.leave()
 			if s.home {
 				ui.ClearScreen(s.cmd.OutOrStdout())
 			}
@@ -186,22 +188,32 @@ func (s *session) after(res ui.RunResult, err error) {
 	if res.KeysHeld || res.JSONPath == "" {
 		return
 	}
-	if m, err := ui.LoadMeta(res.JSONPath); err != nil {
+	if h, m, err := openRun(res.JSONPath); err != nil {
 		s.say(err.Error())
 	} else {
-		s.open(res.JSONPath, m, nil)
+		s.open(h, m, nil)
 	}
 }
 
-// open takes questions about the run at path, under the conversation so
+// leave ends the conversation about the open run, if there is one.
+func (s *session) leave() {
+	if s.chat != nil {
+		s.chat.history.close()
+	}
+	s.run, s.chat = "", nil
+}
+
+// open takes questions about the run h is of, under the conversation so
 // far. A chat that cannot start costs the questions, not the run.
-func (s *session) open(path string, m *ui.Meta, turns []agent.Turn) bool {
-	chat, err := chatWith(s.d, path, m, turns)
+func (s *session) open(h *history, m *ui.Meta, turns []agent.Turn) bool {
+	s.leave()
+	chat, err := chatWith(s.d, h, m, turns)
 	if err != nil {
+		h.close()
 		s.say(fmt.Sprintf("Questions about this report are unavailable: %v", err))
 		return false
 	}
-	s.run, s.chat = path, chat
+	s.run, s.chat = h.path, chat
 	fmt.Fprintln(s.cmd.ErrOrStderr(), ui.AskHeading(s.noColor()))
 	out := s.cmd.OutOrStdout()
 	for _, t := range turns {
@@ -211,21 +223,15 @@ func (s *session) open(path string, m *ui.Meta, turns []agent.Turn) bool {
 	return true
 }
 
-// ask answers q and keeps the turn in the run's chat log.
+// ask answers q; the conversation keeps the turn in the run's chat log.
 func (s *session) ask(q string) {
 	if err := answer(s.cmd, s.chat, q); err != nil {
 		fmt.Fprintf(s.cmd.ErrOrStderr(), "error: %v\n", err)
-		return
-	}
-	if err := ui.AppendTurn(s.run, s.chat.lastTurn()); err != nil {
-		fmt.Fprintf(s.cmd.ErrOrStderr(), "warning: could not save the question: %v\n", err)
 	}
 }
 
 // editCommand is a command that is none of the session's: an edit command,
-// with a report open to edit, or one there is not. Nothing is added to the
-// chat log: the command asked the model nothing, and the report it leaves in
-// effect is what a resumed conversation is given.
+// with a report open to edit, or one there is not.
 func (s *session) editCommand(line string) {
 	action, ok := editAction(line)
 	if !ok || s.run == "" {
@@ -417,15 +423,12 @@ func (s *session) resumeRun(path string) {
 // reopen prints a finished run's report and the questions asked about it,
 // and takes the next.
 func (s *session) reopen(path string) {
-	m, err := ui.LoadMeta(path)
+	h, m, err := openRun(path)
 	if err != nil {
 		s.say(err.Error())
 		return
 	}
-	turns, err := ui.LoadTurns(path)
-	if err != nil {
-		fmt.Fprintf(s.cmd.ErrOrStderr(), "warning: the earlier questions could not be read: %v\n", err)
-	}
+	turns := h.turns(m, s.cmd.ErrOrStderr())
 	out := s.cmd.OutOrStdout()
 	// The report in effect is the one shown: a saved edit, said to be one.
 	report, edited := m.Report, false
@@ -444,7 +447,7 @@ func (s *session) reopen(path string) {
 		report = strings.TrimSpace(report) + "\n\n" + line
 	}
 	fmt.Fprintf(out, "\n%s\n", ui.FormatMarkdown(out, ui.WithReading(ui.TitleMarkdown(m.Title, m.Question)+report, m.Clarifications), s.noColor()))
-	s.open(path, m, turns)
+	s.open(h, m, turns)
 }
 
 // switchModel is /model. The next run, and the questions about the open
@@ -478,11 +481,17 @@ func (s *session) reconnect(d Deps) {
 	}
 	// What edit commands did before the first question goes with the
 	// conversation to the new model, which has no turn to find it on.
-	path, turns, before := s.run, s.chat.chat.Turns, s.chat.before
+	h, was, turns, before := s.chat.history, s.chat.m, s.chat.chat.Turns, s.chat.before
 	s.run, s.chat = "", nil
-	if m, err := ui.LoadMeta(path); err != nil {
+	m, err := h.load()
+	if err == nil && ui.SameRun(m, was) != nil {
+		// The conversation is about the run that was there.
+		err = errors.New("the report was replaced by another run, so its conversation is closed; /resume opens the new one")
+	}
+	if err != nil {
+		h.close()
 		s.say(err.Error())
-	} else if s.open(path, m, turns) {
+	} else if s.open(h, m, turns) {
 		s.chat.before = before
 	}
 }

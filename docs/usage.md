@@ -166,7 +166,8 @@ heading, the history, `/resume`) show it on one line. Shift-Enter is not a new l
 terminals send it as Enter.
 
 Each run is a session. Its questions and answers are kept beside its
-`.json`, as `<name>.chat.jsonl`, one JSON line per question. Either box
+`.json`, as `<name>.chat.jsonl`, one JSON line per question, shared with
+[`drsh ask`](#ask) and the [serve page](#serve). Either box
 takes the setting commands above and five more. In either box, a `/` opens a menu of the commands
 what is typed can still become, that part of each bold: Tab completes the
 highlighted one, the arrows move, and Enter on the start of one (`/r`)
@@ -1004,15 +1005,27 @@ in any case, in their headline, question or file name, as `/resume` does
 (`GET /api/runs?q=…`). `/` puts the cursor in it from anywhere on the start
 screen but a field, Enter opens the top match, and Esc clears the search.
 It needs no terminal, so it is also the live view where the terminal UI is
-not available (Windows). Copy report, beside the views, copies the run's
-`.md` report to the clipboard. Below them, Ask about this report takes
+not available (Windows). Copy report, beside the views, copies the report
+shown to the clipboard as Markdown. It is made from the saved run and the
+revision in effect, in the form of the run's `.md`; changes made to the `.md`
+by hand are not in it. Below them, Ask about this report takes
 follow-up questions, answered as `ask` answers them, and edits of the
 report ([Editing the report](#editing-the-report)): a proposed edit's diff
 shows in the conversation with apply and discard buttons, and once one is
 saved the report and its downloads are that revision's, with an undo above
-it. The conversation lives in the tab and starts again when another run is
-opened; a proposed edit waits on the server until it is applied or
-discarded.
+it. The conversation is saved with the run: opening a report, or reloading
+the page, shows the questions asked about it there, in the terminal and by
+`drsh ask`, and Recent runs dates and orders a run by its last question when
+that is newer, as `/resume` does. What another tab or the terminal asks
+meanwhile shows when the page is reloaded. If the earlier questions cannot be
+read, or take more than five seconds to come, the report opens without them
+and the page says "The earlier questions could not be read."; a question asked
+then is answered without them. They are not deleted, and reloading tries again.
+If another run was written over this one while it was loading, the page does
+not open it and asks you to reload. An earlier turn shows its
+question, its answer and a note of what it did to the report, not the edit's
+diff: a proposed edit can be applied or discarded only until the page is
+reloaded or another run is opened, so ask for it again after that.
 
 Beside the downloads, **reshape** writes the report again in another format,
 length or table amount, as [`drsh reshape`](#reshape) does: the form starts on
@@ -1087,6 +1100,7 @@ as its runs: `drsh serve --reports <dir>/replay`.
 ```bash
 drsh ask reports/<run>.json -p "Which source gives the price?"
 drsh ask reports/<run>.json        # one question per line; an empty line ends it
+drsh ask reports/<run>.json --fresh -p "Which source gives the price?"  # without the earlier questions
 ```
 
 Answers follow-up questions about a finished run from what the run saved:
@@ -1101,7 +1115,17 @@ the suggestion to research it as a new question.
 Each question carries the conversation before it, so "and the second one?"
 works: its latest 8 questions and answers, each cut to 4000 characters, so a
 long conversation never outgrows the model's context. The whole of it is
-still saved. The answers are not fact-checked: the model is told to state as fact
+still saved, in `<run>.chat.jsonl` beside the `.json`, and it is one
+conversation wherever it is asked: `drsh ask`, with or without `-p`, the
+terminal's `ask ▸` box and the serve page each continue from what the others
+saved. `drsh ask` without `-p` says on a terminal how many earlier questions
+it continues after. `--fresh` starts without them: the model is told nothing
+of them, they stay saved, and the new ones are saved after them. A question
+that cannot be saved (a read-only directory, or a `.chat.jsonl` that is a
+symlink or otherwise not a regular file, which is neither read nor written)
+is still answered, with a warning on stderr and exit status 0. A note of an
+edit that cannot be saved is saved with the conversation's next question or
+edit that can be. The answers are not fact-checked: the model is told to state as fact
 only what the run established and to give the status of a claim that was
 not, but nothing holds it to that the way the report's answer is held.
 Asking needs a model that supports tool calls; with one that does not, the
@@ -1128,7 +1152,8 @@ short, blank lines and indentation as written, and a line holding a tab,
 trailing spaces, a carriage return or another character that prints as
 nothing shown in quotes with its escapes (`"\tcode"`, `"a line  "`).
 They work at the `ask ▸` prompt and in `drsh ask`'s line-by-line mode; the
-next question's model is told what they did. An
+next question's model is told what they did, and it is saved with the
+question before it. An
 instruction that says to save ("remove the background and save it") saves
 in the same turn. A request that can be read more than one way is proposed
 on its likelier reading ("summarize in one sentence" adds a summary at the

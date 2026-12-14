@@ -309,9 +309,9 @@ func TestServeLoadsForEachLaunchAndQuestion(t *testing.T) {
 		loads++
 		return Deps{Assistant: always(stub{}), Config: config.Config{DataFile: filepath.Join(dir, "r.jsonl")}}, nil
 	}
-	talks := newWebTalks(load, dir)
+	talks := newWebTalks(load, dir, io.Discard)
 	for want := 1; want <= 2; want++ {
-		_, _, _ = talks.ask(context.Background(), "none.json", nil, "", "q")
+		_, _, _, _ = talks.ask(context.Background(), "none.json", nil, nil, "", "q")
 		if loads != want {
 			t.Errorf("question %d: %d loads, want one each", want, loads)
 		}

@@ -188,24 +188,40 @@ func escapeInline(s string) string { return mdEscaper.Replace(s) }
 // including an executive summary, the report body and a numbered citations
 // list deduplicated by URL.
 func MarkdownReport(res *agent.ResearchResult) string {
+	body := condStr(res.Summary, "report")
+	return markdownOf(&Meta{
+		Title: res.Title, Question: res.Question, Confidence: condStr(res.Summary, "confidence"),
+		Domains: res.Domains, Clarifications: res.Clarifications,
+		ExecutiveSummary: condStr(res.Summary, "executive"), Report: body,
+		Analysis: res.Analysis, Citations: citations(res, body),
+		Model: res.Model, Provider: res.Provider, Harness: res.Harness, ServedBy: res.ServedBy,
+	}, onlySearchSnippets(res.Findings))
+}
+
+// MetaMarkdown is a saved run's MarkdownReport, made from its .json: the .md
+// beside that can be another run's, written over it.
+func MetaMarkdown(m *Meta) string {
+	read := slices.ContainsFunc(m.Citations, func(c MetaCitation) bool { return c.Status != "degraded" })
+	return markdownOf(m, len(m.Citations) > 0 && !read)
+}
+
+// markdownOf is MarkdownReport of a run's .json. snippets is set when no page
+// was read in full.
+func markdownOf(m *Meta, snippets bool) string {
 	var sb strings.Builder
-	sum := res.Summary
-	if sum == nil {
-		sum = &agent.Summary{}
-	}
-	writeTitle(&sb, res.Title, res.Question)
-	fmt.Fprintf(&sb, "**Confidence:** %s\n\n", sum.Confidence)
-	if onlySearchSnippets(res.Findings) {
+	writeTitle(&sb, m.Title, m.Question)
+	fmt.Fprintf(&sb, "**Confidence:** %s\n\n", m.Confidence)
+	if snippets {
 		sb.WriteString("**Evidence:** search snippets only; full page context was not read.\n\n")
 	}
 
 	// A report from a few chosen sites reads differently from one off the
 	// open web, and nothing else in it says which it is.
-	if len(res.Domains) > 0 {
-		fmt.Fprintf(&sb, "**Sources limited to:** %s\n\n", strings.Join(res.Domains, ", "))
+	if len(m.Domains) > 0 {
+		fmt.Fprintf(&sb, "**Sources limited to:** %s\n\n", strings.Join(m.Domains, ", "))
 	}
-	sb.WriteString(ReadingMarkdown(res.Clarifications))
-	if body := summaryBody(res.Question, sum); body != "" {
+	sb.WriteString(ReadingMarkdown(m.Clarifications))
+	if body := summaryBody(m.Question, &agent.Summary{Executive: m.ExecutiveSummary, Report: m.Report}); body != "" {
 		sb.WriteString(body)
 		sb.WriteString("\n\n")
 	}
@@ -217,13 +233,13 @@ func MarkdownReport(res *agent.ResearchResult) string {
 	// searches the analysis would run next, the sources fetched but not
 	// cited) read as the program talking to itself, and took more pages than
 	// the answer: it is the audit's, in the .json and the serve page's Audit.
-	writeFactCheck(&sb, res.Analysis, false)
-	writeCitations(&sb, citedOnly(citations(res, condStr(res.Summary, "report"))))
+	writeFactCheck(&sb, m.Analysis, false)
+	writeCitations(&sb, citedOnly(m.Citations))
 	sb.WriteString("\n")
-	if res.Model != "" {
-		fmt.Fprintf(&sb, "**Model:** %s", agent.ModelLine(res.Model, res.Provider, res.Harness))
-		if len(res.ServedBy) > 0 && !slices.Equal(res.ServedBy, []string{res.Model}) {
-			fmt.Fprintf(&sb, " (served by %s)", strings.Join(res.ServedBy, ", "))
+	if m.Model != "" {
+		fmt.Fprintf(&sb, "**Model:** %s", agent.ModelLine(m.Model, m.Provider, m.Harness))
+		if len(m.ServedBy) > 0 && !slices.Equal(m.ServedBy, []string{m.Model}) {
+			fmt.Fprintf(&sb, " (served by %s)", strings.Join(m.ServedBy, ", "))
 		}
 		sb.WriteString("\n\n")
 	}

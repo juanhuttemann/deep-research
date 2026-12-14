@@ -59,8 +59,7 @@ async function openAudit(page, run = saved, report = "<p>Barnacles return first.
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: {} });
     case "/api/runs": return route.fulfill({ json: [] });
-    case "/api/report/tides.json": return route.fulfill({ contentType: "text/html", body: report });
-    case "/api/revision/tides.json": return route.fulfill({ json: {} });
+    case "/api/revision/tides.json": return route.fulfill({ json: { html: report } });
     case "/reports/tides.json": return route.fulfill({ json: run });
     }
     return route.fulfill({ status: 404, body: "" });

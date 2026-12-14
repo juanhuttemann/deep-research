@@ -20,6 +20,11 @@ type Turn struct {
 	Edit string `json:"edit,omitempty"`
 }
 
+// AddEdit adds what was done to the report after the turn to its note.
+func (t *Turn) AddEdit(note string) {
+	t.Edit = strings.TrimPrefix(t.Edit+"; "+note, "; ")
+}
+
 // Chat is a conversation about a finished run. It is not a pipeline phase:
 // the model may call the tools it is given, which read the run's saved
 // sources, and the framework runs those calls until the model answers.

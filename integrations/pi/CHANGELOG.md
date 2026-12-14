@@ -8,6 +8,13 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Changed
+
+- With a drsh newer than 0.56.0, `research_ask` continues the run's saved
+  conversation: it is answered with the earlier questions about that run in
+  view, and the question is saved with them, where the terminal and the serve
+  page show it.
+
 ## [0.15.2] - 2026-12-13
 
 ### Fixed

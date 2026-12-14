@@ -1253,10 +1253,10 @@ func TestPageAskStaysInTheReportsDirectory(t *testing.T) {
 	if err := os.Symlink(filepath.Join(outside, "secret.json"), filepath.Join(reports, "out.json")); err != nil {
 		t.Skip("no symlinks here:", err)
 	}
-	if m, err := readInRoot(reports, "in.json"); err != nil || m.Question != "q" {
+	if m, err := readInRoot(nil, reports, "in.json"); err != nil || m.Question != "q" {
 		t.Errorf("a run in reports: %+v, %v", m, err)
 	}
-	if _, err := readInRoot(reports, "out.json"); err == nil {
+	if _, err := readInRoot(nil, reports, "out.json"); err == nil {
 		t.Error("a symlink out of reports was read")
 	}
 }
@@ -1279,27 +1279,27 @@ func TestWebSaveItSavesOnlyThisTabsEdit(t *testing.T) {
 	}
 	deps := Deps{Config: config.Config{Config: agent.Config{OpenAIAPIKey: "k", OpenAIBaseURL: url,
 		OpenAIModel: "test", ModelCallTimeout: 5 * time.Second}}}
-	talks := newWebTalks(func() (Deps, error) { return deps, nil }, dir)
+	talks := newWebTalks(func() (Deps, error) { return deps, nil }, dir, io.Discard)
 	run := filepath.Base(path)
 	proposal := func(got any) string { p, _ := got.(outcomePage); return p.Proposal }
-	_, a, err := talks.ask(context.Background(), run, nil, "", "Say quick")
+	_, a, _, err := talks.ask(context.Background(), run, nil, nil, "", "Say quick")
 	if err != nil || proposal(a) == "" {
 		t.Fatalf("tab A = %+v, %v", a, err)
 	}
-	_, b, err := talks.ask(context.Background(), run, nil, "", "Say slow")
+	_, b, _, err := talks.ask(context.Background(), run, nil, nil, "", "Say slow")
 	if err != nil || proposal(b) == "" {
 		t.Fatalf("tab B = %+v, %v", b, err)
 	}
-	if _, _, err := talks.ask(context.Background(), run, []web.Turn{{Question: "Say quick", Answer: "Here is edit A."}}, proposal(a), "save it"); err != nil {
+	if _, _, _, err := talks.ask(context.Background(), run, []web.Turn{{Question: "Say quick", Answer: "Here is edit A."}}, nil, proposal(a), "save it"); err != nil {
 		t.Fatal(err)
 	}
-	if md, _, _ := talks.active(nil, run); md != "Acme is fast." {
+	if md, _, _, _ := talks.active(nil, run); md != "Acme is fast." {
 		t.Errorf("tab A's \"save it\" saved %q", md)
 	}
-	if _, err := talks.edit(run, "save", proposal(b)); err != nil {
+	if _, _, err := talks.edit(context.Background(), run, nil, "save", proposal(b)); err != nil {
 		t.Errorf("tab B's own edit was lost: %v", err)
 	}
-	if md, _, _ := talks.active(nil, run); md != "Acme is slow." {
+	if md, _, _, _ := talks.active(nil, run); md != "Acme is slow." {
 		t.Errorf("after tab B's apply the report is %q", md)
 	}
 }
@@ -1445,7 +1445,7 @@ func askedAndEditedRun(t *testing.T, dir string) (string, map[string][]byte) {
 		t.Fatalf("first run wrote %v", mds)
 	}
 	stem := strings.TrimSuffix(mds[0], ".md")
-	if err := ui.AppendTurn(stem+".json", agent.Turn{Question: "why?", Answer: "because"}); err != nil {
+	if err := appendTurn(stem+".json", agent.Turn{Question: "why?", Answer: "because"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	m, err := ui.LoadMeta(stem + ".json")

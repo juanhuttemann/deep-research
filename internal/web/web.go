@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"mime"
 	"net"
 	"net/http"
@@ -113,21 +114,51 @@ type Turn struct {
 // shown names the edit pending in the page's conversation, the last
 // outcome's "proposal", empty for none: the run's other conversations, in
 // other tabs, may have proposed since, and only this one's may be saved.
-type AskFunc func(ctx context.Context, run string, turns []Turn, shown, question string) (string, any, error)
+//
+// before is what the page's conversation saw done to the report that is on
+// none of its turns yet, or was not said to be in the run's saved
+// conversation. waiting are the IDs of those the saved one still does not
+// have, with that of what this question did.
+type AskFunc func(ctx context.Context, run string, turns []Turn, before []Before, shown, question string) (answer string, edit any, waiting []string, err error)
+
+// Before is an edit of the report, proposed, applied, discarded or undone,
+// that waits for a turn to be noted on.
+type Before struct {
+	// ID is the outcome's "noteId", by which the saved conversation is
+	// searched for it: whether that has it is never the page's to say.
+	ID   string `json:"id,omitempty"`
+	Edit string `json:"edit"`
+	// Told is set when a turn of the page's conversation has it.
+	Told bool `json:"told,omitempty"`
+	// Later is set when the page has older ones it did not send, which are to
+	// be saved first: this one is only for the model to be told.
+	Later bool `json:"later,omitempty"`
+}
 
 // EditFunc does what the page's Apply, Discard or Undo asks of the run's
 // report edit, action "save", "discard" or "undo", and returns its outcome
-// as AskFunc does.
+// as AskFunc does. before and waiting are AskFunc's too.
 //
 // proposal names the edit the button was shown with, the outcome's
 // "proposal"; a save or discard of any other is refused.
-type EditFunc func(run, action, proposal string) (any, error)
+//
+// ctx carries the reports directory (ServedRoot), as an AskFunc's does.
+type EditFunc func(ctx context.Context, run string, before []Before, action, proposal string) (edit any, waiting []string, err error)
+
+// ChatFunc is the conversation saved with the run, oldest question first,
+// from every place it was asked in, and that run by RunIDFunc. root is as for
+// ActiveFunc.
+type ChatFunc func(root *os.Root, run string) (turns []Turn, id string, err error)
+
+// LastAskedFunc is when the run was last asked about, zero for never. root
+// is as for ActiveFunc.
+type LastAskedFunc func(root *os.Root, run string) time.Time
 
 // ActiveFunc is the report in effect for the run, an edit of it once one is
 // saved: its Markdown, and what the page shows of the revision (its number
-// and downloads), any JSON value. root is the server's open reports directory
+// and downloads), any JSON value. id is the run by RunIDFunc. root is the server's open reports directory
 // when backed by a directory (nil in in-memory tests).
-type ActiveFunc func(root *os.Root, run string) (string, any, error)
+type ActiveFunc func(root *os.Root, run string) (md string, info any, id string, err error)
 
 type checkpointLockKey struct{}
 
@@ -142,9 +173,9 @@ func CheckpointLock(ctx context.Context) any {
 
 type servedRootKey struct{}
 
-// ServedRoot is the open reports directory attached to ctx by Server.begin
-// for a reshape, which reads and saves there, or nil: the directory's path
-// can come to name another one while the run's one call is under way.
+// ServedRoot is the open reports directory attached to ctx for a reshape
+// (Server.begin), a question or an edit, which save there, or nil: the
+// directory's path can come to name another one while the call is under way.
 func ServedRoot(ctx context.Context) *os.Root {
 	if ctx == nil {
 		return nil
@@ -153,19 +184,36 @@ func ServedRoot(ctx context.Context) *os.Root {
 	return root
 }
 
+// RunIDFunc names the run whose .json data is, in a few bytes, "" when it is
+// none: another run can be written over one, and has its file's name.
+type RunIDFunc func(data []byte) string
+
+type loadedRunKey struct{}
+
+// Loaded is the run, by RunIDFunc, shown by the page that asks a question or
+// for an edit, as attached to the ctx of an AskFunc or EditFunc, or "" when
+// the page did not say.
+func Loaded(ctx context.Context) string {
+	id, _ := ctx.Value(loadedRunKey{}).(string)
+	return id
+}
+
 // Hooks are the functions the cli gives the server beside the run. A nil
 // one refuses what it would serve.
 type Hooks struct {
-	Ask      AskFunc
-	Info     InfoFunc
-	Plan     PlanFunc
-	Edit     EditFunc
-	Active   ActiveFunc
-	KBSearch KBSearchFunc
-	KBShow   KBShowFunc
-	KBCheck  KBCheckFunc
-	Models   ModelsFunc
-	SetModel SetModelFunc
+	Ask       AskFunc
+	Chat      ChatFunc
+	LastAsked LastAskedFunc
+	RunID     RunIDFunc
+	Info      InfoFunc
+	Plan      PlanFunc
+	Edit      EditFunc
+	Active    ActiveFunc
+	KBSearch  KBSearchFunc
+	KBShow    KBShowFunc
+	KBCheck   KBCheckFunc
+	Models    ModelsFunc
+	SetModel  SetModelFunc
 	// Pin returns a run's context with the configuration it will use in it.
 	// It is called before the run is announced, and may take its time: from
 	// then on the page says that a change is for the next run. A run cancelled
@@ -236,6 +284,12 @@ type Server struct {
 	reportsDir string
 	// Ask answers questions about a finished run; nil refuses them.
 	Ask AskFunc
+	// Chat is a run's saved conversation; nil refuses it.
+	Chat ChatFunc
+	// LastAsked dates a run in the list; nil leaves it its file's time.
+	LastAsked LastAskedFunc
+	// RunID goes with each .json served; nil leaves it out.
+	RunID RunIDFunc
 	// Info describes the configured setup; nil serves an empty object.
 	Info InfoFunc
 	// Plan re-derives an edited plan; nil refuses.
@@ -311,13 +365,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/report/{name}", s.report)
 	mux.HandleFunc("GET /api/compare/{name}", s.compare)
 	mux.HandleFunc("POST /api/ask", s.ask)
+	mux.HandleFunc("GET /api/chat/{name}", s.chat)
 	mux.HandleFunc("POST /api/edit", s.edit)
 	mux.HandleFunc("GET /api/revision/{name}", s.revision)
 	mux.HandleFunc("POST /api/plan", s.plan)
 	mux.HandleFunc("GET /api/kb/search", s.kbSearch)
 	mux.HandleFunc("GET /api/kb/show", s.kbShow)
 	mux.HandleFunc("GET /api/kb/check", s.kbCheck)
-	mux.Handle("GET /reports/", reportFiles(http.StripPrefix("/reports/", http.FileServerFS(s.reports))))
+	mux.HandleFunc("GET /reports/{name}", s.runFile)
+	mux.Handle("GET /reports/", s.reportFiles())
 	// Cross-origin protection refuses another site's POST (a cancel is a
 	// simple request); the Host check refuses a page that rebound its own
 	// name to 127.0.0.1, which is same-origin to the browser.
@@ -339,7 +395,8 @@ func NewDir(ctx context.Context, reports string, run RunFunc, h Hooks) (*Server,
 	s.root = root
 	s.reportsDir = reports
 	s.remove = root.Remove
-	s.Ask, s.Info, s.Plan, s.Edit, s.Active = h.Ask, h.Info, h.Plan, h.Edit, h.Active
+	s.RunID = h.RunID
+	s.Ask, s.Chat, s.LastAsked, s.Info, s.Plan, s.Edit, s.Active = h.Ask, h.Chat, h.LastAsked, h.Info, h.Plan, h.Edit, h.Active
 	s.KBSearch, s.KBShow, s.KBCheck = h.KBSearch, h.KBShow, h.KBCheck
 	s.Models, s.SetModel = h.Models, h.SetModel
 	s.Pin, s.Locked, s.Lock = h.Pin, h.Locked, h.Lock
@@ -566,6 +623,7 @@ func (s *Server) listRuns() ([]run, error) {
 					continue
 				}
 				r.Title, r.question = h.title, h.question
+				r.Modified = s.lastAsked(name, r.Modified)
 			}
 			out = append(out, r)
 		}
@@ -574,6 +632,17 @@ func (s *Server) listRuns() ([]run, error) {
 	// Numbered before any search or cut, so a run keeps its number in both.
 	numberRuns(out)
 	return out, nil
+}
+
+// lastAsked is when the run written at written was last asked about, if it
+// has been since: it is listed by that, as /resume lists it.
+func (s *Server) lastAsked(name string, written time.Time) time.Time {
+	if s.LastAsked != nil {
+		if at := s.LastAsked(s.root, name); at.After(written) {
+			return at
+		}
+	}
+	return written
 }
 
 // searchRuns keeps the finished runs whose headline, question or name read
@@ -963,7 +1032,8 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msg, code)
 		return
 	}
-	report, err := s.reportOf(name)
+	report, _, id, err := s.active(name)
+	sayRun(w, id)
 	if err != nil {
 		http.Error(w, err.Error(), runErrorStatus(err))
 		return
@@ -984,31 +1054,33 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, uncite(out.String()))
 }
 
-// reportOf is the report in effect for the run: the saved edit's, or the
-// .json's own.
-func (s *Server) reportOf(name string) (string, error) {
+// active is Active, or without one the .json's own report.
+func (s *Server) active(name string) (md string, info any, id string, err error) {
 	if s.Active != nil {
-		md, _, err := s.Active(s.root, name)
-		return md, err
+		return s.Active(s.root, name)
 	}
 	data, err := fs.ReadFile(s.reports, name)
 	if err != nil {
-		return "", err
+		return "", nil, "", err
 	}
 	var sidecar struct {
 		Report string `json:"report"`
 	}
 	if err := json.Unmarshal(data, &sidecar); err != nil {
-		return "", fmt.Errorf("%s is not a run's .json", name)
+		return "", nil, "", fmt.Errorf("%s is not a run's .json", name)
 	}
-	return sidecar.Report, nil
+	if s.RunID != nil {
+		id = s.RunID(data)
+	}
+	return sidecar.Report, struct{}{}, id, nil
 }
 
-// revision says which revision of the run's report is in effect and its
-// downloads; the original's are the run's own files.
+// revision is the run's report in effect, rendered as report does it, with
+// which revision it is and its downloads; the original's are the run's own
+// files. It takes a replay's path too, as report does.
 func (s *Server) revision(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	if !isRunName(name) {
+	if !isReportName(name) {
 		http.Error(w, "revision takes a run's .json name from the reports directory", http.StatusBadRequest)
 		return
 	}
@@ -1016,17 +1088,35 @@ func (s *Server) revision(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msg, code)
 		return
 	}
-	var info any = struct{}{}
-	if s.Active != nil {
-		_, got, err := s.Active(s.root, name)
-		if err != nil {
-			http.Error(w, err.Error(), runErrorStatus(err))
-			return
-		}
-		info = got
+	report, info, id, err := s.active(name)
+	sayRun(w, id)
+	if err != nil {
+		http.Error(w, err.Error(), runErrorStatus(err))
+		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(info)
+	got, err := withReport(info, report)
+	if !isRunName(name) {
+		// A replay's is for reading: the page can neither edit nor reshape it.
+		maps.DeleteFunc(got, func(key string, _ any) bool { return key != "html" && key != "markdown" })
+	}
+	writeResult(w, got, err)
+}
+
+// withReport is info, what the page shows of a revision, with its report
+// rendered as "html". They go together: asked for apart, a save in another tab
+// between the two had the page show one revision and copy another.
+func withReport(info any, report string) (map[string]any, error) {
+	data, err := json.Marshal(info)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{}
+	if err := json.Unmarshal(data, &out); err != nil {
+		return nil, err
+	}
+	html, err := Markdown(report)
+	out["html"] = uncite(html)
+	return out, err
 }
 
 // edit is the page's Apply, Discard and Undo on a run's report edit. It
@@ -1037,11 +1127,16 @@ func (s *Server) edit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Run      string `json:"run"`
-		Action   string `json:"action"`
-		Proposal string `json:"proposal"`
+		Run      string   `json:"run"`
+		Action   string   `json:"action"`
+		Proposal string   `json:"proposal"`
+		Before   []Before `json:"before"`
+		// Loaded is the run the page shows, as its .json came with it.
+		Loaded string `json:"loaded"`
 	}
-	if err := decodeBody(w, r, 4<<10, &req); err != nil {
+	// As much as a question may carry: the notes waiting to be saved have no
+	// end while the chat log cannot be written.
+	if err := decodeBody(w, r, maxAskBody, &req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -1064,19 +1159,64 @@ func (s *Server) edit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msg, code)
 		return
 	}
-	got, err := s.Edit(req.Run, req.Action, req.Proposal)
+	got, waiting, err := s.Edit(s.forPage(r.Context(), req.Loaded), req.Run, req.Before, req.Action, req.Proposal)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(struct {
-		Edit any `json:"edit"`
-	}{got})
+		Edit    any      `json:"edit"`
+		Waiting []string `json:"waiting"`
+	}{got, waiting})
 }
 
-// maxAskBody bounds a question with the conversation before it, which the
-// page sends whole each time: a long conversation outgrows a launch's limit.
+// forPage is the ctx of a question or an edit: ServedRoot and Loaded.
+func (s *Server) forPage(ctx context.Context, loaded string) context.Context {
+	return context.WithValue(s.withRoot(ctx), loadedRunKey{}, loaded)
+}
+
+// withRoot is ctx carrying the open reports directory (ServedRoot).
+func (s *Server) withRoot(ctx context.Context) context.Context {
+	return context.WithValue(ctx, servedRootKey{}, s.root)
+}
+
+// chat serves a run's saved conversation: each turn as written, which the
+// page hands back with the next question, and its answer rendered as ask's
+// is.
+func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if !isRunName(name) {
+		http.Error(w, "chat takes a run's .json name from the reports directory", http.StatusBadRequest)
+		return
+	}
+	if code, msg := s.checkRun(name); code != 0 {
+		http.Error(w, msg, code)
+		return
+	}
+	if s.Chat == nil {
+		http.Error(w, "saved questions are not available", http.StatusNotImplemented)
+		return
+	}
+	turns, id, err := s.Chat(s.root, name)
+	sayRun(w, id)
+	type shown struct {
+		Turn
+		HTML string `json:"html"`
+	}
+	out := make([]shown, len(turns))
+	for i, t := range turns {
+		if err != nil {
+			break
+		}
+		out[i].Turn = t
+		out[i].HTML, err = Markdown(t.Answer)
+	}
+	writeResult(w, out, err)
+}
+
+// maxAskBody bounds a question with the conversation before it, of which the
+// page sends the latest turns: they outgrow a launch's limit.
 const maxAskBody = 1 << 20
 
 // ask answers a question about a finished run and returns the answer as
@@ -1089,9 +1229,12 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Run      string `json:"run"`
-		Question string `json:"question"`
-		Turns    []Turn `json:"turns"`
+		Run      string   `json:"run"`
+		Question string   `json:"question"`
+		Turns    []Turn   `json:"turns"`
+		Before   []Before `json:"before"`
+		// Loaded is the run the page shows, as its .json came with it.
+		Loaded   string `json:"loaded"`
 		Proposal string `json:"proposal"`
 	}
 	if err := decodeBody(w, r, maxAskBody, &req); err != nil {
@@ -1117,7 +1260,7 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "reports directory was moved or replaced; restart drsh serve to ask", http.StatusConflict)
 		return
 	}
-	answer, edit, err := s.Ask(r.Context(), req.Run, req.Turns, req.Proposal, strings.TrimSpace(req.Question))
+	answer, edit, waiting, err := s.Ask(s.forPage(r.Context(), req.Loaded), req.Run, req.Turns, req.Before, req.Proposal, strings.TrimSpace(req.Question))
 	if err != nil && edit == nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
@@ -1137,11 +1280,12 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 	// conversation, and the rendered text alone would lose the cited URLs.
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(struct {
-		Answer string `json:"answer"`
-		HTML   string `json:"html"`
-		Edit   any    `json:"edit,omitempty"`
-		Error  string `json:"error,omitempty"`
-	}{answer, out.String(), edit, failed})
+		Answer  string   `json:"answer"`
+		HTML    string   `json:"html"`
+		Edit    any      `json:"edit,omitempty"`
+		Waiting []string `json:"waiting"`
+		Error   string   `json:"error,omitempty"`
+	}{answer, out.String(), edit, waiting, failed})
 }
 
 // sameServedDir reports whether reportsDir still resolves to the same
@@ -1434,11 +1578,55 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// reportFiles serves the reports directory with its types taken as given
+// reportFiles is the reports directory, as the page links into it.
+func (s *Server) reportFiles() http.Handler {
+	return plainTypes(http.StripPrefix("/reports/", http.FileServerFS(noChatLogs{s.reports})))
+}
+
+// sayRun has a response say which run it is of, by its RunID: the page puts a
+// run together from several, and another can be written over it between them.
+func sayRun(w http.ResponseWriter, id string) {
+	if id != "" {
+		w.Header().Set("X-Drsh-Run", id)
+	}
+}
+
+// runFile serves a file directly in the reports directory, or a replay's when
+// the page asks for it by its path as one name. A run's .json says
+// which run it is, read from the bytes sent: asked for on its own, it could
+// be that of a run written over the one the page got. It is not cached, as a
+// file of the same second would pass for the one the page has.
+func (s *Server) runFile(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if fi, err := fs.Stat(s.reports, name); s.RunID != nil && isReportName(name) && err == nil && fi.Mode().IsRegular() {
+		if data, err := fs.ReadFile(s.reports, name); err == nil {
+			sayRun(w, s.RunID(data))
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))
+			return
+		}
+	}
+	s.reportFiles().ServeHTTP(w, r)
+}
+
+// noChatLogs is the reports directory without its chat logs. The page reads
+// one through GET /api/chat, which refuses a symlink or a named pipe in its
+// place; the file server would follow the one and wait on the other.
+type noChatLogs struct{ fs.FS }
+
+func (n noChatLogs) Open(name string) (fs.File, error) {
+	if strings.HasSuffix(strings.ToLower(name), ".chat.jsonl") {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+	}
+	return n.FS.Open(name)
+}
+
+// plainTypes serves the reports directory with its types taken as given
 // and an SVG held to drawing: a chart opened on its own, outside the page's
 // <img>, is a document that could run script or load from elsewhere, and
 // the program's charts do neither, so no SVG served from here may.
-func reportFiles(h http.Handler) http.Handler {
+func plainTypes(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if strings.HasSuffix(strings.ToLower(r.URL.Path), ".svg") {

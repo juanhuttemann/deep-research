@@ -978,9 +978,9 @@ func TestAskGuards(t *testing.T) {
 	}
 	s := New(context.Background(), reports, nil)
 	asked := 0
-	s.Ask = func(context.Context, string, []Turn, string, string) (string, any, error) {
+	s.Ask = func(context.Context, string, []Turn, []Before, string, string) (string, any, []string, error) {
 		asked++
-		return "ok", nil, nil
+		return "ok", nil, nil, nil
 	}
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
@@ -1008,9 +1008,9 @@ func TestAskRendersTheAnswer(t *testing.T) {
 	s := New(context.Background(), fstest.MapFS{"r.json": {Data: sampleRunJSON}}, nil)
 	var gotRun, gotQ string
 	var gotTurns []Turn
-	s.Ask = func(_ context.Context, run string, turns []Turn, _, q string) (string, any, error) {
+	s.Ask = func(_ context.Context, run string, turns []Turn, _ []Before, _, q string) (string, any, []string, error) {
 		gotRun, gotTurns, gotQ = run, turns, q
-		return "It costs **12 euros** ([docs](https://a.example/acme)).\n\n<script>alert(1)</script>", nil, nil
+		return "It costs **12 euros** ([docs](https://a.example/acme)).\n\n<script>alert(1)</script>", nil, nil, nil
 	}
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
@@ -1145,9 +1145,9 @@ func TestEditGuards(t *testing.T) {
 		"plan.json": {Data: []byte(`{"question":"Plan?","sub_topics":[{"name":"a"}]}`)},
 	}, nil)
 	var got []string
-	s.Edit = func(run, action, _ string) (any, error) {
+	s.Edit = func(_ context.Context, run string, _ []Before, action, _ string) (any, []string, error) {
 		got = append(got, run+" "+action)
-		return map[string]int{"revision": 1}, nil
+		return map[string]int{"revision": 1}, nil, nil
 	}
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
@@ -1176,8 +1176,8 @@ func TestEditGuards(t *testing.T) {
 // With an edit saved, the report read is the revision's, not the .json's.
 func TestReportIsTheRevisionInEffect(t *testing.T) {
 	s := New(context.Background(), fstest.MapFS{"r.json": {Data: []byte(`{"version":"1","question":"Original?","timestamp":"2026-01-01T00:00:00Z","report":"the original"}`)}}, nil)
-	s.Active = func(_ *os.Root, _ string) (string, any, error) {
-		return "the **edit**", map[string]int{"revision": 2}, nil
+	s.Active = func(_ *os.Root, _ string) (string, any, string, error) {
+		return "the **edit**", map[string]int{"revision": 2}, "", nil
 	}
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
@@ -1196,7 +1196,7 @@ func TestReportIsTheRevisionInEffect(t *testing.T) {
 	}
 	b, _ = io.ReadAll(r.Body)
 	_ = r.Body.Close()
-	if strings.TrimSpace(string(b)) != `{"revision":2}` {
+	if strings.TrimSpace(string(b)) != `{"html":"\u003cp\u003ethe \u003cstrong\u003eedit\u003c/strong\u003e\u003c/p\u003e\n","revision":2}` {
 		t.Errorf("revision = %s", b)
 	}
 }
@@ -1282,8 +1282,12 @@ func TestRunsAndEndpointsRejectNonRunJSON(t *testing.T) {
 		"valid.cd34.partial.json":      {ModTime: now.Add(-3 * time.Minute), Data: sampleCheckpointJSON},
 	}
 	s := New(context.Background(), reports, nil)
-	s.Ask = func(context.Context, string, []Turn, string, string) (string, any, error) { return "ok", nil, nil }
-	s.Edit = func(string, string, string) (any, error) { return map[string]int{"revision": 1}, nil }
+	s.Ask = func(context.Context, string, []Turn, []Before, string, string) (string, any, []string, error) {
+		return "ok", nil, nil, nil
+	}
+	s.Edit = func(context.Context, string, []Before, string, string) (any, []string, error) {
+		return map[string]int{"revision": 1}, nil, nil
+	}
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
 
@@ -1762,6 +1766,99 @@ func TestCompareLeavesOutRunsWithNoReport(t *testing.T) {
 	} {
 		if got := compared(t, get, name); !slices.Equal(got, want) {
 			t.Errorf("%s is compared with %v, want %v", name, got, want)
+		}
+	}
+}
+
+// A run's saved conversation is served with its answers rendered, raw HTML
+// left out, and refused for what is not a finished run.
+func TestChatServesTheSavedConversation(t *testing.T) {
+	s := New(context.Background(), fstest.MapFS{"r.json": {Data: sampleRunJSON}, "plan.json": {Data: []byte(`{"question":"Plan?"}`)}}, nil)
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	get := func(name string) (int, string) {
+		t.Helper()
+		r, err := http.Get(srv.URL + "/api/chat/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = r.Body.Close() }()
+		b, _ := io.ReadAll(r.Body)
+		return r.StatusCode, strings.TrimSpace(string(b))
+	}
+	if code, _ := get("r.json"); code != http.StatusNotImplemented {
+		t.Errorf("with no hook = %d, want 501", code)
+	}
+	var turns []Turn
+	s.Chat = func(*os.Root, string) ([]Turn, string, error) { return turns, "", nil }
+	if code, body := get("r.json"); code != http.StatusOK || body != "[]" {
+		t.Errorf("a run never asked about = %d %s, want an empty list", code, body)
+	}
+	turns = []Turn{{Question: "q?", Answer: "**yes** <script>x</script>", Edit: "saved revision 1"}}
+	_, body := get("r.json")
+	var got []struct {
+		Turn
+		HTML string `json:"html"`
+	}
+	if err := json.Unmarshal([]byte(body), &got); err != nil || len(got) != 1 || got[0].Turn != turns[0] ||
+		!strings.Contains(got[0].HTML, "<strong>yes</strong>") || strings.Contains(got[0].HTML, "<script>") {
+		t.Errorf("chat = %s, %v", body, err)
+	}
+	for _, bad := range []string{"plan.json", "r.partial.json", "..%2Fr.json", "r.chat.jsonl"} {
+		if code, _ := get(bad); code != http.StatusBadRequest {
+			t.Errorf("GET /api/chat/%s = %d, want 400", bad, code)
+		}
+	}
+}
+
+// Recent runs had a run asked about today under the day it was made, where
+// /resume had it first. A run asked about before it was written, or never,
+// keeps its file's time.
+func TestRunsAreDatedByTheirLastQuestion(t *testing.T) {
+	now := time.Now()
+	s := New(context.Background(), fstest.MapFS{
+		"old.json": {Data: sampleRunJSON, ModTime: now.Add(-3 * time.Hour)},
+		"new.json": {Data: sampleRunJSON, ModTime: now.Add(-time.Hour)},
+		"not.json": {Data: sampleRunJSON, ModTime: now.Add(-2 * time.Hour)},
+	}, nil)
+	s.LastAsked = func(_ *os.Root, run string) time.Time {
+		return map[string]time.Time{"old.json": now, "new.json": now.Add(-4 * time.Hour)}[run]
+	}
+	got, err := s.listRuns()
+	if err != nil || len(got) != 3 || got[0].Name != "old.json" || !got[0].Modified.Equal(now) ||
+		!got[1].Modified.Equal(now.Add(-time.Hour)) || got[2].Name != "not.json" || !got[2].Modified.Equal(now.Add(-2*time.Hour)) {
+		t.Errorf("runs = %+v, %v; want the one asked about last first", got, err)
+	}
+}
+
+// The file server leaves chat logs to GET /api/chat, however their name is
+// put, a link in one's place included, and serves the rest as it did.
+func TestReportFilesLeaveOutChatLogs(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{"r.json": string(sampleRunJSON), "r.chat.jsonl": "secret", "r.md": "# r"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("r.json", filepath.Join(dir, "linked.chat.jsonl")); err != nil {
+		t.Logf("no link to try: %v", err)
+	}
+	s, closeRoot, err := NewDir(context.Background(), dir, nil, Hooks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeRoot() }()
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	for name, want := range map[string]int{"r.md": 200, "r.json": 200, "r.chat.jsonl": 404, "R.CHAT.JSONL": 404,
+		"r.chat.jsonl/": 404, "r%2Echat.jsonl": 404, "linked.chat.jsonl": 404} {
+		r, err := http.Get(srv.URL + "/reports/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = r.Body.Close()
+		if r.StatusCode != want {
+			t.Errorf("GET /reports/%s = %d, want %d", name, r.StatusCode, want)
 		}
 	}
 }

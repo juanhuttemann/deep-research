@@ -25,7 +25,8 @@ async function open(page, others, launched = []) {
     if (path === "/api/runs") return route.fulfill({ json: [] });
     if (path === "/api/run") { launched.push(route.request().postDataJSON()); return route.fulfill({ status: 202, body: "" }); }
     if (path === "/api/compare/tides.json") return route.fulfill({ json: others });
-    if (path === "/api/revision/tides.json") return route.fulfill({ json: { reshape: [{ key: "format", label: "format", value: "standard", choices: [{ value: "standard", label: "standard" }, { value: "brief", label: "brief" }] }] } });
+    if (path === "/api/revision/tides.json") return route.fulfill({ json: { html: html["tides.json"], reshape: [{ key: "format", label: "format", value: "standard", choices: [{ value: "standard", label: "standard" }, { value: "brief", label: "brief" }] }] } });
+    if (path === "/api/revision/tides-2.json") return route.fulfill({ json: { html: html["tides-2.json"] } });
     if (path.startsWith("/api/report/") && html[path.slice(12)]) return route.fulfill({ contentType: "text/html", body: html[path.slice(12)] });
     if (path.startsWith("/reports/") && saved[path.slice(9)]) return route.fulfill({ json: saved[path.slice(9)] });
     return route.fulfill({ status: 404, body: "" });

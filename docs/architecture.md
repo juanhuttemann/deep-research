@@ -682,13 +682,63 @@ reader, kind and digest, never the text. A read page is then compared with
 it (`compareText`) only when one version of the built-in reader made both,
 hashed as the `.json` keeps text (after a JSON round trip).
 
-In the terminal a run is a session (`cli/session.go`): the questions asked
-about it after the run, or after `/resume` reopens it, are appended to
-`<name>.chat.jsonl` beside its `.json` (`ui.AppendTurn`), and handed back
-to `agent.Chat` as its turns when it is reopened. The log is append-only so
-the run's own files are never rewritten. `ui.Sessions` lists the reports
+A run's questions are one conversation, kept in `<name>.chat.jsonl` beside
+its `.json`: the terminal session's (`cli/session.go`), `drsh ask`'s and the
+serve page's. `cli`'s `talk` appends each turn (`ui.AppendTurnInRoot`), and the
+saved ones are handed back to `agent.Chat` as its turns when the run is
+opened again. The log is append-only so the run's own files are never
+rewritten; an edit kept, dropped or undone without a question is a line with
+its note alone (`ui.NoteEditInRoot`), which `ui.LoadTurns` adds to the turn before
+it. It is written only when the log has a question, whatever the conversation
+it was made in holds (`--fresh`, a tab opened earlier). A conversation with
+no turn yet keeps the note for its first question, and one whose write
+failed waits for the next question or edit that is saved; the page sends
+those with each (`web.Before`) and is told which the log still lacks
+(`waiting`). It sends the oldest for saving, so the log has them in the order
+they were made, and those that did not fit and the model has yet to be told of
+as `later`, which are told and not saved. Each note has an id from its first write (`ui.Note`), which its
+line in the log keeps (`notes`). Only the log says whether it has a note: each
+write looks for those it is given in the file it writes, holding a lock on it
+(`lockChat`), and adds what is missing, so one sent again after a lost reply,
+or kept past a log's replacement, is there once. A lock that fails fails the
+write. On a disk with no locks the line is written without the notes it lacks,
+which keep waiting (`ui.NotesWait`). A line counts as saved only if the file
+it went to is still the run's log (`addChatLine`). Each question's line has
+the time it was asked, by which past runs are listed (`ui.LastAsked`). One
+saved before lines had a time goes by the file's, which the first edit noted
+on it writes down. The log is read and written through an `os.Root`, the
+server's open one for the page and, for a terminal conversation, the run's
+directory as opened when the run was read (`history`), and only when it is a
+regular file (`openChat`): a symlink, even one that stays in the directory, is
+refused.
+A question or edit made once another directory is at that path is refused
+(`talk.begin`), as the report's edits are read by it. So is one once another
+run was written over the conversation's, and an answer that comes after that is
+not saved: each write looks for the run beside the log it holds (`ours`).
+`/model` closes the conversation then rather than carry it over, and the page
+sends with each question and edit the run it loaded, by the `ui.RunID` that
+came with the `.json` (the `X-Drsh-Run` header, `runFile`), so a tab left open
+on the old run is refused and told to reload. Each line of the log has its
+run's `RunID` too (`run`), and only the lines of the run that is there are read
+(`ofRun`), also to date it, as a replacement can leave the log where it was.
+`/api/chat`, `/api/report` and `/api/revision` say by the same header which run
+they are of, and the page opens a run only when the revision is of the one it
+loaded and the conversation is not another's. It waits five seconds for the
+conversation (`chatWait`), headers and body. One that failed, was cut short or
+did not come in time leaves the report, the audit, Copy and Ask usable, with a
+message in the chat panel, unless its header already named another run: then
+the page refuses to open the run, as it does for a revision that names another
+or none. One that arrived whole has to name the run too.
+Lines saved before lines had one are read as the run's that the log goes on
+about. The report shown, the Markdown Copy gives and the revision's
+number come in that one `/api/revision` response, made from the same `.json` (`ui.MetaMarkdown`, `ui.RevisedMarkdown`): the `.md` files do not say
+which run they are of.
+The page reads the saved turns from `GET /api/chat/{name}`, and sends back
+with each question the latest of those it shows, so two tabs do not mix.
+Separately, the file server under `/reports/` refuses names ending in
+`.chat.jsonl`; it does not look at where any other name leads.
+`ui.Sessions` lists the reports
 directory's runs and checkpoints by the question at the head of each file.
-`ask` and the page keep no session.
 
 ## Providers
 

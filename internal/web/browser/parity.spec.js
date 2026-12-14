@@ -415,8 +415,7 @@ async function openSaved(page, saved) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: {} });
     case "/api/runs": return route.fulfill({ json: [] });
-    case "/api/report/ice.json": return route.fulfill({ contentType: "text/html", body: "<p>Ice floats.</p>" });
-    case "/api/revision/ice.json": return route.fulfill({ json: {} });
+    case "/api/revision/ice.json": return route.fulfill({ json: { html: "<p>Ice floats.</p>" } });
     case "/reports/ice.json": return route.fulfill({ json: { version: "1", question: "Why does ice float?",
       timestamp: "2026-01-01T00:00:00Z", report: "Ice floats.", citations: [], ...saved } });
     }
@@ -924,13 +923,9 @@ test("[run-validation] direct /?run= rejects non-run JSON without empty audit, a
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: {} });
     case "/api/runs": return route.fulfill({ json: [] });
-    case "/api/report/legacy.json": return route.fulfill({ contentType: "text/html", body: "<h2>Answer</h2><p>Legacy answer.</p>" });
-    case "/api/report/empty-report.json": return route.fulfill({ status: 404, body: "this run has no report" });
-    case "/api/report/server-rejected.json": return route.fulfill({ status: 400, body: "server-rejected.json is not a finished research run" });
-    case "/api/revision/legacy.json":
-    case "/api/revision/empty-report.json":
-    case "/api/revision/server-rejected.json":
-      return route.fulfill({ json: {} });
+    case "/api/revision/legacy.json": return route.fulfill({ json: { html: "<h2>Answer</h2><p>Legacy answer.</p>" } });
+    case "/api/revision/empty-report.json": return route.fulfill({ json: { html: "" } });
+    case "/api/revision/server-rejected.json": return route.fulfill({ status: 400, body: "server-rejected.json is not a finished research run" });
     }
     if (u.pathname.startsWith("/reports/")) {
       const name = decodeURIComponent(u.pathname.slice("/reports/".length));
@@ -954,7 +949,7 @@ test("[run-validation] direct /?run= rejects non-run JSON without empty audit, a
     expect(seen.filter(r => r.includes("/api/report/") || r.includes("/api/revision/") || r.endsWith(".md") || r.endsWith(".pdf"))).toEqual([]);
   }
 
-  // If the server still rejects /api/report/<name> with 400, show the error
+  // If the server still rejects /api/revision/<name> with 400, show the error
   // state instead of rendering an empty audit or enabling Ask.
   await page.goto("http://drsh.test/?run=server-rejected.json");
   await expect(page.locator("#outcome")).toBeVisible();
@@ -971,7 +966,7 @@ test("[run-validation] direct /?run= rejects non-run JSON without empty audit, a
   await expect(page.locator("#report")).toContainText("Legacy answer.");
   await expect(page.locator("#ask-go")).toBeEnabled();
 
-  // A valid finished run whose summarizer wrote nothing (404 from /api/report)
+  // A valid finished run whose summarizer wrote nothing
   // still opens its audit view normally.
   await page.goto("http://drsh.test/?run=empty-report.json");
   await expect(page.locator("#audit")).toBeVisible();
@@ -1191,8 +1186,7 @@ async function serveReports(page, reports) {
   for (const [name, { report, reshape, saved }] of Object.entries(reports)) {
     const sidecar = { question, title: "A headline", timestamp: "2026-01-01T00:00:00Z", report, citations: [], analysis: { claims: [] }, ...saved };
     await page.route("**/reports/" + name, route => route.fulfill({ json: sidecar }));
-    await page.route("**/api/report/" + name, route => report ? route.fulfill({ contentType: "text/html", body: "<p>" + report + "</p>" }) : route.fulfill({ status: 404, body: "" }));
-    await page.route("**/api/revision/" + name, route => route.fulfill({ json: reshape ? { reshape } : {} }));
+    await page.route("**/api/revision/" + name, route => route.fulfill({ json: { html: report ? "<p>" + report + "</p>" : "", ...(reshape ? { reshape } : {}) } }));
   }
 }
 const at = ms => new Date(Date.now() + ms).toISOString();
@@ -1247,4 +1241,474 @@ test("[reshape] a refused launch says why, and a run that cannot be reshaped has
   await expect(page.locator("#report")).toContainText("Quick.");
   await expect(page.locator("#reshape-btn")).toBeHidden();
   await expect(page.locator("#compare-btn")).toBeHidden();
+});
+
+// openChat opens a run whose conversation the server keeps in log, as drsh
+// serve does: GET /api/chat reads it and each question adds to it.
+async function openChat(page, log, asked = []) {
+  await page.route("**/api/chat/ice.json", route => Array.isArray(log) ? route.fulfill({ json: log }) : route.fulfill({ status: 500, body: log }));
+  await page.route("**/api/ask", route => {
+    const req = route.request().postDataJSON();
+    asked.push(req);
+    const turn = { question: req.question, answer: "It is **lighter**.", html: "<p>It is <strong>lighter</strong>.</p>" };
+    if (Array.isArray(log)) log.push(turn);
+    return route.fulfill({ json: turn });
+  });
+}
+// openSavedChat is openSaved with openChat's routes, added after its
+// catch-all so that they come before it.
+async function openSavedChat(page, log, asked) {
+  await openSaved(page, {});
+  await openChat(page, log, asked);
+  await page.reload();
+  await expect(page.locator("#report")).toContainText("Ice floats.");
+}
+
+test("[chat-history] a report opens with its saved questions, and one asked here is there after a reload", async ({ page }) => {
+  const asked = [], log = [
+    { question: "Say it shorter", answer: "Done.", edit: "proposed an edit; saved revision 1", html: '<p>Done.</p><img src="https://t.example/x.png"><script>window.pwned = 1</script>' },
+    { question: "And now?", answer: "Proposed.", edit: "proposed an edit", html: "<p>Proposed.</p>" },
+  ];
+  await openSavedChat(page, log, asked);
+  const turns = page.locator("#chat > li");
+  await expect(turns).toHaveCount(2);
+  await expect(turns.nth(0).locator(".q")).toHaveText("Say it shorter");
+  await expect(turns.nth(0).locator(".note")).toHaveText("Proposed an edit; saved revision 1.");
+  await expect(turns.nth(1).locator(".note")).toHaveText("Proposed an edit.");
+  // An earlier proposal is said, not offered; the answers are untrusted.
+  await expect(page.locator("#chat button, #chat img")).toHaveCount(0);
+  expect(await page.evaluate(() => window.pwned)).toBeUndefined();
+
+  await page.locator("#ask-q").fill("Why?");
+  await page.locator("#ask-go").click();
+  await expect(turns).toHaveCount(3);
+  await expect(turns.nth(2)).toContainText("It is lighter.");
+  expect(asked[0].turns.map(t => [t.question, t.edit])).toEqual([["Say it shorter", "proposed an edit; saved revision 1"], ["And now?", "proposed an edit"]]);
+  expect(asked[0].proposal).toBe("");
+  await page.reload();
+  await expect(turns).toHaveCount(3);
+  await expect(turns.nth(2).locator(".q")).toHaveText("Why?");
+  await expect(turns.nth(2).locator("strong")).toHaveText("lighter");
+});
+
+test("[chat-history] a long saved conversation is shown whole and sent cut", async ({ page }) => {
+  const asked = [], log = Array.from({ length: 12 }, (_, i) => ({ question: "q" + i, answer: "a".repeat(200000), html: "<p>a</p>" }));
+  await openSavedChat(page, log, asked);
+  await expect(page.locator("#chat > li")).toHaveCount(12);
+  await page.locator("#ask-q").fill("Why?");
+  await page.locator("#ask-go").click();
+  await expect(page.locator("#chat > li")).toHaveCount(13);
+  expect(asked[0].turns.map(t => t.question)).toEqual(["q4", "q5", "q6", "q7", "q8", "q9", "q10", "q11"]);
+  expect(JSON.stringify(asked[0]).length).toBeLessThan(100000);
+});
+
+test("[chat-history] a conversation that cannot be read says so, and the report still takes questions", async ({ page }) => {
+  await openSavedChat(page, "path escapes from parent", []);
+  await expect(page.locator("#ask-msg")).toHaveText("The earlier questions could not be read.");
+  await page.locator("#ask-q").fill("Why?");
+  await page.locator("#ask-go").click();
+  await expect(page.locator("#chat > li")).toContainText("It is lighter.");
+  await expect(page.locator("#ask-msg")).toHaveText("");
+});
+
+test("[chat-history] what was done to the report before a tab's first question goes with that question", async ({ page }) => {
+  const asked = [], undone = "undid revision 1; the original report is in effect";
+  const replies = [
+    { answer: "", html: "", error: "the provider refused", edit: { note: "proposed an edit", noteId: "n2", pending: true, proposal: "p1" }, waiting: [] },
+    { answer: "It was.", html: "<p>It was.</p>", waiting: [] },
+    { answer: "Yes.", html: "<p>Yes.</p>", waiting: [] },
+  ];
+  await openSaved(page, {});
+  await page.route("**/api/chat/ice.json", route => route.fulfill({ json: [] }));
+  await page.route("**/api/revision/ice.json", route => route.fulfill({ json: { revision: 1, html: "<p>Ice floats.</p>", markdown: "Ice floats." } }));
+  await page.route("**/api/edit", route => route.fulfill({ json: { edit: { note: undone, noteId: "n1", revision: 0 }, waiting: ["n1"] } }));
+  await page.route("**/api/ask", route => { asked.push(route.request().postDataJSON()); return route.fulfill({ json: replies[asked.length - 1] }); });
+  await page.reload();
+  await page.locator("#undo").click();
+  await expect(page.locator("#chat .note")).toHaveText("Undid revision 1; the original report is in effect.");
+  for (const q of ["Say it shorter", "Was it undone?", "Sure?"]) {
+    await expect(page.locator("#ask-go")).toBeEnabled();
+    await page.locator("#ask-q").fill(q);
+    await page.locator("#ask-go").click();
+    await expect.poll(() => asked.at(-1) && asked.at(-1).question).toBe(q);
+  }
+  expect(asked[0]).toMatchObject({ turns: [], before: [{ id: "n1", edit: undone, told: false }] });
+  // The question that failed has no turn either, but its edit is kept: both
+  // are sent though saved, as the log may be replaced before the next write.
+  expect(asked[1]).toMatchObject({ turns: [], before: [{ id: "n1", edit: undone, told: false }, { id: "n2", edit: "proposed an edit", told: false }] });
+  expect(asked[2].before).toEqual([]);
+  expect(asked[2].turns).toEqual([{ question: "Was it undone?", answer: "It was.", edit: "before it, " + undone + "; proposed an edit" }]);
+});
+
+test("[chat-history] an edit that could not be saved goes with each question until one is", async ({ page }) => {
+  const asked = [], undone = "undid revision 1; the original report is in effect";
+  await openSaved(page, {});
+  await page.route("**/api/chat/ice.json", route => route.fulfill({ json: [{ question: "First?", answer: "a", html: "<p>a</p>" }] }));
+  await page.route("**/api/revision/ice.json", route => route.fulfill({ json: { revision: 1, html: "<p>Ice floats.</p>", markdown: "Ice floats." } }));
+  await page.route("**/api/edit", route => route.fulfill({ json: { edit: { note: undone, noteId: "n1", revision: 0 }, waiting: ["n1"] } }));
+  // The reply to the second question is lost, and the third is the first the
+  // page learns was saved.
+  await page.route("**/api/ask", route => {
+    asked.push(route.request().postDataJSON());
+    if (asked.length === 2) return route.abort();
+    return route.fulfill({ json: { answer: "b", html: "<p>b</p>", waiting: asked.length > 2 ? [] : ["n1"] } });
+  });
+  await page.reload();
+  await expect(page.locator("#chat .q")).toHaveText(["First?"]);
+  await page.locator("#undo").click();
+  await expect(page.locator("#chat .note")).toHaveText("Undid revision 1; the original report is in effect.");
+  for (const q of ["Unsaved?", "Lost?", "Second?", "Third?"]) {
+    await expect(page.locator("#ask-go")).toBeEnabled();
+    await page.locator("#ask-q").fill(q);
+    await page.locator("#ask-go").click();
+    await expect.poll(() => asked.at(-1) && asked.at(-1).question).toBe(q);
+  }
+  // By its id the server knows one it saved before a reply was lost.
+  const waiting = { id: "n1", edit: undone, told: true };
+  expect(asked.map(a => a.before)).toEqual([[waiting], [waiting], [waiting], []]);
+  // The model is told once, on the question it followed.
+  expect(asked[3].turns.map(t => t.edit)).toEqual([undone, "", ""]);
+});
+
+// undoNote is the nth undo's note, of a length that 50 fill a request.
+const undoNote = n => ("undo " + n).padEnd(920, ".");
+// openOf opens ice.json with each response saying it is of the run that of
+// has for it.
+async function openOf(page, of) {
+  const as = id => ({ "X-Drsh-Run": id });
+  await openSaved(page, {});
+  await page.route("**/reports/ice.json", route => route.fulfill({ headers: as(of.audit), json: { version: "1", question: "Why does ice float?",
+    timestamp: "2026-01-01T00:00:00Z", report: "Ice floats.", citations: [] } }));
+  await page.route("**/api/chat/ice.json", route => route.fulfill({ headers: as(of.chat), json: [{ question: "And steel?", answer: "a", html: "<p>It sinks.</p>" }] }));
+  await page.route("**/api/revision/ice.json", route => route.fulfill({ headers: as(of.revision), json: { revision: 1, html: "<p>Report of " + of.revision + ".</p>", markdown: "Ice floats." } }));
+  await page.reload();
+}
+const allOf = id => ({ audit: id, chat: id, revision: id });
+
+for (const late of [["chat", "revision"], ["revision"], ["chat"]]) {
+  test("[chat-history] a run replaced while the page loads is not shown with the other's " + late.join(", "), async ({ page }) => {
+    const of = allOf("run1");
+    for (const part of late) of[part] = "run2";
+    await openOf(page, of);
+    await expect(page.locator("#outcome-msg")).toContainText("was replaced by another run while it was loading; reload the page");
+    await expect(page.locator("#chat li")).toHaveCount(0);
+    await expect(page.locator("#ask-go")).toBeDisabled();
+    await expect(page.locator("#audit")).toBeHidden();
+    Object.assign(of, allOf("run2"));
+    await page.reload();
+    await expect(page.locator("#report")).toContainText("Report of run2.");
+    await expect(page.locator("#chat li")).toHaveCount(1);
+    await expect(page.locator("#ask-go")).toBeEnabled();
+  });
+}
+
+test("[chat-history] a run replaced after an edit is not shown under the conversation", async ({ page }) => {
+  const of = allOf("run1");
+  await openOf(page, of);
+  await expect(page.locator("#report")).toContainText("Report of run1.");
+  await page.route("**/api/edit", route => {
+    Object.assign(of, allOf("run2"));
+    return route.fulfill({ json: { edit: { note: "undid revision 1", noteId: "n1", revision: 0 }, waiting: [] } });
+  });
+  await page.locator("#undo").click();
+  await expect(page.locator("#ask-msg")).toHaveText("The report was replaced by another run; reload the page.");
+  await expect(page.locator("#report")).toContainText("Report of run1.");
+});
+
+// The server found the run replaced while it read the revision: it answers with
+// an error that names no run, and Copy had the other's Markdown.
+for (const when of ["while the page loads", "after an edit"]) {
+  test("[chat-history] a revision that could not be read " + when + " leaves Copy without the other run's report", async ({ page }) => {
+    const of = allOf("run1"), loading = when === "while the page loads";
+    let replaced = loading;
+    await openOf(page, of);
+    await page.route("**/reports/ice.md", route => route.fulfill({ body: replaced ? "Report of run2." : "Report of run1." }));
+    await page.route("**/api/revision/ice.json", route => replaced ? route.fulfill({ status: 500, body: "replaced" })
+      : route.fulfill({ headers: { "X-Drsh-Run": "run1" }, json: { revision: 1, html: "<p>Report of run1.</p>", markdown: "Report of run1." } }));
+    await page.route("**/api/edit", route => {
+      replaced = true;
+      return route.fulfill({ json: { edit: { note: "undid revision 1", noteId: "n1", revision: 0 }, waiting: [] } });
+    });
+    await page.reload();
+    if (loading) {
+      await expect(page.locator("#outcome-msg")).toContainText("was replaced or could not be read again while it was loading; reload the page");
+      await expect(page.locator("#ask-go")).toBeDisabled();
+      expect(await page.evaluate(() => reportMd)).toBe(null);
+      return;
+    }
+    await expect(page.locator("#report")).toContainText("Report of run1.");
+    await page.locator("#undo").click();
+    await expect(page.locator("#ask-msg")).toHaveText("The report was replaced or could not be read again; reload the page.");
+    expect(await page.evaluate(() => reportMd)).toBe("Report of run1.");
+  });
+}
+
+// The conversation that could not be read took the report, the audit and Copy
+// with it.
+for (const [how, run, opens] of [["cut short", "run1", true], ["failed by the server", "run1", true], ["not found", "", true], ["refused as no run's", "", true], ["dropped", "", true], ["never answered", "", true], ["never finished", "run1", true],
+  ["cut short and another run's", "run2", false], ["never finished and another run's", "run2", false]]) {
+  test("[chat-history] a conversation " + how + (opens ? " leaves the report usable" : " is refused"), async ({ page }) => {
+    await openOf(page, allOf("run1"));
+    await expect(page.locator("#chat li")).toHaveCount(1);
+    await page.addInitScript(([how, run]) => {
+      const real = window.fetch;
+      window.fetch = (url, ...rest) => {
+        if (!String(url).startsWith("/api/chat/")) return real(url, ...rest);
+        if (how === "dropped") return Promise.reject(new TypeError("network"));
+        // As the browser does: a request still open rejects when its signal fires.
+        const signal = (rest[0] || {}).signal;
+        const stall = fail => { if (signal) signal.addEventListener("abort", () => fail(signal.reason)); };
+        if (how === "never answered") return new Promise((_, reject) => stall(reject));
+        if (how === "not found") return Promise.resolve(new Response("no", { status: 404 }));
+        if (how === "refused as no run's") return Promise.resolve(new Response("ice.json is not a finished research run", { status: 400 }));
+        const headers = { "X-Drsh-Run": run };
+        if (how === "failed by the server") return Promise.resolve(new Response("no", { status: 500, headers }));
+        return Promise.resolve(new Response(new ReadableStream({ start(c) {
+          c.enqueue(new TextEncoder().encode("["));
+          if (how.startsWith("never finished")) stall(e => c.error(e)); else c.error(new Error("cut"));
+        } }), { headers }));
+      };
+    }, [how, run]);
+    await page.reload();
+    // Over the page's wait for a conversation (chatWait).
+    const waited = { timeout: 10000 };
+    if (!opens) {
+      await expect(page.locator("#outcome-msg")).toContainText("was replaced by another run while it was loading", waited);
+      await expect(page.locator("#ask-go")).toBeDisabled();
+      return;
+    }
+    await expect(page.locator("#report")).toContainText("Report of run1.", waited);
+    await expect(page.locator("#outcome")).toBeHidden();
+    await expect(page.locator("#ask-msg")).toHaveText("The earlier questions could not be read.");
+    await expect(page.locator("#chat li")).toHaveCount(0);
+    await expect(page.locator("#ask-go")).toBeEnabled();
+    expect(await page.evaluate(() => reportMd)).toBe("Ice floats.");
+  });
+}
+
+// The server's answers for a replay: TestAReplaysReportIsServedToThePage.
+test("[chat-history] a replay opens from its permalink, without a conversation", async ({ page }) => {
+  const as = { "X-Drsh-Run": "run1" };
+  let revisionOf = as;
+  await openSaved(page, {});
+  await page.route("**/reports/replay%2Fice.json", route => route.fulfill({ headers: as, json: { version: "1", question: "Why does ice float again?",
+    timestamp: "2026-01-01T00:00:00Z", report: "Ice still floats.", citations: [] } }));
+  await page.route("**/api/revision/replay%2Fice.json", route => route.fulfill({ headers: revisionOf, json: { html: "<p>Ice still floats.</p>", markdown: "# Again" } }));
+  await page.route("**/api/chat/replay%2Fice.json", route => route.fulfill({ status: 400, body: "chat takes a run's .json name" }));
+  const url = "http://drsh.test/?run=" + encodeURIComponent("replay/ice.json");
+  await page.goto(url);
+  await expect(page.locator("#question")).toHaveText("Why does ice float again?");
+  await expect(page.locator("#report")).toContainText("Ice still floats.");
+  await expect(page.locator("#outcome")).toBeHidden();
+  await expect(page.locator("#revised")).toBeHidden();
+  await expect(page.locator("#reshape-btn")).toBeHidden();
+  await expect(page.locator("#chat li")).toHaveCount(0);
+  await expect(page.locator("#ask-msg")).toHaveText("");
+  expect(await page.evaluate(() => reportMd)).toBe("# Again");
+  // It is held to the run it loaded like any other.
+  revisionOf = { "X-Drsh-Run": "run2" };
+  await page.goto(url);
+  await expect(page.locator("#outcome-msg")).toContainText("was replaced by another run while it was loading");
+});
+
+// Another tab or the terminal can save or undo at any moment. Asked for apart,
+// the report shown was one revision's and what Copy gave another's.
+test("[chat-history] the report shown and the one copied are one revision, whatever is saved meanwhile", async ({ page }) => {
+  let revision = 0;
+  await openSaved(page, {});
+  await page.route("**/api/chat/ice.json", route => route.fulfill({ json: [] }));
+  // Each answer is the last that has its revision: a save follows it at once.
+  const next = () => ++revision;
+  await page.route("**/api/revision/ice.json", route => { const n = next(); return route.fulfill({ json: { revision: n, html: "<p>Revision " + n + ".</p>", markdown: "Revision " + n + "." } }); });
+  await page.route("**/api/report/ice.json", route => route.fulfill({ contentType: "text/html", body: "<p>Revision " + next() + ".</p>" }));
+  await page.route("**/api/edit", route => route.fulfill({ json: { edit: { note: "undid a revision", noteId: "n" + next(), revision: 99 }, waiting: [] } }));
+  await page.reload();
+  const same = async () => {
+    const copied = await page.evaluate(() => reportMd);
+    expect(await page.locator("#report").innerText()).toContain(copied);
+    await expect(page.locator("#revised-msg")).toContainText(copied.replace(".", ","));
+    return copied;
+  };
+  await expect(page.locator("#report")).toContainText("Revision");
+  const first = await same();
+  await page.locator("#undo").click();
+  await expect(page.locator("#report")).not.toContainText(first);
+  const again = await same();
+  expect(await page.evaluate(() => "Revision " + askRun.revision + ".")).toBe(again);
+});
+
+// A save had the report loaded again, and that load, slow, read a revision that
+// another tab saved meanwhile and this one then undid. The undo named the
+// revision the page took for shown, and the undone one was shown and copied.
+test("[chat-history] a slow load does not show a revision undone since", async ({ page }) => {
+  let active = 1, slow = null;
+  await openSaved(page, {});
+  await page.route("**/api/chat/ice.json", route => route.fulfill({ json: [] }));
+  await page.route("**/api/revision/ice.json", async route => {
+    const n = active, body = { revision: n, html: "<p>Revision " + n + ".</p>", markdown: "Revision " + n + "." };
+    if (n === 3) await new Promise(r => { slow = r; });
+    await route.fulfill({ json: body });
+  });
+  await page.route("**/api/ask", route => {
+    active = 3; // another tab's, right after this one's save of revision 2
+    return route.fulfill({ json: { answer: "Saved.", html: "<p>Saved.</p>", edit: { note: "saved revision 2", noteId: "n2", revision: 2 }, waiting: [] } });
+  });
+  await page.route("**/api/edit", route => {
+    active = 2;
+    return route.fulfill({ json: { edit: { note: "undid revision 3", noteId: "n3", revision: 2 }, waiting: [] } });
+  });
+  await page.reload();
+  await expect(page.locator("#report")).toContainText("Revision 1.");
+  await page.locator("#ask-q").fill("Save it");
+  await page.locator("#ask-go").click();
+  await expect.poll(() => !!slow).toBe(true);
+  await expect(page.locator("#ask-go")).toBeEnabled();
+  await page.locator("#undo").click();
+  await expect(page.locator("#report")).toContainText("Revision 2.");
+  const late = page.waitForResponse("**/api/revision/ice.json");
+  slow();
+  await (await late).finished();
+  // The page's own handling of it is over once a later task has run.
+  await page.evaluate(() => new Promise(r => setTimeout(r, 50)));
+  await expect(page.locator("#report")).toContainText("Revision 2.");
+  await expect(page.locator("#revised-msg")).toContainText("Revision 2,");
+  expect(await page.evaluate(() => [reportMd, askRun.revision])).toEqual(["Revision 2.", 2]);
+});
+
+// The .md files do not say which run they are of, and one replaced ahead of its
+// .json, or after the page had checked the rest, was what Copy gave.
+for (const revision of [0, 1]) {
+  test("[chat-history] Copy gives the open run's Markdown, not a replaced .md's, at revision " + revision, async ({ page }) => {
+    await openOf(page, allOf("run1"));
+    await page.route("**/reports/*.md", route => route.fulfill({ body: "Report of run2." }));
+    await page.route("**/api/revision/ice.json", route => route.fulfill({ headers: { "X-Drsh-Run": "run1" },
+      json: { revision, html: "<p>Report of run1.</p>", markdown: "# Ice\n\nReport of run1, revision " + revision + ".", md: revision ? "ice.r1.md" : undefined } }));
+    await page.route("**/api/edit", route => route.fulfill({ json: { edit: { note: "undid revision 1", noteId: "n1", revision: 9 }, waiting: [] } }));
+    await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async text => { window.copied = text; } } }));
+    await page.reload();
+    const copied = async () => {
+      await page.evaluate(() => { window.copied = null; });
+      await page.locator("#copy").click();
+      return page.evaluate(() => window.copied);
+    };
+    await expect(page.locator("#report")).toContainText("Report of run1.");
+    expect(await copied()).toBe("# Ice\n\nReport of run1, revision " + revision + ".");
+    if (!revision) return;
+    // And again once an edit has the report loaded anew.
+    const again = page.waitForResponse("**/api/revision/ice.json");
+    await page.locator("#undo").click();
+    await again;
+    await expect(page.locator("#undo")).toBeEnabled();
+    expect(await copied()).toBe("# Ice\n\nReport of run1, revision 1.");
+  });
+}
+
+test("[chat-history] a question and an edit say which run the tab loaded", async ({ page }) => {
+  const sent = [];
+  await openSaved(page, {});
+  await page.route("**/api/chat/ice.json", route => route.fulfill({ headers: { "X-Drsh-Run": "run1" }, json: [] }));
+  await page.route("**/api/revision/ice.json", route => route.fulfill({ headers: { "X-Drsh-Run": "run1" }, json: { revision: 1, html: "<p>Ice floats.</p>", markdown: "Ice floats." } }));
+  for (const url of ["**/api/ask", "**/api/edit"]) {
+    await page.route(url, route => { sent.push(route.request().postDataJSON().loaded, route.request().postData().length < 1000); return route.fulfill({ status: 409, body: "reload the page" }); });
+  }
+  // However long the report is, what is sent of it is the name it came with.
+  await page.route("**/reports/ice.json", route => route.fulfill({ headers: { "X-Drsh-Run": "run1" }, json: { version: "1",
+    question: "Why does ice float?", timestamp: "2026-01-01T00:00:00Z", report: "Ice floats. ".repeat(200000), citations: [] } }));
+  await page.reload();
+  await page.locator("#undo").click();
+  await expect(page.locator("#ask-msg")).toHaveText("reload the page");
+  await expect(page.locator("#ask-go")).toBeEnabled();
+  await page.locator("#ask-q").fill("Why?");
+  await page.locator("#ask-go").click();
+  await expect.poll(() => sent.length).toBe(4);
+  expect(sent).toEqual(["run1", true, "run1", true]);
+});
+
+test("[chat-history] edits that cannot be saved never fill up a question, and saved ones are not sent again", async ({ page }) => {
+  const asked = [];
+  let undone = 0;
+  await openSaved(page, {});
+  await page.route("**/api/chat/ice.json", route => route.fulfill({ json: [{ question: "First?", answer: "a", html: "<p>a</p>" }] }));
+  await page.route("**/api/revision/ice.json", route => route.fulfill({ json: { revision: 1, html: "<p>Ice floats.</p>", markdown: "Ice floats." } }));
+  await page.route("**/api/edit", route => { undone++; return route.fulfill({ json: { edit: { note: undoNote(undone), noteId: "n" + undone, revision: 1 }, waiting: ["n" + undone, ...route.request().postDataJSON().before.map(b => b.id)] } }); });
+  // Each question saves its own edit, and all it was sent but the first.
+  await page.route("**/api/ask", route => { asked.push(route.request().postDataJSON()); return route.fulfill({ json: { answer: "b", html: "<p>b</p>", edit: { note: "proposed an edit", noteId: "q" + asked.length }, waiting: ["n1"] } }); });
+  await page.reload();
+  await expect(page.locator("#chat .q")).toHaveText(["First?"]);
+  for (let i = 1; i <= 70; i++) {
+    await page.locator("#undo").click();
+    await expect(page.locator("#chat .note")).toHaveCount(i);
+    await expect(page.locator("#undo")).toBeEnabled();
+  }
+  for (const q of ["Second?", "Third?", "Fourth?"]) {
+    await page.locator("#ask-q").fill(q);
+    await page.locator("#ask-go").click();
+    await expect.poll(() => asked.at(-1) && asked.at(-1).question).toBe(q);
+    await expect(page.locator("#ask-go")).toBeEnabled();
+  }
+  const ids = from => Array.from({ length: 70 }, (_, i) => "n" + (i + 1)).slice(from);
+  expect(asked.map(a => a.before.map(b => b.id))).toEqual([ids(0).slice(0, 50), ["n1", ...ids(50)], ["n1"]]);
+  // What was done to the report goes with its question too, cut to the latest.
+  expect(asked[0].turns[0].edit.length).toBeLessThanOrEqual(8200);
+});
+
+test("[chat-history] edits that cannot be saved do not keep later ones from the model", async ({ page }) => {
+  const asked = [];
+  let undone = 0;
+  await openSaved(page, {});
+  await page.route("**/api/chat/ice.json", route => route.fulfill({ json: [] }));
+  await page.route("**/api/revision/ice.json", route => route.fulfill({ json: { revision: 1, html: "<p>Ice floats.</p>", markdown: "Ice floats." } }));
+  // Nothing is ever saved.
+  const waiting = route => route.request().postDataJSON().before.map(b => b.id);
+  await page.route("**/api/edit", route => { undone++; return route.fulfill({ json: { edit: { note: undoNote(undone), noteId: "n" + undone, revision: 1 }, waiting: ["n" + undone, ...waiting(route)] } }); });
+  await page.route("**/api/ask", route => { asked.push(route.request().postDataJSON()); return route.fulfill({ json: { answer: "b", html: "<p>b</p>", waiting: waiting(route) } }); });
+  await page.reload();
+  for (let i = 1; i <= 70; i++) {
+    await page.locator("#undo").click();
+    await expect(page.locator("#chat .note")).toHaveCount(i);
+    await expect(page.locator("#undo")).toBeEnabled();
+  }
+  for (const q of ["First?", "Second?", "Third?"]) {
+    await page.locator("#ask-q").fill(q);
+    await page.locator("#ask-go").click();
+    await expect.poll(() => asked.at(-1) && asked.at(-1).question).toBe(q);
+    await expect(page.locator("#ask-go")).toBeEnabled();
+  }
+  const ids = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => "n" + (from + i));
+  const told = a => a.before.filter(b => !b.told).map(b => b.id);
+  // All are told with the first question, though only the oldest are for saving.
+  expect(asked.map(told)).toEqual([ids(1, 70), [], []]);
+  expect(asked[0].before.filter(b => !b.later).map(b => b.id)).toEqual(ids(1, 50));
+  expect(asked[1].before.map(b => b.id)).toEqual(ids(1, 50));
+  expect(asked[1].turns[0].edit.endsWith(undoNote(70))).toBe(true);
+});
+
+test("[chat-history] edits saved late are saved in the order they were made", async ({ page }) => {
+  const log = [];
+  let undone = 0, asked = 0;
+  await openSaved(page, {});
+  await page.route("**/api/chat/ice.json", route => route.fulfill({ json: [] }));
+  await page.route("**/api/revision/ice.json", route => route.fulfill({ json: { revision: 1, html: "<p>Ice floats.</p>", markdown: "Ice floats." } }));
+  const before = route => route.request().postDataJSON().before;
+  await page.route("**/api/edit", route => { undone++; return route.fulfill({ json: { edit: { note: undoNote(undone), noteId: "n" + undone, revision: 1 }, waiting: ["n" + undone, ...before(route).map(b => b.id)] } }); });
+  // The first question cannot be saved either; the later ones are, as the
+  // server does it: what is for saving and not there yet, as it was sent.
+  await page.route("**/api/ask", route => {
+    const all = before(route), ok = ++asked > 1;
+    if (ok) log.push(...all.filter(b => !b.later && !log.includes(b.id)).map(b => b.id));
+    return route.fulfill({ json: { answer: "b", html: "<p>b</p>", waiting: all.filter(b => b.later || !ok).map(b => b.id) } });
+  });
+  await page.reload();
+  for (let i = 1; i <= 70; i++) {
+    await page.locator("#undo").click();
+    await expect(page.locator("#chat .note")).toHaveCount(i);
+    await expect(page.locator("#undo")).toBeEnabled();
+  }
+  for (const n of [1, 2, 3]) {
+    await page.locator("#ask-q").fill("Question " + n + "?");
+    await page.locator("#ask-go").click();
+    await expect.poll(() => asked).toBe(n);
+    await expect(page.locator("#ask-go")).toBeEnabled();
+  }
+  expect(log).toEqual(Array.from({ length: 70 }, (_, i) => "n" + (i + 1)));
 });

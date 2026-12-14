@@ -57,9 +57,9 @@ var ErrStale = errors.New("the report was changed in another session since this 
 // edits let an edit of the old report through on their head alone.
 var ErrReplaced = errors.New("the report was replaced by a new run of the same question; this edit was of the report it replaced")
 
-// runIdentity names a run by when it was made and what it wrote: the path
+// RunID names a run, in a few bytes, by when it was made and what it wrote: the path
 // alone cannot tell a run from one written over it.
-func runIdentity(m *Meta) string {
+func RunID(m *Meta) string {
 	sum := sha256.Sum256(fmt.Appendf(nil, "%s\x00%s\x00%s", m.Timestamp.UTC().Format(time.RFC3339Nano), m.Question, m.Report))
 	return hex.EncodeToString(sum[:12])
 }
@@ -71,7 +71,13 @@ func sameRun(path string, m *Meta) error {
 	if err != nil {
 		return err
 	}
-	if runIdentity(cur) != runIdentity(m) {
+	return SameRun(cur, m)
+}
+
+// SameRun is ErrReplaced when cur is another run than m, read from the same
+// place before.
+func SameRun(cur, m *Meta) error {
+	if RunID(cur) != RunID(m) {
 		return ErrReplaced
 	}
 	return nil

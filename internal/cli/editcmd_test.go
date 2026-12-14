@@ -130,17 +130,16 @@ func TestEditCommandsAskNoModel(t *testing.T) {
 			if strings.Count(errOut, "error: no edit is pending") != 2 {
 				t.Errorf("/diff and /save with nothing pending: stderr = %q", errOut)
 			}
-			turns, err := ui.LoadTurns(path)
+			turns, err := ui.LoadTurns(path, "")
 			if err != nil {
 				t.Fatal(err)
 			}
-			// `drsh ask` keeps no log; the session's has the questions alone.
-			want := 0
-			if name == "session" {
-				want = 5
+			// The commands are on the turns before them, not turns of their own.
+			if len(turns) != 5 {
+				t.Fatalf("%d turns logged, want the 5 questions: %+v", len(turns), turns)
 			}
-			if len(turns) != want {
-				t.Errorf("%d turns logged, want %d: %+v", len(turns), want, turns)
+			if turns[0].Edit != "proposed an edit; saved revision 1" || turns[3].Edit != "proposed an edit; discarded the proposed edit" {
+				t.Errorf("the commands are not noted on their turns: %+v", turns)
 			}
 			for _, turn := range turns {
 				if strings.HasPrefix(turn.Question, "/") {
@@ -169,10 +168,7 @@ func TestEditCommandBeforeAnyQuestion(t *testing.T) {
 			}
 			wantRequest(t, *bodies, 0, []string{"Acme is fast.", "undid revision 1"}, []string{"(Revision 1, edited"})
 			wantRequest(t, *bodies, 1, []string{"before it, undid revision 1"}, []string{"Before this question"})
-			if name != "session" {
-				return
-			}
-			turns, err := ui.LoadTurns(path)
+			turns, err := ui.LoadTurns(path, "")
 			if err != nil || len(turns) != 2 || !strings.HasPrefix(turns[0].Edit, "before it, undid revision 1") || turns[1].Edit != "" {
 				t.Errorf("turns = %+v, %v; want the two questions, the undo noted on the first", turns, err)
 			}
@@ -194,6 +190,7 @@ func TestEditCommandNoteSurvivesAModelSwitch(t *testing.T) {
 	cmd.SetErr(&bytes.Buffer{})
 	cmd.SetContext(t.Context())
 	s := newSession(cmd, editCmdDeps(first), false)
+	t.Cleanup(s.leave)
 	s.reopen(path)
 	s.editCommand("/undo")
 	s.reconnect(editCmdDeps(second))

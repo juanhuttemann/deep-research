@@ -110,7 +110,7 @@ func Reshape(ctx context.Context, opts Options, path string, m *Meta) (RunResult
 	// As saved: a verdict may name its source by its number among the
 	// findings, whose order the .json does not keep.
 	out.Pages, out.Passages = m.Pages, m.Passages
-	out.ReshapedFrom = &ReshapeSource{Run: filepath.Base(path), ID: runIdentity(m), Failed: strings.HasPrefix(m.Error, reportFailed)}
+	out.ReshapedFrom = &ReshapeSource{Run: filepath.Base(path), ID: RunID(m), Failed: strings.HasPrefix(m.Error, reportFailed)}
 	res := RunResult{Report: result, Plan: &Plan{Question: m.Question, Title: m.Title, Depth: DepthMode{Key: m.Depth}, Report: o.Report}}
 	res.MDPath, res.PDFPath, res.JSONPath, res.ChartPaths = o.writeArtifacts(result, out)
 	o.announce(result, res)

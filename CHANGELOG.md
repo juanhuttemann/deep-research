@@ -12,6 +12,29 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   call, as the serve page's buttons do. `/diff` prints the pending edit
   whole. The `/` menu under the `ask ▸` box lists them, and the note under a
   pending edit names them.
+- Follow-up questions about a run are one conversation wherever they are
+  asked. The serve page and `drsh ask` now save them in the run's
+  `<name>.chat.jsonl`, as the terminal session did, and continue from what is
+  there: a report opened or reloaded on the page shows its earlier questions
+  and answers, and `/resume` shows those asked on the page. An edit applied,
+  discarded or undone by a button or a command is saved with the question
+  before it. Recent runs on the page orders a run by its last question, as
+  `/resume` does.
+- `drsh ask --fresh` asks without the run's earlier questions. They stay
+  saved.
+
+### Changed
+
+- `drsh ask`, with `-p` too, gives the model the run's earlier questions and
+  answers. A script that needs each question answered on its own should pass
+  `--fresh`.
+- A run's `.chat.jsonl` that is a symlink, or otherwise not a regular file, is
+  no longer read or written. Questions are still answered, with a warning.
+- The serve page's `/reports/` no longer serves `.chat.jsonl` files. A run's
+  questions and answers are at `/api/chat/<name>.json`.
+- Copy report on the serve page makes the Markdown from the saved run and the
+  revision in effect instead of reading the `.md` file. Changes made to the
+  `.md` by hand are no longer copied.
 
 ### Fixed
 

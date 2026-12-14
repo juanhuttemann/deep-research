@@ -397,7 +397,7 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 					openPage(url, log)
 				}
 			}
-			talks := newWebTalks(load, reports)
+			talks := newWebTalks(load, reports, log)
 			// A run and a question load the configuration themselves, so a
 			// "!command" key is as fresh as a run from the terminal has it.
 			// The page's own views ask often and send no key: they load
@@ -407,19 +407,22 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 			kbBase := webKBBase(reports)
 			return web.Serve(cmd.Context(), addr, reports, webRun(load, reports, log),
 				web.Hooks{
-					Ask:      talks.ask,
-					Info:     webInfo(shown),
-					Plan:     webPlan,
-					Models:   models.list,
-					SetModel: models.pick,
-					Pin:      webPin(load),
-					Edit:     talks.edit,
-					Active:   talks.active,
-					KBSearch: webKBSearch(kbBase),
-					KBShow:   webKBShow(kbBase),
-					KBCheck:  webKBCheck(kbBase),
-					Locked:   webCheckpointLocked,
-					Lock:     webCheckpointLock,
+					Ask:       talks.ask,
+					Chat:      talks.turns,
+					LastAsked: ui.LastAsked,
+					RunID:     webRunID,
+					Info:      webInfo(shown),
+					Plan:      webPlan,
+					Models:    models.list,
+					SetModel:  models.pick,
+					Pin:       webPin(load),
+					Edit:      talks.edit,
+					Active:    talks.active,
+					KBSearch:  webKBSearch(kbBase),
+					KBShow:    webKBShow(kbBase),
+					KBCheck:   webKBCheck(kbBase),
+					Locked:    webCheckpointLocked,
+					Lock:      webCheckpointLock,
 				},
 				ready)
 		},

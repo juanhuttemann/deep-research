@@ -105,7 +105,7 @@ func TestReshapeSavesTheRunsEvidence(t *testing.T) {
 	path, m := reshapeRun(t, nil)
 	w := &reportWriter{fakeAssistant: fakeAssistant{summary: "## Why\n\nAcme is fast."}}
 	got, _ := reshapeTo(t, w, path, m, ReportSpec{Format: "brief", Words: 400, Tables: "none"})
-	if got.ReshapedFrom == nil || *got.ReshapedFrom != (ReshapeSource{Run: filepath.Base(path), ID: runIdentity(m)}) {
+	if got.ReshapedFrom == nil || *got.ReshapedFrom != (ReshapeSource{Run: filepath.Base(path), ID: RunID(m)}) {
 		t.Errorf("reshaped_from = %+v", got.ReshapedFrom)
 	}
 	if got.ReportSpec != (ReportSpec{Format: "brief", Words: 400, Tables: "none"}) {
