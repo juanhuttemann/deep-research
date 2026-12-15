@@ -77,22 +77,10 @@ drsh setup
 drsh -p "What are the latest advances in fusion energy?"
 ```
 
-`drsh setup` asks three things, explains each choice, and saves nothing until
-you confirm:
-
-| Step | Choices |
-| ---- | ------- |
-| Model | any provider's model; a free OpenRouter key (no card) is at <https://openrouter.ai/keys> |
-| Web search | public SearXNG (the default), a local SearXNG in Docker, your own SearXNG, [Exa](https://exa.ai), [Tavily](https://tavily.com), [Brave](https://brave.com/search/api/) |
-| Page extraction | built-in reader (HTML and PDFs), Firecrawl, Exa, Tavily, or snippets only |
-
-To change one part later:
-
-```bash
-drsh setup model      # only the model
-drsh setup search     # only the web search
-drsh setup scraper    # only page extraction
-```
+`drsh setup` asks for a model (a free OpenRouter key, no card, is at
+<https://openrouter.ai/keys>), a web search and page extraction, and saves
+nothing until you confirm. The default search needs no setup; the options are
+under [Search](#search).
 
 Something off? `drsh doctor` checks the model, search and scraper with one
 cheap request each.
@@ -181,31 +169,37 @@ both times, the result says whether its text changed. Details:
 
 ## Search
 
-Choose with `drsh setup search`:
+`drsh setup search` picks the search:
 
-| Search | Cost | Notes |
-| ------ | ---- | ----- |
-| Public SearXNG (default) | free | nothing to install; third parties see the queries, and often refuse a run partway |
-| Local SearXNG in Docker | free | **recommended**: private and more reliable; setup writes the files, you start it with one `docker compose` command |
-| Your own SearXNG | free | one address or several |
-| Exa, Tavily | per search | hosted; each result comes with its page text |
-| Brave | per search | hosted, its own index; snippets only, so the page reader reads the pages unless set to none |
-| No search | free | the model suggests URLs and drsh fetches them; a page that cannot be fetched is marked unverified |
+- **Free, no setup:** public SearXNG, the default. Third parties see the
+  queries, and often refuse a run partway.
+- **Self-hosted, free:** a local SearXNG in Docker (**recommended**: private
+  and more reliable; setup writes the files, one `docker compose` command
+  starts it), or your own SearXNG at one address or several.
+- **Hosted API, paid per search, needs an API key:** [Exa](https://exa.ai)
+  and [Tavily](https://tavily.com) return each result's page text;
+  [Brave](https://brave.com/search/api/) searches its own index and returns
+  snippets only, so the page reader below reads the pages.
+- **No search:** the model suggests URLs and drsh fetches them.
 
-Page extraction (`drsh setup scraper`) reads each result's full page, so a
-claim is checked against the page and not just its search snippet: the
-built-in reader, Firecrawl (self-hosted and free, or hosted), Exa or Tavily.
-The built-in reader is free, needs nothing installed, and reads HTML and
-text-based PDFs; for PDFs with complex tables or columns it can use
-[LiteParse](docs/services.md#reading-pdfs-with-liteparse-optional), which is
-optional. Self-hosting Firecrawl: [docs/services.md](docs/services.md).
+Try the default; for regular use, run the local SearXNG.
 
-When a search fails (rate limit, bot challenge, outage) or finds nothing on
-the subject, the model suggests up to three URLs and drsh fetches them. Only
-pages that load are kept, and nothing the model wrote about a page counts as
-evidence. If none load, the failure is reported with its reason. A run cut
-short by a limit can be finished later with `--resume`, which runs only the
-searches that failed or never finished, then the analysis and what follows.
+`drsh setup scraper` picks what reads each result's full page, so a claim is
+checked against the page and not just its snippet:
+
+- **Free, no setup:** the built-in reader, for HTML and text-based PDFs
+  ([LiteParse](docs/services.md#reading-pdfs-with-liteparse-optional),
+  optional, for PDFs with complex tables or columns).
+- **Self-hosted, free:** [Firecrawl](docs/services.md#3-add-firecrawl-optional).
+- **Hosted API, paid, needs an API key:** Firecrawl, Exa or Tavily.
+- **None:** claims are checked against search snippets only.
+
+### When a search fails
+
+When a search is refused, rate-limited, down or finds nothing on the subject,
+the model suggests up to three URLs and drsh keeps only the pages that load
+([details](docs/configuration.md#when-search-fails)). `--resume` finishes a run
+cut short, running only the searches that failed or never finished.
 
 ## Models
 
