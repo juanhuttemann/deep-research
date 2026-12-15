@@ -2877,7 +2877,10 @@ async function loadAudit(name) {
   }
   const rev = revisionIn(revision);
   meta = parsed;
-  reportMd = (rev && rev.markdown) ?? meta.report;
+  // Copy gives what the revision's response gives, or nothing: with the report
+  // not loaded, the .json's text would be copied from another response, in
+  // another form, beside the error that says there is none.
+  reportMd = rev ? rev.markdown ?? meta.report : "";
   resetAsk(name);
   // Sent with each question and edit (web.Loaded): the name alone does not
   // tell this run from another written over it.

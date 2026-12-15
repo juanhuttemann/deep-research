@@ -1711,6 +1711,21 @@ for (const revision of [0, 1]) {
   });
 }
 
+// A revision that could not be read, from a server that names no run, said the
+// report could not be loaded while Copy still gave the .json's report text.
+for (const [how, fulfil] of [["fails", { status: 500, body: "no" }], ["is not JSON", { contentType: "text/plain", body: "not json" }]]) {
+  test("[chat-history] Copy gives nothing when the report's revision " + how, async ({ page }) => {
+    await openSaved(page, {});
+    await page.route("**/api/revision/ice.json", route => route.fulfill(fulfil));
+    await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async text => { window.copied = text; } } }));
+    await page.reload();
+    await expect(page.locator("#report")).toContainText("Could not load the report");
+    await page.locator("#copy").click();
+    await expect(page.locator("#copy")).toHaveText("copied");
+    expect(await page.evaluate(() => window.copied)).toBe("");
+  });
+}
+
 test("[chat-history] a question and an edit say which run the tab loaded", async ({ page }) => {
   const sent = [];
   await openSaved(page, {});
