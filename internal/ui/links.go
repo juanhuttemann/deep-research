@@ -365,7 +365,9 @@ func (d *Driver) claimLinked(link, at string) bool {
 	}
 	// The run may cite link already, as a search's snippet.
 	fresh = d.claimSource(link) && fresh
-	d.noteInFull(link)
+	// The alias first: once link is noted, a search may skip it and record
+	// its query under link's key, which only the alias leads to the page.
 	d.aliasURL(link, at)
+	d.noteInFull(link)
 	return fresh
 }

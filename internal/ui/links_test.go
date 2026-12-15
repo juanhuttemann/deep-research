@@ -235,3 +235,21 @@ func TestGapsForbidAbsenceClaims(t *testing.T) {
 		}
 	}
 }
+
+// An http:// link to a page the run read over https:// is the same page:
+// offering it spent a follow-up on a page the run had.
+func TestLinkToPageReadOverHTTPSIsNotOffered(t *testing.T) {
+	d := NewDriver(&fakeAssistant{}, &MultiSink{}, nil, 1)
+	httpLimits := "http" + strings.TrimPrefix(limitsURL, "https")
+	findings := []agent.Finding{
+		{Status: "ok", Title: "WidgetDB", URL: hubURL, Links: []tools.PageLink{{URL: httpLimits, Text: "Row size limits"}}},
+		{Status: "ok", Title: "Limits", URL: limitsURL},
+	}
+	if got := d.unreadLinks(findings); len(got) != 0 {
+		t.Errorf("page among the findings: offered %+v", got)
+	}
+	d.noteInFull(limitsURL)
+	if got := d.unreadLinks(findings[:1]); len(got) != 0 {
+		t.Errorf("page read in full: offered %+v", got)
+	}
+}
