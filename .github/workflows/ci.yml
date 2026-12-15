@@ -152,8 +152,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Filter status/conclusion locally: the Actions API ?status=success
+          # filter can omit recently completed runs while the unfiltered list
+          # already reports status=completed and conclusion=success.
           passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$GITHUB_WORKFLOW" \
-            --branch main --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+            --branch main --commit "$GITHUB_SHA" \
+            --json databaseId,status,conclusion \
+            --jq '[.[] | select(.status == "completed" and .conclusion == "success")] | length')
           if [ "$passed" -eq 0 ]; then
             echo "::error::No successful CI run on main for $GITHUB_SHA. Push the commit to main, wait for its CI to pass, then re-run this job."
             exit 1
