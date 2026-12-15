@@ -715,7 +715,7 @@ mark { background: var(--yellow); color: var(--bg); }
         <button id="start" class="btn primary" type="button" data-launch>start research</button>
       </div>
     </div>
-    <p id="brief-msg" class="form-msg" role="alert"></p>
+    <p id="brief-msg" class="form-msg" role="alert" data-feature="refine-grown"></p>
   </section>
 
   <!-- clarifying questions: what the question leaves open, asked before the
@@ -1346,6 +1346,10 @@ let refineCost = null;
 // refining is a run that changes the plan under review, and refineFrom that
 // plan in the tab that asked, back on screen if the change is not made.
 let refining = false, refineFrom = null;
+// grownNote is what the change said when it grew the plan past its tier
+// (ui.GrownNote, sent as an info event with code ui.PlanGrown; the
+// planner's progress lines are info events too): shown with the changed plan.
+let grownNote = "";
 // The plan a change was asked of, for this tab's reload while it is made:
 // the run's events carry the new plan only.
 function keepDraft(d) {
@@ -1913,7 +1917,7 @@ function handle(e) {
     preparing = "";
     reset(); setRunning(true); loadSetup();
     planning = !!e.plan_only; madePlan = null; planStamp = e.time; instantRun = false; reshaping = !!e.reshape;
-    clarifying = !!e.clarify_only; asked = null; askedCost = null; refineCost = null; runAsked = e;
+    clarifying = !!e.clarify_only; asked = null; askedCost = null; refineCost = null; grownNote = ""; runAsked = e;
     refining = planning && !!e.refine;
     holdReview(false);
     if (!refining) { refineFrom = null; keepDraft(null); }
@@ -1956,6 +1960,7 @@ function handle(e) {
     pushAct(e, "", e.detail ? "▸ " + e.detail.split("\n")[0] : "");
     break;
   case "info":
+    if (refining && e.code === "plan-grown") grownNote = e.detail || "";
     if (e.transient) { if (!calls.size) status(e.detail); } else pushAct(e, e.sub_id, e.detail, { info: true });
     break;
   case "subagent": agent(e); break;
@@ -1990,7 +1995,9 @@ function done(e) {
     // A change to the plan was launched from the plan, not from the
     // question: what the plan was asked with stays.
     if (refining) { refineFrom = null; keepDraft(null); $("refine-text").value = ""; } else planAsked = runAsked;
-    showBrief(madePlan); return;
+    showBrief(madePlan);
+    if (refining && grownNote) $("brief-msg").textContent = grownNote;
+    return;
   }
   // A change that failed or was cancelled leaves the plan it was asked of,
   // as it stood here: to the run view, the plan under review was lost.

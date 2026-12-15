@@ -789,6 +789,52 @@ func TestAnswersReachThePlan(t *testing.T) {
 	}
 }
 
+// --answers takes what --clarify-only -o wrote as it is, a file or stdin,
+// as --plan takes a plan: only inline JSON was read, so a script had to put
+// the file's contents on the command line. Inline JSON stays, which the
+// serve page passes.
+func TestAnswersReadAFileOrStdin(t *testing.T) {
+	dir := t.TempDir()
+	answers := `{"questions":[{"id":"q1","text":"Which market?","options":["US","EU"]}],"answers":[{"question":"Which market?","answer":"EU"}]}`
+	path := filepath.Join(dir, "answers.json")
+	if err := os.WriteFile(path, []byte("\n"+answers+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run := func(stdin, value string) (string, error) {
+		cfg := config.Config{DataFile: filepath.Join(dir, "r.jsonl"), Config: agent.Config{ModelCallTimeout: time.Second}}
+		cmd := New(func() (Deps, error) { return Deps{Assistant: always(asking{}), Config: cfg}, nil })
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(io.Discard)
+		cmd.SetIn(strings.NewReader(stdin))
+		cmd.SetArgs([]string{"-p", "q", "--plan-only", "--answers", value, "--reports", dir})
+		err := cmd.Execute()
+		return out.String(), err
+	}
+	for _, c := range []struct{ name, stdin, value string }{
+		{"file", "", path},
+		{"stdin", answers, "-"},
+		{"inline", "", " " + answers},
+	} {
+		out, err := run(c.stdin, c.value)
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		plan, err := ui.ReadPlan(strings.NewReader(out))
+		if err != nil || len(plan.Clarifications) != 1 || plan.Clarifications[0].Answer != "EU" {
+			t.Errorf("%s: plan = %+v, %v", c.name, plan, err)
+		}
+	}
+	missing := filepath.Join(dir, "gone.json")
+	if _, err := run("", missing); err == nil || !strings.Contains(err.Error(), "--answers") || !strings.Contains(err.Error(), "gone.json") {
+		t.Errorf("a missing file: %v", err)
+	}
+	if _, err := run("not json", "-"); err == nil || !strings.Contains(err.Error(), "--answers") {
+		t.Errorf("stdin that is not the answers: %v", err)
+	}
+}
+
 func TestClarifyFlagsRefuseWhatTheyCannotMean(t *testing.T) {
 	dir := t.TempDir()
 	for _, args := range [][]string{

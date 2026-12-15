@@ -3,9 +3,11 @@ package ui
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -119,4 +121,129 @@ func TestARefinementIsShownAsOne(t *testing.T) {
 	if len(rows) != 2 || !strings.Contains(rows[1], "refined  cover trains too") {
 		t.Errorf("brief rows: %q", rows)
 	}
+}
+
+// A change that adds sub-topics past the tier's count says so, with the
+// count and the budget it took the plan to; one that leaves a plan the
+// reader had already widened (--topics) at its size, or stays within the
+// tier, says nothing. A quick plan grew to a standard one's cost unnoticed.
+func TestGrownNote(t *testing.T) {
+	topics := func(n int) []SubTopic {
+		out := make([]SubTopic, n)
+		for i := range out {
+			out[i] = SubTopic{Name: string(rune('A' + i)), Query: "q"}
+		}
+		return out
+	}
+	quick := DepthModes[0]
+	two, five := PlanFor("q", quick, topics(2), 0), PlanFor("q", quick, topics(5), 0)
+	note := GrownNote(two, five)
+	for _, want := range []string{"5 sub-topics", "quick plans (3)", "max sources is now " + strconv.Itoa(five.MaxSources), "was " + strconv.Itoa(two.MaxSources)} {
+		if !strings.Contains(note, want) {
+			t.Errorf("note %q lacks %q", note, want)
+		}
+	}
+	for name, c := range map[string][2]*Plan{"within the tier": {two, PlanFor("q", quick, topics(3), 0)},
+		"same size": {five, PlanFor("q", quick, topics(5), 0)}, "smaller": {five, PlanFor("q", quick, topics(4), 0)}} {
+		if note := GrownNote(c[0], c[1]); note != "" {
+			t.Errorf("%s: %q", name, note)
+		}
+	}
+}
+
+// The notice reaches each place a plan is changed: the brief's note, a
+// warning on stderr after --refine, and an info event under --jsonl, which
+// the serve page's review shows.
+func TestRefineSaysThePlanGrew(t *testing.T) {
+	grown := &fakeAssistant{planTopics: []agent.SubTopic{{Name: "A"}, {Name: "B"}, {Name: "C"}, {Name: "D"}}}
+	plan := PlanFor("q", DepthModes[0], []SubTopic{{Name: "A", Query: "a"}, {Name: "B", Query: "b"}}, 0)
+	r := NewRenderer(discard{}, Theme{})
+	o := Options{Assistant: grown, Stdout: discard{}, Stderr: &bytes.Buffer{}}
+	if got := o.refineBrief(context.Background(), NewByteReader(nil), r, plan, "more"); len(got.SubTopics) != 4 {
+		t.Fatalf("plan = %+v", got)
+	}
+	if !strings.Contains(r.briefNote, "4 sub-topics") {
+		t.Errorf("brief note = %q", r.briefNote)
+	}
+	for _, jsonl := range []bool{false, true} {
+		var stdout, stderr bytes.Buffer
+		_, err := Run(context.Background(), Options{Assistant: grown, OutDir: t.TempDir(), Stdout: &stdout, Stderr: &stderr,
+			Plan: plan, Refine: "more", PlanOnly: true, JSONL: jsonl, Quiet: !jsonl})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if jsonl && !hasGrownEvent(stdout.String()) {
+			t.Errorf("jsonl: no info event:\n%s", stdout.String())
+		}
+		if jsonl && stderr.Len() > 0 {
+			t.Errorf("jsonl also wrote stderr: %q", stderr.String())
+		}
+		if !jsonl && !strings.Contains(stderr.String(), "warning: the change grew the plan to 4 sub-topics") {
+			t.Errorf("stderr = %q", stderr.String())
+		}
+	}
+}
+
+// hasGrownEvent reports an info event of the Plan phase saying the plan grew
+// among the JSONL lines out.
+func hasGrownEvent(out string) bool {
+	for line := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
+		var e Event
+		if json.Unmarshal([]byte(line), &e) == nil && e.Type == Info && e.Code == PlanGrown && strings.Contains(e.Detail, "4 sub-topics") {
+			return true
+		}
+	}
+	return false
+}
+
+// Under --jsonl the planner's progress lines are info events of the Plan
+// phase as well: only the notice carries PlanGrown, so the serve page does
+// not show "asking the model for sub-topics" after a change that grew
+// nothing, and a change that grew nothing sends no notice.
+func TestOnlyTheGrownNoticeCarriesItsCode(t *testing.T) {
+	for _, n := range []int{2, 4} {
+		topics := make([]agent.SubTopic, n)
+		for i := range topics {
+			topics[i] = agent.SubTopic{Name: string(rune('A' + i))}
+		}
+		pl := &loggingPlanner{fakeAssistant: &fakeAssistant{planTopics: topics}}
+		plan := PlanFor("q", DepthModes[0], []SubTopic{{Name: "A", Query: "a"}, {Name: "B", Query: "b"}}, 0)
+		var stdout bytes.Buffer
+		if _, err := Run(context.Background(), Options{Assistant: pl, OutDir: t.TempDir(), Stdout: &stdout, Stderr: &bytes.Buffer{},
+			Plan: plan, Refine: "more", PlanOnly: true, JSONL: true}); err != nil {
+			t.Fatal(err)
+		}
+		var progress, notices int
+		for line := range strings.SplitSeq(strings.TrimSpace(stdout.String()), "\n") {
+			var e Event
+			if json.Unmarshal([]byte(line), &e) != nil || e.Type != Info {
+				continue
+			}
+			switch {
+			case e.Code == PlanGrown:
+				notices++
+			case e.Detail == "asking the model for sub-topics":
+				progress++
+			}
+		}
+		if want := map[int]int{2: 0, 4: 1}[n]; progress != 1 || notices != want {
+			t.Errorf("%d topics: %d progress lines, %d notices (want 1, %d)\n%s", n, progress, notices, want, stdout.String())
+		}
+	}
+}
+
+// loggingPlanner logs a progress line from its plan call, as the real
+// assistant does.
+type loggingPlanner struct {
+	*fakeAssistant
+	progress func(string)
+}
+
+func (l *loggingPlanner) SetProgress(f func(string)) { l.progress = f }
+
+func (l *loggingPlanner) Plan(ctx context.Context, q string, b agent.Breadth, r []agent.Clarification) (agent.Outline, error) {
+	if l.progress != nil {
+		l.progress("asking the model for sub-topics")
+	}
+	return l.fakeAssistant.Plan(ctx, q, b, r)
 }

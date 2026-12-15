@@ -105,7 +105,9 @@ type Event struct {
 	SourceURL   string `json:"source_url,omitempty"`
 
 	// Verify: status is one of ok / degraded / dropped; Code carries the
-	// HTTP status or failure reason behind a degraded or dropped source.
+	// HTTP status or failure reason behind a degraded or dropped source. On
+	// an Info event Code names a notice a surface shows apart from the log
+	// (PlanGrown).
 	Status string `json:"status,omitempty"`
 	Code   string `json:"code,omitempty"`
 

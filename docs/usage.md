@@ -244,7 +244,7 @@ runs it.
 | `--effort LEVEL` | `auto` | cap how hard each pipeline phase reasons for this run: `auto` (keep each phase's configured `reasoning_effort`), `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Phases left at `default` or configured higher take this level; phases already configured lower (such as `plan`, `clarify` and `follow_up` at `low` under `--effort high`) stay lower, and post-run `chat` stays on `reasoning_effort.chat`. Untouched by `--mode instant`; carried on plans (`--plan-only`) and checkpoints (`--resume`), and allowed beside `--plan`, `--resume` and `--replay` to override |
 | `--clarify-only` | off | ask the clarifying questions, print them as JSON (under `--jsonl`, as the `clarify` event) and stop before planning |
 | `--refine TEXT` | — | change the plan given with `--plan` as asked in words, print the new one (under `--jsonl`, as the `plan` event) and stop before the research; not with `--resume`, `--replay` or `--trace` |
-| `--answers JSON` | — | plan for these answers instead of asking: the JSON `--clarify-only` printed, with `answers` filled in |
+| `--answers JSON\|FILE\|-` | — | plan for these answers instead of asking: the JSON `--clarify-only` printed, with `answers` filled in, inline (it starts with `{`), in a file, or on stdin with `-` |
 | `--reports DIR` | `reports` | where the `.md` / `.pdf` / `.json` artifacts are written |
 | `--jsonl` | off | machine-readable event stream instead of the live UI |
 | `--silent`, `-s` | off | no live UI; print only the report |
@@ -419,10 +419,13 @@ Only a run someone can answer asks: not `--jsonl`, `--silent`, a pipe, `--plan`,
 script asks in two steps:
 
 ```bash
-drsh -p "best heat pump" --clarify-only > questions.json   # one model request
+drsh -p "best heat pump" --clarify-only -o questions.json   # one model request
 # fill in "answers": [{"question": "...", "answer": "..."}]
-drsh -p "best heat pump" --answers "$(cat questions.json)"
+drsh -p "best heat pump" --answers questions.json
 ```
+
+`--answers` takes the JSON inline as well (a value starting with `{`), or
+reads it from stdin with `--answers -`, as `--plan -` reads a plan.
 
 What `--clarify-only` prints (and its `clarify` event) also carries
 `cost`, what asking took; handed back in `--answers`, it goes into the
@@ -449,6 +452,13 @@ alone stay as they are, query and terms included; the others are the
 planner's, up to 8, and the budget follows their count. The depth, the pinned
 budget, the sites, the follow-up round and the format stay. A change that
 fails leaves the plan as it was, with the reason.
+
+A change that adds sub-topics past the number the depth plans (quick 3,
+standard 4, deep 6) says so, with the new count and max sources before and
+after: in the terminal's brief, on the serve page's review, and after
+`--refine` as a warning on stderr, or under `--jsonl` as an `info` event
+with `"code": "plan-grown"`. A plan you had already made larger with `--topics` says
+nothing while a change leaves its count as it was.
 
 Each change is shown under the question (`refined  cover night trains too`),
 is kept when you answer the clarifying questions again, and goes with the

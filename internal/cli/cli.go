@@ -97,7 +97,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	root.Flags().Int("concurrency", 0, "searches at once, 1 up to the configured concurrency (0 = that value); below 3 it also limits model calls")
 	root.Flags().String("effort", "auto", "cap how hard each pipeline phase reasons: auto (per-phase config) | none | minimal | low | medium | high | xhigh | max")
 	root.Flags().Bool("clarify-only", false, "ask the clarifying questions, print them (as the clarify event under --jsonl) and stop before planning")
-	root.Flags().String("answers", "", "plan for these answers instead of asking: the JSON --clarify-only printed, with \"answers\" filled in")
+	root.Flags().String("answers", "", "plan for these answers instead of asking: the JSON --clarify-only printed, with \"answers\" filled in, inline or in a file (- reads stdin)")
 	root.Flags().String("reports", "reports", "directory for the .md / .pdf / .json artifacts")
 	root.Flags().Bool("jsonl", false, "emit machine-readable JSONL events instead of the live UI")
 	root.Flags().Bool("no-color", false, "disable ANSI colour")
@@ -833,17 +833,36 @@ func noClarify(cmd *cobra.Command, d Deps) bool {
 	return d.Config.NoClarify
 }
 
-// answers are the --answers handed in, nil when none were.
+// answers are the --answers handed in, nil when none were: the JSON itself,
+// a file holding it, or stdin for "-", as --plan reads a plan. JSON is told
+// from a path by its opening brace: the page and older scripts pass it
+// inline, and what --clarify-only -o wrote is a file. Read once, by
+// runStart: stdin read a second time is empty.
 func answers(cmd *cobra.Command) (*ui.Clarified, error) {
 	if !cmd.Flags().Changed("answers") {
 		return nil, nil
 	}
 	raw, _ := cmd.Flags().GetString("answers")
+	if !strings.HasPrefix(strings.TrimSpace(raw), "{") {
+		b, err := readAnswersFile(cmd, raw)
+		if err != nil {
+			return nil, fmt.Errorf("--answers: %w", err)
+		}
+		raw = string(b)
+	}
 	c, err := ui.ParseAnswers(raw)
 	if err != nil {
 		return nil, err
 	}
 	return &c, nil
+}
+
+// readAnswersFile reads the answers file at path, or stdin for "-".
+func readAnswersFile(cmd *cobra.Command, path string) ([]byte, error) {
+	if path == "-" {
+		return io.ReadAll(cmd.InOrStdin())
+	}
+	return os.ReadFile(path)
 }
 
 // defaultSettings are the settings a run started now with no flags takes,
@@ -928,9 +947,6 @@ func checkRun(cmd *cobra.Command, d Deps, question string) error {
 	}
 	if _, err := runEffort(cmd); err != nil {
 		return fmt.Errorf("--effort %w", err)
-	}
-	if _, err := answers(cmd); err != nil {
-		return err
 	}
 	_, err := reportSpec(cmd, d.Config.Report)
 	return err
@@ -1096,7 +1112,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 	lower := lowerLimits(assistant)
 	planOnly, refine := stopsAtPlan(cmd)
 	clarifyOnly, _ := cmd.Flags().GetBool("clarify-only")
-	given, _ := answers(cmd) // checkRun refused what does not parse
+	given := st.answers
 	assistant, rec := instrument(cmd, assistant, &st, planOnly || clarifyOnly, mode, sourceBudget(cmd, d))
 	defer rec.Close()
 
@@ -1345,6 +1361,7 @@ type start struct {
 	replay   bool                   // trace is replayed: its searches only, nothing live
 	resume   string                 // the checkpoint being resumed
 	lock     *replay.CheckpointLock // held for --resume until instrument takes ownership
+	answers  *ui.Clarified          // --answers, read once: from stdin a second read is empty
 }
 
 func (s *start) release() {
@@ -1414,7 +1431,11 @@ func runStart(cmd *cobra.Command, d Deps, question string) (st start, err error)
 		_ = cmd.Flags().Set("reports", filepath.Join(reports, "replay"))
 	}
 	st.plan, st.question, err = givenPlan(cmd, d, st.trace, question)
+	if err != nil {
+		return st, err
+	}
 	fitCeiling(cmd.Context(), d, st)
+	st.answers, err = answers(cmd)
 	return st, err
 }
 

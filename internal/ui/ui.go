@@ -351,6 +351,9 @@ func (o Options) scopedPlan(ctx context.Context, sink *MultiSink, ask askFunc) (
 	if plan, err = o.plan(ctx, c); err != nil {
 		return nil, nil, err
 	}
+	if o.Refine != "" {
+		o.noteGrown(sink, o.Plan, plan)
+	}
 	plan.Domains = domains
 	// A plan handed in carries its own choice of pages to revisit.
 	if o.Plan == nil {

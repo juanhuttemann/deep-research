@@ -13,6 +13,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   reasoning, cached and wasted tokens, with totals. Reasoning and cached
   tokens read "–" where the provider reported none. Runs saved before stages
   were recorded show no such section.
+- `--answers` reads the answers from a file, as `--clarify-only -o` wrote
+  them, or from stdin with `--answers -`, as `--plan` reads a plan. Inline
+  JSON works as before.
+- Changing a plan in words now says when the change added sub-topics past the
+  number its depth plans, with the new count and the max sources before and
+  after: in the terminal's brief, on the serve page's review, and after
+  `--refine` as a warning on stderr (an `info` event with code `plan-grown`
+  under `--jsonl`). The
+  larger budget used to come with no word.
 
 ## [0.58.0] - 2026-12-14
 

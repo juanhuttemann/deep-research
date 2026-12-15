@@ -99,7 +99,46 @@ func (o Options) refined(ctx context.Context, plan *Plan, text string) (*Plan, e
 // refineBrief is the brief's p key: plan changed as text asks, or plan as it
 // was with the reason.
 func (o Options) refineBrief(ctx context.Context, in Input, r *Renderer, plan *Plan, text string) *Plan {
-	return o.planAgain(ctx, in, r, plan, "changing the plan… ", func() (*Plan, error) { return o.refined(ctx, plan, text) })
+	np := o.planAgain(ctx, in, r, plan, "changing the plan… ", func() (*Plan, error) { return o.refined(ctx, plan, text) })
+	if note := GrownNote(plan, np); note != "" {
+		r.SetBriefNote(note)
+	}
+	return np
+}
+
+// GrownNote is what a change to the plan says when it grew the plan past
+// the sub-topics its tier plans, "" when it did not. A change may add
+// topics, and the budget follows their count, so a quick plan could leave
+// the review costing more than a standard one with nothing on screen to say
+// so. A plan already past its tier (--topics) and left at its size says
+// nothing: the reader chose that size before.
+func GrownNote(before, after *Plan) string {
+	n, tier := len(after.SubTopics), after.Depth.SubTopics
+	if n <= len(before.SubTopics) || tier <= 0 || n <= tier {
+		return ""
+	}
+	return fmt.Sprintf("the change grew the plan to %d sub-topics, more than %s plans (%d): max sources is now %d, was %d",
+		n, after.Depth.Key, tier, after.MaxSources, before.MaxSources)
+}
+
+// PlanGrown is the Code of the info event GrownNote is sent as. The
+// planner's own progress lines are info events of the Plan phase too, and
+// the serve page showed one of them as the notice after a change that grew
+// nothing.
+const PlanGrown = "plan-grown"
+
+// noteGrown says a --refine grew the plan past its tier: an info event
+// under --jsonl, which the serve page's review shows, else a warning on
+// stderr, as a capped --sources says.
+func (o Options) noteGrown(sink *MultiSink, before, after *Plan) {
+	note := GrownNote(before, after)
+	switch {
+	case note == "":
+	case o.JSONL:
+		sink.Emit(Event{Type: Info, Phase: "Plan", Code: PlanGrown, Detail: note})
+	default:
+		_, _ = fmt.Fprintf(o.Stderr, "warning: %s\n", note)
+	}
 }
 
 // planAgain makes the brief's plan again with replan, its progress in the

@@ -820,6 +820,34 @@ test("[refine-plan] the review takes a change in words and shows the plan made f
   await expect(page.locator("#refine-text")).toHaveValue("");
 });
 
+test("[refine-grown] a change that grows the plan past its tier says so in the review", async ({ page }) => {
+  await serveReview(page, []);
+  await expect(page.locator("#brief")).toBeVisible();
+  const changed = { ...plan, sub_topics: [...plan.sub_topics, { id: "9", name: "Tides" }] };
+  const note = "the change grew the plan to 4 sub-topics, more than quick plans (3): max sources is now 12, was 9";
+  await page.evaluate(([p, note]) => {
+    const at = new Date(Date.now() + 5000).toISOString();
+    handle({ type: "start", time: at, plan_only: true, refine: "cover tides too" });
+    handle({ type: "info", time: at, phase: "Plan", detail: "asking the model for sub-topics (up to 2m)" });
+    handle({ type: "info", time: at, phase: "Plan", code: "plan-grown", detail: note });
+    handle({ type: "plan", plan: p });
+    handle({ type: "done", time: at, status: "complete" });
+  }, [changed, note]);
+  await expect(page.locator("#topics .topic")).toHaveCount(plan.sub_topics.length + 1);
+  await expect(page.locator("#brief-msg")).toHaveText(note);
+  // The next change grew nothing: neither the last one's note nor the
+  // planner's progress line, an info event of the Plan phase too, is shown.
+  await page.evaluate(p => {
+    const at = new Date(Date.now() + 7000).toISOString();
+    handle({ type: "start", time: at, plan_only: true, refine: "shorter names" });
+    handle({ type: "info", time: at, phase: "Plan", detail: "asking the model for sub-topics (up to 2m)" });
+    handle({ type: "plan", plan: p });
+    handle({ type: "done", time: at, status: "complete" });
+  }, changed);
+  await expect(page.locator("#topics .topic")).toHaveCount(plan.sub_topics.length + 1);
+  await expect(page.locator("#brief-msg")).toHaveText("");
+});
+
 test("[refine-plan] a change that fails leaves the plan under review, edits included", async ({ page }) => {
   const launched = [];
   await serveReview(page, launched);
