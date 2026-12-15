@@ -873,11 +873,17 @@ const (
 
 // Revisit reads url again, live, with no model and no search: a page the
 // reader chose from an earlier run. Nothing the earlier run kept of it is
-// used, not even its title. It goes through the direct reader (see
-// revisitRead), which under the run's domain list checks every redirect
-// hop against it before following it. The
-// one signal says how it went, with url as the page asked for; the finding,
-// on a read, carries the URL the text came from.
+// used, not even its title. It tries the direct reader first (see
+// revisitRead): HTML, plain text and PDFs, with the target checked at dial
+// time and, under the run's domain list, every redirect hop checked against
+// it before it is followed. When that read fails in a way a scraper may get
+// past (an empty script shell, a bot challenge, a content type it cannot
+// read, a 401, 403, 429 or 451 refusal) and an external scraper is
+// configured, it reads the page through that scraper instead, asking it not
+// to answer from its cache. That scraper follows redirects on its own, so
+// only the final URL it reports is checked against the target rules and the
+// domain list. The one signal says how it went, with url as the page asked
+// for; the finding, on a read, carries the URL the text came from.
 func (s *SearchTools) Revisit(ctx context.Context, url string) (*SearchFinding, SourceSignal) {
 	return s.directRead(ctx, url, EngineRevisit, true)
 }
