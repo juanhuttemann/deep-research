@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -24,8 +25,8 @@ import (
 // asks through a tool, and the file names, the history and the stale check
 // are decided here.
 type Editor struct {
-	path string
-	meta *Meta
+	files runFiles
+	meta  *Meta
 
 	mu       sync.Mutex
 	edits    *Edits
@@ -76,11 +77,23 @@ type Outcome struct {
 // NewEditor starts the edits of the run whose .json, already read as m, is
 // at path.
 func NewEditor(path string, m *Meta) (*Editor, error) {
-	e, err := LoadEdits(path)
+	return newEditor(runFiles{path: path}, m)
+}
+
+// NewEditorInRoot is NewEditor for the run whose .json is named name in
+// root, the serve page's open reports directory: its edits, their lock and
+// the revisions' exports are all read and written there, never by the
+// directory's path, which may come to name another while the editor is used.
+func NewEditorInRoot(root *os.Root, name string, m *Meta) (*Editor, error) {
+	return newEditor(runFiles{root: root, path: name}, m)
+}
+
+func newEditor(f runFiles, m *Meta) (*Editor, error) {
+	e, err := f.loadEdits()
 	if err != nil {
 		return nil, err
 	}
-	return &Editor{path: path, meta: m, edits: e}, nil
+	return &Editor{files: f, meta: m, edits: e}, nil
 }
 
 // Begin starts a turn and reports whether another session changed the
@@ -91,7 +104,7 @@ func (e *Editor) Begin() (changed bool) {
 	defer e.mu.Unlock()
 	e.did, e.diff, e.changed = nil, nil, false
 	e.parked, e.proposed, e.lost = nil, false, false
-	if ed, err := loadEdits(e.path); err == nil {
+	if ed, err := loadEdits(e.files); err == nil {
 		changed = ed.Head != e.edits.Head
 		e.edits = ed
 	}
@@ -320,7 +333,7 @@ func (e *Editor) Save() (Revision, error) {
 		return Revision{}, e.noneErr("no edit is pending: propose one first")
 	}
 	before, head := e.edits.ActiveReport(e.meta), e.edits.Head
-	r, snap, err := SaveRevision(e.path, e.meta, p.Head, p.Report, p.Note)
+	r, snap, err := e.files.saveRevision(e.meta, p.Head, p.Report, p.Note)
 	e.writtenLocked(e.reloadLocked(head, err != nil && !errors.Is(err, ErrStale)), snap)
 	switch {
 	case errors.Is(err, ErrStale):
@@ -348,11 +361,11 @@ func (e *Editor) Save() (Revision, error) {
 
 // undoRevision is UndoRevision, a variable so a test can have another
 // session save between the undo and the editor's reading of the edits.
-var undoRevision = UndoRevision
+var undoRevision = runFiles.undoRevision
 
 // loadEdits is LoadEdits, a variable so a test can fail the reading of the
 // edits a save or undo has just written.
-var loadEdits = LoadEdits
+var loadEdits = runFiles.loadEdits
 
 // reloadLocked reads the edits again after a save or undo, and reports
 // whether it could. When the call failed and the head moved anyway, another
@@ -360,7 +373,7 @@ var loadEdits = LoadEdits
 // one the conversation was given, and the next turn's Begin, finding it
 // already loaded, would not say so. head is the head the call was made at.
 func (e *Editor) reloadLocked(head int, failed bool) bool {
-	ed, err := loadEdits(e.path)
+	ed, err := loadEdits(e.files)
 	if err != nil {
 		return false
 	}
@@ -392,7 +405,7 @@ func (e *Editor) Undo() (string, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	before, head := e.edits.ActiveReport(e.meta), e.edits.Head
-	undone, snap, err := undoRevision(e.path, e.meta, head)
+	undone, snap, err := undoRevision(e.files, e.meta, head)
 	e.writtenLocked(e.reloadLocked(head, err != nil), snap)
 	if err != nil {
 		return "", err

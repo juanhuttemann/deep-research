@@ -23,6 +23,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   under `--jsonl`). The
   larger budget used to come with no word.
 
+### Fixed
+
+- `drsh serve`: a reports directory moved and replaced while a question or an
+  Apply/Undo on the page was under way could get that edit (its revision, its
+  `.md` and `.pdf`, and the edit history) when it held a run of the same name,
+  and the served report did not. Edits made from the page now always go to
+  the directory `drsh serve` opened.
+
 ## [0.58.0] - 2026-12-14
 
 ### Added

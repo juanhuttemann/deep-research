@@ -100,8 +100,9 @@ type talk struct {
 	noteID  string
 	// history is the terminal's, nil for the page's conversations.
 	history *history
-	// here fails once the run is no longer the one at the path the editor
-	// reads its edits by: another was written over it, or another directory
+	// here fails once the run is no longer the one at the path the
+	// terminal's editor reads its edits by, or the page's request was
+	// checked against: another was written over it, or another directory
 	// put there.
 	here func() error
 }
@@ -350,7 +351,7 @@ func (t *talk) logNote(did string, told bool) {
 }
 
 // begin starts a turn of the editor, which reads the edits again by the run's
-// path. A directory put in the place of the run's had its report answered
+// path in the terminal (the page's, in the served directory). A directory put in the place of the run's had its report answered
 // about, and the answer saved in the run's own history: the turn is refused,
 // looked at before so nothing of the editor's is lost to the other's edits,
 // and after as it may have come between.
@@ -686,8 +687,7 @@ func (w *webTalks) talkIn(root *os.Root, run string, t *webTalk, before []web.Be
 // run is the one there. loaded is the RunID of the one the page shows, "" when it
 // does not say: its conversation and its edits are not another's written over it.
 func (w *webTalks) talk(root *os.Root, run string, loaded string) (*webTalk, error) {
-	path := filepath.Join(w.reports, run)
-	fi, err := os.Stat(path)
+	fi, err := w.stat(root, run)
 	if err != nil {
 		return nil, err
 	}
@@ -704,9 +704,8 @@ func (w *webTalks) talk(root *os.Root, run string, loaded string) (*webTalk, err
 	if t.ed == nil || !fi.ModTime().Equal(t.mod) || !isLoaded(t.m, loaded) {
 		m, err := readInRoot(root, w.reports, run)
 		if err == nil {
-			t.ed, err = ui.NewEditor(path, m)
+			t.ed, err = w.editor(root, run, m)
 		}
-		// The edits are read by the path.
 		if err == nil {
 			err = w.here(root)
 		}
@@ -722,6 +721,24 @@ func (w *webTalks) talk(root *os.Root, run string, loaded string) (*webTalk, err
 		return nil, errNotLoaded
 	}
 	return t, nil
+}
+
+// stat is the run's .json, in root when the server has one.
+func (w *webTalks) stat(root *os.Root, run string) (fs.FileInfo, error) {
+	if root != nil {
+		return root.Stat(run)
+	}
+	return os.Stat(filepath.Join(w.reports, run))
+}
+
+// editor is the run's editor, which keeps its edits, their lock and its
+// revisions' exports in root, the served directory, when there is one: by
+// the path, a directory put there after the request was checked got them.
+func (w *webTalks) editor(root *os.Root, run string, m *ui.Meta) (*ui.Editor, error) {
+	if root != nil {
+		return ui.NewEditorInRoot(root, run, m)
+	}
+	return ui.NewEditor(filepath.Join(w.reports, run), m)
 }
 
 var errNotLoaded = errors.New("the report was replaced by another run since this page loaded it; reload the page")
@@ -816,6 +833,10 @@ func (w *webTalks) ask(ctx context.Context, run string, turns []web.Turn, before
 	return a, outcomeView(o, chat.noteID), chat.waiting, err
 }
 
+// beforeWebEdit runs between a page edit's checks and its action, a
+// variable so a test can replace the reports directory there.
+var beforeWebEdit = func() {}
+
 // edit is the page's Apply, Discard and Undo: the same actions the model's
 // tools take, pressed instead of asked for.
 func (w *webTalks) edit(ctx context.Context, run string, before []web.Before, action, proposal string) (any, []string, error) {
@@ -838,6 +859,7 @@ func (w *webTalks) edit(ctx context.Context, run string, before []web.Before, ac
 		}
 		return nil, nil, err
 	}
+	beforeWebEdit()
 	switch {
 	case action != "undo" && !t.ed.Holds(proposal):
 		err = ui.ErrNotShown

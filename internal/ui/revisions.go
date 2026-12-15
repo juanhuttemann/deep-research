@@ -64,10 +64,73 @@ func RunID(m *Meta) string {
 	return hex.EncodeToString(sum[:12])
 }
 
-// sameRun reports whether the run at path is still the one m was read
-// from, ErrReplaced when another was written over it.
-func sameRun(path string, m *Meta) error {
-	cur, err := LoadMeta(path)
+// runFiles is where a run's files are: by its .json's path, or, with root
+// set, by its .json's name in root. The serve page's are in its open reports
+// directory: by the path, a directory put there while a question or an edit
+// was under way got the revision, its exports and its history.
+type runFiles struct {
+	root *os.Root
+	path string
+}
+
+// loadEdits is LoadEdits of the run.
+func (f runFiles) loadEdits() (*Edits, error) {
+	if f.root != nil {
+		return LoadEditsInRoot(f.root, f.path)
+	}
+	return LoadEdits(f.path)
+}
+
+// meta reads the run's .json.
+func (f runFiles) meta() (*Meta, error) {
+	if f.root == nil {
+		return LoadMeta(f.path)
+	}
+	data, err := f.root.ReadFile(f.path)
+	if err != nil {
+		return nil, err
+	}
+	return DecodeMeta(data, f.path)
+}
+
+// write writes data to the file named by the run's stem and suffix, as
+// "<stem>.edits".
+func (f runFiles) write(suffix string, data []byte) error {
+	name := strings.TrimSuffix(f.path, ".json") + suffix
+	if f.root != nil {
+		return writeAtomicInRoot(f.root, name, data)
+	}
+	return writeAtomic(name, data)
+}
+
+// lock is lockEdits of the run.
+func (f runFiles) lock(wait time.Duration, fn func() error) error {
+	if f.root != nil {
+		return lockEditsInRoot(f.root, f.path, wait, fn)
+	}
+	return lockEdits(f.path, wait, fn)
+}
+
+// saveRevision is SaveRevision of the run in f: by its path, or in its root.
+func (f runFiles) saveRevision(m *Meta, head int, report, note string) (Revision, *Edits, error) {
+	if f.root == nil {
+		return SaveRevision(f.path, m, head, report, note)
+	}
+	return saveRevisionIn(f, m, head, report, note)
+}
+
+// undoRevision is UndoRevision of the run in f: by its path, or in its root.
+func (f runFiles) undoRevision(m *Meta, head int) (int, *Edits, error) {
+	if f.root == nil {
+		return UndoRevision(f.path, m, head)
+	}
+	return undoRevisionIn(f, m, head)
+}
+
+// sameRun reports whether the run in f is still the one m was read from,
+// ErrReplaced when another was written over it.
+func sameRun(f runFiles, m *Meta) error {
+	cur, err := f.meta()
 	if err != nil {
 		return err
 	}
@@ -159,10 +222,15 @@ func proposalDigest(head int, report string) string {
 // not from the head it had plus one, which a repeat of a save made since
 // other saves and undos is not.
 func SaveRevision(path string, m *Meta, head int, report, note string) (Revision, *Edits, error) {
+	return saveRevisionIn(runFiles{path: path}, m, head, report, note)
+}
+
+// saveRevisionIn is SaveRevision of the run in f.
+func saveRevisionIn(f runFiles, m *Meta, head int, report, note string) (Revision, *Edits, error) {
 	var saved Revision
 	var snap *Edits
-	err := withEditsLock(path, func(e *Edits) (bool, error) {
-		if err := sameRun(path, m); err != nil {
+	err := withEditsLock(f, func(e *Edits) (bool, error) {
+		if err := sameRun(f, m); err != nil {
 			return false, err
 		}
 		digest := proposalDigest(head, report)
@@ -186,7 +254,7 @@ func SaveRevision(path string, m *Meta, head int, report, note string) (Revision
 		saved = Revision{N: n, Time: time.Now(), Note: note, Report: report, Digest: digest}
 		// The exports are written first, under names no other revision
 		// has, so a revision is never recorded with files that are not its.
-		saved.MD, saved.PDF = writeRevisionExports(path, m, saved)
+		saved.MD, saved.PDF = writeRevisionExports(f, m, saved)
 		e.Revisions = append(e.Revisions, saved)
 		e.Stack = append(e.Stack, n)
 		e.Head++
@@ -211,8 +279,13 @@ func (e *Edits) clone() *Edits {
 // under its lock (see SaveRevision): their Active is the revision now in
 // effect. The undone revision is kept in the history, as its exports are.
 func UndoRevision(path string, m *Meta, head int) (undone int, snap *Edits, err error) {
-	err = withEditsLock(path, func(e *Edits) (bool, error) {
-		if err := sameRun(path, m); err != nil {
+	return undoRevisionIn(runFiles{path: path}, m, head)
+}
+
+// undoRevisionIn is UndoRevision of the run in f.
+func undoRevisionIn(f runFiles, m *Meta, head int) (undone int, snap *Edits, err error) {
+	err = withEditsLock(f, func(e *Edits) (bool, error) {
+		if err := sameRun(f, m); err != nil {
 			return false, err
 		}
 		if e.Head != head {
@@ -242,9 +315,9 @@ const (
 
 // withEditsLock runs fn on the run's edits under the edits lock; the edits
 // are written back when fn says they changed.
-func withEditsLock(path string, fn func(*Edits) (bool, error)) error {
-	return lockEdits(path, editsLockWait, func() error {
-		e, err := LoadEdits(path)
+func withEditsLock(f runFiles, fn func(*Edits) (bool, error)) error {
+	return f.lock(editsLockWait, func() error {
+		e, err := f.loadEdits()
 		if err != nil {
 			return err
 		}
@@ -256,7 +329,7 @@ func withEditsLock(path string, fn func(*Edits) (bool, error)) error {
 		if err != nil {
 			return err
 		}
-		return writeAtomic(EditsPath(path), data)
+		return f.write(".edits", data)
 	})
 }
 
@@ -334,15 +407,16 @@ func lockFileInRoot(root *os.Root, lock string, wait time.Duration, fn func() er
 
 // writeRevisionExports writes a revision's Markdown and PDF beside the run's
 // and returns their names, empty for one that could not be written.
-func writeRevisionExports(path string, m *Meta, r Revision) (md, pdf string) {
-	stem := strings.TrimSuffix(path, ".json") + fmt.Sprintf(".r%d", r.N)
+func writeRevisionExports(f runFiles, m *Meta, r Revision) (md, pdf string) {
+	rev := fmt.Sprintf(".r%d", r.N)
+	stem := filepath.Base(strings.TrimSuffix(f.path, ".json")) + rev
 	doc := RevisedMarkdown(m, r)
-	if writeAtomic(stem+".md", []byte(doc)) == nil {
-		md = filepath.Base(stem + ".md")
+	if f.write(rev+".md", []byte(doc)) == nil {
+		md = stem + ".md"
 	}
 	_, sub := ReportTitle(m.Title, m.Question)
-	if writeAtomic(stem+".pdf", buildReportPDF(doc, sub, drawnCharts(m.Analysis))) == nil {
-		pdf = filepath.Base(stem + ".pdf")
+	if f.write(rev+".pdf", buildReportPDF(doc, sub, drawnCharts(m.Analysis))) == nil {
+		pdf = stem + ".pdf"
 	}
 	return md, pdf
 }

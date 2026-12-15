@@ -6440,9 +6440,9 @@ func TestFailedUndoAdoptingANewHeadSaysTheReportChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	mine.End()
-	defer func(f func(string, *Meta, int) (int, *Edits, error)) { undoRevision = f }(undoRevision)
-	undoRevision = func(path string, m *Meta, head int) (int, *Edits, error) {
-		n, r, err := UndoRevision(path, m, head)
+	defer func(f func(runFiles, *Meta, int) (int, *Edits, error)) { undoRevision = f }(undoRevision)
+	undoRevision = func(f runFiles, m *Meta, head int) (int, *Edits, error) {
+		n, r, err := f.undoRevision(m, head)
 		other.Begin()
 		if _, perr := other.Propose([]Replace{{Find: "## Background", With: "## History"}}, "", false); perr != nil {
 			t.Fatal(perr)
@@ -6480,9 +6480,9 @@ func TestUndoNamesTheReportReadAfterIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	mine.End()
-	defer func(f func(string, *Meta, int) (int, *Edits, error)) { undoRevision = f }(undoRevision)
-	undoRevision = func(path string, m *Meta, head int) (int, *Edits, error) {
-		n, r, err := UndoRevision(path, m, head)
+	defer func(f func(runFiles, *Meta, int) (int, *Edits, error)) { undoRevision = f }(undoRevision)
+	undoRevision = func(f runFiles, m *Meta, head int) (int, *Edits, error) {
+		n, r, err := f.undoRevision(m, head)
 		other.Begin()
 		if _, perr := other.Propose([]Replace{{Find: "## Background", With: "## History"}}, "", false); perr != nil {
 			t.Fatal(perr)
@@ -6514,8 +6514,8 @@ func TestUndoNamesTheReportReadAfterIt(t *testing.T) {
 func TestSaveAndUndoNotReadBack(t *testing.T) {
 	path, m := editRun(t)
 	e := newTestEditor(t, path, m)
-	defer func(f func(string) (*Edits, error)) { loadEdits = f }(loadEdits)
-	loadEdits = func(string) (*Edits, error) { return nil, errors.New("read failed") }
+	defer func(f func(runFiles) (*Edits, error)) { loadEdits = f }(loadEdits)
+	loadEdits = func(runFiles) (*Edits, error) { return nil, errors.New("read failed") }
 	e.Begin()
 	if _, err := e.Propose([]Replace{{Find: "## Price", With: "## Cost"}}, "", false); err != nil {
 		t.Fatal(err)
@@ -6572,8 +6572,8 @@ func TestRepeatedSaveNotReadBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	other.End()
-	defer func(f func(string) (*Edits, error)) { loadEdits = f }(loadEdits)
-	loadEdits = func(string) (*Edits, error) { return nil, errors.New("read failed") }
+	defer func(f func(runFiles) (*Edits, error)) { loadEdits = f }(loadEdits)
+	loadEdits = func(runFiles) (*Edits, error) { return nil, errors.New("read failed") }
 	r, err := mine.Save()
 	if err != nil || r.N != 1 {
 		t.Fatalf("repeated save = %+v, %v; want revision 1", r, err)

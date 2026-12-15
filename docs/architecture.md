@@ -751,7 +751,11 @@ directory as opened when the run was read (`history`), and only when it is a
 regular file (`openChat`): a symlink, even one that stays in the directory, is
 refused.
 A question or edit made once another directory is at that path is refused
-(`talk.begin`), as the report's edits are read by it. So is one once another
+(`talk.begin`), as the terminal's editor reads the report's edits by it. The
+page's editor (`ui.NewEditorInRoot`) reads and writes the edits, their lock,
+the stale check's `.json` and the revisions' exports through the server's
+`os.Root`, so a directory put at the path after a request was checked gets
+nothing of a save or undo made during it. So is one once another
 run was written over the conversation's, and an answer that comes after that is
 not saved: each write looks for the run beside the log it holds (`ours`).
 `/model` closes the conversation then rather than carry it over, and the page

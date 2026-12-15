@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -1971,5 +1973,172 @@ func TestScriptedSetupScraperTakesDirect(t *testing.T) {
 		if _, err := runLoginCLI(t, "", args...); err == nil || !strings.Contains(err.Error(), "direct, none,") {
 			t.Errorf("%q does not list direct: %v", args, err)
 		}
+	}
+}
+
+// copyReportsAway moves the served reports directory of the run at path
+// aside and puts a copy of it in its place: the same run, under the same
+// name, with the same edits. It returns where the served one went, or skips
+// where an open directory cannot be moved (Windows).
+func copyReportsAway(t *testing.T, path string) (served string) {
+	t.Helper()
+	dir := filepath.Dir(path)
+	served = dir + "-served"
+	if err := os.Rename(dir, served); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skip("an open directory cannot be moved here")
+		}
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(served)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if !e.Type().IsRegular() {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(served, e.Name()))
+		if err == nil {
+			err = os.WriteFile(filepath.Join(dir, e.Name()), data, 0o644)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return served
+}
+
+// dirFiles is the regular files of dir, by name, with their contents.
+func dirFiles(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, e := range entries {
+		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[e.Name()] = string(data)
+	}
+	return out
+}
+
+// checkRevisionIn checks that the run at path, in dir, has the edits want
+// says are in effect: its stack, and revision 1's exports beside it.
+func checkRevisionIn(t *testing.T, dir, path string, stack []int) {
+	t.Helper()
+	e, err := ui.LoadEdits(filepath.Join(dir, filepath.Base(path)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(e.Stack, stack) || len(e.Revisions) != 1 {
+		t.Errorf("the served directory's edits = %+v, want stack %v and one revision", e, stack)
+	}
+	stem := strings.TrimSuffix(filepath.Base(path), ".json")
+	if _, err := os.Stat(filepath.Join(dir, stem+".r1.md")); err != nil {
+		t.Errorf("revision 1's .md is not in the served directory: %v", err)
+	}
+}
+
+// proxyDuring is url's model, with during called before the nth request
+// (from 1) is passed on.
+func proxyDuring(t *testing.T, url string, nth int32, during func()) string {
+	t.Helper()
+	var n atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if n.Add(1) == nth {
+			during()
+		}
+		req, err := http.NewRequestWithContext(r.Context(), r.Method, url+r.URL.Path, r.Body)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		req.Header = r.Header.Clone()
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		defer func() { _ = resp.Body.Close() }()
+		w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
+		w.WriteHeader(resp.StatusCode)
+		_, _ = io.Copy(w, resp.Body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// The page's question was checked against the served directory, but its
+// editor saved by the directory's path: a copy of it put there while the
+// model was answering got the revision, its exports and its history, and
+// the served run did not.
+func TestAPageQuestionsSaveStaysInTheServedDirectory(t *testing.T) {
+	url, _ := toolProvider(t, proposeStep, [2]string{"save_edit", `{}`}, [2]string{"", "Saved."})
+	path, _ := editCmdRun(t)
+	var served string
+	var replacement map[string]string
+	// After the proposal, before the save.
+	url = proxyDuring(t, url, 2, func() {
+		served = copyReportsAway(t, path)
+		replacement = dirFiles(t, filepath.Dir(path))
+	})
+	base, _ := startServeWithDone(t, filepath.Dir(path), func() (Deps, error) { return editCmdDeps(url), nil }, nil)
+	got := webPost(t, base+"/api/ask", `{"run":"`+filepath.Base(path)+`","question":"Say quick and save it"}`)
+	if !strings.Contains(got, "saved revision 1") {
+		t.Errorf("ask = %s, want the save", got)
+	}
+	if after := dirFiles(t, filepath.Dir(path)); !maps.Equal(after, replacement) {
+		t.Errorf("the directory put in the served one's place was written to: %v, was %v", slices.Sorted(maps.Keys(after)), slices.Sorted(maps.Keys(replacement)))
+	}
+	checkRevisionIn(t, served, path, []int{1})
+}
+
+// The page's Apply and Undo were checked against the served directory, and
+// then saved or undone by its path: a copy put there in between, with the
+// same run and its saved revision, had its history changed instead.
+func TestAPageEditStaysInTheServedDirectory(t *testing.T) {
+	for _, action := range []string{"save", "undo"} {
+		t.Run(action, func(t *testing.T) {
+			url, _ := toolProvider(t, proposeStep, [2]string{"", "Proposed."})
+			path, m := editCmdRun(t)
+			run := filepath.Base(path)
+			base, _ := startServeWithDone(t, filepath.Dir(path), func() (Deps, error) { return editCmdDeps(url), nil }, nil)
+			body := `{"run":"` + run + `","action":"undo"}`
+			want := []int{}
+			if action == "save" {
+				var got struct {
+					Edit struct {
+						Proposal string `json:"proposal"`
+					} `json:"edit"`
+				}
+				if err := json.Unmarshal([]byte(webPost(t, base+"/api/ask", `{"run":"`+run+`","question":"Say quick"}`)), &got); err != nil {
+					t.Fatal(err)
+				}
+				body = `{"run":"` + run + `","action":"save","proposal":"` + got.Edit.Proposal + `"}`
+				want = []int{1}
+			} else if _, _, err := ui.SaveRevision(path, m, 0, "Acme is quick.", ""); err != nil {
+				t.Fatal(err)
+			}
+			var served string
+			var replacement map[string]string
+			defer func(f func()) { beforeWebEdit = f }(beforeWebEdit)
+			beforeWebEdit = func() {
+				served = copyReportsAway(t, path)
+				replacement = dirFiles(t, filepath.Dir(path))
+			}
+			webPost(t, base+"/api/edit", body)
+			if after := dirFiles(t, filepath.Dir(path)); !maps.Equal(after, replacement) {
+				t.Errorf("the directory put in the served one's place was written to: %v, was %v", slices.Sorted(maps.Keys(after)), slices.Sorted(maps.Keys(replacement)))
+			}
+			checkRevisionIn(t, served, path, want)
+		})
 	}
 }
