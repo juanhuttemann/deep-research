@@ -297,6 +297,80 @@ func TestListAllDeletedHintsAboutAllFlag(t *testing.T) {
 	}
 }
 
+// A list that showed some runs and hid others behind deleted report files
+// said nothing about the hidden ones, so it read as the whole history.
+func TestListShownRunsEndWithHiddenDeletedHint(t *testing.T) {
+	dir := t.TempDir()
+	dataFile := filepath.Join(dir, "runs.jsonl")
+	now := time.Now()
+	saveTestRecords(t, dataFile,
+		store.ResearchResult{ID: "kept", ResearchResult: agent.ResearchResult{Question: "tidal power", Timestamp: now}},
+		store.ResearchResult{ID: "gone", JSONPath: filepath.Join(dir, "missing.json"),
+			ResearchResult: agent.ResearchResult{Question: "geothermal wells", Timestamp: now.Add(time.Hour)}},
+	)
+
+	out, _, err := execList(t, dataFile)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	want := "\n\n1 hidden with deleted report files; pass --all to include them\n"
+	if !strings.Contains(out, "tidal power") || !strings.HasSuffix(out, want) {
+		t.Errorf("want the shown run and a closing hint %q, got: %q", want, out)
+	}
+
+	out, _, err = execList(t, dataFile, "--all")
+	if err != nil {
+		t.Fatalf("list --all: %v", err)
+	}
+	if strings.Contains(out, "hidden") {
+		t.Errorf("--all hides nothing, so it should not hint: %q", out)
+	}
+
+	rawJSON, _, err := execList(t, dataFile, "--json")
+	if err != nil {
+		t.Fatalf("list --json: %v", err)
+	}
+	if strings.Contains(rawJSON, "hidden") {
+		t.Errorf("--json should carry no hint: %q", rawJSON)
+	}
+}
+
+// The hidden count once included deleted runs a -q or --model filter would
+// have dropped, so the hint was suppressed under filters; it now counts
+// only the deleted runs that match.
+func TestListHiddenDeletedHintCountsOnlyFilterMatches(t *testing.T) {
+	dir := t.TempDir()
+	dataFile := filepath.Join(dir, "runs.jsonl")
+	now := time.Now()
+	missing := filepath.Join(dir, "missing.json")
+	saveTestRecords(t, dataFile,
+		store.ResearchResult{ID: "kept", ResearchResult: agent.ResearchResult{Question: "tidal power", Model: "openai/gpt-4o", Timestamp: now}},
+		store.ResearchResult{ID: "gone-tidal", JSONPath: missing,
+			ResearchResult: agent.ResearchResult{Question: "tidal barrages", Model: "openai/gpt-4o", Timestamp: now.Add(time.Hour)}},
+		store.ResearchResult{ID: "gone-other", JSONPath: missing,
+			ResearchResult: agent.ResearchResult{Question: "geothermal wells", Model: "anthropic/claude", Timestamp: now.Add(2 * time.Hour)}},
+	)
+
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-q", "tidal"}, "\n\n1 hidden with deleted report files; pass --all to include them\n"},
+		{[]string{"--model", "claude"}, "no matching research runs (1 hidden with deleted report files; pass --all to include them)\n"},
+		{[]string{"-q", "geothermal", "--model", "openai"}, "no matching research runs\n"},
+		{nil, "\n\n2 hidden with deleted report files; pass --all to include them\n"},
+	}
+	for _, c := range cases {
+		out, _, err := execList(t, dataFile, c.args...)
+		if err != nil {
+			t.Fatalf("list %v: %v", c.args, err)
+		}
+		if !strings.HasSuffix(out, c.want) {
+			t.Errorf("list %v = %q, want it to end with %q", c.args, out, c.want)
+		}
+	}
+}
+
 func seedFilterHistory(t *testing.T) string {
 	t.Helper()
 	dataFile := filepath.Join(t.TempDir(), "runs.jsonl")

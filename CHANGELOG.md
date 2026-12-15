@@ -5,6 +5,18 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- `drsh list` now says how many runs it hid for deleted report files after the
+  runs it shows, not only when it shows none, and with `-q` or `--model` it
+  counts only the hidden runs that match them, so the hint about `--all` also
+  appears under a filter.
+
+### Fixed
+
+- `docs/usage.md` no longer says every `drsh list --json` entry carries `id`:
+  older records saved without one leave it out.
+
 ## [0.59.1] - 2026-12-15
 
 ### Fixed

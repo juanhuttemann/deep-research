@@ -237,14 +237,16 @@ func filterListed(all []listed, opts listOptions) (matched []listed, hiddenDelet
 	queryWords := strings.Fields(strings.ToLower(opts.Query))
 	modelSub := strings.ToLower(opts.Model)
 	for _, r := range all {
-		if r.Deleted && !opts.All {
-			hiddenDeleted++
-			continue
-		}
 		if modelSub != "" && !strings.Contains(strings.ToLower(r.Model), modelSub) {
 			continue
 		}
 		if len(queryWords) > 0 && !matchesWords(r, queryWords) {
+			continue
+		}
+		// Counted only once the filters match, so the hint about --all
+		// never promises runs a -q or --model would have dropped anyway.
+		if r.Deleted && !opts.All {
+			hiddenDeleted++
 			continue
 		}
 		matched = append(matched, r)
@@ -270,14 +272,7 @@ func printListJSON(w io.Writer, out listOutput) error {
 
 func printListText(w io.Writer, runs []listed, totalRead, hiddenDeleted int, opts listOptions) {
 	if len(runs) == 0 {
-		switch {
-		case totalRead == 0:
-			fmt.Fprintln(w, "no research runs found")
-		case opts.Query == "" && opts.Model == "" && hiddenDeleted > 0:
-			fmt.Fprintf(w, "no research runs found (%d hidden with deleted report files; pass --all to include them)\n", hiddenDeleted)
-		default:
-			fmt.Fprintln(w, "no matching research runs")
-		}
+		printListEmpty(w, totalRead, hiddenDeleted, opts)
 		return
 	}
 	cwd, _ := os.Getwd()
@@ -287,6 +282,30 @@ func printListText(w io.Writer, runs []listed, totalRead, hiddenDeleted int, opt
 		}
 		printListEntry(w, r, cwd)
 	}
+	// Without this line a list that hides some runs reads as the whole
+	// history; the empty list already says so.
+	if hiddenDeleted > 0 {
+		fmt.Fprintf(w, "\n%s\n", hiddenDeletedHint(hiddenDeleted))
+	}
+}
+
+func printListEmpty(w io.Writer, totalRead, hiddenDeleted int, opts listOptions) {
+	msg := "no matching research runs"
+	if opts.Query == "" && opts.Model == "" {
+		msg = "no research runs found"
+	}
+	switch {
+	case totalRead == 0:
+		fmt.Fprintln(w, "no research runs found")
+	case hiddenDeleted > 0:
+		fmt.Fprintf(w, "%s (%s)\n", msg, hiddenDeletedHint(hiddenDeleted))
+	default:
+		fmt.Fprintln(w, msg)
+	}
+}
+
+func hiddenDeletedHint(n int) string {
+	return fmt.Sprintf("%d hidden with deleted report files; pass --all to include them", n)
 }
 
 func printListEntry(w io.Writer, r listed, cwd string) {

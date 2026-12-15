@@ -1407,7 +1407,10 @@ current directory when inside it and absolute otherwise, directly usable with
 Runs whose recorded `json_path` no longer exists on disk, or now holds a later
 run saved under the same name, are hidden by default; pass `--all` to include
 them, labelled `[deleted]`. Older history records that
-predate `json_path` remain visible.
+predate `json_path` remain visible. When any are hidden, the text output says
+how many after the list (`N hidden with deleted report files; pass --all to
+include them`), or in place of an empty list. The count includes only the
+hidden runs that match `-q` and `--model`.
 
 | Flag | Default | Meaning |
 | ---- | ------- | ------- |
@@ -1420,8 +1423,9 @@ predate `json_path` remain visible.
 In `--json` mode, `runs` is always a JSON array (`[]` when empty) capped by
 `--limit`, `total` is the total number of matching runs before `--limit`, and
 `skipped` counts unreadable lines in the history file (omitting the stderr
-warning printed in text mode). Each entry carries `id`, `timestamp`, `question`,
-`confidence`, `findings`, `fetched`, and `tokens`, plus `title`, `model`,
+warning printed in text mode). Each entry carries `timestamp`, `question`,
+`confidence`, `findings`, `fetched`, and `tokens`, plus `id` (absent for older
+records saved without one), `title`, `model`,
 `provider`, `depth`, `duration_ms`, `json_path` (stored canonical path),
 `deleted` (`true` under `--all` when the file is missing or is a later run's), and `error` when
 present.

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -249,6 +250,30 @@ func TestJSONPathAndDepthRoundTripBesideLegacyRecords(t *testing.T) {
 	if runs[3].JSONPath != "" || runs[3].Depth != "" {
 		t.Errorf("bare record should keep empty json_path/depth: %+v", runs[3])
 	}
+	assertBareLineOmits(t, path, `"id":"bare"`, `"json_path"`, `"depth"`)
+}
+
+// assertBareLineOmits finds the saved JSONL line holding marker and fails
+// if any of keys appears in it: decoding alone cannot tell an omitted key
+// from an empty one.
+func assertBareLineOmits(t *testing.T, path, marker string, keys ...string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if !strings.Contains(line, marker) {
+			continue
+		}
+		for _, k := range keys {
+			if strings.Contains(line, k) {
+				t.Errorf("saved line should omit %s: %s", k, line)
+			}
+		}
+		return
+	}
+	t.Fatalf("no saved line holds %s", marker)
 }
 
 func assertLegacyAnalysis(t *testing.T, r ResearchResult, wantAnswer string) {
