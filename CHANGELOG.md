@@ -14,6 +14,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- On a narrow terminal, a terminal picker (`/resume`, `/model`, `/kb`, the
+  setting pickers, the site list `/domains` opens) now shows the highlighted
+  row's full text, and its note, wrapped under the list whenever the row is
+  too wide and ends with `…`. There was no way to read it without resizing.
 - In the terminal session, pages staged with `/kb` are cleared once a run is
   launched from its brief, as the serve page clears its own, even if the run
   is then cancelled while it researches. They used to ride along on the next

@@ -239,7 +239,8 @@ func (r *Renderer) pickLines() []string {
 			out = append(out, "  "+r.T.bold(l))
 		}
 	}
-	out = append(out, r.pickBodyLines(len(out))...)
+	detail := r.pickDetailLines()
+	out = append(out, r.pickBodyLines(len(out)+len(detail))...)
 	out = append(out, r.rule())
 	// The own row is where the typing shows: a filter box over it would read
 	// as a search.
@@ -248,7 +249,7 @@ func (r *Renderer) pickLines() []string {
 	}
 	// The rule, the keys and the blank row under them, as the start screen
 	// ends, are kept below the rows.
-	room := max(r.rows-1-len(out)-3, 1)
+	room := max(r.rows-1-len(out)-3-len(detail), 1)
 	from := max(r.pickAt-room+1, 0)
 	for i := from; i < len(r.pickShown) && i < from+room; i++ {
 		out = append(out, r.pickRow(r.pickRows[r.pickShown[i]], i == r.pickAt))
@@ -256,7 +257,46 @@ func (r *Renderer) pickLines() []string {
 	if len(r.pickShown) == 0 {
 		out = append(out, "  "+r.T.dim("nothing matches"))
 	}
-	return append(out, r.rule(), "  "+r.T.hints(r.pickHints), "")
+	out = append(out, r.rule())
+	out = append(out, detail...)
+	return append(out, "  "+r.T.hints(r.pickHints), "")
+}
+
+// pickDetailLines is the highlighted row's full title and note, wrapped,
+// followed by the rule that closes them, shown only when the row was clipped:
+// on a narrow terminal there was no other way to read it. It takes at most a
+// third of the screen, so rows of the list stay in view.
+func (r *Renderer) pickDetailLines() []string {
+	if r.pickAt < 0 || r.pickAt >= len(r.pickShown) {
+		return nil
+	}
+	c := r.pickRows[r.pickShown[r.pickAt]]
+	if c.own || !pickRowClipped(c, r.width) {
+		return nil
+	}
+	w := max(r.width-4, 1)
+	var lines []string
+	for _, l := range wrapWords(c.Title, w) {
+		lines = append(lines, "  "+l)
+	}
+	for _, l := range wrapWords(c.Note, w) {
+		lines = append(lines, "  "+r.T.gray(l))
+	}
+	if limit := max(r.rows/3, 2); len(lines) > limit {
+		lines = append(lines[:limit-1], "  "+r.T.dim("…"))
+	}
+	return append(lines, r.rule())
+}
+
+// pickRowClipped tells whether pickRow cut c's title or note to fit width:
+// the four-column prefix, the title, and "  " + the note when there is one,
+// within width-1 columns.
+func pickRowClipped(c Choice, width int) bool {
+	need := 4 + dispWidth(c.Title)
+	if c.Note != "" {
+		need += 2 + dispWidth(c.Note)
+	}
+	return need > width-1
 }
 
 func (r *Renderer) pickBodyLines(used int) []string {

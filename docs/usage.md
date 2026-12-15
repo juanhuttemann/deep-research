@@ -155,6 +155,10 @@ for Enter; where keys are read instead (the brief, the live run) a paste is
 ignored. This takes a terminal with bracketed paste, which the common ones
 have; in one without it, a pasted line break still presses Enter.
 
+A picker row too wide for the terminal ends with `…`. When the highlighted
+row is cut that way, its full text, and its note, is shown wrapped under
+the list, above the keys, taking at most a third of the screen.
+
 The question boxes (the start screen's and `ask ▸`) take several lines.
 Ctrl-J starts a new line, as does Enter right after a `\`; Enter alone runs
 the question. Up and Down move between the lines, and a paste keeps its
