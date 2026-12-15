@@ -14,6 +14,13 @@ notice when a session starts. Versions before 0.3.0 are listed under
   approved conclusion or recommendation comes from one site or owner, so it
   can say so. It is information, not a fault in the answer.
 
+### Fixed
+
+- A number setting given a value it does not take (in `/research` flags or
+  the tool's parameters) now says what it takes, as drsh does: "must be at
+  least 0", "must be between 1 and 3" or "is not a whole number". It no
+  longer lists only the common values, as if `--sources 7` would be refused.
+
 ## [0.15.3] - 2026-12-14
 
 ### Changed

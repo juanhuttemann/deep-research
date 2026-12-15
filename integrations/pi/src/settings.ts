@@ -65,9 +65,28 @@ export function settingArg(s: Setting, v: string): string {
 		return o.arg;
 	}
 	if (!accepts(s, v)) {
-		throw new Error(`${s.label}: ${JSON.stringify(v)} is not one of ${s.choices.map((c) => c.value).join(", ")}`);
+		throw new Error(`${s.label}: ${refusal(s, v, JSON.stringify(v), s.choices.map((c) => c.value))}`);
 	}
 	return `--${s.flag}=${v}`;
+}
+
+// refusal is why s does not take v, after the "<name>: " each caller puts
+// first; shown is v as the caller quotes it. A count is refused for its
+// range, not its choices, which are only the common values: drsh's own
+// wording (ui.Setting.countError), without its concurrency hint, since
+// nothing here knows a key.
+function refusal(s: Setting, v: string, shown: string, choices: string[]): string {
+	if (!s.count) {
+		return `${shown} is not one of ${choices.join(", ")}`;
+	}
+	if (!/^-?\d+$/.test(v)) {
+		return `${JSON.stringify(v)} is not a whole number`;
+	}
+	const least = s.min ?? 0;
+	if (!s.max) {
+		return `must be at least ${least}`;
+	}
+	return least === s.max ? `must be ${least}` : `must be between ${least} and ${s.max}`;
 }
 
 // valueLabel is a value as the settings screen shows it: auto for a count's
@@ -134,7 +153,7 @@ export function fromParams(settings: Setting[], params: Record<string, unknown>)
 		}
 		const str = String(v);
 		if (!accepts(s, str)) {
-			throw new Error(`${paramName(s.key)}: ${JSON.stringify(v)} is not one of ${s.choices.map((c) => c.value).join(", ")}`);
+			throw new Error(`${paramName(s.key)}: ${refusal(s, str, JSON.stringify(v), s.choices.map((c) => c.value))}`);
 		}
 		out[s.key] = str;
 	}
@@ -201,7 +220,7 @@ export function parseCommandArgs(settings: Setting[], input: string): CommandArg
 		}
 		const value = s.choices.find((o) => o.label === v && o.value !== v)?.value ?? v;
 		if (!accepts(s, value)) {
-			throw new Error(`--${name}: ${JSON.stringify(v)} is not one of ${s.choices.map((c) => c.label).join(", ")}`);
+			throw new Error(`--${name}: ${refusal(s, v, JSON.stringify(v), s.choices.map((c) => c.label))}`);
 		}
 		out.values[s.key] = value;
 	}

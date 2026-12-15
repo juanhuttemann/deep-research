@@ -40,10 +40,46 @@ test("a count with a least of 1 refuses 0 and does not call it auto", () => {
 	assert.ok(!accepts(p, "0"), "concurrency has no auto: 0 is not a value");
 	assert.ok(accepts(p, "1"));
 	assert.throws(() => settingArg(p, "0"));
-	assert.throws(() => settingArg(p, String((p.max ?? 0) + 1)), /not one of/, "the configured value is a ceiling");
+	assert.throws(() => settingArg(p, String((p.max ?? 0) + 1)), /must be between 1 and/, "the configured value is a ceiling");
 	assert.doesNotMatch(describe(p), /0 is auto/);
 	assert.match(describe(p), /from 1 to/);
 	assert.match(describe(get("topics")), /0 is auto/, "a count with auto still says so");
+});
+
+// A count's choices are only its common values: listing them as the only
+// ones allowed sent people looking for a number they could not have, and
+// said nothing of the bound they had crossed.
+test("a refused count names its range or a whole number, never its choices", () => {
+	const cases: [string, string, RegExp][] = [
+		["sources", "-1", /: must be at least 0$/],
+		["sources", "2.5", /: "2\.5" is not a whole number$/],
+		["topics", "9", /: must be between 0 and 8$/],
+		["concurrency", "0", /: must be between 1 and 3$/],
+		["concurrency", "5", /: must be between 1 and 3$/],
+		["words", "lots", /: "lots" is not a whole number$/],
+	];
+	for (const [key, v, want] of cases) {
+		assert.throws(() => settingArg(get(key), v), want, `settingArg ${key} ${v}`);
+		assert.throws(() => fromParams(s, { [paramName(key)]: v }), want, `fromParams ${key} ${v}`);
+		assert.throws(() => parseCommandArgs(s, `--${key} ${v} q`), want, `/research --${key} ${v}`);
+	}
+	// Each entry point names the setting as its caller knows it.
+	assert.throws(() => settingArg(get("sources"), "-1"), /Error: pages per topic: must be at least 0$/);
+	assert.throws(() => fromParams(s, { sources: -1 }), /Error: sources: must be at least 0$/);
+	assert.throws(() => parseCommandArgs(s, "--sources -1 q"), /Error: --sources: must be at least 0$/);
+	assert.throws(() => fromParams(s, { topics: 2.5 }), /Error: topics: "2\.5" is not a whole number$/, "a number param");
+	assert.throws(() => fromParams(s, { concurrency: 5 }), /Error: concurrency: must be between 1 and 3$/);
+	const only = { ...get("topics"), min: 2, max: 2 };
+	assert.throws(() => settingArg(only, "9"), /: must be 2$/, "a range of one value");
+	for (const e of [() => settingArg(get("sources"), "-1"), () => fromParams(s, { sources: -1 })]) {
+		assert.throws(e, (err: Error) => !/not one of|auto/.test(err.message));
+	}
+});
+
+test("a refused setting that is not a count still lists its choices", () => {
+	assert.throws(() => settingArg(get("format"), "poem"), /Error: format: "poem" is not one of standard, brief, detailed, table$/);
+	assert.throws(() => fromParams(s, { format: "poem" }), /format: "poem" is not one of /);
+	assert.throws(() => parseCommandArgs(s, "--clarify maybe q"), /Error: --clarify: "maybe" is not one of auto, off$/);
 });
 
 test("instant holds concurrency at 1", () => {
