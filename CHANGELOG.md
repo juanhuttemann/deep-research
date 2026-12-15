@@ -5,6 +5,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- The serve page's Audit has a Time and tokens section, closed until opened,
+  showing what each stage of a run took and cost: time, time waiting for the
+  model limit, model calls, retries, 429s and searches, and input, output,
+  reasoning, cached and wasted tokens, with totals. Reasoning and cached
+  tokens read "–" where the provider reported none. Runs saved before stages
+  were recorded show no such section.
+
 ## [0.58.0] - 2026-12-14
 
 ### Added

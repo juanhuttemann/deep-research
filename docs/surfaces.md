@@ -98,7 +98,11 @@ JavaScript functions in `index.html` that draw it on the page.
   the quote marked in it, is the terminal's Claims section, every claim at
   once with each quote and whether it was found, but not the page text. The
   page's Figures (how each key figure was worked out) are not in the
-  terminal's audit.
+  terminal's audit, nor is its Time and tokens (`auditStages`, what each
+  stage took and cost, from the `.json`'s `stages`): the audit is about
+  what the run concluded, and the page's section is a closed extra for
+  slow or costly runs. In the terminal, `drsh list` gives a run's total
+  duration and the `.json` the stages themselves.
 - **Source concentration.** Both audits say how many distinct sites or
   owners an approved statement or a claim rests on (`clusterLine`,
   `auditWriter.clusters`, from the `.json`'s `source_clusters`). The `.md`

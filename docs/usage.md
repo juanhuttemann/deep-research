@@ -1024,6 +1024,14 @@ different owners are no proof of independence (a blog on its own domain and
 its author's GitHub count as two). Runs saved before this was counted do not
 show it. “Back to selection”
 returns to the card or list row you opened.
+Time and tokens, closed at the end of the Audit until opened, is what each
+stage of the run took and cost, from the `.json`'s
+[`stages`](#output-and-exports): one table of time (with the time its calls
+waited for the model limit), model calls, retries, 429s and searches, and
+one of input, output, reasoning (with its share of the output), cached and
+wasted tokens, each with a total. Reasoning and cached tokens read "–" where
+the provider reported none, and their totals add only the stages that did.
+A run saved before stages were recorded has no such section.
 A run in which no page was read in full says so above both views: every claim was then
 checked against a search snippet. While a run is going, five snippets in a
 row with no page read, with a scraper set up, put up a notice that the

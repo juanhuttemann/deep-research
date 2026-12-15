@@ -201,3 +201,73 @@ test("a run saved without source counts shows none", async ({ page }) => {
   await expect(page.locator("#inspector .lead")).toBeVisible();
   await expect(page.locator(".clusters")).toHaveCount(0);
 });
+
+// What a run's stages took and cost (meta.stages): the Analyze stage's
+// provider reported no reasoning or cached tokens, which read "–", and the
+// totals add only the stages that report them.
+const stages = [
+  { name: "Plan", wall_ms: 900, model_calls: 1, attempts: 1, input_tokens: 400, output_tokens: 200, reasoning_tokens: 50, cached_tokens: 0, wasted_tokens: 0 },
+  { name: "Research", wall_ms: 61000, queued_ms: 4200, model_calls: 6, attempts: 9, retries: 3, rate_limited: 2, input_tokens: 12000, output_tokens: 3000,
+    reasoning_tokens: 1500, cached_tokens: 2000, wasted_tokens: 800, searches: 14 },
+  { name: "Analyze", wall_ms: 20500, model_calls: 1, attempts: 1, input_tokens: 9000, output_tokens: 1000, wasted_tokens: 0 },
+];
+
+const rowsOf = async (page, id) => page.locator("#" + id + " tr").evaluateAll(trs => trs.map(tr => [...tr.cells].map(c => c.textContent)));
+
+test("the audit shows each stage's time, calls and tokens, with totals", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await openAudit(page, { ...saved, stages });
+  const wrap = page.locator("#stages-wrap");
+  await expect(wrap).toBeVisible();
+  await expect(page.locator("#stage-time")).not.toBeVisible();
+  await expect(wrap.locator("summary")).toHaveText("Time and tokens 1:22");
+  await wrap.locator("summary").click();
+  expect(await rowsOf(page, "stage-time")).toEqual([
+    ["stage", "time", "queued", "calls", "retries", "429s", "searches"],
+    ["Plan", "0.9s", "", "1", "", "", ""],
+    ["Research", "1:01", "4.2s", "6", "3", "2", "14"],
+    ["Analyze", "20.5s", "", "1", "", "", ""],
+    ["Total", "1:22", "4.2s", "8", "3", "2", "14"],
+  ]);
+  // The reasoning share of the total is over Plan's and Research's output
+  // only, as Analyze reported no reasoning: 1550 / 3200.
+  expect(await rowsOf(page, "stage-tokens")).toEqual([
+    ["stage", "input", "output", "reasoning", "cached", "wasted"],
+    ["Plan", "400", "200", "50 (25%)", "0", "0"],
+    ["Research", "12.0k", "3.0k", "1.5k (50%)", "2.0k", "800"],
+    ["Analyze", "9.0k", "1.0k", "–", "–", "0"],
+    ["Total", "21.4k", "4.2k", "1.6k (48%)", "2.0k", "800"],
+  ]);
+  await expect(page.locator("#stage-tokens tbody td.wasted")).toHaveText(["800"]);
+  await expect(page.locator("#stage-tokens tbody tr").nth(1).locator("td").nth(1)).toHaveAttribute("title", "12,000");
+  // Both tables fit the Audit's column at a desktop width.
+  for (const w of await page.locator("#stages-wrap .facts-wrap").evaluateAll(ws => ws.map(e => e.scrollWidth - e.clientWidth))) expect(w).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test("totals of reasoning and cached tokens no stage reported read as a dash", async ({ page }) => {
+  await openAudit(page, { ...saved, stages: [stages[2]] });
+  await page.locator("#stages-wrap summary").click();
+  expect((await rowsOf(page, "stage-tokens")).at(-1)).toEqual(["Total", "9.0k", "1.0k", "–", "–", "0"]);
+});
+
+test("a run saved before stages were recorded has no time and tokens section", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await openAudit(page);
+  await expect(page.locator("#stages-wrap")).toBeHidden();
+  await expect(page.locator("#stages-wrap tr")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("opening a run without stages after one with them leaves none of the first's", async ({ page }) => {
+  await openAudit(page, { ...saved, stages });
+  await page.locator("#stages-wrap summary").click();
+  await expect(page.locator("#stage-time tbody tr")).toHaveCount(3);
+  await page.route("**/old.json", route => route.fulfill({ json: route.request().url().includes("/api/revision/") ? { html: "<p>Old.</p>" } : saved }));
+  await page.evaluate(() => loadAudit("old.json"));
+  await expect(page.locator("#stages-wrap")).toBeHidden();
+  await expect(page.locator("#stages-wrap tr")).toHaveCount(0);
+  await expect(page.locator("#c-stages")).toHaveText("");
+});
