@@ -32,9 +32,16 @@ type Driver struct {
 	frame liveFrame
 
 	// keysDone is closed when the key reader ends; nil when none started.
-	keysDone  chan struct{}
-	cancel    context.CancelFunc
-	startTime time.Time
+	keysDone chan struct{}
+	cancel   context.CancelFunc
+	// cancelArmed is when a first Esc after the research stops waiting
+	// for the second; zero when none is waiting. Only the key reader's
+	// goroutine touches it.
+	cancelArmed time.Time
+	// noCheckpoint is set for a run that saves no checkpoint (a replay):
+	// cancelling it keeps nothing to resume.
+	noCheckpoint bool
+	startTime    time.Time
 
 	// mu guards the running counters and the current phase below, which the
 	// parallel sub-agent goroutines update and read concurrently.
@@ -234,20 +241,94 @@ func (d *Driver) startKeyReader() {
 			// Esc first closes a phase's view the reader opened: pressed to
 			// go back from it, it must not cancel the run behind it.
 			if k.Key == KeyEsc && d.frame != nil && d.frame.ClosePhase() {
+				d.disarmCancel()
 				continue
 			}
-			switch k.Key {
-			case KeyEsc, KeyCtrlC:
-				if d.cancel != nil {
-					d.cancel()
-				}
-			default:
-				if d.frame != nil {
-					frameKey(d.frame, k)
-				}
-			}
+			d.applyKey(k)
 		}
 	}()
+}
+
+// applyKey acts on one key read during the run. Ctrl-C cancels at once,
+// as an interrupt does in any shell; Esc asks first once the research is
+// over (confirmCancel).
+func (d *Driver) applyKey(k Keystroke) {
+	switch k.Key {
+	case KeyCtrlC:
+		d.cancelRun()
+	case KeyEsc:
+		if d.confirmCancel() {
+			d.cancelRun()
+		}
+	default:
+		d.disarmCancel()
+		if d.frame != nil {
+			frameKey(d.frame, k)
+		}
+	}
+}
+
+func (d *Driver) cancelRun() {
+	if d.cancel != nil {
+		d.cancel()
+	}
+}
+
+// cancelArm is how long a first Esc after the research waits for the
+// second one before the warning goes.
+const cancelArm = 5 * time.Second
+
+// costlyToCancel reports whether cancelling in phase throws away model
+// work a resume cannot get back. A checkpoint keeps the plan and the
+// pages read; everything from the analysis on is asked again, and is most
+// of a run's tokens and time, so one stray Esc there used to cost nearly
+// the whole run.
+func costlyToCancel(phase string) bool {
+	switch phase {
+	case "Analyze", "Fact-Check", "Summarize":
+		return true
+	}
+	return false
+}
+
+// CancelWarning is what the first Esc after the research says, and the
+// page's cancel button after its first click: what cancelling loses.
+// resumable is false for a run that saves no checkpoint (a replay).
+func CancelWarning(resumable bool) string {
+	if !resumable {
+		return "press esc again to cancel: the analysis will be lost"
+	}
+	return "press esc again to cancel: a resume keeps the searches, the analysis and fact-check start over"
+}
+
+// confirmCancel reports whether an Esc cancels now: always before the
+// analysis, and after it only as the second press within cancelArm. A
+// first press shows the warning on the frame instead.
+func (d *Driver) confirmCancel() bool {
+	if !costlyToCancel(d.currentPhase()) {
+		return true
+	}
+	now := d.now()
+	if !d.cancelArmed.IsZero() && now.Before(d.cancelArmed) {
+		return true
+	}
+	d.cancelArmed = now.Add(cancelArm)
+	if d.frame != nil {
+		d.frame.WarnCancel(CancelWarning(!d.noCheckpoint), d.cancelArmed)
+	}
+	return false
+}
+
+// disarmCancel forgets a first Esc: any other key means the reader moved
+// on, and the next Esc asks again.
+func (d *Driver) disarmCancel() {
+	if d.cancelArmed.IsZero() {
+		return
+	}
+	d.cancelArmed = time.Time{}
+	if d.frame != nil {
+		d.frame.WarnCancel("", time.Time{})
+	}
 }
 
 // liveFrame is what the keys change on the live frame: the Renderer.
@@ -258,6 +339,9 @@ type liveFrame interface {
 	ClosePhase() bool
 	Scroll(rows int)
 	ScrollPage(dir int)
+	// WarnCancel shows msg in place of the hints until until; an empty
+	// msg takes it away.
+	WarnCancel(msg string, until time.Time)
 }
 
 // frameKey applies a key read during the run to the live frame.

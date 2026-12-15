@@ -63,7 +63,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 		}
 		res, err := research(cmd, load)
 		if res.Cancelled {
-			fmt.Fprintln(cmd.ErrOrStderr(), "cancelled")
+			fmt.Fprintln(cmd.ErrOrStderr(), cancelNote("cancelled", res.Checkpoint))
 		}
 		if jsonl, _ := cmd.Flags().GetBool("jsonl"); jsonl {
 			ui.JSONL{W: cmd.OutOrStdout()}.Emit(doneEvent(res, err))
@@ -1271,6 +1271,20 @@ func checkpointLeft(rec *replay.Recorder) string {
 		return ""
 	}
 	return rec.CheckpointPath()
+}
+
+// cancelNote is what a cancelled run says: lead, and where its checkpoint
+// is kept and how to go on from it, when it has one. It used to say only
+// "cancelled", and a reader who stopped a run by mistake ran the question
+// again from the start, unaware the searches had been saved. A run stopped
+// before its plan was confirmed has no checkpoint, and is told of none.
+func cancelNote(lead, checkpoint string) string {
+	if checkpoint == "" {
+		return lead
+	}
+	return lead + "\ncheckpoint kept: " + checkpoint +
+		"\nresume with: drsh --resume " + checkpoint +
+		" (completed web searches are reused; the analysis and fact-check run again)"
 }
 
 // finish delivers a run that ended and, once it finished in full, removes its

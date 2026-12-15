@@ -189,7 +189,7 @@ func (s *session) after(res ui.RunResult, err error) {
 	if res.Cancelled {
 		// Said on the start screen when the run goes back there, where it is
 		// read; printed, it sat between the cleared brief and that screen.
-		s.say("research cancelled")
+		s.say(cancelNote("research cancelled", res.Checkpoint))
 		return
 	}
 	if res.KeysHeld || res.JSONPath == "" {

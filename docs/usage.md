@@ -682,8 +682,10 @@ drsh --resume reports/<name>.<id>.partial.json
 A resume runs the saved plan, without planning again or showing the brief.
 It does not search again what finished: those searches are served from the
 checkpoint. It searches live what did not finish, and what failed, often the
-failure being recovered from. The model phases (analyze, fact-check,
-summarize) always run again, and the run gets a fresh `run_timeout`. It
+failure being recovered from. So a resume reuses the confirmed plan and
+the completed web searches and fetches, and nothing else: the model phases
+(choosing the follow-up searches, analyze, fact-check, revise, summarize)
+always run again live, and the run gets a fresh `run_timeout`. It
 keeps saving to the same checkpoint, so it can be stopped and resumed again.
 Its sub-agents may take saved results in another order than the first run
 did, so its evidence is close to, not always identical with, what that run
@@ -700,6 +702,31 @@ not, so a checkpoint resumed from `/resume` keeps its own effort.
 
 A run killed before its plan was confirmed has nothing saved beyond the
 question; run it again.
+
+A run cancelled in the terminal says where its checkpoint is and how to go
+on from it: `drsh -p` prints, after `cancelled`,
+
+```text
+checkpoint kept: reports/<name>.<id>.partial.json
+resume with: drsh --resume reports/<name>.<id>.partial.json (completed web searches are reused; the analysis and fact-check run again)
+```
+
+and the interactive session says the same under "research cancelled" on
+the start screen. A run cancelled before its plan was confirmed has no
+checkpoint and names none.
+
+Since the analysis onward is most of a run's model calls and time, and a
+resume does all of it again, cancelling there asks first. In the terminal,
+`Esc` during Analyze, Fact-Check or Summarize shows "press esc again to
+cancel: a resume keeps the searches, the analysis and fact-check start
+over" in place of the hints ("the analysis will be lost" for a `--replay`,
+which saves no checkpoint), and only a second `Esc` within 5 seconds
+cancels; any other key, or the 5 seconds passing, takes the warning back.
+On the serve page the first click on **cancel run** there turns it into
+**confirm cancel** with the same warning, and a second click within 5
+seconds cancels; any other click takes it back. Before the analysis, one
+`Esc` or one click cancels at once. `Ctrl-C` in the terminal, and SIGINT or
+SIGTERM to a headless run, always cancel at once.
 
 ### Replaying a run
 

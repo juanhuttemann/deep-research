@@ -23,6 +23,22 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   under `--jsonl`). The
   larger budget used to come with no word.
 
+### Changed
+
+- Cancelling a run in the terminal now says where its checkpoint is kept and
+  the `drsh --resume <path>` command that continues it, both after
+  `drsh -p` and on the interactive session's start screen. A run cancelled
+  before its plan was confirmed has no checkpoint and names none.
+- Cancelling during Analyze, Fact-Check or Summarize now asks first: a
+  resume keeps only the plan and the searches, and does the rest again. In
+  the terminal the first `Esc` warns and a second within 5 seconds cancels;
+  on the serve page the first click on **cancel run** turns it into
+  **confirm cancel**. Any other key or click takes the warning back.
+  Before the analysis one `Esc` or click still cancels, and `Ctrl-C` always
+  does.
+- The usage guide says what `--resume` reuses (the confirmed plan and the
+  completed web searches) and what it runs again (every model phase).
+
 ### Fixed
 
 - `drsh serve`: a reports directory moved and replaced while a question or an

@@ -7375,3 +7375,106 @@ func TestFiguresNamingNoSubjectAreNotCompared(t *testing.T) {
 		t.Errorf("%s: %s", ch.Kind, pointLabels(ch))
 	}
 }
+
+// cancelFrame records the cancel warnings the key reader shows.
+type cancelFrame struct {
+	liveFrame
+	warn  string
+	until time.Time
+}
+
+func (f *cancelFrame) WarnCancel(msg string, until time.Time) { f.warn, f.until = msg, until }
+
+// One Esc during the analysis, the fact-check or the summary cancelled the
+// run at once, and a resume asks every model phase again: a stray key
+// threw away nearly all of a run's tokens and time. Esc there now warns
+// first and cancels on a second press within cancelArm; Ctrl-C, an
+// interrupt, still cancels at once, and so does Esc before the analysis.
+func TestEscAfterTheResearchAsksTwice(t *testing.T) {
+	type step struct {
+		key   Key
+		after time.Duration // since the previous key
+	}
+	for _, tc := range []struct {
+		name   string
+		phase  string
+		keys   []step
+		cancel bool
+		warn   string
+	}{
+		{"esc while researching", "Research", []step{{KeyEsc, 0}}, true, ""},
+		{"esc while planning", "", []step{{KeyEsc, 0}}, true, ""},
+		{"one esc in the analysis", "Analyze", []step{{KeyEsc, 0}}, false, CancelWarning(true)},
+		{"two esc in the fact-check", "Fact-Check", []step{{KeyEsc, 0}, {KeyEsc, time.Second}}, true, CancelWarning(true)},
+		{"second esc too late", "Summarize", []step{{KeyEsc, 0}, {KeyEsc, cancelArm + time.Second}}, false, CancelWarning(true)},
+		{"another key between", "Analyze", []step{{KeyEsc, 0}, {KeyA, time.Second}, {KeyEsc, time.Second}}, false, CancelWarning(true)},
+		{"ctrl-c in the analysis", "Analyze", []step{{KeyCtrlC, 0}}, true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			d := NewDriver(&fakeAssistant{}, nil, nil, 1)
+			d.now = func() time.Time { return now }
+			d.phase = tc.phase
+			f := &cancelFrame{liveFrame: NewRenderer(io.Discard, Theme{})}
+			d.frame = f
+			cancelled := false
+			d.cancel = func() { cancelled = true }
+			for _, s := range tc.keys {
+				now = now.Add(s.after)
+				d.applyKey(Keystroke{Key: s.key})
+			}
+			if cancelled != tc.cancel {
+				t.Errorf("cancelled = %v, want %v", cancelled, tc.cancel)
+			}
+			if f.warn != tc.warn {
+				t.Errorf("warning = %q, want %q", f.warn, tc.warn)
+			}
+		})
+	}
+}
+
+// A replay saves no checkpoint, so its warning must not promise a resume.
+func TestCancelWarningWithoutACheckpoint(t *testing.T) {
+	d := NewDriver(&fakeAssistant{}, nil, nil, 1)
+	d.phase, d.noCheckpoint = "Analyze", true
+	f := &cancelFrame{liveFrame: NewRenderer(io.Discard, Theme{})}
+	d.frame = f
+	d.cancel = func() { t.Error("the first Esc cancelled") }
+	d.applyKey(Keystroke{Key: KeyEsc})
+	if f.warn != "press esc again to cancel: the analysis will be lost" {
+		t.Errorf("warning = %q", f.warn)
+	}
+}
+
+// The warning stands in the live frame's hints until its time is up.
+func TestCancelWarningShowsUntilItLapses(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	r := NewRenderer(io.Discard, Theme{})
+	r.clock = func() time.Time { return now }
+	r.Emit(Event{Type: Phase, Phase: "Analyze", Detail: "Synthesizing"})
+	r.WarnCancel(CancelWarning(true), now.Add(cancelArm))
+	// At 80 columns, the width of most terminals, the warning was one row
+	// clipped before "fact-check start over": every row must fit, and the
+	// rows together must say the whole warning.
+	r.width = 80
+	lines := r.footerLines()
+	var warned []string
+	for _, l := range lines[1:] {
+		if w := dispWidth(l); w > r.width-1 {
+			t.Errorf("footer row is %d wide, past the frame's %d: %q", w, r.width-1, l)
+		}
+		warned = append(warned, strings.TrimSpace(l))
+	}
+	if got := strings.Join(warned, " "); got != CancelWarning(true) {
+		t.Errorf("warning rows say %q, want %q", got, CancelWarning(true))
+	}
+	foot := strings.Join(lines, "\n")
+	if strings.Contains(foot, "[esc] cancel") {
+		t.Errorf("footer while warned still shows the hints:\n%s", foot)
+	}
+	now = now.Add(cancelArm)
+	foot = strings.Join(r.footerLines(), "\n")
+	if strings.Contains(foot, CancelWarning(true)) || !strings.Contains(foot, "[esc] cancel") {
+		t.Errorf("footer once the warning lapsed:\n%s", foot)
+	}
+}

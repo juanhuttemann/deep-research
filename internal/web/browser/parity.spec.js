@@ -1820,3 +1820,51 @@ test("[chat-history] edits saved late are saved in the order they were made", as
   }
   expect(log).toEqual(Array.from({ length: 70 }, (_, i) => "n" + (i + 1)));
 });
+
+// One click on "cancel run" after the research threw away nearly all of a
+// run, as one Esc did in the terminal: a resume asks every model phase
+// again. There the first click warns and only a second cancels; another
+// click takes the warning back. Before the analysis one click cancels.
+async function countCancels(page) {
+  const posts = [];
+  await page.route("**/api/cancel*", route => { posts.push(route.request().url()); return route.fulfill({ status: 200, body: "" }); });
+  return posts;
+}
+
+test("[cancel-confirm] after the research, cancelling takes a second click", async ({ page }) => {
+  await serve(page, before(e => e.type === "phase" && e.phase === "Analyze") + 1);
+  const posts = await countCancels(page);
+  const cancel = page.locator("#cancel"), warn = page.locator('[data-feature="cancel-confirm"]');
+  await expect(cancel).toBeVisible();
+  await cancel.click();
+  await expect(warn).toBeVisible();
+  await expect(warn).toContainText("a resume keeps the searches, the analysis and fact-check start over");
+  await expect(cancel).toHaveText("confirm cancel");
+  expect(posts).toHaveLength(0);
+  // Another click is the reader moving on: the next one asks again.
+  await page.locator("#question").click();
+  await expect(warn).toBeHidden();
+  await expect(cancel).toHaveText("cancel run");
+  await cancel.click();
+  expect(posts).toHaveLength(0);
+  await cancel.click();
+  await expect.poll(() => posts.length).toBe(1);
+});
+
+test("[cancel-confirm] during the research one click cancels", async ({ page }) => {
+  await serve(page, before(e => e.type === "phase" && e.phase === "Analyze"));
+  const posts = await countCancels(page);
+  await page.locator("#cancel").click();
+  await expect.poll(() => posts.length).toBe(1);
+  await expect(page.locator('[data-feature="cancel-confirm"]')).toBeHidden();
+});
+
+test("[cancel-confirm] a reshape, which keeps no searches, cancels on one click", async ({ page }) => {
+  const at = run[0].time;
+  await serve(page, 0, [{ type: "start", time: at, question, reshape: true }, { type: "phase", time: at, phase: "Summarize", detail: "Writing the report" }]);
+  const posts = await countCancels(page);
+  await expect(page.locator("#cancel")).toBeVisible();
+  await page.locator("#cancel").click();
+  await expect.poll(() => posts.length).toBe(1);
+  await expect(page.locator('[data-feature="cancel-confirm"]')).toBeHidden();
+});

@@ -61,9 +61,15 @@ JavaScript functions in `index.html` that draw it on the page.
 | `chat-history` | A finished run opens with the questions asked about it so far, wherever they were asked: each question, its answer and a note of what it did to the report. The past runs date and order a run by its last question when that is newer than the run. An earlier edit's diff is on neither. | `LoadTurns`, `PrintOutcomeNote`, `Sessions` | `showTurns`, `editView`, `#chat` (the turns from `/api/chat/{name}`) |
 | `reshape` | A finished report can be written again in another format, length or table amount, in one model call; the choices start on the report's own and the new report opens when it is written. A run that cannot be reshaped says so in the terminal and has no button on the page. | `CanReshape`, `ShapeSettings`, `Reshape` | `offerReshape`, `#reshape` (the settings from `/api/revision/{name}`) |
 | `prior-run` | The plan's review names an earlier run of the plan's question, the newest, with its time, how many runs there are, and its confidence and blocked count, or "stopped" for a checkpoint ("Researched before, yesterday · medium confidence · 2 blocked"). With none, it names the closest related run with its title. It does not hold the review. An instant plan, which the terminal reviews in no brief, names none. | `PriorRunNote`, `Ago`, `Renderer.SetPriorNote`, `Renderer.briefFoot` | `showBriefPrior`, `priorRunNote` (the runs from `/api/kb/check`) |
+| `cancel-confirm` | During Analyze, Fact-Check and Summarize, cancelling takes a second press: the first Esc (terminal) or click on "cancel run" (page) shows a warning that a resume keeps only the searches, and the second within 5 seconds cancels. Any other key or click, or the 5 seconds passing, takes the warning back. Before the analysis one cancels at once, and so does a reshape's; Ctrl-C always does. The terminal wraps the warning to its width. | `Driver.applyKey`, `Driver.confirmCancel`, `CancelWarning`, `Renderer.WarnCancel`, `Renderer.footerLines` | `confirmCancel`, `disarmCancel`, `#cancel-warn` |
 | `brief-revisits` | The plan's review lists the pages the plan revisits before its searches (`--revisit`), with the count and each page's host and path. | `Renderer.revisitRow` | `showBriefRevisits`, `editedPlan` |
 
 ## Deliberate differences
+
+- **The cancel warning's words.** The terminal's says "press esc again",
+  the page's "click again", each naming its own second action. A replay,
+  which saves no checkpoint, warns that the analysis will be lost; the page
+  runs no replays, so it always speaks of a resume.
 
 - **Keys and clicks.** The terminal opens a topic with its digit and a phase
   with a click on the strip. The page takes both (digits and `a` are ignored

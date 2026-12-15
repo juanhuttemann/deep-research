@@ -103,6 +103,10 @@ type Renderer struct {
 	// from its own goroutine, so both meet here.
 	mu    sync.Mutex
 	clock func() time.Time
+	// cancelWarn is what a first Esc after the research warns of, shown
+	// until cancelUntil (WarnCancel).
+	cancelWarn  string
+	cancelUntil time.Time
 
 	tty   *os.File // non-nil when W is an interactive terminal
 	plain bool     // true when output is a pipe/file: log instead of repaint
@@ -1464,6 +1468,12 @@ func (r *Renderer) footerLines() []string {
 		out = append(out, r.promptRow(), "  "+r.T.hints("[enter] send   [esc] cancel"))
 	case r.view.phase != "":
 		out = append(out, r.hintRows(r.viewHints())...)
+	case r.cancelWarned():
+		// Wrapped as the hints are: one row clipped at 80 columns cut the
+		// warning before what cancelling would lose.
+		for _, l := range wrapWords(r.cancelWarn, max(r.width-3, 1)) {
+			out = append(out, "  "+r.T.yellow(l))
+		}
 	case !r.done:
 		activity := "[a] show activity"
 		if r.showActivity {
@@ -1476,6 +1486,25 @@ func (r *Renderer) footerLines() []string {
 		out = append(out, r.hintRows(hints)...)
 	}
 	return out
+}
+
+// WarnCancel shows msg in place of the run's hints until until, or takes
+// it away when msg is empty: the first Esc after the research asks for a
+// second one, and says there what cancelling would lose.
+func (r *Renderer) WarnCancel(msg string, until time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.cancelWarn, r.cancelUntil = msg, until
+	if r.plain || r.mode != "tree" {
+		return
+	}
+	r.paintLocked(true)
+}
+
+// cancelWarned reports whether a cancel warning is showing; the ticker's
+// repaint takes it away once its time is up.
+func (r *Renderer) cancelWarned() bool {
+	return r.cancelWarn != "" && !r.done && r.clock().Before(r.cancelUntil)
 }
 
 func (r *Renderer) reportLines() []string {

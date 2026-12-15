@@ -199,6 +199,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
 .kb-run-row a:hover { color: var(--cyan); }
 .form-msg { color: var(--red); margin: 8px 0 0; min-height: 1.6em; }
 .form-msg:empty { min-height: 0; }
+.cancel-warn { color: var(--yellow); margin: 8px 0 0; }
 
 .section-title { margin: 36px 0 0; padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
 .runs { list-style: none; margin: 0; padding: 4px 0 0; }
@@ -755,6 +756,7 @@ mark { background: var(--yellow); color: var(--bg); }
           <button id="compare-btn" class="btn sm" type="button" aria-expanded="false" aria-controls="compare-pick" hidden>compare</button>
           <span id="delete-run" hidden></span>
         </div>
+        <p id="cancel-warn" class="cancel-warn" role="alert" data-feature="cancel-confirm" hidden></p>
         <p id="delete-msg" class="form-msg" role="alert"></p>
       </div>
       <div id="live">
@@ -1325,6 +1327,12 @@ let calls = new Map(), phaseDetail = "";
 // throttles are the latest limit line of each resource (applyThrottle,
 // render.go): what the run sends at once now, held until it changes again.
 let throttles = new Map();
+// cancelArmed is when a first click on "cancel run" stops waiting for the
+// second (confirmCancel), 0 when none waits. Declared up here: reset and
+// setRunning take it back, and run before the handlers further down exist.
+const CANCEL_ARM_MS = 5000;
+const COSTLY_TO_CANCEL = new Set(["Analyze", "Fact-Check", "Summarize"]);
+let cancelArmed = 0, cancelTimer = 0;
 let running = false, startedAt = 0, endedAt = 0, phase = "", finished = false, agents = new Map(), events = 0, thoughts = [], reads = { full: 0, snippet: 0 }, revisited = 0;
 // A plan-only run (the first half of Research) ends in the plan review, not
 // in an outcome; its plan arrives as the plan event before its done line.
@@ -1372,6 +1380,7 @@ function setRunning(on) {
   running = on;
   offline = false;
   $("cancel").hidden = !on;
+  if (!on) disarmCancel();
   drawState();
   if (!on && !endedAt) endedAt = Date.now();
 }
@@ -1400,6 +1409,9 @@ function reset() {
   // The last run's report may still be loading: its files and its fact-check
   // are not this run's.
   loadSeq++;
+  // A first click on "cancel run" was for the run before; the stream
+  // starting again must not leave this one a click from cancelling.
+  disarmCancel();
   agents = new Map(); phase = ""; finished = false; events = 0; startedAt = Date.now(); endedAt = 0; thoughts = []; reads = { full: 0, snippet: 0 }; revisited = 0;
   acts = []; opened = new Set(); phaseAt = new Map(); view = ""; runPlan = null; runPlanSettings = null; stale = new Set();
   calls = new Map(); phaseDetail = ""; drawCalls();
@@ -4164,7 +4176,36 @@ $("q").addEventListener("keydown", ev => {
   // is typed, Tab moves focus as usual, so the box never traps it.
   if (ev.key === "Tab" && !ev.shiftKey && !ev.isComposing && !$("q").value && $("q").placeholder) { ev.preventDefault(); $("q").value = $("q").placeholder; }
 });
+// One click on "cancel run" during the analysis, the fact-check or the
+// summary threw away nearly all of a run: a resume keeps the plan and the
+// pages read, and asks every model phase again. There the first click warns
+// (CancelWarning in internal/ui says the same in the terminal) and only a
+// second within CANCEL_ARM_MS cancels; any other click, or the time running
+// out, takes the warning back. Before the analysis one click still cancels.
+function disarmCancel() {
+  if (!cancelArmed) return;
+  cancelArmed = 0;
+  clearTimeout(cancelTimer);
+  $("cancel").textContent = "cancel run";
+  $("cancel-warn").hidden = true;
+}
+// confirmCancel is whether a click on "cancel run" cancels now.
+function confirmCancel() {
+  // A reshape writes a finished run's report again: no searches and no
+  // checkpoint for the warning to speak of, and the terminal's reads no keys.
+  if (reshaping || !COSTLY_TO_CANCEL.has(phase) || (cancelArmed && Date.now() < cancelArmed)) return true;
+  cancelArmed = Date.now() + CANCEL_ARM_MS;
+  clearTimeout(cancelTimer);
+  cancelTimer = setTimeout(disarmCancel, CANCEL_ARM_MS);
+  $("cancel").textContent = "confirm cancel";
+  $("cancel-warn").textContent = "Click again to cancel: a resume keeps the searches, the analysis and fact-check start over.";
+  $("cancel-warn").hidden = false;
+  return false;
+}
+document.addEventListener("click", ev => { if (!$("cancel").contains(ev.target)) disarmCancel(); }, true);
 $("cancel").onclick = async () => {
+  if (!confirmCancel()) return;
+  disarmCancel();
   $("cancel").disabled = true;
   const r = await fetch(cancelURL(runAsked && runAsked.launch), { method: "POST" });
   $("cancel").disabled = false;

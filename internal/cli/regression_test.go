@@ -1049,9 +1049,9 @@ func TestHeadlessSignalEndsOnCancelledDone(t *testing.T) {
 			deps := Deps{Assistant: always(b), Config: config.Config{DataFile: filepath.Join(dir, "r.jsonl"),
 				Config: agent.Config{ModelCallTimeout: time.Minute}}}
 			cmd := New(func() (Deps, error) { return deps, nil })
-			var out bytes.Buffer
+			var out, errOut bytes.Buffer
 			cmd.SetOut(&out)
-			cmd.SetErr(io.Discard)
+			cmd.SetErr(&errOut)
 			cmd.SetIn(strings.NewReader(""))
 			cmd.SetArgs([]string{"-p", "q", "--jsonl", "--clarify=off", "--reports", dir})
 			ran := make(chan error, 1)
@@ -1086,7 +1086,22 @@ func TestHeadlessSignalEndsOnCancelledDone(t *testing.T) {
 					t.Errorf("done names a checkpoint that is not there: %v", err)
 				}
 			}
+			checkResumeHint(t, errOut.String(), done.Checkpoint)
 		})
+	}
+}
+
+// checkResumeHint checks a cancelled run's stderr names the resume of its
+// checkpoint, and none when it has none. A cancel used to say only
+// "cancelled", and the reader ran the question again unaware its searches
+// were saved; one stopped before its plan has nothing to resume.
+func checkResumeHint(t *testing.T, stderr, checkpoint string) {
+	t.Helper()
+	if got := strings.Contains(stderr, "drsh --resume"); got != (checkpoint != "") {
+		t.Errorf("stderr names a resume: %v, want %v: %q", got, checkpoint != "", stderr)
+	}
+	if hint := "drsh --resume " + checkpoint; checkpoint != "" && !strings.Contains(stderr, hint) {
+		t.Errorf("stderr does not say %q: %q", hint, stderr)
 	}
 }
 
@@ -2140,5 +2155,28 @@ func TestAPageEditStaysInTheServedDirectory(t *testing.T) {
 			}
 			checkRevisionIn(t, served, path, want)
 		})
+	}
+}
+
+// A run cancelled from the interactive session said only "research
+// cancelled" on the start screen, though its checkpoint was kept: the
+// reader asked the question again and paid for every search twice. It now
+// names the checkpoint and the resume, and says nothing of one when the
+// run stopped before its plan made one.
+func TestSessionCancelNamesTheCheckpoint(t *testing.T) {
+	for _, tc := range []struct {
+		checkpoint string
+		want       string
+	}{
+		{"", "research cancelled"},
+		{"reports/q.ab12.partial.json", "research cancelled\ncheckpoint kept: reports/q.ab12.partial.json\n" +
+			"resume with: drsh --resume reports/q.ab12.partial.json (completed web searches are reused; the analysis and fact-check run again)"},
+	} {
+		cmd := New(func() (Deps, error) { return Deps{}, nil })
+		s := &session{cmd: cmd, home: true}
+		s.after(ui.RunResult{Cancelled: true, Checkpoint: tc.checkpoint}, nil)
+		if s.note != tc.want {
+			t.Errorf("checkpoint %q: note = %q, want %q", tc.checkpoint, s.note, tc.want)
+		}
 	}
 }

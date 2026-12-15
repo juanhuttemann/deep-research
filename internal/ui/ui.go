@@ -190,6 +190,7 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	driver.stages = planned(planStage, o.Plan == nil)
 	driver.domains = usable
 	driver.frame = renderer
+	driver.noCheckpoint = o.Replay
 	// Only an interactive run has a key reader to take the clicks' reports.
 	renderer.TrackClicks(interactive)
 	if interactive || o.JSONL {
