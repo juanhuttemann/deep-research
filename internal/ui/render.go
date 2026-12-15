@@ -1490,6 +1490,11 @@ func (r *Renderer) reportLines() []string {
 	out = append(out,
 		r.rule(),
 		counters)
+	// The confidence the report's files open with; the card the run ends
+	// on said every count but it.
+	if c := r.result.Summary; c != nil && c.Confidence != "" {
+		out = append(out, "  "+r.T.dim("confidence")+"  "+c.Confidence)
+	}
 	// Counts that wrap stay in their own column, under the first row's.
 	for i, l := range wrapCounts(FactCheckCounts(r.result.Analysis), r.width-16) {
 		label := "fact-check"

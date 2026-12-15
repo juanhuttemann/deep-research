@@ -93,10 +93,7 @@ func (s *session) loop() error {
 			if s.home {
 				ui.ClearScreen(s.cmd.OutOrStdout())
 			}
-		case line == "/resume":
-			s.resume()
-		case line == "/model":
-			s.switchModel()
+		case s.bareCommand(line):
 		case line == "/reshape" || strings.HasPrefix(line, "/reshape "):
 			s.reshape(strings.TrimPrefix(line, "/reshape"))
 		case line == "/kb" || strings.HasPrefix(line, "/kb "):
@@ -113,6 +110,16 @@ func (s *session) loop() error {
 			s.runPrompt(line)
 		}
 	}
+}
+
+// bareCommand runs line when it is one of the session's commands that
+// take nothing after the name, and reports whether it was.
+func (s *session) bareCommand(line string) bool {
+	run, ok := map[string]func(){"/resume": s.resume, "/model": s.switchModel, "/audit": s.audit}[line]
+	if ok {
+		run()
+	}
+	return ok
 }
 
 // questionHistory is how many past questions Up steps back through.
@@ -446,7 +453,7 @@ func (s *session) reopen(path string) {
 	if line := ui.FactCheckLine(m.Analysis, edited); line != "" {
 		report = strings.TrimSpace(report) + "\n\n" + line
 	}
-	fmt.Fprintf(out, "\n%s\n", ui.FormatMarkdown(out, ui.WithReading(ui.TitleMarkdown(m.Title, m.Question)+report, m.Clarifications), s.noColor()))
+	fmt.Fprintf(out, "\n%s\n", ui.FormatMarkdown(out, ui.WithReading(ui.TitleMarkdown(m.Title, m.Question)+ui.ConfidenceMarkdown(m.Confidence, edited)+report, m.Clarifications), s.noColor()))
 	s.open(h, m, turns)
 }
 

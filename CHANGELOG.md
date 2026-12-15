@@ -16,6 +16,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   marked down.
 - A run's `.json` has those counts in `source_clusters`. Earlier runs, which
   have none, open as before.
+- `drsh audit <run.json>` prints a finished run's audit in the terminal,
+  offline from its `.json`: the statements that passed and those blocked,
+  with why; every claim's verdict, the checker's reason and each quote,
+  marked found or not in the saved text; each source's provenance; and the
+  further searches that were not run. `/audit` at a report's `ask ▸` box
+  prints the open report's.
+- The terminal shows the run's confidence: on the card a run ends on, under
+  the title of a report reopened with `/resume`, and in the report printed
+  without the live view.
 
 ## [0.57.0] - 2026-12-14
 

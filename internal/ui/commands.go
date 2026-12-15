@@ -15,6 +15,7 @@ func commands() []Choice {
 		{Title: "/resume", Note: "past runs"},
 		{Title: "/model", Note: "change the model"},
 		{Title: "/reshape", Note: "rewrite the open report in another shape"},
+		{Title: "/audit", Note: "the open report's fact-check, claim by claim"},
 		{Title: "/kb", Note: "search knowledge base & revisits"},
 		{Title: "/domains", Note: "limit research to sites"},
 	}

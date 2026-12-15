@@ -188,6 +188,33 @@ var mdEscaper = strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "`", "\\`",
 
 func escapeInline(s string) string { return mdEscaper.Replace(s) }
 
+// ConfidenceMarkdown is the run's confidence as the report's files give it,
+// "" for none. original says it stands over a saved edit, which no
+// fact-check read, as the revision's file says.
+func ConfidenceMarkdown(confidence string, original bool) string {
+	if confidence == "" {
+		return ""
+	}
+	label := "Confidence"
+	if original {
+		label += " (original)"
+	}
+	return "**" + label + ":** " + escapeInline(confidence) + "\n\n"
+}
+
+// WithConfidence puts the confidence line under body's title, where the
+// report's files have it, or first when body has no title.
+func WithConfidence(body, confidence string) string {
+	line := ConfidenceMarkdown(confidence, false)
+	if line == "" {
+		return body
+	}
+	if first, rest, ok := strings.Cut(body, "\n"); ok && strings.HasPrefix(first, "# ") {
+		return first + "\n\n" + line + strings.TrimLeft(rest, "\n")
+	}
+	return line + body
+}
+
 // MarkdownReport renders a self-contained Markdown document from a result,
 // including an executive summary, the report body and a numbered citations
 // list deduplicated by URL.
@@ -236,7 +263,7 @@ func markdownOf(m *Meta, snippets bool) string {
 	// The rest of the pipeline's working (each verdict and its reason, the
 	// searches the analysis would run next, the sources fetched but not
 	// cited) read as the program talking to itself, and took more pages than
-	// the answer: it is the audit's, in the .json and the serve page's Audit.
+	// the answer: it is the audit's, in the .json, the serve page's Audit and drsh audit.
 	writeFactCheck(&sb, m.Analysis, false)
 	writeCitations(&sb, citedOnly(m.Citations))
 	sb.WriteString("\n")

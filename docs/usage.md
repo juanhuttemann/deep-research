@@ -219,6 +219,9 @@ runs it.
 - `/reshape`, at the `ask ▸` box, writes the open report again in another
   format, length or table amount, in one model call; see
   [`reshape`](#reshape). On the start screen it says to open a report first.
+- `/audit`, at the `ask ▸` box, prints the open report's fact-check claim by
+  claim, as [`drsh audit`](#audit) does. On the start screen it says to open a
+  report first.
 
 ### Flags
 
@@ -1267,6 +1270,48 @@ colour off. Without them, each stream is coloured only if it is a terminal:
 the answer, an edit's diff and its note go to stdout, the `ask ▸` prompt to
 stderr. So with stdout piped the answer is plain, while the prompt on the
 terminal keeps its colour.
+
+## `audit`
+
+`drsh audit` prints a finished run's audit from its `.json`, as the serve
+page's Audit view shows it. It reads only that file: no configuration, key,
+search or model call is needed.
+
+```bash
+drsh audit reports/<run>.json
+drsh audit reports/<run>.json | grep -A3 "Contradicted"
+```
+
+It opens with the run's title, confidence and counts (statements passed and
+blocked, claims supported, sources fetched in full), then lists:
+
+- **Answer**: the conclusions and recommendations that passed the
+  fact-check, each with the statement it revises, how many sites or owners
+  it rests on, and the claims it is based on with their verdicts.
+- **Not established**: those that were blocked, with the reason, and the
+  claim that blocked each.
+- **Claims**: every claim with what the run concluded of it, the checker's
+  verdicts and reasons, its cited sources, and each quote, marked as found in
+  the saved page text, found only in a search snippet, not found, or with no
+  saved text to check.
+- **Sources**: each source's provenance (fetched, snippet only, never
+  fetched) and whether the report cites it.
+- **Further searches**: what the analysis would search next. These were not
+  run.
+
+Claims, conclusions and recommendations are numbered as on the serve page
+("Claim #2"), and the ids in the checker's reasons are written as those
+numbers. An instant run says it was not fact-checked. A report with a saved
+edit is audited as the original run, and the audit says so. The page's
+Figures and its evidence inspector are not in it.
+
+On a terminal the audit is coloured and wrapped to its width. Through a pipe,
+or under `--no-color`, `NO_COLOR` or `TERM=dumb`, it has no escape codes, and
+through a pipe each item is one line.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--no-color` | `false` | no ANSI colour |
 
 ## `list`
 

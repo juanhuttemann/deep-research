@@ -234,6 +234,7 @@ drsh -p "question" --jsonl              # machine-readable events
 drsh serve                               # launch and audit runs in the browser
 drsh --resume reports/<run>.partial.json # continue an interrupted run
 drsh reshape reports/<run>.json --format brief  # its report in another shape, in one model call
+drsh audit reports/<run>.json            # its fact-check claim by claim, offline
 drsh list                                # past runs
 drsh kb search "words"                   # sources saved runs kept (also: kb check, kb show)
 drsh setup                               # set up the model, search and page extraction

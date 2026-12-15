@@ -85,13 +85,22 @@ JavaScript functions in `index.html` that draw it on the page.
   Nor has it the page's "starting", shown with a Cancel while a launch waits
   for its configuration: the terminal loads its own before it asks for the
   question.
-- **Claims in the audit.** The page's audit names claims "Claim #1",
-  conclusions "Conclusion #1" and recommendations "Recommendation #1". The
-  terminal has no audit view: its report names claims in words (`names.go`).
-- **Source concentration.** The page's audit says how many distinct sites or
-  owners an approved statement or a claim rests on (`clusterLine`, from the
-  `.json`'s `source_clusters`). The terminal, which has no audit view, and the
-  `.md` and `.pdf` leave it out. `audit.spec.js` tests the page's.
+- **The audit.** The page's Audit view is part of the open report;
+  the terminal's is printed text, from `drsh audit <run.json>` or `/audit`
+  (`ui.AuditText`), after the run. Both number claims "Claim #1",
+  conclusions "Conclusion #1" and recommendations "Recommendation #1", and
+  the terminal's report names claims in words (`names.go`), as the page's
+  reading view does. Where the page links a reference to the claim or
+  statement it names, the terminal writes the number. The page's evidence
+  inspector, which shows one claim at a time with the saved page text and
+  the quote marked in it, is the terminal's Claims section, every claim at
+  once with each quote and whether it was found, but not the page text. The
+  page's Figures (how each key figure was worked out) are not in the
+  terminal's audit.
+- **Source concentration.** Both audits say how many distinct sites or
+  owners an approved statement or a claim rests on (`clusterLine`,
+  `auditWriter.clusters`, from the `.json`'s `source_clusters`). The `.md`
+  and `.pdf` leave it out. `audit.spec.js` tests the page's.
 - **Citations.** Neither surface gives a citation a row of its own. The
   read's green dot already says the page was kept.
 - **Source links in the report.** The page's reading view leaves them out

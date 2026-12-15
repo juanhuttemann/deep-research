@@ -177,6 +177,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 		serveCmd(live),
 		askCmd(load),
 		reshapeCmd(load),
+		auditCmd(),
 		kbCmd(),
 		updateCmd(),
 		listCmd(load),
@@ -1720,7 +1721,7 @@ func printResult(cmd *cobra.Command, result *agent.ResearchResult, printed bool)
 		return nil
 	}
 	noColor, _ := cmd.Flags().GetBool("no-color")
-	body := ui.WithReading(result.Summary.Report, result.Clarifications)
+	body := ui.WithConfidence(ui.WithReading(result.Summary.Report, result.Clarifications), result.Summary.Confidence)
 	fmt.Fprintf(cmd.OutOrStdout(), "\n%s\n", ui.FormatMarkdown(cmd.OutOrStdout(), body, noColor))
 	return nil
 }
