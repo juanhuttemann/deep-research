@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.59.1] - 2026-12-15
+
 ### Fixed
 
 - Running `drsh init --docker` again no longer says `config.yaml` "already
