@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-15
+
 ### Added
 
 - The serve page's Audit has a Time and tokens section, closed until opened,
