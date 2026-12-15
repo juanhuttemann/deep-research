@@ -16,6 +16,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ### Fixed
 
+- `research_kb` (`action: "check"`) no longer tells the agent that a reworded
+  question is found only by `action: "search"` right above the related past
+  runs it lists, and its description now says `check` lists runs worded
+  differently when there is no run of the same question.
 - A number setting given a value it does not take (in `/research` flags or
   the tool's parameters) now says what it takes, as drsh does: "must be at
   least 0", "must be between 1 and 3" or "is not a whole number". It no

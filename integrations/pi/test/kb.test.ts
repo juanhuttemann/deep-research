@@ -154,6 +154,14 @@ test("a check reads as each earlier run of the question, or as none", () => {
 	assert.match(relText, /was not researched before[\s\S]*Related past runs[\s\S]*2026-03-01 · stopped, can be resumed · run-2\/Glaciers\.json · "Glacier carving of fjords"/);
 	assert.match(checkText({ ...withRel, skipped: [{ path: "x.json", reason: "unreadable" }], unread: 1 }), /But 1 saved file could not be read[\s\S]*Related past runs/);
 	assert.ok(!/Related past runs/.test(checkText({ ...res, related: [rel] })));
+	// The scope line must not send the model to search for rewordings it lists right below;
+	// with nothing related (or an older drsh) it still points there.
+	assert.match(relText, /\(the same question; related wordings are listed below, and action search looks more broadly\)/);
+	assert.ok(!/a reworded one is found by action search/.test(relText));
+	const noRel = checkText({ ...withRel, related: [] });
+	assert.match(noRel, /\(the same question; a reworded one is found by action search\)/);
+	const { related: _omit, ...legacyNone } = withRel;
+	assert.equal(checkText(legacyNone), noRel);
 	assert.deepEqual(earlierLines(withRel), []);
 });
 

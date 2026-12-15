@@ -311,11 +311,16 @@ function askedLine(r: Asked): string {
 export function checkText(res: CheckResult): string {
 	const note = unreadNote(res);
 	if (res.total === 0) {
-		const scope = `(the same question; a reworded one is found by action search)`;
+		const related = res.related ?? [];
+		// With related runs listed below, "a reworded one is found by action
+		// search" would contradict them; an older drsh sends none and keeps it.
+		const scope =
+			related.length === 0
+				? `(the same question; a reworded one is found by action search)`
+				: `(the same question; related wordings are listed below, and action search looks more broadly)`;
 		const head = note
 			? `No earlier run of "${res.question}" under ${res.root} ${scope}. But ${note}.`
 			: `"${res.question}" was not researched before under ${res.root} ${scope}.`;
-		const related = res.related ?? [];
 		if (related.length === 0) return head;
 		const lines = [head, "", "Related past runs (different wording; check whether any covers the question):"];
 		for (const r of related) lines.push(`- ${askedLine(r)} · "${r.question.replace(/\s+/g, " ").trim()}"`);

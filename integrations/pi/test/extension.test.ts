@@ -1860,6 +1860,9 @@ test("research_kb is registered at load and reads drsh kb's output", async () =>
 	const f = await load(fakeDrsh);
 	const tool = f.tools.get("research_kb");
 	assert.ok(tool);
+	// check lists related runs when there is no exact match: the copy must not say it finds only the same question.
+	assert.match((tool as unknown as { description: string }).description, /action check says whether this same question was researched before[^.]*when it was not, it lists past runs worded differently/);
+	assert.match(JSON.stringify(tool.parameters), /check: earlier runs of this same question, or related runs worded differently when there are none/);
 	const r = await tool.execute("1", { action: "search", query: "glacier valley", reports: "/saved" }, undefined, undefined, f.ctx);
 	assert.match(r.content[0].text, /Fjord formation/);
 	assert.match(r.content[0].text, /under \/saved/);

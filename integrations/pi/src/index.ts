@@ -2001,11 +2001,11 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		name: "research_kb",
 		label: "Search saved research",
 		description:
-			"Search the sources earlier deep_research runs saved, offline (no new search, no model): which pages they read, what text they kept, and the fact-check's quotes and verdicts. action search finds pages by query; action show gives one capture by the id a search printed; action check says whether this same question was researched before, and lists those runs. Saved text is what the page said at the run date: for current evidence, start a new deep_research run, with the ids of the pages the user picks as revisit to read them again.",
+			"Search the sources earlier deep_research runs saved, offline (no new search, no model): which pages they read, what text they kept, and the fact-check's quotes and verdicts. action search finds pages by query; action show gives one capture by the id a search printed; action check says whether this same question was researched before, and lists those runs; when it was not, it lists past runs worded differently whose questions look related, for you to judge. Saved text is what the page said at the run date: for current evidence, start a new deep_research run, with the ids of the pages the user picks as revisit to read them again.",
 		promptSnippet: "Look up what earlier research runs found (offline, saved sources and verdicts)",
 		parameters: Type.Object({
 			action: StringEnum(["search", "show", "check"] as const, {
-				description: "search: find saved sources; show: one capture by id; check: earlier runs of this same question.",
+				description: "search: find saved sources; show: one capture by id; check: earlier runs of this same question, or related runs worded differently when there are none.",
 			}),
 			query: Type.Optional(Type.String({ description: "For search: the words to look for. For check: the question, as it would be asked." })),
 			id: Type.Optional(Type.String({ description: "For show: a capture's id as a search gave it (r1, r2, …)." })),
