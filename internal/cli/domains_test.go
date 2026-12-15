@@ -199,7 +199,7 @@ func TestSessionBareDomainsOpensListWhenTooTall(t *testing.T) {
 	cmd.SetErr(io.Discard)
 	s := newSession(cmd, Deps{}, true)
 	var opened *ui.PickOptions
-	s.pickKB = func(o ui.PickOptions) (int, string, bool) { opened = &o; return -1, "", false }
+	s.pickKB = func(o ui.PickOptions) ui.PickResult { opened = &o; return ui.PickResult{Row: -1} }
 
 	s.domains("go.dev, pkg.go.dev")
 	s.note = ""

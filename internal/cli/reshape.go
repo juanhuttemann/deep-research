@@ -234,7 +234,7 @@ func typedShape(fields []string, base ui.ReportSpec) (ui.ReportSpec, error) {
 func (s *session) pickedShape(base ui.ReportSpec) (spec ui.ReportSpec, ok bool) {
 	pick := s.pickShape
 	if pick == nil {
-		pick = func(o ui.PickOptions) (int, string, bool) {
+		pick = func(o ui.PickOptions) ui.PickResult {
 			return ui.PickWith(s.cmd.InOrStdin(), s.cmd.OutOrStdout(), s.noColor(), o)
 		}
 	}
@@ -249,11 +249,11 @@ func (s *session) pickedShape(base ui.ReportSpec) (spec ui.ReportSpec, ok bool) 
 				rows[i].Note, at = strings.TrimSpace(o.Note+" · now"), i
 			}
 		}
-		i, _, ok := pick(ui.PickOptions{Title: "RESHAPE", Right: "one model call", Label: set.Label, Rows: rows, At: at})
-		if !ok || i < 0 {
+		got := pick(ui.PickOptions{Title: "RESHAPE", Right: "one model call", Label: set.Label, Rows: rows, At: at})
+		if !got.OK || got.Row < 0 {
 			return base, false
 		}
-		chosen[key] = set.Opts[i].Value
+		chosen[key] = set.Opts[got.Row].Value
 	}
 	words, _ := strconv.Atoi(chosen[ui.SettingWords])
 	spec, err := ui.ReportSpec{Format: chosen[ui.SettingFormat], Words: words, Tables: chosen[ui.SettingTables]}.Normalized()

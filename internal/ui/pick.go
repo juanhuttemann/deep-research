@@ -54,10 +54,20 @@ type PickOptions struct {
 	At int
 }
 
-// PickWith shows an inline picker configured by opts. When PromptRow is set,
-// typing and pressing Enter returns row == -1 with typed set; choosing one of
-// opts.Rows returns its 0-based index. ok is false on Esc, Ctrl-C or EOF.
-func PickWith(stdin io.Reader, stdout io.Writer, noColor bool, opts PickOptions) (row int, typed string, ok bool) {
+// PickResult is how a picker shown by PickWith ended. Row is the 0-based
+// index of the opts.Rows entry chosen, or -1 with Typed set when the
+// PromptRow took text. OK is false when the reader went back (Esc, Ctrl-C or
+// the end of input); Stop tells Ctrl-C apart from the others, so a caller
+// several pickers deep can leave all of them at once where Esc steps back
+// one.
+type PickResult struct {
+	Row      int
+	Typed    string
+	OK, Stop bool
+}
+
+// PickWith shows an inline picker configured by opts.
+func PickWith(stdin io.Reader, stdout io.Writer, noColor bool, opts PickOptions) PickResult {
 	sig := catchSignals(true)
 	in := NewInput(stdin, nil)
 	r := NewRenderer(stdout, Theme{Enabled: !noColor})
@@ -67,7 +77,7 @@ func PickWith(stdin io.Reader, stdout io.Writer, noColor bool, opts PickOptions)
 	return pickOptions(keys, r, opts)
 }
 
-func pickOptions(in Input, r *Renderer, opts PickOptions) (int, string, bool) {
+func pickOptions(in Input, r *Renderer, opts PickOptions) PickResult {
 	rows := opts.Rows
 	offset := 0
 	if opts.PromptRow != "" {
@@ -87,12 +97,12 @@ func pickOptions(in Input, r *Renderer, opts PickOptions) (int, string, bool) {
 	}
 	got := pickWith(in, r, sp)
 	if got.back {
-		return -1, "", false
+		return PickResult{Row: -1, Stop: got.stop}
 	}
 	if got.row < 0 {
-		return -1, got.text, true
+		return PickResult{Row: -1, Typed: got.text, OK: true}
 	}
-	return got.row - offset, "", true
+	return PickResult{Row: got.row - offset, OK: true}
 }
 
 // pickSpec is what a picker shows: its rows, the row it opens on, the text

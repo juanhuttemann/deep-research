@@ -2230,3 +2230,133 @@ func TestSessionCancelNamesTheCheckpoint(t *testing.T) {
 		}
 	}
 }
+
+// cancelAt is the revisit stub whose planning or analysis ends as Esc ends
+// it, cancelling the run's context: at "plan" before the brief, at
+// "analyze" after the run was launched and its staged pages read.
+type cancelAt struct {
+	revisitStub
+	at     string
+	cancel context.CancelFunc
+}
+
+func (c *cancelAt) Plan(ctx context.Context, q string, b agent.Breadth, cl []agent.Clarification) (agent.Outline, error) {
+	if c.at == "plan" {
+		c.cancel()
+		return agent.Outline{}, ctx.Err()
+	}
+	return c.revisitStub.Plan(ctx, q, b, cl)
+}
+
+func (c *cancelAt) Analyze(ctx context.Context, p string) (*agent.Analysis, error) {
+	if c.at == "analyze" {
+		c.cancel()
+		return nil, ctx.Err()
+	}
+	return c.revisitStub.Analyze(ctx, p)
+}
+
+// A run cancelled mid-research kept its staged /kb pages, so the next,
+// unrelated question read them again; its checkpoint already keeps them for
+// /resume. A run stopped before it was launched read nothing and keeps them.
+func TestSessionCancelledRunClearsStagedRevisitsOnlyOnceLaunched(t *testing.T) {
+	for _, tc := range []struct {
+		at        string
+		wantReads int
+		wantKept  bool
+	}{
+		{at: "plan", wantReads: 0, wantKept: true},
+		{at: "analyze", wantReads: 1, wantKept: false},
+	} {
+		t.Run(tc.at, func(t *testing.T) {
+			root, fullID := oldCapture(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			a := &cancelAt{at: tc.at, cancel: cancel}
+			deps := Deps{Assistant: always(a), Config: config.Config{}}
+			cmd := New(func() (Deps, error) { return deps, nil })
+			cmd.SetContext(ctx)
+			for k, v := range map[string]string{"kb": root, "reports": t.TempDir(), "clarify": "off", "silent": "true", "no-color": "true"} {
+				_ = cmd.Flags().Set(k, v)
+			}
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(io.Discard)
+			s := newSession(cmd, deps, true)
+			s.revisits = []stagedRevisit{{ID: fullID, URL: "https://ice.example/fjord", Title: "Fjord"}}
+
+			s.runPrompt("How do glaciers shape fjords?")
+			if len(a.reads) != tc.wantReads {
+				t.Fatalf("revisit reads = %v, want %d", a.reads, tc.wantReads)
+			}
+			if kept := len(s.revisits) == 1; kept != tc.wantKept {
+				t.Errorf("staged revisits after a cancel at %s = %+v, want kept %v", tc.at, s.revisits, tc.wantKept)
+			}
+			if !strings.Contains(s.note, "research cancelled") {
+				t.Errorf("note = %q, want the cancellation", s.note)
+			}
+		})
+	}
+}
+
+// A brief discarded (no plan) and a failure keep the staged pages; any run
+// that went past its brief clears them.
+func TestLaunchedRunsClearStagedRevisits(t *testing.T) {
+	plan := &ui.Plan{}
+	for _, tc := range []struct {
+		name string
+		res  ui.RunResult
+		err  error
+		want bool
+	}{
+		{"completed", ui.RunResult{Plan: plan}, nil, true},
+		{"cancelled mid-research", ui.RunResult{Plan: plan, Cancelled: true}, nil, true},
+		{"brief discarded", ui.RunResult{Cancelled: true}, nil, false},
+		{"failed", ui.RunResult{}, errors.New("research failed"), false},
+	} {
+		if got := launched(tc.res, tc.err); got != tc.want {
+			t.Errorf("%s: launched = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Ctrl-C inside a capture opened from /kb's results only went back to the
+// results, as Esc does: PickWith dropped the stop. It leaves /kb now, from
+// any depth; Esc still steps back one picker.
+func TestKBCtrlCLeavesEveryPicker(t *testing.T) {
+	root, _ := oldCapture(t)
+	for _, tc := range []struct {
+		name      string
+		inspect   ui.PickResult
+		wantCalls int
+	}{
+		{"ctrl-c", ui.PickResult{Row: -1, Stop: true}, 3},
+		{"esc", ui.PickResult{Row: -1}, 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := New(func() (Deps, error) { return Deps{}, nil })
+			cmd.SetContext(context.Background())
+			_ = cmd.Flags().Set("reports", root)
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(io.Discard)
+			s := newSession(cmd, Deps{}, true)
+			var titles []string
+			s.pickKB = func(o ui.PickOptions) ui.PickResult {
+				titles = append(titles, o.Title)
+				switch len(titles) {
+				case 1: // bare /kb: search
+					return ui.PickResult{Row: -1, Typed: "fjord valley", OK: true}
+				case 2: // the results: open the hit
+					return ui.PickResult{Row: 0, OK: true}
+				case 3: // the capture
+					return tc.inspect
+				default: // Esc from the results, then from bare /kb
+					return ui.PickResult{Row: -1}
+				}
+			}
+			s.browseKB("")
+			if len(titles) != tc.wantCalls || titles[2] != "SAVED CAPTURE" {
+				t.Errorf("pickers opened = %v, want %d with the capture third", titles, tc.wantCalls)
+			}
+		})
+	}
+}

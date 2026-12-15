@@ -162,25 +162,25 @@ func stageFirstKBResult(t *testing.T, s *session, query string) string {
 	t.Helper()
 	step := 0
 	var previewBody string
-	s.pickKB = func(opts ui.PickOptions) (int, string, bool) {
+	s.pickKB = func(opts ui.PickOptions) ui.PickResult {
 		step++
 		switch step {
 		case 1:
 			if len(opts.Rows) != 1 || !strings.Contains(opts.Rows[0].Note, "ice.example") {
 				t.Errorf("search rows = %+v, want ice.example hit", opts.Rows)
 			}
-			return 0, "", true
+			return ui.PickResult{Row: 0, OK: true}
 		case 2:
 			previewBody = strings.Join(opts.Body, "\n")
 			if !opts.NoFilter || len(opts.Rows) < 2 || opts.Rows[0].Title != "Stage for revisit" {
 				t.Errorf("inspect opts = %+v, want Stage for revisit", opts)
 			}
-			return 0, "", true
+			return ui.PickResult{Row: 0, OK: true}
 		default:
 			if len(opts.Rows) != 1 || !strings.HasPrefix(opts.Rows[0].Title, "[✓] ") {
 				t.Errorf("search rows after staging = %+v, want [✓] prefix", opts.Rows)
 			}
-			return -1, "", false
+			return ui.PickResult{Row: -1}
 		}
 	}
 	s.browseKB(query)
@@ -256,18 +256,18 @@ func TestSessionKBBareClearAndLimit(t *testing.T) {
 	// Bare /kb: row 1 is "Clear all staged revisits (1)"; second prompt exits.
 	s.revisits = []stagedRevisit{{ID: fullID, ShortID: "abcd1234", URL: "https://ice.example/fjord", Title: "Fjord"}}
 	calls := 0
-	s.pickKB = func(opts ui.PickOptions) (int, string, bool) {
+	s.pickKB = func(opts ui.PickOptions) ui.PickResult {
 		calls++
 		if calls == 1 {
 			if opts.PromptRow != "search" || len(opts.Rows) != 2 || !strings.Contains(opts.Rows[1].Title, "Clear all") {
 				t.Errorf("bare /kb opts = %+v, want search prompt + staged + clear all", opts)
 			}
-			return 1, "", true
+			return ui.PickResult{Row: 1, OK: true}
 		}
 		if len(opts.Rows) != 0 {
 			t.Errorf("bare /kb rows after clear = %+v, want empty", opts.Rows)
 		}
-		return -1, "", false
+		return ui.PickResult{Row: -1}
 	}
 	s.browseKB("")
 	if len(s.revisits) != 0 {

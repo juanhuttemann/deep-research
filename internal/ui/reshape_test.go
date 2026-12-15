@@ -265,8 +265,30 @@ func TestReshapeThatFailsWritesNothing(t *testing.T) {
 // A picker opens on the row it is given: Enter alone keeps a report's value.
 func TestPickerOpensOnItsRow(t *testing.T) {
 	r := NewRenderer(io.Discard, Theme{})
-	row, _, ok := pickOptions(NewByteReader([]byte("\r")), r, PickOptions{Rows: []Choice{{Title: "brief"}, {Title: "table"}}, At: 1})
-	if !ok || row != 1 {
-		t.Errorf("Enter picked row %d, %v; want 1", row, ok)
+	got := pickOptions(NewByteReader([]byte("\r")), r, PickOptions{Rows: []Choice{{Title: "brief"}, {Title: "table"}}, At: 1})
+	if !got.OK || got.Row != 1 {
+		t.Errorf("Enter picked row %d, %v; want 1", got.Row, got.OK)
+	}
+}
+
+// PickWith's caller can tell Ctrl-C from Esc: /kb leaves all its pickers on
+// Ctrl-C, where Esc steps back one. Both used to come back as a bare
+// ok=false, so Ctrl-C in a capture only went back to the results.
+func TestPickerTellsCtrlCFromEsc(t *testing.T) {
+	r := NewRenderer(io.Discard, Theme{})
+	rows := []Choice{{Title: "brief"}, {Title: "table"}}
+	for _, tc := range []struct {
+		name string
+		keys string
+		stop bool
+	}{
+		{"esc", "\x1b", false},
+		{"ctrl-c", "\x03", true},
+		{"end of input", "", false},
+	} {
+		got := pickOptions(NewByteReader([]byte(tc.keys)), r, PickOptions{Rows: rows, NoFilter: true})
+		if got.OK || got.Stop != tc.stop {
+			t.Errorf("%s: got %+v, want OK false, Stop %v", tc.name, got, tc.stop)
+		}
 	}
 }

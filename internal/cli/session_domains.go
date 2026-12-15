@@ -83,7 +83,7 @@ func (s *session) showDomains() {
 	for i, h := range hosts {
 		rows[i] = ui.Choice{Title: h}
 	}
-	_, _, _ = s.pick(ui.PickOptions{
+	_ = s.pick(ui.PickOptions{
 		Title: "SITES",
 		Right: fmt.Sprintf("%d sites", len(hosts)),
 		Lead:  "Runs search only these sites. /domains clear searches the whole web; /domains a.com, b.org sets another list.",

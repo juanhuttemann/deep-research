@@ -201,9 +201,12 @@ runs it.
   result opens its saved text and fact-check quotes/verdicts and lets you
   stage or unstage up to ten pages for `--revisit` on the next new run.
   Opening `/kb` bare also lists any currently staged pages to inspect,
-  unstage, or clear all at once. Staged revisits are shown on the start
-  screen, passed only to new runs (never to `/resume`), and cleared once a
-  run completes.
+  unstage, or clear all at once. Esc steps back one screen; Ctrl-C leaves
+  `/kb` from any of them. Staged revisits are shown on the start screen,
+  passed only to new runs (never to `/resume`), and cleared once a run is
+  launched from its brief, even one cancelled while it researches: its
+  checkpoint keeps them for `/resume`. A brief discarded, a stop before
+  planning and a failed run keep them for the next question.
 - `/domains a.com, b.org` limits every run the session starts after to those
   sites, as [`--domains`](#researching-only-your-own-sites) does and as the
   serve page's "Only these sites" box does for its run. The sites may be

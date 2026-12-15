@@ -29,7 +29,7 @@ type sliceFlag interface {
 
 // runPrompt executes a new research question with any staged revisits applied
 // to the --revisit flag for that run only, clearing staged revisits once the
-// run completes.
+// run was launched (see launched).
 func (s *session) runPrompt(line string) {
 	restore := s.applyRevisitFlag()
 	defer restore()
@@ -39,10 +39,20 @@ func (s *session) runPrompt(line string) {
 	s.cmd.SetContext(withSession(ctx))
 	res, err := runResearch(s.cmd, s.d, line)
 	s.cmd.SetContext(ctx)
-	if err == nil && !res.Cancelled {
+	if launched(res, err) {
 		s.revisits = nil
 	}
 	s.after(res, err)
+}
+
+// launched reports whether a run went past its brief, finished or not. Its
+// staged pages were then read, and its checkpoint keeps them for /resume:
+// staged again, a cancelled run's pages rode along on the next, unrelated
+// question. The serve page clears its own at the launch too. A brief
+// discarded, a stop before planning and a failure (which returns no plan)
+// keep them, as nothing was read with them.
+func launched(res ui.RunResult, err error) bool {
+	return err == nil && res.Plan != nil
 }
 
 func (s *session) applyRevisitFlag() func() {
@@ -116,7 +126,7 @@ func (s *session) toggleStaged(c *kb.Capture) {
 	})
 }
 
-func (s *session) pick(opts ui.PickOptions) (int, string, bool) {
+func (s *session) pick(opts ui.PickOptions) ui.PickResult {
 	if s.pickKB != nil {
 		return s.pickKB(opts)
 	}
@@ -125,7 +135,9 @@ func (s *session) pick(opts ui.PickOptions) (int, string, bool) {
 
 // browseKB handles /kb and /kb <query>: searches the local knowledge base,
 // lets the reader inspect a capture's verdicts and saved text, and stage up
-// to ui.MaxRevisits captures for the next run.
+// to ui.MaxRevisits captures for the next run. Esc steps back one picker;
+// Ctrl-C leaves /kb from any of them, as it stops whatever else it is
+// pressed in.
 func (s *session) browseKB(query string) {
 	reports, _ := s.cmd.Flags().GetString("reports")
 	base := webKBBase(reports)
@@ -139,7 +151,7 @@ func (s *session) browseKB(query string) {
 		if len(s.revisits) > 0 {
 			lead = "Search saved sources, or pick a staged page below to inspect or unstage."
 		}
-		row, typed, ok := s.pick(ui.PickOptions{
+		got := s.pick(ui.PickOptions{
 			Title:     "KNOWLEDGE BASE",
 			Right:     fmt.Sprintf("staged %d/%d", len(s.revisits), ui.MaxRevisits),
 			Lead:      lead,
@@ -147,18 +159,24 @@ func (s *session) browseKB(query string) {
 			Rows:      rows,
 			Hints:     "[enter] search / open   [↑↓] move   [esc] back",
 		})
-		if !ok {
+		if !got.OK || s.browseRow(base, got) {
 			return
 		}
-		switch {
-		case row < 0:
-			s.kbSearchLoop(base, typed)
-		case row == len(s.revisits):
-			s.revisits = nil
-		case row >= 0 && row < len(s.revisits):
-			s.kbInspect(base, s.revisits[row].ID)
-		}
 	}
+}
+
+// browseRow acts on a row of bare /kb's picker; stop is true when the
+// reader pressed Ctrl-C in a picker it opened.
+func (s *session) browseRow(base kb.Base, got ui.PickResult) (stop bool) {
+	switch {
+	case got.Row < 0:
+		return s.kbSearchLoop(base, got.Typed)
+	case got.Row == len(s.revisits):
+		s.revisits = nil
+	case got.Row < len(s.revisits):
+		return s.kbInspect(base, s.revisits[got.Row].ID)
+	}
+	return false
 }
 
 func (s *session) stagedChoices() []ui.Choice {
@@ -177,19 +195,21 @@ func (s *session) stagedChoices() []ui.Choice {
 	return rows
 }
 
-func (s *session) kbSearchLoop(base kb.Base, query string) {
+// kbSearchLoop lists the saved sources for query until the reader goes
+// back; stop is true when they pressed Ctrl-C there or in a capture.
+func (s *session) kbSearchLoop(base kb.Base, query string) (stop bool) {
 	res, err := base.Search(s.kbContext(), query, 25)
 	if err != nil {
 		s.say("kb search: " + err.Error())
-		return
+		return false
 	}
 	if len(res.Results) == 0 {
 		s.say(fmt.Sprintf("no saved source in %s mentions %q", res.Root, query))
-		return
+		return false
 	}
 	for {
 		rows := s.searchResultChoices(res.Results)
-		row, _, ok := s.pick(ui.PickOptions{
+		got := s.pick(ui.PickOptions{
 			Title: "KNOWLEDGE BASE",
 			Right: fmt.Sprintf("staged %d/%d", len(s.revisits), ui.MaxRevisits),
 			Lead:  fmt.Sprintf("%d saved source(s) for %q", len(res.Results), query),
@@ -197,15 +217,17 @@ func (s *session) kbSearchLoop(base kb.Base, query string) {
 			Rows:  rows,
 			Hints: "[enter] inspect   [↑↓] move   [esc] back",
 		})
-		if !ok || row < 0 || row >= len(res.Results) {
-			return
+		if !got.OK || got.Row < 0 || got.Row >= len(res.Results) {
+			return got.Stop
 		}
-		g := res.Results[row]
+		g := res.Results[got.Row]
 		if g.Best.ID == nil {
 			s.say("this saved source has no capture ID to inspect")
 			continue
 		}
-		s.kbInspect(base, *g.Best.ID)
+		if s.kbInspect(base, *g.Best.ID) {
+			return true
+		}
 	}
 }
 
@@ -235,15 +257,17 @@ func (s *session) searchResultChoices(results []kb.Group) []ui.Choice {
 	return rows
 }
 
-func (s *session) kbInspect(base kb.Base, id string) {
+// kbInspect shows one capture and stages or unstages it; stop is true when
+// the reader pressed Ctrl-C there.
+func (s *session) kbInspect(base kb.Base, id string) (stop bool) {
 	res, err := base.Show(s.kbContext(), id)
 	if err != nil {
 		s.say("kb show: " + err.Error())
-		return
+		return false
 	}
 	c := res.Capture
 	actions := s.inspectActions(c.ID)
-	row, _, ok := s.pick(ui.PickOptions{
+	got := s.pick(ui.PickOptions{
 		Title:    "SAVED CAPTURE",
 		Right:    fmt.Sprintf("staged %d/%d", len(s.revisits), ui.MaxRevisits),
 		Lead:     ui.OneLine(cmpPtr(c.Title, c.URL)),
@@ -252,9 +276,10 @@ func (s *session) kbInspect(base kb.Base, id string) {
 		NoFilter: true,
 		Hints:    "[enter] select   [↑↓] move   [esc] back",
 	})
-	if ok && row == 0 {
+	if got.OK && got.Row == 0 {
 		s.toggleStaged(c)
 	}
+	return got.Stop
 }
 
 func (s *session) inspectActions(id string) []ui.Choice {

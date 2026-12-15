@@ -42,9 +42,9 @@ type session struct {
 	// revisits holds captures staged via /kb for the next new run.
 	revisits []stagedRevisit
 	// pickKB overrides ui.PickWith in unit tests (nil uses ui.PickWith).
-	pickKB func(ui.PickOptions) (int, string, bool)
+	pickKB func(ui.PickOptions) ui.PickResult
 	// pickShape overrides ui.PickWith for /reshape's pickers in unit tests.
-	pickShape func(ui.PickOptions) (int, string, bool)
+	pickShape func(ui.PickOptions) ui.PickResult
 }
 
 // impliedFlag is a flag an option set: as it was before, and what the

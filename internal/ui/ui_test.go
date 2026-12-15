@@ -3776,21 +3776,21 @@ func TestKBCommandAndPickWith(t *testing.T) {
 
 	// PromptRow lets the user type a query (row == -1, typed set) or arrow to a listed row.
 	r := NewRenderer(&bytes.Buffer{}, Theme{})
-	row, typed, ok := pickOptions(NewByteReader([]byte("glacier\r")), r, PickOptions{
+	got := pickOptions(NewByteReader([]byte("glacier\r")), r, PickOptions{
 		Title:     "KNOWLEDGE BASE",
 		PromptRow: "search",
 		Rows:      []Choice{{Title: "staged page"}},
 	})
-	if !ok || row != -1 || typed != "glacier" {
-		t.Fatalf("typed query = (%d, %q, %v), want (-1, glacier, true)", row, typed, ok)
+	if !got.OK || got.Row != -1 || got.Typed != "glacier" {
+		t.Fatalf("typed query = %+v, want (-1, glacier, true)", got)
 	}
-	row, typed, ok = pickOptions(NewByteReader([]byte("\x1b[B\r")), r, PickOptions{
+	got = pickOptions(NewByteReader([]byte("\x1b[B\r")), r, PickOptions{
 		Title:     "KNOWLEDGE BASE",
 		PromptRow: "search",
 		Rows:      []Choice{{Title: "staged page"}, {Title: "another"}},
 	})
-	if !ok || row != 0 || typed != "" {
-		t.Fatalf("picked row = (%d, %q, %v), want (0, '', true)", row, typed, ok)
+	if !got.OK || got.Row != 0 || got.Typed != "" {
+		t.Fatalf("picked row = %+v, want (0, '', true)", got)
 	}
 
 	// NoFilter + Body renders preview lines and selects actions without a filter box.

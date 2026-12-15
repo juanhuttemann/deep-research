@@ -837,10 +837,17 @@ func hasAll(seen map[string]bool, keys []string) bool {
 	return true
 }
 
+// webKBBase is the knowledge base over the reports directory, read with the
+// same run decoder and head reader as `drsh kb`, so the serve page and /kb
+// find exactly what the CLI finds.
 func webKBBase(reports string) kb.Base {
 	return kb.Base{Root: reports, Decode: decodeRun, Head: readHead}
 }
 
+// webKBSearch, webKBShow and webKBCheck adapt the knowledge base to the
+// serve page's handlers. web imports nothing of this module, so it cannot
+// name kb's types: they hand the result back as any and kb's errors as HTTP
+// statuses (kbWebError).
 func webKBSearch(base kb.Base) web.KBSearchFunc {
 	return func(ctx context.Context, query string, limit int) (any, error) {
 		res, err := base.Search(ctx, query, limit)
@@ -871,6 +878,12 @@ func webKBCheck(base kb.Base) web.KBCheckFunc {
 	}
 }
 
+// kbWebError gives kb's errors their HTTP status: what was asked is
+// malformed (400), the capture is not there (404), or it is there but
+// cannot be served as asked (409): its run file changed since it was found
+// (stale), or a short ID names more than one capture (ambiguous). Neither
+// 409 is the request's fault, nor the server's: searching again, or the
+// full a1.* ID, answers it. Anything else is left as is, a 500.
 func kbWebError(err error) error {
 	var qerr *kb.QueryError
 	if errors.As(err, &qerr) {

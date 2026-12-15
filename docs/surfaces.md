@@ -153,6 +153,12 @@ JavaScript functions in `index.html` that draw it on the page.
 - **Comparing reports.** The page's compare shows two reports of a question
   side by side. The terminal has no room for two columns of prose, and its
   scrollback keeps both reports; `compare.spec.js` tests the page's.
+- **Checking a question against past runs.** The page's Knowledge Base
+  drawer has a "prior runs" mode (`/api/kb/check`) beside its saved-sources
+  search. The terminal's `/kb` searches saved sources only: there the
+  check is `drsh kb check`, and the brief names an earlier run of the
+  question already (`prior-run`). `/kb` is for staging pages to read again,
+  which the check does not do.
 - **Update notice.** A newer release is named on the terminal's start
   screen (`ui.UpdateNote`) and in `drsh serve`'s banner, never on the page.
   The terminal that launched serve already says it, and the page is about

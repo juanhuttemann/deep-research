@@ -209,10 +209,10 @@ func TestSessionReshapePicked(t *testing.T) {
 	s.run = path
 	var opened []string
 	answers := []string{"brief", "450", "none"}
-	s.pickShape = func(o ui.PickOptions) (int, string, bool) {
+	s.pickShape = func(o ui.PickOptions) ui.PickResult {
 		opened = append(opened, o.Rows[o.At].Title)
 		i := slices.IndexFunc(o.Rows, func(c ui.Choice) bool { return c.Title == answers[len(opened)-1] })
-		return i, "", i >= 0
+		return ui.PickResult{Row: i, OK: i >= 0}
 	}
 	s.reshape("")
 	if want := []string{"detailed", "450", "many"}; !slices.Equal(opened, want) {
@@ -223,7 +223,7 @@ func TestSessionReshapePicked(t *testing.T) {
 		t.Fatalf("saved %+v, %v: %s", m, err, errOut.String())
 	}
 	s.run = path
-	s.pickShape = func(ui.PickOptions) (int, string, bool) { return -1, "", false }
+	s.pickShape = func(ui.PickOptions) ui.PickResult { return ui.PickResult{Row: -1} }
 	s.reshape("")
 	if len(a.prompts) != 1 {
 		t.Errorf("leaving the picker made a call")

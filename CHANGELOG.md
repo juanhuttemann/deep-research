@@ -14,6 +14,13 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- In the terminal session, pages staged with `/kb` are cleared once a run is
+  launched from its brief, as the serve page clears its own, even if the run
+  is then cancelled while it researches. They used to ride along on the next
+  question after a cancel; the cancelled run's checkpoint still keeps them for
+  `/resume`. Discarding the brief still keeps them.
+- Ctrl-C inside `/kb` (a saved capture or a list of results) now leaves `/kb`,
+  instead of stepping back one screen as Esc does.
 - `docs/usage.md` no longer says every `drsh list --json` entry carries `id`:
   older records saved without one leave it out.
 

@@ -3829,7 +3829,7 @@ async function launchQuestion() {
 
 // ---- knowledge base & revisit staging ------------------------------------
 
-let stagedRevisits = [], kbMode = "sources", kbLastResults = [], kbActiveID = "", kbSeq = 0, kbShowSeq = 0;
+let stagedRevisits = [], kbMode = "sources", kbSeq = 0, kbShowSeq = 0;
 
 function isStaged(id) { return !!id && stagedRevisits.some(r => r.id === id); }
 function stageRevisit(item) {
@@ -3912,7 +3912,6 @@ for (const r of document.querySelectorAll("input[name=kb-mode]")) {
     $("kb-go").textContent = kbMode === "check" ? "check" : "search";
     $("kb-preview").hidden = true;
     $("kb-body").classList.remove("split");
-    kbActiveID = "";
     if (kbMode === "check" && !$("kb-q").value.trim() && $("q").value.trim()) $("kb-q").value = $("q").value.trim();
     if ($("kb-q").value.trim()) runKBQuery();
     else {
@@ -3945,7 +3944,6 @@ async function runKBQuery() {
   setKBStatus(kbMode === "check" ? "Checking past runs…" : "Searching knowledge base…");
   $("kb-preview").hidden = true;
   $("kb-body").classList.remove("split");
-  kbActiveID = "";
   try {
     const endpoint = kbMode === "check" ? "/api/kb/check?limit=20&q=" : "/api/kb/search?limit=20&q=";
     const r = await fetch(endpoint + encodeURIComponent(q));
@@ -3961,18 +3959,18 @@ async function runKBQuery() {
 }
 
 function renderKBSearch(data) {
-  kbLastResults = data.results || [];
+  const results = data.results || [];
   const list = $("kb-results");
   list.replaceChildren();
-  if (!kbLastResults.length) {
+  if (!results.length) {
     setKBStatus("");
     list.append(el("li", "empty", "No saved sources match \u201c" + (data.query || "") + "\u201d."));
     return;
   }
-  setKBStatus(kbLastResults.length + (kbLastResults.length === 1 ? " saved source" : " saved sources") +
+  setKBStatus(results.length + (results.length === 1 ? " saved source" : " saved sources") +
     (data.unread ? " · " + data.unread + " unreadable file(s)" : ""));
   const full = stagedRevisits.length >= maxRevisits;
-  for (const g of kbLastResults) {
+  for (const g of results) {
     const h = g.best || {};
     const li = el("li", "kb-item");
     const id = h.id || "";
@@ -4041,7 +4039,6 @@ function renderKBCheck(data) {
 }
 
 async function inspectKBCapture(id, others) {
-  kbActiveID = id;
   for (const li of $("kb-results").querySelectorAll(".kb-item")) {
     const hit = li.querySelector("[data-hit-id]");
     li.classList.toggle("active", !!hit && hit.dataset.hitId === id);
@@ -4080,7 +4077,7 @@ function renderKBPreview(c, others) {
   };
   const closeBtn = el("button", "btn sm ghost", "close");
   closeBtn.type = "button";
-  closeBtn.onclick = () => { box.hidden = true; $("kb-body").classList.remove("split"); kbActiveID = ""; };
+  closeBtn.onclick = () => { box.hidden = true; $("kb-body").classList.remove("split"); };
   head.append(stageBtn, closeBtn);
   box.append(head);
   if (c.url) box.append(link(c.url, c.url));
