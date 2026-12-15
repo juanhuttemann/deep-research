@@ -110,12 +110,12 @@ test("effort chosen in the drawer flows through clarify, plan, change answers, a
   expect(launched[3].plan.effort).toBe("low");
 });
 
-test("answering again from a reviewed plan keeps effort even without planAsked", async ({ page }) => {
+test("answering again from a reviewed plan keeps the plan's effort when the start event has no settings", async ({ page }) => {
   const launched = [];
   await serve(page, launched);
 
-  // Start directly on a plan event with no settings on the start event (as
-  // happens after a page reload during review).
+  // The plan's request (the start event) carries no settings, so the effort
+  // the next plan step asks for can only come from the plan itself.
   await step(page, { plan_only: true, question: basePlan.question }, [{ type: "plan", plan: { ...basePlan, effort: "medium" } }]);
   await expect(page.locator("#brief")).toBeVisible();
 
@@ -124,4 +124,21 @@ test("answering again from a reviewed plan keeps effort even without planAsked",
   await page.locator("#clarify-go").click();
   await expect.poll(() => launched.length).toBe(1);
   expect(launched[0]).toMatchObject({ plan_only: true, settings: { effort: "medium" } });
+});
+
+test("answering again from a reviewed plan keeps the plan's effort without the request it was made from", async ({ page }) => {
+  const launched = [];
+  await serve(page, launched);
+
+  await step(page, { plan_only: true, question: basePlan.question }, [{ type: "plan", plan: { ...basePlan, effort: "medium" } }]);
+  await expect(page.locator("#brief")).toBeVisible();
+  // A review this tab did not plan (a kept draft shown again after a reload)
+  // has no planAsked: the next plan step is rebuilt from the plan alone.
+  await page.evaluate(() => { planAsked = null; });
+
+  await page.locator("#brief-reading button", { hasText: "change answers" }).click();
+  await expect(page.locator("#clarify")).toBeVisible();
+  await page.locator("#clarify-go").click();
+  await expect.poll(() => launched.length).toBe(1);
+  expect(launched[0]).toMatchObject({ plan_only: true, question: basePlan.question, settings: { effort: "medium" } });
 });
