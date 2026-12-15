@@ -473,6 +473,33 @@ func TestUseLocalSearXNG(t *testing.T) {
 	}
 }
 
+// PointsAtLocalSearXNG tells init --docker's own settings from another
+// search choice, so a re-run can say which it found.
+func TestPointsAtLocalSearXNG(t *testing.T) {
+	cases := map[string]bool{
+		"":                                     false,
+		"search_engine: searxng\n":             false,
+		"searxng_url: http://localhost:8888\n": true,
+		"search_engine: SearXNG\nsearxng_url: http://localhost:8888/\n": true,
+		"search_engine: exa\nsearxng_url: http://localhost:8888\n":      false,
+		"searxng_url: http://searx.example:8080\n":                      false,
+	}
+	for body, want := range cases {
+		dir := t.TempDir()
+		if body != "" {
+			writeFile(t, filepath.Join(dir, "config.yaml"), body)
+		}
+		if got, err := PointsAtLocalSearXNG(dir); err != nil || got != want {
+			t.Errorf("config.yaml %q: got %v err %v, want %v", body, got, err, want)
+		}
+	}
+	bad := t.TempDir()
+	writeFile(t, filepath.Join(bad, "config.yaml"), "search_engine: [\n")
+	if _, err := PointsAtLocalSearXNG(bad); err == nil {
+		t.Error("unparsable config.yaml: no error")
+	}
+}
+
 // Reasoning effort lowers only the phases accuracy does not rest on, unless
 // told otherwise: the analysis, the fact-check and the report keep the
 // provider's default.

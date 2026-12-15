@@ -7,6 +7,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- Running `drsh init --docker` again no longer says `config.yaml` "already
+  configures search" when it holds the local SearXNG settings the first run
+  wrote: it says the file already points at the local SearXNG, and still
+  warns if a `.env` or shell variable overrides it. Another search choice
+  gets the old message and is left as it is.
 - A run saving its checkpoint to a FAT drive on Linux mounted with a
   group-writable directory mask and a narrower file mask (such as
   `dmask=0002,fmask=0022`) no longer fails to start its checkpoint lock

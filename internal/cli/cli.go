@@ -295,14 +295,25 @@ func initDocker(out io.Writer, dir string) error {
 		return err
 	}
 	cfgPath := filepath.Join(dir, "config.yaml")
+	local := pointed
 	if pointed {
 		fmt.Fprintf(out, "  - %s: search_engine=searxng, searxng_url=%s\n", cfgPath, config.LocalSearXNG)
+	} else if local, err = config.PointsAtLocalSearXNG(dir); err != nil {
+		return err
+	} else if local {
+		// A second init --docker finds its own settings: saying "already
+		// configures search" there read as if another choice were in the way.
+		fmt.Fprintf(out, "  - %s already points at the local SearXNG\n", cfgPath)
+	} else {
+		fmt.Fprintf(out, "  - %s already configures search; left as it is\n", cfgPath)
+	}
+	// The environment can override the local SearXNG on a re-run too, so the
+	// warning follows the settings, not whether this run wrote them.
+	if local {
 		if overrides := config.SearchOverridesIn(dir, config.SearchSettings{Engine: "searxng", SearXNGURL: config.LocalSearXNG}); len(overrides) > 0 {
 			fmt.Fprintln(out)
 			writeOverrides(out, "", overrides)
 		}
-	} else {
-		fmt.Fprintf(out, "  - %s already configures search; left as it is\n", cfgPath)
 	}
 	fmt.Fprintln(out, "\nStart the local search; Docker restarts it from then on:")
 	fmt.Fprintf(out, "  docker compose -f %s up -d\n", filepath.Join(dir, "docker-compose.yml"))

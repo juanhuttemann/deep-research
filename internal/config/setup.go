@@ -204,6 +204,10 @@ func searchOverrides(s SearchSettings, envPath string, dotEnv map[string]string)
 	var out []Override
 	for _, st := range searchSettings {
 		want := st.get(s)
+		// An empty setting is not saved (WithSearch keeps the old value
+		// for it too), so a variable set for it overrides nothing that
+		// setup wrote; reporting it would warn about a conflict that is
+		// not there.
 		if !st.used(s) || want == "" {
 			continue
 		}

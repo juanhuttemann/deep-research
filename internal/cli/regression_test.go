@@ -372,6 +372,56 @@ func TestInitDockerThenSetupSearchSwitchesCleanly(t *testing.T) {
 	}
 }
 
+// A second init --docker said config.yaml "already configures search; left
+// as it is" about the local SearXNG settings the first run wrote, which read
+// as if another choice were in the way. It now says the file already points
+// at the local SearXNG, keeps the old message for another choice, and still
+// warns when the environment overrides the local SearXNG.
+func TestInitDockerRerunNamesLocalSearXNG(t *testing.T) {
+	cases := []struct {
+		name, config, env, want, notWant string
+	}{
+		{"local", "search_engine: \"searxng\"\nsearxng_url: \"http://localhost:8888/\"\n", "",
+			"already points at the local SearXNG", "already configures search"},
+		{"local, engine unset", "searxng_url: \"http://localhost:8888\"\n", "",
+			"already points at the local SearXNG", "already configures search"},
+		{"local, overridden", "search_engine: \"searxng\"\nsearxng_url: \"http://localhost:8888\"\n",
+			"SEARXNG_URL=http://override.example:8888\n", "SEARXNG_URL=http://override.example:8888", "already configures search"},
+		{"other url", "search_engine: \"searxng\"\nsearxng_url: \"http://searx.example:8080\"\n", "",
+			"already configures search; left as it is", "already points at the local SearXNG"},
+		{"other engine", "search_engine: \"exa\"\n", "",
+			"already configures search; left as it is", "already points at the local SearXNG"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfgDir, _ := setupEnv(t)
+			cfgPath := filepath.Join(cfgDir, "config.yaml")
+			if err := os.WriteFile(cfgPath, []byte(tc.config), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(cfgDir, ".env"), []byte(tc.env), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := New(func() (Deps, error) { return Deps{}, nil })
+			var out bytes.Buffer
+			cmd.SetOut(&out)
+			cmd.SetArgs([]string{"init", "--docker"})
+			if err := cmd.Execute(); err != nil {
+				t.Fatalf("init --docker: %v", err)
+			}
+			if !strings.Contains(out.String(), tc.want) {
+				t.Errorf("init --docker output lacks %q:\n%s", tc.want, out.String())
+			}
+			if strings.Contains(out.String(), tc.notWant) {
+				t.Errorf("init --docker output has %q:\n%s", tc.notWant, out.String())
+			}
+			if b, err := os.ReadFile(cfgPath); err != nil || string(b) != tc.config {
+				t.Errorf("init --docker changed config.yaml (err %v):\n%s", err, b)
+			}
+		})
+	}
+}
+
 // init --docker writes local SearXNG to config.yaml and warns when an active
 // .env variable overrides it, naming the exact .env file.
 func TestInitDockerWarnsOnDotEnvOverride(t *testing.T) {

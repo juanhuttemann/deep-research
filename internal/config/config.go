@@ -1074,20 +1074,12 @@ const LocalSearXNG = "http://localhost:8888"
 // up, unless config.yaml already configures search: the reader's own choice is
 // left alone. It reports whether it updated config.yaml.
 func UseLocalSearXNG(dir string) (bool, error) {
-	p := filepath.Join(dir, "config.yaml")
-	b, err := os.ReadFile(p)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	engine, url, err := configuredSearch(dir)
+	if err != nil {
 		return false, err
 	}
-	if err == nil {
-		v := viper.New()
-		v.SetConfigType("yaml")
-		if err := v.ReadConfig(strings.NewReader(string(b))); err != nil {
-			return false, fmt.Errorf("%s does not parse (%w)", p, err)
-		}
-		if strings.TrimSpace(v.GetString("searxng_url")) != "" || strings.TrimSpace(v.GetString("search_engine")) != "" {
-			return false, nil
-		}
+	if url != "" || engine != "" {
+		return false, nil
 	}
 	f, err := SearchFile(dir, SearchSettings{Engine: "searxng", SearXNGURL: LocalSearXNG})
 	if err != nil {
@@ -1097,4 +1089,36 @@ func UseLocalSearXNG(dir string) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// PointsAtLocalSearXNG reports whether dir's config.yaml already sends search
+// to the SearXNG init --docker sets up, so a second init --docker can say so
+// rather than read as if another choice were in the way. An unset engine
+// counts: searxng is the default.
+func PointsAtLocalSearXNG(dir string) (bool, error) {
+	engine, url, err := configuredSearch(dir)
+	if err != nil {
+		return false, err
+	}
+	return (engine == "" || strings.EqualFold(engine, "searxng")) &&
+		strings.EqualFold(normalSetting(url), LocalSearXNG), nil
+}
+
+// configuredSearch reads search_engine and searxng_url from dir's
+// config.yaml, both empty when the file is missing.
+func configuredSearch(dir string) (engine, url string, err error) {
+	p := filepath.Join(dir, "config.yaml")
+	b, err := os.ReadFile(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "", err
+	}
+	v := viper.New()
+	v.SetConfigType("yaml")
+	if err := v.ReadConfig(strings.NewReader(string(b))); err != nil {
+		return "", "", fmt.Errorf("%s does not parse (%w)", p, err)
+	}
+	return strings.TrimSpace(v.GetString("search_engine")), strings.TrimSpace(v.GetString("searxng_url")), nil
 }

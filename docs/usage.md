@@ -1642,9 +1642,9 @@ or `.env`) will override a choice, and says where to remove it.
 A check runs before saving; if it fails, nothing is saved (`--no-check`
 skips it). If an environment variable (from your shell or `.env`) overrides
 what you are saving, `setup search` and `setup scraper` warn before checking
-and name the overriding variable and file. The summary after `setup search` or `setup scraper` marks an
-OpenAI-compatible model that has no API key yet, and names `drsh setup`
-as the next step in place of a run.
+and name the overriding variable and file. The summary after `setup search`
+or `setup scraper` marks an OpenAI-compatible model that has no API key yet,
+and names `drsh setup` as the next step in place of a run.
 
 ```bash
 echo "$KEY" | drsh login --provider openrouter --model openrouter/free --key-stdin
@@ -1697,9 +1697,9 @@ no `agent.yaml` is written; create one only to override a prompt
 into the config directory: a SearXNG on `127.0.0.1:8888` with the JSON API
 enabled and a generated secret. It writes `search_engine: "searxng"` and
 `searxng_url: "http://localhost:8888"` into `config.yaml` (not `.env`) unless
-`config.yaml` already configures search, warns if an active `.env` or shell
-variable overrides it, and prints the
-one command left, `docker compose -f <config dir>/docker-compose.yml up -d`;
+`config.yaml` already configures search (a re-run says when it already
+points at the local SearXNG), warns if an active `.env` or shell variable
+overrides it, and prints the one command left, `docker compose -f <config dir>/docker-compose.yml up -d`;
 Docker restarts the container from then on. This is the recommended search
 setup; `drsh setup search` writes the same files and `config.yaml` keys when
 "local SearXNG in Docker" is chosen. Its settings turn on Bing, Google, Yahoo and Qwant beside SearXNG's
