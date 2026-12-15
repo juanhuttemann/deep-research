@@ -232,6 +232,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
 .brief-head h1 del { color: var(--dim); font-weight: 400; text-decoration-thickness: 1px; }
 .brief-head h1 ins { text-decoration: none; }
 .brief-head p { margin: 0; color: var(--dim); }
+.brief-head p.prior { color: var(--cyan); }
 .brief-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 3ch; padding: 10px 2ch; border-top: 1px solid var(--rule); }
 .topics-label { padding: 10px 2ch 2px; color: var(--dim); border-top: 1px solid var(--rule); }
 .topics { list-style: none; margin: 0; padding: 0 0 6px; }
@@ -666,7 +667,7 @@ mark { background: var(--yellow); color: var(--bg); }
       <h2 class="heading">Recent runs</h2>
       <input type="search" id="run-search" placeholder="search  /" aria-label="Search runs" autocomplete="off" spellcheck="false" data-feature="run-search" hidden>
     </div>
-    <ul id="runs" class="runs" data-feature="run-numbers run-validation"><li class="empty">loading…</li></ul>
+    <ul id="runs" class="runs" data-feature="run-numbers run-validation run-quality"><li class="empty">loading…</li></ul>
   </section>
 
   <!-- plan review: the plan, editable before research starts -->
@@ -679,6 +680,7 @@ mark { background: var(--yellow); color: var(--bg); }
         <p id="brief-domains" class="muted" hidden></p>
         <p id="brief-reading" class="muted" hidden></p>
         <p id="brief-revisits" class="muted" data-feature="brief-revisits" hidden></p>
+        <p id="brief-prior" class="prior" data-feature="prior-run" hidden></p>
       </div>
       <div class="brief-bar">
         <span id="review-settings" class="settings"></span>
@@ -2067,6 +2069,7 @@ function showBrief(plan) {
   $("brief-domains").hidden = !sites.length;
   showReading();
   showBriefRevisits();
+  showBriefPrior();
   $("review-settings").replaceChildren();
   $("brief-msg").textContent = "";
   renderTopics();
@@ -2087,6 +2090,49 @@ function showBriefRevisits() {
   const n = list.length;
   box.textContent = "Revisits " + n + (n === 1 ? " page: " : " pages: ") + sites.join(", ");
   box.hidden = false;
+}
+// priorSeq numbers the plan reviews' checks: an answer for a review since
+// replaced is dropped.
+let priorSeq = 0;
+// showBriefPrior names an earlier run of the plan's question or, with none,
+// the closest related one, as the terminal brief's PriorRunNote does. It
+// does not hold the review: the plan is reviewed as before. An instant plan
+// has no hint, as the terminal draws no brief for one; nor does a page
+// whose server has no knowledge base.
+async function showBriefPrior() {
+  const box = $("brief-prior"), seq = ++priorSeq;
+  box.replaceChildren(); box.hidden = true;
+  if (!brief || brief.instant) return;
+  try {
+    const r = await fetch("/api/kb/check?limit=5&q=" + encodeURIComponent(brief.question));
+    if (!r.ok) return;
+    const data = await r.json();
+    if (seq !== priorSeq || !brief) return;
+    const exact = (data.runs || [])[0], run = exact || (data.related || [])[0];
+    if (!run) return;
+    box.append(priorRunNote(run, !exact, exact ? data.total : 0));
+    // A finished run of the reports directory's own opens as the past runs
+    // open one; the plan is discarded first, as its button does.
+    if (run.state !== "stopped" && run.path && !run.path.includes("/") && !run.path.includes("\\")) {
+      const open = el("button", "btn sm ghost", "open");
+      open.type = "button";
+      open.onclick = () => { $("discard").click(); location.href = "/?run=" + encodeURIComponent(run.path); };
+      box.append(" ", open);
+    }
+    box.hidden = false;
+  } catch {}
+}
+// priorRunNote is the hint's words, PriorRunNote's in the terminal:
+// "Researched before, yesterday · medium confidence · 2 blocked".
+function priorRunNote(run, related, total) {
+  const when = run.run_date ? ago(run.run_date) : "earlier";
+  let head = "Researched before, " + when;
+  if (total > 1) head = "Researched " + total + " times before, last " + when;
+  if (related) head = "A related question was researched " + when + ": " + (run.title || run.question || "").replace(/\s+/g, " ").trim();
+  const parts = [head];
+  if (run.state === "stopped") parts.push("stopped");
+  else { const q = qualityNote(run); if (q) parts.push(q); }
+  return parts.join(" · ");
 }
 // A corrected question shows each run of words the planner changed after
 // the words as typed: the fix titles the report, so it is seen here before
@@ -2538,7 +2584,8 @@ async function loadRuns() {
       // The run's headline when it has one; the file name read back otherwise.
       // The server numbers a question's several runs over the whole
       // directory, as /resume does; the list it sends is cut to 50.
-      a.append(el("span", "t", r.title || runTitle(r.name)), el("span", "when", ago(r.modified) + (r.number ? " · run " + r.number : "")));
+      const quality = qualityNote(r);
+      a.append(el("span", "t", r.title || runTitle(r.name)), el("span", "when", ago(r.modified) + (r.number ? " · run " + r.number : "") + (quality ? " · " + quality : "")));
       const li = el("li", "saved");
       li.append(a);
       // A replay served from its own directory is listed as a run, and kept.
@@ -2552,6 +2599,16 @@ async function loadRuns() {
       ul.append(li);
     }
   } catch { if (seq === runsSeq) { runsShown = null; ul.replaceChildren(el("li", "empty", "Could not list the reports directory.")); } }
+}
+// qualityNote is a finished run's confidence and, when the fact-check blocked
+// any, how many of its conclusions and recommendations: "high confidence · 2
+// blocked", as /resume's QualityNote says it. Empty where the run's .json
+// does not say (instant and older runs).
+function qualityNote(r) {
+  const parts = [];
+  if (r.confidence) parts.push(r.confidence + " confidence");
+  if (r.blocked > 0) parts.push(r.blocked + " blocked");
+  return parts.join(" · ");
 }
 // keepRun puts back the delete button of the run asked about, null when none
 // is: one question is open at a time, and Esc answers it.
@@ -3854,7 +3911,7 @@ function renderKBCheck(data) {
       a.href = "/?run=" + encodeURIComponent(r.path);
       li.append(a);
     } else li.append(el("span", "kb-title", label));
-    li.append(el("span", "kb-meta", [kbDate(r.run_date), r.state, r.path].filter(Boolean).join(" · ")));
+    li.append(el("span", "kb-meta", [kbDate(r.run_date), r.state, r.depth, qualityNote(r), r.path].filter(Boolean).join(" · ")));
     list.append(li);
   };
   if (runs.length) {

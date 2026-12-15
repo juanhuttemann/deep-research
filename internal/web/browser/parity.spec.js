@@ -529,6 +529,34 @@ test("[run-numbers] the past runs number a question's several runs, as /resume d
   await expect(page.locator("#stopped li")).not.toContainText("run ");
 });
 
+test("[run-quality] the past runs say a finished run's confidence and blocked count, as /resume does", async ({ page }) => {
+  const hash = "0123456789abcdef0123456789abcdef", now = new Date().toISOString();
+  const runs = [
+    { name: `why-glaciers-move-${hash}.json`, modified: now, title: "Glacier flow", confidence: "high", blocked: 2 },
+    { name: `why-is-the-sea-salty-${hash}.json`, modified: now, confidence: "medium", blocked: 0 },
+    // An instant or older run's .json says neither.
+    { name: `why-is-ice-slippery-${hash}.json`, modified: now },
+  ];
+  await page.route("**/*", route => {
+    const u = new URL(route.request().url());
+    if (u.host !== "drsh.test") return route.abort();
+    switch (u.pathname) {
+    case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
+    case "/api/info": return route.fulfill({ json: {} });
+    case "/api/runs": return route.fulfill({ json: runs });
+    case "/api/events": return route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body: "retry: 86400000\n\n" });
+    }
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("http://drsh.test/");
+  const rows = page.locator("#runs li");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0).locator(".when")).toHaveText("just now · high confidence · 2 blocked");
+  // A count of 0 says nothing.
+  await expect(rows.nth(1).locator(".when")).toHaveText("just now · medium confidence");
+  await expect(rows.nth(2).locator(".when")).toHaveText("just now");
+});
+
 test("[run-search] the past runs are searched by every word, beyond the 50 listed", async ({ page }) => {
   const hash = "0123456789abcdef0123456789abcdef", now = Date.now();
   // Invented runs, newest first: 60 fillers and, past the cut of 50, the
@@ -998,6 +1026,55 @@ test("[brief-revisits] plan review displays revisited pages and preserves them o
   expect(launched[0].plan.revisit).toEqual(revPlan.revisit);
 });
 
+test("[prior-run] the plan's review names an earlier run of its question, as the terminal brief does", async ({ page }) => {
+  const launched = [], yesterday = new Date(Date.now() - 30 * 3600 * 1000).toISOString();
+  const asked = [];
+  let check = { runs: [], related: [], total: 0 };
+  await serveReview(page, launched);
+  await page.route("**/api/kb/check*", route => {
+    asked.push(new URL(route.request().url()).searchParams.get("q"));
+    return route.fulfill({ json: check });
+  });
+  // No earlier run: no hint.
+  await review(page, plan, {});
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toBe(plan.question);
+  await expect(page.locator("#brief-prior")).toBeHidden();
+
+  // A run of the same question, in the reports directory: its quality, and
+  // an open button.
+  check = { total: 2, related: [], runs: [{ path: "energy.json", question: plan.question, title: "Energy mix", run_date: yesterday,
+    state: "complete", depth: "standard", confidence: "medium", blocked: 2 }] };
+  await review(page, plan, {});
+  const prior = page.locator("#brief-prior");
+  await expect(prior).toBeVisible();
+  await expect(prior).toContainText("Researched 2 times before, last yesterday · medium confidence · 2 blocked");
+  await expect(prior.locator("button")).toHaveText("open");
+
+  // With none of the question, the closest related run, by its title; one
+  // below the reports directory has no button.
+  check = { total: 0, runs: [], related: [{ path: "pi-run/b.json", question: "Something close?", title: "Close  match",
+    run_date: yesterday, state: "complete", depth: null, confidence: null, blocked: null }] };
+  await review(page, plan, {});
+  await expect(prior).toHaveText("A related question was researched yesterday: Close match");
+  await expect(prior.locator("button")).toHaveCount(0);
+
+  // An instant plan has no brief in the terminal, and no hint here.
+  const n = asked.length;
+  await review(page, { ...plan, instant: true }, {});
+  await expect(prior).toBeHidden();
+  expect(asked.length).toBe(n);
+
+  // open discards the plan and opens the run.
+  check = { total: 1, related: [], runs: [{ path: "energy.json", question: plan.question, title: null, run_date: yesterday,
+    state: "complete", depth: null, confidence: "high", blocked: 0 }] };
+  await review(page, plan, {});
+  await expect(prior).toContainText("Researched before, yesterday · high confidence");
+  await prior.locator("button").click();
+  await expect(page).toHaveURL(/\?run=energy\.json$/);
+  expect(launched.length).toBe(0);
+});
+
 test("knowledge base drawer searches captures, inspects verdicts, checks prior runs, and stages revisits", async ({ page }) => {
   const launched = [];
   const searchResult = {
@@ -1070,7 +1147,8 @@ test("knowledge base drawer searches captures, inspects verdicts, checks prior r
     question: "How do fjords form?",
     root: "reports",
     total: 1,
-    runs: [{ path: "fjords.json", question: "How do fjords form?", title: "Fjord Formation", run_date: "2026-04-01T00:00:00Z", state: "complete" }],
+    runs: [{ path: "fjords.json", question: "How do fjords form?", title: "Fjord Formation", run_date: "2026-04-01T00:00:00Z", state: "complete",
+      depth: "standard", confidence: "high", blocked: 1 }],
     related: [{ path: "glaciers.json", question: "How fast do glaciers erode rock?", title: "Glacial Erosion", run_date: "2026-04-02T00:00:00Z", state: "complete" }],
     skipped: [],
     unread: 0,
@@ -1131,6 +1209,8 @@ test("knowledge base drawer searches captures, inspects verdicts, checks prior r
   await expect(page.locator("#kb-results")).toContainText("Exact matches (1)");
   await expect(page.locator("#kb-results")).toContainText("Related past runs (1)");
   await expect(page.locator('#kb-results a[href="/?run=fjords.json"]')).toBeVisible();
+  // Each run says its tier, confidence and blocked count, as kb check does.
+  await expect(page.locator("#kb-results .kb-run-row").first().locator(".kb-meta")).toContainText("complete · standard · high confidence · 1 blocked · fjords.json");
 
   // Instant mode rejects launching while revisits are staged.
   await page.locator('label[for="m-mode-instant"]').click();

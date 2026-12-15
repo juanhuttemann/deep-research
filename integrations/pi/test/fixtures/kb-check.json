@@ -8,7 +8,10 @@
       "question": "How do glaciers carve fjords?",
       "title": "Glacial fjords",
       "run_date": "2026-03-01T10:00:00Z",
-      "state": "complete"
+      "state": "complete",
+      "depth": null,
+      "confidence": null,
+      "blocked": 0
     }
   ],
   "total": 1,

@@ -364,3 +364,74 @@ func isNonEmptyObjectArray(raw json.RawMessage) bool {
 	}
 	return true
 }
+
+// quality is a finished run's confidence and how many of its conclusions
+// and recommendations the fact-check blocked, mirroring ui.QualityIn (web
+// stays decoupled from ui). blocked is nil without an analysis to count.
+type quality struct {
+	confidence string
+	blocked    *int
+}
+
+// runQuality reads name's quality. It is read only for the runs sent, as
+// it reads past the report, and a value it cannot read is left out.
+func (s *Server) runQuality(name string) quality {
+	f, err := s.reports.Open(name)
+	if err != nil {
+		return quality{}
+	}
+	defer func() { _ = f.Close() }()
+	return readQuality(bufio.NewReader(io.LimitReader(f, maxHeadBytes)))
+}
+
+func readQuality(r io.Reader) quality {
+	var q quality
+	dec := json.NewDecoder(r)
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return q
+	}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return q
+		}
+		key, _ := tok.(string)
+		if key == "fact_check" || key == "citations" || isTrailingRunKey(key) {
+			return q
+		}
+		var raw json.RawMessage
+		if dec.Decode(&raw) != nil {
+			return q
+		}
+		switch key {
+		case "confidence":
+			c, _ := decodeJSONString(raw)
+			if c = strings.Join(strings.Fields(c), " "); len([]rune(c)) <= 20 {
+				q.confidence = c
+			}
+		case "analysis":
+			q.blocked = blockedIn(raw)
+		}
+	}
+	return q
+}
+
+// blockedIn counts the blocked units of a saved analysis, as the run page's
+// "Not established" does; nil for one not of the analysis's shape.
+func blockedIn(raw json.RawMessage) *int {
+	var a *struct {
+		Recommendations, Conclusions []struct {
+			Blocked string `json:"blocked"`
+		}
+	}
+	if json.Unmarshal(raw, &a) != nil || a == nil {
+		return nil
+	}
+	n := 0
+	for _, u := range append(a.Recommendations, a.Conclusions...) {
+		if u.Blocked != "" {
+			n++
+		}
+	}
+	return &n
+}

@@ -1158,6 +1158,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 		ClarifyOnly:       clarifyOnly,
 		Answers:           given,
 		Revisit:           revisits,
+		PriorRun:          priorRun(ctx, outDir, rec.CheckpointPath),
 	})
 	if err != nil {
 		res.Checkpoint = checkpointLeft(rec)

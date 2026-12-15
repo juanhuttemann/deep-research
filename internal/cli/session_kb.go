@@ -34,7 +34,11 @@ func (s *session) runPrompt(line string) {
 	restore := s.applyRevisitFlag()
 	defer restore()
 	_ = s.cmd.Flags().Set("prompt", line)
+	// The plan's review then says to open an earlier run with /resume.
+	ctx := s.cmd.Context()
+	s.cmd.SetContext(withSession(ctx))
 	res, err := runResearch(s.cmd, s.d, line)
+	s.cmd.SetContext(ctx)
 	if err == nil && !res.Cancelled {
 		s.revisits = nil
 	}

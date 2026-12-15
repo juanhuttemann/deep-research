@@ -46,13 +46,16 @@ type listed struct {
 	Provider   string    `json:"provider,omitempty"`
 	Depth      string    `json:"depth,omitempty"`
 	Confidence string    `json:"confidence"`
-	Findings   int       `json:"findings"`
-	Fetched    int       `json:"fetched"`
-	Tokens     int       `json:"tokens"`
-	DurationMS int64     `json:"duration_ms,omitempty"`
-	JSONPath   string    `json:"json_path,omitempty"`
-	Deleted    bool      `json:"deleted,omitempty"`
-	Error      string    `json:"error,omitempty"`
+	// Blocked counts the conclusions and recommendations the fact-check did
+	// not approve; absent for a run never fact-checked (instant, legacy).
+	Blocked    *int   `json:"blocked,omitempty"`
+	Findings   int    `json:"findings"`
+	Fetched    int    `json:"fetched"`
+	Tokens     int    `json:"tokens"`
+	DurationMS int64  `json:"duration_ms,omitempty"`
+	JSONPath   string `json:"json_path,omitempty"`
+	Deleted    bool   `json:"deleted,omitempty"`
+	Error      string `json:"error,omitempty"`
 }
 
 func listCmd(load func() (Deps, error)) *cobra.Command {
@@ -155,6 +158,11 @@ func toListed(r store.ResearchResult) listed {
 	}
 	if r.Summary != nil && r.Summary.Confidence != "" {
 		l.Confidence = r.Summary.Confidence
+	}
+	// A legacy record's analysis is its answer alone, with no units to count.
+	if r.Analysis != nil && r.FactCheck != nil {
+		n := ui.BlockedCount(r.Analysis)
+		l.Blocked = &n
 	}
 	for _, f := range r.Findings {
 		if f.Status == "ok" {
@@ -289,8 +297,12 @@ func printListEntry(w io.Writer, r listed, cwd string) {
 		heading += " [deleted]"
 	}
 	fmt.Fprintf(w, "[%s] %s\n", r.Timestamp.Format("2006-01-02"), heading)
-	fmt.Fprintf(w, "Confidence: %s | Findings: %d | Fetched: %d/%d | Tokens: %d\n",
-		r.Confidence, r.Findings, r.Fetched, r.Findings, r.Tokens)
+	blocked := ""
+	if r.Blocked != nil && *r.Blocked > 0 {
+		blocked = fmt.Sprintf(" | Blocked: %d", *r.Blocked)
+	}
+	fmt.Fprintf(w, "Confidence: %s%s | Findings: %d | Fetched: %d/%d | Tokens: %d\n",
+		r.Confidence, blocked, r.Findings, r.Fetched, r.Findings, r.Tokens)
 	if meta := listMetaLine(r); meta != "" {
 		fmt.Fprintln(w, meta)
 	}

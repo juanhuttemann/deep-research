@@ -166,6 +166,9 @@ type Renderer struct {
 	promptCursor int
 	// briefNote is a one-line notice shown above the brief's key hints.
 	briefNote string
+	// priorNote names an earlier run of the question, above briefNote; it
+	// stays for the whole review, where briefNote is each key's answer.
+	priorNote string
 	// setup and example are the start screen's: what runs will use, and
 	// the question shown dimmed in the empty box.
 	setup   agent.Setup
@@ -999,6 +1002,10 @@ func (r *Renderer) briefFoot() []string {
 		}
 	}
 	out := []string{r.rule()}
+	// Wrapped, not clipped: its end says how to open the run.
+	for _, ln := range r.wrapNote(r.priorNote, r.width-2) {
+		out = append(out, "  "+r.T.cyan(ln))
+	}
 	if r.briefNote != "" {
 		out = append(out, "  "+r.T.yellow(r.briefNote))
 	}
@@ -1064,6 +1071,14 @@ func (r *Renderer) hintRows(s string) []string {
 		row += h
 	}
 	return append(rows, "  "+r.T.hints(row))
+}
+
+// SetPriorNote shows note, the earlier run of the question
+// (PriorRunNote), above the brief's key hints for the whole review.
+func (r *Renderer) SetPriorNote(note string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.priorNote = note
 }
 
 // SetBriefNote shows note above the brief's key hints; empty clears it.

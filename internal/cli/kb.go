@@ -127,18 +127,43 @@ func printCheck(w io.Writer, res *kb.CheckResult) {
 		if len(res.Related) > 0 {
 			fmt.Fprintln(w, "related past runs:")
 			for _, r := range res.Related {
-				fmt.Fprintf(w, "  %s  %-8s  %s  %s\n", runDate(r.RunDate), r.State, r.Path, ui.OneLine(r.Question))
+				fmt.Fprintf(w, "  %s  %-8s  %s  %s%s\n", runDate(r.RunDate), r.State, r.Path, ui.OneLine(r.Question), checkQuality(r))
 			}
 		}
 		return
 	}
 	fmt.Fprintf(w, "researched before: %d run(s) of this question in %s\n", res.Total, res.Root)
 	for _, r := range res.Runs {
-		fmt.Fprintf(w, "  %s  %-8s  %s\n", runDate(r.RunDate), r.State, r.Path)
+		fmt.Fprintf(w, "  %s  %-8s  %s%s\n", runDate(r.RunDate), r.State, r.Path, checkQuality(r))
 	}
 	if n := res.Total - len(res.Runs); n > 0 {
 		fmt.Fprintf(w, "  and %d older\n", n)
 	}
+}
+
+// checkQuality is what a check line says of a run's tier and quality,
+// "  (standard · high confidence · 2 blocked)", "" when its file says none.
+func checkQuality(r kb.Asked) string {
+	var parts []string
+	if r.Depth != nil {
+		parts = append(parts, *r.Depth)
+	}
+	if n := ui.QualityNote(askedQuality(r)); n != "" {
+		parts = append(parts, n)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "  (" + strings.Join(parts, " · ") + ")"
+}
+
+// askedQuality is the quality a check read of r.
+func askedQuality(r kb.Asked) ui.Quality {
+	q := ui.Quality{Blocked: r.Blocked}
+	if r.Confidence != nil {
+		q.Confidence = *r.Confidence
+	}
+	return q
 }
 
 func runKBShow(cmd *cobra.Command, args []string) error {
@@ -522,6 +547,9 @@ type runHead struct {
 	Question, Title, Report, Error, Version string
 	Timestamp                               time.Time
 	ReshapedFrom                            *ui.ReshapeSource
+	// Read raw, so a value of another shape is left out, never a reason
+	// to skip the run: they are what a check shows of it, not what it is.
+	Depth, Confidence, Analysis json.RawMessage
 }
 
 type checkpointHead struct {
@@ -542,7 +570,7 @@ func readHead(r io.Reader, checkpoint bool) (kb.Head, error) {
 	var h runHead
 	fields := map[string]any{"question": &h.Question, "title": &h.Title, "report": &h.Report,
 		"error": &h.Error, "timestamp": &h.Timestamp, "version": &h.Version,
-		"reshaped_from": &h.ReshapedFrom}
+		"reshaped_from": &h.ReshapedFrom, "depth": &h.Depth, "confidence": &h.Confidence, "analysis": &h.Analysis}
 	capture := map[string]json.RawMessage{}
 	seen, mistyped, err := decodeHead(dec, metaOrder, fields, capture, "question", "report")
 	switch {
@@ -560,11 +588,22 @@ func readHead(r io.Reader, checkpoint bool) (kb.Head, error) {
 	if err := firstOf(mistyped); err != nil {
 		return kb.Head{}, kb.Rejected(kb.SkipUnsupported, err)
 	}
-	out := kb.Head{Question: h.Question, Title: h.Title, RunDate: h.Timestamp, State: kb.StateComplete, Origin: originOf(h.ReshapedFrom)}
+	out := kb.Head{Question: h.Question, Title: h.Title, RunDate: h.Timestamp, State: kb.StateComplete, Origin: originOf(h.ReshapedFrom),
+		Depth: depthIn(h.Depth), Confidence: ui.ConfidenceIn(h.Confidence), Blocked: ui.BlockedIn(h.Analysis)}
 	if h.Error != "" {
 		out.State = kb.StateFailed
 	}
 	return out, nil
+}
+
+// depthIn is a run's saved depth tier, "" for one that is not a short
+// string.
+func depthIn(raw json.RawMessage) string {
+	var d string
+	if json.Unmarshal(raw, &d) != nil || len(d) > 20 {
+		return ""
+	}
+	return strings.TrimSpace(d)
 }
 
 func readCheckpointHead(dec *json.Decoder) (kb.Head, error) {

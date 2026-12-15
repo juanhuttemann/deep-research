@@ -562,6 +562,11 @@ type run struct {
 	// Replay marks a replay: one in the replay directory, which only compare
 	// lists, or one listed with the others, which the page does not delete.
 	Replay bool `json:"replay,omitempty"`
+	// Confidence and Blocked are a finished run's confidence and the count
+	// of its conclusions and recommendations the fact-check blocked; absent
+	// where its .json does not say (instant runs, older runs, checkpoints).
+	Confidence string `json:"confidence,omitempty"`
+	Blocked    *int   `json:"blocked,omitempty"`
 	// question is what the run was asked, for a search; not sent.
 	question string
 }
@@ -613,6 +618,10 @@ func (s *Server) runs(w http.ResponseWriter, r *http.Request) {
 	out = out[:min(len(out), 50)]
 	for i := range out {
 		out[i].Replay = !out[i].Interrupted && s.replays(out[i].Name)
+		if !out[i].Interrupted {
+			q := s.runQuality(out[i].Name)
+			out[i].Confidence, out[i].Blocked = q.confidence, q.blocked
+		}
 	}
 	_ = json.NewEncoder(w).Encode(out)
 }

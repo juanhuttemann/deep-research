@@ -25,6 +25,22 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - The terminal shows the run's confidence: on the card a run ends on, under
   the title of a report reopened with `/resume`, and in the report printed
   without the live view.
+- The plan's review, in the terminal brief and on the serve page, names an
+  earlier run of the same question when the reports directory has one: when
+  it ran, how many runs there are, its confidence and how many conclusions
+  and recommendations its fact-check blocked. With none, it names the
+  closest related run. The run is not held up. The terminal says how to open
+  the earlier run (`/resume` in the session, the command from `drsh -p`),
+  and the page has an "open" button. Instant plans have no hint.
+- `/resume` and the serve page's Recent runs show each finished run's
+  confidence and, when any were blocked, the blocked count:
+  "high confidence · 2 blocked".
+- `drsh kb check` and the serve page's "prior runs" show each run's depth
+  tier, confidence and blocked count. `drsh kb check --json` has them as
+  `depth`, `confidence` and `blocked`, `null` where the run's file does not
+  say.
+- `drsh list` shows a fact-checked run's blocked count (`Blocked: N`, and
+  `blocked` in `--json`).
 
 ## [0.57.0] - 2026-12-14
 

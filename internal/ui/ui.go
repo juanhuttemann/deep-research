@@ -90,6 +90,12 @@ type Options struct {
 	// Revisit are the pages the reader chose from earlier runs to read
 	// again, put on a plan the run makes (a plan handed in has its own).
 	Revisit []Revisit
+	// PriorRun, when set, finds an earlier run of the plan's question (the
+	// one the run is saved under) for the plan's review to name; ok is
+	// false for none. It is asked only when the review is drawn for a
+	// reader: ui does not read the knowledge base, so the CLI, which does,
+	// looks.
+	PriorRun func(question string) (p PriorRun, ok bool)
 }
 
 // RunResult carries the artifacts produced by a run.
@@ -497,19 +503,7 @@ func (o Options) confirmBrief(ctx context.Context, input Input, r *Renderer, pla
 	if o.Plan != nil || o.PlanOnly || plan.Instant || (!interactive && (o.KeyScript == "" || o.JSONL)) {
 		return plan, false
 	}
-	// --depth / max_depth set the starting budget; pressing "d" is a later,
-	// explicit choice by the reader, so the tier it selects wins outright.
-	// Re-applying the flag here is what made the key look dead: it cycled the
-	// label while pinning every visible number to the configured value.
-	// Keys typed while planning are discarded — a plan cannot be confirmed
-	// before it is shown — but a dropped Enter with no word read as a hang.
-	if in, ok := input.(interface{ Ignored() int }); ok && in.Ignored() > 0 {
-		keys := "1 key typed while planning was"
-		if n := in.Ignored(); n > 1 {
-			keys = fmt.Sprintf("%d keys typed while planning were", n)
-		}
-		r.SetBriefNote(keys + " ignored — review the plan, then press Enter")
-	}
+	o.briefNotes(input, r, plan)
 	// Drawn in place, as the start screen it follows is, and cleared after:
 	// drawn from the top of the screen, a cancelled brief brought the start
 	// screen back at the top, not where it had been. A launch clears it
@@ -534,6 +528,30 @@ func (o Options) confirmBrief(ctx context.Context, input Input, r *Renderer, pla
 			}
 		default:
 			return plan, action == actionCancel
+		}
+	}
+}
+
+// briefNotes are what the brief says above its keys before the first one:
+// the keys typed while planning that it dropped, and an earlier run of the
+// question.
+func (o Options) briefNotes(input Input, r *Renderer, plan *Plan) {
+	// --depth / max_depth set the starting budget; pressing "d" is a later,
+	// explicit choice by the reader, so the tier it selects wins outright.
+	// Re-applying the flag here is what made the key look dead: it cycled the
+	// label while pinning every visible number to the configured value.
+	// Keys typed while planning are discarded — a plan cannot be confirmed
+	// before it is shown — but a dropped Enter with no word read as a hang.
+	if in, ok := input.(interface{ Ignored() int }); ok && in.Ignored() > 0 {
+		keys := "1 key typed while planning was"
+		if n := in.Ignored(); n > 1 {
+			keys = fmt.Sprintf("%d keys typed while planning were", n)
+		}
+		r.SetBriefNote(keys + " ignored — review the plan, then press Enter")
+	}
+	if o.PriorRun != nil {
+		if p, ok := o.PriorRun(plan.Question); ok {
+			r.SetPriorNote(PriorRunNote(p, time.Now()))
 		}
 	}
 }

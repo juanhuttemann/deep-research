@@ -373,13 +373,7 @@ func (s *session) resume() {
 	}
 	rows := make([]ui.Choice, len(all))
 	for i, r := range all {
-		rows[i] = ui.Choice{Title: r.Title, Note: r.Modified.Format("Jan 2 15:04")}
-		if r.Number > 0 {
-			rows[i].Note += fmt.Sprintf(" · run %d", r.Number)
-		}
-		if r.Interrupted {
-			rows[i].Note += " · stopped"
-		}
+		rows[i] = ui.Choice{Title: r.Title, Note: ui.SessionNote(r)}
 	}
 	i := ui.Pick(s.cmd.InOrStdin(), s.cmd.OutOrStdout(), s.noColor(), "RESUME", "resume", rows)
 	switch {

@@ -256,6 +256,43 @@ func TestRunsListsReportsNewestFirst(t *testing.T) {
 	}
 }
 
+// Each finished run listed says its confidence and how many conclusions and
+// recommendations the fact-check blocked; a run whose .json says neither
+// (an older or instant run) and a checkpoint send none.
+func TestRunsCarryConfidenceAndBlocked(t *testing.T) {
+	now := time.Now()
+	checked := []byte(`{"version":"1","question":"Checked?","timestamp":"2026-01-01T00:00:00Z","confidence":"medium",` +
+		`"report":"r","analysis":{"recommendations":[{"statement":"a","blocked":"c1 contradicted"}],` +
+		`"conclusions":[{"statement":"b","blocked":"does not follow"},{"statement":"c"}]},"citations":[]}`)
+	reports := fstest.MapFS{
+		"checked.json":          {ModTime: now, Data: checked},
+		"older.json":            {ModTime: now.Add(-time.Hour), Data: sampleRunJSON},
+		"q-1.ab12.partial.json": {ModTime: now.Add(-2 * time.Hour), Data: sampleCheckpointJSON},
+	}
+	srv := httptest.NewServer(New(context.Background(), reports, nil).Handler())
+	defer srv.Close()
+	resp, err := http.Get(srv.URL + "/api/runs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var got []map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil || len(got) != 3 {
+		t.Fatalf("runs = %+v, %v", got, err)
+	}
+	if got[0]["confidence"] != "medium" || got[0]["blocked"] != float64(2) {
+		t.Errorf("checked run = %+v, want medium confidence and 2 blocked", got[0])
+	}
+	for _, r := range got[1:] {
+		if _, ok := r["confidence"]; ok {
+			t.Errorf("%v says a confidence", r["name"])
+		}
+		if _, ok := r["blocked"]; ok {
+			t.Errorf("%v says a blocked count", r["name"])
+		}
+	}
+}
+
 // A question's several runs are numbered over the whole directory: the
 // list is cut to 50, and run 2 counted among those alone lost its number
 // once run 1 fell past the cut.

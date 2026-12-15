@@ -668,6 +668,8 @@ type Session struct {
 	// "<slug>.json", N for a rerun's "<slug>-N.json" (claimStem); 0 when
 	// it is the only one, and for a checkpoint.
 	Number int
+	// Quality is a finished run's confidence and blocked count.
+	Quality Quality
 }
 
 // slugRun matches a run's .json named by claimStem: the slug, which ends
@@ -736,6 +738,9 @@ func Sessions(dir string, locked func(path string) bool) ([]Session, error) {
 			s.Modified = at
 		}
 		s.Title = OneLine(q)
+		if !interrupted {
+			s.Quality = qualityOf(path)
+		}
 		out = append(out, s)
 	}
 	slices.SortFunc(out, func(a, b Session) int { return b.Modified.Compare(a.Modified) })

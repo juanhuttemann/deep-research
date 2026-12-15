@@ -175,7 +175,10 @@ runs it.
 
 - `/resume` lists the runs in the reports directory by their question, the
   last one run or asked about first, and keeps those holding every word
-  typed; the arrows move and Enter opens one. A finished run prints its
+  typed; the arrows move and Enter opens one. Each finished run's row says
+  its confidence and, when the fact-check blocked any, how many of its
+  conclusions and recommendations (`· high confidence · 2 blocked`); an
+  instant or older run, whose `.json` says neither, shows only its time. A finished run prints its
   report, its fact-check counts and its conversation so far and takes the
   next question, which the model is asked with the earlier ones ahead of it. An interrupted run,
   marked `stopped`, continues as `--resume` would; a checkpoint whose run is
@@ -323,6 +326,23 @@ relevant pages remain (or stops with an error before Answer if none overlap).
 The answer call's reasoning is
 `reasoning_effort.answer`, and its instructions `answerer_instructions` in
 `agent.yaml`.
+
+### Earlier runs of the question
+
+The brief, and the serve page's plan review, name an earlier run of the
+plan's question when the reports directory holds one, as `drsh kb check`
+finds them: the newest, with how long ago it ran, how many runs there are,
+its confidence and how many of its conclusions and recommendations the
+fact-check blocked ("Researched before, yesterday · medium confidence · 2
+blocked"), or "stopped" for an interrupted run. With no run of the same
+question, the closest related one is named with its title ("A related
+question was researched Nov 2: …"). It does not hold the run: Enter launches
+the plan as before. In the terminal session it ends with how to open the
+earlier run ("Esc, then /resume to open it", or "to continue it" for a
+stopped run), and in a `drsh -p` brief with the `drsh ask` or
+`drsh --resume` command and its path; on the page an **open** button
+discards the plan and opens a finished run in the reports directory. Instant
+plans, headless runs and `--jsonl` have no review and no hint.
 
 ### Editing the plan
 
@@ -926,8 +946,8 @@ collapsible offline browser backed by the reports directory (`GET /api/kb/search
 `GET /api/kb/show`, `GET /api/kb/check`): switch between **sources** (search
 saved captures, inspect their saved text and fact-check quotes/verdicts, and
 stage up to ten pages to revisit in the next run) and **prior runs** (check
-exact and related earlier runs for a question, with links to open completed
-reports). Staged revisits appear as removable chips in the form, are carried
+exact and related earlier runs for a question, each with its tier,
+confidence and blocked count, with links to open completed reports). Staged revisits appear as removable chips in the form, are carried
 through clarify into the plan review (where they are listed above the
 sub-topics and preserved in the edited plan), stay staged if a plan review is
 discarded, and clear once the reviewed run starts; instant mode rejects
@@ -1016,6 +1036,8 @@ those 50, as you type. It keeps the finished runs holding every word typed,
 in any case, in their headline, question or file name, as `/resume` does
 (`GET /api/runs?q=…`). `/` puts the cursor in it from anywhere on the start
 screen but a field, Enter opens the top match, and Esc clears the search.
+Each of Recent runs says its confidence and blocked count after its time, as
+`/resume` does.
 
 **delete**, on each of the Recent runs and beside an open report's downloads,
 deletes a finished run for good. It asks first, in place of the button; keep
@@ -1324,8 +1346,10 @@ drsh list --json
 
 Lists past runs from the JSONL history file (`data_file` in `config.yaml`,
 default `~/.deep-research/research.jsonl`), newest first. Each entry shows its
-date, title (or question), confidence, findings, successfully fetched sources,
-and token usage, along with the model, depth tier (`quick`, `standard`, `deep`,
+date, title (or question), confidence, how many conclusions and
+recommendations the fact-check blocked (`Blocked: N`, only when any were;
+`blocked` in `--json`, absent for a run never fact-checked), findings,
+successfully fetched sources, and token usage, along with the model, depth tier (`quick`, `standard`, `deep`,
 or `instant`), total duration (sum of recorded stage wall times when present),
 and the saved `.json` artifact path (`Report: <path>`, printed relative to the
 current directory when inside it and absolute otherwise, directly usable with
@@ -1458,9 +1482,12 @@ returned as `related`, ranked by term overlap then newest first, capped by
 `--limit`; stopword-only queries return no related runs. When no exact
 match is found, text output still says so and then lists `related past
 runs:` with each run's date, state, path and verbatim question so you can
-tell whether a paraphrase answers yours; broader source lookup remains
+tell whether a paraphrase answers yours. Each line ends with what the run's
+file says of its depth tier, confidence and blocked conclusions and
+recommendations, `(standard · high confidence · 2 blocked)`, when it says
+any; broader source lookup remains
 `search`'s job. `check` reads only the head of each file (the question,
-title, date and outcome come before the pages), never the index: about
+title, date, outcome, tier, confidence and analysis come before the pages), never the index: about
 0.3 s for 312 runs. It looks where `search` does, checkpoints included;
 replays, reshaped reports and traces are not runs of their own. `--limit` (1–100) caps both
 `runs` and `related`; `total` counts all exact runs. Files it passed over
@@ -1511,10 +1538,15 @@ before drsh recorded it),
 
 `check` prints `{"kb": 1, "question": "…", "root": "reports", "runs":
 [{"path": "…", "question": "…", "title": "…", "run_date": "…", "state":
-"complete"}], "total": 1, "related": […], "skipped": […], "unread": 0,
+"complete", "depth": "standard", "confidence": "high", "blocked": 2}],
+"total": 1, "related": […], "skipped": […], "unread": 0,
 "error": null}`; `related` holds non-exact runs in the same entry shape
 (capped by `--limit`, always `[]` when empty), and `state` is `complete`,
-`failed` or `stopped`. No earlier exact run is `"runs": []`, `"total": 0`,
+`failed` or `stopped`. `depth` and `confidence` are the run's tier and
+confidence, and `blocked` counts its conclusions and recommendations the
+fact-check did not approve (revisions included, as the Audit's "Not
+established" does); each is `null` where the file does not say: a
+checkpoint, an instant run (no analysis to count) or an older run. No earlier exact run is `"runs": []`, `"total": 0`,
 exit 0, which a failed check (an `error`, exit 1) never is.
 
 `text_kind` is `page_text`, `search_snippet`, `unknown` or `null` (no

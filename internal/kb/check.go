@@ -36,6 +36,13 @@ type Head struct {
 	State   string
 	// Origin is Record's: one run of each is listed.
 	Origin string
+	// Depth, Confidence and Blocked are what the run's .json says of its
+	// tier, its confidence and how many of its conclusions and
+	// recommendations the fact-check blocked; ""/nil where it does not say
+	// (a checkpoint, an instant or older run).
+	Depth      string
+	Confidence string
+	Blocked    *int
 }
 
 // HeadReader reads a Head from the start of a run's .json, or of a
@@ -70,6 +77,12 @@ type Asked struct {
 	Title    *string    `json:"title"`
 	RunDate  *time.Time `json:"run_date"`
 	State    string     `json:"state"`
+	// Depth and Confidence are null where the run's file does not say.
+	Depth      *string `json:"depth"`
+	Confidence *string `json:"confidence"`
+	// Blocked counts the run's conclusions and recommendations the
+	// fact-check did not approve; null without an analysis to count.
+	Blocked *int `json:"blocked"`
 }
 
 const checkpointSuffix = ".partial.json"
@@ -282,7 +295,8 @@ func headSkip(err error) string {
 }
 
 func asked(rel string, h Head) Asked {
-	out := Asked{Path: rel, Question: h.Question, Title: optional(h.Title), State: h.State}
+	out := Asked{Path: rel, Question: h.Question, Title: optional(h.Title), State: h.State,
+		Depth: optional(h.Depth), Confidence: optional(h.Confidence), Blocked: h.Blocked}
 	out.RunDate = datePtr(h.RunDate)
 	return out
 }
