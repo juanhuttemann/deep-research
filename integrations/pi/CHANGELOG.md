@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-14
+
 ### Added
 
 - With a drsh newer than 0.57.0, the agent is told when every source of an

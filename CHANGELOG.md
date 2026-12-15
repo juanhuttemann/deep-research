@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-14
+
 ### Added
 
 - The serve page's Audit says how many distinct sites or owners each approved
