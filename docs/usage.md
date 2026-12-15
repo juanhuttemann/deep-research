@@ -535,7 +535,11 @@ site in the list found pages; if none did, it sends one shared `site:`
 check for `w3.org` (or `iana.org` if `w3.org` is in the list). If that
 proves other `site:`-capable engines still answer, the empty sites are
 reported `unindexed` with the unresponsive engine count instead of
-`search-failed`; if it fails too, they stay `search-failed`.
+`search-failed`; if it fails too, they stay `search-failed`. With several
+instances (a comma-separated `SEARXNG_URL` or `auto`), a site is reported
+`unindexed` this way only when every instance answered with no pages and
+unresponsive engines; if any refused, timed out or was not asked, the site
+stays `search-failed`, since that instance never searched it.
 
 On SearXNG, the list works only as well as the instance's engines that
 honour `site:` and still answer this machine. Google, Brave, DuckDuckGo and

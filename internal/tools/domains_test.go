@@ -505,3 +505,49 @@ func TestCheckDomainsDoesNotReclassifyRestingPoolError(t *testing.T) {
 		t.Errorf("skipped.example = %+v (resting=%v), want search-failed with resting error", got[1], SearchResting(got[1].SearchErr()))
 	}
 }
+
+// A pool holding one engines-down answer among other failures never searched
+// the site on most instances: the domain stays search-failed, even with a
+// sibling that found pages. Only a pool whose every instance answered with its
+// engines down is reclassified, as a single instance is.
+func TestCheckDomainsReclassifiesOnlyAnAllEnginesDownPool(t *testing.T) {
+	down := func() error { return newEnginesDown([][]string{{"google", "Suspended: too many requests"}}) }
+	cases := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"one down, others refused", &poolError{total: 3, errs: []error{
+			down(), &httpError{Code: http.StatusForbidden}, &httpError{Code: http.StatusTooManyRequests},
+		}}, DomainSearchFail},
+		{"one down, one resting from a refusal", &poolError{total: 2, skipped: 1, errs: []error{
+			down(), &httpError{Code: http.StatusForbidden},
+		}}, DomainSearchFail},
+		{"deadline before the last instance", &poolError{total: 3, errs: []error{down(), down()}}, DomainSearchFail},
+		{"every instance down", &poolError{total: 2, errs: []error{down(), down()}}, DomainUnindexed},
+		{"down, one resting from being down", &poolError{total: 2, skipped: 1, errs: []error{down(), down()}}, DomainUnindexed},
+		{"single instance down", down(), DomainUnindexed},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			st := &SearchTools{
+				Engine: scriptedEngine{fn: func(q string) ([]SearchResult, error) {
+					if strings.Contains(q, "site:indexed.example") {
+						return []SearchResult{{URL: "https://indexed.example/a", Content: "snippet"}}, nil
+					}
+					return nil, tc.err
+				}},
+			}
+			got := st.CheckDomains(context.Background(), []string{"indexed.example", "unseen.example"})
+			if got[0].Status != DomainSnippetOnly {
+				t.Fatalf("indexed.example = %+v, want snippet-only", got[0])
+			}
+			if got[1].Status != tc.want {
+				t.Errorf("unseen.example = %+v, want %s", got[1], tc.want)
+			}
+			if tc.want == DomainSearchFail && got[1].SearchErr() != tc.err {
+				t.Errorf("unseen.example searchErr = %v, want the pool's error kept", got[1].SearchErr())
+			}
+		})
+	}
+}

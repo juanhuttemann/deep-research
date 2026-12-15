@@ -19,6 +19,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   file is still created whenever everyone can already read it; under a
   restrictive umask the run still refuses to leave a lock other accounts
   cannot open.
+- The `--domains` check with several SearXNG instances no longer reports a
+  site as not indexed when only some instances answered with no results and
+  their engines down while the others refused (blocked, rate-limited,
+  challenged, timed out) or were never asked. The site stays "search
+  failed", since most of the pool never searched it.
 
 ## [0.59.0] - 2026-12-15
 

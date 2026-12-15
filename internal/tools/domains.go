@@ -257,10 +257,8 @@ func (s *SearchTools) disambiguateEnginesDown(ctx context.Context, out []DomainC
 			hasResults = true
 			continue
 		}
-		if out[i].Status == DomainSearchFail && !SearchResting(out[i].searchErr) {
-			if _, ok := errors.AsType[*enginesDownError](out[i].searchErr); ok {
-				cands = append(cands, i)
-			}
+		if out[i].Status == DomainSearchFail && enginesDownOnly(out[i].searchErr) {
+			cands = append(cands, i)
 		}
 	}
 	if len(cands) == 0 || (!hasResults && !s.searchCanaryOK(ctx, out)) {
@@ -275,6 +273,20 @@ func (s *SearchTools) disambiguateEnginesDown(ctx context.Context, out []DomainC
 		})
 	}
 	wg.Wait()
+}
+
+// enginesDownOnly reports whether err is SearXNG answering with no results
+// and its engines down, on every instance of a pool. A pool where one did
+// while the others refused (403, 429, challenge, timeout) holds an
+// enginesDownError too, but most of it never searched the site: called
+// unindexed on that, a good site was dropped from the list, where "could not
+// check" was the truth.
+func enginesDownOnly(err error) bool {
+	if pe, ok := errors.AsType[*poolError](err); ok {
+		return pe.onlyEnginesDown()
+	}
+	_, ok := errors.AsType[*enginesDownError](err)
+	return ok
 }
 
 // searchCanaryOK runs one site: probe against a known-indexed domain not

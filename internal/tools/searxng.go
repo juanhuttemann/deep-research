@@ -342,6 +342,23 @@ func (e *poolError) Error() string {
 
 func (e *poolError) Unwrap() []error { return e.errs }
 
+// onlyEnginesDown reports whether every instance of the pool answered this
+// query with no results and its engines down: at least one was asked, the
+// walk reached them all, and each one resting gave that answer as its
+// refusal. One that refused with a 403, a limit or a challenge, now or when
+// it was rested, never searched the site.
+func (e *poolError) onlyEnginesDown() bool {
+	if e.skipped >= e.total || len(e.errs) < e.total {
+		return false
+	}
+	for _, err := range e.errs {
+		if _, ok := errors.AsType[*enginesDownError](err); !ok {
+			return false
+		}
+	}
+	return true
+}
+
 // failureKind names one instance's failure for the pool's summary, as a
 // participle that reads after a count: "9 challenged, 1 timed out".
 func failureKind(err error) string {
