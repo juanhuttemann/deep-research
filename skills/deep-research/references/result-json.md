@@ -20,6 +20,7 @@ mostly `pages` and `timeline`; read the fields you need (for example with
 | `fact_check` | the verification pass, below |
 | `citations` | every source: `title`, `url`, `domain`, `query`, `status` (`ok` fetched, `degraded` snippet only, `unverified` never fetched), `cited` (whether the report body references it) |
 | `pages` | URL → the stored text of each fetched page |
+| `source_clusters` | the distinct sites or owners behind each claim and approved statement, below |
 | `passages` | every quote the fact-check gave, below |
 | `topics` | per-topic findings with their own confidence |
 | `sub_agent_notes`, `timeline` | how the run went; rarely needed for an answer |
@@ -65,3 +66,13 @@ One per quote: `verdict` (index into `fact_check.verdicts`), `page` (key in
 `pages`, empty when no fetched page matches), `quote`, `located`. `located`
 proves only that the words are on that page; whether they support the claim
 is the verdict's `status`.
+
+## `source_clusters`
+
+`claims[]` and `units[]` (approved recommendations `r1`… and conclusions
+`k1`…, numbered by their place in `analysis`), each with `id`, `count` and
+`clusters`: the distinct registrable domains, or owners on a shared host
+(`github.com/ana`), its sources come from. A `count` of 1 says every source
+is one site's or owner's; it is not a fault, as one authoritative source can
+be enough, and a higher count does not prove the sources independent. Absent
+from older runs and runs with no claims.

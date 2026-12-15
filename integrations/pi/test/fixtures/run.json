@@ -152,6 +152,16 @@
       }
     ]
   },
+  "source_clusters": {
+    "claims": [
+      { "id": "c1", "count": 1, "clusters": ["techempower.com"] },
+      { "id": "c2", "count": 0, "clusters": [] },
+      { "id": "c3", "count": 0, "clusters": [] },
+      { "id": "c4", "count": 1, "clusters": ["techempower.com"] },
+      { "id": "c5", "count": 1, "clusters": ["techempower.com"] }
+    ],
+    "units": [{ "id": "r1", "count": 1, "clusters": ["techempower.com"] }]
+  },
   "citations": [
     {
       "title": "TechEmpower",

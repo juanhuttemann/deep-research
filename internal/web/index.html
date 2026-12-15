@@ -3119,6 +3119,17 @@ function claimRow(c, id, failed = false) {
   b.onclick = () => showClaim(id, b);
   return b;
 }
+// clusterLine says how many sites or owners a claim ("claims") or an approved
+// statement ("units") rests on, as drsh counted them: 0 for a claim citing no
+// fetched page, and null for a run that saved no count. It is information, not a warning: one authoritative source
+// can be enough, and different owners do not prove independence.
+function clusterLine(kind, id) {
+  const all = (meta.source_clusters || {})[kind];
+  const n = (Array.isArray(all) ? all : []).find(x => x && x.id === id);
+  if (!n || !Array.isArray(n.clusters)) return null;
+  const keys = n.clusters;
+  return el("p", "page-note clusters", "Sources: " + (keys.length === 1 ? "all from " + keys[0] : keys.length + " distinct sites or owners"));
+}
 function supportingClaims(u, byId) {
   const d = el("details", "basis"), ids = u.claims || [], bad = new Set(u.failed || []);
   const summary = el("summary", "", "Based on " + ids.length + (ids.length === 1 ? " claim" : " claims"));
@@ -3156,6 +3167,8 @@ function renderAudit() {
     if (u.blocked) {
       const why = el("div", "why"); why.append(el("strong", "", "Why it was blocked: "), auditText(u.blocked)); c.append(why);
     }
+    const from = u.blocked ? null : clusterLine("units", id);
+    if (from) c.append(from);
     if ((u.claims || []).length) c.append(supportingClaims(u, byId));
     if (u.blocked) { blocked.append(c); failed++; } else { answer.append(c); passed++; }
   }
@@ -3299,6 +3312,8 @@ function showClaim(id, origin = document.activeElement) {
   for (const k of ["option", "criterion", "scope"]) if (c[k]) kv.append(el("dt", "", k), el("dd", "", c[k]));
   if (kv.childElementCount) v.append(kv);
   if ((c.sources || []).length) { v.append(el("h3", "", "Cited sources")); for (const s of c.sources) v.append(sourceLine(s)); }
+  const from = clusterLine("claims", id);
+  if (from) v.append(from);
   v.append(el("h3", "", "Checker’s assessment"));
   if (!verdicts.length) v.append(el("p", "muted", "The fact-check returned no verdict for this claim."));
   for (const [i, x] of verdicts) {

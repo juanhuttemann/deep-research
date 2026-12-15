@@ -167,3 +167,37 @@ test("a saved source with no host is shown as text, never as a link", async ({ p
   const external = await page.locator("a[target=_blank]").evaluateAll(as => [...new Set(as.map(a => a.href))]);
   expect(external).toEqual([urls.barnacles]);
 });
+
+test("approved statements and claims say how many sites or owners they rest on", async ({ page }) => {
+  const analysis = {
+    claims: [
+      { id: "c1", claim: "Barnacles return first.", status: "supported", sources: [urls.barnacles] },
+      { id: "c2", claim: "Limpets follow.", status: "unsourced" },
+    ],
+    recommendations: [{ choose: "spring", when: "surveying", claims: ["c1"] }],
+    conclusions: [
+      { statement: "Pools recover in order.", claims: ["c1", "c2"] },
+      { statement: "Storms help.", claims: ["c2"], blocked: "it does not follow" },
+    ],
+  };
+  const source_clusters = {
+    claims: [{ id: "c1", count: 1, clusters: ["github.com/ana"] }, { id: "c2", count: 0, clusters: [] }],
+    units: [{ id: "r1", count: 1, clusters: ["github.com/ana"] }, { id: "k1", count: 3, clusters: ["a.example", "b.example", "github.com/ana"] }],
+  };
+  await openAudit(page, { ...saved, analysis, source_clusters });
+  await expect(page.locator("#unit-r1 .clusters")).toHaveText("Sources: all from github.com/ana");
+  await expect(page.locator("#unit-k1 .clusters")).toHaveText("Sources: 3 distinct sites or owners");
+  await expect(page.locator("#unit-k2 .clusters")).toHaveCount(0);
+  await page.locator("#claims .claim-row").first().click();
+  await expect(page.locator("#inspector .clusters")).toHaveText("Sources: all from github.com/ana");
+  await page.locator("#claims .claim-row").nth(1).click();
+  await expect(page.locator("#inspector .lead")).toHaveText("Limpets follow.");
+  await expect(page.locator("#inspector .clusters")).toHaveText("Sources: 0 distinct sites or owners");
+});
+
+test("a run saved without source counts shows none", async ({ page }) => {
+  await openAudit(page);
+  await page.locator("#claims .claim-row").click();
+  await expect(page.locator("#inspector .lead")).toBeVisible();
+  await expect(page.locator(".clusters")).toHaveCount(0);
+});

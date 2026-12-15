@@ -993,7 +993,13 @@ evidence” to see why each claim received its result. Claim references in
 blocking reasons open the same inspector; revision links return to the
 earlier statement. The inspector explains the selected verdict and source
 availability beside the evidence, and distinguishes a quote found in a
-search snippet from one found in fetched page text. “Back to selection”
+search snippet from one found in fetched page text. Each approved statement,
+and each claim in the inspector, also says how many distinct sites or owners
+its sources come from, or names the one they all come from. This is
+information, not a warning: an official source can be enough alone, and
+different owners are no proof of independence (a blog on its own domain and
+its author's GitHub count as two). Runs saved before this was counted do not
+show it. “Back to selection”
 returns to the card or list row you opened.
 A run in which no page was read in full says so above both views: every claim was then
 checked against a search snippet. While a run is going, five snippets in a
@@ -1964,6 +1970,16 @@ fetched no page the quote names) and `located`, whether the check found it
 in that text, not cut inside one of its words or numbers. `located` proves
 only that the words are the page's; the claim's `status` is what the check
 concluded.
+`source_clusters` counts the distinct sites or owners behind each claim
+(`claims`) and each approved recommendation or conclusion (`units`: `r1`,
+`k1`, numbered by their place in `analysis`). Each entry has `id`, `count`
+and `clusters`, the names counted: a registrable domain (`example.com`), or
+the owner on a shared host (`github.com/ana`). Every source a claim cites
+counts, read in full or not; a computed claim, or a computation a statement
+names itself, counts its inputs' sources. A claim citing no fetched page has
+a `count` of 0.
+No verdict or confidence depends on it. It is absent from a run with no
+claims and from older runs.
 
 Token counts come from the usage the provider reports.
 

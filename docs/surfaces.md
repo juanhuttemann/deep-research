@@ -88,6 +88,10 @@ JavaScript functions in `index.html` that draw it on the page.
 - **Claims in the audit.** The page's audit names claims "Claim #1",
   conclusions "Conclusion #1" and recommendations "Recommendation #1". The
   terminal has no audit view: its report names claims in words (`names.go`).
+- **Source concentration.** The page's audit says how many distinct sites or
+  owners an approved statement or a claim rests on (`clusterLine`, from the
+  `.json`'s `source_clusters`). The terminal, which has no audit view, and the
+  `.md` and `.pdf` leave it out. `audit.spec.js` tests the page's.
 - **Citations.** Neither surface gives a citation a row of its own. The
   read's green dot already says the page was kept.
 - **Source links in the report.** The page's reading view leaves them out

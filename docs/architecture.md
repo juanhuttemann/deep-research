@@ -77,6 +77,20 @@ report carries none of the pipeline's working (the fact-check's verdicts
 and reasons, the suggested searches, the sources not cited): the `.json`
 keeps it and the serve page's Audit shows it.
 
+The fact-check establishes that a fetched page states a claim, not that
+independent sources agree on it. `BuildMeta` therefore counts, with no model
+call, the source clusters each claim and each approved unit rests on
+(`ui/clusters.go`, the `.json`'s `source_clusters`). A cluster is what
+`tools.SourceCluster` makes of a URL: its registrable domain (the public
+suffix list), or the owner on a shared host (`github.com/<owner>`,
+`medium.com/@<author>`). Two hosts are one cluster only where the URL proves
+it, as `<owner>.github.io` does for `github.com/<owner>`; a blog on its own
+domain and its author's repositories are two, since similar names prove
+nothing. So the count is of distinct sites or owners, not of independent
+ones. It is written after governance, for the Audit and the Pi extension to
+show: no verdict, approval, confidence or prompt of the run depends on it, and
+one authoritative source stays enough.
+
 An instant run (`Plan.Instant`, from the `instant` depth, `--mode instant`)
 ends differently:
 

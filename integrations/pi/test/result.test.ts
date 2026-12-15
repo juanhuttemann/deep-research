@@ -230,3 +230,17 @@ test("the result says how each revisited page went", () => {
 	assert.doesNotMatch(content({ status: "cancelled", artifacts: [] }), /Revisit:/);
 	assert.doesNotMatch(content({ status: "complete", artifacts: [], digest: digest({ question: "q", citations: [] }) }), /read again/);
 });
+
+test("an approved statement resting on one site or owner is said, as no fault", () => {
+	const j = load("run.json");
+	const say = (run: unknown) => content({ status: "complete", artifacts: [], digest: digest(run) });
+	assert.match(say(j), /- Sources of approved recommendation r1: all from techempower\.com\. This is information, not a fault/);
+	assert.equal(say(j).match(/all from/g)?.length, 1);
+
+	j.source_clusters.units[0] = { id: "r1", count: 2, clusters: ["techempower.com", "github.com/ana"] };
+	assert.doesNotMatch(say(j), /all from/);
+	// A run from before drsh counted them.
+	delete j.source_clusters;
+	assert.equal(digest(j).oneCluster, undefined);
+	assert.doesNotMatch(say(j), /all from/);
+});

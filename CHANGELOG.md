@@ -5,6 +5,18 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- The serve page's Audit says how many distinct sites or owners each approved
+  statement and each claim rests on: "Sources: 3 distinct sites or owners", or
+  "Sources: all from github.com/ana". Pages of one domain count once, and on
+  hosts many people publish on (GitHub, GitLab, Medium, Docker Hub, npm,
+  Substack and others) each owner counts once. It is information only: no
+  verdict or confidence changes, and a single authoritative source is not
+  marked down.
+- A run's `.json` has those counts in `source_clusters`. Earlier runs, which
+  have none, open as before.
+
 ## [0.57.0] - 2026-12-14
 
 ### Added

@@ -66,6 +66,10 @@ type Meta struct {
 	// which claims were checked rather than inferring it from the prose.
 	FactCheck *agent.FactCheckResult `json:"fact_check,omitempty"`
 	Citations []MetaCitation         `json:"citations"`
+	// SourceClusters are the distinct sites or owners each claim and each
+	// approved statement rests on; absent for a run with no claims and for
+	// runs from before it was kept.
+	SourceClusters *SourceClusters `json:"source_clusters,omitempty"`
 	// Pages are the stored texts of the pages the run fetched, keyed by the
 	// citation URL: the text each fact-check quote was located in. Without
 	// them a quote could be read but never checked against its page. A page
@@ -604,6 +608,7 @@ func BuildMeta(res *agent.ResearchResult, timeline []Event, depth string, tokens
 	}
 	if res.Analysis != nil {
 		m.Topics, m.Analysis = res.Analysis.Topics, res.Analysis
+		m.SourceClusters = sourceClusters(res.Analysis)
 	}
 	// The sidecar records the same cited/retrieved distinction the Markdown
 	// export draws, so a consumer of the trace can tell which sources the

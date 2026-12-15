@@ -54,6 +54,16 @@ export interface Digest {
 	// revisits are the pages chosen from earlier runs that the run read
 	// again, with how each went (drsh 0.44's revisits).
 	revisits: Revisited[];
+	// oneCluster are the approved statements whose sources are all one
+	// site's or owner's; absent for a run that saved no source_clusters.
+	oneCluster?: OneCluster[];
+}
+
+export interface OneCluster {
+	id: string;
+	kind: "recommendation" | "conclusion";
+	text: string;
+	cluster: string;
 }
 
 // Revisited is one page a run read again: its outcome, and for one read,
@@ -85,6 +95,7 @@ interface RunJSON {
 		verdicts?: { id: string; claim?: string; status: string; reason?: string }[];
 	} | null;
 	citations?: { cited?: boolean }[];
+	source_clusters?: { units?: { id: string; count: number; clusters: string[] }[] | null } | null;
 }
 
 interface Rec {
@@ -128,6 +139,24 @@ function decided(j: RunJSON): Unconfirmed[] {
 	return out;
 }
 
+function answerUnits(j: RunJSON) {
+	return [
+		...(j.analysis?.recommendations ?? []).map((r, i) => ({ id: `r${i + 1}`, kind: "recommendation" as const, r })),
+		...(j.analysis?.conclusions ?? []).map((r, i) => ({ id: `k${i + 1}`, kind: "conclusion" as const, r })),
+	];
+}
+
+// oneCluster picks the approved statements drsh counted one cluster for.
+function oneCluster(j: RunJSON): OneCluster[] | undefined {
+	const counts = j.source_clusters?.units;
+	if (!Array.isArray(counts)) return undefined;
+	return answerUnits(j).flatMap(({ id, kind, r }) => {
+		const n = counts.find((c) => c?.id === id);
+		const cluster = n?.count === 1 ? n.clusters?.[0] : undefined;
+		return cluster && !r.blocked ? [{ id, kind, text: recText(r), cluster }] : [];
+	});
+}
+
 // notEstablished is what the run's answer names as not established, as
 // drsh's notEstablishedUnits picks it. The repair pass revises a blocked unit
 // and an approved revision replaces it in the answer, but the original stays
@@ -138,10 +167,7 @@ function decided(j: RunJSON): Unconfirmed[] {
 // original stands for it. Units are numbered by
 // position, r1… then k1…, as drsh numbers them.
 function notEstablished(j: RunJSON): Blocked[] {
-	const units = [
-		...(j.analysis?.recommendations ?? []).map((r, i) => ({ id: `r${i + 1}`, kind: "recommendation" as const, r })),
-		...(j.analysis?.conclusions ?? []).map((r, i) => ({ id: `k${i + 1}`, kind: "conclusion" as const, r })),
-	];
+	const units = answerUnits(j);
 	const replaced = new Set(units.filter((u) => u.r.revises && (!u.r.blocked || u.r.blocked.startsWith("duplicate of approved "))).map((u) => u.r.revises));
 	return units
 		.filter((u) => u.r.blocked && !u.r.revises && !replaced.has(u.id))
@@ -195,6 +221,7 @@ export function digest(raw: unknown): Digest {
 		cited: citedCount(citations),
 		revisits: (j.revisits ?? []).filter((r) => typeof r?.url === "string" && typeof r?.outcome === "string"),
 		error: j.error || undefined,
+		oneCluster: oneCluster(j),
 	};
 }
 
@@ -274,6 +301,9 @@ function digestLines(d: Digest): string[] {
 	}
 	for (const b of d.blocked) {
 		out.push(`- BLOCKED ${b.kind}, not established${b.failed.length ? ` (failed: ${b.failed.join(", ")})` : ""}: ${b.text}`);
+	}
+	for (const u of d.oneCluster ?? []) {
+		out.push(`- Sources of approved ${u.kind} ${u.id}: all from ${u.cluster}. This is information, not a fault: one authoritative source can be enough. Statement: ${u.text}`);
 	}
 	for (const f of d.figures) {
 		const name = f.label ? `${f.id} (${f.label})` : f.id;
