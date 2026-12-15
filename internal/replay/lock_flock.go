@@ -122,6 +122,12 @@ func shareCompanionWithGroup(root *os.Root, f *os.File) error {
 	}
 	if mode&0o060 != 0o060 {
 		if err := chmodFile(f, mode|0o060); err != nil {
+			// FAT/vfat mounts (dmask=0002,fmask=0022) present a group-writable
+			// directory but reject chmod with EPERM; other-read already lets
+			// peers probe, resume, and discard, as in the chown branch above.
+			if mode&0o004 != 0 {
+				return nil
+			}
 			return fmt.Errorf("chmod companion lock: %w", err)
 		}
 	}

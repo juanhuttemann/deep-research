@@ -42,6 +42,8 @@ func TestSharedDirHelperProcess(t *testing.T) {
 		runCreatorExpectLockErrHelper(path)
 	case "creator-expect-chmod-err":
 		runCreatorExpectChmodErrHelper(path)
+	case "creator-chmod-eperm-world-read":
+		runCreatorChmodEPERMWorldReadHelper(path)
 	case "creator-expect-chown-err":
 		runCreatorExpectChownErrHelper(path)
 	case "creator-expect-link-err":
@@ -126,6 +128,21 @@ func runCreatorExpectChmodErrHelper(path string) {
 	runCreatorExpectLockErrHelper(path)
 }
 
+// runCreatorChmodEPERMWorldReadHelper creates the companion under umask 0022
+// (mode 0644) while chmod fails with EPERM, as on a vfat mount with
+// dmask=0002,fmask=0022: other-read already grants peers access, so the lock
+// must succeed.
+func runCreatorChmodEPERMWorldReadHelper(path string) {
+	unix.Umask(0o022)
+	chmodFile = func(*os.File, os.FileMode) error { return syscall.EPERM }
+	lk, err := LockExistingCheckpoint(path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "creator lock failed with other-read companion and chmod EPERM: %v\n", err)
+		os.Exit(15)
+	}
+	lk.Release()
+}
+
 func runCreatorExpectChownErrHelper(path string) {
 	chownFile = func(*os.File, int, int) error { return syscall.EPERM }
 	runCreatorExpectLockErrHelper(path)
@@ -196,6 +213,7 @@ func TestSharedDirectoryCompanionRecovery(t *testing.T) {
 	t.Run("checkpoint-modes-preserved-under-umask-0077", testCheckpointModesUnderRestrictiveUmask)
 	t.Run("rewrite-refuses-group-loss-on-chown-failure", testRewriteRefusesGroupLoss)
 	t.Run("share-setup-failure-does-not-publish-private-companion", testShareSetupFailureDoesNotPublishCompanion)
+	t.Run("chmod-eperm-tolerated-only-with-other-read", testChmodEPERMToleratedWithOtherRead)
 	t.Run("crash-before-share-leaves-checkpoint-recoverable", testCrashBeforeShareRecoverable)
 	t.Run("readonly-companion-probe-resume-discard", testReadOnlyCompanionRecovery)
 	t.Run("second-account-different-effective-group", testSecondAccountSharedDirRecovery)
@@ -386,6 +404,37 @@ func testShareSetupFailureDoesNotPublishCompanion(t *testing.T) {
 	path3 := writeSampleCheckpoint(t, dir3, "link-fail-0077.ab12.partial.json")
 	runSharedHelperCheck(t, os.Args[0], "creator-expect-link-err", path3, nil)
 	assertUnpublishedAndRecoverable(t, dir3, path3)
+}
+
+// testChmodEPERMToleratedWithOtherRead pins that a group-writable directory
+// whose filesystem rejects chmod (vfat with dmask=0002,fmask=0022) still gets
+// a companion lock when the file is created 0644, while a 0600 companion
+// under umask 0077 is still refused rather than published private.
+func testChmodEPERMToleratedWithOtherRead(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	path := writeSampleCheckpoint(t, dir, "chmod-eperm-0644.ab12.partial.json")
+	runSharedHelperCheck(t, os.Args[0], "creator-chmod-eperm-world-read", path, nil)
+	fi, err := os.Stat(CheckpointLockPath(path))
+	if err != nil {
+		t.Fatalf("companion not published with other-read and chmod EPERM: %v", err)
+	}
+	if got := fi.Mode().Perm(); got != 0o644 {
+		t.Errorf("companion mode = %#o, want 0644 (chmod failed, umask 0022)", got)
+	}
+	if CheckpointLocked(path) {
+		t.Fatal("checkpoint still locked after the creator released it")
+	}
+
+	dir2 := t.TempDir()
+	if err := os.Chmod(dir2, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	path2 := writeSampleCheckpoint(t, dir2, "chmod-eperm-0600.ab12.partial.json")
+	runSharedHelperCheck(t, os.Args[0], "creator-expect-chmod-err", path2, nil)
+	assertUnpublishedAndRecoverable(t, dir2, path2)
 }
 
 func assertUnpublishedAndRecoverable(t *testing.T, dir, path string) {

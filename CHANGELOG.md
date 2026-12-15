@@ -5,6 +5,16 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- A run saving its checkpoint to a FAT drive on Linux mounted with a
+  group-writable directory mask and a narrower file mask (such as
+  `dmask=0002,fmask=0022`) no longer fails to start its checkpoint lock
+  because the drive refuses to change the lock file's permissions. The lock
+  file is still created whenever everyone can already read it; under a
+  restrictive umask the run still refuses to leave a lock other accounts
+  cannot open.
+
 ## [0.59.0] - 2026-12-15
 
 ### Added
