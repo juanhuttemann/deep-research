@@ -26,10 +26,30 @@ type cappedProvider struct {
 	delay                               time.Duration
 	retryAfter                          string
 	body                                string
+	// burst, when non-zero, holds the first burst arrivals in ServeHTTP
+	// until all burst calls have reached the server so they overlap in one
+	// burst instead of racing goroutine startup under load.
+	burst     int64
+	burstOnce sync.Once
+	burstCh   chan struct{}
+}
+
+func (p *cappedProvider) waitBurst(ctx context.Context, call int64) {
+	if p.burst <= 0 {
+		return
+	}
+	if call >= p.burst {
+		p.burstOnce.Do(func() { close(p.burstCh) })
+		return
+	}
+	select {
+	case <-p.burstCh:
+	case <-ctx.Done():
+	}
 }
 
 func (p *cappedProvider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	p.calls.Add(1)
+	call := p.calls.Add(1)
 	n := p.inFlight.Add(1)
 	defer p.inFlight.Add(-1)
 	for {
@@ -38,6 +58,7 @@ func (p *cappedProvider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
+	p.waitBurst(r.Context(), call)
 	if n > p.cap.Load() {
 		p.limited.Add(1)
 		if p.retryAfter != "" {
@@ -111,7 +132,7 @@ func factCheckAtOnce(ctx context.Context, a Assistant, n int) int {
 // 429 burst lowers the limit once, and a call that waited for its turn is
 // not killed as silent although it waited longer than its timeout.
 func TestFactCheckPartsFinishUnderAProviderCap(t *testing.T) {
-	p := &cappedProvider{delay: 30 * time.Millisecond, retryAfter: "1"}
+	p := &cappedProvider{delay: 30 * time.Millisecond, retryAfter: "1", burst: 8, burstCh: make(chan struct{})}
 	p.cap.Store(2)
 	srv := httptest.NewServer(p)
 	defer srv.Close()
@@ -149,7 +170,7 @@ func TestFactCheckPartsFinishUnderAProviderCap(t *testing.T) {
 // rejoin the burst, and parts fail. Without this the test above could pass
 // against a provider that never refused enough to matter.
 func TestFactCheckPartsFailUnderAProviderCapWithoutALimit(t *testing.T) {
-	base := &cappedProvider{delay: 30 * time.Millisecond, retryAfter: "1"}
+	base := &cappedProvider{delay: 30 * time.Millisecond, retryAfter: "1", burst: 8, burstCh: make(chan struct{})}
 	base.cap.Store(2)
 	bsrv := httptest.NewServer(base)
 	defer bsrv.Close()
