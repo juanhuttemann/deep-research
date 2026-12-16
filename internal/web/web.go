@@ -1101,9 +1101,8 @@ var (
 	// ponytail: a group joined by any other word ("or", "see") stays in; add
 	// it here if reports write it.
 	citeGroup = regexp.MustCompile(`\s*\((?:\s*(?:and\s+)?<a\b[^>]*>(?:[^<]|<[^/]|</[^a])*</a>\s*[,;]?)+\s*\)`)
-	// claimIDs are claim IDs the summarizer left in, "[c4, c6]" or "(c1)".
-	claimIDs = regexp.MustCompile(`\s*[\[(]c\d+(?:\s*(?:[,;]|and)\s*c\d+)*[\])]`)
-	// bracketedIDs are those of a cited report: any list of claim IDs alone.
+	// bracketedIDs are the claim IDs the summarizer left in: any list of them
+	// alone in brackets, "[c4, c6]", "(c1)", "[<strong>c1</strong>]".
 	bracketedIDs = regexp.MustCompile(blank + `*` + inBrackets)
 	inlineTag    = regexp.MustCompile(inlineTags[:len(inlineTags)-1])
 	// htmlToken is a tag, or the text between two. Every byte is in some
@@ -1144,32 +1143,42 @@ func Markdown(md string) (string, error) {
 	return out.String(), err
 }
 
-// uncite drops the citations from rendered report HTML: the source groups
-// wherever they are, and the claim IDs.
+// uncite drops the citations from rendered report HTML: the claim IDs as the
+// cited report drops them, then the source groups wherever they are. The IDs go
+// first, so that "(<a>A</a>, c1)" is a group of links only, as with citations.
 func uncite(rendered string) string {
-	return dropClaimIDs(citeGroup.ReplaceAllString(rendered, ""), false)
+	return citeGroup.ReplaceAllString(dropIDs(rendered), "")
+}
+
+// dropIDs is rendered report HTML without its claim IDs, outside code. A link
+// whose whole label was one, "[[c1]](https://...)", is named by its site
+// instead: with no label there would be nothing to see or click. The plain and
+// the cited report both take it, so that one shows an ID only where the other
+// does.
+func dropIDs(rendered string) string {
+	// The lists first: "[c1]" goes with its "and" or comma while it is there.
+	rendered = dropHollow(dropClaimIDs(dropListedIDs(rendered)))
+	return unnamedLink.ReplaceAllStringFunc(rendered, func(link string) string {
+		m := unnamedLink.FindStringSubmatch(link)
+		return m[1] + html.EscapeString(strings.TrimPrefix(webHost(m[2]), "www.")) + "</a>"
+	})
 }
 
 // dropClaimIDs drops the claim IDs from text outside code, and keeps the
-// source links: an ID names nothing a reader can open, a link does. With
-// across, as a cited report has it, any list of IDs alone goes, also with space
-// or markup in it, "[<strong>c1</strong>]",
-// whose tags stay so that they still pair up; cite drops those left empty.
-func dropClaimIDs(rendered string, across bool) string {
+// source links: an ID names nothing a reader can open, a link does. Any list of
+// IDs alone goes, also with space or markup in it, "[<strong>c1</strong>]",
+// whose tags stay so that they still pair up; dropIDs drops those left empty.
+func dropClaimIDs(rendered string) string {
 	var out, text strings.Builder
-	ids := claimIDs
-	if across {
-		ids = bracketedIDs
-	}
 	flush := func() {
-		out.WriteString(ids.ReplaceAllStringFunc(text.String(), func(found string) string {
+		out.WriteString(bracketedIDs.ReplaceAllStringFunc(text.String(), func(found string) string {
 			return strings.Join(inlineTag.FindAllString(found, -1), "")
 		}))
 		text.Reset()
 	}
 	code := 0
 	for _, tok := range htmlToken.FindAllString(rendered, -1) {
-		if code == 0 && (tok[0] != '<' || across && (tok == "<br>" || inlineTag.MatchString(tok))) {
+		if code == 0 && (tok[0] != '<' || tok == "<br>" || inlineTag.MatchString(tok)) {
 			text.WriteString(tok)
 			continue
 		}
@@ -1517,22 +1526,15 @@ func editSources(cited string, edit func(string) string) string {
 }
 
 // cite is rendered report HTML with its source links and without its claim
-// IDs. A link whose whole label was one, "[[c1]](https://...)", is named by its
-// site instead: with no label there would be nothing to see or click. A source
-// group with no link to the web goes, as it does from the plain report.
+// IDs (dropIDs). A source group with no link to the web goes, as it does from
+// the plain report.
 func cite(rendered string) string {
-	// The lists first: "[c1]" goes with its "and" or comma while it is there.
-	rendered = dropHollow(dropClaimIDs(dropListedIDs(rendered), true))
 	// After the IDs: "(<a>A</a>, c1)" is only links once its ID is gone.
-	rendered = editSources(rendered, func(links string) string {
+	return editSources(dropIDs(rendered), func(links string) string {
 		if slices.ContainsFunc(href.FindAllStringSubmatch(links, -1), func(m []string) bool { return webHost(m[1]) != "" }) {
 			return links
 		}
 		return ""
-	})
-	return unnamedLink.ReplaceAllStringFunc(rendered, func(link string) string {
-		m := unnamedLink.FindStringSubmatch(link)
-		return m[1] + html.EscapeString(strings.TrimPrefix(webHost(m[2]), "www.")) + "</a>"
 	})
 }
 

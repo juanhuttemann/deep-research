@@ -494,9 +494,12 @@ func TestUnciteOnGoldmarkOutput(t *testing.T) {
 		{"x ([a](https://a.example), [b](https://b.example), and [c](https://c.example)).", "<p>x.</p>\n"},
 		{"x ([**a**](https://a.example), [b](https://b.example)).", "<p>x.</p>\n"},
 		{"x [c4 and c6] (c1).", "<p>x.</p>\n"},
-		{"x ([a](https://a.example), c1).", "<p>x (<a href=\"https://a.example\">a</a>, c1).</p>\n"},
-		{"x [ c1, c2 ] [c1, c2, and c3] `[ c1 ]`.", "<p>x [ c1, c2 ] [c1, c2, and c3] <code>[ c1 ]</code>.</p>\n"},
-		{"x [**c1**].", "<p>x [<strong>c1</strong>].</p>\n"},
+		{"x ([a](https://a.example), c1).", "<p>x.</p>\n"},
+		{"x [ c1, c2 ] [c1, c2, and c3] `[ c1 ]`.", "<p>x <code>[ c1 ]</code>.</p>\n"},
+		{"x [**c1**] [*c2*; c3] `[**c1**]`.", "<p>x <code>[**c1**]</code>.</p>\n"},
+		{"x **[c1]** ([a](https://a.example) and [c1] and [b](https://b.example)).", "<p>x.</p>\n"},
+		{"x [c1](https://www.a.example/p) [[c2]](https://b.example).",
+			"<p>x <a href=\"https://www.a.example/p\">a.example</a> <a href=\"https://b.example\">b.example</a>.</p>\n"},
 		{"([a](https://a.example))", "<p></p>\n"},
 		{"(see [a](https://a.example))", "<p>(see <a href=\"https://a.example\">a</a>)</p>\n"},
 		{"x ([a](https://a.example) argues this, while [b](https://b.example)).",
@@ -547,7 +550,7 @@ func TestReportWithCitations(t *testing.T) {
 
 	const sea = `(<a href="https://sea.example">Sea</a>`
 	code, clean := getReport(t, srv.URL, "r.json")
-	if code != http.StatusOK || !strings.Contains(clean, "<p>Ice floats "+sea+", c3, revised (2024)). See (<a href=\"/appendix\">Appendix</a>, c1). Run <code>f [c1]</code>.") {
+	if code != http.StatusOK || !strings.Contains(clean, "<p>Ice floats "+sea+", revised (2024)). See. Run <code>f [c1]</code>.") {
 		t.Errorf("report = %d %q, want it without citations", code, clean)
 	}
 	for _, query := range []string{"?citations=0", "?citations="} {
@@ -706,9 +709,11 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 	}
 }
 
-// What the cited report alone changes: spaced claim IDs, and the mark on a group
+// What the cited report alone changes: the source links, and the mark on a group
 // that both renderings keep. Without it the page kept the label of a link that
-// does not open, as nothing else told the two apart and only one was sent.
+// does not open, as nothing else told the two apart and only one was sent. The
+// claim IDs go from both alike, so a report whose only citations were IDs is
+// sent once.
 func TestRevisionSendsTheCitedReportForItsMarksAlone(t *testing.T) {
 	const bad = `(<strong><a href="https://example.org:65536/source">Source</a></strong>)`
 	for name, tc := range map[string]struct{ md, plain, cited, marked string }{
@@ -716,52 +721,47 @@ func TestRevisionSendsTheCitedReportForItsMarksAlone(t *testing.T) {
 			"<p>Ice floats " + bad + ".</p>\n", "<p>Ice floats " + bad + ".</p>\n",
 			`<p>Ice floats<span class="source-group"> ` + bad + "</span>.</p>\n"},
 		"spaced IDs": {"Ice floats [ c1, c2 ]. Run `[ c1, c2 ]`.",
-			"<p>Ice floats [ c1, c2 ]. Run <code>[ c1, c2 ]</code>.</p>\n", "<p>Ice floats. Run <code>[ c1, c2 ]</code>.</p>\n",
-			"<p>Ice floats. Run <code>[ c1, c2 ]</code>.</p>\n"},
+			"<p>Ice floats. Run <code>[ c1, c2 ]</code>.</p>\n", "<p>Ice floats. Run <code>[ c1, c2 ]</code>.</p>\n", ""},
 		"arithmetic, and an ID in a phrase": {"Ice floats (c1 \\* c2) (c1 ^ c2) (see [Ice](https://ice.example), c1 and c2 to 4).",
 			"<p>Ice floats (c1 * c2) (c1 ^ c2) (see <a href=\"https://ice.example\">Ice</a>, c1 and c2 to 4).</p>\n",
 			"<p>Ice floats (c1 * c2) (c1 ^ c2) (see <a href=\"https://ice.example\">Ice</a>, c1 and c2 to 4).</p>\n", ""},
 		"or after a comma": {"Ice floats ([Ice](https://ice.example), c1, or c2).",
-			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>, c1, or c2).</p>\n",
+			"<p>Ice floats.</p>\n",
 			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>).</p>\n",
 			"<p>Ice floats<span class=\"source-group\"> (<a href=\"https://ice.example\">Ice</a>)</span>.</p>\n"},
 		"or in bold after a comma": {"Ice floats ([Ice](https://ice.example), c1, **or c2**).",
-			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>, c1, <strong>or c2</strong>).</p>\n",
+			"<p>Ice floats.</p>\n",
 			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>).</p>\n",
 			"<p>Ice floats<span class=\"source-group\"> (<a href=\"https://ice.example\">Ice</a>)</span>.</p>\n"},
 		"prose after an ID": {"Ice floats (c1, to explain [Ice](https://ice.example)).",
-			"<p>Ice floats (c1, to explain <a href=\"https://ice.example\">Ice</a>).</p>\n",
 			"<p>Ice floats (to explain <a href=\"https://ice.example\">Ice</a>).</p>\n",
-			"<p>Ice floats (to explain <a href=\"https://ice.example\">Ice</a>).</p>\n"},
+			"<p>Ice floats (to explain <a href=\"https://ice.example\">Ice</a>).</p>\n", ""},
 		"sign after a bracketed ID": {"Ice floats ([c1] -5 degrees by [Ice](https://ice.example)).",
-			"<p>Ice floats ( -5 degrees by <a href=\"https://ice.example\">Ice</a>).</p>\n",
 			"<p>Ice floats (-5 degrees by <a href=\"https://ice.example\">Ice</a>).</p>\n",
-			"<p>Ice floats (-5 degrees by <a href=\"https://ice.example\">Ice</a>).</p>\n"},
+			"<p>Ice floats (-5 degrees by <a href=\"https://ice.example\">Ice</a>).</p>\n", ""},
 		"preposition after a bracketed ID": {"Ice floats ([c1] to [explain Ice](https://ice.example)).",
-			"<p>Ice floats ( to <a href=\"https://ice.example\">explain Ice</a>).</p>\n",
 			"<p>Ice floats (to <a href=\"https://ice.example\">explain Ice</a>).</p>\n",
-			"<p>Ice floats (to <a href=\"https://ice.example\">explain Ice</a>).</p>\n"},
+			"<p>Ice floats (to <a href=\"https://ice.example\">explain Ice</a>).</p>\n", ""},
 		"ID as a label": {"Ice floats (c1: to [explain Ice](https://ice.example)).",
-			"<p>Ice floats (c1: to <a href=\"https://ice.example\">explain Ice</a>).</p>\n",
 			"<p>Ice floats (to <a href=\"https://ice.example\">explain Ice</a>).</p>\n",
-			"<p>Ice floats (to <a href=\"https://ice.example\">explain Ice</a>).</p>\n"},
+			"<p>Ice floats (to <a href=\"https://ice.example\">explain Ice</a>).</p>\n", ""},
 		"dash in bold after a bracketed ID": {"Ice floats ([c1] **–** [Ice](https://ice.example)).",
-			"<p>Ice floats ( <strong>–</strong> <a href=\"https://ice.example\">Ice</a>).</p>\n",
+			"<p>Ice floats.</p>\n",
 			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>).</p>\n",
 			"<p>Ice floats<span class=\"source-group\"> (<a href=\"https://ice.example\">Ice</a>)</span>.</p>\n"},
 		"hard line break in a source group": {"Ice floats ([Ice](https://ice.example),  \n[Sea](https://sea.example)).",
 			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>,<br>\n<a href=\"https://sea.example\">Sea</a>).</p>\n", "<p>Ice floats (<a href=\"https://ice.example\">Ice</a>,<br>\n<a href=\"https://sea.example\">Sea</a>).</p>\n",
 			"<p>Ice floats<span class=\"source-group\"> (<a href=\"https://ice.example\">Ice</a>,<br>\n<a href=\"https://sea.example\">Sea</a>)</span>.</p>\n"},
 		"hard line break in a list": {"Ice floats [c1,  \nc2] ([Ice](https://ice.example)). Run `[c1, c2]`.  \nIt melts.",
-			"<p>Ice floats [c1,<br>\nc2]. Run <code>[c1, c2]</code>.<br>\nIt melts.</p>\n",
+			"<p>Ice floats. Run <code>[c1, c2]</code>.<br>\nIt melts.</p>\n",
 			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>). Run <code>[c1, c2]</code>.<br>\nIt melts.</p>\n",
 			"<p>Ice floats<span class=\"source-group\"> (<a href=\"https://ice.example\">Ice</a>)</span>. Run <code>[c1, c2]</code>.<br>\nIt melts.</p>\n"},
 		"bracketed ID between links": {"Ice floats ([Ice](https://ice.example) and [c1] and [Sea](https://sea.example)).",
-			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a> and and <a href=\"https://sea.example\">Sea</a>).</p>\n",
+			"<p>Ice floats.</p>\n",
 			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a> and <a href=\"https://sea.example\">Sea</a>).</p>\n",
 			"<p>Ice floats<span class=\"source-group\"> (<a href=\"https://ice.example\">Ice</a> and <a href=\"https://sea.example\">Sea</a>)</span>.</p>\n"},
 		"joined IDs by a link, and nonbreaking spaces": {"Ice floats ([Ice](https://ice.example), c1/c2, c1 to c4) [\u00a0c1,\u00a0c2\u00a0].",
-			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>, c1/c2, c1 to c4) [\u00a0c1,\u00a0c2\u00a0].</p>\n", "<p>Ice floats (<a href=\"https://ice.example\">Ice</a>).</p>\n",
+			"<p>Ice floats.</p>\n", "<p>Ice floats (<a href=\"https://ice.example\">Ice</a>).</p>\n",
 			"<p>Ice floats<span class=\"source-group\"> (<a href=\"https://ice.example\">Ice</a>)</span>.</p>\n"},
 	} {
 		t.Run(name, func(t *testing.T) {

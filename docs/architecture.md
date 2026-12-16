@@ -785,7 +785,8 @@ number come in that one `/api/revision` response, made from the same `.json` (`u
 which run they are of.
 That response has the report twice when its text cites sources: `html`, as
 `/api/report/{name}` gives it, and `cited`, with its source links, as
-`?citations=1` does. Each source group in `cited` is a `source-group` span, and
+`?citations=1` does. Both drop the claim IDs the same way (`dropIDs`), so
+they differ by the source links alone. Each source group in `cited` is a `source-group` span, and
 the reading view is drawn from it either way: without citations the page takes
 out every group, with them those in which its own URL check opens no link. So
 the "citations" button switches without a request that could answer with

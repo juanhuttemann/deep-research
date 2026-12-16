@@ -7,6 +7,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- `drsh serve`'s report without citations, from `/api/report/{name}` and in
+  Compare, now drops claim IDs written in bold or italic, `[**c1**]`, as
+  the reading view does. The same goes for an ID listed next to a source link
+  in the same brackets, `([Ice](…), c1)`, for lists like `[ c1, c2 ]`,
+  `c1/c2` or `c1 to c4`, and for the "and" left between two links when an
+  ID between them goes. A link whose whole label is an ID is named by its
+  site instead of "c1".
+
 - A run written over another at the same path, its `.json` replaced from
   outside or by an older drsh, now opens with its own report: the old run's
   saved edits are no longer shown over it, given to the model or undone from
