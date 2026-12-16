@@ -30,7 +30,7 @@ func auditCmd() *cobra.Command {
 				return err
 			}
 			noColor, _ := cmd.Flags().GetBool("no-color")
-			printAudit(cmd.OutOrStdout(), m, edited(args[0]), noColor)
+			printAudit(cmd.OutOrStdout(), m, edited(args[0], m), noColor)
 			return nil
 		},
 	}
@@ -47,8 +47,8 @@ func printAudit(out io.Writer, m *ui.Meta, edited, noColor bool) {
 
 // edited reports whether the run at path has a saved edit in effect: its
 // report is not the one the fact-check read.
-func edited(path string) bool {
-	e, err := ui.LoadEdits(path)
+func edited(path string, m *ui.Meta) bool {
+	e, err := ui.LoadEdits(path, m)
 	return err == nil && e.Active() != nil
 }
 
@@ -65,5 +65,5 @@ func (s *session) audit() {
 	}
 	out := s.cmd.OutOrStdout()
 	fmt.Fprintln(out)
-	printAudit(out, m, edited(s.run), s.noColor())
+	printAudit(out, m, edited(s.run, m), s.noColor())
 }

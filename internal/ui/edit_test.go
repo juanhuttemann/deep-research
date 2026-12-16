@@ -187,7 +187,7 @@ func TestDuplicateSaveIsOne(t *testing.T) {
 	if err != nil || r2.N != r1.N {
 		t.Fatalf("second save = %d, %v; want revision %d again", r2.N, err, r1.N)
 	}
-	if ed, _ := LoadEdits(path); len(ed.Revisions) != 1 || ed.Head != 1 {
+	if ed, _ := LoadEdits(path, m); len(ed.Revisions) != 1 || ed.Head != 1 {
 		t.Errorf("edits = %+v, want one revision", ed)
 	}
 }

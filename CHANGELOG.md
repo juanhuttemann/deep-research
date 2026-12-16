@@ -7,6 +7,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- A run written over another at the same path, its `.json` replaced from
+  outside or by an older drsh, now opens with its own report: the old run's
+  saved edits are no longer shown over it, given to the model or undone from
+  it. They are kept, and come back if the old run is put back.
+
 - `drsh serve` no longer leaves a request hanging on a named pipe in the
   reports directory: the page and its links now get a "not found" at once
   for a pipe, a socket or a device, or a link to one, and still serve every

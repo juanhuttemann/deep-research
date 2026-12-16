@@ -550,7 +550,7 @@ func TestThePageHandsBackANoteThatCouldNotBeWritten(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		edits, err := ui.LoadEdits(path)
+		edits, err := ui.LoadEdits(path, m)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1029,7 +1029,7 @@ func TestATabOnAReplacedRunIsRefused(t *testing.T) {
 			t.Errorf("%s = %d %s, want it refused", url, r.StatusCode, said)
 		}
 	}
-	if e, err := ui.LoadEdits(path); err != nil || e.Active() == nil {
+	if e, err := ui.LoadEdits(path, m); err != nil || e.Active() == nil {
 		t.Errorf("the other run's revision was undone (%v)", err)
 	}
 	checkOther(t, path)
@@ -1175,4 +1175,13 @@ func TestAReplaysReportIsServedToThePage(t *testing.T) {
 	if code, _ := webChat(t, base, arg); code != http.StatusBadRequest {
 		t.Errorf("a replay's conversation = %d, want 400, which the page knows it by", code)
 	}
+}
+
+// runEdits is the saved edits of the run whose .json is at path.
+func runEdits(path string) (*ui.Edits, error) {
+	m, err := ui.LoadMeta(path)
+	if err != nil {
+		return nil, err
+	}
+	return ui.LoadEdits(path, m)
 }

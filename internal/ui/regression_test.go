@@ -4364,7 +4364,7 @@ func TestPendingEditIsNotSavedOverARerun(t *testing.T) {
 	if o := e.End(); o.Pending || !strings.Contains(o.Note, "replaced by a new run") {
 		t.Errorf("outcome = %+v, want the edit dropped and the rerun said", o)
 	}
-	ed, err := LoadEdits(path)
+	ed, err := LoadEdits(path, &rerun)
 	if err != nil || len(ed.Revisions) != 0 || ed.Active() != nil {
 		t.Errorf("the rerun has edits %+v (%v), want none", ed, err)
 	}
@@ -4400,7 +4400,7 @@ func TestDuplicateSaveAfterUndoIsStale(t *testing.T) {
 	if r, err := b.Save(); !errors.Is(err, ErrStale) {
 		t.Errorf("save after the same edit was undone = revision %d, %v; want ErrStale", r.N, err)
 	}
-	if ed, _ := LoadEdits(path); ed.Active() != nil || len(ed.Revisions) != 1 {
+	if ed, _ := LoadEdits(path, m); ed.Active() != nil || len(ed.Revisions) != 1 {
 		t.Errorf("edits = %+v, want the original in effect and one revision", ed)
 	}
 }
@@ -4425,7 +4425,7 @@ func TestConversationSavesOnlyTheEditItWasShown(t *testing.T) {
 	if saveErr == nil || !strings.Contains(saveErr.Error(), "another tab") || o.Pending {
 		t.Errorf("tab A's save = %v, outcome %+v; want nothing pending to it", saveErr, o)
 	}
-	if ed, _ := LoadEdits(path); ed.Active() != nil {
+	if ed, _ := LoadEdits(path, m); ed.Active() != nil {
 		t.Errorf("tab A saved tab B's edit: %+v", ed.Active())
 	}
 	// A conversation never shown an edit has none pending, not a lost one.
@@ -6535,8 +6535,8 @@ func TestUndoNamesTheReportReadAfterIt(t *testing.T) {
 func TestSaveAndUndoNotReadBack(t *testing.T) {
 	path, m := editRun(t)
 	e := newTestEditor(t, path, m)
-	defer func(f func(runFiles) (*Edits, error)) { loadEdits = f }(loadEdits)
-	loadEdits = func(runFiles) (*Edits, error) { return nil, errors.New("read failed") }
+	defer func(f func(runFiles, *Meta) (*Edits, error)) { loadEdits = f }(loadEdits)
+	loadEdits = func(runFiles, *Meta) (*Edits, error) { return nil, errors.New("read failed") }
 	e.Begin()
 	if _, err := e.Propose([]Replace{{Find: "## Price", With: "## Cost"}}, "", false); err != nil {
 		t.Fatal(err)
@@ -6593,8 +6593,8 @@ func TestRepeatedSaveNotReadBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	other.End()
-	defer func(f func(runFiles) (*Edits, error)) { loadEdits = f }(loadEdits)
-	loadEdits = func(runFiles) (*Edits, error) { return nil, errors.New("read failed") }
+	defer func(f func(runFiles, *Meta) (*Edits, error)) { loadEdits = f }(loadEdits)
+	loadEdits = func(runFiles, *Meta) (*Edits, error) { return nil, errors.New("read failed") }
 	r, err := mine.Save()
 	if err != nil || r.N != 1 {
 		t.Fatalf("repeated save = %+v, %v; want revision 1", r, err)
@@ -6605,7 +6605,7 @@ func TestRepeatedSaveNotReadBack(t *testing.T) {
 	if o := mine.End(); o.Revision != 0 || !strings.Contains(o.Note, "undid revision 1; the original report is in effect") {
 		t.Errorf("outcome = %+v", o)
 	}
-	ed, err := LoadEdits(path)
+	ed, err := LoadEdits(path, m)
 	if err != nil || ed.Head != 4 || len(ed.Stack) != 0 || len(ed.Revisions) != 2 {
 		t.Errorf("edits on disk = %+v, %v; want head 4, the original in effect, both revisions kept", ed, err)
 	}
@@ -7497,5 +7497,133 @@ func TestCancelWarningShowsUntilItLapses(t *testing.T) {
 	foot = strings.Join(r.footerLines(), "\n")
 	if strings.Contains(foot, CancelWarning(true)) || !strings.Contains(foot, "[esc] cancel") {
 		t.Errorf("footer once the warning lapsed:\n%s", foot)
+	}
+}
+
+// replaceRun writes a run of m's question over the one at path, its .json
+// alone, as a copy from outside or an older drsh does, and returns it.
+func replaceRun(t *testing.T, path string, m *Meta, when time.Time, report string) *Meta {
+	t.Helper()
+	rerun := *m
+	rerun.Timestamp, rerun.Report = when, report
+	got, err := saveMeta(rerun, filepath.Dir(path))
+	if err != nil || got != path {
+		t.Fatalf("saveMeta = %q, %v; want it written over %q", got, err, path)
+	}
+	return &rerun
+}
+
+// editedRun is a run with revision 1 saved, and the run written over it
+// later with its .json alone; the revision's export as it was saved.
+func editedRun(t *testing.T) (path string, m, rerun *Meta, export []byte) {
+	t.Helper()
+	path, m = editRun(t)
+	if _, _, err := SaveRevision(path, m, 0, strings.Replace(m.Report, "1990", "1991", 1), ""); err != nil {
+		t.Fatal(err)
+	}
+	export, err := os.ReadFile(strings.TrimSuffix(path, ".json") + ".r1.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rerun = replaceRun(t, path, m, time.Now().Add(time.Hour), "## Price\n\nAcme now costs 15 euros.")
+	return path, m, rerun, export
+}
+
+// editsOnDisk is the .edits beside path as written, every run's in it.
+func editsOnDisk(t *testing.T, path string) Edits {
+	t.Helper()
+	var e Edits
+	data, err := os.ReadFile(EditsPath(path))
+	if err == nil {
+		err = json.Unmarshal(data, &e)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// The .edits said nothing of the run it was of, so a run written over
+// another with only its .json replaced showed the old run's saved revision
+// as its report, gave it to the model and took an undo of it.
+func TestSavedEditsStayWithTheirRun(t *testing.T) {
+	path, _, rerun, _ := editedRun(t)
+	ed, err := LoadEdits(path, rerun)
+	if err != nil || ed.Active() != nil || ed.Head != 0 || len(ed.Revisions) != 0 {
+		t.Fatalf("the new run's edits = %+v, %v; want none", ed, err)
+	}
+	e := newTestEditor(t, path, rerun)
+	e.Begin()
+	if got := e.Active(); got != nil {
+		t.Errorf("the editor shows revision %d of the old run", got.N)
+	}
+	if _, err := e.Undo(); err == nil {
+		t.Error("an undo of the old run's revision was taken")
+	}
+	e.End()
+}
+
+// A save on the run written over another kept nothing of the old run's
+// edits, and numbered its revision 1, writing its export over the old one's.
+func TestNewRunsSaveKeepsTheOldRunsEdits(t *testing.T) {
+	path, m, rerun, oldExport := editedRun(t)
+	r, _, err := SaveRevision(path, rerun, 0, "## Price\n\nAcme now costs 16 euros.", "")
+	if err != nil || r.N != 2 {
+		t.Fatalf("the new run's first save = %+v, %v; want revision 2, past the old run's", r, err)
+	}
+	if got, _ := os.ReadFile(strings.TrimSuffix(path, ".json") + ".r1.md"); !bytes.Equal(got, oldExport) {
+		t.Error("the old run's revision export was written over")
+	}
+	// The old run put back has its edits back, and the new run's are kept.
+	replaceRun(t, path, rerun, m.Timestamp, m.Report)
+	if ed, err := LoadEdits(path, m); err != nil || ed.Active() == nil || ed.Active().N != 1 || len(ed.Earlier) != 1 {
+		t.Fatalf("the old run's edits = %+v, %v; want revision 1 in effect, the new run's kept", ed, err)
+	}
+}
+
+// legacyEdits writes edits as they were saved before they named their run,
+// revision 1 in effect, saved at the time returned.
+func legacyEdits(t *testing.T, path string) time.Time {
+	t.Helper()
+	saved := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	legacy := fmt.Sprintf(`{"head":1,"revisions":[{"n":1,"time":%q,"report":"Acme was founded in 1991.","digest":"x"}],"stack":[1]}`, saved.Format(time.RFC3339))
+	if err := os.WriteFile(EditsPath(path), []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return saved
+}
+
+// Edits saved before they named their run still load as the run's, and are
+// named on the next save or undo.
+func TestEditsSavedBeforeTheyNamedTheirRun(t *testing.T) {
+	path, m := editRun(t)
+	saved := legacyEdits(t, path)
+	ours := replaceRun(t, path, m, saved.Add(-time.Hour), m.Report)
+	ed, err := LoadEdits(path, ours)
+	if err != nil || ed.Active() == nil || ed.Active().N != 1 {
+		t.Fatalf("legacy edits of the run = %+v, %v; want revision 1 in effect", ed, err)
+	}
+	if _, _, err := UndoRevision(path, ours, 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := editsOnDisk(t, path); got.Run != RunID(ours) {
+		t.Errorf("the undo left the edits unnamed: %+v", got)
+	}
+}
+
+// Unnamed edits with a revision older than the run are an earlier run's:
+// the run opens with its own report, and its save keeps them.
+func TestUnnamedEditsOlderThanTheRunAreNotItsOwn(t *testing.T) {
+	path, m := editRun(t)
+	saved := legacyEdits(t, path)
+	later := replaceRun(t, path, m, saved.Add(time.Hour), "## Price\n\nAcme now costs 15 euros.")
+	if ed, err := LoadEdits(path, later); err != nil || ed.Active() != nil || ed.Head != 0 {
+		t.Fatalf("an earlier run's legacy edits = %+v, %v; want none for the later run", ed, err)
+	}
+	if _, _, err := SaveRevision(path, later, 0, "## Price\n\nAcme now costs 16 euros.", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := editsOnDisk(t, path); len(got.Earlier) != 1 || got.Earlier[0].Active() == nil {
+		t.Errorf("the earlier run's legacy edits were not kept: %+v", got)
 	}
 }

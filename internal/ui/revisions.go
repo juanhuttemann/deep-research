@@ -30,6 +30,17 @@ type Edits struct {
 	// original. An undo pops it, so it goes back to what was in effect
 	// before the save it undoes.
 	Stack []int `json:"stack"`
+	// Run is the RunID of the run these edits are of: a run can be written
+	// over another at its path, from outside or by an older drsh, with the
+	// .edits left in place, and its report is not the one they revised.
+	// Edits saved before they said have none, and are taken for the run's
+	// unless a revision is older than it (of).
+	Run string `json:"run,omitempty"`
+	// Earlier are the edits of the other runs that were at this path, kept
+	// when one written over them saved its own: nothing of theirs is lost,
+	// their revisions' numbers are never given again, so neither are their
+	// exports' names, and a run put back gets its edits back.
+	Earlier []Edits `json:"earlier,omitempty"`
 }
 
 // Revision is one saved edit of the report.
@@ -73,12 +84,35 @@ type runFiles struct {
 	path string
 }
 
-// loadEdits is LoadEdits of the run.
-func (f runFiles) loadEdits() (*Edits, error) {
+// loadEdits is LoadEdits of the run m in f.
+func (f runFiles) loadEdits(m *Meta) (*Edits, error) {
 	if f.root != nil {
-		return LoadEditsInRoot(f.root, f.path)
+		return LoadEditsInRoot(f.root, f.path, m)
 	}
-	return LoadEdits(f.path)
+	return LoadEdits(f.path, m)
+}
+
+// readEdits reads the run's .edits whole, every run's edits in it.
+func (f runFiles) readEdits() (*Edits, error) {
+	name := EditsPath(f.path)
+	var data []byte
+	var err error
+	if f.root != nil {
+		data, err = f.root.ReadFile(name)
+	} else {
+		data, err = os.ReadFile(name)
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return &Edits{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var e Edits
+	if err := json.Unmarshal(data, &e); err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	return &e, nil
 }
 
 // meta reads the run's .json.
@@ -149,36 +183,69 @@ func SameRun(cur, m *Meta) error {
 // EditsPath is where the edits of the run whose .json is at path are kept.
 func EditsPath(path string) string { return strings.TrimSuffix(path, ".json") + ".edits" }
 
-// LoadEdits reads a run's edits; a run never edited has none.
-func LoadEdits(path string) (*Edits, error) {
-	data, err := os.ReadFile(EditsPath(path))
-	if errors.Is(err, fs.ErrNotExist) {
-		return &Edits{}, nil
-	}
+// LoadEdits reads the edits of the run m, whose .json is at path; a run
+// never edited has none, and neither has one written over the run that was.
+func LoadEdits(path string, m *Meta) (*Edits, error) {
+	e, err := runFiles{path: path}.readEdits()
 	if err != nil {
 		return nil, err
 	}
-	var e Edits
-	if err := json.Unmarshal(data, &e); err != nil {
-		return nil, fmt.Errorf("%s: %w", EditsPath(path), err)
-	}
-	return &e, nil
+	return e.of(m), nil
 }
 
-// LoadEditsInRoot reads a run's saved edit history through an open os.Root.
-func LoadEditsInRoot(root *os.Root, name string) (*Edits, error) {
-	data, err := root.ReadFile(EditsPath(name))
-	if errors.Is(err, fs.ErrNotExist) {
-		return &Edits{}, nil
-	}
+// LoadEditsInRoot is LoadEdits through an open os.Root.
+func LoadEditsInRoot(root *os.Root, name string, m *Meta) (*Edits, error) {
+	e, err := runFiles{root: root, path: name}.readEdits()
 	if err != nil {
 		return nil, err
 	}
-	var e Edits
-	if err := json.Unmarshal(data, &e); err != nil {
-		return nil, fmt.Errorf("%s: %w", EditsPath(name), err)
+	return e.of(m), nil
+}
+
+// of is the edits of the run m in e, the .edits as read: the ones it names,
+// or the ones without a name that are not older than m. The others go to
+// Earlier, where a save of m's keeps them.
+func (e *Edits) of(m *Meta) *Edits {
+	id := RunID(m)
+	if e.Run == id || e.Run == "" && !e.predates(m) {
+		return e
 	}
-	return &e, nil
+	own := Edits{Run: id}
+	var earlier []Edits
+	for _, h := range e.Earlier {
+		if h.Run == id {
+			own = h
+			continue
+		}
+		earlier = append(earlier, h)
+	}
+	if e.Head > 0 || len(e.Revisions) > 0 {
+		cur := *e
+		cur.Earlier = nil
+		earlier = append(earlier, cur)
+	}
+	own.Earlier = earlier
+	return &own
+}
+
+// predates reports whether a revision in e was saved before the run m was
+// made, so is not an edit of it. Only edits saved before they named their
+// run need it; a run with no time (from an old .json) is never later.
+func (e *Edits) predates(m *Meta) bool {
+	return !m.Timestamp.IsZero() && slices.ContainsFunc(e.Revisions, func(r Revision) bool { return r.Time.Before(m.Timestamp) })
+}
+
+// nextN is the number of the next revision: past every run's, as their
+// exports are named by it.
+func (e *Edits) nextN() int {
+	n := 1
+	for _, r := range e.Revisions {
+		n = max(n, r.N+1)
+	}
+	for i := range e.Earlier {
+		n = max(n, e.Earlier[i].nextN())
+	}
+	return n
 }
 
 // Active is the revision in effect, nil for the original.
@@ -229,7 +296,7 @@ func SaveRevision(path string, m *Meta, head int, report, note string) (Revision
 func saveRevisionIn(f runFiles, m *Meta, head int, report, note string) (Revision, *Edits, error) {
 	var saved Revision
 	var snap *Edits
-	err := withEditsLock(f, func(e *Edits) (bool, error) {
+	err := withEditsLock(f, m, func(e *Edits) (bool, error) {
 		if err := sameRun(f, m); err != nil {
 			return false, err
 		}
@@ -247,10 +314,7 @@ func saveRevisionIn(f runFiles, m *Meta, head int, report, note string) (Revisio
 		if e.Head != head {
 			return false, ErrStale
 		}
-		n := 1
-		for _, r := range e.Revisions {
-			n = max(n, r.N+1)
-		}
+		n := e.nextN()
 		saved = Revision{N: n, Time: time.Now(), Note: note, Report: report, Digest: digest}
 		// The exports are written first, under names no other revision
 		// has, so a revision is never recorded with files that are not its.
@@ -270,7 +334,7 @@ func saveRevisionIn(f runFiles, m *Meta, head int, report, note string) (Revisio
 // clone is a copy of e that shares nothing with it.
 func (e *Edits) clone() *Edits {
 	c := *e
-	c.Revisions, c.Stack = slices.Clone(e.Revisions), slices.Clone(e.Stack)
+	c.Revisions, c.Stack, c.Earlier = slices.Clone(e.Revisions), slices.Clone(e.Stack), slices.Clone(e.Earlier)
 	return &c
 }
 
@@ -284,7 +348,7 @@ func UndoRevision(path string, m *Meta, head int) (undone int, snap *Edits, err 
 
 // undoRevisionIn is UndoRevision of the run in f.
 func undoRevisionIn(f runFiles, m *Meta, head int) (undone int, snap *Edits, err error) {
-	err = withEditsLock(f, func(e *Edits) (bool, error) {
+	err = withEditsLock(f, m, func(e *Edits) (bool, error) {
 		if err := sameRun(f, m); err != nil {
 			return false, err
 		}
@@ -313,11 +377,12 @@ const (
 	editsLockStale = time.Minute
 )
 
-// withEditsLock runs fn on the run's edits under the edits lock; the edits
-// are written back when fn says they changed.
-func withEditsLock(f runFiles, fn func(*Edits) (bool, error)) error {
+// withEditsLock runs fn on the edits of the run m under the edits lock; the
+// edits are written back, named m's and with the other runs' kept, when fn
+// says they changed.
+func withEditsLock(f runFiles, m *Meta, fn func(*Edits) (bool, error)) error {
 	return f.lock(editsLockWait, func() error {
-		e, err := f.loadEdits()
+		e, err := f.loadEdits(m)
 		if err != nil {
 			return err
 		}
@@ -325,6 +390,7 @@ func withEditsLock(f runFiles, fn func(*Edits) (bool, error)) error {
 		if err != nil || !changed {
 			return err
 		}
+		e.Run = RunID(m)
 		data, err := json.MarshalIndent(e, "", "  ")
 		if err != nil {
 			return err

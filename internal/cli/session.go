@@ -438,7 +438,7 @@ func (s *session) reopen(path string) {
 	out := s.cmd.OutOrStdout()
 	// The report in effect is the one shown: a saved edit, said to be one.
 	report, edited := m.Report, false
-	if e, err := ui.LoadEdits(path); err == nil {
+	if e, err := ui.LoadEdits(path, m); err == nil {
 		if r := e.Active(); r != nil {
 			covers := "; the fact-check covers the original"
 			if ui.FactCheckCounts(m.Analysis) == "" {

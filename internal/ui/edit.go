@@ -89,7 +89,7 @@ func NewEditorInRoot(root *os.Root, name string, m *Meta) (*Editor, error) {
 }
 
 func newEditor(f runFiles, m *Meta) (*Editor, error) {
-	e, err := f.loadEdits()
+	e, err := f.loadEdits(m)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +104,7 @@ func (e *Editor) Begin() (changed bool) {
 	defer e.mu.Unlock()
 	e.did, e.diff, e.changed = nil, nil, false
 	e.parked, e.proposed, e.lost = nil, false, false
-	if ed, err := loadEdits(e.files); err == nil {
+	if ed, err := loadEdits(e.files, e.meta); err == nil {
 		changed = ed.Head != e.edits.Head
 		e.edits = ed
 	}
@@ -373,7 +373,7 @@ var loadEdits = runFiles.loadEdits
 // one the conversation was given, and the next turn's Begin, finding it
 // already loaded, would not say so. head is the head the call was made at.
 func (e *Editor) reloadLocked(head int, failed bool) bool {
-	ed, err := loadEdits(e.files)
+	ed, err := loadEdits(e.files, e.meta)
 	if err != nil {
 		return false
 	}

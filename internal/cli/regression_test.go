@@ -2099,7 +2099,7 @@ func dirFiles(t *testing.T, dir string) map[string]string {
 // says are in effect: its stack, and revision 1's exports beside it.
 func checkRevisionIn(t *testing.T, dir, path string, stack []int) {
 	t.Helper()
-	e, err := ui.LoadEdits(filepath.Join(dir, filepath.Base(path)))
+	e, err := runEdits(filepath.Join(dir, filepath.Base(path)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2393,7 +2393,7 @@ func TestPendingEditSurvivesAModelSwitch(t *testing.T) {
 	if strings.Contains(errOut.String(), "no edit is pending") || !strings.Contains(out.String(), "Saved revision 1.") {
 		t.Errorf("/save after the switch:\nstdout %q\nstderr %q", out.String(), errOut.String())
 	}
-	e, err := ui.LoadEdits(path)
+	e, err := runEdits(path)
 	if err != nil {
 		t.Fatal(err)
 	}

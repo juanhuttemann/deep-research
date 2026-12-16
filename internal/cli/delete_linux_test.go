@@ -46,7 +46,7 @@ func TestAnApplyHoldsOffAnotherServersDelete(t *testing.T) {
 	}()
 	for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
 		_, locked := os.Stat(ui.EditsPath(path) + ".lock")
-		if e, err := ui.LoadEdits(path); err == nil && e.Active() != nil && os.IsNotExist(locked) {
+		if e, err := runEdits(path); err == nil && e.Active() != nil && os.IsNotExist(locked) {
 			break
 		}
 		if time.Now().After(end) {

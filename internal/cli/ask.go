@@ -897,7 +897,7 @@ func (w *webTalks) active(root *os.Root, run string) (string, any, string, error
 		if err != nil {
 			return "", nil, "", err
 		}
-		e, err := ui.LoadEditsInRoot(root, run)
+		e, err := ui.LoadEditsInRoot(root, run, m)
 		if err != nil {
 			return "", nil, ui.RunID(m), err
 		}

@@ -300,7 +300,7 @@ func TestASaveHoldsOffADeleteUntilItIsNoted(t *testing.T) {
 	note, noting := chat.saveNote, false
 	chat.saveNote = func(did ui.Note, before []ui.Note) (bool, error) {
 		noting = true
-		if e, err := ui.LoadEdits(filepath.Join(talks.reports, run)); err != nil || e.Active() == nil {
+		if e, err := runEdits(filepath.Join(talks.reports, run)); err != nil || e.Active() == nil {
 			t.Errorf("the revision is not saved yet: %+v, %v", e, err)
 		}
 		wantConflict(t, "while the save is noted", del("", time.Time{}))
