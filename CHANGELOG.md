@@ -13,6 +13,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   under the row's name. A heading or a message that holds a long URL or
   model ID now wraps to the terminal's width.
 
+- A conclusion or recommendation that writes a figure as a digit is no
+  longer let through by a claim whose number word is part of a larger
+  number: "two hundred", "two dozen", "two hundred and nine" or
+  "two-thirds" in a claim no longer states 2 (or 9). "nine settings" still
+  states 9, and "two quarters" still states 2.
+
 ## [0.61.0] - 2026-12-16
 
 ### Changed

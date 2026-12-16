@@ -195,31 +195,78 @@ var numberWords = map[string]int64{
 	"fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
 }
 
+// numberScaleWords multiply or extend the number word next to them: "two hundred"
+// is 200 and "two hundred nine" 209, neither of which states 2 or 9.
+var numberScaleWords = map[string]bool{
+	"hundred": true, "hundreds": true, "thousand": true, "thousands": true,
+	"million": true, "millions": true, "billion": true, "billions": true,
+	"trillion": true, "trillions": true, "dozen": true, "dozens": true,
+}
+
+// fractionWords divide the number word hyphenated to them: "two-thirds" is
+// 2/3, not 2. Only hyphenated: "two quarters" and "two halves" are as often
+// two periods or two parts, which do state 2.
+var fractionWords = map[string]bool{
+	"half": true, "halves": true, "third": true, "thirds": true, "quarter": true, "quarters": true,
+	"fourth": true, "fourths": true, "fifth": true, "fifths": true, "sixth": true, "sixths": true,
+	"seventh": true, "sevenths": true, "eighth": true, "eighths": true, "ninth": true, "ninths": true,
+	"tenth": true, "tenths": true, "hundredth": true, "hundredths": true, "thousandth": true, "thousandths": true,
+}
+
 // numberWordsIn are the values of the number words text writes. A word
-// hyphenated to another number word ("twenty-five", "twenty-one") is part of
-// a compound numberWords does not read, so it states neither part; "zero"
-// and "one" count as number words here, or "thirty-one" would state 30. One
-// hyphenated to any other word ("nine-level") still states its number.
+// hyphenated to another number word ("twenty-five", "twenty-one"), a scale
+// word ("two-hundred") or a fraction word ("two-thirds") is part of a number
+// numberWords does not read, so it states neither part; "zero" and "one"
+// count as number words here, or "thirty-one" would state 30. One hyphenated
+// to any other word ("nine-level") still states its number. A word next to a
+// scale word ("two hundred", "two hundred and nine") is part of a larger
+// number too.
 func numberWordsIn(text string) []*big.Rat {
 	var out []*big.Rat
 	chunks := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && r != '-' })
-	for _, chunk := range chunks {
-		var found []int64
-		words := 0
-		for _, part := range strings.Split(chunk, "-") {
-			v, ok := numberWords[part]
-			if ok {
-				found = append(found, v)
-			}
-			if ok || part == "zero" || part == "one" {
-				words++
-			}
-		}
-		if len(found) == 1 && words == 1 {
-			out = append(out, big.NewRat(found[0], 1))
+	for i, chunk := range chunks {
+		v, ok := loneNumberWord(chunk)
+		if ok && !besideScale(chunks, i) {
+			out = append(out, big.NewRat(v, 1))
 		}
 	}
 	return out
+}
+
+// loneNumberWord is the value of chunk when it holds exactly one number word
+// and no other part of a number (see numberWordsIn).
+func loneNumberWord(chunk string) (int64, bool) {
+	var found []int64
+	words := 0
+	for _, part := range strings.Split(chunk, "-") {
+		v, ok := numberWords[part]
+		if ok {
+			found = append(found, v)
+		}
+		if ok || part == "zero" || part == "one" || numberScaleWords[part] || fractionWords[part] {
+			words++
+		}
+	}
+	if len(found) == 1 && words == 1 {
+		return found[0], true
+	}
+	return 0, false
+}
+
+// besideScale reports whether chunks[i] is followed by a scale word ("two
+// hundred", "two hundred-odd") or follows one, directly or after "and"
+// ("hundred nine", "hundred and nine").
+func besideScale(chunks []string, i int) bool {
+	first := func(c string) string { w, _, _ := strings.Cut(c, "-"); return w }
+	last := func(c string) string { return c[strings.LastIndex(c, "-")+1:] }
+	if i+1 < len(chunks) && numberScaleWords[first(chunks[i+1])] {
+		return true
+	}
+	j := i - 1
+	if j >= 0 && chunks[j] == "and" {
+		j--
+	}
+	return j >= 0 && numberScaleWords[last(chunks[j])]
 }
 
 // idioms are numbers written as a phrase rather than a figure: "24/7" says

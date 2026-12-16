@@ -222,6 +222,39 @@ func TestANumberWordStatesItsDigit(t *testing.T) {
 	}
 }
 
+// "It has 2 slots" passed against a claim saying "two hundred slots", and
+// against "two-thirds of the slots": a number word with a scale word beside
+// it, or a fraction word hyphenated to it, is part of another number.
+func TestANumberWordInALargerNumberStatesNoDigit(t *testing.T) {
+	for _, tc := range []struct{ text, source, want string }{
+		{"It has 2 slots.", "It has two hundred slots.", "2"},
+		{"It has 2 slots.", "Two-thirds of the slots are free.", "2"},
+		{"It has 2 slots.", "It has two-hundred slots.", "2"},
+		{"It has 3 slots.", "Three-quarters of the slots.", "3"},
+		{"It has 20 slots.", "Twenty thousand slots.", "20"},
+		{"It has 2 slots.", "Two dozen slots.", "2"},
+		{"It has 9 slots.", "Two hundred and nine slots.", "9"},
+		{"It has 9 slots.", "Two hundred nine slots.", "9"},
+		{"It has 5 slots.", "Five-hundredths of the slots.", "5"},
+	} {
+		if got := strings.Join(Unstated(tc.text, tc.source), " "); got != tc.want {
+			t.Errorf("Unstated(%q, %q) = %q, want %q", tc.text, tc.source, got, tc.want)
+		}
+	}
+	// The number word alone, or beside an ordinary word, still states its
+	// digit, and a space-separated fraction word counts periods or parts.
+	for _, tc := range []struct{ text, source string }{
+		{"The press has 9 settings.", "The press has nine settings."},
+		{"A 9-level dial", "a nine-level dial"},
+		{"Growth for 2 quarters.", "Growth for two quarters."},
+		{"It has 2 bays.", "Two hundred slots; two bays."},
+	} {
+		if got := Unstated(tc.text, tc.source); len(got) != 0 {
+			t.Errorf("Unstated(%q, %q) = %v, want the number word to state it", tc.text, tc.source, got)
+		}
+	}
+}
+
 // A level flag ("-1") against a claim saying "level 1" stays blocked: the
 // sign is data, and -1 is not 1.
 func TestASignedFigureIsNotStatedByItsUnsignedValue(t *testing.T) {
