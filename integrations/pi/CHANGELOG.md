@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-16
+
 ### Added
 
 - The earlier and related runs research_kb check lists, and the earlier

@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-16
+
 ### Changed
 
 - A bare `drsh` now takes the whole terminal, as full-screen programs do:
