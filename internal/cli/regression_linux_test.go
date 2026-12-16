@@ -5,12 +5,15 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
@@ -57,26 +60,133 @@ func TestUpdateSpinsOnlyOnATerminalThatTakesEscapes(t *testing.T) {
 }
 
 // A bare drsh under TERM=dumb opened the start screen, drawn in place with
-// cursor moves and colour a dumb terminal prints as text. It prints the
-// help there, as on a pipe; on a terminal that takes escapes it still
-// opens the screen.
-func TestBareDrshOnADumbTerminalPrintsTheHelp(t *testing.T) {
+// cursor moves and colour a dumb terminal prints as text; then it printed
+// the help, and no question could be typed at all. It reads one from a
+// plain research ▸ prompt, its run's report takes questions at a plain
+// ask ▸ prompt, a picker command says what to use instead, and nothing
+// written is an escape code. A terminal that takes escapes still draws.
+func TestBareDrshOnADumbTerminalReadsPlainLines(t *testing.T) {
 	t.Setenv("NO_COLOR", "")
-	for _, tc := range []struct {
-		term string
-		help bool
-	}{{"dumb", true}, {"xterm-256color", false}} {
-		t.Run(tc.term, func(t *testing.T) {
-			t.Setenv("TERM", tc.term)
-			_, tty := openDoctorPTY(t)
-			cmd := New(func() (Deps, error) { return Deps{}, nil })
-			cmd.SetIn(tty)
-			cmd.SetOut(tty)
-			if got := drawsUI(cmd, false, false); got == tc.help {
-				t.Errorf("drawsUI = %v under TERM=%s, want %v", got, tc.term, !tc.help)
-			}
-		})
+	t.Setenv("TERM", "xterm-256color")
+	if _, tty := openDoctorPTY(t); !drawsUI(rootOn(tty), false, false) || plainPrompts(rootOn(tty), false, false) {
+		t.Fatal("a terminal that takes escapes does not draw the start screen")
 	}
+	screen := plainSession(t, nil, "Is the moon made of rock?", "/audit", "/model", "", "/mode", "")
+	for _, want := range []string{
+		"research ▸ ", plainHint, "Ask about this report", "ask ▸ ", "fact-check",
+		"/model is not available on a dumb terminal: drsh model",
+		"the /mode picker is not available on a dumb terminal: type /mode ",
+	} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("the session does not show %q:\n%s", want, screen)
+		}
+	}
+	if strings.Count(screen, plainHint) != 1 || strings.Count(screen, "research ▸ ") != 3 {
+		t.Errorf("want the hint once and three research prompts:\n%s", screen)
+	}
+	if strings.Contains(screen, "Usage:") {
+		t.Errorf("a bare drsh printed the help:\n%s", screen)
+	}
+}
+
+// After a -p run on a dumb terminal there was no ask ▸ box, as there is on
+// any other terminal: its box was drawn with cursor moves. Its questions are
+// read at a plain prompt, until an empty line, with no escape code.
+func TestPromptRunOnADumbTerminalTakesQuestions(t *testing.T) {
+	screen := plainSession(t, []string{"-p", "Is the moon made of rock?"}, "/audit", "/resume", "")
+	for _, want := range []string{"Ask about this report", "ask ▸ ", "fact-check",
+		"/resume is not available on a dumb terminal: drsh --resume <checkpoint>"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("the run does not show %q:\n%s", want, screen)
+		}
+	}
+	if strings.Contains(screen, "research ▸") {
+		t.Errorf("a -p run went to a research prompt:\n%s", screen)
+	}
+}
+
+// A bare /domains with a list too tall for the start screen's note opened
+// the SITES picker, which reads keys raw and draws with escape codes, at
+// the plain research ▸ prompt of a dumb terminal. It says the list there.
+func TestBareDomainsOnADumbTerminalSaysTheList(t *testing.T) {
+	hosts := make([]string, 20)
+	for i := range hosts {
+		hosts[i] = fmt.Sprintf("documentation-site-%02d.example.org", i)
+	}
+	screen := plainSessionRows(t, 12, []string{"--domains", strings.Join(hosts, ",")}, "/domains", "")
+	if !strings.Contains(screen, "only these sites: documentation-site-00.example.org") || !strings.Contains(screen, "documentation-site-19.example.org") {
+		t.Errorf("/domains did not say the list:\n%s", screen)
+	}
+}
+
+// rootOn is the root command with its streams on tty.
+func rootOn(tty *os.File) *cobra.Command {
+	cmd := New(func() (Deps, error) { return Deps{}, nil })
+	cmd.SetIn(tty)
+	cmd.SetOut(tty)
+	return cmd
+}
+
+// plainSession runs drsh with args on a pseudo-terminal under TERM=dumb,
+// a stub model doing the research, types lines into it, and returns what
+// it wrote, typed lines echoed. It fails on any escape code written.
+func plainSession(t *testing.T, args []string, lines ...string) string {
+	t.Helper()
+	return plainSessionRows(t, 24, args, lines...)
+}
+
+// plainSessionRows is plainSession on a terminal rows high.
+func plainSessionRows(t *testing.T, rows uint16, args []string, lines ...string) string {
+	t.Helper()
+	t.Setenv("TERM", "dumb")
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", t.TempDir())
+	master, slave := openDoctorPTY(t)
+	if err := unix.IoctlSetWinsize(int(master.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: rows, Col: 80}); err != nil {
+		t.Fatal(err)
+	}
+	var screen strings.Builder
+	read := make(chan struct{})
+	go func() {
+		defer close(read)
+		buf := make([]byte, 4096)
+		for {
+			n, err := master.Read(buf)
+			screen.Write(buf[:n])
+			if err != nil {
+				return
+			}
+		}
+	}()
+	if _, err := master.WriteString(strings.Join(lines, "\n") + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	d := editCmdDeps("http://127.0.0.1:0")
+	d.Assistant = always(stub{})
+	d.Config.DataFile = filepath.Join(t.TempDir(), "r.jsonl")
+	cmd := New(func() (Deps, error) { return d, nil })
+	cmd.SetContext(context.Background())
+	cmd.SetIn(slave)
+	cmd.SetOut(slave)
+	cmd.SetErr(slave)
+	cmd.SetArgs(append(args, "--reports", t.TempDir()))
+	done := make(chan error, 1)
+	go func() { done <- cmd.Execute() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("drsh: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("drsh did not end on the empty lines")
+	}
+	_ = slave.Close() // the reader sees EIO once all is read
+	<-read
+	out := strings.ReplaceAll(screen.String(), "\r\n", "\n")
+	if i := strings.Index(out, "\x1b"); i >= 0 {
+		t.Errorf("an escape code was written on a dumb terminal at %d: %q", i, out[max(0, i-80):])
+	}
+	return out
 }
 
 // stream is a command's output, a terminal or a pipe. text closes it and

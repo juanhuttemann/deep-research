@@ -66,7 +66,8 @@ func (s *session) sites() ([]string, error) {
 // fit under the screen (twenty long hosts on a small terminal) opens as a
 // list that scrolls instead, as /resume's does: the frame drops the rows
 // past its foot, and with them hosts and the line that says how to clear
-// them.
+// them. A plain prompt, on a dumb terminal, has no screen to fit and
+// opens no list: it says the hosts as lines.
 func (s *session) showDomains() {
 	hosts, err := s.sites()
 	if err != nil {
@@ -74,7 +75,7 @@ func (s *session) showDomains() {
 		return
 	}
 	note := domainsNote(hosts)
-	if len(hosts) == 0 || s.run != "" || !s.home || ui.StartNoteFits(s.cmd.OutOrStdout(), s.d.Config.Describe(),
+	if s.plain || len(hosts) == 0 || s.run != "" || !s.home || ui.StartNoteFits(s.cmd.OutOrStdout(), s.d.Config.Describe(),
 		ui.Settings(runSettings(s.cmd, s.d)), hosts, s.startNote(joinNotes(s.note, note))) {
 		s.say(note)
 		return

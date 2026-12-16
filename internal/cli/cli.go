@@ -53,13 +53,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	// A question is a flag on the root, not a subcommand: `drsh -p "..."`.
 	root.RunE = func(cmd *cobra.Command, _ []string) error {
 		if !slices.ContainsFunc([]string{"prompt", "replay", "plan", "plan-only", "clarify-only", "resume", "refine", "revisit", "kb"}, cmd.Flags().Changed) {
-			// A script piping a bare drsh still gets the help it always did.
-			silent, _ := cmd.Flags().GetBool("silent")
-			jsonl, _ := cmd.Flags().GetBool("jsonl")
-			if !drawsUI(cmd, silent, jsonl) {
-				return cmd.Help()
-			}
-			return interactive(cmd, load)
+			return bare(cmd, load)
 		}
 		res, err := research(cmd, load)
 		if res.Cancelled {
@@ -73,9 +67,8 @@ func New(load func() (Deps, error)) *cobra.Command {
 		}
 		// A run watched in the terminal then takes questions about it.
 		d, _ := load()
-		silent, _ := cmd.Flags().GetBool("silent")
-		jsonl, _ := cmd.Flags().GetBool("jsonl")
-		return askAfter(cmd, d, res.JSONPath, drawsUI(cmd, silent, jsonl) && !res.KeysHeld)
+		drawn, plain := prompts(cmd)
+		return askAfter(cmd, d, res.JSONPath, (drawn || plain) && !res.KeysHeld, plain)
 	}
 	root.Flags().StringP("prompt", "p", "", "the question to research")
 	root.Flags().StringP("output", "o", "", "write report to file")
@@ -1702,6 +1695,36 @@ func drawsUI(cmd *cobra.Command, silent, jsonl bool) bool {
 	}
 	in, ok := cmd.InOrStdin().(*os.File)
 	return ok && ui.IsTTYFile(in)
+}
+
+// bare is a drsh given no question: the start screen, or on a dumb
+// terminal its plain prompt. A script piping a bare drsh still gets the
+// help it always did.
+func bare(cmd *cobra.Command, load func() (Deps, error)) error {
+	drawn, plain := prompts(cmd)
+	if !drawn && !plain {
+		return cmd.Help()
+	}
+	return interactive(cmd, load, plain)
+}
+
+// prompts reports whether the command's prompts are drawn (drawsUI) or,
+// on a dumb terminal, plain lines (plainPrompts).
+func prompts(cmd *cobra.Command) (drawn, plain bool) {
+	silent, _ := cmd.Flags().GetBool("silent")
+	jsonl, _ := cmd.Flags().GetBool("jsonl")
+	return drawsUI(cmd, silent, jsonl), plainPrompts(cmd, silent, jsonl)
+}
+
+// plainPrompts reports whether a bare drsh, and the questions after a -p
+// run, are read from plain line prompts: on a dumb terminal, which prints
+// the start screen's and the ask box's cursor moves as text, but where
+// someone is still at the keyboard. A pipe gets none.
+func plainPrompts(cmd *cobra.Command, silent, jsonl bool) bool {
+	if silent || jsonl || !ui.DumbTerminal() || !isTerminal(cmd.OutOrStdout()) {
+		return false
+	}
+	return isTerminal(cmd.InOrStdin())
 }
 
 func saveRun(d Deps, result *agent.ResearchResult, jsonPath, depth string) error {

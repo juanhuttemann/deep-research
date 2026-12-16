@@ -36,6 +36,11 @@ type session struct {
 	// no start screen, the check is off, or this is a source build.
 	update *updateNotice
 	in     *bufio.Scanner
+	// plain reads plain lines at plain prompts, and opens no picker: a
+	// dumb terminal prints the screens' cursor moves as text.
+	plain bool
+	// hinted is whether the plain research prompt has said how to quit.
+	hinted bool
 	// implied holds, while an option that implies others is chosen (instant
 	// on), each implied setting's flag as it was before, by setting key.
 	implied map[string]impliedFlag
@@ -68,12 +73,15 @@ func newSession(cmd *cobra.Command, d Deps, home bool) *session {
 // its report; an empty line there brings the screen back for the next, and
 // Esc or Ctrl-C on the screen ends it. A run that fails is reported on the
 // screen, as the page does.
-func interactive(cmd *cobra.Command, load func() (Deps, error)) error {
+//
+// On a dumb terminal (plain) the screen is a plain research ▸ prompt.
+func interactive(cmd *cobra.Command, load func() (Deps, error), plain bool) error {
 	d, err := load()
 	if err != nil {
 		return err
 	}
 	s := newSession(cmd, d, true)
+	s.plain = plain
 	s.update = newUpdateNotice(cmd.Root().Version, d.Config)
 	return s.loop()
 }
@@ -90,15 +98,8 @@ func (s *session) loop() error {
 		case !ok:
 			return nil
 		case line == "":
-			// Only the ask prompt returns an empty line. With a start
-			// screen to go back to, it starts on a clear one; a -p run's
-			// report stays where it was printed.
-			// On the alternate screen the report stays on the shell's,
-			// where it was printed, for the scrollback.
-			s.leave()
-			if s.home && !s.fullscreen() {
-				ui.ClearScreen(s.cmd.OutOrStdout())
-			}
+			s.back()
+		case s.plain && s.refusePicker(line):
 		case s.bareCommand(line):
 		case line == "/reshape" || strings.HasPrefix(line, "/reshape "):
 			s.reshape(strings.TrimPrefix(line, "/reshape"))
@@ -115,6 +116,18 @@ func (s *session) loop() error {
 		default:
 			s.runPrompt(line)
 		}
+	}
+}
+
+// back is an empty line, which only the ask prompt returns: the end of
+// the questions about the open report. With a start screen to go back to,
+// it starts on a clear one; a -p run's report stays where it was printed.
+// On the alternate screen the report stays on the shell's, where it was
+// printed, for the scrollback; a plain prompt clears nothing.
+func (s *session) back() {
+	s.leave()
+	if s.home && !s.fullscreen() && !s.plain {
+		ui.ClearScreen(s.cmd.OutOrStdout())
 	}
 }
 
@@ -136,6 +149,9 @@ const questionHistory = 200
 // prompt is read a key at a time, as the research box is, so its commands
 // complete; elsewhere it is read a line at a time.
 func (s *session) read() (string, bool) {
+	if s.plain {
+		return s.readPlain()
+	}
 	if s.run == "" {
 		if !s.home {
 			return "", false
@@ -179,7 +195,7 @@ func (s *session) read() (string, bool) {
 // fullscreen in the config and no --no-fullscreen.
 func (s *session) fullscreen() bool {
 	off, _ := s.cmd.Flags().GetBool("no-fullscreen")
-	return !off && !s.d.Config.Inline
+	return !off && !s.d.Config.Inline && !s.plain
 }
 
 func (s *session) noColor() bool {

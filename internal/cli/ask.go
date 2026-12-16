@@ -493,7 +493,8 @@ func editReport(cmd *cobra.Command, chat *talk, action string) error {
 // the terminal that watched it: a session with no research box, which an
 // empty line ends. ui.Run has closed its raw input by now, so what is typed
 // here is a question, not a key for a run that is over.
-func askAfter(cmd *cobra.Command, d Deps, path string, interactive bool) error {
+// plain reads the questions from a plain prompt, for a dumb terminal.
+func askAfter(cmd *cobra.Command, d Deps, path string, interactive, plain bool) error {
 	if !interactive || path == "" {
 		return nil
 	}
@@ -505,6 +506,7 @@ func askAfter(cmd *cobra.Command, d Deps, path string, interactive bool) error {
 		return nil
 	}
 	s := newSession(cmd, d, false)
+	s.plain = plain
 	if !s.open(h, m, nil) {
 		return nil
 	}

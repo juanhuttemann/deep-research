@@ -238,7 +238,7 @@ func NewRenderer(w io.Writer, theme Theme) *Renderer {
 // terminal it logs as on a pipe, and its colours follow EscapesOff.
 func newRunRenderer(w io.Writer, noColor bool) *Renderer {
 	r := NewRenderer(w, Theme{Enabled: CanAnimate(w, noColor)})
-	if dumbTerminal() {
+	if DumbTerminal() {
 		r.tty, r.plain = nil, true
 	}
 	return r

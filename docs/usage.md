@@ -152,15 +152,32 @@ with it (`--mode`, `--topics`, `--sources`, `--no-follow-ups`, `--format`,
 `--words`, `--tables`, `--effort`, `--domains`,
 `--reports`, `-o`, `--trace`) apply to every run it starts. A run resumed
 from `/resume` keeps its checkpoint's tier, budget, report shape and effort whatever
-the row says. With `--silent`, `--jsonl`, a
-pipe on either side or `TERM=dumb` it prints the help, as it always did.
+the row says. With `--silent`, `--jsonl` or a
+pipe on either side it prints the help, as it always did.
 
-Under `TERM=dumb` a terminal is taken as a pipe is, since a dumb terminal
+Under `TERM=dumb` a run is taken as a piped one is, since a dumb terminal
 prints escape codes as text: a `-p` run asks no questions, shows no brief to
 confirm, logs one plain line per event instead of drawing the live frame,
-writes no escape code, and takes no questions about its report afterwards
-(`drsh ask <run>` reads them as plain lines). `drsh reshape` logs the same
-way. `--no-color` and `NO_COLOR` only turn the colour off: the live frame,
+and writes no escape code. `drsh reshape` logs the same way. Someone is
+still at the keyboard, though, so the prompts stay, as plain lines the
+terminal echoes and edits itself:
+
+- a bare `drsh` has no start screen. It says the start screen's notes
+  (a run that failed or was cancelled, an update, a refused `--domains`
+  list, what a command did) as plain lines, then reads a question at a
+  plain `research ▸` prompt; an empty line quits. There is no settings row:
+  flags given with it apply to every run, as on the start screen;
+- after a run, from there or from `-p`, questions about its report are read
+  at a plain `ask ▸` prompt, as `drsh ask <run>` reads them. An empty line
+  goes back to `research ▸`, or ends a `-p` run;
+- the commands that take what they need typed after them work at both:
+  a setting with its value (`/mode deep`), `/domains …`, `/audit`,
+  `/reshape brief 400 none`, and `/save`, `/discard`, `/undo` and `/diff`.
+  The ones that open a picker (`/resume`, `/model`, `/kb`, a bare
+  `/reshape` or a setting with no value) say they are not available and
+  what does the same from the command line: `drsh --resume <checkpoint>`
+  or `drsh ask <run.json>`, `drsh model`, `drsh kb search` and
+  `--revisit`, the setting's value or its flag. `--no-color` and `NO_COLOR` only turn the colour off: the live frame,
 the brief and the boxes are still drawn.
 
 Every box the terminal types in (the start screen's, `ask ▸`, the brief's
@@ -257,7 +274,7 @@ runs it.
 
 | Flag | Default | Meaning |
 | ---- | ------- | ------- |
-| `--prompt`, `-p QUESTION` | — | the question to research; without it a terminal gets the start screen, and a pipe or `TERM=dumb` the help |
+| `--prompt`, `-p QUESTION` | — | the question to research; without it a terminal gets the start screen, `TERM=dumb` a plain `research ▸` prompt, and a pipe the help |
 | `--output`, `-o FILE` | — | write the report to a file as well |
 | `--mode quick\|standard\|deep\|instant` | `standard` | research budget tier. `quick`, `standard` and `deep` are checked runs of growing breadth; `instant` is one search and one call that answers from the pages it found, with no plan to review, no analysis and no fact-check, and every setting below not given at its least; see [Instant answers](#instant-answers) |
 | `--sources N` | `0` | sources per sub-agent; `0` lets `--mode` decide (quick 3, standard 4, deep 5) |

@@ -5,6 +5,16 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Under `TERM=dumb` on a terminal, a bare `drsh` reads a question at a
+  plain `research ▸` prompt instead of printing the help, and a run, from
+  there or from `-p`, takes questions about its report at a plain `ask ▸`
+  prompt. Neither writes an escape code. Commands that take a value typed
+  after them (`/mode deep`, `/domains …`, `/audit`, `/reshape brief`, the
+  edit commands) work there; those that open a picker say what does the
+  same from the command line.
+
 ### Fixed
 
 - `drsh setup model` and `drsh login` no longer lose the end of a line in an

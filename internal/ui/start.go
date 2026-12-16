@@ -177,6 +177,12 @@ func AskPrompt(noColor bool) string {
 	return "  " + Theme{Enabled: !noColor}.magenta("ask ▸ ")
 }
 
+// ResearchPrompt is the research box's label as a plain prompt, for a
+// dumb terminal, where the start screen is not drawn.
+func ResearchPrompt() string {
+	return "  research ▸ "
+}
+
 // AskedText is a question printed after AskPrompt, its later lines under
 // its first, as the box showed them.
 func AskedText(q string) string {

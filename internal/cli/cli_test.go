@@ -126,7 +126,7 @@ func TestAskOfferThatCannotStartDoesNotFailTheRun(t *testing.T) {
 	var errBuf bytes.Buffer
 	cmd.SetErr(&errBuf)
 	d := Deps{Config: config.Config{Config: agent.Config{Provider: "claude", ClaudeModel: "m"}}}
-	if err := askAfter(cmd, d, path, true); err != nil {
+	if err := askAfter(cmd, d, path, true, false); err != nil {
 		t.Fatalf("askAfter = %v, want the run to stand", err)
 	}
 	if !strings.Contains(errBuf.String(), "ANTHROPIC_API_KEY") {
