@@ -18,13 +18,16 @@ export interface Blocked {
 }
 
 // Figure is a computation the program ran over the claims' values: its
-// result when every input passed the fact-check, or why it did not.
+// result when every input passed the fact-check, or why it did not. omitted
+// is why a result was left out of the report's Key figures: the approved
+// answer was decided against what it rests on, so it is not a fact to state.
 export interface Figure {
 	id: string;
 	label: string;
 	value?: string;
 	formula?: string;
 	reason?: string;
+	omitted?: string;
 }
 
 export interface Digest {
@@ -86,7 +89,7 @@ interface RunJSON {
 	error?: string;
 	analysis?: {
 		claims?: { id: string; claim: string; status?: string; note?: string; computed?: string; qualifier?: string }[];
-		computations?: { id: string; label?: string; result?: string; unit?: string; formula?: string; valid?: boolean; reason?: string }[];
+		computations?: { id: string; label?: string; result?: string; unit?: string; formula?: string; valid?: boolean; reason?: string; omitted?: string }[];
 		recommendations?: Rec[];
 		conclusions?: Rec[];
 		gaps?: string[] | null;
@@ -199,7 +202,13 @@ export function digest(raw: unknown): Digest {
 	const unconfirmed = all.filter((c) => c.status !== "supported");
 	const figures = (j.analysis?.computations ?? []).map((m) =>
 		m.valid
-			? { id: m.id, label: m.label ?? "", value: [m.result, m.unit].filter(Boolean).join(" "), formula: m.formula }
+			? {
+					id: m.id,
+					label: m.label ?? "",
+					value: [m.result, m.unit].filter(Boolean).join(" "),
+					formula: m.formula,
+					...(m.omitted ? { omitted: m.omitted } : {}),
+				}
 			: { id: m.id, label: m.label ?? "", reason: m.reason || "not computed" },
 	);
 	const blocked = notEstablished(j);
@@ -308,9 +317,11 @@ function digestLines(d: Digest): string[] {
 	for (const f of d.figures) {
 		const name = f.label ? `${f.id} (${f.label})` : f.id;
 		out.push(
-			f.value
-				? `- COMPUTED by the program: ${name} = ${f.value}, from ${f.formula}`
-				: `- NOT COMPUTED, not established: ${name}: ${f.reason}`,
+			f.omitted
+				? `- LEFT OUT of the report's Key figures, not a fact to state: ${name} = ${f.value}, from ${f.formula}: ${f.omitted}`
+				: f.value
+					? `- COMPUTED by the program: ${name} = ${f.value}, from ${f.formula}`
+					: `- NOT COMPUTED, not established: ${name}: ${f.reason}`,
 		);
 	}
 	if (d.gaps.length) {

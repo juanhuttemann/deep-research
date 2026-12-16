@@ -2009,7 +2009,11 @@ every value it uses passed the fact-check and is written in a passage it
 was supported on. How each was computed (its formula over claim IDs, `m1 =
 c2 + c3 + c4 + c5`, and each input's value and page) and which figures
 could not be computed, with why, are in the `.json` and the serve page's
-Audit, not the report. A figure that only restates one of its own inputs
+Audit, not the report. A figure resting on the side of a disagreement the
+approved answer was decided against (the sources publish another total
+than the one computed, and the answer takes theirs) is left out of Key
+figures too, as from the charts: the `.json` keeps it, with why in its
+`omitted` field, and the Audit marks it "Not in Key figures". A figure that only restates one of its own inputs
 (the quarters summed after the last quarter was derived from the year's
 total) is refused, since it checks nothing. A claim that states a computed figure is supported
 when it matches the result at its own precision, and contradicted when it

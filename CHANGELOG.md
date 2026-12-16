@@ -7,6 +7,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- A report's Key figures no longer list a computed figure the answer was
+  decided against. When sources disagreed on a total and the approved answer
+  took the published one, the report gave that answer and still listed the
+  program's own total in bold under Key figures, as the charts no longer
+  did. A figure computed from the losing side is left out the same way. It
+  stays in the `.json`, with a new `omitted` field saying why, and in the
+  serve page's Audit, marked "Not in Key figures". A report written again
+  from an older run leaves it out too.
+
 - `drsh serve`'s report without citations, from `/api/report/{name}` and in
   Compare, now drops source links in parentheses that have a line break
   between them or bold, italic or strikethrough around one, as the reading

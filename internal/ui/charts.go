@@ -23,6 +23,7 @@ func drawCharts(a *agent.Analysis, verdicts map[string][]agent.Verdict, findings
 	b := figuresSourced(a, func(c *agent.Claim) string { return figureSource(c, verdicts[c.ID], findings, pages) })
 	e, lost := checkedEvaluator(b, verdicts, findings, pages), overruled(b)
 	e.stating, e.deciding = statedResults(b)
+	leaveOutOverruled(a.Computations, e, lost)
 	a.Charts = append(a.Charts, autoCharts(b, e)...)
 	if len(a.Charts) == 0 {
 		return
@@ -68,6 +69,19 @@ func overruledPoint(ref string, e *evaluator, lost map[string]bool) string {
 		}
 	}
 	return ""
+}
+
+// leaveOutOverruled marks each valid computation that rests on a claim in
+// lost, by the walk the charts use, so the two never disagree: the report
+// answered with a published total and listed the computed one it was decided
+// against as a key figure, with nothing to say it lost.
+func leaveOutOverruled(cs []agent.Computation, e *evaluator, lost map[string]bool) {
+	for i := range cs {
+		cs[i].Omitted = ""
+		if cs[i].Valid {
+			cs[i].Omitted = overruledPoint(cs[i].ID, e, lost)
+		}
+	}
 }
 
 // drawChart resolves a chart's points and names the file it is drawn in,
@@ -371,6 +385,19 @@ func redrawnCharts(m *Meta) []agent.Chart {
 		ch.File = chartFileName(compute.SVG(chartOf(*ch)))
 	}
 	return out
+}
+
+// leftOutFigures are a saved run's computations as this version marks them,
+// for a report written again from it: one the saved answer was decided
+// against, which an older version listed, is left out. The saved run keeps
+// its own.
+func leftOutFigures(m *Meta) []agent.Computation {
+	b := *m.Analysis
+	b.Computations = slices.Clone(m.Analysis.Computations)
+	e := newEvaluator(&b, func(*agent.Claim) string { return "" })
+	e.stating, e.deciding = statedResults(&b)
+	leaveOutOverruled(b.Computations, e, overruled(&b))
+	return b.Computations
 }
 
 // figureSource is figureSource for a saved run, from the passages its quotes

@@ -244,7 +244,7 @@ func (e *evaluator) leafClaims(ref string, seen map[string]bool) []string {
 func (e *evaluator) record(a *agent.Analysis, checked bool) {
 	for i := range a.Computations {
 		c := &a.Computations[i]
-		c.Result, c.Unit, c.Formula, c.Valid, c.Reason = "", "", "", false, ""
+		c.Result, c.Unit, c.Formula, c.Valid, c.Reason, c.Omitted = "", "", "", false, "", ""
 		if e.comps[c.ID] != c {
 			c.Reason = "its ID " + c.ID + " is used by another claim or computation"
 			continue
@@ -559,7 +559,8 @@ func withFigures(sum *agent.Summary, a *agent.Analysis) *agent.Summary {
 }
 
 // figuresSection is the report's key figures: each valid computation by
-// name with its value, then each drawn chart with its data as a table (the
+// name with its value, but for one the approved answer was decided against
+// (Omitted), then each drawn chart with its data as a table (the
 // chart a terminal can show). How each was computed, from which values,
 // and what could not be computed are the audit's (the .json and the serve
 // page's Audit): a note on the program's method, a formula column and a
@@ -572,7 +573,7 @@ func figuresSection(a *agent.Analysis) string {
 	n := newNamer(a)
 	var sb strings.Builder
 	for _, c := range a.Computations {
-		if !c.Valid {
+		if !c.Valid || c.Omitted != "" {
 			continue
 		}
 		v, _ := compute.ParseValue(c.Result)

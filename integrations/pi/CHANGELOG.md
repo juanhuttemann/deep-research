@@ -8,6 +8,13 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Fixed
+
+- With a drsh newer than 0.60.2, the agent is no longer told a computed
+  figure as a fact when the report left it out of its Key figures because
+  the run's answer was decided against it. It is named as left out, with
+  the reason.
+
 ## [0.16.0] - 2026-12-14
 
 ### Added

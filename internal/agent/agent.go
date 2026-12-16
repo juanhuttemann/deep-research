@@ -261,6 +261,11 @@ type Computation struct {
 	Formula string `json:"formula,omitempty"`
 	Valid   bool   `json:"valid,omitempty"`
 	Reason  string `json:"reason,omitempty"`
+	// Omitted says why a valid result is left out of the report's key
+	// figures: it rests on the side of a disagreement the approved answer
+	// was decided against. Valid and Result keep the arithmetic for the
+	// audit.
+	Omitted string `json:"omitted,omitempty"`
 }
 
 // Chart is a series the analyzer asks the program to draw, each point a

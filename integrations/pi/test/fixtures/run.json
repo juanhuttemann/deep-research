@@ -100,6 +100,20 @@
           "c4"
         ],
         "reason": "c2 is partial"
+      },
+      {
+        "id": "m3",
+        "label": "per-node throughput",
+        "op": "mean",
+        "inputs": [
+          "c4",
+          "c5"
+        ],
+        "result": "61200",
+        "unit": "req/s",
+        "formula": "(c4 + c5) / 2",
+        "valid": true,
+        "omitted": "c5 is on the side of a disagreement the approved answer was decided against"
       }
     ],
     "charts": [

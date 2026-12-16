@@ -57,7 +57,7 @@ func (d *Driver) Reshape(ctx context.Context, m *Meta, spec ReportSpec) (*agent.
 	}
 	plan := &Plan{Question: m.Question, Title: m.Title, Clarifications: m.Clarifications, Report: spec}
 	analysis := *m.Analysis
-	analysis.Charts = redrawnCharts(m)
+	analysis.Charts, analysis.Computations = redrawnCharts(m), leftOutFigures(m)
 	analysis.Question = statedQuestion(plan)
 	findings := m.savedFindings()
 	d.startTime, d.sources, d.domains = d.now(), m.Sources, m.Domains

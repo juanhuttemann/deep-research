@@ -172,15 +172,25 @@ test("a long report is cut, and the model is told where the rest is", () => {
 	assert.ok(text.length < maxReport + 2_000);
 });
 
-test("the digest gives the program's figures, and the ones it could not compute", () => {
+test("the digest gives the program's figures, the ones it could not compute and the ones the report left out", () => {
 	const d = digest(load("run.json"));
 	assert.deepEqual(d.figures, [
 		{ id: "m1", label: "two-node throughput", value: "122400 req/s", formula: "c4 + c4" },
 		{ id: "m2", label: "memory ratio", reason: "c2 is partial" },
+		{
+			id: "m3",
+			label: "per-node throughput",
+			value: "61200 req/s",
+			formula: "(c4 + c5) / 2",
+			omitted: "c5 is on the side of a disagreement the approved answer was decided against",
+		},
 	]);
 	const text = content({ status: "complete", artifacts: [], digest: d, report: "# r" });
 	assert.match(text, /COMPUTED by the program: m1 \(two-node throughput\) = 122400 req\/s, from c4 \+ c4/);
 	assert.match(text, /NOT COMPUTED, not established: m2 \(memory ratio\): c2 is partial/);
+	// Computed, and decided against: Pi's model was handed it as a COMPUTED fact.
+	assert.match(text, /LEFT OUT of the report's Key figures, not a fact to state: m3 \(per-node throughput\) = 61200 req\/s, from \(c4 \+ c5\) \/ 2: c5 is on the side of a disagreement/);
+	assert.doesNotMatch(text, /COMPUTED by the program: m3/);
 	assert.match(text, /c5 contradicted: .*122,400/);
 });
 

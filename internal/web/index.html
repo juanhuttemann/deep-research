@@ -3314,7 +3314,7 @@ function renderAudit() {
   placeholder();
 }
 // auditFigures is how each figure in the report's Key figures was worked
-// out, and what could not be: the report gives the figures, the audit the
+// out, what could not be, and what was left out of it: the report gives the figures, the audit the
 // arithmetic and its failures (figuresSection, compute.go).
 function auditFigures(a) {
   const box = $("figs"), cs = a.computations || [], gone = [];
@@ -3326,6 +3326,9 @@ function auditFigures(a) {
     if (c.formula) card.append(el("div", "calc", c.formula));
     if ((c.inputs || []).length) { const d = el("div", "calc"); d.append("From ", auditText(c.inputs.join(", "))); card.append(d); }
     if (!c.valid && c.reason) { const w = el("div", "why"); w.append(el("strong", "", "Why: "), auditText(c.reason)); card.append(w); }
+    // Computed, and left out of the report's Key figures: the answer was
+    // decided against what it rests on (Computation.Omitted).
+    if (c.valid && c.omitted) { const w = el("div", "why"); w.append(el("strong", "", "Not in Key figures: "), auditText(c.omitted)); card.append(w); }
     box.append(card);
   }
   for (const ch of a.charts || []) {

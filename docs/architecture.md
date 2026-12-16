@@ -452,7 +452,8 @@ to the checked decision.
   label and each of the checker's "finding N" by that source's title,
   wherever the report prints a formula, an input, a reason or a fact-check
   note; the IDs stay in the `.json`, for the audit and tools.
-  The report's "Key figures" section (the valid figures and the charts;
+  The report's "Key figures" section (the valid figures, but for one the
+  approved answer was decided against, `Computation.Omitted`, and the charts;
   formulas, inputs and failures are the `.json`'s and the Audit's), the
   chart SVGs (named by their content
   digest) and the PDF's vector charts are written from the governed

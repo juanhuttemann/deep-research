@@ -271,3 +271,24 @@ test("opening a run without stages after one with them leaves none of the first'
   await expect(page.locator("#stages-wrap tr")).toHaveCount(0);
   await expect(page.locator("#c-stages")).toHaveText("");
 });
+
+test("a figure left out of Key figures keeps its value in the audit and says why", async ({ page }) => {
+  await openAudit(page, {
+    ...saved,
+    analysis: {
+      ...saved.analysis,
+      computations: [
+        { id: "m1", label: "Sum of the pools", op: "sum", inputs: ["c2", "c3"], result: "52", unit: "species", formula: "m1 = c2 + c3",
+          valid: true, omitted: "c4 is on the side of a disagreement the approved answer was decided against" },
+        { id: "m2", label: "Gap between the pools", op: "difference", inputs: ["c3", "c2"], result: "8", unit: "species", formula: "m2 = c3 - c2", valid: true },
+      ],
+    },
+  });
+  const cards = page.locator("#figs .card");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toContainText("52 species");
+  await expect(cards.nth(0).locator(".why")).toHaveText("Not in Key figures: c4 is on the side of a disagreement the approved answer was decided against");
+  await expect(cards.nth(0)).not.toHaveClass(/blocked/);
+  await expect(cards.nth(1)).toContainText("8 species");
+  await expect(cards.nth(1).locator(".why")).toHaveCount(0);
+});

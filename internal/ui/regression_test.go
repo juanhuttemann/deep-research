@@ -7627,3 +7627,86 @@ func TestUnnamedEditsOlderThanTheRunAreNotItsOwn(t *testing.T) {
 		t.Errorf("the earlier run's legacy edits were not kept: %+v", got)
 	}
 }
+
+// portsTotalRun is two ports' cargo summed by the program (m1, stated by c4)
+// beside a published total (c3), with a mean taking c4 (m2) and a gap
+// outside any conflict (m3), governed with the conflict and the claim the
+// answer rests on.
+func portsTotalRun(conflict []string, approved string) *agent.Analysis {
+	a, findings, fc := cargoRun(cargo{"c1", "Velmar", "2024", "210", "a.example"}, cargo{"c2", "Ostrand", "2024", "310", "a.example"},
+		cargo{"c3", "Both ports", "2024", "560", "b.example"})
+	a.Claims = append(a.Claims, agent.Claim{ID: "c4", Text: "Both ports handled 520 tonnes of cargo in 2024.",
+		Value: "520", Unit: "tonnes", Computed: "m1"})
+	a.Computations = []agent.Computation{{ID: "m1", Label: "Sum of the ports", Op: "sum", Inputs: []string{"c1", "c2"}},
+		{ID: "m2", Label: "Mean of the total and Velmar", Op: "mean", Inputs: []string{"c4", "c1"}},
+		{ID: "m3", Label: "Gap between the ports", Op: "difference", Inputs: []string{"c2", "c1"}}}
+	a.Conflicts = []agent.Conflict{{Claims: conflict}}
+	if approved != "" {
+		a.Conclusions = []agent.Recommendation{{Statement: "The answer rests on one total.", Claims: []string{approved}}}
+		fc.Inferences = []agent.Inference{{ID: "k1", Follows: true}}
+	}
+	checkAnalysis(a, findings)
+	governAll(a, fc, nil, findings)
+	return a
+}
+
+const (
+	portsSum  = "- Sum of the ports: **520 tonnes**"
+	portsMean = "- Mean of the total and Velmar: **365.00 tonnes**"
+	portsGap  = "- Gap between the ports: **100 tonnes**"
+)
+
+// The report answered with a published total and still listed, in bold under
+// Key figures, the computed total the approved answer was decided against.
+// The charts left it out since they first looked at the conflict; the list
+// did not, nor a computation taking the losing total as an input.
+func TestKeyFiguresLeaveOutAResultTheAnswerWasDecidedAgainst(t *testing.T) {
+	a := portsTotalRun([]string{"c3", "c4"}, "c3")
+	for i, want := range []string{"c4" + overruledReason, "c4" + overruledReason, ""} {
+		if c := a.Computations[i]; !c.Valid || c.Result == "" || c.Omitted != want {
+			t.Errorf("%s = %+v, want it computed and omitted %q", c.ID, c, want)
+		}
+	}
+	s := figuresSection(a)
+	if strings.Contains(s, portsSum) || strings.Contains(s, portsMean) || !strings.Contains(s, portsGap) {
+		t.Errorf("the total and the mean resting on it listed, or the gap not:\n%s", s)
+	}
+	// Governed again the other way, as after a repair, it is listed again.
+	a.Conclusions[0].Claims = []string{"c4"}
+	leaveOutOverruled(a.Computations, newEvaluator(a, func(*agent.Claim) string { return "" }), overruled(a))
+	if a.Computations[0].Omitted != "" {
+		t.Errorf("m1 still omitted once the answer rests on it: %+v", a.Computations[0])
+	}
+}
+
+// Only the side the answer lost is left out: a total in a disagreement no
+// approved statement settled, or one the answer rests on, is listed as before.
+func TestKeyFiguresListAResultNotDecidedAgainst(t *testing.T) {
+	for _, c := range []struct {
+		name, approved string
+		conflict       []string
+	}{
+		{"unresolved", "", []string{"c3", "c4"}},
+		{"decided for it", "c4", []string{"c3", "c4"}},
+	} {
+		s := figuresSection(portsTotalRun(c.conflict, c.approved))
+		if !strings.Contains(s, portsSum) || !strings.Contains(s, portsMean) || !strings.Contains(s, portsGap) {
+			t.Errorf("%s: a figure is missing:\n%s", c.name, s)
+		}
+	}
+}
+
+// A report written again from a run saved before Omitted listed the total an
+// older version listed; it leaves it out too, and the saved run keeps its own.
+func TestReshapeLeavesOutAKeyFigureTheAnswerWasDecidedAgainst(t *testing.T) {
+	a := portsTotalRun([]string{"c3", "c4"}, "c3")
+	for i := range a.Computations {
+		a.Computations[i].Omitted = ""
+	}
+	if got := leftOutFigures(&Meta{Analysis: a}); got[0].Omitted != "c4"+overruledReason || got[2].Omitted != "" {
+		t.Errorf("rewritten: %+v", got)
+	}
+	if a.Computations[0].Omitted != "" {
+		t.Error("the saved run changed")
+	}
+}
