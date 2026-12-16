@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.60.2] - 2026-12-16
+
 ### Fixed
 
 - `drsh serve`'s report without citations, from `/api/report/{name}` and in
