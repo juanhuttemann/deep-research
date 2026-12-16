@@ -36,3 +36,44 @@ func TestPlainReportDropsClaimIDsInMarkup(t *testing.T) {
 		t.Errorf("revision = %+v, %v, want html %q and no cited copy", rev, err, want)
 	}
 }
+
+// A source group with a hard line break between its links, or markup around
+// one, stayed in the report without citations (GET /api/report/{name} with no
+// query, and the revision's "html" that Compare draws) while the cited one
+// marked it: the plain one allowed only plain spaces between links. Links in a
+// phrase, code, and a group that a run of markup starts or ends in stay, the
+// last as the cited report leaves it, so that no tag loses its pair.
+func TestPlainReportDropsSourceGroupsWithBreaksOrMarkup(t *testing.T) {
+	for name, tc := range map[string]struct{ md, want string }{
+		"break and bold": {"Ice floats ([Ice](https://ice.example),  \n[Sea](https://sea.example)). It melts (**[Ice](https://ice.example)**).",
+			"<p>Ice floats. It melts.</p>\n"},
+		"italic and strikethrough": {"Ice floats (*[Ice](https://ice.example)*; ~~[Sea](https://sea.example)~~).",
+			"<p>Ice floats.</p>\n"},
+		"link in a phrase, and code": {"Ice floats (see [Ice](https://ice.example)). Run `([Ice](https://ice.example))`.",
+			"<p>Ice floats (see <a href=\"https://ice.example\">Ice</a>). Run <code>([Ice](https://ice.example))</code>.</p>\n"},
+		"markup ends in the group": {"**Ice floats ([Ice](https://ice.example)** and [Sea](https://sea.example)).",
+			"<p><strong>Ice floats (<a href=\"https://ice.example\">Ice</a></strong> and <a href=\"https://sea.example\">Sea</a>).</p>\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data, err := json.Marshal(map[string]string{"version": "1", "question": "Q?", "timestamp": "2026-01-01T00:00:00Z", "report": tc.md})
+			if err != nil {
+				t.Fatal(err)
+			}
+			srv := httptest.NewServer(New(context.Background(), fstest.MapFS{"r.json": {Data: data}}, nil).Handler())
+			defer srv.Close()
+
+			if _, got := getReport(t, srv.URL, "r.json"); got != tc.want {
+				t.Errorf("report = %q, want %q", got, tc.want)
+			}
+			resp, err := http.Get(srv.URL + "/api/revision/r.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+			var rev struct{ HTML string }
+			if err := json.NewDecoder(resp.Body).Decode(&rev); err != nil || rev.HTML != tc.want {
+				t.Errorf("revision html = %q, %v, want %q", rev.HTML, err, tc.want)
+			}
+		})
+	}
+}

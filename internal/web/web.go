@@ -1093,14 +1093,6 @@ const whole = `<a\b[^>]*>(?:[^<]|<[^/]|</[^a])*</a>|<code>[^<]*</code>`
 // reader sees. Rewriting the Markdown cut "(c1)" out of a URL and a code
 // sample.
 var (
-	// citeGroup is parentheses holding only links: "(<a>a</a>, <a>b</a>)",
-	// joined by ",", ";" or "and" as prose joins them, labels with markup or
-	// not. The "<" that opens a link cannot occur in an attribute or in code.
-	// A label is anything but "</a": a lazy .*? ran on to a later link and
-	// took the prose between, "(A argues this, while B)", with it.
-	// ponytail: a group joined by any other word ("or", "see") stays in; add
-	// it here if reports write it.
-	citeGroup = regexp.MustCompile(`\s*\((?:\s*(?:and\s+)?<a\b[^>]*>(?:[^<]|<[^/]|</[^a])*</a>\s*[,;]?)+\s*\)`)
 	// bracketedIDs are the claim IDs the summarizer left in: any list of them
 	// alone in brackets, "[c4, c6]", "(c1)", "[<strong>c1</strong>]".
 	bracketedIDs = regexp.MustCompile(blank + `*` + inBrackets)
@@ -1116,7 +1108,15 @@ var (
 	// webAddress is an http(s) address with something where its host goes, as
 	// webURL in index.html asks of one first; what is there is the group.
 	webAddress = regexp.MustCompile(`^\s*(?i:https?)://([^/\\?#\s]+)`)
-	// sourceGroup is citeGroup with a gap anywhere between its parts.
+	// sourceGroup is parentheses holding only links: "(<a>a</a>, <a>b</a>)",
+	// joined by ",", ";" or "and" as prose joins them, labels with markup or
+	// not, with a gap (space, a hard line break, inline markup) anywhere
+	// between its parts. The "<" that opens a link cannot occur in an
+	// attribute or in code. A label is anything but "</a": a lazy .*? ran on
+	// to a later link and took the prose between, "(A argues this, while B)",
+	// with it.
+	// ponytail: a group joined by any other word ("or", "see") stays in; add
+	// it here if reports write it.
 	sourceGroup = regexp.MustCompile(strings.ReplaceAll(blank+`*\(~(?:(?:and\b~)?<a\b[^>]*>(?:[^<]|<[^/]|</[^a])*</a>~[,;]?~)+\)`, "~", gap))
 	// groupPart is a part of rendered text: a link or code, a claim ID or
 	// brackets of them, a word that can join two, an entity, whose ";"
@@ -1144,10 +1144,12 @@ func Markdown(md string) (string, error) {
 }
 
 // uncite drops the citations from rendered report HTML: the claim IDs as the
-// cited report drops them, then the source groups wherever they are. The IDs go
-// first, so that "(<a>A</a>, c1)" is a group of links only, as with citations.
+// cited report drops them, then the source groups the cited report keeps or
+// marks, by the same grammar, so that a group with a hard line break or
+// markup in it goes from both views. The IDs go first, so that
+// "(<a>A</a>, c1)" is a group of links only, as with citations.
 func uncite(rendered string) string {
-	return citeGroup.ReplaceAllString(dropIDs(rendered), "")
+	return editSources(dropIDs(rendered), func(string) string { return "" })
 }
 
 // dropIDs is rendered report HTML without its claim IDs, outside code. A link

@@ -709,16 +709,16 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 	}
 }
 
-// What the cited report alone changes: the source links, and the mark on a group
-// that both renderings keep. Without it the page kept the label of a link that
-// does not open, as nothing else told the two apart and only one was sent. The
-// claim IDs go from both alike, so a report whose only citations were IDs is
-// sent once.
+// What the cited report alone changes: the source links, each group marked.
+// Without the mark the page kept the label of a link that does not open, as
+// nothing else told a group from the prose. The plain report drops every group
+// the cited one marks, a hard line break or markup in it or not. The claim IDs
+// go from both alike, so a report whose only citations were IDs is sent once.
 func TestRevisionSendsTheCitedReportForItsMarksAlone(t *testing.T) {
 	const bad = `(<strong><a href="https://example.org:65536/source">Source</a></strong>)`
 	for name, tc := range map[string]struct{ md, plain, cited, marked string }{
 		"marked group": {"Ice floats (**[Source](https://example.org:65536/source)**).",
-			"<p>Ice floats " + bad + ".</p>\n", "<p>Ice floats " + bad + ".</p>\n",
+			"<p>Ice floats.</p>\n", "<p>Ice floats " + bad + ".</p>\n",
 			`<p>Ice floats<span class="source-group"> ` + bad + "</span>.</p>\n"},
 		"spaced IDs": {"Ice floats [ c1, c2 ]. Run `[ c1, c2 ]`.",
 			"<p>Ice floats. Run <code>[ c1, c2 ]</code>.</p>\n", "<p>Ice floats. Run <code>[ c1, c2 ]</code>.</p>\n", ""},
@@ -750,7 +750,7 @@ func TestRevisionSendsTheCitedReportForItsMarksAlone(t *testing.T) {
 			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>).</p>\n",
 			"<p>Ice floats<span class=\"source-group\"> (<a href=\"https://ice.example\">Ice</a>)</span>.</p>\n"},
 		"hard line break in a source group": {"Ice floats ([Ice](https://ice.example),  \n[Sea](https://sea.example)).",
-			"<p>Ice floats (<a href=\"https://ice.example\">Ice</a>,<br>\n<a href=\"https://sea.example\">Sea</a>).</p>\n", "<p>Ice floats (<a href=\"https://ice.example\">Ice</a>,<br>\n<a href=\"https://sea.example\">Sea</a>).</p>\n",
+			"<p>Ice floats.</p>\n", "<p>Ice floats (<a href=\"https://ice.example\">Ice</a>,<br>\n<a href=\"https://sea.example\">Sea</a>).</p>\n",
 			"<p>Ice floats<span class=\"source-group\"> (<a href=\"https://ice.example\">Ice</a>,<br>\n<a href=\"https://sea.example\">Sea</a>)</span>.</p>\n"},
 		"hard line break in a list": {"Ice floats [c1,  \nc2] ([Ice](https://ice.example)). Run `[c1, c2]`.  \nIt melts.",
 			"<p>Ice floats. Run <code>[c1, c2]</code>.<br>\nIt melts.</p>\n",

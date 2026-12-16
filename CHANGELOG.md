@@ -5,6 +5,13 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- `drsh serve`'s report without citations, from `/api/report/{name}` and in
+  Compare, now drops source links in parentheses that have a line break
+  between them or bold, italic or strikethrough around one, as the reading
+  view does. They used to stay in the text.
+
 ## [0.60.2] - 2026-12-16
 
 ### Fixed

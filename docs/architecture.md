@@ -786,7 +786,10 @@ which run they are of.
 That response has the report twice when its text cites sources: `html`, as
 `/api/report/{name}` gives it, and `cited`, with its source links, as
 `?citations=1` does. Both drop the claim IDs the same way (`dropIDs`), so
-they differ by the source links alone. Each source group in `cited` is a `source-group` span, and
+they differ by the source links alone: `html` drops every group that `cited`
+marks, by the same grammar (`editSources`), a hard line break or bold around a
+link included, and leaves one that a run of markup starts or ends in, as `cited`
+does. Each source group in `cited` is a `source-group` span, and
 the reading view is drawn from it either way: without citations the page takes
 out every group, with them those in which its own URL check opens no link. So
 the "citations" button switches without a request that could answer with
