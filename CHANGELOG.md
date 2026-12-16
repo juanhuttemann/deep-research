@@ -17,6 +17,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- The serve page no longer leaves a doubled comma or "and" where a claim ID
+  in brackets sat inside a list: "(ice, [c1], steam)" now reads "(ice,
+  steam)" and "(ice and [c1] and steam)" reads "(ice and steam)", with
+  citations shown or hidden. IDs written as part of the prose, "(see c1, the
+  first)", arithmetic and code stay as they are.
+
 - `drsh setup model` and `drsh login` no longer lose the end of a line in an
   80-column terminal. The Claude subscription's "billed to your plan" and
   the price of a model with a long ID now move to a line of their own,

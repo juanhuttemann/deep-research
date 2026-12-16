@@ -1198,24 +1198,43 @@ func dropClaimIDs(rendered string) string {
 }
 
 // dropListedIDs drops the claim IDs listed beside a link in the same brackets,
-// "(<a>Ice</a>, c1)", at any depth of them. It marks the parts to leave out and
-// copies the rest once: a report is cleaned on every load, and text copied again
-// for each bracket around it, or each part of an item, adds up.
+// "(<a>Ice</a>, c1)", at any depth of them, and those in brackets of their own
+// within a list with no link, "(ice, [c1], steam)", each with what joins it:
+// dropClaimIDs alone took "[c1]" and left "(ice,, steam)". With no link to
+// tell a citation from prose, a bare ID there is of the text, "(see c1, the
+// first)". It marks the parts to leave out and copies the rest once: a report
+// is cleaned on every load, and text copied again for each bracket around it,
+// or each part of an item, adds up.
 func dropListedIDs(rendered string) string {
 	parts := groupPart.FindAllString(rendered, -1)
 	pair := pairBrackets(parts)
 	drop := make([]bool, len(parts))
-	// links[i] is how many links come before part i.
+	// links[i] is how many links come before part i, and cited[i] how many
+	// claim IDs in brackets of their own outside code: a code block's
+	// "<code class=...>" is no whole part, and "f([c1])" in it is code. Code
+	// that closes in its own part, "<code>x</code>", opens nothing.
 	links := make([]int, len(parts)+1)
+	cited := make([]int, len(parts)+1)
+	code := 0
 	for i, part := range parts {
-		links[i+1] = links[i]
-		if strings.HasPrefix(part, "<a ") {
+		links[i+1], cited[i+1] = links[i], cited[i]
+		switch {
+		case isLink(part):
 			links[i+1]++
+		case strings.HasPrefix(part, "<code") && !strings.HasSuffix(part, "</code>"):
+			code++
+		case part == "</code>":
+			code--
+		case code == 0 && isBracketedID(part):
+			cited[i+1]++
 		}
 	}
 	for open, end := range pair {
-		if end > 0 && links[end] > links[open] {
-			markListedIDs(parts, pair, drop, open+1, end)
+		if end == 0 {
+			continue
+		}
+		if linked := links[end] > links[open]; linked || cited[end] > cited[open] {
+			markListedIDs(parts, pair, drop, open+1, end, linked)
 		}
 	}
 	var out strings.Builder
@@ -1272,6 +1291,11 @@ type phrase struct{ sep, parts []int }
 func isSpace(part string) bool { return spacePart.MatchString(part) }
 func isLink(part string) bool  { return strings.HasPrefix(part, "<a ") }
 
+// isBracketedID is whether a part is claim IDs in brackets of their own, "[c1]".
+func isBracketedID(part string) bool {
+	return strings.ContainsAny(part[:1], "[(") && claimID.MatchString(part)
+}
+
 // isConjunction is whether a part joins a phrase to the one before it, whatever
 // the two are. The other joiners, "to" and a dash, do so between claim IDs only.
 func isConjunction(part string) bool { return part == "and" || part == "or" || part == "&amp;" }
@@ -1301,12 +1325,12 @@ func phrases(parts []string, pair []int, from, to int) []phrase {
 // between two, do not, as they can join what is left. Any other joiner counts
 // only between IDs to drop, "c1, to c4"; before prose, "c1, to explain", it is
 // a word of that. afterID is whether the phrase before ends in IDs to drop.
-func lead(parts []string, words []int, afterID bool) (n int, ofIDs bool) {
+func lead(parts []string, words []int, afterID, linked bool) (n int, ofIDs bool) {
 	for n < len(words) && joinPart.MatchString(parts[words[n]]) {
 		n++
 	}
 	if afterID && n < len(words) && slices.ContainsFunc(words[:n], func(i int) bool { return !isConjunction(parts[i]) }) {
-		if runs := idRuns(parts, words[n:]); len(runs) > 0 && runs[0].first == 0 {
+		if runs := idRuns(parts, words[n:], linked); len(runs) > 0 && runs[0].first == 0 {
 			return n, true
 		}
 	}
@@ -1331,8 +1355,9 @@ func phraseWords(parts []string, of []int) []int {
 
 // markListedIDs marks in drop the claim IDs in one pair of brackets,
 // parts[from:to]: a phrase of nothing else with its separator, and those beside
-// a link (idRuns).
-func markListedIDs(parts []string, pair []int, drop []bool, from, to int) {
+// a link (idRuns). With no link in them, linked false, only those in brackets
+// of their own go.
+func markListedIDs(parts []string, pair []int, drop []bool, from, to int, linked bool) {
 	mark := func(is []int) {
 		for _, i := range is {
 			drop[i] = true
@@ -1341,7 +1366,7 @@ func markListedIDs(parts []string, pair []int, drop []bool, from, to int) {
 	kept, afterID := false, false
 	for _, p := range phrases(parts, pair, from, to) {
 		words := phraseWords(parts, p.parts)
-		n, ofIDs := lead(parts, words, afterID)
+		n, ofIDs := lead(parts, words, afterID, linked)
 		if n == len(words) && (n == 0 || afterID) {
 			// Nothing, or the "and" of "c1, and, c2".
 			mark(p.sep)
@@ -1354,7 +1379,7 @@ func markListedIDs(parts []string, pair []int, drop []bool, from, to int) {
 		at := func(word int) int { i, _ := slices.BinarySearch(p.parts, words[word]); return i }
 		joined, first := at(0), at(n)
 		words = words[n:]
-		runs := idRuns(parts, words)
+		runs := idRuns(parts, words, linked)
 		afterID = len(runs) > 0 && runs[len(runs)-1].next == len(words)
 		if len(runs) == 1 && runs[0].first == 0 && afterID {
 			mark(p.sep)
@@ -1407,8 +1432,9 @@ func (run idRun) cut(at func(word int) int, words, parts int) (start, end int) {
 // decides: on each side a run has its end or a link, as in "<a>Ice</a> and c1",
 // and any other word keeps it, as in "c1 and c2 to 4" or "c1 and d from
 // <a>Ice</a>". IDs in brackets of their own are no such words, and always go, as
-// does a label, "c1: to explain".
-func idRuns(parts []string, words []int) []idRun {
+// does a label, "c1: to explain". With no link in the brackets, linked false,
+// only those go.
+func idRuns(parts []string, words []int, linked bool) []idRun {
 	link := func(i int) bool { return isLink(parts[words[i]]) }
 	var runs []idRun
 	for i := 0; i < len(words); i++ {
@@ -1423,7 +1449,7 @@ func idRuns(parts []string, words []int) []idRun {
 		if run.before < 0 && run.next < len(words) {
 			run.next = afterIDs(parts, words, run)
 		}
-		if left && right || run.bracketed {
+		if linked && left && right || run.bracketed {
 			runs = append(runs, run)
 		}
 	}

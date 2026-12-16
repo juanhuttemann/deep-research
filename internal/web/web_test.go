@@ -508,6 +508,11 @@ func TestUnciteOnGoldmarkOutput(t *testing.T) {
 			"<p>x (<a href=\"https://a.example\">a</a>, see also <a href=\"https://b.example\">b</a>)</p>\n"},
 		{"[x](https://e.example \"see > (c1)\")", "<p><a href=\"https://e.example\" title=\"see &gt; (c1)\">x</a></p>\n"},
 		{"```go\nf([c1]) (c2)\n```", "<pre><code class=\"language-go\">f([c1]) (c2)\n</code></pre>\n"},
+		{"x (ice, [c1], steam) (ice and [c1] and steam) (see c1, the first) (c1 * c2).",
+			"<p>x (ice, steam) (ice and steam) (see c1, the first) (c1 * c2).</p>\n"},
+		{"```go\nf(a, [c1], b)\n```", "<pre><code class=\"language-go\">f(a, [c1], b)\n</code></pre>\n"},
+		{"```\nf(a, [c1], b)\n```\n\n`x` (ice, [c1], steam).",
+			"<pre><code>f(a, [c1], b)\n</code></pre>\n<p><code>x</code> (ice, steam).</p>\n"},
 		{"`use [c1] here`", "<p><code>use [c1] here</code></p>\n"},
 		{"[a](https://e.example/a/(c1))", "<p><a href=\"https://e.example/a/(c1)\">a</a></p>\n"},
 	} {
@@ -670,6 +675,17 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 		{"x ([Ice](https://ice.example) & c1) ([Ice](https://ice.example), R&D, c1 – c3).", `<p>x (<a href="https://ice.example">Ice</a>) (<a href="https://ice.example">Ice</a>, R&amp;D).</p>`},
 		{"x ([Ice](https://ice.example), &lt;c1, c2).", `<p>x (<a href="https://ice.example">Ice</a>, &lt;c1).</p>`},
 		{"x ([Ice](https://ice.example), c1).", `<p>x (<a href="https://ice.example">Ice</a>).</p>`},
+		// In brackets of their own in a list with no link, with what joins them;
+		// a bare ID there is prose or math, and code is code.
+		{"x (ice, [c1], steam) (ice and [c1] and steam) (ice; (c1); steam) (ice, [**c1**] and [c2], steam).",
+			`<p>x (ice, steam) (ice and steam) (ice; steam) (ice, steam).</p>`},
+		{"x ([c1], ice) (ice, [c1]) (ice [c1], steam) (ice, [c1], steam) ([Ice](https://ice.example)).",
+			`<p>x (ice) (ice) (ice, steam) (ice, steam) (<a href="https://ice.example">Ice</a>).</p>`},
+		{"x (see c1, the first [c2]) (c1, ice, [c2]) (c1 * c2 [c3]) `(ice, [c1], steam)`.",
+			`<p>x (see c1, the first) (c1, ice) (c1 * c2) <code>(ice, [c1], steam)</code>.</p>`},
+		// Code before the list, or in it, closes where it opens.
+		{"`x` (ice, [c1], steam) (`y`, [c1], steam).",
+			`<p><code>x</code> (ice, steam) (<code>y</code>, steam).</p>`},
 		{"x (c1; [Ice](https://ice.example), c2 and c3).", `<p>x (<a href="https://ice.example">Ice</a>).</p>`},
 		{"x [[Ice](https://ice.example), **c1**, and [Sea](https://sea.example)].", `<p>x [<a href="https://ice.example">Ice</a>, and <a href="https://sea.example">Sea</a>].</p>`},
 		{"x ([Ice](https://ice.example) c1, c2: [Sea](https://sea.example)).", `<p>x (<a href="https://ice.example">Ice</a>, <a href="https://sea.example">Sea</a>).</p>`},
