@@ -274,8 +274,15 @@ func (e *poolError) benched(in *searxInstance, err error) bool {
 
 // failed rests an instance of a pool that failed a query with err, and
 // returns err naming the instance.
+//
+// An instance that answered with no results and its upstream engines down
+// is not rested: its own service answered, as one with an empty answer
+// does, and the next query may reach engines that work. Rested, one
+// unindexed site: probe benched the whole pool, so the --domains check's
+// retry and its canary asked no instance, and a site no engine indexes
+// stayed "search-failed" where a lone instance called it unindexed.
 func (c *SearXNGClient) failed(in *searxInstance, pool bool, err error) error {
-	if pool {
+	if _, down := errors.AsType[*enginesDownError](err); pool && !down {
 		in.rest(c.clock(), err)
 	}
 	// An unreachable instance already names itself.
@@ -345,8 +352,9 @@ func (e *poolError) Unwrap() []error { return e.errs }
 // onlyEnginesDown reports whether every instance of the pool answered this
 // query with no results and its engines down: at least one was asked, the
 // walk reached them all, and each one resting gave that answer as its
-// refusal. One that refused with a 403, a limit or a challenge, now or when
-// it was rested, never searched the site.
+// refusal (an engines-down answer no longer rests an instance, see failed,
+// so a resting one has in practice refused). One that refused with a 403, a
+// limit or a challenge, now or when it was rested, never searched the site.
 func (e *poolError) onlyEnginesDown() bool {
 	if e.skipped >= e.total || len(e.errs) < e.total {
 		return false

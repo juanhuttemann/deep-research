@@ -1836,3 +1836,119 @@ func TestDomainCheckRejectsAHostedRedirectOffTheList(t *testing.T) {
 		}
 	}
 }
+
+// A pool instance that answered a site: probe with no results and its
+// upstream engines down was rested as if it had refused. One probe of a
+// site no engine indexes benched the whole pool, so the --domains check's
+// retry and its canary asked no instance, and the site stayed search-failed
+// ("every one of 2 instances refused") where a lone instance called it
+// unindexed. Both proofs that site: works are covered: a listed sibling
+// with pages, and the canary alone.
+func TestEnginesDownPoolReportsTheSiteUnindexed(t *testing.T) {
+	down := [][]string{{"google", "CAPTCHA"}}
+	cases := []struct {
+		name    string
+		indexed string
+		domains []string
+	}{
+		{"sibling proves site: works", "indexed.example", []string{"indexed.example", "unseen.example"}},
+		{"canary proves site: works", "w3.org", []string{"unseen.example"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			site := map[string][]map[string]any{tc.indexed: {{"title": "I", "url": "https://" + tc.indexed + "/a", "content": "snippet"}}}
+			a, _, _ := newPartialSearXNGServer(t, site, down)
+			b, _, _ := newPartialSearXNGServer(t, site, down)
+			got := newSearchTools(a.URL+","+b.URL, "", 0).CheckDomains(context.Background(), tc.domains)
+			last := got[len(got)-1]
+			if last.Domain != "unseen.example" || last.Status != DomainUnindexed {
+				t.Errorf("unseen.example = %+v (searchErr=%v), want unindexed", last, last.SearchErr())
+			}
+		})
+	}
+}
+
+// DRS-67's rule holds on a real pool: an instance that refused the probe
+// never searched the site, so an engines-down answer from the other does
+// not make it unindexed, sibling or no sibling.
+func TestEnginesDownPoolWithARefusalStaysSearchFailed(t *testing.T) {
+	site := map[string][]map[string]any{"indexed.example": {{"title": "I", "url": "https://indexed.example/a", "content": "snippet"}}}
+	for _, code := range []int{http.StatusForbidden, http.StatusTooManyRequests} {
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			partial, _, _ := newPartialSearXNGServer(t, site, [][]string{{"google", "CAPTCHA"}})
+			refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.Contains(r.URL.Query().Get("q"), "site:indexed.example") {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write([]byte(`{"results":[{"title":"I","url":"https://indexed.example/a","content":"snippet"}]}`))
+					return
+				}
+				w.WriteHeader(code)
+			}))
+			t.Cleanup(refusing.Close)
+			got := newSearchTools(refusing.URL+","+partial.URL, "", 0).
+				CheckDomains(context.Background(), []string{"indexed.example", "unseen.example"})
+			if got[1].Status != DomainSearchFail {
+				t.Errorf("unseen.example = %+v, want search-failed", got[1])
+			}
+		})
+	}
+}
+
+// An engines-down answer is not a refusal: the instance answered, and the
+// next query asks it again, as one that answered empty. A refusal still
+// rests its instance.
+func TestEnginesDownAnswerDoesNotRestThePoolInstance(t *testing.T) {
+	var downHits, blockedHits atomic.Int32
+	downSv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		downHits.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"results":[],"unresponsive_engines":[["google","Suspended: too many requests"]]}`))
+	}))
+	t.Cleanup(downSv.Close)
+	blocked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		blockedHits.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(blocked.Close)
+	c := NewSearXNGClient(downSv.URL+","+blocked.URL, 0)
+	for range 2 {
+		if _, err := c.Search(context.Background(), "q"); err == nil {
+			t.Fatal("Search succeeded, want every instance failing")
+		}
+	}
+	if n := downHits.Load(); n != 2 {
+		t.Errorf("engines-down instance asked %d times, want 2 (not rested)", n)
+	}
+	// One JSON request and its HTML fallback, then rested.
+	if n := blockedHits.Load(); n != 2 {
+		t.Errorf("refusing instance hit %d times, want 2 (one query, then rested)", n)
+	}
+}
+
+// The check's retry could find every instance of a pool resting from
+// refusals other probes drew meanwhile. It asked nothing, yet its resting
+// error replaced the first probe's answers from instances that did search
+// the site, and the check could no longer judge them.
+func TestRestingRetryKeepsTheFirstProbesAnswer(t *testing.T) {
+	first := &poolError{total: 2, errs: []error{
+		newEnginesDown([][]string{{"google", "CAPTCHA"}}), newEnginesDown([][]string{{"google", "CAPTCHA"}}),
+	}}
+	resting := &poolError{total: 2, skipped: 2, errs: []error{&httpError{Code: http.StatusForbidden}, &httpError{Code: http.StatusForbidden}}}
+	var mu sync.Mutex
+	unseen := 0
+	st := &SearchTools{Engine: scriptedEngine{fn: func(q string) ([]SearchResult, error) {
+		if strings.Contains(q, "site:indexed.example") {
+			return []SearchResult{{URL: "https://indexed.example/a", Content: "snippet"}}, nil
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if unseen++; unseen == 1 {
+			return nil, first
+		}
+		return nil, resting
+	}}}
+	got := st.CheckDomains(context.Background(), []string{"indexed.example", "unseen.example"})
+	if got[1].Status != DomainUnindexed {
+		t.Errorf("unseen.example = %+v (searchErr=%v), want unindexed from the first probe's answers", got[1], got[1].SearchErr())
+	}
+}

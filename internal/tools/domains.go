@@ -364,7 +364,7 @@ func (s *SearchTools) checkDomain(ctx context.Context, domain string) DomainChec
 	if shouldRetryProbe(on, err) {
 		select {
 		case <-time.After(probeRetryWait):
-			on, err = s.probe(ctx, domain)
+			on, err = s.retryProbe(ctx, domain, err)
 		case <-ctx.Done():
 			err = ctx.Err()
 		}
@@ -379,6 +379,19 @@ func (s *SearchTools) checkDomain(ctx context.Context, domain string) DomainChec
 		return c
 	}
 	return s.checkExtract(ctx, c, on[:min(len(on), maxSamples)])
+}
+
+// retryProbe is checkDomain's second probe. A retry that asked no instance,
+// every one of a pool resting from refusals other probes of the check drew
+// meanwhile, says nothing about the site: it keeps the first probe's error,
+// the answers of the instances that did search it, for
+// disambiguateEnginesDown to judge.
+func (s *SearchTools) retryProbe(ctx context.Context, domain string, first error) ([]SearchResult, error) {
+	on, err := s.probe(ctx, domain)
+	if first != nil && SearchResting(err) {
+		return nil, first
+	}
+	return on, err
 }
 
 // probe searches the domain for itself and keeps the results on it.

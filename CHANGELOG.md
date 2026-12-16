@@ -5,6 +5,18 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- With several SearXNG instances (a comma-separated `SEARXNG_URL` or `auto`),
+  the `--domains` check now reports a site `unindexed` when every instance
+  answered with no pages and unresponsive upstream engines, and another site
+  in the list (or the shared `site:` check) found pages, as it already did
+  with a single instance. It used to say the site was not searched because
+  every instance had "refused within the last minutes". An instance that
+  answers with its upstream engines down is no longer set aside for two
+  minutes as if it had refused; the next search asks it again. A refusal
+  still sets it aside, and a site an instance refused stays `search-failed`.
+
 ## [0.60.0] - 2026-12-15
 
 ### Changed

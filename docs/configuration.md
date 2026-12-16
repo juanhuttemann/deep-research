@@ -594,10 +594,12 @@ Which mode a run uses is decided by what is configured:
   - With more than one instance (`auto`, or a list), one that fails a query
     is not asked again for a while: ten minutes after a challenge, a `403`
     or no answer at its address, two minutes after a rate limit, timeout or
-    other error. A query whose every instance is resting fails at once
-    instead of waiting through each. A single instance never rests. When a
-    whole pool fails, the error counts the failures by kind
-    (`all 10 public SearXNG instances failed: 9 challenged, 1 timed out`).
+    other error. One that answers with no results and its upstream engines
+    down (a suspended or CAPTCHA'd Google, say) does not rest: it answered,
+    and the next query asks it again. A query whose every instance is
+    resting fails at once instead of waiting through each. A single
+    instance never rests. When a whole pool fails, the error counts the
+    failures by kind (`all 10 public SearXNG instances failed: 9 challenged, 1 timed out`).
     Once a query finds every instance resting, its sub-agent sends no more
     queries and the follow-up round is skipped, since none of them would ask
     anything. An instance whose answer was all off-topic rests two minutes
