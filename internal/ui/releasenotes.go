@@ -19,9 +19,21 @@ import (
 const (
 	notesReleases = 3
 	notesItems    = 5
-	// notesWidth clips the lines when the output is no terminal to measure.
+	// notesRows bounds a release's bullet rows once they wrap: the
+	// changelog's bullets run to several sentences, and five of them at 60
+	// columns filled a screen. Bullets past it are counted, never cut.
+	notesRows = 12
+	// notesMinText is the narrowest text column worth wrapping beside the
+	// section lead; below it the lead takes a row of its own.
+	notesMinText = 12
+	// notesWidth wraps the lines when the output is no terminal to measure.
 	notesWidth = 100
 )
+
+// codeSpace stands for a space (or line ending) inside a code span while a
+// bullet is split into words, so the wrap cannot break `--plan FILE` in
+// two. A private-use rune: a changelog has no reason to hold one.
+const codeSpace = '\uE000'
 
 // UpdateOutcome is what drsh update found, in ui's terms: ui renders it but
 // cannot import the update package.
@@ -80,11 +92,16 @@ type noteRelease struct {
 	items         []noteItem
 }
 
-type noteItem struct{ kind, text string }
+type noteItem struct {
+	kind, text string
+	// words are text's unbreakable pieces: a code span is one, spaces and
+	// all.
+	words []string
+}
 
 // ReleaseNotes renders Keep a Changelog sections, newest first, as one
-// heading per release and one clipped line per top-level bullet, marked with
-// its section (added, changed, fixed…). Nested bullets and free prose are
+// heading per release and each top-level bullet wrapped to the width, marked
+// with its section (added, changed, fixed…). Nested bullets and free prose are
 // left to the full changelog at link. width is the terminal's, or 0 when
 // there is none. It returns "" when notes hold no release.
 func ReleaseNotes(notes, link string, width int, color bool) string {
@@ -117,23 +134,84 @@ func writeRelease(b *strings.Builder, r noteRelease, width int, t Theme) {
 		head += "  " + t.dim(r.date)
 	}
 	b.WriteString(clip(head, width-1) + "\n")
-	shown := r.items[:min(len(r.items), notesItems)]
+	items := r.items[:min(len(r.items), notesItems)]
 	col := 0
-	for _, it := range shown {
+	for _, it := range items {
 		col = max(col, len(it.kind))
 	}
-	for _, it := range shown {
-		lead := "    "
-		if col > 0 {
-			lead += kindColor(t, it.kind, fmt.Sprintf("%-*s", col, it.kind)) + "  "
+	shown, used := 0, 0
+	for _, it := range items {
+		rows := noteRows(it, col, width, t)
+		// The first bullet is shown whatever its length: a release must say
+		// something, and a bullet is never cut partway.
+		if shown > 0 && used+len(rows) > notesRows {
+			break
 		}
-		// The whole row is clipped, its lead included: on a narrow terminal
-		// a floor for the text alone made the row wrap.
-		b.WriteString(clip(lead+it.text, width-1) + "\n")
+		for _, row := range rows {
+			b.WriteString(row + "\n")
+		}
+		shown, used = shown+1, used+len(rows)
 	}
-	if n := len(r.items) - len(shown); n > 0 {
+	if n := len(r.items) - shown; n > 0 {
 		b.WriteString(clip("    "+t.dim(fmt.Sprintf("… %d more", n)), width-1) + "\n")
 	}
+}
+
+// noteRows is one bullet wrapped under its section lead, continuation rows
+// indented to the text column. Clipped, every bullet's sentence stopped
+// partway, at the part that said what changed. On a terminal too narrow
+// for text beside the lead, the lead takes its own row and the text wraps
+// under it; the final clip only bites on one too narrow for anything.
+func noteRows(it noteItem, col, width int, t Theme) []string {
+	lead := "    "
+	if col > 0 {
+		lead += kindColor(t, it.kind, fmt.Sprintf("%-*s", col, it.kind)) + "  "
+	}
+	var rows []string
+	indent := dispWidth(lead)
+	if width-1-indent < notesMinText {
+		rows, lead, indent = append(rows, clip(lead, width-1)), "      ", 6
+	}
+	for i, line := range wrapNote(it.words, max(width-1-indent, 1)) {
+		if i > 0 {
+			lead = strings.Repeat(" ", indent)
+		}
+		rows = append(rows, clip(lead+line, width-1))
+	}
+	return rows
+}
+
+// wrapNote fills lines of at most width columns with words, whole. A word
+// wider than a line (a long code span or URL) is left to wrapWords, which
+// breaks it at its spaces, or hard, rather than let it overflow.
+func wrapNote(words []string, width int) []string {
+	var lines []string
+	line, lineW := "", 0
+	for _, w := range words {
+		ww := dispWidth(w)
+		if ww > width {
+			if line != "" {
+				lines = append(lines, line)
+			}
+			lines = append(lines, wrapWords(w, width)...)
+			line, lineW = "", 0
+			continue
+		}
+		if line != "" && lineW+1+ww > width {
+			lines = append(lines, line)
+			line, lineW = "", 0
+		}
+		if line != "" {
+			line += " "
+			lineW++
+		}
+		line += w
+		lineW += ww
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 func kindColor(t Theme, kind, s string) string {
@@ -186,7 +264,7 @@ func parseReleaseNotes(notes string) []noteRelease {
 	return releases
 }
 
-// listItems is one line per item of l, from the item's first paragraph.
+// listItems is one note per item of l, from the item's first paragraph.
 // An empty item says nothing and is skipped.
 func listItems(l *ast.List, kind string, src []byte) []noteItem {
 	var items []noteItem
@@ -195,8 +273,9 @@ func listItems(l *ast.List, kind string, src []byte) []noteItem {
 		if first == nil || first.Kind() == ast.KindList {
 			continue
 		}
-		if s := inlinePlain(first, src); s != "" {
-			items = append(items, noteItem{kind: kind, text: s})
+		marked := inlineMarked(first, src)
+		if s := unmark(marked); s != "" {
+			items = append(items, noteItem{kind: kind, text: s, words: markedWords(marked)})
 		}
 	}
 	return items
@@ -208,6 +287,12 @@ func listItems(l *ast.List, kind string, src []byte) []noteItem {
 // would print "Refine…" as "Refine...". Control characters are spaces (see
 // noControl).
 func inlinePlain(n ast.Node, src []byte) string {
+	return unmark(inlineMarked(n, src))
+}
+
+// inlineMarked is inlinePlain with each space inside a code span written
+// as codeSpace.
+func inlineMarked(n ast.Node, src []byte) string {
 	var sb strings.Builder
 	_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -216,6 +301,22 @@ func inlinePlain(n ast.Node, src []byte) string {
 		return noteNode(&sb, c, src), nil
 	})
 	return strings.TrimSpace(strings.Map(noControl, sb.String()))
+}
+
+func unmark(s string) string {
+	return strings.TrimSpace(strings.ReplaceAll(s, string(codeSpace), " "))
+}
+
+// markedWords splits a marked text at its spaces, keeping each code span
+// whole.
+func markedWords(s string) []string {
+	var words []string
+	for f := range strings.FieldsSeq(s) {
+		if w := unmark(f); w != "" {
+			words = append(words, w)
+		}
+	}
+	return words
 }
 
 // noControl turns a control character into a space. A line ending inside a
@@ -253,6 +354,15 @@ func decodeProse(b []byte) string {
 	})
 }
 
+// codeSpaces marks a code span's spaces and line endings, which the reader
+// sees as spaces, so the wrap keeps the span on one row.
+func codeSpaces(r rune) rune {
+	if r == ' ' || unicode.IsControl(r) {
+		return codeSpace
+	}
+	return r
+}
+
 func noteNode(sb *strings.Builder, n ast.Node, src []byte) ast.WalkStatus {
 	switch t := n.(type) {
 	case *ast.Text:
@@ -265,7 +375,7 @@ func noteNode(sb *strings.Builder, n ast.Node, src []byte) ast.WalkStatus {
 	case *ast.CodeSpan:
 		for c := t.FirstChild(); c != nil; c = c.NextSibling() {
 			if tx, ok := c.(*ast.Text); ok {
-				sb.Write(tx.Segment.Value(src))
+				sb.WriteString(strings.Map(codeSpaces, string(tx.Segment.Value(src))))
 			}
 		}
 		return ast.WalkSkipChildren

@@ -1873,9 +1873,11 @@ installed binary untouched. It reads no config and needs no API key.
 Both print "What's new:" when a newer release is available for a released
 build, a short summary of the releases between yours and the
 latest, read from that release's `CHANGELOG.md`: the newest three releases,
-each with up to five of its entries on one line apiece, marked `added`,
-`changed`, `fixed` or `removed`, cut to the terminal's width, then a link to
-the full changelog. When the changelog cannot be read the update goes ahead
+each with up to five of its entries, marked `added`, `changed`, `fixed` or
+`removed` and wrapped to the terminal's width (100 columns when the output is
+not a terminal), then a link to the full changelog. An entry is never cut:
+a release shows as many whole entries as fit in twelve lines, its first
+always, and counts the others in `… N more`. When the changelog cannot be read the update goes ahead
 without it.
 
 On a terminal, a spinner on stderr names the step under way: checking the

@@ -7710,3 +7710,27 @@ func TestReshapeLeavesOutAKeyFigureTheAnswerWasDecidedAgainst(t *testing.T) {
 		t.Error("the saved run changed")
 	}
 }
+
+// drsh update clipped each "What's new" bullet to one row, so at 120
+// columns a long bullet stopped with an ellipsis partway through the
+// sentence that said what changed.
+func TestReleaseNotesShowALongBulletWholeAtAWideTerminal(t *testing.T) {
+	text := "The widget export writes every gadget's settings to one file wherever it is started, " +
+		"and `--bare --no-gadgets` writes the widget alone; the gadgets' own files stay where they were, " +
+		"so a later import still finds the settings it belongs with."
+	notes := "## [0.9.0] - 2026-10-21\n\n### Added\n\n- " + text + "\n"
+	for _, color := range []bool{false, true} {
+		got := ReleaseNotes(notes, "", 120, color)
+		if rows := strings.Count(got, "\n"); rows < 2 {
+			t.Errorf("colour %v: bullet not wrapped:\n%s", color, got)
+		}
+		for _, row := range strings.Split(got, "\n") {
+			if w := dispWidth(row); w >= 120 || strings.HasSuffix(stripANSI(row), "…") {
+				t.Errorf("colour %v: row %q is %d columns or clipped", color, row, w)
+			}
+		}
+		if want := strings.ReplaceAll(text, "`", ""); bulletText(got) != want {
+			t.Errorf("colour %v: bullet reads %q, want %q", color, bulletText(got), want)
+		}
+	}
+}

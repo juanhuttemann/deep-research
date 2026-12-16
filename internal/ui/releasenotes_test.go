@@ -68,16 +68,81 @@ func TestReleaseNotesJoinsWrappedBulletsAndDropsNestedOnes(t *testing.T) {
 	}
 }
 
-func TestReleaseNotesClipsToTheWidth(t *testing.T) {
-	notes := "## [0.6.0]\n\n### Fixed\n\n- " + strings.Repeat("word ", 40) + "\n"
-	got := ReleaseNotes(notes, "", 50, false)
-	line := strings.Split(got, "\n")[1]
-	if w := dispWidth(line); w >= 50 || !strings.HasSuffix(line, "…") {
-		t.Errorf("line %q is %d columns, want under 50 and ending in an ellipsis", line, w)
+// bulletText is the words of a rendered release's bullet rows, leads
+// and the heading dropped, so a test can see that wrapping lost nothing.
+func bulletText(rendered string) string {
+	var words []string
+	for _, row := range strings.Split(stripANSI(rendered), "\n")[1:] {
+		f := strings.Fields(row)
+		if len(f) > 0 && (f[0] == "fixed" || f[0] == "changed" || f[0] == "added") {
+			f = f[1:]
+		}
+		words = append(words, f...)
 	}
-	// No terminal to measure: a fixed width, still one line per bullet.
-	if line := strings.Split(ReleaseNotes(notes, "", 0, false), "\n")[1]; dispWidth(line) >= notesWidth {
-		t.Errorf("line %q is not clipped without a terminal", line)
+	return strings.Join(words, " ")
+}
+
+func TestReleaseNotesWrapToTheWidth(t *testing.T) {
+	text := strings.TrimSpace(strings.Repeat("word ", 40))
+	notes := "## [0.6.0]\n\n### Fixed\n\n- " + text + "\n"
+	// 0: no terminal to measure, a fixed width, and still wrapped.
+	for _, width := range []int{50, 0} {
+		limit := width
+		if limit == 0 {
+			limit = notesWidth
+		}
+		got := ReleaseNotes(notes, "", width, false)
+		rows := strings.Split(got, "\n")
+		if len(rows) < 3 {
+			t.Errorf("width %d: %d rows, want the bullet wrapped:\n%s", width, len(rows), got)
+		}
+		for i, row := range rows {
+			if w := dispWidth(row); w >= limit || strings.HasSuffix(row, "…") {
+				t.Errorf("width %d: row %q is %d columns or clipped", width, row, w)
+			}
+			if i > 1 && !strings.HasPrefix(row, strings.Repeat(" ", len("    fixed  "))+"word") {
+				t.Errorf("width %d: continuation %q is not under the text column", width, row)
+			}
+		}
+		if bulletText(got) != text {
+			t.Errorf("width %d: bullet reads %q, want %q", width, bulletText(got), text)
+		}
+	}
+}
+
+// The wrap breaks between words, never inside a code span: half a flag on
+// each row reads as two flags.
+func TestReleaseNotesWrapKeepsCodeSpansWhole(t *testing.T) {
+	notes := "## [0.6.0]\n\n### Added\n\n- " + strings.Repeat("pad ", 7) + "run `--plan FILE --refine x` for scripts\n"
+	got := stripANSI(ReleaseNotes(notes, "", 50, false))
+	if !strings.Contains(got, "--plan FILE --refine x") {
+		t.Errorf("code span split across rows:\n%s", got)
+	}
+}
+
+// Wrapped, five long bullets filled a screen; past the row budget whole
+// bullets are counted instead, and the first is shown whatever its length.
+func TestReleaseNotesKeepARowBudget(t *testing.T) {
+	// Four rows each at 60 columns: three fill the budget.
+	long := strings.TrimSpace(strings.Repeat("word ", 30))
+	var b strings.Builder
+	b.WriteString("## [0.6.0]\n\n### Fixed\n\n")
+	for range 4 {
+		b.WriteString("- " + long + "\n")
+	}
+	got := ReleaseNotes(b.String(), "", 60, false)
+	rows := strings.Split(got, "\n")
+	if last := strings.TrimSpace(rows[len(rows)-1]); last != "… 1 more" {
+		t.Errorf("last row %q, want … 1 more:\n%s", last, got)
+	}
+	if bullets := len(rows) - 2; bullets > notesRows {
+		t.Errorf("%d bullet rows, budget %d:\n%s", bullets, notesRows, got)
+	}
+	huge := strings.TrimSpace(strings.Repeat("word ", 200))
+	got = ReleaseNotes("## [0.6.0]\n\n### Fixed\n\n- "+huge+"\n- short\n", "", 60, false)
+	rows = strings.Split(got, "\n")
+	if len(rows)-2 <= notesRows || strings.TrimSpace(rows[len(rows)-1]) != "… 1 more" {
+		t.Errorf("first bullet not shown whole, or the second not counted:\n%s", got)
 	}
 }
 
@@ -144,21 +209,28 @@ func TestReleaseNotesSurvivesAnEmptyItem(t *testing.T) {
 }
 
 // A floor of ten columns for the text alone made a row 23 cells wide on a
-// 20-column terminal, and the row wrapped.
+// 20-column terminal, and the row wrapped. Wrapped, the bullet's words all
+// show, under a lead that takes its own row when the text has no room
+// beside it.
 func TestReleaseNotesFitANarrowTerminal(t *testing.T) {
-	notes := "## [0.9.0] - 2026-10-21\n\n### Changed\n\n- " + strings.Repeat("word ", 20) + "\n" +
+	text := strings.TrimSpace(strings.Repeat("word ", 20))
+	notes := "## [0.9.0] - 2026-10-21\n\n### Changed\n\n- " + text + "\n" +
 		release("0.8.0", 7) + release("0.7.0", 1) + release("0.6.0", 1)
 	for _, color := range []bool{false, true} {
+		got := ReleaseNotes(notes, "", 20, color)
 		// The link is the one row left whole: half a URL leads nowhere.
-		for _, line := range strings.Split(ReleaseNotes(notes, "", 20, color), "\n") {
+		for _, line := range strings.Split(got, "\n") {
 			if w := dispWidth(line); w >= 20 {
 				t.Errorf("colour %v: %q is %d columns on a 20-column terminal", color, line, w)
 			}
 		}
+		first := got[:strings.Index(got, "v0.8.0")]
+		if words := bulletText(strings.TrimRight(first, "\n ")); words != text {
+			t.Errorf("colour %v: bullet reads %q, want %q", color, words, text)
+		}
 	}
 }
 
-// Stripping ** everywhere turned the glob **/*.go in a code span into /*.go.
 func TestReleaseNotesKeepCodeSpansLiteral(t *testing.T) {
 	notes := "## [0.6.0]\n\n### Fixed\n\n- **bold** matches `**/*.go` and `__init__`\n"
 	got := ReleaseNotes(notes, "", 120, false)

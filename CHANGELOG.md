@@ -5,6 +5,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- `drsh update`'s "What's new" entries now wrap to the terminal's width,
+  continued under the entry's text, instead of each being cut to one line
+  that ended in `…` partway through what changed. To keep the summary short,
+  a release shows as many whole entries as fit in about twelve lines and
+  counts the rest in `… N more`; its first entry is always shown in full.
+
 ### Fixed
 
 - A report's Key figures no longer list a computed figure the answer was
