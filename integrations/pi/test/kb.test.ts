@@ -165,6 +165,40 @@ test("a check reads as each earlier run of the question, or as none", () => {
 	assert.deepEqual(earlierLines(withRel), []);
 });
 
+// drsh 0.58 gives each run its depth, confidence and blocked count, null
+// where the run's file does not say; the check copy names them in drsh's
+// words, and a drsh without them still reads.
+test("a check names each run's confidence and blocked count where its file has them", () => {
+	const res = readKB<CheckResult>(ok(checkJSON()), "check");
+	// The fixture's run has null confidence and 0 blocked: nothing extra.
+	assert.match(checkText(res), /2026-03-01 · complete · run-1\/How-do-glaciers\.json/);
+	const rated = { ...res.runs[0], depth: "standard", confidence: "medium", blocked: 2 };
+	const both: CheckResult = { ...res, runs: [rated, { ...rated, confidence: null, blocked: 1 }, { ...rated, blocked: 0 }] };
+	const text = checkText(both);
+	assert.match(text, /- 2026-03-01 · complete · medium confidence · 2 blocked · run-1\/How-do-glaciers\.json/);
+	assert.match(text, /- 2026-03-01 · complete · 1 blocked · run-1/);
+	assert.match(text, /- 2026-03-01 · complete · medium confidence · run-1/);
+	assert.ok(!/standard/.test(text), "depth is not shown");
+	assert.equal(earlierLines(both)[2], "  2026-03-01 · complete · medium confidence · 2 blocked · run-1/How-do-glaciers.json");
+	const related: CheckResult = { ...res, runs: [], total: 0, related: [{ ...rated, question: "Glacier carving of fjords", state: "stopped" }] };
+	assert.match(checkText(related), /- 2026-03-01 · stopped, can be resumed · medium confidence · 2 blocked · run-1\/How-do-glaciers\.json · "Glacier carving of fjords"/);
+
+	// An older drsh sends none of the fields.
+	const legacy = JSON.parse(checkJSON());
+	for (const r of legacy.runs) {
+		delete r.depth;
+		delete r.confidence;
+		delete r.blocked;
+	}
+	assert.equal(checkText(readKB<CheckResult>(ok(JSON.stringify(legacy)), "check")), checkText(res));
+	for (const bad of [{ blocked: "2" }, { blocked: -1 }, { blocked: 1.5 }, { confidence: 3 }, { depth: 1 }]) {
+		const env = { ...res, runs: [{ ...res.runs[0], ...bad }] };
+		assert.throws(() => readKB(ok(JSON.stringify(env)), "check"), /incomplete answer/, JSON.stringify(bad));
+		const rel = { ...res, runs: [], total: 0, related: [{ ...res.runs[0], ...bad }] };
+		assert.throws(() => readKB(ok(JSON.stringify(rel)), "check"), /incomplete answer/, JSON.stringify(bad));
+	}
+});
+
 // drsh 0.44 names the reader that saved a capture's text; a capture from
 // an earlier run has none, and both are captures.
 test("a shown capture reads with its reader named or unrecorded", () => {

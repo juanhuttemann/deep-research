@@ -8,6 +8,14 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- The earlier and related runs research_kb check lists, and the earlier
+  runs under the plan, now give each run's confidence and how many of its
+  conclusions and recommendations the fact-check blocked ("medium
+  confidence · 2 blocked"), as drsh shows them, when the run's file says
+  (drsh 0.58.0 or newer).
+
 ### Fixed
 
 - With a drsh newer than 0.60.2, the agent is no longer told a computed

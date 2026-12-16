@@ -73,7 +73,19 @@ export type ShowResult = { kb: 1; capture: Capture | null; error: KBError | null
 
 // An earlier run of the same question: complete, failed (saved with an
 // error, its report incomplete) or stopped (a checkpoint, resumable).
-type Asked = { path: string; question: string; title: string | null; run_date: string | null; state: "complete" | "failed" | "stopped" };
+// depth, confidence and blocked (the conclusions and recommendations the
+// fact-check did not approve) are null where the run's file does not say,
+// and absent from a drsh older than them.
+type Asked = {
+	path: string;
+	question: string;
+	title: string | null;
+	run_date: string | null;
+	state: "complete" | "failed" | "stopped";
+	depth?: string | null;
+	confidence?: string | null;
+	blocked?: number | null;
+};
 
 export type CheckResult = { kb: 1; question: string; root: string; runs: Asked[]; total: number; related?: Asked[]; skipped: Skip[]; unread?: number; error: KBError | null };
 
@@ -130,7 +142,15 @@ function wholeSearch(s: SearchResult): boolean {
 }
 
 const states = new Set(["complete", "failed", "stopped"]);
-const wholeAsked = (r: unknown) => wholeRun(r) && states.has((r as Asked).state) && ((r as Asked).run_date === null || typeof (r as Asked).run_date === "string");
+const optional = (v: unknown, ok: (v: unknown) => boolean) => v === undefined || v === null || ok(v);
+const isString = (v: unknown) => typeof v === "string";
+const wholeAsked = (r: unknown) =>
+	wholeRun(r) &&
+	states.has((r as Asked).state) &&
+	((r as Asked).run_date === null || typeof (r as Asked).run_date === "string") &&
+	optional((r as Asked).depth, isString) &&
+	optional((r as Asked).confidence, isString) &&
+	optional((r as Asked).blocked, wholeCount);
 
 function wholeCheck(c: CheckResult): boolean {
 	return (
@@ -301,8 +321,20 @@ export function showText(res: ShowResult): string {
 
 const stateLabel = { complete: "complete", failed: "failed, report incomplete", stopped: "stopped, can be resumed" } as const;
 
+// qualityNote is a run's confidence and, when the fact-check blocked any,
+// how many of its conclusions and recommendations, in drsh's words
+// (ui.QualityNote): "medium confidence · 2 blocked", "" where its file
+// says neither. Depth is left out, as the serve page leaves it out.
+function qualityNote(r: Asked): string {
+	const parts: string[] = [];
+	if (r.confidence) parts.push(`${r.confidence} confidence`);
+	if (r.blocked) parts.push(`${r.blocked} blocked`);
+	return parts.join(" · ");
+}
+
 function askedLine(r: Asked): string {
-	return `${date(r.run_date)} · ${stateLabel[r.state] ?? r.state} · ${r.path}`;
+	const note = qualityNote(r);
+	return `${date(r.run_date)} · ${stateLabel[r.state] ?? r.state}${note ? ` · ${note}` : ""} · ${r.path}`;
 }
 
 // checkText is a check as the model reads it: whether this exact question
