@@ -5,6 +5,13 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- A report edit proposed at the `ask ▸` box and not saved yet now survives
+  `/model`: `/diff` shows it, `/save` keeps it and `/discard` drops it on the
+  new model, which is told it is pending. A model switch used to drop it
+  silently, and `/save` then answered that no edit was pending.
+
 ## [0.60.1] - 2026-12-15
 
 ### Fixed

@@ -204,7 +204,8 @@ runs it.
 - `/model` lists the model runs use and the ones picked before it, newest
   first; `other model…` opens the [`drsh model`](#setup) picker. The pick is
   saved as `drsh model` saves it (`model.json` keeps the last ten under
-  `recent`), and the next run and the open report's questions use it. A
+  `recent`), and the next run and the open report's questions use it; an
+  edit of the report proposed and not saved yet stays pending. A
   model set in the environment (`OPENAI_MODEL`, `.env`) still wins, and the
   switch says so.
 - `/kb` (or `/kb <query>`) searches saved captures offline in `--reports`,

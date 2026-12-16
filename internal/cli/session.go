@@ -213,8 +213,13 @@ func (s *session) leave() {
 // open takes questions about the run h is of, under the conversation so
 // far. A chat that cannot start costs the questions, not the run.
 func (s *session) open(h *history, m *ui.Meta, turns []agent.Turn) bool {
+	return s.openOn(h, m, turns, nil)
+}
+
+// openOn is open editing the report with ed, nil for a new editor.
+func (s *session) openOn(h *history, m *ui.Meta, turns []agent.Turn, ed *ui.Editor) bool {
 	s.leave()
-	chat, err := chatWith(s.d, h, m, turns)
+	chat, err := chatWith(s.d, h, m, turns, ed)
 	if err != nil {
 		h.close()
 		s.say(fmt.Sprintf("Questions about this report are unavailable: %v", err))
@@ -481,8 +486,12 @@ func (s *session) reconnect(d Deps) {
 		return
 	}
 	// What edit commands did before the first question goes with the
-	// conversation to the new model, which has no turn to find it on.
-	h, was, turns, before := s.chat.history, s.chat.m, s.chat.chat.Turns, s.chat.before
+	// conversation to the new model, which has no turn to find it on. So
+	// does its editor: the edit pending lives only there, and a new one
+	// left "/save keeps it" on the screen with nothing to save. Its next
+	// Begin drops the edit, and says so, if another session changed the
+	// report meanwhile.
+	h, was, turns, before, ed := s.chat.history, s.chat.m, s.chat.chat.Turns, s.chat.before, s.chat.ed
 	s.run, s.chat = "", nil
 	m, err := h.load()
 	if err == nil && ui.SameRun(m, was) != nil {
@@ -492,7 +501,7 @@ func (s *session) reconnect(d Deps) {
 	if err != nil {
 		h.close()
 		s.say(err.Error())
-	} else if s.open(h, m, turns) {
+	} else if s.openOn(h, m, turns, ed) {
 		s.chat.before = before
 	}
 }

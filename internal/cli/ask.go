@@ -254,7 +254,7 @@ func chatAbout(d Deps, path string, fresh bool, errOut io.Writer) (*talk, error)
 	if !fresh {
 		turns = h.turns(m, errOut)
 	}
-	t, err := chatWith(d, h, m, turns)
+	t, err := chatWith(d, h, m, turns, nil)
 	if err != nil {
 		h.close()
 	}
@@ -262,11 +262,13 @@ func chatAbout(d Deps, path string, fresh bool, errOut io.Writer) (*talk, error)
 }
 
 // chatWith is chatAbout for a run already read, under the conversation so
-// far.
-func chatWith(d Deps, h *history, m *ui.Meta, turns []agent.Turn) (*talk, error) {
-	ed, err := ui.NewEditor(h.path, m)
-	if err != nil {
-		return nil, err
+// far, editing the report with ed, or a new editor when ed is nil.
+func chatWith(d Deps, h *history, m *ui.Meta, turns []agent.Turn, ed *ui.Editor) (*talk, error) {
+	if ed == nil {
+		var err error
+		if ed, err = ui.NewEditor(h.path, m); err != nil {
+			return nil, err
+		}
 	}
 	name := filepath.Base(h.path)
 	ours := func() (string, error) { return ui.RunID(m), h.ours(m) }

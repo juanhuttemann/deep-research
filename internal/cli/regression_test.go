@@ -2360,3 +2360,44 @@ func TestKBCtrlCLeavesEveryPicker(t *testing.T) {
 		})
 	}
 }
+
+// /model reconnected the conversation with a new editor, and the edit
+// pending lived only in the old one: the note above still said "/save keeps
+// it", but /diff and /save answered that no edit was pending. The new model
+// takes up the edit, and is told it is pending.
+func TestPendingEditSurvivesAModelSwitch(t *testing.T) {
+	first, asked := toolProvider(t, proposeStep, [2]string{"", "Proposed."})
+	second, bodies := toolProvider(t, [2]string{"", "It says quick."})
+	path, _ := editCmdRun(t)
+	cmd := New(func() (Deps, error) { return Deps{}, nil })
+	var out, errOut bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetContext(t.Context())
+	s := newSession(cmd, editCmdDeps(first), false)
+	t.Cleanup(s.leave)
+	s.reopen(path)
+	s.ask("Say quick")
+	s.reconnect(editCmdDeps(second))
+	out.Reset()
+	s.editCommand("/diff")
+	if !strings.Contains(out.String(), proposedDiff) {
+		t.Errorf("/diff after the switch did not show the edit:\nstdout %q\nstderr %q", out.String(), errOut.String())
+	}
+	s.ask("What does the edit say?")
+	s.editCommand("/save")
+	if len(*asked) != 2 || len(*bodies) != 1 {
+		t.Fatalf("%d requests to the first model and %d to the second, want 2 and 1", len(*asked), len(*bodies))
+	}
+	wantRequest(t, *bodies, 0, []string{"is pending, not saved", "Acme is quick."}, nil)
+	if strings.Contains(errOut.String(), "no edit is pending") || !strings.Contains(out.String(), "Saved revision 1.") {
+		t.Errorf("/save after the switch:\nstdout %q\nstderr %q", out.String(), errOut.String())
+	}
+	e, err := ui.LoadEdits(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := e.Active(); r == nil || r.Report != "Acme is quick." {
+		t.Errorf("revision in effect = %+v, want the edit proposed before the switch", r)
+	}
+}
