@@ -6174,6 +6174,27 @@ func TestRoundedAndUncitedFiguresStayBlocked(t *testing.T) {
 	}
 }
 
+// A conclusion saying the kiln runs "24/7", or giving as 9 the settings its
+// claim writes as "nine", was blocked as stating figures no claim states. A
+// "-1" flag against a claim's "level 1" stays blocked: the sign is data.
+func TestIdiomsAndNumberWordsPassTheFigureGate(t *testing.T) {
+	claims := map[string]agent.Claim{
+		"c1": {ID: "c1", Text: "The small kiln has nine firing settings and can run all day."},
+		"c2": {ID: "c2", Text: "Kiln firmware 2.3.4 at level 1 fires fastest."},
+	}
+	for _, tc := range []struct{ name, statement, want string }{
+		{"idiom", "The small kiln can run 24/7.", ""},
+		{"number word", "The small kiln has 9 firing settings.", ""},
+		{"signed flag", "Use kiln firmware 2.3.4 -1 for the fastest firing.", "it states -1, which none of its claims states"},
+	} {
+		r := &agent.Recommendation{Statement: tc.statement, Claims: []string{"c1", "c2"}}
+		got := strings.Join(unstatedNonQuestionFigures(r, &agent.Analysis{}, claims, "Which kiln is faster?"), "; ")
+		if got != tc.want {
+			t.Errorf("%s: blocked for %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 // A blocked conclusion narrowed into an approved one was printed beside it.
 func TestARevisionRepeatingAnApprovedConclusionIsBlocked(t *testing.T) {
 	a := repeatedConclusion()

@@ -167,3 +167,65 @@ func TestALineAlwaysShowsTheLabelsToKeep(t *testing.T) {
 		t.Errorf("%d bars, labels %s; want a row for each year", len(bars), labels)
 	}
 }
+
+// "Runs 24/7" was blocked for stating 24 and 7, which no claim stated: the
+// idiom says always and is no figure. A slashed number that is not the idiom
+// is still read.
+func TestTheIdiom247NeedsNoClaim(t *testing.T) {
+	for _, text := range []string{"The kiln can fire 24/7.", "It is staffed 24/7/365, unlike the old one", "(24/7) support"} {
+		if got := Unstated(text, "The kiln fires loads all day."); len(got) != 0 {
+			t.Errorf("Unstated(%q) = %v, want the idiom accepted", text, got)
+		}
+	}
+	for _, tc := range []struct{ text, want string }{
+		{"Fill it 3/4 full.", "3 4"},
+		{"It fires 124/7 loads.", "124 7"},
+		{"Ratio 24/75 wins.", "24 75"},
+		{"Ratio 24/7.5 wins.", "24 7.5"},
+		{"Ratio 1.24/7 wins.", "1.24 7"},
+	} {
+		if got := strings.Join(Unstated(tc.text, "The kiln fires loads all day."), " "); got != tc.want {
+			t.Errorf("Unstated(%q) = %q, want %q", tc.text, got, tc.want)
+		}
+	}
+}
+
+// "The press has 9 settings" was blocked against a claim saying "nine
+// settings": a claim that writes a number as an English word states it.
+func TestANumberWordStatesItsDigit(t *testing.T) {
+	for _, tc := range []struct{ text, source string }{
+		{"The press has 9 settings.", "The press has nine settings."},
+		{"It offers 12 presets and 40 modes", "Twelve presets; forty modes."},
+		{"A 9-level dial", "a nine-level dial"},
+	} {
+		if got := Unstated(tc.text, tc.source); len(got) != 0 {
+			t.Errorf("Unstated(%q, %q) = %v, want the number word to state it", tc.text, tc.source, got)
+		}
+	}
+	// "one" is mostly a pronoun, "zero" is left out with it, a compound
+	// ("twenty-five") states neither of its parts, and a word in another
+	// language states nothing.
+	for _, tc := range []struct{ text, source, want string }{
+		{"It is 1 of the fastest.", "It is one of the fastest.", "1"},
+		{"It has 0 faults.", "It has zero faults.", "0"},
+		{"It has 5 slots.", "It has twenty-five slots.", "5"},
+		{"It has 25 slots.", "It has twenty-five slots.", "25"},
+		{"It has 20 options.", "It has twenty-one options.", "20"},
+		{"It lasts 30 days.", "It lasts thirty-one days.", "30"},
+		{"It has 1 option.", "It has twenty-one options.", "1"},
+		{"Tiene 9 niveles.", "Tiene nueve niveles.", "9"},
+		{"It has 10 slots.", "It has nine slots.", "10"},
+	} {
+		if got := strings.Join(Unstated(tc.text, tc.source), " "); got != tc.want {
+			t.Errorf("Unstated(%q, %q) = %q, want %q", tc.text, tc.source, got, tc.want)
+		}
+	}
+}
+
+// A level flag ("-1") against a claim saying "level 1" stays blocked: the
+// sign is data, and -1 is not 1.
+func TestASignedFigureIsNotStatedByItsUnsignedValue(t *testing.T) {
+	if got := strings.Join(Unstated("Use press 2.3.4 -1 for speed", "Press 2.3.4 at level 1 is fastest"), " "); got != "-1" {
+		t.Errorf("Unstated = %q, want -1 blocked", got)
+	}
+}

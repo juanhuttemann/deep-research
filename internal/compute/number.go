@@ -168,9 +168,10 @@ func Unstated(text string, sources ...string) []string {
 	var known []*big.Rat
 	for _, s := range sources {
 		known = append(known, numbersIn(s)...)
+		known = append(known, numberWordsIn(s)...)
 	}
 	var out []string
-	for _, t := range tokens(text) {
+	for _, t := range tokens(withoutIdioms(text)) {
 		// A token that reads as no number ("1.2.3") is an identifier, stated
 		// when a source writes it as it is.
 		stated := slices.ContainsFunc(t.readings, func(v *big.Rat) bool { return containsRat(known, v) }) ||
@@ -180,6 +181,86 @@ func Unstated(text string, sources ...string) []string {
 		}
 	}
 	return out
+}
+
+// numberWords are the English words a claim may write a small number in, so
+// a statement's "9 levels" rests on a claim's "nine levels". English only:
+// other languages stay unmatched, which blocks a figure rather than passing
+// one. "zero" and "one" are left out, "one" being mostly a pronoun ("one of
+// the fastest") that would let an invented 1 through.
+var numberWords = map[string]int64{
+	"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+	"eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
+	"seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40,
+	"fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}
+
+// numberWordsIn are the values of the number words text writes. A word
+// hyphenated to another number word ("twenty-five", "twenty-one") is part of
+// a compound numberWords does not read, so it states neither part; "zero"
+// and "one" count as number words here, or "thirty-one" would state 30. One
+// hyphenated to any other word ("nine-level") still states its number.
+func numberWordsIn(text string) []*big.Rat {
+	var out []*big.Rat
+	chunks := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && r != '-' })
+	for _, chunk := range chunks {
+		var found []int64
+		words := 0
+		for _, part := range strings.Split(chunk, "-") {
+			v, ok := numberWords[part]
+			if ok {
+				found = append(found, v)
+			}
+			if ok || part == "zero" || part == "one" {
+				words++
+			}
+		}
+		if len(found) == 1 && words == 1 {
+			out = append(out, big.NewRat(found[0], 1))
+		}
+	}
+	return out
+}
+
+// idioms are numbers written as a phrase rather than a figure: "24/7" says
+// always, and needs no claim stating 24 or 7. Longest first, so "24/7/365"
+// is taken whole.
+var idioms = []string{"24/7/365", "24/7"}
+
+// withoutIdioms is text with each idiom blanked out, when it stands alone:
+// not inside a longer number or word ("124/7", "24/75", "24/7.5"), so other
+// slashed numbers ("3/4") are still read.
+func withoutIdioms(text string) string {
+	rs := []rune(text)
+	for _, idiom := range idioms {
+		id := []rune(idiom)
+		for k := indexRunes(rs, id, 0); k >= 0; k = indexRunes(rs, id, k+1) {
+			if idiomAlone(rs, k, k+len(id)) {
+				for i := k; i < k+len(id); i++ {
+					rs[i] = ' '
+				}
+			}
+		}
+	}
+	return string(rs)
+}
+
+// idiomAlone reports whether rs[start:end] is not part of a longer token:
+// no word rune or separator-joined digit on either side.
+func idiomAlone(rs []rune, start, end int) bool {
+	if start > 0 {
+		p := rs[start-1]
+		if isWordRune(p) || strings.ContainsRune("/.,", p) && start > 1 && isDigit(rs[start-2]) {
+			return false
+		}
+	}
+	if end < len(rs) {
+		n := rs[end]
+		if isWordRune(n) || strings.ContainsRune("/.,", n) && end+1 < len(rs) && isDigit(rs[end+1]) {
+			return false
+		}
+	}
+	return true
 }
 
 // tokens are text's numeric tokens with their readings (see InText).

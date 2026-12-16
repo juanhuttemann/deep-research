@@ -7,6 +7,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- A conclusion or recommendation is no longer held back for saying something
+  runs "24/7" (or "24/7/365"), nor for writing as a digit a number its claim
+  spells out in English ("9 levels" where the claim says "nine levels", from
+  two to twenty and the tens up to ninety). Both used to be blocked as
+  figures none of its claims states. Number words in other languages, "one"
+  and "zero", and a signed figure such as "-1" against a claim's "1" are
+  still blocked.
+
 - The status of the analysis, follow-up, fact-check, report, answer and
   URL-suggestion calls now moves its clock once a second while the model
   pauses for less than ten seconds, as the clarifying check's and the

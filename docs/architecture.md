@@ -430,7 +430,11 @@ to the checked decision.
   states (in their text, option, criterion or scope) is blocked in
   `blockUnits`: its words are printed as the answer, and the inference
   check only asks whether it follows, so arithmetic done in a statement's
-  own words would reach the answer unchecked. Charts are the program's to
+  own words would reach the answer unchecked. The idiom "24/7" (or
+  "24/7/365") is no number, and a claim writing an English number word
+  from "two" to "twenty", or a tens word to "ninety", states its digit
+  (`compute.Unstated`); a signed figure ("-1") is not stated by its
+  unsigned value. Charts are the program's to
   draw when the numbers are there: `autoCharts` groups the claims with a
   value by criterion and unit and draws the groups the analyzer did not
   chart (a line from three years up, else bars; see `figureGroups`), and `inferValues` gives a claim with no value the
