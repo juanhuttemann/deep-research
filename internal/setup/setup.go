@@ -104,6 +104,9 @@ type Model struct {
 	checkErr error
 	quit     bool
 	keep     bool
+	// width is the terminal's, from its size message; 0 until one comes,
+	// and then nothing is wrapped.
+	width int
 }
 
 // keepID is the Keep row's id; no provider is called that.
@@ -242,6 +245,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		return m, nil
 	case modelsMsg:
 		return m.gotModels(msg)
 	case checkedMsg:
@@ -521,17 +527,19 @@ func (m Model) render() string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString(m.st.title.Render("deep-research · " + m.heading()))
+	// The terminal cuts a line wider than itself, and a heading or the
+	// line under it can hold a URL or a model ID of any length.
+	b.WriteString(styleLines(m.st.title, fit("deep-research · "+m.heading(), m.width, 0)))
 	b.WriteString("\n")
-	if sub := m.subheading(); sub != "" {
-		b.WriteString(sub)
+	if sub, style := m.subheading(); sub != "" {
+		b.WriteString(styleLines(style, fit(sub, m.width, 0)))
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")
 	b.WriteString(m.body())
 	if m.checkErr != nil && m.step != stepCheckFailed {
 		b.WriteString("\n")
-		b.WriteString(m.st.err.Render(m.checkErr.Error()))
+		b.WriteString(styleLines(m.st.err, fit(m.checkErr.Error(), m.width, 0)))
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")
@@ -543,34 +551,35 @@ func (m Model) render() string {
 func (m Model) body() string {
 	switch m.step {
 	case stepProvider, stepModel:
-		return m.list.view(m.st)
+		return m.list.view(m.st, m.width)
 	case stepKey:
 		return m.input.View() + "\n" + m.st.dim.Render("  saved to auth.json, readable only by you") + "\n"
 	case stepModelID, stepBaseURL:
 		return m.input.View() + "\n"
 	case stepLoadModels:
-		return "listing models at " + m.baseURL + "…\n"
+		return fit("listing models at "+m.baseURL+"…", m.width, 0) + "\n"
 	case stepCheck:
-		return "checking " + m.provider.Name + " · " + m.model + " with one request…\n"
+		return fit("checking "+m.provider.Name+" · "+m.model+" with one request…", m.width, 0) + "\n"
 	case stepCheckFailed:
-		return m.st.err.Render("check failed: "+m.checkErr.Error()) + "\n"
+		return styleLines(m.st.err, fit("check failed: "+m.checkErr.Error(), m.width, 0)) + "\n"
 	}
 	return ""
 }
 
-// subheading is the line under the title: the model runs use now, above
-// the providers; where the key comes from, above a provider's models.
-func (m Model) subheading() string {
+// subheading is the line under the title, and its style: the model runs
+// use now, above the providers; where the key comes from, above a
+// provider's models.
+func (m Model) subheading() (string, lipgloss.Style) {
 	switch {
 	case m.step == stepProvider && m.opts.Current.Model != "":
-		return m.st.dim.Render("now: " + m.opts.Current.Provider + " · " + m.opts.Current.Model)
+		return "now: " + m.opts.Current.Provider + " · " + m.opts.Current.Model, m.st.dim
 	case m.step != stepModel || m.provider.ID == catalog.Custom:
-		return ""
+		return "", m.st.dim
 	}
 	if mark := m.keyMark(m.provider); mark != "" {
-		return m.st.ok.Render(mark)
+		return mark, m.st.ok
 	}
-	return m.st.dim.Render("needs a key: asked for when you pick a model")
+	return "needs a key: asked for when you pick a model", m.st.dim
 }
 
 func (m Model) heading() string {

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/juanhuttemann/deep-research/internal/auth"
 	"github.com/juanhuttemann/deep-research/internal/catalog"
@@ -348,4 +350,109 @@ func TestCustomKeyDoesNotFollowToAnotherURL(t *testing.T) {
 	if m.key == "sk-a" {
 		t.Errorf("a's key kept for b")
 	}
+}
+
+// Made-up IDs and URLs longer than an 80-column row: the live catalog and a
+// custom endpoint can name anything.
+var (
+	longModel = "an-org/" + strings.Repeat("very-long-model-name-", 4) + "instruct"
+	longURL   = "https://inference.example.com/" + strings.Repeat("segment/", 8) + "v1"
+)
+
+// squeezed is s without styling or whitespace: a wrapped or broken line
+// still holds all of its text.
+func squeezed(s string) string { return strings.Join(strings.Fields(ansi.Strip(s)), "") }
+
+// fits fails when a line of view is wider than width, or when a text
+// meant to be shown is not in it whole.
+func fits(t *testing.T, name, view string, width int, want ...string) {
+	t.Helper()
+	for line := range strings.SplitSeq(view, "\n") {
+		if w := lipgloss.Width(line); w > width {
+			t.Errorf("%s: line is %d columns wide, want at most %d: %q", name, w, width, ansi.Strip(line))
+		}
+	}
+	for _, w := range want {
+		if !strings.Contains(squeezed(view), squeezed(w)) {
+			t.Errorf("%s: %q is not shown whole:\n%s", name, w, ansi.Strip(view))
+		}
+	}
+}
+
+// listFits checks every row of m's list, not only the ones on screen, as
+// the highlighted row and as another.
+func listFits(t *testing.T, name string, m Model, width int) {
+	t.Helper()
+	for _, it := range m.list.items {
+		for _, current := range []bool{false, true} {
+			fits(t, name+" row "+it.title, m.list.row(m.st, it, current, width), width, it.title, it.detail, it.mark)
+		}
+	}
+}
+
+// TestModelScreensFit80Columns: an 80-column terminal cut the Claude
+// subscription's "billed to your plan", the price of long model IDs, and
+// any heading holding a long URL or model ID. Every line of the providers,
+// each embedded provider's models, the key step and the custom-endpoint
+// steps must fit, with nothing it shows lost.
+func TestModelScreensFit80Columns(t *testing.T) {
+	const width = 80
+	size := tea.WindowSizeMsg{Width: width, Height: 24}
+	embedded := catalog.Embedded()
+	opts := Options{Providers: embedded, Keep: longModel,
+		Current: auth.Selection{Provider: "huggingface", Model: longModel}}
+
+	m := drive(t, New(opts), size)
+	fits(t, "providers", m.render(), width, "now: huggingface · "+longModel, "keep "+longModel, markNoKey)
+	listFits(t, "providers", m, width)
+
+	longest := map[string]string{}
+	for _, p := range embedded {
+		if p.ID == catalog.Custom {
+			continue
+		}
+		m := drive(t, New(Options{Providers: embedded}), size)
+		m.provider = p
+		m = m.modelStep()
+		fits(t, p.Name+" models", m.render(), width, p.Name+" · choose a model")
+		listFits(t, p.Name+" models", m, width)
+		for _, md := range p.Models {
+			if len(md.ID) > len(longest[p.ID]) {
+				longest[p.ID] = md.ID
+			}
+		}
+	}
+
+	hf := longest["huggingface"]
+	m = drive(t, New(Options{Providers: embedded}), steps(one(size), provider("hugging face"), typed(hf), one(enterKey))...)
+	if m.step != stepKey {
+		t.Fatalf("step = %d, want the key step", m.step)
+	}
+	fits(t, "key", m.render(), width, "Hugging Face API key, for "+hf)
+
+	fail := errors.New("401 Unauthorized: the key was rejected by " + longURL + " for model " + longModel)
+	custom := Options{Providers: embedded,
+		ListModels: func(context.Context, string, string) ([]string, error) { return []string{longModel, "small"}, nil },
+		Check:      func(context.Context, auth.Selection, string) error { return fail }}
+	m = drive(t, New(custom), steps(one(size), typed("custom endpoint"), one(enterKey))...)
+	fits(t, "base URL", m.render(), width, "custom endpoint")
+	m = drive(t, m, steps(typed(longURL), one(enterKey))...)
+	fits(t, "custom key", m.render(), width, "Custom endpoint API key")
+	loading := m
+	loading.step = stepLoadModels
+	fits(t, "listing models", loading.render(), width, "listing models at "+longURL+"…")
+	m = drive(t, m, enterKey)
+	if m.step != stepModel {
+		t.Fatalf("step = %d, want the endpoint's models", m.step)
+	}
+	fits(t, "custom models", m.render(), width, longURL+" · choose a model", longModel)
+	listFits(t, "custom models", m, width)
+	checking := m
+	checking.step, checking.model = stepCheck, longModel
+	fits(t, "checking", checking.render(), width, "checking Custom endpoint · "+longModel+" with one request…")
+	m = drive(t, m, enterKey)
+	if m.step != stepCheckFailed {
+		t.Fatalf("step = %d, want the failed check", m.step)
+	}
+	fits(t, "check failed", m.render(), width, "check failed: "+fail.Error())
 }

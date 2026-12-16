@@ -5,6 +5,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- `drsh setup model` and `drsh login` no longer lose the end of a line in an
+  80-column terminal. The Claude subscription's "billed to your plan" and
+  the price of a model with a long ID now move to a line of their own,
+  under the row's name. A heading or a message that holds a long URL or
+  model ID now wraps to the terminal's width.
+
 ## [0.61.0] - 2026-12-16
 
 ### Changed

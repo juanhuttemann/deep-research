@@ -7,6 +7,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // item is one row of a picker list.
@@ -178,22 +179,24 @@ func (l list) update(msg tea.Msg) (list, tea.Cmd) {
 	return l, cmd
 }
 
-func (l list) view(st styles) string {
+// view draws the list for a terminal width columns wide; 0, before the
+// terminal's size is known, draws every row on one line.
+func (l list) view(st styles, width int) string {
 	var b strings.Builder
 	if !l.plain {
 		b.WriteString(l.filter.View())
 		b.WriteString("\n\n")
 	}
 	if len(l.shown) == 0 {
-		msg := "  no match"
+		msg := "no match"
 		if l.freeText && strings.TrimSpace(l.filter.Value()) != "" {
-			msg = "  no match — Enter uses " + fmt.Sprintf("%q", strings.TrimSpace(l.filter.Value()))
+			msg = "no match — Enter uses " + fmt.Sprintf("%q", strings.TrimSpace(l.filter.Value()))
 		}
-		b.WriteString(st.dim.Render(msg))
+		b.WriteString("  " + styleLines(st.dim, fit(msg, width, 2)))
 		b.WriteString("\n")
 		return b.String()
 	}
-	lines, start, end := l.window(st)
+	lines, start, end := l.window(st, width)
 	b.WriteString(strings.Join(lines, "\n"))
 	b.WriteString("\n")
 	if start > 0 || end < len(l.shown) {
@@ -203,16 +206,28 @@ func (l list) view(st styles) string {
 	return b.String()
 }
 
-// window renders at most l.height rows around the cursor.
-func (l list) window(st styles) (lines []string, start, end int) {
+// window renders the rows around the cursor that fit in l.height lines. A
+// row wrapped to fit the width takes more than one, and counting rows would
+// make the list taller than the screen; the cursor's row is always drawn.
+func (l list) window(st styles, width int) (lines []string, start, end int) {
 	start = max(0, min(l.cursor-l.height/3, len(l.shown)-l.height))
-	for end = start; end < len(l.shown) && len(lines) < l.height; end++ {
-		lines = append(lines, l.row(st, l.items[l.shown[end]], end == l.cursor))
+	used := 0
+	for end = start; end < len(l.shown); end++ {
+		row := l.row(st, l.items[l.shown[end]], end == l.cursor, width)
+		n := 1
+		if !l.plain {
+			// A plain list's detail line is part of its row, as it always was.
+			n = strings.Count(row, "\n") + 1
+		}
+		if used+n > l.height && end > l.cursor {
+			break
+		}
+		lines, used = append(lines, row), used+n
 	}
 	return lines, start, end
 }
 
-func (l list) row(st styles, it item, current bool) string {
+func (l list) row(st styles, it item, current bool, width int) string {
 	prefix, title := "  ", it.title
 	if current {
 		prefix, title = st.cursor.Render("› "), st.selected.Render(it.title)
@@ -228,16 +243,95 @@ func (l list) row(st styles, it item, current bool) string {
 		}
 		return line
 	}
-	if it.detail != "" || it.mark != "" {
-		// Padded to the widest title, so the details and marks are columns
-		// rather than a ragged edge.
-		line += strings.Repeat(" ", max(l.column-lipgloss.Width(it.title), 0))
-	}
+	var segs []segment
 	if it.detail != "" {
-		line += "  " + st.dim.Render(it.detail)
+		segs = append(segs, segment{it.detail, st.dim})
 	}
 	if it.mark != "" {
-		line += "  " + st.ok.Render(it.mark)
+		segs = append(segs, segment{it.mark, st.ok})
 	}
-	return line
+	// Padded to the widest title, so the details and marks are columns
+	// rather than a ragged edge.
+	pad := strings.Repeat(" ", max(l.column-lipgloss.Width(it.title), 0))
+	if width <= 0 || lipgloss.Width(line+pad)+segsWidth(segs) <= width {
+		if len(segs) > 0 {
+			line += pad
+		}
+		for _, sg := range segs {
+			line += "  " + sg.style.Render(sg.text)
+		}
+		return line
+	}
+	return wrapRow(prefix, it.title, current, segs, st, width)
+}
+
+// segment is a part of a row after its title, in its own style.
+type segment struct {
+	text  string
+	style lipgloss.Style
+}
+
+func segsWidth(segs []segment) int {
+	w := 0
+	for _, sg := range segs {
+		w += 2 + lipgloss.Width(sg.text)
+	}
+	return w
+}
+
+// rowIndent is where a wrapped row's detail and mark start: under its
+// title, as a plain list's detail does.
+const rowIndent = 4
+
+// wrapRow draws a row wider than the terminal, which would cut its end: a
+// model's price, the Claude subscription's "billed to your plan". The title
+// comes first; each detail or mark follows on the same line while it fits,
+// else starts a line of its own under the title. Nothing is cut, only moved.
+func wrapRow(prefix, title string, current bool, segs []segment, st styles, width int) string {
+	titleStyle := lipgloss.NewStyle()
+	if current {
+		titleStyle = st.selected
+	}
+	rows := strings.Split(styleLines(titleStyle, fit(title, width, 2)), "\n")
+	rows[0] = prefix + rows[0]
+	for _, sg := range segs {
+		last := len(rows) - 1
+		if lipgloss.Width(rows[last])+2+lipgloss.Width(sg.text) <= width {
+			rows[last] += "  " + sg.style.Render(sg.text)
+			continue
+		}
+		rows = append(rows, strings.Repeat(" ", rowIndent)+styleLines(sg.style, fit(sg.text, width, rowIndent)))
+	}
+	return strings.Join(rows, "\n")
+}
+
+// fit wraps plain text to width columns as Hang does, and also breaks a
+// word wider than a row: a model ID or URL longer than the screen would
+// otherwise lose its end at the terminal's edge. width 0, before the
+// terminal's size is known, leaves the text as it is.
+func fit(text string, width, indent int) string {
+	if width <= 0 || lipgloss.Width(text)+indent <= width {
+		return text
+	}
+	room := max(width-indent, 20) // Hang's floor
+	pad := strings.Repeat(" ", indent)
+	var out []string
+	for i, row := range strings.Split(Hang(text, width, indent), "\n") {
+		if i > 0 {
+			row = strings.TrimPrefix(row, pad)
+		}
+		out = append(out, strings.Split(ansi.Hardwrap(row, room, true), "\n")...)
+	}
+	return strings.Join(out, "\n"+pad)
+}
+
+// styleLines styles each line of s on its own: lipgloss pads every line of
+// a multi-line string to the widest, which leaves trailing spaces.
+func styleLines(style lipgloss.Style, s string) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lead := len(l) - len(strings.TrimLeft(l, " "))
+		lines[i] = l[:lead] + style.Render(l[lead:])
+	}
+	return strings.Join(lines, "\n")
 }

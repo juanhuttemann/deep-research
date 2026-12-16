@@ -440,7 +440,7 @@ func (m ServicesModel) View() tea.View {
 	b.WriteString("\n")
 	switch m.step {
 	case svcEngine, svcScraper:
-		b.WriteString(m.list.view(m.st))
+		b.WriteString(m.list.view(m.st, m.width))
 	case svcKey:
 		b.WriteString(m.input.View())
 		b.WriteString("\n")
