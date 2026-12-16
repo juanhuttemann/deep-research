@@ -7,6 +7,16 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Changed
 
+- A bare `drsh` now takes the whole terminal, as full-screen programs do:
+  the start screen, its lists, the brief and the live frame are drawn from
+  the top of the terminal's alternate screen instead of under the shell's
+  earlier output. When a run ends its report is printed on the shell's
+  screen, where it stays in the scrollback, and leaving `drsh` (Esc,
+  Ctrl-C, an error or a signal) brings that screen back as it was, with
+  the reports on it. `--no-fullscreen`, or the new `fullscreen: false` in
+  `config.yaml` (`DEEP_RESEARCH_FULLSCREEN`), keeps drawing them in place
+  as before.
+
 - `drsh update`'s "What's new" entries now wrap to the terminal's width,
   continued under the entry's text, instead of each being cut to one line
   that ended in `…` partway through what changed. To keep the summary short,

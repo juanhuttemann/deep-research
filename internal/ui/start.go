@@ -29,7 +29,8 @@ var examples = []string{
 // the browser page's: the model and search runs will use, and a box for the
 // question with an example in it that Tab takes. It is drawn and read as the brief
 // is, so the two look and answer keys alike, and drawn in place, under what
-// the terminal shows (see region). note, when set, says why the last step
+// the terminal shows (see region): the top of the alternate screen when the
+// session holds it (EnterFullscreen). note, when set, says why the last step
 // ended, on the screen where it is read. It returns "" when the reader quit
 // (Esc, Ctrl-C). history is the questions asked before, newest first, which
 // Up brings back into the empty box. domains are the sites the next run is

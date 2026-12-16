@@ -559,7 +559,7 @@ func guardTerminal(sig chan os.Signal, input Input, r *Renderer) (stop func()) {
 	go func() {
 		select {
 		case s := <-sig:
-			restore()
+			giveBackOnSignal(restore)
 			signal.Reset(s)
 			if p, err := os.FindProcess(os.Getpid()); err != nil || p.Signal(s) != nil {
 				os.Exit(1)
@@ -572,6 +572,15 @@ func guardTerminal(sig chan os.Signal, input Input, r *Renderer) (stop func()) {
 		signal.Stop(sig)
 		close(done)
 	}
+}
+
+// giveBackOnSignal gives the terminal back before a signal ends the
+// process: restore's raw mode and cursor, then, whichever screen a bare
+// drsh is on, the shell's screen, since the session's own leaving never
+// runs.
+func giveBackOnSignal(restore func()) {
+	restore()
+	LeaveFullscreen()
 }
 
 // readPromptSeeded reads a line of typed input, reporting it to echo after

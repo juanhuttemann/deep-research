@@ -601,6 +601,25 @@ func TestUpdateCheckKey(t *testing.T) {
 	}
 }
 
+// fullscreen takes all three channels: on by default, off from config.yaml,
+// and the environment over the file either way.
+func TestFullscreenKey(t *testing.T) {
+	if loadIn(t, "model_call_retries: 2\n").Inline {
+		t.Error("default: inline, want fullscreen")
+	}
+	if !loadIn(t, "fullscreen: false\n").Inline {
+		t.Error("config.yaml fullscreen: false: still fullscreen")
+	}
+	t.Setenv("DEEP_RESEARCH_FULLSCREEN", "true")
+	if loadIn(t, "fullscreen: false\n").Inline {
+		t.Error("env true over config.yaml false: inline, want fullscreen")
+	}
+	t.Setenv("DEEP_RESEARCH_FULLSCREEN", "false")
+	if !loadIn(t, "model_call_retries: 2\n").Inline {
+		t.Error("env false: still fullscreen")
+	}
+}
+
 // The harness is set by the program drsh runs inside, through the
 // environment; config.yaml takes it too, and drsh alone has none.
 func TestHarnessKey(t *testing.T) {

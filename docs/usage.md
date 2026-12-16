@@ -101,13 +101,24 @@ brings back the last question you ran, and each Up the one before, as at a
 shell; Down goes the other way, and past the last empties the box. They
 come from the history (`data_file`), newest first and each once. Once you
 type, or edit a question brought back, Up and Down are the box's own again.
-It is drawn in place,
-under what the terminal already shows, as the `ask ▸` box and the
-`/resume` and `/model` lists are, so the three sit alike. Enter runs it as `-p` would, the brief and the
-live frame included, and then takes questions about its report in an
+It takes the terminal's alternate screen, as full-screen programs do, and
+is drawn from its top, with the `/resume` and `/model` lists, the
+clarifying questions, the brief and the live frame that follow it on the
+same screen. Enter runs it as `-p` would, the brief and the
+live frame included; when the run ends `drsh` leaves the alternate screen,
+prints the report on the shell's screen, where it stays in the scrollback,
+and then takes questions about it in an
 `ask ▸` box drawn like the start screen's (see [`ask`](#ask)). An empty
-line or Esc there clears the terminal's screen and brings the start screen
-back on it for the next question; Esc on
+line or Esc there brings the start screen back on the alternate screen
+for the next question, the report left where it was printed; Esc on
+the screen ends it and gives the shell's screen back, with the reports
+printed during the session on it. Every way out does (Esc, Ctrl-C, Ctrl-D,
+an error, a signal from outside). `--no-fullscreen`, or `fullscreen:
+false` in [`config.yaml`](configuration.md), draws the start screen, its
+lists and the brief in place instead, under what the terminal already
+shows, as the `ask ▸` box is, and an empty line or Esc at `ask ▸` clears
+the terminal's screen and brings the start screen back on it; the live
+frame is on the alternate screen either way. Esc on
 the screen ends it, and Ctrl-D at `ask ▸` ends `drsh` at once. Ctrl-C in
 either box clears what is typed; on an empty box it says to press it
 again, and a second press quits (an empty `ask ▸` box: ends `drsh`). Cmd-C
@@ -265,6 +276,7 @@ runs it.
 | `--jsonl` | off | machine-readable event stream instead of the live UI |
 | `--silent`, `-s` | off | no live UI; print only the report |
 | `--no-color` | off | disable ANSI colour (`NO_COLOR=1` does the same); the live frame is still drawn, while `TERM=dumb` logs plain lines as a pipe does |
+| `--no-fullscreen` | off | a bare `drsh` draws its start screen, lists and brief in place, under the shell's output, instead of on the terminal's alternate screen (`fullscreen: false` in `config.yaml` for every session); see [A bare `drsh`](#a-bare-drsh) |
 | `--trace` | off | also write `<report>.trace.json`: the plan, every search result with its full page text, and each model phase's prompt and output |
 | `--replay TRACE` | — | re-run analyze, fact-check and summarize on a trace's recorded plan and search results, without searching; see below |
 | `--plan-only` | off | make the plan, print it as JSON (under `--jsonl`, as the `plan` event) and stop before searching; see below |

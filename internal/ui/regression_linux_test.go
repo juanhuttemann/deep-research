@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/juanhuttemann/deep-research/internal/agent"
 )
 
 // rawMode reports whether the terminal f addresses has echo and line
@@ -452,5 +454,63 @@ func TestDumbTerminalReshapeWritesNoEscapes(t *testing.T) {
 				t.Errorf("escape codes = %v, want %v: %q", !tc.escapes, tc.escapes, got)
 			}
 		})
+	}
+}
+
+// A bare drsh holds the alternate screen from its start screen on, and the
+// session's leaving it never runs when a signal ends the process: the
+// shell's screen stayed hidden behind a blank one. The start screen's guard
+// leaves it, after giving the terminal back.
+func TestKilledStartScreenLeavesTheAlternateScreen(t *testing.T) {
+	if os.Getenv("UI_KILLED_START_HELPER") != "" {
+		tty := os.NewFile(3, "tty")
+		EnterFullscreen(tty)
+		AskQuestion(tty, tty, false, agent.Setup{}, nil, nil, "", nil)
+		return
+	}
+	t.Setenv("TERM", "xterm-256color")
+	master, slave := openPTY(t)
+	if err := unix.IoctlSetWinsize(int(master.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 40, Col: 100}); err != nil {
+		t.Skipf("TIOCSWINSZ: %v", err)
+	}
+	var mu sync.Mutex
+	var screen bytes.Buffer
+	go func() {
+		buf := make([]byte, 4096)
+		for {
+			n, err := master.Read(buf)
+			mu.Lock()
+			screen.Write(buf[:n])
+			mu.Unlock()
+			if err != nil {
+				return
+			}
+		}
+	}()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestKilledStartScreenLeavesTheAlternateScreen$")
+	cmd.Env = append(os.Environ(), "UI_KILLED_START_HELPER=1")
+	cmd.ExtraFiles = []*os.File{slave}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); !rawMode(t, slave); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			_ = cmd.Process.Kill()
+			t.Fatal("the start screen never put the terminal in raw mode")
+		}
+	}
+	_ = cmd.Process.Signal(syscall.SIGTERM)
+	_ = cmd.Wait()
+	time.Sleep(100 * time.Millisecond) // the last writes reach the master
+	mu.Lock()
+	out := screen.String()
+	mu.Unlock()
+	on, off := strings.LastIndex(out, altOn), strings.LastIndex(out, altOff)
+	if on < 0 || off < on || !strings.Contains(out[off:], cursorShow) {
+		t.Errorf("killed at the start screen: alternate screen entered at %d, left at %d, cursor shown after: %v; output %q",
+			on, off, off >= 0 && strings.Contains(out[off:], cursorShow), out)
+	}
+	if rawMode(t, slave) {
+		t.Error("killed at the start screen, the terminal stayed raw")
 	}
 }

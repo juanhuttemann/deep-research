@@ -101,6 +101,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	root.Flags().String("reports", "reports", "directory for the .md / .pdf / .json artifacts")
 	root.Flags().Bool("jsonl", false, "emit machine-readable JSONL events instead of the live UI")
 	root.Flags().Bool("no-color", false, "disable ANSI colour")
+	root.Flags().Bool("no-fullscreen", false, "draw a bare drsh's start screen, pickers and brief under the shell's output, not on the terminal's alternate screen")
 	root.Flags().BoolP("silent", "s", false, "suppress the live UI; print only the report")
 	// --detach released the live display while the run kept the terminal,
 	// which read as backgrounding a run that was not. The display is no

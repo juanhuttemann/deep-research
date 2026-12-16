@@ -80,6 +80,10 @@ func interactive(cmd *cobra.Command, load func() (Deps, error)) error {
 
 func (s *session) loop() error {
 	defer s.leave()
+	// The shell's screen comes back on every way out: Esc, Ctrl-C, end of
+	// input and a panic unwinding through here. A signal is handled where
+	// it lands, by the screen up at the time (see ui.guardTerminal).
+	defer ui.LeaveFullscreen()
 	for {
 		line, ok := s.read()
 		switch {
@@ -89,8 +93,10 @@ func (s *session) loop() error {
 			// Only the ask prompt returns an empty line. With a start
 			// screen to go back to, it starts on a clear one; a -p run's
 			// report stays where it was printed.
+			// On the alternate screen the report stays on the shell's,
+			// where it was printed, for the scrollback.
 			s.leave()
-			if s.home {
+			if s.home && !s.fullscreen() {
 				ui.ClearScreen(s.cmd.OutOrStdout())
 			}
 		case s.bareCommand(line):
@@ -134,6 +140,12 @@ func (s *session) read() (string, bool) {
 		if !s.home {
 			return "", false
 		}
+		// The start screen and what opens from it, up to a run's report,
+		// draw from the top of the alternate screen, as full-screen
+		// programs do; the report is printed on the shell's screen.
+		if s.fullscreen() {
+			ui.EnterFullscreen(s.cmd.OutOrStdout())
+		}
 		// Read again each time the box opens, so the run just finished is
 		// the first Up brings back.
 		q := ui.AskQuestion(s.cmd.InOrStdin(), s.cmd.OutOrStdout(), s.noColor(), s.d.Config.Describe(),
@@ -161,6 +173,13 @@ func (s *session) read() (string, bool) {
 	}
 	// Esc, the start screen's way back, arrives here as a character.
 	return strings.TrimSpace(strings.ReplaceAll(s.in.Text(), "\x1b", "")), true
+}
+
+// fullscreen is whether the start screen takes the alternate screen:
+// fullscreen in the config and no --no-fullscreen.
+func (s *session) fullscreen() bool {
+	off, _ := s.cmd.Flags().GetBool("no-fullscreen")
+	return !off && !s.d.Config.Inline
 }
 
 func (s *session) noColor() bool {
@@ -226,6 +245,9 @@ func (s *session) openOn(h *history, m *ui.Meta, turns []agent.Turn, ed *ui.Edit
 		return false
 	}
 	s.run, s.chat = h.path, chat
+	// The ask box is under the report, on the shell's screen; a run's
+	// report has left the alternate screen already.
+	ui.LeaveFullscreen()
 	fmt.Fprintln(s.cmd.ErrOrStderr(), ui.AskHeading(s.noColor()))
 	out := s.cmd.OutOrStdout()
 	for _, t := range turns {
@@ -434,6 +456,9 @@ func (s *session) reopen(path string) {
 		s.say(err.Error())
 		return
 	}
+	// A report, picked on the start screen, is printed on the shell's
+	// screen, as a run's is, to stay in the scrollback.
+	ui.LeaveFullscreen()
 	turns := h.turns(m, s.cmd.ErrOrStderr())
 	out := s.cmd.OutOrStdout()
 	// The report in effect is the one shown: a saved edit, said to be one.

@@ -280,8 +280,10 @@ func (r *Renderer) RenderReport(res *agent.ResearchResult, sources, tokens int) 
 	}
 	// The live frame owned the viewport; release it and let the completion
 	// card scroll normally so the report printed after it reads as one
-	// continuous transcript.
-	if !r.leaveAltLocked() {
+	// continuous transcript. A bare drsh's alternate screen is left too
+	// when the frame was drawn on it without taking it itself (no clicks):
+	// a report printed there would go with it.
+	if !r.leaveAltLocked() && !LeaveFullscreen() {
 		r.write(cursorHome + eraseToEnd)
 	}
 	r.writeBlock(r.reportLines())
@@ -316,8 +318,15 @@ func (r *Renderer) Close() {
 	// A live frame still owns the viewport on the cancel and error paths, and
 	// the cursor sits at the end of its last row. Whatever the caller prints
 	// next would land on that row, so the frame is closed off first. One on
-	// the alternate screen leaves no rows behind to close off.
-	if r.leaveAltLocked() {
+	// the alternate screen leaves no rows behind to close off. One on a
+	// bare drsh's alternate screen stays there, cleared, for the start
+	// screen the session goes back to: leaving it would show the shell's
+	// screen for a moment between the two.
+	switch {
+	case r.alt && fullscreenHeld():
+		r.write(eraseScreen + cursorHome)
+		r.alt, r.cleared, r.painted = false, false, 0
+	case r.leaveAltLocked():
 		r.painted = 0
 	}
 	if r.painted > 0 {
@@ -665,7 +674,10 @@ func (r *Renderer) prepareScreenLocked(sb *strings.Builder) {
 		// frame is drawn and not there yet, not on the screen's first
 		// clear: the brief and the plan's event paint before the frame, so
 		// in a run that clear had always been done already.
-		sb.WriteString(altOn)
+		// A bare drsh that holds the alternate screen already is on it.
+		if !fullscreenHeld() {
+			sb.WriteString(altOn)
+		}
 		r.alt, r.cleared, r.painted = true, false, 0
 	}
 	if !r.cleared {
@@ -682,6 +694,8 @@ func (r *Renderer) leaveAltLocked() bool {
 	}
 	r.write(altOff)
 	r.alt, r.cleared = false, false
+	// Left for a bare drsh's session too, when it held it.
+	releaseFullscreen()
 	return true
 }
 

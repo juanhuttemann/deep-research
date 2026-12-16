@@ -85,6 +85,12 @@ concurrency: 3
 # It never prompts or installs, and never runs under -p, --jsonl or a pipe.
 # false turns the check and the line off.
 update_check: true
+# A bare drsh takes the terminal's alternate screen, as full-screen programs
+# do: the start screen, the brief and the live frame draw from the top, and
+# the shell's screen comes back on exit with each report printed to it.
+# false draws the start screen, pickers and brief at the cursor, under what
+# the terminal already shows (--no-fullscreen for one session).
+fullscreen: true
 
 # LLM provider. `drsh setup` (or `drsh login`) picks one from a list and
 # stores its key; what it picks wins over the settings below, and the
