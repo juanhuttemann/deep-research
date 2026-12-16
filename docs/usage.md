@@ -141,8 +141,16 @@ with it (`--mode`, `--topics`, `--sources`, `--no-follow-ups`, `--format`,
 `--words`, `--tables`, `--effort`, `--domains`,
 `--reports`, `-o`, `--trace`) apply to every run it starts. A run resumed
 from `/resume` keeps its checkpoint's tier, budget, report shape and effort whatever
-the row says. With `--silent`, `--jsonl` or a
-pipe on either side it prints the help, as it always did.
+the row says. With `--silent`, `--jsonl`, a
+pipe on either side or `TERM=dumb` it prints the help, as it always did.
+
+Under `TERM=dumb` a terminal is taken as a pipe is, since a dumb terminal
+prints escape codes as text: a `-p` run asks no questions, shows no brief to
+confirm, logs one plain line per event instead of drawing the live frame,
+writes no escape code, and takes no questions about its report afterwards
+(`drsh ask <run>` reads them as plain lines). `drsh reshape` logs the same
+way. `--no-color` and `NO_COLOR` only turn the colour off: the live frame,
+the brief and the boxes are still drawn.
 
 Every box the terminal types in (the start screen's, `ask ▸`, the brief's
 add and rename prompts, the `/resume` and setting pickers) edits at a
@@ -237,7 +245,7 @@ runs it.
 
 | Flag | Default | Meaning |
 | ---- | ------- | ------- |
-| `--prompt`, `-p QUESTION` | — | the question to research; without it a terminal gets the start screen, and a pipe the help |
+| `--prompt`, `-p QUESTION` | — | the question to research; without it a terminal gets the start screen, and a pipe or `TERM=dumb` the help |
 | `--output`, `-o FILE` | — | write the report to a file as well |
 | `--mode quick\|standard\|deep\|instant` | `standard` | research budget tier. `quick`, `standard` and `deep` are checked runs of growing breadth; `instant` is one search and one call that answers from the pages it found, with no plan to review, no analysis and no fact-check, and every setting below not given at its least; see [Instant answers](#instant-answers) |
 | `--sources N` | `0` | sources per sub-agent; `0` lets `--mode` decide (quick 3, standard 4, deep 5) |
@@ -255,7 +263,7 @@ runs it.
 | `--reports DIR` | `reports` | where the `.md` / `.pdf` / `.json` artifacts are written |
 | `--jsonl` | off | machine-readable event stream instead of the live UI |
 | `--silent`, `-s` | off | no live UI; print only the report |
-| `--no-color` | off | disable ANSI colour (`NO_COLOR=1` does the same) |
+| `--no-color` | off | disable ANSI colour (`NO_COLOR=1` does the same); the live frame is still drawn, while `TERM=dumb` logs plain lines as a pipe does |
 | `--trace` | off | also write `<report>.trace.json`: the plan, every search result with its full page text, and each model phase's prompt and output |
 | `--replay TRACE` | — | re-run analyze, fact-check and summarize on a trace's recorded plan and search results, without searching; see below |
 | `--plan-only` | off | make the plan, print it as JSON (under `--jsonl`, as the `plan` event) and stop before searching; see below |
@@ -422,7 +430,7 @@ answers make a new plan to compare, so sub-topics edited in the brief are
 replaced, while its depth, budget, follow-up and format choices stay. Esc
 out of them keeps the plan.
 
-Only a run someone can answer asks: not `--jsonl`, `--silent`, a pipe, `--plan`, `--resume` or `--replay`, which make no call for it. A
+Only a run someone can answer asks: not `--jsonl`, `--silent`, a pipe, `TERM=dumb`, `--plan`, `--resume` or `--replay`, which make no call for it. A
 script asks in two steps:
 
 ```bash

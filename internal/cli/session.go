@@ -165,7 +165,7 @@ func (s *session) read() (string, bool) {
 
 func (s *session) noColor() bool {
 	noColor, _ := s.cmd.Flags().GetBool("no-color")
-	return noColor || os.Getenv("NO_COLOR") != ""
+	return ui.EscapesOff(noColor)
 }
 
 // say tells the reader something: on the start screen when that is where

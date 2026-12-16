@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -83,6 +85,8 @@ func TestKilledRunGivesTheTerminalBack(t *testing.T) {
 // killRun starts a run on a pseudo-terminal, sends it s once the terminal
 // is raw, and checks the terminal was given back.
 func killRun(t *testing.T, s syscall.Signal) {
+	// Inherited by the helper: a dumb terminal is never put raw.
+	t.Setenv("TERM", "xterm-256color")
 	master, slave := openPTY(t)
 	if err := unix.IoctlSetWinsize(int(master.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 40, Col: 100}); err != nil {
 		t.Skipf("TIOCSWINSZ: %v", err)
@@ -116,6 +120,8 @@ func killRun(t *testing.T, s syscall.Signal) {
 // gives the terminal back after them closed it: the brief that followed was
 // never drawn, and the run sat waiting on a key for a screen nobody saw.
 func TestBriefIsDrawnAfterTheQuestions(t *testing.T) {
+	// A dumb terminal gets neither the questions nor the brief.
+	t.Setenv("TERM", "xterm-256color")
 	master, slave := openPTY(t)
 	if err := unix.IoctlSetWinsize(int(master.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 40, Col: 100}); err != nil {
 		t.Skipf("TIOCSWINSZ: %v", err)
@@ -198,6 +204,9 @@ func TestClearScreenClearsOnlyATerminal(t *testing.T) {
 // whose goroutine then repainted "Planning research" on the terminal for the
 // rest of the process. Nothing is written once the plan is back.
 func TestInstantPlanLeavesNoSpinnerBehind(t *testing.T) {
+	// Where escapes are off there is no spinner to leave behind.
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("NO_COLOR", "")
 	master, slave := openPTY(t)
 	if err := unix.IoctlSetWinsize(int(master.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 24, Col: 80}); err != nil {
 		t.Skipf("TIOCSWINSZ: %v", err)
@@ -307,5 +316,141 @@ func TestKeysTypedWhilePlanningAreDroppedUnderTheRunsContext(t *testing.T) {
 	discardTyped(keys)
 	if b, err := keys.NextWithin(50 * time.Millisecond); err == nil {
 		t.Errorf("key %q typed while planning was kept", b)
+	}
+}
+
+// screenOf collects what is written to master's terminal.
+type screenOf struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func readScreen(master *os.File) *screenOf {
+	s := &screenOf{}
+	go func() {
+		buf := make([]byte, 4096)
+		for {
+			n, err := master.Read(buf)
+			s.mu.Lock()
+			s.buf.Write(buf[:n])
+			s.mu.Unlock()
+			if err != nil {
+				return
+			}
+		}
+	}()
+	return s
+}
+
+func (s *screenOf) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.buf.String()
+}
+
+// pressWhenShown types each key once the text before it is on the screen.
+func pressWhenShown(master *os.File, s *screenOf, steps ...[2]string) {
+	for _, step := range steps {
+		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			if strings.Contains(s.String(), step[0]) {
+				time.Sleep(3 * keyPoll)
+				_, _ = master.Write([]byte(step[1]))
+				break
+			}
+		}
+	}
+}
+
+var sgr = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+// A run under TERM=dumb on a terminal drew its live frame and asked its
+// questions there in colour and cursor moves, which a dumb terminal prints
+// as text. It now runs as on a pipe: the plain log, no questions, no brief
+// and no escape code. NO_COLOR and --no-color keep the frame, uncoloured.
+func TestDumbTerminalRunWritesNoEscapes(t *testing.T) {
+	for _, tc := range []struct {
+		name, term, noColorEnv string
+		flag                   bool
+		drawn, coloured        bool
+	}{
+		{name: "terminal", term: "xterm-256color", drawn: true, coloured: true},
+		{name: "NO_COLOR", term: "xterm-256color", noColorEnv: "1", drawn: true},
+		{name: "--no-color", term: "xterm-256color", flag: true, drawn: true},
+		{name: "TERM=dumb", term: "dumb"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("TERM", tc.term)
+			t.Setenv("NO_COLOR", tc.noColorEnv)
+			master, slave := openPTY(t)
+			if err := unix.IoctlSetWinsize(int(master.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 40, Col: 100}); err != nil {
+				t.Skipf("TIOCSWINSZ: %v", err)
+			}
+			screen := readScreen(master)
+			if tc.drawn {
+				// Esc at the question, then q at the brief.
+				go pressWhenShown(master, screen, [2]string{"A FEW QUESTIONS FIRST", "\x1b"}, [2]string{"RESEARCH BRIEF", "q"})
+			}
+			done := make(chan RunResult, 1)
+			go func() {
+				res, err := Run(context.Background(), Options{
+					Question: "q", Assistant: &fakeAssistant{summary: "s", questions: []Question{{Text: "Which?", Options: []string{"a", "b"}}}},
+					OutDir: t.TempDir(), Input: slave, Stdout: slave, Stderr: slave, Clarify: true, NoColor: tc.flag,
+				})
+				if err != nil {
+					t.Errorf("Run: %v", err)
+				}
+				done <- res
+			}()
+			var res RunResult
+			select {
+			case res = <-done:
+			case <-time.After(20 * time.Second):
+				_, _ = master.Write([]byte("q"))
+				t.Fatalf("the run did not end: %q", screen.String())
+			}
+			time.Sleep(50 * time.Millisecond) // the last bytes reach the master
+			got := screen.String()
+			if res.Cancelled != tc.drawn {
+				t.Errorf("cancelled = %v, want %v (questions and brief shown only where drawn): %q", res.Cancelled, tc.drawn, got)
+			}
+			if strings.Contains(got, "\x1b") != tc.drawn {
+				t.Errorf("escape codes = %v, want %v: %q", !tc.drawn, tc.drawn, got)
+			}
+			if sgr.MatchString(got) != tc.coloured {
+				t.Errorf("coloured = %v, want %v: %q", !tc.coloured, tc.coloured, got)
+			}
+			if !tc.drawn && res.MDPath == "" {
+				t.Errorf("the run under TERM=dumb wrote no report: %+v", res)
+			}
+		})
+	}
+}
+
+// Reshape drew its spinner and coloured card on a dumb terminal too. It
+// logs plain lines there; a terminal that takes escapes keeps both.
+func TestDumbTerminalReshapeWritesNoEscapes(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	for _, tc := range []struct {
+		term    string
+		escapes bool
+	}{{"dumb", false}, {"xterm-256color", true}} {
+		t.Run(tc.term, func(t *testing.T) {
+			t.Setenv("TERM", tc.term)
+			master, slave := openPTY(t)
+			if err := unix.IoctlSetWinsize(int(master.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 40, Col: 100}); err != nil {
+				t.Skipf("TIOCSWINSZ: %v", err)
+			}
+			screen := readScreen(master)
+			path, m := reshapeRun(t, nil)
+			o := Options{Assistant: &reportWriter{fakeAssistant: fakeAssistant{summary: "## Why\n\nFast."}}, Stdout: slave, Stderr: slave}
+			res, err := Reshape(t.Context(), o, path, m)
+			if err != nil || res.MDPath == "" {
+				t.Fatalf("Reshape: %v, %+v", err, res)
+			}
+			time.Sleep(50 * time.Millisecond) // the last bytes reach the master
+			if got := screen.String(); strings.Contains(got, "\x1b") != tc.escapes {
+				t.Errorf("escape codes = %v, want %v: %q", !tc.escapes, tc.escapes, got)
+			}
+		})
 	}
 }

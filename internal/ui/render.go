@@ -234,6 +234,16 @@ func NewRenderer(w io.Writer, theme Theme) *Renderer {
 	return r
 }
 
+// newRunRenderer is the renderer a run or a reshape draws with: on a dumb
+// terminal it logs as on a pipe, and its colours follow EscapesOff.
+func newRunRenderer(w io.Writer, noColor bool) *Renderer {
+	r := NewRenderer(w, Theme{Enabled: CanAnimate(w, noColor)})
+	if dumbTerminal() {
+		r.tty, r.plain = nil, true
+	}
+	return r
+}
+
 // RenderBrief shows the research plan and switches to brief mode.
 func (r *Renderer) RenderBrief(plan *Plan) {
 	r.mu.Lock()

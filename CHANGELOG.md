@@ -7,6 +7,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- A run under `TERM=dumb` on a terminal no longer writes escape codes,
+  which a dumb terminal prints as text. It runs as a piped run does: no
+  clarifying questions, no brief to confirm, one plain line per event
+  instead of the live frame, and no `ask ▸` box after the report
+  (`drsh ask <run>` still takes questions as plain lines). `drsh reshape`
+  logs the same way, and a bare `drsh` there prints the help instead of the
+  start screen. `--no-color` and `NO_COLOR` still keep the live frame,
+  without colour.
+
 - A conclusion or recommendation is no longer held back for saying something
   runs "24/7" (or "24/7/365"), nor for writing as a digit a number its claim
   spells out in English ("9 levels" where the claim says "nine levels", from

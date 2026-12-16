@@ -213,7 +213,7 @@ func (o Options) askOnTerminal(ctx context.Context) askFunc {
 	return func(qs []Question, prior []Clarification) ([]Clarification, bool) {
 		sig := catchSignals(true)
 		in := NewInput(o.Input, nil)
-		r := NewRenderer(o.Stdout, Theme{Enabled: !o.NoColor})
+		r := NewRenderer(o.Stdout, Theme{Enabled: !EscapesOff(o.NoColor)})
 		defer guardTerminal(sig, in, r)()
 		// The run's deadline and a cancel end the questions too.
 		keys := &keptInput{Input: ctxInput{Input: in, ctx: ctx}}

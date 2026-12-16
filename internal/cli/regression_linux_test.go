@@ -48,3 +48,26 @@ func TestUpdateSpinsOnlyOnATerminalThatTakesEscapes(t *testing.T) {
 		})
 	}
 }
+
+// A bare drsh under TERM=dumb opened the start screen, drawn in place with
+// cursor moves and colour a dumb terminal prints as text. It prints the
+// help there, as on a pipe; on a terminal that takes escapes it still
+// opens the screen.
+func TestBareDrshOnADumbTerminalPrintsTheHelp(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	for _, tc := range []struct {
+		term string
+		help bool
+	}{{"dumb", true}, {"xterm-256color", false}} {
+		t.Run(tc.term, func(t *testing.T) {
+			t.Setenv("TERM", tc.term)
+			_, tty := openDoctorPTY(t)
+			cmd := New(func() (Deps, error) { return Deps{}, nil })
+			cmd.SetIn(tty)
+			cmd.SetOut(tty)
+			if got := drawsUI(cmd, false, false); got == tc.help {
+				t.Errorf("drawsUI = %v under TERM=%s, want %v", got, tc.term, !tc.help)
+			}
+		})
+	}
+}

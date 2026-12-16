@@ -138,13 +138,13 @@ func (r RunResult) Paths() []string {
 func Run(ctx context.Context, opts Options) (RunResult, error) {
 	o := opts.withDefaults()
 
-	renderer := NewRenderer(o.Stdout, Theme{Enabled: !o.NoColor && isTTYWriter(o.Stdout)})
+	renderer := newRunRenderer(o.Stdout, o.NoColor)
 	// The renderer hides the cursor and runs an animation goroutine while the
 	// live frame is up. Both are released here so an error path cannot leave
 	// the terminal without a cursor.
 	defer renderer.Close()
 
-	interactive := isTTYReader(o.Input) && isTTYWriter(o.Stdout) && !o.Quiet && !o.JSONL
+	interactive := isTTYReader(o.Input) && CanDraw(o.Stdout) && !o.Quiet && !o.JSONL
 	sink := o.buildSink(renderer, interactive)
 	// Planning runs before the driver exists, and under --jsonl nothing else
 	// is on the stream while it does: a slow or retried plan call looked

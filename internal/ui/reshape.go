@@ -83,7 +83,7 @@ func Reshape(ctx context.Context, opts Options, path string, m *Meta) (RunResult
 	if err := CanReshape(m); err != nil {
 		return RunResult{}, err
 	}
-	renderer := NewRenderer(o.Stdout, Theme{Enabled: !o.NoColor && isTTYWriter(o.Stdout)})
+	renderer := newRunRenderer(o.Stdout, o.NoColor)
 	defer renderer.Close()
 	// One call has no tree or tail to draw: a terminal gets the planning
 	// call's spinner, and a pipe the log every run writes there.

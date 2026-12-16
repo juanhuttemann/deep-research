@@ -1694,12 +1694,9 @@ func writeTrace(cmd *cobra.Command, rec *replay.Recorder, res *ui.RunResult) {
 
 // drawsUI reports whether ui.Run will paint the live terminal UI, which it
 // does only on an interactive TTY with neither --silent nor --jsonl set.
+// A dumb terminal is drawn on as a pipe is, not at all (see ui.CanDraw).
 func drawsUI(cmd *cobra.Command, silent, jsonl bool) bool {
-	if silent || jsonl {
-		return false
-	}
-	out, ok := cmd.OutOrStdout().(*os.File)
-	if !ok || !ui.IsTTYFile(out) {
+	if silent || jsonl || !ui.CanDraw(cmd.OutOrStdout()) {
 		return false
 	}
 	in, ok := cmd.InOrStdin().(*os.File)

@@ -71,6 +71,20 @@ func EscapesOff(noColor bool) bool {
 	return noColor || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb"
 }
 
+// dumbTerminal reports whether TERM names a terminal that takes no escape
+// codes at all: it prints them as text, cursor moves and colours alike.
+func dumbTerminal() bool {
+	return os.Getenv("TERM") == "dumb"
+}
+
+// CanDraw reports whether the live UI may be drawn on w: a terminal that is
+// not dumb. A dumb terminal gets what a pipe gets, the plain log and no
+// prompts read a key at a time, which NO_COLOR and --no-color do not
+// change: they turn off colour, not the frame.
+func CanDraw(w io.Writer) bool {
+	return isTTYWriter(w) && !dumbTerminal()
+}
+
 // CanAnimate reports whether w may be repainted in place: a terminal, with
 // escape codes not turned off.
 func CanAnimate(w io.Writer, noColor bool) bool {
