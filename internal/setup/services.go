@@ -69,6 +69,9 @@ type ServicesModel struct {
 	inScraper bool   // past the engine: a finished step ends the run
 	err       error
 	quit      bool
+	// width is the terminal's, from its size message; 0 until one comes,
+	// when the sentence under the title is left on one line.
+	width int
 }
 
 // NewServices returns the search steps, on the first one asked.
@@ -345,6 +348,10 @@ func (m ServicesModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.quit = true
 		return m, tea.Quit
 	}
+	if ws, ok := msg.(tea.WindowSizeMsg); ok {
+		m.width = ws.Width
+		return m, nil
+	}
 	switch m.step {
 	case svcEngine, svcScraper:
 		if !enter(msg) {
@@ -422,6 +429,11 @@ func (m ServicesModel) View() tea.View {
 	b.WriteString(m.st.title.Render("deep-research · " + title))
 	b.WriteString("\n")
 	if about != "" {
+		// The terminal cuts a line wider than itself, and these sentences
+		// are longer than 80 columns.
+		if m.width > 0 {
+			about = Hang(about, m.width, 0)
+		}
 		b.WriteString(m.st.dim.Render(about))
 		b.WriteString("\n")
 	}

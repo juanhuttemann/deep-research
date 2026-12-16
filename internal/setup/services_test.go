@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/juanhuttemann/deep-research/internal/auth"
 )
@@ -288,6 +289,39 @@ func TestHostedEngineDropsTheLocalSearXNG(t *testing.T) {
 		}
 		if s, ok := m.Result(); !ok || s.Docker {
 			t.Errorf("%s: %+v, %v", id, s, ok)
+		}
+	}
+}
+
+// TestSearchScreensFit80Columns: the sentence under a title was written as
+// one line, and an 80-column terminal cut the scraper's at "the page its"
+// and the SearXNG address's before its last word. Every line of every
+// search and scraper screen must fit, and the sentence must be there whole.
+func TestSearchScreensFit80Columns(t *testing.T) {
+	size := tea.WindowSizeMsg{Width: 80, Height: 24}
+	start := func(cur Services, search, scraper bool) ServicesModel {
+		return driveSvc(t, NewServices(svcOpts(cur, search, scraper)), size)
+	}
+	ownSearXNG := Services{Engine: "searxng", SearXNGURL: "http://box:8888"}
+	screens := map[string]ServicesModel{
+		"engine":           start(public, true, false),
+		"scraper":          start(public, false, true),
+		"scraper with exa": start(Services{Engine: "exa"}, false, true),
+		"searxng address":  driveSvc(t, start(ownSearXNG, true, false), enterKey),
+		"exa key":          driveSvc(t, moveTo(t, start(public, true, false), "exa"), enterKey, enterKey),
+		"firecrawl address": driveSvc(t, moveTo(t, start(public, false, true), "firecrawl"),
+			enterKey),
+	}
+	for name, m := range screens {
+		view := m.View().Content
+		for line := range strings.SplitSeq(view, "\n") {
+			if w := lipgloss.Width(line); w > 80 {
+				t.Errorf("%s: line is %d columns wide, want at most 80: %q", name, w, line)
+			}
+		}
+		_, about := m.heading()
+		if got := strings.Join(strings.Fields(ansi.Strip(view)), " "); !strings.Contains(got, about) {
+			t.Errorf("%s: the sentence under the title is not shown whole: %q", name, view)
 		}
 	}
 }

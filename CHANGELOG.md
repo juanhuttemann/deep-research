@@ -23,6 +23,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   minutes as if it had refused; the next search asks it again. A refusal
   still sets it aside, and a site an instance refused stays `search-failed`.
 
+- The sentence under the title of `drsh setup scraper` and of the SearXNG
+  address step now wraps to the terminal's width. In an 80-column terminal
+  it used to be cut off at the edge, losing its last word.
+
 ## [0.60.0] - 2026-12-15
 
 ### Changed
