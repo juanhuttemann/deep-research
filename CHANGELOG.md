@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-15
+
 ### Changed
 
 - `drsh list` now says how many runs it hid for deleted report files after the
