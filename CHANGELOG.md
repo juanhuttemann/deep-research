@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.60.1] - 2026-12-15
+
 ### Fixed
 
 - A run under `TERM=dumb` on a terminal no longer writes escape codes,
