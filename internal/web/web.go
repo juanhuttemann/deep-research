@@ -406,7 +406,7 @@ func NewDir(ctx context.Context, reports string, run RunFunc, h Hooks) (*Server,
 	if err != nil {
 		return nil, nil, err
 	}
-	s := New(ctx, root.FS(), run)
+	s := New(ctx, servedFS{root}, run)
 	s.root = root
 	s.reportsDir = reports
 	s.remove = root.Remove
@@ -2165,8 +2165,8 @@ func (s *Server) runFile(w http.ResponseWriter, r *http.Request) {
 }
 
 // noChatLogs is the reports directory without its chat logs. The page reads
-// one through GET /api/chat, which refuses a symlink or a named pipe in its
-// place; the file server would follow the one and wait on the other.
+// one through GET /api/chat, which refuses a symlink in its place; the file
+// server would follow it.
 type noChatLogs struct{ fs.FS }
 
 func (n noChatLogs) Open(name string) (fs.File, error) {

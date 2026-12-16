@@ -7,6 +7,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- `drsh serve` no longer leaves a request hanging on a named pipe in the
+  reports directory: the page and its links now get a "not found" at once
+  for a pipe, a socket or a device, or a link to one, and still serve every
+  regular file, including through a link that stays inside the directory.
+  A request for a pipe used to get no answer at all.
+
 - A report edit proposed at the `ask ▸` box and not saved yet now survives
   `/model`: `/diff` shows it, `/save` keeps it and `/discard` drops it on the
   new model, which is told it is pending. A model switch used to drop it

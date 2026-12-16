@@ -2219,6 +2219,79 @@ func TestReportFilesLeaveOutChatLogs(t *testing.T) {
 	}
 }
 
+// Opening the reports directory without waiting on a pipe keeps what it
+// served: a range of a report, a chart's type and headers, a PDF's type, a
+// file in a subdirectory, the listing, and a link to a report inside the
+// directory.
+func TestReportFilesServeAsBefore(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "replay"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"r.md": "# report", "c.svg": "<svg/>", "r.pdf": "%PDF-1.4", "replay/q.md": "# q"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linked := os.Symlink("r.md", filepath.Join(dir, "linked.md")) == nil
+	s, closeRoot, err := NewDir(context.Background(), dir, nil, Hooks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeRoot() }()
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	if resp, body := getRange(t, srv.URL+"/reports/r.md", "bytes=2-7"); resp.StatusCode != http.StatusPartialContent || body != "report" {
+		t.Errorf("range of r.md = %d %q, want 206 \"report\"", resp.StatusCode, body)
+	}
+	checkSVGHeaders(t, srv.URL+"/reports/c.svg")
+	if resp, _ := getRange(t, srv.URL+"/reports/r.pdf", ""); resp.Header.Get("Content-Type") != "application/pdf" {
+		t.Errorf("r.pdf type = %q, want application/pdf", resp.Header.Get("Content-Type"))
+	}
+	want := map[string]string{"/reports/replay/q.md": "# q"}
+	if linked {
+		want["/reports/linked.md"] = "# report"
+	}
+	for path, w := range want {
+		if resp, body := getRange(t, srv.URL+path, ""); resp.StatusCode != 200 || body != w {
+			t.Errorf("GET %s = %d %q, want 200 %q", path, resp.StatusCode, body, w)
+		}
+	}
+	if resp, body := getRange(t, srv.URL+"/reports/", ""); resp.StatusCode != 200 || !strings.Contains(body, "r.md") || !strings.Contains(body, "replay/") {
+		t.Errorf("listing = %d %q, want r.md and replay/", resp.StatusCode, body)
+	}
+}
+
+// checkSVGHeaders fails t unless the chart at url keeps its type and the
+// headers that hold it to drawing.
+func checkSVGHeaders(t *testing.T, url string) {
+	t.Helper()
+	resp, _ := getRange(t, url, "")
+	if ct := resp.Header.Get("Content-Type"); ct != "image/svg+xml" {
+		t.Errorf("%s type = %q, want image/svg+xml", url, ct)
+	}
+	if resp.Header.Get("Content-Security-Policy") == "" || resp.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("%s lost its headers: %v", url, resp.Header)
+	}
+}
+
+// getRange GETs url, asking for rng when it is set, and returns the
+// response with its body read.
+func getRange(t *testing.T, url, rng string) (*http.Response, string) {
+	t.Helper()
+	req, _ := http.NewRequest("GET", url, nil)
+	if rng != "" {
+		req.Header.Set("Range", rng)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, _ := io.ReadAll(resp.Body)
+	return resp, string(body)
+}
+
 // deleteServer serves a finished run, a plan and a checkpoint, with del as
 // its Delete hook; its runs wait for release.
 func deleteServer(t *testing.T, del DeleteFunc) (url string, s *Server, release chan struct{}) {

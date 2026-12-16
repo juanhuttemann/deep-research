@@ -793,7 +793,11 @@ another revision. With no `cited`, the two are the same and the view is `html`.
 The page reads the saved turns from `GET /api/chat/{name}`, and sends back
 with each question the latest of those it shows, so two tabs do not mix.
 Separately, the file server under `/reports/` refuses names ending in
-`.chat.jsonl`; it does not look at where any other name leads.
+`.chat.jsonl`. The server reads the reports directory, there and in its
+API, as regular files and directories only (`servedFS`): a named pipe,
+a socket or a device is missing, and is opened without waiting, so a pipe
+never holds a request. Links inside the directory are followed to what they
+name; the `os.Root` keeps them from leading out of it.
 `ui.Sessions` lists the reports
 directory's runs and checkpoints by the question at the head of each file.
 
