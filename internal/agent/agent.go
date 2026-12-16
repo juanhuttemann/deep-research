@@ -1599,63 +1599,102 @@ func (a *impl) streamProgress(ctx context.Context, label string, unit progressUn
 // "waiting for the first token" for minutes: the reasoning was streaming the
 // whole time, but not as answer text.
 //
+// Through a pause too short for the stall notice, the last status is said
+// again each second with its clock moved: it used to stand still, and only
+// the stall notice at ten seconds showed the call was alive.
+//
 // early is for the calls before the run, with nothing else on screen. Each new
 // count is said at once, not once a second: a plan or the clarifier's
 // questions can be written whole within one, and ended on the count they
-// began with. And the clock moves on through a pause too short for the stall
-// notice, where it stood still.
+// began with.
 //
 // It is safe for concurrent use; tickProgress calls it from a ticker.
 func newStreamReporter(label string, unit progressUnit, early bool, now func() time.Time, log func(string)) streamProgress {
-	var (
-		mu                  sync.Mutex
-		start               = now()
-		lastLog, lastGrowth time.Time
-		logged, thought     bool
-		size                int
-		count               shownCount
-		doing               string // the last status, without its clock
-	)
+	r := &streamReporter{label: label, unit: unit, early: early, log: log, start: now()}
 	return func(partial, thinking string) {
-		mu.Lock()
-		defer mu.Unlock()
-		t := now()
-		due := !logged || t.Sub(lastLog) >= progressInterval
-		say := func(msg string) {
-			log(label + " — " + msg)
-			lastLog, logged = t, true
-		}
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.t = now()
+		r.due = !r.logged || r.t.Sub(r.lastLog) >= progressInterval
 		switch {
 		case blank(partial, thinking):
-			if due {
-				say(fmt.Sprintf("waiting for the model to start (%ds)", int(t.Sub(start).Seconds())))
+			if r.due {
+				r.say(fmt.Sprintf("waiting for the model to start (%ds)", int(r.t.Sub(r.start).Seconds())))
 			}
-		case len(partial)+len(thinking) > size:
-			size, lastGrowth = len(partial)+len(thinking), t
-			if strings.TrimSpace(partial) == "" {
-				if !thought || due {
-					thought, doing = true, "thinking"
-					say(thinkingStatus(t.Sub(start)))
-				}
-				return
-			}
-			// Throttled first: unit scans the whole answer so far, and most
-			// updates print nothing.
-			if count.said && !due && !early {
-				return
-			}
-			n, text := unit(partial)
-			if delta, ok := count.next(n, due, t.Sub(lastLog)); ok {
-				doing = text
-				say(fmt.Sprintf("%s%s · %s", text, delta, clockTime(t.Sub(start))))
-			}
-		case due:
-			if idle := t.Sub(lastGrowth); idle >= stallAfter {
-				say(fmt.Sprintf("no new output for %ds · %s", int(idle.Seconds()), clockTime(t.Sub(start))))
-			} else if early {
-				say(doing + " · " + clockTime(t.Sub(start)))
-			}
+		case len(partial)+len(thinking) > r.size:
+			r.size, r.lastGrowth = len(partial)+len(thinking), r.t
+			r.grew(partial)
+		case r.due:
+			r.quiet(partial)
 		}
+	}
+}
+
+// streamReporter is newStreamReporter's state, guarded by mu. t and due are
+// the current update's time and whether a line is due at it.
+type streamReporter struct {
+	mu                  sync.Mutex
+	label               string
+	unit                progressUnit
+	early               bool
+	log                 func(string)
+	start, t            time.Time
+	lastLog, lastGrowth time.Time
+	logged, thought     bool
+	due                 bool
+	size                int
+	count               shownCount
+	doing               string // the last status, without its clock
+}
+
+func (r *streamReporter) say(msg string) {
+	r.log(r.label + " — " + msg)
+	r.lastLog, r.logged = r.t, true
+}
+
+func (r *streamReporter) clock() string { return clockTime(r.t.Sub(r.start)) }
+
+// grew handles a stream that has just grown.
+func (r *streamReporter) grew(partial string) {
+	if strings.TrimSpace(partial) == "" {
+		if !r.thought || r.due {
+			r.thought, r.doing = true, "thinking"
+			r.say(thinkingStatus(r.t.Sub(r.start)))
+		}
+		return
+	}
+	// Throttled first: unit scans the whole answer so far, and most updates
+	// print nothing.
+	if r.count.said && !r.due && !r.early {
+		return
+	}
+	r.sayCount(partial)
+}
+
+// quiet handles a due line on a stream that has not grown since the last
+// update.
+func (r *streamReporter) quiet(partial string) {
+	switch idle := r.t.Sub(r.lastGrowth); {
+	case idle >= stallAfter:
+		r.say(fmt.Sprintf("no new output for %ds · %s", int(idle.Seconds()), r.clock()))
+	case r.lastGrowth.After(r.lastLog) && strings.TrimSpace(partial) != "":
+		// Text that arrived between lines went uncounted by the throttle;
+		// repeating doing here said the count from before it, and on a
+		// stream with gaps the tick kept taking the line that was due, so
+		// the count froze while words arrived.
+		r.sayCount(partial)
+	case r.doing != "":
+		r.say(r.doing + " · " + r.clock())
+	}
+}
+
+// sayCount says the answer's count in the phase's unit, when it is worth a
+// line.
+func (r *streamReporter) sayCount(partial string) {
+	n, text := r.unit(partial)
+	if delta, ok := r.count.next(n, r.due, r.t.Sub(r.lastLog)); ok {
+		r.doing = text
+		r.say(fmt.Sprintf("%s%s · %s", text, delta, r.clock()))
 	}
 }
 

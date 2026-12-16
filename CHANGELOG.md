@@ -7,6 +7,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- The status of the analysis, follow-up, fact-check, report, answer and
+  URL-suggestion calls now moves its clock once a second while the model
+  pauses for less than ten seconds, as the clarifying check's and the
+  planning's already did. It used to stand still, on "thinking · 0:00" for
+  instance, until the "no new output" notice appeared at ten seconds.
+
 - With several SearXNG instances (a comma-separated `SEARXNG_URL` or `auto`),
   the `--domains` check now reports a site `unindexed` when every instance
   answered with no pages and unresponsive upstream engines, and another site

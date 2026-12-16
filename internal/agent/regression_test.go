@@ -519,7 +519,8 @@ func TestStreamProgressSpeaksInUnitsWithDeltaAndStall(t *testing.T) {
 		"writing the report — 3 words · 0:07",
 		"writing the report — 4 words (+1 in 1s) · 0:08",
 		"writing the report — 10 words (+6 in 4s) · 0:12",
-		// Still at 0:17: a five-second pause is not yet a stall.
+		// A five-second pause is not yet a stall: the clock moves on.
+		"writing the report — 10 words · 0:17",
 		"writing the report — no new output for 10s · 0:22",
 		"writing the report — no new output for 11s · 0:23",
 	}
@@ -2704,6 +2705,92 @@ func TestEarlyStatusTicksThroughAPause(t *testing.T) {
 		report(step.partial, step.thinking)
 		if last := got[len(got)-1]; last != PlanLabel+" — "+step.want {
 			t.Errorf("at %ds the status reads %q, want %q", step.at, last, step.want)
+		}
+	}
+}
+
+// The later phases' status stood still through a pause under ten seconds:
+// only the clarifying check and the planning moved their clock on, and a
+// provider that paused five seconds after its first reasoning read
+// "thinking · 0:00" throughout. Every phase now ticks each second until the
+// stall notice takes over.
+func TestLaterPhaseStatusTicksThroughAPause(t *testing.T) {
+	for _, c := range []struct {
+		label string
+		unit  progressUnit
+		first string
+		after string
+	}{
+		{"analyzing", analysisUnit, `{"interpretation":"x","claims":[{"claim":"a"`, "listing what the sources show · 1 claim"},
+		{"fact-checking", entriesUnit("judged", "judged", "status", "follows"), `[{"status":"supported"`, "1 judged"},
+		{"writing the report", wordsUnit, "one two", "2 words"},
+		{"suggesting URLs", entriesUnit("URL", "URLs", "url"), `{"url":"https://a.example"`, "1 URL"},
+	} {
+		t.Run(c.label, func(t *testing.T) {
+			start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			now := start
+			var got []string
+			report := newStreamReporter(c.label, c.unit, false,
+				func() time.Time { return now }, func(m string) { got = append(got, m) })
+			for _, step := range []struct {
+				ms                int
+				partial, thinking string
+				want              string
+			}{
+				{0, "", "hm", "thinking · 0:00"},
+				{1000, "", "hm", "thinking · 0:01"},
+				{1500, "", "hm", "thinking · 0:01"}, // not due yet
+				{5000, "", "hm", "thinking · 0:05"},
+				{9000, "", "hm", "thinking · 0:09"},
+				{10000, "", "hm", "no new output for 10s · 0:10"},
+				{11000, c.first, "hm", c.after + " · 0:11"},
+				{12000, c.first, "hm", c.after + " · 0:12"},
+				{16000, c.first, "hm", c.after + " · 0:16"},
+				{21000, c.first, "hm", "no new output for 10s · 0:21"},
+			} {
+				now = start.Add(time.Duration(step.ms) * time.Millisecond)
+				report(step.partial, step.thinking)
+				if last := got[len(got)-1]; last != c.label+" — "+step.want {
+					t.Errorf("at %dms the status reads %q, want %q", step.ms, last, step.want)
+				}
+			}
+			if len(got) != 9 {
+				t.Errorf("%d lines, want 9 (one a second at most): %q", len(got), got)
+			}
+		})
+	}
+}
+
+// Answer text that arrives within a second of the last line is not counted
+// then (the throttle). With the clock ticking through a pause, the next due
+// tick repeated the count from before that text: through the pause, and on a
+// stream with gaps, where the tick took each due line and the count froze
+// while words kept coming. The tick now counts what arrived since.
+func TestStatusTickCountsTextThatArrivedBetweenLines(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := start
+	var got []string
+	report := newStreamReporter("writing the report", wordsUnit, false,
+		func() time.Time { return now }, func(m string) { got = append(got, m) })
+	for _, step := range []struct {
+		ms      int
+		partial string
+		want    string // the last line after the step
+	}{
+		{0, "one", "1 word · 0:00"},
+		{900, "one two three", "1 word · 0:00"}, // throttled
+		{1000, "one two three", "3 words (+2 in 1s) · 0:01"},
+		{1100, "one two three four", "3 words (+2 in 1s) · 0:01"},      // throttled
+		{1600, "one two three four five", "3 words (+2 in 1s) · 0:01"}, // throttled
+		{2000, "one two three four five", "5 words (+2 in 1s) · 0:02"},
+		{3000, "one two three four five", "5 words · 0:03"},
+		{6000, "one two three four five", "5 words · 0:06"},
+		{12000, "one two three four five", "no new output for 10s · 0:12"},
+	} {
+		now = start.Add(time.Duration(step.ms) * time.Millisecond)
+		report(step.partial, "")
+		if last := got[len(got)-1]; last != "writing the report — "+step.want {
+			t.Errorf("at %dms the status reads %q, want %q", step.ms, last, step.want)
 		}
 	}
 }

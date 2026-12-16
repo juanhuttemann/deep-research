@@ -874,10 +874,13 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
   second. A `phase`
   event ends them. A count or clock that is zero is left out, as is one that
   does not apply. Versions 0.44 and earlier send none.
-- During the clarifying, planning, analysis, fact-check and summarization calls,
-  a `transient` `info` line arrives every second — waiting for the model
-  to start, thinking, the count so far, or "no new output for Ns" after ten
-  seconds without any — each with the call's clock. `detail` is that one
+- During the clarifying, planning, analysis, follow-up, fact-check,
+  summarization and answer calls, a `transient` `info` line arrives every
+  second — waiting for the model to start, thinking, the count so far, or "no
+  new output for Ns" after ten seconds without any — each with the call's
+  clock. Through a shorter pause the last status comes again with the clock
+  moved on (in 0.60 and earlier, only the clarifying and planning calls did
+  that; the others stood still until the stall notice). `detail` is that one
   line (in 0.39 and earlier, a reasoning model's status also carried its
   latest reasoning after a newline). The reasoning itself comes as `thinking` events, at most
   one a second: `detail` is the text added since the last one, line breaks
