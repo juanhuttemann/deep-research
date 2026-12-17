@@ -121,3 +121,26 @@ func TestReportDropsTheJoinerOfAClaimIDInAList(t *testing.T) {
 		}
 	}
 }
+
+// A bare word like "c1" joined straight to a claim ID in brackets of its own,
+// "see c1 and [c2] and steam", made one run with it that was not all in
+// brackets, so only "[c2]" went and its "and" stayed: "see c1 and and steam",
+// in brackets with no link and in a sentence, with citations and without.
+func TestReportDropsTheJoinerOfAClaimIDBesideABareOne(t *testing.T) {
+	data, err := json.Marshal(map[string]string{"version": "1", "question": "Q?", "timestamp": "2026-01-01T00:00:00Z",
+		"report": "Water melts (see c1 and [c2] and steam) ([Ice](https://ice.example)). See c1 and [c2] and steam."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(New(context.Background(), fstest.MapFS{"r.json": {Data: data}}, nil).Handler())
+	defer srv.Close()
+
+	for query, want := range map[string]string{
+		"":             "<p>Water melts (see c1 and steam). See c1 and steam.</p>\n",
+		"?citations=1": "<p>Water melts (see c1 and steam) (<a href=\"https://ice.example\">Ice</a>). See c1 and steam.</p>\n",
+	} {
+		if _, got := getReport(t, srv.URL, "r.json"+query); got != want {
+			t.Errorf("report%s = %q, want %q", query, got, want)
+		}
+	}
+}

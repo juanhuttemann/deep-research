@@ -1522,7 +1522,7 @@ func idRuns(parts []string, words []int, linked bool) []idRun {
 		if !claimID.MatchString(parts[words[i]]) {
 			continue
 		}
-		run := runAt(parts, words, i)
+		run := runAt(parts, words, i, linked)
 		i = run.last
 		// A joiner at an end, "to c3", is of words cut off: no list.
 		left := run.first == 0 || run.before >= 0 && link(run.before)
@@ -1569,8 +1569,11 @@ func afterIDs(parts []string, words []int, run idRun) int {
 	return n
 }
 
-// runAt is the run of claim IDs that starts at a word.
-func runAt(parts []string, words []int, first int) idRun {
+// runAt is the run of claim IDs that starts at a word. With no link, linked
+// false, it ends where IDs in brackets meet bare ones, "c1 and [c2]": only the
+// bracketed go then, and a run of both kept "[c2]" with "c1" and dropped it
+// alone, its joiner left, "see c1 and and steam". The bare ID is prose then.
+func runAt(parts []string, words []int, first int, linked bool) idRun {
 	joins := func(i int) bool { return joinPart.MatchString(parts[words[i]]) }
 	bracketed := func(i int) bool { return strings.ContainsAny(parts[words[i]][:1], "[(") }
 	run := idRun{before: first - 1, first: first, last: first, next: first + 1, bracketed: bracketed(first)}
@@ -1579,6 +1582,9 @@ func runAt(parts []string, words []int, first int) idRun {
 	}
 	for run.next < len(words) {
 		if claimID.MatchString(parts[words[run.next]]) {
+			if !linked && bracketed(run.next) != run.bracketed {
+				break
+			}
 			run.last = run.next
 			run.bracketed = run.bracketed && bracketed(run.next)
 		} else if !joins(run.next) {

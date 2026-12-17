@@ -685,6 +685,10 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 			`<p>x (ice) (ice) (ice, steam) (ice, steam) (<a href="https://ice.example">Ice</a>).</p>`},
 		{"x (see c1, the first [c2]) (c1, ice, [c2]) (c1 * c2 [c3]) `(ice, [c1], steam)`.",
 			`<p>x (see c1, the first) (c1, ice) (c1 * c2) <code>(ice, [c1], steam)</code>.</p>`},
+		// A bare ID joined straight to one in brackets stays as prose, and the
+		// bracketed one goes with a single joiner.
+		{"x (see c1 and [c2] and steam) (ice, c1 or [c2], steam) (ice and c1 [c2]).",
+			`<p>x (see c1 and steam) (ice, c1, steam) (ice and c1).</p>`},
 		// The same in a sentence outside any brackets, its full stop kept.
 		{"Water forms ice, [c1], steam. It melts ice and [c1] and steam. Ice; (c1); steam.",
 			`<p>Water forms ice, steam. It melts ice and steam. Ice; steam.</p>`},
@@ -697,6 +701,8 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 		// no ID in brackets keeps every comma.
 		{"See c1, the first, [c2], ice. c1 * c2, [c3], ice. Ice, , steam. `a, [c1], b` and x, [c2], y.",
 			`<p>See c1, the first, ice. c1 * c2, ice. Ice, , steam. <code>a, [c1], b</code> and x, y.</p>`},
+		{"See c1 and [c2] and steam. Ice, c1 or [c2], steam. Ice and c1 [c2].",
+			`<p>See c1 and steam. Ice, c1, steam. Ice and c1.</p>`},
 		{"```go\nice, [c1], steam\n```\n\n```\nice, [c1], steam\n```",
 			"<pre><code class=\"language-go\">ice, [c1], steam\n</code></pre>\n<pre><code>ice, [c1], steam\n</code></pre>"},
 		// A full stop in a code block ends no sentence, and one before a claim ID
