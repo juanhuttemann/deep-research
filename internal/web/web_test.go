@@ -514,6 +514,8 @@ func TestUnciteOnGoldmarkOutput(t *testing.T) {
 		{"```\nf(a, [c1], b)\n```\n\n`x` (ice, [c1], steam).",
 			"<pre><code>f(a, [c1], b)\n</code></pre>\n<p><code>x</code> (ice, steam).</p>\n"},
 		{"`use [c1] here`", "<p><code>use [c1] here</code></p>\n"},
+		{"Water forms ice, [c1], steam. It melts ice and [c1] and steam (see c1, the first).",
+			"<p>Water forms ice, steam. It melts ice and steam (see c1, the first).</p>\n"},
 		{"[a](https://e.example/a/(c1))", "<p><a href=\"https://e.example/a/(c1)\">a</a></p>\n"},
 	} {
 		var html strings.Builder
@@ -683,6 +685,26 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 			`<p>x (ice) (ice) (ice, steam) (ice, steam) (<a href="https://ice.example">Ice</a>).</p>`},
 		{"x (see c1, the first [c2]) (c1, ice, [c2]) (c1 * c2 [c3]) `(ice, [c1], steam)`.",
 			`<p>x (see c1, the first) (c1, ice) (c1 * c2) <code>(ice, [c1], steam)</code>.</p>`},
+		// The same in a sentence outside any brackets, its full stop kept.
+		{"Water forms ice, [c1], steam. It melts ice and [c1] and steam. Ice; (c1); steam.",
+			`<p>Water forms ice, steam. It melts ice and steam. Ice; steam.</p>`},
+		{"Ice melts, [c1]. Steam rises [c2], fast. [c3], ice forms. Ice, [**c1**] and [c2], steam.",
+			`<p>Ice melts. Steam rises, fast. ice forms. Ice, steam.</p>`},
+		{"At 3.5, [c1], ice. E.g., [c1], steam. **Ice melts [c1].** Next.",
+			`<p>At 3.5, ice. E.g., steam. <strong>Ice melts.</strong> Next.</p>`},
+		{"- ice, [c1], steam\n- x and [c2] and y", "<ul>\n<li>ice, steam</li>\n<li>x and y</li>\n</ul>"},
+		// There too a bare ID is prose or math, code is code, and a sentence with
+		// no ID in brackets keeps every comma.
+		{"See c1, the first, [c2], ice. c1 * c2, [c3], ice. Ice, , steam. `a, [c1], b` and x, [c2], y.",
+			`<p>See c1, the first, ice. c1 * c2, ice. Ice, , steam. <code>a, [c1], b</code> and x, y.</p>`},
+		{"```go\nice, [c1], steam\n```\n\n```\nice, [c1], steam\n```",
+			"<pre><code class=\"language-go\">ice, [c1], steam\n</code></pre>\n<pre><code>ice, [c1], steam\n</code></pre>"},
+		// A full stop in a code block ends no sentence, and one before a claim ID
+		// may be an abbreviation's.
+		{"```go\n// First step.\n// Params: x, [c1], y\n# 1. a and [c2] and b\n```\n\nIce, [c3], steam.",
+			"<pre><code class=\"language-go\">// First step.\n// Params: x, [c1], y\n# 1. a and [c2] and b\n</code></pre>\n<p>Ice, steam.</p>"},
+		{"Both the U.S. [c1] and Europe, [c2], agree. Ice melts. [c3] Steam rises.",
+			`<p>Both the U.S. and Europe, agree. Ice melts. Steam rises.</p>`},
 		// Code before the list, or in it, closes where it opens.
 		{"`x` (ice, [c1], steam) (`y`, [c1], steam).",
 			`<p><code>x</code> (ice, steam) (<code>y</code>, steam).</p>`},

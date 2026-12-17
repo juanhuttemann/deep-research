@@ -1237,6 +1237,7 @@ func dropListedIDs(rendered string) string {
 			markListedIDs(parts, pair, drop, open+1, end, linked)
 		}
 	}
+	markSentences(parts, pair, drop)
 	var out strings.Builder
 	for i, part := range parts {
 		if drop[i] {
@@ -1246,6 +1247,86 @@ func dropListedIDs(rendered string) string {
 		out.WriteString(part)
 	}
 	return out.String()
+}
+
+// markSentences marks in drop the claim IDs in brackets of their own listed in
+// a sentence outside any brackets, "ice, [c1], steam.", with what joins them,
+// as markListedIDs does in brackets with no link: dropClaimIDs alone left
+// "ice,, steam.". A sentence with no such ID at its own level, or with code in
+// it, is left as it is, so that prose with no citation in it never changes.
+// It ends at a full stop before space, outside code, or a block's end: "e.g.,
+// [c1]" and "3.5" go on, and the full stop stays out, or runAt took it with
+// the ID.
+func markSentences(parts []string, pair []int, drop []bool) {
+	start, cited, touched, code := 0, false, false, 0
+	end := func(at, next int) {
+		for start < at && isSpace(parts[start]) {
+			start++
+		}
+		if cited && !touched {
+			markListedIDs(parts, pair, drop, start, at, false)
+			keepBreaks(parts, pair, drop, start, at)
+		}
+		start, cited, touched = next, false, false
+	}
+	for i := 0; i < len(parts); i = max(i, pair[i]) + 1 {
+		switch part := parts[i]; {
+		case blockTag.MatchString(part):
+			end(i, i+1)
+			code = 0
+		case strings.HasPrefix(part, "<code") && !strings.HasSuffix(part, "</code>"):
+			code++
+			touched = true
+		case part == "</code>":
+			code--
+		case code > 0:
+		case part == "." && endsSentence(parts, i):
+			end(i, i+1)
+		case isBracketedID(part):
+			cited = true
+		}
+	}
+	end(len(parts), len(parts))
+}
+
+// keepBreaks keeps the hard line breaks of the space marked in parts[from:to],
+// past the brackets in it, whose own pass has its rules: in a sentence a break
+// is of the prose, as dropClaimIDs has it, and "x  \n[c1] y" reads "x<br> y".
+func keepBreaks(parts []string, pair []int, drop []bool, from, to int) {
+	for i := from; i < to; i = max(i, pair[i]) + 1 {
+		if n := strings.Count(parts[i], "<br>"); drop[i] && n > 0 && isSpace(parts[i]) {
+			parts[i], drop[i] = strings.Repeat("<br>", n), false
+		}
+	}
+}
+
+// endsSentence is whether the full stop at part i ends a sentence: space, a
+// block's end or the text's comes after it, past any markup. Not when a claim
+// ID in brackets and a word that joins it follow: that full stop is more
+// likely an abbreviation's, "the U.S. [c1] and Europe", and a sentence opening
+// on the ID would lose its "and" with it.
+func endsSentence(parts []string, i int) bool {
+	i = pastMarkup(parts, i+1, false)
+	if i == len(parts) || blockTag.MatchString(parts[i]) {
+		return true
+	}
+	if !isSpace(parts[i]) {
+		return false
+	}
+	if i = pastMarkup(parts, i, true); i == len(parts) || !isBracketedID(parts[i]) {
+		return true
+	}
+	i = pastMarkup(parts, i+1, true)
+	return i == len(parts) || !isConjunction(parts[i]) && parts[i] != "to" && parts[i] != "through"
+}
+
+// pastMarkup is the first part from i on that is not markup, nor space when
+// spaces is true.
+func pastMarkup(parts []string, i int, spaces bool) int {
+	for i < len(parts) && (markupTag.MatchString(parts[i]) || spaces && isSpace(parts[i])) {
+		i++
+	}
+	return i
 }
 
 // pairBrackets is, for each part that opens a bracket, the one that closes it,

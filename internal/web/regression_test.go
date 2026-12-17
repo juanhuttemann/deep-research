@@ -78,6 +78,28 @@ func TestPlainReportDropsSourceGroupsWithBreaksOrMarkup(t *testing.T) {
 	}
 }
 
+// A claim ID in brackets of its own, dropped from a list in a sentence outside
+// any brackets, left the comma or "and" that joined it, "ice,, steam", with
+// citations and without: only a list in brackets lost its joiner with the ID.
+func TestReportDropsTheJoinerOfAClaimIDInAListOutsideBrackets(t *testing.T) {
+	data, err := json.Marshal(map[string]string{"version": "1", "question": "Q?", "timestamp": "2026-01-01T00:00:00Z",
+		"report": "Water forms ice, [c1], steam ([Ice](https://ice.example)). It melts ice and [c1] and steam, see c1, the first."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(New(context.Background(), fstest.MapFS{"r.json": {Data: data}}, nil).Handler())
+	defer srv.Close()
+
+	for query, want := range map[string]string{
+		"":             "<p>Water forms ice, steam. It melts ice and steam, see c1, the first.</p>\n",
+		"?citations=1": "<p>Water forms ice, steam (<a href=\"https://ice.example\">Ice</a>). It melts ice and steam, see c1, the first.</p>\n",
+	} {
+		if _, got := getReport(t, srv.URL, "r.json"+query); got != want {
+			t.Errorf("report%s = %q, want %q", query, got, want)
+		}
+	}
+}
+
 // A claim ID in brackets of its own, dropped from a list with no link in the
 // same brackets, left the comma that joined it: "(ice,, steam)", with
 // citations and without. Only a list beside a link lost its joiner with the ID.

@@ -18,8 +18,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 ### Fixed
 
 - The serve page no longer leaves a doubled comma or "and" where a claim ID
-  in brackets sat inside a list: "(ice, [c1], steam)" now reads "(ice,
-  steam)" and "(ice and [c1] and steam)" reads "(ice and steam)", with
+  in brackets sat inside a list, in parentheses or in the sentence itself:
+  "(ice, [c1], steam)" and "ice, [c1], steam" now read "(ice, steam)" and
+  "ice, steam", and "ice and [c1] and steam" reads "ice and steam", with
   citations shown or hidden. IDs written as part of the prose, "(see c1, the
   first)", arithmetic and code stay as they are.
 
