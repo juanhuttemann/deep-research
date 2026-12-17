@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-16
+
 ### Added
 
 - Under `TERM=dumb` on a terminal, a bare `drsh` reads a question at a
