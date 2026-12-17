@@ -3,9 +3,8 @@
 // difference from the terminal (docs/surfaces.md), so it lives outside
 // parity.spec.js. Every request is answered here: nothing reaches a drsh.
 import { test, expect } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { pageHTML, staticFile } from "./page.js";
 
-const pageHTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const id = "0123456789abcdef0123456789abcdef";
 const saved = { question: "How do tides work?", title: "Tides", timestamp: "2026-01-01T00:00:00Z", citations: [], report: "The moon." };
 
@@ -29,6 +28,7 @@ async function serve(page, events) {
   await page.route("**/*", route => {
     const u = new URL(route.request().url()), p = decodeURIComponent(u.pathname);
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     st.asked.push(p);
     if (p === "/") return route.fulfill({ contentType: "text/html", body: pageHTML });
     if (p === "/api/info") return route.fulfill({ json: { model: "serve-model", line: "serve-model", search: "searxng", settings: [] } });

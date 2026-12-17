@@ -819,7 +819,7 @@ const maxHeadBytes = 512 << 10
 // sessionQuestion reads the question from a run's .json or checkpoint head,
 // rejecting helper files (plans, clarifications, arbitrary or corrupt JSON).
 // Keep the schema rules below in sync with internal/web/runschema.go (which
-// stays decoupled from ui) and isRunMeta in internal/web/index.html.
+// stays decoupled from ui) and isRunMeta in internal/web/static/js/run.js.
 func sessionQuestion(path string, interrupted bool) (string, bool) {
 	f, err := os.Open(path)
 	if err != nil {

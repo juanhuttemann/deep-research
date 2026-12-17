@@ -6,8 +6,8 @@
 // answered below: nothing reaches a network or a drsh.
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { pageHTML, staticFile } from "./page.js";
 
-const pageHTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const run = readFileSync(new URL("./testdata/run.jsonl", import.meta.url), "utf8")
   .trim().split("\n").map(l => JSON.parse(l));
 const question = run[0].question;
@@ -31,6 +31,7 @@ async function serve(page, upTo = run.length, extra = []) {
   await page.route("**/*", async route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: {} });
@@ -438,6 +439,7 @@ async function openSetup(page, info) {
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: { model: "m", line: "m (example.test)", search: "searxng", pages: "built-in", ...info } });
@@ -487,6 +489,7 @@ async function openSaved(page, saved) {
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: {} });
@@ -583,6 +586,7 @@ test("[run-numbers] the past runs number a question's several runs, as /resume d
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: {} });
@@ -616,6 +620,7 @@ test("[run-quality] the past runs say a finished run's confidence and blocked co
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: {} });
@@ -646,6 +651,7 @@ test("[run-search] the past runs are searched by every word, beyond the 50 liste
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: {} });
@@ -723,6 +729,7 @@ test("[run-search] an answer that comes late never shows or opens a search the b
   await page.route("**/*", async route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     if (route.request().method() === "DELETE") {
       await hold();
       stopped = [];
@@ -840,6 +847,7 @@ test("[run-search] discarding the last run in the directory takes the search awa
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     if (route.request().method() === "DELETE") { all = []; return route.fulfill({ status: 204, body: "" }); }
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
@@ -865,6 +873,7 @@ test("[run-search] the search is offered when the 50 listed are all interrupted 
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: {} });
@@ -963,6 +972,7 @@ test("[active-checkpoints] active checkpoints are omitted until their run ends, 
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: {} });
@@ -1050,6 +1060,7 @@ test("[run-validation] direct /?run= rejects non-run JSON without empty audit, a
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     seen.push(`${route.request().method()} ${u.pathname}`);
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
@@ -1282,6 +1293,7 @@ test("knowledge base drawer searches captures, inspects verdicts, checks prior r
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: {

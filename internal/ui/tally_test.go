@@ -2,7 +2,6 @@ package ui
 
 import (
 	"bytes"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -103,11 +102,7 @@ func TestCompletionCardCountsClaims(t *testing.T) {
 
 // The page words each status itself, beside its glyph.
 func TestFactCheckLabelsMatchTheAudit(t *testing.T) {
-	page, err := os.ReadFile(webPage)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, table, _ := strings.Cut(string(page), "const VERDICT = {")
+	_, table, _ := strings.Cut(webPage(t), "const VERDICT = {")
 	table, _, _ = strings.Cut(table, "\n};")
 	rows := regexp.MustCompile(`(?m)^\s+(\w+): \["\w+", "\S+ ([^"]+)"`).FindAllStringSubmatch(table, -1)
 	if len(rows) != len(claimLabels) {

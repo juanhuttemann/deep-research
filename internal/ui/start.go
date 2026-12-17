@@ -11,7 +11,7 @@ import (
 )
 
 // examples are the start screen's example questions, the ones the browser
-// page falls back on (web/index.html) when Stack Exchange does not answer.
+// page falls back on (web/static/js/setup.js) when Stack Exchange does not answer.
 var examples = []string{
 	"how close are we to a room-temperature superconductor?",
 	"is there life in the oceans of Europa or Enceladus?",
@@ -223,7 +223,7 @@ func ClearScreen(w io.Writer) {
 func EndAsk(w io.Writer) { _, _ = io.WriteString(w, eraseToEnd) }
 
 // searchChip names the engine and what reads the pages, without their hosts,
-// as the page's chip of that name does (web/index.html).
+// as the page's chip of that name does (web/static/js/setup.js).
 func searchChip(s agent.Setup) string {
 	bare := func(v string) string { return strings.TrimSpace(strings.Split(v, " (")[0]) }
 	switch {

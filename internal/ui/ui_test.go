@@ -2079,16 +2079,13 @@ func TestReadPlanMakesAnEditedPlanSafeToRun(t *testing.T) {
 // ui.Settings, so no copy may come back. Follow-up rows are still ordered
 // by their ID prefix, which the page cannot import.
 func TestBrowserPageCopiesMatch(t *testing.T) {
-	page, err := os.ReadFile("../web/index.html")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := `id.startsWith("` + followUpPrefix + `")`; !bytes.Contains(page, []byte(want)) {
-		t.Errorf("index.html does not have %s", want)
+	page := webPage(t)
+	if want := `id.startsWith("` + followUpPrefix + `")`; !strings.Contains(page, want) {
+		t.Errorf("the serve page does not have %s", want)
 	}
 	for _, copied := range []string{"TIER_SOURCES", "RUN_SOURCES", `value="quick"`, `value="deep"`} {
-		if bytes.Contains(page, []byte(copied)) {
-			t.Errorf("index.html has its own copy of the tiers again: %s", copied)
+		if strings.Contains(page, copied) {
+			t.Errorf("the serve page has its own copy of the tiers again: %s", copied)
 		}
 	}
 }

@@ -1,0 +1,802 @@
+// The views, the start screen's settings chips, model menu and theme, the
+// launch, the knowledge base and its staged revisits, and the search scope.
+"use strict";
+
+// ---- views ----------------------------------------------------------------
+
+function show(view) {
+  $("home").hidden = view !== "home";
+  $("brief").hidden = view !== "brief";
+  $("clarify").hidden = view !== "clarify";
+  $("run").hidden = view !== "run";
+  drawState();
+  // The start screen opens on the whole list: the Interrupted runs list is
+  // drawn only from it, so a search kept from before would leave it stale.
+  if (view === "home") { watching = ""; drawWatching(); $("run-search").value = ""; loadRuns(); loadLive(); loadSetup(); $("q").focus(); }
+}
+// watching is the live spool id of the run shown when it is one serve
+// watches rather than runs: one a harness started with live_runs on. It is
+// shown read-only: no cancel, no questions, no edits.
+let watching = "";
+const WATCHED = "live/";
+// isWatched is whether name is a watched run's file, "live/<id>/<file>".
+function isWatched(name) { return !!name && name.startsWith(WATCHED); }
+// watchedDir is where a watched run's files are named from, "" for any other.
+function watchedDir(name) { return isWatched(name) ? runDir(name) : ""; }
+// runDir is the folder a run's files are named from, with its slash: the
+// run's own folder ("<stem>/"), a replay's directory, a watched run's
+// "live/<id>/" with either; "" for a run saved straight in the reports
+// directory.
+function runDir(name) { return name ? name.slice(0, name.lastIndexOf("/") + 1) : ""; }
+// openableRun is whether path, a run's file in the reports directory as the
+// knowledge base names it, is one the page opens: a bare name, or a run in
+// its own folder, "<stem>/<stem>.json", as the server's isRunName takes one.
+// A harness's folder of runs, one level down, is not.
+function openableRun(path) {
+  if (!path || path.includes("\\")) return false;
+  const parts = path.split("/");
+  if (parts.length === 1) return true;
+  const [dir, file] = parts;
+  return parts.length === 2 && dir !== "" && !dir.startsWith(".") && dir !== "replay" && dir !== "live" && file === dir + ".json";
+}
+// artifactName is a run's .json, at path p on the machine that saved it, by
+// its name in the reports directory: "<stem>/<stem>.json" for one saved in a
+// folder of its own, as drsh saves every run but a replay.
+function artifactName(p) {
+  const parts = p.split(/[\\/]/), base = parts.pop(), dir = parts.pop();
+  return dir && dir + ".json" === base ? dir + "/" + base : base;
+}
+function drawWatching() {
+  $("watching").hidden = !watching;
+  if (watching) $("setup").hidden = true;
+  if (!cancelArmed) $("cancel").textContent = watching ? "stop watching" : "cancel run";
+}
+// loadLive lists the runs serve can watch, while the start screen is open.
+let liveSeq = 0;
+async function loadLive() {
+  const seq = ++liveSeq;
+  let runs = [];
+  try { runs = await (await fetch("/api/live")).json() || []; } catch { runs = []; }
+  if (seq !== liveSeq) return;
+  $("live-wrap").hidden = !runs.length;
+  $("live-runs").replaceChildren(...runs.map(r => {
+    const a = el("a"); a.href = "#";
+    a.append(el("span", "t", r.question || "a run started elsewhere"), el("span", "when", "started " + ago(r.started)));
+    a.onclick = async ev => {
+      ev.preventDefault();
+      const got = await fetch("/api/watch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: r.id }) }).catch(() => null);
+      if (!got || !got.ok) $("msg").textContent = got ? (await got.text()).trim() : "Could not watch the run: the server did not answer.";
+    };
+    const li = el("li", "saved");
+    li.append(a);
+    return li;
+  }));
+}
+setInterval(() => { if (!$("home").hidden) loadLive(); }, 2000);
+
+// loadSetup shows the model and the search a run launched now uses. The
+// server reads its configuration again when a file of it changes, so this is
+// asked again whenever a run starts, the start screen opens or a model is
+// picked. A configuration that does not load says why.
+let setup = null, setupAsked = 0, setupLatest = null, setupFetch = null, setupError = "";
+// startSettings are the form's choices by setting key, drawn from the list
+// /api/info serves at the values a run started now takes; the server turns
+// each into its flag, as the terminal's /commands do.
+const startSettings = {};
+// startList is the start settings as served, for their defaults and labels.
+let startList = [];
+// mainSetting names the setting on the composer's row, the depth; the rest
+// are under "settings".
+function mainSetting(st) { return st.key === "mode"; }
+// impliedBefore holds, while an option that implies others is chosen (the
+// instant depth), each implied setting's value before it, as the terminal's
+// start screen keeps them: another depth puts back those not changed since.
+let impliedBefore = null;
+function drawStart() {
+  // The settings the chosen depth holds (instant's, at their least) cannot
+  // be changed under it: another depth changes them.
+  const held = {};
+  for (const st of startList) Object.assign(held, (st.choices.find(c => c.value === startSettings[st.key]) || {}).implies || {});
+  const control = st => settingControl({ ...st, value: startSettings[st.key] }, "m-", setStart, st.key in held);
+  $("start-settings").replaceChildren(...startList.filter(mainSetting).map(control));
+  $("more-settings").replaceChildren(...startList.filter(st => !mainSetting(st)).map(control));
+}
+// setStart takes a choice, and what its option implies for the others
+// (the served option's implies): the rule is the server's, not a copy here.
+function setStart(k, v) {
+  // The value it has already: instant again would put the bundle back over
+  // a setting changed since.
+  if (startSettings[k] === v) return;
+  const st = startList.find(s => s.key === k), opt = st && st.choices.find(c => c.value === v);
+  startSettings[k] = v;
+  chosen.add(k);
+  if (opt && opt.implies) {
+    const snap = !impliedBefore;
+    if (snap) impliedBefore = {};
+    for (const [ik, iv] of Object.entries(opt.implies)) {
+      if (snap) impliedBefore[ik] = { before: startSettings[ik], set: iv };
+      startSettings[ik] = iv;
+    }
+    drawStart();
+  } else if (impliedBefore && st && st.choices.some(c => c.implies)) {
+    for (const [ik, s] of Object.entries(impliedBefore)) if (startSettings[ik] === s.set) startSettings[ik] = s.before;
+    impliedBefore = null;
+    drawStart();
+  }
+  showChanged();
+}
+let maxRevisits = 10;
+// takeSettings puts the settings as served now in the form. One the reader
+// chose stays, unless the server no longer takes it: concurrency past a
+// ceiling since lowered would be refused at launch. The rest follow the
+// configuration.
+const chosen = new Set();
+let servedList = "[]";
+function takeSettings(list) {
+  const served = JSON.stringify(list);
+  if (served === servedList) return;
+  servedList = served;
+  startList = list;
+  for (const st of list) {
+    const k = st.key;
+    // Under an option that implies it, the form holds the implied value, and
+    // the reader's is the one that comes back after it.
+    const under = impliedBefore && impliedBefore[k];
+    if (!takes(st, under ? under.before : startSettings[k])) chosen.delete(k);
+    if (under && !chosen.has(k)) under.before = st.value;
+    if (under ? !takes(st, startSettings[k]) : !chosen.has(k)) startSettings[k] = st.value;
+    offer(st, startSettings[k]);
+    if (under) offer(st, under.before);
+  }
+  drawStart();
+  showChanged();
+}
+// takes and offer are ui.Setting's accepts and withValue, by the bounds the
+// setting is served with: a count takes any whole number in them, and one
+// that is the value has to be among the choices to show as chosen.
+function takes(st, v) {
+  if (st.choices.some(c => c.value === v)) return true;
+  return !!st.count && /^\d+$/.test(v) && +v >= (st.min || 0) && (!st.max || +v <= st.max);
+}
+function offer(st, v) {
+  if (st.choices.some(c => c.value === v)) return;
+  const i = st.choices.findIndex(c => +c.value > +v);
+  st.choices.splice(i < 0 ? st.choices.length : i, 0, { value: v, label: v });
+}
+// fitting is settings as a launch made now may send them: a step that
+// follows an earlier one (the plan after the questions, the run after the
+// plan) carries that one's values, and one the server no longer takes gives
+// way to the configured.
+async function fitting(settings) {
+  await freshSetup();
+  const now = { ...settings };
+  for (const st of startList) if (st.key in now && !takes(st, String(now[st.key]))) now[st.key] = st.value;
+  return now;
+}
+async function fittingPlan(plan) {
+  if (!plan.concurrency) return plan;
+  return { ...plan, concurrency: +(await fitting({ concurrency: plan.concurrency })).concurrency };
+}
+// freshSetup brings the form up to the configuration a launch would meet, or
+// throws why it could not: a launch does not go out on an older one.
+async function freshSetup() {
+  if (!await unlessCancelled(loadSetup())) throw new Error(setupError || "The server did not answer.");
+}
+// loadSetup is whether the configuration now is on the page. A later call
+// stops the one before it, which is then done when the later one is: settled
+// at once, it let a launch waiting on it go out with the settings from before
+// both, and left to run, it held that launch after the later one's answer.
+function loadSetup() {
+  if (setupFetch) setupFetch.abort();
+  setupFetch = new AbortController();
+  return setupLatest = askSetup(++setupAsked, setupFetch.signal);
+}
+async function askSetup(ask, stopped) {
+  try {
+    // A server that never answers must not hold a launch for good. Loading
+    // may run key commands, of 10 seconds each.
+    const r = await fetch("/api/info", { signal: AbortSignal.any([stopped, AbortSignal.timeout(60000)]) });
+    const s = r.ok ? await r.json() : null, err = r.ok ? "" : (await r.text()).trim();
+    // An answer overtaken by a later question is of an older configuration.
+    if (ask !== setupAsked) return setupLatest;
+    if ($("msg").textContent === setupError) $("msg").textContent = "";
+    setupError = err;
+    if (err) {
+      $("msg").textContent = err;
+      fillChip("setup-model", "not usable", err);
+      $("setup").hidden = !!watching;
+      return false;
+    }
+    if (s.max_revisits > 0) maxRevisits = s.max_revisits;
+    takeSettings((s.settings || []).filter(st => st.start));
+    renderRevisitChips();
+    if (!s.model) return true;
+    fillChip("setup-model", s.model, "Model " + (s.line || s.model));
+    showCostNote(s.cost_note);
+    setup = s;
+    fillChip("setup-search", searchChip(s), "Search: " + s.search + "\nPage text: " + s.pages);
+    $("setup").hidden = !!watching;
+    return true;
+  } catch { return ask !== setupAsked ? setupLatest : false; }
+}
+// launching is the launch this page is making, from the press to the server's
+// answer. Both the refresh before it and the server's own loading of the
+// configuration can wait on a password manager, so all of it can be
+// cancelled, and no other launch is made meanwhile: every request to
+// /api/run goes through launchOnce and postRun, and every button that makes
+// one is marked data-launch. say shows why a launch failed.
+let launching = null;
+const CANCELLED = "The run was cancelled before it started.";
+// follows is a launch that goes on from a step of this tab: another tab's in
+// the slot is the server's to refuse, and said.
+async function launchOnce(launch, say, follows) {
+  if (launching || (!follows && (running || preparing))) return;
+  const l = launching = { id: Date.now().toString(36) + Math.random().toString(36).slice(2), cancelled: false, posted: false, stop: null };
+  l.stopped = new Promise((_, no) => { l.stop = () => no(new Error(CANCELLED)); });
+  l.stopped.catch(() => {});
+  drawState();
+  l.done = (async () => {
+    try { await launch(); } catch (err) { say(String(err.message || err)); }
+    launching = null;
+    drawState();
+  })();
+  return l.done;
+}
+// unlessCancelled is p, or the cancel of the launch that waits for it.
+function unlessCancelled(p) { return launching ? Promise.race([p, launching.stopped]) : p; }
+// postRun sends a launch. One cancelled before is not sent; one cancelled
+// since is the server's to stop, which refuses it if the cancel came first.
+async function postRun(body) {
+  const l = launching;
+  if (l.cancelled) throw new Error(CANCELLED);
+  l.posted = true;
+  const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, launch: l.id }) });
+  l.posted = false;
+  return r;
+}
+// cancelURL names the launch to cancel, so that no other tab's is.
+function cancelURL(id) { return "/api/cancel" + (id ? "?launch=" + encodeURIComponent(id) : ""); }
+function askCancel(id) { fetch(cancelURL(id), { method: "POST" }).catch(() => {}); }
+function cancelLaunch() {
+  const l = launching;
+  if (!l) { askCancel(preparing); return; }
+  l.cancelled = true;
+  if (l.posted) askCancel(l.id); else l.stop();
+}
+// The model menu is the terminal's /model: the model saved and the ones
+// picked before it. Another model may need a key, which the browser never
+// takes, so the menu names the command for it.
+function showModels(open) {
+  $("model-panel").hidden = !open;
+  $("setup-model").setAttribute("aria-expanded", String(open));
+}
+function drawModels(list) {
+  const rows = list.models.map(m => {
+    const b = el("button", "model-row");
+    b.type = "button";
+    b.title = m.model;
+    b.disabled = !!m.current;
+    if (m.current) b.setAttribute("aria-current", "true");
+    b.append(el("span", "m", m.model), el("span", "p", m.provider + (m.current ? " · current" : "")));
+    b.onclick = () => pickModel(m.id);
+    return b;
+  });
+  if (!rows.length) rows.push(el("p", "", "No model saved yet."));
+  if (list.note) rows.push(el("p", "warn", list.note));
+  if (running) rows.push(el("p", "", "The run in progress keeps its model; a pick is for the next one."));
+  rows.push(el("p", "", "Another model: run drsh model in a terminal."));
+  $("model-panel").replaceChildren(...rows);
+}
+function modelsFailed(text) {
+  $("model-panel").querySelector(".err")?.remove();
+  $("model-panel").append(el("p", "err", text));
+}
+$("setup-model").onclick = async () => {
+  if (!$("model-panel").hidden) { showModels(false); return; }
+  $("model-panel").replaceChildren(el("p", "", "loading…"));
+  showModels(true);
+  try {
+    const r = await fetch("/api/models");
+    if (r.ok) drawModels(await r.json());
+    else { $("model-panel").replaceChildren(); modelsFailed((await r.text()).trim()); }
+  } catch { $("model-panel").replaceChildren(); modelsFailed("The server did not answer."); }
+};
+async function pickModel(id) {
+  const rows = [...$("model-panel").querySelectorAll(".model-row:not(:disabled)")];
+  for (const b of rows) b.disabled = true;
+  try {
+    const r = await fetch("/api/model", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+    if (!r.ok) throw new Error((await r.text()).trim());
+    const list = await r.json();
+    drawModels(list);
+    // A note says the pick is not what a run will use: it stays to be read.
+    if (!list.note) showModels(false);
+    $("setup-model").focus();
+    loadSetup();
+  } catch (e) {
+    for (const b of rows) b.disabled = false;
+    modelsFailed(e instanceof TypeError ? "The server did not answer." : e.message);
+  }
+}
+// Esc shuts the menu alone, not also the phase view under it.
+$("model-menu").addEventListener("keydown", ev => {
+  if (ev.key !== "Escape" || $("model-panel").hidden) return;
+  ev.preventDefault(); ev.stopPropagation();
+  showModels(false);
+  $("setup-model").focus();
+});
+document.addEventListener("click", ev => { if (!ev.composedPath().includes($("model-menu"))) showModels(false); });
+// showChanged names, beside the settings button, the settings in the panel
+// set away from their defaults and the sites search, so a closed panel
+// still says what the run will take.
+function showChanged() {
+  // The promise above the box is the checked run's; an instant one does
+  // not make it.
+  const lede = $("lede");
+  if (!lede.dataset.checked) lede.dataset.checked = lede.textContent;
+  lede.textContent = startSettings.mode === "instant" ? lede.dataset.instant : lede.dataset.checked;
+  const parts = startList.filter(st => !mainSetting(st) && startSettings[st.key] !== st.default).map(st => {
+    const o = st.choices.find(c => c.value === startSettings[st.key]);
+    return [st.label + " ", el("b", "", o ? o.label : startSettings[st.key])];
+  });
+  if (onlySites()) parts.push(["", el("b", "", "only these sites")]);
+  $("changed").replaceChildren(...parts.flatMap((p, i) => [...(i ? [" · "] : []), ...p]));
+}
+function showMore(open) {
+  $("more-panel").hidden = !open;
+  $("more").setAttribute("aria-expanded", String(open));
+  $("more").textContent = open ? "settings ▴" : "settings ▾";
+}
+$("more").onclick = () => showMore($("more-panel").hidden);
+// searchChip names the engine and what reads the pages, without their hosts:
+// "searxng (localhost:8888)" alone left out Firecrawl, which reads every
+// page a claim is checked against. The hosts are in the tooltip. The
+// terminal's start screen names it the same way (ui.searchChip).
+function searchChip(s) {
+  const bare = v => v.replace(/ \(.*\)$/, ""), search = bare(s.search);
+  if (!s.pages || s.pages === "none" || s.pages === "page text included") return search;
+  if (s.pages === "snippets only") return search + " · snippets only";
+  if (s.pages.startsWith("not usable")) return search + " · pages not usable";
+  return search + " + " + bare(s.pages);
+}
+// scraperSet reports whether the setup names a scraper to read pages with,
+// so a run of snippets alone means it is not answering.
+function scraperSet() {
+  const p = (setup && setup.pages) || "";
+  return !!p && !["none", "snippets only", "page text included"].includes(p) && !p.startsWith("not usable");
+}
+// showCostNote warns beside the model that the cost cap cannot stop it, as
+// the terminal's start screen does under its chips (costNoteRows).
+function showCostNote(note) {
+  $("setup-cost").hidden = !note;
+  $("setup-cost").title = note || "";
+}
+function fillChip(id, value, title) {
+  $(id).querySelector(".v").textContent = value;
+  $(id).title = title;
+}
+
+// ---- theme --------------------------------------------------------------------
+
+// The toggle flips whichever theme is showing, and the choice is kept. The
+// icon is the theme a click switches to.
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+function darkShown() {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === "dark" : systemDark.matches;
+}
+function paintTheme() {
+  const dark = darkShown();
+  $("theme-sun").style.display = dark ? "" : "none";
+  $("theme-moon").style.display = dark ? "none" : "";
+  $("theme").setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+  $("theme").title = $("theme").getAttribute("aria-label");
+}
+$("theme").onclick = () => {
+  const next = darkShown() ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("theme", next); } catch {}
+  paintTheme();
+};
+systemDark.addEventListener("change", paintTheme);
+paintTheme();
+function setState(text, live) {
+  $("state-text").textContent = text;
+  $("state").classList.toggle("live", !!live);
+  $("state-mark").className = live ? "spin" : "";
+  $("state-mark").textContent = live ? FRAMES[frame] : "·";
+}
+
+// The terminal UI's spinner, its frames advanced together on every element
+// that shows one. Reduced motion keeps the first frame.
+const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+let frame = 0;
+function spin() { return el("span", "spin", FRAMES[frame]); }
+setInterval(() => {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  frame = (frame + 1) % FRAMES.length;
+  for (const s of document.getElementsByClassName("spin")) s.textContent = FRAMES[frame];
+}, 80);
+// meter is the terminal's ten-cell progress bar, so rows stay aligned as work
+// lands: the filled cells, then the empty ones.
+function meter(p) {
+  const full = Math.floor(Math.min(Math.max(p, 0), 100) / 10);
+  return ["█".repeat(full), "░".repeat(10 - full)];
+}
+
+$("launch").onsubmit = ev => {
+  ev.preventDefault();
+  launchOnce(launchQuestion, text => { $("msg").textContent = text; });
+};
+async function launchQuestion() {
+  $("msg").textContent = "";
+  if (stagedRevisits.length && startSettings.mode === "instant") {
+    $("msg").textContent = "An instant run reads no page again: it is not fact-checked, and a revisited page is evidence to check; pick another depth, or clear staged revisits.";
+    return;
+  }
+  // The configuration may have changed since the page was loaded.
+  await freshSetup();
+  const body = {
+    question: $("q").value.trim(),
+    settings: startSettings,
+    domains: onlySites() ? $("domains").value.split(/[\s,]+/).filter(Boolean) : [],
+    // The questions first, then the plan for review; Start research in the
+    // review runs it. With clarify off the step asks nothing and moves on.
+    // An instant run has neither: it is launched as it is.
+    clarify_only: startSettings.mode !== "instant",
+  };
+  if (stagedRevisits.length) body.revisit = stagedRevisits.map(r => r.id);
+  if (!body.question) return;
+  if (onlySites() && !body.domains.length) { $("msg").textContent = "Add at least one site, or search the web."; showMore(true); $("domains").focus(); return; }
+  try { localStorage.setItem("sites", $("domains").value); } catch {}
+  if (body.clarify_only) ownStep = launching.id;
+  const r = await postRun(body);
+  if (!r.ok) { ownStep = ""; $("msg").textContent = (await r.text()).trim(); }
+}
+
+// ---- knowledge base & revisit staging ------------------------------------
+
+let stagedRevisits = [], kbMode = "sources", kbSeq = 0, kbShowSeq = 0;
+
+function isStaged(id) { return !!id && stagedRevisits.some(r => r.id === id); }
+function stageRevisit(item) {
+  if (!item || !item.id || isStaged(item.id)) return true;
+  if (stagedRevisits.length >= maxRevisits) {
+    setKBStatus("At most " + maxRevisits + " pages can be staged to revisit.", true);
+    return false;
+  }
+  stagedRevisits.push({ id: item.id, shortId: item.shortId || item.id, url: item.url || "", title: item.title || item.url || item.shortId || item.id });
+  renderRevisitChips();
+  syncKBStageButtons();
+  return true;
+}
+function unstageRevisit(id) {
+  stagedRevisits = stagedRevisits.filter(r => r.id !== id);
+  renderRevisitChips();
+  syncKBStageButtons();
+}
+function clearRevisits() {
+  if (!stagedRevisits.length) return;
+  stagedRevisits = [];
+  renderRevisitChips();
+  syncKBStageButtons();
+}
+function renderRevisitChips() {
+  const box = $("revisit-chips");
+  $("kb-btn").textContent = "knowledge base" +
+    (stagedRevisits.length ? " (" + stagedRevisits.length + ")" : "") +
+    ($("kb-panel").hidden ? " ▾" : " ▴");
+  if (!stagedRevisits.length) { box.replaceChildren(); box.hidden = true; return; }
+  box.hidden = false;
+  const chips = stagedRevisits.map(r => {
+    const chip = el("span", "kb-chip");
+    const host = r.url ? domain(r.url) : "";
+    const lbl = el("span", "chip-lbl", host ? host + " · " + r.title : r.title);
+    lbl.title = (r.url || r.title) + " (" + r.shortId + ")";
+    const rm = el("button", "", "✕");
+    rm.type = "button";
+    rm.setAttribute("aria-label", "Remove revisit " + r.title);
+    rm.onclick = () => unstageRevisit(r.id);
+    chip.append(lbl, rm);
+    return chip;
+  });
+  const clear = el("button", "btn sm ghost", "clear");
+  clear.type = "button";
+  clear.onclick = clearRevisits;
+  box.replaceChildren(el("span", "k", "revisit " + stagedRevisits.length + "/" + maxRevisits), ...chips, clear);
+}
+function syncKBStageButtons() {
+  const full = stagedRevisits.length >= maxRevisits;
+  for (const cb of $("kb-results").querySelectorAll("input[type=checkbox][data-id]")) {
+    const on = isStaged(cb.dataset.id);
+    cb.checked = on;
+    cb.disabled = !on && full;
+  }
+  const btn = $("kb-preview").querySelector("[data-stage-id]");
+  if (btn) {
+    const on = isStaged(btn.dataset.stageId);
+    btn.textContent = on ? "staged for revisit ✓" : "stage for revisit";
+    btn.className = "btn sm" + (on ? " primary" : "");
+    btn.disabled = !on && full;
+  }
+}
+function setKBStatus(text, err) {
+  $("kb-status").textContent = text || "";
+  $("kb-status").className = "kb-status" + (err ? " err" : "");
+}
+function showKB(open) {
+  $("kb-panel").hidden = !open;
+  $("kb-btn").setAttribute("aria-expanded", String(open));
+  renderRevisitChips();
+  if (open) $("kb-q").focus();
+}
+$("kb-btn").onclick = () => showKB($("kb-panel").hidden);
+
+for (const r of document.querySelectorAll("input[name=kb-mode]")) {
+  r.onchange = () => {
+    kbMode = r.value;
+    $("kb-q").placeholder = kbMode === "check" ? "check a question against past runs…" : "search saved sources…";
+    $("kb-go").textContent = kbMode === "check" ? "check" : "search";
+    $("kb-preview").hidden = true;
+    $("kb-body").classList.remove("split");
+    if (kbMode === "check" && !$("kb-q").value.trim() && $("q").value.trim()) $("kb-q").value = $("q").value.trim();
+    if ($("kb-q").value.trim()) runKBQuery();
+    else {
+      setKBStatus("");
+      $("kb-results").replaceChildren(el("li", "empty", kbMode === "check"
+        ? "Check whether a question (or a related one) was researched before."
+        : "Search saved sources offline, inspect fact-check verdicts, and stage pages to revisit in your next run."));
+    }
+  };
+}
+$("kb-form").onsubmit = ev => { ev.preventDefault(); runKBQuery(); };
+
+function kbDate(iso) { return iso ? String(iso).slice(0, 10) : "date unknown"; }
+function kbSourceSummary(h) {
+  const parts = [];
+  if (h.status) parts.push(h.status);
+  if (h.cited === true) parts.push("cited");
+  else if (h.cited === false) parts.push("retrieved");
+  if (h.text_kind === "page_text") parts.push("page text");
+  else if (h.text_kind === "search_snippet") parts.push("snippet only");
+  else parts.push("no text");
+  if (h.run && h.run.fact_checked === false) parts.push("not fact-checked");
+  return parts.join(" · ");
+}
+
+async function runKBQuery() {
+  const q = $("kb-q").value.trim();
+  if (!q) { setKBStatus(kbMode === "check" ? "Enter a question to check." : "Enter search terms.", true); return; }
+  const seq = ++kbSeq;
+  setKBStatus(kbMode === "check" ? "Checking past runs…" : "Searching knowledge base…");
+  $("kb-preview").hidden = true;
+  $("kb-body").classList.remove("split");
+  try {
+    const endpoint = kbMode === "check" ? "/api/kb/check?limit=20&q=" : "/api/kb/search?limit=20&q=";
+    const r = await fetch(endpoint + encodeURIComponent(q));
+    if (seq !== kbSeq) return;
+    if (!r.ok) { setKBStatus((await r.text()).trim() || "status " + r.status, true); $("kb-results").replaceChildren(); return; }
+    const data = await r.json();
+    if (seq !== kbSeq) return;
+    if (kbMode === "check") renderKBCheck(data);
+    else renderKBSearch(data);
+  } catch (err) {
+    if (seq === kbSeq) setKBStatus(String(err.message || err), true);
+  }
+}
+
+function renderKBSearch(data) {
+  const results = data.results || [];
+  const list = $("kb-results");
+  list.replaceChildren();
+  if (!results.length) {
+    setKBStatus("");
+    list.append(el("li", "empty", "No saved sources match \u201c" + (data.query || "") + "\u201d."));
+    return;
+  }
+  setKBStatus(results.length + (results.length === 1 ? " saved source" : " saved sources") +
+    (data.unread ? " · " + data.unread + " unreadable file(s)" : ""));
+  const full = stagedRevisits.length >= maxRevisits;
+  for (const g of results) {
+    const h = g.best || {};
+    const li = el("li", "kb-item");
+    const id = h.id || "";
+    const shortId = h.short_id || id;
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.dataset.id = id;
+    cb.checked = isStaged(id);
+    cb.disabled = !id || (!cb.checked && full);
+    cb.setAttribute("aria-label", "Stage " + (h.title || h.url || shortId) + " for revisit");
+    cb.onchange = () => {
+      if (cb.checked) {
+        if (!stageRevisit({ id, shortId, url: h.url || "", title: h.title || h.url || shortId })) cb.checked = false;
+      } else unstageRevisit(id);
+    };
+    const hit = el("button", "kb-hit");
+    hit.type = "button";
+    hit.dataset.hitId = id;
+    const title = h.title || h.url || "(untitled)";
+    const metaParts = [h.url ? domain(h.url) : "", kbDate(h.run && h.run.run_date), kbSourceSummary(h), shortId];
+    if (g.captures_total > 1) metaParts.push("+" + (g.captures_total - 1) + " capture" + (g.captures_total === 2 ? "" : "s"));
+    hit.append(el("span", "kb-title", title), el("span", "kb-meta", metaParts.filter(Boolean).join(" · ")));
+    if (h.excerpt) hit.append(el("span", "kb-excerpt", h.excerpt.replace(/\s+/g, " ").trim()));
+    hit.onclick = () => {
+      if (!id) { setKBStatus("This source has no capture ID to inspect.", true); return; }
+      inspectKBCapture(id, g.other_captures || []);
+    };
+    li.append(cb, hit);
+    list.append(li);
+  }
+}
+
+function renderKBCheck(data) {
+  const list = $("kb-results");
+  list.replaceChildren();
+  const runs = data.runs || [], related = data.related || [];
+  if (!runs.length && !related.length) {
+    setKBStatus("");
+    list.append(el("li", "empty", "No earlier or related runs found for \u201c" + (data.question || "") + "\u201d."));
+    return;
+  }
+  const parts = [];
+  if (data.total) parts.push(data.total + " exact match" + (data.total === 1 ? "" : "es"));
+  if (related.length) parts.push(related.length + " related");
+  setKBStatus(parts.join(" · "));
+  const appendRun = r => {
+    const li = el("li", "kb-run-row");
+    const label = r.title || r.question || r.path;
+    const canOpen = r.state === "complete" && openableRun(r.path);
+    if (canOpen) {
+      const a = el("a", "", label);
+      a.href = "/?run=" + encodeURIComponent(r.path);
+      li.append(a);
+    } else li.append(el("span", "kb-title", label));
+    li.append(el("span", "kb-meta", [kbDate(r.run_date), r.state, r.depth, qualityNote(r), r.path].filter(Boolean).join(" · ")));
+    list.append(li);
+  };
+  if (runs.length) {
+    list.append(el("li", "kb-check-group", "Exact matches (" + (data.total || runs.length) + ")"));
+    for (const r of runs) appendRun(r);
+  }
+  if (related.length) {
+    list.append(el("li", "kb-check-group", "Related past runs (" + related.length + ")"));
+    for (const r of related) appendRun(r);
+  }
+}
+
+async function inspectKBCapture(id, others) {
+  for (const li of $("kb-results").querySelectorAll(".kb-item")) {
+    const hit = li.querySelector("[data-hit-id]");
+    li.classList.toggle("active", !!hit && hit.dataset.hitId === id);
+  }
+  const seq = ++kbShowSeq;
+  const box = $("kb-preview");
+  box.hidden = false;
+  $("kb-body").classList.add("split");
+  box.replaceChildren(el("div", "kb-meta", "Loading capture…"));
+  try {
+    const r = await fetch("/api/kb/show?id=" + encodeURIComponent(id));
+    if (seq !== kbShowSeq) return;
+    if (!r.ok) { box.replaceChildren(el("div", "kb-status err", (await r.text()).trim() || "status " + r.status)); return; }
+    const data = await r.json();
+    if (seq !== kbShowSeq) return;
+    renderKBPreview(data.capture, others);
+  } catch (err) {
+    if (seq === kbShowSeq) box.replaceChildren(el("div", "kb-status err", String(err.message || err)));
+  }
+}
+
+function renderKBPreview(c, others) {
+  const box = $("kb-preview");
+  box.replaceChildren();
+  if (!c) { box.append(el("div", "kb-meta", "Capture unavailable.")); return; }
+  const head = el("div", "kb-prev-head");
+  const title = c.title || c.url || c.short_id || c.id;
+  head.append(el("span", "kb-title", title));
+  const stageBtn = el("button", "btn sm" + (isStaged(c.id) ? " primary" : ""), isStaged(c.id) ? "staged for revisit ✓" : "stage for revisit");
+  stageBtn.type = "button";
+  stageBtn.dataset.stageId = c.id;
+  stageBtn.disabled = !isStaged(c.id) && stagedRevisits.length >= maxRevisits;
+  stageBtn.onclick = () => {
+    if (isStaged(c.id)) unstageRevisit(c.id);
+    else stageRevisit({ id: c.id, shortId: c.short_id || c.id, url: c.url, title });
+  };
+  const closeBtn = el("button", "btn sm ghost", "close");
+  closeBtn.type = "button";
+  closeBtn.onclick = () => { box.hidden = true; $("kb-body").classList.remove("split"); };
+  head.append(stageBtn, closeBtn);
+  box.append(head);
+  if (c.url) box.append(link(c.url, c.url));
+  box.append(el("div", "kb-meta", [
+    "id " + (c.short_id || c.id),
+    kbDate(c.run && c.run.run_date),
+    kbSourceSummary(c),
+  ].filter(Boolean).join(" · ")));
+  if (c.run && c.run.question) box.append(el("div", "kb-meta", "Run: " + c.run.question + (c.run.path ? " (" + c.run.path + ")" : "")));
+
+  box.append(el("div", "kb-section-lbl", "Fact-check quotes & verdicts"));
+  if (!c.passages_available) {
+    box.append(el("div", "kb-meta", "This run predates linking fact-check quotes to sources."));
+  } else if (!(c.passages || []).length) {
+    box.append(el("div", "kb-meta", "The fact-check quoted nothing from this source."));
+  } else {
+    for (const p of c.passages) {
+      const row = el("div", "kb-passage");
+      row.append(el("div", "kb-quote", "\u201c" + p.quote + "\u201d"));
+      const details = el("div", "kb-meta");
+      if (p.verdict) {
+        details.append(verdictTag(p.verdict.status), " " + p.verdict.id + " · ");
+      }
+      details.append(p.located ? "quote found in saved text" : "quote not found in saved text");
+      row.append(details);
+      if (p.claim && p.claim.claim) {
+        row.append(el("div", "kb-meta", "Claim: " + p.claim.claim + (p.claim.status ? " (concluded: " + p.claim.status + ")" : "")));
+      }
+      box.append(row);
+    }
+  }
+
+  if (c.text) {
+    const label = c.text_kind === "page_text" ? "Saved page text"
+      : c.text_kind === "search_snippet" ? "Saved search snippet"
+      : "Saved text";
+    box.append(el("div", "kb-section-lbl", label), el("div", "kb-text", c.text));
+  } else {
+    box.append(el("div", "kb-meta", "No text was saved for this source."));
+  }
+
+  if (others && others.length) {
+    box.append(el("div", "kb-section-lbl", "Other captures of this page"));
+    for (const o of others) {
+      const row = el("div", "kb-prev-head");
+      const open = el("button", "btn sm ghost", (o.short_id || o.id) + " · " + kbDate(o.run_date));
+      open.type = "button";
+      open.onclick = () => inspectKBCapture(o.id, others);
+      row.append(open, el("span", "kb-meta", o.path || ""));
+      box.append(row);
+    }
+  }
+}
+// Where to search: the sites box shows only when it is used, so an empty one
+// is never a question to answer. The last list typed is kept for next time.
+function onlySites() { return $("s-sites").checked; }
+function showScope() {
+  $("domains").hidden = $("domains-note").hidden = !onlySites();
+}
+for (const r of document.querySelectorAll("input[name=scope]")) {
+  r.onchange = () => { showScope(); showChanged(); if (onlySites()) $("domains").focus(); };
+}
+try { $("domains").value = localStorage.getItem("sites") || ""; } catch {}
+// Enter launches, as it did when the list was a one-line field.
+$("domains").addEventListener("keydown", ev => {
+  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $("launch").requestSubmit(); }
+});
+showScope();
+// The example question is a real one: a hot question on a Stack Exchange
+// site, whose titles come HTML-escaped. Until it arrives, or when it
+// cannot, it is one of these, so a stalled request never leaves Tab nothing.
+const examples = [
+  "how close are we to a room-temperature superconductor?",
+  "is there life in the oceans of Europa or Enceladus?",
+  "how did the Antikythera mechanism work?",
+  "could a light sail reach Proxima Centauri within a lifetime?",
+  "what killed the dinosaurs: the asteroid or the Deccan Traps?",
+  "how do octopuses think with most of their neurons in their arms?",
+  "when could a quantum computer break RSA-2048?",
+  "what is inside a neutron star?",
+  "how did Polynesian navigators find islands without instruments?",
+  "can de-extinction bring back the woolly mammoth?",
+];
+const pick = list => list[Math.floor(Math.random() * list.length)];
+$("q").placeholder = pick(examples);
+fetch("https://api.stackexchange.com/2.3/questions?order=desc&sort=hot&pagesize=30&site=" + pick(["space", "history", "physics"]))
+  .then(r => r.json())
+  .then(d => { $("q").placeholder = new DOMParser().parseFromString(pick(d.items).title, "text/html").body.textContent; })
+  .catch(() => {});
+$("q").addEventListener("keydown", ev => {
+  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $("launch").requestSubmit(); }
+  // Tab takes the example, as a shell completes a command. Once something
+  // is typed, Tab moves focus as usual, so the box never traps it.
+  if (ev.key === "Tab" && !ev.shiftKey && !ev.isComposing && !$("q").value && $("q").placeholder) { ev.preventDefault(); $("q").value = $("q").placeholder; }
+});

@@ -3,9 +3,8 @@
 // with its chart from that folder. Every request is answered here: nothing
 // reaches a network or a drsh.
 import { test, expect } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { pageHTML, staticFile } from "./page.js";
 
-const pageHTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const stem = "How-do-tide-pools-recover-0123456789abcdef0123456789abcdef-2";
 const name = stem + "/" + stem + ".json";
 const chart = "chart-0123456789abcdef.svg";
@@ -21,6 +20,7 @@ async function serve(page, revision = {}) {
     const u = new URL(route.request().url()), p = decodeURIComponent(u.pathname);
     if (u.host !== "drsh.test") return route.abort();
     asked.push(p);
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     if (p === "/") return route.fulfill({ contentType: "text/html", body: pageHTML });
     if (p === "/api/info") return route.fulfill({ json: {} });
     if (p === "/api/runs") return route.fulfill({ json: [{ name, modified: "2026-01-02T00:00:00Z", written: "2026-01-02T00:00:00Z" }] });

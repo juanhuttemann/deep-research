@@ -2,9 +2,8 @@
 // launch of a reshape from a saved run's own page. Every request is answered
 // here: nothing reaches a network or a drsh.
 import { test, expect } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { pageHTML, staticFile } from "./page.js";
 
-const pageHTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const chart = "chart-0123456789abcdef.svg";
 const claims = (...s) => ({ claims: s.map((status, i) => ({ id: "c" + (i + 1), claim: "x", status, sources: [] })), charts: [{ file: chart }] });
 const base = { question: "How do tide pools recover?", timestamp: "2026-01-01T00:00:00Z", citations: [] };
@@ -20,6 +19,7 @@ async function open(page, others, launched = []) {
   await page.route("**/*", route => {
     const u = new URL(route.request().url()), path = decodeURIComponent(u.pathname);
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     if (path === "/") return route.fulfill({ contentType: "text/html", body: pageHTML });
     if (path === "/api/info") return route.fulfill({ json: {} });
     if (path === "/api/runs") return route.fulfill({ json: [] });
@@ -71,6 +71,7 @@ test("a replay opened from its permalink shows its own chart, not the original's
   await page.route("**/*", route => {
     const u = new URL(route.request().url()), path = decodeURIComponent(u.pathname);
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     if (path === "/") return route.fulfill({ contentType: "text/html", body: pageHTML });
     if (path === "/api/info") return route.fulfill({ json: {} });
     if (path === "/api/revision/replay/tides.json") return route.fulfill({ json: { html: html["replay/tides.json"] } });

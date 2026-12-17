@@ -2,9 +2,8 @@
 // asked first, in place, and sent with what says which run the page shows.
 // Every request is answered here: nothing reaches a network or a drsh.
 import { test, expect } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { pageHTML, staticFile } from "./page.js";
 
-const pageHTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const written = "2026-01-01T10:00:00.123456789+02:00";
 const run = (name, title) => ({ name, title, modified: "2026-01-03T00:00:00Z", written });
 const saved = { question: "How do tide pools recover?", title: "Tide pool recovery", timestamp: "2026-01-01T00:00:00Z", citations: [], report: "One" };
@@ -16,6 +15,7 @@ async function serve(page, path) {
   await page.route("**/*", route => {
     const u = new URL(route.request().url()), p = decodeURIComponent(u.pathname);
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     if (p === "/") return route.fulfill({ contentType: "text/html", body: pageHTML });
     if (p === "/api/info") return route.fulfill({ json: {} });
     if (p === "/api/runs") {

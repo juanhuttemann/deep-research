@@ -3,15 +3,15 @@
 // lives outside parity.spec.js. Hermetic like it: every request is answered
 // here.
 import { test, expect } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { pageHTML, staticFile } from "./page.js";
 
-const pageHTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const base = { search: "searxng (public instances)", pages: "snippets only", settings: [] };
 
 async function serve(page, info) {
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: { ...base, ...info } });
@@ -47,6 +47,7 @@ async function serveModels(page, srv) {
   await page.route("**/*", async route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info":

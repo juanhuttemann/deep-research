@@ -1,9 +1,8 @@
 // The reading view's "citations" button, on a saved report that this file
 // answers for: nothing reaches a network or a drsh.
 import { test, expect } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { pageHTML, staticFile } from "./page.js";
 
-const pageHTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const source = "https://tides.example/pools";
 // What /api/revision sends of revision n. The server leaves no javascript:
 // link in; the page must not rely on it.
@@ -21,6 +20,7 @@ async function open(page, answer = () => revision(1), saved = {}) {
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     asked.push(u.pathname);
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });

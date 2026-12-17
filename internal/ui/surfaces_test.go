@@ -9,6 +9,7 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -23,7 +24,7 @@ import (
 
 const (
 	surfacesDoc = "../../docs/surfaces.md"
-	webPage     = "../web/index.html"
+	webDir      = "../web"
 	browserSpec = "../web/browser/parity.spec.js"
 )
 
@@ -72,16 +73,37 @@ func surfaceFeatures(t *testing.T) []surfaceFeature {
 	return out
 }
 
+// webPage is the serve page's source: index.html and the stylesheet and
+// scripts it loads from static/, so a marker or a copy is found in whichever
+// file holds it.
+func webPage(t *testing.T) string {
+	t.Helper()
+	files := []string{filepath.Join(webDir, "index.html")}
+	for _, glob := range []string{"static/css/*.css", "static/js/*.js"} {
+		more, err := filepath.Glob(filepath.Join(webDir, glob))
+		if err != nil || len(more) == 0 {
+			t.Fatalf("no %s in %s: %v", glob, webDir, err)
+		}
+		files = append(files, more...)
+	}
+	var b strings.Builder
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Write(raw)
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
 // pageFeatures are the data-feature markers on the page, each attribute a
 // space-separated list.
 func pageFeatures(t *testing.T) map[string]bool {
 	t.Helper()
-	raw, err := os.ReadFile(webPage)
-	if err != nil {
-		t.Fatal(err)
-	}
 	out := map[string]bool{}
-	for _, m := range featureAttr.FindAllStringSubmatch(string(raw), -1) {
+	for _, m := range featureAttr.FindAllStringSubmatch(webPage(t), -1) {
 		for _, id := range strings.Fields(m[1]) {
 			out[id] = true
 		}
@@ -168,7 +190,7 @@ func TestSurfacesParity(t *testing.T) {
 	for _, f := range features {
 		listed[f.id] = true
 		if !page[f.id] {
-			t.Errorf("%s: no data-feature=%q marker in index.html: the page lacks a feature the terminal has", f.id, f.id)
+			t.Errorf("%s: no data-feature=%q marker in the serve page: the page lacks a feature the terminal has", f.id, f.id)
 		}
 		if !spec[f.id] {
 			t.Errorf("%s: no test tagged [%s] in parity.spec.js", f.id, f.id)
@@ -184,7 +206,7 @@ func TestSurfacesParity(t *testing.T) {
 	}
 	for id := range page {
 		if !listed[id] {
-			t.Errorf("index.html marks data-feature %q, which docs/surfaces.md does not list", id)
+			t.Errorf("the serve page marks data-feature %q, which docs/surfaces.md does not list", id)
 		}
 	}
 	for id := range spec {

@@ -1,7 +1,8 @@
 # Surfaces: the terminal and the serve page
 
 drsh has two live views of a run: the terminal UI (`internal/ui`, the
-`Renderer`) and the page `drsh serve` serves (`internal/web/index.html`).
+`Renderer`) and the page `drsh serve` serves (`internal/web/index.html`, with its
+scripts in `internal/web/static/js`).
 They see the same events: the page receives the `--jsonl` stream the
 renderer is driven by. So anything the terminal shows of a run, the page can
 show too, and it does.
@@ -31,7 +32,7 @@ Run settings follow their own rule, which is older: one entry in
 
 `Terminal` names the Go functions (`Type.Method` or plain functions in
 `internal/ui`) that draw the feature in the terminal. `Page` names the
-JavaScript functions in `index.html` that draw it on the page.
+JavaScript functions in `internal/web/static/js` that draw it on the page.
 
 | ID | What it shows | Terminal | Page |
 |---|---|---|---|

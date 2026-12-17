@@ -1156,6 +1156,16 @@ stream or the artifact. A watched run is the same stream read from the live
 spool's file (`live`), which the cli writes beside stdout: `web` reads it
 and the folder its manifest registers, nothing more.
 
+The page is `web/index.html` and the files it loads from `web/static/`, all
+embedded in the binary: one stylesheet (`css/page.css`) and plain scripts
+(`js/`) the page lists in order, `util.js` first and `main.js`, which opens
+the event stream, last. There is no build step and no module system: the
+scripts share their top-level names, so a later file uses an earlier one's,
+and a statement that runs on load may use only what an earlier file, or its
+own, declares. They are served with `no-cache` and an ETag of their content,
+so a tab revalidates them on every load and never runs a script older than
+the server it talks to.
+
 `integrations/pi` is outside the Go layering altogether: it imports
 nothing from this module and knows drsh only through its command line,
 the `--jsonl` events, the `.json` artifact and `drsh settings`. Its

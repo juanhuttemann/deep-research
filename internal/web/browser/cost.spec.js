@@ -4,9 +4,8 @@
 // a run feature shared with the terminal (docs/surfaces.md), so it lives
 // outside parity.spec.js. Hermetic like it: every request is answered here.
 import { test, expect } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { pageHTML, staticFile } from "./page.js";
 
-const pageHTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const asked = { name: "Plan", wall_ms: 900, model_calls: 1, input_tokens: 400 };
 const planned = { name: "Plan", wall_ms: 2100, model_calls: 2, input_tokens: 1300 };
 const failed = { name: "Plan", wall_ms: 3300, model_calls: 3, input_tokens: 1900 };
@@ -21,6 +20,7 @@ async function serve(page, launched) {
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: { settings: [] } });

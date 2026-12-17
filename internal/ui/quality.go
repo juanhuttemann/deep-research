@@ -183,7 +183,7 @@ func PriorRunNote(p PriorRun, now time.Time) string {
 }
 
 // Ago is how long before now t was, in the page's past-runs words (ago in
-// index.html): "just now", "5m ago", "3h ago", "yesterday", then the date.
+// web/static/js/history.js): "just now", "5m ago", "3h ago", "yesterday", then the date.
 // A run with no time is "earlier".
 func Ago(t, now time.Time) string {
 	if t.IsZero() {

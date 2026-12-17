@@ -1,9 +1,7 @@
 // The serve page's Audit view of a finished run, opened from a saved .json
 // that this file answers for: nothing reaches a network or a drsh.
 import { test, expect } from "@playwright/test";
-import { readFileSync } from "node:fs";
-
-const pageHTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+import { pageHTML, staticFile } from "./page.js";
 
 const title = "Tide Pool Atlas";
 const long = "https://www.tides.example/atlas/" + "north-shore-survey/".repeat(12);
@@ -55,6 +53,7 @@ async function openAudit(page, run = saved, report = "<p>Barnacles return first.
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: {} });

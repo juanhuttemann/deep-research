@@ -9,7 +9,7 @@ import (
 
 // claimLabels are the claim statuses in the order a count of them reads, in
 // the words the serve page's Audit marks each claim with (VERDICT in
-// index.html, held to these by TestFactCheckLabelsMatchTheAudit).
+// web/static/js/util.js, held to these by TestFactCheckLabelsMatchTheAudit).
 var claimLabels = []struct{ status, label string }{
 	{statusSupported, "supported"},
 	{statusPartial, "partly supported"},

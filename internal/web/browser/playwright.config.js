@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
-// Hermetic: the page is served from the file in the tree and every API it
+// Hermetic: the page is served from its files in the tree (page.js) and every API it
 // calls is answered from testdata (see parity.spec.js); nothing reaches a
 // network or a drsh.
 export default defineConfig({

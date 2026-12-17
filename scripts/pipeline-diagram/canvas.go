@@ -30,7 +30,7 @@ const (
 
 // palette is the serve page's dark theme. The pictures are dark in either
 // theme: GitHub shows an SVG as an image, with its own background. A test
-// holds it to internal/web/index.html.
+// holds it to internal/web/static/css/page.css.
 var palette = map[hue]string{
 	bg: "#1f2228", fg: "#c8ccd4", dim: "#9ba2ad", rule: "#3b4049",
 	cyan: "#6fc0ca", green: "#a3c585", yellow: "#d9bb7f", red: "#e8939a", magenta: "#c99ade",

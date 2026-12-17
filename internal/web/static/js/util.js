@@ -1,0 +1,97 @@
+// Escaping, links and formatting every other file draws with.
+"use strict";
+
+const $ = id => document.getElementById(id);
+// Every string below comes from a model or a web page: it only ever goes in
+// through textContent, and only http(s) URLs become links.
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+// webURL parses an address as new URL does, but throws on an http(s) one with
+// no host: the browser's parser reads "http:///go/x" as the site "go", so a
+// source an older run saved that way became a link to nowhere.
+function webURL(u) {
+  if (/^\s*https?:(?!\/\/[^\/\\?#\s])/i.test(u)) throw new TypeError("no host");
+  return new URL(u);
+}
+function link(u, text) {
+  let href = null;
+  try { const x = webURL(u); if (x.protocol === "http:" || x.protocol === "https:") href = x.href; } catch {}
+  if (!href) return el("span", "", text || u);
+  const a = el("a", "", text || u);
+  a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.title = href;
+  return a;
+}
+function domain(u) { try { return webURL(u).hostname.replace(/^www\./, ""); } catch { return u; } }
+// urlDisplay names a page by host, path and query, as two pages of one site
+// can share a title: the address as the run saved it, less the scheme, www.,
+// a trailing slash and the fragment. See sourceAddress for two that read the
+// same without those.
+function urlDisplay(u) {
+  let x;
+  try { x = webURL(u); } catch { return seen(u); }
+  if (!x.host) return seen(u);
+  const rest = u.trim().replace(/^[^:]*:\/\/[^/?#]*/, "").replace(/#.*$/s, "").replace(/^([^?]*?)\/+(?=\?|$)/, "$1");
+  return x.host.replace(/^www\./, "") + seen(rest);
+}
+// seen marks what cannot be seen in an address (a space, a direction mark)
+// by its code point: as a percent escape it would read as one already there.
+// The mark's own ⟨ is marked too, so two addresses never come out the same.
+function seen(s, hidden = /[\p{C}\p{Z}\p{DI}⟨]/gu) {
+  return s.replace(hidden, c => "⟨U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0") + "⟩");
+}
+// The terminal's formatCount and formatDuration (render.go, terminal.go).
+function fmtNum(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n || 0); }
+// fmtCost is an estimated cost as the terminal prints it (ui.FormatCost):
+// "~$0.14", "<$0.01" under a cent, "" for a price nobody knows, never $0.00.
+function fmtCost(usd) { return !(usd > 0) ? "" : usd < 0.01 ? "<$0.01" : "~$" + usd.toFixed(2); }
+function showCost(usd) { const c = fmtCost(usd); $("n-cost").textContent = c ? " · " + c : ""; }
+function clock(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = String(s % 60).padStart(2, "0");
+  return h ? h + ":" + String(m).padStart(2, "0") + ":" + ss : m + ":" + ss;
+}
+
+// Short results for scanning; their meaning is visible with the selected evidence.
+// These describe the material available to the checker, which may be snippets.
+const VERDICT = {
+  supported: ["ok", "✓ Supported", "The available source material supports the whole claim within its stated scope."],
+  partial: ["warn", "~ Partly supported", "The material supports only part of this claim, or a narrower scope."],
+  disputed: ["warn", "≈ Sources disagree", "Applicable sources disagree, and the available material cannot settle this claim."],
+  contradicted: ["bad", "✗ Contradicted by sources", "Applicable source material states something incompatible with this claim."],
+  insufficient: ["off", "? Not enough evidence", "The available material cannot establish this claim. A missing or unverifiable quote can also cause this result."],
+  unsourced: ["off", "∅ No retrieved source", "This claim cites no source that the run retrieved. It could not be checked against source text."],
+};
+const PROVENANCE = {
+  ok: ["ok", "✓ Fetched", "The run retrieved page text. Quotes can be checked against that saved text."],
+  degraded: ["warn", "~ Snippet only", "Only the search-result excerpt was available. The full page was not retrieved, so context beyond the excerpt could not be checked."],
+  unverified: ["off", "∅ Never fetched", "The run retrieved no text from this source. Its contents could not be checked."],
+};
+const QUOTE = {
+  found: ["ok", "✓ Quote found in page text", "The wording matches the saved page text; this alone does not establish the claim."],
+  missing: ["bad", "✗ Quote not found in page text", "The wording could not be matched to the saved text, so it cannot verify the claim."],
+  snippetFound: ["warn", "~ Quote found in search snippet", "The wording matches only the saved search-result excerpt. The full page was not retrieved."],
+  snippetMissing: ["bad", "✗ Quote not found in search snippet", "The wording could not be matched to the saved excerpt. The full page was not retrieved."],
+  nopage: ["bad", "∅ No source text to check", "No retrieved source text is available to verify this quote."],
+};
+const OUTCOME = { complete: ["ok", "✓ Complete"], incomplete: ["warn", "Incomplete"], failed: ["bad", "✗ Failed"], cancelled: ["off", "Cancelled"] };
+function tag([cls, text]) { return el("span", "tag " + cls, text); }
+function verdictInfo(s) { return VERDICT[s] || ["off", "? Not checked", "No recognised fact-check result is recorded for this claim."]; }
+// factCheckCounts counts the run's claims by what was concluded of each, in
+// drsh's own words and order (FactCheckCounts, internal/ui/tally.go): "" for
+// a run that states none, as an instant one.
+function factCheckCounts(m) {
+  const counts = new Map([...Object.values(VERDICT), verdictInfo()].map(v => [v[1], 0]));
+  for (const c of (m.analysis || {}).claims || []) { const l = verdictInfo(c.status)[1]; counts.set(l, counts.get(l) + 1); }
+  return [...counts].filter(([, n]) => n).map(([l, n]) => n + " " + l.replace(/^\S+ /, "").toLowerCase()).join(" · ");
+}
+function showFactCheck(m) {
+  const counts = m ? factCheckCounts(m) : "";
+  $("fact-check").textContent = counts && "fact-check: " + counts;
+  $("fact-check").hidden = !counts;
+}
+function verdictTag(s) { return tag(verdictInfo(s)); }
+function provenanceInfo(s) { return PROVENANCE[s || "unverified"] || ["off", "? Retrieval unknown", "The run did not record a recognised retrieval status for this source."]; }
+function provenanceTag(s) { return tag(provenanceInfo(s)); }

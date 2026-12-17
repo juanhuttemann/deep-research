@@ -20,7 +20,7 @@ type AuditOptions struct {
 	Edited bool
 }
 
-// AuditText is the serve page's Audit (renderAudit, index.html) as terminal
+// AuditText is the serve page's Audit (renderAudit, web/static/js/audit.js) as terminal
 // text, from a saved run alone: what passed and what was blocked and why,
 // each claim's verdicts, reasons and quotes, where each source came from, and
 // the searches the analysis would run next. The report keeps its claims in

@@ -86,7 +86,7 @@ phase, a command, an approval, a call count), bring them up to date:
 2. Draft in a scratch directory, outside the repo, with the
    `diagram-design` skill where it is installed. Keep the house style unless
    the user asks for another: the serve page's dark theme
-   (`internal/web/index.html`) and its monospace font, sub-topics as coloured
+   (`internal/web/static/css/page.css`) and its monospace font, sub-topics as coloured
    threads, pages as small sheets above them, claims as squares, gates as
    vertical lines with a rounded square for each thing judged there (a claim
    at the fact-check, a thread at the approval), no rings threaded on a line,
@@ -161,8 +161,9 @@ invariants:
 - A run setting is one entry in `ui.Settings` (internal/ui/settings.go),
   which the CLI flags, the terminal start screen and brief, and the serve
   page all draw from. Don't add a control to one surface or copy tiers,
-  counts or budget rules into `web/index.html`; add the setting there and
-  every surface gets it.
+  counts or budget rules into the serve page (`internal/web/index.html`
+  and `internal/web/static`); add the setting there and every surface gets
+  it.
 - The terminal live frame and the serve page show a run the same way:
   [docs/surfaces.md](docs/surfaces.md) lists every feature they share (topic
   groups, colours, labels, phase views, read rows, the report's title…)

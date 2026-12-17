@@ -3,9 +3,8 @@
 // and the reviewed launch. Not a live-frame feature in docs/surfaces.md, so it
 // lives beside cost.spec.js. Hermetic: every request is answered here.
 import { test, expect } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { pageHTML, staticFile } from "./page.js";
 
-const pageHTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const infoSettings = [
   {
     key: "mode", label: "depth", help: "Research depth.", value: "standard", default: "standard",
@@ -41,6 +40,7 @@ async function serve(page, launched) {
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
     switch (u.pathname) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: { settings: infoSettings } });

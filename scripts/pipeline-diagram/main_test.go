@@ -52,10 +52,10 @@ func TestPNGIsCurrent(t *testing.T) {
 
 // TestPaletteIsTheServePages holds the pictures to the page's dark theme.
 func TestPaletteIsTheServePages(t *testing.T) {
-	_, dark, ok := strings.Cut(string(read(t, "internal/web/index.html")), ":root[data-theme=dark] {")
+	_, dark, ok := strings.Cut(string(read(t, "internal/web/static/css/page.css")), ":root[data-theme=dark] {")
 	dark, _, end := strings.Cut(dark, "}")
 	if !ok || !end {
-		t.Fatal("internal/web/index.html has no dark theme block")
+		t.Fatal("internal/web/static/css/page.css has no dark theme block")
 	}
 	for name, value := range palette {
 		if !strings.Contains(dark, "--"+string(name)+": "+value+";") {

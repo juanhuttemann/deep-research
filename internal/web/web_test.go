@@ -2,17 +2,20 @@ package web
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -427,11 +430,96 @@ func TestInfoServesTheSetup(t *testing.T) {
 // The page calls the server by path; a typo in one is invisible until a
 // button does nothing.
 func TestPageCallsTheServedEndpoints(t *testing.T) {
+	src := pageSource(t)
 	for _, path := range []string{`"/api/events"`, `"/api/runs"`, `"/api/run"`, `"/api/cancel"`, `"/reports/"`, `"/api/report/"`, `"/api/ask"`, `"/api/info"`, `"/api/plan"`, `"/api/revision/"`, `"/api/compare/"`} {
-		if !strings.Contains(string(page), path) {
-			t.Errorf("index.html never calls %s", path)
+		if !strings.Contains(src, path) {
+			t.Errorf("the serve page never calls %s", path)
 		}
 	}
+}
+
+// The page's stylesheet and scripts are separate embedded files. A file the
+// page names but the server does not serve leaves it unstyled or dead, one
+// served but never named holds code that never runs (and markers the parity
+// test would count), and one cached without revalidation runs old code
+// against a server `drsh update` replaced.
+func TestStaticFilesServeThePage(t *testing.T) {
+	srv := httptest.NewServer(New(context.Background(), fstest.MapFS{}, nil).Handler())
+	defer srv.Close()
+	named := regexp.MustCompile(`(?:src|href)="(/static/[^"]+)"`).FindAllStringSubmatch(string(page), -1)
+	if len(named) < 2 {
+		t.Fatalf("index.html names %d static files", len(named))
+	}
+	served := map[string]bool{}
+	for _, m := range named {
+		served[m[1]] = true
+		checkStatic(t, srv.URL, m[1])
+	}
+	err := fs.WalkDir(staticDir, "static", func(name string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && !served["/"+name] {
+			t.Errorf("%s is embedded but index.html never loads it", name)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/static/", "/static/js/", "/static/js/none.js", "/static/../index.html"} {
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode == http.StatusOK {
+			t.Errorf("GET %s = 200, want no file", path)
+		}
+	}
+}
+
+// checkStatic fetches one static file, then asks again with its ETag.
+func checkStatic(t *testing.T, base, path string) {
+	t.Helper()
+	resp, err := http.Get(base + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	want := map[string]string{".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}[filepath.Ext(path)]
+	h := resp.Header
+	if resp.StatusCode != http.StatusOK || h.Get("Content-Type") != want || h.Get("Cache-Control") != "no-cache" ||
+		h.Get("X-Content-Type-Options") != "nosniff" || h.Get("ETag") == "" {
+		t.Fatalf("GET %s = %d %v", path, resp.StatusCode, h)
+	}
+	req, _ := http.NewRequest(http.MethodGet, base+path, nil)
+	req.Header.Set("If-None-Match", h.Get("ETag"))
+	again, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = again.Body.Close()
+	if again.StatusCode != http.StatusNotModified {
+		t.Errorf("GET %s with its ETag = %d, want 304", path, again.StatusCode)
+	}
+}
+
+// pageSource is the page as the browser runs it: index.html and every
+// embedded file it loads.
+func pageSource(t *testing.T) string {
+	t.Helper()
+	b := bytes.NewBuffer(slices.Clone(page))
+	err := fs.WalkDir(staticDir, "static", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := staticDir.ReadFile(name)
+		b.WriteByte('\n')
+		b.Write(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
 }
 
 // The report view is for reading: citations and claim IDs come out, the
@@ -1637,7 +1725,7 @@ func TestReportFilesHoldSVGToDrawing(t *testing.T) {
 		}
 	}
 	// The page keeps an image only when the run drew it.
-	if !strings.Contains(string(page), "if (!charts.has(src)) { img.remove(); continue; }") {
+	if !strings.Contains(pageSource(t), "if (!charts.has(src)) { img.remove(); continue; }") {
 		t.Error("inert() no longer drops the images the run did not draw")
 	}
 }

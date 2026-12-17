@@ -412,6 +412,7 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(page)
 	})
+	mux.Handle("GET /static/", staticFiles())
 	mux.HandleFunc("GET /api/events", s.events)
 	mux.HandleFunc("GET /api/runs", s.runs)
 	mux.HandleFunc("GET /api/info", s.info)
@@ -1166,7 +1167,7 @@ var (
 	// href is a link's destination.
 	href = regexp.MustCompile(`<a href="([^"]*)"`)
 	// webAddress is an http(s) address with something where its host goes, as
-	// webURL in index.html asks of one first; what is there is the group.
+	// webURL in static/js/util.js asks of one first; what is there is the group.
 	webAddress = regexp.MustCompile(`^\s*(?i:https?)://([^/\\?#\s]+)`)
 	// sourceGroup is parentheses holding only links: "(<a>a</a>, <a>b</a>)",
 	// joined by ",", ";" or "and" as prose joins them, labels with markup or
