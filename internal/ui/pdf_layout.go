@@ -13,6 +13,7 @@ import (
 	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
+	"golang.org/x/text/unicode/norm"
 )
 
 // The PDF is laid out from the report's Markdown. goldmark parses it into
@@ -298,7 +299,11 @@ func (p *pdfParser) add(s string) {
 // is decoration (a source titled "Top 20 Raspberry Pi Projects of 2025🤯!");
 // drawn as '?' it made the run warn that the PDF lost text. It is done to parsed text, never to the Markdown, whose
 // syntax and link targets a rune changed in the source would change.
+// It is composed (NFC) too: a letter and a combining accent drawn as two
+// glyphs, with no positioning table to place the accent, misplace it, and
+// the composed letter is the one the fonts have.
 func pdfDisplay(s string) string {
+	s = norm.NFC.String(s)
 	return strings.Map(func(r rune) rune {
 		if isEmoji(r) {
 			return -1
@@ -382,9 +387,13 @@ func listMarker(item *ast.ListItem, depth int) string {
 }
 
 // pdfDropsText reports whether the PDF of markdown prints a '?' for any of
-// its text, judged on the same runs the layout draws.
-func pdfDropsText(markdown string) bool {
-	for _, b := range parsePDFBlocks(markdown, nil) {
+// its text, judged on the same runs the layout draws, the text of the
+// charts it draws from charts included.
+func pdfDropsText(markdown string, charts map[string]compute.Chart) bool {
+	for _, b := range parsePDFBlocks(markdown, charts) {
+		if b.kind == blockChart && chartDropsText(*b.chart) {
+			return true
+		}
 		cells := [][]pdfRun{b.runs}
 		for _, row := range b.rows {
 			cells = append(cells, row...)
@@ -965,4 +974,18 @@ func (l *pdfLayout) rowSlice(t *pdfTable, r pdfTableRow, from, to int, header bo
 		gray, width = 0.55, 0.8
 	}
 	l.page.rule(t.left, right, l.y, gray, width)
+}
+
+// chartDropsText reports whether a chart's title, labels or values draw a
+// '?', laid out at the text width as chart draws it.
+func chartDropsText(c compute.Chart) bool {
+	w := float64(pdfPageWidth - 2*pdfMargin)
+	for _, part := range pdfChartParts(c, w) {
+		for _, s := range compute.Layout(part, w, pdfChartHeight(part, w)) {
+			if s.Kind == compute.ShapeText && pdfHasUnsupportedText(pdfDisplay(s.Text)) {
+				return true
+			}
+		}
+	}
+	return false
 }

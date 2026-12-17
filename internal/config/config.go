@@ -69,6 +69,10 @@ type Config struct {
 	// live spool (live_runs), where drsh serve finds it to watch. Off by
 	// default: it writes a file per run the user may never look at.
 	LiveRuns bool
+	// PDFFonts are font files (pdf_font) the PDF export draws the
+	// characters its bundled fonts lack from, before the system's, ~
+	// expanded.
+	PDFFonts []string
 	// fallback is the key from the environment or config.yaml for each
 	// transport, with the endpoint it goes with: the one the environment and
 	// config.yaml name, before `drsh login`'s choice. See
@@ -575,6 +579,7 @@ func load(withKeys bool) (Config, error) {
 	v.SetDefault("update_check", true)
 	v.SetDefault("fullscreen", true)
 	v.SetDefault("live_runs", false)
+	v.SetDefault("pdf_font", []string{})
 	v.SetDefault("liteparse_max_pages", 50)
 	v.SetDefault("liteparse_timeout", "60s")
 	// The setting was originally spelled max_depth back when it capped a run's
@@ -591,6 +596,9 @@ func load(withKeys bool) (Config, error) {
 	}
 
 	if cfg.DataFile, err = expandHome(cfg.DataFile); err != nil {
+		return Config{}, err
+	}
+	if cfg.PDFFonts, err = pdfFonts(v); err != nil {
 		return Config{}, err
 	}
 
@@ -631,6 +639,43 @@ func applyLogin(cfg *Config, v *viper.Viper, withKeys bool) error {
 		return nil
 	}
 	return applyKeys(cfg, store, sel)
+}
+
+// pdfFonts reads pdf_font: a list of paths in config.yaml, or one string
+// of paths joined by the system's list separator (":", ";" on Windows), as
+// the environment gives it. Split on that, not on spaces as viper's string
+// slices are: a font path often has a space in it.
+func pdfFonts(v *viper.Viper) ([]string, error) {
+	var raw []string
+	switch val := v.Get("pdf_font").(type) {
+	case nil:
+	case string:
+		raw = filepath.SplitList(val)
+	case []string:
+		raw = val
+	case []any:
+		for _, item := range val {
+			s, ok := item.(string)
+			if !ok {
+				return nil, fmt.Errorf("config: pdf_font: %v is not a path (pdf_font in config.yaml, or %s_PDF_FONT)", item, EnvPrefix)
+			}
+			raw = append(raw, s)
+		}
+	default:
+		return nil, fmt.Errorf("config: pdf_font: want a path or a list of paths, not %v (pdf_font in config.yaml, or %s_PDF_FONT)", val, EnvPrefix)
+	}
+	var out []string
+	for _, p := range raw {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		p, err := expandHome(p)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // expandHome expands a leading ~ in path to the home directory.

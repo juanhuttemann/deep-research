@@ -203,6 +203,7 @@ func LoadDeps() (Deps, error) {
 	if err != nil {
 		return Deps{}, err
 	}
+	ui.SetPDFFonts(cfg.PDFFonts)
 	// A fresh assistant per call: it accumulates token usage and served
 	// models, and `serve` launches one run after another in one process.
 	// The saved limits are a cache: with no cache directory there are

@@ -17,9 +17,24 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   Cancel becomes "stop watching", which leaves the run going, and asking,
   editing, reshaping, comparing and deleting are hidden. The harness needs
   no change.
+- The PDF export draws characters beyond Latin-1, where it printed `?`.
+  Extended Latin (č, ř, ł, ğ, ş), Greek with its accents, Cyrillic, Hebrew
+  letters and box drawing come from fonts bundled with drsh (Liberation Sans
+  and Liberation Mono). CJK, Arabic and other scripts come from the system's
+  TrueType fonts, or from the font files the new `pdf_font` setting names.
+  Only the glyphs a report uses are embedded, and a report in plain Latin
+  text embeds nothing, as before. Text copied from the PDF is the report's.
+  Right-to-left text is not reordered and Arabic and Devanagari are not
+  shaped yet. The bundled fonts add about 1.2 MB to the drsh binary.
+- Report file names keep the question's letters from every script. Accented
+  Latin is written without its accents (`München` → `Munchen`, where it was
+  `M-nchen`), and a question in Cyrillic, Greek, Japanese or another script
+  is named in its own letters, where it was only `research-<hash>`.
 
 ### Fixed
 
+- The warning that the PDF lost characters now covers chart titles and
+  labels as well, and is given only for characters no font has.
 - The serve page no longer leaves a doubled "and" where a claim ID in
   brackets followed a word like "c1" written as part of the prose: "(see c1
   and [c2] and steam)" and "See c1 and [c2] and steam." now read "(see c1 and

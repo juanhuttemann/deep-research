@@ -14,9 +14,12 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/tools"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Meta is the structured trace written to the .json sidecar: full citations,
@@ -915,33 +918,79 @@ func Stem(question string) string { return slug(question) }
 // slug turns a question into an artifact filename: a readable stem plus a
 // short digest of the full question.
 //
-// The stem alone is ambiguous — every non-alphanumeric rune collapses to "-"
-// and the edges are trimmed, so "What is X?" and "What is X" reduce to the
-// same name and the second run overwrote the first's .md, .pdf and .json.
-// A 128-bit digest of the untouched question makes collisions negligible;
-// a rerun of the same question is saved as "<slug>-N" (claimStem). A run
-// of separators is one dash: "boards (arduino, raspberry" was
-// "boards--arduino--raspberry".
+// The stem alone is ambiguous — every rune that is no letter or digit
+// collapses to "-" and the edges are trimmed, so "What is X?" and "What is
+// X" reduce to the same name and the second run overwrote the first's .md,
+// .pdf and .json. A 128-bit digest of the untouched question makes
+// collisions negligible; a rerun of the same question is saved as
+// "<slug>-N" (claimStem). A run of separators is one dash: "boards
+// (arduino, raspberry" was "boards--arduino--raspberry".
+//
+// Letters are kept from every script. Only ASCII ones were, so "München"
+// was "M-nchen" and a question in Japanese or Russian was only
+// "research-<digest>". Accented Latin folds to ASCII ("Munchen"); other
+// scripts stay as letters, in UTF-8, which every current file system and
+// the serve page's encoded links take.
 func slug(s string) string {
 	var sb strings.Builder
-	for _, r := range s {
+	kept, latin := false, false // the last rune written is a letter or digit; a Latin one
+	for _, r := range norm.NFKD.String(s) {
 		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case unicode.IsMark(r):
+			// A mark goes with the letter before it: dropped from Latin (the
+			// accent of "é"), kept in a script it is part of (Devanagari's
+			// vowel signs), and dropped with no letter to go with.
+			if kept && !latin {
+				sb.WriteRune(r)
+			}
+		case slugFold[r] != "":
+			sb.WriteString(slugFold[r])
+			kept, latin = true, true
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
 			sb.WriteRune(r)
-		case !strings.HasSuffix(sb.String(), "-"):
-			sb.WriteByte('-')
+			kept, latin = true, r < 0x80 || unicode.Is(unicode.Latin, r)
+		default:
+			if !strings.HasSuffix(sb.String(), "-") {
+				sb.WriteByte('-')
+			}
+			kept = false
 		}
 	}
-	stem := strings.Trim(sb.String(), "-")
+	stem := norm.NFC.String(strings.Trim(sb.String(), "-"))
 	if stem == "" {
 		stem = "research"
 	}
 	// Long questions make unwieldy filenames; the digest keeps the trimmed
 	// stem unambiguous.
-	if len(stem) > 80 {
-		stem = stem[:80]
-		stem = strings.Trim(stem, "-")
-	}
 	sum := sha256.Sum256([]byte(s))
-	return stem + "-" + hex.EncodeToString(sum[:16])
+	return cutStem(stem, 80) + "-" + hex.EncodeToString(sum[:16])
+}
+
+// cutStem is stem cut to at most n bytes, on a rune and never between a
+// letter and its mark.
+func cutStem(stem string, n int) string {
+	if len(stem) <= n {
+		return stem
+	}
+	cut := n
+	for cut > 0 && !utf8.RuneStart(stem[cut]) {
+		cut--
+	}
+	for cut > 0 {
+		r, _ := utf8.DecodeRuneInString(stem[cut:])
+		if !unicode.IsMark(r) {
+			break
+		}
+		_, size := utf8.DecodeLastRuneInString(stem[:cut])
+		cut -= size
+	}
+	return strings.Trim(stem[:cut], "-")
+}
+
+// slugFold spells the Latin letters that do not decompose into a letter
+// and an accent in ASCII, as they are usually written without the mark.
+var slugFold = map[rune]string{
+	'ß': "ss", 'ẞ': "SS", 'æ': "ae", 'Æ': "AE", 'œ': "oe", 'Œ': "OE", 'ø': "o", 'Ø': "O",
+	'ł': "l", 'Ł': "L", 'đ': "d", 'Đ': "D", 'ð': "d", 'Ð': "D", 'þ': "th", 'Þ': "Th",
+	'ı': "i", 'ħ': "h", 'Ħ': "H", 'ŧ': "t", 'Ŧ': "T",
 }

@@ -16,8 +16,10 @@ import (
 // pdf_layout.go into pages of positioned text, rules and link rectangles;
 // this file turns those pages into a valid PDF 1.4 document: every object is
 // written, the xref lists them all as in-use, and each content stream
-// declares its exact byte length. The fonts are the standard Helvetica,
-// Courier and Symbol faces, which every viewer has, so nothing is embedded.
+// declares its exact byte length. Text is drawn in the standard Helvetica,
+// Courier and Symbol faces, which every viewer has, so nothing is embedded
+// for them; a rune none of them has is drawn from an embedded TrueType
+// subset (pdf_fonts.go).
 
 // US Letter layout, in PDF user-space units (1/72").
 const (
@@ -48,42 +50,145 @@ type pdfLink struct {
 	uri            string
 }
 
-// pdfPage accumulates one page's content-stream operators and links.
+// pdfPage accumulates one page's content-stream operators and links, and
+// the fallback glyphs it draws (pdf_fonts.go), which writePDF embeds.
 type pdfPage struct {
-	ops   strings.Builder
-	links []pdfLink
+	ops    strings.Builder
+	links  []pdfLink
+	glyphs map[*ttFont]map[uint16]rune
+}
+
+// pdfGlyphRef is where a rune is drawn from: a byte in a standard font, or
+// a glyph of an embedded TrueType face (tt). ok is false for a rune no font
+// has, which draws as the text font's '?'.
+type pdfGlyphRef struct {
+	font pdfFont
+	b    byte
+	tt   *ttFont
+	gid  uint16
+	r    rune // the rune drawn, after mathematical letters are made plain
+	ok   bool
+}
+
+// pdfResolve finds r for text styled f: the style's standard font, Symbol,
+// then the fallback fonts.
+func pdfResolve(r rune, f pdfFont) pdfGlyphRef {
+	r = plainMath(r)
+	b, symbol, ok := pdfGlyph(r)
+	switch {
+	case ok && symbol:
+		return pdfGlyphRef{font: fontSymbol, b: b, r: r, ok: true}
+	case ok:
+		return pdfGlyphRef{font: f, b: b, r: r, ok: true}
+	}
+	if tt, gid := fallbackGlyph(r, f); tt != nil {
+		return pdfGlyphRef{font: f, tt: tt, gid: gid, r: r, ok: true}
+	}
+	return pdfGlyphRef{font: f, b: '?', r: r}
+}
+
+// pdfResolveText resolves every rune of s, styled f. A word whose Greek
+// the standard Symbol font only partly has ("Ελληνικά": Symbol has no ά)
+// draws all its Greek from the fallback face: half of it in Symbol's
+// letters and half in another design reads as two fonts in one word.
+func pdfResolveText(s string, f pdfFont) []pdfGlyphRef {
+	refs := make([]pdfGlyphRef, 0, len(s))
+	for _, r := range s {
+		refs = append(refs, pdfResolve(r, f))
+	}
+	for start := 0; start < len(refs); {
+		end := start
+		mixed := false
+		for end < len(refs) && (unicode.IsLetter(refs[end].r) || unicode.IsMark(refs[end].r)) {
+			mixed = mixed || refs[end].tt != nil && unicode.Is(unicode.Greek, refs[end].r)
+			end++
+		}
+		for i := start; mixed && i < end; i++ {
+			if refs[i].font == fontSymbol {
+				if tt, gid := fallbackGlyph(refs[i].r, f); tt != nil {
+					refs[i] = pdfGlyphRef{font: f, tt: tt, gid: gid, r: refs[i].r, ok: true}
+				}
+			}
+		}
+		start = max(end, start+1)
+	}
+	return refs
+}
+
+// same reports whether g draws in the same font as o.
+func (g pdfGlyphRef) same(o pdfGlyphRef) bool { return g.font == o.font && g.tt == o.tt }
+
+// width is the glyph's advance in 1/1000 em.
+func (g pdfGlyphRef) width() int {
+	switch {
+	case g.tt != nil:
+		return int(g.tt.advances[g.gid]) * 1000 / g.tt.unitsPerEm
+	case g.font == fontSymbol:
+		return int(symbolWidths[g.b-0x20])
+	case g.font == fontMono:
+		return 600
+	case g.font == fontBold, g.font == fontBoldItalic:
+		return int(helveticaBoldWidths[g.b-0x20])
+	}
+	return int(helveticaWidths[g.b-0x20])
 }
 
 // text draws s with its baseline starting at (x, y). Each string sets its own
 // font and colour so no graphics state leaks from one to the next. A run of
-// runes drawn from the Symbol font is a string of its own, placed where the
-// layout measured it (pdfWidth measures each rune in the font it is drawn in).
+// runes drawn from another font than the style's (Symbol, a fallback face)
+// is a string of its own, placed where the layout measured it (pdfWidth
+// measures each rune in the font it is drawn in).
 func (p *pdfPage) text(x, y float64, f pdfFont, size float64, rgb, s string) {
-	for s != "" {
-		run, rest, symbol := nextFontRun(s)
-		font := f
-		if symbol {
-			font = fontSymbol
+	refs := pdfResolveText(s, f)
+	for len(refs) > 0 {
+		n := 1
+		for n < len(refs) && refs[n].same(refs[0]) {
+			n++
 		}
-		fmt.Fprintf(&p.ops, "BT /F%d %s Tf %s rg 1 0 0 1 %s %s Tm (%s) Tj ET\n",
-			font+1, pdfNum(size), rgb, pdfNum(x), pdfNum(y), escapePDF(run))
-		x += pdfWidth(run, font, size)
-		s = rest
+		run := refs[:n]
+		if run[0].tt != nil {
+			p.fallbackText(x, y, f, size, rgb, run)
+		} else {
+			fmt.Fprintf(&p.ops, "BT /F%d %s Tf %s rg 1 0 0 1 %s %s Tm (%s) Tj ET\n",
+				run[0].font+1, pdfNum(size), rgb, pdfNum(x), pdfNum(y), escapePDF(run))
+		}
+		x += pdfRefsWidth(run, size)
+		refs = refs[n:]
 	}
 }
 
-// nextFontRun splits off s's leading runes that draw in one font: the
-// Symbol font when symbol is true, the text's own otherwise.
-func nextFontRun(s string) (run, rest string, symbol bool) {
-	for i, r := range s {
-		_, sym, _ := pdfGlyph(r)
-		if i == 0 {
-			symbol = sym
-		} else if sym != symbol {
-			return s[:i], s[i:], symbol
-		}
+// pdfSlant is the shear of the oblique drawn for italic text in a fallback
+// face, which has no italic of its own: Helvetica-Oblique's 12 degrees.
+const pdfSlant = 0.2126
+
+// fallbackText draws run, every rune of which tt has, as glyph IDs. A style
+// the face lacks is drawn: italic slanted, bold filled and stroked, inside
+// q/Q since the stroke's settings outlast ET.
+func (p *pdfPage) fallbackText(x, y float64, f pdfFont, size float64, rgb string, run []pdfGlyphRef) {
+	tt := run[0].tt
+	if p.glyphs == nil {
+		p.glyphs = map[*ttFont]map[uint16]rune{}
 	}
-	return s, "", symbol
+	used := p.glyphs[tt]
+	if used == nil {
+		used = map[uint16]rune{}
+		p.glyphs[tt] = used
+	}
+	var hex strings.Builder
+	for _, g := range run {
+		used[g.gid] = g.r
+		fmt.Fprintf(&hex, "%04X", g.gid)
+	}
+	shear := "0"
+	if f == fontItalic || f == fontBoldItalic {
+		shear = pdfNum(pdfSlant)
+	}
+	bold := ""
+	if (f == fontBold || f == fontBoldItalic) && !tt.bold {
+		bold = fmt.Sprintf("%s RG 2 Tr %s w ", rgb, pdfNum(size*0.03))
+	}
+	fmt.Fprintf(&p.ops, "q BT /T%d %s Tf %s rg %s1 0 %s 1 %s %s Tm <%s> Tj ET Q\n",
+		tt.id, pdfNum(size), rgb, bold, shear, pdfNum(x), pdfNum(y), hex.String())
 }
 
 // fill paints a grey rectangle whose lower-left corner is (x, y).
@@ -136,6 +241,15 @@ func writePDF(pages []*pdfPage) []byte {
 		n := add("<< /Type /Font /Subtype /Type1 /BaseFont /" + name + encoding + " >>")
 		fonts = append(fonts, fmt.Sprintf("/F%d %d 0 R", i+1, n))
 	}
+	// A fallback face's dictionary is reserved here, for the resources to
+	// name, and written after the pages: its streams (the font file, the
+	// /ToUnicode map) follow the page content they are drawn in.
+	embedded := usedFonts(pages)
+	faces := make([]int, len(embedded))
+	for i, e := range embedded {
+		faces[i] = add("")
+		fonts = append(fonts, fmt.Sprintf("/T%d %d 0 R", e.font.id, faces[i]))
+	}
 	resources := "<< /Font << " + strings.Join(fonts, " ") + " >> >>"
 	kids := make([]string, len(pages))
 	for i, p := range pages {
@@ -151,6 +265,9 @@ func writePDF(pages []*pdfPage) []byte {
 		kids[i] = fmt.Sprintf("%d 0 R", add(fmt.Sprintf(
 			"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %d %d] /Resources %s /Contents %d 0 R%s >>",
 			tree, pdfPageWidth, pdfPageHeight, resources, contents, extra)))
+	}
+	for i, e := range embedded {
+		objects[faces[i]-1] = e.objects(add)
 	}
 	objects[catalog-1] = fmt.Sprintf("<< /Type /Catalog /Pages %d 0 R >>", tree)
 	objects[tree-1] = fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kids, " "), len(pages))
@@ -241,21 +358,24 @@ var symbolCodes = map[rune]byte{
 	'〉': 0xf1, '⟩': 0xf1, '∫': 0xf2,
 }
 
-// escapePDF encodes a string as a PDF literal string, each rune as its byte
-// in the font it draws in (pdfGlyph): text calls it on one font's run.
+// escapePDF encodes one standard font's run as a PDF literal string, each
+// rune as its byte in that font.
 // Non-ASCII bytes are written as octal escapes rather than raw: a raw UTF-8
 // sequence is read byte-per-glyph by the viewer and renders as mojibake.
-func escapePDF(s string) string {
+func escapePDF(run []pdfGlyphRef) string {
 	var sb strings.Builder
-	for _, r := range s {
-		switch {
-		case r == '(' || r == ')' || r == '\\':
+	for _, g := range run {
+		// A byte that stands for another rune (π is Symbol's 'p') is escaped
+		// too, as every non-ASCII rune always was.
+		switch b := g.b; {
+		case rune(b) != g.r:
+			fmt.Fprintf(&sb, "\\%03o", b)
+		case b == '(' || b == ')' || b == '\\':
 			sb.WriteByte('\\')
-			sb.WriteRune(r)
-		case r >= 0x20 && r < 0x7f:
-			sb.WriteRune(r)
+			sb.WriteByte(b)
+		case b >= 0x20 && b < 0x7f:
+			sb.WriteByte(b)
 		default:
-			b, _, _ := pdfGlyph(r)
 			fmt.Fprintf(&sb, "\\%03o", b)
 		}
 	}
@@ -279,11 +399,7 @@ func pdfByte(r rune) (byte, bool) {
 // mathematics ("𝜋", "𝐱") is drawn as itself: a model writing formulas
 // uses them, and they mean the plain letter set in italic or bold.
 func pdfGlyph(r rune) (b byte, symbol, ok bool) {
-	if r >= 0x1d400 && r <= 0x1d7ff { // Mathematical Alphanumeric Symbols
-		if plain := []rune(norm.NFKC.String(string(r))); len(plain) == 1 {
-			r = plain[0]
-		}
-	}
+	r = plainMath(r)
 	if b, ok := pdfByte(r); ok {
 		return b, false, true
 	}
@@ -293,17 +409,29 @@ func pdfGlyph(r rune) (b byte, symbol, ok bool) {
 	return '?', false, false
 }
 
-// pdfHasUnsupportedText reports whether escapePDF would write a '?' for any of
-// text. It asks pdfGlyph, as escapePDF does, so accented Latin, the mapped
-// punctuation and the Symbol font's glyphs never warn. Whitespace is skipped:
-// layout draws every kind as a plain space, or as a line break, before a
-// line is encoded.
+// plainMath is a letter or digit styled as mathematics ("𝜋", "𝐱") as the
+// plain one: a model writing formulas uses them, and they mean the plain
+// letter set in italic or bold.
+func plainMath(r rune) rune {
+	if r >= 0x1d400 && r <= 0x1d7ff { // Mathematical Alphanumeric Symbols
+		if plain := []rune(norm.NFKC.String(string(r))); len(plain) == 1 {
+			return plain[0]
+		}
+	}
+	return r
+}
+
+// pdfHasUnsupportedText reports whether the PDF would draw a '?' for any of
+// text: whether a rune is in none of the fonts pdfResolve tries, the
+// standard ones, the bundled, pdf_font's and the system's. Whitespace is
+// skipped: layout draws every kind as a plain space, or as a line break,
+// before a line is encoded.
 func pdfHasUnsupportedText(text string) bool {
 	for _, r := range text {
 		if unicode.IsSpace(r) {
 			continue
 		}
-		if _, _, ok := pdfGlyph(r); !ok {
+		if !pdfResolve(r, fontRegular).ok {
 			return true
 		}
 	}
@@ -311,22 +439,16 @@ func pdfHasUnsupportedText(text string) bool {
 }
 
 // pdfWidth is the advance width of s in points, measured glyph by glyph as
-// the viewer will draw it: a rune drawn from the Symbol font has Symbol's
-// width whatever f is.
+// the viewer will draw it: a rune drawn from the Symbol font, or from a
+// fallback face, has that font's width whatever f is.
 func pdfWidth(s string, f pdfFont, size float64) float64 {
+	return pdfRefsWidth(pdfResolveText(s, f), size)
+}
+
+func pdfRefsWidth(refs []pdfGlyphRef, size float64) float64 {
 	units := 0
-	for _, r := range s {
-		b, symbol, _ := pdfGlyph(r)
-		switch {
-		case symbol:
-			units += int(symbolWidths[b-0x20])
-		case f == fontMono:
-			units += 600
-		case f == fontBold, f == fontBoldItalic:
-			units += int(helveticaBoldWidths[b-0x20])
-		default:
-			units += int(helveticaWidths[b-0x20])
-		}
+	for _, g := range refs {
+		units += g.width()
 	}
 	return float64(units) * size / 1000
 }

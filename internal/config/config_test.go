@@ -639,6 +639,27 @@ func TestLiveRunsKey(t *testing.T) {
 	}
 }
 
+// pdf_font takes all three channels: none by default, a list (or one path)
+// from config.yaml, and the environment's path list over the file, with ~
+// expanded and a space inside a path kept.
+func TestPDFFontKey(t *testing.T) {
+	if got := loadIn(t, "model_call_retries: 2\n").PDFFonts; len(got) != 0 {
+		t.Errorf("default: %q, want none", got)
+	}
+	home, _ := os.UserHomeDir()
+	got := loadIn(t, "pdf_font:\n  - ~/fonts/My Font.ttf\n  - /usr/share/fonts/b.ttc\n").PDFFonts
+	if want := []string{filepath.Join(home, "fonts/My Font.ttf"), "/usr/share/fonts/b.ttc"}; !slices.Equal(got, want) {
+		t.Errorf("config.yaml list: %q, want %q", got, want)
+	}
+	if got := loadIn(t, "pdf_font: /one/font.ttf\n").PDFFonts; !slices.Equal(got, []string{"/one/font.ttf"}) {
+		t.Errorf("config.yaml string: %q", got)
+	}
+	t.Setenv("DEEP_RESEARCH_PDF_FONT", "/env/a b.ttf"+string(os.PathListSeparator)+"/env/c.otf")
+	if got := loadIn(t, "pdf_font: /one/font.ttf\n").PDFFonts; !slices.Equal(got, []string{"/env/a b.ttf", "/env/c.otf"}) {
+		t.Errorf("env over config.yaml: %q", got)
+	}
+}
+
 // The harness is set by the program drsh runs inside, through the
 // environment; config.yaml takes it too, and drsh alone has none.
 func TestHarnessKey(t *testing.T) {
