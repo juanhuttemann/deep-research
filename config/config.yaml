@@ -91,6 +91,11 @@ update_check: true
 # false draws the start screen, pickers and brief at the cursor, under what
 # the terminal already shows (--no-fullscreen for one session).
 fullscreen: true
+# true has every research run started with --jsonl (the Claude Code skill,
+# the Pi extension, a script) also copy its events to ~/.deep-research/live,
+# where `drsh serve` finds it and shows it, watch-only. Plan, clarify and
+# refine steps and serve's own runs are not copied.
+live_runs: false
 
 # LLM provider. `drsh setup` (or `drsh login`) picks one from a list and
 # stores its key; what it picks wins over the settings below, and the

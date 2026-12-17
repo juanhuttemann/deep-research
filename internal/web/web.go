@@ -238,6 +238,9 @@ type Hooks struct {
 	// file under the OS lock on Unix before releasing), and busy when another
 	// active run holds it.
 	Lock func(root *os.Root, name string) (held any, release func(removeLock bool), busy bool, err error)
+	// LiveDir is the live spool (package live) whose runs the page can
+	// watch, "" when live_runs is off.
+	LiveDir string
 }
 
 // KBSearchFunc searches saved captures in the reports directory.
@@ -328,12 +331,22 @@ type Server struct {
 	remove func(name string) error
 	ctx    context.Context
 	max    int
+	// liveDir is Hooks.LiveDir; subs are the read-only servers on watched
+	// runs' reports folders (liveServer), under subMu.
+	liveDir string
+	subMu   sync.Mutex
+	subs    map[string]*Server
 
 	mu     sync.Mutex
 	cancel context.CancelFunc // nil when no run is active
 	// preparing is whether the active run waits for Pin, not yet announced.
 	preparing bool
 	launchID  string // the active run's Request.Launch
+	// watching is the spool id of the run in the slot when it is one serve
+	// watches rather than runs (watch.go), and seen every id watched or left
+	// since serve started, which it never attaches to again by itself.
+	watching string
+	seen     map[string]bool
 	// deleting is whether a finished run is being deleted, which holds off a
 	// launch: a reshape of that run, or a run that draws a chart it shares.
 	deleting bool
@@ -377,17 +390,19 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/runs/{name}", s.remover)
 	mux.HandleFunc("POST /api/run", s.launch)
 	mux.HandleFunc("POST /api/cancel", s.stop)
-	mux.HandleFunc("GET /api/report/{name}", s.report)
+	mux.HandleFunc("GET /api/report/{name}", s.onLive((*Server).report))
 	mux.HandleFunc("GET /api/compare/{name}", s.compare)
 	mux.HandleFunc("POST /api/ask", s.ask)
 	mux.HandleFunc("GET /api/chat/{name}", s.chat)
 	mux.HandleFunc("POST /api/edit", s.edit)
-	mux.HandleFunc("GET /api/revision/{name}", s.revision)
+	mux.HandleFunc("GET /api/revision/{name}", s.onLive((*Server).revision))
 	mux.HandleFunc("POST /api/plan", s.plan)
 	mux.HandleFunc("GET /api/kb/search", s.kbSearch)
 	mux.HandleFunc("GET /api/kb/show", s.kbShow)
 	mux.HandleFunc("GET /api/kb/check", s.kbCheck)
-	mux.HandleFunc("GET /reports/{name}", s.runFile)
+	mux.HandleFunc("GET /reports/{name}", s.onLive((*Server).runFile))
+	mux.HandleFunc("GET /api/live", s.liveRuns)
+	mux.HandleFunc("POST /api/watch", s.watch)
 	mux.Handle("GET /reports/", s.reportFiles())
 	// Cross-origin protection refuses another site's POST (a cancel is a
 	// simple request); the Host check refuses a page that rebound its own
@@ -416,6 +431,7 @@ func NewDir(ctx context.Context, reports string, run RunFunc, h Hooks) (*Server,
 	s.KBSearch, s.KBShow, s.KBCheck = h.KBSearch, h.KBShow, h.KBCheck
 	s.Models, s.SetModel = h.Models, h.SetModel
 	s.Pin, s.Locked, s.Lock = h.Pin, h.Locked, h.Lock
+	s.liveDir = h.LiveDir
 	return s, root.Close, nil
 }
 
@@ -434,6 +450,7 @@ func Serve(ctx context.Context, addr, reports string, run RunFunc, h Hooks, read
 	if err != nil {
 		return err
 	}
+	go s.followSpool(ctx)
 	// localhost, whatever the bind: localOnly refuses any other name or peer.
 	url := fmt.Sprintf("http://localhost:%d", ln.Addr().(*net.TCPAddr).Port)
 	// No ReadTimeout or WriteTimeout: a question and the event stream run
@@ -635,7 +652,7 @@ func (s *Server) listRuns() ([]run, error) {
 	// While a run is active its checkpoint is not an interrupted run, and
 	// no other can be resumed until it ends.
 	s.mu.Lock()
-	active := s.cancel != nil
+	active := s.cancel != nil && s.watching == ""
 	s.mu.Unlock()
 	out := []run{}
 	for _, e := range entries {
@@ -889,6 +906,9 @@ func (s *Server) claim(req Request) (runCtx context.Context, release func(), cod
 	defer s.mu.Unlock()
 	if slices.Contains(s.cancelled, req.Launch) {
 		return nil, nil, http.StatusServiceUnavailable, cancelledMsg
+	}
+	if s.watching != "" {
+		return nil, nil, http.StatusConflict, "watching a run started elsewhere: stop watching to launch one"
 	}
 	if s.cancel != nil {
 		return nil, nil, http.StatusConflict, "a run is already active"

@@ -71,6 +71,14 @@ JavaScript functions in `index.html` that draw it on the page.
   which saves no checkpoint, warns that the analysis will be lost; the page
   runs no replays, so it always speaks of a resume.
 
+- **Watching a run started elsewhere.** With `live_runs` on, the page can
+  show a run another program started (`watch.go` in `internal/web`), with
+  its own start line and the same live frame and finished view. It is
+  read-only: "stop watching" in Cancel's place, no questions, edits,
+  reshape, compare or delete, and a "watching" tag in the setup line's
+  place. The terminal shows only the runs it starts, so these controls have
+  no counterpart and no `data-feature` marker; `watch.spec.js` tests them.
+
 - **Keys and clicks.** The terminal opens a topic with its digit and a phase
   with a click on the strip. The page takes both (digits and `a` are ignored
   while typing in a field). The terminal's scroll keys are the page's

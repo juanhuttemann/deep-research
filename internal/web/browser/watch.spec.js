@@ -1,0 +1,86 @@
+// Watching a run serve did not start (live_runs): one a harness launched
+// with --jsonl, listed under Live runs and shown read-only. A deliberate
+// difference from the terminal (docs/surfaces.md), so it lives outside
+// parity.spec.js. Every request is answered here: nothing reaches a drsh.
+import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+
+const pageHTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const id = "0123456789abcdef0123456789abcdef";
+const saved = { question: "How do tides work?", title: "Tides", timestamp: "2026-01-01T00:00:00Z", citations: [], report: "The moon." };
+
+// stream is a watched run's events as serve writes them: its start line,
+// one phase and the done line with status.
+function stream(status) {
+  const now = () => new Date().toISOString();
+  const lines = [
+    { type: "start", time: now(), launch: "watch-" + id, question: "How do tides work?", watch: id },
+    { type: "phase", time: now(), phase: "Research", detail: "Searching" },
+  ];
+  if (status) lines.push({ type: "done", time: now(), status, artifacts: ["/elsewhere/runs/tides.json", "/elsewhere/runs/tides.md"] });
+  return lines.map((l, i) => "id: " + (i + 1) + "\ndata: " + JSON.stringify(l) + "\n\n").join("") + "retry: 86400000\n\n";
+}
+
+// serve answers the page as drsh serve with one live run does, and returns
+// what the page asked for. events makes the stream when the page asks for
+// it: a run that ended before the page opened is history, and opens home.
+async function serve(page, events) {
+  const st = { asked: [], watched: [], cancels: [] };
+  await page.route("**/*", route => {
+    const u = new URL(route.request().url()), p = decodeURIComponent(u.pathname);
+    if (u.host !== "drsh.test") return route.abort();
+    st.asked.push(p);
+    if (p === "/") return route.fulfill({ contentType: "text/html", body: pageHTML });
+    if (p === "/api/info") return route.fulfill({ json: { model: "serve-model", line: "serve-model", search: "searxng", settings: [] } });
+    if (p === "/api/runs") return route.fulfill({ json: [] });
+    if (p === "/api/live") return route.fulfill({ json: [{ id, question: "How do tides work?", started: new Date().toISOString() }] });
+    if (p === "/api/watch") { st.watched.push(route.request().postDataJSON().id); return route.fulfill({ status: 202, body: "" }); }
+    if (p === "/api/cancel") { st.cancels.push(u.searchParams.get("launch")); return route.fulfill({ status: 202, body: "" }); }
+    if (p === "/api/events") return route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body: events ? events() : "retry: 86400000\n\n" });
+    const headers = { "X-Drsh-Run": "ab12" };
+    if (p.startsWith("/api/revision/")) return route.fulfill({ headers, json: { html: "<p>The moon pulls the sea.</p>" } });
+    if (p.startsWith("/reports/") && p.endsWith(".json")) return route.fulfill({ headers, json: saved });
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("http://drsh.test/");
+  return st;
+}
+
+test("the start screen lists live runs, and picking one watches it", async ({ page }) => {
+  const st = await serve(page);
+  const row = page.locator("#live-runs li", { hasText: "How do tides work?" });
+  await expect(page.locator("#live-wrap")).toBeVisible();
+  await row.locator("a").click();
+  await expect.poll(() => st.watched).toEqual([id]);
+});
+
+test("a watched run says so in the setup's place, and its cancel only stops watching", async ({ page }) => {
+  const st = await serve(page, () => stream(""));
+  await expect(page.locator("#watching")).toBeVisible();
+  await expect(page.locator("#setup")).toBeHidden();
+  const cancel = page.locator("#cancel");
+  await expect(cancel).toHaveText("stop watching");
+  // One click, never the costly-cancel warning: the run goes on elsewhere.
+  await cancel.click();
+  await expect.poll(() => st.cancels).toEqual(["watch-" + id]);
+  await expect(page.locator("#cancel-warn")).toBeHidden();
+});
+
+test("a finished watched run opens from its own folder, read-only", async ({ page }) => {
+  const st = await serve(page, () => stream("complete"));
+  await expect(page.locator("#report")).toContainText("The moon pulls the sea.");
+  const name = "live/" + id + "/tides.json";
+  expect(st.asked).toContain("/reports/" + name);
+  expect(st.asked).toContain("/api/revision/" + name);
+  await expect(page.locator("#files a", { hasText: "permalink" })).toHaveAttribute("href", "/?run=" + encodeURIComponent(name));
+  await expect(page.locator("#ask-card")).toBeHidden();
+  for (const tool of ["#reshape-btn", "#compare-btn", "#delete-run"]) await expect(page.locator(tool)).toBeHidden();
+  expect(st.asked.filter(p => p.startsWith("/api/chat/") || p.startsWith("/api/compare/"))).toEqual([]);
+});
+
+test("stopping watching goes back to the start screen", async ({ page }) => {
+  await serve(page, () => stream("left"));
+  await expect(page.locator("#home")).toBeVisible();
+  await expect(page.locator("#watching")).toBeHidden();
+  await expect(page.locator("#setup")).toBeVisible();
+});

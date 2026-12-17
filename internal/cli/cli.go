@@ -55,6 +55,10 @@ func New(load func() (Deps, error)) *cobra.Command {
 		if !slices.ContainsFunc([]string{"prompt", "replay", "plan", "plan-only", "clarify-only", "resume", "refine", "revisit", "kb"}, cmd.Flags().Changed) {
 			return bare(cmd, load)
 		}
+		// Closed after the done line, which the spool's copy needs too.
+		if tee := teeLive(cmd); tee != nil {
+			defer tee.close()
+		}
 		res, err := research(cmd, load)
 		if res.Cancelled {
 			fmt.Fprintln(cmd.ErrOrStderr(), cancelNote("cancelled", res.Checkpoint))
@@ -430,6 +434,7 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 					KBCheck:   webKBCheck(kbBase),
 					Locked:    webCheckpointLocked,
 					Lock:      webCheckpointLock,
+					LiveDir:   webLiveDir(d.Config, log),
 				},
 				ready)
 		},
@@ -1125,6 +1130,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 	jsonl, _ := cmd.Flags().GetBool("jsonl")
 	noColor, _ := cmd.Flags().GetBool("no-color")
 	outDir, _ := cmd.Flags().GetString("reports")
+	startLive(cmd, d, question, outDir)
 
 	// The agent's own progress lines are the fallback log for a plain pipe.
 	// They are suppressed everywhere else: they would tear the live UI's

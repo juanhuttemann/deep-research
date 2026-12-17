@@ -1243,6 +1243,41 @@ as its runs: `drsh serve --reports <dir>/replay`.
 - A question does not wait for the run slot: you can ask about one run
   while another runs.
 
+### Watching runs started elsewhere
+
+With `live_runs: true` ([configuration](configuration.md#configyaml-keys)),
+a research run started with `--jsonl` by something other than the page
+(the Claude Code skill, the Pi extension, a script) also copies its events
+to `~/.deep-research/live/<id>.jsonl`, beside a manifest, `<id>.json`, that
+names its question and its reports folder. Its stdout does not change, so
+the harness needs nothing new. Steps that stop before the research
+(`--clarify-only`, `--plan-only`, `--refine`), replays, `reshape` and the
+page's own runs are not copied. A run holds a lock on `<id>.lock` while it
+runs, which is how serve tells a live run from one that ended, on every
+platform. Its files stay after it ends, and a run that starts later deletes
+those that ended more than 24 hours before.
+
+`drsh serve`, started with `live_runs` on, looks at the folder every 2
+seconds. When it is idle and exactly one run is live, it shows that run in
+the live frame by itself, from its first event. With several, the start
+screen lists them under "Live runs", to pick one. A run serve watched, or
+that you left, is not shown again by itself.
+
+Watching is read-only:
+
+- The setup line gives way to a "watching" tag: the model and search shown
+  there are serve's, not those of the run, which its harness configured.
+- Cancel becomes "stop watching". It leaves the run going and takes the
+  page back to the start screen. The page cannot stop another program's run.
+- A launch from the page is refused while it watches, as while a run is
+  active.
+- Once the run ends, its report, audit, charts, downloads and permalink are
+  served from its own folder, as `live/<id>/<file>`, and only for a run in
+  the folder. Asking about the report, editing it, reshaping, comparing and
+  deleting are hidden: they would use serve's model and change a folder that
+  is the harness's.
+- A run that ends without a done line (killed) is shown as failed.
+
 ## `ask`
 
 ```bash

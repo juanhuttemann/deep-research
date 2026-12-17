@@ -620,6 +620,25 @@ func TestFullscreenKey(t *testing.T) {
 	}
 }
 
+// live_runs takes all three channels: off by default, on from config.yaml,
+// and the environment over the file either way.
+func TestLiveRunsKey(t *testing.T) {
+	if loadIn(t, "model_call_retries: 2\n").LiveRuns {
+		t.Error("default: live runs on, want off")
+	}
+	if !loadIn(t, "live_runs: true\n").LiveRuns {
+		t.Error("config.yaml live_runs: true: still off")
+	}
+	t.Setenv("DEEP_RESEARCH_LIVE_RUNS", "false")
+	if loadIn(t, "live_runs: true\n").LiveRuns {
+		t.Error("env false over config.yaml true: on, want off")
+	}
+	t.Setenv("DEEP_RESEARCH_LIVE_RUNS", "true")
+	if !loadIn(t, "model_call_retries: 2\n").LiveRuns {
+		t.Error("env true: still off")
+	}
+}
+
 // The harness is set by the program drsh runs inside, through the
 // environment; config.yaml takes it too, and drsh alone has none.
 func TestHarnessKey(t *testing.T) {

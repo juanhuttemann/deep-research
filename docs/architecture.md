@@ -848,6 +848,10 @@ internal/
             by which `serve` knows its page is out of date; never the working directory. Also what setup needs from
             it: a draft resolved as a run would, the variables that would
             override it, and config.yaml with only setup's keys changed
+  live      the live spool: a --jsonl research run's copy of its events,
+            a manifest and the lock that says it is still going, which
+            `serve` lists and watches (live_runs); standard library and
+            x/sys only
   limit     the AIMD limiter a run puts in front of the model provider and
             the search engine (lowered by 429s), and limits.json, the
             limits 429s taught earlier runs; standard library only
@@ -875,7 +879,9 @@ internal/
             a finished run's deletion, a run's report rendered without its citations,
             questions about a run, a question's other reports to compare
             (`/api/compare/{name}`), a reviewed plan re-derived, and offline
-            knowledge base search/show/check (`/api/kb/*`); the run, the
+            knowledge base search/show/check (`/api/kb/*`), and runs other
+            programs started, watched read-only from the live spool
+            (`/api/live`, `/api/watch`, files as `live/<id>/<file>`); the run, the
             answer, the setup, the plan edit, and the knowledge base queries
             are functions cli injects.
             The page draws the live frame as ui's Renderer does, from the
@@ -911,7 +917,7 @@ its flag, and its effect on the run.
 ## Layering
 
 ```
-cli → { agent, auth, catalog, config, kb, limit, replay, setup, store, ui, update, web }
+cli → { agent, auth, catalog, config, kb, limit, live, replay, setup, store, ui, update, web }
 kb → tools (and modernc.org/sqlite, pure Go)
 config → { agent, auth }
 setup → { auth, catalog }
@@ -923,7 +929,8 @@ tools → limit (and otherwise standalone HTTP clients)
 limit → (nothing in this module)
 compute → (nothing in this module)
 update → (nothing in this module)
-web → (nothing in this module)
+live → (nothing in this module)
+web → live
 ```
 
 `auth`, `catalog`, `compute` and `limit` import nothing in this module: `compute` is
@@ -963,7 +970,9 @@ renders that artifact's report Markdown for reading. So `web` needs
 nothing from `ui`; a launch is the cli's own `--jsonl` command run
 in-process. Nothing in the driver exists
 for the page's sake: what the page needs and lacks belongs in the event
-stream or the artifact.
+stream or the artifact. A watched run is the same stream read from the live
+spool's file (`live`), which the cli writes beside stdout: `web` reads it
+and the folder its manifest registers, nothing more.
 
 `integrations/pi` is outside the Go layering altogether: it imports
 nothing from this module and knows drsh only through its command line,

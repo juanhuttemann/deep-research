@@ -65,6 +65,10 @@ type Config struct {
 	// terminal's alternate screen. A negative, as NoFollowUps is, so a
 	// Config built without Load takes the screen as the default does.
 	Inline bool
+	// LiveRuns has every --jsonl research run also copy its events to the
+	// live spool (live_runs), where drsh serve finds it to watch. Off by
+	// default: it writes a file per run the user may never look at.
+	LiveRuns bool
 	// fallback is the key from the environment or config.yaml for each
 	// transport, with the endpoint it goes with: the one the environment and
 	// config.yaml name, before `drsh login`'s choice. See
@@ -570,6 +574,7 @@ func load(withKeys bool) (Config, error) {
 	v.SetDefault("clarify", "auto")
 	v.SetDefault("update_check", true)
 	v.SetDefault("fullscreen", true)
+	v.SetDefault("live_runs", false)
 	v.SetDefault("liteparse_max_pages", 50)
 	v.SetDefault("liteparse_timeout", "60s")
 	// The setting was originally spelled max_depth back when it capped a run's
@@ -656,6 +661,7 @@ func runKeys(v *viper.Viper) (Config, error) {
 		Concurrency:     concurrency(v),
 		NoUpdateCheck:   !v.GetBool("update_check"),
 		Inline:          !v.GetBool("fullscreen"),
+		LiveRuns:        v.GetBool("live_runs"),
 	}
 	// A file or env var setting this to 0 or a negative number would
 	// otherwise mean "no sub-agent runs at all".

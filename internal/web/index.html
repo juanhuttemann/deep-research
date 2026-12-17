@@ -610,6 +610,9 @@ mark { background: var(--yellow); color: var(--bg); }
       </div>
       <span id="setup-search" class="setup-chip"><span class="k">search</span><span class="v"></span></span>
     </div>
+    <!-- In the setup's place while a run started elsewhere is watched: the
+         setup is serve's, not that run's, which a harness configured. -->
+    <span id="watching" class="setup-chip" title="A run started by another program, shown read-only" hidden><span class="k">watching</span><span class="v">a run started elsewhere</span></span>
     <span id="state" class="state"><span id="state-mark">·</span><span id="state-text">idle</span></span>
     <button id="cancel-start" class="btn danger sm" type="button" hidden>cancel</button>
     <button id="new" class="btn sm" hidden>new<span class="wide"> research</span></button>
@@ -673,6 +676,10 @@ mark { background: var(--yellow); color: var(--bg); }
       </div>
     </section>
     <p id="msg" class="form-msg" role="alert"></p>
+    <div id="live-wrap" hidden>
+      <h2 class="heading section-title">Live runs</h2>
+      <ul id="live-runs" class="runs"></ul>
+    </div>
     <div id="stopped-wrap" data-feature="active-checkpoints" hidden>
       <h2 class="heading section-title">Interrupted runs</h2>
       <ul id="stopped" class="runs"></ul>
@@ -848,7 +855,7 @@ mark { background: var(--yellow); color: var(--bg); }
           <aside id="inspector" class="inspector card" aria-label="Evidence inspector" tabindex="-1" aria-live="polite"></aside>
         </div>
       </div>
-      <section class="card ask" aria-labelledby="ask-title">
+      <section id="ask-card" class="card ask" aria-labelledby="ask-title">
         <h2 id="ask-title" class="heading">Ask about this report</h2>
         <p class="hint">Answered from this run's saved sources, without searching again. Answers are not fact-checked.
 Ask for a change ("cut the background section") to get an edit to review; it is saved only when you say so or press apply.</p>
@@ -969,8 +976,44 @@ function show(view) {
   drawState();
   // The start screen opens on the whole list: the Interrupted runs list is
   // drawn only from it, so a search kept from before would leave it stale.
-  if (view === "home") { $("run-search").value = ""; loadRuns(); loadSetup(); $("q").focus(); }
+  if (view === "home") { watching = ""; drawWatching(); $("run-search").value = ""; loadRuns(); loadLive(); loadSetup(); $("q").focus(); }
 }
+// watching is the live spool id of the run shown when it is one serve
+// watches rather than runs: one a harness started with live_runs on. It is
+// shown read-only: no cancel, no questions, no edits.
+let watching = "";
+const WATCHED = "live/";
+// isWatched is whether name is a watched run's file, "live/<id>/<file>".
+function isWatched(name) { return !!name && name.startsWith(WATCHED); }
+// watchedDir is where a watched run's files are named from, "" for any other.
+function watchedDir(name) { return isWatched(name) ? name.slice(0, name.lastIndexOf("/") + 1) : ""; }
+function drawWatching() {
+  $("watching").hidden = !watching;
+  if (watching) $("setup").hidden = true;
+  if (!cancelArmed) $("cancel").textContent = watching ? "stop watching" : "cancel run";
+}
+// loadLive lists the runs serve can watch, while the start screen is open.
+let liveSeq = 0;
+async function loadLive() {
+  const seq = ++liveSeq;
+  let runs = [];
+  try { runs = await (await fetch("/api/live")).json() || []; } catch { runs = []; }
+  if (seq !== liveSeq) return;
+  $("live-wrap").hidden = !runs.length;
+  $("live-runs").replaceChildren(...runs.map(r => {
+    const a = el("a"); a.href = "#";
+    a.append(el("span", "t", r.question || "a run started elsewhere"), el("span", "when", "started " + ago(r.started)));
+    a.onclick = async ev => {
+      ev.preventDefault();
+      const got = await fetch("/api/watch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: r.id }) }).catch(() => null);
+      if (!got || !got.ok) $("msg").textContent = got ? (await got.text()).trim() : "Could not watch the run: the server did not answer.";
+    };
+    const li = el("li", "saved");
+    li.append(a);
+    return li;
+  }));
+}
+setInterval(() => { if (!$("home").hidden) loadLive(); }, 2000);
 
 // loadSetup shows the model and the search a run launched now uses. The
 // server reads its configuration again when a file of it changes, so this is
@@ -1102,7 +1145,7 @@ async function askSetup(ask, stopped) {
     if (err) {
       $("msg").textContent = err;
       fillChip("setup-model", "not usable", err);
-      $("setup").hidden = false;
+      $("setup").hidden = !!watching;
       return false;
     }
     if (s.max_revisits > 0) maxRevisits = s.max_revisits;
@@ -1112,7 +1155,7 @@ async function askSetup(ask, stopped) {
     fillChip("setup-model", s.model, "Model " + (s.line || s.model));
     setup = s;
     fillChip("setup-search", searchChip(s), "Search: " + s.search + "\nPage text: " + s.pages);
-    $("setup").hidden = false;
+    $("setup").hidden = !!watching;
     return true;
   } catch { return ask !== setupAsked ? setupLatest : false; }
 }
@@ -1927,7 +1970,8 @@ function handle(e) {
     // Its preparing is over, which the stream says only after these lines: a
     // step done by then had its next one refused.
     preparing = "";
-    reset(); setRunning(true); loadSetup();
+    watching = e.watch || "";
+    reset(); setRunning(true); drawWatching(); loadSetup();
     planning = !!e.plan_only; madePlan = null; planStamp = e.time; instantRun = false; reshaping = !!e.reshape;
     clarifying = !!e.clarify_only; asked = null; askedCost = null; refineCost = null; grownNote = ""; runAsked = e;
     refining = planning && !!e.refine;
@@ -2000,6 +2044,8 @@ function done(e) {
   finished = e.status === "complete" || e.status === "incomplete";
   endedAt = Date.parse(e.time) || Date.now();
   setRunning(false);
+  // Stop watching leaves the run going elsewhere: nothing here ended.
+  if (watching && e.status === "left") { show("home"); return; }
   // A made plan is a step, not a result: a reload while it waits for review
   // opens the review again, unless this tab discarded it.
   if (planning && e.status === "complete" && madePlan) {
@@ -2058,7 +2104,8 @@ function done(e) {
   for (const p of e.artifacts || []) {
     // Every artifact is written straight into the reports directory, which
     // is what /reports/ serves.
-    const name = p.split(/[\\/]/).pop();
+    // A watched run's are in its own folder, which serve names by its id.
+    const name = (watching ? WATCHED + watching + "/" : "") + p.split(/[\\/]/).pop();
     if (!name.endsWith(".json") || name.endsWith(".trace.json")) continue;
     const perma = el("a", "btn sm", "permalink"); perma.href = "/?run=" + encodeURIComponent(name);
     $("files").append(perma);
@@ -2077,7 +2124,9 @@ function done(e) {
 async function exports(name, hasMd, rev, seq) {
   const stem = name.replace(/\.json$/, "");
   const edited = rev && rev.revision > 0;
-  const files = { md: edited ? rev.md : hasMd && stem + ".md", pdf: edited ? rev.pdf : stem + ".pdf", json: name };
+  // An edit's files are named bare, in the folder of the run they are of.
+  const dir = watchedDir(name);
+  const files = { md: edited ? dir + rev.md : hasMd && stem + ".md", pdf: edited ? dir + rev.pdf : stem + ".pdf", json: name };
   const url = f => "/reports/" + encodeURIComponent(f);
   const pdf = !!files.pdf && await fetch(url(files.pdf), { method: "HEAD" }).then(r => r.ok, () => false);
   if (seq !== loadSeq) return;
@@ -2859,7 +2908,9 @@ async function loadAudit(name) {
   const [hasMd, revision, chat] = await Promise.all([
     fetch("/reports/" + encodeURIComponent(name.replace(/\.json$/, ".md")), { method: "HEAD" }).then(r => r.ok, () => false),
     get("/api/revision/" + encodeURIComponent(name)),
-    get("/api/chat/" + encodeURIComponent(name), chatWait),
+    // A watched run takes no questions: the model that would answer them
+    // is serve's, not the one the run used.
+    isWatched(name) ? Promise.resolve({ status: 0, run: "", body: null }) : get("/api/chat/" + encodeURIComponent(name), chatWait),
   ]);
   if (seq !== loadSeq) return;
   if (revision.status === 400 || revision.status === 422) {
@@ -2897,6 +2948,10 @@ async function loadAudit(name) {
   renderAudit();
   // The run's own events name neither its headline nor its question.
   if (reshaping) { showTitle(meta.title, meta.question); showRunReading(meta.clarifications); }
+  // A watched run's report is read here, never changed: its folder is the
+  // harness's.
+  $("ask-card").hidden = isWatched(name);
+  if (isWatched(name)) return;
   offerReshape(rev);
   if (!audit.replay) offerDelete(name, meta.title || meta.question, audit.run);
   offerCompare(name, seq);
@@ -3104,7 +3159,7 @@ async function reloadReport(run) {
 // reports directory, nothing of the original's attributes kept but its alt.
 // run and dir are the run the text is of and where its files are, for a
 // report beside the loaded one (compare).
-function inert(html, run = meta, dir = "") {
+function inert(html, run = meta, dir = watchedDir(askRun && askRun.name)) {
   const t = document.createElement("template");
   t.innerHTML = html;
   const charts = drawnCharts(run);
@@ -3114,7 +3169,8 @@ function inert(html, run = meta, dir = "") {
     const chart = document.createElement("img");
     chart.className = "chart";
     chart.alt = img.getAttribute("alt") || "";
-    chart.src = "/reports/" + dir + encodeURIComponent(src);
+    // A watched run's folder is reached through its name, as its .json is.
+    chart.src = "/reports/" + (isWatched(dir) ? encodeURIComponent(dir + src) : dir + encodeURIComponent(src));
     img.replaceWith(chart);
   }
   for (const a of t.content.querySelectorAll("a")) {
@@ -4189,14 +4245,14 @@ function disarmCancel() {
   if (!cancelArmed) return;
   cancelArmed = 0;
   clearTimeout(cancelTimer);
-  $("cancel").textContent = "cancel run";
+  $("cancel").textContent = watching ? "stop watching" : "cancel run";
   $("cancel-warn").hidden = true;
 }
 // confirmCancel is whether a click on "cancel run" cancels now.
 function confirmCancel() {
   // A reshape writes a finished run's report again: no searches and no
   // checkpoint for the warning to speak of, and the terminal's reads no keys.
-  if (reshaping || !COSTLY_TO_CANCEL.has(phase) || (cancelArmed && Date.now() < cancelArmed)) return true;
+  if (watching || reshaping || !COSTLY_TO_CANCEL.has(phase) || (cancelArmed && Date.now() < cancelArmed)) return true;
   cancelArmed = Date.now() + CANCEL_ARM_MS;
   clearTimeout(cancelTimer);
   cancelTimer = setTimeout(disarmCancel, CANCEL_ARM_MS);

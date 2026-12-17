@@ -5,6 +5,19 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `drsh serve` can show a run another program started: the Claude Code
+  skill, the Pi extension or a script running drsh with `--jsonl`. Set
+  `live_runs: true` (or `DEEP_RESEARCH_LIVE_RUNS=true`), and each such run
+  also copies its events to `~/.deep-research/live`. Serve shows the run in
+  its live frame by itself when it is the only one going, or lists several
+  under "Live runs" on the start screen. The finished report, audit, charts
+  and downloads open from the run's own folder. Watching is read-only:
+  Cancel becomes "stop watching", which leaves the run going, and asking,
+  editing, reshaping, comparing and deleting are hidden. The harness needs
+  no change.
+
 ### Fixed
 
 - The serve page no longer leaves a doubled "and" where a claim ID in
