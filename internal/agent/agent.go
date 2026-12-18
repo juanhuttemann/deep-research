@@ -89,6 +89,12 @@ type Config struct {
 	ModelCallRetries int
 	// Effort is each phase's reasoning effort; a phase left "" sends none.
 	Effort Effort
+	// Pricing is the model's price, resolved from the provider catalog by
+	// the CLI; zero when unknown, and a run shows no cost then.
+	Pricing Pricing
+	// Budget caps a research run's spending (max_tokens, max_cost_usd).
+	// A conversation about a finished run (NewChat) is not capped.
+	Budget Budget
 	// SearchEngine is searxng (also when empty), exa, tavily, brave or off.
 	SearchEngine    string
 	SearXNGURL      string
@@ -604,8 +610,12 @@ type ResearchResult struct {
 	// Title is the report's short headline, which the question is printed
 	// under; "" for a run with none (instant, older records), titled by
 	// the question as before.
-	Title     string           `json:"title,omitempty"`
-	Tokens    int              `json:"tokens"`
+	Title  string `json:"title,omitempty"`
+	Tokens int    `json:"tokens"`
+	// CostUSD is the run's estimated cost in US dollars, from the model's
+	// catalog price (Pricing); absent when the price is unknown and from
+	// older records.
+	CostUSD   float64          `json:"cost_usd,omitempty"`
 	Findings  []Finding        `json:"findings"`
 	Analysis  *Analysis        `json:"analysis"`
 	FactCheck *FactCheckResult `json:"fact_check"`
@@ -745,7 +755,13 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 	if timeout <= 0 {
 		timeout = 60 * time.Second
 	}
-	impl := &impl{timeout: timeout, retries: max(cfg.ModelCallRetries, 0), keySource: cfg.KeySource, effort: cfg.Effort}
+	impl := &impl{timeout: timeout, retries: max(cfg.ModelCallRetries, 0), keySource: cfg.KeySource, effort: cfg.Effort,
+		pricing: cfg.Pricing}
+	if !withTools {
+		// Only a research run is capped: a conversation's questions are
+		// asked one by one, each by the reader.
+		impl.budget = cfg.Budget
+	}
 	if cfg.Provider == "claude" {
 		newAgent, err := impl.connectClaude(cfg, withTools)
 		return impl, newAgent, err
@@ -867,7 +883,19 @@ type impl struct {
 	now func() time.Time
 	// tokens is the provider-reported usage summed across every call. Model
 	// calls run in parallel across sub-agents, so it is updated atomically.
-	tokens      atomic.Int64
+	tokens  atomic.Int64
+	pricing Pricing
+	// cost is the estimated cost so far, each call priced by the transport
+	// that served it. Under costMu, apart from usageMu: the usage callback
+	// reads it while usageMu is held.
+	costMu sync.Mutex
+	cost   float64
+	// subscription is the Claude Code transport when a run goes through
+	// it: its calls are paid by the plan, until its limit sends them to
+	// the API key.
+	subscription *claudeCode
+	// budget is the run's caps (overBudget); zero for none.
+	budget      Budget
 	search      runFunc
 	analyzer    runFunc
 	followUps   runFunc
@@ -1001,6 +1029,11 @@ func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, ope
 	prompt = a.dated(prompt)
 	budget, err := a.timeout, error(nil)
 	for t := (tries{}); ; t.n++ {
+		// Checked before every attempt, a retry's included: an attempt
+		// started past the cap is the spending the cap is there to stop.
+		if capped := a.overBudget(); capped != nil {
+			return "", fmt.Errorf("agent %s: %w", ag.Name(), capped)
+		}
 		if t.n > 0 {
 			if !t.limitedLast {
 				budget *= 2
@@ -1010,13 +1043,9 @@ func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, ope
 			}
 		}
 		out, callErr := a.admittedAttempt(ctx, ag, prompt, budget, open, opts, t.n)
-		if callErr != nil && out != nil {
-			// A failed attempt's tokens are billed all the same.
-			a.addUsage(out)
-		}
-		if errors.Is(callErr, errStillStreaming) {
-			// The same prompt runs as long again, or loops again: a retry
-			// would only double the wait for the same failure.
+		// A stream that runs as long again, or loops again, would only
+		// double the wait for the same failure; a cap reached stays reached.
+		if errors.Is(callErr, errStillStreaming) || errors.Is(callErr, ErrBudgetExceeded) {
 			return "", fmt.Errorf("agent %s call failed: %w", ag.Name(), callErr)
 		}
 		if callErr == nil {
@@ -1037,7 +1066,6 @@ func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, ope
 // answered is a call's text once an attempt succeeded, or why it cannot be
 // used.
 func (a *impl) answered(ctx context.Context, ag *agent.Agent, out *agent.Response) (string, error) {
-	a.addUsage(out)
 	switch out.FinishReason {
 	case "length":
 		// A retry would stop at the same limit, so this is not retried.
@@ -1103,15 +1131,31 @@ func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt stri
 		stageOf(ctx).queuedOnly(time.Since(asked))
 		return nil, err
 	}
+	// Checked again once admitted: calls queued for the limit all passed
+	// callWith's check before the one ahead of them crossed the cap.
+	if capped := a.overBudget(); capped != nil {
+		slot.Done(limit.Unsent, 0)
+		stageOf(ctx).queuedOnly(time.Since(asked))
+		return nil, capped
+	}
 	rec := attemptRecord{first: n == 0}
 	if slot != nil {
 		rec.queued = slot.Queued
 	}
 	began := time.Now()
-	out, callErr := a.attempt(ctx, ag, prompt, budget, open, opts)
+	// The transport that serves the attempt prices it: a call ending on
+	// the subscription after another moved the run to the API key is still
+	// the plan's.
+	actx, viaAPI := withTransport(ctx)
+	out, callErr := a.attempt(actx, ag, prompt, budget, open, opts)
 	// Timed before the slot is released: Done may save the limit and send
 	// its event, which are not the model's time.
 	rec.took = time.Since(began)
+	if out != nil {
+		// Counted before the slot is released, for the call it admits next
+		// to see; a failed attempt's tokens are billed all the same.
+		rec.costUSD = a.addUsage(out, viaAPI.Load())
+	}
 	o, wait := outcome(callErr)
 	slot.Done(o, wait)
 	if slot != nil {
@@ -1890,8 +1934,10 @@ func (p *partialText) add(messages int, s string) string {
 }
 
 // addUsage folds one response's provider-reported token usage into the running
-// total. Providers that report no usage add nothing rather than an estimate.
-func (a *impl) addUsage(resp *agent.Response) {
+// total, and returns what it cost, priced as viaAPI says the attempt was
+// served (pricingFor). Providers that report no usage add nothing rather
+// than an estimate.
+func (a *impl) addUsage(resp *agent.Response, viaAPI bool) float64 {
 	u := resp.Usage()
 	n := u.TotalTokenCount
 	if n == 0 {
@@ -1903,10 +1949,12 @@ func (a *impl) addUsage(resp *agent.Response) {
 	// reached, or a view's count went back.
 	a.usageMu.Lock()
 	defer a.usageMu.Unlock()
+	cost := a.price(a.pricingFor(viaAPI).cost(u.InputTokenCount, u.OutputTokenCount))
 	total := a.tokens.Add(n)
 	if n > 0 && a.usagef != nil {
 		a.usagef(int(total))
 	}
+	return cost
 }
 
 // ModelInfo names the configured model and the provider's host. The host is

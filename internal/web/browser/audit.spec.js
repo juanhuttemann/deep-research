@@ -214,6 +214,8 @@ const stages = [
 
 const rowsOf = async (page, id) => page.locator("#" + id + " tr").evaluateAll(trs => trs.map(tr => [...tr.cells].map(c => c.textContent)));
 
+// A run whose model has no known price has no cost column (below: the
+// header ends at "wasted").
 test("the audit shows each stage's time, calls and tokens, with totals", async ({ page }) => {
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
@@ -244,6 +246,22 @@ test("the audit shows each stage's time, calls and tokens, with totals", async (
   // Both tables fit the Audit's column at a desktop width.
   for (const w of await page.locator("#stages-wrap .facts-wrap").evaluateAll(ws => ws.map(e => e.scrollWidth - e.clientWidth))) expect(w).toBe(0);
   expect(errors).toEqual([]);
+});
+
+test("a priced run's stages show their estimated cost, and the total", async ({ page }) => {
+  // Research's calls went through a subscription its plan pays for: no
+  // cost there, a blank, never $0.00.
+  const priced = [{ ...stages[0], cost_usd: 0.004 }, stages[1], { ...stages[2], cost_usd: 0.1372 }];
+  await openAudit(page, { ...saved, stages: priced });
+  await page.locator("#stages-wrap summary").click();
+  expect(await rowsOf(page, "stage-tokens")).toEqual([
+    ["stage", "input", "output", "reasoning", "cached", "wasted", "cost"],
+    ["Plan", "400", "200", "50 (25%)", "0", "0", "<$0.01"],
+    ["Research", "12.0k", "3.0k", "1.5k (50%)", "2.0k", "800", ""],
+    ["Analyze", "9.0k", "1.0k", "–", "–", "0", "~$0.14"],
+    ["Total", "21.4k", "4.2k", "1.6k (48%)", "2.0k", "800", "~$0.14"],
+  ]);
+  for (const w of await page.locator("#stages-wrap .facts-wrap").evaluateAll(ws => ws.map(e => e.scrollWidth - e.clientWidth))) expect(w).toBe(0);
 });
 
 test("totals of reasoning and cached tokens no stage reported read as a dash", async ({ page }) => {

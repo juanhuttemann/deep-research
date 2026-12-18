@@ -50,6 +50,7 @@ func (a *impl) connectClaude(cfg Config, withTools bool) (newAgentFunc, error) {
 		if bin != "" {
 			a.via = "claude-code"
 			cc := &claudeCode{bin: bin, env: env, model: cfg.ClaudeModel, impl: a, api: api}
+			a.subscription = cc
 			return cc.newAgent, nil
 		}
 	}

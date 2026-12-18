@@ -202,6 +202,19 @@ func Load(ctx context.Context, client *http.Client, url, cacheDir string) []Prov
 	if err != nil {
 		b = readCache(cacheDir, cacheFile)
 	}
+	return parsed(b)
+}
+
+// Cached is the catalog Load last fetched, or the embedded snapshot when
+// there is none, without asking Catwalk: a run reads its model's price
+// from it and must not wait on the network to start.
+func Cached(cacheDir string) []Provider {
+	return parsed(readCache(cacheDir, cacheFile))
+}
+
+// parsed is the catalog in b, the embedded snapshot when b is empty or
+// unreadable.
+func parsed(b []byte) []Provider {
 	if len(b) == 0 {
 		return Embedded()
 	}
@@ -213,6 +226,63 @@ func Load(ctx context.Context, client *http.Client, url, cacheDir string) []Prov
 		ps[0].Models = a.Models
 	}
 	return ps
+}
+
+// Price is what model costs at the provider whose endpoint is baseURL, in
+// dollars per million input and output tokens, false when no provider of
+// ps answers there with that model or the catalog lists it at 0, which is
+// free and unknown alike. A subscription is never priced, the Claude Code
+// entry nor a plan the catalog lists with per-token prices (subscriptions):
+// its tokens are paid for by the plan, not one by one.
+func Price(ps []Provider, baseURL, model string) (in, out float64, ok bool) {
+	want := sameEndpoint(baseURL)
+	for _, p := range ps {
+		if p.NoKey || p.ID == Custom || subscriptions[p.ID] || sameEndpoint(p.BaseURL) != want {
+			continue
+		}
+		for _, m := range p.Models {
+			if m.ID == model && (m.CostIn > 0 || m.CostOut > 0) {
+				return m.CostIn, m.CostOut, true
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+// subscriptions are the catalog's providers paid by a monthly plan with an
+// allowance, whose listed per-token prices are not what a call costs.
+// OpenCode Go bills per token only past the allowance, and only with its
+// "Use balance" turned on. Z.AI's and Zhipu's coding endpoints are the GLM
+// Coding Plan, whose quota is all their calls draw on; Zhipu's general
+// endpoint (zhipu) is billed per token and stays priced.
+var subscriptions = map[string]bool{"opencode-go": true, "zai": true, "zhipu-coding": true}
+
+// planKeys are the key prefixes that mark a subscription's key at a
+// provider whose endpoint takes pay-as-you-go keys too, so the endpoint
+// alone cannot tell. MiniMax's M Plan setup docs, international and China,
+// give its keys as sk-cp-….
+var planKeys = map[string]string{"minimax": "sk-cp-", "minimax-china": "sk-cp-"}
+
+// PlanKey reports whether key is a subscription plan's key at the provider
+// of ps whose endpoint is baseURL: its calls are paid by the plan, and a
+// run on it is not priced.
+func PlanKey(ps []Provider, baseURL, key string) bool {
+	want, key := sameEndpoint(baseURL), strings.TrimSpace(key)
+	for _, p := range ps {
+		if prefix, ok := planKeys[p.ID]; ok && sameEndpoint(p.BaseURL) == want && strings.HasPrefix(key, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// sameEndpoint is an endpoint in the form two spellings of it compare
+// equal in: no trailing slash, the host's case ignored, and a final /v1
+// left out, as an OpenAI-compatible API answers at both (DeepSeek's own
+// quickstart gives https://api.deepseek.com, the catalog its /v1).
+func sameEndpoint(u string) string {
+	u = strings.ToLower(strings.TrimRight(strings.TrimSpace(u), "/"))
+	return strings.TrimSuffix(u, "/v1")
 }
 
 const (

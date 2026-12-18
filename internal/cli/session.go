@@ -80,10 +80,21 @@ func interactive(cmd *cobra.Command, load func() (Deps, error), plain bool) erro
 	if err != nil {
 		return err
 	}
-	s := newSession(cmd, d, true)
-	s.plain = plain
+	s := startSession(cmd, d, plain)
 	s.update = newUpdateNotice(cmd.Root().Version, d.Config)
 	return s.loop()
+}
+
+// startSession is a bare drsh's session. Its start screen says the cost
+// note from the caps the runs will have, the flags' over the config's; a
+// plain prompt draws no screen, so its runs warn on stderr instead.
+func startSession(cmd *cobra.Command, d Deps, plain bool) *session {
+	s := newSession(cmd, withRunBudget(cmd, d), true)
+	s.plain = plain
+	if !plain {
+		markStartScreen(cmd)
+	}
+	return s
 }
 
 func (s *session) loop() error {
@@ -516,7 +527,7 @@ func (s *session) switchModel() {
 		s.say("error: " + err.Error())
 		return
 	}
-	s.reconnect(d)
+	s.reconnect(withRunBudget(s.cmd, d))
 }
 
 // reconnect takes up the session's conversation, if a report is open, on

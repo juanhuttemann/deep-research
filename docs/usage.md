@@ -286,6 +286,8 @@ runs it.
 | `--clarify auto\|off` | `auto` | before planning, ask up to three questions about what the question leaves open (the audience, the market, the period, which product), none for a clear question; `off` never asks. Only a run someone can answer asks: the terminal, or `--clarify-only`. `clarify` in `config.yaml` sets the default; see [Clarifying questions](#clarifying-questions) |
 | `--concurrency N` | `0` | searches at once for this run, 1 up to the configured `concurrency` (`0` takes that value); below 3 it also limits model calls, otherwise up to 8. A value above the configured one is refused: raise `concurrency` in `config.yaml` to allow more. Allowed with `--plan` (over the plan's) and `--resume`, not with `--replay`. Both limits also drop on their own on a 429; see [Rate limits](configuration.md#rate-limits) |
 | `--effort LEVEL` | `auto` | cap how hard each pipeline phase reasons for this run: `auto` (keep each phase's configured `reasoning_effort`), `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Phases left at `default` or configured higher take this level; phases already configured lower (such as `plan`, `clarify` and `follow_up` at `low` under `--effort high`) stay lower, and post-run `chat` stays on `reasoning_effort.chat`. Untouched by `--mode instant`; carried on plans (`--plan-only`) and checkpoints (`--resume`), and allowed beside `--plan`, `--resume` and `--replay` to override |
+| `--max-tokens N` | `0` | stop this run's model calls once it has used N tokens, and deliver a report from what it gathered, marked incomplete; `0` keeps `max_tokens` from the config. See [Spending caps](#spending-caps) |
+| `--max-cost-usd N` | `0` | the same cap on the run's estimated cost in US dollars; `0` keeps `max_cost_usd`. It cannot stop a model with no known price, which the run says before its first model call |
 | `--clarify-only` | off | ask the clarifying questions, print them as JSON (under `--jsonl`, as the `clarify` event) and stop before planning |
 | `--refine TEXT` | — | change the plan given with `--plan` as asked in words, print the new one (under `--jsonl`, as the `plan` event) and stop before the research; not with `--resume`, `--replay` or `--trace` |
 | `--answers JSON\|FILE\|-` | — | plan for these answers instead of asking: the JSON `--clarify-only` printed, with `answers` filled in, inline (it starts with `{`), in a file, or on stdin with `-` |
@@ -305,6 +307,67 @@ runs it.
 | `--depth N` | — | **deprecated** alias for `--sources`, kept for existing scripts; refused beside `--sources` |
 
 `--jsonl` and `--silent` both write to stdout, so they cannot be combined.
+
+### Spending caps
+
+A run shows its estimated cost beside its tokens, in the live frame, on the
+completion card and on the serve page: `42.3k tokens · ~$0.14`, or
+`<$0.01` under a cent. It is the model's price per million input and output
+tokens in the provider catalog `drsh setup` lists, times the tokens the
+provider reported; cached input is priced as input, so it errs high. Each
+call is priced by what answered it: on provider claude, calls answered on the
+Claude Code subscription are paid by its plan and carry no cost, and the
+calls its usage limit sends to the API key are priced at the model's API
+price, each by where that call went, whatever the others running beside it
+did. A call on its way to the API key after the cap was reached is stopped
+before the request. A model with no known price (a local or custom endpoint, a model the
+catalog lists at 0 or not at all) shows no cost rather than `$0.00`, and so
+do OpenCode Go, the GLM Coding Plan (the Z.AI and Zhipu Coding entries) and
+MiniMax with an M Plan key (`sk-cp-…`), whose plans pay for their calls
+whatever per-token prices the catalog lists; MiniMax with any other key is
+priced. The base URL is matched with or without a final `/v1`
+(`https://api.deepseek.com` is priced as the catalog's
+`https://api.deepseek.com/v1`). The
+`.json` artifact, the history and the `token` and `report` events carry it
+as `cost_usd`, absent when unknown.
+
+`max_tokens` and `max_cost_usd` in `config.yaml` (or `--max-tokens` and
+`--max-cost-usd` for one run) cap what a run spends. Usage arrives when a
+call ends, so the call that crosses a cap finishes; no call starts after it,
+including calls already waiting for the model limit (`--concurrency` below
+3), which are checked again when their turn comes. A run that reaches a cap
+while searching stops there; one that reaches it later skips what is left.
+Either way it delivers a report from what it gathered, the checked analysis
+where there is one, marked incomplete with the cap as the reason. A run
+stopped before it gathered anything fails and keeps its checkpoint.
+
+A run made in steps counts as one: what the clarifying questions and the
+plan cost in an earlier step (`--clarify-only`, `--plan-only`, the serve
+page's review), handed on with the answers or the plan, is where the run's
+tokens, cost and caps start, as its Plan stage already counts it. The run
+says those totals as a `token` event before its first model call, so the
+counters show them from the start. The cost
+is the one those steps recorded (`cost_usd` in the plan's and the answers'
+`cost`), not their tokens priced again: a plan made on the API key keeps its
+cost in a run on the subscription, and in a run on a model with no price,
+where it still counts toward `max_cost_usd`, though that run still warns
+that its own calls cannot be held to it. A resumed
+run starts from what its plan cost, not from what the interrupted run spent
+after it.
+
+A dollar cap on a model with no known price, or on the Claude Code
+subscription, cannot be enforced (only `max_tokens` can stop that run). It
+is said before any model call: beside the model on the start screen and the
+serve page, and as the run's first event (an `info` event with `code`
+`unpriced-cap`, in every step, `--jsonl` included), which the live frame
+keeps in yellow under the tree. Every run but a `--jsonl` one also prints
+it to stderr before its first model call, which leaves it on the terminal
+under and after the live frame, and after an interactive `--plan-only` or
+`--clarify-only`; a run started from a bare `drsh`'s start screen has it
+beside the model there instead, for the cap the run will have
+(`--max-cost-usd` over the config). On a dumb terminal, where the start
+screen is a plain prompt, each run prints it to stderr. The setup `/api/info` serves carries it as
+`cost_note`.
 
 ### Instant answers
 
@@ -974,7 +1037,9 @@ The other event types are `phase`, `subagent`, `search`, `read`, `verify`,
 `citation`, `token`, `report`, `thinking` and `error`; their fields are the
 `Event` struct in `internal/ui/events.go`. A `token` event carries the
 run's token total in `tokens`, sent after each model call that reports its
-usage. The `.json` artifact carries the
+usage, and its estimated cost in US dollars in `cost_usd` when the model's
+price is known (the `report` event carries both for the whole run; see
+[Spending caps](#spending-caps)). The `.json` artifact carries the
 structured result: analysis, fact-check, sources and the whole timeline.
 
 `drsh settings` prints the run settings as JSON: each setting's `key`,
@@ -1125,6 +1190,9 @@ waited for the model limit), model calls, retries, 429s and searches, and
 one of input, output, reasoning (with its share of the output), cached and
 wasted tokens, each with a total. Reasoning and cached tokens read "–" where
 the provider reported none, and their totals add only the stages that did.
+On a model with a known price, the tokens table ends with each stage's
+estimated cost (`cost_usd`) and their total; a stage paid by a subscription
+plan is blank there, and a run with no price has no cost column.
 A run saved before stages were recorded has no such section.
 A run in which no page was read in full says so above both views: every claim was then
 checked against a search snippet. While a run is going, five snippets in a
@@ -1525,7 +1593,8 @@ under `pages`.
 
 New history records contain the full research result plus a run `id`, its
 absolute `json_path` and `depth` tier, structured `analysis`, `fact_check`,
-`summary`, source statuses and `tokens`. Older records still load, with their
+`summary`, source statuses and `tokens`, and `cost_usd`, the estimated cost,
+when the model's price was known. Older records still load, with their
 string analysis and top-level confidence and gaps converted on read; fields and
 verification data that old records never carried stay omitted or unknown.
 
@@ -2212,7 +2281,8 @@ took and cost, in the order it ran them: `name` (`Plan`, `Revisits`,
 the model limit, summed over calls) and `call_ms` (time in attempts),
 `input_tokens` and `output_tokens` (every token billed, failed attempts
 included), `reasoning_tokens` and `cached_tokens` when the provider reports
-them, `wasted_tokens` (those of attempts that failed, and of answers billed
+them, `cost_usd` (its estimated cost, each attempt priced by what served it;
+absent when none was priced), `wasted_tokens` (those of attempts that failed, and of answers billed
 and thrown away: cut off, declined, an empty stream asked again without
 streaming, a fact-check call with nothing usable
 in it, no verdict at all or none for what it was asked about, an analysis

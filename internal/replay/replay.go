@@ -1006,6 +1006,9 @@ func (r *Resumer) ServedModels() []string                   { return servedModel
 func (r *Resumer) SetStatus(f func(string))                 { setStatus(r.Assistant, f) }
 func (r *Resumer) SetThinking(f func(string, string, bool)) { setThinking(r.Assistant, f) }
 func (r *Resumer) SetUsage(f func(int))                     { setUsage(r.Assistant, f) }
+func (r *Resumer) Spending() agent.Spending                 { return spending(r.Assistant) }
+func (r *Resumer) CarrySpending(c agent.StageStats)         { carrySpending(r.Assistant, c) }
+func (r *Resumer) SetBudget(b agent.Budget)                 { setBudget(r.Assistant, b) }
 func (r *Resumer) SetCalls(f func(string, agent.CallState)) { setCalls(r.Assistant, f) }
 func (r *Resumer) SetThrottle(f func(agent.Throttle))       { setThrottle(r.Assistant, f) }
 
@@ -1026,6 +1029,9 @@ func (r *Recorder) ServedModels() []string                   { return servedMode
 func (r *Recorder) SetStatus(f func(string))                 { setStatus(r.Assistant, f) }
 func (r *Recorder) SetThinking(f func(string, string, bool)) { setThinking(r.Assistant, f) }
 func (r *Recorder) SetUsage(f func(int))                     { setUsage(r.Assistant, f) }
+func (r *Recorder) Spending() agent.Spending                 { return spending(r.Assistant) }
+func (r *Recorder) CarrySpending(c agent.StageStats)         { carrySpending(r.Assistant, c) }
+func (r *Recorder) SetBudget(b agent.Budget)                 { setBudget(r.Assistant, b) }
 func (r *Recorder) SetCalls(f func(string, agent.CallState)) { setCalls(r.Assistant, f) }
 func (r *Recorder) SetThrottle(f func(agent.Throttle))       { setThrottle(r.Assistant, f) }
 func (p *Player) ModelInfo() (string, string)                { return modelInfo(p.Assistant) }
@@ -1034,6 +1040,9 @@ func (p *Player) ServedModels() []string                     { return servedMode
 func (p *Player) SetStatus(f func(string))                   { setStatus(p.Assistant, f) }
 func (p *Player) SetThinking(f func(string, string, bool))   { setThinking(p.Assistant, f) }
 func (p *Player) SetUsage(f func(int))                       { setUsage(p.Assistant, f) }
+func (p *Player) Spending() agent.Spending                   { return spending(p.Assistant) }
+func (p *Player) CarrySpending(c agent.StageStats)           { carrySpending(p.Assistant, c) }
+func (p *Player) SetBudget(b agent.Budget)                   { setBudget(p.Assistant, b) }
 func (p *Player) SetCalls(f func(string, agent.CallState))   { setCalls(p.Assistant, f) }
 func (p *Player) SetThrottle(f func(agent.Throttle))         { setThrottle(p.Assistant, f) }
 
@@ -1087,6 +1096,25 @@ func setThinking(a agent.Assistant, f func(string, string, bool)) {
 		SetThinking(func(string, string, bool))
 	}); ok {
 		s.SetThinking(f)
+	}
+}
+
+func spending(a agent.Assistant) agent.Spending {
+	if s, ok := a.(interface{ Spending() agent.Spending }); ok {
+		return s.Spending()
+	}
+	return agent.Spending{}
+}
+
+func carrySpending(a agent.Assistant, c agent.StageStats) {
+	if s, ok := a.(interface{ CarrySpending(agent.StageStats) }); ok {
+		s.CarrySpending(c)
+	}
+}
+
+func setBudget(a agent.Assistant, b agent.Budget) {
+	if s, ok := a.(interface{ SetBudget(agent.Budget) }); ok {
+		s.SetBudget(b)
 	}
 }
 

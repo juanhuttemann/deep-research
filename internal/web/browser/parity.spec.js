@@ -394,6 +394,82 @@ test("[counts] counts and times read as the terminal's", async ({ page }) => {
   expect(await page.evaluate(() => [clock(3723000), clock(65000), fmtNum(12345), fmtNum(999)])).toEqual(["1:02:03", "1:05", "12.3k", "999"]);
 });
 
+test("[counts] an estimated cost reads as the terminal's, beside the tokens", async ({ page }) => {
+  await serve(page);
+  expect(await page.evaluate(() => [fmtCost(0), fmtCost(undefined), fmtCost(0.004), fmtCost(0.1372), fmtCost(12.5)]))
+    .toEqual(["", "", "<$0.01", "~$0.14", "~$12.50"]);
+  // The recorded run's model had no known price: no figure, never $0.00.
+  await expect(page.locator("#n-cost")).toHaveText("");
+});
+
+test("[counts] a live run's cost follows its token events", async ({ page }) => {
+  await serve(page, before(e => e.type === "report"), [{ type: "token", tokens: 42300, cost_usd: 0.1372, time: run[0].time }]);
+  await expect(page.locator("#n-tokens")).toHaveText("42.3k");
+  await expect(page.locator("#n-cost")).toHaveText(" · ~$0.14");
+});
+
+test("[counts] a saved run shows its cost, and one with no price none", async ({ page }) => {
+  await openSaved(page, { tokens: 42300, cost_usd: 0.1372 });
+  await expect(page.locator("#n-cost")).toHaveText(" · ~$0.14");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await openSaved(page, { tokens: 42300 });
+  await expect(page.locator("#n-cost")).toHaveText("");
+});
+
+test("[counts] a reviewed plan's run starts from the planning's spend, before any model answers", async ({ page }) => {
+  // Start research resets the counters; the run's first event gives them
+  // back the planning's tokens and cost, which a run stopped at its cap
+  // before another answer would otherwise never show.
+  const launched = [];
+  await serveReview(page, launched);
+  await page.locator("#start").click();
+  await expect.poll(() => launched.length).toBe(1);
+  await page.evaluate(() => {
+    const at = new Date(Date.now() + 6000).toISOString();
+    handle({ type: "start", time: at });
+    handle({ type: "token", time: at, tokens: 1550, cost_usd: 0.75 });
+  });
+  await expect(page.locator("#n-tokens")).toHaveText("1.6k");
+  await expect(page.locator("#n-cost")).toHaveText(" · ~$0.75");
+});
+
+// openSetup opens the start screen on a setup /api/info answers with.
+async function openSetup(page, info) {
+  await page.route("**/*", route => {
+    const u = new URL(route.request().url());
+    if (u.host !== "drsh.test") return route.abort();
+    switch (u.pathname) {
+    case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
+    case "/api/info": return route.fulfill({ json: { model: "m", line: "m (example.test)", search: "searxng", pages: "built-in", ...info } });
+    case "/api/runs": return route.fulfill({ json: [] });
+    }
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("http://drsh.test/");
+  await expect(page.locator("#setup-model .v")).toHaveText("m");
+}
+
+test("[cost-note] a cost cap the model cannot be held to is said beside it", async ({ page }) => {
+  const note = "max_cost_usd is set, but this model's price is unknown: only max_tokens can stop the run";
+  await openSetup(page, { cost_note: note });
+  await expect(page.locator("#setup-cost")).toBeVisible();
+  await expect(page.locator("#setup-cost")).toHaveText("cost capnot enforced");
+  await expect(page.locator("#setup-cost")).toHaveAttribute("title", note);
+});
+
+test("[cost-note] a live run keeps the notice above the limit lines, and the next run starts without it", async ({ page }) => {
+  const note = "max_cost_usd is set, but this model's price is unknown: only max_tokens can stop the run";
+  await serve(page, before(e => e.type === "report"), [{ type: "info", phase: "Plan", code: "unpriced-cap", detail: note, time: run[0].time }]);
+  await expect(page.locator("#throttles .cost-cap")).toHaveText("! " + note);
+  await page.evaluate(() => reset());
+  await expect(page.locator("#throttles .cost-cap")).toHaveCount(0);
+});
+
+test("[cost-note] a setup with no such cap shows nothing", async ({ page }) => {
+  await openSetup(page, {});
+  await expect(page.locator("#setup-cost")).toBeHidden();
+});
+
 test("[report-title] the run is headed by its title, the question under it", async ({ page }) => {
   await serve(page);
   await expect(page.locator("#question")).toHaveText(plan.title);

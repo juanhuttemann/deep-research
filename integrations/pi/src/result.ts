@@ -86,6 +86,9 @@ interface RunJSON {
 	title?: string;
 	depth?: string;
 	confidence?: string;
+	// cost_usd is the run's estimated cost, absent when drsh knows no price
+	// for the model. Not shown yet.
+	cost_usd?: number;
 	error?: string;
 	analysis?: {
 		claims?: { id: string; claim: string; status?: string; note?: string; computed?: string; qualifier?: string }[];

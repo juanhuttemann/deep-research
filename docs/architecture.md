@@ -566,6 +566,69 @@ to the checked decision.
 The `agent` package knows how to talk to one model and how to parse what
 comes back. It never decides what to ask or in what order.
 
+## Cost and spending caps
+
+A run's estimated cost is priced in the agent and resolved outside it. `cli`
+looks the configured endpoint and model up in the provider catalog
+(`catalog.Price` on `catalog.Cached`, never the network) and puts the price
+on `agent.Config.Pricing`; zero is unknown (a custom endpoint, a model
+listed at 0), and every surface then shows no cost rather than $0.00. For
+provider claude it is the API's price even on the subscription. The agent
+never imports `catalog`. `impl.addUsage` prices each attempt as it is
+counted, at the price of the transport that served that attempt
+(`pricingFor`): `admittedAttempt` gives each attempt a marker in its
+context (`withTransport`), which `claudeCode.run` sets when it sends the
+attempt to the API key, so a subscription call that ends after another call
+moved the run to the key stays unpriced. `claudeCode.run` checks the cap
+again before that fallback request. Each attempt's cost goes to its stage
+(`StageStats.CostUSD`). `Spending()` (an optional method, forwarded by the replay
+wrappers) reports the total. The UI puts the figure on the `Token` events
+it emits per call and on the `Report` event; the Driver stamps it on the
+result, and from there on the `.json` and the history.
+
+A run made in steps (clarify, plan, run: how serve and `--plan-only` run
+it) is one run to the counters: `ui.Run` hands what the earlier steps cost
+(`Options.handedCost`, already carried into the Plan stage) to the
+assistant's `CarrySpending` before its first call, so the cap, the token
+total and the cost start from it. The cost carried is the `CostUSD` those
+steps recorded, never their tokens priced again at this step's transport.
+
+The caps (`agent.Budget`: `max_tokens`, `max_cost_usd`, or the run's flags
+through `SetBudget`) are enforced before every attempt, a retry's included,
+twice: in `callWith`, and in `admittedAttempt` once the model limit has
+admitted the attempt, since calls queued behind the one that crossed the
+cap all passed the first check. A refused attempt releases its slot as
+`limit.Unsent` and returns `ErrBudgetExceeded` without asking the provider,
+and `callWith` does not retry it. An attempt's usage is counted before its
+slot is released, so the call it admits next sees it. Usage is known only
+when a call ends, so the call that crosses the cap finishes. The Driver does
+not sequence around the refusals one by one: after the research and after
+the follow-ups it checks the cap (`Driver.capped`) and, once reached,
+delivers through `partial` what the run gathered, or fails when it gathered
+nothing (the checkpoint stays). A cap reached during the fact-check or the
+report surfaces as that phase's failure, which already delivers the checked
+analysis through `partial`. Only a research run is capped: `NewChat`
+connects without the budget.
+
+`Spending.Priced` is the price of the next call's transport
+(`pricingNow`), not whether any call was priced: a cost carried from a paid
+plan shows and counts toward the cap, and a run on an unpriced model after
+it is still unenforced. The cap is compared in micro-dollars (`micros`), so
+a sum of call costs that drifts a hair under it still reaches it.
+
+A cost cap that cannot be enforced (`Spending.Unenforced`, or
+`Config.costUnenforced` before any call) is said by `ui.Run` as its first
+event, an info with code `unpriced-cap`, by the setup as `Setup.CostNote`,
+which the start screen and the page show beside the model, and by `cli` on
+stderr before a run's first call (`warnUnpricedCap`), except under `--jsonl`
+and for runs from the drawn start screen (`markStartScreen`, set by
+`startSession` when the screen is not a dumb terminal's plain prompt). The
+session's setup takes the runs' caps (`withRunBudget`: the flags over the
+config), so the start screen's note follows `--max-cost-usd`. `startSpending`
+also emits the carried totals as a `token` event, so a surface that reset
+its counters (the page, when a reviewed plan starts) shows them before the
+next model call.
+
 ## Concurrency and rate limits
 
 How much work a run does is the plan's: its sub-topics, follow-ups, revisits
@@ -932,7 +995,9 @@ internal/
             "service:<name>" entries) and model.json (the selection, and
             the ones before it for /model and the serve page)
   catalog   the provider/model list for login: Catwalk's catalog, a
-            snapshot embedded, refreshed and cached when online
+            snapshot embedded, refreshed and cached when online; the
+            configured model's price (Price), which cli reads from the
+            cached copy (Cached) without the network
   cli       cobra commands (run / ask / reshape / serve / list / setup / init /
             doctor / login / model / logout / update); setup's sequence of
             steps, its review, checks and the order files are saved in

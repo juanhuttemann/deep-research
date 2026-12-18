@@ -30,7 +30,6 @@ notice when a session starts. Versions before 0.3.0 are listed under
 - When a run's clarifying questions go back to the agent (a run with no UI,
   or one that started without asking), the agent answers those your request
   already answers and asks you only the rest.
-
 - The agent sizes a research run to the request instead of leaving the
   depth at your default: a single fact, date, version or definition runs
   `instant`, a short sourced answer `quick`, and a question with several
@@ -39,6 +38,11 @@ notice when a session starts. Versions before 0.3.0 are listed under
   instant answer is not fact-checked when it answers from one. With drsh
   newer than 0.62.0, the depth's description also says what a run does
   at each depth.
+- A run's events and its `.json` file now carry an optional `cost_usd`, the
+  estimated cost of the run in US dollars, when drsh knows the model's price
+  (drsh's `max_tokens` and `max_cost_usd` caps rest on it). It is absent for a
+  model with no known price. The extension accepts it and does not show it
+  yet.
 
 ## [0.17.0] - 2026-12-16
 

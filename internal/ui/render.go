@@ -134,6 +134,11 @@ type Renderer struct {
 
 	tokens  int
 	sources int
+	// cost is the run's estimated cost so far, 0 when its price is unknown.
+	cost float64
+	// costNote is UnpricedCapNotice once the run said it, kept under the
+	// tree with the limit lines (throttleLines).
+	costNote string
 	// revisited are the sources the run's revisits cited, which belong to
 	// no topic (applySourceEvent).
 	revisited int
@@ -446,6 +451,7 @@ func (r *Renderer) apply(e Event) {
 		r.applySourceEvent(e)
 	case Token:
 		r.tokens = e.Tokens
+		r.cost = max(r.cost, e.CostUSD)
 		r.sources = max(r.sources, e.Sources)
 	case SubAgent:
 		r.applySubAgent(e)
@@ -477,6 +483,9 @@ func (r *Renderer) applyInfo(e Event) {
 	// A note on a search (the engine's results, the off-topic count)
 	// stays out of the tree: the row says what its topic is doing, which
 	// the reads after it are.
+	if e.Code == UnpricedCap {
+		r.costNote = e.Detail
+	}
 	r.pushInfo(e.SubID, e.Detail)
 }
 
@@ -494,9 +503,13 @@ func (r *Renderer) applyThrottle(e Event) {
 	r.pushInfo("", e.Detail)
 }
 
-// throttleLines are the limit lines, model calls first.
+// throttleLines are the limit lines, model calls first, after a cost cap
+// the run cannot be held to.
 func (r *Renderer) throttleLines() []string {
 	var out []string
+	if r.costNote != "" {
+		out = append(out, "  "+r.T.yellow("! "+r.costNote))
+	}
 	for _, res := range []string{"model", "search"} {
 		if t := r.throttles[res]; t != "" {
 			out = append(out, "  "+r.T.dim("⇣ "+t))
@@ -1485,7 +1498,7 @@ func (r *Renderer) footerLines() []string {
 	total := r.T.bold(fmt.Sprintf("%d sources", r.sources)) + r.T.dim(sourceSplit(r.sources, r.revisited, r.followUpTotal()))
 	counters := fmt.Sprintf("  %s   %s",
 		total,
-		r.T.dim(fmt.Sprintf("%s tokens", formatCount(r.tokens))))
+		r.T.dim(fmt.Sprintf("%s tokens", formatCount(r.tokens))+costSuffix(r.cost)))
 	out := []string{counters}
 	switch {
 	case r.promptLabel != "":
@@ -1540,7 +1553,7 @@ func (r *Renderer) reportLines() []string {
 	// beside it, which is the distinction the rest of the UI already draws.
 	counters := fmt.Sprintf("  %s  %d%s      %s  %s",
 		r.T.dim("sources"), r.sources, r.T.dim(sourceQuality(r.result)),
-		r.T.dim("tokens"), formatCount(r.tokens))
+		r.T.dim("tokens"), formatCount(r.tokens)+r.T.dim(costSuffix(r.result.CostUSD)))
 	out := []string{r.heading("RESEARCH COMPLETE", formatDuration(r.clock().Sub(r.startTime)))}
 	// The question the report answers, and the reading it was answered in:
 	// the card replaces the live frame that showed them, and the report

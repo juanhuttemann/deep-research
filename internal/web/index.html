@@ -82,6 +82,8 @@ button.setup-chip { padding: 0; border: 0; background: none; cursor: pointer; }
 button.setup-chip::after { content: "▾"; color: var(--dim); }
 button.setup-chip[aria-expanded=true]::after { content: "▴"; }
 button.setup-chip:hover .v { color: var(--cyan); }
+/* A cost cap the model cannot be held to, said beside it (showCostNote). */
+.setup-chip.warn .v { color: var(--yellow); }
 .model-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; width: max-content; min-width: 34ch; max-width: 64ch;
   max-height: 70vh; overflow: auto; padding: 6px 0; border: 1px solid var(--rule); background: var(--surface); }
 .model-panel p { margin: 0; padding: 4px 1.5ch; color: var(--dim); }
@@ -301,6 +303,7 @@ button.step:hover, button.step.open { text-decoration: underline; text-underline
 .calls[hidden] { display: none; }
 .throttles { padding: 4px 2ch 0; color: var(--dim); }
 .throttles[hidden] { display: none; }
+.throttles .cost-cap { color: var(--yellow); }
 .calls .mk { color: var(--dim); }
 .calls .mk.thinking, .calls .mk.writing { color: var(--cyan); }
 .calls .mk.stalled, .calls .mk.retrying { color: var(--yellow); }
@@ -609,6 +612,7 @@ mark { background: var(--yellow); color: var(--bg); }
         <div id="model-panel" class="model-panel" hidden></div>
       </div>
       <span id="setup-search" class="setup-chip"><span class="k">search</span><span class="v"></span></span>
+      <span id="setup-cost" class="setup-chip warn" data-feature="cost-note" hidden><span class="k">cost cap</span><span class="v">not enforced</span></span>
     </div>
     <!-- In the setup's place while a run started elsewhere is watched: the
          setup is serve's, not that run's, which a harness configured. -->
@@ -754,7 +758,7 @@ mark { background: var(--yellow); color: var(--bg); }
         <p id="run-reading" class="muted" hidden></p>
         <div id="run-meta" class="run-meta">
           <span data-feature="source-split"><b id="n-sources">0</b> sources<span id="n-split" class="dim"></span></span>
-          <span data-feature="counts"><b id="n-tokens">0</b> tokens</span>
+          <span data-feature="counts"><b id="n-tokens">0</b> tokens<span id="n-cost" class="dim"></span></span>
           <span id="mode-label"></span>
           <span id="fact-check" data-feature="fact-check-counts" hidden></span>
           <button id="cancel" class="btn danger sm" hidden>cancel run</button>
@@ -847,7 +851,7 @@ mark { background: var(--yellow); color: var(--bg); }
             </div>
             <details id="stages-wrap" class="stages" hidden>
               <summary>Time and tokens <span id="c-stages" class="count"></span></summary>
-              <p class="muted">What each stage of the run took and cost, as its <code>.json</code> records it under <code>stages</code>. Tokens include failed attempts; wasted are those of attempts and answers paid for and thrown away. A dash is a count the provider did not report.</p>
+              <p class="muted">What each stage of the run took and cost, as its <code>.json</code> records it under <code>stages</code>. Tokens include failed attempts; wasted are those of attempts and answers paid for and thrown away. A dash is a count the provider did not report. Cost is the estimated US dollars, shown only where the model's price is known.</p>
               <div class="facts-wrap"><table id="stage-time" class="facts" aria-label="Time by stage"></table></div>
               <div class="facts-wrap"><table id="stage-tokens" class="facts" aria-label="Tokens by stage"></table></div>
             </details>
@@ -919,6 +923,10 @@ function seen(s, hidden = /[\p{C}\p{Z}\p{DI}⟨]/gu) {
 }
 // The terminal's formatCount and formatDuration (render.go, terminal.go).
 function fmtNum(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n || 0); }
+// fmtCost is an estimated cost as the terminal prints it (ui.FormatCost):
+// "~$0.14", "<$0.01" under a cent, "" for a price nobody knows, never $0.00.
+function fmtCost(usd) { return !(usd > 0) ? "" : usd < 0.01 ? "<$0.01" : "~$" + usd.toFixed(2); }
+function showCost(usd) { const c = fmtCost(usd); $("n-cost").textContent = c ? " · " + c : ""; }
 function clock(ms) {
   const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = String(s % 60).padStart(2, "0");
   return h ? h + ":" + String(m).padStart(2, "0") + ":" + ss : m + ":" + ss;
@@ -1156,6 +1164,7 @@ async function askSetup(ask, stopped) {
     renderRevisitChips();
     if (!s.model) return true;
     fillChip("setup-model", s.model, "Model " + (s.line || s.model));
+    showCostNote(s.cost_note);
     setup = s;
     fillChip("setup-search", searchChip(s), "Search: " + s.search + "\nPage text: " + s.pages);
     $("setup").hidden = !!watching;
@@ -1308,6 +1317,12 @@ function scraperSet() {
   const p = (setup && setup.pages) || "";
   return !!p && !["none", "snippets only", "page text included"].includes(p) && !p.startsWith("not usable");
 }
+// showCostNote warns beside the model that the cost cap cannot stop it, as
+// the terminal's start screen does under its chips (costNoteRows).
+function showCostNote(note) {
+  $("setup-cost").hidden = !note;
+  $("setup-cost").title = note || "";
+}
 function fillChip(id, value, title) {
   $(id).querySelector(".v").textContent = value;
   $(id).title = title;
@@ -1373,6 +1388,9 @@ let calls = new Map(), phaseDetail = "";
 // throttles are the latest limit line of each resource (applyThrottle,
 // render.go): what the run sends at once now, held until it changes again.
 let throttles = new Map();
+// costCapNote is the run's "unpriced-cap" notice, kept above the limit lines
+// as the terminal keeps it (throttleLines): the activity starts hidden.
+let costCapNote = "";
 // cancelArmed is when a first click on "cancel run" stops waiting for the
 // second (confirmCancel), 0 when none waits. Declared up here: reset and
 // setRunning take it back, and run before the handlers further down exist.
@@ -1461,13 +1479,13 @@ function reset() {
   agents = new Map(); phase = ""; finished = false; events = 0; startedAt = Date.now(); endedAt = 0; thoughts = []; reads = { full: 0, snippet: 0 }; revisited = 0;
   acts = []; opened = new Set(); phaseAt = new Map(); view = ""; runPlan = null; runPlanSettings = null; stale = new Set();
   calls = new Map(); phaseDetail = ""; drawCalls();
-  throttles = new Map(); drawThrottles();
+  throttles = new Map(); costCapNote = ""; drawThrottles();
   $("phase-view").hidden = true; $("agents").hidden = $("activity").hidden = false;
   showTitle("", "");
   for (const id of ["question", "n-split", "agents", "sources-check", "log", "thought-log", "n-thought", "files", "exports", "outcome-msg", "outcome-tag", "mode-label", "fact-check"]) $(id).replaceChildren();
   $("fact-check").hidden = true;
   $("sources-check").hidden = $("thinking").hidden = true;
-  $("n-sources").textContent = "0"; $("n-tokens").textContent = "0"; $("n-events").textContent = "";
+  $("n-sources").textContent = "0"; $("n-tokens").textContent = "0"; showCost(0); $("n-events").textContent = "";
   $("note").hidden = $("scrape-note").hidden = $("status").hidden = $("outcome").hidden = $("audit").hidden = true;
   $("live").hidden = false;
   closeReportTools();
@@ -1957,6 +1975,7 @@ function throttle(e) {
 }
 function drawThrottles() {
   const lines = ["model", "search"].filter(r => throttles.has(r)).map(r => el("div", "throttle", "⇣ " + throttles.get(r)));
+  if (costCapNote) lines.unshift(el("div", "throttle cost-cap", "! " + costCapNote));
   $("throttles").replaceChildren(...lines);
   $("throttles").hidden = !lines.length;
 }
@@ -1967,6 +1986,7 @@ function handle(e) {
   // at the analysis's 21k while the run's report said 89k.
   if (e.sources) $("n-sources").textContent = e.sources;
   if (e.tokens) $("n-tokens").textContent = fmtNum(e.tokens);
+  if (e.cost_usd) showCost(e.cost_usd);
   if (e.sources || e.type === "citation") footer();
   switch (e.type) {
   case "start":
@@ -2020,6 +2040,7 @@ function handle(e) {
     break;
   case "info":
     if (refining && e.code === "plan-grown") grownNote = e.detail || "";
+    if (e.code === "unpriced-cap") { costCapNote = e.detail || ""; drawThrottles(); }
     if (e.transient) { if (!calls.size) status(e.detail); } else pushAct(e, e.sub_id, e.detail, { info: true });
     break;
   case "subagent": agent(e); break;
@@ -3425,7 +3446,10 @@ function auditStages(stages) {
   $("c-stages").textContent = ss.length ? stageDuration(ss.reduce((t, s) => t + num(s.wall_ms), 0)) : "";
   const total = ss.length ? stageTotals(ss) : null;
   stageTable($("stage-time"), STAGE_TIME, ss, total);
-  stageTable($("stage-tokens"), STAGE_TOKENS, ss, total);
+  // The estimated cost is a column only where a stage was priced: a model
+  // with no known price shows none, never $0.00 (fmtCost).
+  const priced = ss.some(s => num(s.cost_usd));
+  stageTable($("stage-tokens"), priced ? STAGE_TOKENS.concat([STAGE_COST]) : STAGE_TOKENS, ss, total);
 }
 // A column is its header and its cell: [text, exact count for the title or
 // null, class]. A zero that is only a note (no retry, no wait) is blank.
@@ -3449,6 +3473,7 @@ const STAGE_TOKENS = [
   ["cached", s => { const c = optional(s.cached_tokens); return [c === null ? "–" : fmtNum(c), c, ""]; }],
   ["wasted", tokenCell("wasted_tokens")],
 ];
+const STAGE_COST = ["cost", s => [fmtCost(num(s.cost_usd)), null, ""]];
 function stageTable(table, cols, ss, total) {
   if (!ss.length) { table.replaceChildren(); return; }
   const hr = el("tr");
@@ -3477,9 +3502,9 @@ function optional(v) { return typeof v === "number" && Number.isFinite(v) && v >
 // report them, and the reasoning share only over their output.
 function stageTotals(ss) {
   const t = { wall_ms: 0, queued_ms: 0, model_calls: 0, retries: 0, rate_limited: 0, searches: 0,
-    input_tokens: 0, output_tokens: 0, wasted_tokens: 0, reasoning_tokens: null, cached_tokens: null, reasoning_output: 0 };
+    input_tokens: 0, output_tokens: 0, wasted_tokens: 0, reasoning_tokens: null, cached_tokens: null, reasoning_output: 0, cost_usd: 0 };
   for (const s of ss) {
-    for (const k of ["wall_ms", "queued_ms", "model_calls", "retries", "rate_limited", "searches", "input_tokens", "output_tokens", "wasted_tokens"]) t[k] += num(s[k]);
+    for (const k of ["wall_ms", "queued_ms", "model_calls", "retries", "rate_limited", "searches", "input_tokens", "output_tokens", "wasted_tokens", "cost_usd"]) t[k] += num(s[k]);
     const r = optional(s.reasoning_tokens), c = optional(s.cached_tokens);
     if (r !== null) { t.reasoning_tokens = (t.reasoning_tokens || 0) + r; t.reasoning_output += num(s.output_tokens); }
     if (c !== null) t.cached_tokens = (t.cached_tokens || 0) + c;
@@ -4297,6 +4322,7 @@ if (permalink) {
     showRunReading(meta.clarifications);
     $("n-sources").textContent = meta.sources || (meta.citations || []).length;
     $("n-tokens").textContent = fmtNum(meta.tokens);
+    showCost(meta.cost_usd);
     $("mode-label").textContent = meta.instant ? "instant" : (meta.depth || "standard") + " mode";
     if (meta.timestamp) $("elapsed").textContent = new Date(meta.timestamp).toLocaleString();
   });

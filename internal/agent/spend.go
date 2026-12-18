@@ -1,0 +1,175 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"sync/atomic"
+)
+
+// Pricing is what the configured model costs, in US dollars per million
+// tokens, as the provider catalog lists it. The CLI resolves it: the agent
+// does not know the catalog, only the price. The zero value is a price
+// nobody knows (a subscription, a custom endpoint, a model the catalog does
+// not list or lists at 0, which is free and unknown alike there), and a run
+// with it shows no cost rather than $0.00.
+type Pricing struct {
+	InPer1M  float64
+	OutPer1M float64
+}
+
+// Known reports whether the price is known.
+func (p Pricing) Known() bool { return p.InPer1M > 0 || p.OutPer1M > 0 }
+
+// cost is what in input and out output tokens cost at p. The catalog has no
+// price for cached input, so cached tokens are priced as input: the figure
+// is an estimate that errs high.
+func (p Pricing) cost(in, out int64) float64 {
+	return float64(in)*p.InPer1M/1e6 + float64(out)*p.OutPer1M/1e6
+}
+
+// Budget caps what one research run spends (max_tokens, max_cost_usd);
+// zero is no cap. A provider reports usage when a call ends, so the cap is
+// checked before each attempt: the call that crosses it finishes, and no
+// call starts after it.
+type Budget struct {
+	MaxTokens  int64
+	MaxCostUSD float64
+}
+
+// ErrBudgetExceeded marks a call refused because the run reached its
+// Budget. The Driver delivers what the run gathered before it.
+var ErrBudgetExceeded = errors.New("spending cap reached")
+
+// Spending is what a run has spent so far and the cap it runs under.
+type Spending struct {
+	Tokens int64
+	// CostUSD is the estimated cost of the run's priced calls, those of the
+	// steps before it included; 0 when none was priced.
+	CostUSD float64
+	// Priced is whether the next call is priced, and so whether a dollar
+	// cap can stop the run from here: a plan carried from a paid API into a
+	// run on a local model brings its cost, not a price for what follows.
+	Priced bool
+	Budget Budget
+}
+
+// Exceeded is ErrBudgetExceeded, saying which cap, once s has reached
+// either; nil before. A cost cap on an unpriced model is reached only by
+// what was priced before it (a carried plan's cost).
+func (s Spending) Exceeded() error {
+	if b := s.Budget.MaxTokens; b > 0 && s.Tokens >= b {
+		return fmt.Errorf("%w: %d tokens used, max_tokens is %d", ErrBudgetExceeded, s.Tokens, b)
+	}
+	if b := s.Budget.MaxCostUSD; b > 0 && micros(s.CostUSD) >= micros(b) {
+		return fmt.Errorf("%w: about $%.2f spent, max_cost_usd is $%.2f", ErrBudgetExceeded, s.CostUSD, b)
+	}
+	return nil
+}
+
+// micros is usd in millionths of a dollar, where the cap is compared: a
+// sum of call costs drifts below the cap it equals ($0.01 ten times is
+// 0.09999999999999999), and that call would have been let through.
+func micros(usd float64) int64 { return int64(math.Round(usd * 1e6)) }
+
+// UnpricedCapNotice says that a cost cap cannot stop the run: a cap that is
+// silently not enforced is the one that costs the reader. Both the run's
+// first event and the setup beside the model (Setup.CostNote) say it.
+const UnpricedCapNotice = "max_cost_usd is set, but this model's price is unknown: only max_tokens can stop the run"
+
+// costUnenforced is Spending.Unenforced as the configuration tells it
+// before any call: the Claude Code subscription is unpriced until its limit
+// sends the calls to the API key.
+func (c Config) costUnenforced() bool {
+	return c.Budget.MaxCostUSD > 0 && (!c.Pricing.Known() || c.Provider == "claude" && useClaudeCode(c))
+}
+
+// Unenforced reports a cost cap set for a model with no known price: only
+// max_tokens can stop that run, and a reader who set a dollar cap must be
+// told.
+func (s Spending) Unenforced() bool { return s.Budget.MaxCostUSD > 0 && !s.Priced }
+
+// Spending is what the run has spent so far. Like SetUsage it is not part
+// of Assistant: a view that cannot ask shows no cost.
+func (a *impl) Spending() Spending {
+	a.costMu.Lock()
+	defer a.costMu.Unlock()
+	return Spending{Tokens: a.tokens.Load(), CostUSD: a.cost, Budget: a.budget, Priced: a.pricingNow().Known()}
+}
+
+// pricingNow is the price of the transport the next call goes to: none on
+// the Claude Code subscription, whose plan pays for it, until its usage
+// limit moves the calls to the API key, which the catalog prices.
+func (a *impl) pricingNow() Pricing {
+	if a.subscription != nil && !a.subscription.limited.Load() {
+		return Pricing{}
+	}
+	return a.pricing
+}
+
+// pricingFor is the price of an attempt by the transport that served it:
+// on a run through the Claude Code subscription, only an attempt the API
+// key answered (viaAPI, set by claudeCode.run) is priced.
+func (a *impl) pricingFor(viaAPI bool) Pricing {
+	if a.subscription != nil && !viaAPI {
+		return Pricing{}
+	}
+	return a.pricing
+}
+
+// price adds usd, an attempt's cost, to the run's, and returns it; zero
+// adds nothing.
+func (a *impl) price(usd float64) float64 {
+	if usd <= 0 {
+		return 0
+	}
+	a.costMu.Lock()
+	defer a.costMu.Unlock()
+	a.cost += usd
+	return usd
+}
+
+// CarrySpending starts the run's counters from what the steps before this
+// process spent (a clarify or plan step handing on its plan or answers),
+// so a run split into steps, as serve runs it, has one allowance and one
+// total. The cost is the one those steps recorded, at the transport that
+// served each of their calls, never their tokens priced again at this
+// step's: a plan made on the API key and a run on the subscription would
+// have lost what the plan cost. It is called before the run's first call.
+func (a *impl) CarrySpending(s StageStats) {
+	a.tokens.Add(s.InputTokens + s.OutputTokens)
+	a.price(s.CostUSD)
+}
+
+// viaAPIKey carries the marker an attempt's transport sets when the API key
+// answers it (withTransport).
+type viaAPIKey struct{}
+
+// withTransport is ctx with a fresh marker for one attempt, which
+// claudeCode.run sets when it sends the attempt to the API key.
+func withTransport(ctx context.Context) (context.Context, *atomic.Bool) {
+	via := &atomic.Bool{}
+	return context.WithValue(ctx, viaAPIKey{}, via), via
+}
+
+// markAPI records that ctx's attempt went to the API key.
+func markAPI(ctx context.Context) {
+	if via, ok := ctx.Value(viaAPIKey{}).(*atomic.Bool); ok {
+		via.Store(true)
+	}
+}
+
+// SetBudget replaces the run's caps: a run's --max-tokens and
+// --max-cost-usd over the configured ones. It is called before the run
+// starts.
+func (a *impl) SetBudget(b Budget) { a.budget = b }
+
+// overBudget is the error that refuses the next attempt, nil while the run
+// is under its caps.
+func (a *impl) overBudget() error {
+	if a.budget == (Budget{}) {
+		return nil
+	}
+	return a.Spending().Exceeded()
+}

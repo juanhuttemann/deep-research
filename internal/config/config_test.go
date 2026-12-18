@@ -783,3 +783,42 @@ func TestBrowserPathSetting(t *testing.T) {
 		t.Errorf("env: %q", got.BrowserPath)
 	}
 }
+
+// The spending caps come through every channel: the embedded default (no
+// cap), config.yaml, and the environment over the file.
+func TestBudgetKeys(t *testing.T) {
+	if b := loadIn(t, "model_call_retries: 2\n").Budget; b != (agent.Budget{}) {
+		t.Errorf("default caps = %+v, want none", b)
+	}
+	if b := loadIn(t, "max_tokens: 200000\nmax_cost_usd: 1.5\n").Budget; b != (agent.Budget{MaxTokens: 200000, MaxCostUSD: 1.5}) {
+		t.Errorf("config.yaml caps = %+v", b)
+	}
+	t.Setenv("DEEP_RESEARCH_MAX_TOKENS", "50000")
+	t.Setenv("DEEP_RESEARCH_MAX_COST_USD", "$0.25")
+	clearProviderEnv(t)
+	cfgDir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", cfgDir)
+	writeFile(t, filepath.Join(cfgDir, "config.yaml"), "max_tokens: 200000\nmax_cost_usd: 1.5\n")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Budget != (agent.Budget{MaxTokens: 50000, MaxCostUSD: 0.25}) {
+		t.Errorf("environment caps = %+v, want them over the file's", cfg.Budget)
+	}
+}
+
+// A cap that is not a number would be read as 0, no cap at all, with
+// nothing said: it is refused, naming the key.
+func TestBudgetKeysRefuseNonsense(t *testing.T) {
+	for _, yaml := range []string{"max_tokens: lots\n", "max_tokens: -5\n", "max_cost_usd: five\n", "max_cost_usd: -1\n"} {
+		clearProviderEnv(t)
+		cfgDir := t.TempDir()
+		t.Setenv("DEEP_RESEARCH_CONFIG_DIR", cfgDir)
+		writeFile(t, filepath.Join(cfgDir, "config.yaml"), yaml)
+		key := strings.SplitN(yaml, ":", 2)[0]
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("%q: err = %v, want one naming %s", strings.TrimSpace(yaml), err, key)
+		}
+	}
+}

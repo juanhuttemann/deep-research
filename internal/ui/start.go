@@ -79,6 +79,7 @@ func (r *Renderer) RenderStart(s agent.Setup, settings []Setting, example, note 
 func (r *Renderer) startLines() []string {
 	chips := "model " + r.setup.Model + " · search " + searchChip(r.setup)
 	out := []string{r.heading("DEEP RESEARCH", chips), r.rule()}
+	out = append(out, r.costNoteRows()...)
 	out = append(out, r.questionRows()...)
 	out = append(out, r.rule())
 	if row := r.startSettingsRow(); row != "" && len(completions(r.promptText)) == 0 {

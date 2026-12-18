@@ -159,6 +159,7 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	// The planning done in the steps before this one, handed in with the
 	// plan or the answers: this process's own is added to it.
 	planStage.Carry(o.handedCost())
+	startSpending(o.Assistant, sink, o.handedCost())
 	plan, usable, err := o.scopedPlan(agent.WithStage(ctx, planStage), sink, o.asker(ctx, renderer, interactive, script))
 	planStage.End(o.Now())
 	if err != nil {
@@ -199,6 +200,12 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 		// frozen spinner on the frame and like silence on the stream. Other
 		// non-interactive runs keep the stderr logger the CLI installed.
 		wireProgress(o.Assistant, driver.emit)
+	}
+	if interactive {
+		// The frame took no usage while the questions and the plan were
+		// asked: it starts from what they spent, not from the next answer,
+		// which a run searching for minutes waits for.
+		sayTotals(o.Assistant, driver.emit)
 	}
 
 	result, err := driver.Run(ctx, plan)
@@ -603,7 +610,7 @@ func wireProgress(a agent.Assistant, emit func(Event)) {
 		s.SetCalls(func(part string, st agent.CallState) { emit(Event{Type: Call, Part: part, Call: &st}) })
 	}
 	if s, ok := a.(interface{ SetUsage(func(int)) }); ok {
-		s.SetUsage(func(total int) { emit(Event{Type: Token, Tokens: total}) })
+		s.SetUsage(func(total int) { emit(Event{Type: Token, Tokens: total, CostUSD: spentUSD(a)}) })
 	}
 	if s, ok := a.(interface{ SetThrottle(func(agent.Throttle)) }); ok {
 		s.SetThrottle(func(t agent.Throttle) { emit(ThrottleEvent(t)) })

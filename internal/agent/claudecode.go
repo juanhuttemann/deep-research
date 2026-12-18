@@ -151,6 +151,14 @@ func (c *claudeCode) run(ctx context.Context, twin *agent.Agent, msgs []*message
 				return
 			}
 		}
+		// The API key is paid per token: a cap reached while this call was
+		// on the subscription, by another call, stops it here, before the
+		// request.
+		if err := c.impl.overBudget(); err != nil {
+			yield(nil, err)
+			return
+		}
+		markAPI(ctx)
 		for u, err := range twin.Run(ctx, msgs, opts...) {
 			if !yield(u, err) {
 				return

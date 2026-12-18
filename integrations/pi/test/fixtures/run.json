@@ -3,6 +3,8 @@
   "title": "Go vs Rust Web Server Speed",
   "depth": "quick",
   "confidence": "medium",
+  "tokens": 1200,
+  "cost_usd": 0.0036,
   "replay": false,
   "analysis": {
     "answer": "Rust is faster on raw throughput; Go is close enough for most services.",

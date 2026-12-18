@@ -521,23 +521,15 @@ func (d *Driver) Run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 		return nil, err
 	}
 	findings, uncovered := d.research(d.stage(ctx, "Research"), afterRevisits(plan, len(revisited)), revisited...)
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	// Every search was refused: there is no evidence to analyse, and three
-	// model calls would only write a report about nothing.
-	if err := d.searchFailure(findings); err != nil {
-		return nil, err
-	}
-	if err := d.thinEvidence(findings); err != nil {
-		return nil, err
+	if res, stop, err := d.afterResearch(ctx, plan, findings); stop {
+		return res, err
 	}
 	if plan.Instant {
 		return d.answer(ctx, plan, findings)
 	}
 	findings, uncovered = d.followUp(ctx, plan, findings, uncovered)
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
+	if res, stop, err := d.halted(ctx, plan, findings, "the analysis"); stop {
+		return res, err
 	}
 
 	d.emit(Event{Type: Phase, Phase: "Analyze", Detail: "Synthesizing findings into an answer"})
@@ -1131,6 +1123,7 @@ func (d *Driver) finish(result *agent.ResearchResult) *agent.ResearchResult {
 		}
 	}
 	result.Tokens, result.Timestamp = tokens, d.now()
+	result.CostUSD = spentUSD(d.Agent)
 	result.Domains = d.domains
 	result.Stages = d.stageStats()
 	if m, ok := d.Agent.(interface{ ModelInfo() (string, string) }); ok {
@@ -1143,7 +1136,7 @@ func (d *Driver) finish(result *agent.ResearchResult) *agent.ResearchResult {
 		result.ServedBy = m.ServedModels()
 	}
 	d.emit(Event{Type: Report, Phase: "Report", Detail: "Research complete",
-		Tokens: tokens, Sources: sources})
+		Tokens: tokens, Sources: sources, CostUSD: result.CostUSD})
 	return result
 }
 

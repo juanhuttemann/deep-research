@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
+	"github.com/juanhuttemann/deep-research/internal/catalog"
 	"github.com/juanhuttemann/deep-research/internal/config"
 	"github.com/juanhuttemann/deep-research/internal/kb"
 	"github.com/juanhuttemann/deep-research/internal/limit"
@@ -95,6 +96,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	root.Flags().String("tables", "auto", "how much of the report is in tables: auto (the --format's) | none | some | many")
 	root.Flags().String("clarify", "auto", "before planning, ask what the question leaves open: auto (only when it does) | off")
 	root.Flags().Int("concurrency", 0, "searches at once, 1 up to the configured concurrency (0 = that value); below 3 it also limits model calls")
+	addBudgetFlags(root)
 	root.Flags().String("effort", "auto", "cap how hard each pipeline phase reasons: auto (per-phase config) | none | minimal | low | medium | high | xhigh | max")
 	root.Flags().Bool("clarify-only", false, "ask the clarifying questions, print them (as the clarify event under --jsonl) and stop before planning")
 	root.Flags().String("answers", "", "plan for these answers instead of asking: the JSON --clarify-only printed, with \"answers\" filled in, inline or in a file (- reads stdin)")
@@ -207,6 +209,7 @@ func LoadDeps() (Deps, error) {
 		return Deps{}, err
 	}
 	ui.SetPDFFonts(cfg.PDFFonts)
+	cfg.Pricing = pricing(cfg.Config, catalog.Cached(catalog.CacheDir()))
 	// A fresh assistant per call: it accumulates token usage and served
 	// models, and `serve` launches one run after another in one process.
 	// The saved limits are a cache: with no cache directory there are
@@ -1118,6 +1121,10 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 		return ui.RunResult{}, err
 	}
 	applyEffort(assistant, effectiveEffort(cmd, st))
+	// checkStart refused a cap it cannot take.
+	budget, _ := runBudget(cmd, d)
+	applyBudget(assistant, budget)
+	warnUnpricedCap(cmd, assistant)
 	closeLimits := throttle(assistant, cmd, d, st)
 	// Only a run that finished raises or removes a saved limit: one that
 	// failed or was cancelled, maybe before any answer, learned nothing
@@ -1943,7 +1950,7 @@ func callBudget(webSearch bool) string {
 // spent.
 func checkStart(cmd *cobra.Command, d Deps, question string, st start) ([]ui.Revisit, error) {
 	if err := cmp.Or(checkRefine(cmd, st), checkRun(cmd, d, question), checkConcurrency(cmd, d, st),
-		checkInstant(cmd, d, st), checkReplayRevisits(cmd, st)); err != nil {
+		checkInstant(cmd, d, st), checkReplayRevisits(cmd, st), checkBudget(cmd, d)); err != nil {
 		return nil, err
 	}
 	return resolveRevisits(cmd)

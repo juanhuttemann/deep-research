@@ -103,6 +103,15 @@ live_runs: false
 # environment, paths joined by ":" (";" on Windows):
 # DEEP_RESEARCH_PDF_FONT=/path/to/font.ttf
 pdf_font: []
+# Spending caps for one research run, 0 for none. max_tokens counts every
+# token the provider reports; max_cost_usd is in US dollars, estimated from
+# the model's price in the provider catalog, so it cannot stop a model with
+# no known price (a run says so when it starts). A provider reports usage
+# when a call ends: the call that crosses a cap finishes, no call starts
+# after it, and the run delivers a report from what it gathered, marked
+# incomplete. --max-tokens and --max-cost-usd set them for one run.
+max_tokens: 0
+max_cost_usd: 0
 
 # LLM provider. `drsh setup` (or `drsh login`) picks one from a list and
 # stores its key; what it picks wins over the settings below, and the

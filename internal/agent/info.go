@@ -19,6 +19,9 @@ type Setup struct {
 	// so a page shows what the report will say without composing it.
 	Harness string `json:"harness,omitempty"`
 	Line    string `json:"line"`
+	// CostNote is UnpricedCapNotice when max_cost_usd is set for a model
+	// with no known price, shown beside the model before any run starts.
+	CostNote string `json:"cost_note,omitempty"`
 }
 
 // ErrSearchConfig marks a search setting that cannot work as written, for
@@ -32,6 +35,9 @@ func (c Config) Describe() Setup {
 	s.Harness = c.harness()
 	s.Line = ModelLine(s.Model, s.Provider, s.Harness)
 	s.Search, s.Pages = c.describeSearch()
+	if c.costUnenforced() {
+		s.CostNote = UnpricedCapNotice
+	}
 	return s
 }
 

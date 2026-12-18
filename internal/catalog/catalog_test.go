@@ -126,3 +126,117 @@ func TestNoUserCacheDirMeansNoCache(t *testing.T) {
 		t.Errorf("no cache read %q from the working directory", b)
 	}
 }
+
+// A run's price is the model's at the provider answering on its endpoint,
+// however the endpoint is spelled; a model the catalog lists at 0 (free and
+// unknown alike there), one it does not list, an unknown endpoint and the
+// subscription have none.
+func TestPrice(t *testing.T) {
+	ps := []Provider{
+		{ID: ClaudeSubscription, NoKey: true, BaseURL: AnthropicBaseURL, Models: []Model{{ID: "opus", CostIn: 5, CostOut: 25}}},
+		{ID: "router", BaseURL: "https://router.example/api/v1", Models: []Model{
+			{ID: "paid", CostIn: 3, CostOut: 15}, {ID: "free"}}},
+		{ID: "claude-api", BaseURL: AnthropicBaseURL + "/", Models: []Model{{ID: "opus", CostIn: 5, CostOut: 25}}},
+		{ID: Custom},
+	}
+	for _, tc := range []struct {
+		base, model string
+		in, out     float64
+		ok          bool
+	}{
+		{"https://router.example/api/v1", "paid", 3, 15, true},
+		{"HTTPS://ROUTER.example/api/v1/", "paid", 3, 15, true},
+		{"https://router.example/api/v1", "free", 0, 0, false},
+		{"https://router.example/api/v1", "unlisted", 0, 0, false},
+		{"http://localhost:1234/v1", "paid", 0, 0, false},
+		{AnthropicBaseURL, "opus", 5, 25, true},
+		{"", "paid", 0, 0, false},
+	} {
+		in, out, ok := Price(ps, tc.base, tc.model)
+		if in != tc.in || out != tc.out || ok != tc.ok {
+			t.Errorf("Price(%q, %q) = %v, %v, %v; want %v, %v, %v", tc.base, tc.model, in, out, ok, tc.in, tc.out, tc.ok)
+		}
+	}
+}
+
+// pricedModel is the first model provider id lists with a price in ps,
+// and the provider's endpoint.
+func pricedModel(t *testing.T, ps []Provider, id string) (base, model string) {
+	t.Helper()
+	p, ok := Find(ps, id)
+	if !ok {
+		t.Fatalf("the bundled catalog has no %s entry to test", id)
+	}
+	for _, m := range p.Models {
+		if m.CostIn > 0 {
+			return p.BaseURL, m.ID
+		}
+	}
+	t.Fatalf("the bundled catalog lists no priced %s model to test", id)
+	return "", ""
+}
+
+// Against the bundled catalog: DeepSeek is priced at the base URL its own
+// quickstart gives, without the catalog's /v1, as at the catalog's; OpenCode
+// Go's plan pays for its calls, so it has no price, while OpenCode Zen,
+// billed per token on a path beside it, keeps its own; so do the GLM
+// Coding Plan's endpoints and Zhipu's metered one.
+func TestPriceInTheBundledCatalog(t *testing.T) {
+	ps := Embedded()
+	for _, base := range []string{"https://api.deepseek.com", "https://api.deepseek.com/v1", "https://api.deepseek.com/v1/"} {
+		if in, out, ok := Price(ps, base, "deepseek-v4-pro"); !ok || in <= 0 || out <= 0 {
+			t.Errorf("deepseek-v4-pro at %s: %v, %v, %v; want its catalog price", base, in, out, ok)
+		}
+	}
+	goBase, goModel := pricedModel(t, ps, "opencode-go")
+	if _, _, ok := Price(ps, goBase, goModel); ok {
+		t.Errorf("OpenCode Go's %q is priced", goModel)
+	}
+	zenBase, zenModel := pricedModel(t, ps, "opencode-zen")
+	if _, _, ok := Price(ps, zenBase, zenModel); !ok {
+		t.Errorf("OpenCode Zen's %q at %s has no price", zenModel, zenBase)
+	}
+	// The GLM Coding Plan's endpoints draw on its quota; Zhipu's general
+	// one is metered, glm-5.3-flash at its listed price on each.
+	for _, id := range []string{"zai", "zhipu-coding"} {
+		p, _ := Find(ps, id)
+		if _, _, ok := Price(ps, p.BaseURL, "glm-5.3-flash"); ok {
+			t.Errorf("%s's glm-5.3-flash at %s is priced", id, p.BaseURL)
+		}
+	}
+	zhipu, _ := Find(ps, "zhipu")
+	if _, _, ok := Price(ps, zhipu.BaseURL, "glm-5.3-flash"); !ok {
+		t.Errorf("Zhipu's metered glm-5.3-flash at %s has no price", zhipu.BaseURL)
+	}
+}
+
+// A MiniMax M Plan key is a plan key at either MiniMax endpoint, and
+// nowhere else; a pay-as-you-go key is not one.
+func TestPlanKey(t *testing.T) {
+	ps := Embedded()
+	intl, _ := Find(ps, "minimax")
+	china, _ := Find(ps, "minimax-china")
+	deepseek, _ := Find(ps, "deepseek")
+	for _, tc := range []struct {
+		base, key string
+		want      bool
+	}{
+		{intl.BaseURL, "sk-cp-abc", true},
+		{intl.BaseURL + "/", " sk-cp-abc ", true},
+		{china.BaseURL, "sk-cp-abc", true},
+		{intl.BaseURL, "sk-api-abc", false},
+		{intl.BaseURL, "", false},
+		{deepseek.BaseURL, "sk-cp-abc", false},
+	} {
+		if got := PlanKey(ps, tc.base, tc.key); got != tc.want {
+			t.Errorf("PlanKey(%q, %q) = %v, want %v", tc.base, tc.key, got, tc.want)
+		}
+	}
+}
+
+// Cached never asks the network: with no cache it is the snapshot.
+func TestCachedWithoutCacheIsTheSnapshot(t *testing.T) {
+	if got, want := len(Cached(t.TempDir())), len(Embedded()); got != want {
+		t.Errorf("Cached with no cache has %d providers, the snapshot %d", got, want)
+	}
+}

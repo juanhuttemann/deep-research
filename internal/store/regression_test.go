@@ -314,3 +314,33 @@ func fullStage() agent.StageStats {
 		CachedTokens: &cached, WastedTokens: 3100, Searches: 4, SearchRateLimited: 1, SearchQueuedMS: 800,
 		LimitMin: 2, LimitMax: 8}
 }
+
+// A run's cost is kept in the history, and a record from before it was
+// kept, or of a model with no price, loads with none.
+func TestHistoryKeepsTheCost(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "runs.jsonl")
+	s := Open(path)
+	if err := s.Save(&ResearchResult{ID: "priced", ResearchResult: agent.ResearchResult{Question: "q", Tokens: 10, CostUSD: 0.42}}); err != nil {
+		t.Fatal(err)
+	}
+	old := `{"id":"old","question":"q","tokens":10}`
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(old + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	runs, _, err := list(Open(path))
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("history: %+v, %v", runs, err)
+	}
+	if runs[0].CostUSD != 0.42 || runs[1].CostUSD != 0 {
+		t.Errorf("costs = %v and %v, want 0.42 and none", runs[0].CostUSD, runs[1].CostUSD)
+	}
+	raw, _ := json.Marshal(runs[1])
+	if strings.Contains(string(raw), "cost_usd") {
+		t.Errorf("a record with no cost was written with one: %s", raw)
+	}
+}

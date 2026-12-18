@@ -63,6 +63,9 @@ export interface DrshEvent {
 	code?: string;
 	tokens?: number;
 	sources?: number;
+	// cost_usd is the run's estimated cost (token and report events), absent
+	// when drsh knows no price for the model. Not shown here yet.
+	cost_usd?: number;
 	sub_id?: string;
 	sub_name?: string;
 	sub_state?: string;

@@ -126,7 +126,7 @@ func TestTokenTotalsNeverGoBack(t *testing.T) {
 		wg.Go(func() {
 			r := &agent.Response{}
 			r.Update(&agent.ResponseUpdate{Contents: message.Contents{&message.UsageContent{Details: message.UsageDetails{TotalTokenCount: 10}}}})
-			a.addUsage(r)
+			a.addUsage(r, false)
 		})
 	}
 	wg.Wait()

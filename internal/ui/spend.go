@@ -1,0 +1,160 @@
+package ui
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/juanhuttemann/deep-research/internal/agent"
+)
+
+// spendingOf is what a's run has spent, false for an assistant that cannot
+// say (a test double, a replay of nothing).
+func spendingOf(a agent.Assistant) (agent.Spending, bool) {
+	s, ok := a.(interface{ Spending() agent.Spending })
+	if !ok {
+		return agent.Spending{}, false
+	}
+	return s.Spending(), true
+}
+
+// spentUSD is a's estimated cost so far, 0 when its price is unknown.
+func spentUSD(a agent.Assistant) float64 {
+	s, _ := spendingOf(a)
+	return s.CostUSD
+}
+
+// FormatCost is an estimated cost as both surfaces print it: "~$0.14",
+// "<$0.01" under a cent, "" for none, which is a price nobody knows and
+// never $0.00. web's fmtCost reads the same.
+func FormatCost(usd float64) string {
+	switch {
+	case usd <= 0:
+		return ""
+	case usd < 0.01:
+		return "<$0.01"
+	}
+	return fmt.Sprintf("~$%.2f", usd)
+}
+
+// UnpricedCapNotice is said as the run's first event when its cost cap
+// cannot stop it.
+const UnpricedCapNotice = agent.UnpricedCapNotice
+
+// UnpricedCap is the Code of the info event UnpricedCapNotice is sent as:
+// the live frame keeps it under the tree, where the limit lines stay, and
+// not only among the activity rows, which start hidden.
+const UnpricedCap = "unpriced-cap"
+
+// startSpending starts the run's counters from what the steps before this
+// one spent (handed), so a run split into steps has one allowance and one
+// total, and says, as the run's first event, before any model call, when
+// its cost cap cannot be enforced.
+func startSpending(a agent.Assistant, sink Sink, handed agent.StageStats) {
+	if c, ok := a.(interface{ CarrySpending(agent.StageStats) }); ok {
+		c.CarrySpending(handed)
+	}
+	s, ok := spendingOf(a)
+	if !ok {
+		return
+	}
+	if s.Unenforced() {
+		sink.Emit(Event{Type: Info, Phase: planStageName, Code: UnpricedCap, Detail: UnpricedCapNotice})
+	}
+	// The counters start from the carried totals now, not at the next
+	// model call: the page resets them when a reviewed plan starts, and a
+	// run the cap stops before another answer would never show them.
+	sayTotals(a, sink.Emit)
+}
+
+// sayTotals emits a's tokens and cost so far as a token event, for a view
+// that starts counting after calls were made; nothing before any.
+func sayTotals(a agent.Assistant, emit func(Event)) {
+	s, ok := spendingOf(a)
+	if ok && (s.Tokens > 0 || s.CostUSD > 0) {
+		emit(Event{Type: Token, Tokens: int(s.Tokens), CostUSD: s.CostUSD})
+	}
+}
+
+// overBudget is the run's spending cap once reached, nil before it or for
+// an assistant that has none.
+func (d *Driver) overBudget() error {
+	s, ok := spendingOf(d.Agent)
+	if !ok {
+		return nil
+	}
+	return s.Exceeded()
+}
+
+// capped ends a run that reached its spending cap before the phase named
+// by next: what it gathered is delivered, marked incomplete, and a run
+// that gathered nothing fails with the cap as its reason, its checkpoint
+// kept for a resume. ok is false while the run is under its caps.
+func (d *Driver) capped(ctx context.Context, plan *Plan, findings []agent.Finding, next string) (*agent.ResearchResult, bool, error) {
+	err := d.overBudget()
+	if err == nil {
+		return nil, false, nil
+	}
+	if len(findings) == 0 {
+		return nil, true, err
+	}
+	res, perr := d.partial(ctx, plan, findings, nil, nil, nil, "stopped before "+next, err)
+	return res, true, perr
+}
+
+// halted ends a run where it stands, before the phase named by next: a
+// cancelled one with its context's error, one at its spending cap as
+// capped does. stop is false for a run that goes on.
+func (d *Driver) halted(ctx context.Context, plan *Plan, findings []agent.Finding, next string) (*agent.ResearchResult, bool, error) {
+	if ctx.Err() != nil {
+		return nil, true, ctx.Err()
+	}
+	return d.capped(ctx, plan, findings, next)
+}
+
+// afterResearch ends a run whose research leaves nothing to go on: halted
+// (a cap reached while searching would have every later call refused, each
+// saying so), every search refused (three model calls would only write a
+// report about nothing), or too little evidence.
+func (d *Driver) afterResearch(ctx context.Context, plan *Plan, findings []agent.Finding) (*agent.ResearchResult, bool, error) {
+	if res, stop, err := d.halted(ctx, plan, findings, nextPhase(plan)); stop {
+		return res, true, err
+	}
+	if err := d.searchFailure(findings); err != nil {
+		return nil, true, err
+	}
+	if err := d.thinEvidence(findings); err != nil {
+		return nil, true, err
+	}
+	return nil, false, nil
+}
+
+// nextPhase names the phase after the research for a run stopped before
+// it: an instant run's answer, the others' analysis.
+func nextPhase(plan *Plan) string {
+	if plan.Instant {
+		return "the answer"
+	}
+	return "the analysis"
+}
+
+// costSuffix is the cost beside a token count, " · ~$0.14", or nothing when
+// the price is unknown.
+func costSuffix(usd float64) string {
+	if c := FormatCost(usd); c != "" {
+		return " · " + c
+	}
+	return ""
+}
+
+// costNoteRows warn under the start screen's model chip that the cost cap
+// cannot stop this model, before the reader starts a run on it.
+func (r *Renderer) costNoteRows() []string {
+	if r.setup.CostNote == "" {
+		return nil
+	}
+	var out []string
+	for _, l := range wrapWords("! "+r.setup.CostNote, max(r.width-4, 1)) {
+		out = append(out, "  "+r.T.yellow(l))
+	}
+	return out
+}

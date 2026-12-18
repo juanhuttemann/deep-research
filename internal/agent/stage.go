@@ -41,6 +41,10 @@ type StageStats struct {
 	CachedTokens    *int64 `json:"cached_tokens,omitempty"`
 	// WastedTokens are those of attempts that failed, retried or not.
 	WastedTokens int64 `json:"wasted_tokens"`
+	// CostUSD is the stage's estimated cost, each attempt priced by the
+	// transport that served it; absent when none was priced. A plan's cost
+	// hands it on to the run made from the plan, which counts it as spent.
+	CostUSD float64 `json:"cost_usd,omitempty"`
 	// Searches are the search engine's queries; SearchRateLimited its 429s
 	// and SearchQueuedMS the time they waited for the search limit.
 	Searches          int64 `json:"searches"`
@@ -111,6 +115,7 @@ func (s StageStats) Plus(o StageStats) StageStats {
 	out.InputTokens = sat(s.InputTokens, o.InputTokens)
 	out.OutputTokens = sat(s.OutputTokens, o.OutputTokens)
 	out.WastedTokens = sat(s.WastedTokens, o.WastedTokens)
+	out.CostUSD = s.CostUSD + o.CostUSD
 	out.Searches = sat(s.Searches, o.Searches)
 	out.SearchRateLimited = sat(s.SearchRateLimited, o.SearchRateLimited)
 	out.SearchQueuedMS = sat(s.SearchQueuedMS, o.SearchQueuedMS)
@@ -247,6 +252,8 @@ type attemptRecord struct {
 	// queued, when admitted, after its outcome.
 	limits                     []int
 	in, out, reasoning, cached int64
+	// costUSD is what the attempt cost, 0 when unpriced.
+	costUSD float64
 }
 
 // queuedOnly records a wait for the model limit that ended in no attempt
@@ -315,7 +322,7 @@ func (s *Stage) attempt(r attemptRecord) {
 // stats is the attempt as a stage's counts.
 func (r attemptRecord) stats() StageStats {
 	d := StageStats{Attempts: 1, QueuedMS: r.queued.Milliseconds(), CallMS: r.took.Milliseconds(),
-		InputTokens: r.in, OutputTokens: r.out}
+		InputTokens: r.in, OutputTokens: r.out, CostUSD: r.costUSD}
 	if r.first {
 		d.ModelCalls = 1
 	} else {

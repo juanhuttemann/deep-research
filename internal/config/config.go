@@ -584,6 +584,8 @@ func load(withKeys bool) (Config, error) {
 	v.SetDefault("fullscreen", true)
 	v.SetDefault("live_runs", false)
 	v.SetDefault("pdf_font", []string{})
+	v.SetDefault("max_tokens", 0)
+	v.SetDefault("max_cost_usd", 0)
 	v.SetDefault("liteparse_max_pages", 50)
 	v.SetDefault("liteparse_timeout", "60s")
 	// The setting was originally spelled max_depth back when it capped a run's
@@ -803,8 +805,45 @@ func loadModelCalls(cfg *Config, v *viper.Viper) (err error) {
 	if cfg.LiteParseTimeout, err = duration(v, "liteparse_timeout"); err != nil {
 		return err
 	}
+	if cfg.Budget, err = loadBudget(v); err != nil {
+		return err
+	}
 	cfg.Effort, err = loadEffort(v)
 	return err
+}
+
+// loadBudget reads a run's spending caps, max_tokens and max_cost_usd, 0
+// for none. Text that is not a number is refused rather than read as 0, as
+// viper reads it: a cap typed wrong would be no cap, and nothing said.
+func loadBudget(v *viper.Viper) (agent.Budget, error) {
+	tokens, err := budgetKey(v, "max_tokens", func(s string) (float64, error) {
+		n, err := strconv.ParseInt(s, 10, 64)
+		return float64(n), err
+	})
+	if err != nil {
+		return agent.Budget{}, err
+	}
+	cost, err := budgetKey(v, "max_cost_usd", func(s string) (float64, error) {
+		return strconv.ParseFloat(strings.TrimPrefix(s, "$"), 64)
+	})
+	if err != nil {
+		return agent.Budget{}, err
+	}
+	return agent.Budget{MaxTokens: int64(tokens), MaxCostUSD: cost}, nil
+}
+
+// budgetKey reads one cap with parse, refusing a negative one.
+func budgetKey(v *viper.Viper, key string, parse func(string) (float64, error)) (float64, error) {
+	raw := strings.TrimSpace(v.GetString(key))
+	if raw == "" {
+		return 0, nil
+	}
+	n, err := parse(raw)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("config: %s %q: want a number, 0 for no cap (%s in config.yaml, or %s_%s)",
+			key, raw, key, EnvPrefix, strings.ToUpper(key))
+	}
+	return n, nil
 }
 
 // effortPhases are the reasoning_effort keys, each with the field it sets and

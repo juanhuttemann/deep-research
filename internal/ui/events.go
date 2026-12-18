@@ -114,6 +114,9 @@ type Event struct {
 	// Token / Citation running totals.
 	Tokens  int `json:"tokens,omitempty"`
 	Sources int `json:"sources,omitempty"`
+	// CostUSD is the run's estimated cost so far in US dollars (Token and
+	// Report only); absent when the model's price is unknown.
+	CostUSD float64 `json:"cost_usd,omitempty"`
 
 	// SubAgent node identity/state.
 	SubID    string `json:"sub_id,omitempty"`
@@ -175,8 +178,9 @@ type MultiSink struct {
 	mu       sync.Mutex
 	Sinks    []Sink
 	Timeline []Event
-	// tokens is the highest total sent so far.
+	// tokens and cost are the highest totals sent so far.
 	tokens int
+	cost   float64
 }
 
 func (m *MultiSink) Emit(e Event) {
@@ -188,6 +192,10 @@ func (m *MultiSink) Emit(e Event) {
 	if e.Tokens > 0 {
 		m.tokens = max(m.tokens, e.Tokens)
 		e.Tokens = m.tokens
+	}
+	if e.CostUSD > 0 {
+		m.cost = max(m.cost, e.CostUSD)
+		e.CostUSD = m.cost
 	}
 	m.Timeline = append(m.Timeline, e)
 	for _, s := range m.Sinks {

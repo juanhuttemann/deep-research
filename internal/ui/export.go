@@ -36,12 +36,15 @@ type Meta struct {
 	ServedBy  []string  `json:"served_by,omitempty"`
 	Harness   string    `json:"harness,omitempty"`
 	// Domains are the sites the run was confined to (--domains).
-	Domains          []string `json:"domains,omitempty"`
-	Confidence       string   `json:"confidence"`
-	Tokens           int      `json:"tokens"`
-	Sources          int      `json:"sources"`
-	ExecutiveSummary string   `json:"executive_summary"`
-	Report           string   `json:"report"`
+	Domains    []string `json:"domains,omitempty"`
+	Confidence string   `json:"confidence"`
+	Tokens     int      `json:"tokens"`
+	// CostUSD is the run's estimated cost in US dollars, absent when the
+	// model's price is unknown.
+	CostUSD          float64 `json:"cost_usd,omitempty"`
+	Sources          int     `json:"sources"`
+	ExecutiveSummary string  `json:"executive_summary"`
+	Report           string  `json:"report"`
 	// ReportSpec is the shape the report was asked for, absent for the
 	// standard one.
 	ReportSpec ReportSpec `json:"report_spec,omitzero"`
@@ -623,6 +626,7 @@ func BuildMeta(res *agent.ResearchResult, timeline []Event, depth string, tokens
 		Depth:            depth,
 		Confidence:       condStr(res.Summary, "confidence"),
 		Tokens:           tokens,
+		CostUSD:          res.CostUSD,
 		Sources:          sources,
 		ExecutiveSummary: condStr(res.Summary, "executive"),
 		Report:           condStr(res.Summary, "report"),

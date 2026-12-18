@@ -72,6 +72,25 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   settles keeps its snippet, and the log says why. These pages are tagged
   `browser/1`. Nothing changes and no browser is looked for while the key
   is unset.
+- A run shows its estimated cost beside its tokens: `42.3k tokens · ~$0.14`
+  in the live frame, on the completion card and on the serve page, a saved
+  run's included, and stage by stage in the Audit's Time and tokens. It is
+  the model's price in the provider catalog `drsh setup` lists, and nothing
+  is shown, rather than `$0.00`, for a model with no known price (a local or
+  custom endpoint) or a plan that pays for its calls (OpenCode Go, the GLM
+  Coding Plan, MiniMax with an M Plan key). On the
+  Claude subscription, the calls its plan pays for carry no cost and those
+  its usage limit sends to the API key are priced. The `.json`, the history and the `token` and
+  `report` events carry it as `cost_usd`.
+- Spending caps: `max_tokens` and `max_cost_usd` in `config.yaml`
+  (`DEEP_RESEARCH_MAX_TOKENS`, `DEEP_RESEARCH_MAX_COST_USD`), or
+  `--max-tokens` and `--max-cost-usd` for one run. Once a run reaches one it
+  starts no more model calls and delivers a report from what it gathered,
+  marked incomplete with the cap as the reason. The clarifying questions
+  and the plan count toward it when they ran in an earlier step, as on the
+  serve page. A dollar cap set for a model with no known price is said
+  before any model call, beside the model on the start screen and the serve
+  page and in the run's live frame, since only `max_tokens` can stop it.
 
 ### Changed
 
