@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 )
@@ -144,8 +145,7 @@ func Settings(rs RunSettings) []Setting {
 
 func settingsAt(rs RunSettings) []Setting {
 	out := []Setting{
-		{Key: SettingMode, Label: "depth", Help: "How wide and deep the research goes: the most sub-topics, and the pages each reads." +
-			" Instant is one search and one answer from the pages it finds, not fact-checked, with the other settings at their least.",
+		{Key: SettingMode, Label: "depth", Help: modeHelp(),
 			Value: cmp.Or(rs.Mode, "standard"), Opts: modeOptions(), Start: true, Review: true, BriefKey: KeyD},
 		{Key: SettingTopics, Label: "sub-topics", Help: "How many sub-topics the plan has. Auto lets the planner choose, up to the depth's count.",
 			Value: strconv.Itoa(rs.SubTopics), Opts: countOptions(MaxSubTopics, nil), Start: true, Count: true, Max: MaxSubTopics},
@@ -212,6 +212,34 @@ func (s Setting) accepts(v string) bool {
 	}
 	n, err := strconv.Atoi(v)
 	return s.Count && err == nil && n >= s.Min && (s.Max == 0 || n <= s.Max)
+}
+
+// modeHelp says what a run does at each depth, from the tiers' own counts:
+// an agent choosing a depth had sub-topic counts alone to go by, and sent a
+// one-fact lookup through a whole checked run. No times: they depend on the
+// model and the provider.
+func modeHelp() string {
+	var names, topics, pages []string
+	for _, m := range DepthModes {
+		if m.IsInstant() {
+			continue
+		}
+		names = append(names, m.Key)
+		topics = append(topics, strconv.Itoa(m.SubTopics))
+		pages = append(pages, strconv.Itoa(m.MaxSources))
+	}
+	return fmt.Sprintf("How wide and deep the research goes. At %s a run is fact-checked: a planning call, up to %s sub-topics"+
+		" of up to %s pages each, searched as many at a time as concurrency allows, a follow-up call when follow-ups are on, an analysis call, up to %d fact-check calls"+
+		" and a report call. At %s a run is one search of %s pages and one answer call, not fact-checked, with the other settings at their least.",
+		orList(names, "and"), orList(topics, "or"), orList(pages, "or"), MaxCheckCalls, ModeInstant, instantImplies[SettingSources])
+}
+
+// orList joins items as prose: "a, b or c", with conj the last joiner.
+func orList(items []string, conj string) string {
+	if len(items) < 2 {
+		return strings.Join(items, "")
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " " + conj + " " + items[len(items)-1]
 }
 
 func modeOptions() []Option {

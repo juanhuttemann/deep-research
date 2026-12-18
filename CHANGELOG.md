@@ -18,6 +18,16 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   editing, reshaping, comparing and deleting are hidden. The harness needs
   no change.
 
+### Changed
+
+- The depth's help, in `drsh --help`, the serve page's tooltip,
+  `drsh settings` and the Pi extension's settings screen, says what a run
+  does at each depth: at quick, standard and deep a planning call, up to 3,
+  4 or 6 sub-topics, the pages each reads, an analysis, up to 8 fact-check
+  calls and a report; at instant one search and one answer call, not
+  fact-checked. The Pi extension's agent
+  uses it to pick `instant` for a one-fact lookup.
+
 ### Fixed
 
 - The serve page no longer leaves a doubled "and" where a claim ID in

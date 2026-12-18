@@ -108,6 +108,15 @@ test("instant holds the others at their least, and that is shown", () => {
 	assert.match(describe(get("mode")), /not fact-checked/);
 });
 
+// The agent had sub-topic counts alone to match a request against: the
+// depth's description says what a run does at each depth.
+test("the depth's description says what a run does at each depth", () => {
+	const d = describe(get("mode"));
+	assert.match(d, /At quick, standard and deep a run is fact-checked: a planning call, up to 3, 4 or 6 sub-topics/);
+	assert.match(d, /At instant a run is one search of 2 pages and one answer call, not fact-checked/);
+	assert.doesNotMatch(d, /second|minute/);
+});
+
 test("tool parameters map back to setting values", () => {
 	const v = fromParams(s, { [paramName("follow-ups")]: "off", topics: 3, mode: undefined });
 	assert.deepEqual(v, { "follow-ups": "off", topics: "3" });

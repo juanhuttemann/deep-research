@@ -8,6 +8,17 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Changed
+
+- The agent sizes a research run to the request instead of leaving the
+  depth at your default: a single fact, date, version or definition runs
+  `instant`, a short sourced answer `quick`, and a question with several
+  sides your default. It may go lighter than your default on its own, but
+  heavier only when you ask, and your own choice always wins. It says an
+  instant answer is not fact-checked when it answers from one. With drsh
+  newer than 0.62.0, the depth's description also says what a run does
+  at each depth.
+
 ## [0.17.0] - 2026-12-16
 
 ### Added

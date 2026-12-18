@@ -2401,3 +2401,14 @@ func TestPendingEditSurvivesAModelSwitch(t *testing.T) {
 		t.Errorf("revision in effect = %+v, want the edit proposed before the switch", r)
 	}
 }
+
+// `drsh --help` described the depth in words of its own, which said less
+// than the start screen, the serve page and Pi: the flag's help is now the
+// depth setting's.
+func TestModeFlagHelpIsTheSettingsHelp(t *testing.T) {
+	cmd := New(func() (Deps, error) { return Deps{}, nil })
+	want, _ := ui.SettingFor(ui.Settings(ui.RunSettings{}), ui.SettingMode)
+	if got := cmd.Flags().Lookup("mode").Usage; got != want.Help {
+		t.Errorf("--mode help = %q, want the depth setting's %q", got, want.Help)
+	}
+}

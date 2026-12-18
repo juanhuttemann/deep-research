@@ -1057,8 +1057,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// into four it had not asked.
 	const researchGuidelines = [
 
-			"Use deep_research when the user asks to research, investigate or survey a topic, compare options with sources, or wants a sourced answer that needs many web pages.",
-			"Leave the settings unset unless the user asks for them: the user's configured defaults apply. Use mode deep only when the user asks for thoroughness; mode instant is not fact-checked and only for a fast lookup the user asks for.",
+			"Use deep_research when the user asks to research, investigate or survey a topic, compare options with sources, wants a sourced answer that needs many web pages, or asks you to look up a single fact on the web (mode instant).",
+			"Size the run with mode: a single fact, figure, date, version, definition or what/where is → instant; a short sourced answer on one point from a few pages → quick; a comparison of options, or any question that needs several angles weighed → leave mode unset, the user's default; deep only when the user asks for thoroughness. A depth lighter than the default is yours to pick; a heavier one only when the user asks. The user's own choice of depth or setting always wins; leave the other settings unset unless the user asks for them.",
+			"An instant run is not fact-checked: when you answer from one, say so.",
 			"Pass the question as the user asked it, with their constraints; do not add names, authors or projects they did not give. With Pi's UI the user confirms the question and settings and reviews the plan before the search, as /research does.",
 			"A run the user cancelled, or one refused because another research run is going, is not a failure to work around: tell the user, and do not call deep_research again unless they ask.",
 			"When a run reports a checkpoint, offer to resume it rather than starting over.",
@@ -1148,8 +1149,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			name: "deep_research",
 			label: "Deep research",
 			description:
-				"Research a question across the web and return a fact-checked, cited report: plans sub-topics, searches them in parallel, analyzes the evidence, checks every claim against the fetched page text. One run takes minutes and spends model requests: run it once per question, not as a quick lookup. Before a new run, search the saved runs with research_kb, unless the user asked for a fresh one.",
-			promptSnippet: "Fact-checked, cited web research on a question (minutes per run)",
+				"Research a question across the web and return a fact-checked, cited report: plans sub-topics, searches them in parallel, analyzes the evidence, checks every claim against the fetched page text. It spends model requests: run it once per question. For a quick lookup use mode instant; a full run takes minutes. Before a new run, search the saved runs with research_kb, unless the user asked for a fresh one.",
+			promptSnippet: "Fact-checked, cited web research on a question (minutes per run; mode instant for a quick lookup)",
 			promptGuidelines: [searchFirst, ...researchGuidelines],
 			parameters: schema(s),
 			execute: (id, params, signal, onUpdate, ctx) => runResearch(params as Record<string, unknown>, signal, onUpdate, ctx, id),

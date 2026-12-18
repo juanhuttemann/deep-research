@@ -33,6 +33,37 @@ func TestModeChoicesComeFromTheTiers(t *testing.T) {
 	}
 }
 
+// An agent sizing a run had sub-topic counts alone to go by, and sent a
+// one-fact lookup through a whole checked run: the depth's help says what a
+// run does at each tier, with the counts the tiers really have, and no time.
+func TestModeHelpSaysWhatEachDepthDoes(t *testing.T) {
+	s, _ := SettingFor(Settings(RunSettings{}), SettingMode)
+	for _, m := range DepthModes {
+		if !strings.Contains(s.Help, m.Key) {
+			t.Errorf("mode help does not name %s: %q", m.Key, s.Help)
+		}
+		if m.IsInstant() {
+			continue
+		}
+		for _, n := range []int{m.SubTopics, m.MaxSources} {
+			if !strings.Contains(s.Help, strconv.Itoa(n)) {
+				t.Errorf("mode help lacks %s's count %d: %q", m.Key, n, s.Help)
+			}
+		}
+	}
+	for _, want := range []string{"one search of " + instantImplies[SettingSources] + " pages and one answer call, not fact-checked",
+		"up to " + strconv.Itoa(MaxCheckCalls) + " fact-check calls"} {
+		if !strings.Contains(s.Help, want) {
+			t.Errorf("mode help lacks %q: %q", want, s.Help)
+		}
+	}
+	for _, unit := range []string{"second", "minute"} {
+		if strings.Contains(s.Help, unit) {
+			t.Errorf("mode help gives a time (%s), which depends on the model: %q", unit, s.Help)
+		}
+	}
+}
+
 // A review edit, from the brief's key or the page's control, goes through
 // ApplyToPlan: a depth chosen there re-budgets and drops a pinned --sources,
 // follow-ups flips the plan's round, and a start-only setting is refused.

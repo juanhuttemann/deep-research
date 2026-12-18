@@ -60,6 +60,14 @@ The instant depth, for a fast lookup, skips the plan review and the
 fact-check. With no UI (print or JSON mode) a run the agent starts goes
 unattended.
 
+The agent sizes the run to the request: a single fact, figure, date,
+version or definition runs `instant`, a short answer from a few pages
+`quick`, and a question with several sides to weigh your default depth.
+It may pick a depth lighter than your default on its own, a heavier one
+(`deep` included) only when you ask, and a depth or setting you name always
+wins. When it answers from an instant run it says the answer is not
+fact-checked. The depth's help says what a run does at each depth.
+
 | Command | What it does |
 | --- | --- |
 | `/research [flags] question` | Runs a research. |

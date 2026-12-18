@@ -3,7 +3,7 @@
     {
       "key": "mode",
       "label": "depth",
-      "help": "How wide and deep the research goes: the most sub-topics, and the pages each reads. Instant is one search and one answer from the pages it finds, not fact-checked, with the other settings at their least.",
+      "help": "How wide and deep the research goes. At quick, standard and deep a run is fact-checked: a planning call, up to 3, 4 or 6 sub-topics of up to 3, 4 or 5 pages each, searched as many at a time as concurrency allows, a follow-up call when follow-ups are on, an analysis call, up to 8 fact-check calls and a report call. At instant a run is one search of 2 pages and one answer call, not fact-checked, with the other settings at their least.",
       "value": "standard",
       "default": "standard",
       "choices": [

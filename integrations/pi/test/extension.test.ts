@@ -1946,6 +1946,33 @@ test("the agent is told to search the saved runs before a new run", async () => 
 	}
 });
 
+// The agent ran a one-fact lookup as a whole checked run: the rules said to
+// leave the depth unset unless the user asked, and the tool said it was not
+// for quick lookups. They now say how to size a run, that going lighter is
+// the agent's call and heavier the user's, and the stand-in gets the same.
+test("the agent is told to size the run, instant for a single fact", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-size-"));
+	try {
+		const told = async (bin: string) => (await load(bin)).tools.get("deep_research") as unknown as { description: string; promptGuidelines: string[] };
+		const tool = await told(fakeDrsh);
+		assert.ok(tool.promptGuidelines.some((g) => g.startsWith("Use deep_research when") && /look up a single fact on the web \(mode instant\)/.test(g)), "a web lookup is the tool's too");
+		const rule = tool.promptGuidelines.find((g) => g.startsWith("Size the run with mode")) ?? "";
+		assert.match(rule, /single fact, figure, date, version, definition or what\/where is → instant/);
+		assert.match(rule, /short sourced answer on one point from a few pages → quick/);
+		assert.match(rule, /a comparison of options, or any question that needs several angles weighed → leave mode unset/);
+		assert.match(rule, /deep only when the user asks for thoroughness/);
+		assert.match(rule, /lighter than the default is yours to pick; a heavier one only when the user asks/);
+		assert.match(rule, /user's own choice of depth or setting always wins/);
+		assert.ok(tool.promptGuidelines.some((g) => /instant run is not fact-checked: when you answer from one, say so/.test(g)));
+		assert.match(tool.description, /For a quick lookup use mode instant; a full run takes minutes/);
+		assert.doesNotMatch(tool.description, /not as a quick lookup/);
+		const standIn = await told(join(dir, "no-drsh"));
+		assert.ok(standIn.promptGuidelines.includes(rule), "the stand-in sizes runs the same way");
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 // A question asked again was planned and run with no word of the runs
 // already saved of it. The plan review now says so while the user decides,
 // through edits too, from one check; a question never asked says nothing,

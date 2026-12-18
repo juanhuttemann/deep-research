@@ -84,7 +84,10 @@ func New(load func() (Deps, error)) *cobra.Command {
 	// Both at once named two budgets, and --sources won whatever their
 	// order on the line, with nothing said.
 	root.MarkFlagsMutuallyExclusive("depth", "sources")
-	root.Flags().String("mode", "standard", "research depth: quick | standard | deep | instant (one search and one answer, not fact-checked)")
+	// The depth's help is the one every surface shows: written here by hand,
+	// it said less than the start screen, the serve page and Pi did.
+	mode, _ := ui.SettingFor(ui.Settings(ui.RunSettings{}), ui.SettingMode)
+	root.Flags().String("mode", "standard", mode.Help)
 	root.Flags().Int("topics", 0, "plan exactly this many sub-topics, 1-8 (0 = the planner chooses, up to the --mode tier's)")
 	root.Flags().Bool("no-follow-ups", false, "skip the follow-up round: analyse what the planned searches found")
 	root.Flags().String("format", "standard", "report format: standard | brief | detailed | table")
