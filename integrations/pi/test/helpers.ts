@@ -14,6 +14,9 @@ import { parseSettings } from "../src/settings.ts";
 // the extension also keeps a file beside its runs.
 const cache = mkdtempSync(join(tmpdir(), "pi-dr-cache-"));
 process.env.DEEP_RESEARCH_PI_RUNS = join(cache, "runs");
+// The /research-confirm choice goes in the config folder: one of the
+// test's own, never the user's.
+process.env.XDG_CONFIG_HOME = join(cache, "config");
 process.on("exit", () => rmSync(cache, { recursive: true, force: true }));
 
 export const here = dirname(fileURLToPath(import.meta.url));

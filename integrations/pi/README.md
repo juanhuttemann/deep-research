@@ -28,7 +28,9 @@ pages again, and 0.46.0 to refine a plan.
 
 ## Use
 
-Ask Pi to research something, or run `/research question`.
+Ask Pi to research something, or run `/research question`. A run Pi
+starts for a quick lookup skips steps 1 and 2: see
+[When the agent asks first](#when-the-agent-asks-first).
 
 1. **Settings.** Confirm the question, the depth and the model. Choices the
    agent made are marked `· agent`. Esc stops here, with nothing spent.
@@ -74,8 +76,39 @@ fact-checked. The depth's help says what a run does at each depth.
 | `/research-stop` | Stops the run. |
 | `/research-resume [checkpoint]` | Continues a stopped, failed or incomplete run. |
 | `/research-model` | Picks the model runs use: Pi's current one (the default), another of Pi's, or drsh's own. |
+| `/research-confirm` | Picks when a run the agent starts asks you first. |
 | `/research-kb query` | Searches what earlier runs saved. Also `show <id>` and `check <question>`. |
 | `/research-doctor` | Checks the model, search and the scraper. |
+
+## When the agent asks first
+
+`/research-confirm` picks when a run the agent starts shows you the
+settings screen and the plan review first:
+
+- **Always ask me:** before every run (the plan review is skipped at
+  instant, as always).
+- **Only ask for big research** (the default): instant and quick runs just
+  start; standard and deep runs ask first.
+- **Don't ask me:** runs just start at any depth.
+
+The choice holds for every session. Pi's footer shows it whenever it is
+not "Always ask me". The agent cannot change it.
+
+A run that starts without asking shows its plan above the editor as it
+starts. Esc or `/research-stop` stops it, as any run. Its clarifying
+questions go to the agent, which answers them from the conversation or
+asks you. The agent is told the run started without asking, and at which
+depth and settings.
+
+The settings screen still comes first, whatever you picked, when the run:
+
+- reads pages from earlier runs again (you approve each one there);
+- uses a model the agent named that is not your `/research-model` choice;
+- goes deeper than your default depth.
+
+`/research` always shows the settings screen. If you ask the agent to skip
+the settings screen or the plan review for a run, it can do that for that
+one run.
 
 ## Earlier research
 
@@ -109,6 +142,9 @@ install.
 Runs are saved in `~/.cache/deep-research-pi/runs/` (your system's cache
 folder), never in your project. Set `DEEP_RESEARCH_PI_RUNS` to keep them in
 a folder the system will not clear, and `DRSH_BIN` to use another `drsh`.
+Your `/research-confirm` choice is saved apart from the runs, in
+`~/.config/deep-research-pi/ask-first.json` (your system's config folder),
+so moving the runs or clearing the cache keeps it.
 
 ## How it reaches the model
 

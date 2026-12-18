@@ -177,9 +177,13 @@ if (args.includes("--plan-only") && process.env.FAKE_HANG_PLAN) {
 	// FAKE_INSTANT plans as drsh does at the instant depth: the plan says so.
 	// The pages to revisit go on the plan, as drsh puts them there.
 	const revisit = args.filter((a) => a.startsWith("--revisit=")).map((a) => ({ id: a.slice("--revisit=".length), url: "https://ice.example/fjord" }));
+	// FAKE_TOPICS plans that many sub-topics; FAKE_MAX_SOURCES is the plan's
+	// page total, which drsh shares among them.
+	const topics = Array.from({ length: Number(process.env.FAKE_TOPICS ?? 1) }, (_, i) => ({ id: String(i + 1), name: i ? `Topic ${i + 1}` : "Benchmarks" }));
 	const plan = {
 		question: process.env.FAKE_PLAN_QUESTION ?? "q",
-		sub_topics: [{ id: "1", name: "Benchmarks" }],
+		sub_topics: topics,
+		...(process.env.FAKE_MAX_SOURCES ? { max_sources: Number(process.env.FAKE_MAX_SOURCES) } : {}),
 		...(process.env.FAKE_INSTANT ? { instant: true } : {}),
 		...(revisit.length ? { revisit } : {}),
 	};

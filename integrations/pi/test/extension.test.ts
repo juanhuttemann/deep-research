@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { test } from "node:test";
@@ -588,7 +588,7 @@ test("a tool call with the UI confirms the agent's question and settings, and re
 				},
 				() => "Is Go faster than Rust\nfor web servers?",
 			);
-			const r = await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster, per its author X?", mode: "quick" }, undefined, undefined, ctx);
+			const r = await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster, per its author X?", mode: "standard" }, undefined, undefined, ctx);
 			const first = seen.options.get("deep-research settings")?.[0] ?? [];
 			assert.ok(first.includes("question: Is Go faster, per its author X?"), first.join("\n"));
 			assert.ok(first.some((o) => /^depth: .*· agent$/.test(o)), `the agent's depth was not marked: ${first.join("\n")}`);
@@ -601,7 +601,7 @@ test("a tool call with the UI confirms the agent's question and settings, and re
 			assert.ok(r.content[0].text.startsWith(`The user changed the question to: ${asked}`), r.content[0].text.slice(0, 200));
 			const plans = logged(log).filter((a) => a.includes("--plan-only"));
 			assert.ok(plans.length === 1 && plans[0].includes(`--prompt=${asked}`), `planned with ${JSON.stringify(plans)}`);
-			assert.ok(plans[0].includes("--mode=quick"), `the agent's depth did not reach drsh: ${JSON.stringify(plans[0])}`);
+			assert.ok(plans[0].includes("--mode=standard"), `the agent's depth did not reach drsh: ${JSON.stringify(plans[0])}`);
 		});
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
@@ -899,10 +899,10 @@ test("a setting the user touched loses the agent's mark", async () => {
 				menu.handleInput(esc);
 			})) as never,
 	};
-	await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?", mode: "quick" }, undefined, undefined, ctx);
+	await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster?", mode: "standard" }, undefined, undefined, ctx);
 	const depth = (screen: string[]) => screen.find((l) => l.replace(/^→ /, "").startsWith("depth:")) ?? "";
-	assert.match(depth(screens[0]), /quick · agent$/, screens[0].join("\n"));
-	assert.match(depth(screens[1]), /quick$/, screens[1].join("\n"));
+	assert.match(depth(screens[0]), /standard · agent$/, screens[0].join("\n"));
+	assert.match(depth(screens[1]), /standard$/, screens[1].join("\n"));
 	assert.doesNotMatch(depth(screens[1]), /agent/);
 });
 
@@ -2007,7 +2007,7 @@ test("the plan review says when the question was researched before", async () =>
 					() => "Benchmarks\nMemory use",
 				);
 				const began = Date.now();
-				const r = await f.tools.get("deep_research")!.execute("1", { question: "q", mode: "quick" }, undefined, undefined, ctx);
+				const r = await f.tools.get("deep_research")!.execute("1", { question: "q", mode: "standard" }, undefined, undefined, ctx);
 				assert.equal(r.details.outcome.status, "complete");
 				if (c.within) assert.ok(Date.now() - began < c.within, `the review waited ${Date.now() - began} ms on the check`);
 				for (const shown of atReview) {
@@ -2042,7 +2042,7 @@ test("stopping a run while its earlier-runs check runs stops it at once", async 
 			const f = await load(fakeDrsh);
 			const { ctx } = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
 			const abort = new AbortController();
-			const running = f.tools.get("deep_research")!.execute("1", { question: "q", mode: "quick" }, abort.signal, undefined, ctx);
+			const running = f.tools.get("deep_research")!.execute("1", { question: "q", mode: "standard" }, abort.signal, undefined, ctx);
 			// Stop once the check has started.
 			const began = Date.now();
 			while (!logged(log).some((a) => a[0] === "kb-stubborn")) {
@@ -2292,11 +2292,23 @@ test("a search finishing on another branch gives no names there", async () => {
 // its call, and the start screen had no way to put them back. It now offers
 // the last search's pages, none ticked; what the user ticks is looked up,
 // read from where the search found it, and named to the agent.
-async function offering(env: Record<string, string>, run: (f: Awaited<ReturnType<typeof load>>, log: string, dir: string) => Promise<void>) {
+// saveAsk saves the /research-confirm setting under dir/config, as the
+// extension keeps it in the config folder, and returns that folder.
+function saveAsk(dir: string, ask: string): string {
+	const config = join(dir, "config");
+	mkdirSync(join(config, "deep-research-pi"), { recursive: true });
+	writeFileSync(join(config, "deep-research-pi", "ask-first.json"), JSON.stringify({ ask_first: ask }));
+	return config;
+}
+
+// o.ask is the /research-confirm setting saved before the session starts,
+// in a config folder of the test's own.
+async function offering(env: Record<string, string>, run: (f: Awaited<ReturnType<typeof load>>, log: string, dir: string) => Promise<void>, o: { ask?: string } = {}) {
 	const dir = mkdtempSync(join(tmpdir(), "pi-dr-offer-"));
 	const log = join(dir, "args.log");
+	const config: Record<string, string> = o.ask ? { XDG_CONFIG_HOME: saveAsk(dir, o.ask) } : {};
 	try {
-		await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir, ...env }, async () => {
+		await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: dir, ...config, ...env }, async () => {
 			const f = await load(fakeDrsh);
 			await f.handlers.get("message_start")!({ message: { role: "user" } }, f.ctx);
 			await run(f, log, dir);
@@ -2582,7 +2594,8 @@ test("a page gone since the search is named at Start, and instant adds none", as
 		ctx.ui.notify = (m: string) => void notes.push(m);
 		await research(f, ctx, { mode: "instant" });
 		assert.match(notes.join("\n"), /instant run reads no page again/);
-	});
+	// Only asked: on the default an instant run starts with no screen.
+	}, { ask: "always" });
 });
 
 // A search still running when a run starts ended with it: published late,
@@ -2620,11 +2633,247 @@ test("Refine in the plan review asks what to change and reviews the changed plan
 				return options.find((o) => o.startsWith(p));
 			});
 			(ctx as unknown as { ui: { input: unknown } }).ui.input = async () => "Memory use";
-			const r = await f.tools.get("deep_research")!.execute("1", { question: "q", mode: "quick" }, undefined, undefined, ctx);
+			const r = await f.tools.get("deep_research")!.execute("1", { question: "q", mode: "standard" }, undefined, undefined, ctx);
 			assert.equal(r.details.outcome.status, "complete");
 			assert.match(seen.plan.join("\n"), /refined: Memory use[\s\S]*2\. Memory use/);
 		});
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
+});
+
+// asking runs a test with the /research-confirm setting saved as ask
+// (none: the default) in a config folder of its own, dir/config.
+async function asking(ask: string | undefined, env: Record<string, string>, run: (f: Awaited<ReturnType<typeof load>>, log: string, dir: string) => Promise<void>) {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-ask-"));
+	const log = join(dir, "args.log");
+	const config = ask ? saveAsk(dir, ask) : join(dir, "config");
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: join(dir, "runs"), XDG_CONFIG_HOME: config, ...env }, async () => {
+			const f = await load(fakeDrsh);
+			await run(f, log, dir);
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+// Every deep_research call waited on the start screen and the plan review,
+// a one-fact lookup included. The user's setting now says when it asks:
+// "Only ask for big research" (the default) lets instant and quick start,
+// "Don't ask me" every depth up to the user's own default (standard here);
+// a depth above it still asks, whatever the setting.
+test("each setting asks first at the depths it names, and the rest start without a dialog", async () => {
+	const settingsShown = { always: ["instant", "quick", "standard", "deep"], big: ["standard", "deep"], never: ["deep"] } as const;
+	const reviewed = { always: ["quick", "standard", "deep"], big: ["standard", "deep"], never: [] as string[] } as const;
+	for (const ask of [undefined, "always", "big", "never"] as const) {
+		const v = ask ?? "big";
+		for (const depth of ["instant", "quick", "standard", "deep"]) {
+			await asking(ask, depth === "instant" ? { FAKE_INSTANT: "1" } : {}, async (f) => {
+				const { ctx, seen } = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
+				const r = await f.tools.get("deep_research")!.execute("1", { question: "q", mode: depth }, undefined, undefined, ctx);
+				const at = `${ask ?? "default"} at ${depth}: ${seen.titles.join(", ")}`;
+				assert.equal(r.details.outcome.status, "complete", at);
+				const asked = (settingsShown[v] as readonly string[]).includes(depth);
+				assert.equal(seen.titles.includes("deep-research settings"), asked, at);
+				assert.equal(seen.titles.includes("Review the plan"), (reviewed[v] as readonly string[]).includes(depth), at);
+				const silent = seen.titles.length === 0;
+				assert.equal(/^This run started without asking the user first/.test(r.content[0].text), silent, `${at}\n${r.content[0].text.slice(0, 200)}`);
+				if (!silent) return;
+				// The plan is shown as the run starts, saying how to stop it.
+				const shown = seen.plan.at(-1) ?? "";
+				assert.match(shown, /Plan: 1 sub-topic/, at);
+				assert.match(shown, new RegExp(`Started without asking \\(${v === "big" ? "Only ask for big research" : "Don't ask me"}\\): Esc or /research-stop stops it`), shown);
+				assert.match(r.content[0].text, new RegExp(`\\(the user's setting "${v === "big" ? "Only ask for big research" : "Don't ask me"}"\\): ${depth} depth, on drsh's configured model, with 1 sub-topic\\. Tell the user`));
+			});
+		}
+	}
+});
+
+test("pages to revisit or a model other than the user's bring the start screen back, whatever the setting", async () => {
+	// Pages to read again: approving them is the screen's job.
+	await asking("never", {}, async (f) => {
+		const { ctx, seen } = uiCtx(f, () => "▶ Start");
+		const r = await f.tools.get("deep_research")!.execute("1", { question: "q", mode: "quick", revisit: ["a1.one"] }, undefined, undefined, ctx);
+		assert.equal(r.details.outcome.status, "complete");
+		assert.deepEqual(seen.titles, ["deep-research settings"]);
+		assert.doesNotMatch(r.content[0].text, /started without asking/);
+	});
+	// Pages the user asked in words to read again, though the agent passed none.
+	await asking("never", {}, async (f) => {
+		await kbSearch(f);
+		await userSays(f, "revisit r1");
+		const { ctx, seen } = uiCtx(f, () => "▶ Start");
+		await f.tools.get("deep_research")!.execute("1", { question: "q", mode: "quick" }, undefined, undefined, ctx);
+		assert.ok(seen.titles.includes("deep-research settings"), seen.titles.join(", "));
+	});
+	// A model the agent named that is not the user's choice; the user's own
+	// choice named is no reason to ask.
+	await asking("never", {}, async (f) => {
+		const { ctx, seen } = uiCtx(f, () => "▶ Start");
+		ctx.modelRegistry = registry();
+		await f.tools.get("deep_research")!.execute("1", { question: "q", mode: "quick", model: "signed/m" }, undefined, undefined, ctx);
+		assert.deepEqual(seen.titles, ["deep-research settings"]);
+		seen.titles.length = 0;
+		f.pi.appendEntry("deep-research-model", { kind: "model", provider: "signed", id: "m" });
+		await f.handlers.get("session_tree")!({}, ctx);
+		const r = await f.tools.get("deep_research")!.execute("2", { question: "q", mode: "quick", model: "signed/m" }, undefined, undefined, ctx);
+		assert.deepEqual(seen.titles, []);
+		assert.match(r.content[0].text, /quick depth, on signed\/m, with 1 sub-topic\./);
+	});
+});
+
+// drsh's settings say the user's default depth; above it the start screen
+// shows whatever the setting: going heavier is the user's call. A stand-in
+// drsh whose configured depth is quick.
+test("a depth above the user's configured default brings the start screen back", { skip: process.platform === "win32" }, async () => {
+	await asking("never", {}, async (_f, _log, dir) => {
+		const s = settings();
+		s.find((x) => x.key === "mode")!.value = "quick";
+		const bin = join(dir, "drsh");
+		writeFileSync(join(dir, "settings.json"), JSON.stringify({ settings: s }));
+		writeFileSync(bin, `#!/bin/sh\nif [ "$1" = settings ]; then cat ${JSON.stringify(join(dir, "settings.json"))}; exit 0; fi\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(fakeDrsh)} "$@"\n`);
+		chmodSync(bin, 0o755);
+		const f = await load(bin);
+		const { ctx, seen } = uiCtx(f, () => "▶ Start");
+		await f.tools.get("deep_research")!.execute("1", { question: "q", mode: "standard" }, undefined, undefined, ctx);
+		assert.deepEqual(seen.titles, ["deep-research settings"]);
+		seen.titles.length = 0;
+		const r = await f.tools.get("deep_research")!.execute("2", { question: "q" }, undefined, undefined, ctx);
+		assert.deepEqual(seen.titles, [], "a run at the user's own default asked");
+		assert.match(r.content[0].text, /: quick depth, on/);
+	});
+});
+
+// With no dialog, the clarifying questions would have nobody to answer
+// them: they go back to the agent, as headless.
+test("the clarifying questions of a run that starts without asking go back to the agent", async () => {
+	await asking(undefined, { FAKE_QUESTIONS: "" }, async (f, log) => {
+		const { ctx, seen } = uiCtx(f, () => "▶ Start");
+		const r = await f.tools.get("deep_research")!.execute("1", { question: "q", mode: "quick" }, undefined, undefined, ctx);
+		assert.deepEqual(seen.titles, []);
+		assert.equal(r.details.outcome, undefined);
+		assert.match(r.content[0].text, /^The question leaves open what to research\. Nothing was searched yet\./);
+		// Answered from the conversation where it can be: asked, the user
+		// would be stopped for what their request already said.
+		assert.match(r.content[0].text, /Answer each of these questions from what the user already said in this conversation where it does; ask the user only the rest\./);
+		assert.ok(!logged(log).some((a) => a.includes("--plan-only")), "it planned before the questions were answered");
+		// Answered, the call starts.
+		const again = await f.tools.get("deep_research")!.execute("2", { question: "q", mode: "quick", answers: [] }, undefined, undefined, ctx);
+		assert.equal(again.details.outcome.status, "complete");
+		assert.deepEqual(seen.titles, []);
+	});
+});
+
+test("a run that starts without asking holds the slot: /research-stop stops it, and its plan goes with it", async () => {
+	await asking(undefined, { FAKE_HANG: "1" }, async (f) => {
+		const { ctx, seen } = uiCtx(f, () => "▶ Start");
+		const widgets: Array<[string, boolean]> = [];
+		const set = ctx.ui.setWidget;
+		ctx.ui.setWidget = (key: string, lines?: string[]) => {
+			widgets.push([key, lines !== undefined]);
+			set(key, lines);
+		};
+		const running = f.tools.get("deep_research")!.execute("1", { question: "q", mode: "quick" }, undefined, undefined, ctx);
+		const deadline = Date.now() + 10000;
+		while (!seen.widget.includes("Research") && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+		assert.ok(seen.widget.includes("Research"), "the run drew no view");
+		assert.deepEqual(seen.titles, []);
+		await f.commands.get("research-stop")!.handler("", ctx);
+		const r = await running;
+		assert.equal(r.details.outcome.status, "cancelled");
+		assert.match(r.content[0].text, /^This run started without asking the user first/);
+		assert.deepEqual(widgets.filter(([k]) => k === "deep-research-plan").at(-1), ["deep-research-plan", false], "the plan outlived the run");
+	});
+});
+
+// The setting is the user's permission to spend without being asked: the
+// agent has no parameter that changes it, and confirm_settings skips one
+// call's screen, not the setting.
+test("the agent cannot change the setting; confirm_settings false skips one call's start screen", async () => {
+	await asking("always", {}, async (f, _log, dir) => {
+		const props = Object.keys(f.tools.get("deep_research")!.parameters.properties);
+		assert.deepEqual(props.filter((p) => /ask|confirm/.test(p)), ["confirm_settings"]);
+		const { ctx, seen } = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
+		const r = await f.tools.get("deep_research")!.execute("1", { question: "q", confirm_settings: false }, undefined, undefined, ctx);
+		assert.equal(r.details.outcome.status, "complete");
+		assert.deepEqual(seen.titles, ["Review the plan"]);
+		seen.titles.length = 0;
+		const both = await f.tools.get("deep_research")!.execute("2", { question: "q", confirm_settings: false, review_plan: false }, undefined, undefined, ctx);
+		assert.deepEqual(seen.titles, []);
+		assert.match(both.content[0].text, /^This run started without asking the user first \(the user asked to skip the start screen\)/);
+		assert.deepEqual(JSON.parse(readFileSync(join(dir, "config", "deep-research-pi", "ask-first.json"), "utf8")), { ask_first: "always" });
+	});
+});
+
+test("/research always shows the start screen", async () => {
+	await asking("never", {}, async (f) => {
+		const { ctx, seen } = uiCtx(f, () => undefined);
+		await f.commands.get("research")!.handler("q", ctx);
+		assert.deepEqual(seen.titles, ["deep-research settings"]);
+	});
+});
+
+test("/research-confirm saves the choice for every session, wherever the runs go, and the footer shows it unless it is Always ask me", async () => {
+	await asking(undefined, {}, async (f, _log, dir) => {
+		const status = new Map<string, string | undefined>();
+		const { ctx, seen } = uiCtx(f, (title, options) => (title === "When the agent's research asks you first" ? options.find((o) => o.startsWith("Don't ask me")) : "▶ Start"));
+		ctx.ui.setStatus = (key: string, text?: string) => void status.set(key, text);
+		await f.handlers.get("session_start")!({}, ctx);
+		assert.equal(status.get("deep-research-confirm"), "deep research: Only ask for big research");
+		await f.commands.get("research-confirm")!.handler("", ctx);
+		const options = seen.options.get("When the agent's research asks you first")?.[0] ?? [];
+		assert.deepEqual(options.map((o) => o.split(":")[0]), ["Always ask me", "Only ask for big research", "Don't ask me"]);
+		assert.ok(options[1].endsWith("(current)"), options.join("\n"));
+		assert.equal(status.get("deep-research-confirm"), "deep research: Don't ask me");
+		assert.ok(existsSync(join(dir, "config", "deep-research-pi", "ask-first.json")));
+		// A restart: a new extension, a new session, the same machine, and
+		// the runs moved to another folder, which must not take the choice
+		// with them.
+		await withEnv({ DEEP_RESEARCH_PI_RUNS: join(dir, "moved-runs") }, async () => {
+			const g = await load(fakeDrsh);
+			const { ctx: c2, seen: seen2 } = uiCtx(g, () => (seen2.titles.at(-1) === "When the agent's research asks you first" ? "Always ask me: the start screen, then the plan review, before every run" : "▶ Start"));
+			const status2 = new Map<string, string | undefined>();
+			c2.ui.setStatus = (key: string, text?: string) => void status2.set(key, text);
+			await g.handlers.get("session_start")!({}, c2);
+			assert.equal(status2.get("deep-research-confirm"), "deep research: Don't ask me");
+			const r = await g.tools.get("deep_research")!.execute("1", { question: "q", mode: "standard" }, undefined, undefined, c2);
+			assert.equal(r.details.outcome.status, "complete");
+			assert.deepEqual(seen2.titles, []);
+			await g.commands.get("research-confirm")!.handler("", c2);
+			assert.equal(status2.get("deep-research-confirm"), undefined, "the footer named Always ask me");
+		});
+	});
+});
+
+// Instant has no plan review: under "Always ask me", a call that skipped
+// only the start screen ran with no dialog at all, its plan not shown and
+// its result silent on it.
+test("an instant call that skips the start screen is shown and said as one that started without asking", async () => {
+	await asking("always", { FAKE_INSTANT: "1" }, async (f) => {
+		const { ctx, seen } = uiCtx(f, (title, options) => (title === "Review the plan" ? options[0] : "▶ Start"));
+		const r = await f.tools.get("deep_research")!.execute("1", { question: "q", mode: "instant", confirm_settings: false }, undefined, undefined, ctx);
+		assert.equal(r.details.outcome.status, "complete");
+		assert.deepEqual(seen.titles, []);
+		assert.match(seen.plan.at(-1) ?? "", /Plan: 1 sub-topic[\s\S]*Started without asking, as you asked: Esc or \/research-stop stops it/);
+		assert.match(r.content[0].text, /^This run started without asking the user first \(the user asked to skip the start screen\): instant depth/);
+	});
+});
+
+// The result named the values the agent asked for, though the depth held
+// them (instant reads two pages whatever it asked), or drsh fitted them
+// into the depth's total: four sub-topics of twenty pages read twelve each
+// at quick. It names what the plan the run showed went at.
+test("the result of a run that started without asking names the values it went at", async () => {
+	await asking(undefined, { FAKE_INSTANT: "1", FAKE_MAX_SOURCES: "2" }, async (f) => {
+		const { ctx } = uiCtx(f, () => "▶ Start");
+		const r = await f.tools.get("deep_research")!.execute("1", { question: "q", mode: "instant", sources: 10, format: "table" }, undefined, undefined, ctx);
+		assert.match(r.content[0].text, /instant depth, on drsh's configured model, with 1 sub-topic, 2 pages per topic, format brief \(asked table, held by the depth\)\./, r.content[0].text.slice(0, 300));
+	});
+	await asking(undefined, { FAKE_TOPICS: "4", FAKE_MAX_SOURCES: "50" }, async (f) => {
+		const { ctx } = uiCtx(f, () => "▶ Start");
+		const r = await f.tools.get("deep_research")!.execute("1", { question: "q", mode: "quick", topics: 4, sources: 20 }, undefined, undefined, ctx);
+		assert.match(r.content[0].text, /quick depth, on drsh's configured model, with 4 sub-topics, 12 pages per topic\. Tell the user/, r.content[0].text.slice(0, 300));
+		assert.doesNotMatch(r.content[0].text.split("\n\n")[0], /20/);
+	});
 });

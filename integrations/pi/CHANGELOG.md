@@ -8,7 +8,28 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- `/research-confirm` picks when a run the agent starts asks you first:
+  "Always ask me", "Only ask for big research" or "Don't ask me". The
+  choice holds for every session, Pi's footer shows it unless it is
+  "Always ask me", and the agent cannot change it. A run that starts
+  without asking shows its plan above the editor, stops with Esc or
+  `/research-stop`, and sends its clarifying questions to the agent. The
+  settings screen still comes first for pages to read again, a model the
+  agent named that is not your choice, or a depth above your default.
+  `/research` always shows it. The agent can skip the settings screen for
+  one run when you ask (`confirm_settings: false`).
+
 ### Changed
+
+- **New default: "Only ask for big research".** Instant and quick runs
+  the agent starts no longer show the settings screen or the plan review:
+  they just start. Standard and deep runs still ask first. Pick "Always
+  ask me" with `/research-confirm` to keep the old behaviour.
+- When a run's clarifying questions go back to the agent (a run with no UI,
+  or one that started without asking), the agent answers those your request
+  already answers and asks you only the rest.
 
 - The agent sizes a research run to the request instead of leaving the
   depth at your default: a single fact, date, version or definition runs

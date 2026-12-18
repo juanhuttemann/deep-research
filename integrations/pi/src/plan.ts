@@ -26,6 +26,14 @@ export interface Plan {
 	[k: string]: unknown;
 }
 
+// perTopic is the pages each sub-topic reads: the plan's max_sources is
+// the run's total, which drsh shares equally among the sub-topics, floored
+// (ui.Plan.PerTopic). undefined when the plan gives no total.
+export function perTopic(plan: Plan): number | undefined {
+	const n = subTopicNames(plan).length;
+	return plan.max_sources && n ? Math.max(Math.floor(plan.max_sources / n), 1) : undefined;
+}
+
 export function subTopicNames(plan: Plan): string[] {
 	return (plan.sub_topics ?? []).map((t) => t.name);
 }
@@ -81,9 +89,9 @@ export function planRows(plan: Plan, planned?: number): PlanRow[] {
 	if (plan.depth?.label) budget.push(`${plan.depth.label.toLowerCase()} depth`);
 	if (planned !== undefined && planned !== n) {
 		budget.push("pages per topic recalculated when the run starts");
-	} else if (plan.max_sources && n) {
-		const per = Math.max(Math.floor(plan.max_sources / n), 1);
-		budget.push(`${per} page${per === 1 ? "" : "s"} per topic`);
+	} else {
+		const per = perTopic(plan);
+		if (per !== undefined) budget.push(`${per} page${per === 1 ? "" : "s"} per topic`);
 	}
 	budget.push(`follow-ups ${plan.no_follow_ups ? "off" : "on"}`);
 	const rows = [row("title", 0, "Plan: ", `${n} sub-topic${n === 1 ? "" : "s"}${plan.question ? ` for "${plan.question}"` : ""}`), row("budget", 2, "", budget.join(" · "))];

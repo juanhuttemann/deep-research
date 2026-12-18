@@ -23,6 +23,10 @@ export interface Hooks {
 	// review shows the plan for editing; absent unless a review was asked for.
 	// refine has drsh change the plan given as text asks.
 	review?(plan: unknown, refine: (plan: unknown, text: string) => Promise<Refined>): Promise<unknown | "stop">;
+	// show shows the plan of a run not reviewed, as it starts, so the user
+	// sees what it searches and can stop it: a run that started without
+	// asking. Not called when a review is.
+	show?(plan: unknown): void;
 }
 
 // Refined is the changed plan, or why there is none: the review goes on with
@@ -175,7 +179,10 @@ async function clarify(c: Call, run: NewRun, details: ResearchDetails): Promise<
 		return {
 			text: [
 				"The question leaves open what to research. Nothing was searched yet.",
-				"Ask the user these questions, then call deep_research again with the same parameters and answers set to [{question, answer}] (an answer may be left out):",
+				// Answered from the conversation where the user already said
+				// it: put to them again, a run that started without asking
+				// would stop them for what their request had answered.
+				"Answer each of these questions from what the user already said in this conversation where it does; ask the user only the rest. Do not guess an answer they did not give. Then call deep_research again with the same parameters and answers set to [{question, answer}] (an answer may be left out):",
 				...list,
 			].join("\n"),
 			details,
@@ -199,7 +206,8 @@ async function planned(c: Call, run: NewRun, review: boolean, details: ResearchD
 	if (run.plan !== undefined) {
 		return withPlan(c, run, run.plan);
 	}
-	if (!review || !c.hooks.review) {
+	const reviewer = review ? c.hooks.review : undefined;
+	if (!reviewer && !c.hooks.show) {
 		return newRunArgs(c.settings, run, c.reports, "run");
 	}
 	enter(details, "plan");
@@ -207,6 +215,12 @@ async function planned(c: Call, run: NewRun, review: boolean, details: ResearchD
 	const r = await stage(c, details, newRunArgs(c.settings, run, c.reports, "plan"));
 	const failed = failedStage(details, r, "planning");
 	if (failed) return failed;
+	// Planned as its own step, to be shown before it runs: the run then
+	// goes on that plan, so nothing is planned twice.
+	if (!reviewer) {
+		c.hooks.show?.(r.plan);
+		return withPlan(c, run, r.plan);
+	}
 	// An instant plan is not reviewed, as drsh's own brief does not ask: it
 	// searches the question as asked, and drsh puts any plan marked instant
 	// back to that, so an edited sub-topic did nothing.
@@ -214,7 +228,7 @@ async function planned(c: Call, run: NewRun, review: boolean, details: ResearchD
 		return withPlan(c, run, r.plan);
 	}
 	waiting(c, details);
-	const plan = await c.hooks.review(r.plan, (p, text) => refine(c, details, p, text));
+	const plan = await reviewer(r.plan, (p, text) => refine(c, details, p, text));
 	if (plan === "stop") {
 		return stopped(details, "the plan was declined");
 	}
