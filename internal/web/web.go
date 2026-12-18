@@ -87,12 +87,42 @@ func isCheckpoint(name string) bool {
 	return strings.HasSuffix(name, checkpointSuffix) && path.Base(name) == name && !strings.ContainsAny(name, `/\`)
 }
 
-// isRunName reports whether name is a finished run's .json directly in the
-// reports directory: a bare file name, and not a checkpoint or a trace,
-// which hold no report.
+// isRunName reports whether name is a finished run's .json in the reports
+// directory: in the run's own folder, "<stem>/<stem>.json", as ui saves one,
+// or a bare file name, as runs were once saved; never a checkpoint or a
+// trace, which hold no report. One validated level, never a path.
 func isRunName(name string) bool {
+	if dir, file, nested := strings.Cut(name, "/"); nested {
+		if !isRunFolder(dir) || file != dir+".json" {
+			return false
+		}
+		name = file
+	}
 	return strings.HasSuffix(name, ".json") && path.Base(name) == name && !strings.ContainsAny(name, `/\`) &&
 		!isCheckpoint(name) && !strings.HasSuffix(name, ".trace.json")
+}
+
+// isRunFolder reports whether dir can be a run's folder in the reports
+// directory: one plain name, not a replay's directory, a watched run's
+// prefix or a hidden one.
+func isRunFolder(dir string) bool {
+	return dir != "" && dir != "." && dir != ".." && path.Base(dir) == dir && !strings.ContainsAny(dir, `/\`) &&
+		dir != replayDir && dir+"/" != watchPrefix && !strings.HasPrefix(dir, ".")
+}
+
+// runInFolder is the name of the run saved in the reports directory's
+// folder e, "<dir>/<dir>.json", or "" when it holds none. A link is not
+// taken for a run's folder or for the run in it: the application never
+// writes one there.
+func runInFolder(fsys fs.FS, e fs.DirEntry) string {
+	if !e.IsDir() || !isRunFolder(e.Name()) {
+		return ""
+	}
+	name := e.Name() + "/" + e.Name() + ".json"
+	if fi, err := fs.Lstat(fsys, name); err != nil || !fi.Mode().IsRegular() {
+		return ""
+	}
+	return name
 }
 
 // RunFunc runs one request and writes its JSONL events to w, ending with the
@@ -600,7 +630,7 @@ func numberRuns(out []run) {
 	parts := make([][]string, len(out))
 	for i, r := range out {
 		if !r.Interrupted {
-			if parts[i] = slugRun.FindStringSubmatch(r.Name); parts[i] != nil {
+			if parts[i] = slugRun.FindStringSubmatch(path.Base(r.Name)); parts[i] != nil {
 				bases[parts[i][1]]++
 			}
 		}
@@ -656,26 +686,7 @@ func (s *Server) listRuns() ([]run, error) {
 	s.mu.Unlock()
 	out := []run{}
 	for _, e := range entries {
-		name := e.Name()
-		interrupted := isCheckpoint(name)
-		if e.IsDir() || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".trace.json") ||
-			(interrupted && (!e.Type().IsRegular() || active || s.checkpointLocked(name))) {
-			continue
-		}
-		if info, err := e.Info(); err == nil {
-			r := run{Name: name, Modified: info.ModTime(), Interrupted: interrupted}
-			if interrupted {
-				if !s.validCheckpoint(name) {
-					continue
-				}
-			} else {
-				h, ok := s.runHead(name)
-				if !ok {
-					continue
-				}
-				r.Title, r.question, r.Written = h.title, h.question, r.Modified
-				r.Modified = s.lastAsked(name, r.Modified)
-			}
+		if r, ok := s.listedRun(e, active); ok {
 			out = append(out, r)
 		}
 	}
@@ -683,6 +694,34 @@ func (s *Server) listRuns() ([]run, error) {
 	// Numbered before any search or cut, so a run keeps its number in both.
 	numberRuns(out)
 	return out, nil
+}
+
+// listedRun is the run the reports directory's entry e is, and whether it is
+// one Recent runs lists: a finished run's .json, saved flat or in its folder
+// (runInFolder), or a checkpoint no run holds, unless one is active.
+func (s *Server) listedRun(e fs.DirEntry, active bool) (run, bool) {
+	name := e.Name()
+	info, err := e.Info()
+	if e.IsDir() {
+		name = runInFolder(s.reports, e)
+		info, err = fs.Stat(s.reports, name)
+	}
+	interrupted := isCheckpoint(name)
+	if err != nil || name == "" || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".trace.json") ||
+		(interrupted && (!e.Type().IsRegular() || active || s.checkpointLocked(name))) {
+		return run{}, false
+	}
+	r := run{Name: name, Modified: info.ModTime(), Interrupted: interrupted}
+	if interrupted {
+		return r, s.validCheckpoint(name)
+	}
+	h, ok := s.runHead(name)
+	if !ok {
+		return run{}, false
+	}
+	r.Title, r.question, r.Written = h.title, h.question, r.Modified
+	r.Modified = s.lastAsked(name, r.Modified)
+	return r, true
 }
 
 // lastAsked is when the run written at written was last asked about, if it
@@ -724,6 +763,7 @@ var possessive = regexp.MustCompile(`(\w) s\b`)
 // dashes as spaces and "word s" also as "word's". A run whose head records
 // no question is found by the words the list shows for it.
 func nameWords(name string) string {
+	name = path.Base(name)
 	if p := slugRun.FindStringSubmatch(name); p != nil {
 		name = p[1][:len(p[1])-33]
 	}

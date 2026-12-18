@@ -138,9 +138,21 @@ func TestPriorRunForThePlansReview(t *testing.T) {
 	if _, ok := priorRun(context.Background(), root, ownPath)("Why is the sea salty?"); ok {
 		t.Error("an unrelated question named a prior run")
 	}
-	// A run below the reports directory is not in /resume's list.
-	if hint := openHint(withSession(context.Background()), root, kb.Asked{Path: "pi-run/b.json", State: kb.StateComplete}); hint != "" {
-		t.Errorf("nested run hint = %q", hint)
+}
+
+// /resume lists the reports directory's own runs, flat or in their folder:
+// the session's hint names it for those, and for nothing below them.
+func TestOpenHintNamesResumeForARunInItsFolder(t *testing.T) {
+	ctx, root := withSession(context.Background()), t.TempDir()
+	for path, want := range map[string]string{
+		"b.json":          "Esc, then /resume to open it",
+		"b-2/b-2.json":    "Esc, then /resume to open it",
+		"pi-run/b.json":   "",
+		"pi-run/b/b.json": "",
+	} {
+		if hint := openHint(ctx, root, kb.Asked{Path: path, State: kb.StateComplete}); hint != want {
+			t.Errorf("openHint(%s) = %q, want %q", path, hint, want)
+		}
 	}
 }
 

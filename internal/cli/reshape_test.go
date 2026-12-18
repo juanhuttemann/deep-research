@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -82,6 +83,13 @@ func checkedRun(t *testing.T, change func(*ui.Meta)) (path string, a *reshapeStu
 		Config: agent.Config{ModelCallTimeout: time.Second}}}
 }
 
+// rewriteOf is where the nth run of checkedRun's question is saved in the
+// reports directory of the run at path: in a folder of its own.
+func rewriteOf(path string, n int) string {
+	stem := ui.Stem("Is Acme worth it?") + "-" + strconv.Itoa(n)
+	return filepath.Join(ui.ReportsDir(path), stem, stem+".json")
+}
+
 func TestReshapeCommand(t *testing.T) {
 	path, a, deps := checkedRun(t, nil)
 	var out, errOut bytes.Buffer
@@ -98,7 +106,7 @@ func TestReshapeCommand(t *testing.T) {
 	if !strings.Contains(out.String(), "The rewritten report.") {
 		t.Errorf("printed %q", out.String())
 	}
-	saved := strings.TrimSuffix(path, ".json") + "-2.json"
+	saved := rewriteOf(path, 2)
 	m, err := ui.LoadMeta(saved)
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +193,7 @@ func TestSessionReshapeTyped(t *testing.T) {
 	if len(a.prompts) != 1 || a.others != 0 {
 		t.Fatalf("report calls %d, other calls %d: %s", len(a.prompts), a.others, errOut.String())
 	}
-	m, err := ui.LoadMeta(strings.TrimSuffix(path, ".json") + "-2.json")
+	m, err := ui.LoadMeta(rewriteOf(path, 2))
 	if err != nil || m.ReportSpec != (ui.ReportSpec{Format: "brief", Words: 400, Tables: "none"}) {
 		t.Errorf("saved %+v, %v", m, err)
 	}
@@ -218,7 +226,7 @@ func TestSessionReshapePicked(t *testing.T) {
 	if want := []string{"detailed", "450", "many"}; !slices.Equal(opened, want) {
 		t.Errorf("pickers opened on %v, want %v", opened, want)
 	}
-	m, err := ui.LoadMeta(strings.TrimSuffix(path, ".json") + "-2.json")
+	m, err := ui.LoadMeta(rewriteOf(path, 2))
 	if err != nil || m.ReportSpec != (ui.ReportSpec{Format: "brief", Words: 450, Tables: "none"}) {
 		t.Fatalf("saved %+v, %v: %s", m, err, errOut.String())
 	}
@@ -257,7 +265,7 @@ func TestWebReshapeRunsTheCommand(t *testing.T) {
 	if len(a.prompts) != 1 || a.others != 0 || !strings.Contains(out.String(), `"status":"complete"`) {
 		t.Fatalf("report calls %d, other calls %d:\n%s", len(a.prompts), a.others, out.String())
 	}
-	m, err := ui.LoadMeta(strings.TrimSuffix(path, ".json") + "-2.json")
+	m, err := ui.LoadMeta(rewriteOf(path, 2))
 	if err != nil || m.ReportSpec != (ui.ReportSpec{Format: "table"}) {
 		t.Errorf("saved %+v, %v", m, err)
 	}
@@ -305,7 +313,7 @@ func captures(t *testing.T, dir string) (captures, runs int) {
 // deleting the one marked would lose the pages.
 func TestKnowledgeBaseCountsOneReshapeOfAFailedRun(t *testing.T) {
 	path, _, deps := checkedRun(t, func(m *ui.Meta) { m.Error = "report writing failed: timeout" })
-	dir, stem := filepath.Dir(path), strings.TrimSuffix(path, ".json")
+	dir := filepath.Dir(path)
 	if n, _ := captures(t, dir); n != 0 {
 		t.Fatalf("the failed run's page is found %d times, want 0", n)
 	}
@@ -315,18 +323,18 @@ func TestKnowledgeBaseCountsOneReshapeOfAFailedRun(t *testing.T) {
 	if n, runs := captures(t, dir); n != 1 || runs != 2 {
 		t.Errorf("two reshapes: the page is found %d times over %d runs, want 1 over 2", n, runs)
 	}
-	for _, gone := range []string{"-2", "-3"} {
-		saved, err := os.ReadFile(stem + gone + ".json")
+	for _, gone := range []string{rewriteOf(path, 2), rewriteOf(path, 3)} {
+		saved, err := os.ReadFile(gone)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Remove(stem + gone + ".json"); err != nil {
+		if err := os.Remove(gone); err != nil {
 			t.Fatal(err)
 		}
 		if n, runs := captures(t, dir); n != 1 || runs != 2 {
 			t.Errorf("without %s: the page is found %d times over %d runs, want 1 over 2", gone, n, runs)
 		}
-		if err := os.WriteFile(stem+gone+".json", saved, 0o600); err != nil {
+		if err := os.WriteFile(gone, saved, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -371,7 +379,13 @@ func TestReshapeOfAReplayStaysAReplay(t *testing.T) {
 			wantReshapeListed(t, deps, moved, !tc.want)
 			// The rewrite's own rewrite, under a history with neither.
 			deps.Config.DataFile = filepath.Join(t.TempDir(), "other.jsonl")
-			wantReshapeListed(t, deps, strings.TrimSuffix(moved, ".json")+"-2.json", !tc.want)
+			// A replay's is kept flat beside it; any other run's goes in a
+			// folder of its own, whatever its directory is called.
+			next := rewriteOf(moved, 2)
+			if tc.want {
+				next = strings.TrimSuffix(moved, ".json") + "-2.json"
+			}
+			wantReshapeListed(t, deps, next, !tc.want)
 		})
 	}
 }

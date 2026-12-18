@@ -15,8 +15,12 @@ import (
 const replayDir = "replay"
 
 // isReportName is isRunName, for a replay's run as well: "replay/x.json".
+// A replay is saved flat, never in a folder of its own.
 func isReportName(name string) bool {
-	return isRunName(strings.TrimPrefix(name, replayDir+"/"))
+	if rest, ok := strings.CutPrefix(name, replayDir+"/"); ok {
+		return !strings.Contains(rest, "/") && isRunName(rest)
+	}
+	return isRunName(name)
 }
 
 // compare lists the other finished runs of the named run's question, newest
@@ -81,11 +85,11 @@ func (s *Server) runsAsking(dir, question string) ([]run, error) {
 	}
 	var out []run
 	for _, e := range entries {
-		info, err := e.Info()
-		if err != nil || e.IsDir() || !isRunName(e.Name()) {
+		base, info, ok := s.runEntry(dir, e)
+		if !ok {
 			continue
 		}
-		name := e.Name()
+		name := base
 		if dir != "." {
 			name = dir + "/" + name
 		}
@@ -93,7 +97,7 @@ func (s *Server) runsAsking(dir, question string) ([]run, error) {
 		if !ok || h.question != question {
 			continue
 		}
-		out = append(out, run{Name: e.Name(), Modified: info.ModTime(), Title: h.title})
+		out = append(out, run{Name: base, Modified: info.ModTime(), Title: h.title})
 	}
 	// Numbered by the file's own name, as Recent runs numbers them, then
 	// named by where it is.
@@ -104,4 +108,24 @@ func (s *Server) runsAsking(dir, question string) ([]run, error) {
 		}
 	}
 	return slices.DeleteFunc(out, func(o run) bool { return !s.hasReport(o.Name) }), nil
+}
+
+// runEntry is the finished run e is in dir, by its name there, and its
+// file's info: a .json saved flat, or, in the reports directory itself, the
+// run in a folder of its own (runInFolder). A replay is never in one.
+func (s *Server) runEntry(dir string, e fs.DirEntry) (string, fs.FileInfo, bool) {
+	name := e.Name()
+	if e.IsDir() {
+		if dir != "." {
+			return "", nil, false
+		}
+		name = runInFolder(s.reports, e)
+		if name == "" {
+			return "", nil, false
+		}
+		info, err := fs.Stat(s.reports, name)
+		return name, info, err == nil
+	}
+	info, err := e.Info()
+	return name, info, err == nil && isRunName(name)
 }

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -85,7 +86,9 @@ func TestReshapeMakesOneReportCall(t *testing.T) {
 	if !strings.Contains(got.Report, "Acme is fast enough") {
 		t.Errorf("the report lost the checked answer:\n%s", got.Report)
 	}
-	stem := strings.TrimSuffix(path, ".json") + "-2"
+	// In a folder of its own beside the run it came from.
+	name := strings.TrimSuffix(filepath.Base(path), ".json") + "-2"
+	stem := filepath.Join(filepath.Dir(path), name, name)
 	if want := []string{stem + ".md", stem + ".pdf", stem + ".json"}; !slices.Equal(res.Paths(), want) {
 		t.Errorf("wrote %v, want %v", res.Paths(), want)
 	}
@@ -124,9 +127,8 @@ func TestReshapeSavesTheRunsEvidence(t *testing.T) {
 	}
 }
 
-// A chart's file is named by its drawing, so the new report's is the source
-// run's own: it was written over, with the same bytes. One that is missing is
-// drawn again.
+// A chart's file is named by its drawing, and the new report's is drawn in
+// its own folder: the source run's is left as it is, never written over.
 func TestReshapeLeavesTheRunsChartAlone(t *testing.T) {
 	for name, served := range map[string]bool{"by path": false, "in the served directory": true} {
 		t.Run(name, func(t *testing.T) {
@@ -143,20 +145,23 @@ func TestReshapeLeavesTheRunsChartAlone(t *testing.T) {
 				o.OutRoot = root
 			}
 			file := filepath.Join(filepath.Dir(path), chart.File)
-			reshape := func() os.FileInfo {
-				t.Helper()
-				res, err := Reshape(t.Context(), o, path, m)
-				if err != nil || !slices.Equal(res.ChartPaths, []string{file}) {
-					t.Fatalf("charts = %v, %v; want %s", res.ChartPaths, err, file)
-				}
-				st, err := os.Stat(file)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return st
+			if err := os.WriteFile(file, compute.SVG(chartOf(chart)), 0o644); err != nil {
+				t.Fatal(err)
 			}
-			if drawn, after := reshape(), reshape(); !os.SameFile(drawn, after) {
-				t.Error("the run's chart was replaced")
+			before, err := os.Stat(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := Reshape(t.Context(), o, path, m)
+			own := filepath.Join(filepath.Dir(res.JSONPath), chart.File)
+			if err != nil || !slices.Equal(res.ChartPaths, []string{own}) {
+				t.Fatalf("charts = %v, %v; want %s", res.ChartPaths, err, own)
+			}
+			if svg, err := os.ReadFile(own); err != nil || !bytes.Equal(svg, compute.SVG(chartOf(chart))) {
+				t.Errorf("the new report's chart: %v", err)
+			}
+			if after, err := os.Stat(file); err != nil || !os.SameFile(before, after) || !after.ModTime().Equal(before.ModTime()) {
+				t.Errorf("the run's chart was replaced: %v", err)
 			}
 		})
 	}
@@ -168,7 +173,7 @@ func TestReshapeOfAReshape(t *testing.T) {
 	w := &reportWriter{fakeAssistant: fakeAssistant{summary: "## Why\n\nFast."}}
 	second, res := reshapeTo(t, w, path, m, ReportSpec{Format: "brief"})
 	third, res3 := reshapeTo(t, w, res.JSONPath, second, ReportSpec{Format: "table"})
-	if filepath.Base(res.JSONPath) != third.ReshapedFrom.Run || !strings.HasSuffix(res3.JSONPath, "-3.json") {
+	if RunName(res.JSONPath) != third.ReshapedFrom.Run || !strings.HasSuffix(res3.JSONPath, "-3.json") {
 		t.Errorf("saved as %s, from %+v", res3.JSONPath, third.ReshapedFrom)
 	}
 }

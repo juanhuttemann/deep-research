@@ -620,7 +620,8 @@ func webArgs(r web.Request, reports string, cfg config.Config) ([]string, io.Rea
 		return []string{"--jsonl", "--resume=" + filepath.Join(reports, r.Resume), "--reports=" + reports}, strings.NewReader(""), nil
 	}
 	if r.Reshape != "" {
-		// web accepts only a run's bare name in the reports directory; joined
+		// web accepts only a run's name in the reports directory, bare or in
+		// its folder ("<stem>/<stem>.json"); joined
 		// to it, and after "--", it cannot read as a flag.
 		args, err := webSettingArgs(r.Settings, cfg)
 		if err != nil {
@@ -1184,19 +1185,21 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 		NoColor:           noColor || os.Getenv("NO_COLOR") != "",
 		OutDir:            outDir,
 		OutRoot:           rec.ServedRoot(),
-		Input:             cmd.InOrStdin(),
-		Stdout:            cmd.OutOrStdout(),
-		Stderr:            cmd.ErrOrStderr(),
-		Plan:              st.plan,
-		PlanOnly:          planOnly,
-		Refine:            refine,
-		OnPlan:            recordPlan(rec),
-		Domains:           domains,
-		Clarify:           !rs.NoClarify,
-		ClarifyOnly:       clarifyOnly,
-		Answers:           given,
-		Revisit:           revisits,
-		PriorRun:          priorRun(ctx, outDir, rec.CheckpointPath),
+		// A replay is kept flat in reports/replay, which is read one level deep.
+		Flat:        st.replay,
+		Input:       cmd.InOrStdin(),
+		Stdout:      cmd.OutOrStdout(),
+		Stderr:      cmd.ErrOrStderr(),
+		Plan:        st.plan,
+		PlanOnly:    planOnly,
+		Refine:      refine,
+		OnPlan:      recordPlan(rec),
+		Domains:     domains,
+		Clarify:     !rs.NoClarify,
+		ClarifyOnly: clarifyOnly,
+		Answers:     given,
+		Revisit:     revisits,
+		PriorRun:    priorRun(ctx, outDir, rec.CheckpointPath),
 	})
 	if err != nil {
 		res.Checkpoint = checkpointLeft(rec)

@@ -473,20 +473,22 @@ func WriteCharts(a *agent.Analysis, dir string) ([]string, error) {
 	return paths, nil
 }
 
-// writeChartsInRoot is WriteCharts bound to an open os.Root directory handle.
-func writeChartsInRoot(a *agent.Analysis, root *os.Root, dir string) ([]string, error) {
+// writeChartsInRoot is WriteCharts bound to an open os.Root directory handle:
+// into sub in it ("." for the root itself), whose path is dir.
+func writeChartsInRoot(a *agent.Analysis, root *os.Root, dir, sub string) ([]string, error) {
 	var paths []string
 	for name, c := range drawnCharts(a) {
 		svg := compute.SVG(c)
 		if chartFileName(svg) != name {
 			return paths, fmt.Errorf("chart %s does not match its drawing", name)
 		}
-		if have, err := root.ReadFile(name); err != nil || !bytes.Equal(have, svg) {
-			if err := writeAtomicInRoot(root, name, svg); err != nil {
+		rel := filepath.Join(sub, name)
+		if have, err := root.ReadFile(rel); err != nil || !bytes.Equal(have, svg) {
+			if err := writeAtomicInRoot(root, rel, svg); err != nil {
 				return paths, err
 			}
 		}
-		paths = append(paths, filepath.Join(dir, name))
+		paths = append(paths, filepath.Join(dir, rel))
 	}
 	slices.Sort(paths)
 	return paths, nil

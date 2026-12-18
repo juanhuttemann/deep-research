@@ -341,13 +341,20 @@ func (e *Edits) clone() *Edits {
 // UndoRevision takes back the last save, made at head, and returns the
 // revision it undid and, on success, the edits as the undo left them, read
 // under its lock (see SaveRevision): their Active is the revision now in
-// effect. The undone revision is kept in the history, as its exports are.
+// effect. The undone revision's text is kept in the history; its exports
+// are deleted.
 func UndoRevision(path string, m *Meta, head int) (undone int, snap *Edits, err error) {
 	return undoRevisionIn(runFiles{path: path}, m, head)
 }
 
 // undoRevisionIn is UndoRevision of the run in f.
+//
+// The undone revision's exports are deleted, and its history no longer names
+// them: nothing can put it in effect again (a save of the same text is a
+// new revision), so they were files nothing reached. Its text stays in the
+// history.
 func undoRevisionIn(f runFiles, m *Meta, head int) (undone int, snap *Edits, err error) {
+	var exports []string
 	err = withEditsLock(f, m, func(e *Edits) (bool, error) {
 		if err := sameRun(f, m); err != nil {
 			return false, err
@@ -361,13 +368,38 @@ func undoRevisionIn(f runFiles, m *Meta, head int) (undone int, snap *Edits, err
 		undone = e.Stack[len(e.Stack)-1]
 		e.Stack = e.Stack[:len(e.Stack)-1]
 		e.Head++
+		if r := e.revision(undone); r != nil {
+			exports = []string{r.MD, r.PDF}
+			r.MD, r.PDF = "", ""
+		}
 		snap = e.clone()
 		return true, nil
 	})
 	if err != nil {
 		return 0, nil, err
 	}
+	// Once the history no longer names them, so a failed write of it never
+	// leaves a revision in effect with its files gone.
+	f.removeExports(exports)
 	return undone, snap, nil
+}
+
+// removeExports deletes the run's revision exports named, best effort. A
+// name is only taken as the history gives it when it is one of this run's
+// export names, in its folder: the .edits is not trusted to name any other
+// file.
+func (f runFiles) removeExports(names []string) {
+	dir := filepath.Dir(f.path)
+	for _, n := range names {
+		if n == "" || !isRevisionExport(f.path, n) {
+			continue
+		}
+		if f.root != nil {
+			_ = f.root.Remove(filepath.Join(dir, n))
+		} else {
+			_ = os.Remove(filepath.Join(dir, n))
+		}
+	}
 }
 
 // editsLockWait bounds waiting for another session's save, and an older

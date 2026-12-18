@@ -483,7 +483,9 @@ func writeAtomicInRoot(root *os.Root, name string, data []byte) error {
 	if statErr == nil {
 		perm = st.Mode().Perm()
 	}
-	tmpName := fmt.Sprintf(".%s.%d.tmp", name, rand.Int64())
+	// Beside the file, in its own folder: a run's files are named
+	// "<stem>/<stem>.json", and ".<stem>/…" is no folder at all.
+	tmpName := filepath.Join(filepath.Dir(name), fmt.Sprintf(".%s.%d.tmp", filepath.Base(name), rand.Int64()))
 	tmp, err := root.OpenFile(tmpName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 	if err != nil {
 		return err
@@ -507,11 +509,6 @@ func writeAtomicInRoot(root *os.Root, name string, data []byte) error {
 // stagedHook, set only by tests, sees the file beside the report once the
 // report is written into it, before it is renamed over the report.
 var stagedHook func(name string)
-
-func writePDFAt(res *agent.ResearchResult, path string) error {
-	_, sub := ReportTitle(res.Title, res.Question)
-	return writeAtomic(path, buildReportPDF(MarkdownReport(res), sub, drawnCharts(res.Analysis)))
-}
 
 // ReadingMarkdown is the reader's answers to the clarifying questions, each
 // under the question it answered, "" when none were given. A report written
@@ -786,16 +783,16 @@ var runSuffixes = []string{".json", ".md", ".pdf", ".chat.jsonl", ".edits", ".tr
 // The slug ends in a digest, so "-N" never lands on another question's.
 // A replay is saved the same way, in a directory of its own: written over
 // the one before it, two models' replays of one trace could not be compared.
+//
+// This is the flat layout, every file in dir, which only replays keep;
+// claimRunDir gives every other run a folder of its own.
 func claimStem(dir, question string, write func(stem string) error) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	base := slug(question)
 	for n := 1; ; n++ {
-		stem := base
-		if n > 1 {
-			stem = fmt.Sprintf("%s-%d", base, n)
-		}
+		stem := numberedStem(base, n)
 		// Checked before the lock as well as under it: a stem a run owns is
 		// passed over without taking its lock, which a crash may have left
 		// broken.
@@ -821,12 +818,54 @@ func claimStem(dir, question string, write func(stem string) error) error {
 	}
 }
 
+// numberedStem is the stem of a question's nth run: its slug, then
+// "<slug>-N".
+func numberedStem(base string, n int) string {
+	if n > 1 {
+		return fmt.Sprintf("%s-%d", base, n)
+	}
+	return base
+}
+
+// claimRunDir makes the folder a run is saved in, "<dir>/<stem>/", and runs
+// write with the run's name in dir, "<stem>/<stem>": its files keep the
+// stem, so one downloaded or copied out still says what it is of, and every
+// file named from the .json's path (chat log, edits, revisions, trace) lands
+// in the folder too. The stem is claimStem's, past any taken by an older
+// run's flat files as well as by a folder. Making the folder claims it: two
+// runs saving at once cannot both make it, so no lock is needed, and the
+// run is not listed until its .json is written last.
+func claimRunDir(dir, question string, write func(name string) error) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	base := slug(question)
+	for n := 1; ; n++ {
+		stem := numberedStem(base, n)
+		taken, err := stemTaken(filepath.Join(dir, stem))
+		if err != nil {
+			return err
+		}
+		if taken {
+			continue
+		}
+		switch err := os.Mkdir(filepath.Join(dir, stem), 0o755); {
+		case errors.Is(err, fs.ErrExist):
+			continue
+		case err != nil:
+			return err
+		}
+		return write(filepath.Join(stem, stem))
+	}
+}
+
 // stemTaken reports whether a run owns any file at stem, a revision's
 // export among them: a new run's first revision was written over one left
-// without its .edits, and its download link served the new text. A file
-// that cannot be looked at is an error, not a stem taken or free.
+// without its .edits, and its download link served the new text. Anything
+// named stem itself is a run's folder, or in the way of one. A file that
+// cannot be looked at is an error, not a stem taken or free.
 func stemTaken(stem string) (bool, error) {
-	for _, suffix := range runSuffixes {
+	for _, suffix := range append([]string{""}, runSuffixes...) {
 		_, err := os.Lstat(stem + suffix)
 		if err == nil {
 			return true, nil
@@ -851,10 +890,7 @@ func stemTaken(stem string) (bool, error) {
 func claimStemInRoot(root *os.Root, question string, write func(stem string) error) error {
 	base := slug(question)
 	for n := 1; ; n++ {
-		stem := base
-		if n > 1 {
-			stem = fmt.Sprintf("%s-%d", base, n)
-		}
+		stem := numberedStem(base, n)
 		taken, err := stemTakenInRoot(root, stem)
 		if err != nil {
 			return err
@@ -877,8 +913,30 @@ func claimStemInRoot(root *os.Root, question string, write func(stem string) err
 	}
 }
 
+// claimRunDirInRoot is claimRunDir bound to an open os.Root directory handle.
+func claimRunDirInRoot(root *os.Root, question string, write func(name string) error) error {
+	base := slug(question)
+	for n := 1; ; n++ {
+		stem := numberedStem(base, n)
+		taken, err := stemTakenInRoot(root, stem)
+		if err != nil {
+			return err
+		}
+		if taken {
+			continue
+		}
+		switch err := root.Mkdir(stem, 0o755); {
+		case errors.Is(err, fs.ErrExist):
+			continue
+		case err != nil:
+			return err
+		}
+		return write(filepath.Join(stem, stem))
+	}
+}
+
 func stemTakenInRoot(root *os.Root, stem string) (bool, error) {
-	for _, suffix := range runSuffixes {
+	for _, suffix := range append([]string{""}, runSuffixes...) {
 		_, err := root.Lstat(stem + suffix)
 		if err == nil {
 			return true, nil
@@ -913,6 +971,32 @@ func condStr(s *agent.Summary, field string) string {
 		return s.Report
 	}
 	return ""
+}
+
+// InRunDir reports whether the .json at path is that of a run saved in a
+// folder of its own, "<stem>/<stem>.json" (claimRunDir), rather than
+// straight in its reports directory as runs once were.
+func InRunDir(path string) bool {
+	dir := filepath.Dir(path)
+	return dir != "." && filepath.Base(dir)+".json" == filepath.Base(path)
+}
+
+// RunName is the run whose .json is at path by its name in its reports
+// directory (ReportsDir), with forward slashes, as the page names it.
+func RunName(path string) string {
+	if InRunDir(path) {
+		return filepath.Base(filepath.Dir(path)) + "/" + filepath.Base(path)
+	}
+	return filepath.Base(path)
+}
+
+// ReportsDir is the reports directory the run whose .json is at path was
+// saved in: the parent of its folder, for a run in one.
+func ReportsDir(path string) string {
+	if InRunDir(path) {
+		return filepath.Dir(filepath.Dir(path))
+	}
+	return filepath.Dir(path)
 }
 
 // Stem is the slug a question's files start from, without extension: a

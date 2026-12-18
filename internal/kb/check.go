@@ -254,17 +254,11 @@ func termMatch(a, b string) bool {
 // readHead reads rel's head. A checkpoint records no finishing time, so
 // its date is when it was last written.
 func (a Base) readHead(root *os.Root, rel string) (Head, error) {
-	dir, name, nested := strings.Cut(rel, "/")
-	if nested {
-		sub, err := openDir(root, dir)
-		if err != nil {
-			return Head{}, err
-		}
-		defer func() { _ = sub.Close() }()
-		root = sub
-	} else {
-		name = dir
+	root, name, done, err := openParent(root, rel)
+	if err != nil {
+		return Head{}, err
 	}
+	defer done()
 	f, info, err := openEntry(root, name)
 	if err != nil {
 		return Head{}, err

@@ -160,7 +160,7 @@ func TestOutputFileHoldsTheSameReportAsTheArtifact(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read -o file: %v", err)
 	}
-	artifacts, err := filepath.Glob(filepath.Join(dir, "*.md"))
+	artifacts, err := filepath.Glob(filepath.Join(dir, "*", "*.md"))
 	if err != nil || len(artifacts) == 0 {
 		t.Fatalf("no .md artifact written: %v", err)
 	}
@@ -269,7 +269,7 @@ func TestIncompleteRunIsSavedAndFails(t *testing.T) {
 	if len(cps) != 1 || err == nil || !strings.Contains(err.Error(), "drsh --resume "+cps[0]) {
 		t.Errorf("checkpoints %v; err = %v, want the resume command naming it", cps, err)
 	}
-	if mds, _ := filepath.Glob(filepath.Join(dir, "*.md")); len(mds) != 1 {
+	if mds, _ := filepath.Glob(filepath.Join(dir, "*", "*.md")); len(mds) != 1 {
 		t.Errorf("incomplete run wrote %d .md artifacts, want 1", len(mds))
 	}
 }
@@ -1312,38 +1312,25 @@ func signalledChild() {
 // The run's .json could fail to save (a full disk, a directory in its way)
 // with only a warning, and the checkpoint was removed after it: a paid run
 // ended "complete" with nothing to ask about or resume. It now fails, says
-// so, and keeps the checkpoint. A save steps around a run's files in its
-// way, so what blocks it here is a stale edits lock that cannot be removed.
+// so, and keeps the checkpoint. A save steps around a run's files and
+// folders in its way, so what blocks it here is a reports directory it may
+// not write in, the checkpoint resumed being kept elsewhere.
 func TestUnsavedRecordKeepsTheCheckpoint(t *testing.T) {
-	first := t.TempDir()
-	if _, err := runCLI(t, first, stub{}, "-p", "q", "--silent", "--reports", first); err != nil {
-		t.Fatalf("first run: %v", err)
+	if os.Getuid() == 0 || runtime.GOOS == "windows" { // root, and Windows, write through a read-only directory
+		t.Skip("this user writes in a read-only directory")
 	}
-	records, _ := filepath.Glob(filepath.Join(first, "*.json"))
-	var record string
-	for _, r := range records {
-		if !strings.HasSuffix(r, ".partial.json") {
-			record = r
-		}
-	}
-	if record == "" {
-		t.Fatalf("no record in %v", records)
-	}
+	checkpoint := stoppedReviewedRun(t, t.TempDir())
 	dir := t.TempDir()
-	lock := filepath.Join(dir, strings.TrimSuffix(filepath.Base(record), ".json")+".edits.lock")
-	if err := os.MkdirAll(filepath.Join(lock, "x"), 0o755); err != nil {
+	if err := os.Chmod(dir, 0o555); err != nil {
 		t.Fatal(err)
 	}
-	old := time.Now().Add(-time.Hour)
-	if err := os.Chtimes(lock, old, old); err != nil {
-		t.Fatal(err)
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	out, err := runCLI(t, t.TempDir(), stub{}, "--resume", checkpoint, "--jsonl", "--reports", dir)
+	if err == nil || !strings.Contains(err.Error(), "--resume "+checkpoint) {
+		t.Fatalf("err = %v, want the run failed with its checkpoint named\n%s", err, out)
 	}
-	out, err := runCLI(t, dir, stub{}, "-p", "q", "--jsonl", "--reports", dir)
-	if err == nil || !strings.Contains(err.Error(), "--resume") {
-		t.Fatalf("err = %v, want the run failed with its checkpoint named", err)
-	}
-	if cps, _ := filepath.Glob(filepath.Join(dir, "*.partial.json")); len(cps) != 1 {
-		t.Errorf("checkpoints = %v, want the run's kept", cps)
+	if _, err := os.Stat(checkpoint); err != nil {
+		t.Errorf("checkpoint: %v, want the run's kept", err)
 	}
 	if !strings.Contains(out, `"status":"failed"`) || !strings.Contains(out, `"checkpoint"`) {
 		t.Errorf("done line does not say failed with a checkpoint:\n%s", out)
@@ -1517,10 +1504,15 @@ func TestSetupSearchSaysTheModelHasNoKey(t *testing.T) {
 // earlier run's .json, .md and .pdf and deleted its chat log and edits,
 // without a word. The earlier run now keeps its files and its name, which
 // the page's links, its downloads and the kb's capture IDs address it by,
-// and the new run is saved as "<stem>-2", its trace beside it.
+// and the new run is saved as "<stem>-2", its trace beside it, each in a
+// folder of its own.
 func TestRerunKeepsTheEarlierRun(t *testing.T) {
 	dir := t.TempDir()
 	stem, before := askedAndEditedRun(t, dir)
+	rerun := func(n int) string {
+		s := filepath.Base(stem) + "-" + strconv.Itoa(n)
+		return filepath.Join(dir, s, s)
+	}
 	if _, err := runCLI(t, dir, stub{}, "-p", "q", "--silent", "--reports", dir, "--trace"); err != nil {
 		t.Fatalf("rerun: %v", err)
 	}
@@ -1530,17 +1522,17 @@ func TestRerunKeepsTheEarlierRun(t *testing.T) {
 		}
 	}
 	for _, ext := range []string{".json", ".md", ".pdf", ".trace.json"} {
-		if _, err := os.Stat(stem + "-2" + ext); err != nil {
+		if _, err := os.Stat(rerun(2) + ext); err != nil {
 			t.Errorf("the rerun's %s: %v", ext, err)
 		}
 	}
-	if _, err := os.Stat(stem + "-2.chat.jsonl"); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(rerun(2) + ".chat.jsonl"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the rerun has a chat log it was never asked in: %v", err)
 	}
 	if _, err := runCLI(t, dir, stub{}, "-p", "q", "--silent", "--reports", dir); err != nil {
 		t.Fatalf("third run: %v", err)
 	}
-	if _, err := os.Stat(stem + "-3.json"); err != nil {
+	if _, err := os.Stat(rerun(3) + ".json"); err != nil {
 		t.Errorf("the third run: %v", err)
 	}
 }
@@ -1553,7 +1545,7 @@ func askedAndEditedRun(t *testing.T, dir string) (string, map[string][]byte) {
 	if _, err := runCLI(t, dir, stub{}, "-p", "q", "--silent", "--reports", dir, "--trace"); err != nil {
 		t.Fatalf("first run: %v", err)
 	}
-	mds, _ := filepath.Glob(filepath.Join(dir, "*.md"))
+	mds, _ := filepath.Glob(filepath.Join(dir, "*", "*.md"))
 	if len(mds) != 1 {
 		t.Fatalf("first run wrote %v", mds)
 	}
@@ -2096,7 +2088,8 @@ func dirFiles(t *testing.T, dir string) map[string]string {
 }
 
 // checkRevisionIn checks that the run at path, in dir, has the edits want
-// says are in effect: its stack, and revision 1's exports beside it.
+// says are in effect: its stack, and revision 1's exports beside it while it
+// is in effect, gone once it is undone.
 func checkRevisionIn(t *testing.T, dir, path string, stack []int) {
 	t.Helper()
 	e, err := runEdits(filepath.Join(dir, filepath.Base(path)))
@@ -2107,7 +2100,11 @@ func checkRevisionIn(t *testing.T, dir, path string, stack []int) {
 		t.Errorf("the served directory's edits = %+v, want stack %v and one revision", e, stack)
 	}
 	stem := strings.TrimSuffix(filepath.Base(path), ".json")
-	if _, err := os.Stat(filepath.Join(dir, stem+".r1.md")); err != nil {
+	_, err = os.Stat(filepath.Join(dir, stem+".r1.md"))
+	switch {
+	case len(stack) == 0 && !errors.Is(err, fs.ErrNotExist):
+		t.Errorf("the undone revision 1's .md is still in the served directory: %v", err)
+	case len(stack) > 0 && err != nil:
 		t.Errorf("revision 1's .md is not in the served directory: %v", err)
 	}
 }

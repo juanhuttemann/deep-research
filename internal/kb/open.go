@@ -35,7 +35,11 @@ func runFile(name string) bool {
 }
 
 // validPath reports whether rel names a file the knowledge base lists: a run file
-// in the root or in one of its children, written with forward slashes.
+// in the root or in one of its children, or in a run's own folder in one of
+// them ("<child>/<stem>/<stem>.json"), written with forward slashes. A
+// folder per run is how drsh saves a run, and a harness that gives each of
+// its runs a reports directory of its own (the Pi extension) puts that
+// folder one level further down.
 func validPath(rel string) bool {
 	if strings.ContainsAny(rel, "\\\x00") {
 		return false
@@ -51,8 +55,16 @@ func validPath(rel string) bool {
 		return runFile(parts[0])
 	case 2:
 		return !skipDir(parts[0]) && runFile(parts[1])
+	case 3:
+		return !skipDir(parts[0]) && runFolderFile(parts[1], parts[2])
 	}
 	return false
+}
+
+// runFolderFile reports whether file in the child directory dir is the
+// .json of a run saved in a folder of its own: the folder is named after it.
+func runFolderFile(dir, file string) bool {
+	return !skipDir(dir) && file == dir+".json" && runFile(file)
 }
 
 // plainName reports whether name is one path element validPath accepts.
@@ -126,16 +138,32 @@ func readEntry(root *os.Root, name string) ([]byte, error) {
 
 // readPath reads rel, a validPath, from root.
 func readPath(root *os.Root, rel string) ([]byte, error) {
-	dir, file, nested := strings.Cut(rel, "/")
-	if !nested {
-		return readEntry(root, rel)
-	}
-	sub, err := openDir(root, dir)
+	dir, name, done, err := openParent(root, rel)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = sub.Close() }()
-	return readEntry(sub, file)
+	defer done()
+	return readEntry(dir, name)
+}
+
+// openParent opens the directory rel is in under root, each level checked as
+// openDir checks one, and returns it with rel's last element and the func
+// that closes what was opened.
+func openParent(root *os.Root, rel string) (*os.Root, string, func(), error) {
+	dir, rest, nested := strings.Cut(rel, "/")
+	if !nested {
+		return root, rel, func() {}, nil
+	}
+	sub, err := openDir(root, dir)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	in, name, done, err := openParent(sub, rest)
+	if err != nil {
+		_ = sub.Close()
+		return nil, "", nil, err
+	}
+	return in, name, func() { done(); _ = sub.Close() }, nil
 }
 
 // listRuns is the run files under root, the root's own first and then each
@@ -185,8 +213,13 @@ func childFiles(root *os.Root, dir string, keep func(string) bool) ([]string, er
 	for _, e := range entries {
 		// The checks validPath makes of an ID's path, so a name search
 		// lists is one its ID resolves.
-		if e.Type().IsRegular() && plainName(e.Name()) && keep(e.Name()) {
-			out = append(out, e.Name())
+		switch name := e.Name(); {
+		case e.Type().IsRegular() && plainName(name) && keep(name):
+			out = append(out, name)
+		case e.IsDir() && plainName(name) && runFolderFile(name, name+".json") && keep(name+".json"):
+			if fi, err := sub.Lstat(name + "/" + name + ".json"); err == nil && fi.Mode().IsRegular() {
+				out = append(out, name+"/"+name+".json")
+			}
 		}
 	}
 	return out, nil

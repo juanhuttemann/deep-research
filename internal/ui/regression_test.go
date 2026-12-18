@@ -7797,3 +7797,116 @@ func TestSlugKeepsLettersOfEveryScript(t *testing.T) {
 		t.Error("a question with no letters needs the generic stem")
 	}
 }
+
+// Undoing a saved edit left its <stem>.r<N>.md and .pdf on disk for good:
+// nothing can put an undone revision in effect again (saving the same text
+// makes a new one), so they were files no download, page or command reached.
+// The undo now deletes them and its history no longer names them; the
+// revision's text is kept. A name the .edits gives that is not one of the
+// run's own exports is not deleted. In a run's folder and through the
+// served directory's root alike.
+func TestUndoDeletesTheUndoneRevisionsExports(t *testing.T) {
+	for _, inRoot := range []bool{false, true} {
+		undoInFolder(t, inRoot)
+	}
+}
+
+// undoInFolder saves two revisions of a run in its folder, has its .edits
+// name another run's file as the second's PDF, undoes the second and checks
+// what is left.
+func undoInFolder(t *testing.T, inRoot bool) {
+	t.Helper()
+	dir, f, m, first, second := twoRevisionsInFolder(t, inRoot)
+	folder := filepath.Join(dir, "q")
+	undone, snap, err := f.undoRevision(m, 2)
+	if err != nil || undone != 2 {
+		t.Fatalf("undo = %d, %v", undone, err)
+	}
+	if _, err := os.Stat(filepath.Join(folder, "q.r2.md")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("in root %v: the undone revision's .md is still there: %v", inRoot, err)
+	}
+	for _, kept := range []string{filepath.Join(folder, first.MD), filepath.Join(folder, first.PDF), filepath.Join(dir, "other.r1.md")} {
+		if _, err := os.Stat(kept); err != nil {
+			t.Errorf("in root %v: %s went: %v", inRoot, kept, err)
+		}
+	}
+	if r := snap.revision(2); r == nil || r.MD != "" || r.PDF != "" || r.Report != second.Report {
+		t.Errorf("in root %v: the undone revision in the history is %+v, want its text and no exports", inRoot, r)
+	}
+	if a := snap.Active(); a == nil || a.N != 1 || a.MD != first.MD {
+		t.Errorf("in root %v: in effect %+v, want revision 1 with its exports", inRoot, a)
+	}
+}
+
+// twoRevisionsInFolder saves a run in dir/q/ with two revisions, the second's
+// PDF named in its .edits as another run's file, "../other.r1.md", which is
+// there to be kept.
+func twoRevisionsInFolder(t *testing.T, inRoot bool) (dir string, f runFiles, m *Meta, first, second Revision) {
+	t.Helper()
+	dir = t.TempDir()
+	folder := filepath.Join(dir, "q")
+	if err := os.Mkdir(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m = &Meta{Question: "How do tide pools recover?", Report: "They do.", Timestamp: time.Now()}
+	data, _ := json.Marshal(m)
+	path := filepath.Join(folder, "q.json")
+	writeFiles(t, folder, string(data), "q.json")
+	writeFiles(t, dir, "keep", "other.r1.md")
+	f = runFiles{path: path}
+	if inRoot {
+		f = runFiles{root: openRoot(t, dir), path: filepath.Join("q", "q.json")}
+	}
+	first, _, err := f.saveRevision(m, 0, "They do, slowly.", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _, err = f.saveRevision(m, 1, "They do, slowly, over years.", "")
+	if err != nil || second.MD != "q.r2.md" || second.PDF != "q.r2.pdf" {
+		t.Fatalf("second revision %+v: %v", second, err)
+	}
+	e, err := LoadEdits(path, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Revisions[1].PDF = filepath.Join("..", "other.r1.md")
+	e.Run = RunID(m)
+	raw, _ := json.Marshal(e)
+	writeFiles(t, folder, string(raw), "q.edits")
+	return dir, f, m, first, second
+}
+
+// A run saved in a folder of its own keeps its conversation there,
+// "<stem>/<stem>.chat.jsonl". The first question made the log, but every
+// later read or append refused the nested name, so the second question, the
+// conversation reopened and an edit's note were all lost. A folder that is
+// a link is still refused.
+func TestAConversationInARunsFolderIsKept(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "q"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFiles(t, filepath.Join(dir, "q"), "{}", "q.json")
+	root := openRoot(t, dir)
+	name := filepath.Join("q", "q.json")
+	ours := func() (string, error) { return "", nil }
+	for _, q := range []string{"first?", "second?"} {
+		if err := AppendTurnInRoot(root, name, ours, agent.Turn{Question: q, Answer: "a"}, ""); err != nil {
+			t.Fatalf("asking %s: %v", q, err)
+		}
+	}
+	noted, err := NoteEditInRoot(root, name, ours, Note{ID: "n1", Edit: "saved revision 1"})
+	if err != nil || !noted {
+		t.Fatalf("edit note: %v, %v", noted, err)
+	}
+	turns, err := LoadTurnsInRoot(root, name, "")
+	if err != nil || len(turns) != 2 || turns[1].Question != "second?" {
+		t.Fatalf("reopened: %+v, %v; want both questions", turns, err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "q"), filepath.Join(dir, "linked")); err != nil {
+		t.Skip("no symlinks here")
+	}
+	if _, err := LoadTurnsInRoot(root, filepath.Join("linked", "q.json"), ""); err == nil {
+		t.Error("a conversation was read through a linked folder")
+	}
+}

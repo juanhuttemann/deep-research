@@ -783,20 +783,33 @@ names no other revision has, then `<name>.edits`, whose `head` counts the
 saves and undos so a proposal made at another head is refused as stale. A
 proposal's digest makes a repeated save one save, while the revision it
 became is the one in effect; after an undo the repeat is stale. The run's
-own files are never rewritten. A new run is saved under a stem nothing
-owns (`ui.claimStem`, holding that stem's edits lock while it writes the
-`.md`, `.pdf` and, last, the `.json`), so a rerun of the question never
-lands on an earlier run, nor a replay on an earlier replay. A save or undo
+own files are never rewritten. A new run is saved in a folder of its own,
+`<reports>/<stem>/`, under a stem nothing owns (`ui.claimRunDir`): neither a
+folder nor an older run's flat files hold it, and making the folder claims
+it, so two saves at once cannot share it and no lock is needed. Its charts,
+`.md`, `.pdf` and, last, `.json` are written there, every file keeping the
+stem, so the run's name in the reports directory is `<stem>/<stem>.json`
+(`ui.RunName`) and every file named from the `.json`'s path (chat log,
+edits, revision exports, trace) lands in the folder with no other rule. A
+replay is saved flat in `reports/replay` (`Options.Flat`, `ui.claimStem`,
+holding the stem's edits lock while it writes), and runs saved before the
+folders stay where they are: everything that reads a run takes both. A
+checkpoint is written before the stem is chosen, and stays flat. Either way
+a rerun of the question never lands on an earlier run, nor a replay on an
+earlier replay. An undo deletes the undone revision's exports, which
+nothing can put back in effect, and blanks their names in the history. A save or undo
 still checks that the `.json` is the run its editor read (its time, question
 and report), so an edit of a file something else replaced is refused
 (`ui.ErrReplaced`).
 
 The page deletes a finished run through `ui.DeleteRun`, all within the
-server's `os.Root`: the files of `runSuffixes`, the revision exports, then the
-charts no other `.json` there names, and the `.json` last, so a delete that
-fails partway can be asked again. It holds the run's edits lock and, before
-it, the directory's charts lock, which a run being saved holds from its charts
-to its `.json` (`Options.writeArtifacts`). The page says which run it shows,
+server's `os.Root`: the files of `runSuffixes`, the revision exports, then its
+charts, and the `.json` last, so a delete that fails partway can be asked
+again; a run in its folder then takes the folder, once it is empty. A run's
+charts in its folder are its own. A run saved flat shares the directory's,
+and takes only those no other `.json` there names: for it the delete holds,
+before the run's edits lock, the directory's charts lock, which a flat run
+being saved holds from its charts to its `.json` (`Options.writeArtifacts`). The page says which run it shows,
 by `RunID` or by the listed file's time, and another saved under the name is
 refused. `web.Server` marks the delete under way, which holds off a launch,
 and `cli.webTalks.delete` refuses while that run's editor is in use and lets
@@ -962,6 +975,16 @@ never holds a request. Links inside the directory are followed to what they
 name; the `os.Root` keeps them from leading out of it.
 `ui.Sessions` lists the reports
 directory's runs and checkpoints by the question at the head of each file.
+It, `web.Server.listRuns` and the knowledge base find a run in its folder
+as `<dir>/<dir>.json` (`ui.RunInFolder`, `web.runInFolder`; a folder that
+is a link is not taken for one) beside the `.json` files saved straight in
+the directory. The page and the API name a run by that path, one level and
+validated (`web.isRunName`: the folder named after the file, no `..`, no
+hidden or `replay` folder), always read through the `os.Root`; a watched
+run's files are `live/<id>/<file>` or `live/<id>/<stem>/<file>`. The
+knowledge base also reads a run's folder one level further down
+(`<child>/<stem>/<stem>.json`), where a run the Pi extension started is,
+each of its runs having a reports directory of its own.
 
 ## Providers
 

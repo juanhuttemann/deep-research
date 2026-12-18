@@ -106,7 +106,7 @@ func TestRevisitReadsTheChosenPageLive(t *testing.T) {
 	if !strings.Contains(stdout, `"outcome":"read"`) {
 		t.Errorf("no revisit outcome in --jsonl:\n%s", stdout)
 	}
-	records, _ := filepath.Glob(filepath.Join(out, "*.json"))
+	records, _ := filepath.Glob(filepath.Join(out, "*", "*.json"))
 	var m ui.Meta
 	for _, r := range records {
 		if data, err := os.ReadFile(r); err == nil && json.Unmarshal(data, &m) == nil && len(m.Revisits) > 0 {
@@ -143,7 +143,7 @@ func TestRevisitChecksQuotesAgainstTheLivePage(t *testing.T) {
 	if _, err := runCLI(t, out, a, "-p", "q", "--jsonl", "--clarify=off", "--reports", out, "--kb", root, "--revisit", id); err != nil {
 		t.Fatal(err)
 	}
-	records, err := filepath.Glob(filepath.Join(out, "*.json"))
+	records, err := filepath.Glob(filepath.Join(out, "*", "*.json"))
 	if err != nil || len(records) != 1 {
 		t.Fatalf("run sidecar: %v, %v", records, err)
 	}
@@ -257,7 +257,7 @@ func TestARecordedRevisitReplaysUnread(t *testing.T) {
 	if _, err := runCLI(t, out, &revisitStub{}, "-p", "q", "--silent", "--clarify=off", "--trace", "--reports", out, "--kb", root, "--revisit", id); err != nil {
 		t.Fatalf("traced run: %v", err)
 	}
-	traces, _ := filepath.Glob(filepath.Join(out, "*.trace.json"))
+	traces, _ := filepath.Glob(filepath.Join(out, "*", "*.trace.json"))
 	if len(traces) != 1 {
 		t.Fatalf("traces %v", traces)
 	}
@@ -335,7 +335,7 @@ func TestAReplaySaysTheRecordedComparison(t *testing.T) {
 	if _, err := runCLI(t, dir, &revisitStub{}, "-p", "q", "--silent", "--clarify=off", "--trace", "--reports", dir, "--kb", root, "--revisit", *res.Results[0].Best.ID); err != nil {
 		t.Fatalf("traced run: %v", err)
 	}
-	traces, _ := filepath.Glob(filepath.Join(dir, "*.trace.json"))
+	traces, _ := filepath.Glob(filepath.Join(dir, "*", "*.trace.json"))
 	a := &revisitStub{}
 	stdout, err := runCLI(t, dir, a, "--replay", traces[0], "--jsonl", "--reports", dir)
 	if err != nil || len(a.reads) != 0 {
@@ -383,7 +383,7 @@ func planFromJSONL(jsonl string) *ui.Plan {
 }
 
 func savedRevisits(dir string) []ui.RevisitOutcome {
-	records, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	records, _ := filepath.Glob(filepath.Join(dir, "*", "*.json"))
 	for _, r := range records {
 		var m ui.Meta
 		if data, err := os.ReadFile(r); err == nil && json.Unmarshal(data, &m) == nil && len(m.Revisits) > 0 {

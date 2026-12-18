@@ -27,5 +27,6 @@ func saveMarkdown(res *agent.ResearchResult, dir string) (string, error) {
 
 func savePDF(res *agent.ResearchResult, dir string) (string, error) {
 	path := filepath.Join(dir, slug(res.Question)+".pdf")
-	return path, writePDFAt(res, path)
+	_, sub := ReportTitle(res.Title, res.Question)
+	return path, writeAtomic(path, buildReportPDF(MarkdownReport(res), sub, drawnCharts(res.Analysis)))
 }

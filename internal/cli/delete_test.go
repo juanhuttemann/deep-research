@@ -136,6 +136,56 @@ func TestServeDeletesTheRunThePageShows(t *testing.T) {
 	assertNotExist(t, path)
 }
 
+// A run saved in a folder of its own is listed, read and deleted by the page
+// under its name there, "<stem>/<stem>.json", and its delete takes the
+// folder; a run saved flat beside it, as runs once were, is left. Names
+// leading out of the directory are refused.
+func TestServeDeletesARunInItsFolder(t *testing.T) {
+	dir := t.TempDir()
+	flat, err := saveMeta(ui.Meta{Question: "How do tide pools recover?", Report: "Barnacles first.", Timestamp: time.Now()}, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCLI(t, t.TempDir(), stub{}, "-p", "How do tide pools recover?", "--silent", "--reports", dir, "--trace"); err != nil {
+		t.Fatal(err)
+	}
+	stem := ui.Stem("How do tide pools recover?") + "-2"
+	name := stem + "/" + stem + ".json"
+	if _, err := os.Stat(filepath.Join(dir, stem, stem+".trace.json")); err != nil {
+		t.Fatalf("the run's trace is not in its folder: %v", err)
+	}
+	base, _ := startServeWithDone(t, dir, nil, nil)
+	var runs []struct{ Name string }
+	getJSON(t, base+"/api/runs", &runs)
+	if len(runs) != 2 || runs[0].Name != name {
+		t.Fatalf("listed %+v, want %s first", runs, name)
+	}
+	for _, bad := range []string{"..%2F" + filepath.Base(flat), stem + "%2F..%2F" + filepath.Base(flat), stem + "%2Fother.json"} {
+		if code := statusAt(t, base+"/api/revision/"+bad); code == http.StatusOK {
+			t.Errorf("revision of %s served", bad)
+		}
+	}
+	if code := statusAt(t, base+"/api/revision/"+url.PathEscape(name)); code != http.StatusOK {
+		t.Errorf("revision of %s = %d, want 200", name, code)
+	}
+	req, _ := http.NewRequest("DELETE", base+"/api/runs/"+url.PathEscape(name), nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("delete of %s = %d, want 204", name, resp.StatusCode)
+	}
+	assertNotExist(t, filepath.Join(dir, stem))
+	if _, err := os.Stat(flat); err != nil {
+		t.Errorf("the run saved flat went with it: %v", err)
+	}
+	if _, err := readInRoot(nil, dir, "../"+filepath.Base(dir)+"/"+filepath.Base(flat)); err == nil {
+		t.Error("a run named through the parent directory was read")
+	}
+}
+
 // drsh ask and the server are separate processes: a delete from the page took
 // the run from under a question the terminal was still waiting on.
 func TestAQuestionFromTheTerminalHoldsOffADelete(t *testing.T) {
@@ -312,4 +362,15 @@ func TestASaveHoldsOffADeleteUntilItIsNoted(t *testing.T) {
 	if err := del("", time.Time{}); err != nil {
 		t.Errorf("delete after the save: %v", err)
 	}
+}
+
+// statusAt is the status a GET of url answers.
+func statusAt(t *testing.T, u string) int {
+	t.Helper()
+	resp, err := http.Get(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode
 }

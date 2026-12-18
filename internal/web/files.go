@@ -40,6 +40,24 @@ func (s servedFS) Open(name string) (fs.File, error) {
 	return f, nil
 }
 
+// Lstat is fs.Lstat's: it describes a link instead of following it, so
+// the listing can tell a run's folder holding a link from one holding the
+// run.
+func (s servedFS) Lstat(name string) (fs.FileInfo, error) {
+	if !fs.ValidPath(name) {
+		return nil, &fs.PathError{Op: "lstat", Path: name, Err: fs.ErrInvalid}
+	}
+	return s.root.Lstat(name)
+}
+
+// ReadLink completes fs.ReadLinkFS, which Lstat is part of.
+func (s servedFS) ReadLink(name string) (string, error) {
+	if !fs.ValidPath(name) {
+		return "", &fs.PathError{Op: "readlink", Path: name, Err: fs.ErrInvalid}
+	}
+	return s.root.Readlink(name)
+}
+
 // refused is the error for name, whose open failed with err. A socket, or a
 // device with no driver behind it, fails to open at all (ENXIO, ENODEV,
 // EOPNOTSUPP), which the file server would answer as its own failure; it

@@ -995,9 +995,29 @@ const WATCHED = "live/";
 function isWatched(name) { return !!name && name.startsWith(WATCHED); }
 // watchedDir is where a watched run's files are named from, "" for any other.
 function watchedDir(name) { return isWatched(name) ? runDir(name) : ""; }
-// runDir is the folder of a run's name, "replay/" or "live/<id>/", "" for
-// one at the top of the reports directory: its charts are saved beside it.
+// runDir is the folder a run's files are named from, with its slash: the
+// run's own folder ("<stem>/"), a replay's directory, a watched run's
+// "live/<id>/" with either; "" for a run saved straight in the reports
+// directory.
 function runDir(name) { return name ? name.slice(0, name.lastIndexOf("/") + 1) : ""; }
+// openableRun is whether path, a run's file in the reports directory as the
+// knowledge base names it, is one the page opens: a bare name, or a run in
+// its own folder, "<stem>/<stem>.json", as the server's isRunName takes one.
+// A harness's folder of runs, one level down, is not.
+function openableRun(path) {
+  if (!path || path.includes("\\")) return false;
+  const parts = path.split("/");
+  if (parts.length === 1) return true;
+  const [dir, file] = parts;
+  return parts.length === 2 && dir !== "" && !dir.startsWith(".") && dir !== "replay" && dir !== "live" && file === dir + ".json";
+}
+// artifactName is a run's .json, at path p on the machine that saved it, by
+// its name in the reports directory: "<stem>/<stem>.json" for one saved in a
+// folder of its own, as drsh saves every run but a replay.
+function artifactName(p) {
+  const parts = p.split(/[\\/]/), base = parts.pop(), dir = parts.pop();
+  return dir && dir + ".json" === base ? dir + "/" + base : base;
+}
 function drawWatching() {
   $("watching").hidden = !watching;
   if (watching) $("setup").hidden = true;
@@ -2129,7 +2149,7 @@ function done(e) {
     // Every artifact is written straight into the reports directory, which
     // is what /reports/ serves.
     // A watched run's are in its own folder, which serve names by its id.
-    const name = (watching ? WATCHED + watching + "/" : "") + p.split(/[\\/]/).pop();
+    const name = (watching ? WATCHED + watching + "/" : "") + artifactName(p);
     if (!name.endsWith(".json") || name.endsWith(".trace.json")) continue;
     const perma = el("a", "btn sm", "permalink"); perma.href = "/?run=" + encodeURIComponent(name);
     $("files").append(perma);
@@ -2149,7 +2169,7 @@ async function exports(name, hasMd, rev, seq) {
   const stem = name.replace(/\.json$/, "");
   const edited = rev && rev.revision > 0;
   // An edit's files are named bare, in the folder of the run they are of.
-  const dir = watchedDir(name);
+  const dir = runDir(name);
   const files = { md: edited ? dir + rev.md : hasMd && stem + ".md", pdf: edited ? dir + rev.pdf : stem + ".pdf", json: name };
   const url = f => "/reports/" + encodeURIComponent(f);
   const pdf = !!files.pdf && await fetch(url(files.pdf), { method: "HEAD" }).then(r => r.ok, () => false);
@@ -2224,7 +2244,7 @@ async function showBriefPrior() {
     box.append(priorRunNote(run, !exact, exact ? data.total : 0));
     // A finished run of the reports directory's own opens as the past runs
     // open one; the plan is discarded first, as its button does.
-    if (run.state !== "stopped" && run.path && !run.path.includes("/") && !run.path.includes("\\")) {
+    if (run.state !== "stopped" && openableRun(run.path)) {
       const open = el("button", "btn sm ghost", "open");
       open.type = "button";
       open.onclick = () => { $("discard").click(); location.href = "/?run=" + encodeURIComponent(run.path); };
@@ -2657,7 +2677,7 @@ function runTitle(name) {
   // a hash appended: close enough to read, and exact enough to open. A
   // checkpoint adds the run's ID before ".partial.json", and a rerun of the
   // question "-N" after the hash.
-  const t = name.replace(/\.[0-9a-f]+\.partial\.json$/, "").replace(/\.json$/, "").replace(/-[0-9a-f]{32}(-\d+)?$/, "").replace(/-+/g, " ").replace(/(\w) s\b/g, "$1's").trim();
+  const t = name.split("/").pop().replace(/\.[0-9a-f]+\.partial\.json$/, "").replace(/\.json$/, "").replace(/-[0-9a-f]{32}(-\d+)?$/, "").replace(/-+/g, " ").replace(/(\w) s\b/g, "$1's").trim();
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 function ago(iso) {
@@ -3182,7 +3202,7 @@ async function reloadReport(run) {
 // list (meta.analysis.charts), and it is rebuilt as a fresh <img> on the
 // reports directory, nothing of the original's attributes kept but its alt.
 // run and dir are the run the text is of and the folder its files are in;
-// by default the loaded run's, as a replay's charts are in replay/ beside it.
+// by default the loaded run's, as a run's or replay's charts are beside it.
 function inert(html, run = meta, dir = runDir(askRun && askRun.name)) {
   const t = document.createElement("template");
   t.innerHTML = html;
@@ -4110,7 +4130,7 @@ function renderKBCheck(data) {
   const appendRun = r => {
     const li = el("li", "kb-run-row");
     const label = r.title || r.question || r.path;
-    const canOpen = r.state === "complete" && r.path && !r.path.includes("/") && !r.path.includes("\\");
+    const canOpen = r.state === "complete" && openableRun(r.path);
     if (canOpen) {
       const a = el("a", "", label);
       a.href = "/?run=" + encodeURIComponent(r.path);
@@ -4313,7 +4333,7 @@ if (permalink) {
   $("live").hidden = true;
   $("run-meta").hidden = true;
   $("run-title").textContent = "Research report";
-  showTitle("", runTitle(permalink.split("/").pop()));
+  showTitle("", runTitle(permalink));
   $("new").hidden = false;
   loadAudit(permalink).then(() => {
     if (!meta) return;

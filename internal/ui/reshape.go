@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
@@ -12,7 +11,8 @@ import (
 
 // ReshapeSource names the run a reshaped report was written from.
 type ReshapeSource struct {
-	// Run is that run's .json, in the same directory.
+	// Run is that run's .json, by its name in the reports directory both
+	// are in: "<stem>/<stem>.json" for a run in a folder of its own.
 	Run string `json:"run"`
 	// ID tells that run from another saved under its name since.
 	ID string `json:"id,omitempty"`
@@ -79,7 +79,7 @@ func (d *Driver) Reshape(ctx context.Context, m *Meta, spec ReportSpec) (*agent.
 // opts.Report, and saves it beside that run under a name of its own.
 func Reshape(ctx context.Context, opts Options, path string, m *Meta) (RunResult, error) {
 	o := opts.withDefaults()
-	o.OutDir = filepath.Dir(path)
+	o.OutDir = ReportsDir(path)
 	if err := CanReshape(m); err != nil {
 		return RunResult{}, err
 	}
@@ -111,7 +111,7 @@ func Reshape(ctx context.Context, opts Options, path string, m *Meta) (RunResult
 	// As saved: a verdict may name its source by its number among the
 	// findings, whose order the .json does not keep.
 	out.Pages, out.Passages = m.Pages, m.Passages
-	out.ReshapedFrom = &ReshapeSource{Run: filepath.Base(path), ID: RunID(m), Failed: strings.HasPrefix(m.Error, reportFailed)}
+	out.ReshapedFrom = &ReshapeSource{Run: RunName(path), ID: RunID(m), Failed: strings.HasPrefix(m.Error, reportFailed)}
 	res := RunResult{Report: result, Plan: &Plan{Question: m.Question, Title: m.Title, Depth: DepthMode{Key: m.Depth}, Report: o.Report}}
 	res.MDPath, res.PDFPath, res.JSONPath, res.ChartPaths = o.writeArtifacts(result, out)
 	o.announce(result, res)

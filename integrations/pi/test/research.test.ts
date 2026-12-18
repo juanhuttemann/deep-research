@@ -77,7 +77,7 @@ test("answers asked in Pi reach the run, and the run's report comes back", async
 	const sent = JSON.parse(runArgs.find((a) => a.startsWith("--answers="))!.slice("--answers=".length));
 	assert.deepEqual([sent.cost?.model_calls, sent.cost?.input_tokens], [1, 900]);
 	assert.ok(runArgs.includes("--topics=2"));
-	assert.equal(r.record?.json, join(c.reports, "run.json"));
+	assert.equal(r.record?.json, join(c.reports, "run", "run.json"));
 	assert.ok(c.updates.some((d) => d.state?.subagents.length === 2), "progress reached the view");
 });
 

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -337,7 +338,7 @@ func TestTracedRunReplaysWithoutSearching(t *testing.T) {
 		}
 	}
 	run("-p", "q", "--silent", "--reports", dir, "--trace", "--mode", "quick")
-	traces, _ := filepath.Glob(filepath.Join(dir, "*.trace.json"))
+	traces, _ := filepath.Glob(filepath.Join(dir, "*", "*.trace.json"))
 	if len(traces) != 1 || searches == 0 {
 		t.Fatalf("traced run wrote %v after %d searches", traces, searches)
 	}
@@ -518,7 +519,7 @@ func TestPlanRunsTheEditedPlan(t *testing.T) {
 	if !slices.ContainsFunc(queries, func(q string) bool { return strings.Contains(q, "Added by hand") }) {
 		t.Errorf("the added sub-topic was never searched: %q", queries)
 	}
-	traces, _ := filepath.Glob(filepath.Join(dir, "*.trace.json"))
+	traces, _ := filepath.Glob(filepath.Join(dir, "*", "*.trace.json"))
 	if len(traces) != 1 {
 		t.Fatalf("traces = %v", traces)
 	}
@@ -967,7 +968,7 @@ func assertReplacementUntouched(t *testing.T, replDir, replCP, replBody, jsonNam
 
 func assertReportServed(t *testing.T, baseURL, jsonName, wantText string) {
 	t.Helper()
-	resp, err := http.Get(baseURL + "/api/report/" + jsonName)
+	resp, err := http.Get(baseURL + "/api/report/" + url.PathEscape(jsonName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -976,7 +977,7 @@ func assertReportServed(t *testing.T, baseURL, jsonName, wantText string) {
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), wantText) {
 		t.Fatalf("GET /api/report/%s = %d %q, want 200 containing %q", jsonName, resp.StatusCode, string(body), wantText)
 	}
-	rev, err := http.Get(baseURL + "/api/revision/" + jsonName)
+	rev, err := http.Get(baseURL + "/api/revision/" + url.PathEscape(jsonName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -992,6 +993,9 @@ func assertAskAndEditRejectAfterSwap(t *testing.T, baseURL, replDir, jsonName st
 	t.Helper()
 	replReport := filepath.Join(replDir, jsonName)
 	replJSON := `{"version":"1","question":"replacement","report":"replacement report"}`
+	if err := os.MkdirAll(filepath.Dir(replReport), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(replReport, []byte(replJSON), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -1211,7 +1215,9 @@ func doneArtifactJSON(t *testing.T, jsonl string) string {
 			}
 			for _, a := range ev.Artifacts {
 				if strings.HasSuffix(a, ".json") {
-					return filepath.Base(a)
+					// By its name in the reports directory, as the page
+					// names it: "<stem>/<stem>.json".
+					return ui.RunName(a)
 				}
 			}
 		}
@@ -1241,7 +1247,7 @@ func TestWebResumeTransfersHeldLockToRecorder(t *testing.T) {
 	jsonName := doneArtifactJSON(t, out)
 	assertNotExist(t, cp, checkpointLockPath(cp))
 
-	resp, err := http.Get(baseURL + "/api/report/" + jsonName)
+	resp, err := http.Get(baseURL + "/api/report/" + url.PathEscape(jsonName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1255,7 +1261,9 @@ func TestWebResumeTransfersHeldLockToRecorder(t *testing.T) {
 // stem-2, and that the report already at stem is untouched.
 func savedBeside(t *testing.T, out, stem string) {
 	t.Helper()
-	if !strings.Contains(out, strconv.Quote(stem+"-2.md")) || !strings.Contains(out, strconv.Quote(stem+"-2.json")) {
+	// In a folder of its own: the earlier run's flat files took the stem.
+	folder := filepath.Join(stem+"-2", filepath.Base(stem)+"-2")
+	if !strings.Contains(out, strconv.Quote(folder+".md")) || !strings.Contains(out, strconv.Quote(folder+".json")) {
 		t.Errorf("done does not name the run's %s-2 files:\n%s", stem, out)
 	}
 	if data, _ := os.ReadFile(stem + ".md"); string(data) != "{}" {
@@ -1417,7 +1425,7 @@ func TestDomainsScopeTheRunAndAreTraced(t *testing.T) {
 	if want := []string{"go.dev", "pkg.go.dev"}; !slices.Equal(scoped, want) {
 		t.Errorf("scoped to %v, want %v", scoped, want)
 	}
-	traces, _ := filepath.Glob(filepath.Join(dir, "*.trace.json"))
+	traces, _ := filepath.Glob(filepath.Join(dir, "*", "*.trace.json"))
 	if len(traces) != 1 {
 		t.Fatalf("traces = %v", traces)
 	}

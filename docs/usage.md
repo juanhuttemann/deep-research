@@ -853,9 +853,9 @@ model change cannot be told apart from a change in what the web returned.
 that evidence:
 
 ```bash
-drsh -p "question" --trace          # reports/<name>.trace.json
-drsh --replay reports/<name>.trace.json
-OPENAI_MODEL=other/model drsh --replay reports/<name>.trace.json
+drsh -p "question" --trace          # reports/<name>/<name>.trace.json
+drsh --replay reports/<name>/<name>.trace.json
+OPENAI_MODEL=other/model drsh --replay reports/<name>/<name>.trace.json
 ```
 
 A replay takes its question, `--mode` and `--sources` from the trace (the
@@ -1018,10 +1018,11 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
   none. See [Rate limits](configuration.md#rate-limits).
 - Cancelling during provider connection setup also ends with `cancelled`.
 - The exit status is non-zero for `incomplete` and `failed`.
-- Artifact names come from the question. The same question asked again
-  into one directory keeps the earlier run and saves the new one as
-  `<name>-2` (then `-3`, …); the `done` event's `artifacts` name the files
-  this run wrote.
+- Artifact names come from the question, and a run's files are in a folder
+  of the same name (`<reports>/<name>/<name>.json`). The same question
+  asked again into one directory keeps the earlier run and saves the new
+  one as `<name>-2` (then `-3`, …); the `done` event's `artifacts` name the
+  files this run wrote, by their full paths.
 
 The `plan` event arrives once, before the first search, and carries the
 plan the run is about to execute in `plan`: the input `--plan` reads.
@@ -1200,7 +1201,9 @@ row with no page read, with a scraper set up, put up a notice that the
 scraper may be down, while the run can still be cancelled. A quote is highlighted where it appears verbatim; one
 the check located only after normalising markup and whitespace is marked
 located but not highlighted. The start screen lists the 50 most recent runs
-in the reports directory, and `/?run=<name>.json` opens any of them. The
+in the reports directory, and `/?run=<name>/<name>.json` opens any of them
+(`/?run=<name>.json` for a run saved straight in the directory, as runs once
+were). The
 search box beside Recent runs searches every run in the directory, not only
 those 50, as you type. It keeps the finished runs holding every word typed,
 in any case, in their headline, question or file name, as `/resume` does
@@ -1213,8 +1216,11 @@ Each of Recent runs says its confidence and blocked count after its time, as
 deletes a finished run for good. It asks first, in place of the button; keep
 or Esc leaves the run alone. The run's `.json`, `.md`, `.pdf`, `.chat.jsonl`,
 `.trace.json` and `.edits` go, with the exports of its edits
-(`<name>.r<N>.md` and `.pdf`) and the charts no other run in the directory
-uses; when another run's file cannot be read, the charts are kept. Its saved
+(`<name>.r<N>.md` and `.pdf`) and its charts, and then its folder; a file
+put in the folder by hand is left, and the folder with it. For a run saved
+straight in the directory, as runs once were, the charts that go are those
+no other run beside it uses; when another run's file cannot be read, they
+are kept. Its saved
 sources leave the [knowledge base](#kb) with it. The run's record in the
 history file stays: `drsh list` leaves it out, and `drsh list --all` labels it
 `[deleted]`. A delete is refused while a run is active, while a question about
@@ -1223,7 +1229,7 @@ saved under the same name since the page listed or opened it: reload the page
 then. A question counts wherever it was asked, `drsh ask` and the terminal
 session included. Replays have no delete, also when their own directory is the
 one served.
-(`DELETE /api/runs/<name>.json`.)
+(`DELETE /api/runs/<name>%2F<name>.json`.)
 
 It needs no terminal, so it is also the live view where the terminal UI is
 not available (Windows). Copy report, beside the views, copies the report
@@ -1354,9 +1360,9 @@ Watching is read-only:
 ## `ask`
 
 ```bash
-drsh ask reports/<run>.json -p "Which source gives the price?"
-drsh ask reports/<run>.json        # one question per line; an empty line ends it
-drsh ask reports/<run>.json --fresh -p "Which source gives the price?"  # without the earlier questions
+drsh ask reports/<run>/<run>.json -p "Which source gives the price?"
+drsh ask reports/<run>/<run>.json        # one question per line; an empty line ends it
+drsh ask reports/<run>/<run>.json --fresh -p "Which source gives the price?"  # without the earlier questions
 ```
 
 Answers follow-up questions about a finished run from what the run saved:
@@ -1427,7 +1433,10 @@ Each save is a revision, kept beside the run as `<name>.edits` with its
 own exports, `<name>.r<N>.md` and `<name>.r<N>.pdf`, which open with a note
 that they were edited and that the confidence, fact-check and sources below
 are the original run's. The run's own `.md`, `.pdf` and `.json` are never
-changed. Later questions and edits are about the revision in effect, and
+changed. Undoing a save deletes that revision's `.r<N>.md` and `.pdf`:
+nothing can put an undone revision back in effect (saving the same text
+again makes a new revision), so its files would only be left over. Its text
+stays in the `.edits` history. Later questions and edits are about the revision in effect, and
 `/resume` and the serve page show it. An unsaved edit lasts as long as the
 conversation; one made before another session saved an edit of the same
 report is dropped rather than saved over it. On the serve page each tab's
@@ -1444,9 +1453,9 @@ findings, so it does not carry the edits over.
 or table amount, from what the run already found and checked:
 
 ```bash
-drsh reshape reports/<run>.json --format brief
-drsh reshape reports/<run>.json --words 1200 --tables none
-drsh reshape reports/<run>.json --effort high     # the same shape, written again
+drsh reshape reports/<run>/<run>.json --format brief
+drsh reshape reports/<run>/<run>.json --words 1200 --tables none
+drsh reshape reports/<run>/<run>.json --effort high     # the same shape, written again
 ```
 
 It makes one model call. Nothing is searched, analyzed or fact-checked again,
@@ -1460,8 +1469,9 @@ fact-check, this needs only the run's `.json`.
 | `--effort LEVEL` | `auto` | cap how hard the call reasons |
 | `--jsonl`, `--silent`, `--no-color` | off | as for a run |
 
-The new report is saved beside the run as `<name>-2`, `-3` and so on, and the
-run's own files are not touched. It is in `drsh list`, `/resume` and the serve
+The new report is saved in the reports directory as `<name>-2`, `-3` and so
+on, in a folder of its own like any run's, and the run's own files are not
+touched. It is in `drsh list`, `/resume` and the serve
 page's Recent runs as a run of the same question. A replay's rewrite stays in
 `reports/replay` with it and, like a replay, is in none of those lists; the
 page's compare finds it. Its `.json` names the run it
@@ -1505,8 +1515,8 @@ page's Audit view shows it. It reads only that file: no configuration, key,
 search or model call is needed.
 
 ```bash
-drsh audit reports/<run>.json
-drsh audit reports/<run>.json | grep -A3 "Contradicted"
+drsh audit reports/<run>/<run>.json
+drsh audit reports/<run>/<run>.json | grep -A3 "Contradicted"
 ```
 
 It opens with the run's title, confidence and counts (statements passed and
@@ -1608,7 +1618,10 @@ drsh kb check "<question>" [--limit 10] [--reports DIR] [--json]
 
 Searches the sources saved runs kept: each run's `.json` in the reports
 directory (default `reports`) and in its immediate subdirectories, which is
-where the Pi extension and the bundled skill put one run each. It reads
+where each run's own folder is, and where the Pi extension and the bundled
+skill put one run each. A run's own folder one level further down
+(`<subdirectory>/<name>/<name>.json`, as a run the Pi extension started is
+saved) is searched too. It reads
 files only, so it needs no key, search engine or network, and a run is
 searchable as soon as its `.json` is written.
 
@@ -1714,7 +1727,7 @@ edit histories, drsh helper JSON files (saved plans, clarifying questions or
 answers, and `drsh settings` output, recognized by schema regardless of
 filename), hidden files and folders, runs that ended with an error or are
 marked as incomplete research (and reports reshaped from those), symlinks and
-anything deeper than one subdirectory.
+anything deeper than one subdirectory but a run's own folder in it.
 
 ### `--json`
 
@@ -2118,7 +2131,17 @@ terminal's own foreground colour so a theme that repaints the 256-colour
 greys cannot dim it; set `GLAMOUR_STYLE=light` for a light terminal, or
 point `GLAMOUR_STYLE` at a Glamour JSON stylesheet.
 
-Each run writes `.md`, `.pdf` and `.json` artifacts into `--reports`.
+Each run writes its `.md`, `.pdf` and `.json` artifacts into a folder of its
+own in `--reports`, named after them: `reports/<name>/<name>.json`. The
+rest of the run's files go there too: its charts, its trace
+(`<name>.trace.json`), its conversation (`<name>.chat.jsonl`), its edits
+(`<name>.edits`) and their exports (`<name>.r<N>.md` and `.pdf`), so a run
+is moved, shared, backed up or deleted as one folder. Every file keeps the
+run's name, so one copied out of the folder still says what it is of. Runs
+saved before this layout stay where they are, straight in `--reports`, and
+every command, the serve page and the knowledge base read both. An
+interrupted run's checkpoint (`<name>.<id>.partial.json`) stays straight in
+`--reports`, and replays are saved flat in `reports/replay`.
 Markdown and PDF exports include one executive summary. The PDF is typeset
 from the Markdown: headings, bulleted and numbered lists, tables with their
 header repeated on each page, code blocks and page numbers. Links are
@@ -2189,7 +2212,7 @@ directory never writes over the earlier run: that run keeps its files and
 name (so links to it, its downloads, its chat log, edits and trace still
 point at it), and the new one is saved as `<name>-2`, `<name>-3` and so on.
 A name whose `.json` is gone but whose report, chat log, edits or trace are
-left is still taken. A resumed run is saved the same way, so a report of
+left is still taken, and so is one with a folder of that name. A resumed run is saved the same way, so a report of
 the question already saved keeps its name. Replays, under `reports/replay`,
 and reshaped reports are numbered alike.
 
@@ -2234,8 +2257,9 @@ In a PDF, a chart higher than a page goes on over the next.
 
 A claim with no value given takes the one number its text states, when it states
 exactly one besides years and its scope's numbers, under the same checks. A chart is drawn
-from the same figures as `chart-<digest>.svg` beside the report, named by
-its content so a rerun never changes a chart an earlier report links to,
+from the same figures as `chart-<digest>.svg` beside the report, in the
+run's folder, named by its content so a rerun never changes a chart an
+earlier report links to,
 and followed by its points as a table. A point that is not a supported
 figure is left out, and a line under the chart names it ("Not shown, for
 want of a confirmed figure: Q1"; the Audit says why); a chart needs two

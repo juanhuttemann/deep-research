@@ -292,8 +292,8 @@ $kept = Join-Path $runs "$(Get-Date -Format yyyyMMdd-HHmmss)-$(Split-Path $dir -
 Copy-Item -Recurse -ErrorAction Stop -LiteralPath $dir $kept; Remove-Item -Recurse -LiteralPath $dir; $dir = $kept
 ```
 
-`artifacts` lists the `.md`, `.pdf` and `.json` written, under the
-directory the run wrote to. The exit status is
+`artifacts` lists the `.md`, `.pdf` and `.json` written, in the run's own
+folder under the directory the run wrote to (`$dir/<name>/<name>.json`). The exit status is
 non-zero for `incomplete` and `failed`. A stream that ends without a `done`
 line means the process was killed.
 
@@ -327,7 +327,7 @@ When the answer may already be in the pages the run fetched, ask the run
 instead of starting a new one. Nothing is searched again:
 
 ```bash
-drsh ask "$dir/<name>.json" -p "Which source gives the price?"
+drsh ask "$dir/<name>/<name>.json" -p "Which source gives the price?"
 ```
 
 Answers from `ask` are not fact-checked. Pass that on. A question the run's
@@ -363,7 +363,7 @@ as `cancelled` with its checkpoint kept.
 - `drsh list`: past runs, their findings and tokens.
 - `drsh serve`: a local page to launch runs and audit claims, for a
   user who wants to look at the evidence themselves.
-- `drsh reshape reports/<run>.json --format brief`: the same run's report in
+- `drsh reshape reports/<run>/<run>.json --format brief`: the same run's report in
   another shape (`--format`, `--words`, `--tables`), from its saved findings
   in one model call. Use it, not a new run, when the user wants a finished
   report shorter, longer or in tables; also when a run ended with `report

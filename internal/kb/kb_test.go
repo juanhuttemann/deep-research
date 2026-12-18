@@ -872,3 +872,40 @@ func TestCheckRelatedTokenizationPrefixAndNonMatches(t *testing.T) {
 		}
 	}
 }
+
+// drsh saves each run in a folder named after it, and a harness that gives
+// each of its runs a reports directory (the Pi extension) puts that folder
+// one level down: both are read, and their IDs resolve. Any other folder two
+// levels down is not, nor a run's folder that is a link.
+func TestRunFoldersAreRead(t *testing.T) {
+	root := t.TempDir()
+	text := "basalt columns cool slowly"
+	writeRun(t, filepath.Join(root, "s", "s.json"), run("q1", day(1), text, "https://a.example/1"))
+	writeRun(t, filepath.Join(root, "pi-run-1", "s-2", "s-2.json"), run("q2", day(2), text, "https://b.example/1"))
+	writeRun(t, filepath.Join(root, "pi-run-1", "other", "x.json"), run("q3", day(3), text, "https://c.example/1"))
+	writeRun(t, filepath.Join(root, "pi-run-1", "s-3", "s-3", "s-3.json"), run("q4", day(4), text, "https://d.example/1"))
+	outside := t.TempDir()
+	writeRun(t, filepath.Join(outside, "out.json"), run("q5", day(5), text, "https://e.example/1"))
+	if err := os.Symlink(outside, filepath.Join(root, "pi-run-1", "out")); err != nil {
+		t.Skip("no symlinks here")
+	}
+	res := search(t, root, "basalt columns", 10)
+	var got []string
+	for _, g := range res.Results {
+		got = append(got, g.Best.Run.Path)
+		if _, err := showID(t, root, *g.Best.ID); err != nil {
+			t.Errorf("show %s: %v", g.Best.Run.Path, err)
+		}
+	}
+	if want := []string{"pi-run-1/s-2/s-2.json", "s/s.json"}; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("paths = %v, want %v", got, want)
+	}
+	for rel, want := range map[string]bool{
+		"s/s.json": true, "p/s/s.json": true, "p/s/t.json": false, "p/s/s/s.json": false,
+		"p/../s.json": false, "replay/s/s.json": false, "p/.s/.s.json": false, "p/s/s.trace.json": false,
+	} {
+		if validPath(rel) != want {
+			t.Errorf("validPath(%q) = %v, want %v", rel, !want, want)
+		}
+	}
+}

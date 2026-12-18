@@ -40,15 +40,25 @@ const (
 func watchedLaunch(id string) string { return "watch-" + id }
 
 // liveName splits a watched run's file name, "live/<id>/<file>", into the
-// run's spool id and the file's bare name in its reports folder.
+// run's spool id and the file's name in its reports folder: a bare one, or
+// one in the run's own folder there, "<stem>/<file>".
 func liveName(name string) (id, file string, ok bool) {
 	rest, ok := strings.CutPrefix(name, watchPrefix)
 	if !ok {
 		return "", "", false
 	}
 	id, file, ok = strings.Cut(rest, "/")
-	if !ok || !live.ValidID(id) || file == "" || file == "." || file == ".." || path.Base(file) != file ||
-		strings.ContainsAny(file, `/\`) {
+	if !ok || !live.ValidID(id) {
+		return "", "", false
+	}
+	base := file
+	if dir, inner, nested := strings.Cut(file, "/"); nested {
+		if !isRunFolder(dir) {
+			return "", "", false
+		}
+		base = inner
+	}
+	if base == "" || base == "." || base == ".." || path.Base(base) != base || strings.ContainsAny(base, `/\`) {
 		return "", "", false
 	}
 	return id, file, true

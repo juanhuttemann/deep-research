@@ -265,7 +265,7 @@ func TestPlanAndReplayConcurrencyReachTheLimits(t *testing.T) {
 	if got := limitsOf(t, traced, 3, "-p", "q", "--trace", "--mode", "quick"); got.NoSearch {
 		t.Fatal("a traced run left its search limit off")
 	}
-	traces, _ := filepath.Glob(filepath.Join(traced, "*.trace.json"))
+	traces, _ := filepath.Glob(filepath.Join(traced, "*", "*.trace.json"))
 	if len(traces) != 1 {
 		t.Fatalf("traces %v", traces)
 	}
@@ -664,7 +664,7 @@ func TestServedReviewCountsThePlanningBeforeIt(t *testing.T) {
 	if done := launch(web.Request{Plan: plan})["done"]; !strings.Contains(string(done), `"complete"`) {
 		t.Fatalf("the reviewed run ended on %s", done)
 	}
-	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	files, _ := filepath.Glob(filepath.Join(dir, "*", "*.json"))
 	if len(files) != 1 {
 		t.Fatalf("reports: %v; want the run's .json alone", files)
 	}
@@ -770,10 +770,10 @@ func withoutPlanCost(t *testing.T, checkpoint, dir string) string {
 	return path
 }
 
-// runStages are the stages of the one run .json in dir.
+// runStages are the stages of the one run .json in dir, in its folder.
 func runStages(t *testing.T, dir string) []agent.StageStats {
 	t.Helper()
-	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	files, _ := filepath.Glob(filepath.Join(dir, "*", "*.json"))
 	var run []string
 	for _, f := range files {
 		if !strings.HasSuffix(f, ".partial.json") && !strings.HasSuffix(f, ".trace.json") {
@@ -970,7 +970,8 @@ func stagesIn(t *testing.T, dir string) (run, trace []agent.StageStats) {
 	t.Helper()
 	read := func(pattern string) []agent.StageStats {
 		t.Helper()
-		files, _ := filepath.Glob(filepath.Join(dir, pattern))
+		// The run's files are in its folder.
+		files, _ := filepath.Glob(filepath.Join(dir, "*", pattern))
 		var kept []string
 		for _, f := range files {
 			if !strings.HasSuffix(f, ".trace.json") || pattern == "*.trace.json" {

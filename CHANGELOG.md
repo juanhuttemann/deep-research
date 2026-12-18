@@ -101,6 +101,18 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   calls and a report; at instant one search and one answer call, not
   fact-checked. The Pi extension's agent
   uses it to pick `instant` for a one-fact lookup.
+- Each run is now saved in a folder of its own in the reports directory,
+  `reports/<name>/`, instead of as a dozen files side by side. The folder
+  holds the report, PDF and `.json`, the charts, the trace, the chat log,
+  the edits and their exports, so a run can be moved, shared, backed up or
+  deleted as one folder. Every file keeps the run's name, so one copied out
+  still says which run it is of. Runs saved before stay where they are, and
+  `/resume`, the serve page, `drsh ask`, `audit`, `reshape` and the
+  knowledge base find both, with their capture IDs unchanged. Checkpoints
+  stay in the reports directory itself, and replays stay in
+  `reports/replay` as before. The serve page names a run in its folder
+  `<name>/<name>.json` in its links (`/?run=…`), and deleting it takes the
+  folder.
 
 ### Fixed
 
@@ -109,6 +121,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - A replay opened on its own in the serve page (`/?run=replay/<name>.json`)
   now shows its charts. They were looked for beside the original runs
   instead of in `replay/`, so they did not load.
+- Undoing a saved edit no longer leaves that edit's `.md` and `.pdf` behind.
+  Nothing could bring an undone edit back, so its files stayed on disk for
+  good; the undo now deletes them, and the edit's text stays in the
+  history.
 - The serve page no longer leaves a doubled "and" where a claim ID in
   brackets followed a word like "c1" written as part of the prose: "(see c1
   and [c2] and steam)" and "See c1 and [c2] and steam." now read "(see c1 and

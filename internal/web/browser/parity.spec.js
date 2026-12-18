@@ -1179,6 +1179,26 @@ test("[prior-run] the plan's review names an earlier run of its question, as the
   expect(launched.length).toBe(0);
 });
 
+test("[prior-run] an earlier run saved in its own folder opens from the hint; a harness's run below it does not", async ({ page }) => {
+  const launched = [], yesterday = new Date(Date.now() - 30 * 3600 * 1000).toISOString();
+  let check = { total: 1, related: [], runs: [{ path: "energy-2/energy-2.json", question: plan.question, title: "Energy mix", run_date: yesterday,
+    state: "complete", depth: null, confidence: "high", blocked: 0 }] };
+  await serveReview(page, launched);
+  await page.route("**/api/kb/check*", route => route.fulfill({ json: check }));
+  await review(page, plan, {});
+  const prior = page.locator("#brief-prior");
+  await expect(prior.locator("button")).toHaveText("open");
+  check = { total: 1, related: [], runs: [{ ...check.runs[0], path: "pi-run/energy/energy.json" }] };
+  await review(page, plan, {});
+  await expect(prior).toContainText("Researched before, yesterday");
+  await expect(prior.locator("button")).toHaveCount(0);
+  check = { total: 1, related: [], runs: [{ ...check.runs[0], path: "energy-2/energy-2.json" }] };
+  await review(page, plan, {});
+  await prior.locator("button").click();
+  await expect(page).toHaveURL(/\?run=energy-2%2Fenergy-2\.json$/);
+  expect(launched.length).toBe(0);
+});
+
 test("knowledge base drawer searches captures, inspects verdicts, checks prior runs, and stages revisits", async ({ page }) => {
   const launched = [];
   const searchResult = {
@@ -1253,7 +1273,8 @@ test("knowledge base drawer searches captures, inspects verdicts, checks prior r
     total: 1,
     runs: [{ path: "fjords.json", question: "How do fjords form?", title: "Fjord Formation", run_date: "2026-04-01T00:00:00Z", state: "complete",
       depth: "standard", confidence: "high", blocked: 1 }],
-    related: [{ path: "glaciers.json", question: "How fast do glaciers erode rock?", title: "Glacial Erosion", run_date: "2026-04-02T00:00:00Z", state: "complete" }],
+    related: [{ path: "glaciers/glaciers.json", question: "How fast do glaciers erode rock?", title: "Glacial Erosion", run_date: "2026-04-02T00:00:00Z", state: "complete" },
+      { path: "pi-run/x.json", question: "Where do icebergs drift?", title: "Icebergs", run_date: "2026-04-03T00:00:00Z", state: "complete" }],
     skipped: [],
     unread: 0,
   };
@@ -1311,8 +1332,12 @@ test("knowledge base drawer searches captures, inspects verdicts, checks prior r
   // Switch to Prior runs mode and verify exact + related runs render.
   await page.locator('label[for="kb-mode-check"]').click();
   await expect(page.locator("#kb-results")).toContainText("Exact matches (1)");
-  await expect(page.locator("#kb-results")).toContainText("Related past runs (1)");
+  await expect(page.locator("#kb-results")).toContainText("Related past runs (2)");
   await expect(page.locator('#kb-results a[href="/?run=fjords.json"]')).toBeVisible();
+  // A run in its own folder opens too; one in a harness's folder of runs,
+  // which the server does not open, is named without a link.
+  await expect(page.locator('#kb-results a[href="/?run=glaciers%2Fglaciers.json"]')).toBeVisible();
+  await expect(page.locator("#kb-results .kb-run-row", { hasText: "Icebergs" }).locator("a")).toHaveCount(0);
   // Each run says its tier, confidence and blocked count, as kb check does.
   await expect(page.locator("#kb-results .kb-run-row").first().locator(".kb-meta")).toContainText("complete · standard · high confidence · 1 blocked · fjords.json");
 

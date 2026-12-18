@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -84,7 +85,19 @@ func BesideRun(path string, write func() error) error {
 //
 // The .json goes last: it is what lists the run, so a delete that fails
 // partway leaves a run that can be deleted again, not files nothing lists.
+//
+// A run in a folder of its own (InRunDir) takes the folder with it once
+// it is empty: a file put there by hand is left, and so is the folder.
 func DeleteRun(root *os.Root, name string, want Expected) error {
+	err := deleteRun(root, name, want)
+	if err == nil && InRunDir(name) {
+		// After the edits lock, whose file is in the folder, is let go.
+		_ = root.Remove(filepath.Dir(name))
+	}
+	return err
+}
+
+func deleteRun(root *os.Root, name string, want Expected) error {
 	// The charts lock first, as a run being saved takes them.
 	return lockFileInRoot(root, chartsLock, noWait, func() error {
 		// Looked for before the edits lock, which would be made for a run
@@ -111,7 +124,7 @@ func DeleteRun(root *os.Root, name string, want Expected) error {
 			if err != nil {
 				return err
 			}
-			charts, err := unsharedCharts(root, name, m)
+			charts, err := deletedCharts(root, name, m)
 			if err != nil {
 				return err
 			}
@@ -155,14 +168,15 @@ func ownedFiles(root *os.Root, name string) ([]string, error) {
 			out = append(out, strings.TrimSuffix(name, ".json")+suffix)
 		}
 	}
-	entries, err := fs.ReadDir(root.FS(), ".")
+	dir := filepath.Dir(name)
+	entries, err := fs.ReadDir(root.FS(), filepath.ToSlash(dir))
 	if err != nil {
 		return nil, err
 	}
 	for _, e := range entries {
 		// By name, not from the .edits, which may be unreadable or gone.
 		if isRevisionExport(name, e.Name()) {
-			out = append(out, e.Name())
+			out = append(out, filepath.Join(dir, e.Name()))
 		}
 	}
 	return out, nil
@@ -172,15 +186,35 @@ func ownedFiles(root *os.Root, name string) ([]string, error) {
 // which other files to delete.
 var chartFile = regexp.MustCompile(`^chart-[0-9a-f]{16}\.svg$`)
 
-// unsharedCharts are the charts of the run m, at name, that no other run in
-// root names. A run that cannot be read might name any, so none are then.
-func unsharedCharts(root *os.Root, name string, m *Meta) ([]string, error) {
+// deletedCharts are the charts a delete of the run m, at name, takes: those
+// in its folder, which are its own, or, for a run saved flat, those no
+// other run beside it names (unsharedCharts).
+func deletedCharts(root *os.Root, name string, m *Meta) ([]string, error) {
+	if !InRunDir(name) {
+		return unsharedCharts(root, name, m)
+	}
+	var out []string
+	for file := range runCharts(m) {
+		out = append(out, filepath.Join(filepath.Dir(name), file))
+	}
+	return out, nil
+}
+
+// runCharts are the chart files the run m names, by chartFile's names only.
+func runCharts(m *Meta) map[string]bool {
 	charts := map[string]bool{}
 	for file := range drawnCharts(m.Analysis) {
 		if chartFile.MatchString(file) {
 			charts[file] = true
 		}
 	}
+	return charts
+}
+
+// unsharedCharts are the charts of the run m, at name, that no other run in
+// root names. A run that cannot be read might name any, so none are then.
+func unsharedCharts(root *os.Root, name string, m *Meta) ([]string, error) {
+	charts := runCharts(m)
 	if len(charts) == 0 {
 		return nil, nil
 	}

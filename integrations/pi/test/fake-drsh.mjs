@@ -135,7 +135,11 @@ if (args[0] === "ask") {
 }
 
 function replay(name, stem = "run") {
-	const text = readFileSync(join(fixtures, name), "utf8").replaceAll("REPORTS/run.", `REPORTS/${stem}.`).replaceAll("REPORTS", reports);
+	// A run's files are in its folder, named after it; a checkpoint is not.
+	const text = readFileSync(join(fixtures, name), "utf8")
+		.replaceAll("REPORTS/run/run.", `REPORTS/${stem}/${stem}.`)
+		.replaceAll("REPORTS/run.", `REPORTS/${stem}.`)
+		.replaceAll("REPORTS", reports);
 	process.stdout.write(text);
 }
 
@@ -214,10 +218,12 @@ if (args.includes("--plan-only") && process.env.FAKE_HANG_PLAN) {
 		process.stderr.write("panic: something broke\n");
 		process.exit(2);
 	}
-	mkdirSync(reports, { recursive: true });
 	const stem = process.env.FAKE_RUN_STEM ?? "run";
+	// drsh saves a run in a folder of its own, named after it.
+	const folder = join(reports, stem);
+	mkdirSync(folder, { recursive: true });
 	// FAKE_NO_REPORT finishes the run with its report not written.
-	if (!process.env.FAKE_NO_REPORT) writeFileSync(join(reports, `${stem}.md`), "# Report\n\nRust is faster [1].\n");
-	copyFileSync(join(fixtures, process.env.FAKE_JSON ?? "run.json"), join(reports, `${stem}.json`));
+	if (!process.env.FAKE_NO_REPORT) writeFileSync(join(folder, `${stem}.md`), "# Report\n\nRust is faster [1].\n");
+	copyFileSync(join(fixtures, process.env.FAKE_JSON ?? "run.json"), join(folder, `${stem}.json`));
 	replay(fixture, stem);
 }

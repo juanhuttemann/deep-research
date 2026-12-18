@@ -95,10 +95,10 @@ func toPrior(ctx context.Context, reports string, r kb.Asked, related bool, runs
 }
 
 // openHint says how to open r from where the run was started: /resume in
-// the session, which lists the reports directory's own files; a command
-// for a -p run.
+// the session, which lists the reports directory's own runs, saved flat or
+// in their folder; a command for a -p run.
 func openHint(ctx context.Context, reports string, r kb.Asked) string {
-	topLevel := !strings.Contains(r.Path, "/")
+	topLevel := !strings.Contains(r.Path, "/") || (strings.Count(r.Path, "/") == 1 && ui.InRunDir(filepath.FromSlash(r.Path)))
 	stopped := r.State == kb.StateStopped
 	switch {
 	case inSession(ctx) && topLevel && stopped:

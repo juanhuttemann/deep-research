@@ -78,7 +78,7 @@ func loadServed(root *os.Root, path string) (*ui.Meta, error) {
 	if root == nil {
 		return ui.LoadMeta(path)
 	}
-	data, err := root.ReadFile(filepath.Base(path))
+	data, err := root.ReadFile(ui.RunName(path))
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ func runReshape(cmd *cobra.Command, d Deps, path string, m *ui.Meta, spec ui.Rep
 	ctx, cancel := context.WithTimeout(parent, runDeadline(d))
 	defer cancel()
 	res, err = ui.Reshape(ctx, ui.Options{
-		Assistant: assistant, Report: spec, OutRoot: web.ServedRoot(cmd.Context()), JSONL: jsonl, Quiet: silent, NoColor: noColor || os.Getenv("NO_COLOR") != "",
+		Assistant: assistant, Report: spec, OutRoot: web.ServedRoot(cmd.Context()), Flat: replayed, JSONL: jsonl, Quiet: silent, NoColor: noColor || os.Getenv("NO_COLOR") != "",
 		Stdout: cmd.OutOrStdout(), Stderr: cmd.ErrOrStderr(),
 	}, path, m)
 	if err != nil {

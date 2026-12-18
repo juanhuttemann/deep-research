@@ -240,7 +240,9 @@ func TestDeleteRunWaitsForTheQuestionsAboutIt(t *testing.T) {
 
 // A run that draws a chart already there leaves the file as it is. Deleting
 // the run it came from, before the new one's .json named it, took the chart
-// from the new report: both hold the charts lock.
+// from the new report: both hold the charts lock. Only runs saved flat (a
+// replay's) share a directory's charts; one in a folder of its own has its
+// own (TestARunInAFolderHasItsOwnCharts).
 func TestARunsChartsAreWrittenUnderTheChartsLock(t *testing.T) {
 	a, findings := velmarAnalysis(), velmarFindings()
 	checkAnalysis(a, findings)
@@ -249,7 +251,7 @@ func TestARunsChartsAreWrittenUnderTheChartsLock(t *testing.T) {
 	res.Analysis = a
 	for _, inRoot := range []bool{false, true} {
 		dir := t.TempDir()
-		o := Options{OutDir: dir}.withDefaults()
+		o := Options{OutDir: dir, Flat: true}.withDefaults()
 		if inRoot {
 			o.OutRoot = openRoot(t, dir)
 		}

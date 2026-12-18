@@ -490,7 +490,12 @@ func openChat(root *os.Root, name string, flag int) (*os.File, error) {
 // openSame opens log, which must still be the file was describes: what
 // replaced it since could be a link or a pipe.
 func openSame(root *os.Root, log string, flag int, was fs.FileInfo) (*os.File, error) {
-	f, err := openNoFollow(root, log, flag)
+	in, base, done, err := openRunFolder(root, log)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	f, err := openNoFollow(in, base, flag)
 	if err != nil {
 		return nil, err
 	}
@@ -498,6 +503,33 @@ func openSame(root *os.Root, log string, flag int, was fs.FileInfo) (*os.File, e
 		return nil, errors.Join(fmt.Errorf("%s was replaced while it was opened", log), err, f.Close())
 	}
 	return f, nil
+}
+
+// openRunFolder opens the folder of root that file is in, and returns it with
+// file's bare name and the func that closes it: openNoFollow takes a bare
+// name, and a run saved in a folder of its own has its chat log in it,
+// "<stem>/<stem>.chat.jsonl". The folder must be one, not a link to one,
+// and the one opened must be the one looked at.
+func openRunFolder(root *os.Root, file string) (*os.Root, string, func(), error) {
+	dir := filepath.Dir(file)
+	if dir == "." {
+		return root, file, func() {}, nil
+	}
+	fi, err := root.Lstat(dir)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	if !fi.IsDir() {
+		return nil, "", nil, fmt.Errorf("%s is not a folder", dir)
+	}
+	sub, err := root.OpenRoot(dir)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	if st, err := sub.Stat("."); err != nil || !os.SameFile(fi, st) {
+		return nil, "", nil, errors.Join(fmt.Errorf("%s was replaced while it was opened", dir), err, sub.Close())
+	}
+	return sub, filepath.Base(file), func() { _ = sub.Close() }, nil
 }
 
 // addChatLine adds v to the run's chat log, open as f, which must still be
@@ -700,8 +732,10 @@ func numberRuns(out []Session) {
 	}
 }
 
-// Sessions lists the runs in dir, the last run or asked about first. Traces
-// hold no report, and a replay's runs are under dir/replay, not in dir.
+// Sessions lists the runs in dir, the last run or asked about first: those
+// in folders of their own ("<stem>/<stem>.json") and those saved straight in
+// dir, as runs once were. Traces hold no report, and a replay's runs are
+// under dir/replay, not in dir.
 // When locked is non-nil, checkpoints for which locked(path) is true (active
 // runs in this or another process) are omitted.
 func Sessions(dir string, locked func(path string) bool) ([]Session, error) {
@@ -717,35 +751,64 @@ func Sessions(dir string, locked func(path string) bool) ([]Session, error) {
 	var out []Session
 	for _, e := range entries {
 		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".trace.json") {
+		if e.IsDir() {
+			name = RunInFolder(root, name)
+		}
+		if name == "" || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".trace.json") {
 			continue
 		}
-		path := filepath.Join(dir, name)
-		interrupted := strings.HasSuffix(name, ".partial.json")
-		if interrupted && (!e.Type().IsRegular() || (locked != nil && locked(path))) {
-			continue
+		if s, ok := session(root, dir, name, locked); ok {
+			out = append(out, s)
 		}
-		q, ok := sessionQuestion(path, interrupted)
-		if !ok {
-			continue
-		}
-		info, err := e.Info()
-		if err != nil {
-			continue
-		}
-		s := Session{Path: path, Modified: info.ModTime(), Interrupted: interrupted}
-		if at := lastAsked(root, name, func() (io.ReadCloser, error) { return os.Open(path) }); at.After(s.Modified) {
-			s.Modified = at
-		}
-		s.Title = OneLine(q)
-		if !interrupted {
-			s.Quality = qualityOf(path)
-		}
-		out = append(out, s)
 	}
 	slices.SortFunc(out, func(a, b Session) int { return b.Modified.Compare(a.Modified) })
 	numberRuns(out)
 	return out, nil
+}
+
+// RunInFolder is the name in root of the run saved in its folder dir,
+// "<dir>/<dir>.json", or "" when dir holds none: a folder that is a link
+// is not followed, and neither is a .json that is not a plain file. A
+// checkpoint is never in a folder.
+func RunInFolder(root *os.Root, dir string) string {
+	if dir == "replay" || strings.HasPrefix(dir, ".") {
+		return ""
+	}
+	if fi, err := root.Lstat(dir); err != nil || !fi.IsDir() {
+		return ""
+	}
+	name := filepath.Join(dir, dir+".json")
+	if fi, err := root.Lstat(name); err != nil || !fi.Mode().IsRegular() {
+		return ""
+	}
+	return name
+}
+
+// session is the run whose .json is name in root, at dir, and whether it is
+// one to list.
+func session(root *os.Root, dir, name string, locked func(path string) bool) (Session, bool) {
+	path := filepath.Join(dir, name)
+	fi, err := root.Lstat(name)
+	if err != nil {
+		return Session{}, false
+	}
+	interrupted := strings.HasSuffix(name, ".partial.json")
+	if interrupted && (!fi.Mode().IsRegular() || (locked != nil && locked(path))) {
+		return Session{}, false
+	}
+	q, ok := sessionQuestion(path, interrupted)
+	if !ok {
+		return Session{}, false
+	}
+	s := Session{Path: path, Modified: fi.ModTime(), Interrupted: interrupted}
+	if at := lastAsked(root, name, func() (io.ReadCloser, error) { return root.Open(name) }); at.After(s.Modified) {
+		s.Modified = at
+	}
+	s.Title = OneLine(q)
+	if !interrupted {
+		s.Quality = qualityOf(path)
+	}
+	return s, true
 }
 
 // maxHeadBytes bounds how much of a .json file discovery reads when checking

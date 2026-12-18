@@ -52,17 +52,21 @@ type Options struct {
 	// OnConcurrency is told the final plan's concurrency when it is below
 	// Concurrency, before any search: the CLI lowers the run's limits to it.
 	OnConcurrency func(n int)
-	JSONL         bool      // emit structured JSONL events
-	Quiet         bool      // minimal, non-interactive output
-	NoColor       bool      // disable ANSI colour
-	OutDir        string    // report output dir (default "reports")
-	OutRoot       *os.Root  // when set, binds artifact writes and stem claims to this open root
-	Input         io.Reader // interactive stdin; nil => non-interactive
-	Stdout        io.Writer
-	Stderr        io.Writer
-	Bell          func(string)     // OS/notification hook
-	Now           func() time.Time // clock (test seam)
-	KeyScript     string           // scripted key sequence for tests (non-TTY)
+	JSONL         bool     // emit structured JSONL events
+	Quiet         bool     // minimal, non-interactive output
+	NoColor       bool     // disable ANSI colour
+	OutDir        string   // report output dir (default "reports")
+	OutRoot       *os.Root // when set, binds artifact writes and stem claims to this open root
+	// Flat saves the run's files straight into OutDir, as every run was
+	// once saved, instead of in a folder of its own there: a replay's, whose
+	// directory the page, compare and the kb read one level deep.
+	Flat      bool
+	Input     io.Reader // interactive stdin; nil => non-interactive
+	Stdout    io.Writer
+	Stderr    io.Writer
+	Bell      func(string)     // OS/notification hook
+	Now       func() time.Time // clock (test seam)
+	KeyScript string           // scripted key sequence for tests (non-TTY)
 	// Plan, when set, is run as it is: no planning call and no brief, since
 	// it was confirmed where it was edited. DepthMode and SourcesPerTopic do
 	// not apply to it.
@@ -703,6 +707,9 @@ func (o Options) openInput(interactive bool, script Input) Input {
 // fails is reported on stderr and yields an empty path, so a missing artifact
 // is visible instead of quietly absent from the "Saved to" list.
 func (o Options) writeArtifacts(result *agent.ResearchResult, m Meta) (md, pdf, meta string, charts []string) {
+	if !o.Flat {
+		return o.saveRunDir(result, m)
+	}
 	write := func() error {
 		md, pdf, meta, charts = o.writeRun(result, m)
 		return nil
@@ -735,7 +742,7 @@ func (o Options) writeRun(result *agent.ResearchResult, m Meta) (md, pdf, meta s
 	// before its .json makes the run one the page opens.
 	var err error
 	if o.OutRoot != nil {
-		charts, err = writeChartsInRoot(result.Analysis, o.OutRoot, o.OutDir)
+		charts, err = writeChartsInRoot(result.Analysis, o.OutRoot, o.OutDir, ".")
 	} else {
 		charts, err = WriteCharts(result.Analysis, o.OutDir)
 	}
@@ -743,13 +750,18 @@ func (o Options) writeRun(result *agent.ResearchResult, m Meta) (md, pdf, meta s
 		_, _ = fmt.Fprintf(o.Stderr, "warning: could not write the charts: %v\n", err)
 	}
 	md, pdf, meta = o.saveArtifacts(result, m)
+	o.warnPDF(result, pdf)
+	return md, pdf, meta, charts
+}
+
+// warnPDF says when the PDF written had characters it could not set.
+func (o Options) warnPDF(result *agent.ResearchResult, pdf string) {
 	if pdf != "" && pdfDropsText(MarkdownReport(result), drawnCharts(result.Analysis)) {
 		_, _ = fmt.Fprintln(o.Stderr, "warning: PDF export replaced characters no font has with ?; pdf_font can name a font that has them, and the Markdown and JSON artifacts keep the full text")
 	}
 	for _, e := range PDFFontErrors() {
 		_, _ = fmt.Fprintf(o.Stderr, "warning: %s\n", e)
 	}
-	return md, pdf, meta, charts
 }
 
 // keep is path, or "" with a warning when its write failed.
@@ -767,17 +779,12 @@ func (o Options) keep(path string, err error) string {
 // failed is missing; the page renders the report from the .json.)
 func (o Options) saveArtifacts(result *agent.ResearchResult, m Meta) (md, pdf, meta string) {
 	data, merr := json.MarshalIndent(m, "", "  ")
+	claim := func(write func(stem string) error) error { return claimStem(o.OutDir, result.Question, write) }
 	if o.OutRoot != nil {
-		return o.saveArtifactsInRoot(result, data, merr)
+		claim = func(write func(stem string) error) error { return claimStemInRoot(o.OutRoot, result.Question, write) }
 	}
-	err := claimStem(o.OutDir, result.Question, func(stem string) error {
-		base := filepath.Join(o.OutDir, stem)
-		md = o.keep(base+".md", writeAtomic(base+".md", []byte(MarkdownReport(result))))
-		pdf = o.keep(base+".pdf", writePDFAt(result, base+".pdf"))
-		if merr == nil {
-			merr = writeAtomic(base+".json", data)
-		}
-		meta = o.keep(base+".json", merr)
+	err := claim(func(stem string) error {
+		md, pdf, meta = o.writeFiles(result, stem, data, merr)
 		return nil
 	})
 	if err != nil {
@@ -786,22 +793,52 @@ func (o Options) saveArtifacts(result *agent.ResearchResult, m Meta) (md, pdf, m
 	return md, pdf, meta
 }
 
-func (o Options) saveArtifactsInRoot(result *agent.ResearchResult, data []byte, merr error) (md, pdf, meta string) {
-	_, sub := ReportTitle(result.Title, result.Question)
-	pdfData := buildReportPDF(MarkdownReport(result), sub, drawnCharts(result.Analysis))
-	err := claimStemInRoot(o.OutRoot, result.Question, func(stem string) error {
-		base := filepath.Join(o.OutDir, stem)
-		md = o.keep(base+".md", writeAtomicInRoot(o.OutRoot, stem+".md", []byte(MarkdownReport(result))))
-		pdf = o.keep(base+".pdf", writeAtomicInRoot(o.OutRoot, stem+".pdf", pdfData))
-		if merr == nil {
-			merr = writeAtomicInRoot(o.OutRoot, stem+".json", data)
+// saveRunDir saves the run in a folder of its own in the output directory
+// (claimRunDir): its charts, its report's exports, then its .json. Its
+// charts are its own, so no other run's save or delete is waited for.
+func (o Options) saveRunDir(result *agent.ResearchResult, m Meta) (md, pdf, meta string, charts []string) {
+	data, merr := json.MarshalIndent(m, "", "  ")
+	claim := func(write func(name string) error) error { return claimRunDir(o.OutDir, result.Question, write) }
+	if o.OutRoot != nil {
+		claim = func(write func(name string) error) error { return claimRunDirInRoot(o.OutRoot, result.Question, write) }
+	}
+	err := claim(func(name string) error {
+		var cerr error
+		if o.OutRoot != nil {
+			charts, cerr = writeChartsInRoot(result.Analysis, o.OutRoot, o.OutDir, filepath.Dir(name))
+		} else {
+			charts, cerr = WriteCharts(result.Analysis, filepath.Join(o.OutDir, filepath.Dir(name)))
 		}
-		meta = o.keep(base+".json", merr)
+		if cerr != nil {
+			_, _ = fmt.Fprintf(o.Stderr, "warning: could not write the charts: %v\n", cerr)
+		}
+		md, pdf, meta = o.writeFiles(result, name, data, merr)
 		return nil
 	})
 	if err != nil {
 		_, _ = fmt.Fprintf(o.Stderr, "warning: could not save the run in %s: %v\n", o.OutDir, err)
 	}
+	o.warnPDF(result, pdf)
+	return md, pdf, meta, charts
+}
+
+// writeFiles writes the run's report, PDF and, last, .json at name in the
+// output directory, through OutRoot when it is set. It returns the paths
+// written, "" for each that failed.
+func (o Options) writeFiles(result *agent.ResearchResult, name string, data []byte, merr error) (md, pdf, meta string) {
+	write := func(rel string, b []byte) error { return writeAtomic(filepath.Join(o.OutDir, rel), b) }
+	if o.OutRoot != nil {
+		write = func(rel string, b []byte) error { return writeAtomicInRoot(o.OutRoot, rel, b) }
+	}
+	base := filepath.Join(o.OutDir, name)
+	report := MarkdownReport(result)
+	_, sub := ReportTitle(result.Title, result.Question)
+	md = o.keep(base+".md", write(name+".md", []byte(report)))
+	pdf = o.keep(base+".pdf", write(name+".pdf", buildReportPDF(report, sub, drawnCharts(result.Analysis))))
+	if merr == nil {
+		merr = write(name+".json", data)
+	}
+	meta = o.keep(base+".json", merr)
 	return md, pdf, meta
 }
 
