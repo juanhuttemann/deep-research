@@ -2,8 +2,9 @@
 
 Out of the box, web search uses public SearXNG instances. Running your own
 keeps queries on your machine. The built-in page reader extracts HTML, plain
-text, and text-based PDFs; adding Firecrawl supports JavaScript-rendered
-pages and complex layouts:
+text, and text-based PDFs, and reads a page built by JavaScript only from the
+data it carries (its JSON-LD, or its Next.js or Nuxt page data); adding
+Firecrawl renders such pages and handles complex layouts:
 
 | Service | Role | URL used below | API key |
 | ------- | ---- | -------------- | ------- |
@@ -408,7 +409,7 @@ What it does and does not do:
   are downloaded directly with SSRF and `--domains` hop-by-hop redirect checks
   and parsed with `lit` (or the built-in pure-Go parser when `liteparse_path`
   is unset), tagged `liteparse` or `direct-pdf/1` and reported `not_comparable`
-  against saved captures while static HTML revisits keep `direct/2` diffing.
+  against saved captures while static HTML revisits keep `direct/3` diffing.
 - A PDF is one served as `application/pdf`, or as
   `application/octet-stream` that starts like one; other files are never
   handed to `lit`. Downloads stop at 20 MiB.

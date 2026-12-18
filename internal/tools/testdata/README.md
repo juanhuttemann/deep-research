@@ -45,7 +45,9 @@ the tables out.
 The built-in reader's output at each `DirectReaderVersion`, pinned by
 `TestDirectReaderOutputIsPinned`: `page.md` is the extracted text of the
 test's HTML page, and `plain.sha256` the digest and length of a plain-text
-page cut at the cap. A revisit compares two readings only at one version.
+page cut at the cap. From version 3, `next.md` and `linked.md` are the
+readings of two pages with no text in their markup, taken from their
+Next.js data and their JSON-LD. A revisit compares two readings only at one version.
 When the reader's output rules change on purpose, bump the version and write
 the new version's folder (`UPDATE_DIRECT_GOLDEN=1`); never rewrite an
 existing version's.

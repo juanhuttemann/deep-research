@@ -19,9 +19,10 @@ import (
 	"golang.org/x/net/html"
 )
 
-// DirectClient reads public HTML without a separate extraction service.
-// JavaScript-only pages fall back to the search snippet through SearchTools,
-// and so do PDFs unless Docs or BuiltinPDF is set.
+// DirectClient reads public HTML without a separate extraction service. It
+// runs no JavaScript: a page a script builds is read from the data it carries
+// (readPageData) or falls back to the search snippet through SearchTools, and
+// so do PDFs unless Docs or BuiltinPDF is set.
 type DirectClient struct {
 	HTTPClient *http.Client
 	// Docs reads the PDFs this client downloads with LiteParse; it takes
@@ -192,11 +193,23 @@ func softNotFound(title string) bool {
 	return false
 }
 
-// extractHTML reads a page's HTML. A page that looks like a shell is read once
-// more with its aria-hidden blocks kept: a code forge shows a file's text in
-// one, since it offers screen readers another copy that a script fills in. A
-// shell that holds no text there either is not read.
+// extractHTML reads a page's HTML, or, when its markup holds no text, the
+// text its data carries (readPageData).
 func extractHTML(body string, at *url.URL) (*ScrapedContent, error) {
+	page, err := readMarkup(body, at)
+	if errors.Is(err, errEmptyScrape) {
+		if data := readPageData(body); data != nil {
+			return data, nil
+		}
+	}
+	return page, err
+}
+
+// readMarkup reads a page's markup. A page that looks like a shell is read
+// once more with its aria-hidden blocks kept: a code forge shows a file's
+// text in one, since it offers screen readers another copy that a script
+// fills in. A shell that holds no text there either is not read.
+func readMarkup(body string, at *url.URL) (*ScrapedContent, error) {
 	read, err := convertHTML(body, at, prunePage)
 	if err != nil {
 		return nil, err

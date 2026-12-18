@@ -158,7 +158,16 @@ buttons around a large block of script data. Before giving up on the last
 two, the reader looks for text the page hides only from screen readers
 (`aria-hidden`), which is where GitHub shows a file's code. Code read that
 way loses its indentation, and only the lines the page itself holds are read
-(the first 1,000 on GitHub as of December 2026). Text-based
+(the first 1,000 on GitHub as of December 2026). A page that still reads as
+empty is read from the data it carries for its scripts, when it has any: its
+JSON-LD (the headline, description and body of an article, not the site's
+or publisher's description) and the page data of Next.js (`__NEXT_DATA__`)
+and Nuxt (`__NUXT_DATA__`, `window.__NUXT__`), from which only sentences are
+kept, not labels, menus, footers, cookie notices, interface translations
+or ids; data that holds only a title is not read as the page. Such a
+reading can be thinner than the page a browser shows: on `--revisit` and on
+a followed link, a configured Firecrawl, Exa or Tavily reads the page first,
+and the data reading is kept only when it fails. Text-based
 PDFs (`application/pdf`, or `application/octet-stream` starting with `%PDF-`)
 up to 20 MiB are extracted automatically in pure Go (up to 50 pages, 30s
 parse timeout, tagged `direct-pdf/1`), with LiteParse taking precedence when
@@ -192,7 +201,7 @@ does nothing until this key names it. A PDF `lit` cannot read in time, or at
 all, keeps its snippet, and the run goes on. Pages read this way carry the
 reader `liteparse` in the run's `.json`. In `--revisit`, both `liteparse` and
 `direct-pdf/1` report `not_comparable` (`reader_unknown`) against saved
-captures while static HTML revisits keep `direct/2` diffing. Installing `lit`,
+captures while static HTML revisits keep `direct/3` diffing. Installing `lit`,
 and what its text looks like:
 [services.md](services.md#reading-pdfs-with-liteparse-optional).
 `drsh doctor` runs `lit --version` when the key is set.

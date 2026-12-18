@@ -265,7 +265,7 @@ built-in pure-Go parser (`tools.DirectPDF` backed by the hardened
 `internal/tools/pdf` package, `DirectClient.BuiltinPDF`, tagged
 `tools.ReaderDirectPDF`, capped at 50 pages and 30s with context cancellation
 and panic recovery). Neither PDF reader uses `DirectReader`, so the pinned
-HTML output and `--revisit`'s `direct/2` comparisons are untouched; a revisit's
+HTML output and `--revisit`'s `direct/3` comparisons are untouched; a revisit's
 built-in reader (`SearchTools.directReader`) wires LiteParse when configured
 and `BuiltinPDF` by default, so PDFs are fetched directly under dial-time SSRF
 and hop-by-hop `--domains` checks. A hosted scraper follows redirects itself,
@@ -722,7 +722,19 @@ Each finding names what produced its text (`agent.Finding.Reader`, set where
 the text is produced). Only the built-in reader is versioned
 (`tools.DirectReader`, `DirectReaderVersion`): a change to the bytes it
 returns bumps the version, and `TestDirectReaderOutputIsPinned` holds each
-version's goldens in `internal/tools/testdata/direct-<n>`. The export takes
+version's goldens in `internal/tools/testdata/direct-<n>`. Version 3 added
+the reading of a page whose markup holds no text from its data
+(`tools.readPageData`, `internal/tools/structured.go`): its JSON-LD and its
+Next.js or Nuxt hydration payload, parsed as data, never run
+(`hydration.go`; Nuxt 2's script state is tokenized in `nuxt2.go`). Every
+payload string is read with the keys that lead to it, Nuxt 3's devalue
+references resolved from the root, so the site's furniture (menus, footer,
+cookie banner, interface strings) is left out and a title is told from text:
+a reading with only titles is no page. It is tried
+only when the markup reading returns `errEmptyScrape`, needs no request of its
+own, and marks the page (`ScrapedContent.fromData`) so that
+`SearchTools.revisitRead` still asks a configured external scraper first and
+keeps the data reading only when that scraper fails. The export takes
 a page's saved text, status and reader from one finding (`savedPages`).
 `kb show` returns the reader, and `--revisit` carries the saved text's
 reader, kind and digest, never the text. A read page is then compared with

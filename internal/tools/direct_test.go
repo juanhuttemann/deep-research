@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -286,7 +287,10 @@ func TestDirectReaderOutputIsPinned(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprint(w, directGolden)
+		// From version 3 a page with no text is read from its data
+		// (readPageData).
+		page := map[string]string{"/next": nextShell, "/linked": linkedShell}[r.URL.Path]
+		fmt.Fprint(w, cmp.Or(page, directGolden))
 	}))
 	defer server.Close()
 	c := NewDirectClient(time.Second)
@@ -294,7 +298,11 @@ func TestDirectReaderOutputIsPinned(t *testing.T) {
 		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
 	}}
 	dir := filepath.Join("testdata", fmt.Sprintf("direct-%d", DirectReaderVersion))
-	for name, url := range map[string]string{"page.md": "http://ice.example/flow", "plain.sha256": "http://ice.example/plain"} {
+	pages := map[string]string{"page.md": "http://ice.example/flow", "plain.sha256": "http://ice.example/plain"}
+	if DirectReaderVersion >= 3 {
+		pages["next.md"], pages["linked.md"] = "http://ice.example/next", "http://ice.example/linked"
+	}
+	for name, url := range pages {
 		p, err := c.ScrapeURL(context.Background(), url)
 		if err != nil {
 			t.Fatalf("%s: %v", url, err)

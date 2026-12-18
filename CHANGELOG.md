@@ -17,6 +17,20 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   Cancel becomes "stop watching", which leaves the run going, and asking,
   editing, reshaping, comparing and deleting are hidden. The harness needs
   no change.
+- The built-in reader (`scraper: direct`, and the default without
+  Firecrawl, Exa or Tavily) now reads many pages built by JavaScript. Such a
+  page used to come back empty and keep only its search snippet, or be
+  dropped if it had none. Now the reader takes its text from the data the
+  page carries for its scripts: its JSON-LD (an article's headline,
+  description and body, without the site's or publisher's blurb) and the
+  page data of Next.js and Nuxt sites, keeping sentences and leaving out
+  menus, footers, labels and ids. No browser runs and nothing extra is
+  downloaded. A page with no such data still keeps its snippet. On
+  `--revisit` and on a followed link, a configured Firecrawl, Exa or Tavily
+  still reads such a page first, since it sees the whole page; the reading
+  from the data is kept only when that fails. The built-in reader is now
+  `direct/3`, so a `--revisit` of a page saved by an earlier version reads
+  it but reports its text as `not_comparable` (`reader_differs`).
 
 ### Changed
 

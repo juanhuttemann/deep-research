@@ -78,6 +78,10 @@ type ScrapedContent struct {
 	// Links are the pages the text links to (see PageLink). They travel
 	// beside Content, which holds no link targets from the built-in reader.
 	Links []PageLink
+	// fromData marks a built-in reading taken from the page's data because
+	// its markup held no text (see readPageData). A rendering scraper sees
+	// the page a browser shows, so a read that can use one prefers it.
+	fromData bool
 }
 
 // Readers, as a finding and the run's .json name them. Only the built-in
@@ -97,7 +101,7 @@ const (
 // version, so any change to the bytes it returns for a page (its code, or
 // the converter it depends on) bumps it, with a new golden set beside the
 // old (TestDirectReaderOutputIsPinned).
-const DirectReaderVersion = 2
+const DirectReaderVersion = 3
 
 // DirectReader is the built-in reader's name at its version.
 func DirectReader() string { return ScraperDirect + "/" + strconv.Itoa(DirectReaderVersion) }
@@ -947,6 +951,8 @@ func (s *SearchTools) directRead(ctx context.Context, url, engine string, fresh 
 // unsupported content type, or site refusal (401/403/429/451) and an external
 // scraper is configured, it falls back to that scraper (with fresh/uncached
 // options when fresh) and checks any reported FinalURL against target safety and Domains.
+// A page read from its data alone (an app's shell) goes to that scraper too,
+// and keeps its data reading only when the scraper fails.
 func (s *SearchTools) revisitRead(ctx context.Context, url string, fresh bool) (*ScrapedContent, error) {
 	directCtx := ctx
 	if len(s.Domains) > 0 {
@@ -956,13 +962,23 @@ func (s *SearchTools) revisitRead(ctx context.Context, url string, fresh bool) (
 	if err == nil && (page == nil || strings.TrimSpace(page.Content) == "") {
 		err = errEmptyScrape
 	}
-	if err == nil || ctx.Err() != nil || !revisitFallbackEligible(err) {
+	fallback := s.revisitFallbackScraper()
+	if err == nil && page.fromData && fallback != nil {
+		// The page's data is a thinner reading than the page a rendering
+		// scraper shows, so it is kept only when that scraper fails.
+		if rendered, fErr := s.revisitFallback(ctx, fallback, url, fresh); fErr == nil {
+			return rendered, nil
+		}
+		return page, nil
+	}
+	if err == nil || ctx.Err() != nil || !revisitFallbackEligible(err) || fallback == nil {
 		return page, err
 	}
-	fallback := s.revisitFallbackScraper()
-	if fallback == nil {
-		return nil, err
-	}
+	return s.revisitFallback(ctx, fallback, url, fresh)
+}
+
+// revisitFallback is revisitRead's read by the configured external scraper.
+func (s *SearchTools) revisitFallback(ctx context.Context, fallback Scraper, url string, fresh bool) (*ScrapedContent, error) {
 	if fresh {
 		ctx = withFreshScrape(ctx)
 	}
