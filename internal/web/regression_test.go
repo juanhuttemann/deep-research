@@ -144,3 +144,27 @@ func TestReportDropsTheJoinerOfAClaimIDBesideABareOne(t *testing.T) {
 		}
 	}
 }
+
+// Beside a link in the same brackets, a bare word like "c1" joined to a claim
+// ID in brackets of its own, with prose after them, "c1 and [c2] and steam",
+// made one run that stayed, so only "[c2]" went and its "and" stayed: "(Ice,
+// c1 and and steam)", with citations and without. A run that goes whole, "c1
+// and [c2]" before the brackets' end, still goes.
+func TestReportDropsTheJoinerOfAClaimIDBesideABareOneAndALink(t *testing.T) {
+	data, err := json.Marshal(map[string]string{"version": "1", "question": "Q?", "timestamp": "2026-01-01T00:00:00Z",
+		"report": "Water melts ([Ice](https://ice.example), c1 and [c2] and steam) ([Ice](https://ice.example) c1 and [c2])."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(New(context.Background(), fstest.MapFS{"r.json": {Data: data}}, nil).Handler())
+	defer srv.Close()
+
+	for query, want := range map[string]string{
+		"":             "<p>Water melts (<a href=\"https://ice.example\">Ice</a>, c1 and steam).</p>\n",
+		"?citations=1": "<p>Water melts (<a href=\"https://ice.example\">Ice</a>, c1 and steam) (<a href=\"https://ice.example\">Ice</a>).</p>\n",
+	} {
+		if _, got := getReport(t, srv.URL, "r.json"+query); got != want {
+			t.Errorf("report%s = %q, want %q", query, got, want)
+		}
+	}
+}

@@ -48,6 +48,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   brackets followed a word like "c1" written as part of the prose: "(see c1
   and [c2] and steam)" and "See c1 and [c2] and steam." now read "(see c1 and
   steam)" and "See c1 and steam.", with citations shown or hidden.
+- The same doubled "and" no longer appears when the brackets also hold a
+  source link: "([Ice](…), c1 and [c2] and steam)" now reads "(Ice, c1 and
+  steam)", with citations shown or hidden.
 
 ## [0.62.0] - 2026-12-16
 

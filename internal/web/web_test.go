@@ -689,6 +689,13 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 		// bracketed one goes with a single joiner.
 		{"x (see c1 and [c2] and steam) (ice, c1 or [c2], steam) (ice and c1 [c2]).",
 			`<p>x (see c1 and steam) (ice, c1, steam) (ice and c1).</p>`},
+		// Beside a link too, where prose after them keeps the run: a run that
+		// goes whole, the link at one end and the brackets' end at the other,
+		// still takes the bare ID with it.
+		{"x ([Ice](https://ice.example), c1 and [c2] and steam) ([Ice](https://ice.example) c1 and [c2]).",
+			`<p>x (<a href="https://ice.example">Ice</a>, c1 and steam) (<a href="https://ice.example">Ice</a>).</p>`},
+		{"x ([Ice](https://ice.example), [c1] or c2, steam) ([Ice](https://ice.example), c1 [c2] and [c3] steam, c4 and [c5] and c6 ice).",
+			`<p>x (<a href="https://ice.example">Ice</a>, steam) (<a href="https://ice.example">Ice</a>, c1 steam, c4 and c6 ice).</p>`},
 		// The same in a sentence outside any brackets, its full stop kept.
 		{"Water forms ice, [c1], steam. It melts ice and [c1] and steam. Ice; (c1); steam.",
 			`<p>Water forms ice, steam. It melts ice and steam. Ice; steam.</p>`},

@@ -1534,7 +1534,9 @@ func (run idRun) cut(at func(word int) int, words, parts int) (start, end int) {
 // and any other word keeps it, as in "c1 and c2 to 4" or "c1 and d from
 // <a>Ice</a>". IDs in brackets of their own are no such words, and always go, as
 // does a label, "c1: to explain". With no link in the brackets, linked false,
-// only those go.
+// only those go. A run beside a link that stays, "c1 and [c2] and steam", is
+// split as with no link, so that "[c2]" goes with one joiner: taken alone by
+// dropClaimIDs, it left "c1 and and steam".
 func idRuns(parts []string, words []int, linked bool) []idRun {
 	link := func(i int) bool { return isLink(parts[words[i]]) }
 	var runs []idRun
@@ -1547,11 +1549,36 @@ func idRuns(parts []string, words []int, linked bool) []idRun {
 		// A joiner at an end, "to c3", is of words cut off: no list.
 		left := run.first == 0 || run.before >= 0 && link(run.before)
 		right := run.next == len(words) || link(run.next) || isLabel(parts, words, run)
-		if run.before < 0 && run.next < len(words) {
-			run.next = afterIDs(parts, words, run)
-		}
 		if linked && left && right || run.bracketed {
-			runs = append(runs, run)
+			runs = append(runs, opened(parts, words, run))
+		} else if linked {
+			runs = append(runs, bracketedRuns(parts, words, run)...)
+		}
+	}
+	return runs
+}
+
+// opened is a run with what stays after it moved past the conjunctions and
+// colon that go with it, when it opens its phrase (afterIDs).
+func opened(parts []string, words []int, run idRun) idRun {
+	if run.before < 0 && run.next < len(words) {
+		run.next = afterIDs(parts, words, run)
+	}
+	return run
+}
+
+// bracketedRuns are the runs in brackets of their own within a run of claim IDs
+// that stays, split where they meet bare ones as with no link (runAt).
+func bracketedRuns(parts []string, words []int, merged idRun) []idRun {
+	var runs []idRun
+	for i := merged.first; i <= merged.last; i++ {
+		if !claimID.MatchString(parts[words[i]]) {
+			continue
+		}
+		run := runAt(parts, words, i, false)
+		i = run.last
+		if run.bracketed {
+			runs = append(runs, opened(parts, words, run))
 		}
 	}
 	return runs
