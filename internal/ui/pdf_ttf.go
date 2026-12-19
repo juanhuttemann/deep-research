@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
+	"sync"
 	"unicode/utf16"
 )
 
@@ -19,7 +21,8 @@ import (
 var errNotTrueType = errors.New("no TrueType (glyf) outlines: CFF fonts are not supported")
 
 // ttFont is one parsed face. It is immutable once loaded, so documents
-// written at once share it.
+// written at once share it; its Arabic substitutions are read once, on
+// first use (gsub).
 type ttFont struct {
 	id         int    // resource name /T<id>: unique in the process
 	name       string // PostScript name, for /BaseFont
@@ -32,6 +35,48 @@ type ttFont struct {
 	descent    int
 	capHeight  int
 	bbox       [4]int
+	gsubOnce   sync.Once
+	gsubArabic *arabicGSUB
+	variants   ttVariants
+}
+
+// ttVariants are a face's font resources in a PDF: /ToUnicode maps a
+// glyph to one text, so a glyph drawn standing for two texts (a lam-alef
+// ligature copying as "لا", and as lam alone before the vowel it was joined
+// across) is drawn from a second resource of the same face for the second.
+// The resources keep the glyph numbers, so widths and outlines are the
+// face's; a report that never needs one has only the first.
+type ttVariants struct {
+	mu     sync.Mutex
+	claims []map[uint16]string // per resource, the text each glyph stands for
+}
+
+// variant is the first of the face's resources that draws each of glyphs
+// copying out as the text it maps to. Resources are the face's for the
+// process, so every page of a document, written at once or not, agrees on
+// them.
+func (f *ttFont) variant(glyphs map[uint16]string) int {
+	v := &f.variants
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for i, claims := range v.claims {
+		if fits(claims, glyphs) {
+			maps.Copy(claims, glyphs)
+			return i
+		}
+	}
+	v.claims = append(v.claims, maps.Clone(glyphs))
+	return len(v.claims) - 1
+}
+
+// fits reports whether no glyph is claimed for another text.
+func fits(claims, glyphs map[uint16]string) bool {
+	for g, text := range glyphs {
+		if t, ok := claims[g]; ok && t != text {
+			return false
+		}
+	}
+	return true
 }
 
 func be16(b []byte, off int) int { return int(binary.BigEndian.Uint16(b[off:])) }
@@ -135,7 +180,7 @@ func parseTrueType(r io.ReaderAt, base int64) (*ttFont, error) {
 		return nil, err
 	}
 	f := &ttFont{tables: map[string][]byte{}}
-	for _, tag := range append(slices.Clone(ttRequired), "cvt ", "fpgm", "prep", "OS/2", "name", "post") {
+	for _, tag := range append(slices.Clone(ttRequired), "cvt ", "fpgm", "prep", "OS/2", "name", "post", "GSUB") {
 		rec, ok := dir[tag]
 		if !ok {
 			if slices.Contains(ttRequired, tag) {
@@ -254,7 +299,7 @@ func (f *ttFont) components(g int) []int {
 // are kept, so the PDF's CIDs are the font's glyph IDs (/CIDToGIDMap
 // /Identity), and the content streams never depend on the subset; the
 // empty glyphs cost a loca entry each, which compresses to nearly nothing.
-func (f *ttFont) subset(used map[uint16]rune) []byte {
+func (f *ttFont) subset(used map[uint16]string) []byte {
 	keep := map[int]bool{}
 	stack := []int{0}
 	for g := range used {

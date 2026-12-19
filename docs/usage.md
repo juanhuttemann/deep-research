@@ -2076,11 +2076,28 @@ point `pdf_font` at a TrueType one. Italic text in an embedded font is
 slanted, and bold text in a font with no bold drawn thicker. Text copied
 from the PDF, or searched in it, is the report's text.
 
-Each character is drawn as its own glyph, left to right: Hebrew and Arabic
-are not reordered right to left, Arabic letters are not joined, and
-Devanagari and other scripts that combine letters into one shape are not
-shaped. Text in those scripts is legible letter by letter but not typeset
-as it should be; the `.md` and `.json` keep it whole.
+Hebrew and Arabic are set right to left, by the Unicode Bidirectional
+Algorithm: a line reads from the right, numbers and Latin words inside it
+stay left to right, and brackets are mirrored. A paragraph or list item is
+right to left when its first letter is, and is then set flush right, its
+bullet or number on the right; headings, table cells and code keep their
+left edge, with each line reordered. Arabic letters are joined (lam-alef
+too) from the font's own joined forms (its OpenType GSUB table), or from
+the Arabic Presentation Forms an older font has instead. Vowel marks and
+Hebrew points are drawn beside their letter rather than placed exactly on
+it, since the fonts' mark positioning is not read.
+
+Text copied from a right-to-left line reads in its written order, Latin
+words and numbers in their place. Viewers differ in the details: MuPDF
+(and viewers built on it) copies the text as written, but for a vowel mark
+on the last letter before a Latin word, a number or the line's end, which
+it puts at the start of the line. pdf.js (Firefox and others) does the
+same with such a mark, also drops the spaces where the direction changes
+(`המספר2026ומילה`) and puts a space before each vowel mark.
+
+Devanagari and other scripts that combine letters into one shape are drawn
+one glyph per character, left to right, not shaped: legible letter by letter
+but not typeset as they should be. The `.md` and `.json` keep them whole.
 
 When no font has a character it is drawn as `?`, and the CLI warns on
 stderr, chart titles and labels included; use `.md` or `.json` for the full

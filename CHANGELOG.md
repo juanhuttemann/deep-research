@@ -24,8 +24,17 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   TrueType fonts, or from the font files the new `pdf_font` setting names.
   Only the glyphs a report uses are embedded, and a report in plain Latin
   text embeds nothing, as before. Text copied from the PDF is the report's.
-  Right-to-left text is not reordered and Arabic and Devanagari are not
-  shaped yet. The bundled fonts add about 1.2 MB to the drsh binary.
+  Devanagari and other Indic scripts are not shaped yet. The bundled fonts
+  add about 1.2 MB to the drsh binary.
+- The PDF export sets Hebrew and Arabic right to left: words and lines read
+  from the right, with numbers and Latin words inside them left to right,
+  and brackets mirrored. A paragraph or list item that starts in one of
+  these scripts is set flush right, its bullet on the right; table cells
+  and code stay flush left. Arabic letters are joined, lam-alef included,
+  from the font's own joined forms, also with a vowel mark between lam and
+  alef. Text copied from these lines reads as written, numbers and Latin
+  words in place; pdf.js drops the spaces where the direction changes.
+  Vowel marks and Hebrew points are not positioned precisely.
 - Report file names keep the question's letters from every script. Accented
   Latin is written without its accents (`München` → `Munchen`, where it was
   `M-nchen`), and a question in Cyrillic, Greek, Japanese or another script

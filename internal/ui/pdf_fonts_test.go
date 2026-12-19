@@ -43,11 +43,12 @@ func withFallbackFonts(t *testing.T, dirs, user []string) {
 
 var (
 	pdfObjRE   = regexp.MustCompile(`(?s)(\d+) 0 obj\n(.*?)\nendobj`)
-	pdfFaceRE  = regexp.MustCompile(`/T(\d+) (\d+) 0 R`)
+	pdfFaceRE  = regexp.MustCompile(`/T(\d+(?:v\d+)?) (\d+) 0 R`)
 	pdfToUniRE = regexp.MustCompile(`/ToUnicode (\d+) 0 R`)
 	pdfBfRE    = regexp.MustCompile(`<([0-9A-F]{4})> <([0-9A-F]+)>`)
 	pdfAnyText = regexp.MustCompile(`/F(\d) [\d.]+ Tf [\d. ]+ rg 1 0 0 1 [\d.]+ [\d.]+ Tm \(((?:[^()\\]|\\.)*)\) Tj` +
-		`|/T(\d+) [\d.]+ Tf [\d. ]+ rg (?:[\d. ]+ RG 2 Tr [\d.]+ w )?1 0 [\d.]+ 1 [\d.]+ [\d.]+ Tm <([0-9A-F]*)> Tj`)
+		`|/T(\d+(?:v\d+)?) [\d.]+ Tf [\d. ]+ rg (?:[\d. ]+ RG 2 Tr [\d.]+ w )?1 0 [\d.]+ 1 [\d.]+ [\d.]+ Tm (?:<([0-9A-F]*)> Tj|\[((?:<[0-9A-F]*>| -?\d+ )*)\] TJ)`)
+	pdfHexRE = regexp.MustCompile(`<([0-9A-F]*)>`)
 )
 
 // pdfObjects are a PDF's object bodies by number.
@@ -93,18 +94,27 @@ func pdfToUnicode(t *testing.T, pdf []byte) map[string]map[string]string {
 // its face's /ToUnicode map.
 func pdfCopiedText(t *testing.T, pdf []byte) string {
 	t.Helper()
-	uni := pdfToUnicode(t, pdf)
+	return pdfDrawnText(t, string(pdf), pdfToUnicode(t, pdf))
+}
+
+// pdfDrawnText is the text the strings in content copy out as.
+func pdfDrawnText(t *testing.T, content string, uni map[string]map[string]string) string {
+	t.Helper()
 	var sb strings.Builder
-	for _, m := range pdfAnyText.FindAllStringSubmatch(string(pdf), -1) {
+	for _, m := range pdfAnyText.FindAllStringSubmatch(content, -1) {
 		if m[1] != "" {
 			font, _ := strconv.Atoi(m[1])
 			sb.WriteString(unescapePDF(m[2], pdfFont(font-1)))
 			continue
 		}
-		for i := 0; i+4 <= len(m[4]); i += 4 {
-			r, ok := uni[m[3]][m[4][i:i+4]]
+		glyphs := m[4]
+		for _, h := range pdfHexRE.FindAllStringSubmatch(m[5], -1) { // a TJ array's strings
+			glyphs += h[1]
+		}
+		for i := 0; i+4 <= len(glyphs); i += 4 {
+			r, ok := uni[m[3]][glyphs[i:i+4]]
 			if !ok {
-				t.Fatalf("glyph %s of /T%s is not in its /ToUnicode map", m[4][i:i+4], m[3])
+				t.Fatalf("glyph %s of /T%s is not in its /ToUnicode map", glyphs[i:i+4], m[3])
 			}
 			sb.WriteString(r)
 		}
@@ -188,7 +198,7 @@ func TestTrueTypeSubsetIsAValidFont(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := src.cmap['Ж']
-	sub := src.subset(map[uint16]rune{g: 'Ж'})
+	sub := src.subset(map[uint16]string{g: "Ж"})
 	if len(sub) >= len(liberationSans)/4 {
 		t.Errorf("subset of one glyph is %d bytes of %d", len(sub), len(liberationSans))
 	}

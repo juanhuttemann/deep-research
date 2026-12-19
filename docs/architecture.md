@@ -459,6 +459,25 @@ to the checked decision.
   bundled Liberation faces, `pdf_font`, which `cli.LoadDeps` hands over with
   `ui.SetPDFFonts`, then the system's fonts, scanned once and lazily). Glyph
   IDs are kept in the subset, so a content stream never depends on it.
+  Lines are wrapped in logical order and each finished line holding
+  right-to-left text is put in display order (`ui/pdf_bidi.go`: directions
+  from `golang.org/x/text/unicode/bidi`, levels rebuilt and reversed per
+  UAX #9 L2); Arabic letters are joined before a piece is measured
+  (`ui/pdf_arabic.go`, with the GSUB forms and `rlig` ligatures
+  `ui/pdf_gsub.go` reads, honouring IgnoreMarks, or the Presentation
+  Forms). Glyphs stand in display order with a per-glyph `/ToUnicode`.
+  Extractors (pdf.js, MuPDF) reverse right-to-left text only within one
+  string and give strings in content-stream order, so each right-to-left
+  stretch is drawn as one string, the strings in logical order: the
+  stretch's spaces and punctuation come from the face of its letters, a
+  space's advance corrected to the measured one with `TJ`, while a bracket
+  (MuPDF mirrors it, pdf.js does not) and a space at a stretch's edge
+  (MuPDF drops it) are strings of their own. A glyph standing for two texts
+  (lam-alef as "لا", or as lam with the alef after a vowel mark) is drawn
+  from a second font resource of the same face (`ttFont.variant`), with its
+  own `/ToUnicode`; aliased character IDs are not used, since pdf.js gives
+  a CID past the face's glyph count no width. `/ActualText` is not used:
+  pdf.js ignores it and MuPDF dropped the text it covered.
   The report's "Key figures" section (the valid figures, but for one the
   approved answer was decided against, `Computation.Omitted`, and the charts;
   formulas, inputs and failures are the `.json`'s and the Audit's), the

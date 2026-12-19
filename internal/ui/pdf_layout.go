@@ -687,14 +687,18 @@ func (l *pdfLayout) paragraph(b pdfBlock, left float64) {
 	if len(lines) <= 3 {
 		l.room(float64(len(lines)) * lead) // no lone line atop the next page
 	}
+	box := paragraphBox(b.runs, left)
 	for i, line := range lines {
 		l.room(lead)
 		base := l.y - lead + 0.25*size
 		if i == 0 && b.marker != "" {
 			x := left - 4 - pdfWidth(b.marker, fontRegular, size)
+			if box.alignRight {
+				x = box.right + 4
+			}
 			l.page.text(x, base, fontRegular, size, pdfInk, b.marker)
 		}
-		l.drawLine(line, left, base, size, pdfInk)
+		l.drawLine(line, box, base, size, pdfInk)
 		l.y -= lead
 	}
 	if b.small {
@@ -704,6 +708,39 @@ func (l *pdfLayout) paragraph(b pdfBlock, left float64) {
 	} else {
 		l.space(7)
 	}
+}
+
+// pdfBox is the room a line is set in, and its direction.
+type pdfBox struct {
+	left, right float64
+	rtl         bool // the text's direction is right to left (pdfFirstStrongRTL)
+	alignRight  bool // lines end at right rather than start at left
+}
+
+// textBox is the box from left to the right margin for runs, in their
+// direction, every line starting at left.
+func textBox(runs []pdfRun, left float64) pdfBox {
+	return pdfBox{left: left, right: pdfPageWidth - pdfMargin, rtl: pdfFirstStrongRTL(runsText(runs))}
+}
+
+// paragraphBox is a body paragraph's or list item's box: one in a
+// right-to-left script is set flush right, its indent and marker mirrored
+// to the right margin.
+func paragraphBox(runs []pdfRun, left float64) pdfBox {
+	box := textBox(runs, left)
+	if box.rtl {
+		box.alignRight = true
+		box.left, box.right = pdfMargin, pdfPageWidth-left
+	}
+	return box
+}
+
+func runsText(runs []pdfRun) string {
+	var sb strings.Builder
+	for _, r := range runs {
+		sb.WriteString(r.text)
+	}
+	return sb.String()
 }
 
 // subtitled marks the paragraph right after the opening title as its
@@ -717,9 +754,10 @@ func subtitled(blocks []pdfBlock, has bool) []pdfBlock {
 
 func (l *pdfLayout) subtitle(b pdfBlock, left float64) {
 	lead := pdfSubtitleSize * 1.35
+	box := textBox(b.runs, left)
 	for _, line := range wrapAtoms(pdfAtoms(b.runs), pdfPageWidth-pdfMargin-left, pdfSubtitleSize) {
 		l.room(lead)
-		l.drawLine(line, left, l.y-lead+0.25*pdfSubtitleSize, pdfSubtitleSize, pdfGrayText)
+		l.drawLine(line, box, l.y-lead+0.25*pdfSubtitleSize, pdfSubtitleSize, pdfGrayText)
 		l.y -= lead
 	}
 	l.space(9)
@@ -732,9 +770,10 @@ func (l *pdfLayout) heading(b pdfBlock, left float64) {
 	lines := wrapAtoms(pdfAtoms(bolded(b.runs)), pdfPageWidth-pdfMargin-left, size)
 	// Keep the heading with the first lines of what it heads.
 	l.room(float64(len(lines))*lead + 3*pdfBodyLeading)
+	box := textBox(b.runs, left)
 	for _, line := range lines {
 		l.room(lead)
-		l.drawLine(line, left, l.y-lead+0.25*size, size, pdfHeadInk)
+		l.drawLine(line, box, l.y-lead+0.25*size, size, pdfHeadInk)
 		l.y -= lead
 	}
 	if b.level <= 2 {
@@ -772,11 +811,22 @@ func (l *pdfLayout) code(b pdfBlock, left float64) {
 	l.space(9)
 }
 
-// drawLine draws one wrapped line, one string per run of same-styled atoms,
-// and records a link rectangle over each linked stretch.
-func (l *pdfLayout) drawLine(line []pdfAtom, left, base, size float64, ink string) {
+// drawLine draws one wrapped line in box, one string per run of
+// same-styled atoms, and records a link rectangle over each linked
+// stretch. A line with right-to-left text, or in a right-to-left box, is
+// reordered for display first (drawBidiLine).
+func (l *pdfLayout) drawLine(line []pdfAtom, box pdfBox, base, size float64, ink string) {
+	segs, first := lineSegs(line, size, ink)
+	var text strings.Builder
+	for _, s := range segs {
+		text.WriteString(s.text)
+	}
+	if pdfNeedsBidi(text.String(), box.rtl) {
+		l.drawBidiLine(segs, box, base)
+		return
+	}
 	xs := make([]float64, len(line))
-	x := left
+	x := box.left
 	for i, a := range line {
 		if i > 0 && a.space {
 			x += a.spaceWidth(size)
@@ -784,19 +834,10 @@ func (l *pdfLayout) drawLine(line []pdfAtom, left, base, size float64, ink strin
 		xs[i] = x
 		x += a.width(size)
 	}
-	for i := 0; i < len(line); {
-		var s strings.Builder
-		s.WriteString(line[i].text)
-		j := i + 1
-		for ; j < len(line) && sameStyle(line[j].pdfRun, line[i].pdfRun); j++ {
-			if line[j].space {
-				s.WriteByte(' ')
-			}
-			s.WriteString(line[j].text)
+	for k, s := range segs {
+		if first[k] >= 0 {
+			l.page.text(xs[first[k]], base, s.font, s.size, s.ink, s.text)
 		}
-		a := line[i]
-		l.page.text(xs[i], base, a.font(), a.size(size), a.ink(ink), s.String())
-		i = j
 	}
 	for i := 0; i < len(line); {
 		j := i + 1
@@ -808,6 +849,59 @@ func (l *pdfLayout) drawLine(line []pdfAtom, left, base, size float64, ink strin
 			l.page.links = append(l.page.links, pdfLink{xs[i], base - 0.25*size, end, base + 0.85*size, u})
 		}
 		i = j
+	}
+}
+
+// lineSegs joins a line's same-styled atoms into segments, and gives the
+// atom each starts at. The space before a segment after the first is a
+// segment of its own, at -1: drawn left to right it is a gap the layout
+// leaves, reordered it is a glyph that must not stretch the link of the
+// words on either side of it.
+func lineSegs(line []pdfAtom, size float64, ink string) ([]pdfSeg, []int) {
+	var segs []pdfSeg
+	var first []int
+	for i := 0; i < len(line); {
+		a := line[i]
+		if i > 0 && a.space {
+			segs = append(segs, pdfSeg{text: " ", font: a.font(), size: a.size(size), ink: a.ink(ink)})
+			first = append(first, -1)
+		}
+		var s strings.Builder
+		s.WriteString(a.text)
+		j := i + 1
+		for ; j < len(line) && sameStyle(line[j].pdfRun, a.pdfRun); j++ {
+			if line[j].space {
+				s.WriteByte(' ')
+			}
+			s.WriteString(line[j].text)
+		}
+		segs = append(segs, pdfSeg{text: s.String(), font: a.font(), size: a.size(size), ink: a.ink(ink), url: a.url})
+		first = append(first, i)
+		i = j
+	}
+	return segs, first
+}
+
+// drawBidiLine draws a line in display order, flush right when box asks,
+// with a link rectangle over each linked piece.
+func (l *pdfLayout) drawBidiLine(segs []pdfSeg, box pdfBox, base float64) {
+	pieces := pdfBidiPieces(segs, box.rtl)
+	x := box.left
+	if box.alignRight {
+		x = box.right - piecesWidth(pieces)
+	}
+	xs := l.page.drawBidi(x, base, segs, pieces)
+	for i, pc := range pieces {
+		s := segs[pc.seg]
+		if s.url == "" {
+			continue
+		}
+		x0, x1 := xs[i], xs[i]+pc.width
+		if n := len(l.page.links); i > 0 && n > 0 && segs[pieces[i-1].seg].url == s.url && l.page.links[n-1].x1 == x0 {
+			l.page.links[n-1].x1 = x1
+			continue
+		}
+		l.page.links = append(l.page.links, pdfLink{x0, base - 0.25*s.size, x1, base + 0.85*s.size, s.url})
 	}
 }
 
@@ -962,8 +1056,9 @@ func (l *pdfLayout) rowSlice(t *pdfTable, r pdfTableRow, from, to int, header bo
 	x := t.left
 	for c, lines := range r {
 		y := l.y - pdfCellPadY
+		box := pdfBox{left: x + pdfCellPad, right: x + t.widths[c] - pdfCellPad, rtl: cellRTL(lines)}
 		for _, line := range lines[min(from, len(lines)):min(to, len(lines))] {
-			l.drawLine(line, x+pdfCellPad, y-pdfTableLead+0.25*pdfTableSize, pdfTableSize, pdfInk)
+			l.drawLine(line, box, y-pdfTableLead+0.25*pdfTableSize, pdfTableSize, pdfInk)
 			y -= pdfTableLead
 		}
 		x += t.widths[c]
@@ -974,6 +1069,19 @@ func (l *pdfLayout) rowSlice(t *pdfTable, r pdfTableRow, from, to int, header bo
 		gray, width = 0.55, 0.8
 	}
 	l.page.rule(t.left, right, l.y, gray, width)
+}
+
+// cellRTL reports whether a table cell's text is right to left. Its lines
+// are reordered in that direction but stay flush left, as every cell is.
+func cellRTL(lines [][]pdfAtom) bool {
+	var sb strings.Builder
+	for _, line := range lines {
+		for _, a := range line {
+			sb.WriteString(a.text)
+			sb.WriteByte(' ')
+		}
+	}
+	return pdfFirstStrongRTL(sb.String())
 }
 
 // chartDropsText reports whether a chart's title, labels or values draw a

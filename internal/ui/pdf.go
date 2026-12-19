@@ -3,7 +3,9 @@ package ui
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -53,9 +55,100 @@ type pdfLink struct {
 // pdfPage accumulates one page's content-stream operators and links, and
 // the fallback glyphs it draws (pdf_fonts.go), which writePDF embeds.
 type pdfPage struct {
-	ops    strings.Builder
-	links  []pdfLink
-	glyphs map[*ttFont]map[uint16]rune
+	ops   strings.Builder
+	links []pdfLink
+	used  map[pdfFace]map[uint16]string
+}
+
+// pdfFace is one font resource of an embedded face (ttFont.variant).
+type pdfFace struct {
+	tt      *ttFont
+	variant int
+}
+
+// faceResource is the resource name a face's variant is drawn by.
+func faceResource(tt *ttFont, variant int) string {
+	if variant == 0 {
+		return fmt.Sprintf("T%d", tt.id)
+	}
+	return fmt.Sprintf("T%dv%d", tt.id, variant)
+}
+
+// withVariants gives each embedded glyph the face resource whose
+// /ToUnicode copies it out as the text it stands for. pdf.js cuts a string
+// where the font changes, and sets a mark cut off from its letter apart, so
+// whole words share a resource, and a face's words in refs share one until
+// a word needs another (a lam-alef copying as "لا" after one copying as lam
+// before a vowel): the resource then changes at the space before it.
+// Asking again for the same glyphs gives the same resources.
+func withVariants(refs []pdfGlyphRef) []pdfGlyphRef {
+	byFace := map[*ttFont][][]int{} // per face, its glyphs word by word
+	start := 0
+	for i := range refs {
+		if i == len(refs)-1 || refs[i+1].r == ' ' && refs[i].r != ' ' {
+			word := map[*ttFont][]int{}
+			for k := start; k <= i; k++ {
+				if tt := refs[k].tt; tt != nil {
+					word[tt] = append(word[tt], k)
+				}
+			}
+			for tt, idx := range word {
+				byFace[tt] = append(byFace[tt], idx)
+			}
+			start = i + 1
+		}
+	}
+	for tt, words := range byFace {
+		claimWords(tt, refs, words)
+	}
+	return refs
+}
+
+// claimWords gives words, each a list of indices into refs of glyphs of
+// tt, as few of tt's resources as serve them, in order.
+func claimWords(tt *ttFont, refs []pdfGlyphRef, words [][]int) {
+	var group []int
+	glyphs := map[uint16]string{}
+	claim := func() {
+		if len(group) > 0 {
+			v := tt.variant(glyphs)
+			for _, i := range group {
+				refs[i].variant = v
+			}
+		}
+		group, glyphs = nil, map[uint16]string{}
+	}
+	for _, word := range words {
+		own := map[uint16]string{}
+		if !addGlyphs(own, refs, word) {
+			// A word standing for two texts with one glyph: each glyph
+			// on its own.
+			claim()
+			for _, i := range word {
+				refs[i].variant = tt.variant(map[uint16]string{refs[i].gid: refs[i].copyText()})
+			}
+			continue
+		}
+		if !fits(glyphs, own) {
+			claim()
+		}
+		maps.Copy(glyphs, own)
+		group = append(group, word...)
+	}
+	claim()
+}
+
+// addGlyphs adds the text each glyph of refs at idx stands for to glyphs,
+// and reports whether no glyph stands for two.
+func addGlyphs(glyphs map[uint16]string, refs []pdfGlyphRef, idx []int) bool {
+	for _, i := range idx {
+		text := refs[i].copyText()
+		if t, ok := glyphs[refs[i].gid]; ok && t != text {
+			return false
+		}
+		glyphs[refs[i].gid] = text
+	}
+	return true
 }
 
 // pdfGlyphRef is where a rune is drawn from: a byte in a standard font, or
@@ -67,7 +160,30 @@ type pdfGlyphRef struct {
 	tt   *ttFont
 	gid  uint16
 	r    rune // the rune drawn, after mathematical letters are made plain
-	ok   bool
+	// tail is the text after r a ligature glyph also stands for: the alef
+	// of an Arabic lam-alef.
+	tail string
+	// adj is added to an embedded glyph's advance, in 1/1000 em: a space
+	// drawn from a face whose space is wider or narrower than the
+	// layout measured (onFace).
+	adj int
+	// copied is what the glyph copies out as when that is not r: the
+	// bracket a mirrored bracket stands for in right-to-left text.
+	copied rune
+	// variant is which of its face's font resources the glyph is drawn
+	// in (ttFont.variant): one whose /ToUnicode gives it the text it
+	// stands for here.
+	variant int
+	ok      bool
+}
+
+// copyText is the text the glyph stands for, for /ToUnicode.
+func (g pdfGlyphRef) copyText() string {
+	r := g.r
+	if g.copied != 0 {
+		r = g.copied
+	}
+	return string(r) + g.tail
 }
 
 // pdfResolve finds r for text styled f: the style's standard font, Symbol,
@@ -87,7 +203,8 @@ func pdfResolve(r rune, f pdfFont) pdfGlyphRef {
 	return pdfGlyphRef{font: f, b: '?', r: r}
 }
 
-// pdfResolveText resolves every rune of s, styled f. A word whose Greek
+// pdfResolveText resolves every rune of s, styled f, in s's order, with its
+// Arabic letters joined (pdfShapeArabic). A word whose Greek
 // the standard Symbol font only partly has ("Ελληνικά": Symbol has no ά)
 // draws all its Greek from the fallback face: half of it in Symbol's
 // letters and half in another design reads as two fonts in one word.
@@ -112,17 +229,19 @@ func pdfResolveText(s string, f pdfFont) []pdfGlyphRef {
 		}
 		start = max(end, start+1)
 	}
-	return refs
+	return pdfShapeArabic(refs)
 }
 
 // same reports whether g draws in the same font as o.
-func (g pdfGlyphRef) same(o pdfGlyphRef) bool { return g.font == o.font && g.tt == o.tt }
+func (g pdfGlyphRef) same(o pdfGlyphRef) bool {
+	return g.font == o.font && g.tt == o.tt && g.variant == o.variant
+}
 
 // width is the glyph's advance in 1/1000 em.
 func (g pdfGlyphRef) width() int {
 	switch {
 	case g.tt != nil:
-		return int(g.tt.advances[g.gid]) * 1000 / g.tt.unitsPerEm
+		return int(g.tt.advances[g.gid])*1000/g.tt.unitsPerEm + g.adj
 	case g.font == fontSymbol:
 		return int(symbolWidths[g.b-0x20])
 	case g.font == fontMono:
@@ -133,13 +252,26 @@ func (g pdfGlyphRef) width() int {
 	return int(helveticaWidths[g.b-0x20])
 }
 
-// text draws s with its baseline starting at (x, y). Each string sets its own
-// font and colour so no graphics state leaks from one to the next. A run of
-// runes drawn from another font than the style's (Symbol, a fallback face)
-// is a string of its own, placed where the layout measured it (pdfWidth
-// measures each rune in the font it is drawn in).
+// text draws s with its baseline starting at (x, y), as wide as pdfWidth
+// measures it. Text with right-to-left letters is reordered for display
+// in the direction its first letter sets (pdf_bidi.go).
 func (p *pdfPage) text(x, y float64, f pdfFont, size float64, rgb, s string) {
-	refs := pdfResolveText(s, f)
+	if pdfNeedsBidi(s, false) {
+		segs := []pdfSeg{{text: s, font: f, size: size, ink: rgb}}
+		p.drawBidi(x, y, segs, pdfBidiPieces(segs, pdfFirstStrongRTL(s)))
+		return
+	}
+	p.glyphs(x, y, f, size, rgb, pdfResolveText(s, f))
+}
+
+// glyphs draws refs left to right from (x, y) and returns where they end.
+// Each string sets its own font and colour so no graphics state leaks from
+// one to the next. A run of runes drawn from another font than the style's
+// (Symbol, a fallback face) is a string of its own, placed where the
+// layout measured it (pdfWidth measures each rune in the font it is drawn
+// in).
+func (p *pdfPage) glyphs(x, y float64, f pdfFont, size float64, rgb string, refs []pdfGlyphRef) float64 {
+	refs = withVariants(slices.Clone(refs))
 	for len(refs) > 0 {
 		n := 1
 		for n < len(refs) && refs[n].same(refs[0]) {
@@ -155,6 +287,7 @@ func (p *pdfPage) text(x, y float64, f pdfFont, size float64, rgb, s string) {
 		x += pdfRefsWidth(run, size)
 		refs = refs[n:]
 	}
+	return x
 }
 
 // pdfSlant is the shear of the oblique drawn for italic text in a fallback
@@ -166,18 +299,30 @@ const pdfSlant = 0.2126
 // q/Q since the stroke's settings outlast ET.
 func (p *pdfPage) fallbackText(x, y float64, f pdfFont, size float64, rgb string, run []pdfGlyphRef) {
 	tt := run[0].tt
-	if p.glyphs == nil {
-		p.glyphs = map[*ttFont]map[uint16]rune{}
+	face := pdfFace{tt, run[0].variant}
+	if p.used == nil {
+		p.used = map[pdfFace]map[uint16]string{}
 	}
-	used := p.glyphs[tt]
+	used := p.used[face]
 	if used == nil {
-		used = map[uint16]rune{}
-		p.glyphs[tt] = used
+		used = map[uint16]string{}
+		p.used[face] = used
 	}
+	// A glyph whose advance is corrected is followed by a TJ adjustment,
+	// which counts in 1/1000 em, leftwards.
 	var hex strings.Builder
+	adjusted := false
 	for _, g := range run {
-		used[g.gid] = g.r
+		used[g.gid] = g.copyText()
 		fmt.Fprintf(&hex, "%04X", g.gid)
+		if g.adj != 0 {
+			fmt.Fprintf(&hex, "> %d <", -g.adj)
+			adjusted = true
+		}
+	}
+	show := "<" + hex.String() + "> Tj"
+	if adjusted {
+		show = "[" + show[:len(show)-3] + "] TJ"
 	}
 	shear := "0"
 	if f == fontItalic || f == fontBoldItalic {
@@ -187,8 +332,8 @@ func (p *pdfPage) fallbackText(x, y float64, f pdfFont, size float64, rgb string
 	if (f == fontBold || f == fontBoldItalic) && !tt.bold {
 		bold = fmt.Sprintf("%s RG 2 Tr %s w ", rgb, pdfNum(size*0.03))
 	}
-	fmt.Fprintf(&p.ops, "q BT /T%d %s Tf %s rg %s1 0 %s 1 %s %s Tm <%s> Tj ET Q\n",
-		tt.id, pdfNum(size), rgb, bold, shear, pdfNum(x), pdfNum(y), hex.String())
+	fmt.Fprintf(&p.ops, "q BT /%s %s Tf %s rg %s1 0 %s 1 %s %s Tm %s ET Q\n",
+		faceResource(tt, run[0].variant), pdfNum(size), rgb, bold, shear, pdfNum(x), pdfNum(y), show)
 }
 
 // fill paints a grey rectangle whose lower-left corner is (x, y).
@@ -248,7 +393,7 @@ func writePDF(pages []*pdfPage) []byte {
 	faces := make([]int, len(embedded))
 	for i, e := range embedded {
 		faces[i] = add("")
-		fonts = append(fonts, fmt.Sprintf("/T%d %d 0 R", e.font.id, faces[i]))
+		fonts = append(fonts, fmt.Sprintf("/%s %d 0 R", faceResource(e.font, e.variant), faces[i]))
 	}
 	resources := "<< /Font << " + strings.Join(fonts, " ") + " >> >>"
 	kids := make([]string, len(pages))

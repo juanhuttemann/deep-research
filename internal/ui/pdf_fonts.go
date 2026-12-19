@@ -339,31 +339,39 @@ func skippedFont(path string) bool {
 	return false
 }
 
-// pdfEmbedded is one fallback face's use in a document: the glyphs drawn
-// and the rune each stands for, for the /ToUnicode map.
+// pdfEmbedded is one fallback face resource's use in a document: the
+// glyphs drawn and the text each stands for (two letters for a lam-alef
+// ligature), for the /ToUnicode map.
 type pdfEmbedded struct {
-	font  *ttFont
-	glyph map[uint16]rune
+	font    *ttFont
+	variant int
+	glyph   map[uint16]string
 }
 
-// usedFonts merges every page's fallback glyphs, ordered by face.
+// usedFonts merges every page's fallback glyphs, ordered by face and
+// resource.
 func usedFonts(pages []*pdfPage) []pdfEmbedded {
-	byFont := map[*ttFont]map[uint16]rune{}
+	byFace := map[pdfFace]map[uint16]string{}
 	for _, p := range pages {
-		for font, glyphs := range p.glyphs {
-			if byFont[font] == nil {
-				byFont[font] = map[uint16]rune{}
+		for face, glyphs := range p.used {
+			if byFace[face] == nil {
+				byFace[face] = map[uint16]string{}
 			}
 			for g, r := range glyphs {
-				byFont[font][g] = r
+				byFace[face][g] = r
 			}
 		}
 	}
-	out := make([]pdfEmbedded, 0, len(byFont))
-	for font, glyphs := range byFont {
-		out = append(out, pdfEmbedded{font, glyphs})
+	out := make([]pdfEmbedded, 0, len(byFace))
+	for face, glyphs := range byFace {
+		out = append(out, pdfEmbedded{face.tt, face.variant, glyphs})
 	}
-	slices.SortFunc(out, func(a, b pdfEmbedded) int { return a.font.id - b.font.id })
+	slices.SortFunc(out, func(a, b pdfEmbedded) int {
+		if a.font.id != b.font.id {
+			return a.font.id - b.font.id
+		}
+		return a.variant - b.variant
+	})
 	return out
 }
 
@@ -376,7 +384,9 @@ func (e pdfEmbedded) objects(add func(string) int) string {
 		gids = append(gids, int(g))
 	}
 	slices.Sort(gids)
-	name := subsetTag(f, gids) + "+" + f.name
+	// The variant is in the tag: two resources of a face holding the same
+	// glyphs copy them out differently, so they must not share a name.
+	name := subsetTag(f, e.variant, gids) + "+" + f.name
 	file := f.subset(e.glyph)
 	packed := deflate(file)
 	fileObj := add(fmt.Sprintf("<< /Length %d /Length1 %d /Filter /FlateDecode >>\nstream\n%s\nendstream",
@@ -407,9 +417,9 @@ func (e pdfEmbedded) objects(add func(string) int) string {
 // subsetTag is the six capital letters a subset font's name starts with,
 // from the glyphs it holds, so two different subsets of one face never
 // share a name.
-func subsetTag(f *ttFont, gids []int) string {
+func subsetTag(f *ttFont, variant int, gids []int) string {
 	h := sha256.New()
-	_, _ = fmt.Fprint(h, f.name, gids)
+	_, _ = fmt.Fprint(h, f.name, variant, gids)
 	sum := h.Sum(nil)
 	tag := make([]byte, 6)
 	for i := range tag {
@@ -428,7 +438,7 @@ func deflate(b []byte) string {
 
 // toUnicodeCMap maps each glyph back to its character, so text copied out
 // of the PDF, or searched in it, is the report's.
-func toUnicodeCMap(gids []int, glyph map[uint16]rune) string {
+func toUnicodeCMap(gids []int, glyph map[uint16]string) string {
 	var sb strings.Builder
 	sb.WriteString("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n" +
 		"/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n" +
@@ -439,7 +449,7 @@ func toUnicodeCMap(gids []int, glyph map[uint16]rune) string {
 		fmt.Fprintf(&sb, "%d beginbfchar\n", len(chunk))
 		for _, g := range chunk {
 			fmt.Fprintf(&sb, "<%04X> <", g)
-			for _, u := range utf16.Encode([]rune{glyph[uint16(g)]}) {
+			for _, u := range utf16.Encode([]rune(glyph[uint16(g)])) {
 				fmt.Fprintf(&sb, "%04X", u)
 			}
 			sb.WriteString(">\n")
