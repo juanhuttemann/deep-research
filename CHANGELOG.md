@@ -44,6 +44,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- A replay opened on its own in the serve page (`/?run=replay/<name>.json`)
+  now shows its charts. They were looked for beside the original runs
+  instead of in `replay/`, so they did not load.
 - The serve page no longer leaves a doubled "and" where a claim ID in
   brackets followed a word like "c1" written as part of the prose: "(see c1
   and [c2] and steam)" and "See c1 and [c2] and steam." now read "(see c1 and

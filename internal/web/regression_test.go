@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"testing/fstest"
 )
@@ -190,5 +191,20 @@ func TestReportDropsTheConjunctionAfterAPointedClaimID(t *testing.T) {
 		if _, got := getReport(t, srv.URL, "r.json"+query); got != want {
 			t.Errorf("report%s = %q, want %q", query, got, want)
 		}
+	}
+}
+
+// A replay opened on its own fetched its charts from the top of the reports
+// directory, where the original run's are, not from replay/ beside it. The
+// page now asks for a chart by its full name as one segment; the server
+// serves the replay's file, and never the original's of the same name.
+func TestReplayChartIsServedByItsFullName(t *testing.T) {
+	const chart = "chart-0123456789abcdef.svg"
+	reports := fstest.MapFS{chart: {Data: []byte("<svg>original</svg>")}, "replay/" + chart: {Data: []byte("<svg>replay</svg>")}}
+	srv := httptest.NewServer(New(context.Background(), reports, nil).Handler())
+	defer srv.Close()
+	code, body := getStatus(t, srv.URL+"/reports/"+url.PathEscape("replay/"+chart))
+	if code != http.StatusOK || body != "<svg>replay</svg>" {
+		t.Fatalf("replay chart: got %d %q, want 200 with the replay's chart", code, body)
 	}
 }

@@ -50,7 +50,7 @@ test("two reports of a question are compared: their facts, then both side by sid
   await expect(b).toContainText("Limpets first.");
   // The other report is untrusted text too, and its chart is in its own folder.
   await expect(b.locator("img")).toHaveCount(1);
-  expect(await b.locator("img").getAttribute("src")).toBe("/reports/replay/" + chart);
+  expect(await b.locator("img").getAttribute("src")).toBe("/reports/" + encodeURIComponent("replay/" + chart));
   expect(await page.evaluate(() => window.pwned)).toBeUndefined();
   const [ba, bb] = [await a.boundingBox(), await b.boundingBox()];
   expect(Math.abs(ba.y - bb.y)).toBeLessThan(2);
@@ -62,6 +62,32 @@ test("two reports of a question are compared: their facts, then both side by sid
   await page.locator("#compare-close").click();
   await expect(page.locator("#compare")).toBeHidden();
   await expect(page.locator("#report")).toBeVisible();
+});
+
+test("a replay opened from its permalink shows its own chart, not the original's of the same name", async ({ page }) => {
+  // Both runs drew a chart named alike; only the replay's folder has the replay's.
+  const svg = w => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="10"><rect width="${w}" height="10"/></svg>`;
+  const charts = [];
+  await page.route("**/*", route => {
+    const u = new URL(route.request().url()), path = decodeURIComponent(u.pathname);
+    if (u.host !== "drsh.test") return route.abort();
+    if (path === "/") return route.fulfill({ contentType: "text/html", body: pageHTML });
+    if (path === "/api/info") return route.fulfill({ json: {} });
+    if (path === "/api/revision/replay/tides.json") return route.fulfill({ json: { html: html["replay/tides.json"] } });
+    if (path.endsWith(".svg")) {
+      charts.push(path);
+      return route.fulfill({ contentType: "image/svg+xml", body: svg(path === "/reports/replay/" + chart ? 40 : 20) });
+    }
+    if (path.startsWith("/reports/") && saved[path.slice(9)]) return route.fulfill({ json: saved[path.slice(9)] });
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("http://drsh.test/?run=" + encodeURIComponent("replay/tides.json"));
+  await expect(page.locator("#report")).toContainText("Limpets first.");
+  const img = page.locator("#report img");
+  await expect(img).toHaveCount(1);
+  expect(await img.getAttribute("src")).toBe("/reports/" + encodeURIComponent("replay/" + chart));
+  await expect.poll(() => img.evaluate(i => i.naturalWidth)).toBe(40);
+  expect(charts).toEqual(["/reports/replay/" + chart]);
 });
 
 test("two replays are compared with each other from the report they came from", async ({ page }) => {
