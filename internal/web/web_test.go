@@ -689,6 +689,10 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 		// bracketed one goes with a single joiner.
 		{"x (see c1 and [c2] and steam) (ice, c1 or [c2], steam) (ice and c1 [c2]).",
 			`<p>x (see c1 and steam) (ice, c1, steam) (ice and c1).</p>`},
+		// After a pointing word the ID was its object, and the conjunctions after
+		// it go too; after any other word it cites that word, and they stay.
+		{"x (see [c2] and steam) (cf. [c2] or c1) (Per [c2] and/or [c3] & steam) (ice [c1] and steam) (oversee [c2] and steam) (see [c2] to explain) (CF [c2] and asthma).",
+			`<p>x (see steam) (cf. c1) (Per steam) (ice and steam) (oversee and steam) (see to explain) (CF and asthma).</p>`},
 		// Beside a link too, where prose after them keeps the run: a run that
 		// goes whole, the link at one end and the brackets' end at the other,
 		// still takes the bare ID with it.
@@ -710,6 +714,8 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 			`<p>See c1, the first, ice. c1 * c2, ice. Ice, , steam. <code>a, [c1], b</code> and x, y.</p>`},
 		{"See c1 and [c2] and steam. Ice, c1 or [c2], steam. Ice and c1 [c2].",
 			`<p>See c1 and steam. Ice, c1, steam. Ice and c1.</p>`},
+		{"See [c2] and steam. SEE [c2] and [Ice](https://ice.example). Water forms ice [c1] and steam [c2]. Ice [c1], steam.",
+			`<p>See steam. SEE <a href="https://ice.example">Ice</a>. Water forms ice and steam. Ice, steam.</p>`},
 		{"```go\nice, [c1], steam\n```\n\n```\nice, [c1], steam\n```",
 			"<pre><code class=\"language-go\">ice, [c1], steam\n</code></pre>\n<pre><code>ice, [c1], steam\n</code></pre>"},
 		// A full stop in a code block ends no sentence, and one before a claim ID

@@ -168,3 +168,27 @@ func TestReportDropsTheJoinerOfAClaimIDBesideABareOneAndALink(t *testing.T) {
 		}
 	}
 }
+
+// A claim ID in brackets right after a pointing word, "see [c2] and steam",
+// went alone and left its "and" with nothing to join on one side: "see and
+// steam", in brackets and in a sentence, with citations and without. After any
+// other word, "ice [c1] and steam", the "and" joins that word and stays, and so
+// after a bare "CF", which needs its full stop to be "cf." and point.
+func TestReportDropsTheConjunctionAfterAPointedClaimID(t *testing.T) {
+	data, err := json.Marshal(map[string]string{"version": "1", "question": "Q?", "timestamp": "2026-01-01T00:00:00Z",
+		"report": "Water melts (see [c2] and steam) ([Ice](https://ice.example)). See [c2] and steam. Ice [c1] and steam. CF [c2] and asthma."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(New(context.Background(), fstest.MapFS{"r.json": {Data: data}}, nil).Handler())
+	defer srv.Close()
+
+	for query, want := range map[string]string{
+		"":             "<p>Water melts (see steam). See steam. Ice and steam. CF and asthma.</p>\n",
+		"?citations=1": "<p>Water melts (see steam) (<a href=\"https://ice.example\">Ice</a>). See steam. Ice and steam. CF and asthma.</p>\n",
+	} {
+		if _, got := getReport(t, srv.URL, "r.json"+query); got != want {
+			t.Errorf("report%s = %q, want %q", query, got, want)
+		}
+	}
+}

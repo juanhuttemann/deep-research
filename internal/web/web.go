@@ -1139,9 +1139,10 @@ var (
 	// it here if reports write it.
 	sourceGroup = regexp.MustCompile(strings.ReplaceAll(blank+`*\(~(?:(?:and\b~)?<a\b[^>]*>(?:[^<]|<[^/]|</[^a])*</a>~[,;]?~)+\)`, "~", gap))
 	// groupPart is a part of rendered text: a link or code, a claim ID or
-	// brackets of them, a word that can join two, an entity, whose ";"
-	// separates nothing, space, or the next tag or character.
-	groupPart = regexp.MustCompile(whole + `|` + inBrackets + `|\b(?:c\d+|and|or|to|through)\b|&#?\w+;|` + space + `+|<[^>]*>|.`)
+	// brackets of them, a word that can join two or point at one (pointing),
+	// an entity, whose ";" separates nothing, space, or the next tag or
+	// character.
+	groupPart = regexp.MustCompile(whole + `|` + inBrackets + `|\b(?:c\d+|and|or|to|through|(?i:see|cf|per))\b|&#?\w+;|` + space + `+|<[^>]*>|.`)
 	spacePart = regexp.MustCompile(`^` + space + `*$`)
 	joinPart  = regexp.MustCompile(`^` + joiner + `$`)
 	// blockTag is a tag that no pair of brackets goes across.
@@ -1550,7 +1551,7 @@ func idRuns(parts []string, words []int, linked bool) []idRun {
 		left := run.first == 0 || run.before >= 0 && link(run.before)
 		right := run.next == len(words) || link(run.next) || isLabel(parts, words, run)
 		if linked && left && right || run.bracketed {
-			runs = append(runs, opened(parts, words, run))
+			runs = append(runs, pointed(parts, words, opened(parts, words, run)))
 		} else if linked {
 			runs = append(runs, bracketedRuns(parts, words, run)...)
 		}
@@ -1567,6 +1568,32 @@ func opened(parts []string, words []int, run idRun) idRun {
 	return run
 }
 
+// pointed is a run with the conjunctions after it taken in, when a pointing
+// word stands right before it, "see [c2] and steam": the ID was what "see"
+// pointed at, and "and" joined it to "steam", so "see steam" is left, not "see
+// and steam". After any other word the ID cites it, "ice [c1] and steam", and
+// "and" joins that word to what follows.
+func pointed(parts []string, words []int, run idRun) idRun {
+	if run.before < 0 || run.before != run.first-1 || !pointing(parts, words, run.before) {
+		return run
+	}
+	if n := conjunctions(parts, words, run.last+1); n > run.last+1 && n <= run.next {
+		run.last = n - 1
+	}
+	return run
+}
+
+// pointing is whether the word at i points at what follows: "see", "per" or
+// "cf.", in any case. "cf" takes its full stop: alone it is as likely an
+// abbreviation of something else, "CF [c2] and asthma", whose "and" stays.
+func pointing(parts []string, words []int, i int) bool {
+	if parts[words[i]] == "." && i > 0 {
+		return strings.EqualFold(parts[words[i-1]], "cf")
+	}
+	word := parts[words[i]]
+	return strings.EqualFold(word, "see") || strings.EqualFold(word, "per")
+}
+
 // bracketedRuns are the runs in brackets of their own within a run of claim IDs
 // that stays, split where they meet bare ones as with no link (runAt).
 func bracketedRuns(parts []string, words []int, merged idRun) []idRun {
@@ -1578,7 +1605,7 @@ func bracketedRuns(parts []string, words []int, merged idRun) []idRun {
 		run := runAt(parts, words, i, false)
 		i = run.last
 		if run.bracketed {
-			runs = append(runs, opened(parts, words, run))
+			runs = append(runs, pointed(parts, words, opened(parts, words, run)))
 		}
 	}
 	return runs

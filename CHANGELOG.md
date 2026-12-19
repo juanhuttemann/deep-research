@@ -51,6 +51,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - The same doubled "and" no longer appears when the brackets also hold a
   source link: "([Ice](…), c1 and [c2] and steam)" now reads "(Ice, c1 and
   steam)", with citations shown or hidden.
+- The serve page no longer leaves a stray "and" or "or" after "see", "cf."
+  or "per" when a claim ID in brackets stood between them: "(see [c2] and
+  steam)" and "See [c2] and steam." now read "(see steam)" and "See steam.",
+  with citations shown or hidden. After any other word the ID is dropped
+  alone as before, so "ice [c1] and steam" still reads "ice and steam".
 
 ## [0.62.0] - 2026-12-16
 
