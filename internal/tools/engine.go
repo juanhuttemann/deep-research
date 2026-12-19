@@ -39,6 +39,10 @@ type Options struct {
 	LiteParsePath     string
 	LiteParseMaxPages int
 	LiteParseTimeout  time.Duration
+	// BrowserPath is a Chromium-family browser the built-in reader renders
+	// a page with when its HTML holds no text (see Browser); "" never looks
+	// for one.
+	BrowserPath string
 	// Env is the environment lit runs in, and whose proxies and trusted
 	// certificates the search and page clients use; nil for this process's.
 	Env *Env
@@ -182,25 +186,31 @@ func newDirect(o Options, timeout time.Duration) *DirectClient {
 	c := directClientIn(o.Env, timeout)
 	c.Docs = NewLiteParse(o)
 	c.BuiltinPDF = DefaultDirectPDF()
+	c.Browser = NewBrowser(o)
 	return c
 }
 
+// customDirect reports options that change what the built-in reader does
+// beyond its defaults (LiteParse, a browser), so SearchTools must be handed
+// a reader made from them rather than make a default one.
+func customDirect(o Options) bool { return NewLiteParse(o) != nil || NewBrowser(o) != nil }
+
 // namedDirect is the built-in reader for the URLs a model names when there
-// is no scraper, made here only when LiteParse is configured: nil leaves
+// is no scraper, made here only when LiteParse or a browser is configured: nil leaves
 // SearchTools to make its built-in PDF-capable reader on first use.
 func namedDirect(o Options, scraper Scraper) Scraper {
-	if scraper != nil || NewLiteParse(o) == nil {
+	if scraper != nil || !customDirect(o) {
 		return nil
 	}
 	return newDirect(o, 0)
 }
 
-// revisitDirect is the built-in reader for --revisit when LiteParse is
-// configured: nil leaves SearchTools.directReader to build its pure-Go
+// revisitDirect is the built-in reader for --revisit when LiteParse or a
+// browser is configured: nil leaves SearchTools.directReader to build its pure-Go
 // PDF-capable client on first use. Its PDF reads are tagged liteparse or
 // direct-pdf/1, never DirectReader, so HTML revisit diffing stays untouched.
 func revisitDirect(o Options) *DirectClient {
-	if NewLiteParse(o) == nil {
+	if !customDirect(o) {
 		return nil
 	}
 	return newDirect(o, 0)

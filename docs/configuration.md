@@ -151,7 +151,8 @@ page has them, a link as its words without its target, and struck text as
 `[Superseded text: …]`. It leaves out navigation, headers, footers, forms,
 scripts and hidden elements and reads the page's `main` or `article` when it
 has one. It checks public addresses at connection time and on redirects, and
-bounds response size and time. It does not execute JavaScript. A page that
+bounds response size and time. It does not execute JavaScript itself (see
+`browser_path` below for a local browser that does). A page that
 is only a shell for its scripts counts as not read: one with no text, one
 that only says it is loading, or one whose only text is headings, links and
 buttons around a large block of script data. Before giving up on the last
@@ -205,6 +206,35 @@ captures while static HTML revisits keep `direct/3` diffing. Installing `lit`,
 and what its text looks like:
 [services.md](services.md#reading-pdfs-with-liteparse-optional).
 `drsh doctor` runs `lit --version` when the key is set.
+
+### Script-built pages: a local browser
+
+| Key | Default | Env override | Meaning |
+| --- | ------- | ------------ | ------- |
+| `browser_path` | empty (off) | `DEEP_RESEARCH_BROWSER_PATH` | a Chromium-family browser (Chrome, Chromium, Edge), a name on `PATH` or a full path |
+
+With `browser_path` set, the built-in reader renders an HTML page whose
+markup and page data hold no text with that browser, headless, one browser
+with a fresh profile per page. Fetching and rendering share the one page
+read time (20s at most). drsh makes every request the page makes itself,
+connecting to public addresses only, and hands the browser the answers;
+whatever else the browser sends goes through a proxy with the same check,
+and a browser whose policy turns preloading on is not used. A page is
+taken once its scripts' and API calls' answers are in and its text holds
+still.
+WebSockets, WebRTC and shared and service workers are removed from the
+page. Under `--domains` each
+navigation and redirect, its frames' included, is held to the list. A
+browser whose requests do not reach that proxy (one whose proxy a policy
+sets) is found out before the page is requested, and the page keeps its
+snippet. A page
+answered with an error status keeps its snippet and that status. Pages read this way carry the reader
+`browser/1` in the run's `.json`, and `--revisit` reports them
+`not_comparable`. A browser that is missing, will not start or never
+settles leaves the page to its snippet, with the reason in the run's log.
+It is never detected on its own: an installed browser does nothing until
+this key names it. Details:
+[services.md](services.md#rendering-script-built-pages-with-a-local-browser-optional).
 
 ### Hosted search: Exa, Tavily and Brave
 

@@ -54,6 +54,25 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   `M-nchen`), and a question in Cyrillic, Greek, Japanese or another script
   is named in its own letters, where it was only `research-<hash>`.
 
+- The built-in reader can render pages that only their scripts fill in,
+  with a browser already on your machine. Set `browser_path` (or
+  `DEEP_RESEARCH_BROWSER_PATH`) to Chrome, Chromium or Edge, and a page
+  whose HTML and page data hold no text is opened in that browser,
+  headless, and read once its text holds still. Such a page used to keep
+  only its search snippet. Each page gets a browser of its own, which is
+  stopped when the read ends, within the usual page read time. drsh makes
+  every request the page makes itself, connecting to public addresses
+  only, and hands the browser the answers; `--domains` holds every
+  navigation and redirect to the list, its frames' included. Before reading
+  anything drsh checks that whatever else the browser sends goes through
+  it, so a managed browser whose proxy a policy sets, or whose policy turns
+  preloading on, is not used. A page is read once the API calls it is
+  waiting on have answered and its text holds still. Pages cannot open WebSockets, WebRTC or service workers. A page answered with an
+  error status (a 429, a 503) is not read and keeps its snippet. A missing browser, one that will not start, or a page that never
+  settles keeps its snippet, and the log says why. These pages are tagged
+  `browser/1`. Nothing changes and no browser is looked for while the key
+  is unset.
+
 ### Changed
 
 - The depth's help, in `drsh --help`, the serve page's tooltip,

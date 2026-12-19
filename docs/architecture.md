@@ -271,6 +271,62 @@ and `BuiltinPDF` by default, so PDFs are fetched directly under dial-time SSRF
 and hop-by-hop `--domains` checks. A hosted scraper follows redirects itself,
 so `SearchTools.body` checks the final URL it reports (`tools.checkFinalURL`),
 as a revisit's fallback does.
+An HTML page whose markup and data both read empty goes, when
+`browser_path` is set, to `tools.Browser` (`DirectClient.Browser`,
+`internal/tools/browser.go`), tagged `tools.ReaderBrowser` (`browser/1`).
+Each read starts its own headless browser with a temporary profile, drives
+it over the DevTools protocol (`cdp.go`, on the hand-written WebSocket
+client in `websocket.go`: no browser library is linked), and kills its
+process tree afterwards (`procTree`, as for `lit`), in what is left of the reader's timeout after
+the HTML fetch (`DirectClient.render`; none below `minRenderTime`). The
+browser opens no connection for the page: `requestPatterns` pause every
+request at the Request stage, and `browserNav.vet` checks it
+(`checkScrapeTarget`, the domain list for documents) and has drsh fetch it
+(`fulfil`, `fetchPaused` in `browser_fetch.go`, over `newPageClient`: a
+per-read cookie jar, redirects not followed, `Browser.transport` dialling
+through `dialPublicPage`), then hands the answer back with
+`Fetch.fulfillRequest`. The address is judged at the dial, so neither a
+browser policy routing a destination past the proxy (`ProxyOverrideRules`)
+nor the browser's own resolver answering differently (split-horizon DNS)
+reaches a private address. A redirect goes back as it came, and the
+browser's request for its target is paused and vetted in turn; a
+main-frame document with a status other than 200 or a redirect fails the
+read as an `httpError`. Images, media and fonts are failed unfetched
+(`textless`). A dedicated worker's requests are paused by the page's Fetch
+(a worker target has none). What the browser still sends itself (its
+background requests) goes to `--proxy-server`, a proxy for that read alone
+(`browser_proxy.go`) dialling through `dialPublicPage`; preloading, which
+connects without a request, is off in the profile (`profilePrefs`), and
+since a policy (`NetworkPredictionOptions`) outranks the profile,
+`preloadOff` reads `net.network_prediction_options` in effect from
+`chrome://prefs-internals` after the proxy check, still in the check phase,
+and renders only when it is 2 (never); any other value or an unreadable
+page is `errPreloading`. A
+browser policy (`ProxySettings`) outranks `--proxy-server`, so the tab,
+already held (`holdFrame`) before it loads anything, first loads
+`pageProxy.CheckURL`, an `.invalid` host named by a random id, which the
+proxy answers with a separate random secret that is in no request, and
+renders only if the page shows the secret (`proxyCheck.prove`; otherwise
+`errProxyBypassed`), so a proxy that echoes the URL in an error page
+proves nothing. While `browserNav.checking`, the check URL is the only
+request continued; every other, a portal's redirect included, is failed.
+Its commit and load never count as the page's (`handleEvent`). What Fetch cannot pause is removed before page code runs
+(`noSockets`, by `Page.addScriptToEvaluateOnNewDocument` in the page and
+each frame target, by `Runtime.evaluate` in a paused worker): WebSocket,
+WebTransport, WebRTC, SharedWorker and `navigator.serviceWorker`, since
+`Network.setBlockedURLs` does not stop WebSockets. A shared or service
+worker target ends the read (`errUnheldWorker`). Frames the browser starts in
+targets of their own are auto-attached paused (`Target.setAutoAttach`,
+`attachChild`) and get the same vetting before they run, recursively. The
+final `location.href` is checked again. The page is taken once it has
+loaded, no `awaited` request (document, script, XHR, fetch, preflight) is
+being fetched (`browserNav.pending`; a poll that finds one starts the
+comparison over), and its text, read by `readMarkup`, is the same at two
+polls in a row; a main-frame navigation (`Page.frameNavigated`) starts that over. A failure is
+`errEmptyScrape` with the reason in the search's log (`logScrape`; the
+tools' logger reaches it through `SearchTools.scrapeLog`); a refusal or an
+error status keeps its own code. The tests drive a fake DevTools endpoint and a fake browser
+process, never a real browser.
 
 A run given `--domains` checks its sites first, before the plan
 (`ui.Options.checkSources`, through the optional `agent.SourceScoper` the

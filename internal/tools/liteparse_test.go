@@ -32,6 +32,9 @@ func TestMain(m *testing.M) {
 	if mode, ok := os.LookupEnv(fakeLitEnv); ok {
 		os.Exit(fakeLit(mode))
 	}
+	if mode, ok := os.LookupEnv(fakeBrowserEnv); ok {
+		os.Exit(fakeBrowser(mode))
+	}
 	os.Exit(m.Run())
 }
 

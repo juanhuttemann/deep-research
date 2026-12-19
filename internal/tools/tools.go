@@ -482,6 +482,19 @@ func WithSearchLog(ctx context.Context, logf func(string)) context.Context {
 // own under its topic: logged to the run, it was printed below every topic.
 func (s *SearchTools) LogIn(ctx context.Context, msg string) { s.logIn(ctx, msg) }
 
+// scrapeLog has the reads made under ctx report to the tools' logger when
+// the search gave them no log of its own, so a reader's line (a browser
+// that would not start) reaches the run either way.
+func (s *SearchTools) scrapeLog(ctx context.Context) context.Context {
+	if s.logf == nil {
+		return ctx
+	}
+	if logf, ok := ctx.Value(searchLogKey{}).(func(string)); ok && logf != nil {
+		return ctx
+	}
+	return WithSearchLog(ctx, s.logf)
+}
+
 // logIn reports msg for the search running under ctx.
 func (s *SearchTools) logIn(ctx context.Context, msg string) {
 	if logf, ok := ctx.Value(searchLogKey{}).(func(string)); ok && logf != nil {
@@ -954,7 +967,7 @@ func (s *SearchTools) directRead(ctx context.Context, url, engine string, fresh 
 // A page read from its data alone (an app's shell) goes to that scraper too,
 // and keeps its data reading only when the scraper fails.
 func (s *SearchTools) revisitRead(ctx context.Context, url string, fresh bool) (*ScrapedContent, error) {
-	directCtx := ctx
+	directCtx := s.scrapeLog(ctx)
 	if len(s.Domains) > 0 {
 		directCtx = WithRedirectScope(directCtx, s.Domains)
 	}
@@ -1132,7 +1145,7 @@ func (s *SearchTools) body(ctx context.Context, r SearchResult) (*ScrapedContent
 	if strings.TrimSpace(r.Body) != "" {
 		return &ScrapedContent{URL: r.URL, Content: r.Body, Reader: r.Engine + "/search"}, nil
 	}
-	ctx = holdToDomains(ctx, s.Domains)
+	ctx = s.scrapeLog(holdToDomains(ctx, s.Domains))
 	var page *ScrapedContent
 	var err error
 	if r.Engine == EngineModel && s.Scraper == nil {

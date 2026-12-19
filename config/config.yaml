@@ -167,3 +167,10 @@ pdf_font: []
 # liteparse_path: lit
 liteparse_max_pages: 50
 liteparse_timeout: 60s
+
+# Pages only scripts fill in, for the built-in reader (scraper: direct): when
+# a page's HTML and the data it carries hold no text, set browser_path to a
+# Chromium-family browser (Chrome, Chromium, Edge) and drsh renders the page
+# with it, headless, one browser per page, within the page read timeout. Off
+# when unset: no browser is looked for. docs/services.md has the details.
+# browser_path: chromium

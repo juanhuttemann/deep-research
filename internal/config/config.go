@@ -126,6 +126,9 @@ const EnvTemplate = `# Environment overrides for deep-research, for CI and one-o
 # BRAVE_API_KEY=
 # LiteParse's lit command reads PDFs for the built-in reader (docs/services.md):
 # LITEPARSE_PATH=lit
+# A local Chromium-family browser renders pages only scripts fill in
+# (docs/services.md):
+# DEEP_RESEARCH_BROWSER_PATH=chromium
 `
 
 // DefaultModel is the model a fresh checkout uses.
@@ -386,6 +389,7 @@ func applyEnvDefaults(cfg *Config, v *viper.Viper, sel auth.Selection) {
 	cfg.TavilyAPIKey = pick("tavily_api_key", "", "", "TAVILY_API_KEY")
 	cfg.BraveAPIKey = pick("brave_api_key", "", "", "BRAVE_API_KEY")
 	cfg.LiteParsePath = pick("liteparse_path", "", "", "LITEPARSE_PATH")
+	cfg.BrowserPath = pick("browser_path", "", "")
 }
 
 // savedFor is the saved selection when it is for transport, else nothing:

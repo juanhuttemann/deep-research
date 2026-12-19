@@ -759,3 +759,27 @@ func TestLiteParseSettingsFromEnv(t *testing.T) {
 		t.Errorf("a timeout with no unit was accepted: %v", err)
 	}
 }
+
+// browser_path is off unless named: empty by default, then config.yaml, then
+// DEEP_RESEARCH_BROWSER_PATH over it, and it reaches the search options.
+func TestBrowserPathSetting(t *testing.T) {
+	if cfg := loadIn(t, ""); cfg.BrowserPath != "" {
+		t.Errorf("default browser_path = %q, want empty", cfg.BrowserPath)
+	}
+	cfg := loadIn(t, "browser_path: /opt/invented-chromium\n")
+	if cfg.BrowserPath != "/opt/invented-chromium" || cfg.SearchOptions().BrowserPath != "/opt/invented-chromium" {
+		t.Errorf("file: %q, options %q", cfg.BrowserPath, cfg.SearchOptions().BrowserPath)
+	}
+	clearProviderEnv(t)
+	cfgDir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", cfgDir)
+	writeFile(t, filepath.Join(cfgDir, "config.yaml"), "browser_path: /opt/invented-chromium\n")
+	t.Setenv("DEEP_RESEARCH_BROWSER_PATH", "chromium-from-env")
+	got, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.BrowserPath != "chromium-from-env" {
+		t.Errorf("env: %q", got.BrowserPath)
+	}
+}

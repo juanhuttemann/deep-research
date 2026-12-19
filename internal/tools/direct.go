@@ -20,9 +20,10 @@ import (
 )
 
 // DirectClient reads public HTML without a separate extraction service. It
-// runs no JavaScript: a page a script builds is read from the data it carries
-// (readPageData) or falls back to the search snippet through SearchTools, and
-// so do PDFs unless Docs or BuiltinPDF is set.
+// runs no JavaScript itself: a page a script builds is read from the data it
+// carries (readPageData), else rendered by Browser when one is set, else
+// falls back to the search snippet through SearchTools, and so do PDFs
+// unless Docs or BuiltinPDF is set.
 type DirectClient struct {
 	HTTPClient *http.Client
 	// Docs reads the PDFs this client downloads with LiteParse; it takes
@@ -35,6 +36,10 @@ type DirectClient struct {
 	// callers stay HTML-only unless opted in; newDirect, namedReader, and
 	// directReader set it by default.
 	BuiltinPDF *DirectPDF
+	// Browser renders an HTML page whose markup and data hold no text, the
+	// page a script builds after load; nil leaves such a page to its
+	// snippet. Its pages are named ReaderBrowser.
+	Browser *Browser
 }
 
 func (c *DirectClient) readsPDF() bool { return c.Docs != nil || c.BuiltinPDF != nil }
@@ -97,6 +102,7 @@ func dialPublicPage(ctx context.Context, network, address string) (net.Conn, err
 func (c *DirectClient) Name() string { return ScraperDirect }
 
 func (c *DirectClient) ScrapeURL(ctx context.Context, target string) (*ScrapedContent, error) {
+	start := time.Now()
 	if err := checkScrapeTarget(target); err != nil {
 		return nil, err
 	}
@@ -133,6 +139,9 @@ func (c *DirectClient) ScrapeURL(ctx context.Context, target string) (*ScrapedCo
 	page := &ScrapedContent{URL: target, Content: string(body)}
 	if strings.Contains(kind, "text/html") {
 		page, err = extractHTML(string(body), resp.Request.URL)
+		if errors.Is(err, errEmptyScrape) && c.Browser != nil {
+			return c.render(ctx, target, resp.Request.URL.String(), start)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -144,6 +153,55 @@ func (c *DirectClient) ScrapeURL(ctx context.Context, target string) (*ScrapedCo
 	}
 	page.Content = truncateUTF8Bare(page.Content, hostedContentLimit)
 	return page, nil
+}
+
+// minRenderTime is the least of the read's time a browser is started with:
+// a browser takes most of a second to start, so with less left it could
+// only fail.
+const minRenderTime = time.Second
+
+// render reads target, which the built-in reader found empty at at, with
+// the browser, in what is left of the read's time since start: the HTML
+// fetch and the render share one timeout. A browser that fails is the
+// page's empty read, with the reason in the search's log; a refusal by the
+// target rules or the domain list, or an error status, keeps its own code,
+// as the built-in reader's would.
+func (c *DirectClient) render(ctx context.Context, target, at string, start time.Time) (*ScrapedContent, error) {
+	timeout := c.HTTPClient.Timeout
+	if timeout <= 0 {
+		timeout = 20 * time.Second
+	}
+	var page *ScrapedContent
+	err := fmt.Errorf("no time left of the %s read", timeout)
+	if left := timeout - time.Since(start); left >= minRenderTime {
+		page, err = c.Browser.Read(ctx, at, left)
+	}
+	if err != nil {
+		return nil, c.renderFailed(ctx, target, err)
+	}
+	page.URL = target
+	page.Content = truncateUTF8Bare(page.Content, hostedContentLimit)
+	return page, nil
+}
+
+// renderFailed is the error a failed render returns, logged.
+func (c *DirectClient) renderFailed(ctx context.Context, target string, err error) error {
+	if stoppedErr(err) {
+		return err
+	}
+	logScrape(ctx, fmt.Sprintf("  %-9s %s: %v", "browser", DomainOf(target), err))
+	var he *httpError
+	if errors.Is(err, errOffScope) || errors.Is(err, errBlockedTarget) || errors.As(err, &he) {
+		return err
+	}
+	return fmt.Errorf("%w (browser: %v)", errEmptyScrape, err)
+}
+
+// logScrape reports msg to the search log on ctx (WithSearchLog), if any.
+func logScrape(ctx context.Context, msg string) {
+	if logf, ok := ctx.Value(searchLogKey{}).(func(string)); ok && logf != nil {
+		logf(msg)
+	}
 }
 
 // route is the response's content type when the reader extracts it as HTML

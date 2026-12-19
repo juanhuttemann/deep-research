@@ -16,7 +16,10 @@ Firecrawl to scrape the pages (or set `SEARXNG_URL` and `FIRECRAWL_URL`). SearXN
 built-in reader fetches HTML, plain text and text-based PDFs; unsupported or
 refused pages keep their search snippet, marked `snippet only`. For higher-
 fidelity PDF table and multi-column Markdown, install LiteParse
-([Reading PDFs with LiteParse](#reading-pdfs-with-liteparse-optional)). Explicit `scraper: none` keeps all
+([Reading PDFs with LiteParse](#reading-pdfs-with-liteparse-optional)). For
+pages only scripts fill in, point it at a local browser
+([Rendering script-built pages with a local browser](#rendering-script-built-pages-with-a-local-browser-optional)).
+Explicit `scraper: none` keeps all
 sources as snippets
 ([configuration.md](configuration.md#research-modes)).
 
@@ -420,6 +423,82 @@ What it does and does not do:
 - The text is Markdown. Prose and headings come out in reading order, two
   columns included; tables come out as tables when the PDF lays them out
   as one, and a figure or a loosely set table may come out as loose lines.
+
+## Rendering script-built pages with a local browser (optional)
+
+Some pages hold no text until their scripts fetch it after the page loads,
+and carry none in their HTML or their page data either. The built-in reader
+keeps such a page's search snippet. If a Chromium-family browser (Chrome,
+Chromium, Edge) is installed on this machine, `browser_path` lets the
+built-in reader render those pages with it, headless:
+
+```sh
+export DEEP_RESEARCH_BROWSER_PATH=chromium   # or the browser's full path
+```
+
+or, to keep it, in `config.yaml`:
+
+```yaml
+browser_path: chromium
+```
+
+Nothing is downloaded or bundled, and no browser is looked for while the key
+is unset. A page read this way is labelled `✓ fetched` like any page, and its
+reader in the run's `.json` is `browser/1`.
+
+What it does and does not do:
+
+- Only the built-in reader uses it (`scraper: direct`, the default without
+  Firecrawl, `--revisit`, followed links, and the URLs a model names when
+  there is no scraper), and only for an HTML page whose markup and page
+  data both hold no text. Every other page is read as before, without a
+  browser.
+- Each such page gets a browser of its own, with a fresh, empty profile
+  that is deleted afterwards. The browser and everything it started are
+  stopped when the read ends. Fetching the page and rendering it share the
+  one page read time (20 seconds at most): with less than a second left
+  after the fetch, no browser is started. The page is taken once it has
+  loaded, no script, page or API call it asked for is still being fetched,
+  and its text holds still; a script that sends it to another page starts
+  that wait over. A page waiting on a call that never answers keeps its
+  snippet; open streams (EventSource) are not waited for.
+- The browser makes none of the page's requests itself. Each one (the page,
+  its scripts, API calls, a worker's requests) is handed to drsh, which
+  fetches it, connecting only to public addresses as for the page itself,
+  and gives the browser the answer. The address is checked when drsh
+  connects, so it is the one used. Images, video and fonts are not fetched,
+  since they hold no text. Anything else the browser sends goes through a
+  proxy drsh runs for that read, with the same check, and its preloading
+  (preconnects, prefetches) is turned off in its profile. A browser whose
+  policy turns preloading back on (`NetworkPredictionOptions`), or whose
+  settings page drsh cannot read, is not used, and the page keeps its
+  snippet.
+- The page cannot open WebSockets, WebRTC connections, WebTransport
+  sessions, shared workers or service workers: drsh removes them before the
+  page's scripts run, since they would get past those checks. A page that
+  builds its text over a WebSocket keeps its snippet. Under
+  `--domains`, each navigation is held to the list: the page itself, each
+  redirect, a script sending the page elsewhere, and its frames, including
+  frames the browser runs in a process of their own. What the page loads
+  from other sites (a CDN's scripts, an API) is allowed.
+- Before it reads anything, drsh checks that the browser really sends its
+  requests through that proxy: it loads a page whose answer only the proxy
+  knows. That page is the only request the browser may send itself, and
+  only during the check: a sign-in page another proxy sends it to loads
+  nothing. A browser whose proxy is set by a policy (a managed Chrome or
+  Edge, where policy outranks drsh's setting) fails that check, and the page
+  keeps its snippet without being requested.
+- A page answered with an error status (a 429, a 503) is not
+  read: it keeps its snippet and its status, as when the built-in reader
+  fetches it.
+- A browser that is missing, will not start, or shows no settled text in
+  time leaves the page to its snippet, and the run's log says why
+  (`browser   example.com: …`). The run goes on.
+- On Linux, a browser running as root refuses to start without its
+  sandbox, and drsh does not turn the sandbox off; run drsh as a regular
+  user.
+- In `--revisit`, a page read this way reports `not_comparable` against
+  saved captures. Only `direct/3` readings are compared.
 
 ## Troubleshooting
 

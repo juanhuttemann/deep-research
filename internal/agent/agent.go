@@ -103,6 +103,9 @@ type Config struct {
 	LiteParsePath     string
 	LiteParseMaxPages int
 	LiteParseTimeout  time.Duration
+	// BrowserPath is the browser the built-in reader renders script-built
+	// pages with (see tools.Browser); empty never looks for one.
+	BrowserPath string
 }
 
 // SearchEnabled reports whether research searches the web. SearXNG is off
@@ -125,7 +128,8 @@ func (c Config) SearchOptions() tools.Options {
 		Scraper: c.Scraper, FirecrawlURL: c.FirecrawlURL, FirecrawlAPIKey: c.FirecrawlAPIKey,
 		ExaAPIKey: c.ExaAPIKey, TavilyAPIKey: c.TavilyAPIKey, BraveAPIKey: c.BraveAPIKey,
 		LiteParsePath: c.LiteParsePath, LiteParseMaxPages: c.LiteParseMaxPages, LiteParseTimeout: c.LiteParseTimeout,
-		Env: c.Env,
+		BrowserPath: c.BrowserPath,
+		Env:         c.Env,
 	}
 }
 
