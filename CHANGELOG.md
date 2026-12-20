@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.63.0] - 2026-12-20
+
 ### Added
 
 - `drsh serve` can show a run another program started: the Claude Code
