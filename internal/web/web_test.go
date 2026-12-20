@@ -2434,3 +2434,37 @@ func TestDeleteAndARunHoldEachOtherOff(t *testing.T) {
 	}
 	close(release)
 }
+
+// A question in another script is saved under its own letters now
+// ("Что-такое-<digest>.json", ui's slug), where it was only
+// "research-<digest>": such a name must list, number its reruns, and open
+// through the page's encoded links as an ASCII one does.
+func TestRunsWithUnicodeNames(t *testing.T) {
+	hash := strings.Repeat("cd", 16)
+	first, second := "Что-такое-"+hash+".json", "Что-такое-"+hash+"-2.json"
+	now := time.Now()
+	reports := fstest.MapFS{
+		first:                  {ModTime: now.Add(-time.Hour), Data: sampleRunJSON},
+		second:                 {ModTime: now, Data: sampleRunJSON},
+		"量子-" + hash + ".json": {ModTime: now, Data: sampleRunJSON},
+	}
+	srv := httptest.NewServer(New(context.Background(), reports, nil).Handler())
+	defer srv.Close()
+	numbers := map[string]int{}
+	for _, r := range listRuns(t, srv.URL+"/api/runs") {
+		numbers[r.Name] = r.Number
+	}
+	if len(numbers) != 3 || numbers[first] != 1 || numbers[second] != 2 {
+		t.Fatalf("runs listed as %v", numbers)
+	}
+	for _, path := range []string{"/reports/" + url.PathEscape(second), "/api/report/" + url.PathEscape(second), "/reports/" + url.PathEscape("量子-"+hash+".json")} {
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Errorf("GET %s: %d", path, resp.StatusCode)
+		}
+	}
+}

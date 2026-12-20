@@ -96,6 +96,13 @@ fullscreen: true
 # where `drsh serve` finds it and shows it, watch-only. Plan, clarify and
 # refine steps and serve's own runs are not copied.
 live_runs: false
+# Font files the PDF export draws the characters its bundled fonts (Latin,
+# Greek, Cyrillic, Hebrew) lack from, tried in order before the system's
+# fonts: a CJK or Arabic font, say. TrueType outlines only (.ttf, .ttc, and
+# .otf with TrueType outlines); a CFF font is skipped with a warning. In the
+# environment, paths joined by ":" (";" on Windows):
+# DEEP_RESEARCH_PDF_FONT=/path/to/font.ttf
+pdf_font: []
 
 # LLM provider. `drsh setup` (or `drsh login`) picks one from a list and
 # stores its key; what it picks wins over the settings below, and the

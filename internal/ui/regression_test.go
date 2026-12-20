@@ -41,6 +41,7 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/tools"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/text"
+	"golang.org/x/text/unicode/norm"
 )
 
 func TestFinalResultRetainsReportedUsage(t *testing.T) {
@@ -1971,8 +1972,16 @@ func TestRepairDoesNotAcceptTwoReplacementsForOneBlockedStatement(t *testing.T) 
 	}
 }
 
+// A script no font has (here: the tests read no system fonts) still warns;
+// Cyrillic, Greek and Hebrew, which the bundled fonts draw, no longer do.
 func TestPDFExportDoesNotSilentlyDropNonLatinText(t *testing.T) {
-	for _, text := range []string{"Привет мир", "日本語", "Ελληνικά", "עברית", "العربية"} {
+	withFallbackFonts(t, nil, nil)
+	for _, text := range []string{"Привет мир", "Ελληνικά", "עברית"} {
+		if pdfDropsText(text, nil) {
+			t.Errorf("%q warns though the bundled fonts draw it", text)
+		}
+	}
+	for _, text := range []string{"日本語", "العربية"} {
 		var warnings bytes.Buffer
 		res := testResult()
 		res.Summary.Report = text
@@ -1981,7 +1990,7 @@ func TestPDFExportDoesNotSilentlyDropNonLatinText(t *testing.T) {
 		if pdf == "" {
 			t.Fatalf("PDF was not written: %s", warnings.String())
 		}
-		if !strings.Contains(warnings.String(), "PDF export replaced unsupported characters") {
+		if !strings.Contains(warnings.String(), "PDF export replaced characters no font has") {
 			t.Fatalf("%q silently lost text: %s", text, warnings.String())
 		}
 	}
@@ -1994,7 +2003,7 @@ func TestPDFExportDoesNotSilentlyDropNonLatinText(t *testing.T) {
 func TestPDFDropsEmojiWithoutWarning(t *testing.T) {
 	report := "$580.0M (2025) → $1,813.0M (2034); value ≠ ranking; " +
 		"[Top 20 Raspberry Pi Projects of 2025🤯!](https://example.com/🤯) 👍🏽 ⭐️ ✅ 🇦🇷"
-	if pdfDropsText(report) {
+	if pdfDropsText(report, nil) {
 		t.Errorf("warned for emoji: %+v", parsePDFBlocks(report, nil))
 	}
 	pdf := string(buildReportPDF(report, "", nil))
@@ -2003,8 +2012,8 @@ func TestPDFDropsEmojiWithoutWarning(t *testing.T) {
 			t.Errorf("PDF lacks %q", want)
 		}
 	}
-	for _, text := range []string{"Привет мир", "C♯ versus C♭", "★ rating"} {
-		if !pdfDropsText(text) {
+	for _, text := range []string{"日本語", "C♯ versus C♭", "★ rating"} {
+		if !pdfDropsText(text, nil) {
 			t.Errorf("%q stopped warning", text)
 		}
 	}
@@ -2754,7 +2763,7 @@ func TestPDFWarningMatchesWhatIsDrawn(t *testing.T) {
 	if pdf := string(buildReportPDF("```\r\nalpha\r\n```\r\n", "", nil)); strings.Contains(pdf, "alpha?") || strings.Contains(pdf, `alpha\015`) {
 		t.Error("carriage return printed in a code block")
 	}
-	if pdfDropsText("A B") {
+	if pdfDropsText("A B", nil) {
 		t.Error("an em space, drawn as a space, set off the warning")
 	}
 }
@@ -2765,7 +2774,7 @@ func TestPDFWarningMatchesWhatIsDrawn(t *testing.T) {
 // as themselves, in code as in prose.
 func TestPDFDrawsArrowsAndComparisons(t *testing.T) {
 	src := "`string → string` and x ≤ y ≥ z ≠ w ≈ v, a ⇒ b, −3"
-	if pdfDropsText(src) {
+	if pdfDropsText(src, nil) {
 		t.Error("arrows and comparisons still count as lost text")
 	}
 	var drawn []string
@@ -2807,10 +2816,11 @@ func TestPDFDrawsGreekFromTheSymbolFont(t *testing.T) {
 
 // The Greek the Symbol font draws no longer warns, nor a letter styled as
 // mathematics ("𝜋"), which it draws as the plain letter; Greek with its
-// accents is a script Symbol does not have, and still warns.
+// accents, which Symbol does not have, is drawn from the bundled fonts, a
+// whole word's Greek from one face.
 func TestPDFWarnsOnlyForGreekSymbolLacks(t *testing.T) {
 	src := "Archimedes bounded 𝜋 with αβ-polygons."
-	if pdfDropsText(src) {
+	if pdfDropsText(src, nil) {
 		t.Errorf("Greek counts as lost text: %+v", parsePDFBlocks(src, nil))
 	}
 	var drawn []string
@@ -2820,8 +2830,21 @@ func TestPDFWarnsOnlyForGreekSymbolLacks(t *testing.T) {
 	if got := strings.Join(drawn, ""); !strings.Contains(got, "Archimedes bounded π with αβ-polygons.") {
 		t.Errorf("drawn as %q", got)
 	}
-	if !pdfDropsText("Ελληνικά") {
-		t.Error("accented Greek stopped warning")
+	if pdfDropsText("Ελληνικά", nil) {
+		t.Error("accented Greek warns though the bundled fonts draw it")
+	}
+	pdf := buildReportPDF("Ελληνικά and π", "", nil)
+	if got := pdfCopiedText(t, pdf); !strings.Contains(got, "Ελληνικά and π") {
+		t.Errorf("copied as %q", got)
+	}
+	var symbol []string
+	for _, tx := range pdfTexts(t, pdf) {
+		if tx.font == int(fontSymbol)+1 {
+			symbol = append(symbol, tx.text)
+		}
+	}
+	if len(symbol) != 1 || symbol[0] != "π" {
+		t.Errorf("Symbol drew %q: the accented word mixes two fonts, or π left Symbol", symbol)
 	}
 }
 
@@ -7732,5 +7755,45 @@ func TestReleaseNotesShowALongBulletWholeAtAWideTerminal(t *testing.T) {
 		if want := strings.ReplaceAll(text, "`", ""); bulletText(got) != want {
 			t.Errorf("colour %v: bullet reads %q, want %q", color, bulletText(got), want)
 		}
+	}
+}
+
+// slug kept only ASCII letters: "München" was saved as "M-nchen" and
+// "café" as "caf", and a question in another script collapsed to
+// "research-<digest>", a name that says nothing. Accented Latin folds to
+// ASCII, other scripts keep their letters, and the digest stays last, so
+// the names still group into runs (slugRun) and the page still opens them.
+func TestSlugKeepsLettersOfEveryScript(t *testing.T) {
+	for q, stem := range map[string]string{
+		"Cafés in München":          "Cafes-in-Munchen",
+		"Straße, Łódź og Ærø":       "Strasse-Lodz-og-AEro",
+		"Что такое квантовая точка": "Что-такое-квантовая-точка",
+		"量子ドットとは何ですか":               "量子ドットとは何ですか",
+		"Ποια είναι η ιστορία;":     "Ποια-είναι-η-ιστορία",
+		"हिन्दी भाषा":               "हिन्दी-भाषा",
+		"What is X?":                "What-is-X",
+	} {
+		got := slug(q)
+		if !strings.HasPrefix(got, stem+"-") || !utf8.ValidString(got) || !norm.NFC.IsNormalString(got) {
+			t.Errorf("slug(%q) = %q, want the stem %q", q, got, stem)
+		}
+		name := got + "-2.json"
+		if m := slugRun.FindStringSubmatch(name); m == nil || m[1] != got || m[2] != "2" {
+			t.Errorf("%s does not group as a run: %q", name, m)
+		}
+	}
+	long := strings.Repeat("ドット", 20)
+	got := slug(long)
+	stem := got[:len(got)-33]
+	if len(stem) > 80 || !utf8.ValidString(stem) || !strings.HasPrefix(long, stem) {
+		t.Errorf("long stem cut badly: %q", stem)
+	}
+	// Byte 80 falls on the vowel sign of the thirteenth "कि": the cut goes
+	// before its letter, not between the two.
+	if s := slug("abcde" + strings.Repeat("कि", 20)); s[:len(s)-33] != "abcde"+strings.Repeat("कि", 12) {
+		t.Errorf("the cut split a letter from its vowel sign: %q", s)
+	}
+	if !strings.HasPrefix(slug("¿?¡!"), "research-") {
+		t.Error("a question with no letters needs the generic stem")
 	}
 }

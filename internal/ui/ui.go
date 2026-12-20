@@ -736,8 +736,11 @@ func (o Options) writeRun(result *agent.ResearchResult, m Meta) (md, pdf, meta s
 		_, _ = fmt.Fprintf(o.Stderr, "warning: could not write the charts: %v\n", err)
 	}
 	md, pdf, meta = o.saveArtifacts(result, m)
-	if pdf != "" && pdfDropsText(MarkdownReport(result)) {
-		_, _ = fmt.Fprintln(o.Stderr, "warning: PDF export replaced unsupported characters with ?; use the Markdown or JSON artifact for the full Unicode text")
+	if pdf != "" && pdfDropsText(MarkdownReport(result), drawnCharts(result.Analysis)) {
+		_, _ = fmt.Fprintln(o.Stderr, "warning: PDF export replaced characters no font has with ?; pdf_font can name a font that has them, and the Markdown and JSON artifacts keep the full text")
+	}
+	for _, e := range PDFFontErrors() {
+		_, _ = fmt.Fprintf(o.Stderr, "warning: %s\n", e)
 	}
 	return md, pdf, meta, charts
 }

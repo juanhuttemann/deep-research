@@ -2055,14 +2055,66 @@ from the Markdown: headings, bulleted and numbered lists, tables with their
 header repeated on each page, code blocks and page numbers. Links are
 clickable, and each link's URL is printed once, at its last link, so a
 source the report cites shows its URL in the citation list rather than in
-every paragraph that cites it. The PDF uses Helvetica with
-WinAnsi encoding, and the standard Symbol font for what that lacks: Latin-1,
-supported typographic punctuation, Greek letters (π, α, Δ, without accents)
-and mathematical signs (→, ≤, ≥, ≠, ≈, −, ∞, √, ∑) render, and other scripts
-(including Cyrillic, accented Greek and CJK) become `?`. The CLI
-warns on stderr when characters are lost; use `.md` or `.json` for the full
-Unicode text. Artifact filenames use a readable
-question stem plus a 128-bit hash; reports created with the earlier short
+every paragraph that cites it.
+
+The PDF draws text in the standard Helvetica and Courier fonts (WinAnsi:
+Latin-1 and typographic punctuation) and the Symbol font (Greek letters and
+mathematical signs such as →, ≤, ≠, ∞, √, ∑), which every viewer has, so a
+report in those characters embeds no font. A character they lack is drawn
+from a font embedded in the PDF, only the glyphs used:
+
+- the fonts bundled with drsh, Liberation Sans (regular and bold) and
+  Liberation Mono: Extended Latin (č, ř, ł, ğ, ş, ő), Greek with its accents,
+  Cyrillic, Hebrew letters, box drawing (code-block diagrams line up), and
+  more;
+- then the font files `pdf_font` names, in order (see
+  [configuration](configuration.md));
+- then the system's fonts (the usual font folders of Linux, the BSDs, macOS
+  and Windows, your own included), for CJK, Arabic, Devanagari and the like.
+  They are looked through only when a report has a character the earlier
+  fonts lack.
+
+Only TrueType outlines are embedded (`.ttf`, `.ttc`, and `.otf` with
+TrueType outlines). Fonts with CFF outlines, such as Noto Sans CJK's `.otf`
+and `.ttc`, are skipped: on a system whose only CJK font is one of those,
+point `pdf_font` at a TrueType one. Italic text in an embedded font is
+slanted, and bold text in a font with no bold drawn thicker. Text copied
+from the PDF, or searched in it, is the report's text.
+
+Hebrew and Arabic are set right to left, by the Unicode Bidirectional
+Algorithm: a line reads from the right, numbers and Latin words inside it
+stay left to right, and brackets are mirrored. A paragraph or list item is
+right to left when its first letter is, and is then set flush right, its
+bullet or number on the right; headings, table cells and code keep their
+left edge, with each line reordered. Arabic letters are joined (lam-alef
+too) from the font's own joined forms (its OpenType GSUB table), or from
+the Arabic Presentation Forms an older font has instead. Vowel marks and
+Hebrew points are drawn beside their letter rather than placed exactly on
+it, since the fonts' mark positioning is not read.
+
+Text copied from a right-to-left line reads in its written order, Latin
+words and numbers in their place. Viewers differ in the details: MuPDF
+(and viewers built on it) copies the text as written, but for a vowel mark
+on the last letter before a Latin word, a number or the line's end, which
+it puts at the start of the line. pdf.js (Firefox and others) does the
+same with such a mark, also drops the spaces where the direction changes
+(`המספר2026ומילה`) and puts a space before each vowel mark.
+
+Devanagari and other scripts that combine letters into one shape are drawn
+one glyph per character, left to right, not shaped: legible letter by letter
+but not typeset as they should be. The `.md` and `.json` keep them whole.
+
+When no font has a character it is drawn as `?`, and the CLI warns on
+stderr, chart titles and labels included; use `.md` or `.json` for the full
+text, or name a font that has it in `pdf_font`.
+
+Artifact filenames use a readable question stem plus a 128-bit hash. The
+stem keeps the question's letters and digits from every script, with one
+`-` for each run of anything else: accented Latin is written without its
+accents (`Cafés in München` → `Cafes-in-Munchen-<hash>`), and other scripts
+keep their letters in UTF-8 (`Что такое квантовая точка` →
+`Что-такое-квантовая-точка-<hash>`), where they used to be dropped. Runs
+saved under earlier names keep them; reports created with the earlier short
 hash keep their old filenames. The same question asked again into the same
 directory never writes over the earlier run: that run keeps its files and
 name (so links to it, its downloads, its chat log, edits and trace still
