@@ -5,6 +5,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- A `.ttc` font collection named in `pdf_font` is used whole: the PDF
+  export draws from each of its faces in turn, where it read only the
+  first, so characters that only a later face has no longer print as `?`.
+  A face that cannot be used is reported with its number, and the
+  collection's other faces are still used.
+
 ## [0.63.0] - 2026-12-20
 
 ### Added

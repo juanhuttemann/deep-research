@@ -512,8 +512,9 @@ to the checked decision.
   dependency: text is drawn in the standard Type1 fonts, and a rune they
   lack from an embedded TrueType subset (`ui/pdf_ttf.go` reads and subsets
   glyf fonts; `ui/pdf_fonts.go` holds the process-wide fallback list: the
-  bundled Liberation faces, `pdf_font`, which `cli.LoadDeps` hands over with
-  `ui.SetPDFFonts`, then the system's fonts, scanned once and lazily). Glyph
+  bundled Liberation faces, `pdf_font` (each face of a collection), which
+  `cli.LoadDeps` hands over with `ui.SetPDFFonts`, then the system's fonts,
+  scanned once and lazily). Glyph
   IDs are kept in the subset, so a content stream never depends on it.
   Lines are wrapped in logical order and each finished line holding
   right-to-left text is put in display order (`ui/pdf_bidi.go`: directions

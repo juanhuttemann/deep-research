@@ -238,6 +238,16 @@ func parseTrueTypeNoCmap(b []byte) (*ttFont, error) {
 // gives each of extra a glyph of its own (B, C, ...): a stand-in for a CJK or Arabic system font.
 func fontWith(t *testing.T, dir, name string, extra ...rune) string {
 	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, fontBytes(t, extra...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// fontBytes is the font fontWith writes.
+func fontBytes(t *testing.T, extra ...rune) []byte {
+	t.Helper()
 	src, err := parseTrueType(bytes.NewReader(liberationSans), 0)
 	if err != nil {
 		t.Fatal(err)
@@ -251,11 +261,33 @@ func fontWith(t *testing.T, dir, name string, extra ...rune) string {
 		tables[tag] = b
 	}
 	tables["cmap"] = cmap12(m)
-	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, writeSfnt(tables), 0o644); err != nil {
-		t.Fatal(err)
+	return writeSfnt(tables)
+}
+
+// collection is a .ttc of faces, each a single font file's bytes, its
+// table offsets moved to where the face sits in the collection.
+func collection(faces ...[]byte) []byte {
+	head := make([]byte, 12+4*len(faces))
+	copy(head, "ttcf")
+	binary.BigEndian.PutUint32(head[4:], 0x00010000)
+	binary.BigEndian.PutUint32(head[8:], uint32(len(faces)))
+	out := head
+	for i, face := range faces {
+		base := len(out)
+		binary.BigEndian.PutUint32(out[12+4*i:], uint32(base))
+		face = bytes.Clone(face)
+		if string(face[:4]) != "OTTO" {
+			for j := 0; j < int(binary.BigEndian.Uint16(face[4:])); j++ {
+				rec := face[12+16*j+8:]
+				binary.BigEndian.PutUint32(rec, binary.BigEndian.Uint32(rec)+uint32(base))
+			}
+		}
+		out = append(out, face...)
+		for len(out)%4 != 0 {
+			out = append(out, 0)
+		}
 	}
-	return path
+	return out
 }
 
 func cmap12(m map[rune]uint16) []byte {

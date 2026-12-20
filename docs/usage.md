@@ -2159,7 +2159,8 @@ from a font embedded in the PDF, only the glyphs used:
   Liberation Mono: Extended Latin (č, ř, ł, ğ, ş, ő), Greek with its accents,
   Cyrillic, Hebrew letters, box drawing (code-block diagrams line up), and
   more;
-- then the font files `pdf_font` names, in order (see
+- then the font files `pdf_font` names, in order, every face of a `.ttc`
+  collection in the collection's order (see
   [configuration](configuration.md));
 - then the system's fonts (the usual font folders of Linux, the BSDs, macOS
   and Windows, your own included), for CJK, Arabic, Devanagari and the like.

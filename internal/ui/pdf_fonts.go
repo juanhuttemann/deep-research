@@ -157,16 +157,44 @@ func (f *fallbackFonts) register(font *ttFont) *ttFont {
 	return font
 }
 
+// loadUser loads every face of each pdf_font file, a collection's in index
+// order: the face with a script is often not a .ttc's first. A face that
+// cannot be used is reported and skipped, the file's others kept.
 func (f *fallbackFonts) loadUser() {
 	f.found = map[rune]*ttFont{}
 	for _, p := range f.user {
-		font, err := f.loadFile(p, 0)
+		n, err := fontFaces(p)
 		if err != nil {
 			f.errs = append(f.errs, fmt.Sprintf("pdf_font %s: %v", p, err))
 			continue
 		}
-		f.userOK = append(f.userOK, f.register(font))
+		for i := 0; i < n; i++ {
+			font, err := f.loadFile(p, i)
+			switch {
+			case err == nil:
+				f.userOK = append(f.userOK, f.register(font))
+			case n == 1:
+				f.errs = append(f.errs, fmt.Sprintf("pdf_font %s: %v", p, err))
+			default:
+				f.errs = append(f.errs, fmt.Sprintf("pdf_font %s (face %d of %d): %v", p, i+1, n, err))
+			}
+		}
 	}
+}
+
+// fontFaces is how many faces the font file at path holds: one, or a
+// collection's count.
+func fontFaces(path string) (int, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = file.Close() }()
+	offs, err := sfntOffsets(file)
+	if err != nil {
+		return 0, err
+	}
+	return len(offs), nil
 }
 
 // search finds r in the configured fonts, then in the system's.
@@ -277,11 +305,8 @@ func scanFonts(dirs []string) []*fontCandidate {
 			seen[path] = true
 			n := 1
 			if ext == ".ttc" {
-				if file, err := os.Open(path); err == nil {
-					if offs, err := sfntOffsets(file); err == nil {
-						n = len(offs)
-					}
-					_ = file.Close()
+				if faces, err := fontFaces(path); err == nil {
+					n = faces
 				}
 			}
 			for i := 0; i < n; i++ {

@@ -7910,3 +7910,33 @@ func TestAConversationInARunsFolderIsKept(t *testing.T) {
 		t.Error("a conversation was read through a linked folder")
 	}
 }
+
+// A pdf_font collection draws from all its faces, in index order and
+// before the system's fonts; only its first face was read.
+func TestPDFFontCollectionUsesEveryFace(t *testing.T) {
+	sys, mine := t.TempDir(), t.TempDir()
+	fontWith(t, sys, "System.ttf", '日', '本')
+	cff := []byte("OTTO\x00\x00\x00\x00\x00\x00\x00\x00")
+	ttc := filepath.Join(mine, "Mine.ttc")
+	if err := os.WriteFile(ttc, collection(fontBytes(t, '日'), cff, fontBytes(t, '日', '本')), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	withFallbackFonts(t, []string{sys}, []string{ttc})
+	first, _ := fallbackGlyph('日', fontRegular) // loads pdf_font
+	if len(pdfFallback.userOK) != 2 {
+		t.Fatalf("%d faces of the collection loaded, want 2: %q", len(pdfFallback.userOK), PDFFontErrors())
+	}
+	if first != pdfFallback.userOK[0] {
+		t.Error("a character the first face has was not drawn from it")
+	}
+	if font, _ := fallbackGlyph('本', fontRegular); font != pdfFallback.userOK[1] {
+		t.Error("a character only a later face has was not drawn from that face")
+	}
+	if pdfDropsText("日本", nil) {
+		t.Error("the collection's characters still warn")
+	}
+	errs := strings.Join(PDFFontErrors(), "\n")
+	if !strings.Contains(errs, "Mine.ttc (face 2 of 3)") || !strings.Contains(errs, "CFF fonts are not supported") {
+		t.Errorf("the unusable face not reported: %q", errs)
+	}
+}
