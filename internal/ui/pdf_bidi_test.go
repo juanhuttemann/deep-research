@@ -229,7 +229,7 @@ func TestPDFRightToLeftSpaceKeepsMeasuredWidth(t *testing.T) {
 // drawn from the face, whose /ToUnicode gives the written bracket, its
 // advance corrected to the measured one.
 func TestPDFRightToLeftWideBracketsCopyAsWritten(t *testing.T) {
-	src, err := parseTrueType(bytes.NewReader(liberationSans), 0)
+	src, err := parseFont(bytes.NewReader(liberationSans), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +326,7 @@ const (
 // map and gsub, when not nil, as its GSUB table.
 func arabicFont(t *testing.T, dir, name string, cmap map[rune]uint16, gsub []byte) string {
 	t.Helper()
-	src, err := parseTrueType(bytes.NewReader(liberationSans), 0)
+	src, err := parseFont(bytes.NewReader(liberationSans), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

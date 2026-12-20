@@ -193,7 +193,7 @@ func TestPDFMeasuresFallbackGlyphs(t *testing.T) {
 }
 
 func TestTrueTypeSubsetIsAValidFont(t *testing.T) {
-	src, err := parseTrueType(bytes.NewReader(liberationSans), 0)
+	src, err := parseFont(bytes.NewReader(liberationSans), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func fontWith(t *testing.T, dir, name string, extra ...rune) string {
 // fontBytes is the font fontWith writes.
 func fontBytes(t *testing.T, extra ...rune) []byte {
 	t.Helper()
-	src, err := parseTrueType(bytes.NewReader(liberationSans), 0)
+	src, err := parseFont(bytes.NewReader(liberationSans), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,7 +329,7 @@ func TestPDFFallsBackToSystemFonts(t *testing.T) {
 	}
 	dir := t.TempDir()
 	fontWith(t, dir, "CJKStandIn.ttf", '日', '本', '語')
-	if err := os.WriteFile(filepath.Join(dir, "Cff.otf"), []byte("OTTO\x00\x00\x00\x00\x00\x00\x00\x00"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "Variable.otf"), cff2Font, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	withFallbackFonts(t, []string{dir}, nil)
@@ -355,11 +355,11 @@ func TestPDFFontSettingComesFirst(t *testing.T) {
 	sys, mine := t.TempDir(), t.TempDir()
 	fontWith(t, sys, "System.ttf", '中')
 	path := fontWith(t, mine, "Mine.ttf", '中')
-	cff := filepath.Join(mine, "cff.otf")
-	if err := os.WriteFile(cff, []byte("OTTO\x00\x00\x00\x00\x00\x00\x00\x00"), 0o644); err != nil {
+	cff2 := filepath.Join(mine, "variable.otf")
+	if err := os.WriteFile(cff2, cff2Font, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	withFallbackFonts(t, []string{sys}, []string{filepath.Join(mine, "missing.ttf"), cff, path})
+	withFallbackFonts(t, []string{sys}, []string{filepath.Join(mine, "missing.ttf"), cff2, path})
 	font, _ := fallbackGlyph('中', fontRegular)
 	if font == nil {
 		t.Fatal("no font for 中")
@@ -368,7 +368,7 @@ func TestPDFFontSettingComesFirst(t *testing.T) {
 		t.Error("the system font was used before pdf_font's")
 	}
 	errs := strings.Join(PDFFontErrors(), "\n")
-	if !strings.Contains(errs, "missing.ttf") || !strings.Contains(errs, "CFF fonts are not supported") {
+	if !strings.Contains(errs, "missing.ttf") || !strings.Contains(errs, "CFF2 (variable) fonts are not supported") {
 		t.Errorf("unusable pdf_font files not reported: %q", errs)
 	}
 }
@@ -391,7 +391,7 @@ func TestPDFWarningCoversChartText(t *testing.T) {
 
 func TestBundledFontsLoad(t *testing.T) {
 	for name, data := range map[string][]byte{"sans": liberationSans, "bold": liberationSansBold, "mono": liberationMono} {
-		f, err := parseTrueType(bytes.NewReader(data), 0)
+		f, err := parseFont(bytes.NewReader(data), 0)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

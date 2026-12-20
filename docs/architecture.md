@@ -510,12 +510,16 @@ to the checked decision.
   note; the IDs stay in the `.json`, for the audit and tools.
   The PDF writer (`ui/pdf.go`, `pdf_layout.go`, `pdf_chart.go`) has no
   dependency: text is drawn in the standard Type1 fonts, and a rune they
-  lack from an embedded TrueType subset (`ui/pdf_ttf.go` reads and subsets
-  glyf fonts; `ui/pdf_fonts.go` holds the process-wide fallback list: the
-  bundled Liberation faces, `pdf_font` (each face of a collection), which
-  `cli.LoadDeps` hands over with `ui.SetPDFFonts`, then the system's fonts,
-  scanned once and lazily). Glyph
-  IDs are kept in the subset, so a content stream never depends on it.
+  lack from an embedded font subset (`ui/pdf_ttf.go` reads OpenType fonts
+  and subsets glyf outlines; `ui/pdf_cff.go` subsets CFF outlines into a
+  CID-keyed CFF, following each kept glyph's charstring to keep only the
+  subroutines it calls; `ui/pdf_fonts.go` holds the process-wide fallback
+  list: the bundled Liberation faces, `pdf_font` (each face of a
+  collection), which `cli.LoadDeps` hands over with `ui.SetPDFFonts`, then
+  the system's fonts, scanned once and lazily). Glyph IDs are kept as the
+  PDF's CIDs (a TrueType subset keeps the font's numbering, a CFF subset's
+  charset maps each glyph to its original number), so a content stream
+  never depends on the subset.
   Lines are wrapped in logical order and each finished line holding
   right-to-left text is put in display order (`ui/pdf_bidi.go`: directions
   from `golang.org/x/text/unicode/bidi`, levels rebuilt and reversed per

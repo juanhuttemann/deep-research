@@ -12,13 +12,14 @@ import (
 	"unicode/utf16"
 )
 
-// A TrueType reader and subsetter for the PDF export, just enough to embed
-// the glyphs a report draws: the table directory (of a .ttf, or of one font
-// in a .ttc), the character map, the advance widths and the glyph outlines.
-// Only TrueType outlines (glyf) are read. CFF outlines need a CFF subsetter
-// and are refused, so a font that has them is never half-embedded.
+// An OpenType reader and subsetter for the PDF export, just enough to embed
+// the glyphs a report draws: the table directory (of a .ttf or .otf, or of
+// one font in a .ttc), the character map, the advance widths and the glyph
+// outlines, TrueType (glyf) or CFF (pdf_cff.go). CFF2, the variable fonts'
+// outlines, is refused, so a font that has only those is never
+// half-embedded.
 
-var errNotTrueType = errors.New("no TrueType (glyf) outlines: CFF fonts are not supported")
+var errNoOutlines = errors.New("no TrueType (glyf) or CFF outlines: CFF2 (variable) fonts are not supported")
 
 // ttFont is one parsed face. It is immutable once loaded, so documents
 // written at once share it; its Arabic substitutions are read once, on
@@ -35,6 +36,7 @@ type ttFont struct {
 	descent    int
 	capHeight  int
 	bbox       [4]int
+	cff        *cffFont // nil for TrueType outlines
 	gsubOnce   sync.Once
 	gsubArabic *arabicGSUB
 	variants   ttVariants
@@ -119,9 +121,7 @@ func sfntDir(r io.ReaderAt, base int64) (map[string]sfntRecord, error) {
 		return nil, err
 	}
 	switch string(head[:4]) {
-	case "\x00\x01\x00\x00", "true":
-	case "OTTO":
-		return nil, errNotTrueType
+	case "\x00\x01\x00\x00", "true", "OTTO":
 	default:
 		return nil, errors.New("not a TrueType or OpenType font")
 	}
@@ -135,8 +135,10 @@ func sfntDir(r io.ReaderAt, base int64) (map[string]sfntRecord, error) {
 		rec := recs[16*i:]
 		dir[string(rec[:4])] = sfntRecord{int64(be32(rec, 8)), int64(be32(rec, 12))}
 	}
-	if _, ok := dir["glyf"]; !ok {
-		return nil, errNotTrueType
+	_, glyf := dir["glyf"]
+	_, cff := dir["CFF "]
+	if !glyf && !cff {
+		return nil, errNoOutlines
 	}
 	return dir, nil
 }
@@ -169,21 +171,30 @@ func fontCoverage(r io.ReaderAt, base int64) (map[rune]uint16, error) {
 	return parseCmap(b)
 }
 
-// ttRequired are the tables a face cannot be embedded without; the hinting
-// tables (cvt, fpgm, prep) go into the subset when the font has them.
-var ttRequired = []string{"head", "hhea", "maxp", "hmtx", "loca", "glyf", "cmap"}
+// ttRequired are the tables a TrueType face cannot be embedded without;
+// the hinting tables (cvt, fpgm, prep) go into the subset when the font
+// has them. cffRequired are a CFF face's.
+var (
+	ttRequired  = []string{"head", "hhea", "maxp", "hmtx", "loca", "glyf", "cmap"}
+	cffRequired = []string{"head", "hhea", "maxp", "hmtx", "CFF ", "cmap"}
+)
 
-// parseTrueType loads the face at base in r.
-func parseTrueType(r io.ReaderAt, base int64) (*ttFont, error) {
+// parseFont loads the face at base in r. A font with both outlines is
+// read as TrueType.
+func parseFont(r io.ReaderAt, base int64) (*ttFont, error) {
 	dir, err := sfntDir(r, base)
 	if err != nil {
 		return nil, err
 	}
+	required, optional := ttRequired, []string{"cvt ", "fpgm", "prep"}
+	if _, glyf := dir["glyf"]; !glyf {
+		required, optional = cffRequired, nil
+	}
 	f := &ttFont{tables: map[string][]byte{}}
-	for _, tag := range append(slices.Clone(ttRequired), "cvt ", "fpgm", "prep", "OS/2", "name", "post", "GSUB") {
+	for _, tag := range slices.Concat(required, optional, []string{"OS/2", "name", "post", "GSUB"}) {
 		rec, ok := dir[tag]
 		if !ok {
-			if slices.Contains(ttRequired, tag) {
+			if slices.Contains(required, tag) {
 				return nil, fmt.Errorf("no %s table", tag)
 			}
 			continue
@@ -197,6 +208,11 @@ func parseTrueType(r io.ReaderAt, base int64) (*ttFont, error) {
 	}
 	if f.cmap, err = parseCmap(f.tables["cmap"]); err != nil {
 		return nil, err
+	}
+	if cff, ok := f.tables["CFF "]; ok {
+		if f.cff, err = parseCFF(cff, len(f.advances)); err != nil {
+			return nil, err
+		}
 	}
 	f.name = psName(f.tables["name"])
 	return f, nil
@@ -294,12 +310,21 @@ func (f *ttFont) components(g int) []int {
 	return out
 }
 
-// subset is the font with every glyph but used (and what composites among
+// subset is the font file the PDF embeds for the glyphs used: a CFF
+// subset (pdf_cff.go) for a CFF face, a TrueType one otherwise.
+func (f *ttFont) subset(used map[uint16]string) []byte {
+	if f.cff != nil {
+		return f.cff.subset(used)
+	}
+	return f.ttSubset(used)
+}
+
+// ttSubset is the font with every glyph but used (and what composites among
 // them are built from, and .notdef) left without an outline. Glyph numbers
 // are kept, so the PDF's CIDs are the font's glyph IDs (/CIDToGIDMap
 // /Identity), and the content streams never depend on the subset; the
 // empty glyphs cost a loca entry each, which compresses to nearly nothing.
-func (f *ttFont) subset(used map[uint16]string) []byte {
+func (f *ttFont) ttSubset(used map[uint16]string) []byte {
 	keep := map[int]bool{}
 	stack := []int{0}
 	for g := range used {

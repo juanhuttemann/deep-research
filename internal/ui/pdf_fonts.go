@@ -144,7 +144,7 @@ func (f *fallbackFonts) load() {
 }
 
 func (f *fallbackFonts) bundled(data []byte) *ttFont {
-	font, err := parseTrueType(bytes.NewReader(data), 0)
+	font, err := parseFont(bytes.NewReader(data), 0)
 	if err != nil {
 		panic("bundled font: " + err.Error()) // the build embeds them; a test pins them
 	}
@@ -240,7 +240,7 @@ func loadFontFile(path string, index int) (*ttFont, error) {
 	if index >= len(offs) {
 		return nil, fmt.Errorf("no font %d in the collection", index)
 	}
-	return parseTrueType(file, offs[index])
+	return parseFont(file, offs[index])
 }
 
 func fileCoverage(path string, index int) (map[rune]uint16, error) {
@@ -414,8 +414,15 @@ func (e pdfEmbedded) objects(add func(string) int) string {
 	name := subsetTag(f, e.variant, gids) + "+" + f.name
 	file := f.subset(e.glyph)
 	packed := deflate(file)
-	fileObj := add(fmt.Sprintf("<< /Length %d /Length1 %d /Filter /FlateDecode >>\nstream\n%s\nendstream",
-		len(packed), len(file), packed))
+	// A CFF face is a CIDFontType0 whose CIDs its charset maps to glyphs
+	// (pdf_cff.go); a TrueType one is a CIDFontType2 mapped by identity.
+	fontFile, cidType, toGID := "/FontFile2", "/CIDFontType2", " /CIDToGIDMap /Identity"
+	length := fmt.Sprintf("/Length1 %d", len(file))
+	if f.cff != nil {
+		fontFile, cidType, toGID, length = "/FontFile3", "/CIDFontType0", "", "/Subtype /CIDFontType0C"
+	}
+	fileObj := add(fmt.Sprintf("<< /Length %d %s /Filter /FlateDecode >>\nstream\n%s\nendstream",
+		len(packed), length, packed))
 	scale := func(v int) int { return v * 1000 / f.unitsPerEm }
 	flags, stemV := 32, 80
 	if f.mono {
@@ -424,15 +431,15 @@ func (e pdfEmbedded) objects(add func(string) int) string {
 	if f.bold {
 		stemV = 140
 	}
-	desc := add(fmt.Sprintf("<< /Type /FontDescriptor /FontName /%s /Flags %d /FontBBox [%d %d %d %d] /ItalicAngle 0 /Ascent %d /Descent %d /CapHeight %d /StemV %d /FontFile2 %d 0 R >>",
+	desc := add(fmt.Sprintf("<< /Type /FontDescriptor /FontName /%s /Flags %d /FontBBox [%d %d %d %d] /ItalicAngle 0 /Ascent %d /Descent %d /CapHeight %d /StemV %d %s %d 0 R >>",
 		name, flags, scale(f.bbox[0]), scale(f.bbox[1]), scale(f.bbox[2]), scale(f.bbox[3]),
-		scale(f.ascent), scale(f.descent), scale(f.capHeight), stemV, fileObj))
+		scale(f.ascent), scale(f.descent), scale(f.capHeight), stemV, fontFile, fileObj))
 	var w strings.Builder
 	for _, g := range gids {
 		fmt.Fprintf(&w, "%d [%d] ", g, scale(int(f.advances[g])))
 	}
-	cid := add(fmt.Sprintf("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /%s /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor %d 0 R /DW 1000 /W [%s] /CIDToGIDMap /Identity >>",
-		name, desc, strings.TrimSpace(w.String())))
+	cid := add(fmt.Sprintf("<< /Type /Font /Subtype %s /BaseFont /%s /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor %d 0 R /DW 1000 /W [%s]%s >>",
+		cidType, name, desc, strings.TrimSpace(w.String()), toGID))
 	cmap := toUnicodeCMap(gids, e.glyph)
 	toUni := add(fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(cmap), cmap))
 	return fmt.Sprintf("<< /Type /Font /Subtype /Type0 /BaseFont /%s /Encoding /Identity-H /DescendantFonts [%d 0 R] /ToUnicode %d 0 R >>",

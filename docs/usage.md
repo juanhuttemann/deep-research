@@ -2192,12 +2192,14 @@ from a font embedded in the PDF, only the glyphs used:
   They are looked through only when a report has a character the earlier
   fonts lack.
 
-Only TrueType outlines are embedded (`.ttf`, `.ttc`, and `.otf` with
-TrueType outlines). Fonts with CFF outlines, such as Noto Sans CJK's `.otf`
-and `.ttc`, are skipped: on a system whose only CJK font is one of those,
-point `pdf_font` at a TrueType one. Italic text in an embedded font is
-slanted, and bold text in a font with no bold drawn thicker. Text copied
-from the PDF, or searched in it, is the report's text.
+Fonts with TrueType or CFF outlines are embedded (`.ttf`, `.otf` and
+`.ttc`), so Noto Sans CJK, the usual CJK font on Linux, works as it is
+installed. Only the glyphs a report draws go into the PDF, about 0.2 KB
+each from Noto Sans CJK: a report with a thousand different characters
+adds some 200 KB, not the font's 16 MB.
+Variable fonts with CFF2 outlines are skipped. Italic text in an embedded
+font is slanted, and bold text in a font with no bold drawn thicker. Text
+copied from the PDF, or searched in it, is the report's text.
 
 Hebrew and Arabic are set right to left, by the Unicode Bidirectional
 Algorithm: a line reads from the right, numbers and Latin words inside it

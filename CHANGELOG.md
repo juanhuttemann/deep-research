@@ -31,6 +31,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   A face that cannot be used is reported with its number, and the
   collection's other faces are still used.
 
+- The PDF export draws CJK text from fonts with CFF outlines, such as Noto
+  Sans CJK, the usual CJK font on Linux, and fonts in `.otf` and `.ttc` files
+  like it. They were skipped, so on a system with no other CJK font such
+  text printed as `?`, and a `pdf_font` naming one was reported as unusable.
+  Only the glyphs used are embedded, about 0.2 KB each from Noto Sans CJK,
+  not the font's 16 MB. Variable fonts with CFF2 outlines are
+  still skipped.
+
 ## [0.63.0] - 2026-12-20
 
 ### Added
