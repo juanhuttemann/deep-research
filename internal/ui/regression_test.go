@@ -7916,9 +7916,8 @@ func TestAConversationInARunsFolderIsKept(t *testing.T) {
 func TestPDFFontCollectionUsesEveryFace(t *testing.T) {
 	sys, mine := t.TempDir(), t.TempDir()
 	fontWith(t, sys, "System.ttf", '日', '本')
-	cff := []byte("OTTO\x00\x00\x00\x00\x00\x00\x00\x00")
 	ttc := filepath.Join(mine, "Mine.ttc")
-	if err := os.WriteFile(ttc, collection(fontBytes(t, '日'), cff, fontBytes(t, '日', '本')), 0o644); err != nil {
+	if err := os.WriteFile(ttc, collection(fontBytes(t, '日'), cff2Font, fontBytes(t, '日', '本')), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	withFallbackFonts(t, []string{sys}, []string{ttc})
@@ -7936,7 +7935,7 @@ func TestPDFFontCollectionUsesEveryFace(t *testing.T) {
 		t.Error("the collection's characters still warn")
 	}
 	errs := strings.Join(PDFFontErrors(), "\n")
-	if !strings.Contains(errs, "Mine.ttc (face 2 of 3)") || !strings.Contains(errs, "CFF fonts are not supported") {
+	if !strings.Contains(errs, "Mine.ttc (face 2 of 3)") || !strings.Contains(errs, "CFF2 (variable) fonts are not supported") {
 		t.Errorf("the unusable face not reported: %q", errs)
 	}
 }
