@@ -67,6 +67,37 @@ func (b *Browser) dialer() dialFunc {
 	return dialPublicPage
 }
 
+// Version checks that the browser can start as it would for a read. Running
+// the executable with --version alone would miss sandbox and startup errors.
+func (b *Browser) Version(ctx context.Context) (string, error) {
+	proxy, err := startPageProxy(ctx, b.dialer())
+	if err != nil {
+		return "", fmt.Errorf("proxy: %w", err)
+	}
+	defer func() { _ = proxy.Close() }()
+	proc, endpoint, err := b.launch(ctx, proxy.Addr())
+	if err != nil {
+		return "", err
+	}
+	defer proc.stop()
+	ws, err := dialWebSocket(ctx, endpoint)
+	if err != nil {
+		return "", err
+	}
+	cdp := newCDP(ws)
+	defer func() { _ = cdp.Close() }()
+	var version struct {
+		Product string `json:"product"`
+	}
+	if err := cdp.call(ctx, "", "Browser.getVersion", nil, &version); err != nil {
+		return "", fmt.Errorf("browser version: %w", err)
+	}
+	if strings.TrimSpace(version.Product) == "" {
+		return "", errors.New("browser reported no version")
+	}
+	return version.Product, nil
+}
+
 // Read renders target and reads the page it shows, under the domain list on
 // ctx (WithRedirectScope), within timeout. The caller's stop is returned as
 // it is, so a search waiting on this read retries it (see scrapeShared);

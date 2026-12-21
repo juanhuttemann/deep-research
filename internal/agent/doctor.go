@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -69,7 +70,39 @@ func Diagnose(ctx context.Context, cfg Config, progress func(step string)) []Che
 		report("checking pdf")
 		checks = append(checks, checkPDF(ctx, cfg, lp))
 	}
+	if browser := tools.NewBrowser(cfg.SearchOptions()); browser != nil {
+		report("checking browser")
+		checks = append(checks, checkBrowser(ctx, cfg, browser))
+	}
 	return checks
+}
+
+func checkBrowser(ctx context.Context, cfg Config, browser *tools.Browser) Check {
+	ctx, cancel := context.WithTimeout(ctx, diagnoseTimeout)
+	defer cancel()
+	c := Check{Name: "browser"}
+	version, err := browser.Version(ctx)
+	if err != nil {
+		c.Detail = err.Error()
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			c.Detail = "browser check timed out: " + c.Detail
+		}
+		c.Fix = "check browser_path and that the browser can run headless with its sandbox (" + ServicesDoc + ")"
+		return c
+	}
+	c.OK, c.Detail = true, version+" starts headless"
+	s, err := tools.NewScraper(cfg.SearchOptions(), diagnoseTimeout)
+	if err != nil || (s != nil && s.Name() == tools.ScraperDirect) {
+		return c
+	}
+	name := tools.ScraperNone
+	if s != nil {
+		name = s.Name()
+	}
+	c.Warn = true
+	c.Detail = version + " is installed but unused by the search scraper (" + name + ")"
+	c.Fix = "to render search results with the browser, choose the built-in reader in drsh setup scraper, or set scraper: direct"
+	return c
 }
 
 // checkPDF runs the lit command liteparse_path names. A wrong path is

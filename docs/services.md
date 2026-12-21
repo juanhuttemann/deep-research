@@ -446,6 +446,12 @@ Nothing is downloaded or bundled, and no browser is looked for while the key
 is unset. A page read this way is labelled `✓ fetched` like any page, and its
 reader in the run's `.json` is `browser/1`.
 
+Run `drsh doctor` after setting the key. Its `browser` line starts the browser
+headless with a temporary profile and reports its version, or the reason
+startup failed and how to fix it. The check has 20 seconds to start the
+browser and obtain its version. It warns if the configured search scraper
+does not use the browser. With the key unset there is no browser line.
+
 What it does and does not do:
 
 - Only the built-in reader uses it (`scraper: direct`, the default without

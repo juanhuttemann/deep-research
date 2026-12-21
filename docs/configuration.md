@@ -233,7 +233,9 @@ answered with an error status keeps its snippet and that status. Pages read this
 `not_comparable`. A browser that is missing, will not start or never
 settles leaves the page to its snippet, with the reason in the run's log.
 It is never detected on its own: an installed browser does nothing until
-this key names it. Details:
+this key names it. When set, `drsh doctor` checks headless startup and
+reports the browser's version or the reason it failed on a `browser` line,
+with a warning if the search scraper does not use it. Details:
 [services.md](services.md#rendering-script-built-pages-with-a-local-browser-optional).
 
 ### Hosted search: Exa, Tavily and Brave

@@ -15,6 +15,9 @@ import (
 const fakeLitVersionEnv = "DEEP_RESEARCH_FAKE_LIT_VERSION"
 
 func TestMain(m *testing.M) {
+	if mode, ok := os.LookupEnv(fakeDoctorBrowserEnv); ok {
+		os.Exit(fakeDoctorBrowser(mode))
+	}
 	if v, ok := os.LookupEnv(fakeLitVersionEnv); ok {
 		fmt.Println(v)
 		os.Exit(0)

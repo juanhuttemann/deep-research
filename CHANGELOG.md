@@ -7,6 +7,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- `drsh doctor` checks a configured `browser_path` by starting the browser
+  headless and reporting its version or the startup failure with a fix.
+  It warns when the configured search scraper does not use the browser.
+
 - Pi opens the research approval picker from chat only for an explicit
   preference-change request. Research scope questions continue through
   the conversation, and the footer names the current approval policy.

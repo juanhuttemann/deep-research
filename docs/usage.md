@@ -2004,7 +2004,9 @@ by looking the model up;
 and where the key came from (`auth.json`, the environment or `config.yaml`);
 whether the search backend answers a real query, and which instance did;
 whether the scraper can fetch a page; with `liteparse_path` set, whether
-`lit` runs (`pdf`, see [PDFs: built-in fallback and LiteParse](configuration.md#pdfs-built-in-fallback-and-liteparse)); and how many model requests a run at
+`lit` runs (`pdf`, see [PDFs: built-in fallback and LiteParse](configuration.md#pdfs-built-in-fallback-and-liteparse));
+with `browser_path` set, whether the browser starts headless and which version
+it reports (`browser`, see [Rendering script-built pages](services.md#rendering-script-built-pages-with-a-local-browser-optional)); and how many model requests a run at
 each `--mode` tier spends. With `--domains`, one more line per site says
 whether a run could search and read it (see "Researching only your own
 sites"). It exits non-zero when any check fails. `--only search` prints
@@ -2030,7 +2032,7 @@ deep-research settings and is no longer read. A doctor with no failures ends
 on `ready to run`.
 
 On a terminal, a spinner on stderr names the active check (`checking model`,
-`checking search`, `checking scraper`, `checking pdf`, and `checking domains`
+`checking search`, `checking scraper`, `checking pdf`, `checking browser`, and `checking domains`
 when `--domains` is given, or `checking search` under `--only search`). It
 prints nothing when stderr is not a terminal, under `TERM=dumb` or `NO_COLOR`,
 or on Windows.
