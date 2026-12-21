@@ -11,6 +11,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   vendor's services. The browser's own requests (time and update checks,
   component downloads, sign-in and search services) used to go out on every
   such page; drsh now refuses them.
+- Pi's footer says whether the agent's research starts or asks first, and
+  how to change it. The confirmation picker lists what is asked about
+  whatever you pick.
 
 ## [0.64.1] - 2026-12-21
 

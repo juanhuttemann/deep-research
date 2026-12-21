@@ -2660,8 +2660,9 @@ async function asking(ask: string | undefined, env: Record<string, string>, run:
 	}
 }
 
-const firstAskTitle = "When Pi's agent researches something, when should it ask you first?";
-const askTitle = "When the agent's research asks you first";
+const askExceptions = "Whatever you pick, it asks before reading earlier runs' pages again, using a model you didn't choose, or going deeper than your default depth.";
+const firstAskTitle = `When Pi's agent researches something, when should it ask you first?\n${askExceptions}`;
+const askTitle = `When the agent's research asks you first\n${askExceptions}`;
 const askFile = (dir: string) => join(dir, "config", "deep-research-pi", "ask-first.json");
 
 test("the first agent run offers the recommended choice and uses the saved selection immediately", async () => {
@@ -3099,31 +3100,32 @@ test("/research always shows the start screen", async () => {
 test("/research-confirm saves the choice for every session, wherever the runs go, and the footer shows it at every value", async () => {
 	await asking(undefined, {}, async (f, _log, dir) => {
 		const status = new Map<string, string | undefined>();
-		const { ctx, seen } = uiCtx(f, (title, options) => (title === "When the agent's research asks you first" ? options.find((o) => o.startsWith("Don't ask me")) : "▶ Start"));
+		const { ctx, seen } = uiCtx(f, (title, options) => (title === askTitle ? options.find((o) => o.startsWith("Don't ask me")) : "▶ Start"));
 		ctx.ui.setStatus = (key: string, text?: string) => void status.set(key, text);
 		await f.handlers.get("session_start")!({}, ctx);
-		assert.equal(status.get("deep-research-confirm"), "Research approval: Standard & deep · /research-confirm");
+		assert.equal(status.get("deep-research-confirm"), "Research: asks if standard/deep · change: /research-confirm");
 		await f.commands.get("research-confirm")!.handler("", ctx);
-		const options = seen.options.get("When the agent's research asks you first")?.[0] ?? [];
+		const options = seen.options.get(askTitle)?.[0] ?? [];
 		assert.deepEqual(options.map((o) => o.split(":")[0]), ["Always ask me", "Only ask for big research", "Don't ask me"]);
 		assert.ok(options[1].endsWith("(current)"), options.join("\n"));
-		assert.equal(status.get("deep-research-confirm"), "Research approval: Exceptions only · /research-confirm");
+		assert.equal(options[2], "Don't ask me: runs start without asking, except as above");
+		assert.equal(status.get("deep-research-confirm"), "Research: starts without asking · change: /research-confirm");
 		assert.ok(existsSync(join(dir, "config", "deep-research-pi", "ask-first.json")));
 		// A restart: a new extension, a new session, the same machine, and
 		// the runs moved to another folder, which must not take the choice
 		// with them.
 		await withEnv({ DEEP_RESEARCH_PI_RUNS: join(dir, "moved-runs") }, async () => {
 			const g = await load(fakeDrsh);
-			const { ctx: c2, seen: seen2 } = uiCtx(g, () => (seen2.titles.at(-1) === "When the agent's research asks you first" ? "Always ask me: the start screen, then the plan review, before every run" : "▶ Start"));
+			const { ctx: c2, seen: seen2 } = uiCtx(g, () => (seen2.titles.at(-1) === askTitle ? "Always ask me: the start screen, then the plan review, before every run" : "▶ Start"));
 			const status2 = new Map<string, string | undefined>();
 			c2.ui.setStatus = (key: string, text?: string) => void status2.set(key, text);
 			await g.handlers.get("session_start")!({}, c2);
-			assert.equal(status2.get("deep-research-confirm"), "Research approval: Exceptions only · /research-confirm");
+			assert.equal(status2.get("deep-research-confirm"), "Research: starts without asking · change: /research-confirm");
 			const r = await g.tools.get("deep_research")!.execute("1", { question: "q", mode: "standard" }, undefined, undefined, c2);
 			assert.equal(r.details.outcome.status, "complete");
 			assert.deepEqual(seen2.titles, []);
 			await g.commands.get("research-confirm")!.handler("", c2);
-			assert.equal(status2.get("deep-research-confirm"), "Research approval: Always · /research-confirm");
+			assert.equal(status2.get("deep-research-confirm"), "Research: always asks first · change: /research-confirm");
 		});
 	});
 });

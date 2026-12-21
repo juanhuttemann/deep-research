@@ -14,10 +14,12 @@ export const askLabels: Record<AskFirst, string> = {
 	never: "Don't ask me",
 };
 
-export const approvalLabels: Record<AskFirst, string> = {
-	always: "Always",
-	big: "Standard & deep",
-	never: "Exceptions only",
+// footerLabels say what the agent's next ordinary run does, so the footer
+// reads on its own, without the picker's options beside it.
+export const footerLabels: Record<AskFirst, string> = {
+	always: "always asks first",
+	big: "asks if standard/deep",
+	never: "starts without asking",
 };
 
 // Only a standalone, explicit request for the global preference authorizes
@@ -32,11 +34,15 @@ export function requestsConfirmationChange(text: string): boolean {
 		|| /^only ask (?:me )?for big research$/.test(request);
 }
 
+// askExceptions goes under the picker's title: what startScreen asks about
+// at every value, "Don't ask me" too.
+export const askExceptions = "Whatever you pick, it asks before reading earlier runs' pages again, using a model you didn't choose, or going deeper than your default depth.";
+
 // askHelp is each value's line in the picker, after its label.
 export const askHelp: Record<AskFirst, string> = {
 	always: "the start screen, then the plan review, before every run",
 	big: "instant and quick runs just start; standard and deep ask first",
-	never: "runs just start at any depth",
+	never: "runs start without asking, except as above",
 };
 
 export const askDefault: AskFirst = "big";

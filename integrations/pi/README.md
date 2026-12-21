@@ -95,9 +95,10 @@ Your choice is saved immediately and holds for every session. Closing the
 first picker cancels that run. Change it any time with the **ask before
 running** row below the model on an agent's settings screen, using the
 arrows or Enter. Changes there save immediately for future agent runs.
-Pi's footer names the approval policy (`Always`, `Standard & deep`,
-or `Exceptions only`) and the `/research-confirm` shortcut. The exceptions
-below apply to all three policies.
+Pi's footer says what the agent's research does now (`always asks first`,
+`asks if standard/deep` or `starts without asking`) and the command that
+changes it, `/research-confirm`. The exceptions below apply to all three
+choices, and the picker lists them.
 You can also ask Pi in chat with an explicit request such as “Open the
 research confirmation picker” or “Change my research approval preference”.
 The `research_confirm` tool opens the picker once for that request, and

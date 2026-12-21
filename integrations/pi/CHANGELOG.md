@@ -8,6 +8,14 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Fixed
+
+- The footer says whether the agent's research starts or asks first:
+  "always asks first", "asks if standard/deep" or "starts without asking",
+  followed by "change: /research-confirm". The confirmation picker lists
+  what is asked about whatever you pick: reading earlier runs' pages
+  again, a model you didn't choose, or a depth above your default.
+
 ## [0.19.1] - 2026-12-21
 
 ### Fixed

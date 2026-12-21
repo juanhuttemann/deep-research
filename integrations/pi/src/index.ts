@@ -15,7 +15,7 @@ import { type AgentToolResult, type ExtensionAPI, type ExtensionContext, Extensi
 import { Box, CancellableLoader, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type, type TSchema } from "typebox";
 import { Refs, kbArgs, readKB, rereadPositions, rereadTargets, shownPages, searchText, showText, type KBRequest, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
-import { approvalLabels, askChoices, askDefault, askHelp, askLabels, readAskFirst, requestsConfirmationChange, skips, startScreen, stepAskFirst, writeAskFirst, type AskFirst } from "./confirm.ts";
+import { askChoices, askDefault, askExceptions, askHelp, askLabels, footerLabels, readAskFirst, requestsConfirmationChange, skips, startScreen, stepAskFirst, writeAskFirst, type AskFirst } from "./confirm.ts";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, maxRevisits, type Answer, type NewRun } from "./args.ts";
 import { startBridge, type Bridge } from "./bridge.ts";
 import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, runInstaller } from "./install.ts";
@@ -296,7 +296,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	}
 
 	function showAskFirst(ctx: ExtensionContext, v: AskFirst): void {
-		if (ctx.hasUI) ctx.ui.setStatus("deep-research-confirm", `Research approval: ${approvalLabels[v]} · /research-confirm`);
+		if (ctx.hasUI) ctx.ui.setStatus("deep-research-confirm", `Research: ${footerLabels[v]} · change: /research-confirm`);
 	}
 
 	// Only UI selections and keystrokes call this. A failed write retains
@@ -322,7 +322,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const values = first ? [askDefault, ...askChoices.filter((v) => v !== askDefault)] : askChoices;
 		const options = values.map((v) => `${askLabels[v]}: ${askHelp[v]}${first ? (v === askDefault ? " (recommended)" : "") : (v === current ? " (current)" : "")}`);
 		const title = first ? "When Pi's agent researches something, when should it ask you first?" : "When the agent's research asks you first";
-		const pick = await ctx.ui.select(title, options, { signal });
+		const pick = await ctx.ui.select(`${title}\n${askExceptions}`, options, { signal });
 		const v = pick === undefined ? undefined : values[options.indexOf(pick)];
 		if (!v || signal?.aborted) return undefined;
 		return saveAskFirst(ctx, v);
