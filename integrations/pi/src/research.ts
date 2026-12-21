@@ -72,6 +72,8 @@ export interface Result {
 	details: ResearchDetails;
 	isError: boolean;
 	record?: RunRecord;
+	// The extension holds this bill until the agent brings back answers.
+	clarifierCost?: unknown;
 }
 
 // questionOf is the question a call researches. A resumed run's is in its
@@ -187,6 +189,7 @@ async function clarify(c: Call, run: NewRun, details: ResearchDetails): Promise<
 			].join("\n"),
 			details,
 			isError: false,
+			clarifierCost: r.cost,
 		};
 	}
 	waiting(c, details);

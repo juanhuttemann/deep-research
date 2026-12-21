@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { getKeybindings, visibleWidth } from "@earendil-works/pi-tui";
 import { initTheme, type Theme } from "@earendil-works/pi-coding-agent";
 import type { SettingsMenu } from "../src/menu.ts";
 import type { ResearchDetails } from "../src/render.ts";
 import { implied, step, valueLabel } from "../src/settings.ts";
-import { fakeDrsh, fixture, plain, serve, settings } from "./helpers.ts";
+import { events, fakeDrsh, fakeStream, fixture, here, model, plain, serve, settings, type Call } from "./helpers.ts";
 
 // The extension's state across calls, through a stand-in for Pi's API: the
 // tools and commands it registers, the session entries it appends, and a
@@ -2884,7 +2884,98 @@ test("the clarifying questions of a run that starts without asking go back to th
 		const again = await f.tools.get("deep_research")!.execute("2", { question: "q", mode: "quick", answers: [] }, undefined, undefined, ctx);
 		assert.equal(again.details.outcome.status, "complete");
 		assert.deepEqual(seen.titles, []);
+		assert.deepEqual(lastAnswers(log)?.cost, clarifierCost());
 	});
+});
+
+function lastAnswers(log: string) {
+	const arg = logged(log).flat().findLast((a) => a.startsWith("--answers="));
+	return arg === undefined ? undefined : JSON.parse(arg.slice("--answers=".length));
+}
+
+function clarifierCost() {
+	return events("clarify.jsonl").find((e) => e.type === "clarify")!.cost;
+}
+
+test("headless answers carry the clarification cost once, even across a user turn", async () => {
+	await asking("big", { FAKE_QUESTIONS: "" }, async (f, log) => {
+		const asked = await research(f, f.ctx);
+		assert.match(asked.content[0].text, /Which workload\?/);
+		await f.handlers.get("message_start")!({ message: { role: "user", content: "web servers" } }, f.ctx);
+		const answers = [{ question: "Which workload?", answer: "web servers" }];
+		const done = await research(f, f.ctx, { answers });
+		assert.equal(done.details.outcome.status, "complete");
+		assert.deepEqual(lastAnswers(log), { questions: [], answers, cost: clarifierCost() });
+		await research(f, f.ctx, { answers });
+		assert.deepEqual(lastAnswers(log), { questions: [], answers });
+	});
+});
+
+test("abandoned clarification costs do not follow other runs or branches", async () => {
+	for (const action of ["different question", "fresh run", "session_tree", "session_start", "research-stop"] as const) {
+		await asking("big", { FAKE_QUESTIONS: "" }, async (f, log) => {
+			await research(f, f.ctx);
+			if (action === "different question") {
+				await research(f, f.ctx, { question: "another question", answers: [] });
+				assert.deepEqual(lastAnswers(log), { questions: [], answers: [] });
+			} else if (action === "fresh run") {
+				await withEnv({ FAKE_QUESTIONS: "none" }, () => research(f, f.ctx));
+			} else if (action === "research-stop") {
+				await f.commands.get(action)!.handler("", f.ctx);
+			} else {
+				await f.handlers.get(action)!({}, f.ctx);
+			}
+			await research(f, f.ctx, { answers: [] });
+			assert.deepEqual(lastAnswers(log), { questions: [], answers: [] }, action);
+		});
+	}
+});
+
+test("a clarification finishing after a branch change leaves no pending cost there", async () => {
+	await asking("big", { FAKE_QUESTIONS: "" }, async (f, log) => {
+		let moved = false;
+		const asked = await f.tools.get("deep_research")!.execute("1", { question: "q" }, undefined, () => {
+			if (moved) return;
+			moved = true;
+			void f.handlers.get("session_tree")!({}, f.ctx);
+		}, f.ctx);
+		assert.match(asked.content[0].text, /Which workload\?/);
+		assert.ok(moved);
+		await research(f, f.ctx, { answers: [] });
+		assert.deepEqual(lastAnswers(log), { questions: [], answers: [] });
+	});
+});
+
+// make pi supplies a binary built from the tree, as for the bridge tests.
+const capDrsh = process.env.DRSH_BIN || resolve(here, "../../../drsh");
+test("answered Pi research stops when clarification and planning together reach the token cap", { skip: !existsSync(capDrsh) }, async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-clarify-cap-"));
+	try {
+		await withEnv({
+			DEEP_RESEARCH_CONFIG_DIR: join(dir, "config"), DEEP_RESEARCH_DATA_FILE: join(dir, "history.jsonl"),
+			DEEP_RESEARCH_PI_RUNS: join(dir, "runs"), XDG_CACHE_HOME: join(dir, "cache"),
+			DEEP_RESEARCH_SEARCH_ENGINE: "off", SEARXNG_URL: "off", DEEP_RESEARCH_MAX_TOKENS: "150", DEEP_RESEARCH_MAX_COST_USD: "0",
+		}, async () => {
+			const f = await load(capDrsh);
+			const calls: Call[] = [];
+			const ctx = { ...f.ctx, modelRegistry: {
+				find: () => model, hasConfiguredAuth: () => true,
+				streamSimple: fakeStream(() => calls.length === 1
+					? { text: JSON.stringify({ questions: [{ text: "Which workload?", options: ["HTTP requests", "WebSocket connections"] }] }) }
+					: { text: JSON.stringify({ sub_topics: [{ name: "Benchmarks", query: "workload benchmarks" }] }) }, calls),
+			} };
+			const params = { question: "How do web servers compare?", model: `${model.provider}/${model.id}`, mode: "quick", clarify: "auto" };
+			const asked = await research(f, ctx, params);
+			assert.match(asked.content[0].text, /Which workload\?/);
+			assert.equal(calls.length, 1);
+			const result = await research(f, ctx, { ...params, answers: [{ question: "Which workload?", answer: "HTTP requests" }] });
+			assert.equal(result.details.outcome.status, "failed");
+			assert.match(result.content[0].text, /240 tokens used, max_tokens is 150/);
+			assert.equal(calls.length, 2, "only clarification and planning may call the model");
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });
 
 test("a run that starts without asking holds the slot: /research-stop stops it, and its plan goes with it", async () => {

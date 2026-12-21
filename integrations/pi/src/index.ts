@@ -271,6 +271,14 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// after the next session has started; recorded there, it became that
 	// session's last run, the one /research-resume picks.
 	let session = 0;
+	// A clarifier whose questions went to the agent is continued by its next
+	// answered call. A new question or branch must not inherit that bill.
+	let pendingClarification: { question: string; cost: unknown } | undefined;
+	let clarificationGen = 0;
+	function endClarification(): number {
+		pendingClarification = undefined;
+		return ++clarificationGen;
+	}
 	// unsavedAsk is a choice the file could not take: it
 	// holds for this session, over what the file says.
 	let unsavedAsk: AskFirst | undefined;
@@ -1240,6 +1248,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// runResearch is a deep_research call, the real tool's and the
 	// stand-in's once it has drsh.
 	async function runResearch(p: Record<string, unknown>, signal: AbortSignal | undefined, onUpdate: ToolUpdate | undefined, ctx: ExtensionContext, id = "") {
+		const pending = pendingClarification;
+		const generation = endClarification();
 		const nested = nestedCalls.has(id);
 		// Before anything runs: pages from earlier runs are read again only
 		// with the user's say-so on the start screen, which a session with
@@ -1256,6 +1266,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const requested = [...new Set(targets.flatMap(requestedPages))];
 		const args = requested.length ? { ...p, revisit: requested.slice(0, maxRevisits) } : p;
 		const req = requestOf(await ensureSettings(), args);
+		if (req.kind === "new" && req.run.answers && pending?.question === req.run.question) {
+			req.run.answers.cost = pending.cost;
+		}
 		const named = typeof p.model === "string" && p.model ? p.model : undefined;
 		// A resume has no start screen: with a UI, a model named with
 		// it would move the run to another provider or price tier
@@ -1272,6 +1285,11 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const { result, bridge } = ctx.hasUI
 			? await toolWithUI(ctx, req, named, signal, onUpdate, { reread: { requested, asked: targets.length > 0 }, nested, confirm: p.confirm_settings !== false })
 			: await toolHeadless(ctx, req, named, signal, onUpdate);
+		// A late result must not leave a bill in a different branch or after
+		// a newer call, even when headless calls run concurrently.
+		if (generation === clarificationGen && !signal?.aborted && result.clarifierCost !== undefined) {
+			pendingClarification = { question: result.details.question, cost: result.clarifierCost };
+		}
 		return {
 			content: [{ type: "text" as const, text: result.text }],
 			details: result.details,
@@ -1389,6 +1407,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// the branch now in effect: entries on another branch are not this
 	// conversation's.
 	function restoreBranch(ctx: ExtensionContext): void {
+		endClarification();
 		choice = { kind: "pi" };
 		lastReport = undefined;
 		lastRun = undefined;
@@ -1461,6 +1480,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	});
 
 	pi.on("session_shutdown", async () => {
+		endClarification();
 		activeRun?.abort();
 		// Pi exits after this, and the installer runs in a process group of
 		// its own, which Pi's exit does not end: it is stopped, and waited
@@ -1942,6 +1962,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			ctx.ui.notify("A research run is already going; /research-stop ends it", "warning");
 			return;
 		}
+		endClarification();
 		let running: Promise<void> | undefined;
 		try {
 			running = (await start(slot.abort))?.running;
@@ -2114,6 +2135,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	pi.registerCommand("research-stop", {
 		description: "Stop the research run, keeping a checkpoint to resume from",
 		handler: async (_args, ctx) => {
+			endClarification();
 			if (!activeRun) {
 				ctx.ui.notify("No research run is going", "info");
 				return;

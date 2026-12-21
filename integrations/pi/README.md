@@ -104,8 +104,10 @@ change the preference.
 A run that starts without asking shows its plan above the editor as it
 starts. Esc or `/research-stop` stops it, as any run. Its clarifying
 questions go to the agent, which answers them from the conversation or
-asks you. The agent is told the run started without asking, and at which
-depth and settings. The plan and the agent's result tell you how to
+asks you. When the agent continues the same question with answers, the
+clarifier's spending counts toward the run's totals and spending caps,
+including in print and JSON sessions. The agent is told the run started
+without asking, and at which depth and settings. The plan and the agent's result tell you how to
 change confirmation with `/research-confirm`.
 
 The settings screen still comes first, whatever you picked, when the run:

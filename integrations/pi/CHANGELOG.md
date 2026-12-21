@@ -8,6 +8,12 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Fixed
+
+- A run continued with answers to clarifying questions returned to Pi's
+  agent counts the clarifier's spending in its totals and spending caps,
+  both with no UI and when it started without asking.
+
 ## [0.19.0] - 2026-12-21
 
 ### Added

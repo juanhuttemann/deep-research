@@ -7,6 +7,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- Pi research continued with answers from the agent includes the clarifier's
+  spending in the run's totals and spending caps.
+
 - Terminal setting pickers such as `/mode` show the setting's help wrapped
   under the title, using the same descriptions as the serve page and Pi.
 
