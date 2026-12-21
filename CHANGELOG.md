@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-21
+
 ### Added
 
 - The PDF export typesets Devanagari, Bengali, Gurmukhi, Gujarati, Odia,

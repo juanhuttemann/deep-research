@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-21
+
 ### Fixed
 
 - The footer says whether the agent's research starts or asks first:
