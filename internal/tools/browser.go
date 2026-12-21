@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -41,14 +42,17 @@ type Browser struct {
 	// Env is the environment the browser runs in and is looked up by; nil
 	// for this process's.
 	Env []string
-	// dial connects the page's requests, drsh's own fetches and the proxy's
-	// alike; nil is dialPublicPage. A test replaces it to reach its own
+	// dial connects drsh's fetches of the page's requests; nil is
+	// dialPublicPage. A test replaces it to reach its own
 	// loopback server.
 	dial dialFunc
 	// certs is the environment whose trusted certificates drsh's fetches of
 	// the page's requests use; nil for this process's.
 	certs *Env
 }
+
+// dialFunc dials an address, as net.Dialer.DialContext does.
+type dialFunc func(ctx context.Context, network, address string) (net.Conn, error)
 
 // NewBrowser is the browser o names, or nil when it names none, which
 // leaves the built-in reader as it was.
@@ -70,7 +74,7 @@ func (b *Browser) dialer() dialFunc {
 // Version checks that the browser can start as it would for a read. Running
 // the executable with --version alone would miss sandbox and startup errors.
 func (b *Browser) Version(ctx context.Context) (string, error) {
-	proxy, err := startPageProxy(ctx, b.dialer())
+	proxy, err := startPageProxy()
 	if err != nil {
 		return "", fmt.Errorf("proxy: %w", err)
 	}
@@ -119,7 +123,7 @@ func (b *Browser) Read(parent context.Context, target string, timeout time.Durat
 }
 
 func (b *Browser) read(ctx context.Context, target string) (*ScrapedContent, error) {
-	proxy, err := startPageProxy(ctx, b.dialer())
+	proxy, err := startPageProxy()
 	if err != nil {
 		return nil, fmt.Errorf("proxy: %w", err)
 	}
@@ -154,9 +158,13 @@ func (b *Browser) transport() *http.Transport {
 
 // browserArgs starts a headless browser that leaves nothing behind and sends
 // every request through proxy. The page's own requests never reach it:
-// drsh fetches them (browserNav.vet); the proxy holds what the browser
-// sends past the DevTools protocol's pausing, its own background requests. "<-loopback>" takes back the browser's own
-// rule that loopback addresses skip the proxy; QUIC and WebRTC's UDP would
+// drsh fetches them (browserNav.vet). What does is the browser's own, sent
+// past the DevTools protocol's pausing, and the proxy refuses it: the
+// switches below that turn background traffic off leave the component
+// updater and the sign-in and search services running, and only
+// NetworkTimeServiceQuerying was seen to stop a request (the time query).
+// "<-loopback>" takes back the browser's own rule that loopback addresses
+// skip the proxy; QUIC and WebRTC's UDP would
 // leave by other ways than the proxy, so they are off. Site isolation is
 // asked off too, so a page's frames tend to stay in its own target, but
 // nothing relies on it: a policy can force it on, and every frame that gets
@@ -171,7 +179,7 @@ func browserArgs(profile, proxy string) []string {
 		"--disable-quic",
 		"--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
 		"--disable-site-isolation-trials",
-		"--disable-features=IsolateOrigins,SitePerProcess",
+		"--disable-features=IsolateOrigins,SitePerProcess,NetworkTimeServiceQuerying",
 		"--no-first-run",
 		"--no-default-browser-check",
 		"--disable-extensions",

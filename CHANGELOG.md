@@ -5,6 +5,13 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- A page rendered with `browser_path` no longer lets the browser contact its
+  vendor's services. The browser's own requests (time and update checks,
+  component downloads, sign-in and search services) used to go out on every
+  such page; drsh now refuses them.
+
 ## [0.64.1] - 2026-12-21
 
 ### Fixed

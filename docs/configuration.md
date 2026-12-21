@@ -218,7 +218,7 @@ markup and page data hold no text with that browser, headless, one browser
 with a fresh profile per page. Fetching and rendering share the one page
 read time (20s at most). drsh makes every request the page makes itself,
 connecting to public addresses only, and hands the browser the answers;
-whatever else the browser sends goes through a proxy with the same check,
+the browser's own background requests go to a proxy that refuses them,
 and a browser whose policy turns preloading on is not used. A page is
 taken once its scripts' and API calls' answers are in and its text holds
 still.

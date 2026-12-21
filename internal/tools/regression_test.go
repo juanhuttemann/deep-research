@@ -1952,3 +1952,32 @@ func TestRestingRetryKeepsTheFirstProbesAnswer(t *testing.T) {
 		t.Errorf("unseen.example = %+v (searchErr=%v), want unindexed from the first probe's answers", got[1], got[1].SearchErr())
 	}
 }
+
+// A rendered page's browser sent its own requests (network time, component
+// updates and their downloads, sign-in and search services) out through the
+// read's proxy, which forwarded anything public. The proxy refuses them all
+// itself, whichever hosts a browser version picks: a 502 here would mean it
+// tried to connect.
+func TestPageProxyRefusesTheBrowsersOwnRequests(t *testing.T) {
+	p, err := startPageProxy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	for _, target := range []string{"update.googleapis.com:443", "accounts.google.com:443", "vendor.example:443", "127.0.0.1:443"} {
+		if code := proxyConnect(t, p.Addr(), target); code != http.StatusForbidden {
+			t.Errorf("CONNECT %s answered %d", target, code)
+		}
+	}
+	client := proxiedClient(p.Addr())
+	for _, target := range []string{"http://clients2.google.com/time/1/current", "http://vendor.example/", "http://127.0.0.1/"} {
+		resp, err := client.Get(target)
+		if err != nil {
+			t.Fatalf("GET %s: %v", target, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Errorf("GET %s answered %d", target, resp.StatusCode)
+		}
+	}
+}

@@ -473,9 +473,11 @@ What it does and does not do:
   fetches it, connecting only to public addresses as for the page itself,
   and gives the browser the answer. The address is checked when drsh
   connects, so it is the one used. Images, video and fonts are not fetched,
-  since they hold no text. Anything else the browser sends goes through a
-  proxy drsh runs for that read, with the same check, and its preloading
-  (preconnects, prefetches) is turned off in its profile. A browser whose
+  since they hold no text. The browser sends nothing of its own either:
+  its background requests (time and update checks, sign-in and search
+  services) go to a proxy drsh runs for that read, which refuses them all
+  without connecting anywhere, and its preloading (preconnects,
+  prefetches) is turned off in its profile. A browser whose
   policy turns preloading back on (`NetworkPredictionOptions`), or whose
   settings page drsh cannot read, is not used, and the page keeps its
   snippet.

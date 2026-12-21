@@ -73,6 +73,12 @@ var requestPatterns = []map[string]string{
 	{"urlPattern": "*", "requestStage": "Request"},
 }
 
+// browserSession is the browser's own session, whose Fetch pauses the
+// requests a page's does not: the script of a worker that a worker starts.
+// The browser's background requests are paused by neither, and are refused
+// by the read's proxy (pageProxy).
+const browserSession = ""
+
 // autoAttach has a session report the targets it starts (a frame put in a
 // process of its own, a worker) paused, so they are held to the same rules
 // before they run.
@@ -182,6 +188,9 @@ func openTab(ctx context.Context, cdp *cdpClient, opts renderOptions) (*browserN
 	nav := &browserNav{cdp: cdp, session: attached.SessionID, mainFrame: created.TargetID, domains: opts.domains,
 		check: opts.check, fetch: opts.fetch, sessions: map[string]bool{attached.SessionID: true}, checking: true,
 		slots: make(chan struct{}, pageFetches)}
+	if err := cdp.call(ctx, browserSession, "Fetch.enable", map[string]any{"patterns": requestPatterns}, nil); err != nil {
+		return nil, err
+	}
 	if err := nav.holdFrame(ctx, nav.session, cdpStep{"Page.enable", nil}); err != nil {
 		return nil, err
 	}
@@ -214,7 +223,9 @@ func (n *browserNav) holdFrame(ctx context.Context, session string, extra ...cdp
 
 // holdWorker removes a dedicated worker's sockets before it runs. Its
 // requests need no Fetch of their own, which a worker target does not
-// offer: the page's Fetch pauses them, as it does the page's.
+// offer: the page's Fetch pauses them, as it does the page's. A worker it
+// starts in turn has its script paused by the browser's Fetch
+// (browserSession); a socket that one opens is refused by the proxy.
 func (n *browserNav) holdWorker(ctx context.Context, session string) error {
 	return n.cdp.call(ctx, session, "Runtime.evaluate", map[string]any{"expression": noSockets}, nil)
 }
@@ -233,8 +244,8 @@ type proxyCheck struct {
 
 // errProxyBypassed is a browser whose requests do not reach the read's
 // proxy, which is what a browser policy setting its own proxy does: the
-// requests the browser sends past the DevTools protocol's pausing would
-// skip the address checks, so it is not rendered.
+// requests the browser sends for itself, past the DevTools protocol's
+// pausing, would go out instead of being refused, so it is not rendered.
 var errProxyBypassed = errors.New("the browser's requests do not go through drsh's proxy (a policy may set its own); not rendering")
 
 // prove loads the check page in session and reads it until it shows the
@@ -370,7 +381,8 @@ func (n *browserNav) fail(err error) {
 // handleEvents acts on the events queued so far.
 func (n *browserNav) handleEvents(ctx context.Context) error {
 	for _, ev := range n.cdp.drain() {
-		if !n.sessions[ev.SessionID] {
+		held := n.sessions[ev.SessionID] || ev.SessionID == browserSession && ev.Method == "Fetch.requestPaused"
+		if !held {
 			continue
 		}
 		if err := n.handleEvent(ctx, ev); err != nil {
@@ -482,7 +494,8 @@ func (n *browserNav) vet(ctx context.Context, session string, params json.RawMes
 		return err
 	}
 	if n.checking {
-		if session == n.session && p.Request.URL == n.check.url {
+		// It pauses twice: the page's Fetch lets it on to the browser's.
+		if p.Request.URL == n.check.url {
 			return n.cdp.call(ctx, session, "Fetch.continueRequest", map[string]any{"requestId": p.RequestID}, nil)
 		}
 		return n.refuse(ctx, session, p.RequestID)

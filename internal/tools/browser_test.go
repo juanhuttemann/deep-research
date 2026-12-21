@@ -391,9 +391,15 @@ func (f *fakeCDP) pause(req pausedReq) {
 }
 
 // proceed sends a request the browser was let send itself: the proxy
-// check's page loads, anything else is only recorded.
+// check's page loads, anything else is only recorded. As in Chrome, one the
+// page's Fetch lets on is paused again by the browser's, when enabled.
 func (f *fakeCDP) proceed(id string) {
 	req := f.paused[id]
+	if req.session != browserSession && slices.Contains(f.calls, browserSession+" Fetch.enable") {
+		req.session = browserSession
+		f.pause(req)
+		return
+	}
 	f.continued = append(f.continued, req.url)
 	if isCheck(req.url) {
 		f.checkPage(req)
@@ -867,6 +873,10 @@ func TestRenderPageVetsEveryRequestThePageMakes(t *testing.T) {
 		{url: "http://10.0.0.9/data", frame: "MAIN", session: "S1", kind: "Fetch"},
 		{url: "https://cdn.example/pixel.png", frame: "MAIN", session: "S1", kind: "Image"},
 		{url: "data:text/plain,tide", frame: "MAIN", session: "S1", kind: "Fetch"},
+		// The scripts of workers a worker starts, which the page's Fetch
+		// does not pause.
+		{url: "https://cdn.example/nested.js", session: browserSession, kind: "Other"},
+		{url: "http://10.0.0.9/nested.js", session: browserSession, kind: "Other"},
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -876,13 +886,13 @@ func TestRenderPageVetsEveryRequestThePageMakes(t *testing.T) {
 	}
 	continued, failed := f.record()
 	fulfilled, fetched := f.answered()
-	want := []string{"S1 http://intranet.private.example/api", "S1 http://10.0.0.9/data", "S1 https://cdn.example/pixel.png"}
+	want := []string{"S1 http://intranet.private.example/api", "S1 http://10.0.0.9/data", "S1 https://cdn.example/pixel.png", " http://10.0.0.9/nested.js"}
 	slices.Sort(failed)
 	slices.Sort(want)
 	if strings.Join(failed, "|") != strings.Join(want, "|") {
 		t.Errorf("failed = %q, want %q", failed, want)
 	}
-	if !slices.Contains(fulfilled, "S1 https://cdn.example/app.js") {
+	if !slices.Contains(fulfilled, "S1 https://cdn.example/app.js") || !slices.Contains(fulfilled, " https://cdn.example/nested.js") {
 		t.Errorf("fulfilled = %q", fulfilled)
 	}
 	if strings.Join(continued, "|") != fakeCheck.url+"|data:text/plain,tide" {
@@ -912,6 +922,9 @@ func TestRenderPageRemovesSocketsBeforeThePageRuns(t *testing.T) {
 	script := slices.Index(calls, "S1 Page.addScriptToEvaluateOnNewDocument")
 	attach := slices.Index(calls, "S1 Target.setAutoAttach")
 	navigate := slices.Index(calls, "S1 Page.navigate")
+	if browser := slices.Index(calls, browserSession+" Fetch.enable"); browser < 0 || navigate < browser {
+		t.Errorf("the tab loaded a page before the browser's requests were held: %q", calls)
+	}
 	if fetch < 0 || script < 0 || attach < 0 || navigate < max(fetch, script, attach) {
 		t.Errorf("the tab loaded a page before it was held: %q", calls)
 	}
@@ -1055,7 +1068,8 @@ func TestDirectClientRendersShellWithBrowser(t *testing.T) {
 	}
 	args := strings.Split(string(raw), "\n")
 	var profile string
-	for _, want := range []string{"--headless=new", "--proxy-server=http://127.0.0.1:", "--proxy-bypass-list=<-loopback>", "--user-data-dir="} {
+	for _, want := range []string{"--headless=new", "--proxy-server=http://127.0.0.1:", "--proxy-bypass-list=<-loopback>", "--user-data-dir=",
+		"--disable-background-networking", "--disable-component-update", "--disable-features=IsolateOrigins,SitePerProcess,NetworkTimeServiceQuerying"} {
 		found := false
 		for _, a := range args {
 			if strings.HasPrefix(a, want) {
@@ -1219,73 +1233,10 @@ func fakeBrowserFor(t *testing.T, f *fakeCDP, mode string, origin *httptest.Serv
 	}}
 }
 
-// The proxy refuses a page's request to a private address, by literal or by
-// name, whether tunnelled or plain.
-func TestPageProxyRefusesPrivateTargets(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	p, err := startPageProxy(ctx, dialPublicPage)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Close()
-	for _, target := range []string{"127.0.0.1:443", "[::1]:443", "10.0.0.8:443", "169.254.169.254:80", "localhost:443"} {
-		if code := proxyConnect(t, p.Addr(), target); code != http.StatusForbidden {
-			t.Errorf("CONNECT %s answered %d", target, code)
-		}
-	}
-	client := proxiedClient(p.Addr())
-	for _, target := range []string{"http://127.0.0.1/", "http://192.168.1.1/admin", "http://metadata.google.internal/"} {
-		resp, err := client.Get(target)
-		if err != nil {
-			t.Fatalf("GET %s: %v", target, err)
-		}
-		resp.Body.Close()
-		if resp.StatusCode != http.StatusForbidden {
-			t.Errorf("GET %s answered %d", target, resp.StatusCode)
-		}
-	}
-}
-
-// A name that passes the literal checks is still dialled through the
-// address check: here one the proxy's dialer refuses as dialPublicPage
-// refuses a name resolving to a private address.
-func TestPageProxyDialsThroughTheAddressCheck(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	refusing := func(context.Context, string, string) (net.Conn, error) {
-		return nil, fmt.Errorf("%w: address 10.0.0.8", errBlockedTarget)
-	}
-	p, err := startPageProxy(ctx, refusing)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Close()
-	if code := proxyConnect(t, p.Addr(), "rebinding.example:443"); code != http.StatusBadGateway {
-		t.Errorf("CONNECT answered %d", code)
-	}
-	resp, err := proxiedClient(p.Addr()).Get("http://rebinding.example/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusBadGateway {
-		t.Errorf("GET answered %d", resp.StatusCode)
-	}
-}
-
-// The proxy answers its own check page, for its token only, without
-// dialling; any other name under the check's domain is a request like any
-// other.
+// The proxy answers its own check page, for its token only; any other name
+// under the check's domain is refused like any other request.
 func TestPageProxyAnswersItsCheckPage(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	dialled := 0
-	refusing := func(context.Context, string, string) (net.Conn, error) {
-		dialled++
-		return nil, errors.New("invented: no such host")
-	}
-	p, err := startPageProxy(ctx, refusing)
+	p, err := startPageProxy()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1299,62 +1250,17 @@ func TestPageProxyAnswersItsCheckPage(t *testing.T) {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), p.Secret()) || dialled != 0 {
-		t.Errorf("check page: %d %q, dialled %d", resp.StatusCode, body, dialled)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), p.Secret()) {
+		t.Errorf("check page: %d %q", resp.StatusCode, body)
 	}
 	resp, err = proxiedClient(p.Addr()).Get("http://0123456789abcdef." + proxyCheckDomain + "/")
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
-	if resp.StatusCode == http.StatusOK || dialled != 1 {
-		t.Errorf("another token's page answered %d, dialled %d", resp.StatusCode, dialled)
-	}
-}
-
-// A public page's requests go through, tunnelled and plain.
-func TestPageProxyForwardsPublicRequests(t *testing.T) {
-	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, "tide data for "+r.URL.Path)
-	}))
-	defer origin.Close()
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	toOrigin := func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, network, origin.Listener.Addr().String())
-	}
-	p, err := startPageProxy(ctx, toOrigin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Close()
-	resp, err := proxiedClient(p.Addr()).Get("http://tides.example/api")
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if string(body) != "tide data for /api" {
-		t.Errorf("plain body = %q", body)
-	}
-	conn, err := net.Dial("tcp", p.Addr())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "CONNECT tides.example:443 HTTP/1.1\r\nHost: tides.example:443\r\n\r\n")
-	br := bufio.NewReader(conn)
-	if resp, err := http.ReadResponse(br, nil); err != nil || resp.StatusCode != http.StatusOK {
-		t.Fatalf("CONNECT: %v %v", resp, err)
-	}
-	fmt.Fprintf(conn, "GET /tunnelled HTTP/1.1\r\nHost: tides.example\r\nConnection: close\r\n\r\n")
-	resp, err = http.ReadResponse(br, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
 	body, _ = io.ReadAll(resp.Body)
-	if string(body) != "tide data for /tunnelled" {
-		t.Errorf("tunnelled body = %q", body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden || strings.Contains(string(body), p.Secret()) {
+		t.Errorf("another token's page answered %d %q", resp.StatusCode, body)
 	}
 }
 

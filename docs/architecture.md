@@ -293,9 +293,13 @@ browser's request for its target is paused and vetted in turn; a
 main-frame document with a status other than 200 or a redirect fails the
 read as an `httpError`. Images, media and fonts are failed unfetched
 (`textless`). A dedicated worker's requests are paused by the page's Fetch
-(a worker target has none). What the browser still sends itself (its
-background requests) goes to `--proxy-server`, a proxy for that read alone
-(`browser_proxy.go`) dialling through `dialPublicPage`; preloading, which
+(a worker target has none), except the script of a worker it starts in
+turn, which only a Fetch enabled on the browser's own session pauses
+(`browserSession`). What the browser still sends itself (time and
+update checks, sign-in and search services; the switches in `browserArgs`
+stop only some of it) goes to `--proxy-server`, a proxy for that read alone
+(`browser_proxy.go`) that answers its check page and refuses everything else
+without connecting; preloading, which
 connects without a request, is off in the profile (`profilePrefs`), and
 since a policy (`NetworkPredictionOptions`) outranks the profile,
 `preloadOff` reads `net.network_prediction_options` in effect from
