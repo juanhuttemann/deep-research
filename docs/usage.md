@@ -340,6 +340,10 @@ while searching stops there; one that reaches it later skips what is left.
 Either way it delivers a report from what it gathered, the checked analysis
 where there is one, marked incomplete with the cap as the reason. A run
 stopped before it gathered anything fails and keeps its checkpoint.
+A cap the clarifying questions' call crosses refuses the plan that follows
+them; the answers given are saved (see [Clarifying
+questions](#clarifying-questions)), so a run with a higher cap plans from
+them without asking again.
 
 A run made in steps counts as one: what the clarifying questions and the
 plan cost in an earlier step (`--clarify-only`, `--plan-only`, the serve
@@ -539,6 +543,16 @@ What `--clarify-only` prints (and its `clarify` event) also carries
 `cost`, what asking took; handed back in `--answers`, it goes into the
 plan's `cost`, so the run counts the clarifier's call too. Answers typed
 without it plan as before.
+
+When the plan step fails after the questions were answered (a spending
+cap the clarifier's call crossed, a planner error), the answers are not
+lost: the run saves them, with the questions and what asking cost, as
+`<stem>.<id>.answers.json` in the reports directory, in the shape
+`--answers` reads, and its error names the file and the command that
+plans from it (`drsh -p "…" --answers <file>`). Answers handed in with
+`--answers` are saved the same way, and under `--jsonl` the `done` event's
+`answers` field names the file. A run cancelled while planning, or one
+with every question skipped, saves none.
 
 `--answers '{"answers":[]}'` answers nothing and asks nothing. An answer
 with no `question` is an instruction of your own, as a refinement is
@@ -959,7 +973,8 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
   and any chart `.svg`,
   and `checkpoint` is the file `--resume` continues from, when a cancelled,
   failed or incomplete run left one (a run stopped before its plan has
-  none). Validation errors (conflicting flags, an empty question, a bad
+  none), and `answers` is the file a run whose plan step failed saved the
+  clarifying answers to, for `--answers`. Validation errors (conflicting flags, an empty question, a bad
   `--mode`, no key) end on it too. An invocation rejected before the run
   command starts, such as an unknown flag, can exit without a `done` line.
 - **SIGINT or SIGTERM ends a headless run as a cancellation**: it stops,

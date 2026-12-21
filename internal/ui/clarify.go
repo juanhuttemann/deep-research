@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -92,6 +94,30 @@ func ParseAnswers(s string) (Clarified, error) {
 		return Clarified{}, fmt.Errorf("--answers: %w", err)
 	}
 	return out, nil
+}
+
+// SaveAnswers writes c, the questions and answers of a run whose plan step
+// failed, as name in dir, through root when it is set (the served reports
+// directory), and returns the path written. The file is what --answers
+// reads back, so the next run plans for the answers without asking again.
+func SaveAnswers(c Clarified, dir, name string, root *os.Root) (string, error) {
+	if c.Questions == nil {
+		c.Questions = []Question{}
+	}
+	b, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	b = append(b, '\n')
+	if root != nil {
+		err = writeAtomicInRoot(root, name, b)
+	} else if err = os.MkdirAll(dir, 0o755); err == nil {
+		err = writeAtomic(filepath.Join(dir, name), b)
+	}
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, name), nil
 }
 
 // statedQuestion is the question as the analysis and the report are given

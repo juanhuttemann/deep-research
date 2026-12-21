@@ -1,0 +1,2 @@
+{"type":"phase","time":"2026-10-31T16:08:58Z","phase":"Plan","detail":"Planning research"}
+{"type":"done","time":"2026-10-31T16:08:58Z","status":"failed","detail":"research failed: plan: spending cap reached: 9 tokens used, max_tokens is 1\nanswers saved: REPORTS/q.abc.answers.json\nplan from them with: drsh -p q --answers REPORTS/q.abc.answers.json","answers":"REPORTS/q.abc.answers.json"}

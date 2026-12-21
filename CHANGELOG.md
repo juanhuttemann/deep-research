@@ -7,6 +7,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- Answers to the clarifying questions are no longer lost when the plan step
+  fails after them, as when the questions' own call crosses a spending cap:
+  the run saves them as `<stem>.<id>.answers.json` in the reports
+  directory, its error names the file and the command that plans from it
+  with `--answers`, and the `--jsonl` `done` event names it in `answers`.
+
 - A `.ttc` font collection named in `pdf_font` is used whole: the PDF
   export draws from each of its faces in turn, where it read only the
   first, so characters that only a later face has no longer print as `?`.

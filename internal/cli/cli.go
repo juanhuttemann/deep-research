@@ -929,7 +929,8 @@ func research(cmd *cobra.Command, load func() (Deps, error)) (ui.RunResult, erro
 // wrote. An incomplete run also returns an error, so it is told apart from a
 // failed one by the report it still delivered.
 func doneEvent(res ui.RunResult, err error) ui.Event {
-	e := ui.Event{Type: ui.Done, Time: time.Now(), Status: "complete", Artifacts: res.Paths(), Checkpoint: res.Checkpoint}
+	e := ui.Event{Type: ui.Done, Time: time.Now(), Status: "complete", Artifacts: res.Paths(), Checkpoint: res.Checkpoint,
+		Answers: res.AnswersPath}
 	switch {
 	case res.Report != nil && res.Report.Error != "":
 		e.Status = "incomplete"
@@ -1200,10 +1201,11 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 		Answers:     given,
 		Revisit:     revisits,
 		PriorRun:    priorRun(ctx, outDir, rec.CheckpointPath),
+		KeyScript:   testKeyScript,
 	})
 	if err != nil {
 		res.Checkpoint = checkpointLeft(rec)
-		return res, fmt.Errorf("research failed: %w", err)
+		return res, saveUnplanned(cmd, rec, question, &res, fmt.Errorf("research failed: %w", err))
 	}
 	if res.Cancelled {
 		res.Checkpoint = checkpointLeft(rec)
@@ -1217,6 +1219,42 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 	// finish removed the checkpoint of a run that finished in full.
 	res.Checkpoint = checkpointLeft(rec)
 	return res, err
+}
+
+// testKeyScript answers a run's prompts from these keys instead of the
+// terminal. Only tests set it: a test's stdin is no terminal, and without
+// it the clarifying questions are never asked through the CLI.
+var testKeyScript string
+
+// saveUnplanned keeps the answers of a run whose plan step failed (a
+// spending cap crossed on the clarifier's call refused the planner after
+// the reader had answered): they are saved beside the reports, in the
+// shape --answers reads, and err says where and how to plan from them. A
+// save that fails is said too, and err is still the run's.
+func saveUnplanned(cmd *cobra.Command, rec *replay.Recorder, question string, res *ui.RunResult, err error) error {
+	if res.Unplanned == nil {
+		return err
+	}
+	reports, _ := cmd.Flags().GetString("reports")
+	id, _, _ := strings.Cut(store.NewID(), "-")
+	path, serr := ui.SaveAnswers(*res.Unplanned, reports, ui.Stem(question)+"."+id+".answers.json", rec.ServedRoot())
+	if serr != nil {
+		return fmt.Errorf("%w\ncould not save your answers: %v", err, serr)
+	}
+	res.AnswersPath = path
+	return fmt.Errorf("%w\nanswers saved: %s\nplan from them with: drsh -p %s --answers %s", err, path, shellQuote(question), shellQuote(path))
+}
+
+// shellQuote is s as one shell word, so the command printed for the
+// reader can be pasted as it is: a question has spaces and quotes.
+func shellQuote(s string) string {
+	unsafe := func(r rune) bool {
+		return !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./:=+,@", r)
+	}
+	if s != "" && !strings.ContainsFunc(s, unsafe) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // concurrencyOnPlan puts a --concurrency given with a plan or a checkpoint

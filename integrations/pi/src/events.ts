@@ -76,6 +76,9 @@ export interface DrshEvent {
 	transient?: boolean;
 	artifacts?: string[];
 	checkpoint?: string;
+	// answers is the file a run whose plan step failed saved the answers to
+	// (done only), the input --answers reads back; read nowhere here yet.
+	answers?: string;
 	plan?: unknown;
 	questions?: Question[];
 	// cost is what a clarify step took (drsh's StageStats), handed back in

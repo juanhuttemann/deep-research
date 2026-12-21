@@ -142,6 +142,9 @@ type Event struct {
 	// had to glob the reports directory for *.partial.json, and could not
 	// tell a stale one from this run's.
 	Checkpoint string `json:"checkpoint,omitempty"`
+	// Answers is the file a run whose plan step failed saved the reader's
+	// answers to, the input --answers reads back (Done only).
+	Answers string `json:"answers,omitempty"`
 	// Plan is the plan about to run (PlanReady only).
 	Plan *Plan `json:"plan,omitempty"`
 	// Questions are a clarify event's; a clear question sends an empty

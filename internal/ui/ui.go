@@ -108,10 +108,16 @@ type RunResult struct {
 	Plan *Plan
 	// Clarified is a --clarify-only run's questions.
 	Clarified *Clarified
-	Report    *agent.ResearchResult
-	MDPath    string
-	PDFPath   string
-	JSONPath  string
+	// Unplanned is the questions and the answers a run had in hand when its
+	// plan step failed, with what asking cost: the reader's typed answers,
+	// which the CLI saves for --answers rather than lose with the run.
+	Unplanned *Clarified
+	// AnswersPath is where the CLI saved Unplanned.
+	AnswersPath string
+	Report      *agent.ResearchResult
+	MDPath      string
+	PDFPath     string
+	JSONPath    string
 	// ChartPaths are the drawn charts' SVGs, which the report links to.
 	ChartPaths []string
 	// TracePath is the --trace file, written by the CLI after the run.
@@ -303,8 +309,26 @@ func (o Options) endedBeforePlan(ctx context.Context, sink *MultiSink, err error
 	}
 	// A cancel can arrive while the plan call is still out (the browser's
 	// cancel button can press it there); it is the same stop as Esc later.
-	return ended(ctx, RunResult{}, err)
+	res, err := ended(ctx, RunResult{}, err)
+	var unplanned errUnplanned
+	if err != nil && errors.As(err, &unplanned) {
+		c := *unplanned.c
+		c.Cost = costOf(planned)
+		res.Unplanned = &c
+	}
+	return res, err
 }
+
+// errUnplanned is a plan step that failed with answers in hand: a spending
+// cap crossed on the clarifier's call refused the planner after the reader
+// had answered, and the answers went with the run.
+type errUnplanned struct {
+	c   *Clarified
+	err error
+}
+
+func (e errUnplanned) Error() string { return e.err.Error() }
+func (e errUnplanned) Unwrap() error { return e.err }
 
 // ended reports a run that stopped on err. Esc or the cancel button is a
 // deliberate stop, so it reports as a cancellation rather than a failure; a
@@ -361,6 +385,9 @@ func (o Options) scopedPlan(ctx context.Context, sink *MultiSink, ask askFunc) (
 		return nil, nil, errStopped{}
 	}
 	if plan, err = o.plan(ctx, c); err != nil {
+		if len(c.Answers) > 0 {
+			err = errUnplanned{c: &c, err: err}
+		}
 		return nil, nil, err
 	}
 	if o.Refine != "" {

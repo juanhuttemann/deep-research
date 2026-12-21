@@ -2409,3 +2409,151 @@ func TestModeFlagHelpIsTheSettingsHelp(t *testing.T) {
 		t.Errorf("--mode help = %q, want the depth setting's %q", got, want.Help)
 	}
 }
+
+// The clarifier's bill comes from the provider, like any other model call.
+// A request after that bill is unexpected in a run capped at one token.
+func clarifyProvider(t *testing.T, requests *atomic.Int64) agent.Assistant {
+	t.Helper()
+	return providerServer(t, func(body string) (string, int, int, int) {
+		requests.Add(1)
+		if !strings.Contains(body, "You check a research question before it is researched") {
+			t.Error("the capped run sent a request other than clarification")
+			return "", 0, 0, http.StatusBadRequest
+		}
+		return `{"questions":[{"id":"q1","text":"Which coast?","options":["Pacific","Atlantic"]}]}`, 7, 2, http.StatusOK
+	})
+}
+
+// A cap crossed by the clarifier's call refused the planner after the
+// reader had answered, and the run ended with the answers gone: nothing
+// was saved before a plan existed. They are saved where --answers takes
+// them, the error says where, and a run from that file plans for them
+// without asking again.
+func TestAnswersOutliveARefusedPlan(t *testing.T) {
+	dir := t.TempDir()
+	var requests atomic.Int64
+	a := clarifyProvider(t, &requests)
+	testKeyScript = "\r" // the first reading: Pacific
+	t.Cleanup(func() { testKeyScript = "" })
+	_, err := runCLI(t, dir, a, "-p", "How do tide pools recover after storms?", "--max-tokens", "1", "--reports", dir)
+	if !errors.Is(err, agent.ErrBudgetExceeded) || !strings.Contains(err.Error(), "9 tokens used, max_tokens is 1") {
+		t.Fatalf("err = %v, want the spending cap crossed by the clarifier's 9 tokens", err)
+	}
+	if requests.Load() != 1 {
+		t.Fatalf("provider got %d requests, want only the clarifier", requests.Load())
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "*.answers.json"))
+	if len(files) != 1 {
+		t.Fatalf("answers files = %v, want one", files)
+	}
+	if !strings.Contains(err.Error(), "answers saved: "+files[0]) || !strings.Contains(err.Error(), "--answers "+files[0]) {
+		t.Errorf("the error does not name the file or how to use it:\n%v", err)
+	}
+	checkRecoveredAnswers(t, files[0])
+
+	testKeyScript = ""
+	retryRecoveredAnswers(t, dir, files[0])
+}
+
+func checkRecoveredAnswers(t *testing.T, path string) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := ui.ParseAnswers(string(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Questions) != 1 || c.Questions[0].Text != "Which coast?" || !slices.Equal(c.Questions[0].Options, []string{"Pacific", "Atlantic"}) {
+		t.Errorf("saved questions = %+v, want the clarifier's question and options", c.Questions)
+	}
+	if !slices.Equal(c.Answers, []agent.Clarification{{Question: "Which coast?", Answer: "Pacific"}}) {
+		t.Errorf("saved answers = %+v, want the scripted answer", c.Answers)
+	}
+	if c.Cost == nil || c.Cost.ModelCalls != 1 || c.Cost.InputTokens != 7 || c.Cost.OutputTokens != 2 {
+		t.Errorf("saved cost = %+v, want the clarifier's one call, 7 input and 2 output tokens", c.Cost)
+	}
+}
+
+func retryRecoveredAnswers(t *testing.T, dir, path string) {
+	t.Helper()
+	var requests atomic.Int64
+	a := providerServer(t, func(body string) (string, int, int, int) {
+		requests.Add(1)
+		if !strings.Contains(body, "Which coast? Pacific") {
+			t.Error("the retry did not send the saved answer to the planner")
+			return "", 0, 0, http.StatusBadRequest
+		}
+		return `{"sub_topics":[{"name":"Recovery","query":"Pacific tide pool recovery"}]}`, 10, 3, http.StatusOK
+	})
+	out, err := runCLI(t, dir, a, "-p", "How do tide pools recover after storms?", "--answers", path, "--plan-only", "--max-tokens", "100", "--jsonl", "--reports", dir)
+	if err != nil {
+		t.Fatalf("--answers %s: %v\n%s", path, err, out)
+	}
+	if requests.Load() != 1 {
+		t.Errorf("the retry sent %d requests, want only the planner", requests.Load())
+	}
+	if cost := stepCost(out); cost == nil || cost.ModelCalls != 2 || cost.InputTokens != 17 || cost.OutputTokens != 5 {
+		t.Errorf("the retried plan cost = %+v, want the saved cost plus the planner's", cost)
+	}
+}
+
+// Under --jsonl the answers come from --answers (the page's and Pi's way);
+// handed in inline or on stdin, a refused plan lost them the same way. The
+// done event names the file they were saved to.
+func TestDoneEventNamesTheSavedAnswers(t *testing.T) {
+	dir := t.TempDir()
+	var requests atomic.Int64
+	a := providerServer(t, func(string) (string, int, int, int) {
+		requests.Add(1)
+		return "", 0, 0, http.StatusBadRequest
+	})
+	answers := `{"questions":[{"id":"q1","text":"Which coast?"}],"answers":[{"question":"Which coast?","answer":"Atlantic"}],"cost":{"name":"Plan","model_calls":1,"input_tokens":7,"output_tokens":2}}`
+	out, err := runCLI(t, dir, a, "-p", "How do tide pools recover after storms?", "--answers", answers, "--plan-only", "--max-tokens", "1", "--jsonl", "--reports", dir)
+	if !errors.Is(err, agent.ErrBudgetExceeded) {
+		t.Fatalf("the capped run did not fail with the cap: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	var done ui.Event
+	if json.Unmarshal([]byte(lines[len(lines)-1]), &done) != nil || done.Type != ui.Done || done.Status != "failed" {
+		t.Fatalf("last line is not a failed done event: %s", lines[len(lines)-1])
+	}
+	if done.Answers == "" || slices.Contains(done.Artifacts, done.Answers) {
+		t.Fatalf("done.answers = %q, artifacts = %v; want the file, apart from the report files", done.Answers, done.Artifacts)
+	}
+	b, err := os.ReadFile(done.Answers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := ui.ParseAnswers(string(b))
+	if err != nil || len(c.Answers) != 1 || c.Answers[0].Answer != "Atlantic" {
+		t.Errorf("saved answers = %+v, %v; want the ones handed in, readable by --answers", c, err)
+	}
+	if c.Cost == nil || c.Cost.InputTokens != 7 || c.Cost.OutputTokens != 2 {
+		t.Errorf("saved cost = %+v, want the handed-in clarification cost", c.Cost)
+	}
+	if requests.Load() != 0 {
+		t.Errorf("the provider got %d requests despite the carried cost exceeding the cap", requests.Load())
+	}
+}
+
+// A run that fails before its plan with nothing answered saves nothing:
+// there is nothing the reader would lose.
+func TestNoAnswersFileWithoutAnswers(t *testing.T) {
+	dir := t.TempDir()
+	var requests atomic.Int64
+	a := clarifyProvider(t, &requests)
+	testKeyScript = "\x1b" // Esc: skip the questions
+	t.Cleanup(func() { testKeyScript = "" })
+	_, err := runCLI(t, dir, a, "-p", "How do tide pools recover after storms?", "--max-tokens", "1", "--reports", dir)
+	if !errors.Is(err, agent.ErrBudgetExceeded) || strings.Contains(err.Error(), "answers saved") {
+		t.Fatalf("err = %v, want the cap and no saved answers", err)
+	}
+	if files, _ := filepath.Glob(filepath.Join(dir, "*.answers.json")); len(files) != 0 {
+		t.Errorf("answers files = %v, want none", files)
+	}
+	if requests.Load() != 1 {
+		t.Errorf("provider got %d requests, want only the clarifier", requests.Load())
+	}
+}

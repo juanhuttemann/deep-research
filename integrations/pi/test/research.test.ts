@@ -237,6 +237,14 @@ test("an incomplete run keeps its report, reason and checkpoint", async () => {
 	assert.match(r.text, /Rust is faster/);
 });
 
+// drsh saves the answers of a run whose plan step failed and names the file
+// in the done event: the run is still a failure, with drsh's reason.
+test("a run whose plan was refused after the answers fails with drsh's reason", async () => {
+	const r = await call(fresh(), { ask: async () => [] }, { FAKE_QUESTIONS: "none", FAKE_RUN: "unplanned.jsonl" }).run;
+	assert.equal(r.details.outcome?.status, "failed");
+	assert.match(r.text, /spending cap reached/);
+});
+
 test("resume runs the checkpoint alone", async () => {
 	const c = call({ kind: "resume", checkpoint: "/r/x.partial.json" }, {});
 	await c.run;
