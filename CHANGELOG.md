@@ -14,6 +14,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - Pi's footer says whether the agent's research starts or asks first, and
   how to change it. The confirmation picker lists what is asked about
   whatever you pick.
+- The serve page no longer leaves "see", "cf." or "per" alone when all it
+  pointed at was a claim ID in brackets: "Ice melts (see [c2]). See [c3]."
+  now reads "Ice melts." where it read "Ice melts (see). See.", with
+  citations shown or hidden. With other text before the word, as in "what
+  we see [c2]", only the ID goes, as before.
 
 ## [0.64.1] - 2026-12-21
 

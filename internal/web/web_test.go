@@ -781,6 +781,25 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 		// it go too; after any other word it cites that word, and they stay.
 		{"x (see [c2] and steam) (cf. [c2] or c1) (Per [c2] and/or [c3] & steam) (ice [c1] and steam) (oversee [c2] and steam) (see [c2] to explain) (CF [c2] and asthma).",
 			`<p>x (see steam) (cf. c1) (Per steam) (ice and steam) (oversee and steam) (see to explain) (CF and asthma).</p>`},
+		// A pointing word with nothing but IDs to point at goes with them, and so
+		// do its brackets, its place in a list and its sentence.
+		{"x (see [c2]) (cf. [c2] and [c3]) (**see [c2]**) (see [c2], [c3]) (See [c2].) [per [c2]].", `<p>x.</p>`},
+		{"x (ice; see [c2]) (see [c2]; ice) (see [c1]; see [c2]; ice) ([c1]; see [c2]) (a (see [c2])).", `<p>x (ice) (ice) (ice) (a).</p>`},
+		{"x (see [c2], cf. [c3]) (see [c1], [c2], per [c3]; ice) (ice, see [c2], cf. [c3]) (see [c2], cf. [c3], steam). See [c1], cf. [c2]. Ice, see [c1], cf. [c2].",
+			`<p>x (ice) (ice) (cf., steam). Ice.</p>`},
+		{"x ([Ice](https://ice.example), see [c2]).", `<p>x (<a href="https://ice.example">Ice</a>).</p>`},
+		{"Ice, see [c2]. Ice; per [c2]. Ice, cf. [c2]; steam. `x` melts, see [c2]. `x` (see [c2]).",
+			`<p>Ice. Ice. Ice; steam. <code>x</code> melts. <code>x</code>.</p>`},
+		{"See [c1]. Ice melts. See [c2] and [c3]. Cf. [c2]. [c1] See [c2]. **See [c2].** (See [c2].) (see [c2]). Is it? See [c3].",
+			`<p>Ice melts. Is it?</p>`},
+		{"Ice.  \nSee [c2]. Steam.  \nSee [c3].  \nSea.", "<p>Ice.<br>\nSteam.<br>\nSea.</p>"},
+		{"- See [c2].\n- Ice", "<ul>\n<li></li>\n<li>Ice</li>\n</ul>"},
+		// Not with other text before it, which may have it for a verb, nor with
+		// more after it to point at; and prose and code with no ID stay.
+		{"What we see [c2]. Smith et al. see [c2]. x (see also [c2]) (see [c2], and steam) (see c2) (see below).",
+			`<p>What we see. Smith et al. see. x (see also) (see, and steam) (see c2) (see below).</p>`},
+		{"I see. You see, ice (see). See c2. `(see [c2])`", `<p>I see. You see, ice (see). See c2. <code>(see [c2])</code></p>`},
+		{"```go\n(see [c2]). See [c3].\n```", "<pre><code class=\"language-go\">(see [c2]). See [c3].\n</code></pre>"},
 		// Beside a link too, where prose after them keeps the run: a run that
 		// goes whole, the link at one end and the brackets' end at the other,
 		// still takes the bare ID with it.

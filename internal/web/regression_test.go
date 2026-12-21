@@ -194,6 +194,28 @@ func TestReportDropsTheConjunctionAfterAPointedClaimID(t *testing.T) {
 	}
 }
 
+// A pointing word whose only object was a claim ID in brackets stayed alone when
+// the ID went, "x (see)." and a sentence "See.", with citations and without. It
+// goes with the ID, but not where text before it may have it for a verb.
+func TestReportDropsAPointingWordWithItsOnlyClaimID(t *testing.T) {
+	data, err := json.Marshal(map[string]string{"version": "1", "question": "Q?", "timestamp": "2026-01-01T00:00:00Z",
+		"report": "Ice melts (see [c2]) ([Ice](https://ice.example)). See [c3]. Steam rises, cf. [c1]. The studies agree (see [c2], cf. [c3]). That is what we see [c2]."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(New(context.Background(), fstest.MapFS{"r.json": {Data: data}}, nil).Handler())
+	defer srv.Close()
+
+	for query, want := range map[string]string{
+		"":             "<p>Ice melts. Steam rises. The studies agree. That is what we see.</p>\n",
+		"?citations=1": "<p>Ice melts (<a href=\"https://ice.example\">Ice</a>). Steam rises. The studies agree. That is what we see.</p>\n",
+	} {
+		if _, got := getReport(t, srv.URL, "r.json"+query); got != want {
+			t.Errorf("report%s = %q, want %q", query, got, want)
+		}
+	}
+}
+
 // A replay opened on its own fetched its charts from the top of the reports
 // directory, where the original run's are, not from replay/ beside it. The
 // page now asks for a chart by its full name as one segment; the server

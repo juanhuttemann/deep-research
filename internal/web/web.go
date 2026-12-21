@@ -1220,8 +1220,9 @@ func uncite(rendered string) string {
 // the cited report both take it, so that one shows an ID only where the other
 // does.
 func dropIDs(rendered string) string {
-	// The lists first: "[c1]" goes with its "and" or comma while it is there.
-	rendered = dropHollow(dropClaimIDs(dropListedIDs(rendered)))
+	// The pointing words first, while the IDs they point at are there, and then
+	// the lists: "[c1]" goes with its "and" or comma.
+	rendered = dropHollow(dropClaimIDs(dropListedIDs(dropPointers(rendered))))
 	return unnamedLink.ReplaceAllStringFunc(rendered, func(link string) string {
 		m := unnamedLink.FindStringSubmatch(link)
 		return m[1] + html.EscapeString(strings.TrimPrefix(webHost(m[2]), "www.")) + "</a>"
@@ -1300,6 +1301,11 @@ func dropListedIDs(rendered string) string {
 		}
 	}
 	markSentences(parts, pair, drop)
+	return without(parts, drop)
+}
+
+// without is parts joined, those marked in drop left out.
+func without(parts []string, drop []bool) string {
 	var out strings.Builder
 	for i, part := range parts {
 		if drop[i] {
