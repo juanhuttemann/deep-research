@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-21
+
 ### Added
 
 - Pi's extension introduces the research confirmation preference on the
