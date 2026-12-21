@@ -7,6 +7,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- Pi opens the research approval picker from chat only for an explicit
+  preference-change request. Research scope questions continue through
+  the conversation, and the footer names the current approval policy.
+
 - Pi research continued with answers from the agent includes the clarifier's
   spending in the run's totals and spending caps.
 

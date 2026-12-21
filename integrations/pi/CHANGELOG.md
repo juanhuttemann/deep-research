@@ -10,6 +10,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ### Fixed
 
+- Pi opens the research approval picker from chat only for an explicit
+  preference-change request. Research scope questions continue through
+  the conversation, and the footer names the current approval policy.
+
 - A run continued with answers to clarifying questions returned to Pi's
   agent counts the clarifier's spending in its totals and spending caps,
   both with no UI and when it started without asking.

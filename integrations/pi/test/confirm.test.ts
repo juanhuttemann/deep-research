@@ -2,8 +2,30 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { askDefault, heavier, readAskFirst, skips, startScreen, stepAskFirst, writeAskFirst, type Call } from "../src/confirm.ts";
+import { askDefault, heavier, readAskFirst, requestsConfirmationChange, skips, startScreen, stepAskFirst, writeAskFirst, type Call } from "../src/confirm.ts";
 import { tempDir } from "./helpers.ts";
+
+test("only explicit standalone research approval requests authorize the chat picker", () => {
+	for (const text of [
+		"Please open the research confirmation picker.",
+		"Could you show me the research approval picker?",
+		"Change my research approval preference to always",
+		"Set the research confirmation policy to don’t ask me",
+		"Change when research asks me first",
+		"Always ask me before research",
+		"Never ask me before agent research",
+		"Only ask me for big research",
+	]) assert.equal(requestsConfirmationChange(text), true, text);
+	for (const text of [
+		"", "Research web servers", "Yes", "Don't ask me", "Confirm the plan",
+		"Don't ask me before this run", "What is my research approval policy?",
+		"Don't change my research approval preference",
+		"Explain: open the research confirmation picker",
+		"Change my research approval preference and then research web servers",
+		"Open the research confirmation picker if needed",
+		"Which workload? Open the research confirmation picker",
+	]) assert.equal(requestsConfirmationChange(text), false, text);
+});
 
 test("the default asks only for big research", () => {
 	assert.equal(askDefault, "big");

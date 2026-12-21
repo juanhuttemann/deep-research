@@ -89,26 +89,33 @@ when you want to see the settings screen and the plan review first:
   instant, as always).
 - **Only ask for big research** (the default): instant and quick runs just
   start; standard and deep runs ask first.
-- **Don't ask me:** runs just start at any depth.
+- **Don't ask me:** runs just start, subject to the exceptions below.
 
 Your choice is saved immediately and holds for every session. Closing the
 first picker cancels that run. Change it any time with the **ask before
 running** row below the model on an agent's settings screen, using the
 arrows or Enter. Changes there save immediately for future agent runs.
-Pi's footer shows the current choice and the `/research-confirm` shortcut.
-You can also ask Pi in chat to change when research asks first: the
-`research_confirm` tool opens the same picker, and only your selection
-changes the setting. Print and JSON sessions never show the picker or
-change the preference.
+Pi's footer names the approval policy (`Always`, `Standard & deep`,
+or `Exceptions only`) and the `/research-confirm` shortcut. The exceptions
+below apply to all three policies.
+You can also ask Pi in chat with an explicit request such as “Open the
+research confirmation picker” or “Change my research approval preference”.
+The `research_confirm` tool opens the picker once for that request, and
+only your selection changes the setting. For other or ambiguous wording,
+use `/research-confirm` directly. Print and JSON sessions never show the
+picker or change the preference.
 
 A run that starts without asking shows its plan above the editor as it
 starts. Esc or `/research-stop` stops it, as any run. Its clarifying
-questions go to the agent, which answers them from the conversation or
-asks you. When the agent continues the same question with answers, the
+scope questions go to the agent, which answers them from the conversation
+or asks you there. The agent continues research with those answers, or
+an empty answers list if suitable. The approval picker only opens for an
+explicit request to change the preference (or when setting it up for the
+first time). When the agent continues the same question with answers, the
 clarifier's spending counts toward the run's totals and spending caps,
 including in print and JSON sessions. The agent is told the run started
-without asking, and at which depth and settings. The plan and the agent's result tell you how to
-change confirmation with `/research-confirm`.
+without asking, and at which depth and settings. The plan and the agent's
+result tell you how to change confirmation with `/research-confirm`.
 
 The settings screen still comes first, whatever you picked, when the run:
 

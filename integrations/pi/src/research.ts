@@ -180,11 +180,11 @@ async function clarify(c: Call, run: NewRun, details: ResearchDetails): Promise<
 		const list = qs.map((q, i) => `${i + 1}. ${q.text}${q.options?.length ? ` (for example: ${q.options.join(" / ")})` : ""}`);
 		return {
 			text: [
-				"The question leaves open what to research. Nothing was searched yet.",
+				"The question leaves open what to research. Nothing was searched yet. These are scope questions. Continue the research through deep_research. Use research_confirm only for an explicit request to open the global approval preference picker.",
 				// Answered from the conversation where the user already said
 				// it: put to them again, a run that started without asking
 				// would stop them for what their request had answered.
-				"Answer each of these questions from what the user already said in this conversation where it does; ask the user only the rest. Do not guess an answer they did not give. Then call deep_research again with the same parameters and answers set to [{question, answer}] (an answer may be left out):",
+				"Answer each of these questions from what the user already said in this conversation where it does; ask the user only the rest. Do not guess an answer they did not give. Then call deep_research again with the same parameters and answers set to [{question, answer}] (an answer may be left out, or use answers: [] to continue without answers):",
 				...list,
 			].join("\n"),
 			details,

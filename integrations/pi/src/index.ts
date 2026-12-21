@@ -15,7 +15,7 @@ import { type AgentToolResult, type ExtensionAPI, type ExtensionContext, Extensi
 import { Box, CancellableLoader, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type, type TSchema } from "typebox";
 import { Refs, kbArgs, readKB, rereadPositions, rereadTargets, shownPages, searchText, showText, type KBRequest, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
-import { askChoices, askDefault, askHelp, askLabels, readAskFirst, skips, startScreen, stepAskFirst, writeAskFirst, type AskFirst } from "./confirm.ts";
+import { approvalLabels, askChoices, askDefault, askHelp, askLabels, readAskFirst, requestsConfirmationChange, skips, startScreen, stepAskFirst, writeAskFirst, type AskFirst } from "./confirm.ts";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, maxRevisits, type Answer, type NewRun } from "./args.ts";
 import { startBridge, type Bridge } from "./bridge.ts";
 import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, runInstaller } from "./install.ts";
@@ -251,6 +251,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	let ordinalChoice: { turn: number; pages: ReturnType<typeof shownPages> } | undefined;
 	let userTurn = 0;
 	let userText = "";
+	let confirmationRequested = false;
 	// offerGen moves whenever the offer ends, so a search that began before
 	// does not put back one that a newer search, a started run or a branch
 	// switch ended while it ran.
@@ -295,7 +296,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	}
 
 	function showAskFirst(ctx: ExtensionContext, v: AskFirst): void {
-		if (ctx.hasUI) ctx.ui.setStatus("deep-research-confirm", `deep research: ${askLabels[v]} · /research-confirm`);
+		if (ctx.hasUI) ctx.ui.setStatus("deep-research-confirm", `Research approval: ${approvalLabels[v]} · /research-confirm`);
 	}
 
 	// Only UI selections and keystrokes call this. A failed write retains
@@ -1232,7 +1233,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			"Use deep_research when the user asks to research, investigate or survey a topic, compare options with sources, wants a sourced answer that needs many web pages, or asks you to look up a single fact on the web (mode instant).",
 			"Size the run with mode: a single fact, figure, date, version, definition or what/where is → instant; a short sourced answer on one point from a few pages → quick; a comparison of options, or any question that needs several angles weighed → leave mode unset, the user's default; deep only when the user asks for thoroughness. A depth lighter than the default is yours to pick; a heavier one only when the user asks. The user's own choice of depth or setting always wins; leave the other settings unset unless the user asks for them.",
 			"An instant run is not fact-checked: when you answer from one, say so.",
-			"Pass the question as the user asked it, with their constraints; do not add names, authors or projects they did not give. With Pi's UI the user confirms the question and settings and reviews the plan before the search, as /research does, unless their own setting (which they choose in the confirmation picker) lets the run start without asking: the result then says so, and you tell them. Set confirm_settings or review_plan false only when the user asks to skip that screen. When the user asks to change when research asks first, call research_confirm to open the picker for them.",
+			"Pass the question as the user asked it, with their constraints; do not add names, authors or projects they did not give. With Pi's UI the user confirms the question and settings and reviews the plan before the search, as /research does, unless their own setting (which they choose in the confirmation picker) lets the run start without asking: the result then says so, and you tell them. Set confirm_settings or review_plan false only when the user asks to skip that screen. Call research_confirm only for an explicit request in the latest user message to change the global research approval preference. Clarifying questions concern the scope of research and must be handled in chat and continued with deep_research answers.",
 			"A run the user cancelled, or one refused because another research run is going, is not a failure to work around: tell the user, and do not call deep_research again unless they ask.",
 			"When a run reports a checkpoint, offer to resume it rather than starting over.",
 			"For a follow-up question the run's pages may answer, use research_ask instead of a new run.",
@@ -1413,6 +1414,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		lastRun = undefined;
 		refs = new Refs();
 		userText = "";
+		confirmationRequested = false;
 		lastListTurn = previousListTurn = -Infinity;
 		ordinalChoice = undefined;
 		endOffer();
@@ -1470,6 +1472,11 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		userTurn++;
 		const content = event.message.content;
 		userText = typeof content === "string" ? content : content?.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n") ?? "";
+		confirmationRequested = requestsConfirmationChange(userText);
+	});
+
+	pi.on("agent_end", () => {
+		confirmationRequested = false;
 	});
 
 	// /tree moves to another branch of the same session file: the branch
@@ -1480,6 +1487,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	});
 
 	pi.on("session_shutdown", async () => {
+		confirmationRequested = false;
 		endClarification();
 		activeRun?.abort();
 		// Pi exits after this, and the installer runs in a process group of
@@ -2175,17 +2183,22 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	pi.registerTool({
 		name: "research_confirm",
 		label: "Research confirmation",
-		description: "Open the user's picker for when agent research asks first, without starting research. Call only when the user explicitly asks to change their confirmation preference. Only the user's selection changes it.",
+		description: "Open the user's picker for when agent research asks first, without starting research. Call only when the user explicitly asks to change their confirmation preference. Only the user's selection changes it. If the request is ambiguous, direct the user to /research-confirm.",
 		promptSnippet: "Open the research confirmation picker on explicit user request",
 		parameters: Type.Object({}),
 		async execute(_id, _params, signal, _onUpdate, ctx) {
 			if (!ctx.hasUI) throw new Error("Changing research confirmation requires the user's selection in Pi's UI. Open Pi interactively and use /research-confirm.");
+			const refused = "The latest user message did not authorize opening the research approval picker. Do not retry research_confirm. Use /research-confirm if the user wants to change the preference. Continue any pending research clarification through the conversation and deep_research with answers.";
+			if (!confirmationRequested) throw new Error(refused);
+			const turn = userTurn;
 			const slot = await claim();
 			if (!slot) throw new Error("Research is already going. Wait for it to finish or use /research-stop before changing confirmation.");
 			const stop = () => slot.abort.abort();
 			if (signal?.aborted) stop();
 			signal?.addEventListener("abort", stop, { once: true });
 			try {
+				if (!confirmationRequested || turn !== userTurn) throw new Error(refused);
+				confirmationRequested = false;
 				const message = await pickAskFirst(ctx, false, slot.abort.signal);
 				return { content: [{ type: "text", text: message ?? "The user closed the picker. Research confirmation is unchanged." }], details: {} };
 			} finally {

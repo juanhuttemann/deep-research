@@ -14,6 +14,24 @@ export const askLabels: Record<AskFirst, string> = {
 	never: "Don't ask me",
 };
 
+export const approvalLabels: Record<AskFirst, string> = {
+	always: "Always",
+	big: "Standard & deep",
+	never: "Exceptions only",
+};
+
+// Only a standalone, explicit request for the global preference authorizes
+// the chat tool. Unrecognized wording can still use the slash command.
+export function requestsConfirmationChange(text: string): boolean {
+	const request = text.trim().toLowerCase().replace(/’/g, "'").replace(/\s+/g, " ")
+		.replace(/^(?:please |(?:can|could|would) you )/, "").replace(/[.?!]$/, "");
+	return /^(?:open|show) (?:me )?(?:the )?research (?:confirmation|approval) picker$/.test(request)
+		|| /^(?:change|set|update) (?:my |the )?research (?:confirmation|approval)(?: (?:setting|preference|policy))?(?: to (?:always|always ask me|only ask for big research|don't ask me|never|exceptions only))?$/.test(request)
+		|| /^change when research asks (?:me )?first$/.test(request)
+		|| /^(?:always|never) ask me before (?:agent )?research$/.test(request)
+		|| /^only ask (?:me )?for big research$/.test(request);
+}
+
 // askHelp is each value's line in the picker, after its label.
 export const askHelp: Record<AskFirst, string> = {
 	always: "the start screen, then the plan review, before every run",

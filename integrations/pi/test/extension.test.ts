@@ -3,6 +3,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sy
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
+import { Agent, type AgentTool } from "@earendil-works/pi-agent-core";
+import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import { getKeybindings, visibleWidth } from "@earendil-works/pi-tui";
 import { initTheme, type Theme } from "@earendil-works/pi-coding-agent";
 import type { SettingsMenu } from "../src/menu.ts";
@@ -2763,13 +2765,30 @@ test("research_confirm only saves a user selection, and headless cannot change i
 		assert.equal(existsSync(askFile(dir)), false);
 		const before = logged(log);
 		const cancel = uiCtx(f, () => undefined);
+		await userSays(f, "Open the research confirmation picker");
 		const cancelled = await tool.execute("2", { ask_first: "never" }, undefined, undefined, cancel.ctx);
 		assert.match(cancelled.content[0].text, /unchanged/);
 		assert.equal(existsSync(askFile(dir)), false);
 		const select = uiCtx(f, (_title, opts) => opts.find((o) => o.startsWith("Always ask me")));
+		await userSays(f, "Change my research approval preference to always");
 		const chosen = await tool.execute("3", { ask_first: "never" }, undefined, undefined, select.ctx);
 		assert.deepEqual(select.seen.titles, [askTitle]);
 		assert.match(chosen.content[0].text, /Always ask me/);
+		await assert.rejects(tool.execute("4", {}, undefined, undefined, select.ctx), /latest user message/);
+		for (const message of ["Research web servers", "Don't ask me for this run", "What is the research approval policy?", "Don't change my research approval preference", 'Explain "open the research confirmation picker"']) {
+			await userSays(f, message);
+			await assert.rejects(tool.execute("5", {}, undefined, undefined, select.ctx), /\/research-confirm/);
+		}
+		await userSays(f, "Open the research confirmation picker");
+		await userSays(f, "Which workload? Web servers.");
+		await assert.rejects(tool.execute("6", {}, undefined, undefined, select.ctx), /\/research-confirm/);
+		await userSays(f, "Open the research confirmation picker");
+		await f.handlers.get("session_tree")!({}, select.ctx);
+		await assert.rejects(tool.execute("7", {}, undefined, undefined, select.ctx), /\/research-confirm/);
+		await userSays(f, "Open the research confirmation picker");
+		await f.handlers.get("agent_end")!({}, select.ctx);
+		await assert.rejects(tool.execute("8", {}, undefined, undefined, select.ctx), /\/research-confirm/);
+		assert.deepEqual(select.seen.titles, [askTitle]);
 		assert.deepEqual(JSON.parse(readFileSync(askFile(dir), "utf8")), { ask_first: "always" });
 		assert.deepEqual(logged(log), before, "the picker called drsh");
 		const run = uiCtx(f, (title, options) => title === "Review the plan" ? options[0] : "▶ Start");
@@ -2885,6 +2904,55 @@ test("the clarifying questions of a run that starts without asking go back to th
 		assert.equal(again.details.outcome.status, "complete");
 		assert.deepEqual(seen.titles, []);
 		assert.deepEqual(lastAnswers(log)?.cost, clarifierCost());
+	});
+});
+
+// Drive Pi's real agent loop with a scripted model that reproduces the
+// unsolicited call after clarification. drsh's output is a recorded fixture.
+test("Pi's tool loop refuses an unsolicited confirmation picker and continues research", async () => {
+	await asking("never", { FAKE_QUESTIONS: "" }, async (f, log, dir) => {
+		const { ctx, seen } = uiCtx(f, () => undefined);
+		const question = "How do Rust and Go compare for web servers?";
+		const params = { question, mode: "quick" };
+		const answers = [{ question: "Which workload?", answer: "web servers" }];
+		const steps = [
+			{ name: "deep_research", arguments: params },
+			{ name: "research_confirm", arguments: {} },
+			{ name: "deep_research", arguments: { ...params, answers } },
+		];
+		let step = 0;
+		const tools = ["deep_research", "research_confirm"].map((name) => {
+			const tool = f.tools.get(name)!;
+			return { ...tool, execute: (id, args, signal, update) => tool.execute(id, args, signal, update, ctx) } as AgentTool;
+		});
+		const agent = new Agent({
+			initialState: { model, tools },
+			streamFn: async (m, context, options) => {
+				const response = createAssistantMessageEventStream();
+				const call = steps[step++];
+				const stream = fakeStream(() => call
+					? { toolCalls: [{ type: "toolCall", id: String(step), ...call }] }
+					: { text: "Research complete." });
+				for await (const event of stream(m, context, options)) response.push(event);
+				return response;
+			},
+		});
+		agent.subscribe(async (event) => {
+			if (event.type === "message_start") await f.handlers.get("message_start")!(event, ctx);
+		});
+		await agent.prompt(question);
+		const results = agent.state.messages.filter((m) => m.role === "toolResult");
+		assert.equal(results.length, 3);
+		assert.equal(results[0].isError, false);
+		assert.match(JSON.stringify(results[0].content), /These are scope questions/);
+		assert.equal(results[2].isError, false);
+		assert.equal((results[2].details as unknown as ResearchDetails).outcome?.status, "complete");
+		assert.match(JSON.stringify(results[2].content), /Rust is faster/);
+		assert.deepEqual(lastAnswers(log)?.answers, answers);
+		assert.deepEqual(JSON.parse(readFileSync(askFile(dir), "utf8")), { ask_first: "never" });
+		assert.deepEqual(seen.titles, [], "the confirmation picker opened");
+		assert.equal(results[1].isError, true);
+		assert.match(JSON.stringify(results[1].content), /\/research-confirm/);
 	});
 });
 
@@ -3034,12 +3102,12 @@ test("/research-confirm saves the choice for every session, wherever the runs go
 		const { ctx, seen } = uiCtx(f, (title, options) => (title === "When the agent's research asks you first" ? options.find((o) => o.startsWith("Don't ask me")) : "▶ Start"));
 		ctx.ui.setStatus = (key: string, text?: string) => void status.set(key, text);
 		await f.handlers.get("session_start")!({}, ctx);
-		assert.equal(status.get("deep-research-confirm"), "deep research: Only ask for big research · /research-confirm");
+		assert.equal(status.get("deep-research-confirm"), "Research approval: Standard & deep · /research-confirm");
 		await f.commands.get("research-confirm")!.handler("", ctx);
 		const options = seen.options.get("When the agent's research asks you first")?.[0] ?? [];
 		assert.deepEqual(options.map((o) => o.split(":")[0]), ["Always ask me", "Only ask for big research", "Don't ask me"]);
 		assert.ok(options[1].endsWith("(current)"), options.join("\n"));
-		assert.equal(status.get("deep-research-confirm"), "deep research: Don't ask me · /research-confirm");
+		assert.equal(status.get("deep-research-confirm"), "Research approval: Exceptions only · /research-confirm");
 		assert.ok(existsSync(join(dir, "config", "deep-research-pi", "ask-first.json")));
 		// A restart: a new extension, a new session, the same machine, and
 		// the runs moved to another folder, which must not take the choice
@@ -3050,12 +3118,12 @@ test("/research-confirm saves the choice for every session, wherever the runs go
 			const status2 = new Map<string, string | undefined>();
 			c2.ui.setStatus = (key: string, text?: string) => void status2.set(key, text);
 			await g.handlers.get("session_start")!({}, c2);
-			assert.equal(status2.get("deep-research-confirm"), "deep research: Don't ask me · /research-confirm");
+			assert.equal(status2.get("deep-research-confirm"), "Research approval: Exceptions only · /research-confirm");
 			const r = await g.tools.get("deep_research")!.execute("1", { question: "q", mode: "standard" }, undefined, undefined, c2);
 			assert.equal(r.details.outcome.status, "complete");
 			assert.deepEqual(seen2.titles, []);
 			await g.commands.get("research-confirm")!.handler("", c2);
-			assert.equal(status2.get("deep-research-confirm"), "deep research: Always ask me · /research-confirm");
+			assert.equal(status2.get("deep-research-confirm"), "Research approval: Always · /research-confirm");
 		});
 	});
 });
