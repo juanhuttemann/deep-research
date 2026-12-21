@@ -195,6 +195,11 @@ A picker row too wide for the terminal ends with `…`. When the highlighted
 row is cut that way, its full text, and its note, is shown wrapped under
 the list, above the keys, taking at most a third of the screen.
 
+Setting pickers such as `/mode` and the report shape pickers in `/reshape`
+show the setting's help under their title, wrapped to the terminal width.
+On very short screens the help ends with `…` to leave room for the choices
+and keys.
+
 The question boxes (the start screen's and `ask ▸`) take several lines.
 Ctrl-J starts a new line, as does Enter right after a `\`; Enter alone runs
 the question. Up and Down move between the lines, and a paste keeps its

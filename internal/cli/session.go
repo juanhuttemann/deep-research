@@ -341,11 +341,13 @@ func (s *session) chooseSetting(line string) {
 				rows[i].Note = strings.TrimSpace(o.Note + " · now")
 			}
 		}
-		i := ui.Pick(s.cmd.InOrStdin(), s.cmd.OutOrStdout(), s.noColor(), strings.ToUpper(set.Label), set.Label, rows)
-		if i < 0 {
+		pick := ui.PickWith(s.cmd.InOrStdin(), s.cmd.OutOrStdout(), s.noColor(), ui.PickOptions{
+			Title: strings.ToUpper(set.Label), Label: set.Label, Help: set.Help, Rows: rows,
+		})
+		if !pick.OK {
 			return
 		}
-		value = set.Opts[i].Value
+		value = set.Opts[pick.Row].Value
 	} else if o, ok := optionByLabel(set, value); ok {
 		value = o.Value
 	}

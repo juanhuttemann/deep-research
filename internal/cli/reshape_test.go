@@ -218,6 +218,10 @@ func TestSessionReshapePicked(t *testing.T) {
 	var opened []string
 	answers := []string{"brief", "450", "none"}
 	s.pickShape = func(o ui.PickOptions) ui.PickResult {
+		set, _ := ui.SettingFor(ui.Settings(ui.RunSettings{}), ui.ShapeSettings[len(opened)])
+		if o.Help != set.Help {
+			t.Errorf("%s picker help = %q, want %q", set.Key, o.Help, set.Help)
+		}
 		opened = append(opened, o.Rows[o.At].Title)
 		i := slices.IndexFunc(o.Rows, func(c ui.Choice) bool { return c.Title == answers[len(opened)-1] })
 		return ui.PickResult{Row: i, OK: i >= 0}

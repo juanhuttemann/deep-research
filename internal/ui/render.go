@@ -199,6 +199,7 @@ type Renderer struct {
 	pickHints    string
 	pickRight    string
 	pickLead     string
+	pickHelp     string
 	pickBody     []string
 	pickNoFilter bool
 

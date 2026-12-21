@@ -20,6 +20,41 @@ func pickScreen(t *testing.T, rows, cols int, sp pickSpec, keys string) *screen 
 	return scr
 }
 
+func TestSettingPickerHelpWraps(t *testing.T) {
+	for _, set := range Settings(RunSettings{}) {
+		t.Run(set.Key, func(t *testing.T) {
+			var buf bytes.Buffer
+			r := liveRenderer(&buf, 23, 40) // a 24-row inline terminal
+			r.T.Enabled = false
+			var rows []Choice
+			for _, o := range set.Opts {
+				rows = append(rows, Choice{Title: o.Label, Note: o.Note})
+			}
+			got := pickOptions(NewByteReader([]byte("\r")), r, PickOptions{
+				Title: strings.ToUpper(set.Label), Label: set.Label, Help: set.Help, Rows: rows,
+			})
+			scr := newScreen(23, 40)
+			scr.write(buf.String())
+			if !shows(scr, set.Help) {
+				t.Errorf("full setting help is missing:\n%s", dump(scr))
+			}
+			if !got.OK || got.Row != 0 || scr.rowOf("▸ ") == 0 || scr.rowOf("[enter] open") == 0 {
+				t.Errorf("picker controls or selection lost: %+v\n%s", got, dump(scr))
+			}
+		})
+	}
+}
+
+func TestSettingPickerHelpLeavesRoomOnShortScreen(t *testing.T) {
+	sp := pickSpec{title: "DEPTH", label: "depth", help: modeHelp(), rows: []Choice{{Title: "quick"}, {Title: "deep"}}}
+	scr := pickScreen(t, 12, 40, sp, "\x1b[B")
+	for _, want := range []string{"How wide and deep", "…", "▸ deep", "[enter] open"} {
+		if !shows(scr, want) {
+			t.Errorf("missing %q on short screen:\n%s", want, dump(scr))
+		}
+	}
+}
+
 // longHosts is twenty site rows too wide for a 40-column terminal.
 func longHosts() []Choice {
 	var rows []Choice

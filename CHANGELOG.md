@@ -5,6 +5,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- Terminal setting pickers such as `/mode` show the setting's help wrapped
+  under the title, using the same descriptions as the serve page and Pi.
+
 ## [0.64.0] - 2026-12-21
 
 ### Added

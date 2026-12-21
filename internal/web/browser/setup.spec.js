@@ -73,6 +73,15 @@ const saved = () => [{ id: "a", model: "model-a", provider: "prov-a", current: t
 const depth = { key: "mode", label: "depth", start: true, value: "standard", default: "standard",
   choices: [{ value: "standard", label: "standard" }, { value: "deep", label: "deep" }] };
 
+test("setting controls expose the server's help as tooltips", async ({ page }) => {
+  const mode = { ...depth, help: "Description of research depth." };
+  const topics = { key: "topics", label: "sub-topics", start: true, value: "0", default: "0",
+    help: "Description of sub-topic counts.", choices: [0, 1, 2, 3, 4].map(n => ({ value: String(n), label: String(n) })) };
+  await serve(page, { model: "test-model", settings: [mode, topics] });
+  await expect(page.locator("#start-settings .group")).toHaveAttribute("title", mode.help);
+  await expect(page.locator("#more-settings .field")).toHaveAttribute("title", topics.help);
+});
+
 test("a model picked in the menu is saved and shown, and the form keeps its choices", async ({ page }) => {
   const srv = { models: saved(), settings: [depth] };
   await serveModels(page, srv);

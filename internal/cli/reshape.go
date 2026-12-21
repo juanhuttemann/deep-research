@@ -249,7 +249,7 @@ func (s *session) pickedShape(base ui.ReportSpec) (spec ui.ReportSpec, ok bool) 
 				rows[i].Note, at = strings.TrimSpace(o.Note+" · now"), i
 			}
 		}
-		got := pick(ui.PickOptions{Title: "RESHAPE", Right: "one model call", Label: set.Label, Rows: rows, At: at})
+		got := pick(ui.PickOptions{Title: "RESHAPE", Right: "one model call", Label: set.Label, Help: set.Help, Rows: rows, At: at})
 		if !got.OK || got.Row < 0 {
 			return base, false
 		}

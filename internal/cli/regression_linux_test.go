@@ -22,6 +22,27 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/update"
 )
 
+func TestSettingCommandsOpenPickerWithHelp(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	for _, set := range ui.Settings(ui.RunSettings{}) {
+		t.Run(set.Key, func(t *testing.T) {
+			cmd := New(func() (Deps, error) { return Deps{}, nil })
+			cmd.SetIn(strings.NewReader("\x1b"))
+			out, shown := stream(t, true)
+			cmd.SetOut(out)
+			_ = cmd.Flags().Set("no-color", "true")
+			s := &session{cmd: cmd}
+			s.chooseSetting("/" + set.Key)
+			// The renderer wraps the full help (tested at narrow widths in ui).
+			// Its opening words identify the description in the actual command.
+			want := strings.Join(strings.Fields(set.Help)[:3], " ")
+			if text := shown(); !strings.Contains(text, want) {
+				t.Errorf("/%s picker did not show %q: %q", set.Key, want, text)
+			}
+		})
+	}
+}
+
 // `drsh update` still animated under NO_COLOR and --no-color, where doctor
 // was silent. Its stdout is not asked about: only stderr holds the spinner.
 func TestUpdateSpinsOnlyOnATerminalThatTakesEscapes(t *testing.T) {

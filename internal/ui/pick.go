@@ -45,6 +45,7 @@ func pick(in Input, r *Renderer, title, label string, rows []Choice) int {
 // (PromptRow), or a static action list without a filter box (NoFilter).
 type PickOptions struct {
 	Title, Right, Lead, Label, Hints string
+	Help                             string // wrapped description under the heading
 	Body                             []string
 	Rows                             []Choice
 	PromptRow                        string
@@ -88,6 +89,7 @@ func pickOptions(in Input, r *Renderer, opts PickOptions) PickResult {
 		title:    opts.Title,
 		right:    opts.Right,
 		lead:     opts.Lead,
+		help:     opts.Help,
 		label:    opts.Label,
 		hints:    opts.Hints,
 		body:     opts.Body,
@@ -114,6 +116,7 @@ func pickOptions(in Input, r *Renderer, opts PickOptions) PickResult {
 type pickSpec struct {
 	// right is shown at the heading's end, lead under it.
 	title, right, lead, label string
+	help                      string
 	body                      []string
 	rows                      []Choice
 	at                        int
@@ -222,6 +225,7 @@ func (r *Renderer) RenderPick(sp pickSpec, text string, cursor int, shown []int,
 	defer r.mu.Unlock()
 	r.mode, r.pickTitle, r.pickRows, r.pickShown, r.pickAt = "pick", sp.title, sp.rows, shown, at
 	r.pickRight, r.pickLead, r.pickBody, r.pickNoFilter = sp.right, sp.lead, sp.body, sp.noFilter
+	r.pickHelp = sp.help
 	r.pickHints = cmp.Or(sp.hints, "[enter] open   [↑↓] move   [esc] back")
 	r.promptLabel, r.promptText, r.promptCursor, r.example = sp.label, text, cursor, "type to filter"
 	if !r.plain {
@@ -240,6 +244,7 @@ func (r *Renderer) pickLines() []string {
 		}
 	}
 	detail := r.pickDetailLines()
+	out = append(out, r.pickHelpLines(len(out)+len(detail))...)
 	out = append(out, r.pickBodyLines(len(out)+len(detail))...)
 	out = append(out, r.rule())
 	// The own row is where the typing shows: a filter box over it would read
@@ -260,6 +265,24 @@ func (r *Renderer) pickLines() []string {
 	out = append(out, r.rule())
 	out = append(out, detail...)
 	return append(out, "  "+r.T.hints(r.pickHints), "")
+}
+
+// On a short screen the help yields room to the filter, a selectable row
+// and the key hints, so even the longest setting description cannot hide them.
+func (r *Renderer) pickHelpLines(used int) []string {
+	room := r.rows - 1 - used - 7
+	if r.pickHelp == "" || room <= 0 {
+		return nil
+	}
+	lines := wrapWords(r.pickHelp, max(r.width-4, 1))
+	if len(lines) > room {
+		lines = lines[:room]
+		lines[room-1] = clip(lines[room-1]+" …", max(r.width-4, 1))
+	}
+	for i, line := range lines {
+		lines[i] = "  " + r.T.dim(line)
+	}
+	return lines
 }
 
 // pickDetailLines is the highlighted row's full title and note, wrapped,

@@ -68,6 +68,12 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
 
 ## Deliberate differences
 
+- **Setting help.** The terminal shows `ui.Settings` help under each setting
+  picker's title (`Renderer.pickHelpLines`). The page shows the same text as
+  a tooltip on its setting controls (`settingControl`, tested in
+  `setup.spec.js`). The terminal's start screen and brief keep their compact
+  setting summaries.
+
 - **The cancel warning's words.** The terminal's says "press esc again",
   the page's "click again", each naming its own second action. A replay,
   which saves no checkpoint, warns that the analysis will be lost; the page
