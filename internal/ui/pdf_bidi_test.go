@@ -355,6 +355,8 @@ type testLookup struct {
 	ext      bool // wrapped in an extension lookup
 	ranges   bool // coverage as format 2
 	flag     int  // lookup flag
+	kind     int  // the lookup type of raw, its subtable as it is
+	raw      []byte
 }
 
 func be16s(vs ...int) []byte {
@@ -381,6 +383,9 @@ func testCoverage(glyphs []uint16, ranges bool) []byte {
 }
 
 func (l testLookup) subtable() (int, []byte) {
+	if l.raw != nil {
+		return l.kind, l.raw
+	}
 	if l.lig != nil {
 		cov := testCoverage(l.lig[:1], l.ranges)
 		lig := be16s(int(l.ligGlyph), len(l.lig))
@@ -403,13 +408,17 @@ func (l testLookup) subtable() (int, []byte) {
 
 // testGSUB builds a GSUB table whose Arabic script's default language
 // system applies lookups, one feature each.
-func testGSUB(lookups []testLookup) []byte {
+func testGSUB(lookups []testLookup) []byte { return testLayoutTable("arab", lookups) }
+
+// testLayoutTable is a GSUB or GPOS table, which share their layout, of
+// one script.
+func testLayoutTable(script string, lookups []testLookup) []byte {
 	n := len(lookups)
 	langSys := be16s(0, 0xFFFF, n)
 	for i := range lookups {
 		langSys = append(langSys, be16s(i)...)
 	}
-	scripts := append(append(be16s(1), []byte("arab")...), be16s(8)...)
+	scripts := append(append(be16s(1), []byte(script)...), be16s(8)...)
 	scripts = append(append(scripts, be16s(4, 0)...), langSys...)
 	features := be16s(n)
 	for i, l := range lookups {

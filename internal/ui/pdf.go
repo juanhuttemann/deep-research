@@ -14,7 +14,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Minimal, dependency-free PDF writer. The report is laid out by
+// Minimal PDF writer, with no PDF library. The report is laid out by
 // pdf_layout.go into pages of positioned text, rules and link rectangles;
 // this file turns those pages into a valid PDF 1.4 document: every object is
 // written, the xref lists them all as in-use, and each content stream
@@ -161,11 +161,11 @@ type pdfGlyphRef struct {
 	gid  uint16
 	r    rune // the rune drawn, after mathematical letters are made plain
 	// tail is the text after r a ligature glyph also stands for: the alef
-	// of an Arabic lam-alef.
+	// of an Arabic lam-alef, the rest of an Indic syllable.
 	tail string
 	// adj is added to an embedded glyph's advance, in 1/1000 em: a space
 	// drawn from a face whose space is wider or narrower than the
-	// layout measured (onFace).
+	// layout measured (onFace), a syllable the font kerns.
 	adj int
 	// copied is what the glyph copies out as when that is not r: the
 	// bracket a mirrored bracket stands for in right-to-left text.
@@ -204,7 +204,8 @@ func pdfResolve(r rune, f pdfFont) pdfGlyphRef {
 }
 
 // pdfResolveText resolves every rune of s, styled f, in s's order, with its
-// Arabic letters joined (pdfShapeArabic). A word whose Greek
+// Arabic letters joined (pdfShapeArabic) and its Indic syllables shaped,
+// one ref each (pdfShapeIndic). A word whose Greek
 // the standard Symbol font only partly has ("Ελληνικά": Symbol has no ά)
 // draws all its Greek from the fallback face: half of it in Symbol's
 // letters and half in another design reads as two fonts in one word.
@@ -229,7 +230,7 @@ func pdfResolveText(s string, f pdfFont) []pdfGlyphRef {
 		}
 		start = max(end, start+1)
 	}
-	return pdfShapeArabic(refs)
+	return pdfShapeIndic(pdfShapeArabic(refs))
 }
 
 // same reports whether g draws in the same font as o.
@@ -241,7 +242,7 @@ func (g pdfGlyphRef) same(o pdfGlyphRef) bool {
 func (g pdfGlyphRef) width() int {
 	switch {
 	case g.tt != nil:
-		return int(g.tt.advances[g.gid])*1000/g.tt.unitsPerEm + g.adj
+		return g.tt.advance(g.gid)*1000/g.tt.unitsPerEm + g.adj
 	case g.font == fontSymbol:
 		return int(symbolWidths[g.b-0x20])
 	case g.font == fontMono:
@@ -570,12 +571,15 @@ func plainMath(r rune) rune {
 // text: whether a rune is in none of the fonts pdfResolve tries, the
 // standard ones, the bundled, pdf_font's and the system's. Whitespace is
 // skipped: layout draws every kind as a plain space, or as a line break,
-// before a line is encoded.
+// before a line is encoded. So is a joiner in Indic text, which only tells
+// the shaper how to draw its neighbours.
 func pdfHasUnsupportedText(text string) bool {
+	indic := false
 	for _, r := range text {
-		if unicode.IsSpace(r) {
+		if unicode.IsSpace(r) || indic && isJoiner(r) {
 			continue
 		}
+		indic = indicScript(r) >= 0
 		if !pdfResolve(r, fontRegular).ok {
 			return true
 		}

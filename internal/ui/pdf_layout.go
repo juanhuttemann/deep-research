@@ -301,13 +301,17 @@ func (p *pdfParser) add(s string) {
 // syntax and link targets a rune changed in the source would change.
 // It is composed (NFC) too: a letter and a combining accent drawn as two
 // glyphs, with no positioning table to place the accent, misplace it, and
-// the composed letter is the one the fonts have.
+// the composed letter is the one the fonts have. The joiner that composes
+// an emoji also chooses how an Indic conjunct is drawn, and is kept there.
 func pdfDisplay(s string) string {
 	s = norm.NFC.String(s)
+	indic := false
 	return strings.Map(func(r rune) rune {
-		if isEmoji(r) {
+		if isEmoji(r) && (r != 0x200D || !indic) {
+			indic = false
 			return -1
 		}
+		indic = indicScript(r) >= 0 || indic && isJoiner(r)
 		return r
 	}, s)
 }
@@ -554,32 +558,35 @@ func boxWidth(box []pdfAtom, size float64) float64 {
 	return w
 }
 
-// cutBox breaks a box wider than a whole line at characters, the last resort
-// for a word with no separator to break at.
+// cutBox breaks a box wider than a whole line at characters (syllables, in
+// Indic text), the last resort for a word with no separator to break at.
 func cutBox(box []pdfAtom, width, size float64) [][]pdfAtom {
 	var lines [][]pdfAtom
 	var line []pdfAtom
 	used := 0.0
 	for _, a := range box {
-		var piece []rune
-		for _, c := range a.text {
-			cw := pdfWidth(string(c), a.font(), a.size(size))
+		piece := ""
+		for _, c := range pdfUnbroken(a.text, a.font()) {
+			cw := pdfWidth(c, a.font(), a.size(size))
+			if piece != "" && hasIndic(c) { // the font may kern it to the last
+				cw = pdfWidth(piece+c, a.font(), a.size(size)) - pdfWidth(piece, a.font(), a.size(size))
+			}
 			if used+cw > width && (len(line) > 0 || len(piece) > 0) {
 				lines = append(lines, appendPiece(line, a, piece))
-				line, piece, used = nil, nil, 0
+				line, piece, used = nil, "", 0
 			}
-			piece, used = append(piece, c), used+cw
+			piece, used = piece+c, used+cw
 		}
 		line = appendPiece(line, a, piece)
 	}
 	return append(lines, line)
 }
 
-func appendPiece(line []pdfAtom, a pdfAtom, piece []rune) []pdfAtom {
-	if len(piece) == 0 {
+func appendPiece(line []pdfAtom, a pdfAtom, piece string) []pdfAtom {
+	if piece == "" {
 		return line
 	}
-	a.text = string(piece)
+	a.text = piece
 	return append(line, a)
 }
 
@@ -835,8 +842,14 @@ func (l *pdfLayout) drawLine(line []pdfAtom, box pdfBox, base, size float64, ink
 		x += a.width(size)
 	}
 	for k, s := range segs {
-		if first[k] >= 0 {
-			l.page.text(xs[first[k]], base, s.font, s.size, s.ink, s.text)
+		switch at := first[k]; {
+		case at >= 0:
+			l.page.text(xs[at], base, s.font, s.size, s.ink, s.text)
+		case endsIndic(segs[k-1].text):
+			// MuPDF copies a gap as a space, but not after a glyph that
+			// stands for several characters, as a syllable's does.
+			next := first[k+1]
+			l.page.text(xs[next]-line[next].spaceWidth(size), base, s.font, s.size, s.ink, s.text)
 		}
 	}
 	for i := 0; i < len(line); {

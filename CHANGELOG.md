@@ -5,6 +5,16 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- The PDF export typesets Devanagari, Bengali, Gurmukhi, Gujarati, Odia,
+  Tamil, Telugu, Kannada, Malayalam and Sinhala with the font's own shapes:
+  conjuncts are formed, vowel signs stand where they are read, and marks sit
+  on their letter, where each character was drawn on its own before. Lines
+  and table columns are measured on the shaped text, and text copied from
+  the PDF is still the report's. Khmer, Myanmar, Tibetan and other such
+  scripts are not typeset yet. This makes the drsh binary about 3 MB larger.
+
 ### Fixed
 
 - A page rendered with `browser_path` no longer lets the browser contact its

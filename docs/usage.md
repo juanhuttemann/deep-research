@@ -2227,9 +2227,18 @@ it puts at the start of the line. pdf.js (Firefox and others) does the
 same with such a mark, also drops the spaces where the direction changes
 (`המספר2026ומילה`) and puts a space before each vowel mark.
 
-Devanagari and other scripts that combine letters into one shape are drawn
-one glyph per character, left to right, not shaped: legible letter by letter
-but not typeset as they should be. The `.md` and `.json` keep them whole.
+Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada,
+Malayalam and Sinhala are typeset as the font says (its OpenType GSUB and
+GPOS tables): conjuncts are formed (क्ष, त्र), a vowel sign that goes before
+its consonant is drawn there (कि), and marks sit on their letter. The bundled
+fonts have none of these scripts, so one of the system's or a `pdf_font` must.
+A conjunct the font has no shape for is drawn with its virama. Copied or
+searched text is the report's, syllable by syllable: a selection takes a
+whole syllable, not a letter of it. MuPDF and pdf.js both copy it as written.
+
+Khmer, Myanmar, Tibetan and other scripts that combine letters into one
+shape are not typeset: they are drawn one glyph per character, left to
+right, legible letter by letter. The `.md` and `.json` keep them whole.
 
 When no font has a character it is drawn as `?`, and the CLI warns on
 stderr, chart titles and labels included; use `.md` or `.json` for the full

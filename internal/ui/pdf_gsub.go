@@ -3,8 +3,9 @@ package ui
 // What the PDF export reads of a face's GSUB table: the Arabic joining
 // forms (the isol, init, medi and fina features' single substitutions) and
 // the required ligatures (rlig: lam-alef). That is enough to join Arabic
-// letters as a shaper would for most fonts; contextual lookups, mark
-// positioning (GPOS) and the Indic features are not read.
+// letters as a shaper would for most fonts; contextual lookups and
+// mark positioning (GPOS) are not read. Indic text goes through a full
+// shaper instead (pdf_indic.go).
 
 // arabicGSUB is a face's Arabic substitutions, each feature's lookups in
 // the order the font lists them.

@@ -436,7 +436,7 @@ func (e pdfEmbedded) objects(add func(string) int) string {
 		scale(f.ascent), scale(f.descent), scale(f.capHeight), stemV, fontFile, fileObj))
 	var w strings.Builder
 	for _, g := range gids {
-		fmt.Fprintf(&w, "%d [%d] ", g, scale(int(f.advances[g])))
+		fmt.Fprintf(&w, "%d [%d] ", g, scale(f.advance(uint16(g))))
 	}
 	cid := add(fmt.Sprintf("<< /Type /Font /Subtype %s /BaseFont /%s /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor %d 0 R /DW 1000 /W [%s]%s >>",
 		cidType, name, desc, strings.TrimSpace(w.String()), toGID))

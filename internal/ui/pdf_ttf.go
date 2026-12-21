@@ -22,8 +22,9 @@ import (
 var errNoOutlines = errors.New("no TrueType (glyf) or CFF outlines: CFF2 (variable) fonts are not supported")
 
 // ttFont is one parsed face. It is immutable once loaded, so documents
-// written at once share it; its Arabic substitutions are read once, on
-// first use (gsub).
+// written at once share it; its Arabic substitutions (gsub) and its Indic
+// shaper (shapeIndic) are read once, on first use, and the glyphs composed
+// for Indic syllables (made) are only ever added to.
 type ttFont struct {
 	id         int    // resource name /T<id>: unique in the process
 	name       string // PostScript name, for /BaseFont
@@ -40,6 +41,10 @@ type ttFont struct {
 	gsubOnce   sync.Once
 	gsubArabic *arabicGSUB
 	variants   ttVariants
+	shapeMu    sync.Mutex // guards shaper and shapeErr
+	shaper     *indicShaper
+	shapeErr   error
+	made       madeGlyphs
 }
 
 // ttVariants are a face's font resources in a PDF: /ToUnicode maps a
@@ -191,7 +196,7 @@ func parseFont(r io.ReaderAt, base int64) (*ttFont, error) {
 		required, optional = cffRequired, nil
 	}
 	f := &ttFont{tables: map[string][]byte{}}
-	for _, tag := range slices.Concat(required, optional, []string{"OS/2", "name", "post", "GSUB"}) {
+	for _, tag := range slices.Concat(required, optional, []string{"OS/2", "name", "post", "GSUB", "GPOS", "GDEF", "morx", "kerx", "ankr"}) {
 		rec, ok := dir[tag]
 		if !ok {
 			if slices.Contains(required, tag) {
@@ -314,7 +319,7 @@ func (f *ttFont) components(g int) []int {
 // subset (pdf_cff.go) for a CFF face, a TrueType one otherwise.
 func (f *ttFont) subset(used map[uint16]string) []byte {
 	if f.cff != nil {
-		return f.cff.subset(used)
+		return f.cff.withMade(f.madeUpTo(used)).subset(used)
 	}
 	return f.ttSubset(used)
 }
@@ -322,12 +327,20 @@ func (f *ttFont) subset(used map[uint16]string) []byte {
 // ttSubset is the font with every glyph but used (and what composites among
 // them are built from, and .notdef) left without an outline. Glyph numbers
 // are kept, so the PDF's CIDs are the font's glyph IDs (/CIDToGIDMap
-// /Identity), and the content streams never depend on the subset; the
+// /Identity), and the content streams never depend on the subset; composed
+// glyphs (pdf_made.go) follow the font's own; the
 // empty glyphs cost a loca entry each, which compresses to nearly nothing.
 func (f *ttFont) ttSubset(used map[uint16]string) []byte {
 	keep := map[int]bool{}
 	stack := []int{0}
+	made := f.madeUpTo(used)
 	for g := range used {
+		if i := int(g) - len(f.advances); i >= 0 {
+			for _, p := range made[i].parts {
+				stack = append(stack, int(p.gid))
+			}
+			continue
+		}
 		stack = append(stack, int(g))
 	}
 	for len(stack) > 0 {
@@ -340,24 +353,41 @@ func (f *ttFont) ttSubset(used map[uint16]string) []byte {
 		stack = append(stack, f.components(g)...)
 	}
 	var glyf bytes.Buffer
-	loca := make([]byte, 4*(len(f.advances)+1))
+	pad := func() {
+		for glyf.Len()%4 != 0 {
+			glyf.WriteByte(0)
+		}
+	}
+	loca := make([]byte, 4*(len(f.advances)+len(made)+1))
 	for g := range f.advances {
 		binary.BigEndian.PutUint32(loca[4*g:], uint32(glyf.Len()))
 		if keep[g] {
 			start, end := f.glyphRange(g)
 			glyf.Write(f.tables["glyf"][start:end])
-			for glyf.Len()%4 != 0 {
-				glyf.WriteByte(0)
-			}
+			pad()
 		}
 	}
-	binary.BigEndian.PutUint32(loca[4*len(f.advances):], uint32(glyf.Len()))
+	lsbs := make([]int, len(made))
+	for i, m := range made {
+		g := len(f.advances) + i
+		binary.BigEndian.PutUint32(loca[4*g:], uint32(glyf.Len()))
+		if _, ok := used[uint16(g)]; ok {
+			var glyph []byte
+			glyph, lsbs[i] = f.composite(m.parts)
+			glyf.Write(glyph)
+			pad()
+		}
+	}
+	binary.BigEndian.PutUint32(loca[len(loca)-4:], uint32(glyf.Len()))
 	head := slices.Clone(f.tables["head"])
 	binary.BigEndian.PutUint32(head[8:], 0)  // checkSumAdjustment, set below
 	binary.BigEndian.PutUint16(head[50:], 1) // long loca offsets
 	tables := map[string][]byte{
 		"head": head, "hhea": f.tables["hhea"], "maxp": f.tables["maxp"], "hmtx": f.tables["hmtx"],
 		"loca": loca, "glyf": glyf.Bytes(),
+	}
+	if len(made) > 0 {
+		tables["hhea"], tables["hmtx"], tables["maxp"] = f.madeMetrics(made, lsbs)
 	}
 	for _, tag := range []string{"cvt ", "fpgm", "prep"} {
 		if t, ok := f.tables[tag]; ok {

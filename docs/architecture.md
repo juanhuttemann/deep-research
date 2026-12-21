@@ -512,8 +512,8 @@ to the checked decision.
   label and each of the checker's "finding N" by that source's title,
   wherever the report prints a formula, an input, a reason or a fact-check
   note; the IDs stay in the `.json`, for the audit and tools.
-  The PDF writer (`ui/pdf.go`, `pdf_layout.go`, `pdf_chart.go`) has no
-  dependency: text is drawn in the standard Type1 fonts, and a rune they
+  The PDF writer (`ui/pdf.go`, `pdf_layout.go`, `pdf_chart.go`) uses no PDF
+  library: text is drawn in the standard Type1 fonts, and a rune they
   lack from an embedded font subset (`ui/pdf_ttf.go` reads OpenType fonts
   and subsets glyf outlines; `ui/pdf_cff.go` subsets CFF outlines into a
   CID-keyed CFF, following each kept glyph's charstring to keep only the
@@ -543,6 +543,16 @@ to the checked decision.
   own `/ToUnicode`; aliased character IDs are not used, since pdf.js gives
   a CID past the face's glyph count no width. `/ActualText` is not used:
   pdf.js ignores it and MuPDF dropped the text it covered.
+  Indic text (`ui/pdf_indic.go`) is shaped by
+  `github.com/go-text/typesetting`, a pure-Go port of HarfBuzz: its fonts
+  need contextual lookups `pdf_gsub.go` does not read. A shaped syllable's
+  glyphs match its characters neither in order nor in number, so each
+  syllable is embedded as one glyph composed of them (`ui/pdf_made.go`: a
+  composite glyph in a TrueType subset, a charstring in a CFF one), numbered
+  after the face's own and mapped by `/ToUnicode` to the syllable as
+  written. The layout, which measures one ref per glyph, needs no notion of
+  marks or offsets, and a word wider than its line is cut between
+  syllables.
   The report's "Key figures" section (the valid figures, but for one the
   approved answer was decided against, `Computation.Omitted`, and the charts;
   formulas, inputs and failures are the `.json`'s and the Audit's), the
