@@ -794,10 +794,20 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 			`<p>Ice melts. Is it?</p>`},
 		{"Ice.  \nSee [c2]. Steam.  \nSee [c3].  \nSea.", "<p>Ice.<br>\nSteam.<br>\nSea.</p>"},
 		{"- See [c2].\n- Ice", "<ul>\n<li></li>\n<li>Ice</li>\n</ul>"},
-		// Not with other text before it, which may have it for a verb, nor with
-		// more after it to point at; and prose and code with no ID stay.
-		{"What we see [c2]. Smith et al. see [c2]. x (see also [c2]) (see [c2], and steam) (see c2) (see below).",
-			`<p>What we see. Smith et al. see. x (see also) (see, and steam) (see c2) (see below).</p>`},
+		// With more to point at after a comma and a conjunction, both go with the
+		// IDs, as with no comma. Not with other text before the word, nor before
+		// another such word, nor after any other; a comma alone stays.
+		{"x (see [c2], and steam) (cf. [c2], or steam) (Per [c2], and/or steam) (see [c2] , & steam) (see [c2], [c3], and steam) (see [c1] and [c2], and steam) (see [c2], and [c3] steam).",
+			`<p>x (see steam) (cf. steam) (Per steam) (see steam) (see steam) (see steam) (see steam).</p>`},
+		{"See [c2], and steam rises. [c1] See **[c2]**, and **steam**. Ice, see [c2], and steam. Ice (see [c2], cf. [c3], and steam).",
+			`<p>See steam rises. See <strong>steam</strong>. Ice, see steam. Ice (cf. steam).</p>`},
+		{"x (see [c2], and [Ice](https://ice.example)). See [c2],  \nand steam.", "<p>x (see <a href=\"https://ice.example\">Ice</a>). See<br>\nsteam.</p>"},
+		{"As we see [c2], and steam rises. x (see [c2], and see ice) (see [c2], and cf. ice) (see [c2], steam) (ice [c1], and steam) (ice [c1], steam). Per [c2], steam rises.",
+			`<p>As we see, and steam rises. x (see, and see ice) (see, and cf. ice) (see, steam) (ice, and steam) (ice, steam). Per, steam rises.</p>`},
+		// Not with other text before it, which may have it for a verb; and prose
+		// and code with no ID stay.
+		{"What we see [c2]. Smith et al. see [c2]. x (see also [c2]) (see c2) (see below).",
+			`<p>What we see. Smith et al. see. x (see also) (see c2) (see below).</p>`},
 		{"I see. You see, ice (see). See c2. `(see [c2])`", `<p>I see. You see, ice (see). See c2. <code>(see [c2])</code></p>`},
 		{"```go\n(see [c2]). See [c3].\n```", "<pre><code class=\"language-go\">(see [c2]). See [c3].\n</code></pre>"},
 		// Beside a link too, where prose after them keeps the run: a run that

@@ -19,6 +19,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   now reads "Ice melts." where it read "Ice melts (see). See.", with
   citations shown or hidden. With other text before the word, as in "what
   we see [c2]", only the ID goes, as before.
+- The serve page no longer leaves a stray comma and "and" where a claim ID in
+  brackets followed "see", "cf." or "per": "(see [c2], and steam)" now reads
+  "(see steam)" where it read "(see, and steam)", with citations shown or
+  hidden.
 
 ## [0.64.1] - 2026-12-21
 

@@ -60,7 +60,7 @@ func markPointers(parts []string, pair []int, drop []bool, from, to int) bool {
 	for start := from; start < to; {
 		stop := sentenceStop(parts, pair, start, to)
 		list := phrases(parts, pair, start, stop)
-		gone, whole := pointers(parts, pair, list, !kept)
+		gone, whole := pointers(parts, pair, drop, list, !kept)
 		words := phraseWords(parts, list[0].parts)
 		switch {
 		case whole:
@@ -101,9 +101,10 @@ func sentenceStop(parts []string, pair []int, from, to int) int {
 // listed after it by commas included, "see [c2], [c3]", and whether the sentence
 // has only those and other claim IDs. A comma and another such word, "see [c2],
 // cf. [c3]", end what the first points at. Before a comma and anything else,
-// "see [c2], and steam", the word may point at that too, and stays. opens is
-// whether no text is before the sentence.
-func pointers(parts []string, pair []int, list []phrase, opens bool) (gone []bool, whole bool) {
+// "see [c2], and steam", the word may point at that too, and stays; what joins
+// the two is marked in drop (markJoined). opens is whether no text is before the
+// sentence.
+func pointers(parts []string, pair []int, drop []bool, list []phrase, opens bool) (gone []bool, whole bool) {
 	gone = make([]bool, len(list))
 	whole = true
 	for i := 0; i < len(list); {
@@ -123,11 +124,48 @@ func pointers(parts []string, pair []int, list []phrase, opens bool) (gone []boo
 		}
 		points := next == len(list) || !comma(next) || isPointer(parts, pair, phraseWords(parts, list[next].parts), true)
 		whole = whole && points
+		if !points {
+			markJoined(parts, drop, list[i:next+1])
+		}
 		for ; i < next; i++ {
 			gone[i] = points
 		}
 	}
 	return gone, whole && slices.Contains(gone, true)
+}
+
+// markJoined marks what is between a pointing word and the text it points at
+// besides its claim IDs, "see [c2], and steam", where list is the word's
+// phrases and then that text's: the IDs, the comma and the conjunctions, so
+// that "see steam" is left, as with no comma (pointed), not "see, and steam".
+// With no conjunction the comma may be the sentence's, "Per [c2], steam rises",
+// and stays. So does all of it before another pointing word, "see [c2], and see
+// ice", or "see see ice" was left.
+func markJoined(parts []string, drop []bool, list []phrase) {
+	words, rest := phraseWords(parts, list[0].parts), phraseWords(parts, list[len(list)-1].parts)
+	word := slices.IndexFunc(words, func(i int) bool { return !isBracketedID(parts[i]) })
+	n := conjunctions(parts, rest, 0)
+	if word < 0 || n == 0 || n == len(rest) {
+		return
+	}
+	// The full stop of a "cf." before text ends the sentence here (sentenceStop),
+	// so the word alone tells it; "CF" is an abbreviation (isPointer).
+	if next := parts[rest[n]]; pointing(parts, rest, n) || next != "CF" && strings.EqualFold(next, "cf") {
+		return
+	}
+	if strings.EqualFold(parts[words[word]], "cf") {
+		word++
+	}
+	// One space stays between the two, a hard line break before any other.
+	from, to, space := words[word]+1, rest[n], -1
+	for i := from; i < to; i++ {
+		if isSpace(parts[i]) && (space < 0 || strings.Contains(parts[i], "<br>") && !strings.Contains(parts[space], "<br>")) {
+			space = i
+		}
+	}
+	for i := from; i < to; i++ {
+		drop[i] = i != space
+	}
 }
 
 // isPointer is whether a phrase is a pointing word and claim IDs in brackets,
