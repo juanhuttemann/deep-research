@@ -5,6 +5,13 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Pi's extension introduces the research confirmation preference on the
+  first interactive agent run, lets users change it from the agent's
+  settings screen or by asking Pi to open its picker, and names the
+  shortcut in the footer and unattended runs.
+
 ### Fixed
 
 - Answers to the clarifying questions are no longer lost when the plan step

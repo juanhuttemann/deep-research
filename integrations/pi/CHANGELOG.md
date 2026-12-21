@@ -8,6 +8,16 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- The first interactive agent research call asks when research should ask
+  first, with "Only ask for big research" recommended. Your choice is saved
+  and the run continues under it. The agent's settings screen has an
+  editable global confirmation row. When asked in chat, Pi can open the
+  same confirmation picker with `research_confirm`; only your selection
+  changes the setting. The footer, unattended plan and tool result name
+  `/research-confirm` so it is easy to find the choice again.
+
 ## [0.18.0] - 2026-12-20
 
 ### Added

@@ -2,11 +2,20 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { askDefault, heavier, readAskFirst, skips, startScreen, writeAskFirst, type Call } from "../src/confirm.ts";
+import { askDefault, heavier, readAskFirst, skips, startScreen, stepAskFirst, writeAskFirst, type Call } from "../src/confirm.ts";
 import { tempDir } from "./helpers.ts";
 
 test("the default asks only for big research", () => {
 	assert.equal(askDefault, "big");
+});
+
+test("the confirmation choices step in both directions and wrap", () => {
+	assert.equal(stepAskFirst("always", 1), "big");
+	assert.equal(stepAskFirst("big", 1), "never");
+	assert.equal(stepAskFirst("never", 1), "always");
+	assert.equal(stepAskFirst("always", -1), "never");
+	assert.equal(stepAskFirst("never", -1), "big");
+	assert.equal(stepAskFirst("big", -1), "always");
 });
 
 test("each setting skips the screens at the depths it names", () => {

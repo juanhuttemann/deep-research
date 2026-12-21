@@ -1,4 +1,4 @@
-// deep-research in Pi: the deep_research, research_ask and research_kb
+// deep-research in Pi: the deep_research, research_confirm, research_ask and research_kb
 // tools, and the /research, /research-kb, /research-model,
 // /research-confirm, /research-doctor and /research-stop commands.
 // drsh does the research; Pi's model answers its model calls through a local
@@ -15,7 +15,7 @@ import { type AgentToolResult, type ExtensionAPI, type ExtensionContext, Extensi
 import { Box, CancellableLoader, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type, type TSchema } from "typebox";
 import { Refs, kbArgs, readKB, rereadPositions, rereadTargets, shownPages, searchText, showText, type KBRequest, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
-import { askDefault, askHelp, askLabels, readAskFirst, skips, startScreen, writeAskFirst, type AskFirst } from "./confirm.ts";
+import { askChoices, askDefault, askHelp, askLabels, readAskFirst, skips, startScreen, stepAskFirst, writeAskFirst, type AskFirst } from "./confirm.ts";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, maxRevisits, type Answer, type NewRun } from "./args.ts";
 import { startBridge, type Bridge } from "./bridge.ts";
 import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, runInstaller } from "./install.ts";
@@ -271,21 +271,52 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// after the next session has started; recorded there, it became that
 	// session's last run, the one /research-resume picks.
 	let session = 0;
-	// unsavedAsk is a /research-confirm choice the file could not take: it
+	// unsavedAsk is a choice the file could not take: it
 	// holds for this session, over what the file says.
 	let unsavedAsk: AskFirst | undefined;
 
 	// askFirst is the user's setting for when an agent's run asks first,
 	// read at each call: a choice made in another open session holds here
 	// too.
-	function askFirst(): AskFirst {
-		return unsavedAsk ?? readAskFirst(askFirstFile()) ?? askDefault;
+	function savedAskFirst(): AskFirst | undefined {
+		return unsavedAsk ?? readAskFirst(askFirstFile());
 	}
 
-	// showAskFirst puts the setting in Pi's footer whenever runs may start
-	// without asking, so one that does is no surprise.
+	function askFirst(): AskFirst {
+		return savedAskFirst() ?? askDefault;
+	}
+
 	function showAskFirst(ctx: ExtensionContext, v: AskFirst): void {
-		ctx.ui.setStatus("deep-research-confirm", v === "always" ? undefined : `deep research: ${askLabels[v]}`);
+		if (ctx.hasUI) ctx.ui.setStatus("deep-research-confirm", `deep research: ${askLabels[v]} · /research-confirm`);
+	}
+
+	// Only UI selections and keystrokes call this. A failed write retains
+	// the user's choice for this session, with an explicit warning.
+	function saveAskFirst(ctx: ExtensionContext, v: AskFirst): string {
+		let message = `The agent's research: ${askLabels[v]}`;
+		try {
+			writeAskFirst(askFirstFile(), v);
+			unsavedAsk = undefined;
+			ctx.ui.notify(message, "info");
+		} catch (err) {
+			unsavedAsk = v;
+			message += `, for this session only: it could not be saved (${(err as Error).message})`;
+			ctx.ui.notify(message, "warning");
+		}
+		showAskFirst(ctx, v);
+		return message;
+	}
+
+	async function pickAskFirst(ctx: ExtensionContext, first = false, signal?: AbortSignal): Promise<string | undefined> {
+		if (!ctx.hasUI || signal?.aborted) return undefined;
+		const current = askFirst();
+		const values = first ? [askDefault, ...askChoices.filter((v) => v !== askDefault)] : askChoices;
+		const options = values.map((v) => `${askLabels[v]}: ${askHelp[v]}${first ? (v === askDefault ? " (recommended)" : "") : (v === current ? " (current)" : "")}`);
+		const title = first ? "When Pi's agent researches something, when should it ask you first?" : "When the agent's research asks you first";
+		const pick = await ctx.ui.select(title, options, { signal });
+		const v = pick === undefined ? undefined : values[options.indexOf(pick)];
+		if (!v || signal?.aborted) return undefined;
+		return saveAskFirst(ctx, v);
 	}
 
 	async function loadSettings(): Promise<Setting[]> {
@@ -1030,6 +1061,10 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			// unattended is set for a run that shows no dialog at all.
 			let unattended: Unattended | undefined;
 			const s = await ensureSettings();
+			if (savedAskFirst() === undefined && await pickAskFirst(ctx, true, abort.signal) === undefined) {
+				const question = r.kind === "new" ? r.run.question : `resume ${r.checkpoint}`;
+				return { result: declined(question, "the confirmation preference picker was closed before starting") };
+			}
 			const g = r.kind === "new" ? gate(ctx, s, r.run, model, o) : undefined;
 			// No start screen: nor the local-search offer, a dialog too; the run
 			// searches as configured, as "Not now" does, and the next run that
@@ -1050,7 +1085,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				const { requested } = reread;
 				const chosen = await revisitPages(requested.length ? [] : r.run.revisit ?? [], abort.signal);
 				if (!chosen) return { result: declined(asked, "the run was stopped while its pages to revisit were looked up") };
-				const confirmed = await confirmRun(ctx, s, r.run, r.run.values, model, abort.signal, chosen, offered(), requested, reread.asked);
+				const confirmed = await confirmRun(ctx, s, r.run, r.run.values, model, abort.signal, chosen, offered(), requested, reread.asked, true);
 				if (!confirmed) return { result: declined(asked, abort.signal.aborted ? "the run was stopped at the settings screen" : "the user closed the settings screen") };
 				// The review follows the setting at the depth the user confirmed.
 				r = { ...r, run: confirmed.run, review: r.review && !g.skipsAt(depthOf(s, confirmed.run.values)) };
@@ -1110,7 +1145,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const used = [...planBudget(u.plan), ...givenSettings(s, run, u.plan !== undefined)];
 		if (run.domains?.length) used.push(`only ${run.domains.join(", ")}`);
 		const why = u.bySetting ? `the user's setting "${askLabels[u.setting]}"` : "the user asked to skip the start screen";
-		return `This run started without asking the user first (${why}): ${on.join(", ")}${used.length ? `, with ${used.join(", ")}` : ""}. Tell the user it ran without asking.\n\n`;
+		return `This run started without asking the user first (${why}): ${on.join(", ")}${used.length ? `, with ${used.join(", ")}` : ""}. Tell the user it ran without asking and that they can change when research asks first with /research-confirm or by asking you to open the confirmation picker.\n\n`;
 	}
 
 	// planBudget is the plan's sub-topics and pages per topic, as the plan
@@ -1189,7 +1224,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			"Use deep_research when the user asks to research, investigate or survey a topic, compare options with sources, wants a sourced answer that needs many web pages, or asks you to look up a single fact on the web (mode instant).",
 			"Size the run with mode: a single fact, figure, date, version, definition or what/where is → instant; a short sourced answer on one point from a few pages → quick; a comparison of options, or any question that needs several angles weighed → leave mode unset, the user's default; deep only when the user asks for thoroughness. A depth lighter than the default is yours to pick; a heavier one only when the user asks. The user's own choice of depth or setting always wins; leave the other settings unset unless the user asks for them.",
 			"An instant run is not fact-checked: when you answer from one, say so.",
-			"Pass the question as the user asked it, with their constraints; do not add names, authors or projects they did not give. With Pi's UI the user confirms the question and settings and reviews the plan before the search, as /research does, unless their own setting (/research-confirm, which only they change) lets the run start without asking: the result then says so, and you tell them. Set confirm_settings or review_plan false only when the user asks to skip that screen.",
+			"Pass the question as the user asked it, with their constraints; do not add names, authors or projects they did not give. With Pi's UI the user confirms the question and settings and reviews the plan before the search, as /research does, unless their own setting (which they choose in the confirmation picker) lets the run start without asking: the result then says so, and you tell them. Set confirm_settings or review_plan false only when the user asks to skip that screen. When the user asks to change when research asks first, call research_confirm to open the picker for them.",
 			"A run the user cancelled, or one refused because another research run is going, is not a failure to work around: tell the user, and do not call deep_research again unless they ask.",
 			"When a run reports a checkpoint, offer to resume it rather than starting over.",
 			"For a follow-up question the run's pages may answer, use research_ask instead of a new run.",
@@ -1518,6 +1553,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		found?: { query: string; pages: (Page & { coverage?: number })[] },
 		requested: string[] = [],
 		wantsReread = false,
+		agentRun = false,
 	): Promise<{ run: NewRun; model: string | undefined; added: Page[] } | undefined> {
 		// drsh's search lists a page holding half the query's words, for the
 		// agent to judge: offered here as "found by" the search, such a page
@@ -1538,7 +1574,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		}
 		const chosen = await settingsScreen(ctx, s, {
 			question: run.question, values: run.values, domains: run.domains ?? [], suggested, model, signal,
-			revisit: selected, offeredPages, query: found?.query, requested, wantsReread,
+			revisit: selected, offeredPages, query: found?.query, requested, wantsReread, agentRun,
 		});
 		if (!chosen) return undefined;
 		// What the user left ticked is what they approved: the rest is not
@@ -1583,6 +1619,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			query?: string;
 			requested: string[];
 			wantsReread: boolean;
+			agentRun: boolean;
 		},
 	): Promise<{ question: string; values: Record<string, string>; domains: string[]; model: string | undefined; revisit: Page[] } | undefined> {
 		let { question, values, domains, model, revisit } = o;
@@ -1604,6 +1641,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const revisitRow = candidates.length ? (sitesRow > 0 ? 2 : 1) : -1;
 		const head = 1 + (sitesRow > 0 ? 1 : 0) + (revisitRow > 0 ? 1 : 0);
 		const modelRow = head + s.length;
+		const askRow = o.agentRun ? modelRow + 1 : -1;
 		const revisitText = () => {
 			const n = revisit.length;
 			// Nothing the agent asked for: the pages are only offered.
@@ -1629,7 +1667,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			const top = [`question: ${question.replace(/\s+/g, " ")}`];
 			if (sitesRow > 0) top.push(`sites: ${domains.join(", ") || "any (restriction removed)"}`);
 			if (revisitRow > 0) top.push(revisitText());
-			return [...top, ...s.map((x) => settingRow(x, eff)), modelText()];
+			return [...top, ...s.map((x) => settingRow(x, eff)), modelText(), ...(o.agentRun ? [`ask before running: ${askLabels[askFirst()]}`] : [])];
 		};
 		const setting = (row: number) => (row >= head && row < modelRow ? s[row - head] : undefined);
 		// heldWhy is why x cannot change now, or undefined when it can.
@@ -1644,6 +1682,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const describe = (row: number) => {
 			const x = setting(row);
 			if (row === 0) return "What the run researches: Enter to change it";
+			if (row === askRow) return "Applies to future agent research in every session: changes save immediately";
 			if (row === modelRow) return "The model that answers the run's calls, through Pi: Enter to pick another for this run";
 			if (row === revisitRow) return "Pages from earlier runs the run reads again, live, before searching: Enter to choose which. Start approves the ones ticked";
 			if (!x) return "The only sites the run reads: Enter to change them, one per line, or empty them for any site";
@@ -1653,6 +1692,10 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		};
 		// The menu checks heldWhy before stepping; this is the select's guard.
 		const stepRow = (row: number, dir: 1 | -1) => {
+			if (row === askRow && !o.signal.aborted) {
+				saveAskFirst(ctx, stepAskFirst(askFirst(), dir));
+				return;
+			}
 			const x = setting(row);
 			if (x && heldWhy(x) === undefined) choose(x, step(x, effective(s, values)[x.key], dir));
 		};
@@ -1716,6 +1759,10 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 					continue;
 				}
 				return { question, values, domains, model, revisit };
+			}
+			if (pick.row === askRow && o.agentRun) {
+				await pickAskFirst(ctx, false, o.signal);
+				continue;
 			}
 			if (pick.row === modelRow) {
 				const picked = await pickRunModel(ctx, o.signal);
@@ -2032,7 +2079,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 					? (raw) => {
 							const plan = (raw ?? {}) as Plan;
 							unattended.shown(plan);
-							showPlan(ctx, plan, subTopicNames(plan).length, ["", unattended.hint]);
+							showPlan(ctx, plan, subTopicNames(plan).length, ["", unattended.hint, "Change when research asks first: /research-confirm"]);
 						}
 					: undefined,
 			});
@@ -2094,28 +2141,35 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		},
 	});
 
-	// /research-confirm is the only way the setting changes: it is the
-	// user's permission for the agent's runs to spend without asking, which
-	// no tool parameter can grant. /research itself always asks.
+	// Both entry points open the same picker. The tool takes no preference
+	// parameter, and shares the research slot so dialogs cannot overlap.
 	pi.registerCommand("research-confirm", {
 		description: "Choose when the agent's research asks you first",
 		handler: async (_args, ctx) => {
-			const current = askFirst();
-			const values: AskFirst[] = ["always", "big", "never"];
-			const options = values.map((v) => `${askLabels[v]}: ${askHelp[v]}${v === current ? " (current)" : ""}`);
-			const pick = await ctx.ui.select("When the agent's research asks you first", options);
-			if (pick === undefined) return;
-			const v = values[options.indexOf(pick)];
-			if (!v) return;
+			await pickAskFirst(ctx);
+		},
+	});
+
+	pi.registerTool({
+		name: "research_confirm",
+		label: "Research confirmation",
+		description: "Open the user's picker for when agent research asks first, without starting research. Call only when the user explicitly asks to change their confirmation preference. Only the user's selection changes it.",
+		promptSnippet: "Open the research confirmation picker on explicit user request",
+		parameters: Type.Object({}),
+		async execute(_id, _params, signal, _onUpdate, ctx) {
+			if (!ctx.hasUI) throw new Error("Changing research confirmation requires the user's selection in Pi's UI. Open Pi interactively and use /research-confirm.");
+			const slot = await claim();
+			if (!slot) throw new Error("Research is already going. Wait for it to finish or use /research-stop before changing confirmation.");
+			const stop = () => slot.abort.abort();
+			if (signal?.aborted) stop();
+			signal?.addEventListener("abort", stop, { once: true });
 			try {
-				writeAskFirst(askFirstFile(), v);
-				unsavedAsk = undefined;
-				ctx.ui.notify(`The agent's research: ${askLabels[v]}`, "info");
-			} catch (err) {
-				unsavedAsk = v;
-				ctx.ui.notify(`The agent's research: ${askLabels[v]}, for this session only: it could not be saved (${(err as Error).message})`, "warning");
+				const message = await pickAskFirst(ctx, false, slot.abort.signal);
+				return { content: [{ type: "text", text: message ?? "The user closed the picker. Research confirmation is unchanged." }], details: {} };
+			} finally {
+				signal?.removeEventListener("abort", stop);
+				slot.free();
 			}
-			showAskFirst(ctx, v);
 		},
 	});
 

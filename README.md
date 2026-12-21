@@ -269,7 +269,10 @@ Or copy `skills/deep-research/` into the agent's skills directory.
 tool with live progress, clarifying questions and plan review in Pi's
 dialogs, a `/research` command, follow-up questions with
 `research_ask`, and `research_kb` to search what earlier runs saved: you
-tick the pages to read again before a run starts. Its model calls go by
+tick the pages to read again before a run starts. On the first interactive
+agent research call, choose when research asks you first. Change the
+preference from the agent's settings screen, with `/research-confirm`,
+or by asking Pi to open the picker. Its model calls go by
 default to the model you use in Pi, through Pi's own sign-in, so drsh needs
 no model setup of its own:
 

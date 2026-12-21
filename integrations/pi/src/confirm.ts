@@ -1,7 +1,7 @@
 // When an agent's deep_research call asks the user first: the user's
 // setting, kept across sessions, and what it means for one call. The
 // setting is the user's permission to spend without being asked, so only
-// /research-confirm changes it; no tool parameter reaches it.
+// an explicit UI choice changes it; no tool parameter reaches it.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -22,6 +22,12 @@ export const askHelp: Record<AskFirst, string> = {
 };
 
 export const askDefault: AskFirst = "big";
+
+export const askChoices: readonly AskFirst[] = ["always", "big", "never"];
+
+export function stepAskFirst(v: AskFirst, dir: 1 | -1): AskFirst {
+	return askChoices[(askChoices.indexOf(v) + dir + askChoices.length) % askChoices.length];
+}
 
 // depthOrder is the depths from lightest to heaviest. drsh's settings list
 // them in menu order (instant last), which says nothing of weight; a depth

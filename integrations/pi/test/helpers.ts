@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Api, AssistantMessage, AssistantMessageEvent, Context, Model, SimpleStreamOptions, ToolCall, Usage } from "@earendil-works/pi-ai";
 import type { Theme } from "@earendil-works/pi-coding-agent";
+import { writeAskFirst } from "../src/confirm.ts";
 import { parseLine, type DrshEvent } from "../src/events.ts";
 import { parseSettings } from "../src/settings.ts";
 
@@ -17,6 +18,9 @@ process.env.DEEP_RESEARCH_PI_RUNS = join(cache, "runs");
 // The /research-confirm choice goes in the config folder: one of the
 // test's own, never the user's.
 process.env.XDG_CONFIG_HOME = join(cache, "config");
+// Most tests exercise a session after onboarding. First-use tests get
+// their own empty config folder.
+writeAskFirst(join(process.env.XDG_CONFIG_HOME, "deep-research-pi", "ask-first.json"), "big");
 process.on("exit", () => rmSync(cache, { recursive: true, force: true }));
 
 export const here = dirname(fileURLToPath(import.meta.url));

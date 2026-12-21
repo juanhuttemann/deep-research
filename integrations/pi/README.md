@@ -82,8 +82,8 @@ fact-checked. The depth's help says what a run does at each depth.
 
 ## When the agent asks first
 
-`/research-confirm` picks when a run the agent starts shows you the
-settings screen and the plan review first:
+On its first research call in an interactive session, Pi's agent asks
+when you want to see the settings screen and the plan review first:
 
 - **Always ask me:** before every run (the plan review is skipped at
   instant, as always).
@@ -91,14 +91,22 @@ settings screen and the plan review first:
   start; standard and deep runs ask first.
 - **Don't ask me:** runs just start at any depth.
 
-The choice holds for every session. Pi's footer shows it whenever it is
-not "Always ask me". The agent cannot change it.
+Your choice is saved immediately and holds for every session. Closing the
+first picker cancels that run. Change it any time with the **ask before
+running** row below the model on an agent's settings screen, using the
+arrows or Enter. Changes there save immediately for future agent runs.
+Pi's footer shows the current choice and the `/research-confirm` shortcut.
+You can also ask Pi in chat to change when research asks first: the
+`research_confirm` tool opens the same picker, and only your selection
+changes the setting. Print and JSON sessions never show the picker or
+change the preference.
 
 A run that starts without asking shows its plan above the editor as it
 starts. Esc or `/research-stop` stops it, as any run. Its clarifying
 questions go to the agent, which answers them from the conversation or
 asks you. The agent is told the run started without asking, and at which
-depth and settings.
+depth and settings. The plan and the agent's result tell you how to
+change confirmation with `/research-confirm`.
 
 The settings screen still comes first, whatever you picked, when the run:
 
@@ -142,7 +150,7 @@ install.
 Runs are saved in `~/.cache/deep-research-pi/runs/` (your system's cache
 folder), never in your project. Set `DEEP_RESEARCH_PI_RUNS` to keep them in
 a folder the system will not clear, and `DRSH_BIN` to use another `drsh`.
-Your `/research-confirm` choice is saved apart from the runs, in
+Your research confirmation choice is saved apart from the runs, in
 `~/.config/deep-research-pi/ask-first.json` (your system's config folder),
 so moving the runs or clearing the cache keeps it.
 
