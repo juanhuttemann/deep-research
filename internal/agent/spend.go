@@ -12,8 +12,8 @@ import (
 // tokens, as the provider catalog lists it. The CLI resolves it: the agent
 // does not know the catalog, only the price. The zero value is a price
 // nobody knows (a subscription, a custom endpoint, a model the catalog does
-// not list or lists at 0, which is free and unknown alike there), and a run
-// with it shows no cost rather than $0.00.
+// not list or lists at 0, which is free and unknown alike there). OpenCode
+// Go reports the charges to its balance in each answer instead.
 type Pricing struct {
 	InPer1M  float64
 	OutPer1M float64
@@ -45,14 +45,17 @@ var ErrBudgetExceeded = errors.New("spending cap reached")
 // Spending is what a run has spent so far and the cap it runs under.
 type Spending struct {
 	Tokens int64
-	// CostUSD is the estimated cost of the run's priced calls, those of the
-	// steps before it included; 0 when none was priced.
+	// CostUSD is the cost of the run's priced calls, those of the steps
+	// before it included; 0 when none was priced.
 	CostUSD float64
 	// Priced is whether the next call is priced, and so whether a dollar
 	// cap can stop the run from here: a plan carried from a paid API into a
 	// run on a local model brings its cost, not a price for what follows.
 	Priced bool
-	Budget Budget
+	// ReportedCost means calls can be priced from their returned billing
+	// fields, even though there is no fixed per-token price for the run.
+	ReportedCost bool
+	Budget       Budget
 }
 
 // Exceeded is ErrBudgetExceeded, saying which cap, once s has reached
@@ -78,31 +81,48 @@ func micros(usd float64) int64 { return int64(math.Round(usd * 1e6)) }
 // first event and the setup beside the model (Setup.CostNote) say it.
 const UnpricedCapNotice = "max_cost_usd is set, but this model's price is unknown: only max_tokens can stop the run"
 
-// costUnenforced is Spending.Unenforced as the configuration tells it
-// before any call: the Claude Code subscription is unpriced until its limit
-// sends the calls to the API key.
-func (c Config) costUnenforced() bool {
-	return c.Budget.MaxCostUSD > 0 && (!c.Pricing.Known() || c.Provider == "claude" && useClaudeCode(c))
+// OpenCodeCapNotice describes a cap whose accounting depends on the
+// provider returning the billing fields on each balance-billed call.
+const OpenCodeCapNotice = "max_cost_usd counts OpenCode Go's reported balance charges. Calls without billing fields have unknown cost"
+
+// costNote is the spending warning as the configuration tells it before
+// any call, including transports whose pricing depends on the answer.
+func (c Config) costNote() string {
+	reported := c.Provider != "claude" && openCodeGo(c.OpenAIBaseURL)
+	subscription := c.Provider == "claude" && useClaudeCode(c)
+	priced := c.Pricing.Known() && !subscription && !reported
+	return (Spending{Budget: c.Budget, Priced: priced, ReportedCost: reported}).CostNote()
 }
 
-// Unenforced reports a cost cap set for a model with no known price: only
-// max_tokens can stop that run, and a reader who set a dollar cap must be
-// told.
+// Unenforced reports a cost cap set for a model with no fixed price.
+// The cap can still stop the run on carried costs or reported charges.
 func (s Spending) Unenforced() bool { return s.Budget.MaxCostUSD > 0 && !s.Priced }
+
+// CostNote describes the limits of the dollar cap before a run starts.
+func (s Spending) CostNote() string {
+	if !s.Unenforced() {
+		return ""
+	}
+	if s.ReportedCost {
+		return OpenCodeCapNotice
+	}
+	return UnpricedCapNotice
+}
 
 // Spending is what the run has spent so far. Like SetUsage it is not part
 // of Assistant: a view that cannot ask shows no cost.
 func (a *impl) Spending() Spending {
 	a.costMu.Lock()
 	defer a.costMu.Unlock()
-	return Spending{Tokens: a.tokens.Load(), CostUSD: a.cost, Budget: a.budget, Priced: a.pricingNow().Known()}
+	return Spending{Tokens: a.tokens.Load(), CostUSD: a.cost, Budget: a.budget,
+		Priced: a.pricingNow().Known(), ReportedCost: a.reportedCost}
 }
 
 // pricingNow is the price of the transport the next call goes to: none on
 // the Claude Code subscription, whose plan pays for it, until its usage
 // limit moves the calls to the API key, which the catalog prices.
 func (a *impl) pricingNow() Pricing {
-	if a.subscription != nil && !a.subscription.limited.Load() {
+	if a.reportedCost || a.subscription != nil && !a.subscription.limited.Load() {
 		return Pricing{}
 	}
 	return a.pricing

@@ -14,6 +14,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- OpenCode Go charges to the pay-as-you-go balance now count toward the run's
+  cost and `max_cost_usd` when the response reports them. Plan-covered calls
+  and calls without billing fields add no cost. The setup and run warn that
+  the dollar cap depends on the returned billing fields.
+
 - Answers to the clarifying questions are no longer lost when the plan step
   fails after them, as when the questions' own call crosses a spending cap:
   the run saves them as `<stem>.<id>.answers.json` in the reports

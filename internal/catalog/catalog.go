@@ -233,7 +233,7 @@ func parsed(b []byte) []Provider {
 // ps answers there with that model or the catalog lists it at 0, which is
 // free and unknown alike. A subscription is never priced, the Claude Code
 // entry nor a plan the catalog lists with per-token prices (subscriptions):
-// its tokens are paid for by the plan, not one by one.
+// its listed rates do not establish the price of an individual call.
 func Price(ps []Provider, baseURL, model string) (in, out float64, ok bool) {
 	want := sameEndpoint(baseURL)
 	for _, p := range ps {
@@ -252,7 +252,8 @@ func Price(ps []Provider, baseURL, model string) (in, out float64, ok bool) {
 // subscriptions are the catalog's providers paid by a monthly plan with an
 // allowance, whose listed per-token prices are not what a call costs.
 // OpenCode Go bills per token only past the allowance, and only with its
-// "Use balance" turned on. Z.AI's and Zhipu's coding endpoints are the GLM
+// "Use balance" turned on (the agent reads its reported balance charges).
+// Z.AI's and Zhipu's coding endpoints are the GLM
 // Coding Plan, whose quota is all their calls draw on; Zhipu's general
 // endpoint (zhipu) is billed per token and stays priced.
 var subscriptions = map[string]bool{"opencode-go": true, "zai": true, "zhipu-coding": true}

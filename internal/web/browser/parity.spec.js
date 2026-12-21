@@ -455,8 +455,17 @@ test("[cost-note] a cost cap the model cannot be held to is said beside it", asy
   const note = "max_cost_usd is set, but this model's price is unknown: only max_tokens can stop the run";
   await openSetup(page, { cost_note: note });
   await expect(page.locator("#setup-cost")).toBeVisible();
-  await expect(page.locator("#setup-cost")).toHaveText("cost capnot enforced");
+  await expect(page.locator("#setup-cost")).toHaveText("cost capwarning");
   await expect(page.locator("#setup-cost")).toHaveAttribute("title", note);
+});
+
+test("[cost-note] OpenCode Go explains the conditional cap on setup and in the live run", async ({ page }) => {
+  const note = "max_cost_usd counts OpenCode Go's reported balance charges. Calls without billing fields have unknown cost";
+  await openSetup(page, { cost_note: note });
+  await expect(page.locator("#setup-cost")).toBeVisible();
+  await expect(page.locator("#setup-cost")).toHaveAttribute("title", note);
+  await serve(page, before(e => e.type === "report"), [{ type: "info", phase: "Plan", code: "unpriced-cap", detail: note, time: run[0].time }]);
+  await expect(page.locator("#throttles .cost-cap")).toHaveText("! " + note);
 });
 
 test("[cost-note] a live run keeps the notice above the limit lines, and the next run starts without it", async ({ page }) => {

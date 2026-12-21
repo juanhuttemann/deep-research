@@ -110,7 +110,9 @@ func warnUnpricedCap(cmd *cobra.Command, a agent.Assistant) {
 	if jsonl || cmd.Annotations[startScreenRuns] != "" {
 		return
 	}
-	if s, ok := a.(interface{ Spending() agent.Spending }); ok && s.Spending().Unenforced() {
-		fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+agent.UnpricedCapNotice)
+	if s, ok := a.(interface{ Spending() agent.Spending }); ok {
+		if note := s.Spending().CostNote(); note != "" {
+			fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+note)
+		}
 	}
 }

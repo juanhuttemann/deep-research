@@ -57,8 +57,8 @@ func startSpending(a agent.Assistant, sink Sink, handed agent.StageStats) {
 	if !ok {
 		return
 	}
-	if s.Unenforced() {
-		sink.Emit(Event{Type: Info, Phase: planStageName, Code: UnpricedCap, Detail: UnpricedCapNotice})
+	if note := s.CostNote(); note != "" {
+		sink.Emit(Event{Type: Info, Phase: planStageName, Code: UnpricedCap, Detail: note})
 	}
 	// The counters start from the carried totals now, not at the next
 	// model call: the page resets them when a reviewed plan starts, and a

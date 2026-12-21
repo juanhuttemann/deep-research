@@ -771,6 +771,7 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 		return nil, nil, errors.New("no API key (set OPENAI_API_KEY)")
 	}
 	impl.model, impl.baseURL, impl.harness = cfg.OpenAIModel, cfg.OpenAIBaseURL, cfg.harness()
+	impl.reportedCost = openCodeGo(cfg.OpenAIBaseURL)
 	impl.keyEnv, impl.urlEnv = "OPENAI_API_KEY", "OPENAI_BASE_URL"
 	impl.params = openAIParams
 
@@ -885,6 +886,9 @@ type impl struct {
 	// calls run in parallel across sub-agents, so it is updated atomically.
 	tokens  atomic.Int64
 	pricing Pricing
+	// reportedCost is set for Go, where only balance charges cost money
+	// and each completion reports its own price.
+	reportedCost bool
 	// cost is the estimated cost so far, each call priced by the transport
 	// that served it. Under costMu, apart from usageMu: the usage callback
 	// reads it while usageMu is held.
@@ -1934,9 +1938,8 @@ func (p *partialText) add(messages int, s string) string {
 }
 
 // addUsage folds one response's provider-reported token usage into the running
-// total, and returns what it cost, priced as viaAPI says the attempt was
-// served (pricingFor). Providers that report no usage add nothing rather
-// than an estimate.
+// total, and returns what it cost, priced by the transport that served the
+// attempt (pricingFor) or Go's reported balance charge.
 func (a *impl) addUsage(resp *agent.Response, viaAPI bool) float64 {
 	u := resp.Usage()
 	n := u.TotalTokenCount
@@ -1949,9 +1952,13 @@ func (a *impl) addUsage(resp *agent.Response, viaAPI bool) float64 {
 	// reached, or a view's count went back.
 	a.usageMu.Lock()
 	defer a.usageMu.Unlock()
-	cost := a.price(a.pricingFor(viaAPI).cost(u.InputTokenCount, u.OutputTokenCount))
+	usd := a.pricingFor(viaAPI).cost(u.InputTokenCount, u.OutputTokenCount)
+	if a.reportedCost {
+		usd = openCodeCost(resp.RawRepresentation)
+	}
+	cost := a.price(usd)
 	total := a.tokens.Add(n)
-	if n > 0 && a.usagef != nil {
+	if (n > 0 || cost > 0) && a.usagef != nil {
 		a.usagef(int(total))
 	}
 	return cost

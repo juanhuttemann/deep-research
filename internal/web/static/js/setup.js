@@ -365,7 +365,7 @@ function scraperSet() {
   const p = (setup && setup.pages) || "";
   return !!p && !["none", "snippets only", "page text included"].includes(p) && !p.startsWith("not usable");
 }
-// showCostNote warns beside the model that the cost cap cannot stop it, as
+// showCostNote warns beside the model about limits on the cost cap, as
 // the terminal's start screen does under its chips (costNoteRows).
 function showCostNote(note) {
   $("setup-cost").hidden = !note;

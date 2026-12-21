@@ -2949,3 +2949,24 @@ func TestRequestsGoByTheEnvironmentOfTheirLoad(t *testing.T) {
 		asks(first, last1, last2, "", "", "")
 	}
 }
+
+// Go's allowance and list price are not balance charges. Even a response
+// with positive cost and no billing source cannot establish a charge.
+func TestOpenCodeGoBalanceChargesReachCap(t *testing.T) {
+	usages := []string{
+		`{"prompt_tokens":100,"completion_tokens":25,"cost":0,"opencode":{"billing_source":"go","list_cost":0.5,"allowance":0.3}}`,
+		`{"prompt_tokens":100,"completion_tokens":25,"cost":0.5,"opencode":{"billing_source":"go-plus"}}`,
+		`{"prompt_tokens":100,"completion_tokens":25}`,
+		`{"prompt_tokens":100,"completion_tokens":25,"cost":0.5}`,
+		`{"prompt_tokens":100,"completion_tokens":25,"opencode":{"billing_source":"balance","list_cost":0.5}}`,
+		`{"prompt_tokens":100,"completion_tokens":25,"cost":0.125,"opencode":{"billing_source":"balance","list_cost":0.5}}`,
+		`{"prompt_tokens":100,"completion_tokens":25,"cost":0.25,"opencode":{"billing_source":"balance"}}`,
+	}
+	for _, path := range []string{"/zen/go/v1", "/inference/go/openai/v1"} {
+		for _, streamed := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/stream=%t", path, streamed), func(t *testing.T) {
+				testGoBilling(t, path, streamed, usages)
+			})
+		}
+	}
+}

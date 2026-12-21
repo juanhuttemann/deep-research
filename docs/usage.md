@@ -287,7 +287,7 @@ runs it.
 | `--concurrency N` | `0` | searches at once for this run, 1 up to the configured `concurrency` (`0` takes that value); below 3 it also limits model calls, otherwise up to 8. A value above the configured one is refused: raise `concurrency` in `config.yaml` to allow more. Allowed with `--plan` (over the plan's) and `--resume`, not with `--replay`. Both limits also drop on their own on a 429; see [Rate limits](configuration.md#rate-limits) |
 | `--effort LEVEL` | `auto` | cap how hard each pipeline phase reasons for this run: `auto` (keep each phase's configured `reasoning_effort`), `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Phases left at `default` or configured higher take this level; phases already configured lower (such as `plan`, `clarify` and `follow_up` at `low` under `--effort high`) stay lower, and post-run `chat` stays on `reasoning_effort.chat`. Untouched by `--mode instant`; carried on plans (`--plan-only`) and checkpoints (`--resume`), and allowed beside `--plan`, `--resume` and `--replay` to override |
 | `--max-tokens N` | `0` | stop this run's model calls once it has used N tokens, and deliver a report from what it gathered, marked incomplete; `0` keeps `max_tokens` from the config. See [Spending caps](#spending-caps) |
-| `--max-cost-usd N` | `0` | the same cap on the run's estimated cost in US dollars; `0` keeps `max_cost_usd`. It cannot stop a model with no known price, which the run says before its first model call |
+| `--max-cost-usd N` | `0` | the same cap on the run's cost in US dollars. `0` keeps `max_cost_usd`. OpenCode Go counts reported balance charges. The run warns before its first model call when costs may be unknown |
 | `--clarify-only` | off | ask the clarifying questions, print them as JSON (under `--jsonl`, as the `clarify` event) and stop before planning |
 | `--refine TEXT` | — | change the plan given with `--plan` as asked in words, print the new one (under `--jsonl`, as the `plan` event) and stop before the research; not with `--resume`, `--replay` or `--trace` |
 | `--answers JSON\|FILE\|-` | — | plan for these answers instead of asking: the JSON `--clarify-only` printed, with `answers` filled in, inline (it starts with `{`), in a file, or on stdin with `-` |
@@ -322,7 +322,7 @@ price, each by where that call went, whatever the others running beside it
 did. A call on its way to the API key after the cap was reached is stopped
 before the request. A model with no known price (a local or custom endpoint, a model the
 catalog lists at 0 or not at all) shows no cost rather than `$0.00`, and so
-do OpenCode Go, the GLM Coding Plan (the Z.AI and Zhipu Coding entries) and
+do the GLM Coding Plan (the Z.AI and Zhipu Coding entries) and
 MiniMax with an M Plan key (`sk-cp-…`), whose plans pay for their calls
 whatever per-token prices the catalog lists; MiniMax with any other key is
 priced. The base URL is matched with or without a final `/v1`
@@ -330,6 +330,15 @@ priced. The base URL is matched with or without a final `/v1`
 `https://api.deepseek.com/v1`). The
 `.json` artifact, the history and the `token` and `report` events carry it
 as `cost_usd`, absent when unknown.
+
+OpenCode Go counts the amount charged to the pay-as-you-go balance when
+Use balance is enabled and the provider reports `usage.cost` with
+`usage.opencode.billing_source` equal to `balance`. Calls covered by the
+plan and calls without these billing fields add no cost. The bundled
+`https://opencode.ai/zen/go/v1` and the documented
+`https://opencode.ai/inference/go/openai/v1` chat bases both use this
+accounting. The provider's reported balance charges count toward
+`max_cost_usd` as each call ends.
 
 `max_tokens` and `max_cost_usd` in `config.yaml` (or `--max-tokens` and
 `--max-cost-usd` for one run) cap what a run spends. Usage arrives when a
@@ -360,8 +369,9 @@ run starts from what its plan cost, not from what the interrupted run spent
 after it.
 
 A dollar cap on a model with no known price, or on the Claude Code
-subscription, cannot be enforced (only `max_tokens` can stop that run). It
-is said before any model call: beside the model on the start screen and the
+subscription, cannot be enforced from those calls alone. OpenCode Go has
+a conditional dollar cap, which depends on receiving billing fields.
+The run warns before any model call beside the model on the start screen and the
 serve page, and as the run's first event (an `info` event with `code`
 `unpriced-cap`, in every step, `--jsonl` included), which the live frame
 keeps in yellow under the tree. Every run but a `--jsonl` one also prints

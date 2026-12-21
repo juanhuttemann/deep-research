@@ -587,6 +587,14 @@ wrappers) reports the total. The UI puts the figure on the `Token` events
 it emits per call and on the `Report` event; the Driver stamps it on the
 result, and from there on the `.json` and the history.
 
+OpenCode Go has no fixed catalog price. `impl.addUsage` instead reads
+the native OpenAI completion or final stream usage retained in the
+framework's `Response.RawRepresentation`. `openCodeCost` takes the USD
+charge only when the billing source is `balance`, for both the legacy
+Go and Console inference endpoints. The per-attempt cost then flows
+through the same stage totals and caps. `Spending.CostNote` tells each
+surface that Go's cap depends on returned billing fields.
+
 A run made in steps (clarify, plan, run: how serve and `--plan-only` run
 it) is one run to the counters: `ui.Run` hands what the earlier steps cost
 (`Options.handedCost`, already carried into the Plan stage) to the

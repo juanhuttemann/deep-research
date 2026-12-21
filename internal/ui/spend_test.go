@@ -135,11 +135,12 @@ func (c *carrier) CarrySpending(s agent.StageStats) {
 func TestUnpricedCostCapIsAnnouncedFirst(t *testing.T) {
 	for _, tc := range []struct {
 		spent agent.Spending
-		want  bool
+		note  string
 	}{
-		{agent.Spending{Budget: agent.Budget{MaxCostUSD: 1}}, true},
-		{agent.Spending{Priced: true, Budget: agent.Budget{MaxCostUSD: 1}}, false},
-		{agent.Spending{Budget: agent.Budget{MaxTokens: 1000}}, false},
+		{agent.Spending{Budget: agent.Budget{MaxCostUSD: 1}}, UnpricedCapNotice},
+		{agent.Spending{ReportedCost: true, Budget: agent.Budget{MaxCostUSD: 1}}, agent.OpenCodeCapNotice},
+		{agent.Spending{Priced: true, Budget: agent.Budget{MaxCostUSD: 1}}, ""},
+		{agent.Spending{Budget: agent.Budget{MaxTokens: 1000}}, ""},
 	} {
 		a := &spender{fakeAssistant: &fakeAssistant{questions: twoQuestions}, spent: tc.spent}
 		var stdout bytes.Buffer
@@ -149,10 +150,10 @@ func TestUnpricedCostCapIsAnnouncedFirst(t *testing.T) {
 		}
 		out := stdout.String()
 		note, asked := strings.Index(out, `"code":"unpriced-cap"`), strings.Index(out, `"type":"clarify"`)
-		if (note >= 0) != tc.want {
-			t.Errorf("spending %+v: notice on the stream = %v, want %v:\n%s", tc.spent, note >= 0, tc.want, out)
+		if (note >= 0) != (tc.note != "") {
+			t.Errorf("spending %+v: notice on the stream = %v, want %q:\n%s", tc.spent, note >= 0, tc.note, out)
 		}
-		if tc.want && (asked < 0 || note > asked || !strings.Contains(out, UnpricedCapNotice)) {
+		if tc.note != "" && (asked < 0 || note > asked || !strings.Contains(out, tc.note)) {
 			t.Errorf("the notice did not come before the clarify call's questions:\n%s", out)
 		}
 	}

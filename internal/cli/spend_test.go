@@ -200,7 +200,7 @@ func TestSessionSaysTheRunsCostCap(t *testing.T) {
 }
 
 // A run on OpenCode Go's plan, which the catalog lists with per-token
-// prices, has no price, and a dollar cap on it is said not to hold.
+// prices, has no fixed price, and the dollar cap relies on reported charges.
 func TestSubscriptionPlanCapIsUnenforced(t *testing.T) {
 	var goBase string
 	for _, p := range catalog.Embedded() {
@@ -215,8 +215,8 @@ func TestSubscriptionPlanCapIsUnenforced(t *testing.T) {
 	if cfg.Pricing = pricing(cfg, catalog.Embedded()); cfg.Pricing.Known() {
 		t.Errorf("OpenCode Go priced at %+v", cfg.Pricing)
 	}
-	if got := cfg.Describe().CostNote; got != agent.UnpricedCapNotice {
-		t.Errorf("cost note = %q, want the unpriced-cap notice", got)
+	if got := cfg.Describe().CostNote; got != agent.OpenCodeCapNotice {
+		t.Errorf("cost note = %q, want the Go balance-cap notice", got)
 	}
 }
 
