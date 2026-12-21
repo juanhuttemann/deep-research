@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-21
+
 ### Fixed
 
 - Pi opens the research approval picker from chat only for an explicit

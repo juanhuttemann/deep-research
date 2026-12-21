@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.64.1] - 2026-12-21
+
 ### Fixed
 
 - `drsh doctor` checks a configured `browser_path` by starting the browser
