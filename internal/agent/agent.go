@@ -901,7 +901,7 @@ type impl struct {
 	noEffortFlag atomic.Bool
 	timeout      time.Duration
 	retries      int
-	// now dates every call (dated); nil is the wall clock.
+	// now dates every call (dated) and times queued waits; nil is the wall clock.
 	now func() time.Time
 	// tokens is the provider-reported usage summed across every call. Model
 	// calls run in parallel across sub-agents, so it is updated atomically.
@@ -1141,6 +1141,13 @@ func (t *tries) next(err error, limited bool, retries int) bool {
 	return t.failed <= retries
 }
 
+func (a *impl) clockNow() time.Time {
+	if a.now != nil {
+		return a.now()
+	}
+	return time.Now()
+}
+
 // admittedAttempt is attempt n of a call, once the model limit admits it:
 // every attempt waits its turn, a retry included, so a retry after a 429
 // waits under the lowered limit and its cooldown instead of rejoining the
@@ -1148,19 +1155,19 @@ func (t *tries) next(err error, limited bool, retries int) bool {
 // attempt cost goes to its stage (WithStage), and its outcome to the limit.
 func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt string, budget time.Duration,
 	open openAttempt, opts []agent.Option, n int) (*agent.Response, error) {
-	asked := time.Now()
+	asked := a.clockNow()
 	slot, err := a.acquireModel(ctx)
 	if err != nil {
 		// Cancelled while queued: the wait was the stage's, the attempt
 		// never happened.
-		stageOf(ctx).queuedOnly(time.Since(asked))
+		stageOf(ctx).queuedOnly(a.clockNow().Sub(asked))
 		return nil, err
 	}
 	// Checked again once admitted: calls queued for the limit all passed
 	// callWith's check before the one ahead of them crossed the cap.
 	if capped := a.overBudget(); capped != nil {
 		slot.Done(limit.Unsent, 0)
-		stageOf(ctx).queuedOnly(time.Since(asked))
+		stageOf(ctx).queuedOnly(a.clockNow().Sub(asked))
 		return nil, capped
 	}
 	rec := attemptRecord{first: n == 0}

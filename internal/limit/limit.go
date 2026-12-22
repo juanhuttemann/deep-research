@@ -637,8 +637,8 @@ type Stats struct {
 	// RateLimited counts the 429s, dampened or not.
 	RateLimited int
 	// Start, Limit and Lowest are the limit at the start, now, and at its
-	// lowest; Ceiling is the most it may reach.
-	Start, Limit, Lowest, Ceiling int
+	// lowest; Ceiling is the most it may reach; Queued is waiters in line.
+	Start, Limit, Lowest, Ceiling, Queued int
 }
 
 // Stats is what the limiter saw so far.
@@ -648,7 +648,7 @@ func (l *Limiter) Stats() Stats {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return Stats{Used: l.used, RateLimited: l.limited, Start: l.start, Limit: l.limit, Lowest: l.lowest, Ceiling: l.ceiling}
+	return Stats{Used: l.used, RateLimited: l.limited, Start: l.start, Limit: l.limit, Lowest: l.lowest, Ceiling: l.ceiling, Queued: len(l.waiters)}
 }
 
 // Lower brings the ceiling down to n, and the limit with it when it is

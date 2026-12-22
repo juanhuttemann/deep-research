@@ -469,9 +469,32 @@ func TestCancelledWaitIsQueuedTime(t *testing.T) {
 	}
 	defer hold.Done(limit.Success, 0)
 	st := NewStage("Fact-Check", time.Now())
-	ctx, cancel := context.WithTimeout(WithStage(context.Background(), st), 150*time.Millisecond)
+	var clockMu sync.Mutex
+	cur := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	a.now = func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		return cur
+	}
+	ctx, cancel := context.WithCancel(WithStage(context.Background(), st))
 	defer cancel()
-	if _, err := a.FactCheck(ctx, "claims"); err == nil {
+	done := make(chan error, 1)
+	go func() {
+		_, err := a.FactCheck(ctx, "claims")
+		done <- err
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for a.limits.model.Stats().Queued == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("call did not queue behind held slot")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	clockMu.Lock()
+	cur = cur.Add(150 * time.Millisecond)
+	clockMu.Unlock()
+	cancel()
+	if err := <-done; err == nil {
 		t.Fatal("a call that never got a slot answered")
 	}
 	if s := st.Stats(); s.QueuedMS < 150 || s.Attempts != 0 || p.calls.Load() != 0 {
