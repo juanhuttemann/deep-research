@@ -15,6 +15,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Changed
 
+- The README opens with what drsh is and how to start, and links to the
+  guides on drsh.app for the details. It now lists the images setting and
+  gives the current number of model requests a run makes.
 - The architecture page is about a quarter of its old length, with a section
   for each phase of a run.
 - The Getting started, Claude Code and Local models pages have clearer

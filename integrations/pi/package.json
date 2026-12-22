@@ -1,7 +1,7 @@
 {
   "name": "@juanhuttemann/pi-deep-research",
   "version": "0.20.0",
-  "description": "Ask Pi a research question and get a cited report, its claims checked against the pages it read. Review the plan, watch it work, ask follow-ups, and search what your earlier research found",
+  "description": "Free, open-source deep research CLI that checks claims against the pages it read and saves a cited report. This extension runs it inside Pi.",
   "keywords": [
     "pi-package",
     "pi-extension",

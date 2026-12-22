@@ -8,6 +8,11 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Changed
+
+- The package description and README open with what drsh is: a free,
+  open-source deep research CLI that checks claims against the pages it read.
+
 ## [0.20.0] - 2026-12-22
 
 ### Added

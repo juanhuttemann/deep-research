@@ -1,8 +1,9 @@
 # @juanhuttemann/pi-deep-research
 
-Ask [Pi](https://pi.dev) a research question and get a cited report, its
-claims checked against the pages it read. Review the plan, watch it work,
-ask follow-ups, and search what your earlier research found.
+drsh is a free, open-source deep research CLI that checks claims against the
+pages it read and saves a cited report. This extension runs it inside
+[Pi](https://pi.dev): review the plan, watch it work, ask follow-ups, and
+search what your earlier research found.
 
 ![Deep research for Pi: you ask, you approve the settings and the plan, or refine it in words, sub-agents search and read in parallel, the fact-check judges each claim against the pages, and Pi answers with citations, on Pi’s own model by default. Saved runs form a knowledge base that research_kb searches; a new run tries the pages you tick again, live](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-cover.png)
 
@@ -12,8 +13,8 @@ ask follow-ups, and search what your earlier research found.
 pi install npm:@juanhuttemann/pi-deep-research
 ```
 
-The research is done by [deep-research](https://github.com/juanhuttemann/deep-research)
-(`drsh`), on Pi's own model by default. If `drsh` is missing, the extension
+The research is done by [drsh](https://github.com/juanhuttemann/deep-research),
+on Pi's own model by default. If `drsh` is missing, the extension
 offers to install it, or install it yourself:
 
 ```sh

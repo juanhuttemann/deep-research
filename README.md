@@ -1,9 +1,21 @@
-# deep-research
+# drsh: deep research CLI
 
-Deep research that checks its own claims, from your terminal, your browser
-or your coding agent. `drsh` plans the question, reads the web in parallel,
-checks each claim against the text of the pages it read, and saves a cited
-report as Markdown, PDF and JSON.
+drsh is a free, open-source deep research CLI for people who need answers they
+can check. Ask a question in your terminal, your browser or your coding agent.
+It plans the research, reads the web in parallel and saves a cited report as
+Markdown, PDF and JSON.
+
+What makes it different: before it writes the report, drsh checks the claims
+against the text of the pages it read. A conclusion that fails the check is
+kept out of the answer, and you can inspect every verdict and quote.
+
+```sh
+curl -fsSL https://drsh.app/install.sh | bash   # Linux, macOS, WSL2, Termux
+drsh setup                                      # choose a model and a search
+drsh -p "What are the latest advances in fusion energy?"
+```
+
+On Windows, use the [PowerShell installer](#quick-install).
 
 <div align="center">
 
@@ -16,18 +28,17 @@ report as Markdown, PDF and JSON.
 
 </div>
 
-[Website](https://drsh.app/) · [Install](#quick-install) · [See a run](#what-a-run-looks-like) · [Use it from an agent](#use-it-from-an-agent)
+[Website](https://drsh.app/) · [Install](#quick-install) · [See a run](#what-a-run-looks-like) · [Use it from an agent](#use-it-from-an-agent) · [Documentation](#documentation)
 
 ![How a run works: the question is planned into sub-topics, which you can refine, each a thread of pages read in parallel, with optional follow-up searches; the pages become claims, the fact-check marks each supported, partial or contradicted, and only what passed reaches the cited report. Saved runs form a knowledge base: drsh kb check and kb search look through them, and --revisit has a new run try the pages you pick again, live](docs/images/pipeline.svg)
 
-- **Free by default.** OpenRouter's free models and public SearXNG search: a
-  free key is all it needs. If a search fails, or you turn search off, the
-  model suggests pages and drsh fetches them itself.
-- **Nothing passes as read that was not.** Reports mark sources that were
-  `snippet only` or `never fetched`, and instant answers, which skip the
-  fact-check, as unchecked.
+- **Free by default.** It uses OpenRouter's free models and public SearXNG
+  search, so a free key is all it needs.
+- **It says what it did not read.** Reports mark sources that were
+  `snippet only` or `never fetched`. Instant answers skip the fact-check and
+  are marked unchecked.
 - **Your past runs stay searchable, offline.** `drsh kb search` needs no key
-  or model; `--revisit` has a new run try a saved page again, live.
+  or model.
 
 ## Quick install
 
@@ -43,17 +54,19 @@ Windows (native, PowerShell; without the live terminal UI, see below):
 iex (irm https://drsh.app/install.ps1)
 ```
 
-Both fetch the latest release binary and verify its checksum; see
-[releases](https://github.com/juanhuttemann/deep-research/releases). After
-that, `drsh update` replaces it with each new release.
+Both fetch the latest [release](https://github.com/juanhuttemann/deep-research/releases)
+and verify its checksum. `drsh update` installs newer ones.
 
-The Windows installer adds its folder to your user `PATH`. `install.sh`
-leaves your shell's startup files alone and, where `~/.local/bin` is not on
-`PATH`, says how to add it; `DEEP_RESEARCH_MODIFY_PATH=1` (`curl … | env
-DEEP_RESEARCH_MODIFY_PATH=1 bash`) has it add the line itself, once, to
-`~/.bashrc` and bash's login file, `~/.zshrc` or fish's `conf.d/drsh.fish`,
-after a `# Added by the drsh installer` comment; delete that comment and
-the line under it to undo it. For other shells it only says how.
+The Windows installer adds its folder to your user `PATH`. `install.sh` does
+not edit your shell's startup files: if `~/.local/bin` is not on `PATH`, it
+says how to add it. To have it add the line for bash, zsh or fish:
+
+```sh
+curl -fsSL https://drsh.app/install.sh | env DEEP_RESEARCH_MODIFY_PATH=1 bash
+```
+
+To undo that, delete the `# Added by the drsh installer` comment and the line
+under it.
 
 From source (Go 1.27+):
 
@@ -63,12 +76,11 @@ cd deep-research
 make build
 ```
 
-The build stamps the version into a `drsh` binary in the repo root.
-Move it onto your `PATH` (or run it as `./drsh`) for the examples
-below.
+This puts a `drsh` binary in the repo root. Move it onto your `PATH`, or run
+it as `./drsh`.
 
-The live terminal UI is unix-only. Windows binaries work, but the run
-degrades to headless output: one log line per event, then the report.
+The live terminal UI needs Linux or macOS. On Windows a run prints one log line
+per event, then the report; `drsh serve` shows it live in your browser.
 
 ## Quick start
 
@@ -77,13 +89,11 @@ drsh setup
 drsh -p "What are the latest advances in fusion energy?"
 ```
 
-`drsh setup` asks for a model (a free OpenRouter key, no card, is at
-<https://openrouter.ai/keys>), a web search and page extraction, and saves
-nothing until you confirm. The default search needs no setup; the options are
-under [Search](#search).
+`drsh setup` asks for a model, a web search and a page reader, and saves
+nothing until you confirm. A free OpenRouter key (no card) is at
+<https://openrouter.ai/keys>. The default [search](#search) needs no setup.
 
-Something off? `drsh doctor` checks the model, search and scraper with one
-cheap request each.
+Something off? `drsh doctor` checks the model, search and page reader.
 
 ## What a run looks like
 
@@ -91,63 +101,44 @@ cheap request each.
 
 In the terminal:
 
-1. **Start screen** (a bare `drsh`): type the question. The row under the box
-   shows the run's settings that differ from their defaults. They are depth,
-   sub-topics, pages per topic, follow-ups, the report's format, words, PDF
-   pages and tables, and clarifying questions, each changed with its command
-   (`/mode deep`, `/topics 2`, `/follow-ups off`, `/format brief`, `/pages
-   10`, `/clarify off`).
+1. **Start screen** (a bare `drsh`): type the question. Commands such as
+   `/mode deep`, `/topics 2`, `/format brief`, `/pages 10` or `/images on`
+   change the run's settings.
 2. **Clarifying questions**, only when the question leaves open what to
-   research (which market, which kind, for whom): up to three, each a pick
-   of readings or your own answer, any of them skippable.
-3. **Research brief**: the planned sub-topics. The planner sizes the plan to
-   the question and says how it read it: a narrow question gets one or two
-   sub-topics, a multi-part one a sub-topic per part, a comparison one per
-   alternative. Say in words what to change (`p`), add, rename or delete
-   them, change the depth (`d`), turn the follow-up searches off (`f`), pick
-   the report's format (`t`) or answer the questions again (`c`), then press
-   Enter.
-4. **Live frame**: the pipeline stage, one row per parallel sub-agent, the
-   sources as they are read, and a status line for the model call in flight,
-   or a row for each of the fact-check's parallel calls.
-5. **Report**: rendered in the terminal and saved to `reports/` as `.md`,
-   `.pdf` and `.json`.
+   research. There are up to three, and you can skip any of them.
+3. **Research brief**: the planned sub-topics. Say in words what to change
+   (`p`), or edit them yourself. You can also change the depth (`d`),
+   follow-up searches (`f`), report format (`t`) and images (`i`), or answer
+   the questions again (`c`). Enter starts the research.
+4. **Live view**: each sub-topic, the sources as they are read, and the model
+   calls in progress.
+5. **Report**: shown in the terminal and saved to `reports/` as `.md`, `.pdf`
+   and `.json`.
 
-The report opens with the answer (for a choice: which option, under which
-conditions), then:
+The report opens with the answer. Below it are the reasoning with linked
+sources, the limits that could change the answer, a count of what the
+fact-check decided, and the sources, each marked if it was not read in full.
 
-- the comparison and reasoning, each claim linked to its source;
-- the limits that could change the answer, and searches that could settle them;
-- the fact-check in one line: how many claims were supported, partly supported,
-  contradicted or left without enough evidence, and each contradicted one named;
-- the sources, each one not read in full marked `snippet only` or
-  `never fetched`;
-- the model that wrote it, and which models a router actually served.
+A run that fails late still saves what it gathered, marked incomplete. If most
+searches came back empty, the report says so at the top.
 
-A run that fails late still saves what it gathered, marked incomplete. One
-whose searches mostly came back empty says so up front, with confidence
-`low`, and with fewer than three sources it stops before the analysis.
+Every setting, key and command is in the
+[CLI usage reference](https://drsh.app/docs/usage/).
 
 ### In the browser
 
-`drsh serve` runs the same pipeline from a page on localhost, in a light or a
-dark theme. Type the question and pick the same settings the terminal offers,
-then change the plan before the research: say in words what to change, or
-rename, add and remove sub-topics, and set the search each one runs, the depth
-and the follow-ups:
+`drsh serve` runs the same research from a page on localhost. Type the
+question, pick the settings and change the plan before it searches:
 
 ![The serve page's plan review for "How close are we to a room-temperature superconductor after LK-99?": the depth, follow-up and report format settings, a box to say in words what to change in the plan, and four sub-topics for what the planner read as a multi-part question, each with the search it will run](docs/images/web-plan.webp)
 
-The live frame shows each sub-agent with its sources, the follow-up searches,
-and the model's reasoning as it streams:
+Follow each sub-topic, its sources and the model's reasoning live:
 
 ![The live frame mid-analysis, under the run's title and its question: Plan and Research done, 25 sources split into 16 planned and 9 from follow-ups, seven numbered and coloured sub-agents complete including three follow-ups, and the model thinking through the analysis](docs/images/web-live.webp)
 
-When the run ends, the report opens below it, with the `.md`, `.pdf` and
-`.json` downloads in the header, a button that writes it again in another
-shape, and one that puts it beside another report of the same question. The audit shows
-what the fact-check decided: the statements that passed or were blocked,
-every claim's verdict, and the quote and page each rests on:
+When the run ends, open the audit to see what the fact-check decided: which
+statements passed or were blocked, every claim's verdict, and the quote and
+page behind it:
 
 ![The audit view: 2 statements passed and 4 blocked, 25 of 27 claims supported, the question as the analysis read it, a conclusion revised from an earlier one, and the inspector showing a supported claim about the ambient-pressure record, with its sources, one of them snippet only, the checker's assessment and the quote](docs/images/web-audit.jpg)
 
@@ -162,12 +153,9 @@ drsh kb show "CAPTURE_ID"    # one source: its saved text, quotes and verdicts
 drsh -p "question" --revisit "CAPTURE_ID"   # try that page again, live, in a new run
 ```
 
-Nothing an earlier run kept reaches a new run's model. With `--revisit` (up
-to ten pages, within the run's page budget) the run tries to read each page
-as it is now. A page that is read is
-checked with the rest; where one version of the built-in reader read it
-both times, the result says whether its text changed. Details:
-[docs/usage.md](docs/usage.md#kb).
+Nothing an earlier run saved reaches a new run's model. `--revisit` reads the
+page again as it is now. More in the
+[knowledge base reference](https://drsh.app/docs/usage/#kb).
 
 ## Search
 
@@ -184,7 +172,8 @@ both times, the result says whether its text changed. Details:
   snippets only, so the page reader below reads the pages.
 - **No search:** the model suggests URLs and drsh fetches them.
 
-Try the default; for regular use, run the local SearXNG.
+Try the default first. For regular use, run the local SearXNG: the
+[search and scraping guide](https://drsh.app/docs/services/) has the steps.
 
 `drsh setup scraper` picks what reads each result's full page, so a claim is
 checked against the page and not just its snippet:
@@ -198,22 +187,27 @@ checked against the page and not just its snippet:
 
 ### When a search fails
 
-When a search is refused, rate-limited, down or finds nothing on the subject,
-the model suggests up to three URLs and drsh keeps only the pages that load
-([details](docs/configuration.md#when-search-fails)). `--resume` finishes a run
-cut short, running only the searches that failed or never finished.
+If a search is refused or finds nothing on the subject, the model suggests up
+to three URLs and drsh keeps only the pages that load
+([details](docs/configuration.md#when-search-fails)). If a run is cut short,
+`--resume` runs only the searches that failed or never finished.
 
 ## Models
 
-`drsh setup model` lists OpenRouter, OpenAI, Anthropic and some thirty
-compatible providers (from [Catwalk](https://github.com/charmbracelet/catwalk)'s
-catalog), your Claude subscription through Claude Code, and a custom endpoint
-for a local server: see [Running drsh with local models](docs/local-models.md).
+`drsh setup model` lists OpenRouter, OpenAI, Anthropic and other compatible
+providers (from [Catwalk](https://github.com/charmbracelet/catwalk)'s catalog),
+your Claude subscription through Claude Code, and a custom endpoint for a
+[local model server](https://drsh.app/docs/local-models/) such as
+[Ollama](https://drsh.app/docs/ollama/). With a local model, web searches and
+page downloads still leave your machine.
 
 The default, `openrouter/free`, costs nothing and picks a free model per
-request, so every report records what served it. Free models are capped per
-minute and per day; a run with web search takes 4 to 14 model requests, and
-`drsh doctor` shows how many free requests an OpenRouter key has left today. On Claude: [docs/configuration.md](docs/configuration.md#claude).
+request, so every report records which model answered. Free models are capped
+per minute and per day. The planned steps of a run with web search, including
+one repair pass, take at most 15 model requests. A run can go over that: failed
+searches (the model then suggests pages), a second look for a quote, retries
+and [report images](docs/usage.md#report-images) each add requests.
+`drsh doctor` shows how many free requests your OpenRouter key has left today.
 
 ## Common commands
 
@@ -239,18 +233,18 @@ drsh doctor                              # check model, key, search
 drsh update                              # install the latest release
 ```
 
-Full flag reference, key bindings and export details: [docs/usage.md](docs/usage.md).
+Every flag, key and export option is in the
+[CLI usage reference](https://drsh.app/docs/usage/).
 
 ## Use it from an agent
 
 The repo ships an [Agent Skill](skills/deep-research/SKILL.md) that teaches a
-coding agent to run `drsh`, wait for the result and report the
-fact-checked answer with its sources. It first looks for an earlier run that
-covers the question and asks before starting another, and can revisit the
-saved pages you choose. The binary must be installed first.
+coding agent to run `drsh`, wait for the result and report the answer with its
+sources. It looks for an earlier run of the question first. Install the `drsh`
+binary before the skill.
 
-Claude Code (setup, an example and common problems are in the
-[Claude Code guide](docs/claude-code.md)):
+Claude Code (see the guide to
+[deep research in Claude Code](https://drsh.app/docs/claude-code/)):
 
 ```
 /plugin install deep-research --marketplace juanhuttemann/deep-research
@@ -265,22 +259,15 @@ npx skills add juanhuttemann/deep-research
 
 Or copy `skills/deep-research/` into the agent's skills directory.
 
-[Pi](https://pi.dev) has a native extension instead: a `deep_research`
-tool with live progress, clarifying questions and plan review in Pi's
-dialogs, a `/research` command, follow-up questions with
-`research_ask`, and `research_kb` to search what earlier runs saved: you
-tick the pages to read again before a run starts. On the first interactive
-agent research call, choose when research asks you first. Change the
-preference from the agent's settings screen, with `/research-confirm`,
-or by asking Pi to open the picker. Its model calls go by
-default to the model you use in Pi, through Pi's own sign-in, so drsh needs
-no model setup of its own:
+[Pi](https://pi.dev) has a native extension with live progress, plan review
+and follow-up questions in Pi's own dialogs. By default it uses the model you
+use in Pi, so drsh needs no model setup of its own:
 
 ```sh
 pi install npm:@juanhuttemann/pi-deep-research
 ```
 
-See [integrations/pi](integrations/pi/README.md).
+See the [Pi extension's README](integrations/pi/README.md).
 
 ## Configuration
 
@@ -294,8 +281,19 @@ Environment variables override what setup saved, for CI and one-off runs:
 OPENAI_MODEL=deepseek/deepseek-v4.1-flash drsh -p "question"
 ```
 
-The variables, timeouts, retries, concurrency and the trust boundaries for
-scraping and public search are in [docs/configuration.md](docs/configuration.md).
+Timeouts, retries, spending caps, concurrency and every variable are in the
+[configuration reference](https://drsh.app/docs/configuration/).
+
+## Documentation
+
+- [Install the drsh deep research CLI](https://drsh.app/docs/getting-started/)
+- [Deep research in Claude Code with drsh](https://drsh.app/docs/claude-code/)
+- [Run deep research with local models](https://drsh.app/docs/local-models/)
+- [Run deep research locally with Ollama](https://drsh.app/docs/ollama/)
+- [CLI usage: every command and flag](https://drsh.app/docs/usage/)
+- [Configuration: files, variables and defaults](https://drsh.app/docs/configuration/)
+- [Search and scraping: SearXNG, Firecrawl and hosted APIs](https://drsh.app/docs/services/)
+- [Architecture: how a run works](https://drsh.app/docs/architecture/)
 
 ## Development
 
