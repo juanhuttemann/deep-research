@@ -7,6 +7,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Added
 
+- A guide to running deep research locally with Ollama, at
+  [drsh.app/docs/ollama](https://drsh.app/docs/ollama/): pulling a model, the
+  context window, search, a first run, common problems, and what stays on your
+  machine and what doesn't.
 - drsh.app shows a page with links to the docs when an address does not exist.
 
 ### Changed

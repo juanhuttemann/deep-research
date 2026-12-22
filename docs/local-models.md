@@ -4,6 +4,9 @@ drsh works with a local server that speaks the OpenAI API: llama.cpp, vLLM,
 LM Studio or Ollama. The model runs on your machine. Web searches still go to
 your search service, and drsh still fetches pages from the web.
 
+New to local models? [Run deep research locally with Ollama](ollama.md) goes
+through one server step by step. This page covers what all of them share.
+
 ## Prerequisites
 
 - `drsh` installed ([Quick install](../README.md#quick-install)).
@@ -26,24 +29,25 @@ server's documentation if yours differs.
 | LM Studio | `lms load <model> --context-length 32768`, then `lms server start --port 1234` | `http://localhost:1234/v1` |
 | Ollama | `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` | `http://localhost:11434/v1` |
 
-If Ollama already runs as a service, set `OLLAMA_CONTEXT_LENGTH` in that
-service's environment and restart it instead of starting a second one.
+If Ollama is already running, see
+[Raise the context window](ollama.md#2-raise-the-context-window).
 
 ## Point drsh at it
 
 In a terminal:
 
 ```sh
-drsh setup
+drsh setup model
 ```
 
-Choose the custom endpoint, enter the base URL, pick a model from the list,
-and press Enter at the key prompt if your server takes none.
+Choose the custom endpoint, enter the base URL, press Enter at the key prompt
+if your server takes none, and pick a model from the list. Then press Enter on
+the review screen to save. `drsh setup search` changes the search.
 
 Or without the menus. The model ID is the one your server lists at `/models`:
 
 ```sh
-echo "" | drsh login --provider custom --base-url http://localhost:11434/v1 --model llama3.2:latest --key-stdin
+echo "" | drsh login --provider custom --base-url http://localhost:8080/v1 --model <model> --key-stdin
 drsh doctor
 ```
 
@@ -58,8 +62,7 @@ Start with an instant run. It makes one search and one model call, and is
 drsh --mode instant -p "What is a heat pump?"
 ```
 
-This was tried with Ollama and `llama3.2` (3B) on a laptop CPU: it took about
-two minutes. Then try a fact-checked run, one model call at a time:
+Then try a fact-checked run, one model call at a time:
 
 ```sh
 drsh --mode quick --concurrency 1 -p "How do heat pumps work in cold climates?"
