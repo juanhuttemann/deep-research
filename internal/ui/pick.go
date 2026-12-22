@@ -236,27 +236,41 @@ func (r *Renderer) RenderPick(sp pickSpec, text string, cursor int, shown []int,
 // pickLines is the picker, its rows scrolled to keep the highlighted one in
 // view.
 func (r *Renderer) pickLines() []string {
-	out := []string{r.heading(r.pickTitle, r.pickRight)}
-	if r.pickLead != "" {
-		out = append(out, "")
-		for _, l := range r.wrapNote(r.pickLead, r.width-4) {
-			out = append(out, "  "+r.T.bold(l))
-		}
-	}
+	// The own row is where the typing shows: a filter box over it would read
+	// as a search.
+	filter := !r.pickNoFilter && !slices.ContainsFunc(r.pickRows, func(c Choice) bool { return c.own })
+	out := append([]string{r.heading(r.pickTitle, r.pickRight)}, r.pickLeadLines(filter)...)
 	detail := r.pickDetailLines()
 	out = append(out, r.pickHelpLines(len(out)+len(detail))...)
 	out = append(out, r.pickBodyLines(len(out)+len(detail))...)
+	// Where they still leave too few rows for what is under them (the rules,
+	// the filter box, a row, the keys), they are cut from the end: the frame
+	// drops what runs past the screen's foot, the keys first.
+	under := 4 + len(detail)
+	if filter {
+		under += 2
+	}
+	out = out[:min(len(out), max(r.rows-1-under, 0))]
 	out = append(out, r.rule())
-	// The own row is where the typing shows: a filter box over it would read
-	// as a search.
-	if !r.pickNoFilter && !slices.ContainsFunc(r.pickRows, func(c Choice) bool { return c.own }) {
+	if filter {
 		out = append(out, r.promptRow(), r.rule())
 	}
 	// The rule, the keys and the blank row under them, as the start screen
 	// ends, are kept below the rows.
 	room := max(r.rows-1-len(out)-3-len(detail), 1)
+	// The own row being typed in takes the rows its text needs, and the
+	// other choices scroll in what is left.
+	var typed []string
+	if r.pickAt < len(r.pickShown) && r.pickRows[r.pickShown[r.pickAt]].own {
+		typed = r.ownRows(r.pickRows[r.pickShown[r.pickAt]].Title, room)
+		room -= len(typed) - 1
+	}
 	from := max(r.pickAt-room+1, 0)
 	for i := from; i < len(r.pickShown) && i < from+room; i++ {
+		if i == r.pickAt && typed != nil {
+			out = append(out, typed...)
+			continue
+		}
 		out = append(out, r.pickRow(r.pickRows[r.pickShown[i]], i == r.pickAt))
 	}
 	if len(r.pickShown) == 0 {
@@ -265,6 +279,40 @@ func (r *Renderer) pickLines() []string {
 	out = append(out, r.rule())
 	out = append(out, detail...)
 	return append(out, "  "+r.T.hints(r.pickHints), "")
+}
+
+// pickLeadLines is the line under the heading, wrapped. On a short screen its
+// end gives way to the rules, a row and the key hints, and the filter box
+// where there is one.
+func (r *Renderer) pickLeadLines(filter bool) []string {
+	if r.pickLead == "" {
+		return nil
+	}
+	room := r.rows - 1 - 6 // heading, blank, rule, row, rule, keys
+	if filter {
+		room -= 2
+	}
+	var lead []string
+	if room >= 1 {
+		lead = []string{""} // the first row given up
+	}
+	room = max(room, 1)
+	lines := r.wrapNote(r.pickLead, r.width-4)
+	if len(lines) > room {
+		lines = lines[:room]
+		lines[room-1] = clip(lines[room-1]+" …", max(r.width-4, 1))
+	}
+	for i, l := range lines {
+		lines[i] = "  " + r.T.bold(l)
+	}
+	return append(lead, lines...)
+}
+
+// ownRows is the highlighted own row: its title, and the text typed in it
+// wrapped under its first column, in at most limit rows around the cursor.
+// Clipped to one row, a long answer was typed blind past the screen's edge.
+func (r *Renderer) ownRows(title string, limit int) []string {
+	return r.typedRows("▸ "+title+": ", r.T.magenta("▸ ")+r.T.bold(title+": "), r.promptText, r.promptCursor, limit)
 }
 
 // On a short screen the help yields room to the filter, a selectable row
@@ -346,12 +394,9 @@ func (r *Renderer) pickBodyLines(used int) []string {
 }
 
 // pickRow is one row, highlighted when at. The own row shows the text typed
-// in it, and the cursor while it is highlighted.
+// in it; highlighted, it is ownRows'.
 func (r *Renderer) pickRow(c Choice, at bool) string {
-	switch {
-	case c.own && at:
-		return "  " + r.T.magenta("▸ ") + r.T.bold(c.Title+": ") + r.withCursor(r.promptText, r.promptCursor)
-	case c.own && r.promptText != "":
+	if c.own && r.promptText != "" {
 		return "    " + c.Title + ": " + r.promptText
 	}
 	prefix := "    "

@@ -161,33 +161,69 @@ func (b *askBox) prompt(text string, cursor int) []string {
 // frame's width: each of the text's lines wrapped under its first column,
 // the label on the first row.
 func (r *Renderer) labelledRows(label, text string, cursor int) []string {
-	// One column short of the row: a frame row never writes the last. On a
-	// screen too narrow to leave the text a few columns beside its label,
-	// the label goes: forcing those columns made the row wider than the
-	// screen, and the clip took the cursor with the row's end.
-	room := r.width - 3 - dispWidth(label)
-	if room < minTextCols {
-		label, room = "", max(r.width-3, 1)
-	}
-	rows, at := r.editRows(text, cursor, room)
 	// While it is edited, at most half the screen, the rows up to the
 	// cursor's, and room left for the six rows around a box (blank,
 	// heading, rules, keys, blank): a taller box pushed the cursor and the
 	// keys under it off the screen, and the ask box's region cannot hold
 	// rows the screen does not have. Without a cursor it is a question sent,
 	// written to the scrolling output whole.
-	if limit := max(min(r.rows/2, r.rows-6), 1); cursor >= 0 && len(rows) > limit {
+	return r.typedRows(label, r.T.magenta(label), text, cursor, min(r.rows/2, r.rows-6))
+}
+
+// typedRows is labelledRows with the label as it is drawn (styled) and the
+// most rows the text may take while it is edited: past them, those that
+// keep the cursor's in view.
+func (r *Renderer) typedRows(label, styled, text string, cursor, limit int) []string {
+	// One column short of the row: a frame row never writes the last. On a
+	// screen too narrow to leave the text a few columns beside its label,
+	// the label goes: forcing those columns made the row wider than the
+	// screen, and the clip took the cursor with the row's end.
+	room := r.width - 3 - dispWidth(label)
+	if room < minTextCols {
+		label, styled, room = "", "", max(r.width-3, 1)
+	}
+	rows, at := r.editRows(text, cursor, room)
+	limit = max(limit, 1)
+	if limit == 1 && cursor >= 0 && len(rows) > 1 {
+		// A row cut from the wrapped text starts anywhere: just past a full
+		// one the cursor stood on it alone, with nothing of what was typed.
+		text, cursor = aroundCursor(text, cursor, room)
+		rows, at = r.editRows(text, cursor, room)
+	}
+	if cursor >= 0 && len(rows) > limit {
 		from := min(max(at-limit+1, 0), len(rows)-limit)
 		rows = rows[from : from+limit]
 	}
 	for i := range rows {
 		lead := strings.Repeat(" ", 2+dispWidth(label))
 		if i == 0 {
-			lead = "  " + r.T.magenta(label)
+			lead = "  " + styled
 		}
 		rows[i] = lead + rows[i]
 	}
 	return rows
+}
+
+// aroundCursor is the part of the cursor's line that one row of room columns
+// shows from its start, and the cursor's offset in it: the text before the
+// cursor fills the row, less what follows the cursor, up to half of it.
+func aroundCursor(text string, cursor, room int) (string, int) {
+	from := strings.LastIndexByte(text[:cursor], '\n') + 1
+	line, _, _ := strings.Cut(text[from:], "\n")
+	cursor -= from
+	before := max(room/2, room-1-dispWidth(line[cursor:]))
+	cut, w := 0, dispWidth(line[:cursor])
+	forEachCell(line[:cursor], func(_ rune, cw int) bool {
+		// A mark of no width goes with the character it is drawn on.
+		if w <= before && cw > 0 {
+			return false
+		}
+		_, n := utf8.DecodeRuneInString(line[cut:])
+		cut += n
+		w -= cw
+		return true
+	})
+	return line[cut:], cursor - cut
 }
 
 // minTextCols is the fewest columns a box gives its text beside the label.

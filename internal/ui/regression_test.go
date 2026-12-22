@@ -8264,3 +8264,125 @@ func TestBriefNoteLeavesRoomForKeys(t *testing.T) {
 		}
 	}
 }
+
+// typedText is n characters with no two stretches alike, so that a row of it
+// on a screen says which part of it is shown.
+func typedText(n int) string {
+	var sb strings.Builder
+	for i := 0; sb.Len() < n; i++ {
+		fmt.Fprintf(&sb, "span%d ", i)
+	}
+	return sb.String()[:n-1] + "Z"
+}
+
+// promptScreens are the prompts that take a long line, each drawn with text
+// typed in it on a terminal of width by rows, in place as drsh draws them
+// (which leaves the frame a row less than the terminal has), and its rows cut
+// where the painter cuts them.
+var promptScreens = []struct {
+	name, keys string
+	draw       func(width, rows int, text string, cursor int) []string
+}{
+	{"plan change", "[enter] confirm   [esc] cancel", func(width, rows int, text string, cursor int) []string {
+		r := NewRenderer(io.Discard, Theme{})
+		r.plain, r.width, r.rows = false, width, rows
+		r.inline = newRegion(r.write, rows, width, nil)
+		subs := []SubTopic{{ID: "1", Name: "Mechanics", Query: "q", Notes: "how it stands"}, {ID: "2", Name: "History", Query: "q", Notes: "who built it"}, {ID: "3", Name: "Upkeep", Query: "q", Notes: "what it costs"}}
+		r.RenderBrief(PlanFor("Bridge mechanics", DepthModes[1], subs, 1))
+		r.SetPromptAt("change the plan", text, cursor)
+		return clippedRows(r)
+	}},
+	{"own answer", questionHints, func(width, rows int, text string, cursor int) []string {
+		r := NewRenderer(io.Discard, Theme{})
+		r.plain, r.width, r.rows = false, width, rows
+		r.inline = newRegion(r.write, rows, width, nil)
+		choices := []Choice{{Title: "Road bridges"}, {Title: "Rail bridges"}, {Title: "Footbridges"}, ownChoice, skipChoice}
+		sp := pickSpec{title: "A FEW QUESTIONS FIRST", right: "1 of 1", label: "answer", rows: choices, hints: questionHints,
+			lead: "Which kind of bridge is the question about, and in which part of the world were the ones it means built?"}
+		r.RenderPick(sp, text, cursor, pickRows(choices, text), 3)
+		return clippedRows(r)
+	}},
+}
+
+func clippedRows(r *Renderer) []string {
+	lines := r.frameLines()
+	for i, l := range lines {
+		lines[i] = clip(l, r.width-1)
+	}
+	return lines
+}
+
+// A long plan change or typed answer was one row, clipped at the screen's
+// edge: the rest of it, and the cursor, were typed blind.
+func TestLongPromptWraps(t *testing.T) {
+	text := typedText(300)
+	for _, p := range promptScreens {
+		for _, width := range []int{40, 80, 81, 120} {
+			for _, cursor := range []int{len(text), len(text) / 2, 0} {
+				lines := p.draw(width, 40, text, cursor)
+				screen := strings.Join(lines, "\n")
+				if !strings.Contains(squeezed(lines), squeezed([]string{text[:cursor] + "█" + text[cursor:]})) {
+					t.Errorf("%s, %d columns, cursor at %d: the text or the cursor is cut:\n%s", p.name, width, cursor, screen)
+				}
+				if width >= 80 && !strings.Contains(screen, p.keys) {
+					t.Errorf("%s, %d columns: the key hints are gone:\n%s", p.name, width, screen)
+				}
+			}
+		}
+	}
+}
+
+// squeezed is rows as one string without blanks: text wrapped at any cell
+// reads as it was typed.
+func squeezed(rows []string) string {
+	return strings.Join(strings.Fields(strings.Join(rows, " ")), "")
+}
+
+// On a short terminal the wrapped text gives way before the key hints and
+// the cursor do, down to the fewest rows that hold them, and some of the text
+// before the cursor stays with it wherever the wrap falls: one past a full
+// row, the cursor had the only row to itself.
+func TestLongPromptLeavesRoomForKeys(t *testing.T) {
+	text := typedText(300)
+	check := func(name string, draw func(int, int, string, int) []string, keys string, rows int, text string, cursor int) {
+		t.Helper()
+		lines := draw(80, rows, text, cursor)
+		near := text[max(cursor-8, 0):cursor] + "█"
+		if !strings.Contains(strings.Join(lines, "\n"), keys) || !strings.Contains(squeezed(lines), squeezed([]string{near})) {
+			t.Errorf("%s, %d rows, %d characters, cursor at %d: want the key hints and %q:\n%s", name, rows, len(text), cursor, near, strings.Join(lines, "\n"))
+		}
+	}
+	for _, p := range promptScreens {
+		for rows := 6; rows <= 40; rows++ {
+			// 59 and 58 columns are what 80 leave the two prompts' text.
+			for _, n := range []int{0, 1, 58, 59, 60, 290, 295, 300} {
+				check(p.name, p.draw, p.keys, rows, text, n)
+				check(p.name, p.draw, p.keys, rows, text[:n], n)
+			}
+		}
+		for n := range len(text) + 1 {
+			check(p.name, p.draw, p.keys, 8, text, n)
+			check(p.name, p.draw, p.keys, 8, text[:n], n)
+		}
+	}
+}
+
+// One row around the cursor holds it and fits, for characters of one column
+// and of two, with and without colour.
+func TestOneRowPromptFits(t *testing.T) {
+	for _, colour := range []bool{false, true} {
+		r := NewRenderer(io.Discard, Theme{Enabled: colour})
+		r.width, r.rows = 40, 10
+		for _, text := range []string{strings.Repeat("abcdefg ", 20), strings.Repeat("橋の構造", 20), strings.Repeat("e\u0301a", 40)} {
+			for cursor := range text + " " {
+				rows := r.typedRows("say ▸ ", "say ▸ ", text, min(cursor, len(text)), 1)
+				if len(rows) != 1 || dispWidth(rows[0]) > r.width-1 {
+					t.Fatalf("colour %v, cursor at %d: %d rows, the first of %d columns: %q", colour, cursor, len(rows), dispWidth(rows[0]), rows)
+				}
+				if !strings.Contains(rows[0], "█") && !strings.Contains(rows[0], cInverse) {
+					t.Fatalf("colour %v, cursor at %d: no cursor in %q", colour, cursor, rows[0])
+				}
+			}
+		}
+	}
+}

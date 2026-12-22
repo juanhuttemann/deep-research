@@ -880,6 +880,12 @@ func (r *Renderer) briefLines() []string {
 		return nil
 	}
 	head, foot := r.briefHead(), r.briefFoot()
+	if !r.plain {
+		// Where even the rows above the sub-topics leave the footer too few,
+		// they are cut, less the row that counts the hidden sub-topics: the
+		// frame drops what runs past the screen's foot, the key hints first.
+		head = head[:min(len(head), max(r.rows-1-len(foot)-1, 0))]
+	}
 	subs := r.plan.SubTopics
 
 	// Names are listed with their number, because the rename and delete keys
@@ -1040,12 +1046,14 @@ func (r *Renderer) scopeNote() string {
 // run, so it is never what gets dropped when the brief is too tall.
 func (r *Renderer) briefFoot() []string {
 	if r.promptLabel != "" {
-		return []string{
-			r.rule(),
-			r.promptRow(),
-			"  " + r.T.hints("[enter] confirm   [esc] cancel"),
-			"",
-		}
+		// Wrapped, not clipped: past the screen's edge the text and the
+		// cursor were typed blind. The sub-topics give up their rows to it
+		// down to one, as they do to a note.
+		keys := []string{"  " + r.T.hints("[enter] confirm   [esc] cancel"), ""}
+		label := r.promptLabel + " ▸ "
+		room := r.rows - 1 - len(r.briefHead()) - 1 - 1 - len(keys)
+		out := append([]string{r.rule()}, r.typedRows(label, r.T.magenta(label), r.promptText, r.promptCursor, room)...)
+		return append(out, keys...)
 	}
 	out := []string{r.rule()}
 	// Wrapped, not clipped: its end says how to open the run.

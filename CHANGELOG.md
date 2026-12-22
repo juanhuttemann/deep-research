@@ -5,6 +5,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- In the terminal, a long plan change (`p` in the brief) or a typed answer to
+  a clarifying question ran off the screen's edge, and the cursor with it. The
+  text now wraps as it is typed, with the cursor and the key hints always in
+  view. Adding and renaming a sub-topic, and the search row of the
+  knowledge-base screen, wrap too.
+
 ## [0.68.1] - 2026-12-22
 
 ### Fixed
