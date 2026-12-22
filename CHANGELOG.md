@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-22
+
 ### Changed
 
 - The [bar exam sample report](https://drsh.app/examples/gpt4-bar-exam/) is
