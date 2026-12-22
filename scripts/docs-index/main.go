@@ -1,9 +1,4 @@
-// Command docs-index writes site/docs-index.js, the landing page's docs
-// search: one entry per section (## to ####) of the README and the user docs,
-// with its heading, its text as plain words and a link to it on GitHub. It is
-// a script the page loads, not JSON it fetches, so the search also works when
-// the page is opened from disk. The Pages workflow runs it on every deploy,
-// so the index cannot drift from the docs; `make site` runs it locally.
+// Command docs-index builds the public site and its search index in dist/site.
 package main
 
 import (
@@ -15,15 +10,6 @@ import (
 )
 
 const base = "https://github.com/juanhuttemann/deep-research/blob/main/"
-
-// docs are the user's docs; architecture, evaluation and surfaces are for
-// contributors and stay out of the search.
-var docs = []struct{ path, name string }{
-	{"README.md", "README"},
-	{"docs/usage.md", "Usage"},
-	{"docs/configuration.md", "Configuration"},
-	{"docs/services.md", "Services"},
-}
 
 type entry struct {
 	Doc   string `json:"d"`
@@ -44,21 +30,17 @@ var (
 )
 
 func main() {
-	var all []entry
-	for _, d := range docs {
-		b, err := os.ReadFile(d.path)
-		if err != nil {
-			fail(err)
-		}
-		all = append(all, sections(string(b), d.path, d.name)...)
-	}
-	js, err := json.Marshal(all)
-	if err == nil {
-		err = os.WriteFile("site/docs-index.js", []byte("window.DOCS="+string(js)+";\n"), 0o644)
-	}
-	if err != nil {
+	if err := build(); err != nil {
 		fail(err)
 	}
+}
+
+func writeSearch(all []entry) error {
+	js, err := json.Marshal(all)
+	if err != nil {
+		return err
+	}
+	return write("docs-index.js", "window.DOCS="+string(js)+";\n")
 }
 
 func fail(err error) {
@@ -85,7 +67,7 @@ func sections(md, path, name string) []entry {
 		if r := []rune(body); len(r) > 1200 {
 			body = string(r[:1200])
 		}
-		out = append(out, entry{name, strings.TrimSpace(title), base + path + "#" + slug(title), body})
+		out = append(out, entry{name, strings.TrimSpace(title), path + "#" + slug(title), body})
 	}
 	return out
 }

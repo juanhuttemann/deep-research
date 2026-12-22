@@ -61,7 +61,7 @@ diagram:
 	node scripts/pipeline-diagram/png.mjs
 
 # The landing page (site/, published by .github/workflows/pages.yml) with its
-# docs search index built from the current docs; open site/index.html.
+# current docs. Preview with python -m http.server --directory dist/site.
 site:
 	go run ./scripts/docs-index
 

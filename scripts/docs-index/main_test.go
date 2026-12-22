@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
 
 func TestSlugIsGitHubs(t *testing.T) {
 	for in, want := range map[string]string{
@@ -20,14 +24,44 @@ func TestSlugIsGitHubs(t *testing.T) {
 // not taken for a heading, and that the block's text stays searchable.
 func TestSectionsSkipCodeComments(t *testing.T) {
 	md := "## Setup\n\nRun it:\n\n```sh\n## not a heading\ndrsh setup --engine searxng\n```\n\n## Empty\n\n## Next\n\nMore.\n"
-	got := sections(md, "docs/x.md", "X")
+	got := sections(md, "/docs/x/", "X")
 	if len(got) != 2 {
 		t.Fatalf("got %d sections, want 2 (the empty one dropped): %+v", len(got), got)
 	}
-	if got[0].Title != "Setup" || got[0].URL != base+"docs/x.md#setup" {
+	if got[0].Title != "Setup" || got[0].URL != "/docs/x/#setup" {
 		t.Errorf("first section = %+v", got[0])
 	}
 	if want := "Run it: not a heading drsh setup --engine searxng"; got[0].Text != want {
 		t.Errorf("text = %q, want %q", got[0].Text, want)
+	}
+}
+
+func TestGuideLinksMatchSearch(t *testing.T) {
+	md := "## A `flag` & setup\n\nRead [services](services.md#search) and [license](LICENSE)."
+	rows := sections(md, "/docs/usage/", "CLI usage")
+	if len(rows) != 1 || rows[0].URL != "/docs/usage/#a-flag--setup" {
+		t.Fatalf("search rows: %+v", rows)
+	}
+	got := guideHTML("Usage", md)
+	for _, want := range []string{`id="a-flag--setup"`, `href="#a-flag--setup"`, `href="/docs/services/#search"`, `href="` + base + `LICENSE"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+}
+
+func TestAuditMatchesClaimByIDAndEscapesEvidence(t *testing.T) {
+	var s sample
+	err := json.Unmarshal([]byte(`{"analysis":{"claims":[{"id":"b","claim":"other"},{"id":"a","claim":"first <claim>"}]},"fact_check":{"verdicts":[{"id":"a","status":"supported","evidence":[{"source":"https://example.org","quote":"<script>"},{"source":"javascript:alert(1)"}]}]}}`), &s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.audit()
+	if err != nil || !strings.Contains(got, "first &lt;claim&gt;") || !strings.Contains(got, "&lt;script&gt;") || strings.Contains(got, "javascript:") {
+		t.Fatalf("audit: %s, %v", got, err)
+	}
+	s.Analysis.Claims = nil
+	if _, err := s.audit(); err == nil {
+		t.Fatal("verdict without claim accepted")
 	}
 }

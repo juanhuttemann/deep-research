@@ -1,0 +1,1198 @@
+{
+  "question": "How do mixture-of-experts LLMs cut inference cost? Compare with quantization too.",
+  "timestamp": "2026-12-22T01:39:58.8439577-03:00",
+  "depth": "quick",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "confidence": "medium",
+  "sources": 18,
+  "report": "## Answer\n\n- Mixture-of-experts cuts per-token inference compute by activating only a routed subset of experts—Mixtral 8x7B uses 13B of 47B parameters—while retaining a large total parameter footprint and communication/serving overheads.\n- The two target different bottlenecks and can be combined—QMoE compresses a trillion-parameter MoE—but reported gains are not directly comparable because models, baselines and hardware differ.\n- Quantization lowers weight and activation precision, reducing memory footprint and bandwidth demand; GPTQ reports negligible accuracy degradation at 3–4 bits with around 3.25x A100 speedup.\n\n## How sparse routing cuts the arithmetic per token\n\nMixture-of-experts changes which parameters run for each input. Instead of reusing the whole network for every example, an MoE selects different parameters per example, producing a sparsely activated model with a very large parameter count but constant computational cost ([Switch Transformers](https://arxiv.org/abs/2101.03961)). In a transformer, that selection happens layer by layer. Mixtral 8x7B has eight feed-forward experts in each layer, and a router selects two of them for each token ([Mixtral](https://arxiv.org/abs/2401.04088)). Each token therefore has access to 47B parameters but only 13B active parameters are used during inference ([Mixtral](https://arxiv.org/abs/2401.04088)). The saving is in the work performed for that token: only the routed experts process it. Mixtral’s quality result is what makes the trade notable—it matches or outperforms Llama 2 70B and GPT-3.5 across the evaluated benchmarks despite the much smaller active parameter count ([Mixtral](https://arxiv.org/abs/2401.04088)).\n\nThat does not make the model small: the 47B parameters remain part of the model even though only 13B are active per token ([Mixtral](https://arxiv.org/abs/2401.04088)). The routing and serving path also adds costs. More experts improve sample efficiency and pretraining speedup, but with diminishing gains especially after 256 or 512 experts, and more VRAM is needed for inference ([Hugging Face](https://huggingface.co/blog/moe)). Raising the capacity factor improves quality but increases communication costs and activation memory ([Hugging Face](https://huggingface.co/blog/moe)). MoE adoption more generally has been hindered by complexity, communication costs and training instability ([Switch Transformers](https://arxiv.org/abs/2101.03961)). Systems work can change the serving picture: DeepSpeed-MoE reports up to 4.5x faster and 9x cheaper inference than quality-equivalent dense models ([DeepSpeed-MoE](https://arxiv.org/abs/2201.05596)). Those are “up to” results from a particular stack, not a universal MoE speedup.\n\nThe evidence is clearer on active compute than on memory bandwidth. It establishes fewer active parameters and a much larger total parameter footprint ([Mixtral](https://arxiv.org/abs/2401.04088), [QMoE](https://huggingface.co/papers/2310.16795)); it does not directly quantify MoE’s inference memory-bandwidth savings or its communication cost. That matters because quantization attacks those bytes directly.\n\n## What quantization changes\n\nQuantization reduces the precision of a model’s weights and activations ([NVIDIA](https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/)). Lower precision lowers the memory footprint, so a larger model can fit on the same hardware, and it moves more parameters over the same bandwidth, which can accelerate bandwidth-limited models ([NVIDIA](https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/)). This is a different lever from routing. LLM execution is frequently memory-bandwidth bound, particularly on the weights ([NVIDIA](https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/)), so reducing bytes per parameter can raise throughput even when the arithmetic is unchanged.\n\nGPTQ illustrates the weight-only version. It reduces a 175-billion-parameter GPT model’s weights to 3 or 4 bits per weight with negligible accuracy degradation relative to the uncompressed baseline ([GPTQ](https://arxiv.org/abs/2210.17323)). It reports end-to-end inference speedups over FP16 of around 3.25x on NVIDIA A100 and around 4.5x on NVIDIA A6000 ([GPTQ](https://arxiv.org/abs/2210.17323)). The GPU dependence is part of the result. AWQ, a hardware-friendly low-bit weight-only method, protects only 1% salient weights identified from activation distributions; its TinyChat runtime delivers more than 3x speedup over the Hugging Face FP16 implementation on both desktop and mobile GPUs ([AWQ](https://arxiv.org/abs/2306.00978)). Different quantization methods and kernels therefore produce different deployment outcomes.\n\nQuantization also applies beyond weights. With large context windows, KV-cache activations become the dominant contributor to memory consumption during inference ([KVQuant](https://arxiv.org/abs/2401.18079)). KVQuant reports less than 0.1 perplexity degradation with 3-bit KV-cache quantization on Wikitext-2 and C4 ([KVQuant](https://arxiv.org/abs/2401.18079)). KIVI, a tuning-free 2-bit KV-cache method, reduces peak memory by 2.6x including model weight, enables up to 4x larger batch size, and brings 2.35x to 3.47x throughput on a real LLM inference workload ([KIVI](https://arxiv.org/abs/2402.02750)). At the systems end, existing INT4 methods can suffer 20% to 90% runtime overhead when dequantizing weights or partial sums on GPUs, which limits large-batch cloud serving; QServe reports reducing the dollar cost of LLM serving by 3x ([QServe](https://arxiv.org/abs/2405.04532)). Low precision alone is not a throughput guarantee.\n\n## Comparing the two on deployment dimensions\n\n| Dimension | MoE | Quantization |\n|---|---|---|\n| Primary saving | Arithmetic per token: Mixtral activates 13B of 47B parameters ([Mixtral](https://arxiv.org/abs/2401.04088)) | Precision of weights and activations, so bytes stored and moved fall ([NVIDIA](https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/)) |\n| Memory | Total expert set remains; more experts need more VRAM ([Hugging Face](https://huggingface.co/blog/moe)) | Shrinks weights and KV cache; KIVI reports 2.6x less peak memory ([KIVI](https://arxiv.org/abs/2402.02750)) |\n| Reported speed or cost | Up to 4.5x faster and 9x cheaper than quality-equivalent dense ([DeepSpeed-MoE](https://arxiv.org/abs/2201.05596)) | GPTQ ~3.25x on A100 and ~4.5x on A6000 vs FP16 ([GPTQ](https://arxiv.org/abs/2210.17323)); QServe 3x lower serving dollar cost ([QServe](https://arxiv.org/abs/2405.04532)) |\n| Quality evidence | Mixtral matches or outperforms Llama 2 70B and GPT-3.5 on evaluated benchmarks ([Mixtral](https://arxiv.org/abs/2401.04088)) | GPTQ negligible degradation at 3–4 bits ([GPTQ](https://arxiv.org/abs/2210.17323)); QMoE minor loss at 0.8 bits ([QMoE](https://huggingface.co/papers/2310.16795)) |\n| Main deployment risk | Communication, complexity, capacity-factor activation memory, total VRAM ([Switch Transformers](https://arxiv.org/abs/2101.03961), [Hugging Face](https://huggingface.co/blog/moe)) | Dequantization overhead and kernel/hardware dependence ([QServe](https://arxiv.org/abs/2405.04532)) |\n\nThe comparison is not a ranking. DeepSpeed-MoE’s speed and cost figures compare an MoE with a quality-equivalent dense model ([DeepSpeed-MoE](https://arxiv.org/abs/2201.05596)); GPTQ’s compare a quantized model with the same model in FP16 ([GPTQ](https://arxiv.org/abs/2210.17323)); QMoE’s compare a compressed MoE with uncompressed execution ([QMoE](https://huggingface.co/papers/2310.16795)). Different baselines, models and GPU sets mean a 4.5x MoE result and a 4.5x quantization result are not the same measurement. No finding here is a controlled head-to-head of an MoE and a quantized equivalent on the same hardware, batch size, context and quality metric, so the evidence does not support a universal “MoE is faster” or “quantization is better” conclusion.\n\n## Combining them\n\nThe mechanisms are combinable because they act on different costs. QMoE compresses SwitchTransformer-c2048, a 1.6-trillion-parameter MoE that requires 3.2TB of accelerator memory to run efficiently, to less than 160GB at 0.8 bits per parameter with minor accuracy loss ([QMoE](https://huggingface.co/papers/2310.16795)). The compressed model executes on 4x NVIDIA A6000 or 8x NVIDIA 3090 GPUs at less than 5% runtime overhead relative to ideal uncompressed inference ([QMoE](https://huggingface.co/papers/2310.16795)). Mixtral’s routing reduces the work per token ([Mixtral](https://arxiv.org/abs/2401.04088)); QMoE’s compression reduces the bytes stored and moved for the full expert set ([QMoE](https://huggingface.co/papers/2310.16795)). The combination is what makes a trillion-parameter MoE fit affordable hardware, not evidence that either technique dominates the other.\n\n## Limits\n\nThe unresolved comparison is a same-hardware, same-batch, same-context benchmark that reports latency, throughput, memory and dollar cost for an MoE, its quantized version and a dense quantized baseline at matched quality. The findings also leave MoE’s communication and memory-bandwidth costs unquantified, and the hardware evidence is specific to DeepSpeed, GPTQ, AWQ, QServe and QMoE rather than a current cross-platform survey. Those gaps qualify any deployment choice; they do not show that either approach fails.",
+  "citations": [
+    {
+      "query": "mixture-of-experts LLM inference cost sparse activation routing",
+      "title": "[1701.06538] Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer",
+      "url": "https://arxiv.org/abs/1701.06538",
+      "confidence": "",
+      "status": "ok",
+      "domain": "arxiv.org",
+      "cited": false,
+      "reader": "direct/1"
+    },
+    {
+      "query": "mixture of experts inference communication overhead expert parallelism latency",
+      "title": "[2006.16668] GShard: Scaling Giant Models with Conditional Computation and Automatic Sharding",
+      "url": "https://arxiv.org/abs/2006.16668",
+      "confidence": "",
+      "status": "ok",
+      "domain": "arxiv.org",
+      "cited": false,
+      "reader": "direct/1"
+    },
+    {
+      "query": "mixture-of-experts LLM inference cost sparse activation routing",
+      "title": "[2101.03961] Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity",
+      "url": "https://arxiv.org/abs/2101.03961",
+      "confidence": "",
+      "status": "ok",
+      "domain": "arxiv.org",
+      "cited": true,
+      "reader": "direct/1"
+    },
+    {
+      "query": "mixture-of-experts LLMs quantization inference cost throughput accuracy",
+      "title": "[2201.05596] DeepSpeed-MoE: Advancing Mixture-of-Experts Inference and Training to Power Next-Generation AI Scale",
+      "url": "https://arxiv.org/abs/2201.05596",
+      "confidence": "",
+      "status": "ok",
+      "domain": "arxiv.org",
+      "cited": true,
+      "reader": "direct/1"
+    },
+    {
+      "query": "LLM quantization inference cost memory bandwidth throughput",
+      "title": "[2210.17323] GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers",
+      "url": "https://arxiv.org/abs/2210.17323",
+      "confidence": "",
+      "status": "ok",
+      "domain": "arxiv.org",
+      "cited": true,
+      "reader": "direct/1"
+    },
+    {
+      "query": "LLM quantization inference cost memory bandwidth throughput",
+      "title": "[2306.00978] AWQ: Activation-aware Weight Quantization for LLM Compression and Acceleration",
+      "url": "https://arxiv.org/abs/2306.00978",
+      "confidence": "",
+      "status": "ok",
+      "domain": "arxiv.org",
+      "cited": true,
+      "reader": "direct/1"
+    },
+    {
+      "query": "mixture-of-experts LLM inference cost sparse activation routing",
+      "title": "[2401.04088] Mixtral of Experts",
+      "url": "https://arxiv.org/abs/2401.04088",
+      "confidence": "",
+      "status": "ok",
+      "domain": "arxiv.org",
+      "cited": true,
+      "reader": "direct/1"
+    },
+    {
+      "query": "KV cache quantization LLM inference latency accuracy tradeoff",
+      "title": "[2401.18079] KVQuant: Towards 10 Million Context Length LLM Inference with KV Cache Quantization",
+      "url": "https://arxiv.org/abs/2401.18079",
+      "confidence": "",
+      "status": "ok",
+      "domain": "arxiv.org",
+      "cited": true,
+      "reader": "direct/1"
+    },
+    {
+      "query": "KV cache quantization LLM inference latency accuracy tradeoff",
+      "title": "[2402.02750] KIVI: A Tuning-Free Asymmetric 2bit Quantization for KV Cache",
+      "url": "https://arxiv.org/abs/2402.02750",
+      "confidence": "",
+      "status": "ok",
+      "domain": "arxiv.org",
+      "cited": true,
+      "reader": "direct/1"
+    },
+    {
+      "query": "KV cache quantization LLM inference latency accuracy tradeoff",
+      "title": "[2405.04532] QServe: W4A8KV4 Quantization and System Co-design for Efficient LLM Serving",
+      "url": "https://arxiv.org/abs/2405.04532",
+      "confidence": "",
+      "status": "ok",
+      "domain": "arxiv.org",
+      "cited": true,
+      "reader": "direct/1"
+    },
+    {
+      "query": "QMoE sub-1-bit quantization mixture of experts inference results",
+      "title": "QMoE: Practical Sub-1-Bit Compression of Trillion-Parameter Models",
+      "url": "https://arxiv.org/pdf/2310.16795",
+      "confidence": "",
+      "status": "ok",
+      "domain": "arxiv.org",
+      "cited": false,
+      "reader": "direct-pdf/1"
+    },
+    {
+      "query": "LLM quantization inference cost memory bandwidth throughput",
+      "title": "Mastering LLM Techniques: Inference Optimization | NVIDIA Technical Blog",
+      "url": "https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "developer.nvidia.com",
+      "cited": true,
+      "reader": "direct/1"
+    },
+    {
+      "query": "QMoE sub-1-bit quantization mixture of experts inference results",
+      "title": "GitHub - IST-DASLab/qmoe: Code for the paper \"QMoE: Practical Sub-1-Bit Compression of Trillion-Parameter Models\". · GitHub",
+      "url": "https://github.com/IST-DASLab/QMoE",
+      "confidence": "",
+      "status": "ok",
+      "domain": "github.com",
+      "cited": false,
+      "reader": "direct/1"
+    },
+    {
+      "query": "mixture-of-experts vs quantization inference cost comparison",
+      "title": "Making Deep Learning go Brrrr From First Principles",
+      "url": "https://horace.io/brrr_intro.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "horace.io",
+      "cited": false,
+      "reader": "direct/1"
+    },
+    {
+      "query": "mixture-of-experts vs quantization inference cost comparison",
+      "title": "Mixture of Experts Explained",
+      "url": "https://huggingface.co/blog/moe",
+      "confidence": "",
+      "status": "ok",
+      "domain": "huggingface.co",
+      "cited": true,
+      "reader": "direct/1"
+    },
+    {
+      "query": "QMoE sub-1-bit quantization mixture of experts inference results",
+      "title": "Paper page - QMoE: Practical Sub-1-Bit Compression of Trillion-Parameter Models",
+      "url": "https://huggingface.co/papers/2310.16795",
+      "confidence": "",
+      "status": "ok",
+      "domain": "huggingface.co",
+      "cited": true,
+      "reader": "direct/1"
+    },
+    {
+      "query": "mixture of experts inference communication overhead expert parallelism latency",
+      "title": "Mixture of Experts (DeepSpeed MoE) - DeepSpeed",
+      "url": "https://www.deepspeed.ai/tutorials/mixture-of-experts/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.deepspeed.ai",
+      "cited": false,
+      "reader": "direct/1"
+    },
+    {
+      "query": "mixture of experts inference communication overhead expert parallelism latency",
+      "title": "DeepSpeed-MoE: Advancing Mixture-of-Experts Inference and Training to Power Next-Generation AI Scale - Microsoft Research",
+      "url": "https://www.microsoft.com/en-us/research/blog/deepspeed-moe-advancing-mixture-of-experts-inference-and-training-to-power-next-generation-ai-scale/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.microsoft.com",
+      "cited": false,
+      "reader": "direct/1"
+    }
+  ],
+  "analysis": {
+    "claims": [
+      {
+        "id": "c1",
+        "claim": "Mixture-of-experts models select different parameters for each incoming example, yielding a sparsely activated model with a large parameter count but a constant computational cost.",
+        "option": "Mixture-of-experts (MoE)",
+        "criterion": "mechanism",
+        "scope": "Switch Transformer paper's description of MoE, 2021",
+        "sources": [
+          "https://arxiv.org/abs/2101.03961"
+        ],
+        "refs": [
+          "1.8"
+        ],
+        "status": "supported",
+        "note": "The Switch Transformer abstract states exactly that MoE selects different parameters per example, giving a sparsely activated model with a huge parameter count and constant computational cost."
+      },
+      {
+        "id": "c2",
+        "claim": "Mixtral 8x7B has eight feed-forward experts in each layer, and at each layer a router selects two experts to process each token.",
+        "option": "Mixtral 8x7B",
+        "criterion": "routing",
+        "scope": "Mixtral 8x7B, 2024",
+        "sources": [
+          "https://arxiv.org/abs/2401.04088"
+        ],
+        "refs": [
+          "3.9"
+        ],
+        "status": "supported",
+        "note": "The abstract states each layer has 8 feedforward blocks (experts), and that for every token at each layer a router selects two experts to process it — matching both parts of the claim."
+      },
+      {
+        "id": "c3",
+        "claim": "Mixtral 8x7B gives each token access to 47B parameters but uses only 13B active parameters during inference.",
+        "option": "Mixtral 8x7B",
+        "criterion": "active parameters",
+        "scope": "Mixtral 8x7B inference",
+        "sources": [
+          "https://arxiv.org/abs/2401.04088"
+        ],
+        "refs": [
+          "3.9"
+        ],
+        "status": "supported",
+        "note": "The abstract states both figures verbatim: 47B parameters accessible per token and 13B active parameters during inference."
+      },
+      {
+        "id": "c4",
+        "claim": "Mixtral 8x7B outperforms or matches Llama 2 70B and GPT-3.5 across all evaluated benchmarks.",
+        "option": "Mixtral 8x7B",
+        "criterion": "quality",
+        "scope": "Mixtral 8x7B evaluated benchmarks",
+        "sources": [
+          "https://arxiv.org/abs/2401.04088"
+        ],
+        "refs": [
+          "3.9"
+        ],
+        "status": "supported",
+        "note": "The abstract states Mixtral outperforms or matches Llama 2 70B and GPT-3.5 across all evaluated benchmarks, exactly as claimed."
+      },
+      {
+        "id": "c5",
+        "claim": "MoE adoption has been hindered by complexity, communication costs, and training instability.",
+        "option": "MoE",
+        "criterion": "deployment overhead",
+        "scope": "MoE as described in Switch Transformer, 2021",
+        "sources": [
+          "https://arxiv.org/abs/2101.03961"
+        ],
+        "refs": [
+          "1.8"
+        ],
+        "status": "supported",
+        "note": "The abstract names exactly complexity, communication costs and training instability as hindrances to widespread MoE adoption, attributed to the Switch Transformer paper's own description of MoE."
+      },
+      {
+        "id": "c6",
+        "claim": "More experts improve sample efficiency and pretraining speedup with diminishing gains especially after 256 or 512 experts, but more VRAM is needed for inference.",
+        "option": "MoE scaling",
+        "criterion": "expert-count tradeoff",
+        "scope": "Hugging Face Mixture of Experts Explained blog, 2023",
+        "sources": [
+          "https://huggingface.co/blog/moe"
+        ],
+        "refs": [
+          "7.107"
+        ],
+        "status": "supported",
+        "note": "The blog states the sample-efficiency/speedup gains, the diminishing returns especially after 256 or 512 experts, and the greater VRAM need for inference."
+      },
+      {
+        "id": "c7",
+        "claim": "Increasing the capacity factor raises quality but increases communication costs and activation memory.",
+        "option": "MoE capacity factor",
+        "criterion": "capacity-factor tradeoff",
+        "scope": "Hugging Face Mixture of Experts Explained blog, 2023",
+        "sources": [
+          "https://huggingface.co/blog/moe"
+        ],
+        "refs": [
+          "7.135"
+        ],
+        "status": "supported",
+        "note": "The blog's capacity factor section states the quality gain plus the higher communication costs and activation memory."
+      },
+      {
+        "id": "c8",
+        "claim": "DeepSpeed-MoE reports up to 4.5x faster inference than quality-equivalent dense models.",
+        "option": "DeepSpeed-MoE",
+        "criterion": "latency",
+        "scope": "DeepSpeed-MoE, ICML 2022, comparison with quality-equivalent dense models",
+        "sources": [
+          "https://arxiv.org/abs/2201.05596",
+          "https://www.microsoft.com/en-us/research/blog/deepspeed-moe-advancing-mixture-of-experts-inference-and-training-to-power-next-generation-ai-scale/"
+        ],
+        "refs": [
+          "9.8",
+          "16.6"
+        ],
+        "status": "supported",
+        "note": "Both the ICML 2022 paper abstract and the Microsoft Research blog state up to 4.5x faster inference compared to quality-equivalent dense models.",
+        "qualifier": "up to",
+        "value": "4.5",
+        "unit": "x speedup"
+      },
+      {
+        "id": "c9",
+        "claim": "DeepSpeed-MoE reports up to 9x cheaper inference than quality-equivalent dense models.",
+        "option": "DeepSpeed-MoE",
+        "criterion": "cost",
+        "scope": "DeepSpeed-MoE, ICML 2022, comparison with quality-equivalent dense models",
+        "sources": [
+          "https://arxiv.org/abs/2201.05596",
+          "https://www.microsoft.com/en-us/research/blog/deepspeed-moe-advancing-mixture-of-experts-inference-and-training-to-power-next-generation-ai-scale/"
+        ],
+        "refs": [
+          "9.8",
+          "16.6"
+        ],
+        "status": "supported",
+        "note": "Both sources state up to 9x cheaper inference compared to quality-equivalent dense models.",
+        "qualifier": "up to",
+        "value": "9",
+        "unit": "x cost reduction"
+      },
+      {
+        "id": "c10",
+        "claim": "SwitchTransformer-c2048 has 1.6 trillion parameters.",
+        "option": "SwitchTransformer-c2048",
+        "criterion": "model size",
+        "scope": "QMoE paper, SwitchTransformer-c2048",
+        "sources": [
+          "https://huggingface.co/papers/2310.16795"
+        ],
+        "refs": [
+          "15.19"
+        ],
+        "status": "supported",
+        "note": "The QMoE paper abstract states directly that SwitchTransformer-c2048 has 1.6 trillion parameters, matching the claimed figure and model.",
+        "value": "1.6",
+        "unit": "trillion parameters"
+      },
+      {
+        "id": "c11",
+        "claim": "SwitchTransformer-c2048 requires 3.2TB of accelerator memory to run efficiently, which makes practical deployment challenging and expensive.",
+        "option": "SwitchTransformer-c2048",
+        "criterion": "memory requirement",
+        "scope": "QMoE paper, SwitchTransformer-c2048",
+        "sources": [
+          "https://huggingface.co/papers/2310.16795"
+        ],
+        "refs": [
+          "15.19"
+        ],
+        "status": "supported",
+        "note": "The abstract gives exactly the 3.2TB accelerator memory requirement, the 'to run efficiently' qualifier, and the challenging/expensive deployment framing.",
+        "value": "3.2",
+        "unit": "TB accelerator memory"
+      },
+      {
+        "id": "c12",
+        "claim": "QMoE compresses SwitchTransformer-c2048 to less than 160GB at 0.8 bits per parameter with minor accuracy loss.",
+        "option": "QMoE",
+        "criterion": "compression",
+        "scope": "QMoE compression of SwitchTransformer-c2048",
+        "sources": [
+          "https://huggingface.co/papers/2310.16795"
+        ],
+        "refs": [
+          "15.19"
+        ],
+        "status": "supported",
+        "note": "The abstract states compression of SwitchTransformer-c2048 to less than 160GB at 0.8 bits per parameter with only minor accuracy loss, matching all claim elements.",
+        "value": "0.8",
+        "unit": "bits per parameter"
+      },
+      {
+        "id": "c13",
+        "claim": "QMoE executes the compressed model on 4x NVIDIA A6000 or 8x NVIDIA 3090 GPUs at less than 5% runtime overhead relative to ideal uncompressed inference.",
+        "option": "QMoE",
+        "criterion": "runtime overhead",
+        "scope": "QMoE compressed inference on 4x A6000 or 8x 3090",
+        "sources": [
+          "https://huggingface.co/papers/2310.16795"
+        ],
+        "refs": [
+          "15.19"
+        ],
+        "status": "supported",
+        "note": "The abstract names the 4x A6000 / 8x 3090 configurations and the 'less than 5% runtime overhead relative to ideal uncompressed inference' bound.",
+        "qualifier": "less than",
+        "value": "5",
+        "unit": "percent runtime overhead"
+      },
+      {
+        "id": "c14",
+        "claim": "Quantization reduces the precision of a model's weights and activations.",
+        "option": "Quantization",
+        "criterion": "mechanism",
+        "scope": "NVIDIA inference optimization blog",
+        "sources": [
+          "https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/"
+        ],
+        "refs": [
+          "4.110"
+        ],
+        "status": "supported",
+        "note": "The NVIDIA blog defines quantization verbatim as reducing the precision of a model's weights and activations."
+      },
+      {
+        "id": "c15",
+        "claim": "Reducing precision lowers model memory footprint, allowing larger models on the same hardware, and lets more parameters move over the same bandwidth, which can accelerate bandwidth-limited models.",
+        "option": "Quantization",
+        "criterion": "memory and bandwidth",
+        "scope": "NVIDIA inference optimization blog",
+        "sources": [
+          "https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/"
+        ],
+        "refs": [
+          "4.114"
+        ],
+        "status": "supported",
+        "note": "Both parts of the claim (smaller memory footprint enabling larger models on the same hardware; more parameters over the same bandwidth accelerating bandwidth-limited models) are stated in the source."
+      },
+      {
+        "id": "c16",
+        "claim": "LLM execution is frequently memory-bandwidth bound, in particular bandwidth-bound in the weights.",
+        "option": "LLM inference",
+        "criterion": "bottleneck",
+        "scope": "NVIDIA inference optimization blog",
+        "sources": [
+          "https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/"
+        ],
+        "refs": [
+          "4.133"
+        ],
+        "status": "supported",
+        "note": "The blog states in the model serving section on LLMs that execution is frequently memory-bandwidth bound, specifically bandwidth-bound in the weights; the claim's wording matches."
+      },
+      {
+        "id": "c17",
+        "claim": "GPTQ reduces the weights of a 175-billion-parameter GPT model to 3 or 4 bits per weight.",
+        "option": "GPTQ",
+        "criterion": "bitwidth",
+        "scope": "GPTQ, 175B GPT models",
+        "sources": [
+          "https://arxiv.org/abs/2210.17323"
+        ],
+        "refs": [
+          "5.8"
+        ],
+        "status": "supported",
+        "note": "The GPTQ abstract states directly that the method quantizes GPT models with 175 billion parameters down to 3 or 4 bits per weight, matching both the model scale and the bitwidth.",
+        "value": "175",
+        "unit": "billion parameters"
+      },
+      {
+        "id": "c18",
+        "claim": "GPTQ reports negligible accuracy degradation at 3 or 4 bits per weight relative to the uncompressed baseline.",
+        "option": "GPTQ",
+        "criterion": "accuracy",
+        "scope": "GPTQ, 3-4 bit weights",
+        "sources": [
+          "https://arxiv.org/abs/2210.17323"
+        ],
+        "refs": [
+          "5.8"
+        ],
+        "status": "supported",
+        "note": "The abstract attributes negligible accuracy degradation relative to the uncompressed baseline precisely to quantizing to 3 or 4 bits per weight."
+      },
+      {
+        "id": "c19",
+        "claim": "GPTQ reports end-to-end inference speedups over FP16 of around 3.25x on NVIDIA A100 GPUs.",
+        "option": "GPTQ",
+        "criterion": "throughput",
+        "scope": "GPTQ on NVIDIA A100",
+        "sources": [
+          "https://arxiv.org/abs/2210.17323"
+        ],
+        "refs": [
+          "5.8"
+        ],
+        "status": "supported",
+        "note": "The abstract reports end-to-end speedups over FP16 of around 3.25x on NVIDIA A100, matching the figure, the qualifier and the hardware.",
+        "qualifier": "around",
+        "value": "3.25",
+        "unit": "x speedup over FP16"
+      },
+      {
+        "id": "c20",
+        "claim": "GPTQ reports end-to-end inference speedups over FP16 of around 4.5x on NVIDIA A6000 GPUs.",
+        "option": "GPTQ",
+        "criterion": "throughput",
+        "scope": "GPTQ on NVIDIA A6000",
+        "sources": [
+          "https://arxiv.org/abs/2210.17323"
+        ],
+        "refs": [
+          "5.8"
+        ],
+        "status": "supported",
+        "note": "The abstract reports around 4.5x end-to-end speedup over FP16 on NVIDIA A6000, matching the figure, qualifier and GPU.",
+        "qualifier": "around",
+        "value": "4.5",
+        "unit": "x speedup over FP16"
+      },
+      {
+        "id": "c21",
+        "claim": "AWQ is a hardware-friendly low-bit weight-only quantization method that protects only 1% salient weights, identified via activation distribution, to reduce quantization error.",
+        "option": "AWQ",
+        "criterion": "method",
+        "scope": "AWQ, weight-only quantization",
+        "sources": [
+          "https://arxiv.org/abs/2306.00978"
+        ],
+        "refs": [
+          "6.8"
+        ],
+        "status": "supported",
+        "note": "The abstract describes AWQ as hardware-friendly low-bit weight-only quantization, states that protecting only 1% salient weights reduces quantization error, and identifies salient channels via the activation distribution. The 1% figure is written as in the source.",
+        "value": "1",
+        "unit": "%"
+      },
+      {
+        "id": "c22",
+        "claim": "AWQ's TinyChat offers more than 3x speedup over the Hugging Face FP16 implementation on both desktop and mobile GPUs.",
+        "option": "AWQ TinyChat",
+        "criterion": "throughput",
+        "scope": "AWQ TinyChat, desktop and mobile GPUs",
+        "sources": [
+          "https://arxiv.org/abs/2306.00978"
+        ],
+        "refs": [
+          "6.8"
+        ],
+        "status": "supported",
+        "note": "The abstract states TinyChat offers more than 3x speedup over the Hugging Face FP16 implementation on both desktop and mobile GPUs, matching the claim's 'more than' qualifier and hardware scope.",
+        "qualifier": "more than"
+      },
+      {
+        "id": "c23",
+        "claim": "With large context windows, KV-cache activations become the dominant contributor to memory consumption during inference.",
+        "option": "KV cache",
+        "criterion": "memory bottleneck",
+        "scope": "KVQuant paper, long-context LLM inference",
+        "sources": [
+          "https://arxiv.org/abs/2401.18079"
+        ],
+        "refs": [
+          "10.8"
+        ],
+        "status": "supported",
+        "note": "The KVQuant abstract states that with large context windows KV cache activations become the dominant contributor to inference memory consumption."
+      },
+      {
+        "id": "c24",
+        "claim": "KVQuant achieves less than 0.1 perplexity degradation with 3-bit KV-cache quantization on Wikitext-2 and C4.",
+        "option": "KVQuant",
+        "criterion": "accuracy",
+        "scope": "KVQuant, 3-bit KV cache, Wikitext-2 and C4",
+        "sources": [
+          "https://arxiv.org/abs/2401.18079"
+        ],
+        "refs": [
+          "10.8"
+        ],
+        "status": "supported",
+        "note": "The abstract reports < 0.1 perplexity degradation with 3-bit KV cache quantization on Wikitext-2 and C4, matching the claim's bound and datasets.",
+        "qualifier": "less than"
+      },
+      {
+        "id": "c25",
+        "claim": "KIVI, a tuning-free 2-bit KV-cache quantization method, reduces peak memory by 2.6x including model weight.",
+        "option": "KIVI",
+        "criterion": "memory",
+        "scope": "KIVI, 2-bit KV cache, Llama/Falcon/Mistral",
+        "sources": [
+          "https://arxiv.org/abs/2402.02750"
+        ],
+        "refs": [
+          "11.8"
+        ],
+        "status": "supported",
+        "note": "The abstract describes KIVI as a tuning-free 2-bit KV cache quantization algorithm and states it uses 2.6× less peak memory including model weight, matching the claim and its value.",
+        "value": "2.6",
+        "unit": "x less peak memory"
+      },
+      {
+        "id": "c26",
+        "claim": "KIVI's memory reduction enables up to 4x larger batch size.",
+        "option": "KIVI",
+        "criterion": "batch size",
+        "scope": "KIVI, real LLM inference workload",
+        "sources": [
+          "https://arxiv.org/abs/2402.02750"
+        ],
+        "refs": [
+          "11.8"
+        ],
+        "status": "supported",
+        "note": "The abstract states the memory reduction enables up to 4× larger batch size, preserving the 'up to' qualifier in the claim.",
+        "qualifier": "up to",
+        "value": "4",
+        "unit": "x larger batch size"
+      },
+      {
+        "id": "c27",
+        "claim": "KIVI brings 2.35x to 3.47x throughput on real LLM inference workload.",
+        "option": "KIVI",
+        "criterion": "throughput",
+        "scope": "KIVI, real LLM inference workload",
+        "sources": [
+          "https://arxiv.org/abs/2402.02750"
+        ],
+        "refs": [
+          "11.8"
+        ],
+        "status": "supported",
+        "note": "The abstract reports 2.35×–3.47× throughput on real LLM inference workload, matching the claim's range and scope."
+      },
+      {
+        "id": "c28",
+        "claim": "Existing INT4 quantization methods can suffer 20% to 90% runtime overhead when dequantizing weights or partial sums on GPUs, which limits large-batch cloud serving.",
+        "option": "INT4 quantization",
+        "criterion": "dequantization overhead",
+        "scope": "QServe paper, existing INT4 methods on GPUs",
+        "sources": [
+          "https://arxiv.org/abs/2405.04532"
+        ],
+        "refs": [
+          "12.8"
+        ],
+        "status": "supported",
+        "note": "The QServe abstract states the 20-90% dequantization runtime overhead on GPUs for existing INT4 methods and ties that limitation to the failure to gain in large-batch cloud serving."
+      },
+      {
+        "id": "c29",
+        "claim": "QServe reduces the dollar cost of LLM serving by 3x.",
+        "option": "QServe",
+        "criterion": "cost",
+        "scope": "QServe, Llama-3-8B and Qwen1.5-72B serving",
+        "sources": [
+          "https://arxiv.org/abs/2405.04532"
+        ],
+        "refs": [
+          "12.8"
+        ],
+        "status": "supported",
+        "note": "The abstract states the 3x dollar-cost reduction explicitly; the surrounding claims about Llama-3-8B and Qwen1.5-72B throughput are the basis given for it, consistent with the claim's scope.",
+        "value": "3",
+        "unit": "x dollar cost reduction"
+      }
+    ]
+  },
+  "fact_check": {
+    "verified": [
+      {
+        "claim": "Mixture-of-experts models select different parameters for each incoming example, yielding a sparsely activated model with a large parameter count but a constant computational cost.",
+        "verified": true,
+        "evidence": "The Switch Transformer abstract states exactly that MoE selects different parameters per example, giving a sparsely activated model with a huge parameter count and constant computational cost."
+      },
+      {
+        "claim": "Mixtral 8x7B has eight feed-forward experts in each layer, and at each layer a router selects two experts to process each token.",
+        "verified": true,
+        "evidence": "The abstract states each layer has 8 feedforward blocks (experts), and that for every token at each layer a router selects two experts to process it — matching both parts of the claim."
+      },
+      {
+        "claim": "Mixtral 8x7B gives each token access to 47B parameters but uses only 13B active parameters during inference.",
+        "verified": true,
+        "evidence": "The abstract states both figures verbatim: 47B parameters accessible per token and 13B active parameters during inference."
+      },
+      {
+        "claim": "Mixtral 8x7B outperforms or matches Llama 2 70B and GPT-3.5 across all evaluated benchmarks.",
+        "verified": true,
+        "evidence": "The abstract states Mixtral outperforms or matches Llama 2 70B and GPT-3.5 across all evaluated benchmarks, exactly as claimed."
+      },
+      {
+        "claim": "MoE adoption has been hindered by complexity, communication costs, and training instability.",
+        "verified": true,
+        "evidence": "The abstract names exactly complexity, communication costs and training instability as hindrances to widespread MoE adoption, attributed to the Switch Transformer paper's own description of MoE."
+      },
+      {
+        "claim": "More experts improve sample efficiency and pretraining speedup with diminishing gains especially after 256 or 512 experts, but more VRAM is needed for inference.",
+        "verified": true,
+        "evidence": "The blog states the sample-efficiency/speedup gains, the diminishing returns especially after 256 or 512 experts, and the greater VRAM need for inference."
+      },
+      {
+        "claim": "Increasing the capacity factor raises quality but increases communication costs and activation memory.",
+        "verified": true,
+        "evidence": "The blog's capacity factor section states the quality gain plus the higher communication costs and activation memory."
+      },
+      {
+        "claim": "DeepSpeed-MoE reports up to 4.5x faster inference than quality-equivalent dense models.",
+        "verified": true,
+        "evidence": "Both the ICML 2022 paper abstract and the Microsoft Research blog state up to 4.5x faster inference compared to quality-equivalent dense models."
+      },
+      {
+        "claim": "DeepSpeed-MoE reports up to 9x cheaper inference than quality-equivalent dense models.",
+        "verified": true,
+        "evidence": "Both sources state up to 9x cheaper inference compared to quality-equivalent dense models."
+      },
+      {
+        "claim": "SwitchTransformer-c2048 has 1.6 trillion parameters.",
+        "verified": true,
+        "evidence": "The QMoE paper abstract states directly that SwitchTransformer-c2048 has 1.6 trillion parameters, matching the claimed figure and model."
+      },
+      {
+        "claim": "SwitchTransformer-c2048 requires 3.2TB of accelerator memory to run efficiently, which makes practical deployment challenging and expensive.",
+        "verified": true,
+        "evidence": "The abstract gives exactly the 3.2TB accelerator memory requirement, the 'to run efficiently' qualifier, and the challenging/expensive deployment framing."
+      },
+      {
+        "claim": "QMoE compresses SwitchTransformer-c2048 to less than 160GB at 0.8 bits per parameter with minor accuracy loss.",
+        "verified": true,
+        "evidence": "The abstract states compression of SwitchTransformer-c2048 to less than 160GB at 0.8 bits per parameter with only minor accuracy loss, matching all claim elements."
+      },
+      {
+        "claim": "QMoE executes the compressed model on 4x NVIDIA A6000 or 8x NVIDIA 3090 GPUs at less than 5% runtime overhead relative to ideal uncompressed inference.",
+        "verified": true,
+        "evidence": "The abstract names the 4x A6000 / 8x 3090 configurations and the 'less than 5% runtime overhead relative to ideal uncompressed inference' bound."
+      },
+      {
+        "claim": "Quantization reduces the precision of a model's weights and activations.",
+        "verified": true,
+        "evidence": "The NVIDIA blog defines quantization verbatim as reducing the precision of a model's weights and activations."
+      },
+      {
+        "claim": "Reducing precision lowers model memory footprint, allowing larger models on the same hardware, and lets more parameters move over the same bandwidth, which can accelerate bandwidth-limited models.",
+        "verified": true,
+        "evidence": "Both parts of the claim (smaller memory footprint enabling larger models on the same hardware; more parameters over the same bandwidth accelerating bandwidth-limited models) are stated in the source."
+      },
+      {
+        "claim": "LLM execution is frequently memory-bandwidth bound, in particular bandwidth-bound in the weights.",
+        "verified": true,
+        "evidence": "The blog states in the model serving section on LLMs that execution is frequently memory-bandwidth bound, specifically bandwidth-bound in the weights; the claim's wording matches."
+      },
+      {
+        "claim": "GPTQ reduces the weights of a 175-billion-parameter GPT model to 3 or 4 bits per weight.",
+        "verified": true,
+        "evidence": "The GPTQ abstract states directly that the method quantizes GPT models with 175 billion parameters down to 3 or 4 bits per weight, matching both the model scale and the bitwidth."
+      },
+      {
+        "claim": "GPTQ reports negligible accuracy degradation at 3 or 4 bits per weight relative to the uncompressed baseline.",
+        "verified": true,
+        "evidence": "The abstract attributes negligible accuracy degradation relative to the uncompressed baseline precisely to quantizing to 3 or 4 bits per weight."
+      },
+      {
+        "claim": "GPTQ reports end-to-end inference speedups over FP16 of around 3.25x on NVIDIA A100 GPUs.",
+        "verified": true,
+        "evidence": "The abstract reports end-to-end speedups over FP16 of around 3.25x on NVIDIA A100, matching the figure, the qualifier and the hardware."
+      },
+      {
+        "claim": "GPTQ reports end-to-end inference speedups over FP16 of around 4.5x on NVIDIA A6000 GPUs.",
+        "verified": true,
+        "evidence": "The abstract reports around 4.5x end-to-end speedup over FP16 on NVIDIA A6000, matching the figure, qualifier and GPU."
+      },
+      {
+        "claim": "AWQ is a hardware-friendly low-bit weight-only quantization method that protects only 1% salient weights, identified via activation distribution, to reduce quantization error.",
+        "verified": true,
+        "evidence": "The abstract describes AWQ as hardware-friendly low-bit weight-only quantization, states that protecting only 1% salient weights reduces quantization error, and identifies salient channels via the activation distribution. The 1% figure is written as in the source."
+      },
+      {
+        "claim": "AWQ's TinyChat offers more than 3x speedup over the Hugging Face FP16 implementation on both desktop and mobile GPUs.",
+        "verified": true,
+        "evidence": "The abstract states TinyChat offers more than 3x speedup over the Hugging Face FP16 implementation on both desktop and mobile GPUs, matching the claim's 'more than' qualifier and hardware scope."
+      },
+      {
+        "claim": "With large context windows, KV-cache activations become the dominant contributor to memory consumption during inference.",
+        "verified": true,
+        "evidence": "The KVQuant abstract states that with large context windows KV cache activations become the dominant contributor to inference memory consumption."
+      },
+      {
+        "claim": "KVQuant achieves less than 0.1 perplexity degradation with 3-bit KV-cache quantization on Wikitext-2 and C4.",
+        "verified": true,
+        "evidence": "The abstract reports < 0.1 perplexity degradation with 3-bit KV cache quantization on Wikitext-2 and C4, matching the claim's bound and datasets."
+      },
+      {
+        "claim": "KIVI, a tuning-free 2-bit KV-cache quantization method, reduces peak memory by 2.6x including model weight.",
+        "verified": true,
+        "evidence": "The abstract describes KIVI as a tuning-free 2-bit KV cache quantization algorithm and states it uses 2.6× less peak memory including model weight, matching the claim and its value."
+      },
+      {
+        "claim": "KIVI's memory reduction enables up to 4x larger batch size.",
+        "verified": true,
+        "evidence": "The abstract states the memory reduction enables up to 4× larger batch size, preserving the 'up to' qualifier in the claim."
+      },
+      {
+        "claim": "KIVI brings 2.35x to 3.47x throughput on real LLM inference workload.",
+        "verified": true,
+        "evidence": "The abstract reports 2.35×–3.47× throughput on real LLM inference workload, matching the claim's range and scope."
+      },
+      {
+        "claim": "Existing INT4 quantization methods can suffer 20% to 90% runtime overhead when dequantizing weights or partial sums on GPUs, which limits large-batch cloud serving.",
+        "verified": true,
+        "evidence": "The QServe abstract states the 20-90% dequantization runtime overhead on GPUs for existing INT4 methods and ties that limitation to the failure to gain in large-batch cloud serving."
+      },
+      {
+        "claim": "QServe reduces the dollar cost of LLM serving by 3x.",
+        "verified": true,
+        "evidence": "The abstract states the 3x dollar-cost reduction explicitly; the surrounding claims about Llama-3-8B and Qwen1.5-72B throughput are the basis given for it, consistent with the claim's scope."
+      }
+    ],
+    "unverified": null,
+    "contradictions": null,
+    "verdicts": [
+      {
+        "id": "c10",
+        "status": "supported",
+        "reason": "The QMoE paper abstract states directly that SwitchTransformer-c2048 has 1.6 trillion parameters, matching the claimed figure and model.",
+        "evidence": [
+          {
+            "source": "https://huggingface.co/papers/2310.16795",
+            "quote": "For example, the SwitchTransformer-c2048 model has 1.6 trillion parameters, requiring 3.2TB of accelerator memory to run efficiently, which makes practical deployment challenging and expensive."
+          }
+        ]
+      },
+      {
+        "id": "c11",
+        "status": "supported",
+        "reason": "The abstract gives exactly the 3.2TB accelerator memory requirement, the 'to run efficiently' qualifier, and the challenging/expensive deployment framing.",
+        "evidence": [
+          {
+            "source": "https://huggingface.co/papers/2310.16795",
+            "quote": "For example, the SwitchTransformer-c2048 model has 1.6 trillion parameters, requiring 3.2TB of accelerator memory to run efficiently, which makes practical deployment challenging and expensive."
+          }
+        ]
+      },
+      {
+        "id": "c12",
+        "status": "supported",
+        "reason": "The abstract states compression of SwitchTransformer-c2048 to less than 160GB at 0.8 bits per parameter with only minor accuracy loss, matching all claim elements.",
+        "evidence": [
+          {
+            "source": "https://huggingface.co/papers/2310.16795",
+            "quote": "Concretely, QMoE can compress the 1.6 trillion parameter SwitchTransformer-c2048 model to less than 160GB (20x compression, 0.8 bits per parameter) at only minor accuracy loss, in less than a day on a single GPU."
+          }
+        ]
+      },
+      {
+        "id": "c13",
+        "status": "supported",
+        "reason": "The abstract names the 4x A6000 / 8x 3090 configurations and the 'less than 5% runtime overhead relative to ideal uncompressed inference' bound.",
+        "evidence": [
+          {
+            "source": "https://huggingface.co/papers/2310.16795",
+            "quote": "This enables, for the first time, the execution of a trillion-parameter model on affordable commodity hardware, like a single server with 4x NVIDIA A6000 or 8x NVIDIA 3090 GPUs, at less than 5% runtime overhead relative to ideal uncompressed inference."
+          }
+        ]
+      },
+      {
+        "id": "c6",
+        "status": "supported",
+        "reason": "The blog states the sample-efficiency/speedup gains, the diminishing returns especially after 256 or 512 experts, and the greater VRAM need for inference.",
+        "evidence": [
+          {
+            "source": "https://huggingface.co/blog/moe",
+            "quote": "More experts lead to improved sample efficiency and faster speedup, but these are diminishing gains (especially after 256 or 512), and more VRAM will be needed for inference."
+          }
+        ]
+      },
+      {
+        "id": "c7",
+        "status": "supported",
+        "reason": "The blog's capacity factor section states the quality gain plus the higher communication costs and activation memory.",
+        "evidence": [
+          {
+            "source": "https://huggingface.co/blog/moe",
+            "quote": "Increasing the capacity factor (CF) increases the quality but increases communication costs and memory of activations."
+          }
+        ]
+      },
+      {
+        "id": "c23",
+        "status": "supported",
+        "reason": "The KVQuant abstract states that with large context windows KV cache activations become the dominant contributor to inference memory consumption.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2401.18079",
+            "quote": "LLMs are seeing growing use for applications which require large context windows, and with these large context windows KV cache activations surface as the dominant contributor to memory consumption during inference."
+          }
+        ]
+      },
+      {
+        "id": "c24",
+        "status": "supported",
+        "reason": "The abstract reports < 0.1 perplexity degradation with 3-bit KV cache quantization on Wikitext-2 and C4, matching the claim's bound and datasets.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2401.18079",
+            "quote": "By applying our method to the LLaMA, Llama-2, Llama-3, and Mistral models, we achieve < 0.1 perplexity degradation with 3-bit quantization on both Wikitext-2 and C4, outperforming existing approaches."
+          }
+        ]
+      },
+      {
+        "id": "c17",
+        "status": "supported",
+        "reason": "The GPTQ abstract states directly that the method quantizes GPT models with 175 billion parameters down to 3 or 4 bits per weight, matching both the model scale and the bitwidth.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2210.17323",
+            "quote": "GPTQ can quantize GPT models with 175 billion parameters in approximately four GPU hours, reducing the bitwidth down to 3 or 4 bits per weight, with negligible accuracy degradation relative to the uncompressed baseline."
+          }
+        ]
+      },
+      {
+        "id": "c18",
+        "status": "supported",
+        "reason": "The abstract attributes negligible accuracy degradation relative to the uncompressed baseline precisely to quantizing to 3 or 4 bits per weight.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2210.17323",
+            "quote": "reducing the bitwidth down to 3 or 4 bits per weight, with negligible accuracy degradation relative to the uncompressed baseline."
+          }
+        ]
+      },
+      {
+        "id": "c19",
+        "status": "supported",
+        "reason": "The abstract reports end-to-end speedups over FP16 of around 3.25x on NVIDIA A100, matching the figure, the qualifier and the hardware.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2210.17323",
+            "quote": "We show experimentally that these improvements can be leveraged for end-to-end inference speedups over FP16, of around 3.25x when using high-end GPUs (NVIDIA A100) and 4.5x when using more cost-effective ones (NVIDIA A6000)."
+          }
+        ]
+      },
+      {
+        "id": "c20",
+        "status": "supported",
+        "reason": "The abstract reports around 4.5x end-to-end speedup over FP16 on NVIDIA A6000, matching the figure, qualifier and GPU.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2210.17323",
+            "quote": "We show experimentally that these improvements can be leveraged for end-to-end inference speedups over FP16, of around 3.25x when using high-end GPUs (NVIDIA A100) and 4.5x when using more cost-effective ones (NVIDIA A6000)."
+          }
+        ]
+      },
+      {
+        "id": "c8",
+        "status": "supported",
+        "reason": "Both the ICML 2022 paper abstract and the Microsoft Research blog state up to 4.5x faster inference compared to quality-equivalent dense models.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2201.05596",
+            "quote": "DeepSpeed-MoE offers an unprecedented scale and efficiency to serve massive MoE models with up to 4.5x faster and 9x cheaper inference compared to quality-equivalent dense models."
+          },
+          {
+            "source": "https://www.microsoft.com/en-us/research/blog/deepspeed-moe-advancing-mixture-of-experts-inference-and-training-to-power-next-generation-ai-scale/",
+            "quote": "DeepSpeed-MoE offers an unprecedented scale and efficiency to serve massive MoE models with up to 4.5x faster and 9x cheaper inference compared to quality-equivalent dense models."
+          }
+        ]
+      },
+      {
+        "id": "c9",
+        "status": "supported",
+        "reason": "Both sources state up to 9x cheaper inference compared to quality-equivalent dense models.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2201.05596",
+            "quote": "DeepSpeed-MoE offers an unprecedented scale and efficiency to serve massive MoE models with up to 4.5x faster and 9x cheaper inference compared to quality-equivalent dense models."
+          },
+          {
+            "source": "https://www.microsoft.com/en-us/research/blog/deepspeed-moe-advancing-mixture-of-experts-inference-and-training-to-power-next-generation-ai-scale/",
+            "quote": "DeepSpeed-MoE offers an unprecedented scale and efficiency to serve massive MoE models with up to 4.5x faster and 9x cheaper inference compared to quality-equivalent dense models."
+          }
+        ]
+      },
+      {
+        "id": "c28",
+        "status": "supported",
+        "reason": "The QServe abstract states the 20-90% dequantization runtime overhead on GPUs for existing INT4 methods and ties that limitation to the failure to gain in large-batch cloud serving.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2405.04532",
+            "quote": "existing INT4 quantization methods suffer from significant runtime overhead (20-90%) when dequantizing either weights or partial sums on GPUs"
+          },
+          {
+            "source": "https://arxiv.org/abs/2405.04532",
+            "quote": "state-of-the-art INT4 quantization techniques only accelerate low-batch, edge LLM inference, failing to deliver performance gains in large-batch, cloud-based LLM serving"
+          }
+        ]
+      },
+      {
+        "id": "c29",
+        "status": "supported",
+        "reason": "The abstract states the 3x dollar-cost reduction explicitly; the surrounding claims about Llama-3-8B and Qwen1.5-72B throughput are the basis given for it, consistent with the claim's scope.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2405.04532",
+            "quote": "Thus, QServe effectively reduces the dollar cost of LLM serving by 3x."
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "status": "supported",
+        "reason": "The abstract states each layer has 8 feedforward blocks (experts), and that for every token at each layer a router selects two experts to process it — matching both parts of the claim.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2401.04088",
+            "quote": "each layer is composed of 8 feedforward blocks (i.e. experts)"
+          },
+          {
+            "source": "https://arxiv.org/abs/2401.04088",
+            "quote": "For every token, at each layer, a router network selects two experts to process the current state and combine their outputs."
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "status": "supported",
+        "reason": "The abstract states both figures verbatim: 47B parameters accessible per token and 13B active parameters during inference.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2401.04088",
+            "quote": "As a result, each token has access to 47B parameters, but only uses 13B active parameters during inference."
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "status": "supported",
+        "reason": "The abstract states Mixtral outperforms or matches Llama 2 70B and GPT-3.5 across all evaluated benchmarks, exactly as claimed.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2401.04088",
+            "quote": "Mixtral was trained with a context size of 32k tokens and it outperforms or matches Llama 2 70B and GPT-3.5 across all evaluated benchmarks."
+          }
+        ]
+      },
+      {
+        "id": "c25",
+        "status": "supported",
+        "reason": "The abstract describes KIVI as a tuning-free 2-bit KV cache quantization algorithm and states it uses 2.6× less peak memory including model weight, matching the claim and its value.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2402.02750",
+            "quote": "we developed a tuning-free 2bit KV cache quantization algorithm named KIVI"
+          },
+          {
+            "source": "https://arxiv.org/abs/2402.02750",
+            "quote": "KIVI can enable Llama, Falcon, and Mistral models to maintain almost the same quality while using $\\mathbf{2.6\\times}$ less peak memory (including model weight)."
+          }
+        ]
+      },
+      {
+        "id": "c26",
+        "status": "supported",
+        "reason": "The abstract states the memory reduction enables up to 4× larger batch size, preserving the 'up to' qualifier in the claim.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2402.02750",
+            "quote": "This reduction in memory usage enables up to $\\mathbf{4\\times}$ larger batch size"
+          }
+        ]
+      },
+      {
+        "id": "c27",
+        "status": "supported",
+        "reason": "The abstract reports 2.35×–3.47× throughput on real LLM inference workload, matching the claim's range and scope.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2402.02750",
+            "quote": "bringing $\\mathbf{2.35\\times \\sim 3.47\\times}$ throughput on real LLM inference workload"
+          }
+        ]
+      },
+      {
+        "id": "c14",
+        "status": "supported",
+        "reason": "The NVIDIA blog defines quantization verbatim as reducing the precision of a model's weights and activations.",
+        "evidence": [
+          {
+            "source": "https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/",
+            "quote": "*Quantization* is the process of reducing the precision of a model’s weights and activations."
+          }
+        ]
+      },
+      {
+        "id": "c15",
+        "status": "supported",
+        "reason": "Both parts of the claim (smaller memory footprint enabling larger models on the same hardware; more parameters over the same bandwidth accelerating bandwidth-limited models) are stated in the source.",
+        "evidence": [
+          {
+            "source": "https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/",
+            "quote": "If the model takes up less space in memory, you can fit larger models on the same amount of hardware."
+          },
+          {
+            "source": "https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/",
+            "quote": "Quantization also means you can transfer more parameters over the same amount of bandwidth, which can help to accelerate models that are bandwidth-limited."
+          }
+        ]
+      },
+      {
+        "id": "c16",
+        "status": "supported",
+        "reason": "The blog states in the model serving section on LLMs that execution is frequently memory-bandwidth bound, specifically bandwidth-bound in the weights; the claim's wording matches.",
+        "evidence": [
+          {
+            "source": "https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/",
+            "quote": "Model execution is frequently memory-bandwidth bound—in particular, bandwidth-bound in the weights."
+          }
+        ]
+      },
+      {
+        "id": "c1",
+        "status": "supported",
+        "reason": "The Switch Transformer abstract states exactly that MoE selects different parameters per example, giving a sparsely activated model with a huge parameter count and constant computational cost.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2101.03961",
+            "quote": "Mixture of Experts (MoE) defies this and instead selects different parameters for each incoming example. The result is a sparsely-activated model -- with outrageous numbers of parameters -- but a constant computational cost."
+          }
+        ]
+      },
+      {
+        "id": "c5",
+        "status": "supported",
+        "reason": "The abstract names exactly complexity, communication costs and training instability as hindrances to widespread MoE adoption, attributed to the Switch Transformer paper's own description of MoE.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2101.03961",
+            "quote": "However, despite several notable successes of MoE, widespread adoption has been hindered by complexity, communication costs and training instability"
+          },
+          {
+            "source": "https://arxiv.org/abs/2101.03961",
+            "quote": "we address these with the Switch Transformer"
+          }
+        ]
+      },
+      {
+        "id": "c21",
+        "status": "supported",
+        "reason": "The abstract describes AWQ as hardware-friendly low-bit weight-only quantization, states that protecting only 1% salient weights reduces quantization error, and identifies salient channels via the activation distribution. The 1% figure is written as in the source.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2306.00978",
+            "quote": "We propose Activation-aware Weight Quantization (AWQ), a hardware-friendly approach for LLM low-bit weight-only quantization."
+          },
+          {
+            "source": "https://arxiv.org/abs/2306.00978",
+            "quote": "Protecting only 1% salient weights can greatly reduce quantization error."
+          },
+          {
+            "source": "https://arxiv.org/abs/2306.00978",
+            "quote": "To identify salient weight channels, we should refer to the activation distribution, not weights."
+          }
+        ]
+      },
+      {
+        "id": "c22",
+        "status": "supported",
+        "reason": "The abstract states TinyChat offers more than 3x speedup over the Hugging Face FP16 implementation on both desktop and mobile GPUs, matching the claim's 'more than' qualifier and hardware scope.",
+        "evidence": [
+          {
+            "source": "https://arxiv.org/abs/2306.00978",
+            "quote": "With kernel fusion and platform-aware weight packing, TinyChat offers more than 3x speedup over the Huggingface FP16 implementation on both desktop and mobile GPUs."
+          }
+        ]
+      }
+    ],
+    "inferences": [
+      {
+        "id": "k1",
+        "follows": true,
+        "reason": "c1 establishes sparse activation with large total parameter count, and c3 gives the concrete 13B active out of 47B total for Mixtral 8x7B, supporting reduced per-token inference compute. c5 supplies communication costs and c6 supplies additional inference VRAM needs, supporting the retained serving overheads."
+      },
+      {
+        "id": "k2",
+        "follows": false,
+        "reason": "The premises support reduced precision for weights, activations, and KV cache, and thus lower memory/bandwidth use, plus a reported GPTQ speedup. However, c18 and c24 only give isolated accuracy/perplexity results for specific GPTQ and KVQuant settings; no premise compares bitwidths or methods or shows that speedups or accuracy losses vary with them. The claimed dependence is therefore stronger than the premises."
+      },
+      {
+        "id": "k3",
+        "follows": true,
+        "reason": "c8 shows inference speedup as the MoE gain while c12 shows memory compression, so the approaches address different costs. c10 and c12 together show QMoE compressing a 1.6-trillion-parameter MoE, establishing that the approaches can be combined. The reported gains are not directly comparable: c8 uses quality-equivalent dense baselines, c19 and c20 compare against FP16 on different GPUs (A100 and A6000), and the model setups differ."
+      },
+      {
+        "id": "k4",
+        "follows": true,
+        "reason": "Each element is carried by a named premise: c14 supplies the lowering of weight and activation precision; c15 supplies the consequences (smaller memory footprint, more parameters over the same bandwidth, acceleration of bandwidth-limited models), which is what the claim's 'reducing memory footprint and bandwidth demand' restates; c18 supplies GPTQ's negligible accuracy degradation at 3 or 4 bits per weight relative to the uncompressed baseline; and c19 supplies the ~3.25x end-to-end inference speedup over FP16 on A100. The claim adds no figure, scope or strength beyond these premises, so it follows throughout."
+      }
+    ]
+  }
+}

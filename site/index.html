@@ -18,18 +18,20 @@
 <meta property="og:image" content="https://drsh.app/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="632">
-<meta property="og:image:alt" content="drsh: deep research that checks its own claims. Plan, search the web, fact-check, report.">
-<meta property="og:title" content="drsh: deep research that checks its own claims">
+<meta property="og:image:alt" content="drsh — Free, open-source deep research CLI with fact-checking. Plan, search the web, fact-check, report.">
+<meta property="og:title" content="drsh — Free, open-source deep research CLI with fact-checking">
 <meta property="og:description" content="A free, open-source CLI that reads the web, fact-checks claims against the pages it read and saves a cited report.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://drsh.app/og.png">
-<meta name="twitter:title" content="drsh: deep research that checks its own claims">
+<meta name="twitter:title" content="drsh — Free, open-source deep research CLI with fact-checking">
 <meta name="twitter:description" content="A free, open-source CLI that reads the web, fact-checks claims against the pages it read and saves a cited report.">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "drsh",
+  "author":{"@type":"Person","name":"Juan Huttemann","url":"https://github.com/juanhuttemann"},
+  "softwareVersion":"VERSION",
   "alternateName": "deep-research",
   "description": "Command-line deep research that fact-checks claims against the pages it read and saves a cited report as Markdown, PDF and JSON.",
   "url": "https://drsh.app/",
@@ -167,13 +169,36 @@ summary{cursor:pointer;font-weight:600}
 details p{padding-top:10px}
 @media(max-width:600px){.wrap{padding-inline:16px}.hero{padding-top:38px}.lede{font-size:17px}[role=tab]{font-size:12px;padding-inline:6px}.links{gap:14px;font-size:12px}.panel code{font-size:12px}.right{gap:12px}.tag{font-size:12px}}
 #audit .links{margin:18px 0 0}
+
+.shot{height:auto}.links{flex-wrap:wrap;row-gap:10px}.panel code{word-break:normal;overflow-wrap:anywhere} @media(max-width:480px){.panel{position:relative;display:block;padding:12px}.panel code{display:block;padding:0 0 8px}.panel[hidden]{display:none}.panel button.copy{min-height:30px}}
+.guide{display:grid;grid-template-columns:180px minmax(0,1fr);gap:48px;margin-top:62px}
+.guide aside{position:sticky;top:24px;align-self:start;display:grid;gap:6px;font-size:15px}
+aside a{color:var(--dim);padding:5px 10px;border-left:2px solid var(--rule)}
+aside a[aria-current]{border-color:var(--cyan);color:var(--cyan);background:var(--surface)}
+article{line-height:1.7;overflow-wrap:anywhere;min-width:0}
+article h1{font-size:clamp(33px,4vw,45px);max-width:none}
+article h2{font-size:26px;margin-top:44px;letter-spacing:-.02em;scroll-margin:20px}
+article h3{margin-top:32px;color:#e3e7ee}
+article pre,article blockquote{margin:20px 0;padding:16px 20px;background:var(--surface);border-radius:8px;overflow:auto}
+article code{font-size:.87em;color:#c7dea9}
+article table{display:block;overflow:auto;border-collapse:collapse;font-size:15px}
+article td,article th{padding:10px;text-align:left;border:1px solid var(--rule);min-width:122px}
+article th{background:var(--surface)}
+article li{margin-bottom:8px}
+article summary{color:var(--cyan)}
+article .tag{letter-spacing:.05em}
+.entry{display:block;border-top:1px solid var(--rule);padding:16px 0;font-weight:600}
+.entry span{display:block;color:var(--dim);font-weight:400;font-size:15px}
+@media(max-width:800px){.guide{display:block;margin-top:32px}.guide aside{position:static;display:flex;flex-wrap:wrap;margin-bottom:30px;font-size:13px;gap:4px}.guide aside a{padding:3px 6px}}
+@media(max-width:975px){figure.diagram-container{display:none}figure.diagram-tall{display:block;margin:auto;max-width:344px}}
+@media print{header.wrap,footer,.guide aside,.links{display:none}.guide{display:block}}
 </style>
 </head>
 <body>
 <header class="wrap">
-  <span class="mark">drsh</span>
+  <a href="/" class="mark">drsh</a>
   <div class="right">
-  <a class="gh" href="https://github.com/juanhuttemann/deep-research/blob/main/docs/usage.md">Docs</a><button class="search" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span class="label">Search docs</span><kbd aria-hidden="true">/</kbd></button>
+  <a class="gh" href="/docs/">Docs</a><button class="search" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span class="label">Search docs</span><kbd aria-hidden="true">/</kbd></button>
   <a class="gh" href="https://github.com/juanhuttemann/deep-research"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
   </div>
 </header>
@@ -190,7 +215,7 @@ details p{padding-top:10px}
     <div class="tag">Free · Open source · MIT licensed</div>
 <h1>Deep research that <em>checks its own claims</em></h1>
 <p class="lede">drsh is a deep research CLI for your terminal, browser or coding agent. It reads the web, checks claims against sources and saves a cited report in Markdown, PDF and JSON.</p>
-<div class="links"><a href="#demo">▶ Watch a run</a><a href="#audit">Inspect a fact-check ↗</a></div>
+<div class="links"><a href="#demo">▶ Watch a run</a><a href="/examples/moe/">Read the report →</a><a href="#audit">Inspect a fact-check ↓</a></div>
 <div class="install" id="install">
       <div role="tablist" aria-label="Install">
         <button role="tab" id="t-unix" aria-controls="p-unix" aria-selected="true">Linux / macOS</button>
@@ -198,11 +223,11 @@ details p{padding-top:10px}
         <button role="tab" id="t-cc" aria-controls="p-cc" aria-selected="false" tabindex="-1">Claude Code</button>
       </div>
       <div class="panel" role="tabpanel" id="p-unix" aria-labelledby="t-unix">
-        <code class="sh">curl -fsSL https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.sh | bash</code>
+        <code class="sh">curl -fsSL https://drsh.app/install.sh | bash</code>
         <button class="copy" type="button">copy</button>
       </div>
       <div class="panel" role="tabpanel" id="p-win" aria-labelledby="t-win" hidden>
-        <code class="sh">iex (irm https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.ps1)</code>
+        <code class="sh">iex (irm https://drsh.app/install.ps1)</code>
         <button class="copy" type="button">copy</button>
       </div>
       <div class="panel" role="tabpanel" id="p-cc" aria-labelledby="t-cc" hidden>
@@ -211,7 +236,7 @@ details p{padding-top:10px}
       </div>
 <div class="note unix">The <a href="https://github.com/juanhuttemann/deep-research/blob/main/scripts/install.sh">installer</a> verifies the release binary’s checksum.</div>
 <div class="note win">The <a href="https://github.com/juanhuttemann/deep-research/blob/main/scripts/install.ps1">PowerShell installer</a> verifies the binary’s checksum. On Windows, use <code>drsh serve</code> for live progress in your browser. The live terminal UI requires Linux or macOS.</div>
-<div class="note cc"><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">Read the Claude Code setup guide ↗</a></div>
+<div class="note cc"><a href="/docs/getting-started/#use-it-from-an-agent">Read the Claude Code setup guide ↗</a></div>
 <div class="start">After installation, run setup with a model API key. A <a href="https://openrouter.ai/settings/keys">free OpenRouter key</a> works.
 <code>drsh setup</code><code>drsh -p "How do heat pumps work in cold climates?"</code></div>
 </div>
@@ -220,7 +245,7 @@ details p{padding-top:10px}
 
   <section class="block" id="demo"><h2>Watch a research run in the terminal</h2><p>In the terminal UI, follow a question about mixture-of-experts models from the first plan to the cited report.</p><video controls playsinline preload="metadata" poster="poster.jpg" src="demo.mp4" aria-label="Recording of a research run in the drsh terminal UI"></video></section>
 <section class="block" id="audit"><h2>See why a claim passed, in the browser</h2><p>Run <code>drsh serve</code> to research in your browser. Review the plan, follow searches live and open the report’s audit to compare a claim with the passage it cites. These screenshots are from the web UI, on a different question: room-temperature superconductors.</p>
-<a href="web-audit.jpg"><img class="shot" src="web-audit.jpg" alt="Web UI audit showing the verdict, source and supporting quote for a claim about superconductors"></a>
+<a href="web-audit.webp"><img loading="lazy" width="1384" height="900" class="shot" src="web-audit.webp" alt="Web UI audit showing the verdict, source and supporting quote for a claim about superconductors"></a>
 <div class="links"><a href="web-plan.jpg">View plan ↗</a><a href="web-live.jpg">View live research ↗</a></div></section>
   <section class="block" aria-labelledby="how">
   <h2 id="how">How drsh researches a question</h2>
@@ -228,13 +253,13 @@ details p{padding-top:10px}
 <!-- steps.svg: drawn by scripts/pipeline-diagram, run make diagram -->
 <svg viewBox="152 112 976 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="steps-title steps-desc">
   <title id="steps-title">How a drsh run works</title>
-  <desc id="steps-desc">Four stages in order: plan the question into sub-topics, search the web for sources on each and read them, fact-check every claim against its source page, and report what held up with citations. The fact-check is the focal stage.</desc>
+  <desc id="steps-desc">Four stages in order: plan the question into sub-topics, search the web for sources on each and read them, fact-check claims against their source pages, and report what held up with citations. The fact-check is the focal stage.</desc>
   <rect x="152" y="112" width="976" height="340" fill="#1f2228"/>
 <g aria-hidden="true"><rect x="192" y="240" width="224" height="48" fill="rgba(111,192,202,0.08)" data-role="rail" data-step="plan" data-index="1"/><rect x="416" y="240" width="224" height="48" fill="rgba(147,178,238,0.08)" data-role="rail" data-step="search" data-index="2"/><rect x="640" y="240" width="224" height="48" fill="rgba(217,187,127,0.14)" data-role="rail" data-step="check" data-index="3" data-focal="true"/><line x1="640" y1="240" x2="864" y2="240" stroke="#d9bb7f"/><line x1="640" y1="288" x2="864" y2="288" stroke="#d9bb7f"/><rect x="864" y="240" width="224" height="48" fill="rgba(163,197,133,0.08)" data-role="rail" data-step="report" data-index="4"/></g>
 <g font-family="&apos;Geist Mono&apos;, ui-monospace, monospace" font-size="8" font-weight="600" letter-spacing="0.14em" text-anchor="middle"><text x="304" y="164" fill="#6fc0ca" data-role="number" data-step="plan">01</text><line x1="304" y1="184" x2="304" y2="220" stroke="rgba(111,192,202,0.45)"/><text x="528" y="164" fill="#93b2ee" data-role="number" data-step="search">02</text><line x1="528" y1="184" x2="528" y2="220" stroke="rgba(147,178,238,0.45)"/><text x="752" y="164" fill="#d9bb7f" data-role="number" data-step="check">03</text><line x1="752" y1="184" x2="752" y2="220" stroke="#d9bb7f"/><text x="976" y="164" fill="#a3c585" data-role="number" data-step="report">04</text><line x1="976" y1="184" x2="976" y2="220" stroke="rgba(163,197,133,0.45)"/></g>
 <g aria-hidden="true" fill="#1f2228" stroke-width="1"><circle cx="304" cy="264" r="36" stroke="#6fc0ca" data-role="medallion" data-step="plan"/><circle cx="528" cy="264" r="36" stroke="#93b2ee" data-role="medallion" data-step="search"/><circle cx="752" cy="264" r="36" fill="#1f2228" stroke="none"/><circle cx="752" cy="264" r="36" fill="rgba(217,187,127,0.16)" stroke="#d9bb7f" stroke-width="1.5" data-role="medallion" data-step="check" data-focal="true"/><circle cx="976" cy="264" r="36" stroke="#a3c585" data-role="medallion" data-step="report"/></g>
 <g aria-hidden="true" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(292 252)" stroke="#6fc0ca"><path d="M5 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M5 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M15 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M7 8l0 8"/><path d="M9 18h6a2 2 0 0 0 2 -2v-5"/><path d="M14 14l3 -3l3 3"/></g><g transform="translate(516 252)" stroke="#93b2ee"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/></g><g transform="translate(740 252)" stroke="#d9bb7f"><path d="M20 8.04l-12.122 12.124a2.857 2.857 0 1 1 -4.041 -4.04l12.122 -12.124"/><path d="M7 13h8"/><path d="M19 15l1.5 1.6a2 2 0 1 1 -3 0l1.5 -1.6"/><path d="M15 3l6 6"/></g><g transform="translate(964 252)" stroke="#a3c585"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"/></g></g>
-<g font-family="&apos;Geist&apos;, system-ui, sans-serif" text-anchor="middle"><text x="304" y="360" fill="#6fc0ca" font-size="12" font-weight="600">Plan</text><text x="304" y="388" fill="#9ba2ad" font-size="9" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">Splits your question</text><text x="304" y="408" fill="#9ba2ad" font-size="9" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">into sub-topics</text><text x="528" y="360" fill="#93b2ee" font-size="12" font-weight="600">Search the web</text><text x="528" y="388" fill="#9ba2ad" font-size="9" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">Finds sources for each</text><text x="528" y="408" fill="#9ba2ad" font-size="9" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">sub-topic and reads them</text><text x="752" y="360" fill="#d9bb7f" font-size="12" font-weight="600">Fact-check</text><text x="752" y="388" fill="#9ba2ad" font-size="9" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">Checks every claim</text><text x="752" y="408" fill="#9ba2ad" font-size="9" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">against its source page</text><text x="976" y="360" fill="#a3c585" font-size="12" font-weight="600">Report</text><text x="976" y="388" fill="#9ba2ad" font-size="9" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">Keeps what held up,</text><text x="976" y="408" fill="#9ba2ad" font-size="9" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">with citations</text></g>
+<g font-family="&apos;Geist&apos;, system-ui, sans-serif" text-anchor="middle"><text x="304" y="360" fill="#6fc0ca" font-size="18" font-weight="600">Plan</text><text x="304" y="388" fill="#9ba2ad" font-size="15" font-family="&apos;Geist&apos;, system-ui, sans-serif">Splits your question</text><text x="304" y="409" fill="#9ba2ad" font-size="15" font-family="&apos;Geist&apos;, system-ui, sans-serif">into sub-topics</text><text x="528" y="360" fill="#93b2ee" font-size="18" font-weight="600">Search the web</text><text x="528" y="388" fill="#9ba2ad" font-size="15" font-family="&apos;Geist&apos;, system-ui, sans-serif">Finds sources for each</text><text x="528" y="409" fill="#9ba2ad" font-size="15" font-family="&apos;Geist&apos;, system-ui, sans-serif">sub-topic and reads them</text><text x="752" y="360" fill="#d9bb7f" font-size="18" font-weight="600">Fact-check</text><text x="752" y="388" fill="#9ba2ad" font-size="15" font-family="&apos;Geist&apos;, system-ui, sans-serif">Checks claims</text><text x="752" y="409" fill="#9ba2ad" font-size="15" font-family="&apos;Geist&apos;, system-ui, sans-serif">against their source pages</text><text x="976" y="360" fill="#a3c585" font-size="18" font-weight="600">Report</text><text x="976" y="388" fill="#9ba2ad" font-size="15" font-family="&apos;Geist&apos;, system-ui, sans-serif">Keeps what held up,</text><text x="976" y="409" fill="#9ba2ad" font-size="15" font-family="&apos;Geist&apos;, system-ui, sans-serif">with citations</text></g>
 </svg>
 <!-- /steps.svg -->
   </figure>
@@ -242,12 +267,12 @@ details p{padding-top:10px}
 <!-- steps-tall.svg: drawn by scripts/pipeline-diagram, run make diagram -->
 <svg viewBox="0 0 344 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="steps-tall-title steps-tall-desc">
   <title id="steps-tall-title">How a drsh run works</title>
-  <desc id="steps-tall-desc">Four stages in order: plan the question into sub-topics, search the web for sources on each and read them, fact-check every claim against its source page, and report what held up with citations. The fact-check is the focal stage.</desc>
+  <desc id="steps-tall-desc">Four stages in order: plan the question into sub-topics, search the web for sources on each and read them, fact-check claims against their source pages, and report what held up with citations. The fact-check is the focal stage.</desc>
   <rect x="0" y="0" width="344" height="560" fill="#1f2228"/>
 <g aria-hidden="true"><rect x="40" y="24" width="48" height="128" fill="rgba(111,192,202,0.08)" data-role="rail" data-step="plan" data-index="1"/><rect x="40" y="152" width="48" height="128" fill="rgba(147,178,238,0.08)" data-role="rail" data-step="search" data-index="2"/><rect x="40" y="280" width="48" height="128" fill="rgba(217,187,127,0.14)" data-role="rail" data-step="check" data-index="3" data-focal="true"/><line x1="40" y1="280" x2="40" y2="408" stroke="#d9bb7f"/><line x1="88" y1="280" x2="88" y2="408" stroke="#d9bb7f"/><rect x="40" y="408" width="48" height="128" fill="rgba(163,197,133,0.08)" data-role="rail" data-step="report" data-index="4"/></g>
 <g aria-hidden="true" fill="#1f2228" stroke-width="1"><circle cx="64" cy="88" r="32" stroke="#6fc0ca" data-role="medallion" data-step="plan"/><circle cx="64" cy="216" r="32" stroke="#93b2ee" data-role="medallion" data-step="search"/><circle cx="64" cy="344" r="32" fill="#1f2228" stroke="none"/><circle cx="64" cy="344" r="32" fill="rgba(217,187,127,0.16)" stroke="#d9bb7f" stroke-width="1.5" data-role="medallion" data-step="check" data-focal="true"/><circle cx="64" cy="472" r="32" stroke="#a3c585" data-role="medallion" data-step="report"/></g>
 <g aria-hidden="true" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(52 76)" stroke="#6fc0ca"><path d="M5 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M5 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M15 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M7 8l0 8"/><path d="M9 18h6a2 2 0 0 0 2 -2v-5"/><path d="M14 14l3 -3l3 3"/></g><g transform="translate(52 204)" stroke="#93b2ee"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/></g><g transform="translate(52 332)" stroke="#d9bb7f"><path d="M20 8.04l-12.122 12.124a2.857 2.857 0 1 1 -4.041 -4.04l12.122 -12.124"/><path d="M7 13h8"/><path d="M19 15l1.5 1.6a2 2 0 1 1 -3 0l1.5 -1.6"/><path d="M15 3l6 6"/></g><g transform="translate(52 460)" stroke="#a3c585"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"/></g></g>
-<g font-family="&apos;Geist&apos;, system-ui, sans-serif"><text x="128" y="62" fill="#6fc0ca" font-size="12" font-weight="600" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace" letter-spacing="0.14em" data-role="number" data-step="plan">01</text><text x="128" y="88" fill="#6fc0ca" font-size="16" font-weight="600">Plan</text><text x="128" y="110" fill="#9ba2ad" font-size="12" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">Splits your question</text><text x="128" y="128" fill="#9ba2ad" font-size="12" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">into sub-topics</text><text x="128" y="190" fill="#93b2ee" font-size="12" font-weight="600" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace" letter-spacing="0.14em" data-role="number" data-step="search">02</text><text x="128" y="216" fill="#93b2ee" font-size="16" font-weight="600">Search the web</text><text x="128" y="238" fill="#9ba2ad" font-size="12" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">Finds sources for each</text><text x="128" y="256" fill="#9ba2ad" font-size="12" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">sub-topic and reads them</text><text x="128" y="318" fill="#d9bb7f" font-size="12" font-weight="600" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace" letter-spacing="0.14em" data-role="number" data-step="check">03</text><text x="128" y="344" fill="#d9bb7f" font-size="16" font-weight="600">Fact-check</text><text x="128" y="366" fill="#9ba2ad" font-size="12" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">Checks every claim</text><text x="128" y="384" fill="#9ba2ad" font-size="12" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">against its source page</text><text x="128" y="446" fill="#a3c585" font-size="12" font-weight="600" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace" letter-spacing="0.14em" data-role="number" data-step="report">04</text><text x="128" y="472" fill="#a3c585" font-size="16" font-weight="600">Report</text><text x="128" y="494" fill="#9ba2ad" font-size="12" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">Keeps what held up,</text><text x="128" y="512" fill="#9ba2ad" font-size="12" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">with citations</text></g>
+<g font-family="&apos;Geist&apos;, system-ui, sans-serif"><text x="128" y="62" fill="#6fc0ca" font-size="12" font-weight="600" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace" letter-spacing="0.14em" data-role="number" data-step="plan">01</text><text x="128" y="88" fill="#6fc0ca" font-size="16" font-weight="600">Plan</text><text x="128" y="111" fill="#9ba2ad" font-size="15" font-family="&apos;Geist&apos;, system-ui, sans-serif">Splits your question</text><text x="128" y="129" fill="#9ba2ad" font-size="15" font-family="&apos;Geist&apos;, system-ui, sans-serif">into sub-topics</text><text x="128" y="190" fill="#93b2ee" font-size="12" font-weight="600" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace" letter-spacing="0.14em" data-role="number" data-step="search">02</text><text x="128" y="216" fill="#93b2ee" font-size="16" font-weight="600">Search the web</text><text x="128" y="239" fill="#9ba2ad" font-size="15" font-family="&apos;Geist&apos;, system-ui, sans-serif">Finds sources for each</text><text x="128" y="257" fill="#9ba2ad" font-size="15" font-family="&apos;Geist&apos;, system-ui, sans-serif">sub-topic and reads them</text><text x="128" y="318" fill="#d9bb7f" font-size="12" font-weight="600" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace" letter-spacing="0.14em" data-role="number" data-step="check">03</text><text x="128" y="344" fill="#d9bb7f" font-size="16" font-weight="600">Fact-check</text><text x="128" y="367" fill="#9ba2ad" font-size="15" font-family="&apos;Geist&apos;, system-ui, sans-serif">Checks claims</text><text x="128" y="385" fill="#9ba2ad" font-size="15" font-family="&apos;Geist&apos;, system-ui, sans-serif">against their source pages</text><text x="128" y="446" fill="#a3c585" font-size="12" font-weight="600" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace" letter-spacing="0.14em" data-role="number" data-step="report">04</text><text x="128" y="472" fill="#a3c585" font-size="16" font-weight="600">Report</text><text x="128" y="495" fill="#9ba2ad" font-size="15" font-family="&apos;Geist&apos;, system-ui, sans-serif">Keeps what held up,</text><text x="128" y="513" fill="#9ba2ad" font-size="15" font-family="&apos;Geist&apos;, system-ui, sans-serif">with citations</text></g>
 </svg>
 <!-- /steps-tall.svg -->
   </figure>
@@ -266,13 +291,13 @@ details p{padding-top:10px}
     <h2 id="works">Search engines, models and coding agents</h2>
     <dl class="int">
       <dt>Search</dt>
-      <dd><a href="https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md">SearXNG</a><a href="https://github.com/juanhuttemann/deep-research#search">Exa</a><a href="https://github.com/juanhuttemann/deep-research#search">Tavily</a><a href="https://github.com/juanhuttemann/deep-research#search">Brave</a></dd>
+      <dd><a href="/docs/services/">SearXNG</a><a href="/docs/getting-started/#search">Exa</a><a href="/docs/getting-started/#search">Tavily</a><a href="/docs/getting-started/#search">Brave</a></dd>
       <dt>Page reading</dt>
-      <dd><a href="https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md#3-add-firecrawl-optional">Firecrawl</a><a href="https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md#reading-pdfs-with-liteparse-optional">LiteParse</a></dd>
+      <dd><a href="/docs/services/#3-add-firecrawl-optional">Firecrawl</a><a href="/docs/services/#reading-pdfs-with-liteparse-optional">LiteParse</a></dd>
       <dt>Models</dt>
-      <dd><a href="https://github.com/juanhuttemann/deep-research#models">OpenRouter</a><a href="https://github.com/juanhuttemann/deep-research#models">OpenAI</a><a href="https://github.com/juanhuttemann/deep-research#models">Anthropic</a><a href="https://github.com/juanhuttemann/deep-research#models">Claude subscription</a><a href="https://github.com/juanhuttemann/deep-research#models">vLLM, llama.cpp, LM Studio</a></dd>
+      <dd><a href="/docs/getting-started/#models">OpenRouter</a><a href="/docs/getting-started/#models">OpenAI</a><a href="/docs/getting-started/#models">Anthropic</a><a href="/docs/getting-started/#models">Claude subscription</a><a href="/docs/getting-started/#models">vLLM, llama.cpp, LM Studio</a></dd>
       <dt>Agents</dt>
-      <dd><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">Claude Code</a><a href="https://github.com/juanhuttemann/deep-research/blob/main/integrations/pi/README.md">Pi</a><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">Codex</a><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">Cursor</a><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">Gemini CLI</a><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">OpenCode</a></dd>
+      <dd><a href="/docs/getting-started/#use-it-from-an-agent">Claude Code</a><a href="https://github.com/juanhuttemann/deep-research/blob/main/integrations/pi/README.md">Pi</a><a href="/docs/getting-started/#use-it-from-an-agent">Codex</a><a href="/docs/getting-started/#use-it-from-an-agent">Cursor</a><a href="/docs/getting-started/#use-it-from-an-agent">Gemini CLI</a><a href="/docs/getting-started/#use-it-from-an-agent">OpenCode</a></dd>
     </dl>
   </section>
 <section class="block"><h2>Frequently asked questions</h2><details><summary>Can I run drsh for free?</summary><p>Yes. The default setup uses free OpenRouter models and public SearXNG search. Free models have request limits. Paid models incur provider charges.</p></details><details><summary>Can I use a local model?</summary><p>Yes. Point drsh setup at a local server such as llama.cpp, vLLM or LM Studio. Web searches still go to your configured search service.</p></details><details><summary>Does every answer get fact-checked?</summary><p>Instant answers skip fact-checking. For research reports, inspect the audit to see which claims passed, which were blocked and what evidence was available.</p></details><details><summary>Can I use drsh on Windows?</summary><p>Yes. Install with PowerShell and run drsh serve for the browser interface, or use drsh -p for headless runs.</p></details><details><summary>Can I search past reports offline?</summary><p>Yes. Run drsh kb search with a search term to find material in saved runs without a model call.</p></details><br><a href="#install">↑ Back to installation</a></section></main>
@@ -280,7 +305,7 @@ details p{padding-top:10px}
 <footer>
   <div class="wrap">
     <span><a href="https://github.com/juanhuttemann/deep-research/blob/main/LICENSE">MIT License</a> · Built by <a href="https://github.com/juanhuttemann">Juan Huttemann</a> · © 2026</span>
-    <a href="https://github.com/juanhuttemann/deep-research/blob/main/docs/usage.md">Docs</a>
+    <a href="/docs/">Docs</a>
   </div>
 </footer>
 

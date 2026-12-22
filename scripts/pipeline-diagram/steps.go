@@ -35,12 +35,12 @@ type step struct {
 var steps = []step{
 	{"plan", "Plan", "git-branch", cyan, [2]string{"Splits your question", "into sub-topics"}, false},
 	{"search", "Search the web", "search", blue, [2]string{"Finds sources for each", "sub-topic and reads them"}, false},
-	{"check", "Fact-check", "test", yellow, [2]string{"Checks every claim", "against its source page"}, true},
+	{"check", "Fact-check", "test", yellow, [2]string{"Checks claims", "against their source pages"}, true},
 	{"report", "Report", "file", green, [2]string{"Keeps what held up,", "with citations"}, false},
 }
 
 const stepsDesc = "Four stages in order: plan the question into sub-topics, search the web for sources on each and " +
-	"read them, fact-check every claim against its source page, and report what held up with citations. " +
+	"read them, fact-check claims against their source pages, and report what held up with citations. " +
 	"The fact-check is the focal stage."
 
 // icons are diagram-design's (Tabler, MIT) 24×24 line icons.
@@ -113,7 +113,7 @@ const iconGroup = `<g aria-hidden="true" fill="none" stroke-width="1.5" stroke-l
 
 // drawSteps is the Steps grammar on its 1280 canvas: 224-wide stages
 // centred, the rail at y 240, medallions at 264, numbers at 164 over a guide,
-// titles at 360 and notes at 388 and 408; the view box is the content plus
+// titles at 360 and notes at 388 and 409; the view box is the content plus
 // a 40px margin.
 func drawSteps() string {
 	const sw, ry, rh, r = 224, 240, 48, 36
@@ -134,9 +134,9 @@ func drawSteps() string {
 			cx, c, s.key, i+1, cx, cx, guide)
 		meds.WriteString(medallion(cx, 264, r, s))
 		ics.WriteString(iconAt(cx, 264, s))
-		fmt.Fprintf(&copyText, `<text x="%d" y="360" fill="%s" font-size="12" font-weight="600">%s</text>`, cx, c, s.title)
+		fmt.Fprintf(&copyText, `<text x="%d" y="360" fill="%s" font-size="18" font-weight="600">%s</text>`, cx, c, s.title)
 		for j, l := range s.note {
-			fmt.Fprintf(&copyText, `<text x="%d" y="%d" fill="%s" font-size="9" font-family="%s">%s</text>`, cx, 388+20*j, palette[dim], geistMono, l)
+			fmt.Fprintf(&copyText, `<text x="%d" y="%d" fill="%s" font-size="15" font-family="%s">%s</text>`, cx, 388+21*j, palette[dim], geist, l)
 		}
 	}
 	return stepsSVG("steps", viewBox{x0 - 40, 112, len(steps)*sw + 80, 340}, []string{
@@ -149,7 +149,7 @@ func drawSteps() string {
 }
 
 // drawStepsTall is the same rail upright for phones, at the presentation
-// sizes (16px titles, 12px notes) so nothing falls under 12px at 1:1.
+// sizes (16px titles, 15px notes) so nothing falls under 15px for the notes at 1:1.
 func drawStepsTall() string {
 	const sh, rw, r, rx, y0 = 128, 48, 32, 40, 24
 	cx, tx := rx+rw/2, rx+rw+40
@@ -170,7 +170,7 @@ func drawStepsTall() string {
 			tx, cy-26, c, geistMono, s.key, i+1)
 		fmt.Fprintf(&copyText, `<text x="%d" y="%d" fill="%s" font-size="16" font-weight="600">%s</text>`, tx, cy, c, s.title)
 		for j, l := range s.note {
-			fmt.Fprintf(&copyText, `<text x="%d" y="%d" fill="%s" font-size="12" font-family="%s">%s</text>`, tx, cy+22+18*j, palette[dim], geistMono, l)
+			fmt.Fprintf(&copyText, `<text x="%d" y="%d" fill="%s" font-size="15" font-family="%s">%s</text>`, tx, cy+23+18*j, palette[dim], geist, l)
 		}
 	}
 	return stepsSVG("steps-tall", viewBox{0, 0, 344, 2*y0 + len(steps)*sh}, []string{

@@ -1,0 +1,541 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [21 0 R 50 0 R 67 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-BoldOblique /Encoding /WinAnsiEncoding >>
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+8 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>
+endobj
+9 0 obj
+<< /Length 7007 >>
+stream
+BT /F2 20 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 717 Tm (Mixture-of-Experts vs Quantization for Inference) Tj ET
+BT /F2 20 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 691 Tm (Cost) Tj ET
+q 0.75 G 0.6 w 54 683 m 558 683 l S Q
+BT /F3 11.5 Tf 0.42 0.42 0.42 rg 1 0 0 1 54 661.35 Tm (How do mixture-of-experts LLMs cut inference cost? Compare with quantization too.) Tj ET
+BT /F2 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 637.6 Tm (Confidence:) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 117.59 637.6 Tm (medium) Tj ET
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 599.7 Tm (Answer) Tj ET
+q 0.75 G 0.6 w 54 593.08 m 558 593.08 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 64.33 574.68 Tm (\225) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 574.68 Tm (Mixture-of-experts cuts per-token inference compute by activating only a routed subset of) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 560.18 Tm (experts\227Mixtral 8x7B uses 13B of 47B parameters\227while retaining a large total parameter footprint) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 545.68 Tm (and communication/serving overheads.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 64.33 528.18 Tm (\225) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 528.18 Tm (The two target different bottlenecks and can be combined\227QMoE compresses a trillion-parameter) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 513.68 Tm (MoE\227but reported gains are not directly comparable because models, baselines and hardware differ.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 64.33 496.18 Tm (\225) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 496.18 Tm (Quantization lowers weight and activation precision, reducing memory footprint and bandwidth demand;) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 481.68 Tm (GPTQ reports negligible accuracy degradation at 3\2264 bits with around 3.25x A100 speedup.) Tj ET
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 443.78 Tm (How sparse routing cuts the arithmetic per token) Tj ET
+q 0.75 G 0.6 w 54 437.15 m 558 437.15 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 418.75 Tm (Mixture-of-experts changes which parameters run for each input. Instead of reusing the whole network for) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 404.25 Tm (every example, an MoE selects different parameters per example, producing a sparsely activated model) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 389.75 Tm (with a very large parameter count but constant computational cost \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 366.81 389.75 Tm (Switch Transformers) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 463.07 389.75 Tm (\). In a transformer,) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 375.25 Tm (that selection happens layer by layer. Mixtral 8x7B has eight feed-forward experts in each layer, and a router) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 360.75 Tm (selects two of them for each token \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 219.74 360.75 Tm (Mixtral) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 250.65 360.75 Tm (\). Each token therefore has access to 47B parameters but only) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 346.25 Tm (13B active parameters are used during inference \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 287.44 346.25 Tm (Mixtral) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 318.35 346.25 Tm (\). The saving is in the work performed for that) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 331.75 Tm (token: only the routed experts process it. Mixtral\222s quality result is what makes the trade notable\227it matches) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 317.25 Tm (or outperforms Llama 2 70B and GPT-3.5 across the evaluated benchmarks despite the much smaller active) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 302.75 Tm (parameter count \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 136.87 302.75 Tm (Mixtral) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 167.78 302.75 Tm (\).) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 281.25 Tm (That does not make the model small: the 47B parameters remain part of the model even though only 13B) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 266.75 Tm (are active per token \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 152.63 266.75 Tm (Mixtral) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 183.54 266.75 Tm (\). The routing and serving path also adds costs. More experts improve sample) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 252.25 Tm (efficiency and pretraining speedup, but with diminishing gains especially after 256 or 512 experts, and more) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 237.75 Tm (VRAM is needed for inference \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 200.48 237.75 Tm (Hugging Face) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 265.84 237.75 Tm (\). Raising the capacity factor improves quality but increases) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 223.25 Tm (communication costs and activation memory \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 266.98 223.25 Tm (Hugging Face) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 332.34 223.25 Tm (\). MoE adoption more generally has been) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 208.75 Tm (hindered by complexity, communication costs and training instability \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 375.53 208.75 Tm (Switch Transformers) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 471.8 208.75 Tm (\). Systems work) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 194.25 Tm (can change the serving picture: DeepSpeed-MoE reports up to 4.5x faster and 9x cheaper inference than) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 179.75 Tm (quality-equivalent dense models \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 210.4 179.75 Tm (DeepSpeed-MoE) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 290.93 179.75 Tm (\). Those are \223up to\224 results from a particular stack, not a) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 165.25 Tm (universal MoE speedup.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 143.75 Tm (The evidence is clearer on active compute than on memory bandwidth. It establishes fewer active) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 129.25 Tm (parameters and a much larger total parameter footprint \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 315.44 129.25 Tm (Mixtral) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 346.35 129.25 Tm (,) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 352.19 129.25 Tm (QMoE) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 381.95 129.25 Tm (\); it does not directly quantify MoE\222s) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 114.75 Tm (inference memory-bandwidth savings or its communication cost. That matters because quantization attacks) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 100.25 Tm (those bytes directly.) Tj ET
+BT /F1 8 Tf 0.42 0.42 0.42 rg 1 0 0 1 298.22 27 Tm (1 / 3) Tj ET
+
+endstream
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Link /Rect [366.81 387.13 463.07 398.68] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2101.03961) >> >>
+endobj
+11 0 obj
+<< /Type /Annot /Subtype /Link /Rect [219.74 358.13 250.65 369.68] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2401.04088) >> >>
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Link /Rect [287.44 343.63 318.35 355.18] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2401.04088) >> >>
+endobj
+13 0 obj
+<< /Type /Annot /Subtype /Link /Rect [136.87 300.13 167.78 311.68] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2401.04088) >> >>
+endobj
+14 0 obj
+<< /Type /Annot /Subtype /Link /Rect [152.63 264.13 183.54 275.68] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2401.04088) >> >>
+endobj
+15 0 obj
+<< /Type /Annot /Subtype /Link /Rect [200.48 235.13 265.84 246.68] /Border [0 0 0] /A << /S /URI /URI (https://huggingface.co/blog/moe) >> >>
+endobj
+16 0 obj
+<< /Type /Annot /Subtype /Link /Rect [266.98 220.63 332.34 232.18] /Border [0 0 0] /A << /S /URI /URI (https://huggingface.co/blog/moe) >> >>
+endobj
+17 0 obj
+<< /Type /Annot /Subtype /Link /Rect [375.53 206.13 471.8 217.68] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2101.03961) >> >>
+endobj
+18 0 obj
+<< /Type /Annot /Subtype /Link /Rect [210.4 177.13 290.93 188.68] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2201.05596) >> >>
+endobj
+19 0 obj
+<< /Type /Annot /Subtype /Link /Rect [315.44 126.63 346.35 138.18] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2401.04088) >> >>
+endobj
+20 0 obj
+<< /Type /Annot /Subtype /Link /Rect [352.19 126.63 381.95 138.18] /Border [0 0 0] /A << /S /URI /URI (https://huggingface.co/papers/2310.16795) >> >>
+endobj
+21 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R /F5 7 0 R /F6 8 0 R >> >> /Contents 9 0 R /Annots [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R 19 0 R 20 0 R] >>
+endobj
+22 0 obj
+<< /Length 11320 >>
+stream
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 722.78 Tm (What quantization changes) Tj ET
+q 0.75 G 0.6 w 54 716.15 m 558 716.15 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 697.75 Tm (Quantization reduces the precision of a model\222s weights and activations \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 393.07 697.75 Tm (NVIDIA) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 428.07 697.75 Tm (\). Lower precision lowers) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 683.25 Tm (the memory footprint, so a larger model can fit on the same hardware, and it moves more parameters over) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 668.75 Tm (the same bandwidth, which can accelerate bandwidth-limited models \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 379.63 668.75 Tm (NVIDIA) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 414.63 668.75 Tm (\). This is a different lever from) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 654.25 Tm (routing. LLM execution is frequently memory-bandwidth bound, particularly on the weights \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 477.67 654.25 Tm (NVIDIA) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 512.68 654.25 Tm (\), so) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 639.75 Tm (reducing bytes per parameter can raise throughput even when the arithmetic is unchanged.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 618.25 Tm (GPTQ illustrates the weight-only version. It reduces a 175-billion-parameter GPT model\222s weights to 3 or 4) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 603.75 Tm (bits per weight with negligible accuracy degradation relative to the uncompressed baseline \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 480.02 603.75 Tm (GPTQ) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 509.77 603.75 Tm (\). It) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 589.25 Tm (reports end-to-end inference speedups over FP16 of around 3.25x on NVIDIA A100 and around 4.5x on) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 574.75 Tm (NVIDIA A6000 \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 128.7 574.75 Tm (GPTQ) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 158.45 574.75 Tm (\). The GPU dependence is part of the result. AWQ, a hardware-friendly low-bit) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 560.25 Tm (weight-only method, protects only 1% salient weights identified from activation distributions; its TinyChat) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 545.75 Tm (runtime delivers more than 3x speedup over the Hugging Face FP16 implementation on both desktop and) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 531.25 Tm (mobile GPUs \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 122.26 531.25 Tm (AWQ) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 147.35 531.25 Tm (\). Different quantization methods and kernels therefore produce different deployment) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 516.75 Tm (outcomes.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 495.25 Tm (Quantization also applies beyond weights. With large context windows, KV-cache activations become the) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 480.75 Tm (dominant contributor to memory consumption during inference \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 349.28 480.75 Tm (KVQuant) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 391.89 480.75 Tm (\). KVQuant reports less than 0.1) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 466.25 Tm (perplexity degradation with 3-bit KV-cache quantization on Wikitext-2 and C4 \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 416.98 466.25 Tm (KVQuant) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 459.59 466.25 Tm (\). KIVI, a tuning-free) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 451.75 Tm (2-bit KV-cache method, reduces peak memory by 2.6x including model weight, enables up to 4x larger batch) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 437.25 Tm (size, and brings 2.35x to 3.47x throughput on a real LLM inference workload \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 414.1 437.25 Tm (KIVI) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 433.94 437.25 Tm (\). At the systems end,) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 422.75 Tm (existing INT4 methods can suffer 20% to 90% runtime overhead when dequantizing weights or partial sums) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 408.25 Tm (on GPUs, which limits large-batch cloud serving; QServe reports reducing the dollar cost of LLM serving by) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 393.75 Tm (3x \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 71.5 393.75 Tm (QServe) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 107.1 393.75 Tm (\). Low precision alone is not a throughput guarantee.) Tj ET
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 355.85 Tm (Comparing the two on deployment dimensions) Tj ET
+q 0.75 G 0.6 w 54 349.23 m 558 349.23 l S Q
+q 0.93 g 54 323.2 504 17.5 re f Q
+BT /F2 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 328.45 Tm (Dimension) Tj ET
+BT /F2 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 130.23 328.45 Tm (MoE) Tj ET
+BT /F2 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 351.96 328.45 Tm (Quantization) Tj ET
+q 0.55 G 0.8 w 54 323.2 m 558 323.2 l S Q
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 310.95 Tm (Primary saving) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 130.23 310.95 Tm (Arithmetic per token: Mixtral activates 13B of 47B) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 130.23 299.45 Tm (parameters \() Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 181.24 299.45 Tm (Mixtral) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 207.74 299.45 Tm (\)) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 351.96 310.95 Tm (Precision of weights and activations, so bytes) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 351.96 299.45 Tm (stored and moved fall \() Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 443.5 299.45 Tm (NVIDIA) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 473.51 299.45 Tm (\)) Tj ET
+q 0.82 G 0.5 w 54 294.2 m 558 294.2 l S Q
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 281.95 Tm (Memory) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 130.23 281.95 Tm (Total expert set remains; more experts need more) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 130.23 270.45 Tm (VRAM \() Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 161.73 270.45 Tm (Hugging Face) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 217.76 270.45 Tm (\)) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 351.96 281.95 Tm (Shrinks weights and KV cache; KIVI reports 2.6x) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 351.96 270.45 Tm (less peak memory \() Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 430.48 270.45 Tm (KIVI) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 447.49 270.45 Tm (\)) Tj ET
+q 0.82 G 0.5 w 54 265.2 m 558 265.2 l S Q
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 252.95 Tm (Reported speed) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 241.45 Tm (or cost) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 130.23 252.95 Tm (Up to 4.5x faster and 9x cheaper than) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 130.23 241.45 Tm (quality-equivalent dense \() Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 232.78 241.45 Tm (DeepSpeed-MoE) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 301.81 241.45 Tm (\)) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 351.96 252.95 Tm (GPTQ ~3.25x on A100 and ~4.5x on A6000 vs) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 351.96 241.45 Tm (FP16 \() Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 378.97 241.45 Tm (GPTQ) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 404.48 241.45 Tm (\); QServe 3x lower serving dollar) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 351.96 229.95 Tm (cost \() Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 373.97 229.95 Tm (QServe) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 404.48 229.95 Tm (\)) Tj ET
+q 0.82 G 0.5 w 54 224.7 m 558 224.7 l S Q
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 212.45 Tm (Quality) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 200.95 Tm (evidence) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 130.23 212.45 Tm (Mixtral matches or outperforms Llama 2 70B and) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 130.23 200.95 Tm (GPT-3.5 on evaluated benchmarks \() Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 275.29 200.95 Tm (Mixtral) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 301.79 200.95 Tm (\)) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 351.96 212.45 Tm (GPTQ negligible degradation at 3\2264 bits \() Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 517.54 212.45 Tm (GPTQ) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 543.05 212.45 Tm (\);) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 351.96 200.95 Tm (QMoE minor loss at 0.8 bits \() Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 468 200.95 Tm (QMoE) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 493.5 200.95 Tm (\)) Tj ET
+q 0.82 G 0.5 w 54 195.7 m 558 195.7 l S Q
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 183.45 Tm (Main) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 171.95 Tm (deployment risk) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 130.23 183.45 Tm (Communication, complexity, capacity-factor) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 130.23 171.95 Tm (activation memory, total VRAM \() Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 259.26 171.95 Tm (Switch) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 130.23 160.45 Tm (Transformers) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 183.74 160.45 Tm (,) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 188.74 160.45 Tm (Hugging Face) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 244.76 160.45 Tm (\)) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 351.96 183.45 Tm (Dequantization overhead and kernel/hardware) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 351.96 171.95 Tm (dependence \() Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 407 171.95 Tm (QServe) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 437.51 171.95 Tm (\)) Tj ET
+q 0.82 G 0.5 w 54 155.2 m 558 155.2 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 133.32 Tm (The comparison is not a ranking. DeepSpeed-MoE\222s speed and cost figures compare an MoE with a) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 118.82 Tm (quality-equivalent dense model \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 205.15 118.82 Tm (DeepSpeed-MoE) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 285.68 118.82 Tm (\); GPTQ\222s compare a quantized model with the same) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 104.32 Tm (model in FP16 \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 128.11 104.32 Tm (GPTQ) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 157.87 104.32 Tm (\); QMoE\222s compare a compressed MoE with uncompressed execution \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 489.31 104.32 Tm (QMoE) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 519.07 104.32 Tm (\).) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 89.82 Tm (Different baselines, models and GPU sets mean a 4.5x MoE result and a 4.5x quantization result are not the) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 75.32 Tm (same measurement. No finding here is a controlled head-to-head of an MoE and a quantized equivalent on) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 60.82 Tm (the same hardware, batch size, context and quality metric, so the evidence does not support a universal) Tj ET
+BT /F1 8 Tf 0.42 0.42 0.42 rg 1 0 0 1 298.22 27 Tm (2 / 3) Tj ET
+
+endstream
+endobj
+23 0 obj
+<< /Type /Annot /Subtype /Link /Rect [393.07 695.13 428.07 706.68] /Border [0 0 0] /A << /S /URI /URI (https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/) >> >>
+endobj
+24 0 obj
+<< /Type /Annot /Subtype /Link /Rect [379.63 666.13 414.63 677.68] /Border [0 0 0] /A << /S /URI /URI (https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/) >> >>
+endobj
+25 0 obj
+<< /Type /Annot /Subtype /Link /Rect [477.67 651.63 512.68 663.18] /Border [0 0 0] /A << /S /URI /URI (https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/) >> >>
+endobj
+26 0 obj
+<< /Type /Annot /Subtype /Link /Rect [480.02 601.13 509.77 612.67] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2210.17323) >> >>
+endobj
+27 0 obj
+<< /Type /Annot /Subtype /Link /Rect [128.7 572.13 158.45 583.67] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2210.17323) >> >>
+endobj
+28 0 obj
+<< /Type /Annot /Subtype /Link /Rect [122.26 528.63 147.35 540.17] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2306.00978) >> >>
+endobj
+29 0 obj
+<< /Type /Annot /Subtype /Link /Rect [349.28 478.13 391.89 489.68] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2401.18079) >> >>
+endobj
+30 0 obj
+<< /Type /Annot /Subtype /Link /Rect [416.98 463.63 459.59 475.18] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2401.18079) >> >>
+endobj
+31 0 obj
+<< /Type /Annot /Subtype /Link /Rect [414.1 434.63 433.94 446.18] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2402.02750) >> >>
+endobj
+32 0 obj
+<< /Type /Annot /Subtype /Link /Rect [71.5 391.13 107.1 402.68] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2405.04532) >> >>
+endobj
+33 0 obj
+<< /Type /Annot /Subtype /Link /Rect [181.24 297.2 207.74 307.1] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2401.04088) >> >>
+endobj
+34 0 obj
+<< /Type /Annot /Subtype /Link /Rect [443.5 297.2 473.51 307.1] /Border [0 0 0] /A << /S /URI /URI (https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/) >> >>
+endobj
+35 0 obj
+<< /Type /Annot /Subtype /Link /Rect [161.73 268.2 217.76 278.1] /Border [0 0 0] /A << /S /URI /URI (https://huggingface.co/blog/moe) >> >>
+endobj
+36 0 obj
+<< /Type /Annot /Subtype /Link /Rect [430.48 268.2 447.49 278.1] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2402.02750) >> >>
+endobj
+37 0 obj
+<< /Type /Annot /Subtype /Link /Rect [232.78 239.2 301.81 249.1] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2201.05596) >> >>
+endobj
+38 0 obj
+<< /Type /Annot /Subtype /Link /Rect [378.97 239.2 404.48 249.1] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2210.17323) >> >>
+endobj
+39 0 obj
+<< /Type /Annot /Subtype /Link /Rect [373.97 227.7 404.48 237.6] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2405.04532) >> >>
+endobj
+40 0 obj
+<< /Type /Annot /Subtype /Link /Rect [275.29 198.7 301.79 208.6] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2401.04088) >> >>
+endobj
+41 0 obj
+<< /Type /Annot /Subtype /Link /Rect [517.54 210.2 543.05 220.1] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2210.17323) >> >>
+endobj
+42 0 obj
+<< /Type /Annot /Subtype /Link /Rect [468 198.7 493.5 208.6] /Border [0 0 0] /A << /S /URI /URI (https://huggingface.co/papers/2310.16795) >> >>
+endobj
+43 0 obj
+<< /Type /Annot /Subtype /Link /Rect [259.26 169.7 285.77 179.6] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2101.03961) >> >>
+endobj
+44 0 obj
+<< /Type /Annot /Subtype /Link /Rect [130.23 158.2 183.74 168.1] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2101.03961) >> >>
+endobj
+45 0 obj
+<< /Type /Annot /Subtype /Link /Rect [188.74 158.2 244.76 168.1] /Border [0 0 0] /A << /S /URI /URI (https://huggingface.co/blog/moe) >> >>
+endobj
+46 0 obj
+<< /Type /Annot /Subtype /Link /Rect [407 169.7 437.51 179.6] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2405.04532) >> >>
+endobj
+47 0 obj
+<< /Type /Annot /Subtype /Link /Rect [205.15 116.2 285.68 127.75] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2201.05596) >> >>
+endobj
+48 0 obj
+<< /Type /Annot /Subtype /Link /Rect [128.11 101.7 157.87 113.25] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2210.17323) >> >>
+endobj
+49 0 obj
+<< /Type /Annot /Subtype /Link /Rect [489.31 101.7 519.07 113.25] /Border [0 0 0] /A << /S /URI /URI (https://huggingface.co/papers/2310.16795) >> >>
+endobj
+50 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R /F5 7 0 R /F6 8 0 R >> >> /Contents 22 0 R /Annots [23 0 R 24 0 R 25 0 R 26 0 R 27 0 R 28 0 R 29 0 R 30 0 R 31 0 R 32 0 R 33 0 R 34 0 R 35 0 R 36 0 R 37 0 R 38 0 R 39 0 R 40 0 R 41 0 R 42 0 R 43 0 R 44 0 R 45 0 R 46 0 R 47 0 R 48 0 R 49 0 R] >>
+endobj
+51 0 obj
+<< /Length 6467 >>
+stream
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 726.13 Tm (\223MoE is faster\224 or \223quantization is better\224 conclusion.) Tj ET
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 688.23 Tm (Combining them) Tj ET
+q 0.75 G 0.6 w 54 681.6 m 558 681.6 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 663.2 Tm (The mechanisms are combinable because they act on different costs. QMoE compresses) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 648.7 Tm (SwitchTransformer-c2048, a 1.6-trillion-parameter MoE that requires 3.2TB of accelerator memory to run) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 634.2 Tm (efficiently, to less than 160GB at 0.8 bits per parameter with minor accuracy loss \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 433.9 634.2 Tm (QMoE) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 463.66 634.2 Tm (\). The compressed) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 619.7 Tm (model executes on 4x NVIDIA A6000 or 8x NVIDIA 3090 GPUs at less than 5% runtime overhead relative to) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 605.2 Tm (ideal uncompressed inference \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 200.48 605.2 Tm (QMoE) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 230.23 605.2 Tm (\). Mixtral\222s routing reduces the work per token \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 449.05 605.2 Tm (Mixtral) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 479.96 605.2 Tm (\); QMoE\222s) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 590.7 Tm (compression reduces the bytes stored and moved for the full expert set \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 390.73 590.7 Tm (QMoE) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 420.49 590.7 Tm (\). The combination is what) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 576.2 Tm (makes a trillion-parameter MoE fit affordable hardware, not evidence that either technique dominates the) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 561.7 Tm (other.) Tj ET
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 523.8 Tm (Limits) Tj ET
+q 0.75 G 0.6 w 54 517.18 m 558 517.18 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 498.78 Tm (The unresolved comparison is a same-hardware, same-batch, same-context benchmark that reports) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 484.28 Tm (latency, throughput, memory and dollar cost for an MoE, its quantized version and a dense quantized) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 469.78 Tm (baseline at matched quality. The findings also leave MoE\222s communication and memory-bandwidth costs) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 455.28 Tm (unquantified, and the hardware evidence is specific to DeepSpeed, GPTQ, AWQ, QServe and QMoE rather) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 440.78 Tm (than a current cross-platform survey. Those gaps qualify any deployment choice; they do not show that) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 426.28 Tm (either approach fails.) Tj ET
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 388.38 Tm (Citations \(11\)) Tj ET
+q 0.75 G 0.6 w 54 381.75 m 558 381.75 l S Q
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 364.98 Tm (1.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 364.98 Tm ([2101.03961] Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 497.15 364.98 Tm (\227 arxiv.org) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 351.48 Tm (2.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 351.48 Tm ([2201.05596] DeepSpeed-MoE: Advancing Mixture-of-Experts Inference and Training to Power Next-Generation AI Scale) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 338.98 Tm (\227 arxiv.org) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 325.48 Tm (3.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 325.48 Tm ([2210.17323] GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 467.16 325.48 Tm (\227 arxiv.org) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 311.98 Tm (4.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 311.98 Tm ([2306.00978] AWQ: Activation-aware Weight Quantization for LLM Compression and Acceleration) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 464.17 311.98 Tm (\227 arxiv.org) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 298.48 Tm (5.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 298.48 Tm ([2401.04088] Mixtral of Experts) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 199.06 298.48 Tm (\227 arxiv.org) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 284.98 Tm (6.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 284.98 Tm ([2401.18079] KVQuant: Towards 10 Million Context Length LLM Inference with KV Cache Quantization) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 484.21 284.98 Tm (\227 arxiv.org) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 271.48 Tm (7.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 271.48 Tm ([2402.02750] KIVI: A Tuning-Free Asymmetric 2bit Quantization for KV Cache) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 384.64 271.48 Tm (\227 arxiv.org) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 257.98 Tm (8.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 257.98 Tm ([2405.04532] QServe: W4A8KV4 Quantization and System Co-design for Efficient LLM Serving) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 453.68 257.98 Tm (\227 arxiv.org) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 244.48 Tm (9.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 244.48 Tm (Mastering LLM Techniques: Inference Optimization | NVIDIA Technical Blog) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 376.96 244.48 Tm (\227 developer.nvidia.com) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 55.49 230.98 Tm (10.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 230.98 Tm (Mixture of Experts Explained) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 189.05 230.98 Tm (\227 huggingface.co) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 55.49 217.48 Tm (11.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 217.48 Tm (Paper page - QMoE: Practical Sub-1-Bit Compression of Trillion-Parameter Models) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 405.1 217.48 Tm (\227 huggingface.co) Tj ET
+BT /F2 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 199.98 Tm (Model:) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 85.5 199.98 Tm (deepseek/deepseek-v4.1-flash-1017 via openrouter.ai) Tj ET
+BT /F1 8 Tf 0.42 0.42 0.42 rg 1 0 0 1 298.22 27 Tm (3 / 3) Tj ET
+
+endstream
+endobj
+52 0 obj
+<< /Type /Annot /Subtype /Link /Rect [433.9 631.58 463.66 643.13] /Border [0 0 0] /A << /S /URI /URI (https://huggingface.co/papers/2310.16795) >> >>
+endobj
+53 0 obj
+<< /Type /Annot /Subtype /Link /Rect [200.48 602.58 230.23 614.13] /Border [0 0 0] /A << /S /URI /URI (https://huggingface.co/papers/2310.16795) >> >>
+endobj
+54 0 obj
+<< /Type /Annot /Subtype /Link /Rect [449.05 602.58 479.96 614.13] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2401.04088) >> >>
+endobj
+55 0 obj
+<< /Type /Annot /Subtype /Link /Rect [390.73 588.08 420.49 599.63] /Border [0 0 0] /A << /S /URI /URI (https://huggingface.co/papers/2310.16795) >> >>
+endobj
+56 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 362.73 494.65 372.63] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2101.03961) >> >>
+endobj
+57 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 349.23 554.22 359.13] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2201.05596) >> >>
+endobj
+58 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 323.23 464.66 333.13] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2210.17323) >> >>
+endobj
+59 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 309.73 461.66 319.63] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2306.00978) >> >>
+endobj
+60 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 296.23 196.56 306.13] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2401.04088) >> >>
+endobj
+61 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 282.73 481.71 292.63] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2401.18079) >> >>
+endobj
+62 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 269.23 382.14 279.13] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2402.02750) >> >>
+endobj
+63 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 255.73 451.18 265.63] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2405.04532) >> >>
+endobj
+64 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 242.23 374.45 252.13] /Border [0 0 0] /A << /S /URI /URI (https://developer.nvidia.com/blog/mastering-llm-techniques-inference-optimization/) >> >>
+endobj
+65 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 228.73 186.54 238.63] /Border [0 0 0] /A << /S /URI /URI (https://huggingface.co/blog/moe) >> >>
+endobj
+66 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 215.23 402.6 225.13] /Border [0 0 0] /A << /S /URI /URI (https://huggingface.co/papers/2310.16795) >> >>
+endobj
+67 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R /F5 7 0 R /F6 8 0 R >> >> /Contents 51 0 R /Annots [52 0 R 53 0 R 54 0 R 55 0 R 56 0 R 57 0 R 58 0 R 59 0 R 60 0 R 61 0 R 62 0 R 63 0 R 64 0 R 65 0 R 66 0 R] >>
+endobj
+xref
+0 68
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000136 00000 n 
+0000000233 00000 n 
+0000000335 00000 n 
+0000000440 00000 n 
+0000000549 00000 n 
+0000000644 00000 n 
+0000000711 00000 n 
+0000007770 00000 n 
+0000007929 00000 n 
+0000008088 00000 n 
+0000008247 00000 n 
+0000008406 00000 n 
+0000008565 00000 n 
+0000008723 00000 n 
+0000008881 00000 n 
+0000009039 00000 n 
+0000009197 00000 n 
+0000009356 00000 n 
+0000009523 00000 n 
+0000009787 00000 n 
+0000021161 00000 n 
+0000021370 00000 n 
+0000021579 00000 n 
+0000021788 00000 n 
+0000021947 00000 n 
+0000022105 00000 n 
+0000022264 00000 n 
+0000022423 00000 n 
+0000022582 00000 n 
+0000022740 00000 n 
+0000022896 00000 n 
+0000023053 00000 n 
+0000023259 00000 n 
+0000023415 00000 n 
+0000023572 00000 n 
+0000023729 00000 n 
+0000023886 00000 n 
+0000024043 00000 n 
+0000024200 00000 n 
+0000024357 00000 n 
+0000024518 00000 n 
+0000024675 00000 n 
+0000024832 00000 n 
+0000024988 00000 n 
+0000025142 00000 n 
+0000025300 00000 n 
+0000025458 00000 n 
+0000025624 00000 n 
+0000026001 00000 n 
+0000032521 00000 n 
+0000032687 00000 n 
+0000032854 00000 n 
+0000033013 00000 n 
+0000033180 00000 n 
+0000033335 00000 n 
+0000033490 00000 n 
+0000033645 00000 n 
+0000033800 00000 n 
+0000033955 00000 n 
+0000034110 00000 n 
+0000034265 00000 n 
+0000034420 00000 n 
+0000034625 00000 n 
+0000034779 00000 n 
+0000034941 00000 n 
+trailer
+<< /Size 68 /Root 1 0 R >>
+startxref
+35234
+%%EOF

@@ -7,6 +7,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Added
 
+- Search and read the [documentation](https://drsh.app/docs/) on drsh.app.
+  The [sample report](https://drsh.app/examples/moe/) includes the source
+  evidence for each verdict and PDF, Markdown and JSON downloads. Short
+  installer URLs serve the same scripts as the repository.
+
 - A landing page at <https://drsh.app/>, published
   from `site/` by a GitHub Pages workflow. It includes a terminal demo,
   browser screenshots, install and setup commands, a FAQ and a
