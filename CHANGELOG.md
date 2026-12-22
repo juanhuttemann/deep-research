@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.68.2] - 2026-12-22
+
 ### Fixed
 
 - In the terminal, a long plan change (`p` in the brief) or a typed answer to
