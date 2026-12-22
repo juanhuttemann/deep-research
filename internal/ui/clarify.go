@@ -100,6 +100,12 @@ func ParseAnswers(s string) (Clarified, error) {
 // failed, as name in dir, through root when it is set (the served reports
 // directory), and returns the path written. The file is what --answers
 // reads back, so the next run plans for the answers without asking again.
+//
+// Written through root, the file is in the directory drsh serve opened,
+// which dir can have stopped naming while the planner was called (the
+// directory moved or replaced): the path is then "" with a nil error, as
+// joining dir and name would point into the replacement, where the file is
+// not, and no portable call names where the opened directory went.
 func SaveAnswers(c Clarified, dir, name string, root *os.Root) (string, error) {
 	if c.Questions == nil {
 		c.Questions = []Question{}
@@ -117,7 +123,20 @@ func SaveAnswers(c Clarified, dir, name string, root *os.Root) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if root != nil && !namesRoot(dir, root) {
+		return "", nil
+	}
 	return filepath.Join(dir, name), nil
+}
+
+// namesRoot reports whether dir is still the directory root holds open.
+func namesRoot(dir string, root *os.Root) bool {
+	held, err := root.Stat(".")
+	if err != nil {
+		return false
+	}
+	named, err := os.Stat(dir)
+	return err == nil && os.SameFile(held, named)
 }
 
 // statedQuestion is the question as the analysis and the report are given

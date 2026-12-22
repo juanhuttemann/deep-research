@@ -2557,3 +2557,126 @@ func TestNoAnswersFileWithoutAnswers(t *testing.T) {
 		t.Errorf("provider got %d requests, want only the clarifier", requests.Load())
 	}
 }
+
+// A planning launch from the serve page held no checkpoint lock, so the
+// answers of a plan that failed were saved by the reports path: a directory
+// moved in under that path while the planner was called got them, and the
+// error named a file in it. They stay in the directory drsh serve opened,
+// the replacement is left alone, and with no path known to name the file
+// the error gives its name and a command carrying the answers themselves.
+func TestServedAnswersStayInTheOpenedDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a directory held open cannot be renamed on Windows")
+	}
+	base := t.TempDir()
+	reports := filepath.Join(base, "reports")
+	moved := filepath.Join(base, "reports.moved")
+	if err := os.Mkdir(reports, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a := relocatingProvider(t, reports, moved)
+	cfg := config.Config{DataFile: filepath.Join(t.TempDir(), "r.jsonl"), Config: agent.Config{ModelCallTimeout: 5 * time.Second}}
+	load := func() (Deps, error) { return Deps{Assistant: always(a), Config: cfg}, nil }
+	baseURL, waitDone := startServeWithDone(t, reports, load, webRun(load, reports, io.Discard))
+
+	answers := `{"questions":[{"id":"q1","text":"Which coast?","options":["Pacific","Atlantic"]}],"answers":[{"question":"Which coast?","answer":"Pacific"}],"cost":{"name":"Plan","model_calls":1,"input_tokens":7,"output_tokens":2}}`
+	assertPostStatus(t, baseURL, `{"question":"How do tide pools recover after storms?","plan_only":true,"answers":`+answers+`}`, http.StatusAccepted)
+	done := lastDone(t, waitDone())
+	if done.Status != "failed" || done.Answers != "" {
+		t.Fatalf("done = %s, answers %q; want a failed run naming no answers path", done.Status, done.Answers)
+	}
+	if left, _ := os.ReadDir(reports); len(left) != 0 {
+		t.Errorf("the replacement directory got %v, want nothing", left)
+	}
+	saved, _ := filepath.Glob(filepath.Join(moved, "*.answers.json"))
+	if len(saved) != 1 {
+		t.Fatalf("answers files in the opened directory = %v, want one", saved)
+	}
+	name := filepath.Base(saved[0])
+	if want := "answers saved as " + name + " in the reports directory drsh serve opened, which " + reports + " no longer names"; !strings.Contains(done.Detail, want) {
+		t.Errorf("the error does not say where the answers are:\n%s\nwant %q", done.Detail, want)
+	}
+	b, err := os.ReadFile(saved[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	inline := inlineAnswersIn(t, done.Detail)
+	checkHandedInAnswers(t, string(b))
+	checkHandedInAnswers(t, inline)
+	planFromInlineAnswers(t, inline)
+}
+
+// relocatingProvider fails every request, the first after moving reports
+// to moved and putting an empty directory in its place.
+func relocatingProvider(t *testing.T, reports, moved string) agent.Assistant {
+	t.Helper()
+	var relocate sync.Once
+	return providerServer(t, func(string) (string, int, int, int) {
+		relocate.Do(func() {
+			if err := os.Rename(reports, moved); err != nil {
+				t.Error(err)
+			}
+			if err := os.Mkdir(reports, 0o755); err != nil {
+				t.Error(err)
+			}
+		})
+		return "", 0, 0, http.StatusBadRequest
+	})
+}
+
+// checkHandedInAnswers fails t unless given are the answers the page
+// handed in, with their cost, as --answers reads them.
+func checkHandedInAnswers(t *testing.T, given string) {
+	t.Helper()
+	c, err := ui.ParseAnswers(given)
+	if err != nil || !slices.Equal(c.Answers, []agent.Clarification{{Question: "Which coast?", Answer: "Pacific"}}) ||
+		len(c.Questions) != 1 || c.Cost == nil || c.Cost.InputTokens != 7 || c.Cost.OutputTokens != 2 {
+		t.Errorf("saved answers %s: %+v, %v; want the ones handed in with their cost", given, c, err)
+	}
+}
+
+// planFromInlineAnswers runs the command the error printed, with its
+// inline answers, and checks the planner was given them.
+func planFromInlineAnswers(t *testing.T, answers string) {
+	t.Helper()
+	var requests atomic.Int64
+	a := providerServer(t, func(body string) (string, int, int, int) {
+		requests.Add(1)
+		if !strings.Contains(body, "Which coast? Pacific") {
+			t.Error("the retry did not send the saved answer to the planner")
+			return "", 0, 0, http.StatusBadRequest
+		}
+		return `{"sub_topics":[{"name":"Recovery","query":"Pacific tide pool recovery"}]}`, 10, 3, http.StatusOK
+	})
+	dir := t.TempDir()
+	out, err := runCLI(t, dir, a, "-p", "How do tide pools recover after storms?", "--answers", answers, "--plan-only", "--jsonl", "--reports", dir)
+	if err != nil {
+		t.Fatalf("--answers %s: %v\n%s", answers, err, out)
+	}
+	if requests.Load() != 1 {
+		t.Errorf("the retry sent %d requests, want only the planner", requests.Load())
+	}
+}
+
+// lastDone is the done event ending a run's JSONL.
+func lastDone(t *testing.T, out string) ui.Event {
+	t.Helper()
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	var done ui.Event
+	if json.Unmarshal([]byte(lines[len(lines)-1]), &done) != nil || done.Type != ui.Done {
+		t.Fatalf("last line is not a done event: %s", lines[len(lines)-1])
+	}
+	return done
+}
+
+// inlineAnswersIn is the --answers value of the command an error prints,
+// unquoted as the shell would.
+func inlineAnswersIn(t *testing.T, detail string) string {
+	t.Helper()
+	_, cmd, ok := strings.Cut(detail, "plan from them with: ")
+	_, quoted, found := strings.Cut(cmd, " --answers ")
+	if !ok || !found || !strings.HasPrefix(quoted, "'{") || !strings.HasSuffix(quoted, "}'") {
+		t.Fatalf("no inline --answers in the error:\n%s", detail)
+	}
+	return strings.ReplaceAll(strings.Trim(quoted, "'"), `'\''`, "'")
+}

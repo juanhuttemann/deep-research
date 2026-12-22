@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -396,5 +399,45 @@ func TestReaderAnsweringIsNotPlanTime(t *testing.T) {
 	st.End(time.Now())
 	if w := st.Stats().WallMS; w >= 200 {
 		t.Errorf("Plan took %d ms with the reader's 200 ms in it", w)
+	}
+}
+
+// Answers saved through the served directory once its path names another
+// were reported at that path, inside the replacement, where they are not.
+// The file is still written into the open directory; the path is "" then.
+func TestSaveAnswersNamesNoPathOnceTheDirectoryMoved(t *testing.T) {
+	base := t.TempDir()
+	dir := filepath.Join(base, "reports")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	c := Clarified{Answers: []agent.Clarification{{Question: "Which coast?", Answer: "Pacific"}}}
+	if path, err := SaveAnswers(c, dir, "a.answers.json", root); err != nil || path != filepath.Join(dir, "a.answers.json") {
+		t.Fatalf("SaveAnswers in place = %q, %v; want the file's path", path, err)
+	}
+	if runtime.GOOS == "windows" {
+		return // a directory held open cannot be renamed there
+	}
+	moved := filepath.Join(base, "moved")
+	if err := os.Rename(dir, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path, err := SaveAnswers(c, dir, "b.answers.json", root)
+	if err != nil || path != "" {
+		t.Fatalf("SaveAnswers after the move = %q, %v; want no path", path, err)
+	}
+	if _, err := os.Stat(filepath.Join(moved, "b.answers.json")); err != nil {
+		t.Errorf("the answers are not in the opened directory: %v", err)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 0 {
+		t.Errorf("the replacement got %v, want nothing", left)
 	}
 }

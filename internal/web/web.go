@@ -212,8 +212,9 @@ func CheckpointLock(ctx context.Context) any {
 
 type servedRootKey struct{}
 
-// ServedRoot is the open reports directory attached to ctx for a reshape
-// (Server.begin), a question or an edit, which save there, or nil: the
+// ServedRoot is the open reports directory attached to ctx for a launch
+// that is not a resume (Server.claim), a question or an edit, which save
+// there, or nil: the
 // directory's path can come to name another one while the call is under way.
 func ServedRoot(ctx context.Context) *os.Root {
 	if ctx == nil {
@@ -969,7 +970,11 @@ func (s *Server) claim(req Request) (runCtx context.Context, release func(), cod
 	if held != nil {
 		runCtx = context.WithValue(ctx, checkpointLockKey{}, held)
 	}
-	if req.Reshape != "" && s.root != nil {
+	// Every launch but a resume, whose checkpoint lock holds the directory
+	// already: a reshape saves there, and a planning launch saves the
+	// reader's answers there when the plan fails. Held by path, those could
+	// land in a directory moved in under the reports path meanwhile.
+	if req.Resume == "" && s.root != nil {
 		runCtx = context.WithValue(runCtx, servedRootKey{}, s.root)
 	}
 	s.cancel, s.launchID = cancel, req.Launch

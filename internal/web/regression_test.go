@@ -3,9 +3,11 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"testing"
 	"testing/fstest"
 )
@@ -251,5 +253,35 @@ func TestReplayChartIsServedByItsFullName(t *testing.T) {
 	code, body := getStatus(t, srv.URL+"/reports/"+url.PathEscape("replay/"+chart))
 	if code != http.StatusOK || body != "<svg>replay</svg>" {
 		t.Fatalf("replay chart: got %d %q, want 200 with the replay's chart", code, body)
+	}
+}
+
+// A launch that plans held no open reports directory, only a reshape did:
+// answers saved when its plan failed went by the path, which can name
+// another directory by then. Every launch but a resume, whose checkpoint
+// lock holds the directory, carries it.
+func TestPlanningLaunchesCarryTheServedRoot(t *testing.T) {
+	got := make(chan *os.Root, 1)
+	s, closeRoot, err := NewDir(context.Background(), t.TempDir(), func(ctx context.Context, _ Request, _ io.Writer) {
+		got <- ServedRoot(ctx)
+	}, Hooks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = closeRoot() })
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(srv.Close)
+	for _, body := range []string{
+		`{"question":"How do tide pools recover?","plan_only":true,"answers":{"questions":[],"answers":[]}}`,
+		`{"question":"How do tide pools recover?"}`,
+		`{"plan":{"question":"How do tide pools recover?"},"refine":"narrower"}`,
+	} {
+		if code := post(t, srv.URL, body); code != http.StatusAccepted {
+			t.Fatalf("POST %s = %d, want 202", body, code)
+		}
+		if root := <-got; root != s.root {
+			t.Errorf("launch %s ran with served root %v, want the open reports directory", body, root)
+		}
+		idle(t, s)
 	}
 }

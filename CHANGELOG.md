@@ -7,6 +7,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- Answers saved from the serve page when a plan fails stay in the reports
+  directory `drsh serve` opened. If that directory was moved or replaced
+  while the plan was under way, they used to go into whatever directory
+  now had its name, and the error pointed there. The error now gives the
+  file's name and a command with the answers inline, and the `done`
+  event's `answers` field is empty, since no path to the file is known.
 - The PDF export places Hebrew points and Arabic vowel marks on their own
   letter, where the font says they go, including marks on either letter of
   lam-alef and a vowel stacked on a shadda. They were drawn beside their

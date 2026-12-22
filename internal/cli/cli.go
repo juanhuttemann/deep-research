@@ -1237,12 +1237,41 @@ func saveUnplanned(cmd *cobra.Command, rec *replay.Recorder, question string, re
 	}
 	reports, _ := cmd.Flags().GetString("reports")
 	id, _, _ := strings.Cut(store.NewID(), "-")
-	path, serr := ui.SaveAnswers(*res.Unplanned, reports, ui.Stem(question)+"."+id+".answers.json", rec.ServedRoot())
+	name := ui.Stem(question) + "." + id + ".answers.json"
+	path, serr := ui.SaveAnswers(*res.Unplanned, reports, name, servedRoot(cmd, rec))
 	if serr != nil {
 		return fmt.Errorf("%w\ncould not save your answers: %v", err, serr)
 	}
+	if path == "" {
+		// The file is in the directory drsh serve opened, which the reports
+		// path no longer names: no path to it is known, so done.answers
+		// names none, and the command carries the answers themselves.
+		return fmt.Errorf("%w\nanswers saved as %s in the reports directory drsh serve opened, which %s no longer names\nplan from them with: drsh -p %s --answers %s",
+			err, name, reports, shellQuote(question), shellQuote(inlineAnswers(*res.Unplanned)))
+	}
 	res.AnswersPath = path
 	return fmt.Errorf("%w\nanswers saved: %s\nplan from them with: drsh -p %s --answers %s", err, path, shellQuote(question), shellQuote(path))
+}
+
+// servedRoot is the reports directory drsh serve opened for this run: the
+// resumed checkpoint's, or the one its launch carries. A launch that is not
+// a resume holds no checkpoint lock, and its answers were saved by a path
+// that can come to name another directory while the planner is called.
+func servedRoot(cmd *cobra.Command, rec *replay.Recorder) *os.Root {
+	if root := rec.ServedRoot(); root != nil {
+		return root
+	}
+	return web.ServedRoot(cmd.Context())
+}
+
+// inlineAnswers is c as --answers takes it inline, the same JSON as the
+// saved file on one line.
+func inlineAnswers(c ui.Clarified) string {
+	if c.Questions == nil {
+		c.Questions = []ui.Question{}
+	}
+	b, _ := json.Marshal(c)
+	return string(b)
 }
 
 // shellQuote is s as one shell word, so the command printed for the

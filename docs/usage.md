@@ -569,6 +569,13 @@ plans from it (`drsh -p "…" --answers <file>`). Answers handed in with
 `answers` field names the file. A run cancelled while planning, or one
 with every question skipped, saves none.
 
+A run started from `drsh serve`'s page saves them in the reports directory
+the server opened, even when that directory is moved or replaced while the
+plan is under way. Its path then names another directory, so the error
+gives the file's name and a command that carries the answers inline
+(`drsh -p "…" --answers '{…}'`), and the `done` event's `answers` field is
+empty.
+
 `--answers '{"answers":[]}'` answers nothing and asks nothing. An answer
 with no `question` is an instruction of your own, as a refinement is
 ([below](#refining-the-plan)). A plan
