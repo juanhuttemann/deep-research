@@ -173,7 +173,7 @@ type Renderer struct {
 	promptText  string
 	// promptCursor is the cursor's byte offset in promptText.
 	promptCursor int
-	// briefNote is a one-line notice shown above the brief's key hints.
+	// briefNote is a notice shown above the brief's key hints.
 	briefNote string
 	// priorNote names an earlier run of the question, above briefNote; it
 	// stays for the whole review, where briefNote is each key's answer.
@@ -1052,13 +1052,38 @@ func (r *Renderer) briefFoot() []string {
 	for _, ln := range r.wrapNote(r.priorNote, r.width-2) {
 		out = append(out, "  "+r.T.cyan(ln))
 	}
-	if r.briefNote != "" {
-		out = append(out, "  "+r.T.yellow(r.briefNote))
+	keys := append(r.briefKeyRows(), "")
+	out = append(out, r.briefNoteRows(len(out)+len(keys))...)
+	return append(out, keys...)
+}
+
+// briefNoteRows is the note wrapped, not clipped: an error's end says what
+// to do about it. The sub-topics give up their rows to it down to one, and
+// where that is still too few it is cut, so that the key hints under it stay
+// on the screen. footRows is what the rest of the footer takes.
+func (r *Renderer) briefNoteRows(footRows int) []string {
+	// paintLocked keeps rows out of the last column.
+	width := r.width - 3
+	lines := r.wrapNote(r.briefNote, width)
+	if !r.plain {
+		room := max(r.rows-1-len(r.briefHead())-1-footRows, 1)
+		if len(lines) > room {
+			lines = lines[:room]
+			lines[room-1] = clip(lines[room-1]+"…", width)
+		}
 	}
+	for i, ln := range lines {
+		lines[i] = "  " + r.T.yellow(ln)
+	}
+	return lines
+}
+
+// briefKeyRows is the brief's key hints, those that do something to the plan.
+func (r *Renderer) briefKeyRows() []string {
 	if r.plan.Instant {
 		// Every option is at its least: the other keys would do nothing.
 		hints := "[enter] launch   [d] depth (instant holds every other option at its least)"
-		return append(append(out, r.hintRows(hints+"   [q] cancel")...), "")
+		return r.hintRows(hints + "   [q] cancel")
 	}
 	hints := "[enter] launch   [p] refine (say what to change)   [e] add   [r] rename   [x] delete"
 	for _, s := range Settings(RunSettings{}) {
@@ -1070,8 +1095,7 @@ func (r *Renderer) briefFoot() []string {
 		// A new reading is a new plan: what was edited here is replaced.
 		hints += "   [c] answers (plans again)"
 	}
-	out = append(out, r.hintRows(hints+"   [q] cancel")...)
-	return append(out, "")
+	return r.hintRows(hints + "   [q] cancel")
 }
 
 // briefSettingsRows is the plan's review settings, from the same list the

@@ -5,6 +5,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- The terminal brief cut a long message, such as a failed image check, at the
+  screen's edge, before the part that says what to do. It now wraps, and the
+  key hints stay on screen.
+
 ## [0.67.0] - 2026-12-22
 
 ### Added

@@ -8208,3 +8208,59 @@ func TestPDFCJKConfiguredFaceWins(t *testing.T) {
 		t.Errorf("a font with no region drawn as %q", got)
 	}
 }
+
+// misreadNote is the image check's longest error, its remedy at the end.
+const misreadNote = "vision probe failed: the model misread the test image (expected RGBYRGBY, got RGYYRGBY, at low effort); raise reasoning_effort.vision, and --effort if it is set, or turn images off. A model that cannot see images may also answer with a guess: choose a vision-capable API model then"
+
+// briefScreen is what a terminal of the given size shows of a brief whose
+// image check failed with note, each row cut where the painter cuts it.
+func briefScreen(t *testing.T, width, rows int, note string) []string {
+	t.Helper()
+	r := NewRenderer(io.Discard, Theme{})
+	r.plain, r.width, r.rows = false, width, rows
+	subs := []SubTopic{{ID: "1", Name: "Mechanics", Query: "q", Notes: "how it stands"}, {ID: "2", Name: "History", Query: "q", Notes: "who built it"}, {ID: "3", Name: "Upkeep", Query: "q", Notes: "what it costs"}}
+	plan := PlanFor("Bridge mechanics", DepthModes[1], subs, 1)
+	r.RenderBrief(plan)
+	applyBriefSetting(r, plan, KeyI, func(*Plan) error { return errors.New(note) })
+	lines := r.frameLines()
+	for i, l := range lines {
+		lines[i] = clip(l, width-1)
+	}
+	return lines
+}
+
+// The brief drew its note as one row, clipped at the screen's edge: a failed
+// image check never got to the part that says what to do about it.
+func TestBriefNoteWraps(t *testing.T) {
+	for _, width := range []int{80, 81, 97, 120, 160} {
+		lines := briefScreen(t, width, 30, misreadNote)
+		screen := strings.Join(strings.Fields(strings.Join(lines, " ")), " ")
+		if !strings.Contains(screen, misreadNote) {
+			t.Errorf("%d columns: the note is not whole:\n%s", width, strings.Join(lines, "\n"))
+		}
+		if !strings.Contains(screen, "[enter] launch") || !strings.Contains(screen, "[q] canc") {
+			t.Errorf("%d columns: the key hints are gone:\n%s", width, strings.Join(lines, "\n"))
+		}
+	}
+	short := briefScreen(t, 80, 30, "text-only model")
+	if none := briefScreen(t, 80, 30, ""); len(short) != len(none)+1 {
+		t.Errorf("a short note takes %d rows, want 1:\n%s", len(short)-len(none), strings.Join(short, "\n"))
+	}
+}
+
+// A wrapped note must not push the key hints off a short terminal: the
+// sub-topics give up their rows first, then the note is cut.
+func TestBriefNoteLeavesRoomForKeys(t *testing.T) {
+	bare := len(briefScreen(t, 80, 60, "")) - 3 // without the sub-topics
+	whole := len(wrapWords(misreadNote, 77))
+	for note := 1; note <= whole+3; note++ {
+		lines := briefScreen(t, 80, bare+1+note+1, misreadNote)
+		screen := strings.Join(strings.Fields(strings.Join(lines, " ")), " ")
+		if !strings.Contains(screen, "[q] canc") {
+			t.Errorf("room for %d note rows: the key hints are gone:\n%s", note, strings.Join(lines, "\n"))
+		}
+		if got := strings.Contains(screen, misreadNote); got != (note >= whole) {
+			t.Errorf("room for %d note rows of %d: note whole = %v:\n%s", note, whole, got, strings.Join(lines, "\n"))
+		}
+	}
+}
