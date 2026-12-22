@@ -2988,3 +2988,147 @@ func TestOpenCodeGoBalanceChargesReachCap(t *testing.T) {
 		}
 	}
 }
+
+// newProbeServer answers each vision probe with what reply makes of the
+// strip's real letters, and records the efforts it was sent.
+func newProbeServer(t *testing.T, reply func(call int, want string) string) (url string, efforts func() []any) {
+	t.Helper()
+	var mu sync.Mutex
+	var sent []any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var req struct {
+			Messages []struct{ Content json.RawMessage }
+		}
+		var fields map[string]any
+		if json.Unmarshal(body, &req) != nil || json.Unmarshal(body, &fields) != nil {
+			t.Errorf("unreadable request: %s", body)
+		}
+		mu.Lock()
+		sent = append(sent, fields["reasoning_effort"])
+		n := len(sent)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id": "probe", "object": "chat.completion", "model": "test",
+			"choices": []any{map[string]any{"index": 0, "finish_reason": "stop",
+				"message": map[string]string{"role": "assistant", "content": reply(n, probeAnswer(t, req.Messages))}}},
+			"usage": map[string]int{"prompt_tokens": 10, "completion_tokens": 8, "total_tokens": 18},
+		})
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, func() []any { mu.Lock(); defer mu.Unlock(); return slices.Clone(sent) }
+}
+
+// misread is want with its first square wrong.
+func misread(want string) string {
+	if want[0] == 'R' {
+		return "G" + want[1:]
+	}
+	return "R" + want[1:]
+}
+
+func probeWith(t *testing.T, url string) (*impl, error) {
+	t.Helper()
+	a, err := New(Config{OpenAIAPIKey: "k", OpenAIModel: "test", OpenAIBaseURL: url,
+		Effort: Effort{Summarize: "high", Vision: "low"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a.(*impl), VerifyVision(context.Background(), a)
+}
+
+// Image calls borrowed the summarize effort, whose default sends no level.
+// Pi's provider reads no level as thinking off, and a model that can see
+// then misread the probe.
+func TestImageCallsSendTheVisionEffort(t *testing.T) {
+	url, efforts := newProbeServer(t, func(_ int, want string) string { return want })
+	a, err := probeWith(t, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := visionChallenge()
+	if _, err := a.InspectImage(context.Background(), "p", data, "image/png"); err != nil {
+		t.Fatal(err)
+	}
+	if got := efforts(); !slices.Equal(got, []any{"low", "low"}) {
+		t.Errorf("probe and verdict sent efforts %v, want low for both", got)
+	}
+}
+
+// A misread was reported as a model without vision, and the user turned
+// images off instead of raising the effort.
+func TestVisionMisreadNamesTheColoursAndTheEffort(t *testing.T) {
+	var last string
+	url, efforts := newProbeServer(t, func(_ int, want string) string { last = want; return misread(want) })
+	_, err := probeWith(t, url)
+	if !errors.Is(err, ErrVisionMisread) {
+		t.Fatalf("err = %v, want a misread", err)
+	}
+	for _, want := range []string{"expected " + last, "got " + misread(last), "effort low", "reasoning_effort.vision"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error lacks %q: %v", want, err)
+		}
+	}
+	if n := len(efforts()); n != 2 {
+		t.Errorf("%d probes, want one retry and no more", n)
+	}
+}
+
+// One slip by a model that can see does not fail the run.
+func TestVisionProbeAsksAgainAfterOneMisread(t *testing.T) {
+	url, efforts := newProbeServer(t, func(call int, want string) string {
+		if call == 1 {
+			return misread(want)
+		}
+		return want
+	})
+	if _, err := probeWith(t, url); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(efforts()); n != 2 {
+		t.Errorf("%d probes, want 2", n)
+	}
+}
+
+// A reply that is not eight colours is a model that saw nothing: it keeps
+// the advice to change model, and is not asked again.
+func TestVisionProbeWithoutColoursAsksForAnotherModel(t *testing.T) {
+	for _, reply := range []string{"I support images.", "XXXXXXXX", "RGB", ""} {
+		url, efforts := newProbeServer(t, func(int, string) string { return reply })
+		_, err := probeWith(t, url)
+		if err == nil || errors.Is(err, ErrVisionMisread) || !strings.Contains(err.Error(), "choose a vision-capable API model") {
+			t.Errorf("reply %q: err = %v", reply, err)
+		}
+		if n := len(efforts()); reply != "" && n != 1 {
+			t.Errorf("reply %q: %d probes, want 1", reply, n)
+		}
+	}
+}
+
+// Formatting around the right colours is not a misread.
+func TestVisionProbeIgnoresTheReplysFormatting(t *testing.T) {
+	url, _ := newProbeServer(t, func(_ int, want string) string {
+		return "**" + strings.ToLower(strings.Join(strings.Split(want, ""), ", ")) + "**.\n"
+	})
+	if _, err := probeWith(t, url); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A spending cap reached by the first try stops the second, and is not
+// reported as a model that cannot see.
+func TestVisionRetryStopsAtTheSpendingCap(t *testing.T) {
+	url, efforts := newProbeServer(t, func(_ int, want string) string { return misread(want) })
+	a, err := New(Config{OpenAIAPIKey: "k", OpenAIModel: "test", OpenAIBaseURL: url, Budget: Budget{MaxTokens: 10}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = VerifyVision(context.Background(), a)
+	if !errors.Is(err, ErrBudgetExceeded) || strings.Contains(err.Error(), "vision-capable") {
+		t.Errorf("err = %v, want the cap and no advice about the model", err)
+	}
+	if n := len(efforts()); n != 1 {
+		t.Errorf("%d probes, want 1", n)
+	}
+}

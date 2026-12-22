@@ -881,6 +881,9 @@ var effortPhases = []struct {
 	{"summarize", "default", func(e *agent.Effort) *string { return &e.Summarize }},
 	// An instant run's one call: the report, written from the findings.
 	{"answer", "default", func(e *agent.Effort) *string { return &e.Answer }},
+	// Never "default": behind Pi a call with no level runs with thinking off,
+	// and a model that reads images well while thinking misreads them then.
+	{"vision", "low", func(e *agent.Effort) *string { return &e.Vision }},
 	{"chat", "medium", func(e *agent.Effort) *string { return &e.Chat }},
 }
 
@@ -915,7 +918,7 @@ func loadEffort(v *viper.Viper) (agent.Effort, error) {
 	}
 	for k := range v.GetStringMap("reasoning_effort") {
 		if !known[k] {
-			return e, fmt.Errorf("reasoning_effort.%s: no such phase (want plan, clarify, search, follow_up, analyze, fact_check, summarize, answer or chat)", k)
+			return e, fmt.Errorf("reasoning_effort.%s: no such phase (want plan, clarify, search, follow_up, analyze, fact_check, summarize, answer, vision or chat)", k)
 		}
 	}
 	return e, nil

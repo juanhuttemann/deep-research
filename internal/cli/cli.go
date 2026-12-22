@@ -2238,6 +2238,18 @@ func replayImages(cmd *cobra.Command, st start) *agent.ImageSelection {
 	return ui.LoadReportImages(nil, strings.TrimSuffix(path, ".trace.json")+".json", st.trace.Images)
 }
 
+// visionFix is doctor's advice for a failed image check: another model only
+// when the failure may be the model's.
+func visionFix(err error) string {
+	switch {
+	case errors.Is(err, agent.ErrBudgetExceeded):
+		return "raise max_tokens or max_cost_usd, or turn report_images off"
+	case errors.Is(err, agent.ErrVisionMisread):
+		return "raise reasoning_effort.vision, choose another vision-capable API model or turn report_images off"
+	}
+	return "choose a vision-capable API model or turn report_images off"
+}
+
 func visionDoctor(ctx context.Context, d Deps) agent.Check {
 	check := agent.Check{Name: "vision", OK: true, Detail: "unverified (images off)"}
 	if d.Assistant == nil {
@@ -2258,7 +2270,7 @@ func visionDoctor(ctx context.Context, d Deps) agent.Check {
 		if err := agent.VerifyVision(ctx, a); err != nil {
 			check.OK = false
 			check.Detail = err.Error()
-			check.Fix = "choose a vision-capable API model or turn report_images off"
+			check.Fix = visionFix(err)
 		} else {
 			check.Detail = "verified"
 		}

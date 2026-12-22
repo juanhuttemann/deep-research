@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/juanhuttemann/deep-research/internal/limit"
 	"github.com/microsoft/agent-framework-go/message"
@@ -91,15 +92,15 @@ func (a *impl) VerifyVision(ctx context.Context) error {
 		a.visionVerified = true
 		return nil
 	}
-	data, answer := visionChallenge()
-	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
-	defer cancel()
-	out, err := a.inspect(ctx, "Read the eight colored squares from left to right. Reply only with eight letters using R for red, G for green, B for blue and Y for yellow. No spaces.", data, "image/png")
-	if err != nil {
-		return fmt.Errorf("vision probe failed: %w (choose a vision-capable API model or turn images off)", err)
+	err := a.probeVision(ctx)
+	if errors.Is(err, ErrVisionMisread) {
+		// A model that can see still misreads a strip now and then (2 of 29
+		// at low effort, measured), so one slip does not decide the run. Only
+		// a misread is asked again: no other failure is a matter of luck.
+		err = a.probeVision(ctx)
 	}
-	if strings.TrimSpace(out) != answer {
-		return errors.New("vision probe could not verify the supplied pixels; choose a vision-capable API model or turn images off")
+	if err != nil {
+		return err
 	}
 	a.visionVerified = true
 	if path := a.visionCachePath(); path != "" {
@@ -108,6 +109,47 @@ func (a *impl) VerifyVision(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// ErrVisionMisread is a probe answered in the form asked for with the wrong
+// colours. Reasoning switched off does that to a model that can see, so its
+// remedy is the vision effort before it is another model.
+var ErrVisionMisread = errors.New("the model misread the test image")
+
+// probeVision asks once about a new random image.
+func (a *impl) probeVision(ctx context.Context) error {
+	data, want := visionChallenge()
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	out, err := a.inspect(ctx, "Read the eight colored squares from left to right. Reply only with eight letters using R for red, G for green, B for blue and Y for yellow. No spaces.", data, "image/png")
+	if errors.Is(err, ErrBudgetExceeded) {
+		// The cap says nothing about what the model can see, so the advice
+		// to choose another one would be wrong.
+		return fmt.Errorf("vision probe stopped: %w", err)
+	}
+	if err != nil {
+		return fmt.Errorf("vision probe failed: %w (choose a vision-capable API model or turn images off)", err)
+	}
+	got := colourLetters(out)
+	switch {
+	case got == want:
+		return nil
+	case len(got) != len(want) || strings.Trim(got, "RGBY") != "":
+		return errors.New("vision probe could not verify the supplied pixels; choose a vision-capable API model or turn images off")
+	}
+	return fmt.Errorf("vision probe failed: %w (expected %s, got %s, at %s); raise reasoning_effort.vision, and --effort if it is set, or turn images off. A model that cannot see images may also answer with a guess: choose a vision-capable API model then",
+		ErrVisionMisread, want, got, a.effortLabel(a.effort.Vision))
+}
+
+// colourLetters is a probe reply without its formatting: its letters alone,
+// upper-cased, so "r, g, b" is judged by the colours it names.
+func colourLetters(s string) string {
+	return strings.Map(func(r rune) rune {
+		if !unicode.IsLetter(r) {
+			return -1
+		}
+		return unicode.ToUpper(r)
+	}, s)
 }
 
 func visionChallenge() ([]byte, string) {
@@ -135,7 +177,7 @@ func (a *impl) InspectImage(ctx context.Context, prompt string, data []byte, mim
 
 func (a *impl) inspect(ctx context.Context, prompt string, data []byte, mime string) (string, error) {
 	ctx = context.WithValue(ctx, visionInputKey{}, &message.DataContent{MediaType: mime, Data: base64.StdEncoding.EncodeToString(data)})
-	return a.call(ctx, a.vision, prompt, a.effort.Summarize)
+	return a.call(ctx, a.vision, prompt, a.effort.Vision)
 }
 
 // VerifyVision is shared by the CLI, terminal and page run paths.

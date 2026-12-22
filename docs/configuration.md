@@ -276,19 +276,23 @@ reasoning_effort:
   fact_check: default
   summarize: default # the report's prose
   answer: default    # an instant run's one call
+  vision: low        # `--images on`: the image check and each picture's verdict
   chat: medium       # `ask` and the page's follow-up questions
 ```
 
 `default` sends nothing and lets the provider decide (DeepSeek V4.1 Flash
 reasons as at `high`, Claude Opus 5.5 at `medium`). Override one phase with
 `DEEP_RESEARCH_REASONING_EFFORT_<PHASE>` (`PLAN`, `CLARIFY`, `SEARCH`,
-`FOLLOW_UP`, `ANALYZE`, `FACT_CHECK`, `SUMMARIZE`, `ANSWER`, `CHAT`), as in
+`FOLLOW_UP`, `ANALYZE`, `FACT_CHECK`, `SUMMARIZE`, `ANSWER`, `VISION`, `CHAT`), as in
 `DEEP_RESEARCH_REASONING_EFFORT_FACT_CHECK=medium drsh -p "…"`. `--effort`
 caps all phases for one run (lighter ones stay lighter; `chat` is never
 capped). The `analyze  <model> · effort …` lines show what was sent.
 
 OpenAI-compatible endpoints get `reasoning_effort`; Claude gets
-`output_config.effort`, with `low` for `none` and `minimal`. A level an
+`output_config.effort`, with `low` for `none` and `minimal`. Keep `vision` at
+`low` or above: with thinking off (`none`, `--effort none`, or `default`
+behind Pi, which reads no level as off) some models that can see misread the
+image check and the run stops. A level an
 endpoint refuses (as Gemini refuses `none`) is dropped for the run. Calls
 also send `max_completion_tokens` (64000 streamed, 16000 not); if refused (a
 context window too small, or OpenRouter's 402 `weight_exceeds_budget`),

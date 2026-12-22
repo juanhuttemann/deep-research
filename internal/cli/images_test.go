@@ -24,11 +24,15 @@ type doctorVisionStub struct {
 	probes int
 	status string
 	fail   bool
+	err    error
 }
 
 func (d *doctorVisionStub) VisionStatus() string { return d.status }
 func (d *doctorVisionStub) VerifyVision(context.Context) error {
 	d.probes++
+	if d.err != nil {
+		return d.err
+	}
 	if d.fail {
 		return errors.New("probe rejected")
 	}
@@ -56,6 +60,41 @@ func TestVisionDoctorOnlyProbesWhenImagesEnabled(t *testing.T) {
 	})
 	if c.OK || stub.probes != 1 || !strings.Contains(c.Fix, "report_images") {
 		t.Fatalf("on with failing probe = %+v (probes=%d)", c, stub.probes)
+	}
+}
+
+// A misread is the effort's fault before it is the model's, so doctor's fix
+// names the effort.
+func TestVisionDoctorPointsAMisreadAtTheEffort(t *testing.T) {
+	stub := &doctorVisionStub{err: fmt.Errorf("vision probe failed: %w", agent.ErrVisionMisread)}
+	c := visionDoctor(context.Background(), Deps{
+		Config:    config.Config{Report: agent.ReportSpec{Images: true}},
+		Assistant: func() (agent.Assistant, error) { return stub, nil },
+	})
+	if c.OK || !strings.Contains(c.Fix, "reasoning_effort.vision") {
+		t.Fatalf("misread = %+v", c)
+	}
+}
+
+// A misread that used up the spending cap stops the second try. Doctor then
+// advised another model, though the cap was what ended the check.
+func TestVisionDoctorPointsASpentCapAtTheCap(t *testing.T) {
+	p := newVisionProvider(t)
+	p.misread.Store(true)
+	a, err := agent.New(agent.Config{OpenAIAPIKey: "k", OpenAIModel: "test", OpenAIBaseURL: p.url,
+		Budget: agent.Budget{MaxTokens: 10}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := visionDoctor(context.Background(), Deps{
+		Config:    config.Config{Report: agent.ReportSpec{Images: true}},
+		Assistant: func() (agent.Assistant, error) { return a, nil },
+	})
+	if c.OK || !strings.Contains(c.Fix, "max_tokens") || strings.Contains(c.Fix, "model") {
+		t.Errorf("spent cap = %+v", c)
+	}
+	if n := p.requests.Load(); n != 1 {
+		t.Errorf("%d probes, want 1", n)
 	}
 }
 

@@ -167,6 +167,7 @@ func clearProviderEnv(t *testing.T) {
 		"DEEP_RESEARCH_PROVIDER", "DEEP_RESEARCH_CLAUDE_MODEL", "DEEP_RESEARCH_REASONING_EFFORT",
 		"DEEP_RESEARCH_REASONING_EFFORT_PLAN", "DEEP_RESEARCH_REASONING_EFFORT_ANALYZE",
 		"DEEP_RESEARCH_REASONING_EFFORT_FACT_CHECK", "DEEP_RESEARCH_REASONING_EFFORT_SUMMARIZE",
+		"DEEP_RESEARCH_REASONING_EFFORT_VISION",
 	}) {
 		t.Setenv(k, "")
 	}
@@ -505,7 +506,7 @@ func TestPointsAtLocalSearXNG(t *testing.T) {
 // provider's default.
 func TestReasoningEffortDefaults(t *testing.T) {
 	got := loadIn(t, "").Effort
-	want := agent.Effort{Plan: "low", Clarify: "low", FollowUp: "low", Chat: "medium"}
+	want := agent.Effort{Plan: "low", Clarify: "low", FollowUp: "low", Vision: "low", Chat: "medium"}
 	if got != want {
 		t.Errorf("effort = %+v, want %+v", got, want)
 	}
@@ -531,9 +532,33 @@ func TestReasoningEffortComesFromFileAndEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	want := agent.Effort{Clarify: "low", FollowUp: "minimal", Analyze: "medium", FactCheck: "low", Summarize: "low", Chat: "medium"}
+	want := agent.Effort{Clarify: "low", FollowUp: "minimal", Analyze: "medium", FactCheck: "low", Summarize: "low", Vision: "low", Chat: "medium"}
 	if cfg.Effort != want {
 		t.Errorf("effort = %+v, want %+v", cfg.Effort, want)
+	}
+}
+
+// The vision effort takes all three channels, the environment over the file
+// over the built-in low.
+func TestVisionEffortComesFromDefaultFileAndEnv(t *testing.T) {
+	if got := loadIn(t, "").Effort.Vision; got != "low" {
+		t.Errorf("built-in vision effort = %q, want low", got)
+	}
+	const file = "reasoning_effort:\n  vision: high\n"
+	if got := loadIn(t, file).Effort.Vision; got != "high" {
+		t.Errorf("config.yaml vision effort = %q, want high", got)
+	}
+	clearProviderEnv(t)
+	cfgDir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", cfgDir)
+	writeFile(t, filepath.Join(cfgDir, "config.yaml"), file)
+	t.Setenv("DEEP_RESEARCH_REASONING_EFFORT_VISION", "medium")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := cfg.Effort.Vision; got != "medium" {
+		t.Errorf("vision effort from the environment = %q, want medium", got)
 	}
 }
 

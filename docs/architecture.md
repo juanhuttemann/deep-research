@@ -1315,6 +1315,11 @@ substance without repeating the opening or narrating the pipeline.
 reuse rights and raster bytes using the public-address HTTP client.
 `agent.Vision` provides the model's pixel probe and single visual verdict
 call through the existing provider, rate limiter and spending counters.
+Both run at their own effort (`Effort.Vision`, capped by `--effort` like the
+phases) and never at the provider's default unless configured so: a harness
+may read a call with no level as thinking off, which makes some models that
+can see misread the probe. `VerifyVision` asks a second time, with a new
+pattern, only after a misread (`ErrVisionMisread`).
 `ui.Driver` chooses candidates and validates paragraph anchors after the
 checked report is written. The run's manifest keeps provenance and
 digests. The export writer owns local assets, and PDF consumes only

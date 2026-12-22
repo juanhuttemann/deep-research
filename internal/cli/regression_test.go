@@ -2691,6 +2691,8 @@ type visionProvider struct {
 	url      string
 	requests atomic.Int64
 	wrong    atomic.Bool
+	// misread answers with the squares' letters, the first one wrong.
+	misread atomic.Bool
 	// hold, when set, keeps each request until the test receives from it.
 	hold chan struct{}
 }
@@ -2712,6 +2714,13 @@ func newVisionProvider(t *testing.T) *visionProvider {
 		answer := "XXXXXXXX"
 		if m := pngDataURL.FindSubmatch(body); m != nil && !p.wrong.Load() {
 			answer = readChallenge(t, string(m[1]))
+			if p.misread.Load() {
+				first := "R"
+				if answer[0] == 'R' {
+					first = "G"
+				}
+				answer = first + answer[1:]
+			}
 		}
 		usage := `"usage":{"prompt_tokens":10,"completion_tokens":8,"total_tokens":18}`
 		if !strings.Contains(string(body), `"stream":true`) {

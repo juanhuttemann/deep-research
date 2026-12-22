@@ -27,6 +27,8 @@ import (
 // the answer rests on, the plan only writes search queries.
 type Effort struct {
 	Plan, Clarify, Search, FollowUp, Analyze, FactCheck, Summarize, Answer, Chat string
+	// Vision is for the calls that read an image: the probe and the verdicts.
+	Vision string
 }
 
 // EffortLevels are the levels a phase takes besides "default". Not every
@@ -77,7 +79,7 @@ func (e Effort) Cap(level string) Effort {
 	}
 	for _, dst := range []*string{
 		&e.Plan, &e.Clarify, &e.Search, &e.FollowUp,
-		&e.Analyze, &e.FactCheck, &e.Summarize, &e.Answer,
+		&e.Analyze, &e.FactCheck, &e.Summarize, &e.Answer, &e.Vision,
 	} {
 		if i := slices.Index(EffortLevels, *dst); i < 0 || i > limit {
 			*dst = level

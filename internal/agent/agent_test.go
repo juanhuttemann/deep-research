@@ -1026,11 +1026,11 @@ func TestParseRunEffortAndCap(t *testing.T) {
 	if got := base.Cap(""); got != base {
 		t.Errorf("Cap(\"\") = %+v, want %+v", got, base)
 	}
-	wantHigh := Effort{Plan: "low", Clarify: "low", Search: "high", FollowUp: "low", Analyze: "high", FactCheck: "low", Summarize: "high", Answer: "high", Chat: "medium"}
+	wantHigh := Effort{Plan: "low", Clarify: "low", Search: "high", FollowUp: "low", Analyze: "high", FactCheck: "low", Summarize: "high", Answer: "high", Vision: "high", Chat: "medium"}
 	if got := base.Cap("high"); got != wantHigh {
 		t.Errorf("Cap(high) = %+v, want %+v", got, wantHigh)
 	}
-	wantMinimal := Effort{Plan: "minimal", Clarify: "minimal", Search: "minimal", FollowUp: "minimal", Analyze: "minimal", FactCheck: "minimal", Summarize: "minimal", Answer: "minimal", Chat: "medium"}
+	wantMinimal := Effort{Plan: "minimal", Clarify: "minimal", Search: "minimal", FollowUp: "minimal", Analyze: "minimal", FactCheck: "minimal", Summarize: "minimal", Answer: "minimal", Vision: "minimal", Chat: "medium"}
 	if got := base.Cap("minimal"); got != wantMinimal {
 		t.Errorf("Cap(minimal) = %+v, want %+v", got, wantMinimal)
 	}

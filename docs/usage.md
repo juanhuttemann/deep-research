@@ -1033,9 +1033,22 @@ directory for the selected provider, model and endpoint. Claude Code and
 OpenCode endpoints are declined for image runs. Doctor shows vision status
 and probes when images are enabled. The serve page's review probes when
 images are turned on there, and counts that request in the plan's cost
-([Spending caps](#spending-caps)). A run may spend one probe request and
-up to twelve visual verdict calls, plus ordinary retry and image download
-time. The run can finish with zero approved images.
+([Spending caps](#spending-caps)). A run may spend one probe request (two
+after a misread) and up to twelve visual verdict calls, plus ordinary retry
+and image download time. The run can finish with zero approved images.
+
+The probe shows the model eight coloured squares and asks for their letters.
+When it fails, the error says which way:
+
+- **the model misread the test image** (`expected RGBY…, got RGYY…`): it
+  answered with colours, twice, but the wrong ones. Too little reasoning does
+  this to models that can see, so raise `reasoning_effort.vision` (`low` by
+  default; [Reasoning effort](configuration.md#reasoning-effort)) and any
+  `--effort` below it. A model that cannot see may also guess colours; if a
+  higher effort changes nothing, choose another model.
+- **could not verify the supplied pixels**, or the call itself failed: the
+  model described no colours, or the endpoint refused or dropped the image.
+  Choose a vision-capable API model or turn images off.
 
 Commons file metadata supplies reuse permission and creator credit. The
 accepted licenses are public domain, CC0, CC BY and CC BY-SA. The chosen

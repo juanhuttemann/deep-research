@@ -5,8 +5,23 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `reasoning_effort.vision` (`DEEP_RESEARCH_REASONING_EFFORT_VISION`), `low`
+  by default, sets how hard the model reasons when it reads an image: the
+  check before an `--images on` run and the verdict on each picture.
+  `--effort` caps it like the other phases.
+
 ### Fixed
 
+- `--images on` failed before research with some vision-capable reasoning
+  models, most often from Pi, as if the model could not see. The image
+  check ran with reasoning switched off, and the model misread the colours.
+  It now reasons at `reasoning_effort.vision`, ignores spacing, case and
+  punctuation in the answer, and is asked once more after a misread.
+- A failed image check now tells a misread from a model that cannot see. A
+  misread shows the expected and received colours and suggests a higher
+  vision effort; `drsh doctor` suggests the same.
 - Turning images on in the serve page's review ran the vision probe outside
   the run's spending caps and left its tokens and cost out of the run's
   totals. The probe now counts as the plan's planning: it does not start
