@@ -159,23 +159,32 @@ func readTable(r io.ReaderAt, rec sfntRecord) ([]byte, error) {
 	return b, err
 }
 
-// fontCoverage reads only the character map of the font at base: what a
-// scan of the system's fonts needs to know about each, without loading the
+// fontCoverage reads only the character map and PostScript name of the
+// font at base: what a scan of the system's fonts needs to know about each
+// (what it has, which region a CJK face draws for), without loading the
 // outlines of fonts it will not use.
-func fontCoverage(r io.ReaderAt, base int64) (map[rune]uint16, error) {
+func fontCoverage(r io.ReaderAt, base int64) (map[rune]uint16, string, error) {
 	dir, err := sfntDir(r, base)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	rec, ok := dir["cmap"]
 	if !ok {
-		return nil, errors.New("no cmap table")
+		return nil, "", errors.New("no cmap table")
 	}
 	b, err := readTable(r, rec)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return parseCmap(b)
+	cmap, err := parseCmap(b)
+	if err != nil {
+		return nil, "", err
+	}
+	var name []byte
+	if rec, ok := dir["name"]; ok && rec.length < 1<<20 {
+		name, _ = readTable(r, rec) // a face with no readable name has no region
+	}
+	return cmap, psName(name), nil
 }
 
 // ttRequired are the tables a TrueType face cannot be embedded without;

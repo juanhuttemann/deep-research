@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/juanhuttemann/deep-research/internal/compute"
@@ -354,11 +355,21 @@ func pdfNum(v float64) string {
 	return strconv.FormatFloat(math.Round(v*100)/100, 'f', -1, 64)
 }
 
+// pdfBuildMu makes PDF builds take turns, see buildReportPDF.
+var pdfBuildMu sync.Mutex
+
 // buildReportPDF lays out a Markdown report and returns the PDF bytes.
 // charts are the run's drawn charts by file name (drawnCharts): an image
 // naming one is drawn as the chart, any other keeps its alt text. sub is the
 // question printed under the report's title by writeTitle, "" for none.
 func buildReportPDF(markdown, sub string, charts map[string]compute.Chart) []byte {
+	// The fallback fonts are the process's, and a CJK rune's face depends on
+	// the report's region: one report's region must not reach another's
+	// layout, so reports are built one at a time. A build takes milliseconds.
+	pdfBuildMu.Lock()
+	defer pdfBuildMu.Unlock()
+	pdfFallback.setRegion(textRegion(sub + "\n" + markdown))
+	defer pdfFallback.setRegion(regionNone)
 	pages := layoutPDF(subtitled(parsePDFBlocks(markdown, charts), sub != ""))
 	for i, p := range pages {
 		label := fmt.Sprintf("%d / %d", i+1, len(pages))

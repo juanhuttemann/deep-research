@@ -23,6 +23,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   (`המספר2026ומילה`). A space that follows right-to-left letters has an
   invisible zero-width space before it in pdf.js's copy. MuPDF copies the
   text as before.
+- The PDF export draws a Chinese or Korean report's characters from the
+  Chinese or Korean face of a CJK font such as Noto Sans CJK, where they
+  came from its first face, often the Japanese one, whose forms of many
+  characters differ. The region is read from the report's text: Hangul is
+  Korean, kana Japanese, and Chinese is Simplified or Traditional by which
+  forms it uses. Japanese reports are unchanged.
 
 ## [0.65.0] - 2026-12-21
 

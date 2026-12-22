@@ -520,7 +520,11 @@ to the checked decision.
   subroutines it calls; `ui/pdf_fonts.go` holds the process-wide fallback
   list: the bundled Liberation faces, `pdf_font` (each face of a
   collection), which `cli.LoadDeps` hands over with `ui.SetPDFFonts`, then
-  the system's fonts, scanned once and lazily). Glyph IDs are kept as the
+  the system's fonts, scanned once and lazily). A CJK rune is drawn from
+  the face of the report's region (`ui/pdf_cjk.go`: the region read from
+  the report's text, a face's from its PostScript name) within the tier
+  that has it; since the list is the process's, `buildReportPDF` builds
+  one report at a time. Glyph IDs are kept as the
   PDF's CIDs (a TrueType subset keeps the font's numbering, a CFF subset's
   charset maps each glyph to its original number), so a content stream
   never depends on the subset.

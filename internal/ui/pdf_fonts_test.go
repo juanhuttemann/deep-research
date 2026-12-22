@@ -34,7 +34,7 @@ func withFallbackFonts(t *testing.T, dirs, user []string) {
 		SetPDFFonts(nil)
 		SetPDFFonts(u)
 		f.mu.Lock()
-		f.found = map[rune]*ttFont{}
+		f.found = map[foundKey]*ttFont{}
 		f.mu.Unlock()
 	}
 	reset(dirs, user)
@@ -397,6 +397,95 @@ func TestBundledFontsLoad(t *testing.T) {
 		}
 		if _, ok := f.cmap['Ж']; !ok {
 			t.Errorf("%s lacks Cyrillic", name)
+		}
+	}
+}
+
+// namedFont is fontBytes' face under the PostScript name ps, as a regional
+// face of a CJK font is told apart.
+func namedFont(t *testing.T, ps string, extra ...rune) []byte {
+	t.Helper()
+	face, err := parseFont(bytes.NewReader(fontBytes(t, extra...)), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	face.tables["name"] = nameTable(ps)
+	return writeSfnt(face.tables)
+}
+
+// nameTable is a name table holding only the PostScript name (ID 6), in
+// the Windows Unicode encoding.
+func nameTable(ps string) []byte {
+	s := utf16.Encode([]rune(ps))
+	b := make([]byte, 6+12, 6+12+2*len(s))
+	binary.BigEndian.PutUint16(b[2:], 1)
+	binary.BigEndian.PutUint16(b[4:], 18)
+	rec := b[6:]
+	binary.BigEndian.PutUint16(rec[0:], 3)
+	binary.BigEndian.PutUint16(rec[2:], 1)
+	binary.BigEndian.PutUint16(rec[4:], 0x409)
+	binary.BigEndian.PutUint16(rec[6:], 6)
+	binary.BigEndian.PutUint16(rec[8:], uint16(2*len(s)))
+	for _, u := range s {
+		b = binary.BigEndian.AppendUint16(b, u)
+	}
+	return b
+}
+
+func TestTextRegion(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want cjkRegion
+	}{
+		{"An English report.", regionNone},
+		{"这是我们的报告。", regionSC},
+		{"這是我們的報告。", regionTC},
+		{"中文", regionSC},          // nothing tells the scripts apart
+		{"ㄅㄆㄇ 中文", regionTC},      // Bopomofo is Taiwan's
+		{"日本語のレポート", regionJP},    // kana
+		{"한국어 보고서와 漢字", regionKR}, // Hangul, Hanja too
+		{"ソウルの서울특별시", regionKR},   // more Hangul than kana
+		{"東京ガイド 서울", regionJP},    // more kana than Hangul
+		{"这是我们的報告", regionSC},     // more simplified than traditional
+		{"Résumé, Ελληνικά, Русский", regionNone},
+	} {
+		if got := textRegion(tc.text); got != tc.want {
+			t.Errorf("textRegion(%q) = %q, want %q", tc.text, got, tc.want)
+		}
+	}
+}
+
+func TestFaceRegion(t *testing.T) {
+	for ps, want := range map[string]cjkRegion{
+		"NotoSansCJKjp-Regular":     regionJP,
+		"NotoSansCJKkr-Bold":        regionKR,
+		"NotoSansCJKsc-Regular":     regionSC,
+		"NotoSerifCJKtc-Regular":    regionTC,
+		"NotoSansCJKhk-Regular":     regionHK,
+		"NotoSansMonoCJKsc-Regular": regionSC,
+		"SourceHanSansSC-Regular":   regionSC,
+		"NotoSansJP-Regular":        regionJP,
+		"PingFangTC-Regular":        regionTC,
+		"PingFangHK-Regular":        regionHK,
+		"HiraginoSans-W3":           regionJP,
+		"HiraginoSansGB-W3":         regionSC,
+		"MicrosoftYaHei":            regionSC,
+		"MicrosoftJhengHeiRegular":  regionTC,
+		"MalgunGothic":              regionKR,
+		"MS-Gothic":                 regionJP,
+		"MingLiU_HKSCS":             regionHK,
+		"Ming-Lt-HKSCS-ExtB":        regionHK,
+		"MS-UIGothic":               regionJP,
+		"MicrosoftYaHeiUI":          regionSC,
+		"YuGothic-Regular":          regionJP,
+		"MingLiU-ExtB":              regionTC,
+		"PMingLiU":                  regionTC,
+		"DroidSansFallback":         regionNone,
+		"LiberationSans":            regionNone,
+		"Font":                      regionNone,
+	} {
+		if got := faceRegion(ps); got != want {
+			t.Errorf("faceRegion(%q) = %q, want %q", ps, got, want)
 		}
 	}
 }

@@ -52,20 +52,29 @@ type fallbackFonts struct {
 	errs     []string // pdf_font files that could not be used
 	system   []*fontCandidate
 	scanned  bool
-	found    map[rune]*ttFont // resolved runes, nil for none
+	found    map[foundKey]*ttFont // resolved runes, nil for none
+	region   cjkRegion            // the report being drawn's, see buildReportPDF
 	nextID   int
 	loadFile func(path string, index int) (*ttFont, error)
 	dirs     func() []string
 }
 
-// fontCandidate is a system font known only by its character map until a
-// rune it has is drawn.
+// foundKey is a resolved rune: a CJK rune is resolved per report region,
+// any other with none.
+type foundKey struct {
+	r      rune
+	region cjkRegion
+}
+
+// fontCandidate is a system font known only by its character map and
+// region until a rune it has is drawn.
 type fontCandidate struct {
-	path  string
-	index int
-	cmap  map[rune]uint16
-	font  *ttFont
-	err   error
+	path   string
+	index  int
+	cmap   map[rune]uint16
+	region cjkRegion
+	font   *ttFont
+	err    error
 }
 
 // SetPDFFonts sets the font files (pdf_font) the PDF export draws from,
@@ -115,10 +124,14 @@ func fallbackGlyph(r rune, s pdfFont) (*ttFont, uint16) {
 	if g, ok := f.sans.cmap[r]; ok {
 		return f.sans, g
 	}
-	font, ok := f.found[r]
+	key := foundKey{r: r}
+	if isCJKRune(r) {
+		key.region = f.region
+	}
+	font, ok := f.found[key]
 	if !ok {
-		font = f.search(r)
-		f.found[r] = font
+		font = f.search(r, key.region)
+		f.found[key] = font
 	}
 	if font == nil {
 		return nil, 0
@@ -161,7 +174,7 @@ func (f *fallbackFonts) register(font *ttFont) *ttFont {
 // order: the face with a script is often not a .ttc's first. A face that
 // cannot be used is reported and skipped, the file's others kept.
 func (f *fallbackFonts) loadUser() {
-	f.found = map[rune]*ttFont{}
+	f.found = map[foundKey]*ttFont{}
 	for _, p := range f.user {
 		n, err := fontFaces(p)
 		if err != nil {
@@ -197,34 +210,84 @@ func fontFaces(path string) (int, error) {
 	return len(offs), nil
 }
 
-// search finds r in the configured fonts, then in the system's.
-func (f *fallbackFonts) search(r rune) *ttFont {
-	for _, font := range f.userOK {
-		if _, ok := font.cmap[r]; ok {
-			return font
-		}
+// setRegion has the fallback fonts draw a CJK rune from a face of region,
+// when the tier that has it holds one; regionNone takes each tier's first.
+func (f *fallbackFonts) setRegion(region cjkRegion) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.region = region
+}
+
+// search finds r in the configured fonts, then in the system's. Within the
+// tier that has r, a face of region want comes before the tier's first: a
+// collection's first face is often another region's (Noto Sans CJK's is
+// Japanese). A configured face is never passed over for a system one.
+func (f *fallbackFonts) search(r rune, want cjkRegion) *ttFont {
+	if font := f.searchUser(r, want); font != nil {
+		return font
 	}
 	if !f.scanned {
 		f.scanned = true
 		f.system = scanFonts(f.dirs())
 	}
-	for _, c := range f.system {
-		if c.cmap == nil && c.err == nil {
-			c.cmap, c.err = fileCoverage(c.path, c.index)
-		}
-		if _, ok := c.cmap[r]; !ok {
+	return f.searchSystem(r, want)
+}
+
+func (f *fallbackFonts) searchUser(r rune, want cjkRegion) *ttFont {
+	var first *ttFont
+	for _, font := range f.userOK {
+		if _, ok := font.cmap[r]; !ok {
 			continue
 		}
-		if c.font == nil && c.err == nil {
-			if c.font, c.err = f.loadFile(c.path, c.index); c.err == nil {
-				f.register(c.font)
-			}
+		if want == regionNone || faceRegion(font.name) == want {
+			return font
 		}
-		if c.font != nil {
-			return c.font
+		if first == nil {
+			first = font
 		}
 	}
-	return nil
+	return first
+}
+
+func (f *fallbackFonts) searchSystem(r rune, want cjkRegion) *ttFont {
+	var first *ttFont
+	for _, c := range f.system {
+		if !c.covers(r) {
+			continue
+		}
+		if want != regionNone && c.region != want {
+			if first == nil {
+				first = f.loadCandidate(c)
+			}
+			continue
+		}
+		if font := f.loadCandidate(c); font != nil {
+			return font
+		}
+	}
+	return first
+}
+
+// covers reads c's character map and region the first time, and reports
+// whether it has r.
+func (c *fontCandidate) covers(r rune) bool {
+	if c.cmap == nil && c.err == nil {
+		var name string
+		c.cmap, name, c.err = fileCoverage(c.path, c.index)
+		c.region = faceRegion(name)
+	}
+	_, ok := c.cmap[r]
+	return ok
+}
+
+// loadCandidate loads c's face the first time, nil if it cannot be used.
+func (f *fallbackFonts) loadCandidate(c *fontCandidate) *ttFont {
+	if c.font == nil && c.err == nil {
+		if c.font, c.err = f.loadFile(c.path, c.index); c.err == nil {
+			f.register(c.font)
+		}
+	}
+	return c.font
 }
 
 func loadFontFile(path string, index int) (*ttFont, error) {
@@ -243,15 +306,15 @@ func loadFontFile(path string, index int) (*ttFont, error) {
 	return parseFont(file, offs[index])
 }
 
-func fileCoverage(path string, index int) (map[rune]uint16, error) {
+func fileCoverage(path string, index int) (map[rune]uint16, string, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer func() { _ = file.Close() }()
 	offs, err := sfntOffsets(file)
 	if err != nil || index >= len(offs) {
-		return nil, fmt.Errorf("no font %d: %v", index, err)
+		return nil, "", fmt.Errorf("no font %d: %v", index, err)
 	}
 	return fontCoverage(file, offs[index])
 }

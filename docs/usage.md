@@ -2199,6 +2199,19 @@ from a font embedded in the PDF, only the glyphs used:
   They are looked through only when a report has a character the earlier
   fonts lack.
 
+Chinese, Japanese and Korean share most of their characters but draw many
+of them differently, and a CJK font often holds a face for each region
+(Noto Sans CJK's `.ttc` has Japanese, Korean, Simplified Chinese,
+Traditional Chinese and Hong Kong faces, the Japanese first). The PDF draws
+a report's CJK text from the face of the report's region, read from its
+text: kana makes it Japanese and Hangul Korean (whichever there is more
+of), Han characters alone Chinese, Traditional when more of its characters
+are only written that way, Simplified otherwise. Hong Kong text cannot be
+told from Taiwan's and gets the Traditional face. The face's region is read
+from its name. The region's face is looked for among the fonts that have
+the character first, `pdf_font` before the system's: a `pdf_font` face of
+another region still comes before a system font of the report's.
+
 Fonts with TrueType or CFF outlines are embedded (`.ttf`, `.otf` and
 `.ttc`), so Noto Sans CJK, the usual CJK font on Linux, works as it is
 installed. Only the glyphs a report draws go into the PDF, about 0.2 KB

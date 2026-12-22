@@ -8123,3 +8123,88 @@ func TestPDFCarriedSpaceKeepsMeasuredWidth(t *testing.T) {
 		t.Error("a piece ending in a space carries another")
 	}
 }
+
+// cjkFaces is a stand-in for Noto Sans CJK's collection: one face per
+// region, the Japanese first, all with the same Han characters, kana and
+// Hangul.
+func cjkFaces(t *testing.T) []byte {
+	t.Helper()
+	var faces [][]byte
+	for _, r := range []string{"jp", "kr", "sc", "tc", "hk"} {
+		faces = append(faces, namedFont(t, "NotoSansCJK"+r+"-Regular", '中', '文', '是', '这', '這', '们', '們', 'の', '한', '국'))
+	}
+	return collection(faces...)
+}
+
+// pdfFaceNames are the embedded fonts' PostScript names, subset tag cut.
+func pdfFaceNames(pdf []byte) []string {
+	var out []string
+	for _, m := range regexp.MustCompile(`/Subtype /Type0 /BaseFont /[A-Z]{6}\+([^ /]+)`).FindAllSubmatch(pdf, -1) {
+		out = append(out, string(m[1]))
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// A CJK collection drew every report's Han characters from its first face,
+// the Japanese one in Noto Sans CJK, so Chinese and Korean reports showed
+// Japanese glyph forms. The face now follows the report's text, from the
+// system's fonts and from pdf_font alike, and one report's choice does not
+// carry into the next.
+func TestPDFCJKCollectionFaceFollowsReport(t *testing.T) {
+	cases := []struct{ report, want string }{
+		{"这是中文们", "NotoSansCJKsc-Regular"},
+		{"這是中文們", "NotoSansCJKtc-Regular"},
+		{"한국 中文", "NotoSansCJKkr-Regular"},
+		{"中文の", "NotoSansCJKjp-Regular"},
+		{"这是中文们", "NotoSansCJKsc-Regular"},
+	}
+	ttc := filepath.Join(t.TempDir(), "NotoSansCJK-Regular.ttc")
+	if err := os.WriteFile(ttc, cjkFaces(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, setup := range []struct {
+		name       string
+		dirs, user []string
+	}{
+		{"system", []string{filepath.Dir(ttc)}, nil},
+		{"pdf_font", nil, []string{ttc}},
+	} {
+		withFallbackFonts(t, setup.dirs, setup.user)
+		for _, tc := range cases {
+			pdf := buildReportPDF(tc.report, "", nil)
+			if got := pdfFaceNames(pdf); !slices.Equal(got, []string{tc.want}) {
+				t.Errorf("%s: %q drawn in %q, want %s", setup.name, tc.report, got, tc.want)
+			}
+			if got := pdfCopiedText(t, pdf); !strings.Contains(got, tc.report) {
+				t.Errorf("%s: copied text %q", setup.name, got)
+			}
+		}
+	}
+}
+
+// The region's face is looked for in the tier that has the character: a
+// pdf_font face of another region still comes before a system face of the
+// report's, and a font with no regional face is used as it was.
+func TestPDFCJKConfiguredFaceWins(t *testing.T) {
+	sys, mine := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(sys, "NotoSansCJK-Regular.ttc"), cjkFaces(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	jp := filepath.Join(mine, "Mine.ttf")
+	if err := os.WriteFile(jp, namedFont(t, "MineJP-Regular", '中', '文'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	withFallbackFonts(t, []string{sys}, []string{jp})
+	if got := pdfFaceNames(buildReportPDF("这是中文们", "", nil)); !slices.Equal(got, []string{"MineJP-Regular", "NotoSansCJKsc-Regular"}) {
+		t.Errorf("drawn in %q: 中文 should stay in the configured face, 这们 (which it lacks) come from the system's SC face", got)
+	}
+	plain := filepath.Join(t.TempDir(), "Plain.ttf")
+	if err := os.WriteFile(plain, namedFont(t, "PlainFallback", '中', '文'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	withFallbackFonts(t, nil, []string{plain})
+	if got := pdfFaceNames(buildReportPDF("中文", "", nil)); !slices.Equal(got, []string{"PlainFallback"}) {
+		t.Errorf("a font with no region drawn as %q", got)
+	}
+}
