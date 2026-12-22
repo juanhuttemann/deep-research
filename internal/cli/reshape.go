@@ -41,7 +41,8 @@ func reshapeCmd(load func() (Deps, error)) *cobra.Command {
 		return err
 	}
 	cmd.Flags().String("format", "", "report format: "+strings.Join(agent.ReportFormats, " | ")+" (default: the run's)")
-	cmd.Flags().Int("words", 0, "the report's explanation in about this many words, 0 for the format's (default: the run's)")
+	cmd.Flags().Int("words", 0, "the report's explanation in about this many words, 0 for the format's (default: the run's); sets --pages to auto")
+	cmd.Flags().Int("pages", 0, fmt.Sprintf("the PDF in about this many pages, citations included, 1-%d, 0 for auto (default: the run's); sets --words to auto", agent.MaxReportPages))
 	cmd.Flags().String("tables", "", "how much of the report is in tables: "+strings.Join(agent.ReportTables, " | ")+" (default: the run's)")
 	cmd.Flags().String("effort", "auto", "cap how hard the report call reasons: "+strings.Join(agent.RunEffortChoices, " | "))
 	cmd.Flags().Bool("jsonl", false, "emit machine-readable JSONL events instead of the report")
@@ -167,8 +168,8 @@ func ordinaryRun(d Deps, path string, m *ui.Meta) bool {
 }
 
 // reshapeUsage is what /reshape takes after it.
-const reshapeUsage = "/reshape takes a format (standard, brief, detailed, table), a number of words and a table amount" +
-	" (auto, none, some, many), in any order: /reshape brief 400 none"
+const reshapeUsage = "/reshape takes a format (standard, brief, detailed, table), a number of words or of PDF pages (10p)" +
+	" and a table amount (auto, none, some, many), in any order: /reshape brief 400 none, /reshape detailed 10p"
 
 // reshape is /reshape: the open report written again in the shape typed
 // after the command, or picked, and the new report opened in its place.
@@ -211,13 +212,20 @@ func (s *session) reshape(typed string) {
 }
 
 // typedShape is base with each word typed after /reshape over its own part.
+// A length in words or pages typed replaces the report's own of the other
+// kind; both typed is refused, as --words beside --pages is.
 func typedShape(fields []string, base ui.ReportSpec) (ui.ReportSpec, error) {
+	var words, pages int
 	for _, f := range fields {
 		f = strings.ToLower(f)
 		n, err := strconv.Atoi(f)
+		p, isPages := pagesTyped(f)
 		switch {
 		case err == nil:
-			base.Words = n
+			base, words = ui.WithShape(base, ui.SettingWords, f), n
+		case isPages:
+			base = ui.WithShape(base, ui.SettingPages, p)
+			pages, _ = strconv.Atoi(p)
 		case slices.Contains(agent.ReportFormats, f):
 			base.Format = f
 		case slices.Contains(agent.ReportTables, f):
@@ -226,7 +234,23 @@ func typedShape(fields []string, base ui.ReportSpec) (ui.ReportSpec, error) {
 			return base, fmt.Errorf("%q is not a report shape. %s", f, reshapeUsage)
 		}
 	}
+	if words > 0 && pages > 0 {
+		return base, agent.ErrTwoLengths
+	}
 	return base.Normalized()
+}
+
+// pagesTyped is the number of a length typed in pages, "10p" or
+// "10pages", and whether f is one.
+func pagesTyped(f string) (string, bool) {
+	for _, suffix := range []string{"pages", "page", "p"} {
+		if n, ok := strings.CutSuffix(f, suffix); ok {
+			if _, err := strconv.Atoi(n); err == nil && n != "" {
+				return n, true
+			}
+		}
+	}
+	return "", false
 }
 
 // pickedShape asks for each part of the shape, opening on the report's own;
@@ -238,10 +262,11 @@ func (s *session) pickedShape(base ui.ReportSpec) (spec ui.ReportSpec, ok bool) 
 			return ui.PickWith(s.cmd.InOrStdin(), s.cmd.OutOrStdout(), s.noColor(), o)
 		}
 	}
-	all := ui.Settings(ui.RunSettings{Report: base})
-	chosen := map[string]string{}
+	spec = base
 	for _, key := range ui.ShapeSettings {
-		set, _ := ui.SettingFor(all, key)
+		// Each opens on the shape as chosen so far: words picked before it
+		// leave pages at auto, and Enter on pages keeps that.
+		set, _ := ui.SettingFor(ui.Settings(ui.RunSettings{Report: spec}), key)
 		rows, at := make([]ui.Choice, len(set.Opts)), 0
 		for i, o := range set.Opts {
 			rows[i] = ui.Choice{Title: o.Label, Note: o.Note}
@@ -253,9 +278,8 @@ func (s *session) pickedShape(base ui.ReportSpec) (spec ui.ReportSpec, ok bool) 
 		if !got.OK || got.Row < 0 {
 			return base, false
 		}
-		chosen[key] = set.Opts[got.Row].Value
+		spec = ui.WithShape(spec, key, set.Opts[got.Row].Value)
 	}
-	words, _ := strconv.Atoi(chosen[ui.SettingWords])
-	spec, err := ui.ReportSpec{Format: chosen[ui.SettingFormat], Words: words, Tables: chosen[ui.SettingTables]}.Normalized()
+	spec, err := spec.Normalized()
 	return spec, err == nil
 }

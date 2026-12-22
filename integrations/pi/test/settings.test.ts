@@ -5,6 +5,7 @@ import {
 	completions,
 	describe,
 	effective,
+	excludedBy,
 	fromParams,
 	implied,
 	paramName,
@@ -176,4 +177,24 @@ test("step from a count no choice offers goes to the nearest choice on that side
 	assert.equal(step(words, between, 1), String(n[2]));
 	assert.equal(step(words, between, -1), String(n[1]));
 	assert.equal(step(words, String(n[n.length - 1] + 1), 1), String(n[0]), "past every choice wraps to the first");
+});
+
+test("a length in pages puts words at auto, and words put pages back, as drsh refuses both", () => {
+	const [words, pages] = [get("words"), get("pages")];
+	assert.equal(pages.max, 20);
+	assert.deepEqual(excludedBy(pages, "10"), { words: "0" });
+	assert.deepEqual(excludedBy(words, "800"), { pages: "0" });
+	assert.deepEqual(excludedBy(pages, "0"), {});
+	assert.deepEqual(excludedBy(get("topics"), "3"), {});
+	assert.equal(implied(s, { mode: "instant" }).pages, "0");
+});
+
+test("a length given puts the other's configured value at auto on screen, as drsh does", () => {
+	const configured = s.map((x) => (x.key === "words" ? { ...x, value: "1000" } : x.key === "pages" ? { ...x, value: "5" } : x));
+	assert.equal(effective(configured, { pages: "10" }).words, "0");
+	assert.equal(effective(configured, { words: "800" }).pages, "0");
+	assert.deepEqual([effective(configured, {}).words, effective(configured, {}).pages], ["1000", "5"]);
+	assert.equal(effective(configured, { pages: "0" }).words, "1000");
+	const both = effective(configured, { words: "800", pages: "10" });
+	assert.deepEqual([both.words, both.pages], ["800", "10"]);
 });

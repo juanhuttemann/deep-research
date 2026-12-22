@@ -62,12 +62,17 @@ clarify: auto
 # organized as the question needs), brief (about 300 words, at most one table),
 # detailed (about 1500 words) or table (tables first, little prose).
 # report_words sets the explanation's length in words (0 = the format's),
-# report_tables how much goes in tables: auto (the format's), none, some or
-# many. --format, --words and --tables set them for one run, and t in the
+# report_pages the PDF's length in pages, citations included (0 = auto, at
+# most 20; the report reaches it only where the checked evidence has that
+# much to say), report_tables how much goes in tables: auto (the format's),
+# none, some or many. Words and pages are two ways to ask for one length:
+# set one of them, not both. --format, --words, --pages and --tables set
+# them for one run (--words or --pages puts the other at auto), and t in the
 # research brief cycles the format. The program-written answer, the
 # fact-check and the citations are in every format.
 report_format: standard
 report_words: 0
+report_pages: 0
 report_tables: auto
 # Searches running at the same time, at most: the sub-agents of a plan with
 # more sub-topics than this queue. It is a ceiling: a run can be given less

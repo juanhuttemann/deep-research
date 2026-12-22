@@ -56,6 +56,11 @@ type Meta struct {
 	// Instant marks a report answered in one call from the search, with no
 	// analysis or fact-check (instant mode).
 	Instant bool `json:"instant,omitempty"`
+	// PDFPages is how many pages the run's .pdf has; absent from runs saved
+	// before it was kept. ReportCutOff marks a report the provider cut off
+	// at its output limit: why one is shorter than its ReportSpec.Pages.
+	PDFPages     int  `json:"pdf_pages,omitempty"`
+	ReportCutOff bool `json:"report_cut_off,omitempty"`
 	// ReshapedFrom is the run whose findings this report was written from
 	// again (Reshape), nil for a run that did its own research.
 	ReshapedFrom *ReshapeSource `json:"reshaped_from,omitempty"`
@@ -636,6 +641,10 @@ func BuildMeta(res *agent.ResearchResult, timeline []Event, depth string, tokens
 		Domains:          res.Domains,
 		FactCheck:        res.FactCheck,
 		Instant:          res.Instant,
+		PDFPages:         res.PDFPages,
+	}
+	if res.Summary != nil {
+		m.ReportCutOff = res.Summary.CutOff
 	}
 	if res.Analysis != nil {
 		m.Topics, m.Analysis = res.Analysis.Topics, res.Analysis

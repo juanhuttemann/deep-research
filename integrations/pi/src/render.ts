@@ -368,6 +368,8 @@ export function outcomeLines(d: ResearchDetails, expanded: boolean, t: Theme): s
 			lines.push(`  ${t.fg("error", `blocked ${b.kind}`)} ${oneLine(b.text, expanded ? 400 : 100)}`);
 		}
 	}
+	// Every run with a count says it, an instant one included.
+	if (g?.pdf) lines.push(t.fg("muted", `pdf: ${g.pdf}`));
 	if (o.checkpoint) {
 		// The card is all a /research run shows after a stop (no agent turn
 		// follows one): it says how to go on, as the text did.

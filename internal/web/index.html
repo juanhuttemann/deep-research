@@ -121,6 +121,7 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
       <div class="brief-bar">
         <span id="review-settings" class="settings"></span>
         <span id="brief-budget" class="muted"></span>
+        <span id="brief-pages" class="muted" data-feature="brief-pages" hidden></span>
       </div>
       <form id="refine-form" class="add-topic" data-feature="refine-plan">
         <input id="refine-text" placeholder="say what to change in the plan, in words…" aria-label="What to change in the plan" maxlength="300">
@@ -172,6 +173,7 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
           <span data-feature="counts"><b id="n-tokens">0</b> tokens<span id="n-cost" class="dim"></span></span>
           <span id="mode-label"></span>
           <span id="fact-check" data-feature="fact-check-counts" hidden></span>
+          <span id="pdf-pages" data-feature="pdf-pages" hidden></span>
           <button id="cancel" class="btn danger sm" hidden>cancel run</button>
           <span id="exports" class="files exports"></span>
           <button id="reshape-btn" class="btn sm" type="button" aria-expanded="false" aria-controls="reshape" data-feature="reshape" hidden>reshape</button>

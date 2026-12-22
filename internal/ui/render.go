@@ -968,12 +968,15 @@ func (r *Renderer) briefHead() []string {
 	// The question as typed is not shown under the planner's fix: the fix
 	// is nearly always a capital and a question mark, and a row repeating
 	// the question to say so was noise.
-	return append(head,
+	head = append(head,
 		"",
 		// The per-sub-agent figure is what the reader asked for with --sources
 		// and what each branch actually gets, so a run budget that reduced the
 		// request is visible in the brief instead of only in the run.
 		r.briefSettingsRow(),
+	)
+	head = append(head, r.briefPagesRows()...)
+	return append(head,
 		"",
 		"  "+r.T.dim("planned sub-topics")+r.scopeNote(),
 	)
@@ -1084,9 +1087,20 @@ func (r *Renderer) briefSettingsRow() string {
 		}
 		row += fmt.Sprintf("  %s  %s ", r.T.dim(s.Label), label)
 	}
-	return row + fmt.Sprintf("  %s  %d   %s  %d",
+	row += fmt.Sprintf("  %s  %d   %s  %d",
 		r.T.dim("max sources"), r.plan.MaxSources,
 		r.T.dim("per sub-agent"), r.plan.PerTopic())
+	return row
+}
+
+// briefPagesRows is the plan's page target on a row of its own under the
+// settings row, nil for none. At the settings row's end it was clipped at
+// common terminal widths, after the budgets.
+func (r *Renderer) briefPagesRows() []string {
+	if note := PagesTargetNote(r.plan); note != "" {
+		return []string{"  " + r.T.dim("pdf") + "  " + note}
+	}
+	return nil
 }
 
 func onOff(on bool) string {
@@ -1584,6 +1598,11 @@ func (r *Renderer) reportLines() []string {
 			label = strings.Repeat(" ", len(label))
 		}
 		out = append(out, "  "+r.T.dim(label)+"  "+l)
+	}
+	if s := r.result.Summary; s != nil {
+		if note := PDFPagesNote(r.result.PDFPages, s.PagesAsked, s.CutOff); note != "" {
+			out = append(out, "  "+r.T.dim("pdf")+"  "+clip(note, r.width-9))
+		}
 	}
 	out = append(out,
 		"",

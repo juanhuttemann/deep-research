@@ -363,19 +363,43 @@ var pdfBuildMu sync.Mutex
 // naming one is drawn as the chart, any other keeps its alt text. sub is the
 // question printed under the report's title by writeTitle, "" for none.
 func buildReportPDF(markdown, sub string, charts map[string]compute.Chart) []byte {
-	// The fallback fonts are the process's, and a CJK rune's face depends on
-	// the report's region: one report's region must not reach another's
-	// layout, so reports are built one at a time. A build takes milliseconds.
+	pdf, _ := reportPDF(markdown, sub, charts)
+	return pdf
+}
+
+// reportPDF is buildReportPDF with the number of pages it has.
+func reportPDF(markdown, sub string, charts map[string]compute.Chart) (pdf []byte, pages int) {
+	withRegion(markdown, sub, func() {
+		laid := layoutPDF(subtitled(parsePDFBlocks(markdown, charts), sub != ""))
+		for i, p := range laid {
+			label := fmt.Sprintf("%d / %d", i+1, len(laid))
+			p.text((pdfPageWidth-pdfWidth(label, fontRegular, 8))/2, pdfMargin/2, fontRegular, 8, pdfGrayText, label)
+		}
+		pdf, pages = writePDF(laid), len(laid)
+	})
+	return pdf, pages
+}
+
+// reportExtent is how many pages the report would fill, the last by its
+// share used (pdfLayout.extent): what a page target is measured with
+// before the report is written.
+func reportExtent(markdown, sub string, charts map[string]compute.Chart) float64 {
+	var n float64
+	withRegion(markdown, sub, func() { n = layOut(subtitled(parsePDFBlocks(markdown, charts), sub != "")).extent() })
+	return n
+}
+
+// withRegion runs lay with the fallback fonts set to the report's region.
+// The fallback fonts are the process's, and a CJK rune's face depends on
+// the report's region: one report's region must not reach another's
+// layout, so reports are laid out one at a time. A layout takes
+// milliseconds.
+func withRegion(markdown, sub string, lay func()) {
 	pdfBuildMu.Lock()
 	defer pdfBuildMu.Unlock()
 	pdfFallback.setRegion(textRegion(sub + "\n" + markdown))
 	defer pdfFallback.setRegion(regionNone)
-	pages := layoutPDF(subtitled(parsePDFBlocks(markdown, charts), sub != ""))
-	for i, p := range pages {
-		label := fmt.Sprintf("%d / %d", i+1, len(pages))
-		p.text((pdfPageWidth-pdfWidth(label, fontRegular, 8))/2, pdfMargin/2, fontRegular, 8, pdfGrayText, label)
-	}
-	return writePDF(pages)
+	lay()
 }
 
 // writePDF serializes laid-out pages. Object numbers are allocated as the

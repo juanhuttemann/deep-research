@@ -15,7 +15,8 @@ const saved = {
 };
 const html = { "tides.json": "<p>Barnacles first.</p>", "replay/tides.json": `<p>Limpets first.</p><img src="${chart}"><img src="https://tracker.example/x.png"><script>window.pwned = 1</script>` };
 
-async function open(page, others, launched = []) {
+const formatOnly = [{ key: "format", label: "format", value: "standard", choices: [{ value: "standard", label: "standard" }, { value: "brief", label: "brief" }] }];
+async function open(page, others, launched = [], reshape = formatOnly) {
   await page.route("**/*", route => {
     const u = new URL(route.request().url()), path = decodeURIComponent(u.pathname);
     if (u.host !== "drsh.test") return route.abort();
@@ -25,7 +26,7 @@ async function open(page, others, launched = []) {
     if (path === "/api/runs") return route.fulfill({ json: [] });
     if (path === "/api/run") { launched.push(route.request().postDataJSON()); return route.fulfill({ status: 202, body: "" }); }
     if (path === "/api/compare/tides.json") return route.fulfill({ json: others });
-    if (path === "/api/revision/tides.json") return route.fulfill({ json: { html: html["tides.json"], reshape: [{ key: "format", label: "format", value: "standard", choices: [{ value: "standard", label: "standard" }, { value: "brief", label: "brief" }] }] } });
+    if (path === "/api/revision/tides.json") return route.fulfill({ json: { html: html["tides.json"], reshape } });
     if (path === "/api/revision/tides-2.json") return route.fulfill({ json: { html: html["tides-2.json"] } });
     if (path.startsWith("/api/report/") && html[path.slice(12)]) return route.fulfill({ contentType: "text/html", body: html[path.slice(12)] });
     if (path.startsWith("/reports/") && saved[path.slice(9)]) return route.fulfill({ json: saved[path.slice(9)] });
@@ -154,4 +155,35 @@ test("after a reshape from a saved run's page, new research is the start screen"
   await page.locator("#new").click();
   await expect(page.locator("#home")).toBeVisible();
   await expect(page.locator("#start-settings")).toBeAttached();
+});
+
+// The reshape form takes one length, as the start form does: pages chosen
+// put the report's own words at auto, and words chosen put pages back.
+test("a reshape in pages puts the report's word count at auto", async ({ page }) => {
+  const count = (key, value, excludes, ...values) => ({ key, label: key, count: true, value, excludes,
+    choices: ["0", ...values].map(v => ({ value: v, label: v === "0" ? "auto" : v })) });
+  const launched = [];
+  await open(page, [], launched, [...formatOnly, count("words", "1000", "pages", "300", "600", "1000", "1500"), count("pages", "0", "words", "5", "10", "15", "20")]);
+  await page.route("**/api/events", route => route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body: "retry: 86400000\n\n" }));
+  await page.locator("#reshape-btn").click();
+  const [words, pages] = [page.locator("#reshape-settings select").nth(0), page.locator("#reshape-settings select").nth(1)];
+  await expect(words).toHaveValue("1000");
+  await pages.selectOption("10");
+  await expect(words).toHaveValue("0");
+  await page.locator("#reshape button[type=submit]").click();
+  await expect.poll(() => launched.length).toBe(1);
+  expect(launched[0].settings).toEqual({ format: "standard", words: "0", pages: "10" });
+});
+
+test("a report written to a page target is compared by it", async ({ page }) => {
+  const before = saved["replay/tides.json"];
+  saved["replay/tides.json"] = { ...before, report_spec: { format: "detailed", pages: 10 } };
+  try {
+    await open(page, [replay]);
+    await page.locator("#compare-btn").click();
+    await page.locator("#compare-list button").click();
+    await expect(page.locator("#compare-facts tbody tr").nth(1).locator("td").nth(1)).toHaveText("detailed, 10 pages");
+  } finally {
+    saved["replay/tides.json"] = before;
+  }
 });

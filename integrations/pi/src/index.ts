@@ -29,6 +29,7 @@ import {
 	completions,
 	describe,
 	effective,
+	excludedBy,
 	fromParams,
 	implied,
 	paramName,
@@ -1660,8 +1661,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		// and back is theirs now, not the agent's.
 		const touched = new Set<string>();
 		const choose = (x: Setting, v: string) => {
-			values = { ...values, [x.key]: v };
-			touched.add(x.key);
+			const excluded = excludedBy(x, v);
+			values = { ...values, ...excluded, [x.key]: v };
+			for (const k of [x.key, ...Object.keys(excluded)]) touched.add(k);
 		};
 		// The rows above the settings: the question, the sites when given, and
 		// the pages to read again when the agent chose any.

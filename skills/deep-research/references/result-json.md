@@ -16,6 +16,9 @@ mostly `pages` and `timeline`; read the fields you need (for example with
 | `confidence` | the report's overall confidence |
 | `executive_summary`, `report` | the report text, with inline citations |
 | `error` | set when a late phase failed and the report is incomplete |
+| `report_spec` | the shape the report was asked for (`format`, `words`, `pages`, `tables`); absent for the standard one |
+| `pdf_pages` | how many pages the run's `.pdf` has; absent from older runs |
+| `report_cut_off` | the provider cut the report off at its output limit: the one known reason a report is shorter than its `report_spec.pages` |
 | `analysis` | the analysis, below |
 | `fact_check` | the verification pass, below |
 | `citations` | every source: `title`, `url`, `domain`, `query`, `status` (`ok` fetched, `degraded` snippet only, `unverified` never fetched), `cited` (whether the report body references it) |

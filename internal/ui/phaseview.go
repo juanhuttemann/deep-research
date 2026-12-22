@@ -250,6 +250,7 @@ func (r *Renderer) planView() []string {
 		out = append(out, r.readingRows(p.Clarifications)...)
 	}
 	out = append(out, r.briefSettingsRow())
+	out = append(out, r.briefPagesRows()...)
 	if len(p.Domains) > 0 {
 		out = append(out, "  "+r.T.dim("only from  ")+strings.Join(p.Domains, ", "))
 	}

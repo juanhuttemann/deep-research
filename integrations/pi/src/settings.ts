@@ -26,7 +26,17 @@ export interface Setting {
 	// min is the least a count takes: absent (0, auto) for most, 1 for one
 	// with no auto, such as concurrency.
 	min?: number;
+	// excludes names the setting a positive value of this one puts at 0
+	// (auto): words and pages are one length asked two ways, and drsh
+	// refuses both.
+	excludes?: string;
 	flag: string;
+}
+
+// excludedBy is what choosing v for s sets on another setting
+// (Setting.excludes): a length in pages puts words at auto, and words pages.
+export function excludedBy(s: Setting, v: string): Record<string, string> {
+	return s.excludes && /^\d+$/.test(v) && Number(v) > 0 ? { [s.excludes]: "0" } : {};
 }
 
 export function parseSettings(json: string): Setting[] {
@@ -127,6 +137,16 @@ export function effective(settings: Setting[], values: Record<string, string>): 
 	const out: Record<string, string> = {};
 	for (const s of settings) {
 		out[s.key] = values[s.key] ?? s.value;
+	}
+	// A length chosen (pages: 10) puts the other's configured value at auto,
+	// as drsh does with the one flag given; both chosen stay as they are,
+	// and drsh refuses the pair.
+	for (const s of settings) {
+		const v = values[s.key];
+		if (v === undefined) continue;
+		for (const [k, x] of Object.entries(excludedBy(s, v))) {
+			if (values[k] === undefined) out[k] = x;
+		}
 	}
 	return { ...out, ...implied(settings, values) };
 }

@@ -108,8 +108,8 @@ function reset() {
   throttles = new Map(); costCapNote = ""; drawThrottles();
   $("phase-view").hidden = true; $("agents").hidden = $("activity").hidden = false;
   showTitle("", "");
-  for (const id of ["question", "n-split", "agents", "sources-check", "log", "thought-log", "n-thought", "files", "exports", "outcome-msg", "outcome-tag", "mode-label", "fact-check"]) $(id).replaceChildren();
-  $("fact-check").hidden = true;
+  for (const id of ["question", "n-split", "agents", "sources-check", "log", "thought-log", "n-thought", "files", "exports", "outcome-msg", "outcome-tag", "mode-label", "fact-check", "pdf-pages"]) $(id).replaceChildren();
+  $("fact-check").hidden = $("pdf-pages").hidden = true;
   $("sources-check").hidden = $("thinking").hidden = true;
   $("n-sources").textContent = "0"; $("n-tokens").textContent = "0"; showCost(0); $("n-events").textContent = "";
   $("note").hidden = $("scrape-note").hidden = $("status").hidden = $("outcome").hidden = $("audit").hidden = true;

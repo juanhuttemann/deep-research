@@ -7,6 +7,25 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Added
 
+- `--pages N` asks for a PDF of about N pages, citations included (1-20;
+  `report_pages` in `config.yaml`, `DEEP_RESEARCH_REPORT_PAGES`). drsh
+  lays out the report's own sections as the PDF will and gives the
+  explanation the words the remaining pages hold, so the length follows
+  the real layout rather than a words-per-page guess. The report uses
+  that room for detail the checked evidence supports and ends shorter
+  rather than pad: a narrow question or a thin run can come back well
+  under the target. It is a setting like `--words`: on the start screen
+  (`/pages`), the serve page, the Pi extension's settings, `--plan`
+  files, checkpoints, traces and `drsh reshape --pages`
+  (`/reshape detailed 10p` in the terminal). The plan's review shows the
+  target with the budgets. It does not raise the depth or any budget.
+- A finished run says how many pages its PDF has, with the target beside
+  it when one was asked ("8 pages, about 10 asked"), on the terminal's
+  last card, a saved run reopened in the terminal, the serve page and the
+  Pi extension's result. When the provider cut the report off at its
+  output limit, it says that too. The `.json` keeps them as `pdf_pages`,
+  `report_spec.pages` and `report_cut_off`.
+
 - Guides for [using drsh with Claude Code](https://drsh.app/docs/claude-code/)
   and [running it with local models](https://drsh.app/docs/local-models/).
 - A second [sample report](https://drsh.app/examples/gpt4-bar-exam/), from a
@@ -27,6 +46,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Changed
 
+- `--words` and `--pages` are two ways to ask for one length. Either,
+  given for one run, puts the other's configured value at auto, as
+  choosing one does on the start screen, the serve page and in Pi. Both
+  positive on one run are refused, and so are `report_words` and
+  `report_pages` both set in the configuration.
+- A `brief` report asked for a length (`--words` or `--pages`) is no
+  longer also told to keep it short: the length asked for wins over the
+  format's own.
 - The install commands in the README, the Claude Code skill and the Pi
   extension use `https://drsh.app/install.sh` and `install.ps1`. The old
   addresses keep working.

@@ -92,7 +92,9 @@ func New(load func() (Deps, error)) *cobra.Command {
 	root.Flags().Int("topics", 0, "plan exactly this many sub-topics, 1-8 (0 = the planner chooses, up to the --mode tier's)")
 	root.Flags().Bool("no-follow-ups", false, "skip the follow-up round: analyse what the planned searches found")
 	root.Flags().String("format", "standard", "report format: standard | brief | detailed | table")
-	root.Flags().Int("words", 0, "the report's explanation in about this many words (0 = the --format's)")
+	root.Flags().Int("words", 0, "the report's explanation in about this many words (0 = the --format's); sets --pages to auto")
+	root.Flags().Int("pages", 0, fmt.Sprintf("the PDF in about this many pages, citations included, 1-%d (0 = auto); a target the"+
+		" report meets only where the evidence has that much to say; sets --words to auto", agent.MaxReportPages))
 	root.Flags().String("tables", "auto", "how much of the report is in tables: auto (the --format's) | none | some | many")
 	root.Flags().String("clarify", "auto", "before planning, ask what the question leaves open: auto (only when it does) | off")
 	root.Flags().Int("concurrency", 0, "searches at once, 1 up to the configured concurrency (0 = that value); below 3 it also limits model calls")
@@ -125,7 +127,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	// flags as well would leave two answers to each, and a replay carries
 	// its recorded plan.
 	for _, other := range []string{"prompt", "replay", "mode", "sources", "depth", "plan-only", "topics", "no-follow-ups",
-		"format", "words", "tables", "clarify", "clarify-only", "answers"} {
+		"format", "words", "pages", "tables", "clarify", "clarify-only", "answers"} {
 		root.MarkFlagsMutuallyExclusive("plan", other)
 	}
 	root.MarkFlagsMutuallyExclusive("plan-only", "replay")
@@ -151,7 +153,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	// A checkpoint carries the question, the confirmed plan, its tier and
 	// budget, and the searches already made.
 	for _, other := range []string{"prompt", "replay", "plan", "plan-only", "mode", "sources", "depth", "domains",
-		"topics", "no-follow-ups", "format", "words", "tables", "clarify", "clarify-only", "answers"} {
+		"topics", "no-follow-ups", "format", "words", "pages", "tables", "clarify", "clarify-only", "answers"} {
 		root.MarkFlagsMutuallyExclusive("resume", other)
 	}
 	refineFlag(root)
@@ -803,8 +805,21 @@ func reportSpec(cmd *cobra.Command, base ui.ReportSpec) (ui.ReportSpec, error) {
 	if cmd.Flags().Changed("format") {
 		base.Format, _ = cmd.Flags().GetString("format")
 	}
-	if cmd.Flags().Changed("words") {
+	words, pages := cmd.Flags().Changed("words"), cmd.Flags().Changed("pages")
+	// Words and pages are one length asked two ways. Given for this run,
+	// one replaces the other's default (the config's, or the run reshaped);
+	// both given, positive, are refused by Normalized.
+	if words {
 		base.Words, _ = cmd.Flags().GetInt("words")
+		if base.Words > 0 && !pages {
+			base.Pages = 0
+		}
+	}
+	if pages {
+		base.Pages, _ = cmd.Flags().GetInt("pages")
+		if base.Pages > 0 && !words {
+			base.Words = 0
+		}
 	}
 	if cmd.Flags().Changed("tables") {
 		base.Tables, _ = cmd.Flags().GetString("tables")

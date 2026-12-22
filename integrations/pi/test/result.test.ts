@@ -254,3 +254,22 @@ test("an approved statement resting on one site or owner is said, as no fault", 
 	assert.equal(digest(j).oneCluster, undefined);
 	assert.doesNotMatch(say(j), /all from/);
 });
+
+test("the digest says the PDF's pages, the target, and a cut-off report", () => {
+	assert.equal(digest(load("run.json")).pdf, "6 pages");
+	const j = { ...load("run.json"), pdf_pages: 4, report_spec: { pages: 10 }, report_cut_off: true };
+	const d = digest(j);
+	assert.equal(d.pdf, "4 pages, about 10 asked · the report was cut off at the model's output limit");
+	const text = content({ status: "complete", artifacts: [], digest: d, report: "# R" });
+	assert.match(text, /PDF: 4 pages, about 10 asked · the report was cut off at the model's output limit\./);
+	const { pdf_pages: _, ...old } = load("run.json");
+	assert.equal(digest(old).pdf, undefined);
+});
+
+test("an instant run says its PDF's pages too, and a cut-off answer", () => {
+	const d = digest({ ...load("run-instant.json"), report_cut_off: true });
+	assert.equal(d.pdf, "1 page · the report was cut off at the model's output limit");
+	const text = content({ status: "complete", artifacts: [], digest: d, report: "Go 1.26" });
+	assert.match(text, /NOT FACT-CHECKED/);
+	assert.match(text, /PDF: 1 page · the report was cut off at the model's output limit\./);
+});

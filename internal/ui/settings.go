@@ -42,6 +42,11 @@ type Setting struct {
 	// Min is the least a count takes: 0 (auto) for most, 1 for one that has
 	// no auto, such as concurrency.
 	Min int `json:"min,omitempty"`
+	// Excludes names the setting a positive value of this one sets to 0
+	// (auto): words and pages are two ways to ask for one length, and a run
+	// refuses both. Each surface that offers both applies it when one is
+	// chosen, so the reader is never left holding a pair the run refuses.
+	Excludes string `json:"excludes,omitempty"`
 	// CLIFlag is the command-line flag the setting becomes, filled in by
 	// Settings: a caller outside Go (the Pi extension) builds a count's
 	// --flag=N from it rather than from a copy of the key-to-flag mapping.
@@ -115,6 +120,7 @@ const (
 	SettingFormat      = "format"
 	SettingWords       = "words"
 	SettingTables      = "tables"
+	SettingPages       = "pages"
 	SettingClarify     = "clarify"
 	SettingConcurrency = "concurrency"
 	SettingEffort      = "effort"
@@ -124,7 +130,7 @@ const (
 // each at its least, so the run is one search of two pages and one call.
 var instantImplies = map[string]string{
 	SettingClarify: "off", SettingTopics: "1", SettingSources: "2", SettingFollowUps: "off",
-	SettingFormat: "brief", SettingWords: "0", SettingTables: "none", SettingConcurrency: "1",
+	SettingFormat: "brief", SettingWords: "0", SettingPages: "0", SettingTables: "none", SettingConcurrency: "1",
 }
 
 // sourceChoices are the per-sub-agent budgets offered besides auto.
@@ -132,6 +138,9 @@ var sourceChoices = []int{2, 3, 4, 5, 6, 8, 10}
 
 // wordChoices are the report lengths offered besides the format's own.
 var wordChoices = []int{300, 600, 1000, 1500, 2500}
+
+// pageChoices are the PDF lengths offered besides auto.
+var pageChoices = []int{5, 10, 15, 20}
 
 // Settings describes every setting at the values rs holds.
 func Settings(rs RunSettings) []Setting {
@@ -158,8 +167,14 @@ func settingsAt(rs RunSettings) []Setting {
 			Value: cmp.Or(rs.Report.Format, agent.ReportFormats[0]), Opts: formatOptions(), Start: true, Review: true, BriefKey: KeyT},
 		// Words and tables are chosen with the question: on review, the
 		// format alone keeps the brief's row to what its keys change.
-		{Key: SettingWords, Label: "words", Help: "How long the explanation is, in words. Auto lets the format decide.",
-			Value: strconv.Itoa(rs.Report.Words), Opts: countOptions(0, wordChoices), Start: true, Count: true, Max: agent.MaxReportWords},
+		{Key: SettingWords, Label: "words", Help: "How long the explanation is, in words. Auto lets the format or the pages decide. A length in words sets pages to auto.",
+			Value: strconv.Itoa(rs.Report.Words), Opts: countOptions(0, wordChoices), Start: true, Count: true, Max: agent.MaxReportWords,
+			Excludes: SettingPages},
+		{Key: SettingPages, Label: "pages", Help: "How long the PDF is, in pages, its citations included: a target the report meets" +
+			" where the checked evidence has that much to say, and falls short of rather than repeat itself. Auto lets the format" +
+			" or the words decide. A length in pages sets words to auto.",
+			Value: strconv.Itoa(rs.Report.Pages), Opts: countOptions(0, pageChoices), Start: true, Count: true, Max: agent.MaxReportPages,
+			Excludes: SettingWords},
 		{Key: SettingTables, Label: "tables", Help: "How much of the report is in tables. Auto lets the format decide.",
 			Value: cmp.Or(rs.Report.Tables, agent.ReportTables[0]), Opts: plainOptions(agent.ReportTables), Start: true},
 		// Not a review setting: by the brief the questions were asked or not.
@@ -421,6 +436,8 @@ func (rs *RunSettings) set(key, v string) error {
 		rs.Report.Words = n
 	case SettingTables:
 		rs.Report.Tables = v
+	case SettingPages:
+		rs.Report.Pages = n
 	case SettingClarify:
 		rs.NoClarify = v == "off"
 	case SettingConcurrency:
@@ -506,7 +523,9 @@ func ApplyToPlan(p *Plan, key, value string) (*Plan, error) {
 		}
 		return p.WithDepth(d), nil
 	case SettingFormat:
-		r, err := ReportSpec{Format: value, Words: p.Report.Words, Tables: p.Report.Tables}.Normalized()
+		r := p.Report
+		r.Format = value
+		r, err := r.Normalized()
 		if err != nil {
 			return nil, err
 		}

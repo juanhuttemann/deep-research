@@ -598,7 +598,15 @@ type pdfLayout struct {
 	indented bool    // the previous block was a list item or a quote
 }
 
-func layoutPDF(blocks []pdfBlock) []*pdfPage {
+func layoutPDF(blocks []pdfBlock) []*pdfPage { return layOut(blocks).pages }
+
+// extent is how many pages the layout fills, the last one by the share of
+// its text area used: 2.5 is two pages and half of a third.
+func (l *pdfLayout) extent() float64 {
+	return float64(len(l.pages)-1) + (pdfTop-l.y)/(pdfTop-pdfMargin)
+}
+
+func layOut(blocks []pdfBlock) *pdfLayout {
 	l := &pdfLayout{}
 	l.newPage()
 	for i, b := range blocks {
@@ -613,7 +621,7 @@ func layoutPDF(blocks []pdfBlock) []*pdfPage {
 		}
 		l.block(b)
 	}
-	return l.pages
+	return l
 }
 
 // An image-only Markdown paragraph leaves an empty paragraph before the

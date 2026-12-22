@@ -110,6 +110,9 @@ function setStart(k, v) {
   const st = startList.find(s => s.key === k), opt = st && st.choices.find(c => c.value === v);
   startSettings[k] = v;
   chosen.add(k);
+  const excluded = Object.entries(excludedBy(st, v)).filter(([ek, ev]) => startSettings[ek] !== ev);
+  for (const [ek, ev] of excluded) { startSettings[ek] = ev; chosen.add(ek); }
+  if (excluded.length) drawStart();
   if (opt && opt.implies) {
     const snap = !impliedBefore;
     if (snap) impliedBefore = {};

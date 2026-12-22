@@ -266,3 +266,12 @@ test("supported claim text leads both views even when unconfirmed claims came fi
 	delete g.supported;
 	assert.ok(outcomeLines(card, true, plain).includes("  insufficient Unresolved"), "older transcript card");
 });
+
+test("the card says the PDF's pages whether or not the run was fact-checked", () => {
+	const checked = digest({ depth: "quick", fact_check: { verdicts: [] }, analysis: { claims: [] }, pdf_pages: 6, report_spec: { pages: 10 } });
+	const instant = digest({ depth: "instant", pdf_pages: 1, report_cut_off: true });
+	for (const [g, want] of [[checked, "pdf: 6 pages, about 10 asked"], [instant, "pdf: 1 page · the report was cut off at the model's output limit"]] as const) {
+		const card: ResearchDetails = { question: "q", stage: "done", outcome: { status: "complete", artifacts: [], digest: g } };
+		assert.ok(outcomeLines(card, false, plain).includes(want), `${g.depth}: no "${want}"`);
+	}
+});

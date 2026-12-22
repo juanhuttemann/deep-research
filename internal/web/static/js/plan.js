@@ -22,8 +22,16 @@ function showBrief(plan) {
   showBriefPrior();
   $("review-settings").replaceChildren();
   $("brief-msg").textContent = "";
+  showBriefPages();
   renderTopics();
   show("brief");
+}
+// showBriefPages shows the plan's page target after the budgets, as
+// PagesTargetNote does in the terminal brief: shown, not offered.
+function showBriefPages() {
+  const n = (brief.report || {}).pages || 0;
+  $("brief-pages").textContent = n ? "· pdf about " + n + (n === 1 ? " page" : " pages") : "";
+  $("brief-pages").hidden = !n;
 }
 // showBriefRevisits lists the pages the plan revisits before its searches,
 // matching Renderer.revisitRow in the terminal brief.
@@ -138,6 +146,7 @@ async function applyPlanEdit(key, value) {
     const turned = !!p.instant !== !!brief.instant;
     brief.depth = p.depth; brief.pinned_per_topic = p.pinned_per_topic || 0; brief.no_follow_ups = !!p.no_follow_ups;
     brief.report = p.report || {}; brief.instant = !!p.instant; brief.before = p.before || null;
+    showBriefPages();
     // Its concurrency too: instant holds it at 1 and leaving puts the
     // previous one back. Kept from before, a brief switched to instant
     // launched its plan at 2 or 3.
@@ -168,6 +177,12 @@ async function applyPlanEdit(key, value) {
 // settingControl draws one setting from the list the server serves
 // (ui.Settings, the terminal's list too): a segmented choice for a few
 // values, a list for more. onchange is given its key and the value chosen.
+// excludedBy is what choosing v for the setting st sets on another: words
+// and pages are two ways to ask for one length, and a positive one puts the
+// other at auto (ui.Setting.Excludes), as the terminal does.
+function excludedBy(st, v) {
+  return st && st.excludes && /^\d+$/.test(v) && +v > 0 ? { [st.excludes]: "0" } : {};
+}
 function settingControl(st, prefix, onchange, disabled) {
   if (st.choices.length > 4) {
     const sel = document.createElement("select");

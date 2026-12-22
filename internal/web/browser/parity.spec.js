@@ -493,8 +493,9 @@ test("[report-title] a run with no title is headed by its question alone", async
   await expect(page.locator("#question-sub")).toBeHidden();
 });
 
-// openSaved opens a saved run on its own page.
-async function openSaved(page, saved) {
+// openSaved opens a saved run on its own page; revision is what the server
+// says of the report in effect.
+async function openSaved(page, saved, revision = {}) {
   await page.route("**/*", route => {
     const u = new URL(route.request().url());
     if (u.host !== "drsh.test") return route.abort();
@@ -503,7 +504,7 @@ async function openSaved(page, saved) {
     case "/": return route.fulfill({ contentType: "text/html", body: pageHTML });
     case "/api/info": return route.fulfill({ json: {} });
     case "/api/runs": return route.fulfill({ json: [] });
-    case "/api/revision/ice.json": return route.fulfill({ json: { html: "<p>Ice floats.</p>" } });
+    case "/api/revision/ice.json": return route.fulfill({ json: { html: "<p>Ice floats.</p>", ...revision } });
     case "/reports/ice.json": return route.fulfill({ json: { version: "1", question: "Why does ice float?",
       timestamp: "2026-01-01T00:00:00Z", report: "Ice floats.", citations: [], ...saved } });
     }
@@ -520,6 +521,36 @@ test("[fact-check-counts] a saved run's header counts its claims in the Audit's 
   await expect(page.locator("#fact-check")).toHaveText("fact-check: 2 supported · 1 partly supported · 1 sources disagree · " +
     "1 contradicted by sources · 1 not enough evidence · 1 no retrieved source · 1 not checked");
   await expect(page.locator("#report")).not.toContainText("supported");
+});
+
+test("[pdf-pages] a saved run's header says its PDF's pages and the target it was written to", async ({ page }) => {
+  await openSaved(page, { pdf_pages: 8, report_spec: { pages: 10 } });
+  await expect(page.locator("#pdf-pages")).toHaveText("pdf: 8 pages, about 10 asked");
+});
+
+test("[pdf-pages] a report the provider cut off says so, the one reason it knows", async ({ page }) => {
+  await openSaved(page, { pdf_pages: 1, report_cut_off: true });
+  await expect(page.locator("#pdf-pages")).toHaveText("pdf: 1 page · the report was cut off at the model's output limit");
+});
+
+test("[pdf-pages] a run saved before the count was kept, and an edited report, show none", async ({ page }) => {
+  await openSaved(page, {});
+  await expect(page.locator("#pdf-pages")).toBeHidden();
+  await page.unrouteAll();
+  await openSaved(page, { pdf_pages: 8 }, { revision: 1 });
+  await expect(page.locator("#revised")).toBeVisible();
+  await expect(page.locator("#pdf-pages")).toBeHidden();
+});
+
+test("[pdf-pages] a run that just finished shows them, and the next run starts without", async ({ page }) => {
+  await serve(page, run.length - 1);
+  await page.route("**/reports/ice.json", route => route.fulfill({ json: { version: "1", question, timestamp: "2026-01-01T00:00:00Z",
+    report: "Ice floats.", citations: [], pdf_pages: 6, report_spec: { pages: 5 } } }));
+  await expect(page.locator("#pdf-pages")).toBeHidden();
+  await page.evaluate(() => handle({ type: "done", time: new Date(Date.now() + 5000).toISOString(), status: "complete", artifacts: ["reports/ice.json"] }));
+  await expect(page.locator("#pdf-pages")).toHaveText("pdf: 6 pages, about 5 asked");
+  await page.evaluate(() => handle({ type: "start", time: new Date(Date.now() + 6000).toISOString(), question: "Next?" }));
+  await expect(page.locator("#pdf-pages")).toBeHidden();
 });
 
 test("[fact-check-counts] an instant run, which states no claims, shows none", async ({ page }) => {
@@ -1148,6 +1179,18 @@ test("[brief-revisits] plan review displays revisited pages and preserves them o
   await page.locator("#start").click();
   await expect.poll(() => launched.length).toBe(1);
   expect(launched[0].plan.revisit).toEqual(revPlan.revisit);
+});
+
+test("[brief-pages] the plan's review shows its page target beside the budgets, and a plan with none shows nothing", async ({ page }) => {
+  const launched = [];
+  await serveReview(page, launched);
+  await expect(page.locator("#brief-pages")).toBeHidden();
+  await review(page, { ...plan, report: { format: "detailed", pages: 10 } }, {});
+  await expect(page.locator("#brief-pages")).toHaveText("· pdf about 10 pages");
+  // The plan launched keeps the target.
+  await page.locator("#start").click();
+  await expect.poll(() => launched.length).toBe(1);
+  expect(launched[0].plan.report).toEqual({ format: "detailed", pages: 10 });
 });
 
 test("[prior-run] the plan's review names an earlier run of its question, as the terminal brief does", async ({ page }) => {

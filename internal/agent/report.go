@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -19,6 +20,11 @@ type ReportSpec struct {
 	// Tables is how much goes in tables: "" (the format's), "none", "some"
 	// or "many".
 	Tables string `json:"tables,omitempty"`
+	// Pages is the PDF's approximate length in pages, its citations
+	// included; 0 leaves it to Format or Words. It is the other way to ask
+	// for a length, so a spec never has both: the explanation's word budget
+	// is derived from it when the report is written, from the real layout.
+	Pages int `json:"pages,omitempty"`
 }
 
 // ReportFormats are the format presets, the standard one first.
@@ -30,6 +36,15 @@ var ReportTables = []string{"auto", "none", "some", "many"}
 // MaxReportWords bounds a word target: past it the summarizer's output limit,
 // not the target, decides the length.
 const MaxReportWords = 6000
+
+// MaxReportPages bounds a page target. The pages are a length the
+// summarizer aims at in one call; past about twenty its output limit and
+// the evidence a run gathers, not the target, decide the length.
+const MaxReportPages = 20
+
+// ErrTwoLengths is a spec with both a word and a page target: they are two
+// ways to ask for one length, and either would contradict the other.
+var ErrTwoLengths = errors.New("a report takes a length in words or in pages, not both: set the other to 0 (auto)")
 
 // Normalized is s checked and in its one spelling: "standard" and "auto" are
 // stored as "", so a default run's spec is the zero value whichever channel
@@ -46,11 +61,17 @@ func (s ReportSpec) Normalized() (ReportSpec, error) {
 	if s.Words < 0 || s.Words > MaxReportWords {
 		return ReportSpec{}, fmt.Errorf("report words %d is not between 0 (the format's) and %d", s.Words, MaxReportWords)
 	}
+	if s.Pages < 0 || s.Pages > MaxReportPages {
+		return ReportSpec{}, fmt.Errorf("report pages %d is not between 0 (auto) and %d", s.Pages, MaxReportPages)
+	}
+	if s.Words > 0 && s.Pages > 0 {
+		return ReportSpec{}, ErrTwoLengths
+	}
 	if f == ReportFormats[0] {
 		f = ""
 	}
 	if t == ReportTables[0] {
 		t = ""
 	}
-	return ReportSpec{Format: f, Words: s.Words, Tables: t}, nil
+	return ReportSpec{Format: f, Words: s.Words, Tables: t, Pages: s.Pages}, nil
 }

@@ -57,7 +57,7 @@ async function loadAudit(name) {
     disableAsk();
     // Not the last run's report and audit under this run's header.
     $("audit").hidden = true;
-    $("exports").replaceChildren(); showFactCheck(null);
+    $("exports").replaceChildren(); showFactCheck(null); showPages(null);
     if ($("live").hidden) $("run-meta").hidden = true;
     $("outcome").hidden = false;
     $("outcome-tag").replaceChildren(tag(["bad", "error"]));
@@ -114,6 +114,7 @@ async function loadAudit(name) {
   showRevision(rev);
   exports(name, hasMd, rev, seq);
   showFactCheck(meta);
+  showPages(meta, rev && rev.revision);
   // An empty one is a complete run whose summarizer wrote nothing. A failure
   // is said in the report's place, not passed off as that.
   if (rev) renderReport(rev.html || "", rev.cited);
@@ -166,7 +167,12 @@ function toggleTool(btn, panel) {
 function offerReshape(rev) {
   const list = (rev && rev.reshape) || [];
   shape = Object.fromEntries(list.map(st => [st.key, st.value]));
-  $("reshape-settings").replaceChildren(...list.map(st => settingControl(st, "r-", (k, v) => { shape[k] = v; })));
+  const draw = () => $("reshape-settings").replaceChildren(...list.map(st => settingControl({ ...st, value: shape[st.key] }, "r-", (k, v) => {
+    const excluded = excludedBy(st, v);
+    shape[k] = v;
+    if (Object.keys(excluded).some(ek => shape[ek] !== excluded[ek])) { Object.assign(shape, excluded); draw(); }
+  })));
+  draw();
   $("reshape-btn").hidden = !list.length;
 }
 $("reshape-btn").onclick = () => toggleTool("reshape-btn", "reshape");
@@ -265,7 +271,7 @@ const COMPARED = [
   ["format", m => {
     if (m.instant) return "instant";
     const s = m.report_spec || {};
-    return [s.format || "standard", s.words ? s.words + " words" : "", s.tables ? "tables: " + s.tables : ""].filter(Boolean).join(", ");
+    return [s.format || "standard", s.words ? s.words + " words" : "", s.pages ? s.pages + (s.pages === 1 ? " page" : " pages") : "", s.tables ? "tables: " + s.tables : ""].filter(Boolean).join(", ");
   }],
   ["confidence", m => m.confidence || "–"],
   ["claims supported", m => {
@@ -321,6 +327,7 @@ async function reloadReport(run) {
   // Another tab may have saved or undone since: it is this one that is shown.
   run.revision = rev.revision || 0;
   showRevision(rev);
+  showPages(meta, run.revision);
   exports(name, run.hasMd, rev, seq);
   renderReport(rev.html || "", rev.cited);
 }

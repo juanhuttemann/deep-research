@@ -662,6 +662,15 @@ func TestCutOffAnswerFailsTheJSONPhases(t *testing.T) {
 	if err != nil || !strings.Contains(sum.Report, `"answer"`) {
 		t.Errorf("Summarize = %+v, %v; want the cut-off text kept", sum, err)
 	}
+	// Kept, it is a report shorter than asked for a known reason, which the
+	// finished run says beside its page count.
+	if err == nil && !sum.CutOff {
+		t.Error("the kept cut-off report is not marked cut off")
+	}
+	// An instant answer is kept the same way, and says so the same way.
+	if ans, err := a.Answer(context.Background(), "p"); err != nil || !ans.CutOff {
+		t.Errorf("Answer = %+v, %v; want the cut-off answer kept and marked", ans, err)
+	}
 }
 
 // A follow-up had only its query, so the row searching it was named after the
@@ -1455,7 +1464,16 @@ func TestReportSpecNormalized(t *testing.T) {
 			t.Errorf("%+v: %+v, %v; want %+v", tc.in, got, err, tc.want)
 		}
 	}
-	for _, bad := range []ReportSpec{{Format: "breif"}, {Tables: "lots"}, {Words: -1}, {Words: MaxReportWords + 1}} {
+	if got, err := (ReportSpec{Format: "standard", Pages: 10}).Normalized(); err != nil || got != (ReportSpec{Pages: 10}) {
+		t.Errorf("pages: %+v, %v", got, err)
+	}
+	// Words and pages are one length asked two ways: both is refused, with
+	// the help that says what to do, never one silently chosen.
+	if _, err := (ReportSpec{Words: 1000, Pages: 10}).Normalized(); !errors.Is(err, ErrTwoLengths) {
+		t.Errorf("words and pages: %v, want ErrTwoLengths", err)
+	}
+	for _, bad := range []ReportSpec{{Format: "breif"}, {Tables: "lots"}, {Words: -1}, {Words: MaxReportWords + 1},
+		{Pages: -1}, {Pages: MaxReportPages + 1}} {
 		if _, err := bad.Normalized(); err == nil {
 			t.Errorf("%+v was accepted", bad)
 		}

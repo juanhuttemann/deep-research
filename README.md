@@ -93,9 +93,10 @@ In the terminal:
 
 1. **Start screen** (a bare `drsh`): type the question. The row under the box
    shows the run's settings that differ from their defaults. They are depth,
-   sub-topics, pages per topic, follow-ups, the report's format, words and
-   tables, and clarifying questions, each changed with its command (`/mode
-   deep`, `/topics 2`, `/follow-ups off`, `/format brief`, `/clarify off`).
+   sub-topics, pages per topic, follow-ups, the report's format, words, PDF
+   pages and tables, and clarifying questions, each changed with its command
+   (`/mode deep`, `/topics 2`, `/follow-ups off`, `/format brief`, `/pages
+   10`, `/clarify off`).
 2. **Clarifying questions**, only when the question leaves open what to
    research (which market, which kind, for whom): up to three, each a pick
    of readings or your own answer, any of them skippable.

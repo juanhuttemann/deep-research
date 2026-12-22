@@ -31,9 +31,10 @@
           "note": "not fact-checked",
           "implies": {
             "clarify": "off",
+            "concurrency": "1",
             "follow-ups": "off",
             "format": "brief",
-            "concurrency": "1",
+            "pages": "0",
             "sources": "2",
             "tables": "none",
             "topics": "1",
@@ -218,7 +219,7 @@
     {
       "key": "words",
       "label": "words",
-      "help": "How long the explanation is, in words. Auto lets the format decide.",
+      "help": "How long the explanation is, in words. Auto lets the format or the pages decide. A length in words sets pages to auto.",
       "value": "0",
       "default": "0",
       "choices": [
@@ -257,7 +258,48 @@
       "review": false,
       "count": true,
       "max": 6000,
+      "excludes": "pages",
       "flag": "words"
+    },
+    {
+      "key": "pages",
+      "label": "pages",
+      "help": "How long the PDF is, in pages, its citations included: a target the report meets where the checked evidence has that much to say, and falls short of rather than repeat itself. Auto lets the format or the words decide. A length in pages sets words to auto.",
+      "value": "0",
+      "default": "0",
+      "choices": [
+        {
+          "value": "0",
+          "label": "auto",
+          "arg": "--pages=0"
+        },
+        {
+          "value": "5",
+          "label": "5",
+          "arg": "--pages=5"
+        },
+        {
+          "value": "10",
+          "label": "10",
+          "arg": "--pages=10"
+        },
+        {
+          "value": "15",
+          "label": "15",
+          "arg": "--pages=15"
+        },
+        {
+          "value": "20",
+          "label": "20",
+          "arg": "--pages=20"
+        }
+      ],
+      "start": true,
+      "review": false,
+      "count": true,
+      "max": 20,
+      "excludes": "words",
+      "flag": "pages"
     },
     {
       "key": "tables",

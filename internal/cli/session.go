@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -355,7 +356,27 @@ func (s *session) chooseSetting(line string) {
 		s.say("error: " + err.Error())
 		return
 	}
+	s.exclude(all, set, value)
 	s.imply(set, value)
+}
+
+// exclude puts the setting set excludes at auto when value is positive, as
+// the serve page's controls do: /pages 10 after /words 1500 is a length in
+// pages, not a pair the run refuses. before are the settings in force before
+// the choice, config.yaml's included: a report_words: 1500 the /pages
+// replaces is said to go as a /words 1500 is.
+func (s *session) exclude(before []ui.Setting, set ui.Setting, value string) {
+	if n, err := strconv.Atoi(value); set.Excludes == "" || err != nil || n <= 0 {
+		return
+	}
+	other, _ := ui.SettingFor(before, set.Excludes)
+	if other.Value == "0" || other.Value == "" {
+		return
+	}
+	if f := s.cmd.Flags().Lookup(flagOf(set.Excludes)); f != nil && f.Value.String() != "0" {
+		_ = setSetting(s.cmd, s.d.Config, set.Excludes, "0")
+	}
+	s.say(fmt.Sprintf("%s set to auto: a report takes one length, in words or in pages", other.Label))
 }
 
 // imply sets what the option chosen for set implies, as the serve page's
@@ -446,7 +467,7 @@ func (s *session) resume() {
 // run must not inherit them, so the flags are put back as they were.
 func (s *session) resumeRun(path string) {
 	var undo []func()
-	for _, name := range []string{"resume", "mode", "sources", "topics", "no-follow-ups", "format", "words", "tables", "effort", "domains"} {
+	for _, name := range []string{"resume", "mode", "sources", "topics", "no-follow-ups", "format", "words", "pages", "tables", "effort", "domains"} {
 		f := s.cmd.Flags().Lookup(name)
 		undo = append(undo, s.keepFlag(name))
 		// A setting chosen on the start screen is for new runs: the
@@ -505,6 +526,10 @@ func (s *session) reopen(path string) {
 	}
 	if line := ui.FactCheckLine(m.Analysis, edited); line != "" {
 		report = strings.TrimSpace(report) + "\n\n" + line
+	}
+	// The run's own PDF: a revision's is laid out again, and counted by no one.
+	if note := ui.MetaPagesNote(m); note != "" && !edited {
+		report = strings.TrimSpace(report) + "\n\n**PDF:** " + note + "\n\n"
 	}
 	fmt.Fprintf(out, "\n%s\n", ui.FormatMarkdown(out, ui.WithReading(ui.TitleMarkdown(m.Title, m.Question)+ui.ConfidenceMarkdown(m.Confidence, edited)+report, m.Clarifications), s.noColor()))
 	s.open(h, m, turns)

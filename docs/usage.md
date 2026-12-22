@@ -75,12 +75,12 @@ each lists its choices:
 | Command | Sets |
 | ------- | ---- |
 | `/mode` | depth (`/mode deep`); `/mode instant` locks what [instant](#instant-answers) sets until another depth |
-| `/topics`, `/sources`, `/follow-ups`, `/format`, `/words`, `/tables`, `/clarify` | as the flag of the same name (`/topics 2`, `/follow-ups off`) |
+| `/topics`, `/sources`, `/follow-ups`, `/format`, `/words`, `/pages`, `/tables`, `/clarify` | as the flag of the same name (`/topics 2`, `/follow-ups off`) |
 | `/concurrency` | 1 up to the configured `concurrency` |
 | `/effort` | `auto`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |
 
 Flags given with a bare `drsh` (`--mode`, `--topics`, `--sources`,
-`--no-follow-ups`, `--format`, `--words`, `--tables`, `--effort`,
+`--no-follow-ups`, `--format`, `--words`, `--pages`, `--tables`, `--effort`,
 `--domains`, `--reports`, `-o`, `--trace`) apply to every run it starts.
 Typing `/` opens a menu of commands. The others:
 
@@ -127,7 +127,8 @@ prompts. Commands with an inline value work there (`/mode deep`,
 | `--topics N` | `0` | exactly N sub-topics (1–8); `0` lets the planner choose up to the tier's count (3, 4, 6) |
 | `--no-follow-ups` | off | skip the follow-up round |
 | `--format standard\|brief\|detailed\|table` | `standard` | report shape: `brief` ~300 words, `detailed` ~1500, `table` mostly tables |
-| `--words N` | `0` | target words for the explanation, at most 6000; `0` leaves it to `--format` |
+| `--words N` | `0` | target words for the explanation, at most 6000; `0` leaves it to `--format` or `--pages` |
+| `--pages N` | `0` | target PDF pages including citations, 1–20; `0` leaves it to `--format` or `--words` ([Report length in pages](#report-length-in-pages)) |
 | `--tables auto\|none\|some\|many` | `auto` | how much of the report is tables |
 | `--clarify auto\|off` | `auto` | ask up to three questions first when needed ([Clarifying questions](#clarifying-questions)) |
 | `--concurrency N` | `0` | searches at once, 1 up to the configured `concurrency` (`0` takes it); below 3 also limits model calls. Not with `--replay` |
@@ -153,7 +154,7 @@ prompts. Commands with an inline value work there (`/mode deep`,
 | `--depth N` | — | **deprecated** alias for `--sources`; refused beside it |
 
 A plan carries its settings, so `--plan` refuses `-p`, `--mode`,
-`--sources`, `--topics`, `--no-follow-ups`, `--format`, `--words`,
+`--sources`, `--topics`, `--no-follow-ups`, `--format`, `--words`, `--pages`,
 `--tables`, `--clarify`, `--clarify-only` and `--answers`. `--clarify-only`
 refuses `--plan-only`, `--answers` and `--replay`. Under `--jsonl`, the
 `--clarify-only`, `--plan-only` and `--refine` results are the `clarify` or
@@ -193,6 +194,29 @@ the subscription), and depends on billing fields for OpenCode Go. The run
 warns before any model call: beside the model on the start screen and serve
 page, as an `info` event with `code` `unpriced-cap` (`--jsonl` too), and on
 stderr. `/api/info` carries it as `cost_note`.
+
+### Report length in pages
+
+`--pages N` asks for a PDF of about N pages, citations included. Before the
+report call, drsh lays out the report's own sections as the PDF will and
+gives the explanation the words the remaining pages hold. The summarizer is
+told to use that room for detail the checked claims support and to end
+shorter rather than pad; a narrow question or thin run can come back well
+under the target.
+
+`--pages` and `--words` are alternatives: either given for one run puts the
+other's configured value at auto, both positive at once is refused, and so
+are `report_pages` and `report_words` both set in `config.yaml`. A `brief`
+report with an explicit `--words` or `--pages` target drops its "keep it
+short" guidance while keeping its structure. `--pages` does not raise depth
+or budgets; the plan's review shows the target beside the budgets (`pdf
+about 10 pages`). Choices on the start screen and serve page are auto, 5,
+10, 15 and 20; any integer 1–20 works.
+
+The finished run shows the PDF's actual page count beside the target (`pdf
+8 pages, about 10 asked`) on the terminal card, the serve page and the Pi
+extension's result, and saves `pdf_pages`, `report_spec.pages` and
+`report_cut_off` in the `.json`.
 
 ### Instant answers
 
@@ -376,7 +400,7 @@ resume with: drsh --resume reports/<name>.<id>.partial.json (completed web searc
 A resume reuses the plan and finished searches, searches the rest live, and
 reruns every model phase with a fresh `run_timeout`. It refuses `-p`,
 `--plan`, `--replay`, `--mode`, `--sources`, `--topics`, `--no-follow-ups`,
-`--format`, `--words` and `--tables`; `--concurrency` and `--effort` override
+`--format`, `--words`, `--pages` and `--tables`; `--concurrency` and `--effort` override
 the checkpoint's. A running run locks its checkpoint
 (`.<name>.<id>.partial.json.lock`). After rate limits, wait a few minutes
 before resuming.
@@ -400,7 +424,7 @@ A replay uses the trace's question, plan and recorded follow-ups, and fails
 any search that wasn't recorded. It writes to `<reports>/replay/` (`-2` for
 the next), not the history. Sub-agents run one at a time, so replays of one
 trace match each other but may differ from the live run by a page. It
-refuses `-p` and `--concurrency`. `--format`, `--words` and `--tables`
+refuses `-p` and `--concurrency`. `--format`, `--words`, `--pages` and `--tables`
 reshape a checked replay, which still reruns the analysis; for a rewrite
 only, use [`drsh reshape`](#reshape).
 
@@ -583,12 +607,13 @@ revision's exports (its text stays in `.edits`).
 ```bash
 drsh reshape reports/<run>/<run>.json --format brief
 drsh reshape reports/<run>/<run>.json --words 1200 --tables none
+drsh reshape reports/<run>/<run>.json --pages 10
 drsh reshape reports/<run>/<run>.json --effort high     # the same shape, written again
 ```
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--format`, `--words`, `--tables` | the run's | the new shape; `--words 0` returns to the format's length |
+| `--format`, `--words`, `--pages`, `--tables` | the run's | the new shape; `--words 0` returns to the format's length, `--pages` replaces words and `--words` replaces pages (both positive are refused) |
 | `--effort LEVEL` | `auto` | cap the call's reasoning |
 | `--jsonl`, `--silent`, `--no-color` | off | as for a run |
 
@@ -597,7 +622,7 @@ sources and confidence. It is saved as `<name>-2` and so on, in its own
 folder, with `reshaped_from`, and listed as a run of the question. Saved edits are not
 carried over. It also writes a report for a run whose report call failed.
 Refused for instant runs, unanalyzed runs and runs with no page text.
-`/reshape` at `ask ▸` does the same.
+`/reshape` at `ask ▸` does the same (`--pages` or `/reshape detailed 10p`).
 
 ## `audit`
 

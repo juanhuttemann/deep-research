@@ -191,6 +191,28 @@ test("a chosen count outside the presets stays, until the bounds exclude it", as
   expect(sent).toEqual(["1200", "1100"]);
 });
 
+// Words and pages are one length asked two ways (ui.Setting.Excludes): a
+// positive one chosen puts the other at auto, so the launch never sends the
+// pair the run refuses, a configured length included.
+test("a length in pages puts words at auto, and words put pages back", async ({ page }) => {
+  const count = (key, value, ...values) => ({ key, label: key, start: true, count: true, value, default: "0",
+    excludes: key === "words" ? "pages" : "words", choices: ["0", ...values].map(v => ({ value: v, label: v === "0" ? "auto" : v })) });
+  const srv = { models: saved(), settings: [depth, count("words", "1000", "300", "600", "1000", "1500"), count("pages", "0", "5", "10", "15", "20")] };
+  await serveModels(page, srv);
+  await page.locator("#more").click();
+  const sent = [];
+  page.on("request", r => { if (r.url().endsWith("/api/run")) sent.push(r.postDataJSON().settings); });
+  const launch = async n => { await page.locator("#q").fill("a question"); await page.locator("#go").click(); await expect.poll(() => sent.length).toBe(n); };
+  const [words, pages] = [page.locator("#more-settings select").nth(0), page.locator("#more-settings select").nth(1)];
+  await pages.selectOption("10");
+  await expect(words).toHaveValue("0");
+  await launch(1);
+  await words.selectOption("300");
+  await expect(pages).toHaveValue("0");
+  await launch(2);
+  expect(sent.map(s => [s.words, s.pages])).toEqual([["0", "10"], ["300", "0"]]);
+});
+
 // A refresh overtaken by a later one settled without its answer, and the
 // launch waiting on it went out with the settings from before both; waiting
 // for both, it hung on the first after the later one was on the page.

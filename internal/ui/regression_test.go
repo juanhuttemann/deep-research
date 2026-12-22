@@ -3540,7 +3540,7 @@ func TestReportShapeReachesTheSummarizer(t *testing.T) {
 	if got := summarized(ReportSpec{}); strings.Contains(got, "Report shape") {
 		t.Errorf("the standard report was sent a shape:\n%s", got)
 	}
-	if reportShape(ReportSpec{}) != "" {
+	if reportShape(ReportSpec{}, 0) != "" {
 		t.Error("the zero spec renders a shape")
 	}
 	for _, tc := range []struct {

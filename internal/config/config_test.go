@@ -675,6 +675,28 @@ func TestHarnessKey(t *testing.T) {
 	}
 }
 
+// report_pages takes the three channels; beside report_words it is refused
+// at load, naming both keys, since a report takes one length.
+func TestReportPagesKey(t *testing.T) {
+	if got := loadIn(t, "report_pages: 10\n").Report; got != (agent.ReportSpec{Pages: 10}) {
+		t.Errorf("config.yaml: report %+v, want 10 pages", got)
+	}
+	t.Setenv("DEEP_RESEARCH_REPORT_PAGES", "15")
+	if got := loadIn(t, "report_pages: 10\n").Report; got != (agent.ReportSpec{Pages: 15}) {
+		t.Errorf("env: report %+v, want 15 pages", got)
+	}
+	cfgDir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", cfgDir)
+	writeFile(t, filepath.Join(cfgDir, "config.yaml"), "report_words: 1000\n")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "report_words and report_pages") {
+		t.Errorf("words and pages loaded: %v", err)
+	}
+	t.Setenv("DEEP_RESEARCH_REPORT_PAGES", "21")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "pages 21") {
+		t.Errorf("21 pages loaded: %v", err)
+	}
+}
+
 // The report keys take the three channels too, are stored normalized (the
 // standard report is the zero spec whichever channel named it), and a
 // misspelt format fails the load rather than a run.

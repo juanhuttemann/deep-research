@@ -91,7 +91,7 @@ func TestApplyToPlan(t *testing.T) {
 		t.Errorf("format standard: %+v, %v", std, err)
 	}
 	for _, bad := range [][2]string{{SettingTopics, "2"}, {SettingMode, "huge"}, {"colour", "red"},
-		{SettingWords, "300"}, {SettingFormat, "essay"}} {
+		{SettingWords, "300"}, {SettingPages, "10"}, {SettingFormat, "essay"}} {
 		if _, err := ApplyToPlan(p, bad[0], bad[1]); err == nil {
 			t.Errorf("ApplyToPlan(%s, %s) was accepted", bad[0], bad[1])
 		}
@@ -490,5 +490,46 @@ func TestPlanKeepsItsEffort(t *testing.T) {
 	bad := strings.Replace(string(raw), `"effort":"medium"`, `"effort":"turbo"`, 1)
 	if _, err := ReadPlan(strings.NewReader(bad)); err == nil {
 		t.Errorf("an invalid effort on a plan was read")
+	}
+}
+
+// Pages is a start setting every surface draws: a count up to the most a
+// target may be, which instant holds at auto, and which names words as the
+// setting it puts at auto, as words names it.
+func TestPagesSetting(t *testing.T) {
+	all := Settings(RunSettings{Report: ReportSpec{Pages: 12}})
+	pages, ok := SettingFor(all, SettingPages)
+	if !ok || !pages.Start || pages.Review || !pages.Count || pages.Max != 20 || pages.Value != "12" ||
+		pages.Excludes != SettingWords || pages.CLIFlag != "pages" {
+		t.Fatalf("pages setting: %+v", pages)
+	}
+	if _, offered := pages.Option("12"); !offered {
+		t.Error("a target the presets lack is not selectable as the value")
+	}
+	if words, _ := SettingFor(all, SettingWords); words.Excludes != SettingPages {
+		t.Errorf("words excludes %q", words.Excludes)
+	}
+	rs, err := RunSettings{Mode: ModeInstant, Report: ReportSpec{Pages: 10}}.WithImplied()
+	if err != nil || rs.Report.Pages != 0 {
+		t.Errorf("instant kept %d pages, %v", rs.Report.Pages, err)
+	}
+}
+
+// A page target is one of the shape's parts: it stays through a format
+// changed on review, and a positive length of one kind puts the other at
+// auto.
+func TestPagesInTheShape(t *testing.T) {
+	p := PlanFor("q", depthMode("quick"), []SubTopic{{Name: "a"}}, 0)
+	p.Report = ReportSpec{Format: "brief", Pages: 10}
+	if det, err := ApplyToPlan(p, SettingFormat, "detailed"); err != nil || det.Report != (ReportSpec{Format: "detailed", Pages: 10}) {
+		t.Errorf("format detailed with pages: %+v, %v", det, err)
+	}
+	for v, want := range map[string]ReportSpec{"10": {Pages: 10}, "0": {Words: 500}} {
+		if got := WithShape(ReportSpec{Words: 500}, SettingPages, v); got != want {
+			t.Errorf("pages %s over 500 words: %+v, want %+v", v, got, want)
+		}
+	}
+	if got := WithShape(ReportSpec{Pages: 10}, SettingWords, "800"); got != (ReportSpec{Words: 800}) {
+		t.Errorf("800 words over 10 pages: %+v", got)
 	}
 }

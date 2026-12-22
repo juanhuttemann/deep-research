@@ -44,7 +44,7 @@ type Config struct {
 	// runs the round as the default does.
 	NoFollowUps bool
 	// Report is the shape reports are written in (report_format,
-	// report_words, report_tables), normalized: the standard report is the
+	// report_words, report_pages, report_tables), normalized: the standard report is the
 	// zero value.
 	Report agent.ReportSpec
 	// NoClarify asks no clarifying questions before planning (clarify:
@@ -578,6 +578,7 @@ func load(withKeys bool) (Config, error) {
 	v.SetDefault("follow_ups", true)
 	v.SetDefault("report_format", "standard")
 	v.SetDefault("report_words", 0)
+	v.SetDefault("report_pages", 0)
 	v.SetDefault("report_tables", "auto")
 	v.SetDefault("clarify", "auto")
 	v.SetDefault("update_check", true)
@@ -722,7 +723,11 @@ func runKeys(v *viper.Viper) (Config, error) {
 	// A misspelt format is an error here, where the key that holds it can be
 	// named, rather than in the middle of a run that already planned.
 	if cfg.Report, err = (agent.ReportSpec{Format: v.GetString("report_format"), Words: v.GetInt("report_words"),
-		Tables: v.GetString("report_tables")}).Normalized(); err != nil {
+		Tables: v.GetString("report_tables"), Pages: v.GetInt("report_pages")}).Normalized(); err != nil {
+		if errors.Is(err, agent.ErrTwoLengths) {
+			return Config{}, fmt.Errorf("config: report_words and report_pages are both set: a report takes one length; set" +
+				" one to 0 (in config.yaml, or DEEP_RESEARCH_REPORT_WORDS / DEEP_RESEARCH_REPORT_PAGES)")
+		}
 		return Config{}, fmt.Errorf("config: %w", err)
 	}
 	switch c := strings.ToLower(strings.TrimSpace(v.GetString("clarify"))); c {

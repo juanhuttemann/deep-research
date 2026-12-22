@@ -70,7 +70,15 @@ The report's shape is the plan's too (`Plan.Report`, an `agent.ReportSpec`
 so the replay trace can carry it without importing `ui`). The Driver
 appends a "Report shape" block, rendered from the format preset and its
 overrides (`ui/report.go`), to the summarizer's input; for the standard
-report the block is empty and the input is what it was. The shape changes
+report the block is empty and the input is what it was. A page target
+(`ReportSpec.Pages`) is turned into the explanation's word budget there, in
+the program, not by the model (`ui/pages.go`): the report's own sections
+with an empty explanation are laid out by the PDF code, and the pages they
+leave are multiplied by the words a page of sample explanation holds, also
+measured from the layout. `Driver.finish` counts the finished report's PDF
+pages the same way (`ResearchResult.PDFPages`, the `.json`'s `pdf_pages`),
+and `Summary.CutOff` keeps whether the provider cut the report off, the one
+cause of a short report the program knows. The shape changes
 only the summarizer's prose: the program-written answer, the quote check,
 the key figures and the cited sources are the same in every format. The
 report carries none of the pipeline's working (the fact-check's verdicts

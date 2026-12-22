@@ -243,6 +243,7 @@ wins over the file. If the file seems ignored, check
 | `follow_ups` | `true` | run the follow-up round |
 | `report_format` | `standard` | `standard`, `brief`, `detailed` or `table` |
 | `report_words` | `0` | target words, at most 6000; `0` leaves it to the format |
+| `report_pages` | `0` | target PDF pages including citations, 1–20; `0` leaves it to the format or `report_words`. Setting both `report_words` and `report_pages` refuses to load ([Report length in pages](usage.md#report-length-in-pages)) |
 | `report_tables` | `auto` | `auto`, `none`, `some` or `many` |
 | `clarify` | `auto` | ask clarifying questions when needed (`auto`) or never (`off`) |
 | `concurrency` | `3` | most searches at once, and the ceiling for per-run `--concurrency`; below 3 it also caps model calls (otherwise up to 8). Old name `parallelism` (`DEEP_RESEARCH_PARALLELISM`) still works |

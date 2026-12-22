@@ -87,6 +87,23 @@ function factCheckCounts(m) {
   for (const c of (m.analysis || {}).claims || []) { const l = verdictInfo(c.status)[1]; counts.set(l, counts.get(l) + 1); }
   return [...counts].filter(([, n]) => n).map(([l, n]) => n + " " + l.replace(/^\S+ /, "").toLowerCase()).join(" · ");
 }
+// pdfPagesNote is a saved run's PDF length, in drsh's own words
+// (PDFPagesNote, internal/ui/pages.go): "8 pages, about 10 asked", and why
+// it is short when that is known; "" for a run with no count.
+function pdfPagesNote(m) {
+  const n = m && m.pdf_pages;
+  if (!n) return "";
+  const asked = (m.report_spec || {}).pages;
+  return n + (n === 1 ? " page" : " pages") + (asked ? ", about " + asked + " asked" : "") +
+    (m.report_cut_off ? " · the report was cut off at the model's output limit" : "");
+}
+// showPages shows the run's own PDF length; a revision's PDF, laid out
+// again, is not the one counted.
+function showPages(m, revised) {
+  const note = m && !revised ? pdfPagesNote(m) : "";
+  $("pdf-pages").textContent = note && "pdf: " + note;
+  $("pdf-pages").hidden = !note;
+}
 function showFactCheck(m) {
   const counts = m ? factCheckCounts(m) : "";
   $("fact-check").textContent = counts && "fact-check: " + counts;

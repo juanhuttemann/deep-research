@@ -8,6 +8,17 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- A pages setting asks drsh for a PDF of about N pages, citations
+  included: the `pages` parameter of the research tool, `/research
+  --pages 10` and a row on the settings screen. Choosing pages there
+  puts words at auto, and words put pages back. Needs a drsh with
+  `--pages`.
+- The result says how many pages the run's PDF has, with the target
+  beside it, and when the provider cut the report off at its output
+  limit.
+
 ### Changed
 
 - The package's homepage on npm and pi.dev is drsh's site, <https://drsh.app>.

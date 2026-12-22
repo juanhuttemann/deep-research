@@ -599,7 +599,11 @@ func (d *Driver) writeReport(ctx context.Context, plan *Plan, analysis *agent.An
 	d.emit(Event{Type: Phase, Phase: "Summarize", Detail: "Writing the report"})
 	// The shape goes after either input, checked or prose, and is nothing
 	// for the standard report, whose input stays as it was.
-	prompt := summarizePrompt(statedQuestion(plan), analysis, fc, findings, sourcesRetrieved(findings)) + reportShape(plan.Report)
+	budget := 0
+	if plan.Report.Pages > 0 {
+		budget = targetWords(plan.Report.Pages, plan, analysis, fc, findings)
+	}
+	prompt := summarizePrompt(statedQuestion(plan), analysis, fc, findings, sourcesRetrieved(findings)) + reportShape(plan.Report, budget)
 	summary, err := d.Agent.Summarize(d.stage(ctx, "Summarize"), prompt)
 	if err != nil {
 		return nil, err
@@ -608,6 +612,7 @@ func (d *Driver) writeReport(ctx context.Context, plan *Plan, analysis *agent.An
 	// neither.
 	summary.Report, summary.Executive = readerText(summary.Report), readerText(summary.Executive)
 	summary = withFigures(withAnswer(summary, analysis), analysis)
+	summary.PagesAsked = plan.Report.Pages
 	d.checkQuotes(summary, plan.Question, pages, decidedAnswer(analysis))
 	return summary, nil
 }
@@ -1135,6 +1140,9 @@ func (d *Driver) finish(result *agent.ResearchResult) *agent.ResearchResult {
 	if m, ok := d.Agent.(interface{ ServedModels() []string }); ok {
 		result.ServedBy = m.ServedModels()
 	}
+	// Last: the sites, the model and the harness are printed in the report,
+	// and a line more can move its end onto another page.
+	result.PDFPages = reportPages(result)
 	d.emit(Event{Type: Report, Phase: "Report", Detail: "Research complete",
 		Tokens: tokens, Sources: sources, CostUSD: result.CostUSD})
 	return result
@@ -1203,7 +1211,9 @@ func (d *Driver) partial(ctx context.Context, plan *Plan, findings []agent.Findi
 	}
 	return d.finish(&agent.ResearchResult{
 		Question: plan.Question, Title: plan.Title, Findings: findings, Analysis: analysis, FactCheck: fc,
-		Summary: &agent.Summary{Report: report, Confidence: confidence}, Error: reason,
+		// The target asked stays on the card of a run stopped short of its
+		// report, a spending cap's included, beside the PDF it did get.
+		Summary: &agent.Summary{Report: report, Confidence: confidence, PagesAsked: plan.Report.Pages}, Error: reason,
 		Clarifications: plan.Clarifications, Instant: plan.Instant,
 	}), nil
 }

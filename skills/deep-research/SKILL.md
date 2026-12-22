@@ -223,8 +223,11 @@ cmd /c "drsh -p ""QUESTION"" --jsonl --reports ""$dir"" > ""$dir\events.jsonl"""
 - `--format brief|detailed|table` shapes the report (default `standard`):
   `brief` for a quick answer (about 300 words), `table` when the user wants
   a comparison laid out, `detailed` when they ask for depth. `--words N`
-  and `--tables none|some|many` adjust it. The answer, fact-check and
-  citations are in every format.
+  and `--tables none|some|many` adjust it. `--pages N` (1-20) asks for a
+  PDF of about N pages, citations included, in place of `--words` (one or
+  the other): the report reaches it only where the checked evidence has
+  that much to say, so a narrow question comes back shorter. The answer,
+  fact-check and citations are in every format.
 - `--domains go.dev,pkg.go.dev` confines the search to those sites. Each
   site is checked first; one that fails is dropped with a reason (a
   `source` event). `drsh doctor --domains LIST` checks a list
@@ -242,7 +245,7 @@ drsh --plan plan.json --jsonl --reports "$dir" > "$dir/events.jsonl"
 `--plan` carries its own question, tier, follow-up setting
 (`no_follow_ups`), report shape (`report`) and clarifications, so it takes
 no `-p`, `--mode`, `--sources`, `--topics`, `--no-follow-ups`, `--format`,
-`--words`, `--tables`, `--clarify`, `--clarify-only` or `--answers`.
+`--words`, `--pages`, `--tables`, `--clarify`, `--clarify-only` or `--answers`.
 
 A `--jsonl` run asks no clarifying questions. When the question is
 ambiguous (which market, product, period or audience) and the user can
@@ -364,7 +367,7 @@ as `cancelled` with its checkpoint kept.
 - `drsh serve`: a local page to launch runs and audit claims, for a
   user who wants to look at the evidence themselves.
 - `drsh reshape reports/<run>/<run>.json --format brief`: the same run's report in
-  another shape (`--format`, `--words`, `--tables`), from its saved findings
+  another shape (`--format`, `--words`, `--pages`, `--tables`), from its saved findings
   in one model call. Use it, not a new run, when the user wants a finished
   report shorter, longer or in tables; also when a run ended with `report
   writing failed`. It is saved under a name of its own. `--jsonl` ends with

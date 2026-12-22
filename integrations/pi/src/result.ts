@@ -60,6 +60,9 @@ export interface Digest {
 	// oneCluster are the approved statements whose sources are all one
 	// site's or owner's; absent for a run that saved no source_clusters.
 	oneCluster?: OneCluster[];
+	// pdf is the PDF's length in drsh's words ("8 pages, about 10 asked"),
+	// absent for a run that saved no page count.
+	pdf?: string;
 }
 
 export interface OneCluster {
@@ -101,6 +104,11 @@ interface RunJSON {
 		verdicts?: { id: string; claim?: string; status: string; reason?: string }[];
 	} | null;
 	citations?: { cited?: boolean }[];
+	// pdf_pages is the .pdf's page count, report_spec.pages the target it
+	// was written to, report_cut_off a report the provider cut off.
+	pdf_pages?: number;
+	report_spec?: { pages?: number };
+	report_cut_off?: boolean;
 	source_clusters?: { units?: { id: string; count: number; clusters: string[] }[] | null } | null;
 }
 
@@ -111,6 +119,16 @@ interface Rec {
 	blocked?: string;
 	failed?: string[];
 	revises?: string;
+}
+
+// pdfNote is the PDF's length as drsh says it (PDFPagesNote,
+// internal/ui/pages.go), with the known reason a report is short of its
+// target; undefined for a run with no count.
+function pdfNote(j: RunJSON): string | undefined {
+	const n = j.pdf_pages;
+	if (!n) return undefined;
+	const asked = j.report_spec?.pages;
+	return `${n} ${n === 1 ? "page" : "pages"}${asked ? `, about ${asked} asked` : ""}${j.report_cut_off ? " · the report was cut off at the model's output limit" : ""}`;
 }
 
 function recText(r: Rec): string {
@@ -234,6 +252,7 @@ export function digest(raw: unknown): Digest {
 		revisits: (j.revisits ?? []).filter((r) => typeof r?.url === "string" && typeof r?.outcome === "string"),
 		error: j.error || undefined,
 		oneCluster: oneCluster(j),
+		pdf: pdfNote(j),
 	};
 }
 
@@ -295,9 +314,14 @@ function rules(d?: Digest): string[] {
 	];
 }
 
+// pdfLines is the PDF's length, for every run with a count, checked or not.
+function pdfLines(d: Digest): string[] {
+	return d.pdf ? [`PDF: ${d.pdf}. Short of the pages asked with no reason given, drsh does not know why: say the count, do not guess a cause.`] : [];
+}
+
 function digestLines(d: Digest): string[] {
 	if (d.instant) {
-		return ["NOT FACT-CHECKED: this was an instant run, one search and one answer with no fact-check. Tell the user so."];
+		return ["NOT FACT-CHECKED: this was an instant run, one search and one answer with no fact-check. Tell the user so.", ...pdfLines(d)];
 	}
 	const out = [`Confidence: ${d.confidence || "not stated"}.`];
 	if (d.factChecked) {
@@ -331,6 +355,7 @@ function digestLines(d: Digest): string[] {
 		out.push(`Gaps the run could not close: ${d.gaps.join("; ")}`);
 	}
 	out.push(`Sources: ${d.sources} retrieved${d.cited === undefined ? "" : `, ${d.cited} cited`}.`);
+	out.push(...pdfLines(d));
 	if (d.revisits.length) {
 		out.push("Revisit outcomes, the pages from earlier runs the run tried to read again (say how each went; a text comparison is of what drsh extracted, never proof the page changed):");
 		for (const r of d.revisits) out.push(`- ${r.url}: ${revisitWords(r)}`);

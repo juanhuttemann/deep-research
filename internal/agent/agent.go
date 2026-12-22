@@ -557,6 +557,11 @@ type Summary struct {
 	Report     string `json:"report"`
 	Executive  string `json:"executive_summary"`
 	Confidence string `json:"confidence"`
+	// CutOff marks a report the provider cut off at its output limit and
+	// kept: a report shorter than asked for, for a known reason.
+	CutOff bool `json:"cut_off,omitempty"`
+	// PagesAsked is the page target the report was written to, 0 for none.
+	PagesAsked int `json:"pages_asked,omitempty"`
 }
 
 // ResearchDetail is the full, signal-enriched output of a single query.
@@ -645,6 +650,9 @@ type ResearchResult struct {
 	// analysis or fact-check (instant mode). Absent from older records,
 	// which were all checked.
 	Instant bool `json:"instant,omitempty"`
+	// PDFPages is how many pages the report's PDF has, as the program lays
+	// it out; absent from older records.
+	PDFPages int `json:"pdf_pages,omitempty"`
 	// Stages are what each stage of the run took and cost, in the order it
 	// ran them: time, model calls, retries, 429s and tokens. Absent from
 	// older records. Tokens stays the run's total.
@@ -2605,7 +2613,7 @@ func (a *impl) Summarize(ctx context.Context, prompt string) (*Summary, error) {
 		return nil, err
 	}
 	out = stripCodeFence(strings.TrimSpace(out))
-	return &Summary{Report: out, Executive: extractExecutive(out)}, nil
+	return &Summary{Report: out, Executive: extractExecutive(out), CutOff: err != nil}, nil
 }
 
 // Answer is Summarize for an instant run: the same prose result, from
@@ -2619,7 +2627,7 @@ func (a *impl) Answer(ctx context.Context, prompt string) (*Summary, error) {
 		return nil, err
 	}
 	out = stripCodeFence(strings.TrimSpace(out))
-	return &Summary{Report: out, Executive: extractExecutive(out)}, nil
+	return &Summary{Report: out, Executive: extractExecutive(out), CutOff: err != nil}, nil
 }
 
 const defaultPlanningInstructions = `You are a research planner. Decompose the following question into focused, non-overlapping research sub-topics that together answer it, as many as the request asks for. For each sub-topic give a name, a single sentence describing what to investigate, a web search query and the terms a relevant page must mention. Plan the streams the question needs (its subjects, mechanisms, periods, evidence, interpretations or alternatives) without forcing a comparison onto it; when it compares alternatives, use their established names and research every one of them on the dimensions they share, since a plan that covers one side of a comparison cannot answer it. The name is a short readable title, never an identifier: no underscores, no snake_case, no camelCase. Write every name and note in the language of the question. The query is what a person would type into a search engine for this sub-topic: keywords rather than a sentence, naming the subject of the question, under 80 characters, in the language of the question. The terms are 2-5 distinctive words or identifiers a page answering this sub-topic would show in its title or snippet (names, identifiers, technical terms; never generic words like "advantages" or "overview"), in the language of the question and in their shortest common form. One term is always the question's own subject (the product, person, event, condition, place or idea asked about), so a page about the subject is not rejected for wording the sub-topic differently. The question field is the question as asked, written as a title: misspelled words, capitalization (a capital first letter, proper names, acronyms), hyphenation, punctuation and unclosed brackets corrected, word for word. Never add, remove, reorder or replace a word, never expand an abbreviation, never change a number, never answer, narrow or broaden it; when nothing needs correcting repeat it exactly. Respond ONLY with JSON of the shape: {"question":"...","title":"...","subtopics":[{"name":"...","notes":"...","query":"...","terms":["..."]}]}` //nolint:lll

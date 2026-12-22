@@ -216,7 +216,7 @@ func TestSessionReshapePicked(t *testing.T) {
 	s, _, errOut := reshapeSession(t, deps)
 	s.run = path
 	var opened []string
-	answers := []string{"brief", "450", "none"}
+	answers := []string{"brief", "450", "auto", "none"}
 	s.pickShape = func(o ui.PickOptions) ui.PickResult {
 		set, _ := ui.SettingFor(ui.Settings(ui.RunSettings{}), ui.ShapeSettings[len(opened)])
 		if o.Help != set.Help {
@@ -227,7 +227,7 @@ func TestSessionReshapePicked(t *testing.T) {
 		return ui.PickResult{Row: i, OK: i >= 0}
 	}
 	s.reshape("")
-	if want := []string{"detailed", "450", "many"}; !slices.Equal(opened, want) {
+	if want := []string{"detailed", "450", "auto", "many"}; !slices.Equal(opened, want) {
 		t.Errorf("pickers opened on %v, want %v", opened, want)
 	}
 	m, err := ui.LoadMeta(rewriteOf(path, 2))

@@ -344,3 +344,30 @@ func TestHistoryKeepsTheCost(t *testing.T) {
 		t.Errorf("a record with no cost was written with one: %s", raw)
 	}
 }
+
+// A run's PDF page count, page target and cut-off report are kept with its
+// history record, and records from before them, in either schema, load
+// without them.
+func TestPageCountRoundTripsBesideOlderRecords(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "runs.jsonl")
+	older := `{"id":"legacy","question":"q0","analysis":"a","confidence":"low"}` + "\n" +
+		`{"id":"structured","question":"q1","analysis":{"answer":"b"},"summary":{"report":"r","executive_summary":"e","confidence":"high"}}` + "\n"
+	if err := os.WriteFile(path, []byte(older), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st := Open(path)
+	if err := st.Save(&ResearchResult{ID: "paged", ResearchResult: agent.ResearchResult{Question: "q2", PDFPages: 9,
+		Summary: &agent.Summary{Report: "r", PagesAsked: 10, CutOff: true}}}); err != nil {
+		t.Fatal(err)
+	}
+	runs, skipped, err := list(st)
+	if err != nil || skipped != 0 || len(runs) != 3 {
+		t.Fatalf("runs=%d skipped=%d err=%v", len(runs), skipped, err)
+	}
+	if runs[0].PDFPages != 0 || runs[1].PDFPages != 0 || runs[1].Summary.CutOff || runs[1].Summary.PagesAsked != 0 {
+		t.Errorf("older records: %+v, %+v", runs[0].ResearchResult, runs[1].ResearchResult)
+	}
+	if s := runs[2].Summary; runs[2].PDFPages != 9 || s == nil || s.PagesAsked != 10 || !s.CutOff {
+		t.Errorf("new record: pages %d, summary %+v", runs[2].PDFPages, s)
+	}
+}
