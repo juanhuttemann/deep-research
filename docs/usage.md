@@ -193,6 +193,12 @@ it runs under the configured caps from what the plan already spent (none
 starts past a cap), and what it spends, failed or not, goes into the
 plan's cost. A resumed run starts from what its plan cost.
 
+The image check a start screen makes (serve's or the terminal's), when
+images are turned on or the model is changed with them on, is setup
+spending: no run has started, so no run's tokens, cost or caps include it.
+`drsh doctor`'s check is the same. See [Report images](#report-images) for
+what it sends.
+
 A dollar cap can't be enforced on calls with no price (an unpriced model,
 the subscription), and depends on billing fields for OpenCode Go. The run
 warns before any model call: beside the model on the start screen and serve
@@ -858,7 +864,9 @@ drsh doctor --domains go.dev,pkg.go.dev   # also check a site list
 drsh doctor --only search                 # the search check alone
 ```
 
-Checks each dependency without spending model tokens: the `config.yaml`
+Checks each dependency without spending model tokens, except that with
+`report_images` on and no cached pass it makes the
+[image check](#report-images), a small billed request: the `config.yaml`
 read, the model endpoint and key (and where the key came from; an
 OpenRouter key's usage; for `provider: claude`, subscription or key), the
 search backend, the scraper, `lit` if configured, the browser if
@@ -1033,9 +1041,14 @@ directory for the selected provider, model and endpoint. Claude Code and
 OpenCode endpoints are declined for image runs. Doctor shows vision status
 and probes when images are enabled. The serve page's review probes when
 images are turned on there, and counts that request in the plan's cost
-([Spending caps](#spending-caps)). A run may spend one probe request (two
-after a misread) and up to twelve visual verdict calls, plus ordinary retry
-and image download time. The run can finish with zero approved images.
+([Spending caps](#spending-caps)). Turning images on in a start screen
+probes too, before any run: the provider bills that request, but no run
+counts it. A pass is cached, so the runs after it do not probe again; a
+failure is not, so each new try is another request. A run whose model has no
+cached pass probes for itself and counts it. A probe is one request (two
+after a misread), and a run may make up to twelve visual verdict calls, plus
+ordinary retry and image download time. The run can finish with zero
+approved images.
 
 The probe shows the model eight coloured squares and asks for their letters.
 When it fails, the error says which way:

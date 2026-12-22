@@ -11,6 +11,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   screen's edge, before the part that says what to do. It now wraps, and the
   key hints stay on screen.
 
+### Changed
+
+- The usage guide now says that the image check made when images are turned on
+  in a start screen, before a run, is setup spending: the provider bills it,
+  but no run's tokens, cost or spending caps include it. It also says that
+  `drsh doctor` makes that check when `report_images` is on and no earlier
+  pass is cached.
+
 ## [0.67.0] - 2026-12-22
 
 ### Added
