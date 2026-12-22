@@ -362,6 +362,8 @@ func applyEnvDefaults(cfg *Config, v *viper.Viper, sel auth.Selection) {
 	// Set by the program that runs drsh on its own endpoint (the Pi
 	// extension's bridge), never by setup: drsh alone has no harness.
 	cfg.Harness = pick("harness", "", "")
+	cfg.UpstreamEndpoint = pick("upstream_endpoint", "", "")
+	cfg.UpstreamTransport = pick("upstream_transport", "", "")
 	// Where a key from the environment or config.yaml goes: the endpoint
 	// they name, not the one login chose.
 	cfg.fallback = map[string]fallbackKey{
@@ -580,6 +582,7 @@ func load(withKeys bool) (Config, error) {
 	v.SetDefault("report_words", 0)
 	v.SetDefault("report_pages", 0)
 	v.SetDefault("report_tables", "auto")
+	v.SetDefault("report_images", "off")
 	v.SetDefault("clarify", "auto")
 	v.SetDefault("update_check", true)
 	v.SetDefault("fullscreen", true)
@@ -717,13 +720,18 @@ func runKeys(v *viper.Viper) (Config, error) {
 	}
 	// A file or env var setting this to 0 or a negative number would
 	// otherwise mean "no sub-agent runs at all".
+	cfg.VisionCacheDir, _ = AuthDir()
 	if cfg.Concurrency <= 0 {
 		cfg.Concurrency = defaultConcurrency
 	}
 	// A misspelt format is an error here, where the key that holds it can be
 	// named, rather than in the middle of a run that already planned.
+	images := v.GetString("report_images")
+	if images != "on" && images != "off" {
+		return Config{}, fmt.Errorf("config: report_images must be on or off")
+	}
 	if cfg.Report, err = (agent.ReportSpec{Format: v.GetString("report_format"), Words: v.GetInt("report_words"),
-		Tables: v.GetString("report_tables"), Pages: v.GetInt("report_pages")}).Normalized(); err != nil {
+		Tables: v.GetString("report_tables"), Pages: v.GetInt("report_pages"), Images: images == "on"}).Normalized(); err != nil {
 		if errors.Is(err, agent.ErrTwoLengths) {
 			return Config{}, fmt.Errorf("config: report_words and report_pages are both set: a report takes one length; set" +
 				" one to 0 (in config.yaml, or DEEP_RESEARCH_REPORT_WORDS / DEEP_RESEARCH_REPORT_PAGES)")

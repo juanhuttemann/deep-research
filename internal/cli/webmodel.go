@@ -74,7 +74,19 @@ func (w *webModels) pick(id string) (any, error) {
 	if err := w.save(id); err != nil {
 		return nil, err
 	}
-	return w.list()
+	got, err := w.list()
+	if err != nil {
+		return nil, err
+	}
+	l, ok := got.(webModelList)
+	if ok && l.Note == "" {
+		if d, derr := w.load(); derr == nil && d.Config.Report.Images {
+			if verr := verifyWebVision(context.Background(), w.load); verr != nil {
+				l.Note = verr.Error()
+			}
+		}
+	}
+	return l, nil
 }
 
 func (w *webModels) save(id string) error {

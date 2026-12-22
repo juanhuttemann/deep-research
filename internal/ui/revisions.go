@@ -508,12 +508,15 @@ func lockFileInRoot(root *os.Root, lock string, wait time.Duration, fn func() er
 func writeRevisionExports(f runFiles, m *Meta, r Revision) (md, pdf string) {
 	rev := fmt.Sprintf(".r%d", r.N)
 	stem := filepath.Base(strings.TrimSuffix(f.path, ".json")) + rev
+	copy := *m
+	copy.Images = ActiveReportImages(r.Report, LoadReportImages(f.root, f.path, m.Images))
+	m = &copy
 	doc := RevisedMarkdown(m, r)
 	if f.write(rev+".md", []byte(doc)) == nil {
 		md = stem + ".md"
 	}
 	_, sub := ReportTitle(m.Title, m.Question)
-	if f.write(rev+".pdf", buildReportPDF(doc, sub, drawnCharts(m.Analysis))) == nil {
+	if f.write(rev+".pdf", buildReportPDF(doc, sub, drawnCharts(m.Analysis), imageRasters(m.Images))) == nil {
 		pdf = stem + ".pdf"
 	}
 	return md, pdf
@@ -541,7 +544,7 @@ func RevisedMarkdown(m *Meta, r Revision) string {
 		fmt.Fprintf(&sb, "**Sources limited to:** %s\n\n", strings.Join(m.Domains, ", "))
 	}
 	sb.WriteString(ReadingMarkdown(m.Clarifications))
-	sb.WriteString(strings.TrimSpace(r.Report))
+	sb.WriteString(WithReportImages(strings.TrimSpace(r.Report), m.Images))
 	sb.WriteString("\n\n")
 	writeFactCheck(&sb, m.Analysis, true)
 	cits := slices.Clone(m.Citations)

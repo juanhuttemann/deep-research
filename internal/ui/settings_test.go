@@ -104,7 +104,7 @@ func TestBriefOffersEveryReviewSetting(t *testing.T) {
 	r := &Renderer{T: Theme{}, width: 200}
 	r.plan = PlanFor("q", depthMode("deep"), []SubTopic{{Name: "a"}}, 0)
 	r.plan.NoFollowUps = true
-	row, foot := r.briefSettingsRow(), strings.Join(r.briefFoot(), "\n")
+	row, foot := strings.Join(r.briefSettingsRows(), "\n"), strings.Join(r.briefFoot(), "\n")
 	for _, s := range ReviewSettings(r.plan) {
 		o, _ := s.Option(s.Value)
 		if !strings.Contains(row, s.Label+"  "+o.Label) {

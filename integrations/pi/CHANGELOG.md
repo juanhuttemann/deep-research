@@ -10,6 +10,11 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ### Added
 
+- An `images` setting adds optional licensed Wikimedia Commons illustrations
+  to checked reports (`images` tool parameter, `/research --images on`, and
+  the settings screen; off by default). Requires a vision-capable research
+  model that passes drsh's pixel-input probe; results show approved image
+  captions, credits and local asset paths.
 - A pages setting asks drsh for a PDF of about N pages, citations
   included: the `pages` parameter of the research tool, `/research
   --pages 10` and a row on the settings screen. Choosing pages there

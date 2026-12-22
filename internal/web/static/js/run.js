@@ -4,7 +4,7 @@
 
 // ---- audit: the sidecar's decision, claims, verdicts and pages --------------
 
-let meta = null, selected = null, reportMd = null;
+let meta = null, selected = null, reportMd = null, reportImages = undefined;
 // loadSeq numbers the report loads: a load answered after another run was
 // opened, or after the report was edited, is dropped rather than shown over
 // it.
@@ -53,7 +53,7 @@ async function loadAudit(name) {
   const url = "/reports/" + encodeURIComponent(name);
   closeReportTools();
   const fail = msg => {
-    meta = null; reportMd = null;
+    meta = null; reportMd = null; reportImages = undefined;
     disableAsk();
     // Not the last run's report and audit under this run's header.
     $("audit").hidden = true;
@@ -101,6 +101,7 @@ async function loadAudit(name) {
   }
   const rev = revisionIn(revision);
   meta = parsed;
+  reportImages = rev && "images" in rev ? rev.images : undefined;
   // Copy gives what the revision's response gives, or nothing: with the report
   // not loaded, the .json's text would be copied from another response, in
   // another form, beside the error that says there is none.
@@ -114,7 +115,7 @@ async function loadAudit(name) {
   showRevision(rev);
   exports(name, hasMd, rev, seq);
   showFactCheck(meta);
-  showPages(meta, rev && rev.revision);
+  showPages(meta, rev && rev.revision, reportImages);
   // An empty one is a complete run whose summarizer wrote nothing. A failure
   // is said in the report's place, not passed off as that.
   if (rev) renderReport(rev.html || "", rev.cited);
@@ -324,10 +325,11 @@ async function reloadReport(run) {
     return;
   }
   reportMd = rev.markdown ?? "";
+  reportImages = "images" in rev ? rev.images : undefined;
   // Another tab may have saved or undone since: it is this one that is shown.
   run.revision = rev.revision || 0;
   showRevision(rev);
-  showPages(meta, run.revision);
+  showPages(meta, run.revision, reportImages);
   exports(name, run.hasMd, rev, seq);
   renderReport(rev.html || "", rev.cited);
 }
@@ -343,15 +345,17 @@ function inert(html, run = meta, dir = runDir(askRun && askRun.name)) {
   const t = document.createElement("template");
   t.innerHTML = html;
   const charts = drawnCharts(run);
+  const images = approvedImages(run);
   for (const img of t.content.querySelectorAll("img")) {
     const src = img.getAttribute("src") || "";
-    if (!charts.has(src)) { img.remove(); continue; }
+    const key = images.has(src) ? src : decodeImageSrc(src);
+    if (!charts.has(src) && !images.has(key)) { img.remove(); continue; }
     const chart = document.createElement("img");
     chart.className = "chart";
     chart.alt = img.getAttribute("alt") || "";
     // Fetched by its full name, as its run's .json is: a watched run's
     // folder is reached through it alone.
-    chart.src = "/reports/" + encodeURIComponent(dir + src);
+    chart.src = "/reports/" + encodeURIComponent(dir + (charts.has(src) ? src : key));
     img.replaceWith(chart);
   }
   for (const a of t.content.querySelectorAll("a")) {
@@ -361,6 +365,15 @@ function inert(html, run = meta, dir = runDir(askRun && askRun.name)) {
     a.replaceWith(l);
   }
   return t.content;
+}
+function decodeImageSrc(src) {
+  try { return src.split("/").map(decodeURIComponent).join("/"); } catch { return src; }
+}
+function approvedImages(run) {
+  return new Set((run?.images?.approved || []).filter(im =>
+    im?.verdict === "approved" && /^[a-f0-9]{64}$/.test(im.sha256) &&
+    typeof im.file === "string" && /^[^/\\:]+\.assets\/image-[a-f0-9]{64}\.png$/.test(im.file) &&
+    im.file.endsWith("/image-" + im.sha256 + ".png")).map(im => im.file));
 }
 // drawnCharts are the file names of the charts the run drew.
 function drawnCharts(run) {
@@ -377,7 +390,10 @@ function drawnCharts(run) {
 let citing = false, shownReport = { html: "", cited: "", toggles: false };
 try { citing = localStorage.getItem("citations") === "1"; } catch {}
 // shownBody is the report to show, with its source links or without.
-function shownBody(links = citing) { return shownReport.cited ? citedBody(shownReport.cited, links) : inert(shownReport.html); }
+function shownBody(links = citing) {
+  const run = reportImages !== undefined && meta ? { ...meta, images: reportImages } : meta;
+  return shownReport.cited ? citedBody(shownReport.cited, links, run) : inert(shownReport.html, run);
+}
 function fillReport() {
   $("cite").setAttribute("aria-pressed", String(citing));
   const body = shownBody();
@@ -387,8 +403,8 @@ function fillReport() {
 // citedBody is the cited report without the source groups, marked by the
 // server: all of them, or with links those in which none opens, as inert() has
 // made plain text of such links.
-function citedBody(html, links) {
-  const body = inert(html);
+function citedBody(html, links, run) {
+  const body = inert(html, run);
   for (const g of body.querySelectorAll(".source-group")) if (!links || ![...g.querySelectorAll("a")].some(hasLabel)) g.remove();
   return body;
 }

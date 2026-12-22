@@ -75,7 +75,9 @@ func reportPages(result *agent.ResearchResult) int {
 	}
 	_, sub := ReportTitle(result.Title, result.Question)
 	md, n := MarkdownReport(result), 0
-	withRegion(md, sub, func() { n = len(layoutPDF(subtitled(parsePDFBlocks(md, drawnCharts(result.Analysis)), sub != ""))) })
+	withRegion(md, sub, func() {
+		n = len(layoutPDF(subtitled(parsePDFBlocks(md, drawnCharts(result.Analysis), imageRasters(result.Images)), sub != "")))
+	})
 	return n
 }
 

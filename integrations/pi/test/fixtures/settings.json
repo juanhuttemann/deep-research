@@ -38,7 +38,8 @@
             "sources": "2",
             "tables": "none",
             "topics": "1",
-            "words": "0"
+            "words": "0",
+            "images": "off"
           },
           "arg": "--mode=instant"
         }
@@ -332,6 +333,28 @@
       "start": true,
       "review": false,
       "flag": "tables"
+    },
+    {
+      "key": "images",
+      "label": "images",
+      "help": "Include licensed, visually checked images from Wikimedia Commons. Requires a vision-capable research model.",
+      "value": "off",
+      "default": "off",
+      "choices": [
+        {
+          "value": "off",
+          "label": "off",
+          "arg": "--images=off"
+        },
+        {
+          "value": "on",
+          "label": "on",
+          "arg": "--images=on"
+        }
+      ],
+      "start": true,
+      "review": true,
+      "flag": "images"
     },
     {
       "key": "clarify",

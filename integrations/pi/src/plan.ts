@@ -20,6 +20,7 @@ export interface Plan {
 	depth?: { key?: string; label?: string };
 	max_sources?: number;
 	no_follow_ups?: boolean;
+	report?: { images?: boolean };
 	sub_topics?: SubTopic[];
 	questions?: unknown[];
 	clarifications?: { question?: string; answer: string }[];
@@ -94,6 +95,7 @@ export function planRows(plan: Plan, planned?: number): PlanRow[] {
 		if (per !== undefined) budget.push(`${per} page${per === 1 ? "" : "s"} per topic`);
 	}
 	budget.push(`follow-ups ${plan.no_follow_ups ? "off" : "on"}`);
+	if (plan.report?.images) budget.push("images on");
 	const rows = [row("title", 0, "Plan: ", `${n} sub-topic${n === 1 ? "" : "s"}${plan.question ? ` for "${plan.question}"` : ""}`), row("budget", 2, "", budget.join(" · "))];
 	// The reading the plan was made for: without it an answer typed at the
 	// questions left no sign of having been taken. One with no question is a

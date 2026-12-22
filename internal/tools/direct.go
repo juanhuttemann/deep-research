@@ -319,7 +319,7 @@ func convertHTML(body string, at *url.URL, prune func(*html.Node)) (*htmlReading
 	hasText := holdsText(content)
 	// Collected from the pruned tree, so navigation is already gone, and
 	// before the conversion, which drops every link's target.
-	page.Links = htmlLinks(root, content, at)
+	page.Links, page.ImageLinks = htmlLinks(root, content, at)
 	md, err := pageConverter.ConvertNode(content)
 	if err != nil {
 		return nil, err

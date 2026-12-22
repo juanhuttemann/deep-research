@@ -9,6 +9,7 @@ let brief = null;
 
 function showBrief(plan) {
   brief = structuredClone(plan);
+  lastPlanSettings = null;
   // The planner wrote each query and its terms for the name it gave. A
   // renamed sub-topic drops both, as the CLI brief does, unless its query
   // was typed here; an edited query drops the terms written for the old one.
@@ -126,20 +127,34 @@ function showQuestion(h, question, asked) {
 // sent at once, two quick choices (deep, then follow-ups off) were both made
 // on the plan before either, and the second undid the first. Start research
 // waits for them (planEdits).
-let planEdits = Promise.resolve();
+let planEdits = Promise.resolve(), lastPlanSettings = null;
 function refreshPlan(key, value) {
   planEdits = planEdits.then(() => applyPlanEdit(key, value));
   return planEdits;
 }
+async function recheckBriefImages() {
+  await planEdits;
+  if (!brief || brief.instant || !brief.report?.images) return;
+  const ok = await refreshPlan("images", "on");
+  if (ok === false && brief && brief.report?.images) {
+    const msg = $("brief-msg").textContent;
+    await refreshPlan("images", "off");
+    if (msg) $("brief-msg").textContent = msg;
+  }
+}
 async function applyPlanEdit(key, value) {
   const was = brief;
-  if (!was) return;
+  if (!was) return false;
   try {
     const r = await fetch("/api/plan", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ plan: editedPlan(), key: key || "", value: value || "" }) });
-    if (!r.ok) { $("brief-msg").textContent = (await r.text()).trim(); return; }
+    if (!r.ok) {
+      $("brief-msg").textContent = (await r.text()).trim();
+      if (lastPlanSettings) $("review-settings").replaceChildren(...lastPlanSettings.map(st => settingControl(st, "b-", refreshPlan, brief.instant && st.key !== "mode")));
+      return false;
+    }
     const p = await r.json();
-    if (brief !== was) return;
+    if (brief !== was) return false;
     // Into or out of the instant depth the server returns the plan's new
     // topics (the question alone) and settings: taken whole, or the run
     // launched the old topics at the instant tier, checked.
@@ -170,9 +185,11 @@ async function applyPlanEdit(key, value) {
     $("brief-budget").textContent = n + (n === 1 ? " sub-topic" : " sub-topics") + (p.scope ? " · " + p.scope + " question" : "") +
       " · up to " + p.per_topic + " sources each";
     reviewValues = Object.fromEntries(p.settings.map(st => [st.key, st.value]));
+    lastPlanSettings = p.settings;
     // An instant plan is every option at its least: only the depth changes.
     $("review-settings").replaceChildren(...p.settings.map(st => settingControl(st, "b-", refreshPlan, brief.instant && st.key !== "mode")));
-  } catch {}
+    return true;
+  } catch { return false; }
 }
 // settingControl draws one setting from the list the server serves
 // (ui.Settings, the terminal's list too): a segmented choice for a few
@@ -323,6 +340,11 @@ $("refine-form").onsubmit = ev => {
     await unlessCancelled(planEdits);
     const plan = editedPlan();
     if (!plan.sub_topics.length) throw new Error("Keep at least one named sub-topic.");
+    if (plan.report?.images) {
+      const vr = await fetch("/api/plan", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan, key: "images", value: "on" }) });
+      if (!vr.ok) throw new Error((await vr.text()).trim());
+    }
     keepDraft({ refine, plan });
     const r = await postRun({ plan: await fittingPlan(plan), plan_only: true, refine });
     if (!r.ok) throw new Error((await r.text()).trim());

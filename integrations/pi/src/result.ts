@@ -63,6 +63,7 @@ export interface Digest {
 	// pdf is the PDF's length in drsh's words ("8 pages, about 10 asked"),
 	// absent for a run that saved no page count.
 	pdf?: string;
+	images?: { approved?: { file: string; caption: string; artist: string; license: string }[]; reason?: string };
 }
 
 export interface OneCluster {
@@ -108,6 +109,7 @@ interface RunJSON {
 	// was written to, report_cut_off a report the provider cut off.
 	pdf_pages?: number;
 	report_spec?: { pages?: number };
+	images?: Digest["images"];
 	report_cut_off?: boolean;
 	source_clusters?: { units?: { id: string; count: number; clusters: string[] }[] | null } | null;
 }
@@ -253,6 +255,7 @@ export function digest(raw: unknown): Digest {
 		error: j.error || undefined,
 		oneCluster: oneCluster(j),
 		pdf: pdfNote(j),
+		...(j.images ? { images: j.images } : {}),
 	};
 }
 
@@ -356,6 +359,7 @@ function digestLines(d: Digest): string[] {
 	}
 	out.push(`Sources: ${d.sources} retrieved${d.cited === undefined ? "" : `, ${d.cited} cited`}.`);
 	out.push(...pdfLines(d));
+	out.push(...imageLines(d));
 	if (d.revisits.length) {
 		out.push("Revisit outcomes, the pages from earlier runs the run tried to read again (say how each went; a text comparison is of what drsh extracted, never proof the page changed):");
 		for (const r of d.revisits) out.push(`- ${r.url}: ${revisitWords(r)}`);
@@ -439,4 +443,10 @@ function revisitWords(r: Revisited): string {
 			return `read${moved}; not compared with the saved capture (${(r.text_reason ?? "").replaceAll("_", " ")})`;
 	}
 	return `read${moved}`;
+}
+
+export function imageLines(d: Digest): string[] {
+ if (!d.images) return [];
+ const approved = d.images.approved ?? [];
+ return [`Images: ${approved.length} approved${d.images.reason ? "; " + d.images.reason : ""}`, ...approved.map(im => `${im.caption} — ${im.artist} (${im.license}) · ${im.file}`)];
 }

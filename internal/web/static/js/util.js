@@ -98,11 +98,16 @@ function pdfPagesNote(m) {
     (m.report_cut_off ? " · the report was cut off at the model's output limit" : "");
 }
 // showPages shows the run's own PDF length; a revision's PDF, laid out
-// again, is not the one counted.
-function showPages(m, revised) {
+// again, is not the one counted. activeImages overrides with the active
+// report's validated image manifest when supplied by the server.
+function showPages(m, revised, activeImages) {
   const note = m && !revised ? pdfPagesNote(m) : "";
   $("pdf-pages").textContent = note && "pdf: " + note;
   $("pdf-pages").hidden = !note;
+  const images = activeImages !== undefined ? activeImages : (revised ? null : m?.images);
+  const status = images ? "Images: " + (images.approved?.length || 0) + " approved" + (images.reason ? "; " + images.reason : "") : "";
+  $("image-status").textContent = status || "";
+  $("image-status").hidden = !status;
 }
 function showFactCheck(m) {
   const counts = m ? factCheckCounts(m) : "";

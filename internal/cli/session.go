@@ -352,7 +352,7 @@ func (s *session) chooseSetting(line string) {
 	} else if o, ok := optionByLabel(set, value); ok {
 		value = o.Value
 	}
-	if err := setSetting(s.cmd, s.d.Config, name, value); err != nil {
+	if err := s.setVerifiedSetting(name, value); err != nil {
 		s.say("error: " + err.Error())
 		return
 	}
@@ -467,7 +467,7 @@ func (s *session) resume() {
 // run must not inherit them, so the flags are put back as they were.
 func (s *session) resumeRun(path string) {
 	var undo []func()
-	for _, name := range []string{"resume", "mode", "sources", "topics", "no-follow-ups", "format", "words", "pages", "tables", "effort", "domains"} {
+	for _, name := range []string{"resume", "mode", "sources", "topics", "no-follow-ups", "format", "words", "pages", "tables", "images", "effort", "domains"} {
 		f := s.cmd.Flags().Lookup(name)
 		undo = append(undo, s.keepFlag(name))
 		// A setting chosen on the start screen is for new runs: the
@@ -511,18 +511,24 @@ func (s *session) reopen(path string) {
 	ui.LeaveFullscreen()
 	turns := h.turns(m, s.cmd.ErrOrStderr())
 	out := s.cmd.OutOrStdout()
+	diskImages := ui.LoadReportImages(nil, path, m.Images)
 	// The report in effect is the one shown: a saved edit, said to be one.
-	report, edited := m.Report, false
+	activeBody, edited := m.Report, false
+	var rev *ui.Revision
 	if e, err := ui.LoadEdits(path, m); err == nil {
 		if r := e.Active(); r != nil {
-			covers := "; the fact-check covers the original"
-			if ui.FactCheckCounts(m.Analysis) == "" {
-				covers = "" // an instant run had none
-			}
-			report = fmt.Sprintf("_Revision %d, edited in conversation on %s%s._\n\n%s",
-				r.N, r.Time.Format("2006-01-02"), covers, r.Report)
-			edited = true
+			activeBody, rev, edited = r.Report, r, true
 		}
+	}
+	shownImages := ui.ActiveReportImages(activeBody, diskImages)
+	report := ui.WithReportImages(activeBody, shownImages)
+	if rev != nil {
+		covers := "; the fact-check covers the original"
+		if ui.FactCheckCounts(m.Analysis) == "" {
+			covers = "" // an instant run had none
+		}
+		report = fmt.Sprintf("_Revision %d, edited in conversation on %s%s._\n\n%s",
+			rev.N, rev.Time.Format("2006-01-02"), covers, report)
 	}
 	if line := ui.FactCheckLine(m.Analysis, edited); line != "" {
 		report = strings.TrimSpace(report) + "\n\n" + line
@@ -530,6 +536,9 @@ func (s *session) reopen(path string) {
 	// The run's own PDF: a revision's is laid out again, and counted by no one.
 	if note := ui.MetaPagesNote(m); note != "" && !edited {
 		report = strings.TrimSpace(report) + "\n\n**PDF:** " + note + "\n\n"
+	}
+	if note := ui.ImageStatusNote(shownImages); note != "" {
+		report = strings.TrimSpace(report) + "\n\n**Images:** " + note + "\n\n"
 	}
 	fmt.Fprintf(out, "\n%s\n", ui.FormatMarkdown(out, ui.WithReading(ui.TitleMarkdown(m.Title, m.Question)+ui.ConfidenceMarkdown(m.Confidence, edited)+report, m.Clarifications), s.noColor()))
 	s.open(h, m, turns)
@@ -555,6 +564,11 @@ func (s *session) switchModel() {
 		return
 	}
 	s.reconnect(withRunBudget(s.cmd, d))
+	if runSettings(s.cmd, s.d).Report.Images {
+		if err := s.verifyImageSetting(ui.SettingImages, "on"); err != nil {
+			s.say("error: " + err.Error())
+		}
+	}
 }
 
 // reconnect takes up the session's conversation, if a report is open, on
@@ -635,4 +649,22 @@ func savedModels(dir string) (sels []auth.Selection, current bool, err error) {
 		return append([]auth.Selection{cur}, recent...), true, nil
 	}
 	return recent, false, nil
+}
+
+func (s *session) verifyImageSetting(name, value string) error {
+	if name != ui.SettingImages || value != "on" {
+		return nil
+	}
+	a, err := s.d.Assistant()
+	if err != nil {
+		return err
+	}
+	return agent.VerifyVision(s.cmd.Context(), a)
+}
+
+func (s *session) setVerifiedSetting(name, value string) error {
+	if err := s.verifyImageSetting(name, value); err != nil {
+		return err
+	}
+	return setSetting(s.cmd, s.d.Config, name, value)
 }

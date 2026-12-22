@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { basename, dirname, sep } from "node:path";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { Call, RunState, SubAgent } from "./events.ts";
-import type { Digest, Unconfirmed } from "./result.ts";
+import { imageLines, type Digest, type Unconfirmed } from "./result.ts";
 
 export interface OutcomeDetails {
 	status: string;
@@ -370,6 +370,7 @@ export function outcomeLines(d: ResearchDetails, expanded: boolean, t: Theme): s
 	}
 	// Every run with a count says it, an instant one included.
 	if (g?.pdf) lines.push(t.fg("muted", `pdf: ${g.pdf}`));
+	if (g) for (const line of imageLines(g)) lines.push(t.fg("muted", line));
 	if (o.checkpoint) {
 		// The card is all a /research run shows after a stop (no agent turn
 		// follows one): it says how to go on, as the text did.

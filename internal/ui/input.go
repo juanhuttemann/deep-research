@@ -28,6 +28,7 @@ const (
 	KeyE   Key = 'e' // add a sub-topic
 	KeyF   Key = 'f' // turn the follow-up round on or off
 	KeyR   Key = 'r' // rename a sub-topic
+	KeyI   Key = 'i' // include licensed images
 	KeyT   Key = 't' // change the report format
 	KeyX   Key = 'x' // delete a sub-topic
 	KeyEsc Key = 27  // escape: cancel the run
@@ -143,30 +144,8 @@ func (b *byteReader) Raw() bool { return true }
 // keyFromByte maps a raw byte to a Key.
 func keyFromByte(b byte) Key {
 	switch Key(b) {
-	case KeyA:
-		return KeyA
-	case KeyC:
-		return KeyC
-	case KeyP:
-		return KeyP
-	case KeyQ:
-		return KeyQ
-	case KeyD:
-		return KeyD
-	case KeyE:
-		return KeyE
-	case KeyF:
-		return KeyF
-	case KeyR:
-		return KeyR
-	case KeyT:
-		return KeyT
-	case KeyX:
-		return KeyX
-	case KeyEsc:
-		return KeyEsc
-	case KeyCtrlC:
-		return KeyCtrlC
+	case KeyA, KeyC, KeyP, KeyQ, KeyD, KeyE, KeyF, KeyR, KeyI, KeyT, KeyX, KeyEsc, KeyCtrlC:
+		return Key(b)
 	default:
 		// 1-9 pick a topic of the live frame's activity tail.
 		if b >= '1' && b <= '9' {

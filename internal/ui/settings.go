@@ -120,6 +120,7 @@ const (
 	SettingFormat      = "format"
 	SettingWords       = "words"
 	SettingTables      = "tables"
+	SettingImages      = "images"
 	SettingPages       = "pages"
 	SettingClarify     = "clarify"
 	SettingConcurrency = "concurrency"
@@ -130,7 +131,7 @@ const (
 // each at its least, so the run is one search of two pages and one call.
 var instantImplies = map[string]string{
 	SettingClarify: "off", SettingTopics: "1", SettingSources: "2", SettingFollowUps: "off",
-	SettingFormat: "brief", SettingWords: "0", SettingPages: "0", SettingTables: "none", SettingConcurrency: "1",
+	SettingFormat: "brief", SettingWords: "0", SettingPages: "0", SettingTables: "none", SettingImages: "off", SettingConcurrency: "1",
 }
 
 // sourceChoices are the per-sub-agent budgets offered besides auto.
@@ -177,6 +178,7 @@ func settingsAt(rs RunSettings) []Setting {
 			Excludes: SettingWords},
 		{Key: SettingTables, Label: "tables", Help: "How much of the report is in tables. Auto lets the format decide.",
 			Value: cmp.Or(rs.Report.Tables, agent.ReportTables[0]), Opts: plainOptions(agent.ReportTables), Start: true},
+		{Key: SettingImages, Label: "images", Help: "Include licensed, visually checked images from Wikimedia Commons. Requires a vision-capable research model.", Value: onOff(rs.Report.Images), Opts: plainOptions([]string{"off", "on"}), Start: true, Review: true, BriefKey: KeyI},
 		// Not a review setting: by the brief the questions were asked or not.
 		{Key: SettingClarify, Label: "clarify", Help: "Before planning, ask up to three questions when the question leaves open what to research. Auto asks only when it does.",
 			Value: clarifyValue(!rs.NoClarify), Opts: []Option{{Value: "auto", Label: "auto"}, {Value: "off", Label: "off"}}, Start: true},
@@ -436,6 +438,8 @@ func (rs *RunSettings) set(key, v string) error {
 		rs.Report.Words = n
 	case SettingTables:
 		rs.Report.Tables = v
+	case SettingImages:
+		rs.Report.Images = v == "on"
 	case SettingPages:
 		rs.Report.Pages = n
 	case SettingClarify:
@@ -483,6 +487,8 @@ func PlanValue(p *Plan, key string) string {
 		return p.Depth.Key
 	case SettingFollowUps:
 		return onOff(!p.NoFollowUps)
+	case SettingImages:
+		return onOff(p.Report.Images)
 	case SettingFormat:
 		return cmp.Or(p.Report.Format, agent.ReportFormats[0])
 	}
@@ -531,6 +537,10 @@ func ApplyToPlan(p *Plan, key, value string) (*Plan, error) {
 		}
 		np := *p
 		np.Report = r
+		return &np, nil
+	case SettingImages:
+		np := *p
+		np.Report.Images = value == "on"
 		return &np, nil
 	default: // SettingFollowUps
 		np := *p

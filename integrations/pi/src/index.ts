@@ -891,6 +891,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const started = session;
 		const s = await ensureSettings();
 		const { model, label } = resolveModel(ctx, modelName);
+		if (req.kind === "new" && effective(s, req.run.values).images === "on" && model && !model.input.includes("image")) {
+			throw new Error("The selected research model does not accept image input. Choose a vision model or turn images off.");
+		}
 		const reports = await newReportsDir(req.kind === "new" ? req.run.question : "resume");
 		const { value, bridge } = await withEndpoint(ctx, model, signal, (env) =>
 			research({ bin: bin(), settings: s, env, signal, reports, model: label, req, hooks }),

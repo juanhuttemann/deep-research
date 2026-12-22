@@ -170,6 +170,8 @@ export async function startBridge(o: { model: Model<Api>; stream: StreamFn; sign
 		// The endpoint is this bridge on loopback, which names no provider:
 		// drsh names the run "Pi <id> (<provider>)" from OPENAI_MODEL instead.
 		DEEP_RESEARCH_HARNESS: "Pi",
+		...(o.model.baseUrl ? { DEEP_RESEARCH_UPSTREAM_ENDPOINT: o.model.baseUrl } : {}),
+		...(o.model.api ? { DEEP_RESEARCH_UPSTREAM_TRANSPORT: o.model.api } : {}),
 	};
 	bridge.close = () =>
 		new Promise<void>((resolve) => {

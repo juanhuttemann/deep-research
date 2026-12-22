@@ -24,6 +24,7 @@ type PageLink struct {
 // reference index can link thousands.
 const (
 	maxPageLinks       = 100
+	maxImageLinks      = 20
 	maxLinkTextChars   = 120
 	maxLinkContextChar = 160
 )
@@ -37,36 +38,59 @@ func pageLinks(at string, page *ScrapedContent) []PageLink {
 	return ExtractTextLinks(cmp.Or(strings.TrimSpace(page.FinalURL), at), page.Content)
 }
 
+func pageImageLinks(at string, page *ScrapedContent) []string {
+	if len(page.ImageLinks) > 0 {
+		return page.ImageLinks
+	}
+	return extractTextLinksSet(cmp.Or(strings.TrimSpace(page.FinalURL), at), page.Content).imageLinks
+}
+
 // linkSet collects a page's links, one per page linked to, in page order.
 type linkSet struct {
-	base  *url.URL
-	self  string
-	seen  map[string]bool
-	links []PageLink
+	base       *url.URL
+	self       string
+	seen       map[string]bool
+	seenImage  map[string]bool
+	links      []PageLink
+	imageLinks []string
 }
 
 func newLinkSet(base, page *url.URL) *linkSet {
-	return &linkSet{base: base, self: CanonicalURL(page.String()), seen: map[string]bool{}}
+	return &linkSet{
+		base:      base,
+		self:      CanonicalURL(page.String()),
+		seen:      map[string]bool{},
+		seenImage: map[string]bool{},
+	}
 }
 
-// add keeps href when it names another page that could be read.
+// add keeps href when it names another page that could be read, and records
+// Commons file-page URLs separately even when their extension is an image.
 func (s *linkSet) add(href, text, context string) {
-	if len(s.links) >= maxPageLinks {
-		return
-	}
 	u, err := s.base.Parse(strings.TrimSpace(href))
 	if err != nil {
 		return
 	}
 	u.Fragment, u.RawFragment = "", ""
 	target := u.String()
+	if !ReadableTarget(target) {
+		return
+	}
 	key := CanonicalURL(target)
-	if key == s.self || s.seen[key] || !ReadableTarget(target) || notAPage(u) {
+	if commonsFileLink(u) && len(s.imageLinks) < maxImageLinks && !s.seenImage[key] {
+		s.seenImage[key] = true
+		s.imageLinks = append(s.imageLinks, target)
+	}
+	if len(s.links) >= maxPageLinks || key == s.self || s.seen[key] || notAPage(u) {
 		return
 	}
 	s.seen[key] = true
 	s.links = append(s.links, PageLink{URL: target, Text: clipLink(text, maxLinkTextChars),
 		Context: clipLink(context, maxLinkContextChar)})
+}
+
+func commonsFileLink(u *url.URL) bool {
+	return strings.EqualFold(u.Hostname(), "commons.wikimedia.org") && strings.HasPrefix(u.Path, "/wiki/File:")
 }
 
 // ReadableTarget reports whether raw is a web address the readers may fetch.
@@ -115,9 +139,9 @@ func clipLink(s string, limit int) string {
 
 // htmlLinks are the links of content, the part of the page at root that is
 // read, resolved against the page's <base> or its address.
-func htmlLinks(root, content *html.Node, at *url.URL) []PageLink {
+func htmlLinks(root, content *html.Node, at *url.URL) ([]PageLink, []string) {
 	if at == nil {
-		return nil
+		return nil, nil
 	}
 	base := at
 	if n := firstElement(root, "base"); n != nil {
@@ -127,7 +151,7 @@ func htmlLinks(root, content *html.Node, at *url.URL) []PageLink {
 	}
 	w := linkWalker{set: newLinkSet(base, at)}
 	w.walk(content, "")
-	return w.set.links
+	return w.set.links, w.set.imageLinks
 }
 
 type linkWalker struct {
@@ -180,9 +204,13 @@ var (
 // ExtractTextLinks are the links content spells out, Markdown links and bare
 // URLs, relative ones resolved against baseURL.
 func ExtractTextLinks(baseURL, content string) []PageLink {
+	return extractTextLinksSet(baseURL, content).links
+}
+
+func extractTextLinksSet(baseURL, content string) *linkSet {
 	at, err := url.Parse(strings.TrimSpace(baseURL))
 	if err != nil {
-		return nil
+		return &linkSet{}
 	}
 	set := newLinkSet(at, at)
 	heading := ""
@@ -194,7 +222,7 @@ func ExtractTextLinks(baseURL, content string) []PageLink {
 		}
 		addLineLinks(set, line, plain, heading)
 	}
-	return set.links
+	return set
 }
 
 func addLineLinks(set *linkSet, line, plain, heading string) {

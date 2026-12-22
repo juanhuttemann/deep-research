@@ -102,8 +102,9 @@ func Reshape(ctx context.Context, opts Options, path string, m *Meta) (RunResult
 	if err != nil {
 		return ended(ctx, RunResult{}, err)
 	}
-	if !o.JSONL && !o.Quiet {
-		renderer.RenderCard(result, driver.sources, driver.tokens, driver.startTime)
+	if o.Report.Images {
+		result.Images = matchingImages(result.Summary.Report, reshapeImages(o, path, m.Images))
+		result.PDFPages = reportPages(result)
 	}
 	out := BuildMeta(result, sink.TimelineSnapshot(), m.Depth, driver.tokens, driver.sources)
 	out.ReportSpec, out.Clarifications = o.Report, m.Clarifications
@@ -114,6 +115,16 @@ func Reshape(ctx context.Context, opts Options, path string, m *Meta) (RunResult
 	out.ReshapedFrom = &ReshapeSource{Run: RunName(path), ID: RunID(m), Failed: strings.HasPrefix(m.Error, reportFailed)}
 	res := RunResult{Report: result, Plan: &Plan{Question: m.Question, Title: m.Title, Depth: DepthMode{Key: m.Depth}, Report: o.Report}}
 	res.MDPath, res.PDFPath, res.JSONPath, res.ChartPaths = o.writeArtifacts(result, out)
+	if !o.JSONL && !o.Quiet {
+		renderer.RenderCard(result, driver.sources, driver.tokens, driver.startTime)
+	}
 	o.announce(result, res)
 	return res, nil
+}
+
+func reshapeImages(o Options, path string, sel *agent.ImageSelection) *agent.ImageSelection {
+	if o.OutRoot == nil {
+		return LoadReportImages(nil, path, sel)
+	}
+	return LoadReportImages(o.OutRoot, RunName(path), sel)
 }

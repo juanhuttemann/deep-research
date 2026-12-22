@@ -247,6 +247,7 @@ type Hooks struct {
 	RunID     RunIDFunc
 	Info      InfoFunc
 	Plan      PlanFunc
+	Vision    func(context.Context) error
 	Edit      EditFunc
 	Active    ActiveFunc
 	Delete    DeleteFunc
@@ -310,7 +311,7 @@ type SetModelFunc func(id string) (any, error)
 // review setting key to value when key is set: the budget and what a
 // setting changes are worked out where the terminal brief works them out,
 // not again in the page. Any JSON-encodable value.
-type PlanFunc func(plan json.RawMessage, key, value string) (any, error)
+type PlanFunc func(ctx context.Context, plan json.RawMessage, key, value string) (any, error)
 
 // maxLines bounds the replay buffer by line count, not bytes. Events are
 // short (a status line, a URL); the longest is the plan event, a few KB, so
@@ -338,6 +339,8 @@ type Server struct {
 	Info InfoFunc
 	// Plan re-derives an edited plan; nil refuses.
 	Plan PlanFunc
+	// Vision checks vision capability when enabling images; nil allows.
+	Vision func(context.Context) error
 	// Edit applies the page's edit buttons; nil refuses them.
 	Edit EditFunc
 	// Active is the report in effect; nil serves the run's own.
@@ -429,6 +432,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/edit", s.edit)
 	mux.HandleFunc("GET /api/revision/{name}", s.onLive((*Server).revision))
 	mux.HandleFunc("POST /api/plan", s.plan)
+	mux.HandleFunc("POST /api/vision", s.vision)
 	mux.HandleFunc("GET /api/kb/search", s.kbSearch)
 	mux.HandleFunc("GET /api/kb/show", s.kbShow)
 	mux.HandleFunc("GET /api/kb/check", s.kbCheck)
@@ -458,7 +462,7 @@ func NewDir(ctx context.Context, reports string, run RunFunc, h Hooks) (*Server,
 	s.reportsDir = reports
 	s.remove = root.Remove
 	s.RunID = h.RunID
-	s.Ask, s.Chat, s.LastAsked, s.Info, s.Plan, s.Edit, s.Active = h.Ask, h.Chat, h.LastAsked, h.Info, h.Plan, h.Edit, h.Active
+	s.Ask, s.Chat, s.LastAsked, s.Info, s.Plan, s.Vision, s.Edit, s.Active = h.Ask, h.Chat, h.LastAsked, h.Info, h.Plan, h.Vision, h.Edit, h.Active
 	s.Delete = h.Delete
 	s.KBSearch, s.KBShow, s.KBCheck = h.KBSearch, h.KBShow, h.KBCheck
 	s.Models, s.SetModel = h.Models, h.SetModel
@@ -1886,7 +1890,9 @@ func (s *Server) revision(w http.ResponseWriter, r *http.Request) {
 	got, err := withReport(info, report)
 	if !isRunName(name) {
 		// A replay's is for reading: the page can neither edit nor reshape it.
-		maps.DeleteFunc(got, func(key string, _ any) bool { return key != "html" && key != "cited" && key != "markdown" })
+		maps.DeleteFunc(got, func(key string, _ any) bool {
+			return key != "html" && key != "cited" && key != "markdown" && key != "images"
+		})
 	}
 	writeResult(w, got, err)
 }
@@ -2228,13 +2234,23 @@ func (s *Server) plan(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "plan editing is not available", http.StatusNotImplemented)
 		return
 	}
-	got, err := s.Plan(req.Plan, req.Key, req.Value)
+	got, err := s.Plan(r.Context(), req.Plan, req.Key, req.Value)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(got)
+}
+
+func (s *Server) vision(w http.ResponseWriter, r *http.Request) {
+	if s.Vision != nil {
+		if err := s.Vision(r.Context()); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // stop cancels the active run. With ?launch= it cancels that launch and no
@@ -2374,7 +2390,13 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 
 // reportFiles is the reports directory, as the page links into it.
 func (s *Server) reportFiles() http.Handler {
-	return plainTypes(http.StripPrefix("/reports/", http.FileServerFS(noChatLogs{s.reports})))
+	files := plainTypes(http.StripPrefix("/reports/", http.FileServerFS(noChatLogs{s.reports})))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.serveImage(w, r, strings.TrimPrefix(r.URL.Path, "/reports/")) {
+			return
+		}
+		files.ServeHTTP(w, r)
+	})
 }
 
 // sayRun has a response say which run it is of, by its RunID: the page puts a
@@ -2392,6 +2414,9 @@ func sayRun(w http.ResponseWriter, id string) {
 // file of the same second would pass for the one the page has.
 func (s *Server) runFile(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
+	if s.serveImage(w, r, name) {
+		return
+	}
 	if fi, err := fs.Stat(s.reports, name); s.RunID != nil && isReportName(name) && err == nil && fi.Mode().IsRegular() {
 		if data, err := fs.ReadFile(s.reports, name); err == nil {
 			sayRun(w, s.RunID(data))

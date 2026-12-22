@@ -25,8 +25,9 @@ import (
 // Meta is the structured trace written to the .json sidecar: full citations,
 // per-sub-agent research notes, and the full event timeline.
 type Meta struct {
-	Version  string `json:"version"`
-	Question string `json:"question"`
+	Images   *agent.ImageSelection `json:"images,omitempty"`
+	Version  string                `json:"version"`
+	Question string                `json:"question"`
 	// Title is the report's short headline, "" when the run has none.
 	Title     string    `json:"title,omitempty"`
 	Timestamp time.Time `json:"timestamp"`
@@ -232,7 +233,7 @@ func WithConfidence(body, confidence string) string {
 func MarkdownReport(res *agent.ResearchResult) string {
 	body := condStr(res.Summary, "report")
 	return markdownOf(&Meta{
-		Title: res.Title, Question: res.Question, Confidence: condStr(res.Summary, "confidence"),
+		Images: res.Images, Title: res.Title, Question: res.Question, Confidence: condStr(res.Summary, "confidence"),
 		Domains: res.Domains, Clarifications: res.Clarifications,
 		ExecutiveSummary: condStr(res.Summary, "executive"), Report: body,
 		Analysis: res.Analysis, Citations: citations(res, body),
@@ -264,7 +265,7 @@ func markdownOf(m *Meta, snippets bool) string {
 	}
 	sb.WriteString(ReadingMarkdown(m.Clarifications))
 	if body := summaryBody(m.Question, &agent.Summary{Executive: m.ExecutiveSummary, Report: m.Report}); body != "" {
-		sb.WriteString(body)
+		sb.WriteString(WithReportImages(body, m.Images))
 		sb.WriteString("\n\n")
 	}
 
@@ -621,6 +622,7 @@ func citationStatus(f agent.Finding) string {
 // BuildMeta assembles the trace metadata from a result and its event timeline.
 func BuildMeta(res *agent.ResearchResult, timeline []Event, depth string, tokens int, sources int) Meta {
 	m := Meta{
+		Images:           res.Images,
 		Version:          "1",
 		Question:         res.Question,
 		Title:            res.Title,
@@ -874,7 +876,7 @@ func claimRunDir(dir, question string, write func(name string) error) error {
 // named stem itself is a run's folder, or in the way of one. A file that
 // cannot be looked at is an error, not a stem taken or free.
 func stemTaken(stem string) (bool, error) {
-	for _, suffix := range append([]string{""}, runSuffixes...) {
+	for _, suffix := range append([]string{"", ".assets"}, runSuffixes...) {
 		_, err := os.Lstat(stem + suffix)
 		if err == nil {
 			return true, nil
@@ -945,7 +947,7 @@ func claimRunDirInRoot(root *os.Root, question string, write func(name string) e
 }
 
 func stemTakenInRoot(root *os.Root, stem string) (bool, error) {
-	for _, suffix := range append([]string{""}, runSuffixes...) {
+	for _, suffix := range append([]string{"", ".assets"}, runSuffixes...) {
 		_, err := root.Lstat(stem + suffix)
 		if err == nil {
 			return true, nil

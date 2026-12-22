@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/juanhuttemann/deep-research/internal/agent"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -128,6 +129,9 @@ func deleteRun(root *os.Root, name string, want Expected) error {
 			if err != nil {
 				return err
 			}
+			if err := deleteImages(root, name, m.Images); err != nil {
+				return err
+			}
 			// The chat log again at the end: a question answered in another
 			// session is saved until the .json is gone.
 			for _, f := range append(append(owned, charts...), name, ChatLog(name)) {
@@ -244,4 +248,23 @@ func unsharedCharts(root *os.Root, name string, m *Meta) ([]string, error) {
 		out = append(out, file)
 	}
 	return out, nil
+}
+
+// Only manifest-named files are removed, so a user file in an asset
+// directory is retained just like one in the run directory.
+func deleteImages(root *os.Root, name string, sel *agent.ImageSelection) error {
+	if sel == nil {
+		return nil
+	}
+	stem := strings.TrimSuffix(name, ".json")
+	for _, im := range sel.Approved {
+		if !ValidImageFile(im.File, im.Hash) || im.File != filepath.Base(stem)+".assets/image-"+im.Hash+".png" {
+			continue
+		}
+		if err := root.Remove(filepath.Join(filepath.Dir(name), im.File)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	_ = root.Remove(stem + ".assets")
+	return nil
 }

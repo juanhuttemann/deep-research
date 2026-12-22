@@ -1575,7 +1575,7 @@ func TestAskRendersTheAnswer(t *testing.T) {
 func TestPlanEditsGoToThePlanFunc(t *testing.T) {
 	s := New(context.Background(), fstest.MapFS{}, nil)
 	var got struct{ plan, key, value string }
-	s.Plan = func(plan json.RawMessage, key, value string) (any, error) {
+	s.Plan = func(_ context.Context, plan json.RawMessage, key, value string) (any, error) {
 		got.plan, got.key, got.value = string(plan), key, value
 		return map[string]int{"per_topic": 5}, nil
 	}
@@ -1754,7 +1754,7 @@ func TestReportFilesHoldSVGToDrawing(t *testing.T) {
 		}
 	}
 	// The page keeps an image only when the run drew it.
-	if !strings.Contains(pageSource(t), "if (!charts.has(src)) { img.remove(); continue; }") {
+	if !strings.Contains(pageSource(t), "if (!charts.has(src) && !images.has(key)) { img.remove(); continue; }") {
 		t.Error("inert() no longer drops the images the run did not draw")
 	}
 }

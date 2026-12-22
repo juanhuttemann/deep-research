@@ -7,6 +7,17 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Added
 
+- `--images on|off` (`report_images` in `config.yaml`, `DEEP_RESEARCH_REPORT_IMAGES`,
+  start screen `/images`, brief `[i]`, serve and Pi) adds up to four
+  vision-verified, permissively licensed Wikimedia Commons images (public
+  domain, CC0, CC BY, CC BY-SA) directly below checked report paragraphs,
+  with captions, alt text, credits and license/source links. Off by default;
+  enabling requires a vision-capable API model that passes a pixel-input
+  probe before research starts (cached by provider, model and endpoint;
+  Claude Code and OpenCode endpoints are declined). PDF embeds the approved
+  rasters, Markdown links portable `<basename>.assets/` files, JSON keeps
+  provenance and digests without image bytes, and serve restricts image
+  requests to the owning run's approved manifest.
 - `--pages N` asks for a PDF of about N pages, citations included (1-20;
   `report_pages` in `config.yaml`, `DEEP_RESEARCH_REPORT_PAGES`). drsh
   lays out the report's own sections as the PDF will and gives the

@@ -907,6 +907,7 @@ func (w *webTalks) active(root *os.Root, run string) (string, any, string, error
 		if err := oursInRoot(root, "", run, m); err != nil {
 			return "", nil, "", err
 		}
+		m.Images = ui.LoadReportImages(root, run, m.Images)
 		md, view := activeView(m, e.Active())
 		return md, view, ui.RunID(m), nil
 	}
@@ -918,26 +919,34 @@ func (w *webTalks) active(root *os.Root, run string) (string, any, string, error
 	t.ed.Begin()
 	r := t.ed.Active()
 	t.ed.End()
-	md, view := activeView(t.m, r)
+	copyMeta := *t.m
+	copyMeta.Images = ui.LoadReportImages(nil, filepath.Join(w.reports, run), t.m.Images)
+	md, view := activeView(&copyMeta, r)
 	return md, view, ui.RunID(t.m), nil
 }
 
 // activeView is m's report in effect, and how the page shows it: r's, or with
 // none the run's own.
 func activeView(m *ui.Meta, r *ui.Revision) (string, revisionView) {
-	if r == nil {
-		return m.Report, revisionView{Markdown: ui.MetaMarkdown(m), Reshape: shapeSettings(m)}
+	body := m.Report
+	if r != nil {
+		body = r.Report
 	}
-	return r.Report, revisionView{Revision: r.N, Saved: r.Time, MD: r.MD, PDF: r.PDF, Markdown: ui.RevisedMarkdown(m, *r), Reshape: shapeSettings(m)}
+	images := ui.ActiveReportImages(body, m.Images)
+	if r == nil {
+		return ui.WithReportImages(m.Report, images), revisionView{Markdown: ui.MetaMarkdown(m), Reshape: shapeSettings(m), Images: images}
+	}
+	return ui.WithReportImages(r.Report, images), revisionView{Revision: r.N, Saved: r.Time, MD: r.MD, PDF: r.PDF, Markdown: ui.RevisedMarkdown(m, *r), Reshape: shapeSettings(m), Images: images}
 }
 
 // revisionView is the revision in effect as the page shows it: none is
 // the original, whose downloads are the run's own.
 type revisionView struct {
-	Revision int       `json:"revision"`
-	Saved    time.Time `json:"saved,omitzero"`
-	MD       string    `json:"md,omitempty"`
-	PDF      string    `json:"pdf,omitempty"`
+	Revision int                   `json:"revision"`
+	Saved    time.Time             `json:"saved,omitzero"`
+	MD       string                `json:"md,omitempty"`
+	PDF      string                `json:"pdf,omitempty"`
+	Images   *agent.ImageSelection `json:"images,omitempty"`
 	// Markdown is the report in effect as its .md has it, which Copy gives.
 	// The .md itself can be another run's by the time the page reads it.
 	Markdown string `json:"markdown"`

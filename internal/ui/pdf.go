@@ -56,9 +56,10 @@ type pdfLink struct {
 // pdfPage accumulates one page's content-stream operators and links, and
 // the fallback glyphs it draws (pdf_fonts.go), which writePDF embeds.
 type pdfPage struct {
-	ops   strings.Builder
-	links []pdfLink
-	used  map[pdfFace]map[uint16]string
+	rasters []pdfRaster
+	ops     strings.Builder
+	links   []pdfLink
+	used    map[pdfFace]map[uint16]string
 }
 
 // pdfFace is one font resource of an embedded face (ttFont.variant).
@@ -362,15 +363,15 @@ var pdfBuildMu sync.Mutex
 // charts are the run's drawn charts by file name (drawnCharts): an image
 // naming one is drawn as the chart, any other keeps its alt text. sub is the
 // question printed under the report's title by writeTitle, "" for none.
-func buildReportPDF(markdown, sub string, charts map[string]compute.Chart) []byte {
-	pdf, _ := reportPDF(markdown, sub, charts)
+func buildReportPDF(markdown, sub string, charts map[string]compute.Chart, rasters ...map[string]pdfRaster) []byte {
+	pdf, _ := reportPDF(markdown, sub, charts, rasters...)
 	return pdf
 }
 
 // reportPDF is buildReportPDF with the number of pages it has.
-func reportPDF(markdown, sub string, charts map[string]compute.Chart) (pdf []byte, pages int) {
+func reportPDF(markdown, sub string, charts map[string]compute.Chart, rasters ...map[string]pdfRaster) (pdf []byte, pages int) {
 	withRegion(markdown, sub, func() {
-		laid := layoutPDF(subtitled(parsePDFBlocks(markdown, charts), sub != ""))
+		laid := layoutPDF(subtitled(parsePDFBlocks(markdown, charts, rasters...), sub != ""))
 		for i, p := range laid {
 			label := fmt.Sprintf("%d / %d", i+1, len(laid))
 			p.text((pdfPageWidth-pdfWidth(label, fontRegular, 8))/2, pdfMargin/2, fontRegular, 8, pdfGrayText, label)
@@ -432,9 +433,10 @@ func writePDF(pages []*pdfPage) []byte {
 		faces[i] = add("")
 		fonts = append(fonts, fmt.Sprintf("/%s %d 0 R", faceResource(e.font, e.variant), faces[i]))
 	}
-	resources := "<< /Font << " + strings.Join(fonts, " ") + " >> >>"
+	fontResources := "<< /Font << " + strings.Join(fonts, " ") + " >>"
 	kids := make([]string, len(pages))
 	for i, p := range pages {
+		resources := fontResources + rasterResources(p, add) + " >>"
 		contents := add(contentStream(p.ops.String()))
 		var annots []string
 		for _, l := range p.links {

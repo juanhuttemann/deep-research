@@ -74,6 +74,8 @@ report_format: standard
 report_words: 0
 report_pages: 0
 report_tables: auto
+# Licensed Commons images require a vision-capable research model.
+report_images: "off"
 # Searches running at the same time, at most: the sub-agents of a plan with
 # more sub-topics than this queue. It is a ceiling: a run can be given less
 # (--concurrency, /concurrency, the serve page, the Pi extension), never more.

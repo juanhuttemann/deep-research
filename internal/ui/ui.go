@@ -33,6 +33,7 @@ const (
 
 // Options configures a UI-driven research run.
 type Options struct {
+	CapturedImages  *agent.ImageSelection
 	Question        string
 	Assistant       agent.Assistant
 	DepthMode       string     // "quick" | "standard" | "deep" | "instant" | "" (standard)
@@ -141,6 +142,11 @@ func (r RunResult) Paths() []string {
 			paths = append(paths, p)
 		}
 	}
+	if r.Report != nil && r.Report.Images != nil && r.JSONPath != "" {
+		for _, im := range r.Report.Images.Approved {
+			paths = append(paths, filepath.Join(filepath.Dir(r.JSONPath), im.File))
+		}
+	}
 	return paths
 }
 
@@ -187,7 +193,7 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	if plan, cancelled = o.confirmBrief(agent.WithStage(ctx, planStage), input, renderer, plan, interactive); cancelled {
 		return RunResult{Cancelled: true}, nil
 	}
-	if plan, err = o.ready(withCost(plan, planStage), sink); err != nil {
+	if plan, err = o.readyWithVision(agent.WithStage(ctx, planStage), plan, planStage, sink); err != nil {
 		return RunResult{}, err
 	}
 	res := RunResult{Plan: plan}
@@ -202,6 +208,7 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	driver.domains = usable
 	driver.frame = renderer
 	driver.noCheckpoint = o.Replay
+	driver.capturedImages = o.CapturedImages
 	// Only an interactive run has a key reader to take the clicks' reports.
 	renderer.TrackClicks(interactive)
 	if interactive || o.JSONL {
@@ -225,12 +232,6 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	res.Report = result
 	res.Cancelled = false
 
-	// Phase 3: report + exports.
-	// In JSONL mode stdout carries only the structured stream, so the human
-	// report is rendered only when we are not emitting JSONL.
-	if !o.JSONL && !o.Quiet {
-		renderer.RenderReport(result, driver.sources, driver.tokens)
-	}
 	// Snapshot the timeline under the sink's lock so the export never reads
 	// a slice mid-append.
 	m := BuildMeta(result, sink.TimelineSnapshot(), plan.Depth.Key, driver.tokens, driver.sources)
@@ -238,6 +239,12 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	m.Clarifications = plan.Clarifications
 	m.Revisits, m.Replay = driver.Revisits(), &o.Replay
 	res.MDPath, res.PDFPath, res.JSONPath, res.ChartPaths = o.writeArtifacts(result, m)
+	// Phase 3: report + exports.
+	// In JSONL mode stdout carries only the structured stream, so the human
+	// report is rendered only when we are not emitting JSONL.
+	if !o.JSONL && !o.Quiet {
+		renderer.RenderReport(result, driver.sources, driver.tokens)
+	}
 	o.announce(result, res)
 	res.KeysHeld = driver.stopKeys()
 	return res, nil
@@ -270,6 +277,15 @@ func (o Options) finalConcurrency(plan *Plan) int {
 //
 // An instant plan is launched at its least whatever was edited on the way
 // (a plan file, the page's review): instant is every option at its least.
+func (o Options) readyWithVision(ctx context.Context, plan *Plan, stage *agent.Stage, sink *MultiSink) (*Plan, error) {
+	if plan.Report.Images && !o.Replay {
+		if err := agent.VerifyVision(ctx, o.Assistant); err != nil {
+			return nil, err
+		}
+	}
+	return o.ready(withCost(plan, stage), sink)
+}
+
 func (o Options) ready(plan *Plan, sink *MultiSink) (*Plan, error) {
 	// Checked here as well as by the CLI: the brief and the page's review
 	// can switch a run to instant, and an instant answer is unchecked.
@@ -353,6 +369,9 @@ func (errStopped) Error() string { return "stopped before planning" }
 // model call. usable is what the search was confined to; the plan keeps the
 // list as asked.
 func (o Options) scopedPlan(ctx context.Context, sink *MultiSink, ask askFunc) (plan *Plan, usable []string, err error) {
+	if err := o.verifyVision(ctx); err != nil {
+		return nil, nil, err
+	}
 	if o.ClarifyOnly {
 		// The sites are the plan's to check: the stage after this one runs
 		// the same check, and fetched twice each would take twice as long.
@@ -559,11 +578,21 @@ func (o Options) confirmBrief(ctx context.Context, input Input, r *Renderer, pla
 	for {
 		var action int
 		var change string
-		plan, action, change = waitBrief(keys, r, plan)
+		plan, action, change = waitBrief(keys, r, plan, func(np *Plan) error {
+			return o.verifyBriefImages(ctx, np)
+		})
 		switch action {
 		case actionRefine:
+			if err := o.verifyBriefImages(ctx, plan); err != nil {
+				r.SetBriefNote(err.Error())
+				continue
+			}
 			plan = o.refineBrief(ctx, keys, r, plan, change)
 		case actionClarify:
+			if err := o.verifyBriefImages(ctx, plan); err != nil {
+				r.SetBriefNote(err.Error())
+				continue
+			}
 			var stop bool
 			if plan, stop = o.reclarify(ctx, keys, r, plan); stop {
 				return plan, true
@@ -572,6 +601,16 @@ func (o Options) confirmBrief(ctx context.Context, input Input, r *Renderer, pla
 			return plan, action == actionCancel
 		}
 	}
+}
+
+func (o Options) verifyBriefImages(ctx context.Context, plan *Plan) error {
+	if !plan.Report.Images || o.Replay {
+		return nil
+	}
+	if plan.Instant || plan.Depth.IsInstant() {
+		return errors.New("instant runs are text-only: turn images off or select a checked depth")
+	}
+	return agent.VerifyVision(ctx, o.Assistant)
 }
 
 // briefNotes are what the brief says above its keys before the first one:
@@ -805,13 +844,12 @@ func (o Options) keep(path string, err error) string {
 // so none of them finds it before its exports are written. (One that
 // failed is missing; the page renders the report from the .json.)
 func (o Options) saveArtifacts(result *agent.ResearchResult, m Meta) (md, pdf, meta string) {
-	data, merr := json.MarshalIndent(m, "", "  ")
 	claim := func(write func(stem string) error) error { return claimStem(o.OutDir, result.Question, write) }
 	if o.OutRoot != nil {
 		claim = func(write func(stem string) error) error { return claimStemInRoot(o.OutRoot, result.Question, write) }
 	}
 	err := claim(func(stem string) error {
-		md, pdf, meta = o.writeFiles(result, stem, data, merr)
+		md, pdf, meta = o.writeFiles(result, stem, m)
 		return nil
 	})
 	if err != nil {
@@ -824,7 +862,6 @@ func (o Options) saveArtifacts(result *agent.ResearchResult, m Meta) (md, pdf, m
 // (claimRunDir): its charts, its report's exports, then its .json. Its
 // charts are its own, so no other run's save or delete is waited for.
 func (o Options) saveRunDir(result *agent.ResearchResult, m Meta) (md, pdf, meta string, charts []string) {
-	data, merr := json.MarshalIndent(m, "", "  ")
 	claim := func(write func(name string) error) error { return claimRunDir(o.OutDir, result.Question, write) }
 	if o.OutRoot != nil {
 		claim = func(write func(name string) error) error { return claimRunDirInRoot(o.OutRoot, result.Question, write) }
@@ -839,7 +876,7 @@ func (o Options) saveRunDir(result *agent.ResearchResult, m Meta) (md, pdf, meta
 		if cerr != nil {
 			_, _ = fmt.Fprintf(o.Stderr, "warning: could not write the charts: %v\n", cerr)
 		}
-		md, pdf, meta = o.writeFiles(result, name, data, merr)
+		md, pdf, meta = o.writeFiles(result, name, m)
 		return nil
 	})
 	if err != nil {
@@ -852,16 +889,24 @@ func (o Options) saveRunDir(result *agent.ResearchResult, m Meta) (md, pdf, meta
 // writeFiles writes the run's report, PDF and, last, .json at name in the
 // output directory, through OutRoot when it is set. It returns the paths
 // written, "" for each that failed.
-func (o Options) writeFiles(result *agent.ResearchResult, name string, data []byte, merr error) (md, pdf, meta string) {
+func (o Options) writeFiles(result *agent.ResearchResult, name string, m Meta) (md, pdf, meta string) {
 	write := func(rel string, b []byte) error { return writeAtomic(filepath.Join(o.OutDir, rel), b) }
 	if o.OutRoot != nil {
 		write = func(rel string, b []byte) error { return writeAtomicInRoot(o.OutRoot, rel, b) }
 	}
 	base := filepath.Join(o.OutDir, name)
+	result.Images = o.saveImages(name, result.Images)
+	m.Images = result.Images
 	report := MarkdownReport(result)
 	_, sub := ReportTitle(result.Title, result.Question)
 	md = o.keep(base+".md", write(name+".md", []byte(report)))
-	pdf = o.keep(base+".pdf", write(name+".pdf", buildReportPDF(report, sub, drawnCharts(result.Analysis))))
+	pdfData, pages := reportPDF(report, sub, drawnCharts(result.Analysis), imageRasters(result.Images))
+	if result.Images != nil {
+		result.PDFPages = pages
+		m.PDFPages = pages
+	}
+	pdf = o.keep(base+".pdf", write(name+".pdf", pdfData))
+	data, merr := json.MarshalIndent(m, "", "  ")
 	if merr == nil {
 		merr = write(name+".json", data)
 	}
@@ -881,7 +926,7 @@ func (o Options) announce(result *agent.ResearchResult, res RunResult) {
 	case o.JSONL:
 		// The event stream owns the writer; nothing human-readable joins it.
 	case o.Quiet:
-		_, _ = fmt.Fprintf(o.Stdout, "%s\n", FormatMarkdown(o.Stdout, WithReading(result.Summary.Report, result.Clarifications), o.NoColor))
+		_, _ = fmt.Fprintf(o.Stdout, "%s\n", FormatMarkdown(o.Stdout, WithReading(WithReportImages(result.Summary.Report, result.Images), result.Clarifications), o.NoColor))
 	default:
 		if o.Bell != nil {
 			o.Bell(fmt.Sprintf("Research complete: %s", OneLine(result.Question)))
@@ -916,7 +961,11 @@ func (o Options) withDefaults() Options {
 // waitBrief drives the brief confirmation loop. It returns the final plan and
 // the action: actionLaunch, actionCancel, actionClarify, or actionRefine with
 // the change asked for.
-func waitBrief(in Input, r *Renderer, plan *Plan) (*Plan, int, string) {
+func waitBrief(in Input, r *Renderer, plan *Plan, check ...func(*Plan) error) (*Plan, int, string) {
+	var checkFn func(*Plan) error
+	if len(check) > 0 {
+		checkFn = check[0]
+	}
 	// Draw the brief before blocking on a key. Without this the loop waits on
 	// an empty screen, with nothing to say a plan exists or that Enter runs it.
 	r.RenderBrief(plan)
@@ -952,17 +1001,38 @@ func waitBrief(in Input, r *Renderer, plan *Plan) (*Plan, int, string) {
 			plan = deleteTopic(in, r, plan, k.Rest)
 			r.RenderBrief(plan)
 		default:
-			// A review setting's key moves it to its next choice, through the
-			// same ApplyToPlan the serve page's review uses; other keys do
-			// nothing.
-			if s, ok := briefSetting(k.Key); ok {
-				if np, err := ApplyToPlan(plan, s.Key, nextChoice(plan, s)); err == nil {
-					plan = np
-				}
-				r.RenderBrief(plan)
-			}
+			plan = applyBriefSetting(r, plan, k.Key, checkFn)
 		}
 	}
+}
+
+func applyBriefSetting(r *Renderer, plan *Plan, key Key, check func(*Plan) error) *Plan {
+	s, ok := briefSetting(key)
+	if !ok {
+		return plan
+	}
+	// A review setting's key moves it to its next choice, through the same
+	// ApplyToPlan the serve page's review uses.
+	np, err := ApplyToPlan(plan, s.Key, nextChoice(plan, s))
+	if err != nil {
+		if s.Key == SettingImages {
+			r.SetBriefNote(err.Error())
+		}
+		r.RenderBrief(plan)
+		return plan
+	}
+	if check != nil {
+		if err := check(np); err != nil {
+			r.SetBriefNote(err.Error())
+			r.RenderBrief(plan)
+			return plan
+		}
+		if s.Key == SettingImages {
+			r.SetBriefNote("")
+		}
+	}
+	r.RenderBrief(np)
+	return np
 }
 
 // nextChoice is the choice of s the brief's key moves plan to. A plan that

@@ -700,7 +700,7 @@ func TestWebInfoServesTheConfiguredSettings(t *testing.T) {
 // on the plan as --plan reads it.
 func TestWebPlanAppliesTheReviewSetting(t *testing.T) {
 	raw := json.RawMessage(`{"question":"q","depth":{"key":"quick"},"pinned_per_topic":9,"sub_topics":[{"name":"a"},{"name":"b"}]}`)
-	got, err := webPlan(raw, "mode", "deep")
+	got, err := webPlan(context.Background(), nil, raw, "mode", "deep")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -718,7 +718,7 @@ func TestWebPlanAppliesTheReviewSetting(t *testing.T) {
 	if s, ok := ui.SettingFor(p.Settings, "mode"); !ok || s.Value != "deep" {
 		t.Errorf("review settings = %+v, want mode at deep", p.Settings)
 	}
-	if _, err := webPlan(raw, "topics", "2"); err == nil {
+	if _, err := webPlan(context.Background(), nil, raw, "topics", "2"); err == nil {
 		t.Error("a start-only setting was applied to a plan on review")
 	}
 }

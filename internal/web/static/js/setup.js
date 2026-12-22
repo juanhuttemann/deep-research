@@ -127,6 +127,30 @@ function setStart(k, v) {
     drawStart();
   }
   showChanged();
+  if (k === "images") {
+    if (v === "on") verifyStartVision();
+    else { visionSeq++; visionCheck = Promise.resolve(true); }
+  }
+}
+let visionCheck = Promise.resolve(true), visionSeq = 0;
+function verifyStartVision() {
+  const seq = ++visionSeq;
+  const p = (async () => {
+    try {
+      const r = await fetch("/api/vision", { method: "POST" });
+      if (seq !== visionSeq) return true;
+      if (r.ok || r.status === 404 || r.status === 501) return true;
+      $("msg").textContent = (await r.text()).trim() || "Vision verification failed.";
+      const st = startList.find(s => s.key === "images");
+      startSettings.images = "off";
+      if (st && st.value === "on") chosen.add("images"); else chosen.delete("images");
+      drawStart();
+      showChanged();
+      return false;
+    } catch { return true; }
+  })();
+  visionCheck = p;
+  return p;
 }
 let maxRevisits = 10;
 // takeSettings puts the settings as served now in the form. One the reader
@@ -315,7 +339,12 @@ async function pickModel(id) {
     // A note says the pick is not what a run will use: it stays to be read.
     if (!list.note) showModels(false);
     $("setup-model").focus();
-    loadSetup();
+    await loadSetup();
+    if (typeof recheckBriefImages === "function" && typeof brief !== "undefined" && brief && !brief.instant && brief.report?.images) {
+      await recheckBriefImages();
+    } else if (startSettings.images === "on") {
+      await verifyStartVision();
+    }
   } catch (e) {
     for (const b of rows) b.disabled = false;
     modelsFailed(e instanceof TypeError ? "The server did not answer." : e.message);
@@ -439,6 +468,7 @@ async function launchQuestion() {
   }
   // The configuration may have changed since the page was loaded.
   await freshSetup();
+  if (startSettings.images === "on" && !await unlessCancelled(visionCheck)) return;
   const body = {
     question: $("q").value.trim(),
     settings: startSettings,

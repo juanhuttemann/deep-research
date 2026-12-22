@@ -2048,3 +2048,37 @@ test("[cancel-confirm] a reshape, which keeps no searches, cancels on one click"
   await expect.poll(() => posts.length).toBe(1);
   await expect(page.locator('[data-feature="cancel-confirm"]')).toBeHidden();
 });
+
+test("[report-images] only approved local image markup remains, with the image outcome in the header", async ({ page }) => {
+  const hash = "a".repeat(64);
+  const file = "ice.assets/image-" + hash + ".png";
+  await openSaved(page, { images: { approved: [{ file, sha256: hash, verdict: "approved" }] } }, {
+    html: '<p>Ice floats.</p><img src="' + file + '" alt="Ice illustration"><img src="https://example.org/tracker.png"><img src="other.assets/image-' + hash + '.png"><p>Illustration credit</p>'
+  });
+  await expect(page.locator("#image-status")).toHaveText("Images: 1 approved");
+  await expect(page.locator("#report img")).toHaveCount(1);
+  await expect(page.locator("#report img")).toHaveAttribute("src", "/reports/" + encodeURIComponent(file));
+  await expect(page.locator("#report")).toContainText("Illustration credit");
+
+  const spaced = "Bridge report.assets/image-" + hash + ".png";
+  await openSaved(page, { images: { approved: [{ file: spaced, sha256: hash, verdict: "approved" }] } }, {
+    html: '<p>Ice floats.</p><img src="Bridge%20report.assets/image-' + hash + '.png" alt="Spaced illustration">'
+  });
+  await expect(page.locator("#report img")).toHaveCount(1);
+  await expect(page.locator("#report img")).toHaveAttribute("src", "/reports/" + encodeURIComponent(spaced));
+
+  await openSaved(page, { images: { approved: [{ file, sha256: hash, verdict: "approved" }] } }, {
+    images: { reason: "some captured images are missing or invalid" },
+    html: "<p>Ice floats.</p>"
+  });
+  await expect(page.locator("#image-status")).toHaveText("Images: 0 approved; some captured images are missing or invalid");
+  await expect(page.locator("#report img")).toHaveCount(0);
+
+  await openSaved(page, { images: { approved: [{ file, sha256: hash, verdict: "approved" }] } }, {
+    revision: 1,
+    images: { reason: "some captured image anchors changed" },
+    html: "<p>Ice floats. Edited paragraph without original image.</p>"
+  });
+  await expect(page.locator("#image-status")).toHaveText("Images: 0 approved; some captured image anchors changed");
+  await expect(page.locator("#report img")).toHaveCount(0);
+});

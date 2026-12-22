@@ -24,7 +24,8 @@ type ReportSpec struct {
 	// included; 0 leaves it to Format or Words. It is the other way to ask
 	// for a length, so a spec never has both: the explanation's word budget
 	// is derived from it when the report is written, from the real layout.
-	Pages int `json:"pages,omitempty"`
+	Pages  int  `json:"pages,omitempty"`
+	Images bool `json:"images,omitempty"`
 }
 
 // ReportFormats are the format presets, the standard one first.
@@ -73,5 +74,5 @@ func (s ReportSpec) Normalized() (ReportSpec, error) {
 	if t == ReportTables[0] {
 		t = ""
 	}
-	return ReportSpec{Format: f, Words: s.Words, Tables: t, Pages: s.Pages}, nil
+	return ReportSpec{Format: f, Words: s.Words, Tables: t, Pages: s.Pages, Images: s.Images}, nil
 }

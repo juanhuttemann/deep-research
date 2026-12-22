@@ -198,3 +198,12 @@ test("a length given puts the other's configured value at auto on screen, as drs
 	const both = effective(configured, { words: "800", pages: "10" });
 	assert.deepEqual([both.words, both.pages], ["800", "10"]);
 });
+
+test("image setting is off by default and an explicit instant request is refused", () => {
+	assert.equal(get("images").value, "off");
+	assert.equal(settingArg(get("images"), "on"), "--images=on");
+	assert.equal(parseCommandArgs(s, "--images on Bridge mechanics").values.images, "on");
+	assert.equal(fromParams(s, { images: "on" }).images, "on");
+	assert.throws(() => parseCommandArgs(s, "--mode instant --images on Bridge mechanics"), /text-only/);
+	assert.throws(() => fromParams(s, { mode: "instant", images: "on" }), /text-only/);
+});

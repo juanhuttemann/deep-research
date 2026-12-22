@@ -47,6 +47,36 @@ func TestHTMLExtractionKeepsBodyLinks(t *testing.T) {
 	}
 }
 
+func TestHTMLExtractionRetainsCommonsFileLinksSeparately(t *testing.T) {
+	at, _ := url.Parse("https://en.example/bridges")
+	body := `<main><p>See <a href="https://commons.wikimedia.org/wiki/File:Suspension_bridge.jpg">photo</a> and <a href="https://commons.wikimedia.org/wiki/File:Diagram.png#mediaviewer">diagram</a>.</p><p><a href="https://en.example/other.jpg">local image</a></p></main>`
+	p, err := extractHTML(body, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Links) != 0 {
+		t.Fatalf("binary/file links leaked into follow-up Links: %+v", p.Links)
+	}
+	want := []string{
+		"https://commons.wikimedia.org/wiki/File:Suspension_bridge.jpg",
+		"https://commons.wikimedia.org/wiki/File:Diagram.png",
+	}
+	if !slices.Equal(p.ImageLinks, want) {
+		t.Fatalf("ImageLinks = %q, want %q", p.ImageLinks, want)
+	}
+
+	got := pageImageLinks("https://en.example/bridges", &ScrapedContent{
+		Content: "Check [bridge](https://commons.wikimedia.org/wiki/File:Text_bridge.jpg) and https://commons.wikimedia.org/wiki/File:Bare.png.",
+	})
+	wantText := []string{
+		"https://commons.wikimedia.org/wiki/File:Text_bridge.jpg",
+		"https://commons.wikimedia.org/wiki/File:Bare.png",
+	}
+	if !slices.Equal(got, wantText) {
+		t.Fatalf("pageImageLinks = %q, want %q", got, wantText)
+	}
+}
+
 func TestHTMLExtractionResolvesAgainstBase(t *testing.T) {
 	at, _ := url.Parse("https://docs.example/guide/")
 	p, err := extractHTML(`<head><base href="/v2/"></head><main><p>Read <a href="setup">setup</a>.</p></main>`, at)

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/juanhuttemann/deep-research/internal/compute"
@@ -56,6 +57,18 @@ func (p *pdfPage) disc(cx, cy, r float64, rgb string) {
 // image is an image in the report: a chart the run drew becomes a block of
 // its own; anything else keeps its alt text, as before.
 func (p *pdfParser) image(dest string) bool {
+	key := strings.TrimSpace(dest)
+	r, ok := p.rasters[key]
+	if !ok {
+		if unescaped, err := url.PathUnescape(key); err == nil {
+			r, ok = p.rasters[unescaped]
+		}
+	}
+	if ok {
+		p.blocks = append(p.blocks, pdfBlock{kind: blockRaster, raster: &r, indent: p.indent})
+		p.cur = -1
+		return true
+	}
 	c, ok := p.charts[strings.TrimSpace(dest)]
 	if !ok {
 		return false

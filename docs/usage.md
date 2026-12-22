@@ -130,6 +130,7 @@ prompts. Commands with an inline value work there (`/mode deep`,
 | `--words N` | `0` | target words for the explanation, at most 6000; `0` leaves it to `--format` or `--pages` |
 | `--pages N` | `0` | target PDF pages including citations, 1–20; `0` leaves it to `--format` or `--words` ([Report length in pages](#report-length-in-pages)) |
 | `--tables auto\|none\|some\|many` | `auto` | how much of the report is tables |
+| `--images on\|off` | `off` | include licensed Commons images; the chosen model must pass a pixel-input probe |
 | `--clarify auto\|off` | `auto` | ask up to three questions first when needed ([Clarifying questions](#clarifying-questions)) |
 | `--concurrency N` | `0` | searches at once, 1 up to the configured `concurrency` (`0` takes it); below 3 also limits model calls. Not with `--replay` |
 | `--effort LEVEL` | `auto` | cap every phase's reasoning: `auto`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` ([Reasoning effort](configuration.md#reasoning-effort)). Overrides a plan's or checkpoint's |
@@ -1014,3 +1015,32 @@ on snippets says so beside its confidence. For fuller evidence, use the
 built-in reader (`drsh setup scraper --scraper direct`, or
 `DEEP_RESEARCH_SCRAPER=direct`), and LiteParse for PDFs
 ([services.md](services.md#reading-pdfs-with-liteparse-optional)).
+
+### Report images
+
+Use `drsh -p "How do suspension bridges carry loads?" --images on` to request
+illustrations, or choose images in the start screen or brief. The setting
+is also available in serve and Pi. Set `report_images: "on"` or
+`DEEP_RESEARCH_REPORT_IMAGES=on` to enable it by default. Instant lookup
+stays text-only and refuses an explicit images-on request.
+
+The research model must recognize a generated pixel challenge before
+planning or research. Successful probes are cached in the configuration
+directory for the selected provider, model and endpoint. Claude Code and
+OpenCode endpoints are declined for image runs. Doctor shows vision status
+and probes when images are enabled. A run may spend one probe request and
+up to twelve visual verdict calls, plus ordinary retry and image download
+time. The run can finish with zero approved images.
+
+Commons file metadata supplies reuse permission and creator credit. The
+accepted licenses are public domain, CC0, CC BY and CC BY-SA. The chosen
+image must pass raster checks and a visual judgment against a passage of the
+checked report. Images are illustrations of that passage. The manifest
+records the source, permission metadata, caption, alt text, digest and
+selection outcomes. PDF embeds the approved pixels. Markdown references
+local files in the report's `<basename>.assets/` folder. Keep this folder
+beside the Markdown when copying or moving it. JSON contains provenance
+and relative filenames, without image bytes. Revisions and replay reuse
+captured assets only for paragraphs that still match, and omit missing or
+changed images. The serve page loads the approved local assets; the terminal
+and Pi can show the captions, credits and file paths.

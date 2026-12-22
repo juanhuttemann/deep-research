@@ -180,3 +180,9 @@ DRSH_BIN=/path/to/drsh npm test   # bridge tests run that drsh offline
 
 `make pi`, from the repo root, builds drsh and runs all three. To try a
 clone: `pi install ./integrations/pi`.
+
+Optional report illustrations are available with `/research --images on <question>`
+or the research tool's `images` setting. The selected research model must
+accept pixel input and pass drsh's vision probe. The PDF embeds approved
+licensed images; keep the Markdown's adjacent asset folder when moving it.
+Images are off by default.

@@ -78,6 +78,9 @@ type ScrapedContent struct {
 	// Links are the pages the text links to (see PageLink). They travel
 	// beside Content, which holds no link targets from the built-in reader.
 	Links []PageLink
+	// ImageLinks holds bounded Commons file-page URLs linked from the page,
+	// retained separately from Links so image URLs stay out of follow-up reads.
+	ImageLinks []string
 	// fromData marks a built-in reading taken from the page's data because
 	// its markup held no text (see readPageData). A rendering scraper sees
 	// the page a browser shows, so a read that can use one prefers it.
@@ -643,6 +646,8 @@ type SearchFinding struct {
 	Reader string
 	// Links are the fetched page's links, none for a search snippet.
 	Links []PageLink
+	// ImageLinks holds bounded Commons file-page URLs linked from the page.
+	ImageLinks []string
 }
 
 // readable drops the results whose own URL no reader may fetch
@@ -954,7 +959,7 @@ func (s *SearchTools) directRead(ctx context.Context, url, engine string, fresh 
 	}
 	sig.Status = "ok"
 	final := cmp.Or(strings.TrimSpace(page.FinalURL), url)
-	return &SearchFinding{Title: page.Title, Content: page.Content, URL: final, Engine: engine, Reader: page.Reader, Links: pageLinks(final, page)}, sig
+	return &SearchFinding{Title: page.Title, Content: page.Content, URL: final, Engine: engine, Reader: page.Reader, Links: pageLinks(final, page), ImageLinks: pageImageLinks(final, page)}, sig
 }
 
 // revisitRead is directRead's fetch. It always tries the built-in direct reader
@@ -1278,6 +1283,7 @@ func (s *SearchTools) fetch(ctx context.Context, r SearchResult) (SearchFinding,
 	}
 	title, content, reader := r.Title, r.Content, ""
 	var links []PageLink
+	var imageLinks []string
 	signal := SourceSignal{URL: r.URL, Domain: DomainOf(r.URL), Status: "ok"}
 	scraped, err := s.body(ctx, r)
 	// A 200 with an empty body is a page the scraper could not read (JS-only,
@@ -1293,6 +1299,7 @@ func (s *SearchTools) fetch(ctx context.Context, r SearchResult) (SearchFinding,
 		}
 		content, reader = scraped.Content, scraped.Reader
 		links = pageLinks(r.URL, scraped)
+		imageLinks = pageImageLinks(r.URL, scraped)
 	case strings.TrimSpace(content) != "":
 		// Scraping failed but the search snippet survives: keep it and flag
 		// the source as degraded rather than dropping it.
@@ -1307,5 +1314,5 @@ func (s *SearchTools) fetch(ctx context.Context, r SearchResult) (SearchFinding,
 	// snippet-only one included, and the report printed it beside each
 	// citation. How the source was obtained is the signal's status; how far
 	// it can be trusted depends on the claim it is cited for.
-	return SearchFinding{Title: title, Content: content, URL: r.URL, Engine: r.Engine, Reader: reader, Links: links}, signal
+	return SearchFinding{Title: title, Content: content, URL: r.URL, Engine: r.Engine, Reader: reader, Links: links, ImageLinks: imageLinks}, signal
 }

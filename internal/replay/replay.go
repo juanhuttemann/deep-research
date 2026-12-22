@@ -26,8 +26,9 @@ import (
 
 // Trace is one recorded run.
 type Trace struct {
-	Version  int    `json:"version"`
-	Question string `json:"question"`
+	Images   *agent.ImageSelection `json:"images,omitempty"`
+	Version  int                   `json:"version"`
+	Question string                `json:"question"`
 	// Mode and Sources are the run's depth tier and per-sub-agent source
 	// budget: a replay at another budget would cut the recorded results
 	// differently and no longer see the same evidence.
@@ -1136,4 +1137,23 @@ func setCalls(a agent.Assistant, f func(string, agent.CallState)) {
 	}); ok {
 		s.SetCalls(f)
 	}
+}
+
+func (r *Recorder) VerifyVision(ctx context.Context) error {
+	return agent.VerifyVision(ctx, r.Assistant)
+}
+func (r *Recorder) InspectImage(ctx context.Context, prompt string, data []byte, mime string) (string, error) {
+	return agent.InspectImage(ctx, r.Assistant, prompt, data, mime)
+}
+func (r *Resumer) VerifyVision(ctx context.Context) error {
+	return agent.VerifyVision(ctx, r.Assistant)
+}
+func (r *Resumer) InspectImage(ctx context.Context, prompt string, data []byte, mime string) (string, error) {
+	return agent.InspectImage(ctx, r.Assistant, prompt, data, mime)
+}
+
+func (r *Recorder) SetImages(images *agent.ImageSelection) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.trace.Images = images
 }

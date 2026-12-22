@@ -514,3 +514,48 @@ test("a configuration that no longer loads says why, and recovers", async ({ pag
   await expect(page.locator("#setup-model .v")).toHaveText("model-a");
   await expect(page.locator("#msg")).toHaveText("");
 });
+
+test("serve brief validates vision when enabling images and when switching models", async ({ page }) => {
+  const srv = { models: saved(), settings: [depth] };
+  await serveModels(page, srv);
+  await page.unroute("**/api/plan");
+  await page.route("**/api/plan", route => {
+    const req = route.request().postDataJSON();
+    const p = { ...req.plan };
+    if (req.key === "images") {
+      if (req.value === "on" && srv.models[0].id === "b") {
+        return route.fulfill({ status: 400, body: "vision unsupported for model-b\n" });
+      }
+      p.report = { ...(p.report || {}), images: req.value === "on" };
+    }
+    const imgVal = p.report?.images ? "on" : "off";
+    return route.fulfill({
+      json: {
+        ...p,
+        per_topic: 3,
+        settings: [{ key: "images", label: "images", value: imgVal, choices: [{ value: "off", label: "off" }, { value: "on", label: "on" }] }],
+      },
+    });
+  });
+
+  const plan = { question: "q", depth: { key: "standard", label: "Standard" }, max_sources: 6, sub_topics: [{ id: "1", name: "Basins", query: "tidal basins" }] };
+  await page.evaluate(p => {
+    const at = new Date().toISOString();
+    handle({ type: "start", time: at, question: "q", plan_only: true });
+    handle({ type: "plan", plan: p });
+    handle({ type: "done", time: at, status: "complete" });
+  }, plan);
+  await expect(page.locator("#brief")).toBeVisible();
+  await page.locator("#review-settings label", { hasText: "on" }).click();
+  await expect(page.locator("#b-images-on")).toBeChecked();
+
+  await page.locator("#setup-model").click();
+  await page.locator(".model-row").nth(1).click();
+  await expect(page.locator("#setup-model .v")).toHaveText("model-b");
+  await expect(page.locator("#brief-msg")).toHaveText("vision unsupported for model-b");
+  await expect(page.locator("#b-images-off")).toBeChecked();
+
+  await page.locator("#review-settings label", { hasText: "on" }).click();
+  await expect(page.locator("#brief-msg")).toHaveText("vision unsupported for model-b");
+  await expect(page.locator("#b-images-off")).toBeChecked();
+});

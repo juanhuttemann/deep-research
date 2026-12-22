@@ -973,8 +973,9 @@ func (r *Renderer) briefHead() []string {
 		// The per-sub-agent figure is what the reader asked for with --sources
 		// and what each branch actually gets, so a run budget that reduced the
 		// request is visible in the brief instead of only in the run.
-		r.briefSettingsRow(),
+
 	)
+	head = append(head, r.briefSettingsRows()...)
 	head = append(head, r.briefPagesRows()...)
 	return append(head,
 		"",
@@ -1073,10 +1074,10 @@ func (r *Renderer) briefFoot() []string {
 	return append(out, "")
 }
 
-// briefSettingsRow is the plan's review settings, from the same list the
+// briefSettingsRows is the plan's review settings, from the same list the
 // serve page's review draws, then the budget they come to.
-func (r *Renderer) briefSettingsRow() string {
-	row := ""
+func (r *Renderer) briefSettingsRows() []string {
+	var groups []string
 	for _, s := range ReviewSettings(r.plan) {
 		o, _ := s.Option(s.Value)
 		label := o.Label
@@ -1085,12 +1086,21 @@ func (r *Renderer) briefSettingsRow() string {
 		if len(o.Implies) > 0 && o.Note != "" {
 			label += " (" + o.Note + ")"
 		}
-		row += fmt.Sprintf("  %s  %s ", r.T.dim(s.Label), label)
+		groups = append(groups, fmt.Sprintf("  %s  %s ", r.T.dim(s.Label), label))
 	}
-	row += fmt.Sprintf("  %s  %d   %s  %d",
+	groups = append(groups, fmt.Sprintf("  %s  %d   %s  %d",
 		r.T.dim("max sources"), r.plan.MaxSources,
-		r.T.dim("per sub-agent"), r.plan.PerTopic())
-	return row
+		r.T.dim("per sub-agent"), r.plan.PerTopic()))
+	var rows []string
+	row := ""
+	for _, group := range groups {
+		if row != "" && dispWidth(row+group) > r.width {
+			rows = append(rows, row)
+			row = ""
+		}
+		row += group
+	}
+	return append(rows, row)
 }
 
 // briefPagesRows is the plan's page target on a row of its own under the
@@ -1603,6 +1613,9 @@ func (r *Renderer) reportLines() []string {
 		if note := PDFPagesNote(r.result.PDFPages, s.PagesAsked, s.CutOff); note != "" {
 			out = append(out, "  "+r.T.dim("pdf")+"  "+clip(note, r.width-9))
 		}
+	}
+	if status := imageStatus(r.result.Images); status != "" {
+		out = append(out, "  "+clip(status, r.width-4))
 	}
 	out = append(out,
 		"",

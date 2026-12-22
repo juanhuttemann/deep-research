@@ -84,6 +84,7 @@ const (
 	blockRule
 	blockTable
 	blockChart
+	blockRaster
 	// blockSubtitle is the question under a report's title, drawn smaller
 	// and grey. It is marked by the caller (subtitled), never guessed from
 	// the Markdown: a revision's italic provenance note follows the title
@@ -120,6 +121,7 @@ type pdfBlock struct {
 	runs   []pdfRun
 	rows   [][][]pdfRun // table rows of cells, header first
 	chart  *compute.Chart
+	raster *pdfRaster
 }
 
 // pdfParser walks the Markdown AST into blocks. A list item contributes one
@@ -138,12 +140,16 @@ type pdfParser struct {
 	linksLeft    map[string]int // links to each destination not yet walked
 	refs         bool           // inside the report's source list (writeCitations)
 	charts       map[string]compute.Chart
+	rasters      map[string]pdfRaster
 }
 
-func parsePDFBlocks(markdown string, charts map[string]compute.Chart) []pdfBlock {
+func parsePDFBlocks(markdown string, charts map[string]compute.Chart, rasters ...map[string]pdfRaster) []pdfBlock {
 	src := []byte(markdown)
 	doc := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader(src))
 	p := &pdfParser{src: src, cur: -1, linksLeft: map[string]int{}, charts: charts}
+	if len(rasters) > 0 {
+		p.rasters = rasters[0]
+	}
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if l, ok := n.(*ast.Link); ok && entering {
 			p.linksLeft[linkDestination(l)]++
@@ -619,6 +625,9 @@ func layOut(blocks []pdfBlock) *pdfLayout {
 			// the heading behind when the figure moves to the next page.
 			l.room(pdfChartHeight(pdfChartParts(*chart, width)[0], width) + float64(len(lines))*size*1.3 + size*1.35 + 20)
 		}
+		if b.kind == blockRaster {
+			l.reserveRasterCaption(blocks, i)
+		}
 		l.block(b)
 	}
 	return l
@@ -686,6 +695,8 @@ func (l *pdfLayout) block(b pdfBlock) {
 		l.table(b, left)
 	case blockChart:
 		l.chart(b, left)
+	case blockRaster:
+		l.raster(b, left)
 	case blockSubtitle:
 		l.subtitle(b, left)
 	default:

@@ -1,0 +1,247 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/juanhuttemann/deep-research/internal/agent"
+	"github.com/juanhuttemann/deep-research/internal/config"
+	"github.com/juanhuttemann/deep-research/internal/tools"
+	"github.com/juanhuttemann/deep-research/internal/ui"
+)
+
+type doctorVisionStub struct {
+	agent.Assistant
+	probes int
+	status string
+	fail   bool
+}
+
+func (d *doctorVisionStub) VisionStatus() string { return d.status }
+func (d *doctorVisionStub) VerifyVision(context.Context) error {
+	d.probes++
+	if d.fail {
+		return errors.New("probe rejected")
+	}
+	d.status = "verified"
+	return nil
+}
+func (d *doctorVisionStub) InspectImage(context.Context, string, []byte, string) (string, error) {
+	return "", nil
+}
+
+func TestVisionDoctorOnlyProbesWhenImagesEnabled(t *testing.T) {
+	stub := &doctorVisionStub{status: "verified"}
+	c := visionDoctor(context.Background(), Deps{
+		Config:    config.Config{},
+		Assistant: func() (agent.Assistant, error) { return stub, nil },
+	})
+	if !c.OK || c.Detail != "verified" || stub.probes != 0 {
+		t.Fatalf("off with cached status = %+v (probes=%d)", c, stub.probes)
+	}
+
+	stub = &doctorVisionStub{status: "unverified", fail: true}
+	c = visionDoctor(context.Background(), Deps{
+		Config:    config.Config{Report: agent.ReportSpec{Images: true}},
+		Assistant: func() (agent.Assistant, error) { return stub, nil },
+	})
+	if c.OK || stub.probes != 1 || !strings.Contains(c.Fix, "report_images") {
+		t.Fatalf("on with failing probe = %+v (probes=%d)", c, stub.probes)
+	}
+}
+
+func TestInstantModeRefusesExplicitImagesFlag(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", t.TempDir())
+	t.Setenv("OPENAI_API_KEY", "test-key")
+	var out, errOut bytes.Buffer
+	cmd := New(func() (Deps, error) {
+		return Deps{
+			Config:    config.Config{Config: agent.Config{SearchEngine: "searxng", SearXNGURL: "https://search.example"}},
+			Assistant: func() (agent.Assistant, error) { return &doctorVisionStub{}, nil },
+		}, nil
+	})
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetArgs([]string{"-p", "What is Go?", "--mode", "instant", "--images", "on", "--reports", dir})
+	err := cmd.Execute()
+	if err == nil || !strings.Contains(err.Error(), "text-only") {
+		t.Fatalf("err = %v, want text-only refusal", err)
+	}
+}
+
+func writeImageRunFixture(t *testing.T, dir string) (path, rel string, data []byte, m *ui.Meta) {
+	t.Helper()
+	para := "A suspension bridge carries the deck from vertical hangers connected to the main cables, which pass over towers."
+	data = []byte("valid-png-bytes-fixture")
+	hash := fmt.Sprintf("%x", sha256.Sum256(data))
+	rel = "bridge.assets/image-" + hash + ".png"
+	if err := os.MkdirAll(filepath.Join(dir, "bridge.assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, rel), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m = &ui.Meta{
+		Version:   "1",
+		Question:  "How do suspension bridges carry load?",
+		Timestamp: time.Now(),
+		Report:    para,
+		Images: &agent.ImageSelection{Approved: []agent.ReportImage{{
+			CommonsImage: tools.CommonsImage{
+				Title:      "Bridge.png",
+				Artist:     "Example author",
+				Source:     "https://commons.wikimedia.org/wiki/File:Bridge.png",
+				Asset:      "https://upload.wikimedia.org/full.png",
+				License:    "CC BY 4.0",
+				LicenseURL: "https://creativecommons.org/licenses/by/4.0/",
+			},
+			File:    rel,
+			Hash:    hash,
+			Anchor:  para,
+			Caption: "Bridge cable geometry",
+			Alt:     "Suspension bridge diagram",
+			Verdict: "approved",
+		}}},
+	}
+	path = filepath.Join(dir, "bridge.json")
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path, rel, data, m
+}
+
+func TestReopenedRunShowsValidatedImagesAndOmitsTampered(t *testing.T) {
+	dir := t.TempDir()
+	path, rel, data, m := writeImageRunFixture(t, dir)
+	reopenOut := func() string {
+		cmd := New(func() (Deps, error) { return Deps{}, nil })
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(&bytes.Buffer{})
+		newSession(cmd, Deps{}, false).reopen(path)
+		return out.String()
+	}
+
+	got := reopenOut()
+	for _, want := range []string{rel, "Bridge cable geometry", "Example author", "CC BY 4.0", "1 approved"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("reopened report missing %q:\n%s", want, got)
+		}
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, rel), []byte("tampered"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tampered := reopenOut()
+	if strings.Contains(tampered, rel) || strings.Contains(tampered, "Bridge cable geometry") {
+		t.Fatalf("tampered asset remained in reopened report:\n%s", tampered)
+	}
+	if !strings.Contains(tampered, "some captured images are missing or invalid") {
+		t.Fatalf("tampered asset status missing:\n%s", tampered)
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, rel), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ui.SaveRevision(path, m, 0, "A revised summary without the original paragraph.", "rewrote"); err != nil {
+		t.Fatal(err)
+	}
+	revised := reopenOut()
+	if strings.Contains(revised, rel) || strings.Contains(revised, "Bridge cable geometry") {
+		t.Fatalf("unanchored image remained in revised reopened report:\n%s", revised)
+	}
+	if !strings.Contains(revised, "0 approved; some captured image anchors changed") {
+		t.Fatalf("revised anchor omission status missing:\n%s", revised)
+	}
+}
+
+func TestReopenPreservesManifestAcrossRevisionUndo(t *testing.T) {
+	dir := t.TempDir()
+	path, rel, _, m := writeImageRunFixture(t, dir)
+	if _, _, err := ui.SaveRevision(path, m, 0, "A revised summary without the original paragraph.", "rewrote"); err != nil {
+		t.Fatal(err)
+	}
+	d := editCmdDeps("https://example.invalid/v1")
+	sess := newSession(New(func() (Deps, error) { return d, nil }), d, false)
+	var out bytes.Buffer
+	sess.cmd.SetOut(&out)
+	sess.cmd.SetErr(&bytes.Buffer{})
+	sess.reopen(path)
+	if sess.chat == nil {
+		t.Fatal("reopen did not open conversation editor")
+	}
+	if len(sess.chat.m.Images.Approved) != 1 || sess.chat.m.Images.Reason != "" {
+		t.Fatalf("reopen mutated editor manifest: %+v", sess.chat.m.Images)
+	}
+	sess.editCommand("/undo")
+	if _, _, err := ui.SaveRevision(path, sess.chat.m, 2, m.Report, "restored"); err != nil {
+		t.Fatal(err)
+	}
+	restoredMD, err := os.ReadFile(filepath.Join(dir, "bridge.r2.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(restoredMD), rel) || !strings.Contains(string(restoredMD), "Bridge cable geometry") {
+		t.Fatalf("restored revision export omitted valid image:\n%s", restoredMD)
+	}
+}
+
+func TestActiveViewValidatesDiskAssetsAndRevisionAnchors(t *testing.T) {
+	dir := t.TempDir()
+	path, rel, _, m := writeImageRunFixture(t, dir)
+	if _, _, err := ui.SaveRevision(path, m, 0, "A revised summary without the original paragraph.", "rewrote"); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	talks := &webTalks{reports: dir}
+	md, viewRaw, _, err := talks.active(root, "bridge.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := viewRaw.(revisionView)
+	if strings.Contains(md, rel) || view.Images == nil || len(view.Images.Approved) != 0 || !strings.Contains(view.Images.Reason, "anchors changed") {
+		t.Fatalf("active view after revision = %+v md=%q", view.Images, md)
+	}
+}
+
+func TestWebPlanRejectsUnverifiedImages(t *testing.T) {
+	stub := &doctorVisionStub{status: "unverified", fail: true}
+	load := func() (Deps, error) {
+		return Deps{Assistant: func() (agent.Assistant, error) { return stub, nil }}, nil
+	}
+	raw := json.RawMessage(`{"question":"Bridge mechanics","depth":{"key":"standard"},"sub_topics":[{"name":"Mechanics"}]}`)
+	if _, err := webPlan(context.Background(), load, raw, ui.SettingImages, "on"); err == nil {
+		t.Fatal("accepted unverified images=on in serve brief")
+	}
+	if stub.probes != 1 {
+		t.Fatalf("probes = %d, want 1", stub.probes)
+	}
+
+	stub.fail = false
+	got, err := webPlan(context.Background(), load, raw, ui.SettingImages, "on")
+	if err != nil {
+		t.Fatalf("verified model rejected: %v", err)
+	}
+	b, _ := json.Marshal(got)
+	if !strings.Contains(string(b), `"images":true`) {
+		t.Fatalf("expected images enabled in plan: %s", b)
+	}
+}

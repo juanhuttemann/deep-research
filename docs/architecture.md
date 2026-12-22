@@ -1293,3 +1293,16 @@ Prompts ask for at most three concise conclusions and keep supporting detail
 in claims. The opening no longer repeats blocked conclusion prose; the audit retains it, while the explanation
 states material limitations in reader terms. The summarizer adds explanatory
 substance without repeating the opening or narrating the pipeline.
+
+### Optional report images
+
+`tools.CommonsClient` fetches bounded Commons file metadata and validates
+reuse rights and raster bytes using the public-address HTTP client.
+`agent.Vision` provides the model's pixel probe and single visual verdict
+call through the existing provider, rate limiter and spending counters.
+`ui.Driver` chooses candidates and validates paragraph anchors after the
+checked report is written. The run's manifest keeps provenance and
+digests. The export writer owns local assets, and PDF consumes only
+manifest-approved raster bytes. Replay and revisions load those bytes
+through the recorded path and hash. Serve checks the same filename and hash
+at its image endpoint.

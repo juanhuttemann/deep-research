@@ -30,7 +30,7 @@ func searchDetail(query string, res *tools.SearchResults) *ResearchDetail {
 		Known:    res.Known,
 	}
 	for i, f := range res.Findings {
-		det.Findings[i] = Finding{Query: query, Title: f.Title, Content: f.Content, URL: f.URL, Confidence: f.Confidence, Reader: f.Reader, Links: f.Links}
+		det.Findings[i] = Finding{Query: query, Title: f.Title, Content: f.Content, URL: f.URL, Confidence: f.Confidence, Reader: f.Reader, Links: f.Links, ImageLinks: f.ImageLinks}
 	}
 	return det
 }
@@ -334,7 +334,7 @@ func (a *impl) urlReader() *tools.SearchTools {
 func readDetail(query string, f *tools.SearchFinding, sig SourceSignal) *ResearchDetail {
 	det := &ResearchDetail{Signals: []SourceSignal{sig}}
 	if f != nil {
-		det.Findings = []Finding{{Query: query, Title: cmp.Or(f.Title, f.URL), Content: f.Content, URL: f.URL, Reader: f.Reader, Links: f.Links}}
+		det.Findings = []Finding{{Query: query, Title: cmp.Or(f.Title, f.URL), Content: f.Content, URL: f.URL, Reader: f.Reader, Links: f.Links, ImageLinks: f.ImageLinks}}
 	}
 	return det
 }

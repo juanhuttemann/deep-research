@@ -34,6 +34,8 @@ test("the bridge answers only its own run", async () => {
 		assert.equal(b.env.OPENAI_BASE_URL, b.baseURL);
 		// Without it drsh's reports said "via 127.0.0.1", the bridge's address.
 		assert.equal(b.env.DEEP_RESEARCH_HARNESS, "Pi");
+		assert.equal(b.env.DEEP_RESEARCH_UPSTREAM_ENDPOINT, model.baseUrl);
+		assert.equal(b.env.DEEP_RESEARCH_UPSTREAM_TRANSPORT, model.api);
 		assert.ok(b.baseURL.startsWith("http://127.0.0.1:"));
 	} finally {
 		await b.close();
@@ -384,6 +386,27 @@ test("a client that stops reading holds the stream back instead of filling memor
 		assert.ok(produced < total / 2, `the provider was read ${produced} of ${total} events ahead of a client that stopped reading`);
 		req.destroy();
 		res.destroy();
+	} finally {
+		await b.close();
+	}
+});
+
+drshTest("an image-enabled plan probes pixels through the Pi bridge before it plans", async () => {
+	const calls: Call[] = [];
+	const b = await startBridge({ model, stream: fakeStream(() => ({ text: "I can read images." }), calls) });
+	try {
+		const out = await promisify(execFile)(drsh, [
+			"--jsonl", "--prompt=Bridge mechanics", "--plan-only", "--clarify=off", "--images=on",
+			`--reports=${tempDir("drsh-reports-")}`,
+		], { env: { ...isolated(), ...b.env }, timeout: 60_000 }).then(r => r.stdout, e => e.stdout as string);
+		assert.equal(calls.length, 1, "only the vision probe may be sent");
+		const message = calls[0].context.messages.at(-1);
+		assert.ok(message?.role === "user" && Array.isArray(message.content));
+		assert.ok(message.content.some(part => part.type === "image" && part.mimeType === "image/png" && part.data.length > 0));
+		const events = out.trim().split("\n").map(line => JSON.parse(line));
+		assert.equal(events.at(-1).status, "failed");
+		assert.match(events.at(-1).detail, /vision probe/);
+		assert.ok(!events.some(e => e.type === "plan"));
 	} finally {
 		await b.close();
 	}

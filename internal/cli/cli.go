@@ -95,6 +95,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	root.Flags().Int("words", 0, "the report's explanation in about this many words (0 = the --format's); sets --pages to auto")
 	root.Flags().Int("pages", 0, fmt.Sprintf("the PDF in about this many pages, citations included, 1-%d (0 = auto); a target the"+
 		" report meets only where the evidence has that much to say; sets --words to auto", agent.MaxReportPages))
+	root.Flags().String("images", "off", "include licensed, vision-verified report images: on | off")
 	root.Flags().String("tables", "auto", "how much of the report is in tables: auto (the --format's) | none | some | many")
 	root.Flags().String("clarify", "auto", "before planning, ask what the question leaves open: auto (only when it does) | off")
 	root.Flags().Int("concurrency", 0, "searches at once, 1 up to the configured concurrency (0 = that value); below 3 it also limits model calls")
@@ -127,7 +128,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	// flags as well would leave two answers to each, and a replay carries
 	// its recorded plan.
 	for _, other := range []string{"prompt", "replay", "mode", "sources", "depth", "plan-only", "topics", "no-follow-ups",
-		"format", "words", "pages", "tables", "clarify", "clarify-only", "answers"} {
+		"format", "words", "pages", "tables", "images", "clarify", "clarify-only", "answers"} {
 		root.MarkFlagsMutuallyExclusive("plan", other)
 	}
 	root.MarkFlagsMutuallyExclusive("plan-only", "replay")
@@ -153,7 +154,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	// A checkpoint carries the question, the confirmed plan, its tier and
 	// budget, and the searches already made.
 	for _, other := range []string{"prompt", "replay", "plan", "plan-only", "mode", "sources", "depth", "domains",
-		"topics", "no-follow-ups", "format", "words", "pages", "tables", "clarify", "clarify-only", "answers"} {
+		"topics", "no-follow-ups", "format", "words", "pages", "tables", "images", "clarify", "clarify-only", "answers"} {
 		root.MarkFlagsMutuallyExclusive("resume", other)
 	}
 	refineFlag(root)
@@ -431,7 +432,8 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 					LastAsked: ui.LastAsked,
 					RunID:     webRunID,
 					Info:      webInfo(shown),
-					Plan:      webPlan,
+					Plan:      webPlanHook(shown),
+					Vision:    func(ctx context.Context) error { return verifyWebVision(ctx, shown) },
 					Models:    models.list,
 					SetModel:  models.pick,
 					Pin:       webPin(load),
@@ -529,7 +531,13 @@ func webInfo(load func() (Deps, error)) web.InfoFunc {
 // webPlan is the page review's edit: the plan read as --plan reads it, the
 // setting applied as the terminal brief's key applies it, and the budget
 // per sub-agent the brief shows.
-func webPlan(raw json.RawMessage, key, value string) (any, error) {
+func webPlanHook(load func() (Deps, error)) web.PlanFunc {
+	return func(ctx context.Context, raw json.RawMessage, key, value string) (any, error) {
+		return webPlan(ctx, load, raw, key, value)
+	}
+}
+
+func webPlan(ctx context.Context, load func() (Deps, error), raw json.RawMessage, key, value string) (any, error) {
 	p, err := ui.ReadPlan(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
@@ -538,12 +546,32 @@ func webPlan(raw json.RawMessage, key, value string) (any, error) {
 		if p, err = ui.ApplyToPlan(p, key, value); err != nil {
 			return nil, err
 		}
+		if p.Report.Images && !p.Instant && !p.Depth.IsInstant() {
+			if err := verifyWebVision(ctx, load); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return struct {
 		*ui.Plan
 		PerTopic int          `json:"per_topic"`
 		Settings []ui.Setting `json:"settings"`
 	}{p, p.PerTopic(), ui.ReviewSettings(p)}, nil
+}
+
+func verifyWebVision(ctx context.Context, load func() (Deps, error)) error {
+	if load == nil {
+		return nil
+	}
+	d, err := load()
+	if err != nil {
+		return err
+	}
+	a, err := pickAssistant(d)
+	if err != nil {
+		return err
+	}
+	return agent.VerifyVision(ctx, a)
 }
 
 // pinnedDeps is the context key of what webPin loaded.
@@ -823,6 +851,13 @@ func reportSpec(cmd *cobra.Command, base ui.ReportSpec) (ui.ReportSpec, error) {
 	}
 	if cmd.Flags().Changed("tables") {
 		base.Tables, _ = cmd.Flags().GetString("tables")
+	}
+	if cmd.Flags().Changed("images") {
+		v, _ := cmd.Flags().GetString("images")
+		if v != "on" && v != "off" {
+			return base, errors.New("--images must be on or off")
+		}
+		base.Images = v == "on"
 	}
 	return base.Normalized()
 }
@@ -1190,6 +1225,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 		SearchOff:       searchOff(d, st),
 		Report:          rs.Report,
 		Replay:          st.replay,
+		CapturedImages:  replayImages(cmd, st),
 		Concurrency:     effectiveConcurrency(cmd, d, st),
 		// A flag given with a plan already went on it; an instant run's
 		// implied 1 goes on with its plan.
@@ -1764,6 +1800,7 @@ func writeTrace(cmd *cobra.Command, rec *replay.Recorder, res *ui.RunResult) {
 	}
 	if res.Report != nil {
 		rec.SetStages(res.Report.Stages)
+		rec.SetImages(res.Report.Images)
 	}
 	path := stem + ".trace.json"
 	write := func() error { return rec.Write(path) }
@@ -1877,7 +1914,9 @@ func printResult(cmd *cobra.Command, result *agent.ResearchResult, printed bool)
 		// Summary.Report here produced two different "reports" for one run:
 		// -o silently dropped the title, the confidence line and every
 		// citation the artifact carried.
-		if err := os.WriteFile(out, []byte(ui.MarkdownReport(result)), 0o644); err != nil {
+		copy := *result
+		copy.Images = ui.ImagesForOutput(out, result.Images)
+		if err := os.WriteFile(out, []byte(ui.MarkdownReport(&copy)), 0o644); err != nil {
 			return fmt.Errorf("write output: %w", err)
 		}
 		// The report links its charts by name: they go beside it.
@@ -1891,7 +1930,7 @@ func printResult(cmd *cobra.Command, result *agent.ResearchResult, printed bool)
 		return nil
 	}
 	noColor, _ := cmd.Flags().GetBool("no-color")
-	body := ui.WithConfidence(ui.WithReading(result.Summary.Report, result.Clarifications), result.Summary.Confidence)
+	body := ui.WithConfidence(ui.WithReading(ui.WithReportImages(result.Summary.Report, result.Images), result.Clarifications), result.Summary.Confidence)
 	fmt.Fprintf(cmd.OutOrStdout(), "\n%s\n", ui.FormatMarkdown(cmd.OutOrStdout(), body, noColor))
 	return nil
 }
@@ -1911,6 +1950,7 @@ func runDoctor(cmd *cobra.Command, d Deps, domains []string) error {
 	}
 	progress, stop := doctorSpinner(cmd.ErrOrStderr())
 	checks := agent.Diagnose(cmd.Context(), d.Config.Config, progress)
+	checks = append(checks, visionDoctor(cmd.Context(), d))
 	if len(domains) > 0 {
 		progress("checking domains")
 		checks = append(checks, agent.DiagnoseDomains(cmd.Context(), d.Config.Config, domains)...)
@@ -2035,7 +2075,7 @@ func callBudget(webSearch bool) string {
 // spent.
 func checkStart(cmd *cobra.Command, d Deps, question string, st start) ([]ui.Revisit, error) {
 	if err := cmp.Or(checkRefine(cmd, st), checkRun(cmd, d, question), checkConcurrency(cmd, d, st),
-		checkInstant(cmd, d, st), checkReplayRevisits(cmd, st), checkBudget(cmd, d)); err != nil {
+		checkInstantImages(cmd, d, st), checkInstant(cmd, d, st), checkReplayRevisits(cmd, st), checkBudget(cmd, d)); err != nil {
 		return nil, err
 	}
 	return resolveRevisits(cmd)
@@ -2134,4 +2174,52 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+func checkInstantImages(cmd *cobra.Command, d Deps, st start) error {
+	on := runSettings(cmd, d).Instant()
+	if st.plan != nil {
+		on = st.plan.Instant || st.plan.Depth.IsInstant()
+	}
+	v, _ := cmd.Flags().GetString("images")
+	if on && (v == "on" || st.plan != nil && st.plan.Report.Images) {
+		return errors.New("instant runs are text-only: turn images off or select a checked depth")
+	}
+	return nil
+}
+
+func replayImages(cmd *cobra.Command, st start) *agent.ImageSelection {
+	if !st.replay || st.trace == nil {
+		return nil
+	}
+	path, _ := cmd.Flags().GetString("replay")
+	return ui.LoadReportImages(nil, strings.TrimSuffix(path, ".trace.json")+".json", st.trace.Images)
+}
+
+func visionDoctor(ctx context.Context, d Deps) agent.Check {
+	check := agent.Check{Name: "vision", OK: true, Detail: "unverified (images off)"}
+	if d.Assistant == nil {
+		return check
+	}
+	a, err := d.Assistant()
+	if err != nil {
+		if d.Config.Report.Images {
+			check.OK = false
+			check.Detail = err.Error()
+		}
+		return check
+	}
+	if v, ok := a.(interface{ VisionStatus() string }); ok {
+		check.Detail = v.VisionStatus()
+	}
+	if d.Config.Report.Images {
+		if err := agent.VerifyVision(ctx, a); err != nil {
+			check.OK = false
+			check.Detail = err.Error()
+			check.Fix = "choose a vision-capable API model or turn report_images off"
+		} else {
+			check.Detail = "verified"
+		}
+	}
+	return check
 }

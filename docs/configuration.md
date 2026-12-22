@@ -78,6 +78,7 @@ setup choices.
 | `OPENAI_BASE_URL` | LLM endpoint (any OpenAI-compatible API) | `https://openrouter.ai/api/v1` |
 | `OPENAI_MODEL` | model | `openrouter/free` |
 | `DEEP_RESEARCH_HARNESS` | set by a host program that answers drsh's model calls locally (the Pi extension sets `Pi`); reports name the model `Pi <id> (<provider>)`. Not for drsh alone | — |
+| `DEEP_RESEARCH_UPSTREAM_ENDPOINT`, `DEEP_RESEARCH_UPSTREAM_TRANSPORT` | the harness's stable upstream endpoint and transport (`baseUrl` and `api` in Pi), used to key the cached vision probe independently of the loopback bridge port. Not for drsh alone | — |
 | `SEARXNG_URL` | one URL, a comma-separated list, `auto` (public instances) or `off` | `auto` |
 | `FIRECRAWL_URL` | Firecrawl instance; a trailing slash is ignored | — (built-in reader) |
 | `FIRECRAWL_API_KEY` | hosted Firecrawl token when none is stored | — |
@@ -245,6 +246,7 @@ wins over the file. If the file seems ignored, check
 | `report_words` | `0` | target words, at most 6000; `0` leaves it to the format |
 | `report_pages` | `0` | target PDF pages including citations, 1–20; `0` leaves it to the format or `report_words`. Setting both `report_words` and `report_pages` refuses to load ([Report length in pages](usage.md#report-length-in-pages)) |
 | `report_tables` | `auto` | `auto`, `none`, `some` or `many` |
+| `report_images` | `off` | `on` includes up to four licensed, visually verified Commons images in checked research reports; requires a vision-capable API model |
 | `clarify` | `auto` | ask clarifying questions when needed (`auto`) or never (`off`) |
 | `concurrency` | `3` | most searches at once, and the ceiling for per-run `--concurrency`; below 3 it also caps model calls (otherwise up to 8). Old name `parallelism` (`DEEP_RESEARCH_PARALLELISM`) still works |
 | `update_check` | `true` | daily check for a newer release ([usage](usage.md#the-is-available-line)) |

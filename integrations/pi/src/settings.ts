@@ -177,6 +177,7 @@ export function fromParams(settings: Setting[], params: Record<string, unknown>)
 		}
 		out[s.key] = str;
 	}
+	checkImages(settings,out);
 	return out;
 }
 
@@ -245,6 +246,7 @@ export function parseCommandArgs(settings: Setting[], input: string): CommandArg
 		out.values[s.key] = value;
 	}
 	out.question = rest.join(" ");
+	checkImages(settings,out.values);
 	return out;
 }
 
@@ -302,4 +304,8 @@ export function completions(settings: Setting[], prefix: string): Completion[] {
 		return opts.filter((o) => o.label.startsWith(last || "--"));
 	}
 	return [];
+}
+
+function checkImages(settings: Setting[], values: Record<string,string>): void {
+ if(values.images === "on" && implied(settings,values).images === "off") throw new Error("instant runs are text-only: turn images off or select a checked depth");
 }

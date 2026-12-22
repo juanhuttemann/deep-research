@@ -20,10 +20,12 @@ import (
 // a MultiSink. It runs the research sub-topics in parallel, tracks running
 // token / source counters, and surfaces human-in-the-loop directives.
 type Driver struct {
-	Agent       agent.Assistant
-	Sink        *MultiSink
-	Input       Input
-	Concurrency int
+	imageSource    imageSource
+	capturedImages *agent.ImageSelection
+	Agent          agent.Assistant
+	Sink           *MultiSink
+	Input          Input
+	Concurrency    int
 
 	now func() time.Time
 	// frame is the live frame the keys act on: a shows or hides its
@@ -495,6 +497,18 @@ func (d *Driver) releaseTerminal() {
 
 // Run drives the full pipeline for plan and returns the final research result.
 func (d *Driver) Run(ctx context.Context, plan *Plan) (*agent.ResearchResult, error) {
+	if plan.Report.Images && plan.Instant {
+		return nil, fmt.Errorf("instant runs are text-only: turn images off or select a checked depth")
+	}
+	if plan.Report.Images && !d.noCheckpoint {
+		if err := agent.VerifyVision(ctx, d.Agent); err != nil {
+			return nil, err
+		}
+	}
+	return d.run(ctx, plan)
+}
+
+func (d *Driver) run(ctx context.Context, plan *Plan) (*agent.ResearchResult, error) {
 	d.startTime = d.now()
 	// Esc cancels the run, which needs a context the key reader can cancel.
 	// Without deriving one here d.cancel stays nil and the key does nothing.
@@ -585,10 +599,19 @@ func (d *Driver) Run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 	if summary.Confidence == "" || checkedDown(analysis, fc, checkErr) {
 		summary.Confidence = runConfidence(analysis, fc, checkErr)
 	}
+	return d.finishChecked(ctx, plan, summary, analysis, fc, findings, checkErr), nil
+}
+
+func (d *Driver) finishChecked(ctx context.Context, plan *Plan, summary *agent.Summary, analysis *agent.Analysis, fc *agent.FactCheckResult, findings []agent.Finding, checkErr error) *agent.ResearchResult {
+	var images *agent.ImageSelection
+	if plan.Report.Images {
+		images = d.selectImages(ctx, plan, summary, findings, checkErr)
+	}
 	return d.finish(&agent.ResearchResult{
+		Images:   images,
 		Question: plan.Question, Title: plan.Title, Findings: findings, Analysis: analysis, FactCheck: fc, Summary: summary,
 		Clarifications: plan.Clarifications,
-	}), nil
+	})
 }
 
 // writeReport is the Summarize phase: the report call on the checked
@@ -1426,7 +1449,7 @@ func mergeFindings(in []agent.Finding) []agent.Finding {
 		}
 		// The reader goes with the text it read.
 		if f.Status == "ok" && m.Status != "ok" {
-			m.Content, m.Status, m.Reader, m.Links = f.Content, f.Status, f.Reader, f.Links
+			m.Content, m.Status, m.Reader, m.Links, m.ImageLinks = f.Content, f.Status, f.Reader, f.Links, f.ImageLinks
 		}
 	}
 	return out
