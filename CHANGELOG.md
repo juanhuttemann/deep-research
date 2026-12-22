@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.65.1] - 2026-12-21
+
 ### Fixed
 
 - Answers saved from the serve page when a plan fails stay in the reports
