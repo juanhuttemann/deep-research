@@ -27,6 +27,8 @@ var pictures = []struct {
 	{"docs/images/pi-cover.svg", drawPi},
 	{"docs/images/pi-gallery.svg", drawGallery},
 	{sitePage, drawSite},
+	{"site/favicon.svg", drawFavicon},
+	{"site/og.svg", drawOG},
 }
 
 func main() {

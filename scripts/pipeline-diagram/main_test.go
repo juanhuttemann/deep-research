@@ -38,7 +38,7 @@ func TestSVGIsCurrent(t *testing.T) {
 // TestPNGIsCurrent fails when a PNG is not a whole picture made from the
 // checked-in SVG, whose digest png.mjs writes into it.
 func TestPNGIsCurrent(t *testing.T) {
-	for _, name := range []string{"docs/images/pi-cover", "docs/images/pi-gallery"} {
+	for _, name := range []string{"docs/images/pi-cover", "docs/images/pi-gallery", "site/og"} {
 		sum := sha256.Sum256(read(t, name+".svg"))
 		b := read(t, name+".png")
 		if _, err := png.Decode(bytes.NewReader(b)); err != nil {
@@ -47,6 +47,24 @@ func TestPNGIsCurrent(t *testing.T) {
 		if !bytes.Contains(b, []byte("svg-sha256\x00"+hex.EncodeToString(sum[:]))) {
 			t.Errorf("%s.png is stale: run make diagram", name)
 		}
+	}
+}
+
+// TestFaviconIsCurrent holds the favicon's PNG and .ico to the checked-in
+// favicon.svg: the touch icon is a whole PNG, and both PNGs inside the .ico
+// carry the SVG's digest.
+func TestFaviconIsCurrent(t *testing.T) {
+	sum := sha256.Sum256(read(t, "site/favicon.svg"))
+	mark := []byte("svg-sha256\x00" + hex.EncodeToString(sum[:]))
+	touch := read(t, "site/apple-touch-icon.png")
+	if _, err := png.Decode(bytes.NewReader(touch)); err != nil {
+		t.Errorf("apple-touch-icon.png: %v", err)
+	}
+	if !bytes.Contains(touch, mark) {
+		t.Error("site/apple-touch-icon.png is stale: run make diagram")
+	}
+	if n := bytes.Count(read(t, "site/favicon.ico"), mark); n != 2 {
+		t.Errorf("site/favicon.ico holds %d images of the current favicon, want 2: run make diagram", n)
 	}
 }
 

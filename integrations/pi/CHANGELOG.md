@@ -8,6 +8,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Changed
+
+- The package's homepage on npm and pi.dev is drsh's site, <https://drsh.app>.
+
 ## [0.19.3] - 2026-12-21
 
 ### Security
