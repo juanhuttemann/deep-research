@@ -542,7 +542,14 @@ to the checked decision.
   from a second font resource of the same face (`ttFont.variant`), with its
   own `/ToUnicode`; aliased character IDs are not used, since pdf.js gives
   a CID past the face's glyph count no width. `/ActualText` is not used:
-  pdf.js ignores it and MuPDF dropped the text it covered.
+  pdf.js ignores it and MuPDF dropped the text it covered. A string whose
+  first glyph is a combining mark (a stretch's word-final vowel, first in
+  display order) opens with a blank glyph of no advance that copies out as
+  U+200F (`withRTLLead`): MuPDF places a mark where the glyph drawn before
+  it ends, with that glyph's direction, and without it moved the vowel to
+  the start of the line. pdf.js skips that glyph, and still cuts such a
+  vowel off: a glyph whose text has a nonspacing mark sets no position,
+  so the next one is compared with the previous string's end.
   Indic text (`ui/pdf_indic.go`) is shaped by
   `github.com/go-text/typesetting`, a pure-Go port of HarfBuzz: its fonts
   need contextual lookups `pdf_gsub.go` does not read. A shaped syllable's

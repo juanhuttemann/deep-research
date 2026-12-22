@@ -144,6 +144,12 @@ func pdfDrawnStrings(t *testing.T, pdf []byte) []string {
 	return out
 }
 
+// withoutRTLMarks is s without the right-to-left marks the page draws
+// before a string that opens with a vowel (withRTLLead).
+func withoutRTLMarks(s string) string {
+	return strings.ReplaceAll(s, string(rtlMark), "")
+}
+
 func reversed(s string) string {
 	r := []rune(s)
 	slices.Reverse(r)

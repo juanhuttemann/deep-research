@@ -349,11 +349,40 @@ func (p *pdfPage) rtlRun(at []float64, y float64, s pdfSeg, refs []pdfGlyphRef, 
 		lo++
 	}
 	if lo < end {
-		draw(lo, end)
+		p.glyphs(at[lo], y, s.font, s.size, s.ink, withRTLLead(refs[lo:end]))
 	}
 	for k := lo; k > start; k-- {
 		draw(k-1, k)
 	}
+}
+
+// rtlMark is what the glyph withRTLLead draws before a string copies
+// out as: U+200F RIGHT-TO-LEFT MARK.
+const rtlMark = '\u200F'
+
+// withRTLLead is a right-to-left string's glyphs, in display order, with a
+// blank glyph of no advance that copies out as a right-to-left mark before
+// them when the first is a combining mark: the last of the string in
+// logical order, a word-final vowel or point. MuPDF puts a mark where the
+// glyph drawn before it ends, on its line, and gives it that glyph's
+// direction, wherever that glyph is: after a bullet, a number or a Latin
+// word the mark was left out of the string's reversal, or on the line of
+// the bullet when the letters after it began another, and copied out at
+// the start of the line. The right-to-left mark is a letter for MuPDF,
+// drawn where the string starts, so the vowel follows it there, right to
+// left; it copies out, invisible, after the vowel. pdf.js skips such a
+// glyph, and still sets the vowel apart: see docs/usage.md.
+func withRTLLead(refs []pdfGlyphRef) []pdfGlyphRef {
+	first := refs[0]
+	if first.tt == nil || first.copied != 0 || !isMark(first.r) {
+		return refs
+	}
+	gid, ok := first.tt.blank(string(rtlMark))
+	if !ok {
+		return refs
+	}
+	lead := pdfGlyphRef{font: first.font, tt: first.tt, gid: gid, r: rtlMark, variant: first.variant, ok: true}
+	return append([]pdfGlyphRef{lead}, refs...)
 }
 
 // rtlStrings cuts a right-to-left piece's glyphs, in display order, into

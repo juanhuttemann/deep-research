@@ -2222,12 +2222,14 @@ positioning for the script, they are centred over the letter.
 
 Text copied from a right-to-left line reads in its written order, Latin
 words and numbers in their place. Viewers differ in the details: MuPDF
-(and viewers built on it) copies the text as written, but for a vowel mark
-on the last letter before a Latin word, a number or the line's end, which
-it moves to the start of its word or to the end of the line above. pdf.js
-(Firefox and others) moves such a mark too, to the start of its word or
-onto a line of its own above, also drops the spaces where the direction
-changes (`המספר2026ומילה`) and puts a space before each vowel mark.
+(and viewers built on it) copies the text as written. When a vowel mark is
+on the last letter before a Latin word, a number or the line's end, the
+copied text also has an invisible right-to-left mark (U+200F) after it,
+which keeps the vowel on its letter. pdf.js (Firefox and others) moves
+such a vowel to the start of the line or onto a line of its own, drops
+the spaces where the direction changes (`המספר2026ומילה`) and puts a space
+before a vowel mark at the end of a word. No PDF drawing fixes this in
+pdf.js without putting a visible character into MuPDF's copied text.
 
 Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada,
 Malayalam and Sinhala are typeset as the font says (its OpenType GSUB and

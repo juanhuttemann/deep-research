@@ -7979,7 +7979,7 @@ func TestPDFStackedArabicMarksInTextOrder(t *testing.T) {
 		t.Fatalf("NFC did not put the vowel first: %q %q", withFatha, withDamma)
 	}
 	pdf := buildReportPDF(withFatha+" "+withDamma+"\n", "", nil)
-	if got := pdfReaderText(t, pdf); !strings.Contains(got, withFatha+" "+withDamma) {
+	if got := withoutRTLMarks(pdfReaderText(t, pdf)); !strings.Contains(got, withFatha+" "+withDamma) {
 		t.Errorf("reader text %q", got)
 	}
 	tt, _ := fallbackGlyph('ب', fontRegular)
@@ -7991,5 +7991,51 @@ func TestPDFStackedArabicMarksInTextOrder(t *testing.T) {
 		if !slices.ContainsFunc(tt.made.list, func(m madeGlyph) bool { return slices.Equal(m.parts, want) }) {
 			t.Errorf("no glyph drawn as %v; composed: %v", want, tt.made.list)
 		}
+	}
+}
+
+// A word-final vowel or point that ended a right-to-left stretch copied out
+// of MuPDF at the start of its line. The stretch's glyphs stand in display
+// order, so that vowel opened its string, and MuPDF puts a mark where the
+// glyph drawn before it ends, with that glyph's direction: after a bullet,
+// a number or a Latin word, the vowel was left out of the string's
+// reversal, or stayed on the bullet's line. Such a string now opens with a
+// blank glyph of no advance copying out as a right-to-left mark, which
+// reads after the vowel once reversed.
+func TestPDFRightToLeftFinalMarkOpensWithRTLMark(t *testing.T) {
+	for name, tc := range map[string]struct {
+		font func(*testing.T)
+		word string
+	}{
+		"Hebrew": {func(t *testing.T) { withFallbackFonts(t, nil, nil) }, "סֵפֶר לְךָ"},
+		"Arabic": {func(t *testing.T) { useArabicMarkFont(t, arabicMarkGPOS()) }, "بِ"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc.font(t)
+			md := fmt.Sprintf("- %s\n\n- Latin %s\n\n- 12 %s\n\n- %s Latin\n", tc.word, tc.word, tc.word, tc.word)
+			pdf := buildReportPDF(md, "", nil)
+			strs := pdfDrawnStrings(t, pdf)
+			led := 0
+			for _, s := range strs {
+				r := []rune(s)
+				if isMark(r[0]) {
+					t.Errorf("string %q opens with a mark: %q", s, strs)
+				}
+				if len(r) > 1 && r[0] == rtlMark && isMark(r[1]) {
+					led++
+				}
+			}
+			if led != 4 {
+				t.Errorf("%d strings open with a right-to-left mark before a vowel, want 4: %q", led, strs)
+			}
+			got := pdfReaderText(t, pdf)
+			if n := strings.Count(got, tc.word+string(rtlMark)); n != 4 {
+				t.Errorf("reader text has %q %d times, want 4:\n%s", tc.word+string(rtlMark), n, got)
+			}
+			tt, _ := fallbackGlyph([]rune(tc.word)[0], fontRegular)
+			if gid, ok := tt.blank(string(rtlMark)); !ok || tt.advance(gid) != 0 {
+				t.Errorf("the right-to-left mark's glyph %d (%v) has an advance", gid, ok)
+			}
+		})
 	}
 }

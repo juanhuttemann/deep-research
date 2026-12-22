@@ -12,6 +12,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   lam-alef and a vowel stacked on a shadda. They were drawn beside their
   letter, sometimes under the next one. A font with no mark positioning has
   them centred over the letter. Text copied from the PDF is unchanged.
+- Text copied from the PDF in MuPDF and viewers built on it keeps a vowel
+  mark or point that ends a right-to-left stretch on its letter. It used
+  to move to the start of the line when the stretch came at the end of a
+  line or before a Latin word or a number. The copied text now has an
+  invisible right-to-left mark after that vowel. pdf.js still moves it.
 
 ## [0.65.0] - 2026-12-21
 

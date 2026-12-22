@@ -274,7 +274,7 @@ func TestPDFPlacedMarksCopyAsWritten(t *testing.T) {
 	useArabicMarkFont(t, arabicMarkGPOS())
 	const line = "بِ لَا لاَ بَ"
 	pdf := buildReportPDF(line+"\n", "", nil)
-	if got := pdfReaderText(t, pdf); !strings.Contains(got, line) {
+	if got := withoutRTLMarks(pdfReaderText(t, pdf)); !strings.Contains(got, line) {
 		t.Errorf("reader text %q, want %q", got, line)
 	}
 	if !slices.ContainsFunc(pdfDrawnStrings(t, pdf), func(s string) bool { return reversed(s) == "لَا" }) {

@@ -65,6 +65,17 @@ func (f *ttFont) compose(parts []glyphPart, advance int, text string) (uint16, b
 	return uint16(n), true
 }
 
+// blank is the number of a glyph that draws nothing, has no advance and
+// stands for text. A CFF face's charstring is made through its shaper.
+func (f *ttFont) blank(text string) (uint16, bool) {
+	f.shapeMu.Lock()
+	defer f.shapeMu.Unlock()
+	if f.cff != nil && !f.loadShaper() {
+		return 0, false
+	}
+	return f.compose(nil, 0, text)
+}
+
 // advance is a glyph's advance width in font units, a composed one's
 // included.
 func (f *ttFont) advance(gid uint16) int {
