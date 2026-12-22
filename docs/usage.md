@@ -196,7 +196,12 @@ plan's cost. A resumed run starts from what its plan cost.
 The image check a start screen makes (serve's or the terminal's), when
 images are turned on or the model is changed with them on, is setup
 spending: no run has started, so no run's tokens, cost or caps include it.
-`drsh doctor`'s check is the same. See [Report images](#report-images) for
+Changing the model while serve shows a plan for review is not: with the
+plan's images on, the new model's check is the review's, under the same
+caps and in the plan's cost; with them off, none is made. A model picked
+during the questions or a run is checked once the start screen shows again,
+if images are on there.
+`drsh doctor`'s check is setup spending too. See [Report images](#report-images) for
 what it sends.
 
 A dollar cap can't be enforced on calls with no price (an unpriced model,

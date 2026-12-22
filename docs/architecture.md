@@ -1168,7 +1168,12 @@ run's caps, from the plan's cost, with the probe added to it. A probe that
 failed after spending answers 422 with `{"error", "plan"}`, the plan before
 the edit carrying that cost, which the page keeps; a cap reached before
 the probe, or a model that cannot be checked, is a plain 400. A cached
-verification makes no call, at a cap too. A check that spent answers a
+verification makes no call, at a cap too. Picking another model
+(`/api/model`) saves it and calls no model: the page then asks for the check
+its screen needs (`checkPickedModel`), the review's through `/api/plan` or
+the start screen's through `/api/vision`, and only with images on there. A
+model picked on any other screen is checked when the start screen shows
+again. A check that spent answers a
 `web.PlanSpent`, and the server appends a `review_cost` event (the plan's
 run, by its start time, and the cost after the check) to the stream after
 that run. The server keeps that cost and is the one place it is counted:

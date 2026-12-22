@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/catalog"
 	"github.com/juanhuttemann/deep-research/internal/config"
 	"github.com/juanhuttemann/deep-research/internal/replay"
+	"github.com/juanhuttemann/deep-research/internal/ui"
 	"github.com/juanhuttemann/deep-research/internal/web"
 )
 
@@ -209,6 +211,79 @@ func TestWebRunKeepsTheConfigurationItStartedWith(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), `"status":"complete"`) {
 		t.Errorf("no complete run:\n%s", out.String())
+	}
+}
+
+// pickUnchecked is serve on p with report_images on and max_tokens at maxTokens,
+// after the menu's pick of a saved model whose vision was never checked.
+func pickUnchecked(t *testing.T, p *visionProvider, maxTokens int) (load func() (Deps, error)) {
+	t.Helper()
+	dir, a, _ := savedModelsEnv(t)
+	t.Setenv("DEEP_RESEARCH_REPORT_IMAGES", "on")
+	t.Setenv("DEEP_RESEARCH_MAX_TOKENS", strconv.Itoa(maxTokens))
+	picked := auth.Selection{Provider: "seeing", Transport: "openai", BaseURL: p.url, Model: "model-c"}
+	storeKey(t, dir, picked.Provider, picked.BaseURL)
+	for _, s := range []auth.Selection{picked, a} {
+		if err := auth.SaveSelection(dir, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	load = loadOnChange(config.Fingerprint, LoadDeps)
+	m := &webModels{load: load}
+	got, err := m.pick(modelID(picked))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := got.(webModelList); l.Models[0].Model != "model-c" || !l.Models[0].Current || l.Note != "" {
+		t.Fatalf("after the pick: %+v", l)
+	}
+	if d, err := load(); err != nil || !d.Config.Report.Images || d.Config.Budget.MaxTokens != int64(maxTokens) {
+		t.Fatalf("the setup under test: %v, images %v, %+v", err, d.Config.Report.Images, d.Config.Budget)
+	}
+	if n := p.requests.Load(); n != 0 {
+		t.Fatalf("the pick made %d model requests; want none", n)
+	}
+	return load
+}
+
+const planningWithImages = `{"question":"How do suspension bridges carry load?","depth":{"key":"quick"},"sub_topics":[{"name":"Cables"}],"report":{"images":true},` +
+	`"cost":{"name":"Plan","wall_ms":1000,"model_calls":2,"attempts":2,"input_tokens":200,"output_tokens":40}}`
+
+// With report_images on, the pick itself checked the model's vision, under
+// no cap and counted nowhere, and cached the pass: the review's check then
+// found nothing to spend, and the plan and its run missed a billed request.
+func TestModelPickLeavesTheImageCheckToTheReview(t *testing.T) {
+	p := newVisionProvider(t)
+	load := pickUnchecked(t, p, 10_000)
+	got, err := webPlan(t.Context(), load, json.RawMessage(planningWithImages), ui.SettingImages, "on")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, cost := reviewedCost(t, got)
+	if p.requests.Load() != 1 || cost == nil || cost.ModelCalls != 3 || cost.InputTokens != 210 || cost.OutputTokens != 48 {
+		t.Fatalf("after %d requests the plan carries %+v; want the one check added: 3 calls, 210 in, 48 out", p.requests.Load(), cost)
+	}
+	launchReviewed(t, p, load, plan)
+}
+
+// A plan already at its cap had the new model checked all the same.
+func TestModelPickAtThePlansCapMakesNoRequest(t *testing.T) {
+	p := newVisionProvider(t)
+	load := pickUnchecked(t, p, 240)
+	_, err := webPlan(t.Context(), load, json.RawMessage(planningWithImages), ui.SettingImages, "on")
+	if err == nil || !strings.Contains(err.Error(), "max_tokens") || p.requests.Load() != 0 {
+		t.Errorf("the review's check: %v after %d requests; want the cap's error and none", err, p.requests.Load())
+	}
+}
+
+// A failed check is not cached, so the pick's and the start screen's were
+// two requests for one choice.
+func TestModelPickThatCannotSeeIsCheckedOnceOnTheStartScreen(t *testing.T) {
+	p := newVisionProvider(t)
+	p.wrong.Store(true)
+	load := pickUnchecked(t, p, 0)
+	if err := verifyWebVision(t.Context(), load); err == nil || p.requests.Load() != 1 {
+		t.Errorf("the start screen's check: %v after %d requests; want a refusal after one", err, p.requests.Load())
 	}
 }
 

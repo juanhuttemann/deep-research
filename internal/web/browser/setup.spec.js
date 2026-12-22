@@ -559,3 +559,110 @@ test("serve brief validates vision when enabling images and when switching model
   await expect(page.locator("#brief-msg")).toHaveText("vision unsupported for model-b");
   await expect(page.locator("#b-images-off")).toBeChecked();
 });
+
+// The image check a pick needs depends on the screen: a plan under review
+// pays for it (/api/plan), the start screen's is setup spending
+// (/api/vision), and it is made once, only where images are on. checks is
+// each check asked, by the model it was asked of; one of a model in blind
+// fails.
+const images = value => ({ key: "images", label: "images", start: true, review: true, value, default: "off",
+  choices: [{ value: "off", label: "off" }, { value: "on", label: "on" }] });
+const BLIND = "choose a vision-capable API model or turn images off";
+async function serveChecks(page, configured, blind = []) {
+  const srv = { models: saved(), settings: [images(configured)] }, checks = [];
+  await serveModels(page, srv);
+  await page.route("**/api/vision", route => {
+    const { model } = srv.models[0];
+    checks.push("start " + model);
+    return blind.includes(model) ? route.fulfill({ status: 400, body: BLIND + "\n" }) : route.fulfill({ status: 204 });
+  });
+  await page.route("**/api/plan", route => {
+    const { plan, key, value } = route.request().postDataJSON(), { model } = srv.models[0];
+    const on = key === "images" ? value === "on" : !!plan.report?.images;
+    const answer = on => ({ ...plan, report: { images: on }, per_topic: 3, settings: [images(on ? "on" : "off")] });
+    if (key !== "images" || !on) return route.fulfill({ json: answer(on) });
+    checks.push("review " + model);
+    const cost = { ...plan.cost, model_calls: plan.cost.model_calls + 1 };
+    if (blind.includes(model)) return route.fulfill({ status: 422, json: { error: BLIND, plan: { ...answer(false), cost } } });
+    return route.fulfill({ json: { ...answer(true), cost } });
+  });
+  return checks;
+}
+const review = (page, on) => page.evaluate(on => {
+  const time = new Date(Date.now() + 5000).toISOString();
+  handle({ type: "start", time, plan_only: true, question: "Why do tides differ?" });
+  handle({ type: "plan", plan: { question: "Why do tides differ?", depth: { key: "standard" }, report: { images: on },
+    sub_topics: [{ name: "Basins" }], cost: { name: "Plan", model_calls: 2 } } });
+  handle({ type: "done", time, status: "complete" });
+}, on);
+// pickOther picks the model that is not current and waits for all it sets off.
+async function pickOther(page) {
+  await page.evaluate(() => {
+    const pick = pickModel;
+    pickModel = id => window.picked = pick(id);
+  });
+  await page.locator("#setup-model").click();
+  await page.locator(".model-row:not(:disabled)").click();
+  await page.evaluate(() => window.picked);
+}
+
+test("a pick on the start screen checks the model once, and only with images on", async ({ page }) => {
+  const checks = await serveChecks(page, "on");
+  await pickOther(page);
+  expect(checks).toEqual(["start model-b"]);
+  await page.locator("#more").click();
+  await page.locator('label[for="m-images-off"]').click();
+  await pickOther(page);
+  expect(checks).toEqual(["start model-b"]);
+});
+
+test("a picked model that fails the start screen's check turns images off, asked once", async ({ page }) => {
+  const checks = await serveChecks(page, "on", ["model-b"]);
+  await pickOther(page);
+  await expect(page.locator("#msg")).toHaveText(BLIND);
+  await expect(page.locator("#m-images-off")).toBeChecked();
+  expect(checks).toEqual(["start model-b"]);
+});
+
+test("a pick in the plan's review is checked as the plan's own spending", async ({ page }) => {
+  const checks = await serveChecks(page, "on");
+  await review(page, true);
+  await expect(page.locator("#brief")).toBeVisible();
+  await pickOther(page);
+  expect(checks).toEqual(["review model-b"]);
+  expect(await page.evaluate(() => brief.cost.model_calls)).toBe(3);
+  await expect(page.locator("#b-images-on")).toBeChecked();
+});
+
+test("a picked model that fails the review's check turns the plan's images off", async ({ page }) => {
+  const checks = await serveChecks(page, "on", ["model-b"]);
+  await review(page, true);
+  await expect(page.locator("#brief")).toBeVisible();
+  await pickOther(page);
+  await expect(page.locator("#brief-msg")).toHaveText(BLIND);
+  await expect(page.locator("#b-images-off")).toBeChecked();
+  expect(checks).toEqual(["review model-b"]);
+  expect(await page.evaluate(() => brief.cost.model_calls)).toBe(3);
+});
+
+// The start screen's images setting is not the plan's: a check for it
+// during the review was counted in no plan.
+test("a pick in a review without images waits for the start screen to be checked", async ({ page }) => {
+  const checks = await serveChecks(page, "on");
+  await review(page, false);
+  await expect(page.locator("#brief")).toBeVisible();
+  await pickOther(page);
+  expect(checks).toEqual([]);
+  await page.locator("#discard").click();
+  await expect.poll(() => checks).toEqual(["start model-b"]);
+});
+
+// The plan stays in the page after its run is launched.
+test("a pick on the start screen does not check a plan launched before", async ({ page }) => {
+  const checks = await serveChecks(page, "off");
+  await review(page, true);
+  await expect(page.locator("#brief")).toBeVisible();
+  await page.evaluate(() => show("home"));
+  await pickOther(page);
+  expect(checks).toEqual([]);
+});

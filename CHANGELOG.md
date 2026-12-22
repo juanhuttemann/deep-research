@@ -5,6 +5,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- In `drsh serve`, picking another model with `report_images` on made an
+  image check of its own, outside the reviewed plan's cost and spending caps,
+  even with images turned off on the page, and a model that failed it was
+  checked twice. The new model is now checked once, and only when images are
+  on in the screen shown. A plan under review counts the check in its cost
+  and makes none past its cap.
+
 ## [0.68.0] - 2026-12-22
 
 ### Fixed

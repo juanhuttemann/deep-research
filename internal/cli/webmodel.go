@@ -69,24 +69,15 @@ func (w *webModels) list() (any, error) {
 	return l, nil
 }
 
-// pick saves the listed model id names and returns the list after it.
+// pick saves the listed model id names and returns the list after it. It does
+// not check that the model reads images: only the page knows whether a plan
+// under review pays for that check, or whether images are on at all, so it
+// asks for the check its screen needs (checkPickedModel in setup.js).
 func (w *webModels) pick(id string) (any, error) {
 	if err := w.save(id); err != nil {
 		return nil, err
 	}
-	got, err := w.list()
-	if err != nil {
-		return nil, err
-	}
-	l, ok := got.(webModelList)
-	if ok && l.Note == "" {
-		if d, derr := w.load(); derr == nil && d.Config.Report.Images {
-			if verr := verifyWebVision(context.Background(), w.load); verr != nil {
-				l.Note = verr.Error()
-			}
-		}
-	}
-	return l, nil
+	return w.list()
 }
 
 func (w *webModels) save(id string) error {

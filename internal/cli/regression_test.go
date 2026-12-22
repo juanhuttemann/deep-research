@@ -2811,8 +2811,7 @@ func reviewedCost(t *testing.T, got any) (json.RawMessage, *agent.StageStats) {
 // and a cached verification adds nothing.
 func TestServedReviewCountsTheImageCheckOnce(t *testing.T) {
 	p := newVisionProvider(t)
-	cache := t.TempDir()
-	load := reviewLoad(t, p, cache, agent.Budget{MaxTokens: 10_000})
+	load := reviewLoad(t, p, t.TempDir(), agent.Budget{MaxTokens: 10_000})
 	got, err := webPlan(context.Background(), load, json.RawMessage(planningSoFar), ui.SettingImages, "on")
 	if err != nil {
 		t.Fatalf("images on: %v", err)
@@ -2839,16 +2838,21 @@ func TestServedReviewCountsTheImageCheckOnce(t *testing.T) {
 		t.Errorf("a cached check said it spent: %+v", again)
 	}
 
-	launchReviewed(t, p, cache, plan)
+	launchReviewed(t, p, load, plan)
 }
 
-// launchReviewed launches plan as the page launches it, and checks that the
+// launchReviewed launches plan as the page launches it, its vision the one
+// load configures, and checks that the
 // run's Plan stage counts the review's probe once and that the run does not
 // probe again.
-func launchReviewed(t *testing.T, p *visionProvider, cache string, plan json.RawMessage) {
+func launchReviewed(t *testing.T, p *visionProvider, load func() (Deps, error), plan json.RawMessage) {
 	t.Helper()
 	dir := t.TempDir()
-	real, err := agent.New(agent.Config{OpenAIAPIKey: "k", OpenAIBaseURL: p.url, OpenAIModel: "m", ModelCallTimeout: 5 * time.Second, VisionCacheDir: cache})
+	d, err := load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, err := d.Assistant()
 	if err != nil {
 		t.Fatal(err)
 	}

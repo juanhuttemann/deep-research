@@ -12,7 +12,7 @@ function show(view) {
   drawState();
   // The start screen opens on the whole list: the Interrupted runs list is
   // drawn only from it, so a search kept from before would leave it stale.
-  if (view === "home") { watching = ""; drawWatching(); $("run-search").value = ""; loadRuns(); loadLive(); loadSetup(); $("q").focus(); }
+  if (view === "home") { watching = ""; drawWatching(); $("run-search").value = ""; loadRuns(); loadLive(); loadSetup(); checkStartModel(); $("q").focus(); }
 }
 // watching is the live spool id of the run shown when it is one serve
 // watches rather than runs: one a harness started with live_runs on. It is
@@ -151,6 +151,26 @@ function verifyStartVision() {
   })();
   visionCheck = p;
   return p;
+}
+// checkPickedModel is the image check of a model just picked, by the screen
+// showing and its images setting. The plan's review counts it in the plan. The
+// brief variable does not say a review is showing: it outlives the plan's
+// launch. Anywhere else no check is made, since one there would count
+// nowhere: startUnchecked leaves it to the start screen, once shown again.
+let startUnchecked = false;
+async function checkPickedModel() {
+  if (!$("brief").hidden && brief && !brief.instant && brief.report?.images) {
+    startUnchecked = false;
+    await recheckBriefImages();
+    return;
+  }
+  startUnchecked = true;
+  if (!$("home").hidden) await checkStartModel();
+}
+async function checkStartModel() {
+  if (!startUnchecked) return;
+  startUnchecked = false;
+  if (startSettings.images === "on") await verifyStartVision();
 }
 let maxRevisits = 10;
 // takeSettings puts the settings as served now in the form. One the reader
@@ -340,11 +360,7 @@ async function pickModel(id) {
     if (!list.note) showModels(false);
     $("setup-model").focus();
     await loadSetup();
-    if (typeof recheckBriefImages === "function" && typeof brief !== "undefined" && brief && !brief.instant && brief.report?.images) {
-      await recheckBriefImages();
-    } else if (startSettings.images === "on") {
-      await verifyStartVision();
-    }
+    await checkPickedModel();
   } catch (e) {
     for (const b of rows) b.disabled = false;
     modelsFailed(e instanceof TypeError ? "The server did not answer." : e.message);
