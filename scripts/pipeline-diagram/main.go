@@ -2,8 +2,9 @@
 // docs/images/pipeline.svg, the run in the README, and
 // docs/images/pi-cover.svg, the Pi extension's cover, and
 // docs/images/pi-gallery.svg, its image in pi.dev's package list (png.mjs
-// makes the PNGs npm and pi.dev show from these two). Edit run.go, pi.go or
-// gallery.go, then run `make diagram`. The tests fail while the checked-in files differ from what
+// makes the PNGs npm and pi.dev show from these two), and the landing page's
+// run figures, which steps.go splices into site/index.html. Edit run.go, pi.go,
+// gallery.go or steps.go, then run `make diagram`. The tests fail while the checked-in files differ from what
 // this draws, so a hand edit cannot drift from its source.
 //
 // The counts that the pipeline's code fixes (follow-up searches, fact-check
@@ -25,6 +26,7 @@ var pictures = []struct {
 	{"docs/images/pipeline.svg", drawRun},
 	{"docs/images/pi-cover.svg", drawPi},
 	{"docs/images/pi-gallery.svg", drawGallery},
+	{sitePage, drawSite},
 }
 
 func main() {

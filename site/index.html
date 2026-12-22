@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>drsh: deep research that checks its own claims</title>
+<meta name="description" content="drsh is a free, open-source CLI that plans your question, reads the web in parallel, checks each claim against its sources and saves a cited report.">
+<link rel="canonical" href="https://drsh.app/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600&family=Geist+Mono:wght@400;600&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#1f2228">
+<meta name="color-scheme" content="dark">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://drsh.app/">
+<meta property="og:title" content="drsh: deep research that checks its own claims">
+<meta property="og:description" content="A free, open-source CLI that reads the web, fact-checks each claim against the pages it read and saves a cited report.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="drsh: deep research that checks its own claims">
+<meta name="twitter:description" content="A free, open-source CLI that reads the web, fact-checks each claim against the pages it read and saves a cited report.">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "drsh",
+  "alternateName": "deep-research",
+  "description": "Command-line deep research that fact-checks each claim against the pages it read and saves a cited report as Markdown, PDF and JSON.",
+  "url": "https://drsh.app/",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Linux, macOS, Windows",
+  "license": "https://opensource.org/licenses/MIT",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "sameAs": ["https://github.com/juanhuttemann/deep-research"],
+  "downloadUrl": "https://github.com/juanhuttemann/deep-research/releases"
+}
+</script>
+<style>
+/* The serve page's dark palette (internal/web/static/css/page.css). Dark only: the
+   diagram is drawn dark, and every text colour here measures 4.5:1 or more
+   on all three surfaces. */
+:root {
+  --bg: #1f2228; --surface: #2a2e35; --bg-2: #32363e; --fg: #c8ccd4; --dim: #9ba2ad; --rule: #3b4049;
+  --cyan: #6fc0ca; --green: #a3c585;
+  --mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 var(--mono); font-variant-ligatures: none; }
+::selection { background: var(--cyan); color: var(--bg); }
+a { color: var(--cyan); text-decoration: none; transition: color .2s; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; border-radius: 3px; }
+.wrap { max-width: 860px; margin: 0 auto; padding: 0 24px; }
+header.wrap { display: flex; justify-content: space-between; align-items: center; padding-top: 28px; }
+.mark { color: var(--cyan); font-weight: 700; font-size: 18px; }
+header a.gh { display: inline-flex; align-items: center; gap: 8px; color: var(--dim); font-size: 14px; line-height: 1; padding: 6px 0; }
+header a.gh:hover { color: var(--fg); text-decoration: none; }
+header svg { display: block; flex: none; width: 16px; height: 16px; fill: currentColor; }
+.hero { padding: 72px 0 0; }
+h1 { font-size: 32px; line-height: 1.25; margin: 0 0 14px; font-weight: 700; color: var(--fg); text-wrap: balance; }
+.lede { color: var(--dim); margin: 0 0 32px; max-width: 58ch; }
+
+/* Install box: the page's one call to action. */
+.install { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; }
+[role=tablist] { display: flex; gap: 4px; padding: 6px 6px 0; border-bottom: 1px solid var(--rule); overflow-x: auto; }
+[role=tab] { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--dim); font: inherit; font-size: 13px; padding: 8px 12px; min-height: 36px; cursor: pointer; transition: color .2s, border-color .2s; white-space: nowrap; }
+[role=tab]:hover { color: var(--fg); }
+[role=tab][aria-selected=true] { color: var(--fg); border-bottom-color: var(--cyan); }
+.panel { display: flex; align-items: flex-start; gap: 12px; padding: 14px 10px 14px 16px; }
+.panel[hidden] { display: none; }
+.panel code { flex: 1; font: inherit; font-size: 14px; line-height: 1.7; color: var(--fg); white-space: pre-wrap; word-break: break-all; padding-top: 3px; }
+.panel code.sh::before { content: "$ "; color: var(--green); }
+button.copy { flex: none; min-width: 72px; min-height: 32px; background: var(--bg-2); border: 1px solid var(--rule); color: var(--fg); border-radius: 5px; font: inherit; font-size: 13px; cursor: pointer; transition: color .2s, border-color .2s; }
+button.copy:hover { border-color: var(--cyan); color: var(--cyan); }
+button.copy.done { border-color: var(--green); color: var(--green); }
+.note { color: var(--dim); font-size: 14px; margin: 14px 0 0; }
+
+/* The diagram follows diagram-design's rule: drawn at its own width (976px,
+   the viewBox), never scaled down; narrower screens scroll it in place. */
+figure.diagram-container { margin: 20px 0 0 calc(50% - min(488px, 50vw - 12px)); width: min(976px, 100vw - 24px); overflow-x: auto; }
+figure.diagram-container svg { width: 100%; min-width: 976px; display: block; }
+@media print { figure.diagram-container { overflow-x: visible; } figure.diagram-container svg { min-width: 0; } }
+/* Phones get the upright rail instead of a sideways-scrolling canvas. */
+figure.diagram-tall { display: none; margin: 20px 0 0; }
+figure.diagram-tall svg { display: block; width: 100%; max-width: 344px; height: auto; }
+@media (max-width: 720px) { figure.diagram-container { display: none; } figure.diagram-tall { display: block; } }
+section.block { margin-top: 80px; }
+h2 { font-size: 22px; line-height: 1.3; margin: 0 0 14px; font-weight: 700; }
+.block p { color: var(--dim); margin: 0; max-width: 62ch; }
+.why { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 8px; }
+.why div { border-top: 2px solid var(--rule); padding-top: 14px; }
+.why h3 { font-size: 16px; margin: 0 0 6px; color: var(--fg); }
+.why p { font-size: 14px; }
+.why code { color: var(--fg); }
+.int { display: grid; grid-template-columns: 140px 1fr; gap: 14px 24px; margin: 8px 0 0; align-items: baseline; }
+.int dt { color: var(--dim); font-size: 14px; }
+.int dd { margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.int a { color: var(--fg); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 5px 10px; font-size: 14px; line-height: 1.3; transition: color .2s, border-color .2s; }
+.int a:hover { color: var(--cyan); border-color: var(--cyan); text-decoration: none; }
+@media (max-width: 560px) { .int { grid-template-columns: 1fr; gap: 6px; } .int dd { margin-bottom: 12px; } }
+
+/* Docs search: a dialog over an index of the README and docs/ sections. */
+.right { display: flex; align-items: center; gap: 20px; }
+button.search { display: inline-flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--rule); color: var(--dim); border-radius: 6px; font: inherit; font-size: 13px; line-height: 1; padding: 7px 8px 7px 10px; min-height: 32px; cursor: pointer; transition: color .2s, border-color .2s; }
+button.search:hover { color: var(--fg); border-color: var(--cyan); }
+button.search svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
+kbd { font: inherit; font-size: 11px; color: var(--dim); background: var(--bg-2); border: 1px solid var(--rule); border-radius: 4px; padding: 2px 6px; }
+dialog { width: min(640px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 96px)); margin: 72px auto auto; padding: 0; background: var(--surface); color: var(--fg); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; }
+dialog[open] { display: flex; flex-direction: column; }
+dialog::backdrop { background: rgba(10, 12, 15, .6); }
+.q { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--rule); }
+.q svg { width: 16px; height: 16px; fill: none; stroke: var(--dim); stroke-width: 2; flex: none; }
+.q input { flex: 1; background: none; border: 0; outline: 0; color: var(--fg); font: inherit; font-size: 15px; min-height: 28px; }
+#results { list-style: none; margin: 0; padding: 6px; overflow-y: auto; }
+#results a { display: block; padding: 10px 12px; border-radius: 6px; color: var(--fg); }
+#results a:hover { text-decoration: none; }
+#results [aria-selected=true] a { background: var(--bg-2); outline: 1px solid var(--rule); }
+#results .doc { color: var(--dim); font-size: 12px; }
+#results .t { color: var(--cyan); font-size: 14px; display: block; }
+#results .x { color: var(--dim); font-size: 13px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#results mark { background: none; color: var(--fg); font-weight: 700; }
+#results .none { color: var(--dim); font-size: 14px; padding: 14px 12px; }
+
+footer { margin-top: 80px; border-top: 1px solid var(--rule); }
+footer .wrap { display: flex; justify-content: space-between; align-items: center; gap: 8px 24px; flex-wrap: wrap; padding-top: 22px; padding-bottom: 32px; font-size: 14px; color: var(--dim); }
+footer a { padding: 4px 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 720px) { .why { grid-template-columns: 1fr; gap: 20px; } }
+@media (max-width: 560px) { h1 { font-size: 26px; } button.search .label, button.search kbd { display: none; } section.block { margin-top: 56px; } [role=tab] { padding: 8px 9px; } .hero { padding-top: 48px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <span class="mark">drsh</span>
+  <div class="right">
+  <button class="search" type="button" aria-haspopup="dialog" aria-label="Search the docs"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span class="label">Search docs</span><kbd>/</kbd></button>
+  <a class="gh" href="https://github.com/juanhuttemann/deep-research"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+  </div>
+</header>
+
+<dialog id="search" aria-label="Search the docs">
+  <div class="q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="q" type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="results" aria-autocomplete="list">
+    <kbd>Esc</kbd></div>
+  <ul id="results" role="listbox" aria-label="Results"></ul>
+</dialog>
+
+<main class="wrap">
+  <section class="hero">
+    <h1>Deep research that checks its own claims</h1>
+    <p class="lede">Ask from your terminal, your browser or your coding agent. drsh reads the web, checks each claim against the pages it read and saves a cited report.</p>
+
+    <div class="install" id="install">
+      <div role="tablist" aria-label="Install">
+        <button role="tab" id="t-unix" aria-controls="p-unix" aria-selected="true">Linux / macOS</button>
+        <button role="tab" id="t-win" aria-controls="p-win" aria-selected="false" tabindex="-1">Windows</button>
+        <button role="tab" id="t-cc" aria-controls="p-cc" aria-selected="false" tabindex="-1">Claude Code</button>
+      </div>
+      <div class="panel" role="tabpanel" id="p-unix" aria-labelledby="t-unix">
+        <code class="sh">curl -fsSL https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.sh | bash</code>
+        <button class="copy" type="button">copy</button>
+      </div>
+      <div class="panel" role="tabpanel" id="p-win" aria-labelledby="t-win" hidden>
+        <code class="sh">iex (irm https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.ps1)</code>
+        <button class="copy" type="button">copy</button>
+      </div>
+      <div class="panel" role="tabpanel" id="p-cc" aria-labelledby="t-cc" hidden>
+        <code>/plugin install deep-research --marketplace juanhuttemann/deep-research</code>
+        <button class="copy" type="button">copy</button>
+      </div>
+    </div>
+    <span class="sr" role="status" aria-atomic="true" id="status"></span>
+  </section>
+
+  <section class="block" aria-labelledby="problem">
+    <h2 id="problem">The problem</h2>
+    <p>A research report written by a model can cite a page that says something else, or a page the model never opened. Checking every citation by hand takes longer than the research did.</p>
+  </section>
+
+  <section class="block" aria-labelledby="how">
+  <h2 id="how">How a run works</h2>
+  <figure class="diagram-container wide">
+<!-- steps.svg: drawn by scripts/pipeline-diagram, run make diagram -->
+<svg viewBox="152 112 976 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="steps-title steps-desc">
+  <title id="steps-title">How a drsh run works</title>
+  <desc id="steps-desc">Four stages in order: plan the question into sub-topics, search the web for sources on each and read them, fact-check every claim against its source page, and report what held up with citations. The fact-check is the focal stage.</desc>
+  <rect x="152" y="112" width="976" height="340" fill="#1f2228"/>
+<g aria-hidden="true"><rect x="192" y="240" width="224" height="48" fill="rgba(111,192,202,0.08)" data-role="rail" data-step="plan" data-index="1"/><rect x="416" y="240" width="224" height="48" fill="rgba(147,178,238,0.08)" data-role="rail" data-step="search" data-index="2"/><rect x="640" y="240" width="224" height="48" fill="rgba(217,187,127,0.14)" data-role="rail" data-step="check" data-index="3" data-focal="true"/><line x1="640" y1="240" x2="864" y2="240" stroke="#d9bb7f"/><line x1="640" y1="288" x2="864" y2="288" stroke="#d9bb7f"/><rect x="864" y="240" width="224" height="48" fill="rgba(163,197,133,0.08)" data-role="rail" data-step="report" data-index="4"/></g>
+<g font-family="&apos;Geist Mono&apos;, ui-monospace, monospace" font-size="8" font-weight="600" letter-spacing="0.14em" text-anchor="middle"><text x="304" y="164" fill="#6fc0ca" data-role="number" data-step="plan">01</text><line x1="304" y1="184" x2="304" y2="220" stroke="rgba(111,192,202,0.45)"/><text x="528" y="164" fill="#93b2ee" data-role="number" data-step="search">02</text><line x1="528" y1="184" x2="528" y2="220" stroke="rgba(147,178,238,0.45)"/><text x="752" y="164" fill="#d9bb7f" data-role="number" data-step="check">03</text><line x1="752" y1="184" x2="752" y2="220" stroke="#d9bb7f"/><text x="976" y="164" fill="#a3c585" data-role="number" data-step="report">04</text><line x1="976" y1="184" x2="976" y2="220" stroke="rgba(163,197,133,0.45)"/></g>
+<g aria-hidden="true" fill="#1f2228" stroke-width="1"><circle cx="304" cy="264" r="36" stroke="#6fc0ca" data-role="medallion" data-step="plan"/><circle cx="528" cy="264" r="36" stroke="#93b2ee" data-role="medallion" data-step="search"/><circle cx="752" cy="264" r="36" fill="#1f2228" stroke="none"/><circle cx="752" cy="264" r="36" fill="rgba(217,187,127,0.16)" stroke="#d9bb7f" stroke-width="1.5" data-role="medallion" data-step="check" data-focal="true"/><circle cx="976" cy="264" r="36" stroke="#a3c585" data-role="medallion" data-step="report"/></g>
+<g aria-hidden="true" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(292 252)" stroke="#6fc0ca"><path d="M5 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M5 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M15 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M7 8l0 8"/><path d="M9 18h6a2 2 0 0 0 2 -2v-5"/><path d="M14 14l3 -3l3 3"/></g><g transform="translate(516 252)" stroke="#93b2ee"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/></g><g transform="translate(740 252)" stroke="#d9bb7f"><path d="M20 8.04l-12.122 12.124a2.857 2.857 0 1 1 -4.041 -4.04l12.122 -12.124"/><path d="M7 13h8"/><path d="M19 15l1.5 1.6a2 2 0 1 1 -3 0l1.5 -1.6"/><path d="M15 3l6 6"/></g><g transform="translate(964 252)" stroke="#a3c585"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"/></g></g>
+<g font-family="&apos;Geist&apos;, system-ui, sans-serif" text-anchor="middle"><text x="304" y="360" fill="#6fc0ca" font-size="12" font-weight="600">Plan</text><text x="304" y="388" fill="#9ba2ad" font-size="9" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">Splits your question</text><text x="304" y="408" fill="#9ba2ad" font-size="9" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">into sub-topics</text><text x="528" y="360" fill="#93b2ee" font-size="12" font-weight="600">Search the web</text><text x="528" y="388" fill="#9ba2ad" font-size="9" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">Finds sources for each</text><text x="528" y="408" fill="#9ba2ad" font-size="9" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">sub-topic and reads them</text><text x="752" y="360" fill="#d9bb7f" font-size="12" font-weight="600">Fact-check</text><text x="752" y="388" fill="#9ba2ad" font-size="9" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">Checks every claim</text><text x="752" y="408" fill="#9ba2ad" font-size="9" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">against its source page</text><text x="976" y="360" fill="#a3c585" font-size="12" font-weight="600">Report</text><text x="976" y="388" fill="#9ba2ad" font-size="9" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">Keeps what held up,</text><text x="976" y="408" fill="#9ba2ad" font-size="9" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">with citations</text></g>
+</svg>
+<!-- /steps.svg -->
+  </figure>
+  <figure class="diagram-tall">
+<!-- steps-tall.svg: drawn by scripts/pipeline-diagram, run make diagram -->
+<svg viewBox="0 0 344 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="steps-tall-title steps-tall-desc">
+  <title id="steps-tall-title">How a drsh run works</title>
+  <desc id="steps-tall-desc">Four stages in order: plan the question into sub-topics, search the web for sources on each and read them, fact-check every claim against its source page, and report what held up with citations. The fact-check is the focal stage.</desc>
+  <rect x="0" y="0" width="344" height="560" fill="#1f2228"/>
+<g aria-hidden="true"><rect x="40" y="24" width="48" height="128" fill="rgba(111,192,202,0.08)" data-role="rail" data-step="plan" data-index="1"/><rect x="40" y="152" width="48" height="128" fill="rgba(147,178,238,0.08)" data-role="rail" data-step="search" data-index="2"/><rect x="40" y="280" width="48" height="128" fill="rgba(217,187,127,0.14)" data-role="rail" data-step="check" data-index="3" data-focal="true"/><line x1="40" y1="280" x2="40" y2="408" stroke="#d9bb7f"/><line x1="88" y1="280" x2="88" y2="408" stroke="#d9bb7f"/><rect x="40" y="408" width="48" height="128" fill="rgba(163,197,133,0.08)" data-role="rail" data-step="report" data-index="4"/></g>
+<g aria-hidden="true" fill="#1f2228" stroke-width="1"><circle cx="64" cy="88" r="32" stroke="#6fc0ca" data-role="medallion" data-step="plan"/><circle cx="64" cy="216" r="32" stroke="#93b2ee" data-role="medallion" data-step="search"/><circle cx="64" cy="344" r="32" fill="#1f2228" stroke="none"/><circle cx="64" cy="344" r="32" fill="rgba(217,187,127,0.16)" stroke="#d9bb7f" stroke-width="1.5" data-role="medallion" data-step="check" data-focal="true"/><circle cx="64" cy="472" r="32" stroke="#a3c585" data-role="medallion" data-step="report"/></g>
+<g aria-hidden="true" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(52 76)" stroke="#6fc0ca"><path d="M5 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M5 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M15 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M7 8l0 8"/><path d="M9 18h6a2 2 0 0 0 2 -2v-5"/><path d="M14 14l3 -3l3 3"/></g><g transform="translate(52 204)" stroke="#93b2ee"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/></g><g transform="translate(52 332)" stroke="#d9bb7f"><path d="M20 8.04l-12.122 12.124a2.857 2.857 0 1 1 -4.041 -4.04l12.122 -12.124"/><path d="M7 13h8"/><path d="M19 15l1.5 1.6a2 2 0 1 1 -3 0l1.5 -1.6"/><path d="M15 3l6 6"/></g><g transform="translate(52 460)" stroke="#a3c585"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"/></g></g>
+<g font-family="&apos;Geist&apos;, system-ui, sans-serif"><text x="128" y="62" fill="#6fc0ca" font-size="12" font-weight="600" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace" letter-spacing="0.14em" data-role="number" data-step="plan">01</text><text x="128" y="88" fill="#6fc0ca" font-size="16" font-weight="600">Plan</text><text x="128" y="110" fill="#9ba2ad" font-size="12" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">Splits your question</text><text x="128" y="128" fill="#9ba2ad" font-size="12" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">into sub-topics</text><text x="128" y="190" fill="#93b2ee" font-size="12" font-weight="600" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace" letter-spacing="0.14em" data-role="number" data-step="search">02</text><text x="128" y="216" fill="#93b2ee" font-size="16" font-weight="600">Search the web</text><text x="128" y="238" fill="#9ba2ad" font-size="12" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">Finds sources for each</text><text x="128" y="256" fill="#9ba2ad" font-size="12" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">sub-topic and reads them</text><text x="128" y="318" fill="#d9bb7f" font-size="12" font-weight="600" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace" letter-spacing="0.14em" data-role="number" data-step="check">03</text><text x="128" y="344" fill="#d9bb7f" font-size="16" font-weight="600">Fact-check</text><text x="128" y="366" fill="#9ba2ad" font-size="12" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">Checks every claim</text><text x="128" y="384" fill="#9ba2ad" font-size="12" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">against its source page</text><text x="128" y="446" fill="#a3c585" font-size="12" font-weight="600" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace" letter-spacing="0.14em" data-role="number" data-step="report">04</text><text x="128" y="472" fill="#a3c585" font-size="16" font-weight="600">Report</text><text x="128" y="494" fill="#9ba2ad" font-size="12" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">Keeps what held up,</text><text x="128" y="512" fill="#9ba2ad" font-size="12" font-family="&apos;Geist Mono&apos;, ui-monospace, monospace">with citations</text></g>
+</svg>
+<!-- /steps-tall.svg -->
+  </figure>
+  </section>
+
+  <section class="block" aria-labelledby="why">
+    <h2 id="why">Why drsh</h2>
+    <div class="why">
+      <div><h3>Every claim is checked</h3><p>Each claim is compared with the text of the page it cites. A claim the pages contradict is rewritten or dropped before the report.</p></div>
+      <div><h3>You steer the plan</h3><p>Before it searches, drsh shows the sub-topics it plans to cover. Say what to change in plain words, then start.</p></div>
+      <div><h3>Past runs stay searchable</h3><p><code>drsh kb search</code> looks through your saved runs offline, with no key and no model.</p></div>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="works">
+    <h2 id="works">Works with</h2>
+    <dl class="int">
+      <dt>Search</dt>
+      <dd><a href="https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md">SearXNG</a><a href="https://github.com/juanhuttemann/deep-research#search">Exa</a><a href="https://github.com/juanhuttemann/deep-research#search">Tavily</a><a href="https://github.com/juanhuttemann/deep-research#search">Brave</a></dd>
+      <dt>Page reading</dt>
+      <dd><a href="https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md#3-add-firecrawl-optional">Firecrawl</a><a href="https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md#reading-pdfs-with-liteparse-optional">LiteParse</a></dd>
+      <dt>Models</dt>
+      <dd><a href="https://github.com/juanhuttemann/deep-research#models">OpenRouter</a><a href="https://github.com/juanhuttemann/deep-research#models">OpenAI</a><a href="https://github.com/juanhuttemann/deep-research#models">Anthropic</a><a href="https://github.com/juanhuttemann/deep-research#models">Claude subscription</a><a href="https://github.com/juanhuttemann/deep-research#models">vLLM, llama.cpp, LM Studio</a></dd>
+      <dt>Agents</dt>
+      <dd><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">Claude Code</a><a href="https://github.com/juanhuttemann/deep-research/blob/main/integrations/pi/README.md">Pi</a><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">Codex</a><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">Cursor</a><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">Gemini CLI</a><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">OpenCode</a></dd>
+    </dl>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span><a href="https://github.com/juanhuttemann/deep-research/blob/main/LICENSE">MIT License</a> · Built by <a href="https://github.com/juanhuttemann">Juan Huttemann</a> · © 2026</span>
+    <a href="https://github.com/juanhuttemann/deep-research/blob/main/docs/usage.md">Docs</a>
+  </div>
+</footer>
+
+<script>
+const tabs = [...document.querySelectorAll("[role=tab]")];
+function select(tab) {
+  tabs.forEach(t => {
+    const on = t === tab;
+    t.setAttribute("aria-selected", on);
+    t.tabIndex = on ? 0 : -1;
+    document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+  });
+  tab.focus();
+}
+tabs.forEach((t, i) => {
+  t.addEventListener("click", () => select(t));
+  t.addEventListener("keydown", e => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (d) select(tabs[(i + d + tabs.length) % tabs.length]);
+  });
+});
+// Windows visitors land on their own command.
+if (/Win/.test(navigator.platform)) select(tabs[1]), document.activeElement.blur();
+
+const status = document.getElementById("status");
+document.querySelectorAll("button.copy").forEach(b => b.addEventListener("click", async () => {
+  const code = b.previousElementSibling;
+  try {
+    await navigator.clipboard.writeText(code.textContent);
+    b.textContent = "copied"; b.classList.add("done");
+    status.textContent = "Command copied";
+  } catch {
+    // No clipboard access (old browser, insecure origin): select it for Ctrl+C.
+    getSelection().selectAllChildren(code);
+    status.textContent = "Command selected, press Ctrl+C to copy";
+  }
+  setTimeout(() => { b.textContent = "copy"; b.classList.remove("done"); status.textContent = ""; }, 1500);
+}));
+</script>
+<script src="docs-index.js" defer></script>
+<script>
+// Docs search: every word must appear; a word in a heading counts more.
+const dlg = document.getElementById("search"), q = document.getElementById("q"), list = document.getElementById("results");
+let hits = [], cur = 0;
+const esc = s => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const rx = w => new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+function snippet(text, words) {
+  const i = Math.max(0, text.toLowerCase().indexOf(words[0]) - 30);
+  let s = esc((i ? "…" : "") + text.slice(i, i + 160));
+  words.forEach(w => s = s.replace(rx(esc(w)), m => `<mark>${m}</mark>`));
+  return s;
+}
+function search() {
+  const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+  hits = !words.length ? [] : (window.DOCS || []).map(d => {
+    const t = d.t.toLowerCase(), x = d.x.toLowerCase();
+    let score = 0;
+    for (const w of words) {
+      if (!t.includes(w) && !x.includes(w)) return null;
+      score += (t.includes(w) ? 10 : 0) + Math.min((x.match(rx(w)) || []).length, 5);
+    }
+    return {d, score};
+  }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 8);
+  cur = 0;
+  list.innerHTML = !words.length ? '<li class="none">Try "revisit", "searxng" or "pdf"</li>'
+    : !hits.length ? `<li class="none">Nothing in the docs for "${esc(q.value)}"</li>`
+    : hits.map(({d}, i) => `<li role="option" id="r${i}" aria-selected="${i === 0}"><a href="${d.u}"><span class="doc">${d.d}</span><span class="t">${esc(d.t)}</span><span class="x">${snippet(d.x, words)}</span></a></li>`).join("");
+  q.setAttribute("aria-activedescendant", hits.length ? "r0" : "");
+}
+function move(d) {
+  if (!hits.length) return;
+  list.children[cur].setAttribute("aria-selected", false);
+  cur = (cur + d + hits.length) % hits.length;
+  const li = list.children[cur];
+  li.setAttribute("aria-selected", true); li.scrollIntoView({block: "nearest"});
+  q.setAttribute("aria-activedescendant", li.id);
+}
+function open() { dlg.showModal(); q.select(); search(); }
+document.querySelector("button.search").addEventListener("click", open);
+document.addEventListener("keydown", e => {
+  const typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+  if (!dlg.open && ((e.key === "/" && !typing) || (e.key === "k" && (e.metaKey || e.ctrlKey)))) { e.preventDefault(); open(); }
+});
+q.addEventListener("input", search);
+q.addEventListener("keydown", e => {
+  if (e.key === "ArrowDown") { e.preventDefault(); move(1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
+  else if (e.key === "Enter" && hits.length) { location.href = hits[cur].d.u; }
+});
+// A click on the backdrop lands on the dialog itself: close.
+dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+</script>
+</body>
+</html>

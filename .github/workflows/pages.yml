@@ -1,0 +1,54 @@
+name: Pages
+
+# Publishes site/ (the landing page) to GitHub Pages. The docs search index
+# is built here from the docs on main, so it is never committed and cannot
+# drift from them. Repository settings must have Pages set to deploy from
+# GitHub Actions, with drsh.app as the custom domain: a workflow deploy
+# ignores a CNAME file, so the domain lives in the settings, not in site/.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'README.md'
+      - 'docs/**'
+      - 'scripts/docs-index/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deploy at a time; a newer push replaces a queued one.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+          cache: true
+      - name: Build the docs search index
+        run: go run ./scripts/docs-index
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

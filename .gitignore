@@ -33,3 +33,7 @@ PENDING.md
 /internal/web/browser/node_modules/
 /internal/web/browser/test-results/
 !/internal/web/browser/testdata/*.jsonl
+
+# The landing page's docs search index: built from the docs by
+# scripts/docs-index (make site, and the Pages workflow on every deploy).
+/site/docs-index.js

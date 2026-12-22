@@ -1,4 +1,4 @@
-.PHONY: web catalog diagram test e2e perf eval-replay eval-test build run fmt fmt-check vet cyclo ineffassign golangci deadcode lint verify tools pi
+.PHONY: web catalog diagram site test e2e perf eval-replay eval-test build run fmt fmt-check vet cyclo ineffassign golangci deadcode lint verify tools pi
 
 # -race is part of the gate, not an extra step: the tools and driver both fan
 # work out across goroutines, and a race that only `go test -race` sees is a
@@ -52,12 +52,18 @@ catalog:
 	status=$$?; rm -f internal/catalog/catwalk.raw.tmp internal/catalog/catwalk.json.tmp; exit $$status
 
 # The README's picture of a run and the Pi extension's cover, in docs/images,
+# and the landing page's run figures, spliced into site/index.html, all
 # drawn by scripts/pipeline-diagram. Its tests (part of verify) fail while the
 # SVGs differ from what it draws or the cover's PNG was made from another SVG.
 # The PNG needs Node 22.2+ and Playwright's Chromium (see web).
 diagram:
 	go run ./scripts/pipeline-diagram
 	node scripts/pipeline-diagram/png.mjs
+
+# The landing page (site/, published by .github/workflows/pages.yml) with its
+# docs search index built from the current docs; open site/index.html.
+site:
+	go run ./scripts/docs-index
 
 # VERSION is stamped into the binary so --version reports the build rather
 # than the hardcoded "dev" it used to print for every release.

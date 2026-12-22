@@ -46,8 +46,9 @@ any of those is a change to its contract, and its fixtures
 (the README's run diagram), `docs/images/pi-cover.svg`/`.png` (the Pi
 extension's cover) and `docs/images/pi-gallery.svg`/`.png` (its image in
 pi.dev's package list), from `scripts/pipeline-diagram` (`run.go`, `pi.go`,
-`gallery.go`);
-edit those, never the images. Its tests fail while the SVGs differ from the
+`gallery.go`), and splices the landing page's run figures into
+`site/index.html` between their markers (`steps.go`);
+edit those, never the images or the spliced SVG. Its tests fail while the SVGs differ from the
 drawing or the PNG names another SVG as its source (its pixels are not
 compared: look at it). The PNG step needs Node 22.2+, `npm ci` and
 Playwright's Chromium in `internal/web/browser`, and the JetBrains Mono
