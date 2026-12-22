@@ -12,7 +12,8 @@ function show(view) {
   drawState();
   // The start screen opens on the whole list: the Interrupted runs list is
   // drawn only from it, so a search kept from before would leave it stale.
-  if (view === "home") { watching = ""; drawWatching(); $("run-search").value = ""; loadRuns(); loadLive(); loadSetup(); checkStartModel(); $("q").focus(); }
+  if (view === "home") { watching = ""; drawWatching(); $("run-search").value = ""; loadRuns(); loadLive(); loadSetup(); $("q").focus(); }
+  checkShownScreen();
 }
 // watching is the live spool id of the run shown when it is one serve
 // watches rather than runs: one a harness started with live_runs on. It is
@@ -152,25 +153,27 @@ function verifyStartVision() {
   visionCheck = p;
   return p;
 }
-// checkPickedModel is the image check of a model just picked, by the screen
-// showing and its images setting. The plan's review counts it in the plan. The
-// brief variable does not say a review is showing: it outlives the plan's
-// launch. Anywhere else no check is made, since one there would count
-// nowhere: startUnchecked leaves it to the start screen, once shown again.
-let startUnchecked = false;
+// checkPickedModel is the image check of a model just picked: the one the
+// screen showing needs, or none there, since one made where nothing shows
+// images on would count nowhere. uncheckedPick then keeps it for the next
+// screen that has them on, until a check is sent.
+let uncheckedPick = false;
 async function checkPickedModel() {
-  if (!$("brief").hidden && brief && !brief.instant && brief.report?.images) {
-    startUnchecked = false;
-    await recheckBriefImages();
-    return;
-  }
-  startUnchecked = true;
-  if (!$("home").hidden) await checkStartModel();
+  uncheckedPick = true;
+  await checkShownScreen();
 }
-async function checkStartModel() {
-  if (!startUnchecked) return;
-  startUnchecked = false;
-  if (startSettings.images === "on") await verifyStartVision();
+// checkShownScreen makes the check a pick still needs, by the screen showing
+// and its images setting: the plan's review counts it in the plan, the start
+// screen's is setup spending. The brief variable does not say a review is
+// showing: it outlives the plan's launch.
+async function checkShownScreen() {
+  if (!uncheckedPick) return;
+  if (!$("brief").hidden && brief && !brief.instant && brief.report?.images) {
+    await recheckBriefImages();
+  } else if (!$("home").hidden) {
+    uncheckedPick = false;
+    if (startSettings.images === "on") await verifyStartVision();
+  }
 }
 let maxRevisits = 10;
 // takeSettings puts the settings as served now in the form. One the reader

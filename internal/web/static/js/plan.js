@@ -134,15 +134,38 @@ function refreshPlan(key, value) {
   planEdits = planEdits.then(() => applyPlanEdit(key, value));
   return planEdits;
 }
-async function recheckBriefImages() {
-  await planEdits;
-  if (!brief || brief.instant || !brief.report?.images) return;
-  const ok = await refreshPlan("images", "on");
-  if (ok === false && brief && brief.report?.images) {
-    const msg = $("brief-msg").textContent;
-    await refreshPlan("images", "off");
-    if (msg) $("brief-msg").textContent = msg;
-  }
+// recheckBriefImages checks the plan's images against a model just picked,
+// and turns them off when it cannot see them. Both are one edit: as two, a
+// launch waiting for the check went out between them, with images on. The
+// pick stays unchecked until its turn comes: a plan discarded before that
+// leaves the check to the start screen.
+let imagesRefused = "";
+function recheckBriefImages() {
+  planEdits = planEdits.then(async () => {
+    const was = brief;
+    if (!uncheckedPick || !was || was.instant || !was.report?.images) return;
+    uncheckedPick = false;
+    const ok = await applyPlanEdit("images", "on");
+    if (ok || brief !== was) return;
+    const msg = ok === null ? "The server did not answer." : $("brief-msg").textContent;
+    // Off here first: the server refuses any edit of a plan whose topics
+    // are blank for now, and images then stayed on, unchecked.
+    was.report = { ...was.report, images: false };
+    reviewValues.images = "off";
+    if (lastPlanSettings) lastPlanSettings = lastPlanSettings.map(st => st.key === "images" ? { ...st, value: "off" } : st);
+    drawReviewSettings();
+    await applyPlanEdit("images", "off");
+    if (brief === was) $("brief-msg").textContent = imagesRefused = msg;
+  });
+  return planEdits;
+}
+// editsApplied waits, for a launch from the review, until the edits made
+// before it are in the plan. A picked model that fails the check meanwhile
+// stops the launch: images went off without the reader seeing why.
+async function editsApplied() {
+  imagesRefused = "";
+  await unlessCancelled(planEdits);
+  if (imagesRefused) throw new Error(imagesRefused);
 }
 // reviewCost is what the review of the plan made at planStamp has spent so
 // far, from the stream's review_cost events.
@@ -173,6 +196,12 @@ async function planFailure(r) {
   }
   return { message: (await r.text()).trim(), cost: null };
 }
+function drawReviewSettings() {
+  // An instant plan is every option at its least: only the depth changes.
+  if (lastPlanSettings) $("review-settings").replaceChildren(...lastPlanSettings.map(st => settingControl(st, "b-", refreshPlan, brief.instant && st.key !== "mode")));
+}
+// applyPlanEdit is whether the server took the edit, or null when it did
+// not answer.
 async function applyPlanEdit(key, value) {
   const was = brief;
   if (!was) return false;
@@ -183,7 +212,7 @@ async function applyPlanEdit(key, value) {
       const failed = await planFailure(r);
       if (brief === was && failed.cost) setReviewCost(failed.cost);
       $("brief-msg").textContent = failed.message;
-      if (lastPlanSettings) $("review-settings").replaceChildren(...lastPlanSettings.map(st => settingControl(st, "b-", refreshPlan, brief.instant && st.key !== "mode")));
+      drawReviewSettings();
       return false;
     }
     const p = await r.json();
@@ -222,10 +251,9 @@ async function applyPlanEdit(key, value) {
       " · up to " + p.per_topic + " sources each";
     reviewValues = Object.fromEntries(p.settings.map(st => [st.key, st.value]));
     lastPlanSettings = p.settings;
-    // An instant plan is every option at its least: only the depth changes.
-    $("review-settings").replaceChildren(...p.settings.map(st => settingControl(st, "b-", refreshPlan, brief.instant && st.key !== "mode")));
+    drawReviewSettings();
     return true;
-  } catch { return false; }
+  } catch { return null; }
 }
 // settingControl draws one setting from the list the server serves
 // (ui.Settings, the terminal's list too): a segmented choice for a few
@@ -373,7 +401,7 @@ $("refine-form").onsubmit = ev => {
   holdReview(true);
   $("brief-msg").textContent = "";
   launchOnce(async () => {
-    await unlessCancelled(planEdits);
+    await editsApplied();
     const plan = editedPlan();
     if (!plan.sub_topics.length) throw new Error("Keep at least one named sub-topic.");
     if (plan.report?.images) {
@@ -408,7 +436,7 @@ $("start").onclick = () => launchOnce(async () => {
   try {
     // A choice made just before is applied first, or the run took the plan
     // from before it.
-    await unlessCancelled(planEdits);
+    await editsApplied();
     const plan = editedPlan();
     if (!plan.sub_topics.length) throw new Error("Keep at least one named sub-topic.");
     const r = await postRun({ plan: await fittingPlan(plan), reviewed: planStamp });

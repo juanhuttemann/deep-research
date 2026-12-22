@@ -199,8 +199,10 @@ spending: no run has started, so no run's tokens, cost or caps include it.
 Changing the model while serve shows a plan for review is not: with the
 plan's images on, the new model's check is the review's, under the same
 caps and in the plan's cost; with them off, none is made. A model picked
-during the questions or a run is checked once the start screen shows again,
-if images are on there.
+during the questions or a run is checked by the next of these two screens
+to show with images on: going "back to the plan" from "change answers"
+makes the review's check. "start research" waits for a check still out, and
+if it fails the plan stays on screen with images off and the reason.
 `drsh doctor`'s check is setup spending too. See [Report images](#report-images) for
 what it sends.
 

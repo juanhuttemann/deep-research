@@ -564,11 +564,11 @@ test("serve brief validates vision when enabling images and when switching model
 // pays for it (/api/plan), the start screen's is setup spending
 // (/api/vision), and it is made once, only where images are on. checks is
 // each check asked, by the model it was asked of; one of a model in blind
-// fails.
+// fails, and a review's is answered once held is.
 const images = value => ({ key: "images", label: "images", start: true, review: true, value, default: "off",
   choices: [{ value: "off", label: "off" }, { value: "on", label: "on" }] });
 const BLIND = "choose a vision-capable API model or turn images off";
-async function serveChecks(page, configured, blind = []) {
+async function serveChecks(page, configured, blind = [], held = null) {
   const srv = { models: saved(), settings: [images(configured)] }, checks = [];
   await serveModels(page, srv);
   await page.route("**/api/vision", route => {
@@ -576,12 +576,13 @@ async function serveChecks(page, configured, blind = []) {
     checks.push("start " + model);
     return blind.includes(model) ? route.fulfill({ status: 400, body: BLIND + "\n" }) : route.fulfill({ status: 204 });
   });
-  await page.route("**/api/plan", route => {
+  await page.route("**/api/plan", async route => {
     const { plan, key, value } = route.request().postDataJSON(), { model } = srv.models[0];
     const on = key === "images" ? value === "on" : !!plan.report?.images;
     const answer = on => ({ ...plan, report: { images: on }, per_topic: 3, settings: [images(on ? "on" : "off")] });
     if (key !== "images" || !on) return route.fulfill({ json: answer(on) });
     checks.push("review " + model);
+    await held;
     const cost = { ...plan.cost, model_calls: plan.cost.model_calls + 1 };
     if (blind.includes(model)) return route.fulfill({ status: 422, json: { error: BLIND, plan: { ...answer(false), cost } } });
     return route.fulfill({ json: { ...answer(true), cost } });
@@ -665,4 +666,150 @@ test("a pick on the start screen does not check a plan launched before", async (
   await page.evaluate(() => show("home"));
   await pickOther(page);
   expect(checks).toEqual([]);
+});
+
+// The questions opened from a review lead back to it, not to the start
+// screen: a model picked there was never checked, and Start failed the run
+// and lost the plan.
+async function pickInAnswers(page, on) {
+  await page.evaluate(on => {
+    const time = new Date(Date.now() + 5000).toISOString();
+    handle({ type: "start", time, plan_only: true, question: "Why do tides differ?" });
+    handle({ type: "plan", plan: { question: "Why do tides differ?", depth: { key: "standard" }, report: { images: on },
+      questions: [{ text: "Which coast?", options: ["Atlantic", "Pacific"] }], clarifications: [{ question: "Which coast?", answer: "Atlantic" }],
+      sub_topics: [{ name: "Basins" }], cost: { name: "Plan", model_calls: 2 } } });
+    handle({ type: "done", time, status: "complete" });
+  }, on);
+  await page.locator("#brief-reading button", { hasText: "change answers" }).click();
+  await expect(page.locator("#clarify")).toBeVisible();
+  await pickOther(page);
+}
+async function launches(page) {
+  const runs = [];
+  await page.route("**/api/run", route => { runs.push(route.request().postDataJSON()); return route.fulfill({ status: 202 }); });
+  return runs;
+}
+
+test("a model picked while changing answers is checked back in the plan's review, once", async ({ page }) => {
+  const checks = await serveChecks(page, "on");
+  await pickInAnswers(page, true);
+  expect(checks).toEqual([]);
+  await page.locator("#clarify-back").click();
+  await expect.poll(() => page.evaluate(() => brief.cost.model_calls)).toBe(3);
+  await expect(page.locator("#b-images-on")).toBeChecked();
+  await page.locator("#discard").click();
+  await expect(page.locator("#home")).toBeVisible();
+  await page.evaluate(() => Promise.all([planEdits, visionCheck]));
+  expect(checks).toEqual(["review model-b"]);
+});
+
+test("a model picked while changing answers that fails the check leaves the plan, images off", async ({ page }) => {
+  const checks = await serveChecks(page, "on", ["model-b"]);
+  await pickInAnswers(page, true);
+  await page.locator("#clarify-back").click();
+  await expect(page.locator("#b-images-off")).toBeChecked();
+  await expect(page.locator("#brief-msg")).toHaveText(BLIND);
+  await expect(page.locator("#brief")).toBeVisible();
+  expect(checks).toEqual(["review model-b"]);
+  expect(await page.evaluate(() => brief.cost.model_calls)).toBe(3);
+});
+
+test("a model picked while changing the answers of a plan without images waits for the start screen", async ({ page }) => {
+  const checks = await serveChecks(page, "on");
+  await pickInAnswers(page, false);
+  await page.locator("#clarify-back").click();
+  await expect(page.locator("#brief")).toBeVisible();
+  await page.evaluate(() => planEdits);
+  expect(checks).toEqual([]);
+  await page.locator("#discard").click();
+  await expect.poll(() => checks).toEqual(["start model-b"]);
+});
+
+for (const blind of [false, true]) {
+  test("start research waits for the check of a picked model that " + (blind ? "fails, and stays in the review" : "passes"), async ({ page }) => {
+    let answer;
+    const checks = await serveChecks(page, "on", blind ? ["model-b"] : [], new Promise(r => answer = r));
+    const runs = await launches(page);
+    await pickInAnswers(page, true);
+    await page.locator("#clarify-back").click();
+    await expect.poll(() => checks).toEqual(["review model-b"]);
+    await page.locator("#start").click();
+    await expect(page.locator("#start")).toBeDisabled();
+    expect(runs).toEqual([]);
+    answer();
+    if (!blind) {
+      await expect.poll(() => runs.length).toBe(1);
+      expect(runs[0].plan.report.images).toBe(true);
+      expect(runs[0].plan.cost.model_calls).toBe(3);
+      return;
+    }
+    await expect(page.locator("#start")).toBeEnabled();
+    await expect(page.locator("#brief-msg")).toHaveText(BLIND);
+    await expect(page.locator("#b-images-off")).toBeChecked();
+    expect(runs).toEqual([]);
+    // Pressed again, the plan runs without images.
+    await page.locator("#start").click();
+    await expect.poll(() => runs.length).toBe(1);
+    expect(runs[0].plan.report.images).toBe(false);
+  });
+}
+
+// The same holds for a pick made while the plan itself is being made.
+test("a model picked while a plan is made is checked in its review", async ({ page }) => {
+  const checks = await serveChecks(page, "on");
+  await page.evaluate(() => handle({ type: "start", time: new Date(Date.now() + 1000).toISOString(), plan_only: true, question: "Why do tides differ?" }));
+  await expect(page.locator("#run")).toBeVisible();
+  await pickOther(page);
+  expect(checks).toEqual([]);
+  await review(page, true);
+  await expect.poll(() => checks).toEqual(["review model-b"]);
+});
+
+// The review's check waits for the edits before it: a plan discarded in that
+// time was never checked, and the start screen took the pick as checked.
+test("a plan discarded before its check is sent leaves it to the start screen", async ({ page }) => {
+  const checks = await serveChecks(page, "on");
+  let go;
+  const held = new Promise(r => go = r);
+  await page.route("**/api/plan", async route => { await held; await route.fallback(); });
+  await page.evaluate(() => handle({ type: "start", time: new Date(Date.now() + 1000).toISOString(), plan_only: true, question: "Why do tides differ?" }));
+  await pickOther(page);
+  await review(page, true);
+  await expect(page.locator("#brief")).toBeVisible();
+  await page.locator("#discard").click();
+  await expect.poll(() => checks).toEqual(["start model-b"]);
+  go();
+  await page.evaluate(() => planEdits);
+  expect(checks).toEqual(["start model-b"]);
+});
+
+// The server refuses every edit of a plan with no named sub-topic, turning
+// images off included.
+test("a failed check turns images off while the plan's only sub-topic is blank", async ({ page }) => {
+  let answer;
+  const checks = await serveChecks(page, "on", ["model-b"], new Promise(r => answer = r));
+  const runs = await launches(page);
+  await page.route("**/api/plan", route => route.request().postDataJSON().plan.sub_topics.length
+    ? route.fallback() : route.fulfill({ status: 400, body: "no sub-topics\n" }));
+  await pickInAnswers(page, true);
+  await page.locator("#clarify-back").click();
+  await expect.poll(() => checks).toEqual(["review model-b"]);
+  await page.locator(".topic-name").fill("");
+  answer();
+  await expect(page.locator("#brief-msg")).toHaveText(BLIND);
+  await expect(page.locator("#b-images-off")).toBeChecked();
+  await page.locator(".topic-name").fill("Basins");
+  await page.locator("#start").click();
+  await expect.poll(() => runs.length).toBe(1);
+  expect(runs[0].plan.report.images).toBe(false);
+});
+
+test("a check the server does not answer leaves the plan, images off", async ({ page }) => {
+  await serveChecks(page, "on");
+  await pickInAnswers(page, true);
+  await page.route("**/api/plan", route => route.abort());
+  await page.locator("#clarify-back").click();
+  await expect(page.locator("#brief-msg")).toHaveText("The server did not answer.");
+  await expect(page.locator("#b-images-off")).toBeChecked();
+  expect(await page.evaluate(() => brief.report.images)).toBe(false);
 });

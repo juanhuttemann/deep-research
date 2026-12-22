@@ -1172,8 +1172,10 @@ verification makes no call, at a cap too. Picking another model
 (`/api/model`) saves it and calls no model: the page then asks for the check
 its screen needs (`checkPickedModel`), the review's through `/api/plan` or
 the start screen's through `/api/vision`, and only with images on there. A
-model picked on any other screen is checked when the start screen shows
-again. A check that spent answers a
+model picked on any other screen, or in a review with images off, is checked
+when one of the two next shows with a check due (`checkShownScreen`). A
+failed review check and turning images off are one edit, and stop a launch
+waiting for it (`editsApplied`). A check that spent answers a
 `web.PlanSpent`, and the server appends a `review_cost` event (the plan's
 run, by its start time, and the cost after the check) to the stream after
 that run. The server keeps that cost and is the one place it is counted:

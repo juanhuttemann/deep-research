@@ -12,6 +12,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   text now wraps as it is typed, with the cursor and the key hints always in
   view. Adding and renaming a sub-topic, and the search row of the
   knowledge-base screen, wrap too.
+- In `drsh serve`, a model picked while changing a plan's answers was not
+  checked for images on "back to the plan". If it could not read them, "start
+  research" failed and the reviewed plan was lost. The plan's review now
+  checks the model when it shows again, and "start research" waits for the
+  result: if the check fails, the plan stays on screen with images off and
+  the reason.
 
 ## [0.68.1] - 2026-12-22
 
