@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-22
+
 ### Changed
 
 - The package description and README open with what drsh is: a free,

@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-22
+
 ### Added
 
 - A guide to running deep research locally with Ollama, at
