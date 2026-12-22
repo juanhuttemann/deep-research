@@ -26,7 +26,7 @@ func TestMain(m *testing.M) {
 }
 
 // doctor says nothing of PDFs unless liteparse_path is set; set, it runs
-// lit, and says when the setup's scraper is not the reader that uses it.
+// lit, and names the scraper that reads the other pages.
 func TestDiagnosePDFReader(t *testing.T) {
 	// No key, a search address nothing listens on and no scraper: the
 	// other checks make no request beyond the local port.
@@ -47,7 +47,7 @@ func TestDiagnosePDFReader(t *testing.T) {
 		t.Errorf("installed lit: %+v", c)
 	}
 	fc := Config{Scraper: "firecrawl", FirecrawlURL: "http://127.0.0.1:1", LiteParsePath: self}
-	if c := checkPDF(context.Background(), fc, tools.NewLiteParse(fc.SearchOptions())); !c.OK || !c.Warn || !strings.Contains(c.Detail, "firecrawl") {
+	if c := checkPDF(context.Background(), fc, tools.NewLiteParse(fc.SearchOptions())); !c.OK || c.Warn || c.Fix != "" || c.Detail != "liteparse 2.22.0 reads PDFs; firecrawl reads other pages" {
 		t.Errorf("lit beside another scraper: %+v", c)
 	}
 	// A program that runs and prints no version is not taken for lit.

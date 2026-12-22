@@ -5,6 +5,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- With `liteparse_path` set, LiteParse now reads PDFs even when Firecrawl, Exa
+  or Tavily is the scraper; before, the setting did nothing for search results
+  there. It applies to pages whose URL path ends in `.pdf`. The scraper still
+  reads every other page, and any PDF that cannot be downloaded directly or
+  that LiteParse cannot read. `drsh doctor` no longer warns about this setup.
+  Without `liteparse_path` nothing changes.
+
 ## [0.70.0] - 2026-12-22
 
 ### Changed

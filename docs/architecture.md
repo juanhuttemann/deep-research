@@ -84,7 +84,9 @@ filter, since an engine may ignore it.
 The built-in reader validates every address when it connects and at every
 redirect, so a page cannot lead drsh to a private address. The same path reads
 PDFs, with LiteParse when `liteparse_path` is set and the built-in parser
-otherwise.
+otherwise. When another scraper is configured, a set `liteparse_path` still
+sends URLs ending in `.pdf` down this path first; the scraper reads what it
+cannot (`SearchTools.litPDF`).
 
 A page whose HTML holds no text is read from the data it carries (JSON-LD,
 Next.js or Nuxt payloads), which is parsed and never run. If that is empty too

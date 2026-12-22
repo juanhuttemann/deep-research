@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -295,7 +296,7 @@ func TestFailedPDFReadKeepsTheSnippet(t *testing.T) {
 
 // liteparse_path reaches the built-in reader wherever it reads search
 // results, model-named URLs, or --revisit PDFs.
-func TestLiteParseIsWiredToTheBuiltInReaderOnly(t *testing.T) {
+func TestLiteParseIsWiredToTheBuiltInReader(t *testing.T) {
 	o := Options{SearXNGURL: "http://127.0.0.1:1", Scraper: ScraperDirect, LiteParsePath: "lit"}
 	st, err := NewSearchToolsFrom(o, time.Second)
 	if err != nil {
@@ -440,7 +441,7 @@ func hostServer(t *testing.T) (*httptest.Server, map[string]*atomic.Int32) {
 			n.Add(1)
 		}
 		switch {
-		case host == "listed.example" && r.URL.Path == "/off":
+		case host == "listed.example" && (r.URL.Path == "/off" || r.URL.Path == "/off.pdf"):
 			http.Redirect(w, r, "http://unlisted.example/doc.pdf", http.StatusFound)
 		case host == "listed.example" && r.URL.Path == "/in":
 			http.Redirect(w, r, "http://listed.example/doc.pdf", http.StatusFound)
@@ -622,5 +623,178 @@ func checkOffList(t *testing.T, check func(...SearchResult) []DomainCheck, hits 
 	}
 	if got = check(SearchResult{URL: "https://listed.example.com/in"}); got[0].Status != DomainOK {
 		t.Errorf("stored %v: an in-list PDF did not pass: %+v", stored, got[0])
+	}
+}
+
+// scrapeRecorder is an external scraper that reads every page and keeps the
+// URLs it was asked for.
+type scrapeRecorder struct {
+	mu   sync.Mutex
+	urls []string
+}
+
+func (s *scrapeRecorder) Name() string { return ScraperFirecrawl }
+
+func (s *scrapeRecorder) ScrapeURL(_ context.Context, url string) (*ScrapedContent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.urls = append(s.urls, url)
+	return &ScrapedContent{URL: url, Content: "Read by the scraper.", Reader: ReaderFirecrawl}, nil
+}
+
+// litBesideScraper searches for results with an external scraper and pdfs
+// ahead of it, and returns each finding by URL.
+func litBesideScraper(t *testing.T, pdfs *DirectClient, domains []string, urls ...string) (map[string]SearchFinding, []SourceSignal, *scrapeRecorder) {
+	t.Helper()
+	var results []map[string]any
+	for _, u := range urls {
+		results = append(results, map[string]any{"title": "Widget", "url": u, "content": "Search snippet"})
+	}
+	sc := &scrapeRecorder{}
+	st := &SearchTools{Engine: NewSearXNGClient(newSearXNGServer(t, results).URL, time.Second), Scraper: sc, PDFs: pdfs,
+		Domains: domains, MaxURLsPerQuery: 5, ScrapeParallelism: 2}
+	got, err := st.Search(context.Background(), "widget", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]SearchFinding{}
+	for _, f := range got.Findings {
+		found[f.URL] = f
+	}
+	return found, got.Signals, sc
+}
+
+// A set liteparse_path did nothing for search results once Firecrawl read
+// the pages: it reads the PDFs among them, and Firecrawl the rest.
+func TestLiteParseReadsPDFsBesideAnotherScraper(t *testing.T) {
+	const pdf, upper, page, unnamed = "http://public.example/widget.pdf", "http://public.example/B.PDF?v=2", "http://public.example/widget", "http://public.example/pdf/1234"
+	server := newPDFServer(t, "application/pdf", inventedPDF)
+	found, _, sc := litBesideScraper(t, publicDirect(server.Server, fakeLitParser(t, "ok")), nil, pdf, upper, page, unnamed)
+	for u, want := range map[string]string{pdf: ReaderLiteParse, upper: ReaderLiteParse, page: ReaderFirecrawl, unnamed: ReaderFirecrawl} {
+		if found[u].Reader != want {
+			t.Errorf("%s read by %q, want %q", u, found[u].Reader, want)
+		}
+	}
+	if len(sc.urls) != 2 || server.hits.Load() != 2 {
+		t.Errorf("scraper asked for %v, %d direct downloads; want the two pages and the two PDFs", sc.urls, server.hits.Load())
+	}
+}
+
+// Whatever stops lit from reading a PDF, the scraper reads it as it would
+// have without lit.
+func TestPDFLiteParseCannotReadGoesToTheScraper(t *testing.T) {
+	refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) }))
+	defer refusing.Close()
+	stalled := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	defer stalled.Close()
+	impatient := publicDirect(stalled, fakeLitParser(t, "ok"))
+	impatient.HTTPClient.Timeout = 100 * time.Millisecond
+	landing := newPDFServer(t, "text/html", []byte("<html><body><main><h1>Widget</h1><p>"+strings.Repeat("A landing page about the widget. ", 20)+"</p></main></body></html>"))
+	for name, pdfs := range map[string]func() *DirectClient{
+		"lit fails": func() *DirectClient {
+			return publicDirect(newPDFServer(t, "application/pdf", inventedPDF).Server, fakeLitParser(t, "fail"))
+		},
+		"no text": func() *DirectClient {
+			return publicDirect(newPDFServer(t, "application/pdf", inventedPDF).Server, fakeLitParser(t, "empty"))
+		},
+		"site refuses":     func() *DirectClient { return publicDirect(refusing, fakeLitParser(t, "ok")) },
+		"download stalls":  func() *DirectClient { return impatient },
+		"HTML at the name": func() *DirectClient { return publicDirect(landing.Server, fakeLitParser(t, "ok")) },
+	} {
+		found, signals, sc := litBesideScraper(t, pdfs(), nil, "http://public.example/widget.pdf")
+		if f := found["http://public.example/widget.pdf"]; f.Reader != ReaderFirecrawl || len(sc.urls) != 1 || len(signals) != 1 || signals[0].Status != "ok" {
+			t.Errorf("%s: finding %+v, signals %+v, scraper asked for %v", name, f, signals, sc.urls)
+		}
+	}
+}
+
+// The direct download ahead of a scraper is held to the address checks and
+// the domain list at every redirect. One seen leaving the list is not handed
+// to the scraper, which would follow it.
+func TestPDFBesideAScraperKeepsTheRedirectChecks(t *testing.T) {
+	srv, hits := hostServer(t)
+	pdfs := publicDirect(srv, fakeLitParser(t, "ok"))
+	pdfs.HTTPClient.CheckRedirect = NewDirectClient(time.Second).HTTPClient.CheckRedirect
+	found, signals, sc := litBesideScraper(t, pdfs, []string{"listed.example"}, "http://listed.example/off.pdf")
+	if f := found["http://listed.example/off.pdf"]; f.Reader != "" || f.Content != "Search snippet" || len(signals) != 1 || signals[0].Code != CodeOffScope {
+		t.Errorf("redirect off the list: finding %+v, signals %+v", f, signals)
+	}
+	if len(sc.urls) != 0 || hits["unlisted.example"].Load() != 0 {
+		t.Errorf("off-list redirect followed: scraper asked for %v, unlisted host hit %d times", sc.urls, hits["unlisted.example"].Load())
+	}
+
+	private := newPDFServer(t, "application/pdf", inventedPDF)
+	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, private.URL+"/x.pdf", http.StatusFound)
+	}))
+	defer redirect.Close()
+	pdfs = publicDirect(redirect, fakeLitParser(t, "ok"))
+	pdfs.HTTPClient.CheckRedirect = NewDirectClient(time.Second).HTTPClient.CheckRedirect
+	found, _, _ = litBesideScraper(t, pdfs, nil, "http://public.example/x.pdf")
+	if f := found["http://public.example/x.pdf"]; f.Reader != ReaderFirecrawl || private.hits.Load() != 0 {
+		t.Errorf("redirect to a private address: finding %+v, private host hit %d times", f, private.hits.Load())
+	}
+}
+
+// A search stopped while lit runs ends there: the scraper is not asked, and
+// the stop is returned as one, so a search waiting on the read retries it.
+func TestStoppedPDFReadDoesNotReachTheScraper(t *testing.T) {
+	server := newPDFServer(t, "application/pdf", inventedPDF)
+	sc := &scrapeRecorder{}
+	st := &SearchTools{Scraper: sc, PDFs: publicDirect(server.Server, fakeLitParser(t, "slow"))}
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if _, err := st.scrape(ctx, "http://public.example/x.pdf"); !stoppedErr(err) || len(sc.urls) != 0 {
+		t.Errorf("err = %v, scraper asked for %v", err, sc.urls)
+	}
+}
+
+// Page text the engine sent with a PDF result is used as it is.
+func TestInlinePDFTextIsLeftAlone(t *testing.T) {
+	server := newPDFServer(t, "application/pdf", inventedPDF)
+	st := &SearchTools{Scraper: &scrapeRecorder{}, PDFs: publicDirect(server.Server, fakeLitParser(t, "ok"))}
+	page, err := st.body(context.Background(), SearchResult{URL: "http://public.example/x.pdf", Engine: EngineExa, Body: "Text from the search."})
+	if err != nil || page.Reader != ReaderExaSearch || page.Content != "Text from the search." || server.hits.Load() != 0 {
+		t.Errorf("page %+v, err %v, %d downloads", page, err, server.hits.Load())
+	}
+}
+
+// Only liteparse_path beside an external scraper adds the reader: without
+// it a PDF goes to the scraper with no direct request, as before.
+func TestPDFReaderIsWiredOnlyBesideAnotherScraper(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		o    Options
+		want bool
+	}{
+		{"firecrawl", Options{FirecrawlURL: "http://127.0.0.1:2", LiteParsePath: "lit"}, true},
+		{"exa", Options{Scraper: EngineExa, ExaAPIKey: "k", LiteParsePath: "lit"}, true},
+		{"tavily", Options{Scraper: EngineTavily, TavilyAPIKey: "k", LiteParsePath: "lit"}, true},
+		{"firecrawl without lit", Options{FirecrawlURL: "http://127.0.0.1:2"}, false},
+		{"firecrawl with a browser only", Options{FirecrawlURL: "http://127.0.0.1:2", BrowserPath: "chromium"}, false},
+		{"direct", Options{Scraper: ScraperDirect, LiteParsePath: "lit"}, false},
+		{"none", Options{Scraper: ScraperNone, LiteParsePath: "lit"}, false},
+	} {
+		c.o.SearXNGURL = "http://127.0.0.1:1"
+		st, err := NewSearchToolsFrom(c.o, time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := NewReader(c.o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, pdfs := range []*DirectClient{st.PDFs, r.PDFs} {
+			if (pdfs != nil) != c.want {
+				t.Errorf("%s: PDFs = %#v, want set %v", c.name, pdfs, c.want)
+			} else if c.want && (pdfs.Docs == nil || pdfs.Browser != nil) {
+				t.Errorf("%s: PDFs = %#v, want lit and no browser", c.name, pdfs)
+			}
+		}
+	}
+
+	found, _, sc := litBesideScraper(t, nil, nil, "http://public.example/widget.pdf")
+	if f := found["http://public.example/widget.pdf"]; f.Reader != ReaderFirecrawl || len(sc.urls) != 1 {
+		t.Errorf("without liteparse_path: finding %+v, scraper asked for %v", f, sc.urls)
 	}
 }

@@ -33,9 +33,10 @@ type Options struct {
 	ExaAPIKey       string
 	TavilyAPIKey    string
 	BraveAPIKey     string
-	// LiteParsePath is the lit command that reads PDFs for the built-in
-	// reader; "" leaves PDFs to the snippet. Zero max pages and timeout
-	// mean the LiteParse defaults.
+	// LiteParsePath is the lit command that reads PDFs, for the built-in
+	// reader and ahead of any other scraper (see SearchTools.PDFs); "" leaves
+	// them to the scraper. Zero max pages and timeout mean the LiteParse
+	// defaults.
 	LiteParsePath     string
 	LiteParseMaxPages int
 	LiteParseTimeout  time.Duration
@@ -166,7 +167,7 @@ func NewSearchToolsFrom(o Options, timeout time.Duration) (*SearchTools, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &SearchTools{env: o.Env, Engine: engine, Scraper: scraper, Named: namedDirect(o, scraper), Direct: revisitDirect(o), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
+	return &SearchTools{env: o.Env, Engine: engine, Scraper: scraper, Named: namedDirect(o, scraper), Direct: revisitDirect(o), PDFs: pdfDirect(o, scraper), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
 }
 
 // NewReader builds the tools that fetch the URLs a model suggests with web
@@ -177,7 +178,7 @@ func NewReader(o Options) (*SearchTools, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &SearchTools{env: o.Env, Scraper: scraper, Named: namedDirect(o, scraper), Direct: revisitDirect(o), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
+	return &SearchTools{env: o.Env, Scraper: scraper, Named: namedDirect(o, scraper), Direct: revisitDirect(o), PDFs: pdfDirect(o, scraper), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
 }
 
 // newDirect is the built-in reader: HTML/plain text plus PDF extraction
@@ -214,4 +215,18 @@ func revisitDirect(o Options) *DirectClient {
 		return nil
 	}
 	return newDirect(o, 0)
+}
+
+// pdfDirect is what reads PDFs with LiteParse ahead of an external scraper,
+// or nil when there is none to come before (the built-in reader runs lit
+// itself, and with no scraper no page is read) or no lit command. It has no
+// browser: a page that turns out to be HTML is the scraper's to read.
+func pdfDirect(o Options, scraper Scraper) *DirectClient {
+	docs := NewLiteParse(o)
+	if _, direct := scraper.(*DirectClient); scraper == nil || direct || docs == nil {
+		return nil
+	}
+	c := directClientIn(o.Env, 0)
+	c.Docs = docs
+	return c
 }

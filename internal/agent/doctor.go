@@ -116,12 +116,9 @@ func checkPDF(ctx context.Context, cfg Config, lp *tools.LiteParse) Check {
 		return c
 	}
 	c.OK, c.Detail = true, "liteparse "+version+" reads PDFs"
-	// Only the built-in reader hands PDFs to lit: with another scraper the
-	// setting does nothing for search results.
+	// With another scraper the two share the work: say which reads what.
 	if s, err := tools.NewScraper(cfg.SearchOptions(), diagnoseTimeout); err == nil && s != nil && s.Name() != tools.ScraperDirect {
-		c.Warn = true
-		c.Detail = "liteparse " + version + " is installed, but the " + s.Name() + " scraper reads pages, not the built-in reader"
-		c.Fix = "to read PDFs with liteparse, choose the built-in reader in drsh setup scraper, or set scraper: direct"
+		c.Detail += "; " + s.Name() + " reads other pages"
 	}
 	return c
 }

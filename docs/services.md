@@ -406,20 +406,27 @@ run's `.json` is `liteparse`.
 
 What it does and does not do:
 
-- Only the built-in reader uses it (`scraper: direct`, `--revisit`, the default
-  without Firecrawl, and the URLs a model names when there is no scraper).
-  Firecrawl, Exa and Tavily read PDFs their own way. During `--revisit`, PDFs
-  are downloaded directly with SSRF and `--domains` hop-by-hop redirect checks
+- The built-in reader uses it for every PDF it downloads (`scraper: direct`,
+  `--revisit`, the default without Firecrawl, and the URLs a model names when
+  there is no scraper).
+- With Firecrawl, Exa or Tavily as the scraper, `lit` reads the pages whose
+  URL path ends in `.pdf`, and the scraper reads the rest. A PDF at another
+  address (`/pdf/1234`) goes to the scraper. So does one the site will not let
+  drsh download, or one `lit` cannot read. One that redirects off the
+  `--domains` list is not read by either and keeps its snippet. Page text that
+  Exa or Tavily return with the search is used as it is.
+- During `--revisit`, PDFs are downloaded directly with SSRF and `--domains` hop-by-hop redirect checks
   and parsed with `lit` (or the built-in pure-Go parser when `liteparse_path`
   is unset), tagged `liteparse` or `direct-pdf/1` and reported `not_comparable`
   against saved captures while static HTML revisits keep `direct/3` diffing.
 - A PDF is one served as `application/pdf`, or as
   `application/octet-stream` that starts like one; other files are never
   handed to `lit`. Downloads stop at 20 MiB.
-- OCR is off, so a scanned PDF with no text layer keeps its snippet.
+- OCR is off, so a scanned PDF with no text layer keeps its snippet, or goes
+  to the scraper when there is one besides the built-in reader.
 - Up to `liteparse_max_pages` pages are read (50 by default). A PDF `lit`
   has not finished in `liteparse_timeout` (60s by default) is stopped and
-  keeps its snippet, and so does one `lit` cannot read.
+  handled the same way, and so is one `lit` cannot read.
 - The text is Markdown. Prose and headings come out in reading order, two
   columns included; tables come out as tables when the PDF lays them out
   as one, and a figure or a loosely set table may come out as loose lines.

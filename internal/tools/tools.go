@@ -413,6 +413,9 @@ type SearchTools struct {
 	// first use.
 	Direct     *DirectClient
 	directOnce sync.Once
+	// PDFs, when set, downloads a page whose URL names a PDF and reads it
+	// with LiteParse before Scraper is asked for it (see litPDF).
+	PDFs *DirectClient
 }
 
 // directReader is the primary reader of a revisit: it fetches HTML, plain
@@ -594,7 +597,42 @@ func (s *SearchTools) scrape(ctx context.Context, url string) (*ScrapedContent, 
 	if s.Scraper == nil {
 		return nil, errNoScraper
 	}
+	if s.PDFs != nil && namesPDF(url) {
+		if page, err := s.litPDF(ctx, url); page != nil || err != nil {
+			return page, err
+		}
+	}
 	return s.Scraper.ScrapeURL(ctx, url)
+}
+
+// litPDF is url's text as LiteParse read it, or nil with no error when the
+// scraper is to read the page instead: the site refused the download, lit
+// could not read the file, or the URL served something other than a PDF. The
+// two errors it returns are ones asking the scraper cannot help. A stopped
+// search has no time left for it. A redirect off the domain list was seen
+// here, where a scraper that reports no final URL would follow it and have
+// the other site's text cited as the listed page's.
+func (s *SearchTools) litPDF(ctx context.Context, url string) (*ScrapedContent, error) {
+	page, err := s.PDFs.ScrapeURL(ctx, url)
+	if err == nil && page.Reader == ReaderLiteParse {
+		return page, nil
+	}
+	// The context is asked, not err: the download's own timeout is a
+	// deadline error too, and the scraper may still get the file.
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if errors.Is(err, errOffScope) {
+		return nil, err
+	}
+	return nil, nil
+}
+
+// namesPDF reports a URL whose path ends in .pdf. A PDF at any other address
+// is left to the scraper: telling it apart would take a request per page.
+func namesPDF(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && strings.HasSuffix(strings.ToLower(u.Path), ".pdf")
 }
 
 // SearchResults is the full result of a search query.

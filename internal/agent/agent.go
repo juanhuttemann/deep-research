@@ -107,8 +107,8 @@ type Config struct {
 	ExaAPIKey       string
 	TavilyAPIKey    string
 	BraveAPIKey     string
-	// LiteParse* are what reads PDFs for the built-in reader (see
-	// tools.LiteParse); an empty path leaves them to the snippet.
+	// LiteParse* are what reads PDFs, whatever the scraper (see
+	// tools.LiteParse); an empty path leaves them to the scraper.
 	LiteParsePath     string
 	LiteParseMaxPages int
 	LiteParseTimeout  time.Duration

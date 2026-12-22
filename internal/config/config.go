@@ -124,7 +124,7 @@ const EnvTemplate = `# Environment overrides for deep-research, for CI and one-o
 # the pages unless DEEP_RESEARCH_SCRAPER=none:
 # DEEP_RESEARCH_SEARCH_ENGINE=brave
 # BRAVE_API_KEY=
-# LiteParse's lit command reads PDFs for the built-in reader (docs/services.md):
+# LiteParse's lit command reads PDFs, whatever the scraper (docs/services.md):
 # LITEPARSE_PATH=lit
 # A local Chromium-family browser renders pages only scripts fill in
 # (docs/services.md):
