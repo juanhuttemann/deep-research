@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.68.1] - 2026-12-22
+
 ### Fixed
 
 - In `drsh serve`, picking another model with `report_images` on made an
