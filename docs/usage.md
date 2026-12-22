@@ -13,7 +13,7 @@ First time, or changing the model, search or page extraction:
 ## `-p` / `--prompt`
 
 ```bash
-drsh -p "What are the latest advances in fusion energy?"
+drsh -p "Can AI agents do real software engineering work yet?"
 ```
 
 On a terminal this shows a research brief to confirm, then a live frame: the
@@ -238,7 +238,7 @@ extension's result, and saves `pdf_pages`, `report_spec.pages` and
 ### Instant answers
 
 ```bash
-drsh -p "how much did the James Webb telescope cost?" --mode instant
+drsh -p "What is a mixture-of-experts model?" --mode instant
 ```
 
 `instant` searches the question once and answers from the pages found in
@@ -290,7 +290,7 @@ or history.
 
 Before planning, one low-effort call (`clarifier_instructions`,
 `reasoning_effort.clarify`) checks whether the question leaves something
-open ("the best heat pump" for which market?) and asks up to three
+open ("best local LLM for coding" on which hardware?) and asks up to three
 questions, each with likely readings. A clear question gets none. Pick a
 reading or type your own; `skip` leaves one open. The answers guide the
 plan, analysis and report (shown as "Read as"), never the fact-check. `c`
@@ -300,9 +300,9 @@ Only runs someone can answer ask: not `--jsonl`, `--silent`, a pipe,
 `TERM=dumb`, `--plan`, `--resume` or `--replay`. A script asks in two steps:
 
 ```bash
-drsh -p "best heat pump" --clarify-only -o questions.json   # one model request
+drsh -p "best local LLM for coding" --clarify-only -o questions.json   # one model request
 # fill in "answers": [{"question": "...", "answer": "..."}]
-drsh -p "best heat pump" --answers questions.json
+drsh -p "best local LLM for coding" --answers questions.json
 ```
 
 `--answers '{"answers":[]}'` asks nothing; an answer with no `question` is
@@ -321,15 +321,15 @@ meanwhile, the error carries the answers inline instead.
 ### Refining the plan
 
 Change a plan in words: `p` in the brief, "refine plan" on the serve page,
-"Refine…" in Pi. "Cover night trains too" is one planner call over the
+"Refine…" in Pi. "Cover quantized models too" is one planner call over the
 current plan, edits included; untouched sub-topics stay, and depth, sites,
 follow-ups and format don't change. Growing past the depth's count says so
 (an `info` event with `"code": "plan-grown"` under `--jsonl`). A plan takes
 ten changes of up to 300 characters.
 
 ```bash
-drsh -p "best heat pump" --plan-only > plan.json
-drsh --plan plan.json --refine "cover ground source too" > plan2.json
+drsh -p "best local LLM for coding" --plan-only > plan.json
+drsh --plan plan.json --refine "cover quantized models too" > plan2.json
 drsh --plan plan2.json
 ```
 
@@ -661,7 +661,7 @@ text, one item per line, through a pipe.
 
 ```bash
 drsh list
-drsh list -q "wind turbine" --model claude -n 5
+drsh list -q "reasoning models" --model claude -n 5
 drsh list --all
 drsh list --json
 ```
@@ -688,7 +688,7 @@ History records carry `cost_usd` when the price was known, and keep 4000 charact
 ## `kb`
 
 ```bash
-drsh kb search "glacier erosion" [--limit 10] [--full-ids] [--reports DIR] [--json]
+drsh kb search "attention mechanism" [--limit 10] [--full-ids] [--reports DIR] [--json]
 drsh kb show <capture-id> [--reports DIR] [--json]
 drsh kb check "<question>" [--limit 10] [--reports DIR] [--json]
 ```
@@ -1036,7 +1036,7 @@ built-in reader (`drsh setup scraper --scraper direct`, or
 
 ### Report images
 
-Use `drsh -p "How do suspension bridges carry loads?" --images on` to request
+Use `drsh -p "How does a transformer model work?" --images on` to request
 illustrations, or choose images in the start screen or brief. The setting
 is also available in serve and Pi. Set `report_images: "on"` or
 `DEEP_RESEARCH_REPORT_IMAGES=on` to enable it by default. Instant lookup

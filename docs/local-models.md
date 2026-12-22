@@ -59,13 +59,13 @@ Start with an instant run. It makes one search and one model call, and is
 **not fact-checked**:
 
 ```sh
-drsh --mode instant -p "What is a heat pump?"
+drsh --mode instant -p "What is a mixture-of-experts model?"
 ```
 
 Then try a fact-checked run, one model call at a time:
 
 ```sh
-drsh --mode quick --concurrency 1 -p "How do heat pumps work in cold climates?"
+drsh --mode quick --concurrency 1 -p "How does quantization affect small language models?"
 ```
 
 A fact-checked run makes several long model calls. Small models may return

@@ -36,19 +36,19 @@ starts for a quick lookup skips steps 1 and 2: see
 1. **Settings.** Confirm the question, the depth and the model. Choices the
    agent made are marked `· agent`. Esc stops here, with nothing spent.
 
-   ![The settings screen: a Start button, then the question in bold, then depth, sub-topics, pages per topic, follow-ups, format, words, tables, clarify, concurrency, effort and the model, with the help for depth under the list](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-settings.png)
+   ![The settings screen: a Start button, then the question in bold, then depth, sub-topics, pages per topic, follow-ups, format, words, pages, tables, images, clarify, concurrency, effort and the model, with the help for depth under the list](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-settings.png)
 
 2. **Questions and plan.** Answer the clarifying questions, if any, then
    run, refine (say in words what to change), edit or cancel the plan. It lists earlier runs of the same question.
 
-   ![The plan review: the two clarifying answers the plan was read as, the change asked for shown as refined: cover Cloudflare Workers too, then five sub-topics, each with its search, the last one added by that change, and a Run this plan button above Refine, Edit sub-topics and Cancel](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-plan.png)
+   ![The plan review: the change asked for shown as refined: cover quantized models too, then three sub-topics, each with its search, the last one added by that change, and a Run this plan button above Refine, Edit sub-topics and Cancel](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-plan.png)
 
 3. **Run.** It takes minutes and many model calls. A run Pi started is
    drawn in its tool call's row, its stage on Pi's working line; a
    `/research` run above the editor. Esc stops a run Pi started,
    `/research-stop` any run; `/research-resume` continues it.
 
-   ![A research run in Pi: the planned sub-topics searched, two follow-up searches running, and the searches, pages and sources so far](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research.png)
+   ![A research run in Pi: the three planned sub-topics searched, one follow-up search done and two running, and the searches, pages and sources so far](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research.png)
 
 4. **Result.** The card shows confidence, then previews up to three supported
    claims followed by up to three unconfirmed claims. The card breaks down insufficient claims by cause, including
@@ -56,7 +56,7 @@ starts for a quick lookup skips steps 1 and 2: see
    every supported claim, followed by every unconfirmed claim with its saved reason. Pi answers from the report, with its
    citations.
 
-   ![The result of a run: complete, confidence high, 7 claims supported and 1 partial, with the partial claim named and the run's files](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-result.png)
+   ![The result of a run: complete, confidence medium, 32 claims supported, 2 contradicted and 1 insufficient, with three supported claims previewed, then the three unconfirmed ones and a blocked recommendation, the PDF's page count and the tokens used](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-result.png)
 
 Flags skip the settings screen: `/research --mode quick --domains a.com question`.
 The instant depth, for a fast lookup, skips the plan review and the

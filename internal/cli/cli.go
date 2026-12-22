@@ -2125,7 +2125,7 @@ func checkStart(cmd *cobra.Command, d Deps, question string, st start) ([]ui.Rev
 
 // refineFlag adds --refine, after the flags it excludes.
 func refineFlag(root *cobra.Command) {
-	root.Flags().String("refine", "", "change the --plan as asked, in words (\"cover night trains too\"), print the new plan (as the plan event under --jsonl) and stop before the research")
+	root.Flags().String("refine", "", "change the --plan as asked, in words (\"cover quantized models too\"), print the new plan (as the plan event under --jsonl) and stop before the research")
 	// The change is to a plan not yet run: a trace's or a checkpoint's was.
 	for _, other := range []string{"replay", "resume", "trace"} {
 		root.MarkFlagsMutuallyExclusive("refine", other)

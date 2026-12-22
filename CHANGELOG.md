@@ -22,6 +22,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   for each phase of a run.
 - The Getting started, Claude Code and Local models pages have clearer
   headings.
+- The example questions in the docs, on drsh.app and in the `--refine` help
+  are now about AI, such as "Can AI agents do real software engineering work
+  yet?", and the screenshots of `drsh serve` and the Pi extension show runs of
+  the new ones.
 
 ## [0.68.2] - 2026-12-22
 

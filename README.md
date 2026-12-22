@@ -12,7 +12,7 @@ kept out of the answer, and you can inspect every verdict and quote.
 ```sh
 curl -fsSL https://drsh.app/install.sh | bash   # Linux, macOS, WSL2, Termux
 drsh setup                                      # choose a model and a search
-drsh -p "What are the latest advances in fusion energy?"
+drsh -p "Can AI agents do real software engineering work yet?"
 ```
 
 On Windows, use the [PowerShell installer](#quick-install).
@@ -86,7 +86,7 @@ per event, then the report; `drsh serve` shows it live in your browser.
 
 ```bash
 drsh setup
-drsh -p "What are the latest advances in fusion energy?"
+drsh -p "Can AI agents do real software engineering work yet?"
 ```
 
 `drsh setup` asks for a model, a web search and a page reader, and saves
@@ -130,17 +130,17 @@ Every setting, key and command is in the
 `drsh serve` runs the same research from a page on localhost. Type the
 question, pick the settings and change the plan before it searches:
 
-![The serve page's plan review for "How close are we to a room-temperature superconductor after LK-99?": the depth, follow-up and report format settings, a box to say in words what to change in the plan, and four sub-topics for what the planner read as a multi-part question, each with the search it will run](docs/images/web-plan.webp)
+![The serve page's plan review for "Are AI models running out of training data?": the depth, follow-up, report format and images settings, a box to say in words what to change in the plan, and two sub-topics for what the planner read as a narrow question, each with the search it will run](docs/images/web-plan.webp)
 
 Follow each sub-topic, its sources and the model's reasoning live:
 
-![The live frame mid-analysis, under the run's title and its question: Plan and Research done, 25 sources split into 16 planned and 9 from follow-ups, seven numbered and coloured sub-agents complete including three follow-ups, and the model thinking through the analysis](docs/images/web-live.webp)
+![The live frame mid-analysis, under the run's title and its question: Plan and Research done, 13 sources split into 8 planned and 5 from follow-ups, five numbered and coloured sub-agents complete including three follow-ups, and the model thinking through the analysis](docs/images/web-live.webp)
 
 When the run ends, open the audit to see what the fact-check decided: which
 statements passed or were blocked, every claim's verdict, and the quote and
 page behind it:
 
-![The audit view: 2 statements passed and 4 blocked, 25 of 27 claims supported, the question as the analysis read it, a conclusion revised from an earlier one, and the inspector showing a supported claim about the ambient-pressure record, with its sources, one of them snippet only, the checker's assessment and the quote](docs/images/web-audit.jpg)
+![The audit view: 3 statements passed and 1 blocked, 23 of 25 claims supported, the question as the analysis read it, a conclusion with the two claims it is based on, and the inspector showing a supported claim about when public text will be used up, with its source, the checker's assessment and the quote found in the page](docs/images/web-audit.jpg)
 
 ## Knowledge base
 

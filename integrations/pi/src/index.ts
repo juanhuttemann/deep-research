@@ -802,7 +802,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				if (pick === undefined || pick === stop) return "stop";
 				if (pick === run) return plan;
 				if (pick === change) {
-					const asked = clip((await ctx.ui.input("What to change in the plan", "for example: cover night trains too", { signal })) ?? "");
+					const asked = clip((await ctx.ui.input("What to change in the plan", "for example: cover quantized models too", { signal })) ?? "");
 					if (signal?.aborted) return "stop";
 					if (!asked) continue;
 					const r = await refine(plan, asked);

@@ -40,11 +40,10 @@ use:
 
 | Model | Instant answer | Fact-checked `quick` run |
 | ----- | -------------- | ------------------------ |
-| `qwen3.5:4b`, with `--effort none` | worked, 28 seconds | completed in 10 minutes: 3 of 4 claims supported |
-| `llama3.2:3b` | worked, 47 seconds | **not usable**: it returned no claims, so nothing was checked |
+| `qwen3.5:4b`, with `--effort none` | worked, 89 seconds | completed in 19 minutes, but **none of its 10 claims were supported** |
+| `llama3.2:3b` | worked, 51 seconds | completed in 9 minutes, but **nothing was checked**: its verdicts came back in a form drsh cannot read |
 
-This is one run of each, not a benchmark. The `llama3.2:3b` run also had poor
-search results, because public search refused most of its queries. A larger
+This is one run of each, on the two questions below, not a benchmark. A larger
 model should do better if your machine can run it, but we have not tested one.
 
 ## 2. Raise the context window
@@ -130,7 +129,7 @@ Start with an instant answer. It makes one search and usually one model call,
 and is **not fact-checked**:
 
 ```sh
-drsh --mode instant --effort none -p "What is a heat pump?"
+drsh --mode instant --effort none -p "What is a mixture-of-experts model?"
 ```
 
 `--effort none` turns off the model's thinking, which is slow without a GPU.
@@ -152,7 +151,7 @@ concurrency: 1             # one model call at a time
 Then:
 
 ```sh
-drsh --mode quick --effort none -p "How do heat pumps work in cold climates?"
+drsh --mode quick --effort none -p "How does quantization affect small language models?"
 ```
 
 On a terminal, drsh shows its plan first. Press Enter to start. It then
@@ -160,16 +159,16 @@ searches, analyzes, checks the claims and writes the report. The end of our
 `qwen3.5:4b` run looked like this:
 
 ```
-RESEARCH COMPLETE                                             10:04
-sources     7 (5 fetched, 2 snippet only)      tokens  47.9k
-confidence  high
-fact-check  3 supported · 1 not enough evidence
+RESEARCH COMPLETE                                             18:59
+sources     9 (6 fetched, 3 snippet only)      tokens  73.9k
+confidence  low
+fact-check  1 partly supported · 9 not enough evidence
 ```
 
-The answer itself was weak. It recommended a heat pump for New York homes,
-which nobody asked about, although the claims behind it had quotes from the
-pages. Confidence is the model's own rating, so do not take `high` from a small
-model at its word.
+The run finished, but the report says only that the sources do not support a
+firm answer. The model read relevant pages, then backed several claims with
+quotes that are not in them, so drsh did not accept those claims. A model this
+small is better kept for instant answers.
 
 Read the audit before relying on a report. It shows each claim, its verdict and
 the quote behind it:
@@ -188,11 +187,12 @@ running. Restart that one with the larger context
 ([step 2](#2-raise-the-context-window)).
 
 **A step sits on "thinking" for minutes.** Add `--effort none`. Without it,
-`qwen3.5:4b` spent 12 minutes choosing follow-up searches before we stopped it.
+a model that thinks can spend many minutes on one step without a GPU.
 
-**The report has no checked claims.** `drsh audit` shows `0/0 claims
-supported`. The model could not return its analysis in the form drsh needs.
-Ignore the report, whatever its confidence says, and use another model.
+**The report has no supported claims.** `drsh audit` shows `0/0 claims
+supported` when the model could not return its analysis in the form drsh needs,
+or `0/4` when no claim passed the check. Ignore the report, whatever its
+confidence says, and use another model.
 
 **Searches are refused.** Public search servers often refuse automated queries.
 [Use your own](#4-choose-a-search).
