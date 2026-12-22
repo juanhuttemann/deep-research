@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-22
+
 ### Added
 
 - `reasoning_effort.vision` (`DEEP_RESEARCH_REASONING_EFFORT_VISION`), `low`
