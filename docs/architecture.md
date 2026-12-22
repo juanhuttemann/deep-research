@@ -541,8 +541,17 @@ to the checked decision.
   (lam-alef as "لا", or as lam with the alef after a vowel mark) is drawn
   from a second font resource of the same face (`ttFont.variant`), with its
   own `/ToUnicode`; aliased character IDs are not used, since pdf.js gives
-  a CID past the face's glyph count no width. `/ActualText` is not used:
-  pdf.js ignores it and MuPDF dropped the text it covered. A string whose
+  a CID past the face's glyph count no width. `/ActualText` marks no line:
+  pdf.js ignores it and MuPDF dropped the text it covered. pdf.js skips a
+  glyph whose text begins with a space and adds a space back only between
+  glyphs that follow on rightwards, while the line's strings step left
+  where its direction changes, so it lost the spaces there. A space after a
+  number or a Latin word is carried by that word (`carrySpaces`): the word
+  is drawn from the fallback face at the measured widths, and its last
+  glyph copies out with the space after it, which is not drawn. Any other
+  space drawn alone copies out as U+200B and a space (`edgeSpace`), which
+  pdf.js keeps, inside an `/ActualText` of a plain space, which MuPDF
+  copies instead. A string whose
   first glyph is a combining mark (a stretch's word-final vowel, first in
   display order) opens with a blank glyph of no advance that copies out as
   U+200F (`withRTLLead`): MuPDF places a mark where the glyph drawn before

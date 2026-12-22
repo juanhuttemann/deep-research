@@ -134,14 +134,50 @@ func pdfRound(v float64) float64 {
 
 // pdfDrawnStrings is the text each string of the PDF copies out as, in
 // drawing order: what a reader extracts string by string.
+// MuPDF copies a span's /ActualText in place of the strings it covers;
+// pdf.js ignores it.
 func pdfDrawnStrings(t *testing.T, pdf []byte) []string {
+	t.Helper()
+	return drawnStrings(t, pdf, true)
+}
+
+var pdfActualText = regexp.MustCompile(`/Span <</ActualText \(((?:[^()\\]|\\.)*)\)>> BDC\n(?s:.*?)EMC\n`)
+
+func drawnStrings(t *testing.T, pdf []byte, actual bool) []string {
 	t.Helper()
 	var out []string
 	uni := pdfToUnicode(t, pdf)
-	for _, m := range pdfAnyText.FindAllStringSubmatch(string(pdf), -1) {
+	content := string(pdf)
+	if actual {
+		// Each span stands for its /ActualText, here a string in the
+		// regular standard font.
+		content = pdfActualText.ReplaceAllString(content, "/F1 1 Tf 0 rg 1 0 0 1 0 0 Tm ($1) Tj")
+	}
+	for _, m := range pdfAnyText.FindAllStringSubmatch(content, -1) {
 		out = append(out, pdfDrawnText(t, m[0], uni))
 	}
 	return out
+}
+
+// pdfjsText is the text pdf.js copies from right-to-left lines: the
+// strings in drawing order, /ActualText ignored, right-to-left letters
+// reversed, and a string that is only spaces dropped. pdf.js skips a
+// glyph whose text begins with a space, and adds a space back only where
+// the next glyph follows on rightwards, while these lines' strings, in
+// logical order, step left where the direction changes.
+func pdfjsText(t *testing.T, pdf []byte) string {
+	t.Helper()
+	var sb strings.Builder
+	for _, s := range drawnStrings(t, pdf, false) {
+		if strings.TrimSpace(s) == "" {
+			continue
+		}
+		if pdfNeedsBidi(s, false) {
+			s = reversed(s)
+		}
+		sb.WriteString(s)
+	}
+	return sb.String()
 }
 
 // withoutRTLMarks is s without the right-to-left marks the page draws
@@ -180,8 +216,9 @@ func pdfReaderText(t *testing.T, pdf []byte) string {
 // logical order, each where it is displayed; the letters of a stretch are
 // one string; a bracket, and a space or mark of punctuation at a
 // stretch's end, are strings of their own, which no reader reverses or
-// mirrors. /ActualText is not used: pdf.js ignores it, and MuPDF dropped
-// the text it covered.
+// mirrors. /ActualText marks no line: pdf.js ignores it, and MuPDF
+// dropped the text it covered. It covers only a space drawn alone
+// (edgeSpace).
 func TestPDFRightToLeftCopiesAsWritten(t *testing.T) {
 	withFallbackFonts(t, nil, nil)
 	lines := []string{
@@ -191,8 +228,10 @@ func TestPDFRightToLeftCopiesAsWritten(t *testing.T) {
 		"שיעור: 20% בשנה, ו-**מודגש** כאן.",
 	}
 	pdf := buildReportPDF("# "+strings.Join(lines, "\n\n")+"\n", "", nil)
-	if bytes.Contains(pdf, []byte("/ActualText")) {
-		t.Error("a line is marked with /ActualText")
+	for _, m := range pdfActualText.FindAllStringSubmatch(string(pdf), -1) {
+		if m[1] != " " || len(pdfAnyText.FindAllString(m[0], -1)) != 1 {
+			t.Errorf("/ActualText covers more than a space: %q", m[0])
+		}
 	}
 	got := pdfReaderText(t, pdf)
 	for _, want := range append(lines[:3], "שיעור: 20% בשנה, ו-מודגש כאן.") {

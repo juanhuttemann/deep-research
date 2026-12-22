@@ -25,7 +25,9 @@ import (
 // Latin words stay strings of their own: in one string with right-to-left
 // letters, pdf.js scrambled them. Marking each line with its logical text
 // (/ActualText) was tried: pdf.js ignores it, and MuPDF dropped or
-// reversed the text it covered.
+// reversed the text it covered. A space where the direction changes is
+// carried by the number or Latin word before it (carrySpaces) or drawn so
+// that pdf.js keeps it (edgeSpace).
 
 // pdfSeg is a stretch of a line drawn in one style.
 type pdfSeg struct {
@@ -301,6 +303,7 @@ func (p *pdfPage) drawBidi(x, y float64, segs []pdfSeg, pieces []pdfPiece) []flo
 		xs[i] = x
 		x += pc.width
 	}
+	pieces, carried := carrySpaces(segs, pieces)
 	order := make([]int, len(pieces))
 	for i := range order {
 		order[i] = i
@@ -313,35 +316,51 @@ func (p *pdfPage) drawBidi(x, y float64, segs []pdfSeg, pieces []pdfPiece) []flo
 			continue
 		}
 		refs := onFace(pc.refs, faces[s.font], s.font)
-		at := make([]float64, len(refs)+1)
-		at[0] = xs[i]
-		for k, g := range refs {
-			at[k+1] = at[k] + pdfRefsWidth([]pdfGlyphRef{g}, s.size)
+		skip := -1
+		if carried[i] {
+			skip = len(refs) - 1
 		}
-		for _, r := range rtlStrings(refs) {
-			withVariants(refs[r[0]:r[1]])
-			// Runs in different fonts are strings of their own: the
-			// rightmost, first in logical order, goes first.
-			for end := r[1]; end > r[0]; {
-				start := end - 1
-				for start > r[0] && refs[start-1].same(refs[end-1]) {
-					start--
-				}
-				p.rtlRun(at, y, s, refs, start, end)
-				end = start
-			}
-		}
+		p.rtlPiece(xs[i], y, s, refs, skip)
 	}
 	return xs
 }
 
+// rtlPiece draws a right-to-left piece's glyphs, in display order, from x
+// as the strings rtlStrings cuts them into, but for the glyph at skip, a
+// space the piece before it carries (carrySpaces).
+func (p *pdfPage) rtlPiece(x, y float64, s pdfSeg, refs []pdfGlyphRef, skip int) {
+	at := make([]float64, len(refs)+1)
+	at[0] = x
+	for k, g := range refs {
+		at[k+1] = at[k] + pdfRefsWidth([]pdfGlyphRef{g}, s.size)
+	}
+	for _, r := range rtlStrings(refs) {
+		withVariants(refs[r[0]:r[1]])
+		// Runs in different fonts are strings of their own: the
+		// rightmost, first in logical order, goes first.
+		for end := r[1]; end > r[0]; {
+			start := end - 1
+			for start > r[0] && refs[start-1].same(refs[end-1]) {
+				start--
+			}
+			p.rtlRun(at, y, s, refs, start, end, skip)
+			end = start
+		}
+	}
+}
+
 // rtlRun draws refs[start:end], glyphs in one font placed at at, as a
 // string, but for the spaces at either edge, which are strings of their
-// own (see rtlStrings). The rightmost, first in logical order, goes first.
-func (p *pdfPage) rtlRun(at []float64, y float64, s pdfSeg, refs []pdfGlyphRef, start, end int) {
-	draw := func(a, b int) { p.glyphs(at[a], y, s.font, s.size, s.ink, refs[a:b]) }
+// own (see rtlStrings, edgeSpace), and the one at skip, which is not
+// drawn. The rightmost, first in logical order, goes first.
+func (p *pdfPage) rtlRun(at []float64, y float64, s pdfSeg, refs []pdfGlyphRef, start, end, skip int) {
+	space := func(k int) {
+		if k != skip {
+			p.edgeSpace(at[k], y, s, refs[k])
+		}
+	}
 	for end > start && refs[end-1].r == ' ' {
-		draw(end-1, end)
+		space(end - 1)
 		end--
 	}
 	lo := start
@@ -352,8 +371,109 @@ func (p *pdfPage) rtlRun(at []float64, y float64, s pdfSeg, refs []pdfGlyphRef, 
 		p.glyphs(at[lo], y, s.font, s.size, s.ink, withRTLLead(refs[lo:end]))
 	}
 	for k := lo; k > start; k-- {
-		draw(k-1, k)
+		space(k - 1)
 	}
+}
+
+// zeroWidthSpace is what a space at a right-to-left stretch's edge copies
+// out of pdf.js as before the space (edgeSpace).
+const zeroWidthSpace = '\u200B'
+
+// edgeSpace draws a space at the edge of a right-to-left stretch, a
+// string of its own. pdf.js drops a glyph whose text begins with a space
+// and adds a space back only between glyphs that follow on rightwards,
+// while a line's strings, in logical order, step left where its direction
+// changes: so the space, drawn from an embedded face, copies out as a
+// zero-width space and a space, which pdf.js keeps. MuPDF takes the
+// /ActualText around it, a plain space, and pdf.js ignores that. A right-
+// to-left mark there instead (U+200F) moved MuPDF's text around it, and a
+// byte order mark (U+FEFF) pdf.js dropped with the space. A space after a
+// number or a Latin word needs none of this (carrySpaces). A space of a
+// style with no right-to-left letters on the line (a bold number, inline
+// code) is still on its standard font, so it is drawn from the style's
+// fallback face at the measured width.
+func (p *pdfPage) edgeSpace(x, y float64, s pdfSeg, g pdfGlyphRef) {
+	if g.tt == nil && g.ok {
+		if face, gid := fallbackGlyph(' ', s.font); face != nil {
+			own := int(face.advances[gid]) * 1000 / face.unitsPerEm
+			g = pdfGlyphRef{font: s.font, tt: face, gid: gid, r: ' ', adj: g.width() - own, ok: true}
+		}
+	}
+	if g.tt == nil {
+		p.glyphs(x, y, s.font, s.size, s.ink, []pdfGlyphRef{g})
+		return
+	}
+	g.copied, g.tail = zeroWidthSpace, " "
+	p.ops.WriteString("/Span <</ActualText ( )>> BDC\n")
+	p.glyphs(x, y, s.font, s.size, s.ink, []pdfGlyphRef{g})
+	p.ops.WriteString("EMC\n")
+}
+
+// carrySpaces moves the space that opens a right-to-left piece, in
+// logical order, onto the left-to-right piece before it, a number or a
+// Latin word: its last glyph copies out with the space after it, so both
+// pdf.js and MuPDF copy the space and nothing else, and the space itself
+// is not drawn. The glyph needs an embedded face for that (a standard
+// font copies out the byte drawn), so the piece's last word is drawn from
+// the fallback face that has its letters, at the widths measured
+// (Liberation's are Helvetica's), not from the standard font, whose
+// shapes a viewer may draw a little differently. Where a face lacks one
+// of its glyphs, the space stays an edgeSpace. It returns the pieces,
+// those carrying a space changed, and the right-to-left pieces whose
+// space is carried.
+func carrySpaces(segs []pdfSeg, pieces []pdfPiece) ([]pdfPiece, map[int]bool) {
+	at := make(map[int]int, len(pieces)) // display index by logical place
+	for i, pc := range pieces {
+		at[pc.pos] = i
+	}
+	pieces = slices.Clone(pieces)
+	carried := map[int]bool{}
+	for i, pc := range pieces {
+		j, ok := at[pc.pos+1]
+		if pc.level%2 != 0 || !ok || pieces[j].level%2 == 0 {
+			continue
+		}
+		next := pieces[j].refs
+		if len(next) == 0 || next[len(next)-1].r != ' ' {
+			continue
+		}
+		if refs, ok := withSpaceAfter(pc.refs, segs[pc.seg].font); ok {
+			pieces[i].refs = refs
+			carried[j] = true
+		}
+	}
+	return pieces, carried
+}
+
+// withSpaceAfter is refs, a left-to-right piece, with its last word drawn
+// from the fallback faces of style f and its last glyph copying out with a
+// space after it, or false when a face lacks one of its glyphs.
+func withSpaceAfter(refs []pdfGlyphRef, f pdfFont) ([]pdfGlyphRef, bool) {
+	start := len(refs)
+	for start > 0 && refs[start-1].r != ' ' {
+		start--
+	}
+	if start == len(refs) {
+		return nil, false
+	}
+	out := slices.Clone(refs)
+	for k := start; k < len(out); k++ {
+		g := out[k]
+		if !g.ok {
+			return nil, false
+		}
+		if g.tt != nil {
+			continue
+		}
+		face, gid := fallbackGlyph(g.r, f)
+		if face == nil {
+			return nil, false
+		}
+		own := int(face.advances[gid]) * 1000 / face.unitsPerEm
+		out[k] = pdfGlyphRef{font: f, tt: face, gid: gid, r: g.r, adj: g.width() - own, ok: true}
+	}
+	out[len(out)-1].tail += " "
+	return out, true
 }
 
 // rtlMark is what the glyph withRTLLead draws before a string copies

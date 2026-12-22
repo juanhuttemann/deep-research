@@ -17,6 +17,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   to move to the start of the line when the stretch came at the end of a
   line or before a Latin word or a number. The copied text now has an
   invisible right-to-left mark after that vowel. pdf.js still moves it.
+- Text copied from a right-to-left line of the PDF in pdf.js (Firefox and
+  others) keeps the spaces around a number, a Latin word or inline code,
+  and at the edge of bold or italic text. They used to be dropped, joining the words
+  (`המספר2026ומילה`). A space that follows right-to-left letters has an
+  invisible zero-width space before it in pdf.js's copy. MuPDF copies the
+  text as before.
 
 ## [0.65.0] - 2026-12-21
 

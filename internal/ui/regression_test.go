@@ -8039,3 +8039,87 @@ func TestPDFRightToLeftFinalMarkOpensWithRTLMark(t *testing.T) {
 		})
 	}
 }
+
+// pdf.js copied a right-to-left line without the spaces where its direction
+// changes ("המספר2026ומילה"): it skips a glyph whose text begins with a
+// space and adds a space back only between glyphs that follow on
+// rightwards, while the line's strings, in logical order, step left there.
+// A space after a number or a Latin word now copies out with that word's
+// last glyph, drawn from an embedded face at the measured width; any other
+// space drawn alone copies out as a zero-width space and a space, under an
+// /ActualText of a plain space, so MuPDF's text is unchanged; one of a style
+// with no right-to-left letters on its line (inline code, a bold number) is
+// drawn from the style's fallback face for that.
+func TestPDFRightToLeftDirectionChangeKeepsSpacesInPDFJS(t *testing.T) {
+	withFallbackFonts(t, nil, nil)
+	lines := []string{
+		"זהו משפט עם המספר 2026 ומילה Latin באמצע.",
+		"שיעור: 20% בשנה, ו-**מודגש** כאן.",
+		"Latin first, then עברית חדשה 12.",
+		// Styles with no right-to-left letters on their line, whose
+		// spaces start on a standard font.
+		"הפקודה `drsh` פועלת",
+		"בשנה **2026** כאן",
+		"**שלום** 2026",
+	}
+	pdf := buildReportPDF(strings.Join(lines, "\n\n")+"\n", "", nil)
+	plain := []string{lines[0], "שיעור: 20% בשנה, ו-מודגש כאן.", lines[2], "הפקודה drsh פועלת", "בשנה 2026 כאן", "שלום 2026"}
+
+	pdfjs := pdfjsText(t, pdf)
+	zw := string(zeroWidthSpace)
+	for _, want := range plain {
+		if !strings.Contains(strings.ReplaceAll(pdfjs, zw, ""), want) {
+			t.Errorf("pdf.js text lacks %q:\n%q", want, pdfjs)
+		}
+	}
+	// A space after a number or a Latin word copies out bare; one after
+	// right-to-left letters behind a zero-width space.
+	for _, want := range []string{"2026 ומילה", "Latin באמצע", "20% בשנה", "המספר" + zw + " 2026", "מודגש" + zw + " כאן", "חדשה" + zw + " 12", "הפקודה" + zw + " drsh", "בשנה" + zw + " 2026 כאן", "שלום" + zw + " 2026"} {
+		if !strings.Contains(pdfjs, want) {
+			t.Errorf("pdf.js text lacks %q:\n%q", want, pdfjs)
+		}
+	}
+
+	mupdf := pdfReaderText(t, pdf)
+	if strings.Contains(mupdf, zw) {
+		t.Errorf("MuPDF text has a zero-width space: %q", mupdf)
+	}
+	for _, want := range plain {
+		if !strings.Contains(mupdf, want) {
+			t.Errorf("MuPDF text lacks %q:\n%q", want, mupdf)
+		}
+	}
+}
+
+// The word carrying a space keeps the width the layout measured, drawn from
+// the fallback face; a word with a glyph no face has carries none, and its
+// space stays drawn alone.
+func TestPDFCarriedSpaceKeepsMeasuredWidth(t *testing.T) {
+	withFallbackFonts(t, nil, nil)
+	refs := pdfResolveText("a 2026", fontRegular)
+	got, ok := withSpaceAfter(refs, fontRegular)
+	if !ok {
+		t.Fatal("no space carried")
+	}
+	if got[0].tt != nil || got[1].tt != nil {
+		t.Errorf("a glyph before the last word left its standard font: %+v", got[:2])
+	}
+	for _, g := range got[2:] {
+		if g.tt == nil {
+			t.Errorf("glyph %q not drawn from a face", g.r)
+		}
+	}
+	if last := got[len(got)-1]; last.copyText() != "6 " {
+		t.Errorf("last glyph copies out as %q", last.copyText())
+	}
+	if pdfRefsWidth(got, 10) != pdfRefsWidth(refs, 10) {
+		t.Errorf("width %v, measured %v", pdfRefsWidth(got, 10), pdfRefsWidth(refs, 10))
+	}
+	missing := append(slices.Clone(refs), pdfGlyphRef{r: '\uFFFF', font: fontRegular})
+	if _, ok := withSpaceAfter(missing, fontRegular); ok {
+		t.Error("a word with an unresolved glyph carries a space")
+	}
+	if _, ok := withSpaceAfter(pdfResolveText("2026 ", fontRegular), fontRegular); ok {
+		t.Error("a piece ending in a space carries another")
+	}
+}
