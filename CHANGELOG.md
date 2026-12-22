@@ -5,6 +5,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- The architecture page is about a quarter of its old length, with a section
+  for each phase of a run.
+
 ## [0.68.2] - 2026-12-22
 
 ### Fixed

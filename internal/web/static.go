@@ -15,6 +15,9 @@ import (
 // staticDir holds the page's stylesheet and scripts. They are plain files
 // the browser loads in the order index.html lists them, with no build step,
 // so the binary still carries the whole page and works offline.
+// They share their top-level names, so a statement that runs on load may use
+// only what its own file or an earlier one declares. util.js comes first and
+// main.js, which opens the event stream, last.
 //
 //go:embed static
 var staticDir embed.FS
