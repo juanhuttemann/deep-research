@@ -13,6 +13,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   checked twice. The new model is now checked once, and only when images are
   on in the screen shown. A plan under review counts the check in its cost
   and makes none past its cap.
+- In `drsh serve`, "change answers" in a plan's review dropped the saved pages
+  chosen to revisit, without saying so. The new plan now revisits the same
+  pages, as in the terminal.
 
 ## [0.68.0] - 2026-12-22
 

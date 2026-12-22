@@ -1181,6 +1181,58 @@ test("[brief-revisits] plan review displays revisited pages and preserves them o
   expect(launched[0].plan.revisit).toEqual(revPlan.revisit);
 });
 
+test("[brief-revisits] changing a reviewed plan's answers keeps the pages it revisits", async ({ page }) => {
+  const launched = [];
+  await serveReview(page, launched);
+  const asked = {
+    ...plan,
+    questions: [{ text: "Which region?", options: ["Norway", "Chile"] }],
+    clarifications: [{ question: "Which region?", answer: "Norway" }],
+  };
+  const revisit = [
+    { id: "a1.r1.1", url: "https://ice.example/fjord/" },
+    { id: "a1.r1.2", url: "https://geology.example/glaciers/erosion" },
+  ];
+  const ids = revisit.map(r => r.id);
+  const answerAgain = async option => {
+    const before = launched.length;
+    await page.locator("#brief-reading button", { hasText: "change answers" }).click();
+    await page.locator("#questions label", { hasText: option }).click();
+    await page.locator("#clarify-go").click();
+    await expect.poll(() => launched.length).toBe(before + 1);
+    return launched[before];
+  };
+  // planned answers a plan step as the server does: its start line is the
+  // request, and its plan revisits only the pages that request named.
+  const planned = (body, answer) => review(page, {
+    ...asked,
+    clarifications: [{ question: "Which region?", answer }],
+    revisit: revisit.filter(r => (body.revisit || []).includes(r.id)),
+  }, body);
+  const line = page.locator("#brief-revisits");
+  const said = "Revisits 2 pages: ice.example/fjord, geology.example/glaciers/erosion";
+
+  await planned({ question: asked.question, revisit: ids }, "Norway");
+  await expect(line).toHaveText(said);
+
+  let body = await answerAgain("Chile");
+  expect(body).toMatchObject({ plan_only: true, answers: { answers: [{ question: "Which region?", answer: "Chile" }] } });
+  expect(body.revisit).toEqual(ids);
+  await planned(body, "Chile");
+  await expect(line).toHaveText(said);
+
+  // A second change keeps them too.
+  body = await answerAgain("Norway");
+  expect(body.revisit).toEqual(ids);
+  await planned(body, "Norway");
+  await expect(line).toHaveText(said);
+
+  // A plan that revisits nothing asks for nothing.
+  await planned({ question: asked.question }, "Norway");
+  await expect(line).toBeHidden();
+  expect(await answerAgain("Chile")).not.toHaveProperty("revisit");
+});
+
 test("[brief-pages] the plan's review shows its page target beside the budgets, and a plan with none shows nothing", async ({ page }) => {
   const launched = [];
   await serveReview(page, launched);

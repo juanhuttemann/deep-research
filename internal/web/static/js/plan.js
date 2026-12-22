@@ -564,9 +564,10 @@ function showRunReading(cs) {
 }
 // reviewAsked is the plan's request with what the review chose over it: its
 // settings, its sites, and its pinned budget, which a depth chosen in the
-// review clears (ui.ApplyToPlan).
+// review clears (ui.ApplyToPlan). The pages to revisit were chosen for the
+// question, not the reading, so new answers keep them (Options.replan).
 function reviewAsked() {
   const req = planAsked || { question: brief.asked || brief.question, settings: {} };
   const settings = { ...(req.settings || {}), ...(brief.effort ? { effort: brief.effort } : {}), ...reviewValues, sources: String(brief.pinned_per_topic || 0) };
-  return { question: req.question, settings, domains: brief.domains || [] };
+  return { question: req.question, settings, domains: brief.domains || [], revisit: (brief.revisit || []).map(r => r.id) };
 }
