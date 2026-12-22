@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-22
+
 ### Added
 
 - `--images on|off` (`report_images` in `config.yaml`, `DEEP_RESEARCH_REPORT_IMAGES`,
