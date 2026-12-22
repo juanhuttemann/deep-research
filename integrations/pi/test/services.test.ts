@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { guideURL, hasSearchOnly, parseVersion, setupPrompt } from "../src/services.ts";
+import { doctorText, guideURL, hasSearchOnly, parseVersion, setupPrompt, withoutURLSecrets } from "../src/services.ts";
 
 test("parseVersion reads a release, and nothing from a build of the tree", () => {
 	assert.equal(parseVersion("drsh version 0.42.0\n"), "0.42.0");
@@ -49,4 +49,43 @@ test("runs on drsh's own model are not told drsh needs no key", () => {
 	const p = setupPrompt("/x/drsh", { searchOnly: true, piModel: false });
 	assert.doesNotMatch(p, /Pi's model/);
 	assert.match(p, /Do not read, print or copy credentials/);
+});
+
+// drsh doctor prints no pdf line where LiteParse is not set up, and the
+// agent, asked whether it was, took no answer from that. A doctor that
+// stopped before the readers says nothing of it either way.
+test("the agent's check says what a missing pdf line means, only where the doctor got that far", () => {
+	const unset = doctorText("✓ model\n✓ search\n✓ scraper  direct", "0.70.0");
+	assert.match(unset, /LiteParse is not set up \(liteparse_path is unset\)/);
+	assert.match(unset, /blob\/v0\.70\.0\/docs\/services\.md/);
+	assert.match(unset, /Do not inspect the drsh binary.*auth\.json/);
+	for (const mark of ["✓", "✗"]) assert.doesNotMatch(doctorText(`✓ scraper  direct\n${mark} pdf      liteparse`), /not set up/);
+	assert.doesNotMatch(doctorText("config.yaml: not valid YAML"), /not set up/);
+});
+
+// drsh doctor prints a service's address as configured, and the check's
+// answer goes to the model: a password in it went along. The lines are the
+// ones drsh prints, for each way an address can carry a credential.
+test("no address in the agent's check keeps its credentials", () => {
+	const cases: [string, string][] = [
+		["✓ search   http://ann:dummy-pw@sx.example:8888 answered (9 results)", "✓ search   http://sx.example:8888 answered (9 results)"],
+		["✗ search   unreachable: cannot reach SearXNG at http://ann:dummy-pw@sx.example:8888 (connection refused)", "✗ search   unreachable: cannot reach SearXNG at http://sx.example:8888 (connection refused)"],
+		['✗ scraper  http://dummy-pw@fc.example: scrape request failed: Post "http://ann:***@fc.example/v2/scrape": EOF', '✗ scraper  http://fc.example: scrape request failed: Post "http://fc.example/v2/scrape": EOF'],
+		["http://ann:dummy%40pw@a.example,http://bob:dummy-pw@b.example", "http://a.example,http://b.example"],
+		['http://ann:dum/my-pw@sx.example: create search request: parse "http://ann:dum/my-pw@sx.example/search": invalid port ":dum" after host', "http://sx.example: create search request: the address is not a valid URL"],
+		["http://ann:dummy pw@sx.example: failed", "http://sx.example: failed"],
+		["ann:dummy-pw@sx.example:8888: failed", "sx.example:8888: failed"],
+		["at http://sx.example/?key=dummy-pw (connection refused)", "at http://sx.example/?redacted (connection refused)"],
+		["at http://sx.example/sk-dummy-pw/v1 (connection refused)", "at http://sx.example/redacted/v1 (connection refused)"],
+	];
+	for (const [line, want] of cases) {
+		assert.equal(withoutURLSecrets(line), want);
+		assert.doesNotMatch(doctorText(line), /dummy|dum\b|my-pw/, line);
+	}
+	// What carries none is left as it was.
+	for (const line of [
+		"✗ search   unreachable: cannot reach SearXNG at http://localhost:8888 (connection refused)",
+		"http://localhost:8888 refused; write to help@example.com",
+		"           → drsh setup search sets it up (https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md). Without Docker",
+	]) assert.equal(withoutURLSecrets(line), line);
 });

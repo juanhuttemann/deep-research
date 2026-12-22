@@ -121,11 +121,14 @@ const searchLines = {
 };
 // FAKE_DOCTOR_MS holds doctor back that long, as a search that stalls.
 // FAKE_PIDFILE gets doctor's pid, for a test that checks it was stopped.
+// FAKE_SEARCH_LINE is its search line, whatever FAKE_SEARCH says.
+// FAKE_PDF is the text of its pdf line, which drsh prints only with
+// liteparse_path set.
 if (args[0] === "doctor") {
 	if (process.env.FAKE_PIDFILE) writeFileSync(process.env.FAKE_PIDFILE, String(process.pid));
 	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.env.FAKE_DOCTOR_MS ?? 0));
-	const search = `${searchLines[process.env.FAKE_SEARCH] ?? "✓ search"}\n`;
-	process.stdout.write(args.includes("--only") ? search : `✓ model\n${search}`);
+	const search = `${process.env.FAKE_SEARCH_LINE ?? searchLines[process.env.FAKE_SEARCH] ?? "✓ search"}\n`;
+	process.stdout.write(args.includes("--only") ? search : `✓ model\n${search}✓ scraper  the built-in reader\n${process.env.FAKE_PDF ? `✓ pdf      ${process.env.FAKE_PDF}\n` : ""}`);
 	// As drsh: a broken check exits non-zero, its lines printed.
 	process.exit(search.startsWith("✗") ? 1 : 0);
 }

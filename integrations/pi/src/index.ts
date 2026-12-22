@@ -1,5 +1,5 @@
-// deep-research in Pi: the deep_research, research_confirm, research_ask and research_kb
-// tools, and the /research, /research-kb, /research-model,
+// deep-research in Pi: the deep_research, research_confirm, research_ask,
+// research_kb and research_doctor tools, and the /research, /research-kb, /research-model,
 // /research-confirm, /research-doctor and /research-stop commands.
 // drsh does the research; Pi's model answers its model calls through a local
 // bridge (bridge.ts), so a run needs no model setup in drsh and its usage is
@@ -24,7 +24,7 @@ import { perTopic, planLines, planRows, planView, subTopicNames, tooMany, withSu
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
 import { declined, research, settingUpSearch, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
 import { runPlain } from "./runner.ts";
-import { accept, configuredSearxng, hasSearchOnly, neverAgain, offerText, parseSearchSource, parseVersion, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
+import { accept, configuredSearxng, doctorText, hasSearchOnly, neverAgain, offerText, parseSearchSource, parseVersion, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
 import {
 	completions,
 	describe,
@@ -410,22 +410,27 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		if (pick !== accept) return false;
 		// The version picks the guide and the check its drsh has. A drsh that
 		// does not say, or says no release (a build of any checkout), gets
-		// main's guide and the full doctor, which every drsh has. Bounded:
-		// /research-doctor has no stop of its own to end it.
-		// Waited for no longer than that: a drsh that ignores the stop is
-		// killed by the runner after its grace, which is not waited out.
+		// main's guide and the full doctor, which every drsh has.
+		const version = await drshVersion(signal);
+		// Stopped while it ran: nothing is handed over, and the run that
+		// waited ends as stopped.
+		if (signal?.aborted) return false;
+		const piModel = o.named !== undefined || choice.kind !== "drsh";
+		handOff(ctx, setupPrompt(bin(), { version, searchOnly: hasSearchOnly(version), piModel }, then));
+		return true;
+	}
+
+	// drshVersion is the release drsh says it is, or undefined where it says
+	// none. Bounded: /research-doctor has no stop of its own to end it.
+	// Waited for no longer than that: a drsh that ignores the stop is
+	// killed by the runner after its grace, which is not waited out.
+	async function drshVersion(signal: AbortSignal | undefined): Promise<string | undefined> {
 		const probeStop = AbortSignal.any([AbortSignal.timeout(versionCheckLimit), ...(signal ? [signal] : [])]);
 		const v = await new Promise<Awaited<ReturnType<typeof runPlain>> | undefined>((resolve) => {
 			runPlain(bin(), ["--version"], { signal: probeStop }).then(resolve, () => resolve(undefined));
 			probeStop.addEventListener("abort", () => resolve(undefined), { once: true });
 		});
-		// Stopped while it ran: nothing is handed over, and the run that
-		// waited ends as stopped.
-		if (signal?.aborted) return false;
-		const version = v?.code === 0 && !v.aborted ? parseVersion(v.stdout) : undefined;
-		const piModel = o.named !== undefined || choice.kind !== "drsh";
-		handOff(ctx, setupPrompt(bin(), { version, searchOnly: hasSearchOnly(version), piModel }, then));
-		return true;
+		return v?.code === 0 && !v.aborted ? parseVersion(v.stdout) : undefined;
 	}
 
 	// searchCheck is why search has nothing of its own, from drsh's
@@ -1234,6 +1239,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// into four it had not asked. The artifacts rule is there because the
 	// files were named only in the result: asked for a PDF report, the agent
 	// said the tool wrote only Markdown and stopped to ask for a converter.
+	// The setup rule is there because an agent asked whether LiteParse was
+	// set up had nothing to consult: it ran strings on the drsh binary and
+	// printed drsh's auth.json, its API key included, into the conversation.
 	const researchGuidelines = [
 
 			"Use deep_research when the user asks to research, investigate or survey a topic, compare options with sources, wants a sourced answer that needs many web pages, or asks you to look up a single fact on the web (mode instant).",
@@ -1245,6 +1253,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			"When a run reports a checkpoint, offer to resume it rather than starting over.",
 			"For a follow-up question the run's pages may answer, use research_ask instead of a new run.",
 			"When the user asks for pages research_kb found in this extension's runs (no reports folder given) to be read again, pass those pages' ids as the search gave them (r1, r2, …) as revisit: the user approves them on the start screen, and the run tries to read each again, live, within its page budget, before searching. Pass them whenever the user asks: the tool itself refuses them where they cannot be approved, and says so. Report each page's outcome as the result states it.",
+			"For a question about how drsh is set up or whether something is (search, page reading, PDFs with LiteParse, the model), call research_doctor and answer from it and the guide it links. Do not inspect the drsh binary, its source or this extension's to find out, and never read, print or copy credentials (auth.json, .env, API keys in the environment or in config files).",
 	];
 
 	// searchFirst is the real tool's rule, not the stand-in's, which has no
@@ -2320,6 +2329,56 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		},
 	});
 
+	// runDoctor is drsh's own check of what a run needs, on the model runs
+	// use: in a shell, drsh doctor checks drsh's own model instead, and its
+	// failure there sent an agent looking for keys (see setupPrompt).
+	async function runDoctor(ctx: ExtensionContext, model: Model<Api> | undefined, signal?: AbortSignal) {
+		const { value: r, bridge } = await withEndpoint(ctx, model, signal, (env) => runPlain(bin(), ["doctor"], { env, signal }));
+		const verdict = r.code === 0 ? "drsh doctor: ready" : "drsh doctor: something is broken (✗ lines)";
+		return { r, bridge, text: `${verdict}\n\n${(r.stdout + r.stderr).trim()}` };
+	}
+
+	// research_doctor is /research-doctor for the agent. It only reports: the
+	// offers to install drsh and to set up search are the command's and a
+	// run's. Registered at load, as research_kb is: with no drsh, or one that
+	// does not load, it says so. What stops the check is an answer too, not
+	// an error, so the agent still gets the guide rather than go digging.
+	pi.registerTool({
+		name: "research_doctor",
+		label: "Check research setup",
+		description:
+			"Check how drsh, the CLI behind deep_research, is set up, and get the address of the guide for its installed version: the model runs use, search, the page reader, and PDF reading with LiteParse. Use it to answer whether something is set up or why research does not work. It only reports and changes nothing. It can take up to a minute, and spends no model tokens unless report images are on, whose check is one small request.",
+		promptSnippet: "Check how deep research is set up (model, search, page and PDF reading), with a link to its guide",
+		parameters: Type.Object({}),
+		async execute(_id, _params, signal, _onUpdate, ctx) {
+			const cancelled = () => new Error("research_doctor was cancelled");
+			// Loading drsh's settings brings in the real tools where drsh was
+			// installed since the session started.
+			const failed = await ensureSettings().then(
+				() => undefined,
+				(err: Error) => err,
+			);
+			if (signal?.aborted) throw cancelled();
+			if (failed && missing) return { content: [{ type: "text", text: doctorText(failed.message) }], details: {} };
+			let version: string | undefined;
+			let report: string;
+			let bridge: Bridge | undefined;
+			try {
+				version = await drshVersion(signal);
+				const d = await runDoctor(ctx, resolveModel(ctx).model, signal);
+				if (d.r.aborted) throw cancelled();
+				report = d.text;
+				bridge = d.bridge;
+			} catch (err) {
+				if (signal?.aborted) throw cancelled();
+				const e = err as NodeJS.ErrnoException;
+				report = `The check could not run: ${e.code === "ENOENT" ? `drsh was not found.\n${installHelp}` : e.message}`;
+			}
+			if (failed) report = `deep_research cannot start: ${failed.message}\n\n${report}`;
+			return { content: [{ type: "text", text: doctorText(report, version) }], details: {}, usage: bridge?.usage };
+		},
+	});
+
 	pi.registerCommand("research-doctor", {
 		description: "Check the model, search and scraper a run needs",
 		handler: async (_args, ctx) => {
@@ -2346,9 +2405,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			}
 			ctx.ui.setStatus("deep-research", "checking drsh…");
 			try {
-				const { value: r } = await withEndpoint(ctx, model, undefined, (env) => runPlain(bin(), ["doctor"], { env }));
-				const verdict = r.code === 0 ? "drsh doctor: ready" : "drsh doctor: something is broken (✗ lines)";
-				pi.sendMessage({ customType: "deep-research-doctor", content: `${verdict}\n\n${(r.stdout + r.stderr).trim()}`, display: true });
+				const { r, text } = await runDoctor(ctx, model);
+				pi.sendMessage({ customType: "deep-research-doctor", content: text, display: true });
 				// What it found wanting in search, the agent can set up.
 				await offerLocalSearch(ctx, undefined, undefined, { always: true, doctor: r.stdout });
 			} catch (err) {

@@ -117,3 +117,51 @@ export function setupPrompt(drsh: string, o: { version?: string; searchOnly: boo
 	if (then) lines.push(then);
 	return lines.join("\n");
 }
+
+// withoutURLSecrets is text with what a URL in it can carry of a credential
+// taken out: the userinfo, the query, and a path segment that reads as a
+// key, the parts drsh's own SafeEndpoint redacts. Host, port and the rest of
+// the message stay, as they are what the answer needs. drsh doctor prints a
+// SearXNG's or Firecrawl's address as configured, its password included, and
+// the drsh installed may be any release, so it is done here.
+export function withoutURLSecrets(text: string): string {
+	return (
+		text
+			// An address Go could not parse: what is wrong with it can quote a
+			// piece of the password (invalid port ":pa…"), so all of it goes.
+			.replace(/parse "(?:[^"\\\n]|\\.)*".*/g, "the address is not a valid URL")
+			// A password with a raw /, ?, # or space in it. A port is not one.
+			.replace(/(:\/\/)[^\s"/@:]*:(?!\s|\d+(?:[\s/?#),"]|$))[^"\n@]*@/gm, "$1")
+			.replace(/(:\/\/)[^\s"/?#]*@/g, "$1")
+			// user:password@host, configured with no scheme.
+			.replace(/(^|[\s"(])[^\s"/@:]+:[^\s"@]+@(?=[\w[])/gm, "$1")
+			.replace(/([a-z][a-z\d+.-]*:\/\/[^\s"?#]*)[?#][^\s"]*/gi, "$1?redacted")
+			.replace(/([a-z][a-z\d+.-]*:\/\/[^\s"/?]*)(\/[^\s"?]*)/gi, (_m, origin: string, path: string) => origin + path.replace(/[^/),:;]+/g, (s) => (keyLike(s) ? "redacted" : s)))
+	);
+}
+
+// keyLike is drsh's own reading of a path segment as a key: a known prefix,
+// or a long run of letters and digits mixed.
+function keyLike(s: string): boolean {
+	return /^(sk|key)-/.test(s) || (s.length >= 20 && /\p{L}/u.test(s) && /\d/.test(s));
+}
+
+// doctorText is research_doctor's answer: what the check found, then where
+// the agent goes on from there, so it need not dig for the rest.
+//
+// drsh doctor prints a pdf line only where liteparse_path is set. Asked
+// whether LiteParse was, the agent got no answer from its absence, so that
+// is said, once the doctor got as far as the readers (its scraper line).
+//
+// The answer goes to the model, so no address in it keeps its credentials.
+export function doctorText(report: string, version?: string): string {
+	const parts = [withoutURLSecrets(report)];
+	if (/^[✓✗!] scraper\b/m.test(report) && !/^[✓✗!] pdf\b/m.test(report)) {
+		parts.push("There is no pdf line, so LiteParse is not set up (liteparse_path is unset): PDFs are read without it. That is optional, not a fault.");
+	}
+	parts.push(
+		`Guide for this drsh, to set up search, page reading or PDFs with LiteParse: ${guideURL(version)}`,
+		"Answer from the above and the guide. Do not inspect the drsh binary or source, or read or print credentials (auth.json, .env, keys in config files).",
+	);
+	return parts.join("\n\n");
+}

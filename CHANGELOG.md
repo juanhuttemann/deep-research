@@ -13,6 +13,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   reads every other page, and any PDF that cannot be downloaded directly or
   that LiteParse cannot read. `drsh doctor` no longer warns about this setup.
   Without `liteparse_path` nothing changes.
+- The `deep-research` skill says how to tell whether LiteParse reads PDFs, and
+  where its setup is explained.
+
+### Pi extension
+
+- A new `research_doctor` tool lets Pi's agent answer questions about the
+  setup (search, page reading, PDFs with LiteParse) from drsh's own check and
+  the guide. The agent is also told not to inspect the drsh binary and never
+  to read or print credentials.
 
 ## [0.70.0] - 2026-12-22
 

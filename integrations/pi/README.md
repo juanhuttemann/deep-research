@@ -154,7 +154,13 @@ offers to have Pi set up a local one in Docker or Podman
 makes it.
 
 drsh's built-in page reader reads HTML and text-based PDFs with nothing to
-install.
+install. For PDFs with complex tables or columns, drsh can use
+[LiteParse](https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md#reading-pdfs-with-liteparse-optional)
+instead: install it and set `liteparse_path` in drsh's `config.yaml`.
+
+Ask Pi whether any of this is set up ("is LiteParse set up for PDFs?"): its
+`research_doctor` tool runs the check `/research-doctor` does and points Pi
+at the guide for your drsh. It only reports, and changes nothing.
 
 ## Files
 

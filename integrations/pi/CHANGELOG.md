@@ -8,6 +8,23 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- Ask Pi how deep research is set up ("is LiteParse set up for PDFs?", "why
+  does search fail?"): a new `research_doctor` tool lets it run the same
+  check as `/research-doctor` and points it at the guide for your drsh
+  version. It only reports; `/research-doctor` still offers to set up search.
+  Credentials in a service's address (`http://user:password@host`) are taken
+  out of what it tells Pi.
+- The README says how to have PDFs read with LiteParse.
+
+### Changed
+
+- Pi's agent is told not to inspect the drsh binary to answer setup
+  questions, and never to read or print credentials (`auth.json`, `.env`, API
+  keys in config files). This makes a key ending up in the conversation less
+  likely; it cannot rule it out.
+
 ## [0.20.1] - 2026-12-22
 
 ### Changed

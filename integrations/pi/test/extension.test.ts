@@ -1365,6 +1365,124 @@ test("the doctor offers from its own search line, and hands the setup over", asy
 	}
 });
 
+// Asked whether LiteParse was set up, the agent had nothing to call: it
+// ran strings on the drsh binary and printed drsh's saved keys. It gets the
+// doctor's check and the guide, and only that: the offer to set search up
+// stays the command's.
+test("research_doctor reports the check and the guide, and offers nothing", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-doctor-tool-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_SEARCH: "public", FAKE_LOG: log, FAKE_VERSION: "0.70.0", DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+			const f = await load(fakeDrsh);
+			const { ctx, seen } = uiCtx(f, () => "Set up local search");
+			const check = async () => (await f.tools.get("research_doctor")!.execute("1", {}, undefined, undefined, ctx)).content[0].text as string;
+			const text = await check();
+			assert.match(text, /^drsh doctor: ready\n\n✓ model\n! search/);
+			assert.match(text, /LiteParse is not set up/);
+			assert.match(text, /blob\/v0\.70\.0\/docs\/services\.md/);
+			const set = await withEnv({ FAKE_PDF: "liteparse 2.22.0 reads PDFs" }, check);
+			assert.match(set, /✓ pdf {6}liteparse 2\.22\.0 reads PDFs/);
+			assert.doesNotMatch(set, /not set up/);
+			assert.match(await withEnv({ FAKE_SEARCH: "broken" }, check), /something is broken[\s\S]*✗ search/);
+			assert.deepEqual(seen.titles, [], "nothing is asked");
+			assert.deepEqual(f.prompts, [], "nothing is handed over");
+			assert.ok(logged(log).every(readOnly), JSON.stringify(logged(log)));
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// The address of a SearXNG behind a password carries it, and the tool's
+// answer goes to the model.
+test("research_doctor keeps the credentials in a service's address from the model", async () => {
+	const f = await load(fakeDrsh);
+	for (const [line, want] of [
+		["✓ search   http://ann:dummy-pw@sx.example:8888 answered (9 results)", "✓ search   http://sx.example:8888 answered (9 results)"],
+		["✗ search   unreachable: cannot reach SearXNG at http://ann:dummy-pw@sx.example:8888 (connection refused)", "✗ search   unreachable: cannot reach SearXNG at http://sx.example:8888 (connection refused)"],
+	]) {
+		const r = await withEnv({ FAKE_SEARCH_LINE: line }, () => f.tools.get("research_doctor")!.execute("1", {}, undefined, undefined, f.ctx));
+		assert.ok(r.content[0].text.includes(want), r.content[0].text);
+		assert.doesNotMatch(JSON.stringify(r), /dummy-pw|ann:/);
+	}
+});
+
+// In a shell drsh doctor checks drsh's own model, not Pi's: its failure
+// there is what sent an agent looking for keys. A model Pi cannot use is
+// said, with the guide still given.
+test("research_doctor checks the model runs use, and still gives the guide where it cannot", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-doctor-model-"));
+	const bin = join(dir, "drsh");
+	try {
+		writeFileSync(bin, `#!/bin/sh\n[ "$1" = doctor ] && echo "base $OPENAI_BASE_URL"\nexec "${process.execPath}" "${fakeDrsh}" "$@"\n`);
+		chmodSync(bin, 0o755);
+		const f = await load(bin);
+		f.ctx.sessionManager.getBranch().length = 0;
+		await f.handlers.get("session_start")?.({}, f.ctx);
+		const run = (signedIn: boolean) =>
+			f.tools.get("research_doctor")!.execute("1", {}, undefined, undefined, { ...f.ctx, model, modelRegistry: { hasConfiguredAuth: () => signedIn } });
+		assert.match((await run(true)).content[0].text, /base http:\/\/127\.0\.0\.1:\d+/);
+		const out = (await run(false)).content[0].text;
+		assert.match(out, /The check could not run: Pi has no sign-in for testprov/);
+		assert.match(out, /docs\/services\.md/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("a stopped research_doctor ends its check", async () => {
+	const f = await load(fakeDrsh);
+	const abort = new AbortController();
+	setTimeout(() => abort.abort(), 500);
+	const started = Date.now();
+	await withEnv({ FAKE_DOCTOR_MS: "8000" }, () => assert.rejects(f.tools.get("research_doctor")!.execute("1", {}, abort.signal, undefined, f.ctx), /cancelled/));
+	assert.ok(Date.now() - started < 6000, `took ${Date.now() - started}ms`);
+});
+
+// With no drsh it says how to install it and offers nothing: installing is
+// the command's and a run's to offer. Installed since, it brings in the
+// real tools, as every other way of finding drsh does.
+test("research_doctor with no drsh says so, and finds one installed later", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-doctor-none-"));
+	const bin = join(dir, "drsh");
+	try {
+		const f = await load(bin);
+		const { ctx, seen } = uiCtx(f, () => undefined);
+		const check = async () => (await f.tools.get("research_doctor")!.execute("1", {}, undefined, undefined, ctx)).content[0].text as string;
+		assert.match(await check(), /drsh was not found[\s\S]*install\.sh/);
+		assert.deepEqual(seen.titles, [], "nothing is asked");
+		writeFileSync(bin, `#!/bin/sh\nexec "${process.execPath}" "${fakeDrsh}" "$@"\n`);
+		chmodSync(bin, 0o755);
+		assert.match(await check(), /drsh doctor: ready/);
+		assert.ok("topics" in (f.tools.get("deep_research")?.parameters.properties ?? {}), "the real tool, with drsh's settings");
+		// Gone again mid-session: said, not thrown.
+		rmSync(bin);
+		assert.match(await check(), /The check could not run: drsh was not found/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// The rule that keeps an agent off credentials was in the search setup's
+// request alone, which an ordinary question about the setup never sees.
+test("the agent is told to answer setup questions from research_doctor, and to leave credentials alone", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-setup-rule-"));
+	try {
+		for (const bin of [fakeDrsh, join(dir, "no-drsh")]) {
+			const f = await load(bin);
+			assert.ok(f.tools.has("research_doctor"), "the tool it names is there");
+			const rules = (f.tools.get("deep_research") as unknown as { promptGuidelines: string[] }).promptGuidelines;
+			const rule = rules.find((g) => g.includes("research_doctor")) ?? "";
+			assert.match(rule, /LiteParse/, bin);
+			assert.match(rule, /Do not inspect the drsh binary/, bin);
+			assert.match(rule, /never read, print or copy credentials \(auth\.json, \.env/, bin);
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 test("nothing is asked headless", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "pi-dr-offer-headless-"));
 	const log = join(dir, "args.log");

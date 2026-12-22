@@ -177,6 +177,9 @@ run or the setting to change.
   `docker compose -f ... up -d` command it prints. Offer to run both; they
   change only deep-research's config directory and start a container, so
   ask first.
+- **PDFs**: a `pdf` line means LiteParse is set up to read them; without one
+  it is not (optional: the built-in reader reads text-based PDFs). Setup:
+  [docs/services.md](https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md#reading-pdfs-with-liteparse-optional).
 - Settings are read only from the config directory (the `config` line names
   it), never from the folder a run starts in. An `! config` line names a
   file in the working directory whose deep-research settings are no longer
