@@ -8,6 +8,14 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.19.3] - 2026-12-21
+
+### Security
+
+- The extension's development dependencies moved past the `semver`
+  advisory `npm audit` reported. The published package never included it:
+  Pi itself provides it when the extension runs.
+
 ## [0.19.2] - 2026-12-21
 
 ### Fixed
