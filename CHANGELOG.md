@@ -8,8 +8,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 ### Added
 
 - A landing page at <https://drsh.app/>, published
-  from `site/` by a GitHub Pages workflow. It has the install commands with
-  copy buttons, what drsh is for, how a run works, what it works with, and a
+  from `site/` by a GitHub Pages workflow. It includes a terminal demo,
+  browser screenshots, install and setup commands, a FAQ and a
   search over the README and the user docs (`/` or Ctrl/⌘K). The search index
   is built from the docs on every deploy by `scripts/docs-index` (`make site`
   locally), so it is never committed and cannot go stale. The run figure is

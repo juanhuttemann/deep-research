@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>drsh: deep research that checks its own claims</title>
-<meta name="description" content="drsh is a free, open-source CLI that plans your question, reads the web in parallel, checks each claim against its sources and saves a cited report.">
+<title>drsh — Free, open-source deep research CLI with fact-checking</title>
+<meta name="description" content="drsh is a free, open-source CLI that plans your question, reads the web in parallel, checks claims against its sources and saves a cited report.">
 <link rel="canonical" href="https://drsh.app/">
 <link rel="icon" href="favicon.ico" sizes="32x32 48x48">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -20,18 +20,18 @@
 <meta property="og:image:height" content="632">
 <meta property="og:image:alt" content="drsh: deep research that checks its own claims. Plan, search the web, fact-check, report.">
 <meta property="og:title" content="drsh: deep research that checks its own claims">
-<meta property="og:description" content="A free, open-source CLI that reads the web, fact-checks each claim against the pages it read and saves a cited report.">
+<meta property="og:description" content="A free, open-source CLI that reads the web, fact-checks claims against the pages it read and saves a cited report.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://drsh.app/og.png">
 <meta name="twitter:title" content="drsh: deep research that checks its own claims">
-<meta name="twitter:description" content="A free, open-source CLI that reads the web, fact-checks each claim against the pages it read and saves a cited report.">
+<meta name="twitter:description" content="A free, open-source CLI that reads the web, fact-checks claims against the pages it read and saves a cited report.">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "drsh",
   "alternateName": "deep-research",
-  "description": "Command-line deep research that fact-checks each claim against the pages it read and saves a cited report as Markdown, PDF and JSON.",
+  "description": "Command-line deep research that fact-checks claims against the pages it read and saves a cited report as Markdown, PDF and JSON.",
   "url": "https://drsh.app/",
   "image": "https://drsh.app/og.png",
   "applicationCategory": "DeveloperApplication",
@@ -81,7 +81,7 @@ h1 { font-size: 32px; line-height: 1.25; margin: 0 0 14px; font-weight: 700; col
 [role=tab][aria-selected=true] { color: var(--fg); border-bottom-color: var(--cyan); }
 .panel { display: flex; align-items: flex-start; gap: 12px; padding: 14px 10px 14px 16px; }
 .panel[hidden] { display: none; }
-.panel code { flex: 1; font: inherit; font-size: 14px; line-height: 1.7; color: var(--fg); white-space: pre-wrap; word-break: break-all; padding-top: 3px; }
+.panel code { flex: 1; font: inherit; font-size: 13px; line-height: 1.7; color: var(--fg); white-space: pre-wrap; word-break: break-all; padding-top: 3px; }
 .panel code.sh::before { content: "$ "; color: var(--green); }
 button.copy { flex: none; min-width: 72px; min-height: 32px; background: var(--bg-2); border: 1px solid var(--rule); color: var(--fg); border-radius: 5px; font: inherit; font-size: 13px; cursor: pointer; transition: color .2s, border-color .2s; }
 button.copy:hover { border-color: var(--cyan); color: var(--cyan); }
@@ -141,13 +141,39 @@ footer a { padding: 4px 0; }
 @media (max-width: 720px) { .why { grid-template-columns: 1fr; gap: 20px; } }
 @media (max-width: 560px) { h1 { font-size: 26px; } button.search kbd { display: none; } button.search .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } section.block { margin-top: 56px; } [role=tab] { padding: 8px 9px; } .hero { padding-top: 48px; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+
+.wrap{max-width:1010px}
+body{font:17px/1.55 Geist,sans-serif;--mono:"Geist Mono",monospace;--dim:#b3bac6}
+.mark,code,.install,.tag,.links,header a{font-family:var(--mono)}
+.hero{padding-top:58px}
+.tag{color:var(--green);font-size:13px;margin-bottom:14px}
+h1{font-size:clamp(36px,5vw,58px);letter-spacing:-.045em;line-height:1.07;color:#f1f3f6;max-width:23ch}
+em{font-style:normal;color:var(--cyan)}
+.lede{font-size:19px;max-width:69ch;margin-bottom:24px}
+h2{font-size:30px;letter-spacing:-.03em;color:#edf0f5}
+.links{display:flex;gap:24px;font-size:14px;margin-bottom:26px}
+.note{font:14px/1.6 Geist;color:var(--dim);padding:0 16px 14px}
+.note code{color:var(--fg)}
+#p-win code.sh:before{content:"PS> "}
+.install:has(#p-win[hidden]) .win,.install:has(#p-unix[hidden]) .unix,.install:has(#p-cc[hidden]) .cc,.install:has(#p-cc:not([hidden])) .start{display:none}
+.start{border-top:1px solid var(--rule);padding:14px 16px;font:15px/1.7 Geist;color:var(--dim)}
+.start code{display:block;color:#e3e7ee;font-size:14px}
+section.block{margin-top:60px;scroll-margin-top:24px}
+.block p{max-width:76ch}
+video,.shot{margin-top:18px;width:100%;border:1px solid var(--rule);border-radius:10px;display:block}
+.why p{font-size:16px}
+details{border-top:1px solid var(--rule);padding:16px 0}
+summary{cursor:pointer;font-weight:600}
+details p{padding-top:10px}
+@media(max-width:600px){.wrap{padding-inline:16px}.hero{padding-top:38px}.lede{font-size:17px}[role=tab]{font-size:12px;padding-inline:6px}.links{gap:14px;font-size:12px}.panel code{font-size:12px}.right{gap:12px}.tag{font-size:12px}}
+#audit .links{margin:18px 0 0}
 </style>
 </head>
 <body>
 <header class="wrap">
   <span class="mark">drsh</span>
   <div class="right">
-  <button class="search" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span class="label">Search docs</span><kbd aria-hidden="true">/</kbd></button>
+  <a class="gh" href="https://github.com/juanhuttemann/deep-research/blob/main/docs/usage.md">Docs</a><button class="search" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span class="label">Search docs</span><kbd aria-hidden="true">/</kbd></button>
   <a class="gh" href="https://github.com/juanhuttemann/deep-research"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
   </div>
 </header>
@@ -161,10 +187,11 @@ footer a { padding: 4px 0; }
 
 <main class="wrap">
   <section class="hero">
-    <h1>Deep research that checks its own claims</h1>
-    <p class="lede">Ask from your terminal, your browser or your coding agent. drsh reads the web, checks each claim against the pages it read and saves a cited report.</p>
-
-    <div class="install" id="install">
+    <div class="tag">Free · Open source · MIT licensed</div>
+<h1>Deep research that <em>checks its own claims</em></h1>
+<p class="lede">drsh is a deep research CLI for your terminal, browser or coding agent. It reads the web, checks claims against sources and saves a cited report in Markdown, PDF and JSON.</p>
+<div class="links"><a href="#demo">▶ Watch a run</a><a href="#audit">Inspect a fact-check ↗</a></div>
+<div class="install" id="install">
       <div role="tablist" aria-label="Install">
         <button role="tab" id="t-unix" aria-controls="p-unix" aria-selected="true">Linux / macOS</button>
         <button role="tab" id="t-win" aria-controls="p-win" aria-selected="false" tabindex="-1">Windows</button>
@@ -182,17 +209,21 @@ footer a { padding: 4px 0; }
         <code>/plugin install deep-research --marketplace juanhuttemann/deep-research</code>
         <button class="copy" type="button">copy</button>
       </div>
-    </div>
+<div class="note unix">The <a href="https://github.com/juanhuttemann/deep-research/blob/main/scripts/install.sh">installer</a> verifies the release binary’s checksum.</div>
+<div class="note win">The <a href="https://github.com/juanhuttemann/deep-research/blob/main/scripts/install.ps1">PowerShell installer</a> verifies the binary’s checksum. On Windows, use <code>drsh serve</code> for live progress in your browser. The live terminal UI requires Linux or macOS.</div>
+<div class="note cc"><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">Read the Claude Code setup guide ↗</a></div>
+<div class="start">After installation, run setup with a model API key. A <a href="https://openrouter.ai/settings/keys">free OpenRouter key</a> works.
+<code>drsh setup</code><code>drsh -p "How do heat pumps work in cold climates?"</code></div>
+</div>
     <span class="sr" role="status" aria-atomic="true" id="status"></span>
   </section>
 
-  <section class="block" aria-labelledby="problem">
-    <h2 id="problem">The problem</h2>
-    <p>A research report written by a model can cite a page that says something else, or a page the model never opened. Checking every citation by hand takes longer than the research did.</p>
-  </section>
-
+  <section class="block" id="demo"><h2>Watch a research run in the terminal</h2><p>In the terminal UI, follow a question about mixture-of-experts models from the first plan to the cited report.</p><video controls playsinline preload="metadata" poster="poster.jpg" src="demo.mp4" aria-label="Recording of a research run in the drsh terminal UI"></video></section>
+<section class="block" id="audit"><h2>See why a claim passed, in the browser</h2><p>Run <code>drsh serve</code> to research in your browser. Review the plan, follow searches live and open the report’s audit to compare a claim with the passage it cites. These screenshots are from the web UI, on a different question: room-temperature superconductors.</p>
+<a href="web-audit.jpg"><img class="shot" src="web-audit.jpg" alt="Web UI audit showing the verdict, source and supporting quote for a claim about superconductors"></a>
+<div class="links"><a href="web-plan.jpg">View plan ↗</a><a href="web-live.jpg">View live research ↗</a></div></section>
   <section class="block" aria-labelledby="how">
-  <h2 id="how">How a run works</h2>
+  <h2 id="how">How drsh researches a question</h2>
   <figure class="diagram-container wide">
 <!-- steps.svg: drawn by scripts/pipeline-diagram, run make diagram -->
 <svg viewBox="152 112 976 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="steps-title steps-desc">
@@ -225,14 +256,14 @@ footer a { padding: 4px 0; }
   <section class="block" aria-labelledby="why">
     <h2 id="why">Why drsh</h2>
     <div class="why">
-      <div><h3>Every claim is checked</h3><p>Each claim is compared with the text of the page it cites. A claim the pages contradict is rewritten or dropped before the report.</p></div>
+      <div><h3>Check the evidence</h3><p>On research runs, drsh compares claims with the pages it read. Instant answers skip this step. A claim the pages contradict is rewritten or dropped before the report.</p></div>
       <div><h3>You steer the plan</h3><p>Before it searches, drsh shows the sub-topics it plans to cover. Say what to change in plain words, then start.</p></div>
       <div><h3>Past runs stay searchable</h3><p><code>drsh kb search</code> looks through your saved runs offline, with no key and no model.</p></div>
     </div>
   </section>
 
   <section class="block" aria-labelledby="works">
-    <h2 id="works">Works with</h2>
+    <h2 id="works">Search engines, models and coding agents</h2>
     <dl class="int">
       <dt>Search</dt>
       <dd><a href="https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md">SearXNG</a><a href="https://github.com/juanhuttemann/deep-research#search">Exa</a><a href="https://github.com/juanhuttemann/deep-research#search">Tavily</a><a href="https://github.com/juanhuttemann/deep-research#search">Brave</a></dd>
@@ -244,7 +275,7 @@ footer a { padding: 4px 0; }
       <dd><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">Claude Code</a><a href="https://github.com/juanhuttemann/deep-research/blob/main/integrations/pi/README.md">Pi</a><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">Codex</a><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">Cursor</a><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">Gemini CLI</a><a href="https://github.com/juanhuttemann/deep-research#use-it-from-an-agent">OpenCode</a></dd>
     </dl>
   </section>
-</main>
+<section class="block"><h2>Frequently asked questions</h2><details><summary>Can I run drsh for free?</summary><p>Yes. The default setup uses free OpenRouter models and public SearXNG search. Free models have request limits. Paid models incur provider charges.</p></details><details><summary>Can I use a local model?</summary><p>Yes. Point drsh setup at a local server such as llama.cpp, vLLM or LM Studio. Web searches still go to your configured search service.</p></details><details><summary>Does every answer get fact-checked?</summary><p>Instant answers skip fact-checking. For research reports, inspect the audit to see which claims passed, which were blocked and what evidence was available.</p></details><details><summary>Can I use drsh on Windows?</summary><p>Yes. Install with PowerShell and run drsh serve for the browser interface, or use drsh -p for headless runs.</p></details><details><summary>Can I search past reports offline?</summary><p>Yes. Run drsh kb search with a search term to find material in saved runs without a model call.</p></details><br><a href="#install">↑ Back to installation</a></section></main>
 
 <footer>
   <div class="wrap">
