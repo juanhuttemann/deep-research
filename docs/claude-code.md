@@ -1,4 +1,4 @@
-# Using drsh with Claude Code
+# Deep research in Claude Code with drsh
 
 The drsh plugin adds an [Agent Skill](../skills/deep-research/SKILL.md) to
 Claude Code. Ask a research question and Claude runs `drsh`, waits for it and

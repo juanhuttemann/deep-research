@@ -5,10 +5,16 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- drsh.app shows a page with links to the docs when an address does not exist.
+
 ### Changed
 
 - The architecture page is about a quarter of its old length, with a section
   for each phase of a run.
+- The Getting started, Claude Code and Local models pages have clearer
+  headings.
 
 ## [0.68.2] - 2026-12-22
 

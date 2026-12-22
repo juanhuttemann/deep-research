@@ -2,6 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"os/exec"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -102,5 +105,89 @@ func TestCaughtShowsTheRewrite(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
 		}
+	}
+}
+
+// TestBreadcrumbsAreValidJSON pins the trail of a docs page, and that a page
+// outside the docs claims none.
+func TestBreadcrumbsAreValidJSON(t *testing.T) {
+	for _, d := range guides {
+		body := strings.TrimSuffix(strings.TrimPrefix(breadcrumbs(d.url), `<script type="application/ld+json">`), "</script>\n")
+		var got struct {
+			Type  string `json:"@type"`
+			Items []struct {
+				Position   int
+				Name, Item string
+			} `json:"itemListElement"`
+		}
+		if err := json.Unmarshal([]byte(body), &got); err != nil {
+			t.Fatalf("%s: %v in %s", d.url, err, body)
+		}
+		if got.Type != "BreadcrumbList" || len(got.Items) != 3 {
+			t.Fatalf("%s: trail = %+v", d.url, got)
+		}
+		if last := got.Items[2]; last.Position != 3 || last.Name != d.title || last.Item != origin+d.url {
+			t.Errorf("%s: last crumb = %+v", d.url, last)
+		}
+	}
+	if got := breadcrumbs("/examples/moe/"); got != "" {
+		t.Errorf("sample page has breadcrumbs: %s", got)
+	}
+}
+
+// TestLastmodIgnoresTheGenerator pins that a commit to the site generator does
+// not date the pages, whose dates come from their own sources.
+func TestLastmodIgnoresTheGenerator(t *testing.T) {
+	t.Chdir(t.TempDir())
+	commit := func(file, day string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(day), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{{"add", file}, {"-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false", "commit", "-qm", file}} {
+			cmd := exec.Command("git", args...)
+			cmd.Env = append(os.Environ(), "GIT_COMMITTER_DATE="+day+"T12:00:00Z", "GIT_AUTHOR_DATE="+day+"T12:00:00Z")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v\n%s", args, err, out)
+			}
+		}
+	}
+	if out, err := exec.Command("git", "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	commit("a.md", "2026-01-02")
+	commit("b.md", "2026-02-03")
+	commit("site.go", "2026-03-04")
+	if got := lastmod("a.md"); got != "2026-01-02" {
+		t.Errorf("lastmod(a) = %q", got)
+	}
+	if got := lastmod("a.md", "b.md"); got != "2026-02-03" {
+		t.Errorf("lastmod(a, b) = %q, want the newest", got)
+	}
+}
+
+// TestNotFoundPageWorksAtAnyDepth pins that nothing on the 404 page is
+// addressed relative to the missing page's own address.
+func TestNotFoundPageWorksAtAnyDepth(t *testing.T) {
+	home := read("../../site/index.html")
+	t.Chdir(t.TempDir())
+	if err := buildNotFound(home); err != nil {
+		t.Fatal(err)
+	}
+	got := read(output + "/404.html")
+	// The search script's template ("${d.u}") is an address from the index,
+	// which starts at the root too.
+	for _, m := range regexp.MustCompile(`(?:href|src)="([^"]*)"|url\(([^)]*)\)`).FindAllStringSubmatch(got, -1) {
+		if u := m[1] + m[2]; !strings.HasPrefix(u, "/") && !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "#") && u != "${d.u}" {
+			t.Errorf("relative address %q", u)
+		}
+	}
+	for _, want := range []string{`href="/"`, `href="/docs/"`, `href="/docs/getting-started/"`, `content="noindex"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if strings.Contains(got, "canonical") {
+		t.Error("the 404 page has a canonical address")
 	}
 }

@@ -1,4 +1,4 @@
-# Running drsh with local models
+# Run deep research with local models
 
 drsh works with a local server that speaks the OpenAI API: llama.cpp, vLLM,
 LM Studio or Ollama. The model runs on your machine. Web searches still go to

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -17,20 +18,27 @@ import (
 const origin = "https://drsh.app"
 const output = "dist/site"
 
-// guide is one docs page. title is its H1 and navigation label; headTitle and
-// description are what search results and link previews show.
-type guide struct{ source, url, title, headTitle, description string }
+// description is the one the README, the plugin manifest and the Pi package
+// give too.
+const description = "Free, open-source deep research CLI that checks claims against the pages it read and saves a cited report."
+
+// guide is one docs page. title is its navigation label, and its H1 when h1
+// is empty; headTitle and description are what search results and link
+// previews show.
+type guide struct{ source, url, title, h1, headTitle, description string }
+
+func (d guide) heading() string { return cmp.Or(d.h1, d.title) }
 
 var guides = []guide{
-	{"README.md", "/docs/getting-started/", "Getting started", "Install drsh: deep research CLI setup", "Install drsh on Linux, macOS or Windows, choose a free or paid model and run your first cited, fact-checked research question."},
-	{"docs/claude-code.md", "/docs/claude-code/", "Claude Code", "Use drsh with Claude Code: plugin and skill setup", "Install the drsh plugin so Claude Code can run web research and answer with a fact-checked, cited report."},
-	{"docs/local-models.md", "/docs/local-models/", "Local models", "Run drsh with local models: llama.cpp, vLLM, Ollama", "Point the drsh research CLI at llama.cpp, vLLM, LM Studio or Ollama, with context, timeout and troubleshooting advice."},
-	{"docs/usage.md", "/docs/usage/", "CLI usage", "drsh commands and flags: CLI reference", "Every drsh command and flag, with report formats, JSONL events, the web UI, the knowledge base and keyboard shortcuts."},
-	{"docs/configuration.md", "/docs/configuration/", "Configuration", "Configure drsh: config.yaml and environment variables", "Set drsh's model, API keys, reasoning effort, concurrency, spending caps and other defaults."},
-	{"docs/services.md", "/docs/services/", "Search and scraping", "Set up SearXNG and Firecrawl for drsh", "Self-host SearXNG and Firecrawl for drsh with Docker, or use Exa, Tavily or Brave, and read PDFs and JavaScript pages."},
-	{"docs/architecture.md", "/docs/architecture/", "Architecture", "How drsh works: research and fact-check pipeline", "How drsh plans a question, searches in parallel, analyzes pages, fact-checks claims and writes the report."},
-	{"docs/evaluation.md", "/docs/evaluation/", "Evaluation", "Test drsh research quality and fact-checking", "Review a drsh run's evidence, label checker mistakes and replay research quality tests reproducibly."},
-	{"docs/surfaces.md", "/docs/surfaces/", "Terminal and web UI", "drsh terminal UI and web UI compared", "What the drsh terminal UI and browser interface each show of a research run, and where they differ on purpose."},
+	{"README.md", "/docs/getting-started/", "Getting started", "Install the drsh deep research CLI", "Install drsh: deep research CLI setup", "Install drsh on Linux, macOS or Windows, choose a free or paid model and run your first cited, fact-checked research question."},
+	{"docs/claude-code.md", "/docs/claude-code/", "Claude Code", "Deep research in Claude Code with drsh", "Use drsh with Claude Code: plugin and skill setup", "Install the drsh plugin so Claude Code can run web research and answer with a fact-checked, cited report."},
+	{"docs/local-models.md", "/docs/local-models/", "Local models", "Run deep research with local models", "Run drsh with local models: llama.cpp, vLLM, Ollama", "Point the drsh research CLI at llama.cpp, vLLM, LM Studio or Ollama, with context, timeout and troubleshooting advice."},
+	{"docs/usage.md", "/docs/usage/", "CLI usage", "", "drsh commands and flags: CLI reference", "Every drsh command and flag, with report formats, JSONL events, the web UI, the knowledge base and keyboard shortcuts."},
+	{"docs/configuration.md", "/docs/configuration/", "Configuration", "", "Configure drsh: config.yaml and environment variables", "Set drsh's model, API keys, reasoning effort, concurrency, spending caps and other defaults."},
+	{"docs/services.md", "/docs/services/", "Search and scraping", "", "Set up SearXNG and Firecrawl for drsh", "Self-host SearXNG and Firecrawl for drsh with Docker, or use Exa, Tavily or Brave, and read PDFs and JavaScript pages."},
+	{"docs/architecture.md", "/docs/architecture/", "Architecture", "", "How drsh works: research and fact-check pipeline", "How drsh plans a question, searches in parallel, analyzes pages, fact-checks claims and writes the report."},
+	{"docs/evaluation.md", "/docs/evaluation/", "Evaluation", "", "Test drsh research quality and fact-checking", "Review a drsh run's evidence, label checker mistakes and replay research quality tests reproducibly."},
+	{"docs/surfaces.md", "/docs/surfaces/", "Terminal and web UI", "", "drsh terminal UI and web UI compared", "What the drsh terminal UI and browser interface each show of a research run, and where they differ on purpose."},
 }
 
 func read(path string) string {
@@ -104,7 +112,17 @@ func build() error {
 			return err
 		}
 	}
+	if err := buildNotFound(home); err != nil {
+		return err
+	}
 	return metadata()
+}
+
+// lastmod is the day the newest of a page's own sources was last committed. A
+// commit to this generator is not one: it would date every page at once, and a
+// search engine stops trusting dates that move with no change to the page.
+func lastmod(sources ...string) string {
+	return git(append([]string{"log", "-1", "--format=%cs", "--"}, sources...)...)
 }
 
 func metadata() error {
@@ -112,8 +130,8 @@ func metadata() error {
 	sitemap.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 `)
-	add := func(url, source string) {
-		date := git("log", "-1", "--format=%cs", "--", source, "scripts/docs-index")
+	add := func(url string, sources ...string) {
+		date := lastmod(sources...)
 		fmt.Fprintf(&sitemap, "<url><loc>%s%s</loc>", origin, url)
 		if date != "" {
 			fmt.Fprintf(&sitemap, "<lastmod>%s</lastmod>", date)
@@ -121,8 +139,12 @@ func metadata() error {
 		sitemap.WriteString("</url>\n")
 	}
 	add("/", "site/index.html")
-	add("/docs/", "scripts/docs-index")
-	llms.WriteString("# drsh\n\n> Free, open-source deep research CLI with cited reports and a browser interface.\n\n## Documentation\n\n")
+	var docs []string
+	for _, d := range guides {
+		docs = append(docs, d.source)
+	}
+	add("/docs/", docs...)
+	llms.WriteString("# drsh\n\n> " + description + "\n\n## Documentation\n\n")
 	for _, d := range guides {
 		add(d.url, d.source)
 		fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", d.title, origin, d.url, d.description)
@@ -148,7 +170,65 @@ func between(s, start, end string) string {
 	return start + body
 }
 
+// breadcrumbs is a docs page's place in the site, as the structured data
+// search engines read. A page outside the docs has none.
+func breadcrumbs(url string) string {
+	if !strings.HasPrefix(url, "/docs/") {
+		return ""
+	}
+	type crumb struct {
+		Type     string `json:"@type"`
+		Position int    `json:"position"`
+		Name     string `json:"name"`
+		Item     string `json:"item"`
+	}
+	trail := []crumb{{"ListItem", 1, "drsh", origin + "/"}, {"ListItem", 2, "Documentation", origin + "/docs/"}}
+	for _, d := range guides {
+		if d.url == url {
+			trail = append(trail, crumb{"ListItem", 3, d.title, origin + url})
+		}
+	}
+	b, err := json.Marshal(map[string]any{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": trail})
+	if err != nil {
+		fail(err)
+	}
+	return `<script type="application/ld+json">` + string(b) + "</script>\n"
+}
+
 func page(home, url, title, desc, body string) error {
+	head := fmt.Sprintf(`<title>%[1]s</title>
+<meta name="description" content="%[2]s">
+<link rel="canonical" href="%[3]s">
+<meta property="og:type" content="article">
+<meta property="og:url" content="%[3]s">
+<meta property="og:title" content="%[1]s">
+<meta property="og:description" content="%[2]s">
+<meta property="og:image" content="https://drsh.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="632">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="%[1]s">
+<meta name="twitter:description" content="%[2]s">
+<meta name="twitter:image" content="https://drsh.app/og.png">
+`, html.EscapeString(title), html.EscapeString(desc), origin+url)
+	return write(url+"index.html", document(home, url, head+breadcrumbs(url), body))
+}
+
+// buildNotFound writes the page GitHub Pages serves for any missing address,
+// at whatever depth it was asked for: every link and asset on it starts at the
+// root. It has no address of its own, so no canonical, and is not indexed.
+func buildNotFound(home string) error {
+	return write("404.html", document(home, "", `<title>Page not found | drsh</title>
+<meta name="robots" content="noindex">
+`, `<div class="tag">404</div><h1>Page not found</h1><p>There is no page at this address. It may have moved, or the link may be mistyped.</p>
+<a class="entry" href="/">Home →<span>What drsh does, with a recorded run.</span></a>
+<a class="entry" href="/docs/getting-started/">Install drsh →<span>Install it on Linux, macOS or Windows and ask a first question.</span></a>
+<a class="entry" href="/docs/">Documentation →<span>All the guides. Press / to search them.</span></a>`))
+}
+
+// document is a whole page around body, with url's link marked current in the
+// sidebar. head is what differs between pages' heads.
+func document(home, url, head, body string) string {
 	var nav strings.Builder
 	item := func(path, label string) {
 		current := ""
@@ -163,26 +243,12 @@ func page(home, url, title, desc, body string) error {
 	}
 	item(examples[0].url(), "Sample report")
 	item(examples[1].url(), "A blocked conclusion")
-	head := between(home, "<!doctype html>", "<title>") + fmt.Sprintf(`<title>%[1]s</title>
-<meta name="description" content="%[2]s">
-<link rel="canonical" href="%[3]s">
-<meta property="og:type" content="article">
-<meta property="og:url" content="%[3]s">
-<meta property="og:title" content="%[1]s">
-<meta property="og:description" content="%[2]s">
-<meta property="og:image" content="https://drsh.app/og.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="632">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="%[1]s">
-<meta name="twitter:description" content="%[2]s">
-<meta name="twitter:image" content="https://drsh.app/og.png">
-<link rel="icon" href="/favicon.svg">
-`, html.EscapeString(title), html.EscapeString(desc), origin+url)
+	head = between(home, "<!doctype html>", "<title>") + head + `<link rel="icon" href="/favicon.svg">
+`
 	head += strings.ReplaceAll(between(home, "<style>", "<main"), "url(fonts", "url(/fonts")
 	tail := between(home, "<footer>", "<script>") + between(home, `<script src="docs-index`, "</html>") + "</html>\n"
 	tail = strings.Replace(tail, `src="docs-index`, `src="/docs-index`, 1)
-	return write(url+"index.html", head+`<main class="wrap guide"><aside>`+nav.String()+"</aside><article>"+body+"</article></main>"+tail)
+	return head + `<main class="wrap guide"><aside>` + nav.String() + "</aside><article>" + body + "</article></main>" + tail
 }
 
 var markdown = goldmark.New(goldmark.WithExtensions(extension.GFM))
@@ -246,7 +312,7 @@ func buildGuides(home string) error {
 			md = "## Quick install" + image.ReplaceAllString(intro, "")
 		}
 		all = append(all, sections(md, d.url, d.title)...)
-		if err := page(home, d.url, d.headTitle, d.description, guideHTML(d.title, md)); err != nil {
+		if err := page(home, d.url, d.headTitle, d.description, guideHTML(d.heading(), md)); err != nil {
 			return err
 		}
 		fmt.Fprintf(&cards, `<a class="entry" href="%s">%s →<span>%s</span></a>`, d.url, d.title, d.description)
