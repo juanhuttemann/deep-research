@@ -1,6 +1,6 @@
 ---
 name: deep-research
-description: Researches a question across the web with the deep-research CLI and returns a fact-checked, cited report (Markdown, plus JSON with every claim, its verdict and the page text it was checked against). Use when the user asks to research, investigate or survey a topic, compare options with sources, or get a sourced answer that needs many web pages; also to answer follow-up questions about an earlier deep-research run, or to look up what earlier runs found about something.
+description: Researches a question across the web with the deep-research CLI and returns a fact-checked, cited report (Markdown and PDF, plus JSON with every claim, its verdict and the page text it was checked against). Use when the user asks to research, investigate or survey a topic, compare options with sources, or get a sourced answer that needs many web pages; also to answer follow-up questions about an earlier deep-research run, or to look up what earlier runs found about something.
 license: MIT
 compatibility: Requires the drsh binary on PATH, a model configured with drsh setup, and network access.
 ---

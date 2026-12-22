@@ -1939,6 +1939,9 @@ test("the agent is told to search the saved runs before a new run", async () => 
 		assert.match(rule, /If it finds none[\s\S]*action check/);
 		assert.match(rule, /ask whether to use it or research afresh, before calling deep_research/);
 		assert.match(rule, /a lookup that fails: go on to deep_research/);
+		// Narrower runs whose pages overlap made the agent stop and ask.
+		assert.match(rule, /covers the question only when it researched this question, however worded; a narrower run whose saved pages overlap does not/);
+		assert.match(rule, /only loosely related pages or narrower runs, or a lookup that fails: go on to deep_research without asking/);
 		assert.match(tool.description, /search the saved runs with research_kb, unless the user asked for a fresh one/);
 		const standIn = await told(join(dir, "no-drsh"));
 		assert.ok(standIn.promptGuidelines.length > 0);
@@ -1970,6 +1973,28 @@ test("the agent is told to size the run, instant for a single fact", async () =>
 		assert.doesNotMatch(tool.description, /not as a quick lookup/);
 		const standIn = await told(join(dir, "no-drsh"));
 		assert.ok(standIn.promptGuidelines.includes(rule), "the stand-in sizes runs the same way");
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// Asked for a PDF report, the agent said deep_research wrote only Markdown
+// and stopped to ask for a converter: the files a run writes were named
+// only in its result. Both the tool and its stand-in name them up front.
+test("the agent is told a run writes .md, .pdf and .json artifacts", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-files-"));
+	try {
+		const told = async (bin: string) => (await load(bin)).tools.get("deep_research") as unknown as { description: string; promptGuidelines: string[] };
+		const files = /writes the report as \.md, \.pdf and \.json and returns their paths in Artifacts:/;
+		const tool = await told(fakeDrsh);
+		assert.match(tool.description, files);
+		const rule = tool.promptGuidelines.find((g) => g.startsWith("A finished run writes its report as .md, .pdf and .json")) ?? "";
+		assert.match(rule, /lists their paths under Artifacts:/);
+		assert.match(rule, /do not tell them it writes only Markdown, ask which converter to use, or convert the \.md yourself/);
+		const standIn = await told(join(dir, "no-drsh"));
+		assert.deepEqual(Object.keys((standIn as unknown as { parameters: { properties: object } }).parameters.properties), ["question"], "the stand-in");
+		assert.match(standIn.description, files);
+		assert.ok(standIn.promptGuidelines.includes(rule), "the stand-in names the files the same way");
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

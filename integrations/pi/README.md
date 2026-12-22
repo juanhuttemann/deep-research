@@ -157,8 +157,11 @@ install.
 
 ## Files
 
-Runs are saved in `~/.cache/deep-research-pi/runs/` (your system's cache
-folder), never in your project. Set `DEEP_RESEARCH_PI_RUNS` to keep them in
+Each finished run saves its report as `.md` and `.pdf` and, beside them,
+a `.json` with every claim, its verdict and the page text it was checked
+against; the research tool's result lists their paths. Runs are saved in
+`~/.cache/deep-research-pi/runs/` (your system's cache folder), never in
+your project. Set `DEEP_RESEARCH_PI_RUNS` to keep them in
 a folder the system will not clear, and `DRSH_BIN` to use another `drsh`.
 Your research confirmation choice is saved apart from the runs, in
 `~/.config/deep-research-pi/ask-first.json` (your system's config folder),

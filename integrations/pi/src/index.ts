@@ -1231,7 +1231,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// researchGuidelines are deep_research's rules for the agent, the
 	// stand-in's too: the first call of a session with no drsh went through
 	// a stand-in without them, and the agent widened the user's question
-	// into four it had not asked.
+	// into four it had not asked. The artifacts rule is there because the
+	// files were named only in the result: asked for a PDF report, the agent
+	// said the tool wrote only Markdown and stopped to ask for a converter.
 	const researchGuidelines = [
 
 			"Use deep_research when the user asks to research, investigate or survey a topic, compare options with sources, wants a sourced answer that needs many web pages, or asks you to look up a single fact on the web (mode instant).",
@@ -1239,6 +1241,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			"An instant run is not fact-checked: when you answer from one, say so.",
 			"Pass the question as the user asked it, with their constraints; do not add names, authors or projects they did not give. With Pi's UI the user confirms the question and settings and reviews the plan before the search, as /research does, unless their own setting (which they choose in the confirmation picker) lets the run start without asking: the result then says so, and you tell them. Set confirm_settings or review_plan false only when the user asks to skip that screen. Call research_confirm only for an explicit request in the latest user message to change the global research approval preference. Clarifying questions concern the scope of research and must be handled in chat and continued with deep_research answers.",
 			"A run the user cancelled, or one refused because another research run is going, is not a failure to work around: tell the user, and do not call deep_research again unless they ask.",
+			"A finished run writes its report as .md, .pdf and .json and lists their paths under Artifacts:. When the user wants the report as a PDF, run deep_research and give them the .pdf it lists: do not tell them it writes only Markdown, ask which converter to use, or convert the .md yourself.",
 			"When a run reports a checkpoint, offer to resume it rather than starting over.",
 			"For a follow-up question the run's pages may answer, use research_ask instead of a new run.",
 			"When the user asks for pages research_kb found in this extension's runs (no reports folder given) to be read again, pass those pages' ids as the search gave them (r1, r2, …) as revisit: the user approves them on the start screen, and the run tries to read each again, live, within its page budget, before searching. Pass them whenever the user asks: the tool itself refuses them where they cannot be approved, and says so. Report each page's outcome as the result states it.",
@@ -1247,8 +1250,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// searchFirst is the real tool's rule, not the stand-in's, which has no
 	// drsh to search with: there the agent reported the failed search as "no
 	// earlier run" and never reached the offer to install. With no rule, it
-	// started a run on a question already researched.
-	const searchFirst = "Before a new deep_research run, call research_kb with action search and the question's key words, whether or not the user mentions earlier runs: it is offline and spends nothing, and it can find a run worded differently. If it finds none that covers the question, call action check with the question as the user asked it: that finds a run of the same question that search does not, one that stopped or failed included. When an earlier run covers the question, tell the user its question and date and ask whether to use it or research afresh, before calling deep_research. Nothing found, only loosely related pages, or a lookup that fails: go on to deep_research. Skip both when the user already asked for a fresh run, or the call carries resume, answers or revisit.";
+	// started a run on a question already researched. With only narrower
+	// runs overlapping, it stopped to ask whether to reuse their pages.
+	const searchFirst = "Before a new deep_research run, call research_kb with action search and the question's key words, whether or not the user mentions earlier runs: it is offline and spends nothing, and it can find a run worded differently. If it finds none that covers the question, call action check with the question as the user asked it: that finds a run of the same question that search does not, one that stopped or failed included. An earlier run covers the question only when it researched this question, however worded; a narrower run whose saved pages overlap does not. When an earlier run covers the question, tell the user its question and date and ask whether to use it or research afresh, before calling deep_research. Nothing found, only loosely related pages or narrower runs, or a lookup that fails: go on to deep_research without asking. Skip both when the user already asked for a fresh run, or the call carries resume, answers or revisit.";
 
 	// runResearch is a deep_research call, the real tool's and the
 	// stand-in's once it has drsh.
@@ -1336,7 +1340,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			name: "deep_research",
 			label: "Deep research",
 			description:
-				"Research a question across the web and return a fact-checked, cited report: plans sub-topics, searches them in parallel, analyzes the evidence, checks every claim against the fetched page text. It spends model requests: run it once per question. For a quick lookup use mode instant; a full run takes minutes. Before a new run, search the saved runs with research_kb, unless the user asked for a fresh one.",
+				"Research a question across the web and return a fact-checked, cited report: plans sub-topics, searches them in parallel, analyzes the evidence, checks every claim against the fetched page text. It spends model requests: run it once per question. For a quick lookup use mode instant; a full run takes minutes. A finished run writes the report as .md, .pdf and .json and returns their paths in Artifacts:. Before a new run, search the saved runs with research_kb, unless the user asked for a fresh one.",
 			promptSnippet: "Fact-checked, cited web research on a question (minutes per run; mode instant for a quick lookup)",
 			promptGuidelines: [searchFirst, ...researchGuidelines],
 			parameters: schema(s),
@@ -1394,7 +1398,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		pi.registerTool({
 			name: "deep_research",
 			label: "Deep research",
-			description: "Fact-checked, cited web research with the deep-research CLI (drsh). Offers to install drsh where it is missing.",
+			description: "Fact-checked, cited web research with the deep-research CLI (drsh). A finished run writes the report as .md, .pdf and .json and returns their paths in Artifacts:. Offers to install drsh where it is missing.",
 			promptSnippet: "Fact-checked, cited web research on a question (minutes per run)",
 			promptGuidelines: researchGuidelines,
 			parameters: Type.Object({ question: Type.String({ description: "The research question, as the user asked it." }) }),

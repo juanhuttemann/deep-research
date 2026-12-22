@@ -30,6 +30,18 @@ notice when a session starts. Versions before 0.3.0 are listed under
 - The installer is downloaded from, and shown as, `https://drsh.app/install.sh`
   and `install.ps1`, which serve the same scripts as the repository.
 
+### Fixed
+
+- Asked to research something and open the PDF report, the agent no
+  longer says the research tool writes only Markdown and asks which
+  converter to use: the tool now tells it, before a run, that each
+  finished run saves the report as `.md`, `.pdf` and `.json` and lists
+  their paths. This holds before drsh is installed too.
+- The agent no longer stops to ask whether to reuse saved pages when the
+  only earlier runs it finds are narrower than the question: it asks only
+  when an earlier run researched this same question, and otherwise starts
+  the run.
+
 ## [0.19.3] - 2026-12-21
 
 ### Security

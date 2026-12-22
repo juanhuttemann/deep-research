@@ -91,6 +91,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   "(see, and see ice)". Where both point only at claim IDs, as in
   "(see [c2], and see [c3])", the brackets go. With citations shown or
   hidden.
+- The deep-research skill's description now says a run returns the
+  report as Markdown, PDF and JSON, so an agent asked for a PDF report
+  no longer looks for a converter.
 
 ## [0.65.1] - 2026-12-21
 
