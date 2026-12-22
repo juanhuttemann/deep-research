@@ -803,7 +803,22 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 			`<p>See steam rises. See <strong>steam</strong>. Ice, see steam. Ice (cf. steam).</p>`},
 		{"x (see [c2], and [Ice](https://ice.example)). See [c2],  \nand steam.", "<p>x (see <a href=\"https://ice.example\">Ice</a>). See<br>\nsteam.</p>"},
 		{"As we see [c2], and steam rises. x (see [c2], and see ice) (see [c2], and cf. ice) (see [c2], steam) (ice [c1], and steam) (ice [c1], steam). Per [c2], steam rises.",
-			`<p>As we see, and steam rises. x (see, and see ice) (see, and cf. ice) (see steam) (ice, and steam) (ice, steam). Steam rises.</p>`},
+			`<p>As we see, and steam rises. x (see ice) (cf. ice) (see steam) (ice, and steam) (ice, steam). Steam rises.</p>`},
+		// Before another pointing word after a conjunction, with a comma or not,
+		// the first goes with its IDs and what joins the two, the second taking
+		// its place and capital; where that one too points only at IDs, both go.
+		{"x (see [c2] and see ice) (see [c2], and see ice) (see [c2], and see [c3]) (see [c2] and see [c3]) (see [c2] or per ice) (see [c2], [c3], and cf. ice).",
+			`<p>x (see ice) (see ice) (per ice) (cf. ice).</p>`},
+		{"x (see [c2] and [c3] and see ice) (see [c2] and see [c3] and see ice) (see [c2], and see [c3], steam) (ice, see [c2], and see [c3]) (see [c2] and see [c3]; ice).",
+			`<p>x (see ice) (see ice) (see steam) (ice) (ice).</p>`},
+		{"x (see [c2], [c3] and see ice) (see [c2], [c3] and see [c4]) (see [c2], [c3], [c4] or cf. ice) (see [c2], and [c3] and see ice) (see [c2], [c3] and steam).",
+			`<p>x (see ice) (cf. ice) (see ice) (see steam).</p>`},
+		{"See [c2] and see ice. [c1] Cf. [c2], and see ice. Ice, see [c2], and see ice. See [c2], and see [c3]. Ice.",
+			`<p>See ice. See ice. Ice, see ice. Ice.</p>`},
+		{"x (**see [c2]** and see ice) (see **[c2]**, and *see* ice) (see [c2],  \nand see ice) (see [c2] and CF ice).\n\n- See [c2], and see ice\n- see [c2] and see [c3]",
+			"<p>x (see ice) (<em>see</em> ice) (see ice) (see CF ice).</p>\n<ul>\n<li>See ice</li>\n<li></li>\n</ul>"},
+		{"What we see [c2], and see ice. `(see [c2] and see ice)`",
+			`<p>What we see, and see ice. <code>(see [c2] and see ice)</code></p>`},
 		// With a comma alone it goes too where the word opens brackets or follows
 		// text; where it opens a sentence or list item, the comma is the
 		// sentence's and the word goes with it, the text after taking a capital.

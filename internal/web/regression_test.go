@@ -243,6 +243,30 @@ func TestReportDropsTheCommaAloneAfterAPointedClaimID(t *testing.T) {
 	}
 }
 
+// A pointing word joined to another by a conjunction, "(see [c2] and see ice)",
+// lost only its claim ID and read "(see see ice)", with a comma "(see, and see
+// ice)", and "(see, and see)" where the second too pointed only at IDs, with
+// citations and without. The first word goes with its IDs and what joins the
+// two, and where nothing else is left the brackets or sentence go.
+func TestReportDropsAPointingWordJoinedToAnother(t *testing.T) {
+	data, err := json.Marshal(map[string]string{"version": "1", "question": "Q?", "timestamp": "2026-01-01T00:00:00Z",
+		"report": "Water melts (see [c2] and see ice) (see [c2], and see ice) (see [c2], and see [c3]) (see [c2], [c3] and see ice) ([Ice](https://ice.example)). See [c2] and see steam. See [c2], and cf. [c3]. Ice."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(New(context.Background(), fstest.MapFS{"r.json": {Data: data}}, nil).Handler())
+	defer srv.Close()
+
+	for query, want := range map[string]string{
+		"":             "<p>Water melts (see ice) (see ice) (see ice). See steam. Ice.</p>\n",
+		"?citations=1": "<p>Water melts (see ice) (see ice) (see ice) (<a href=\"https://ice.example\">Ice</a>). See steam. Ice.</p>\n",
+	} {
+		if _, got := getReport(t, srv.URL, "r.json"+query); got != want {
+			t.Errorf("report%s = %q, want %q", query, got, want)
+		}
+	}
+}
+
 // A pointing word whose only object was a claim ID in brackets stayed alone when
 // the ID went, "x (see)." and a sentence "See.", with citations and without. It
 // goes with the ID, but not where text before it may have it for a verb.

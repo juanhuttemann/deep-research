@@ -84,6 +84,13 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   "(see, steam)". A sentence or list item that opens that way drops the
   word with its ID, so "Per [c2], steam rises." reads "Steam rises."
   where it read "Per, steam rises.". With citations shown or hidden.
+- The serve page no longer doubles "see", "cf." or "per" where one
+  pointed at a claim ID in brackets and "and" or "or" joined it to
+  another: "(see [c2] and see ice)" and "(see [c2], and see ice)" now
+  read "(see ice)" where they read "(see see ice)" and
+  "(see, and see ice)". Where both point only at claim IDs, as in
+  "(see [c2], and see [c3])", the brackets go. With citations shown or
+  hidden.
 
 ## [0.65.1] - 2026-12-21
 
