@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-22
+
 ### Fixed
 
 - The terminal brief cut a long message, such as a failed image check, at the
