@@ -22,9 +22,10 @@ import (
 var errNoOutlines = errors.New("no TrueType (glyf) or CFF outlines: CFF2 (variable) fonts are not supported")
 
 // ttFont is one parsed face. It is immutable once loaded, so documents
-// written at once share it; its Arabic substitutions (gsub) and its Indic
-// shaper (shapeIndic) are read once, on first use, and the glyphs composed
-// for Indic syllables (made) are only ever added to.
+// written at once share it; its Arabic substitutions (gsub), Indic shaper
+// (shapeIndic) and mark attachment (attachMarks) are read once, on
+// first use, and the glyphs composed for Indic syllables and for letters
+// with their marks (made) are only ever added to.
 type ttFont struct {
 	id         int    // resource name /T<id>: unique in the process
 	name       string // PostScript name, for /BaseFont
@@ -41,9 +42,10 @@ type ttFont struct {
 	gsubOnce   sync.Once
 	gsubArabic *arabicGSUB
 	variants   ttVariants
-	shapeMu    sync.Mutex // guards shaper and shapeErr
+	shapeMu    sync.Mutex // guards shaper, shapeErr and marks
 	shaper     *indicShaper
 	shapeErr   error
+	marks      *markLookups // its Arabic GPOS mark attachment, read on first use
 	made       madeGlyphs
 }
 

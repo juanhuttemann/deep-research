@@ -5,6 +5,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- The PDF export places Hebrew points and Arabic vowel marks on their own
+  letter, where the font says they go, including marks on either letter of
+  lam-alef and a vowel stacked on a shadda. They were drawn beside their
+  letter, sometimes under the next one. A font with no mark positioning has
+  them centred over the letter. Text copied from the PDF is unchanged.
+
 ## [0.65.0] - 2026-12-21
 
 ### Added

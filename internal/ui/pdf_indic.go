@@ -196,6 +196,15 @@ func (f *ttFont) newShaper() (*indicShaper, error) {
 
 var errNoShaper = errors.New("the font cannot be shaped")
 
+// loadShaper reads the face for the shaper on first use and reports
+// whether it can be shaped. f.shapeMu is held.
+func (f *ttFont) loadShaper() bool {
+	if f.shaper == nil && f.shapeErr == nil {
+		f.shaper, f.shapeErr = f.newShaper()
+	}
+	return f.shapeErr == nil
+}
+
 // shapeIndic is run as one glyph per syllable, nil when it cannot be
 // shaped. A font file is outside input: one that makes the shaper panic is
 // drawn unshaped from then on.
@@ -207,10 +216,7 @@ func (f *ttFont) shapeIndic(run []pdfGlyphRef, script language.Script) (out []pd
 			f.shaper, f.shapeErr, out = nil, errNoShaper, nil
 		}
 	}()
-	if f.shaper == nil && f.shapeErr == nil {
-		f.shaper, f.shapeErr = f.newShaper()
-	}
-	if f.shapeErr != nil {
+	if !f.loadShaper() {
 		return nil
 	}
 	runes := make([]rune, len(run))

@@ -7939,3 +7939,57 @@ func TestPDFFontCollectionUsesEveryFace(t *testing.T) {
 		t.Errorf("the unusable face not reported: %q", errs)
 	}
 }
+
+// The PDF drew every Hebrew point and Arabic vowel mark where the pen
+// stood, the font's mark positioning unread: with the bundled sans, a
+// shin's qamats sat under the letter after it and its dot on its left.
+// The shin is drawn as the font's shin-with-dot, as its ccmp feature says,
+// with the qamats on the font's anchor under it, and the point still
+// copies out from a glyph of its own.
+func TestPDFHebrewPointsSitOnTheirLetter(t *testing.T) {
+	withFallbackFonts(t, nil, nil)
+	refs := pdfResolveText("שָׁ", fontRegular)
+	tt := refs[0].tt
+	if tt == nil || int(refs[0].gid) < len(tt.advances) {
+		t.Fatalf("the pointed shin was not composed: %+v", refs[0])
+	}
+	parts := drawnParts(refs[0])
+	shinDot, qamats := tt.cmap[0xFB2A], tt.cmap[0x05B8]
+	if !slices.ContainsFunc(parts, func(p glyphPart) bool { return p.gid == shinDot && p.x == 0 && p.y == 0 }) {
+		t.Errorf("shin not drawn as its form with the dot (glyph %d): %v", shinDot, parts)
+	}
+	i := slices.IndexFunc(parts, func(p glyphPart) bool { return p.gid == qamats })
+	if i < 0 || parts[i].x <= 0 || parts[i].x >= tt.advance(shinDot) {
+		t.Errorf("qamats not under the shin (advance %d): %v", tt.advance(shinDot), parts)
+	}
+	checkMarksCopyApart(t, "שָׁ", refs)
+}
+
+// A shadda and its vowel stand vowel first in the text the PDF is set from
+// (canonical order, which the export's NFC gives), but fonts are made for
+// a shaper's order, shadda first: their shadda-vowel ligature starts with
+// the shadda, and a vowel sits on the shadda by mark-to-mark only once the
+// shadda is placed. Placed in the text's order, the ligature was missed and
+// the vowel was put on the letter, over the shadda. Through the report
+// export, both are now drawn as the font says, and copy out as written.
+func TestPDFStackedArabicMarksInTextOrder(t *testing.T) {
+	useArabicMarkFont(t, arabicMarkGPOS())
+	withFatha, withDamma := norm.NFC.String("ب\u0651\u064e"), norm.NFC.String("ب\u0651\u064f")
+	if withFatha != "ب\u064e\u0651" || withDamma != "ب\u064f\u0651" {
+		t.Fatalf("NFC did not put the vowel first: %q %q", withFatha, withDamma)
+	}
+	pdf := buildReportPDF(withFatha+" "+withDamma+"\n", "", nil)
+	if got := pdfReaderText(t, pdf); !strings.Contains(got, withFatha+" "+withDamma) {
+		t.Errorf("reader text %q", got)
+	}
+	tt, _ := fallbackGlyph('ب', fontRegular)
+	shadda := at(gShadda, behAbove, shaddaAt)
+	for _, want := range [][]glyphPart{
+		{{gid: gBeh}, shadda, {gid: gFatha, x: shadda.x + onShadda[0] - fathaAt[0], y: shadda.y + onShadda[1] - fathaAt[1]}},
+		{{gid: gBeh}, at(gShaddaDamma, behAbove, shaddaAt)},
+	} {
+		if !slices.ContainsFunc(tt.made.list, func(m madeGlyph) bool { return slices.Equal(m.parts, want) }) {
+			t.Errorf("no glyph drawn as %v; composed: %v", want, tt.made.list)
+		}
+	}
+}

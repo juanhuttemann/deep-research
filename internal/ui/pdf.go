@@ -204,8 +204,9 @@ func pdfResolve(r rune, f pdfFont) pdfGlyphRef {
 }
 
 // pdfResolveText resolves every rune of s, styled f, in s's order, with its
-// Arabic letters joined (pdfShapeArabic) and its Indic syllables shaped,
-// one ref each (pdfShapeIndic). A word whose Greek
+// Arabic letters joined (pdfShapeArabic), each Hebrew or Arabic letter
+// drawn with its marks on it (pdfAttachMarks) and its Indic syllables
+// shaped, one ref each (pdfShapeIndic). A word whose Greek
 // the standard Symbol font only partly has ("Ελληνικά": Symbol has no ά)
 // draws all its Greek from the fallback face: half of it in Symbol's
 // letters and half in another design reads as two fonts in one word.
@@ -230,7 +231,7 @@ func pdfResolveText(s string, f pdfFont) []pdfGlyphRef {
 		}
 		start = max(end, start+1)
 	}
-	return pdfShapeIndic(pdfShapeArabic(refs))
+	return pdfShapeIndic(pdfAttachMarks(pdfShapeArabic(refs)))
 }
 
 // same reports whether g draws in the same font as o.

@@ -2216,16 +2216,18 @@ bullet or number on the right; headings, table cells and code keep their
 left edge, with each line reordered. Arabic letters are joined (lam-alef
 too) from the font's own joined forms (its OpenType GSUB table), or from
 the Arabic Presentation Forms an older font has instead. Vowel marks and
-Hebrew points are drawn beside their letter rather than placed exactly on
-it, since the fonts' mark positioning is not read.
+Hebrew points sit on their own letter where the font's mark positioning
+(its OpenType GPOS table) puts them. With a font that has no mark
+positioning for the script, they are centred over the letter.
 
 Text copied from a right-to-left line reads in its written order, Latin
 words and numbers in their place. Viewers differ in the details: MuPDF
 (and viewers built on it) copies the text as written, but for a vowel mark
 on the last letter before a Latin word, a number or the line's end, which
-it puts at the start of the line. pdf.js (Firefox and others) does the
-same with such a mark, also drops the spaces where the direction changes
-(`המספר2026ומילה`) and puts a space before each vowel mark.
+it moves to the start of its word or to the end of the line above. pdf.js
+(Firefox and others) moves such a mark too, to the start of its word or
+onto a line of its own above, also drops the spaces where the direction
+changes (`המספר2026ומילה`) and puts a space before each vowel mark.
 
 Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada,
 Malayalam and Sinhala are typeset as the font says (its OpenType GSUB and

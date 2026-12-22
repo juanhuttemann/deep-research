@@ -553,6 +553,20 @@ to the checked decision.
   written. The layout, which measures one ref per glyph, needs no notion of
   marks or offsets, and a word wider than its line is cut between
   syllables.
+  Hebrew points and Arabic vowel marks (`ui/pdf_marks.go`) are placed the
+  same way: a letter and its marks become one composed glyph. A Hebrew
+  letter with its points is shaped on its own, since Hebrew does not join.
+  Arabic marks are placed from the face's GPOS `mark`/`mkmk` lookups
+  (mark-to-base, mark-to-ligature, mark-to-mark, read through go-text's
+  parsed tables) on the joined forms `pdf_arabic.go` chose, with each run
+  of marks' glyphs in HarfBuzz's order (shadda before its vowel, which the
+  text has after it), each ref keeping the character it copies out as. A
+  face with no
+  mark positioning for the script has each mark centred over its letter.
+  The composed glyph copies out as the letter alone, and each mark as a
+  blank glyph of its own with no advance, so the glyphs, advances and
+  text readers see are unchanged: pdf.js counts any glyph whose text
+  holds a nonspacing mark as having no width.
   The report's "Key figures" section (the valid figures, but for one the
   approved answer was decided against, `Computation.Omitted`, and the charts;
   formulas, inputs and failures are the `.json`'s and the Audit's), the

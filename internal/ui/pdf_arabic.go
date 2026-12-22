@@ -172,6 +172,7 @@ func pdfShapeArabic(refs []pdfGlyphRef) []pdfGlyphRef {
 			refs[i].gid = arabicFormGlyph(refs[i], forms[i])
 		}
 	}
+	markShapingOrder(refs)
 	return arabicLigatures(refs, forms)
 }
 

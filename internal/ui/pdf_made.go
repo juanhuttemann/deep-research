@@ -12,7 +12,8 @@ import (
 )
 
 // Glyphs the export composes from a face's own, numbered after them: an
-// Indic syllable's (pdf_indic.go). A TrueType face's is a composite glyph, a
+// Indic syllable's (pdf_indic.go), a Hebrew or Arabic letter's with its
+// marks (pdf_marks.go). A TrueType face's is a composite glyph, a
 // CFF face's a charstring drawing the outlines of its parts. They are the
 // face's for the process, as its font resources are (ttVariants), so
 // every page and document agrees on their numbers.
@@ -167,7 +168,7 @@ func (f *ttFont) madeMetrics(made []madeGlyph, lsbs []int) (hhea, hmtx, maxp []b
 }
 
 // withMade is a CFF face's font with made after its own glyphs, each in
-// the Font DICT of its first part.
+// the Font DICT of its first part, a blank one in the first.
 func (c *cffFont) withMade(made []madeGlyph) *cffFont {
 	if len(made) == 0 {
 		return c
@@ -180,7 +181,11 @@ func (c *cffFont) withMade(made []madeGlyph) *cffFont {
 	for _, m := range made {
 		out.glyphs = append(out.glyphs, m.charstring)
 		if c.fdSelect != nil {
-			out.fdSelect = append(out.fdSelect, byte(c.fd(int(m.parts[0].gid))))
+			fd := 0 // a blank glyph (pdf_marks.go) has no part to take it from
+			if len(m.parts) > 0 {
+				fd = c.fd(int(m.parts[0].gid))
+			}
+			out.fdSelect = append(out.fdSelect, byte(fd))
 		}
 	}
 	return &out

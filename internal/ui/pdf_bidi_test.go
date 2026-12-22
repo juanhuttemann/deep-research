@@ -323,8 +323,16 @@ const (
 )
 
 // arabicFont writes a copy of the bundled sans with cmap as its character
-// map and gsub, when not nil, as its GSUB table.
+// map and gsub, when not nil, as its GSUB table. Its GPOS places no mark
+// on any of its letters, so marks stay where the font draws them
+// (pdf_marks.go), as these tests of joining were written for.
 func arabicFont(t *testing.T, dir, name string, cmap map[rune]uint16, gsub []byte) string {
+	t.Helper()
+	return arabicFontGPOS(t, dir, name, cmap, gsub, idleMarkGPOS())
+}
+
+// arabicFontGPOS is arabicFont with gpos as its GPOS table, none when nil.
+func arabicFontGPOS(t *testing.T, dir, name string, cmap map[rune]uint16, gsub, gpos []byte) string {
 	t.Helper()
 	src, err := parseFont(bytes.NewReader(liberationSans), 0)
 	if err != nil {
@@ -337,6 +345,10 @@ func arabicFont(t *testing.T, dir, name string, cmap map[rune]uint16, gsub []byt
 	tables["cmap"] = cmap12(cmap)
 	if gsub != nil {
 		tables["GSUB"] = gsub
+	}
+	delete(tables, "GPOS")
+	if gpos != nil {
+		tables["GPOS"] = gpos
 	}
 	path := filepath.Join(dir, name)
 	if err := os.WriteFile(path, writeSfnt(tables), 0o644); err != nil {
