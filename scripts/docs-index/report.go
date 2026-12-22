@@ -4,22 +4,109 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"strconv"
 	"strings"
 	"time"
 )
+
+// example is one published run under /examples/. The words are written here;
+// every claim, quote and verdict on the page comes from the run's download.
+type example struct{ slug, title, headTitle, description, summary string }
+
+var examples = []example{
+	{"moe", "Mixture-of-experts vs. quantization for LLM inference",
+		"Sample drsh report: MoE vs. quantization",
+		"A cited drsh research report on mixture-of-experts and quantization for LLM inference, with every claim's verdict and evidence.",
+		"A research report with claim verdicts."},
+	{"gpt4-bar-exam", "Did GPT-4 really score in the 90th percentile on the bar exam?",
+		"drsh sample: GPT-4's bar exam percentile, checked",
+		"A real drsh run where the fact-check blocked two conclusions that went further than their claims, and rewrote them.",
+		"A report where the fact-check blocked and rewrote two conclusions."},
+}
+
+func (e example) url() string    { return "/examples/" + e.slug + "/" }
+func (e example) source() string { return "site/examples/" + e.slug }
 
 // The public download omits the run's raw pages and traces. Generate the
 // audit from that same download so readers can check every displayed verdict.
 type sample struct {
 	Question, Depth, Confidence string
 	Timestamp                   time.Time
-	Analysis                    struct{ Claims []struct{ ID, Claim string } }
-	Check                       struct {
-		Verdicts []struct {
-			ID, Status, Reason string
-			Evidence           []struct{ Source, Quote string }
-		}
+	Analysis                    struct {
+		Claims      []struct{ ID, Claim string }
+		Conclusions []conclusion
+	}
+	Check struct {
+		Verdicts []verdict
 	} `json:"fact_check"`
+}
+
+type conclusion struct {
+	Statement, Blocked, Revises string
+	Claims                      []string
+}
+
+type verdict struct {
+	ID, Status, Reason string
+	Evidence           []struct{ Source, Quote string }
+}
+
+func webURL(s string) bool {
+	return strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "http://")
+}
+
+// quotes are up to two distinct passages the listed claims rest on.
+func (s sample) quotes(claims []string) string {
+	var b strings.Builder
+	seen := map[string]bool{}
+	for _, id := range claims {
+		for _, v := range s.Check.Verdicts {
+			if v.ID != id || len(v.Evidence) == 0 || len(seen) == 2 {
+				continue
+			}
+			e := v.Evidence[0]
+			if seen[e.Quote] || !webURL(e.Source) {
+				continue
+			}
+			seen[e.Quote] = true
+			fmt.Fprintf(&b, `<blockquote>%s<br><a href="%s">%s</a></blockquote>`, html.EscapeString(e.Quote), html.EscapeString(e.Source), html.EscapeString(e.Source))
+		}
+	}
+	return b.String()
+}
+
+// revision is what the run wrote in place of its i-th conclusion (from 0),
+// which a later one names as "k<i+1>".
+func (s sample) revision(i int) string {
+	for _, c := range s.Analysis.Conclusions {
+		if c.Revises == "k"+strconv.Itoa(i+1) {
+			return c.Statement
+		}
+	}
+	return ""
+}
+
+// caught is what the fact-check blocked, for the top of the page: the
+// conclusion as drafted, the passages behind it and what drsh did. A run that
+// blocked nothing has no such section.
+func (s sample) caught() string {
+	var b strings.Builder
+	esc := html.EscapeString
+	n := 0
+	for i, c := range s.Analysis.Conclusions {
+		if c.Blocked == "" {
+			continue
+		}
+		n++
+		fmt.Fprintf(&b, `<h3>Blocked conclusion %d</h3><p><strong>Drafted:</strong> %s</p><p><strong>What the sources say:</strong></p>%s<p><strong>What drsh did:</strong> blocked it. Its reason, as recorded: %s</p>`, n, esc(c.Statement), s.quotes(c.Claims), esc(c.Blocked))
+		if to := s.revision(i); to != "" {
+			fmt.Fprintf(&b, `<p><strong>Rewritten as:</strong> %s</p>`, esc(to))
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	return `<h2 id="caught">What drsh caught</h2><p>The checked claims passed against their sources. The fact-check also asks whether each conclusion follows from its claims, and these did not.</p>` + b.String()
 }
 
 func (s sample) audit() (string, error) {
@@ -44,27 +131,45 @@ func (s sample) audit() (string, error) {
 	return b.String(), nil
 }
 
-func buildReport(home string) error {
-	const path = "site/examples/moe/report."
+func loadSample(e example) (sample, string, string, error) {
 	var s sample
+	path := e.source() + "/report."
 	if err := json.Unmarshal([]byte(read(path+"json")), &s); err != nil {
-		return err
+		return s, "", "", err
 	}
 	audit, err := s.audit()
 	if err != nil {
-		return err
+		return s, "", "", err
 	}
 	_, body, ok := strings.Cut(read(path+"md"), "## Answer")
 	if !ok || audit == "" {
-		return fmt.Errorf("missing report answer or verdicts")
+		return s, "", "", fmt.Errorf("%s: missing report answer or verdicts", e.slug)
+	}
+	return s, "## Answer" + body, audit, nil
+}
+
+func buildReport(home string, e example) error {
+	s, body, audit, err := loadSample(e)
+	if err != nil {
+		return err
+	}
+	jump := ""
+	caught := s.caught()
+	if caught != "" {
+		jump = `<a href="#caught">What drsh caught ↓</a>`
+	}
+	question := html.EscapeString(s.Question)
+	subtitle := ""
+	if e.title != s.Question {
+		subtitle = "<p>" + question + "</p>"
 	}
 	content := fmt.Sprintf(`<div class="tag">SAMPLE REPORT · %s · %s</div>
-<h1>Mixture-of-experts vs. quantization for LLM inference</h1>
-<p>%[3]s</p><p>Report confidence · %[4]s</p>
-<div class="links"><a href="report.pdf" download>PDF ↓</a><a href="report.md" download>Markdown ↓</a><a href="report.json" download>Report JSON ↓</a><a href="#checks">Fact-check ↓</a></div>
-%[5]s
+<h1>%s</h1>
+%s<p>Report confidence · %s</p>
+<div class="links"><a href="report.pdf" download>PDF ↓</a><a href="report.md" download>Markdown ↓</a><a href="report.json" download>Report JSON ↓</a>%s<a href="#checks">Fact-check ↓</a></div>
+%s%s
 <h2 id="checks">Fact-check</h2><p>Open a claim to see the recorded verdict and evidence. The JSON download includes the report, citations, claims and verdicts. Raw pages and model traces are omitted.</p>
-%[6]s
-<h2>Run the question yourself</h2><pre><code>drsh --mode quick -p "%[3]s"</code></pre><a href="/docs/getting-started/">Install drsh →</a>`, s.Timestamp.Format(time.DateOnly), html.EscapeString(strings.ToUpper(s.Depth)), html.EscapeString(s.Question), html.EscapeString(s.Confidence), render("## Answer"+body), audit)
-	return page(home, example, "Mixture-of-experts vs. quantization for LLM inference", s.Question, content)
+%s
+<h2>Run the question yourself</h2><p>A new run searches again, so its sources and verdicts can differ.</p><pre><code>drsh --mode %s -p "%s"</code></pre><a href="/docs/getting-started/">Install drsh →</a>`, s.Timestamp.Format(time.DateOnly), html.EscapeString(strings.ToUpper(s.Depth)), html.EscapeString(e.title), subtitle, html.EscapeString(s.Confidence), jump, caught, render(body), audit, html.EscapeString(s.Depth), question)
+	return page(home, e.url(), e.headTitle, e.description, content)
 }

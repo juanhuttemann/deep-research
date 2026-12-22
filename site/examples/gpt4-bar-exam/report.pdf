@@ -1,0 +1,322 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [19 0 R 36 0 R 39 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-BoldOblique /Encoding /WinAnsiEncoding >>
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+8 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>
+endobj
+9 0 obj
+<< /Length 6308 >>
+stream
+BT /F2 20 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 717 Tm (GPT-4 Bar Exam 90th Percentile Claim) Tj ET
+q 0.75 G 0.6 w 54 709 m 558 709 l S Q
+BT /F3 11.5 Tf 0.42 0.42 0.42 rg 1 0 0 1 54 687.35 Tm (Did GPT-4 really score in the 90th percentile on the bar exam?) Tj ET
+BT /F2 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 663.6 Tm (Confidence:) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 117.59 663.6 Tm (high) Tj ET
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 625.7 Tm (Answer) Tj ET
+q 0.75 G 0.6 w 54 619.08 m 558 619.08 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 64.33 600.68 Tm (\225) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 600.68 Tm (OpenAI's 2023 claim was that GPT-4 passed a simulated bar exam around the top 10% of test takers,) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 586.18 Tm (presented as an estimated percentile lower bound, not an official UBE percentile.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 64.33 568.68 Tm (\225) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 568.68 Tm (Eric H. Mart\355nez's 2024 article found OpenAI's GPT-4 UBE percentile estimates overinflated; on a recent) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 554.18 Tm (July administration, GPT-4 was below the 69th percentile overall and 48th on essays.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 64.33 536.68 Tm (\225) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 536.68 Tm (Against first-time test takers, Mart\355nez estimated GPT-4 at the 62nd percentile overall and 42nd on) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 522.18 Tm (essays; against passers, 48th overall and 15th on essays, and questioned the essay score's validity.) Tj ET
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 484.28 Tm (How the claim was framed) Tj ET
+q 0.75 G 0.6 w 54 477.65 m 558 477.65 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 459.25 Tm (OpenAI\222s March 2023 announcement said GPT-4 \223passes a simulated bar exam with a score around the top) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 444.75 Tm (10% of test takers\224 \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 147.95 444.75 Tm (OpenAI) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 183.56 444.75 Tm (\). The same page presents its exam results as \223Estimated percentile lower) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 430.25 Tm (bounds\224 among test takers on 26 exams, including the Uniform Bar Exam \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 401.22 430.25 Tm (OpenAI) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 436.83 430.25 Tm (\). The technical report, as) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 415.75 Tm (quoted by Mart\355nez, went further in framing those figures as \223conservative\224 estimates meant to reflect \223the) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 401.25 Tm (lower bound of the percentile range\224 \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 228.5 401.25 Tm (Institute for Law & AI) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 325.38 401.25 Tm (\).) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 379.75 Tm (That framing matters because the exercise was a simulation, not an official UBE administration. OpenAI said) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 365.25 Tm (it used the most recent publicly available tests or purchased 2022\2262023 practice exams, did no specific) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 350.75 Tm (training for those exams, and noted that a minority of the problems had been seen during training \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 510.98 350.75 Tm (OpenAI) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 546.59 350.75 Tm (\).) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 336.25 Tm (A Stanford Law School article describing the CodeX/Casetext study said GPT-4 passed the UBE\222s) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 321.75 Tm (multiple-choice portion and both components of the written portion \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 367.39 321.75 Tm (Stanford Law School) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 464.28 321.75 Tm (\).) Tj ET
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 283.85 Tm (Why a single percentile is hard to verify) Tj ET
+q 0.75 G 0.6 w 54 277.23 m 558 277.23 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 258.83 Tm (Part of the difficulty is structural. Mart\355nez\222s analysis treats the UBE as an MBE multiple-choice component) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 244.33 Tm (plus an MPT + MEE written component \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 242.78 244.33 Tm (Mart\355nez) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 283.62 244.33 Tm (,) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 289.46 244.33 Tm (Institute for Law & AI) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 386.35 244.33 Tm (\). A single overall percentile can) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 229.83 Tm (therefore conceal very different component results and depends heavily on which test-taker population is) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 215.33 Tm (used for comparison.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 193.83 Tm (There is also no official percentile chart for the UBE; the Institute for Law & AI states that all generally) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 179.33 Tm (available online UBE percentile estimates are unofficial \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 316.02 179.33 Tm (Institute for Law & AI) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 412.9 179.33 Tm (\). OpenAI\222s technical report) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 164.83 Tm (provided no direct citation for how the UBE percentile was computed, and its cited sources for \223official score) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 150.33 Tm (distributions\224 contained no UBE information, according to Mart\355nez\222s re-evaluation \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 440.32 150.33 Tm (Institute for Law & AI) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 537.2 150.33 Tm (\).) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 135.83 Tm (That makes the original calculation difficult to trace through the published citations.) Tj ET
+BT /F1 8 Tf 0.42 0.42 0.42 rg 1 0 0 1 298.22 27 Tm (1 / 3) Tj ET
+
+endstream
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Link /Rect [147.95 442.13 183.56 453.68] /Border [0 0 0] /A << /S /URI /URI (https://openai.com/index/gpt-4-research/) >> >>
+endobj
+11 0 obj
+<< /Type /Annot /Subtype /Link /Rect [401.22 427.63 436.83 439.18] /Border [0 0 0] /A << /S /URI /URI (https://openai.com/index/gpt-4-research/) >> >>
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Link /Rect [228.5 398.63 325.38 410.18] /Border [0 0 0] /A << /S /URI /URI (https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/) >> >>
+endobj
+13 0 obj
+<< /Type /Annot /Subtype /Link /Rect [510.98 348.13 546.59 359.68] /Border [0 0 0] /A << /S /URI /URI (https://openai.com/index/gpt-4-research/) >> >>
+endobj
+14 0 obj
+<< /Type /Annot /Subtype /Link /Rect [367.39 319.13 464.28 330.68] /Border [0 0 0] /A << /S /URI /URI (https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/) >> >>
+endobj
+15 0 obj
+<< /Type /Annot /Subtype /Link /Rect [242.78 241.7 283.62 253.25] /Border [0 0 0] /A << /S /URI /URI (https://scholarship.law.tamu.edu/facscholar/2405/) >> >>
+endobj
+16 0 obj
+<< /Type /Annot /Subtype /Link /Rect [289.46 241.7 386.35 253.25] /Border [0 0 0] /A << /S /URI /URI (https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/) >> >>
+endobj
+17 0 obj
+<< /Type /Annot /Subtype /Link /Rect [316.02 176.7 412.9 188.25] /Border [0 0 0] /A << /S /URI /URI (https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/) >> >>
+endobj
+18 0 obj
+<< /Type /Annot /Subtype /Link /Rect [440.32 147.7 537.2 159.25] /Border [0 0 0] /A << /S /URI /URI (https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/) >> >>
+endobj
+19 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R /F5 7 0 R /F6 8 0 R >> >> /Contents 9 0 R /Annots [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R] >>
+endobj
+20 0 obj
+<< /Length 7991 >>
+stream
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 722.78 Tm (What the re-evaluation changed) Tj ET
+q 0.75 G 0.6 w 54 716.15 m 558 716.15 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 697.75 Tm (Mart\355nez\222s 2024 article presents four sets of findings indicating that OpenAI\222s UBE percentile estimates were) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 683.25 Tm (overinflated \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 114.69 683.25 Tm (Mart\355nez) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 155.54 683.25 Tm (\). The comparison set drives much of the difference:) Tj ET
+q 0.93 g 54 654.13 504 17.5 re f Q
+BT /F2 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 659.38 Tm (Comparison set) Tj ET
+BT /F2 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 257.67 659.38 Tm (Overall UBE) Tj ET
+BT /F2 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 436.84 659.38 Tm (Essays) Tj ET
+q 0.55 G 0.8 w 54 654.13 m 558 654.13 l S Q
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 641.88 Tm (Recent July administration) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 257.67 641.88 Tm (below 69th percentile) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 436.84 641.88 Tm (48th) Tj ET
+q 0.82 G 0.5 w 54 636.63 m 558 636.63 l S Q
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 624.38 Tm (First-time test takers) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 257.67 624.38 Tm (62nd percentile) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 436.84 624.38 Tm (42nd) Tj ET
+q 0.82 G 0.5 w 54 619.13 m 558 619.13 l S Q
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 606.88 Tm (Those who passed) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 257.67 606.88 Tm (48th percentile) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 436.84 606.88 Tm (15th) Tj ET
+q 0.82 G 0.5 w 54 601.63 m 558 601.63 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 579.75 Tm (These are Mart\355nez\222s estimates against the stated groups, not official UBE percentiles \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 459.01 579.75 Tm (Mart\355nez) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 499.85 579.75 Tm (\). Within the) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 565.25 Tm (passer comparison, the component split is especially wide: about the 69th percentile on the MBE) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 550.75 Tm (multiple-choice portion \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 165.45 550.75 Tm (Institute for Law & AI) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 262.33 550.75 Tm (\). That is a component result, not a replacement for the) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 536.25 Tm (aggregate UBE figure.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 514.75 Tm (Mart\355nez also reports replicating GPT-4\222s MBE score, but identifies methodological issues in the grading of) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 500.25 Tm (the MPT + MEE that call the reported essay score\222s validity into question \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 397.43 500.25 Tm (Mart\355nez) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 438.28 500.25 Tm (\). GPT-4\222s reported) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 485.75 Tm (scaled UBE score was 298 \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 185.88 485.75 Tm (Mart\355nez) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 226.73 485.75 Tm (,) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 232.56 485.75 Tm (Institute for Law & AI) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 329.45 485.75 Tm (\). Because the written component is part of the) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 471.25 Tm (UBE, the essay-validity question bears on how much confidence the aggregate score can carry.) Tj ET
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 433.35 Tm (Where a near-90 comparison comes from) Tj ET
+q 0.75 G 0.6 w 54 426.73 m 558 426.73 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 408.33 Tm (Mart\355nez\222s article notes that GPT-4\222s UBE score nears the 90th percentile when using approximate) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 393.83 Tm (conversions from February administrations of the Illinois Bar Exam \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 369.09 393.83 Tm (Mart\355nez) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 409.94 393.83 Tm (\). It also says those February) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 379.33 Tm (Illinois estimates are heavily skewed toward repeat test-takers who failed the July administration and score) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 364.83 Tm (significantly lower than the general test-taking population \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 324.21 364.83 Tm (Mart\355nez) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 365.05 364.83 Tm (\). The near-90 result therefore sits on a) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 350.33 Tm (comparison population that is not representative of the broader pool of bar examinees. Combined with) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 335.83 Tm (OpenAI\222s own \223lower bound\224 framing, that helps explain how a headline-style 90th-percentile figure can) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 321.33 Tm (appear without functioning as an official or general-population percentile.) Tj ET
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 283.42 Tm (What remains unresolved) Tj ET
+q 0.75 G 0.6 w 54 276.8 m 558 276.8 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 258.4 Tm (The central limit is that there is no official UBE percentile chart against which to check the claim; all) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 243.9 Tm (generally available online UBE percentile estimates are unofficial \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 361.53 243.9 Tm (Institute for Law & AI) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 458.42 243.9 Tm (\). The original) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 229.4 Tm (calculation also cannot be traced through the technical report\222s citations, because Mart\355nez reports no direct) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 214.9 Tm (citation for the UBE percentile and no UBE information in the sources offered for \223official score distributions\224) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 200.4 Tm (\() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 57.5 200.4 Tm (Institute for Law & AI) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 154.38 200.4 Tm (\). The original Katz/Casetext grading assumptions are represented mainly through) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 185.9 Tm (Mart\355nez\222s description, leaving the original methodology less independently confirmed \() Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 457.83 185.9 Tm (Mart\355nez) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 498.67 185.9 Tm (\).) Tj ET
+BT /F2 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 164.4 Tm (Fact-check:) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 115.27 164.4 Tm (27 supported) Tj ET
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 126.5 Tm (Citations \(4\)) Tj ET
+q 0.75 G 0.6 w 54 119.87 m 558 119.87 l S Q
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 103.1 Tm (1.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 103.1 Tm (Re-Evaluating GPT-4's Bar Exam Performance - Institute for Law & AI) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 353.32 103.1 Tm (\227 law-ai.org) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 89.6 Tm (2.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 89.6 Tm (GPT-4 Passes the Bar Exam: What That Means for Artificial Intelligence Tools in the Legal Profession - Legal Aggregate -) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 77.1 Tm (Stanford Law School) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 157.55 77.1 Tm (\227 law.stanford.edu) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 63.6 Tm (3.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 63.6 Tm (GPT-4 | OpenAI) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 138.87 63.6 Tm (\227 openai.com) Tj ET
+BT /F1 8 Tf 0.42 0.42 0.42 rg 1 0 0 1 298.22 27 Tm (2 / 3) Tj ET
+
+endstream
+endobj
+21 0 obj
+<< /Type /Annot /Subtype /Link /Rect [114.69 680.63 155.54 692.18] /Border [0 0 0] /A << /S /URI /URI (https://scholarship.law.tamu.edu/facscholar/2405/) >> >>
+endobj
+22 0 obj
+<< /Type /Annot /Subtype /Link /Rect [459.01 577.13 499.85 588.67] /Border [0 0 0] /A << /S /URI /URI (https://scholarship.law.tamu.edu/facscholar/2405/) >> >>
+endobj
+23 0 obj
+<< /Type /Annot /Subtype /Link /Rect [165.45 548.13 262.33 559.67] /Border [0 0 0] /A << /S /URI /URI (https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/) >> >>
+endobj
+24 0 obj
+<< /Type /Annot /Subtype /Link /Rect [397.43 497.63 438.28 509.18] /Border [0 0 0] /A << /S /URI /URI (https://scholarship.law.tamu.edu/facscholar/2405/) >> >>
+endobj
+25 0 obj
+<< /Type /Annot /Subtype /Link /Rect [185.88 483.13 226.73 494.68] /Border [0 0 0] /A << /S /URI /URI (https://scholarship.law.tamu.edu/facscholar/2405/) >> >>
+endobj
+26 0 obj
+<< /Type /Annot /Subtype /Link /Rect [232.56 483.13 329.45 494.68] /Border [0 0 0] /A << /S /URI /URI (https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/) >> >>
+endobj
+27 0 obj
+<< /Type /Annot /Subtype /Link /Rect [369.09 391.2 409.94 402.75] /Border [0 0 0] /A << /S /URI /URI (https://scholarship.law.tamu.edu/facscholar/2405/) >> >>
+endobj
+28 0 obj
+<< /Type /Annot /Subtype /Link /Rect [324.21 362.2 365.05 373.75] /Border [0 0 0] /A << /S /URI /URI (https://scholarship.law.tamu.edu/facscholar/2405/) >> >>
+endobj
+29 0 obj
+<< /Type /Annot /Subtype /Link /Rect [361.53 241.27 458.42 252.83] /Border [0 0 0] /A << /S /URI /URI (https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/) >> >>
+endobj
+30 0 obj
+<< /Type /Annot /Subtype /Link /Rect [57.5 197.77 154.38 209.33] /Border [0 0 0] /A << /S /URI /URI (https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/) >> >>
+endobj
+31 0 obj
+<< /Type /Annot /Subtype /Link /Rect [457.83 183.27 498.67 194.83] /Border [0 0 0] /A << /S /URI /URI (https://scholarship.law.tamu.edu/facscholar/2405/) >> >>
+endobj
+32 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 100.85 350.82 110.75] /Border [0 0 0] /A << /S /URI /URI (https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/) >> >>
+endobj
+33 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 87.35 556.7 97.25] /Border [0 0 0] /A << /S /URI /URI (https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/) >> >>
+endobj
+34 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 74.85 155.04 84.75] /Border [0 0 0] /A << /S /URI /URI (https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/) >> >>
+endobj
+35 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 61.35 136.37 71.25] /Border [0 0 0] /A << /S /URI /URI (https://openai.com/index/gpt-4-research/) >> >>
+endobj
+36 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R /F5 7 0 R /F6 8 0 R >> >> /Contents 20 0 R /Annots [21 0 R 22 0 R 23 0 R 24 0 R 25 0 R 26 0 R 27 0 R 28 0 R 29 0 R 30 0 R 31 0 R 32 0 R 33 0 R 34 0 R 35 0 R] >>
+endobj
+37 0 obj
+<< /Length 528 >>
+stream
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 727.75 Tm (4.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 727.75 Tm ("Re-evaluating GPT-4\222s bar exam performance" by Eric H. Martinez) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 343.47 727.75 Tm (\227 scholarship.law.tamu.edu) Tj ET
+BT /F2 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 710.25 Tm (Model:) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 85.5 710.25 Tm (deepseek/deepseek-v4.1-flash-1017 via openrouter.ai) Tj ET
+BT /F1 8 Tf 0.42 0.42 0.42 rg 1 0 0 1 298.22 27 Tm (3 / 3) Tj ET
+
+endstream
+endobj
+38 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 725.5 340.97 735.4] /Border [0 0 0] /A << /S /URI /URI (https://scholarship.law.tamu.edu/facscholar/2405/) >> >>
+endobj
+39 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R /F5 7 0 R /F6 8 0 R >> >> /Contents 37 0 R /Annots [38 0 R] >>
+endobj
+xref
+0 40
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000136 00000 n 
+0000000233 00000 n 
+0000000335 00000 n 
+0000000440 00000 n 
+0000000549 00000 n 
+0000000644 00000 n 
+0000000711 00000 n 
+0000007071 00000 n 
+0000007238 00000 n 
+0000007405 00000 n 
+0000007592 00000 n 
+0000007759 00000 n 
+0000008020 00000 n 
+0000008195 00000 n 
+0000008382 00000 n 
+0000008568 00000 n 
+0000008754 00000 n 
+0000009004 00000 n 
+0000017048 00000 n 
+0000017224 00000 n 
+0000017400 00000 n 
+0000017588 00000 n 
+0000017764 00000 n 
+0000017940 00000 n 
+0000018128 00000 n 
+0000018303 00000 n 
+0000018478 00000 n 
+0000018666 00000 n 
+0000018852 00000 n 
+0000019028 00000 n 
+0000019212 00000 n 
+0000019466 00000 n 
+0000019721 00000 n 
+0000019882 00000 n 
+0000020175 00000 n 
+0000020755 00000 n 
+0000020925 00000 n 
+trailer
+<< /Size 40 /Root 1 0 R >>
+startxref
+21120
+%%EOF

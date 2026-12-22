@@ -34,13 +34,13 @@ report as Markdown, PDF and JSON.
 Linux, macOS, WSL2, Termux (installs to `~/.local/bin`):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.sh | bash
+curl -fsSL https://drsh.app/install.sh | bash
 ```
 
 Windows (native, PowerShell; without the live terminal UI, see below):
 
 ```powershell
-iex (irm https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.ps1)
+iex (irm https://drsh.app/install.ps1)
 ```
 
 Both fetch the latest release binary and verify its checksum; see
@@ -135,12 +135,12 @@ then change the plan before the research: say in words what to change, or
 rename, add and remove sub-topics, and set the search each one runs, the depth
 and the follow-ups:
 
-![The serve page's plan review for "How close are we to a room-temperature superconductor after LK-99?": the depth, follow-up and report format settings, a box to say in words what to change in the plan, and four sub-topics for what the planner read as a multi-part question, each with the search it will run](docs/images/web-plan.jpg)
+![The serve page's plan review for "How close are we to a room-temperature superconductor after LK-99?": the depth, follow-up and report format settings, a box to say in words what to change in the plan, and four sub-topics for what the planner read as a multi-part question, each with the search it will run](docs/images/web-plan.webp)
 
 The live frame shows each sub-agent with its sources, the follow-up searches,
 and the model's reasoning as it streams:
 
-![The live frame mid-analysis, under the run's title and its question: Plan and Research done, 25 sources split into 16 planned and 9 from follow-ups, seven numbered and coloured sub-agents complete including three follow-ups, and the model thinking through the analysis](docs/images/web-live.jpg)
+![The live frame mid-analysis, under the run's title and its question: Plan and Research done, 25 sources split into 16 planned and 9 from follow-ups, seven numbered and coloured sub-agents complete including three follow-ups, and the model thinking through the analysis](docs/images/web-live.webp)
 
 When the run ends, the report opens below it, with the `.md`, `.pdf` and
 `.json` downloads in the header, a button that writes it again in another
@@ -207,7 +207,7 @@ cut short, running only the searches that failed or never finished.
 `drsh setup model` lists OpenRouter, OpenAI, Anthropic and some thirty
 compatible providers (from [Catwalk](https://github.com/charmbracelet/catwalk)'s
 catalog), your Claude subscription through Claude Code, and a custom endpoint
-for a local vLLM, llama.cpp or LM Studio server.
+for a local server: see [Running drsh with local models](docs/local-models.md).
 
 The default, `openrouter/free`, costs nothing and picks a free model per
 request, so every report records what served it. Free models are capped per
@@ -248,14 +248,12 @@ fact-checked answer with its sources. It first looks for an earlier run that
 covers the question and asks before starting another, and can revisit the
 saved pages you choose. The binary must be installed first.
 
-Claude Code:
+Claude Code (setup, an example and common problems are in the
+[Claude Code guide](docs/claude-code.md)):
 
 ```
 /plugin install deep-research --marketplace juanhuttemann/deep-research
 ```
-
-(Before Claude Code 2.1.275: `/plugin marketplace add juanhuttemann/deep-research`,
-then `/plugin install deep-research@deep-research`.)
 
 Codex, Cursor, Gemini CLI, OpenCode and other agents that read Agent
 Skills (and Claude Code too):

@@ -113,8 +113,8 @@ drsh --version
 
 If it is not installed, tell the user and offer the installer:
 
-- Linux, macOS, WSL2: `curl -fsSL https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.sh | bash`
-- Windows: `iex (irm https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.ps1)`
+- Linux, macOS, WSL2: `curl -fsSL https://drsh.app/install.sh | bash`
+- Windows: `iex (irm https://drsh.app/install.ps1)`
 
 If `drsh` is missing but `deep-research --version` answers, it is an install
 from before the command was renamed `drsh`. Its `update` cannot install the

@@ -69,8 +69,8 @@ type ModelChoice = { kind: "pi" } | { kind: "drsh" } | { kind: "model"; provider
 
 const installHelp = [
 	"Install drsh, the deep-research CLI:",
-	"  Linux, macOS, WSL2: curl -fsSL https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.sh | bash",
-	"  Windows: iex (irm https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.ps1)",
+	"  Linux, macOS, WSL2: curl -fsSL https://drsh.app/install.sh | bash",
+	"  Windows: iex (irm https://drsh.app/install.ps1)",
 	"or set DRSH_BIN to its path.",
 ].join("\n");
 

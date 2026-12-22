@@ -1,0 +1,110 @@
+# Running drsh with local models
+
+drsh works with a local server that speaks the OpenAI API: llama.cpp, vLLM,
+LM Studio or Ollama. The model runs on your machine. Web searches still go to
+your search service, and drsh still fetches pages from the web.
+
+## Prerequisites
+
+- `drsh` installed ([Quick install](../README.md#quick-install)).
+- One of the servers below, with a model downloaded.
+- A search: the default public SearXNG needs no setup, or
+  [run your own](services.md).
+- A large enough context window. drsh sends page text to the model: in two
+  `standard` runs the largest prompts were about 58,000 characters, roughly
+  15,000 tokens, before the answer. Start with 32,000 tokens or more.
+
+## Start a server
+
+Use one of these. The ports are each server's usual default; check your
+server's documentation if yours differs.
+
+| Server | Start it | Base URL |
+| ------ | -------- | -------- |
+| llama.cpp | `llama-server -m model.gguf -c 32768 --jinja --port 8080` | `http://localhost:8080/v1` |
+| vLLM | `vllm serve <model>` | `http://localhost:8000/v1` |
+| LM Studio | `lms load <model> --context-length 32768`, then `lms server start --port 1234` | `http://localhost:1234/v1` |
+| Ollama | `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` | `http://localhost:11434/v1` |
+
+If Ollama already runs as a service, set `OLLAMA_CONTEXT_LENGTH` in that
+service's environment and restart it instead of starting a second one.
+
+## Point drsh at it
+
+In a terminal:
+
+```sh
+drsh setup
+```
+
+Choose the custom endpoint, enter the base URL, pick a model from the list,
+and press Enter at the key prompt if your server takes none.
+
+Or without the menus. The model ID is the one your server lists at `/models`:
+
+```sh
+echo "" | drsh login --provider custom --base-url http://localhost:11434/v1 --model llama3.2:latest --key-stdin
+drsh doctor
+```
+
+`drsh doctor` should show `✓ model … via localhost answers`.
+
+## Example
+
+Start with an instant run. It makes one search and one model call, and is
+**not fact-checked**:
+
+```sh
+drsh --mode instant -p "What is a heat pump?"
+```
+
+This was tried with Ollama and `llama3.2` (3B) on a laptop CPU: it took about
+two minutes. Then try a fact-checked run, one model call at a time:
+
+```sh
+drsh --mode quick --concurrency 1 -p "How do heat pumps work in cold climates?"
+```
+
+A fact-checked run makes several long model calls. Small models may return
+answers drsh cannot use or judge claims poorly, so read the audit
+(`drsh audit <report>.json`) before relying on a report.
+
+## Slow models
+
+Give a slow machine more time, in `config.yaml` in the
+[config directory](configuration.md):
+
+```yaml
+model_call_timeout: 600s   # how long a call may stay silent
+run_timeout: 2h
+concurrency: 1             # one model call at a time
+```
+
+## Common problems
+
+**`doctor` cannot reach the model.** Check the server is running, the port is
+right and the base URL ends in `/v1`.
+
+**drsh still uses another provider.** Environment variables win over what
+`setup` saved. Unset `OPENAI_BASE_URL`, `OPENAI_MODEL` and `OPENAI_API_KEY`,
+also in the config directory's `.env`. For a one-off run you can set them
+instead (`OPENAI_API_KEY` must not be empty; any value works for a server
+that takes no key):
+
+```sh
+OPENAI_BASE_URL=http://localhost:8000/v1 OPENAI_MODEL=<model> OPENAI_API_KEY=none drsh -p "question"
+```
+
+**Context window errors, or answers that ignore the sources.** Raise the
+server's context size. Some servers cut a long prompt short without an error.
+
+**Calls time out.** Raise `model_call_timeout` as above.
+
+**`ask` or follow-up questions fail with a tool error.** These need tool
+calls; research runs do not. Use a model that supports them. For vLLM, start
+it with `--enable-auto-tool-choice` and the `--tool-call-parser` for your
+model ([vLLM's guide](https://docs.vllm.ai/en/latest/features/tool_calling/)).
+For llama.cpp, use `--jinja`.
+
+**The server refuses `reasoning_effort`.** drsh drops the level and continues
+([Reasoning effort](configuration.md#reasoning-effort)).

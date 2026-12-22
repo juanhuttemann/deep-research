@@ -11,6 +11,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 ### Changed
 
 - The package's homepage on npm and pi.dev is drsh's site, <https://drsh.app>.
+- The installer is downloaded from, and shown as, `https://drsh.app/install.sh`
+  and `install.ps1`, which serve the same scripts as the repository.
 
 ## [0.19.3] - 2026-12-21
 

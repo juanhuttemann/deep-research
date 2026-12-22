@@ -10,8 +10,8 @@ import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, ru
 const unix = process.platform !== "win32";
 
 test("the offer shows drsh's install command for each platform", () => {
-	assert.equal(installCommand("linux"), "curl -fsSL https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.sh | bash");
-	assert.equal(installCommand("win32"), "iex (irm https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.ps1)");
+	assert.equal(installCommand("linux"), "curl -fsSL https://drsh.app/install.sh | bash");
+	assert.equal(installCommand("win32"), "iex (irm https://drsh.app/install.ps1)");
 });
 
 // The installer's own rules for where drsh goes (scripts/install.sh and

@@ -11,7 +11,7 @@ import { homedir, tmpdir } from "node:os";
 import { posix, win32 } from "node:path";
 import { runPlain, type PlainResult } from "./runner.ts";
 
-export const scriptsURL = "https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts";
+export const scriptsURL = "https://drsh.app";
 
 type Env = Record<string, string | undefined>;
 

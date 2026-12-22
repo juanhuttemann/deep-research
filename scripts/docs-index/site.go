@@ -16,18 +16,21 @@ import (
 
 const origin = "https://drsh.app"
 const output = "dist/site"
-const example = "/examples/moe/"
 
-type guide struct{ source, url, title, description string }
+// guide is one docs page. title is its H1 and navigation label; headTitle and
+// description are what search results and link previews show.
+type guide struct{ source, url, title, headTitle, description string }
 
 var guides = []guide{
-	{"README.md", "/docs/getting-started/", "Getting started", "Install drsh, choose a model and run your first question."},
-	{"docs/usage.md", "/docs/usage/", "CLI usage", "Find commands, flags, report formats and examples."},
-	{"docs/configuration.md", "/docs/configuration/", "Configuration", "Set defaults, model credentials, reasoning effort and budgets."},
-	{"docs/services.md", "/docs/services/", "Search and scraping", "Configure SearXNG, Firecrawl and other tools for reading pages."},
-	{"docs/architecture.md", "/docs/architecture/", "Architecture", "Follow a question from planning through fact-checking and reporting."},
-	{"docs/evaluation.md", "/docs/evaluation/", "Evaluation", "Review evidence and reproduce research quality tests."},
-	{"docs/surfaces.md", "/docs/surfaces/", "Terminal and web UI", "Compare the terminal and browser experiences."},
+	{"README.md", "/docs/getting-started/", "Getting started", "Install drsh: deep research CLI setup", "Install drsh on Linux, macOS or Windows, choose a free or paid model and run your first cited, fact-checked research question."},
+	{"docs/claude-code.md", "/docs/claude-code/", "Claude Code", "Use drsh with Claude Code: plugin and skill setup", "Install the drsh plugin so Claude Code can run web research and answer with a fact-checked, cited report."},
+	{"docs/local-models.md", "/docs/local-models/", "Local models", "Run drsh with local models: llama.cpp, vLLM, Ollama", "Point the drsh research CLI at llama.cpp, vLLM, LM Studio or Ollama, with context, timeout and troubleshooting advice."},
+	{"docs/usage.md", "/docs/usage/", "CLI usage", "drsh commands and flags: CLI reference", "Every drsh command and flag, with report formats, JSONL events, the web UI, the knowledge base and keyboard shortcuts."},
+	{"docs/configuration.md", "/docs/configuration/", "Configuration", "Configure drsh: config.yaml and environment variables", "Set drsh's model, API keys, reasoning effort, concurrency, spending caps and other defaults."},
+	{"docs/services.md", "/docs/services/", "Search and scraping", "Set up SearXNG and Firecrawl for drsh", "Self-host SearXNG and Firecrawl for drsh with Docker, or use Exa, Tavily or Brave, and read PDFs and JavaScript pages."},
+	{"docs/architecture.md", "/docs/architecture/", "Architecture", "How drsh works: research and fact-check pipeline", "How drsh plans a question, searches in parallel, analyzes pages, fact-checks claims and writes the report."},
+	{"docs/evaluation.md", "/docs/evaluation/", "Evaluation", "Test drsh research quality and fact-checking", "Review a drsh run's evidence, label checker mistakes and replay research quality tests reproducibly."},
+	{"docs/surfaces.md", "/docs/surfaces/", "Terminal and web UI", "drsh terminal UI and web UI compared", "What the drsh terminal UI and browser interface each show of a research run, and where they differ on purpose."},
 }
 
 func read(path string) string {
@@ -53,9 +56,25 @@ func git(args ...string) string {
 	return strings.TrimSpace(string(b))
 }
 
+// releaseVersion is the latest published release, which the Pages workflow
+// passes in DRSH_VERSION: a pushed tag is not a release until its draft is
+// published. A local build falls back to the latest tag.
+func releaseVersion() string {
+	v := os.Getenv("DRSH_VERSION")
+	if v == "" {
+		v = git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*")
+	}
+	return strings.TrimPrefix(v, "v")
+}
+
 func build() error {
 	// Copy only public assets. A local site build must never pick up unrelated files.
-	assets := []string{"apple-touch-icon.png", "demo.mp4", "favicon.ico", "favicon.svg", "fonts/Geist.woff2", "fonts/GeistMono.woff2", "fonts/OFL.txt", "og.png", "og.svg", "poster.jpg", "robots.txt", "web-audit.webp", "web-live.jpg", "web-plan.jpg", "examples/moe/report.pdf", "examples/moe/report.json", "examples/moe/report.md"}
+	assets := []string{"apple-touch-icon.png", "demo.mp4", "favicon.ico", "favicon.svg", "fonts/Geist.woff2", "fonts/GeistMono.woff2", "fonts/OFL.txt", "og.png", "og.svg", "poster.jpg", "robots.txt", "web-audit.webp", "web-live.webp", "web-plan.webp"}
+	for _, e := range examples {
+		for _, ext := range []string{"pdf", "json", "md"} {
+			assets = append(assets, "examples/"+e.slug+"/report."+ext)
+		}
+	}
 	for _, file := range assets {
 		if err := write(file, read("site/"+file)); err != nil {
 			return err
@@ -67,7 +86,7 @@ func build() error {
 		}
 	}
 	home := read("site/index.html")
-	version := strings.TrimPrefix(git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*"), "v")
+	version := releaseVersion()
 	field := ""
 	if version != "" {
 		b, _ := json.Marshal(version)
@@ -80,8 +99,10 @@ func build() error {
 	if err := buildGuides(home); err != nil {
 		return err
 	}
-	if err := buildReport(home); err != nil {
-		return err
+	for _, e := range examples {
+		if err := buildReport(home, e); err != nil {
+			return err
+		}
 	}
 	return metadata()
 }
@@ -106,8 +127,11 @@ func metadata() error {
 		add(d.url, d.source)
 		fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", d.title, origin, d.url, d.description)
 	}
-	add(example, "site/examples/moe")
-	fmt.Fprintf(&llms, "\n## Examples\n\n- [MoE and quantization](%s%s): A research report with claim verdicts.\n", origin, example)
+	llms.WriteString("\n## Examples\n\n")
+	for _, e := range examples {
+		add(e.url(), e.source())
+		fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", e.title, origin, e.url(), e.summary)
+	}
 	if err := write("llms.txt", llms.String()); err != nil {
 		return err
 	}
@@ -137,13 +161,22 @@ func page(home, url, title, desc, body string) error {
 	for _, d := range guides {
 		item(d.url, d.title)
 	}
-	item(example, "Sample report")
-	head := between(home, "<!doctype html>", "<title>") + fmt.Sprintf(`<title>%[1]s · drsh</title>
+	item(examples[0].url(), "Sample report")
+	item(examples[1].url(), "A blocked conclusion")
+	head := between(home, "<!doctype html>", "<title>") + fmt.Sprintf(`<title>%[1]s</title>
 <meta name="description" content="%[2]s">
 <link rel="canonical" href="%[3]s">
-<meta property="og:title" content="%[1]s · drsh">
+<meta property="og:type" content="article">
+<meta property="og:url" content="%[3]s">
+<meta property="og:title" content="%[1]s">
 <meta property="og:description" content="%[2]s">
 <meta property="og:image" content="https://drsh.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="632">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="%[1]s">
+<meta name="twitter:description" content="%[2]s">
+<meta name="twitter:image" content="https://drsh.app/og.png">
 <link rel="icon" href="/favicon.svg">
 `, html.EscapeString(title), html.EscapeString(desc), origin+url)
 	head += strings.ReplaceAll(between(home, "<style>", "<main"), "url(fonts", "url(/fonts")
@@ -213,7 +246,7 @@ func buildGuides(home string) error {
 			md = "## Quick install" + image.ReplaceAllString(intro, "")
 		}
 		all = append(all, sections(md, d.url, d.title)...)
-		if err := page(home, d.url, d.title, d.description, guideHTML(d.title, md)); err != nil {
+		if err := page(home, d.url, d.headTitle, d.description, guideHTML(d.title, md)); err != nil {
 			return err
 		}
 		fmt.Fprintf(&cards, `<a class="entry" href="%s">%s →<span>%s</span></a>`, d.url, d.title, d.description)
@@ -221,5 +254,5 @@ func buildGuides(home string) error {
 	if err := writeSearch(all); err != nil {
 		return err
 	}
-	return page(home, "/docs/", "Documentation", "Learn to install, configure and run the drsh deep research CLI.", `<div class="tag">DRSH / DOCS</div><h1>Documentation</h1><p>New to drsh? Start with a question in your terminal or run <code>drsh serve</code> to work in a browser.</p>`+cards.String())
+	return page(home, "/docs/", "drsh docs: install, configure and run the CLI", "Guides for installing, configuring and running the drsh deep research CLI, from Claude Code to local models.", `<div class="tag">DRSH / DOCS</div><h1>Documentation</h1><p>New to drsh? Start with a question in your terminal or run <code>drsh serve</code> to work in a browser.</p>`+cards.String())
 }

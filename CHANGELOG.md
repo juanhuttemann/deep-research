@@ -7,6 +7,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Added
 
+- Guides for [using drsh with Claude Code](https://drsh.app/docs/claude-code/)
+  and [running it with local models](https://drsh.app/docs/local-models/).
+- A second [sample report](https://drsh.app/examples/gpt4-bar-exam/), from a
+  run whose fact-check blocked two conclusions and rewrote them.
+
 - Search and read the [documentation](https://drsh.app/docs/) on drsh.app.
   The [sample report](https://drsh.app/examples/moe/) includes the source
   evidence for each verdict and PDF, Markdown and JSON downloads. Short
@@ -22,6 +27,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Changed
 
+- The install commands in the README, the Claude Code skill and the Pi
+  extension use `https://drsh.app/install.sh` and `install.ps1`. The old
+  addresses keep working.
+- Every docs page on drsh.app has its own title, description and link
+  preview. The install box highlights the command the copy button takes.
 - `docs/usage.md` and `docs/configuration.md` are about a third of their
   former length. Every command, flag, config key and environment variable is
   still documented, and every heading other pages link to is kept; what went

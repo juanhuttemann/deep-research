@@ -44,7 +44,17 @@ jobs:
           go-version: '1.27.4'
           cache: true
       - name: Build the site
-        run: go run ./scripts/docs-index
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DRSH_VERSION=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          export DRSH_VERSION
+          go run ./scripts/docs-index
+      # drsh.app/install.* must be the repository's installers, byte for byte.
+      - name: Check the served installers
+        run: |
+          cmp scripts/install.sh dist/site/install.sh
+          cmp scripts/install.ps1 dist/site/install.ps1
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

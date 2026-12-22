@@ -1,0 +1,1118 @@
+{
+  "question": "Did GPT-4 really score in the 90th percentile on the bar exam?",
+  "timestamp": "2026-12-22T02:12:11.899293812-03:00",
+  "depth": "standard",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "confidence": "high",
+  "sources": 11,
+  "report": "## Answer\n\n- OpenAI's 2023 claim was that GPT-4 passed a simulated bar exam around the top 10% of test takers, presented as an estimated percentile lower bound, not an official UBE percentile.\n- Eric H. Martínez's 2024 article found OpenAI's GPT-4 UBE percentile estimates overinflated; on a recent July administration, GPT-4 was below the 69th percentile overall and 48th on essays.\n- Against first-time test takers, Martínez estimated GPT-4 at the 62nd percentile overall and 42nd on essays; against passers, 48th overall and 15th on essays, and questioned the essay score's validity.\n\n## How the claim was framed\n\nOpenAI’s March 2023 announcement said GPT-4 “passes a simulated bar exam with a score around the top 10% of test takers” ([OpenAI](https://openai.com/index/gpt-4-research/)). The same page presents its exam results as “Estimated percentile lower bounds” among test takers on 26 exams, including the Uniform Bar Exam ([OpenAI](https://openai.com/index/gpt-4-research/)). The technical report, as quoted by Martínez, went further in framing those figures as “conservative” estimates meant to reflect “the lower bound of the percentile range” ([Institute for Law & AI](https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/)).\n\nThat framing matters because the exercise was a simulation, not an official UBE administration. OpenAI said it used the most recent publicly available tests or purchased 2022–2023 practice exams, did no specific training for those exams, and noted that a minority of the problems had been seen during training ([OpenAI](https://openai.com/index/gpt-4-research/)). A Stanford Law School article describing the CodeX/Casetext study said GPT-4 passed the UBE’s multiple-choice portion and both components of the written portion ([Stanford Law School](https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/)).\n\n## Why a single percentile is hard to verify\n\nPart of the difficulty is structural. Martínez’s analysis treats the UBE as an MBE multiple-choice component plus an MPT + MEE written component ([Martínez](https://scholarship.law.tamu.edu/facscholar/2405/), [Institute for Law & AI](https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/)). A single overall percentile can therefore conceal very different component results and depends heavily on which test-taker population is used for comparison.\n\nThere is also no official percentile chart for the UBE; the Institute for Law & AI states that all generally available online UBE percentile estimates are unofficial ([Institute for Law & AI](https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/)). OpenAI’s technical report provided no direct citation for how the UBE percentile was computed, and its cited sources for “official score distributions” contained no UBE information, according to Martínez’s re-evaluation ([Institute for Law & AI](https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/)). That makes the original calculation difficult to trace through the published citations.\n\n## What the re-evaluation changed\n\nMartínez’s 2024 article presents four sets of findings indicating that OpenAI’s UBE percentile estimates were overinflated ([Martínez](https://scholarship.law.tamu.edu/facscholar/2405/)). The comparison set drives much of the difference:\n\n| Comparison set | Overall UBE | Essays |\n|---|---:|---:|\n| Recent July administration | below 69th percentile | 48th |\n| First-time test takers | 62nd percentile | 42nd |\n| Those who passed | 48th percentile | 15th |\n\nThese are Martínez’s estimates against the stated groups, not official UBE percentiles ([Martínez](https://scholarship.law.tamu.edu/facscholar/2405/)). Within the passer comparison, the component split is especially wide: about the 69th percentile on the MBE multiple-choice portion ([Institute for Law & AI](https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/)). That is a component result, not a replacement for the aggregate UBE figure.\n\nMartínez also reports replicating GPT-4’s MBE score, but identifies methodological issues in the grading of the MPT + MEE that call the reported essay score’s validity into question ([Martínez](https://scholarship.law.tamu.edu/facscholar/2405/)). GPT-4’s reported scaled UBE score was 298 ([Martínez](https://scholarship.law.tamu.edu/facscholar/2405/), [Institute for Law & AI](https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/)). Because the written component is part of the UBE, the essay-validity question bears on how much confidence the aggregate score can carry.\n\n## Where a near-90 comparison comes from\n\nMartínez’s article notes that GPT-4’s UBE score nears the 90th percentile when using approximate conversions from February administrations of the Illinois Bar Exam ([Martínez](https://scholarship.law.tamu.edu/facscholar/2405/)). It also says those February Illinois estimates are heavily skewed toward repeat test-takers who failed the July administration and score significantly lower than the general test-taking population ([Martínez](https://scholarship.law.tamu.edu/facscholar/2405/)). The near-90 result therefore sits on a comparison population that is not representative of the broader pool of bar examinees. Combined with OpenAI’s own “lower bound” framing, that helps explain how a headline-style 90th-percentile figure can appear without functioning as an official or general-population percentile.\n\n## What remains unresolved\n\nThe central limit is that there is no official UBE percentile chart against which to check the claim; all generally available online UBE percentile estimates are unofficial ([Institute for Law & AI](https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/)). The original calculation also cannot be traced through the technical report’s citations, because Martínez reports no direct citation for the UBE percentile and no UBE information in the sources offered for “official score distributions” ([Institute for Law & AI](https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/)). The original Katz/Casetext grading assumptions are represented mainly through Martínez’s description, leaving the original methodology less independently confirmed ([Martínez](https://scholarship.law.tamu.edu/facscholar/2405/)).",
+  "citations": [
+    {
+      "query": "GPT-4 technical report Uniform Bar Exam percentile",
+      "title": "BNF - Paraguay",
+      "url": "https://bnf.gov.py/",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "bnf.gov.py",
+      "cited": false
+    },
+    {
+      "query": "GPT-4 technical report Uniform Bar Exam percentile",
+      "title": "BNF - Paraguay",
+      "url": "https://bnf.gov.py/nueva-banca-web-",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "bnf.gov.py",
+      "cited": false
+    },
+    {
+      "query": "GPT-4 technical report Uniform Bar Exam percentile",
+      "title": "+BNFicios",
+      "url": "https://bnficios.bnf.gov.py/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "bnficios.bnf.gov.py",
+      "cited": false,
+      "reader": "direct/3"
+    },
+    {
+      "query": "Re-Evaluating GPT-4's Bar Exam Performance 69th percentile",
+      "title": "Bar Battle of the Bots – Part One – e-Discovery Team",
+      "url": "https://e-discoveryteam.com/2025/02/26/bar-battle-of-the-bots-part-one/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "e-discoveryteam.com",
+      "cited": false,
+      "reader": "direct/3"
+    },
+    {
+      "query": "Re-Evaluating GPT-4's Bar Exam Performance 69th percentile",
+      "title": "Reducing AI Hallucinations: Lessons from Legal AI - Gradient Flow",
+      "url": "https://gradientflow.com/reducing-hallucinations-legal-ai/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "gradientflow.com",
+      "cited": false,
+      "reader": "direct/3"
+    },
+    {
+      "query": "Re-Evaluating GPT-4's Bar Exam Performance 69th percentile",
+      "title": "Re-Evaluating GPT-4's Bar Exam Performance - Institute for Law & AI",
+      "url": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "law-ai.org",
+      "cited": true,
+      "reader": "direct/3"
+    },
+    {
+      "query": "GPT-4 passes bar exam 90th percentile Uniform Bar Exam",
+      "title": "GPT-4 Passes the Bar Exam: What That Means for Artificial Intelligence Tools in the Legal Profession - Legal Aggregate - Stanford Law School",
+      "url": "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "law.stanford.edu",
+      "cited": true,
+      "reader": "direct/3"
+    },
+    {
+      "query": "GPT-4 passes bar exam 90th percentile Uniform Bar Exam",
+      "title": "GPT-4 | OpenAI",
+      "url": "https://openai.com/index/gpt-4-research/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "openai.com",
+      "cited": true,
+      "reader": "direct/3"
+    },
+    {
+      "query": "Re-Evaluating GPT-4's Bar Exam Performance 69th percentile",
+      "title": "Re-Evaluating GPT-4's Bar Exam Performance by Eric Martínez",
+      "url": "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4441311",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "papers.ssrn.com",
+      "cited": false
+    },
+    {
+      "query": "GPT-4 passes bar exam 90th percentile Uniform Bar Exam",
+      "title": "\"Re-evaluating GPT-4’s bar exam performance\" by Eric H. Martinez",
+      "url": "https://scholarship.law.tamu.edu/facscholar/2405/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "scholarship.law.tamu.edu",
+      "cited": true,
+      "reader": "direct/3"
+    },
+    {
+      "query": "GPT-4 passes bar exam 90th percentile Uniform Bar Exam",
+      "title": "GPT-4 Passes the Bar Exam | Illinois Institute of Technology",
+      "url": "https://www.iit.edu/news/gpt-4-passes-bar-exam",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.iit.edu",
+      "cited": false
+    }
+  ],
+  "analysis": {
+    "claims": [
+      {
+        "id": "c1",
+        "claim": "OpenAI's March 2023 GPT-4 announcement said GPT-4 'passes a simulated bar exam with a score around the top 10% of test takers.'",
+        "option": "GPT-4",
+        "criterion": "reported bar-exam performance",
+        "scope": "OpenAI GPT-4 launch page, March 2023; simulated bar exam",
+        "sources": [
+          "https://openai.com/index/gpt-4-research/"
+        ],
+        "refs": [
+          "1.10"
+        ],
+        "status": "supported",
+        "note": "The OpenAI GPT-4 page (dated March 14, 2023) states in its own words that GPT-4 passes a simulated bar exam with a score around the top 10% of test takers, matching the claim's quote, qualifier ('around') and figure (top 10%).",
+        "qualifier": "around the top",
+        "value": "10",
+        "unit": "percent"
+      },
+      {
+        "id": "c2",
+        "claim": "OpenAI's GPT-4 page presented its exam results as 'Estimated percentile lower bounds' among test takers on 26 exams, including the Uniform Bar Exam.",
+        "option": "GPT-4",
+        "criterion": "nature of reported exam percentiles",
+        "scope": "OpenAI GPT-4 page, exam-results chart",
+        "sources": [
+          "https://openai.com/index/gpt-4-research/"
+        ],
+        "refs": [
+          "1.17",
+          "1.18",
+          "1.19",
+          "1.28"
+        ],
+        "status": "supported",
+        "note": "The page presents its exam chart as 'Estimated percentile lower bounds on 26 exams' and explicitly names the Uniform Bar Exam among those exams, matching the claim's wording, figure of 26 exams and scope.",
+        "value": "26",
+        "unit": "exams"
+      },
+      {
+        "id": "c3",
+        "claim": "OpenAI said it used the most recent publicly available tests or purchased 2022–2023 practice exams and did no specific training for these exams, though a minority of problems were seen during training.",
+        "option": "GPT-4",
+        "criterion": "exam methodology",
+        "scope": "OpenAI GPT-4 page, simulated exams",
+        "sources": [
+          "https://openai.com/index/gpt-4-research/"
+        ],
+        "refs": [
+          "1.15"
+        ],
+        "status": "supported",
+        "note": "The OpenAI page states the test-selection methodology (most recent publicly available tests or purchased 2022–2023 practice exams), that no specific training was done for the exams, and that a minority of problems were seen during training, matching all elements of the claim."
+      },
+      {
+        "id": "c4",
+        "claim": "A Stanford Law School article described the CodeX/Casetext study as finding GPT-4 passed the UBE's multiple-choice portion and both components of the written portion.",
+        "option": "GPT-4",
+        "criterion": "UBE component performance",
+        "scope": "Stanford Law School article, 19 April 2023, describing the CodeX/Casetext study",
+        "sources": [
+          "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/"
+        ],
+        "refs": [
+          "4.2",
+          "4.3"
+        ],
+        "status": "supported",
+        "note": "The Stanford Law School article attributes the study to CodeX and Casetext and states GPT-4 passed the multiple-choice portion of the UBE and both components of the written portion, as the claim says."
+      },
+      {
+        "id": "c5",
+        "claim": "The same Stanford Law article said GPT-4 scored in the 90th percentile, exceeding the average score of real-life bar exam takers.",
+        "option": "GPT-4",
+        "criterion": "reported UBE percentile",
+        "scope": "Stanford Law School article, 19 April 2023, describing the CodeX/Casetext study",
+        "sources": [
+          "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/"
+        ],
+        "refs": [
+          "4.3"
+        ],
+        "status": "supported",
+        "note": "The same Stanford Law article states GPT-4 exceeded the average score of real-life bar exam takers and scored in the 90th percentile, matching the claim and its value of 90 percentile.",
+        "value": "90",
+        "unit": "percentile"
+      },
+      {
+        "id": "c6",
+        "claim": "Eric H. Martínez's article 'Re-evaluating GPT-4’s bar exam performance' was published in Artificial Intelligence and Law in 2024.",
+        "option": "Martínez re-evaluation",
+        "criterion": "publication",
+        "scope": "Artificial Intelligence and Law, 2024",
+        "sources": [
+          "https://scholarship.law.tamu.edu/facscholar/2405/"
+        ],
+        "refs": [
+          "3.10",
+          "3.16",
+          "3.18"
+        ],
+        "status": "supported",
+        "note": "The source page identifies Eric H. Martinez's article by the stated title, gives the publication date as 3-2024, and lists the journal title as Artificial Intelligence and Law."
+      },
+      {
+        "id": "c7",
+        "claim": "Martínez's article presents four sets of findings indicating that OpenAI's estimates of GPT-4's UBE percentile are overinflated.",
+        "option": "Martínez re-evaluation",
+        "criterion": "conclusion on the 90th-percentile estimate",
+        "scope": "OpenAI's GPT-4 UBE percentile estimates; Martínez 2024 article",
+        "sources": [
+          "https://scholarship.law.tamu.edu/facscholar/2405/"
+        ],
+        "refs": [
+          "3.25"
+        ],
+        "status": "supported",
+        "note": "The abstract states that the paper presents four sets of findings indicating OpenAI's GPT-4 UBE percentile estimates are overinflated."
+      },
+      {
+        "id": "c8",
+        "claim": "Martínez's abstract states that data from a recent July administration of the same exam suggest GPT-4's overall UBE percentile was below the 69th percentile.",
+        "option": "GPT-4",
+        "criterion": "overall UBE percentile, July administration",
+        "scope": "Recent July UBE administration; Martínez 2024 abstract",
+        "sources": [
+          "https://scholarship.law.tamu.edu/facscholar/2405/"
+        ],
+        "refs": [
+          "3.25"
+        ],
+        "status": "supported",
+        "note": "The abstract states that data from a recent July administration suggests GPT-4's overall UBE percentile was below the 69th percentile.",
+        "qualifier": "below"
+      },
+      {
+        "id": "c9",
+        "claim": "Martínez's abstract states that GPT-4's essay percentile on that July administration was 48th.",
+        "option": "GPT-4",
+        "criterion": "essay percentile, July administration",
+        "scope": "Recent July UBE administration; Martínez 2024 abstract",
+        "sources": [
+          "https://scholarship.law.tamu.edu/facscholar/2405/"
+        ],
+        "refs": [
+          "3.25"
+        ],
+        "status": "supported",
+        "note": "The same abstract sentence states 48th percentile on essays for that July administration.",
+        "value": "48",
+        "unit": "percentile"
+      },
+      {
+        "id": "c10",
+        "claim": "Martínez's abstract estimates GPT-4's performance against first-time test takers at the 62nd percentile overall, using official NCBE data and conservative statistical assumptions.",
+        "option": "GPT-4",
+        "criterion": "overall percentile vs first-time test takers",
+        "scope": "Official NCBE data; conservative assumptions; Martínez 2024 abstract",
+        "sources": [
+          "https://scholarship.law.tamu.edu/facscholar/2405/"
+        ],
+        "refs": [
+          "3.25"
+        ],
+        "status": "supported",
+        "note": "The abstract estimates GPT-4's overall performance against first-time test takers at the 62nd percentile using official NCBE data and conservative statistical assumptions.",
+        "value": "62",
+        "unit": "percentile"
+      },
+      {
+        "id": "c11",
+        "claim": "Martínez's abstract estimates GPT-4's essay performance against first-time test takers at the 42nd percentile.",
+        "option": "GPT-4",
+        "criterion": "essay percentile vs first-time test takers",
+        "scope": "Official NCBE data; Martinez 2024 abstract",
+        "sources": [
+          "https://scholarship.law.tamu.edu/facscholar/2405/"
+        ],
+        "refs": [
+          "3.25"
+        ],
+        "status": "supported",
+        "note": "The abstract states that the same first-time-test-taker estimate includes 42nd percentile on essays.",
+        "value": "42",
+        "unit": "percentile"
+      },
+      {
+        "id": "c12",
+        "claim": "Martínez's abstract estimates GPT-4's performance against those who passed the exam at the 48th percentile overall.",
+        "option": "GPT-4",
+        "criterion": "overall percentile vs passers",
+        "scope": "Licensed or license-pending attorneys; Martínez 2024 abstract",
+        "sources": [
+          "https://scholarship.law.tamu.edu/facscholar/2405/"
+        ],
+        "refs": [
+          "3.25"
+        ],
+        "status": "supported",
+        "note": "The abstract states that against those who passed the exam, including licensed or license-pending attorneys, GPT-4's overall performance is estimated at the 48th percentile.",
+        "value": "48",
+        "unit": "percentile"
+      },
+      {
+        "id": "c13",
+        "claim": "Martínez's abstract estimates GPT-4's essay performance against those who passed the exam at the 15th percentile.",
+        "option": "GPT-4",
+        "criterion": "essay percentile vs passers",
+        "scope": "Licensed or license-pending attorneys; Martínez 2024 abstract",
+        "sources": [
+          "https://scholarship.law.tamu.edu/facscholar/2405/"
+        ],
+        "refs": [
+          "3.25"
+        ],
+        "status": "supported",
+        "note": "The abstract explicitly states the 15th-percentile essay estimate against those who passed the exam (licensed or license-pending attorneys), matching the claim's population and the stated value of 15 percentile.",
+        "value": "15",
+        "unit": "percentile"
+      },
+      {
+        "id": "c14",
+        "claim": "The Institute for Law & AI page reports that, limiting the sample to those who passed the bar, GPT-4 scored in the ~45th percentile on the aggregate UBE score.",
+        "option": "GPT-4",
+        "criterion": "aggregate UBE percentile vs passers",
+        "scope": "Those who passed the bar; Institute for Law & AI page",
+        "sources": [
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/"
+        ],
+        "refs": [
+          "5.67",
+          "5.68"
+        ],
+        "status": "supported",
+        "note": "Section 3.2.2 introduces the results as 'when limiting the sample to those who passed the bar' and then reports GPT-4's aggregate UBE score as ~45th percentile.",
+        "qualifier": "approximately",
+        "value": "45",
+        "unit": "percentile"
+      },
+      {
+        "id": "c15",
+        "claim": "The Institute for Law & AI page reports that, limiting the sample to those who passed the bar, GPT-4 scored in the ~69th percentile on the MBE.",
+        "option": "GPT-4",
+        "criterion": "MBE percentile vs passers",
+        "scope": "Those who passed the bar; Institute for Law & AI page",
+        "sources": [
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/"
+        ],
+        "refs": [
+          "5.68"
+        ],
+        "status": "supported",
+        "note": "Section 3.2.2 gives the ~69th MBE percentile for GPT-4 in the sample limited to those who passed the bar.",
+        "qualifier": "approximately",
+        "value": "69",
+        "unit": "percentile"
+      },
+      {
+        "id": "c16",
+        "claim": "The Institute for Law & AI page reports that, limiting the sample to those who passed the bar, GPT-4 scored in the ~15th percentile on the MEE + MPT.",
+        "option": "GPT-4",
+        "criterion": "MEE + MPT percentile vs passers",
+        "scope": "Those who passed the bar; Institute for Law & AI page",
+        "sources": [
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/"
+        ],
+        "refs": [
+          "5.68"
+        ],
+        "status": "supported",
+        "note": "Section 3.2.2 gives the ~15th percentile for the MEE + MPT for GPT-4 in the sample limited to those who passed the bar.",
+        "qualifier": "approximately",
+        "value": "15",
+        "unit": "percentile"
+      },
+      {
+        "id": "c17",
+        "claim": "Martínez's article reports successfully replicating GPT-4's MBE score.",
+        "option": "GPT-4",
+        "criterion": "MBE score replication",
+        "scope": "Martínez 2024 article",
+        "sources": [
+          "https://scholarship.law.tamu.edu/facscholar/2405/"
+        ],
+        "refs": [
+          "3.25"
+        ],
+        "status": "supported",
+        "note": "The abstract states the paper successfully replicates the MBE score; the full-text excerpt confirms replication of the MBE score of 158. This directly supports the claim."
+      },
+      {
+        "id": "c18",
+        "claim": "Martínez's article highlights several methodological issues in the grading of the MPT + MEE components, which call into question the validity of the reported essay score.",
+        "option": "Martínez re-evaluation",
+        "criterion": "essay-grading validity",
+        "scope": "GPT-4's MPT + MEE essay score; Martínez 2024 article",
+        "sources": [
+          "https://scholarship.law.tamu.edu/facscholar/2405/"
+        ],
+        "refs": [
+          "3.25"
+        ],
+        "status": "supported",
+        "note": "The abstract states exactly that the paper highlights methodological issues in the MPT + MEE grading that call into question the validity of the reported essay score."
+      },
+      {
+        "id": "c19",
+        "claim": "GPT-4's reported scaled UBE score was 298.",
+        "option": "GPT-4",
+        "criterion": "reported scaled UBE score",
+        "scope": "OpenAI/Casetext simulated UBE; Martínez 2024 article",
+        "sources": [
+          "https://scholarship.law.tamu.edu/facscholar/2405/",
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/"
+        ],
+        "refs": [
+          "3.25",
+          "5.70",
+          "5.114"
+        ],
+        "status": "supported",
+        "note": "The abstract and body both refer to GPT-4's reported scaled UBE score of 298, matching the claim's figure and its status as the reported (OpenAI/Casetext-simulated) score.",
+        "value": "298",
+        "unit": "scaled UBE score points"
+      },
+      {
+        "id": "c20",
+        "claim": "Martínez's re-evaluation reports that OpenAI's technical report provides no direct citation for how the UBE percentile was computed.",
+        "option": "OpenAI technical report",
+        "criterion": "UBE percentile methodology citation",
+        "scope": "GPT-4 technical report; as reported by Martínez",
+        "sources": [
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/"
+        ],
+        "refs": [
+          "5.17"
+        ],
+        "status": "supported",
+        "note": "Section 2.1 explicitly states that OpenAI's technical report gives no direct citation for how the UBE percentile was computed."
+      },
+      {
+        "id": "c21",
+        "claim": "Martínez's re-evaluation reports that OpenAI's cited sources for 'official score distributions' contain no information regarding the Uniform Bar Exam.",
+        "option": "OpenAI technical report",
+        "criterion": "cited score-distribution sources",
+        "scope": "GPT-4 technical report appendix; as reported by Martínez",
+        "sources": [
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/"
+        ],
+        "refs": [
+          "5.27",
+          "5.28"
+        ],
+        "status": "supported",
+        "note": "Section 2.1 states that the references cited for 'official score distributions' contain no information about the Uniform Bar Exam."
+      },
+      {
+        "id": "c22",
+        "claim": "The Institute for Law & AI page states that the NCBE, which writes the UBE, does not release UBE percentiles.",
+        "option": "NCBE",
+        "criterion": "UBE percentile disclosure",
+        "scope": "Uniform Bar Exam; NCBE",
+        "sources": [
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/"
+        ],
+        "refs": [
+          "5.16",
+          "5.33"
+        ],
+        "status": "supported",
+        "note": "Section 2.3 states that the NCBE, which writes the UBE, does not release UBE percentiles."
+      },
+      {
+        "id": "c23",
+        "claim": "The Institute for Law & AI page states that because no official percentile chart for the UBE exists, all generally available online UBE percentile estimates are unofficial.",
+        "option": "UBE percentile estimates",
+        "criterion": "official status",
+        "scope": "Online UBE percentile estimates",
+        "sources": [
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/"
+        ],
+        "refs": [
+          "5.33"
+        ],
+        "status": "supported",
+        "note": "Section 2.3 directly states that, because no official UBE percentile chart exists, all generally available online estimates are unofficial."
+      },
+      {
+        "id": "c24",
+        "claim": "According to Martínez's re-evaluation, OpenAI's technical report described its percentile estimates as 'conservative' estimates meant to reflect 'the lower bound of the percentile range.'",
+        "option": "OpenAI technical report",
+        "criterion": "characterization of percentile estimates",
+        "scope": "GPT-4 technical report; as quoted by Martínez",
+        "sources": [
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/"
+        ],
+        "refs": [
+          "5.15"
+        ],
+        "status": "supported",
+        "note": "The Institute for Law & AI re-evaluation article states that the GPT-4 technical report characterizes its percentile estimates as 'conservative' estimates meant to reflect 'the lower bound of the percentile range', which is what the claim attributes to the re-evaluation; the quoted wording matches."
+      },
+      {
+        "id": "c25",
+        "claim": "Martínez's article says GPT-4's UBE score nears the 90th percentile when using approximate conversions from February administrations of the Illinois Bar Exam.",
+        "option": "GPT-4",
+        "criterion": "UBE percentile using February Illinois conversions",
+        "scope": "February Illinois Bar Exam conversions; Martínez 2024 article",
+        "sources": [
+          "https://scholarship.law.tamu.edu/facscholar/2405/"
+        ],
+        "refs": [
+          "3.25"
+        ],
+        "status": "supported",
+        "note": "The abstract states GPT-4's UBE score nears the 90th percentile using approximate conversions from February Illinois Bar Exam administrations, preserving the 'nears' qualifier and the 90 percentile figure.",
+        "qualifier": "nears",
+        "value": "90",
+        "unit": "percentile"
+      },
+      {
+        "id": "c26",
+        "claim": "Martínez's article says those February Illinois estimates are heavily skewed toward repeat test-takers who failed the July administration and score significantly lower than the general test-taking population.",
+        "option": "February Illinois conversions",
+        "criterion": "test-taker composition",
+        "scope": "February Illinois Bar Exam conversions; Martínez 2024 article",
+        "sources": [
+          "https://scholarship.law.tamu.edu/facscholar/2405/"
+        ],
+        "refs": [
+          "3.25"
+        ],
+        "status": "supported",
+        "note": "The abstract makes exactly this statement about the February Illinois estimates, matching the claim's content and scope."
+      },
+      {
+        "id": "c27",
+        "claim": "Martínez's analysis treats the UBE as having an MBE multiple-choice component and an MPT + MEE written component.",
+        "option": "Uniform Bar Exam",
+        "criterion": "components",
+        "scope": "UBE structure as analyzed by Martínez",
+        "sources": [
+          "https://scholarship.law.tamu.edu/facscholar/2405/",
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/"
+        ],
+        "refs": [
+          "3.25",
+          "5.68"
+        ],
+        "status": "supported",
+        "note": "The sources treat the UBE as composed of an MBE component (official NCBE multiple-choice questions with answer choices, whose score is replicated) and an essay component identified as MEE + MPT, supporting the claim's characterization."
+      }
+    ],
+    "conclusions": [
+      {
+        "statement": "OpenAI's 2023 claim was that GPT-4 passed a simulated bar exam around the top 10% of test takers, presented as an estimated percentile lower bound, not an official UBE percentile.",
+        "claims": [
+          "c1",
+          "c2",
+          "c23"
+        ]
+      },
+      {
+        "statement": "A 2024 re-evaluation by Eric Martínez concluded OpenAI's 90th-percentile estimate was overinflated, estimating GPT-4 below the 69th percentile overall and 48th on essays.",
+        "claims": [
+          "c7",
+          "c8",
+          "c9"
+        ],
+        "blocked": "it does not follow from its claims: The premises establish that Martínez's 2024 article found OpenAI's estimates overinflated and gave below-69th overall and 48th essay estimates, but they do not state that the OpenAI estimate being criticized was the 90th-percentile figure, nor do they establish that Martínez's first name is Eric. The conclusion therefore needs an unstated premise identifying the 90th-percentile claim as the target."
+      },
+      {
+        "statement": "The re-evaluation's estimates fell further against first-time test takers and passers and questioned the essay grading, so the 90th-percentile claim is not established and is disputed.",
+        "claims": [
+          "c10",
+          "c11",
+          "c12",
+          "c13",
+          "c18"
+        ],
+        "blocked": "it does not follow from its claims: c10-c13 provide lower estimates against first-time test takers and passers, and c18 questions the essay grading, but no listed premise identifies the OpenAI claim as the 90th-percentile claim or supplies the baseline needed for the 'fell further' comparison. Thus the conclusion that the 90th-percentile claim is 'not established and is disputed' is stronger than the listed premises."
+      },
+      {
+        "statement": "Eric H. Martínez's 2024 article found OpenAI's GPT-4 UBE percentile estimates overinflated; on a recent July administration, GPT-4 was below the 69th percentile overall and 48th on essays.",
+        "claims": [
+          "c6",
+          "c7",
+          "c8",
+          "c9"
+        ],
+        "revises": "k2"
+      },
+      {
+        "statement": "Against first-time test takers, Martínez estimated GPT-4 at the 62nd percentile overall and 42nd on essays; against passers, 48th overall and 15th on essays, and questioned the essay score's validity.",
+        "claims": [
+          "c10",
+          "c11",
+          "c12",
+          "c13",
+          "c18"
+        ],
+        "revises": "k3"
+      }
+    ]
+  },
+  "fact_check": {
+    "verified": [
+      {
+        "claim": "OpenAI's March 2023 GPT-4 announcement said GPT-4 'passes a simulated bar exam with a score around the top 10% of test takers.'",
+        "verified": true,
+        "evidence": "The OpenAI GPT-4 page (dated March 14, 2023) states in its own words that GPT-4 passes a simulated bar exam with a score around the top 10% of test takers, matching the claim's quote, qualifier ('around') and figure (top 10%)."
+      },
+      {
+        "claim": "OpenAI's GPT-4 page presented its exam results as 'Estimated percentile lower bounds' among test takers on 26 exams, including the Uniform Bar Exam.",
+        "verified": true,
+        "evidence": "The page presents its exam chart as 'Estimated percentile lower bounds on 26 exams' and explicitly names the Uniform Bar Exam among those exams, matching the claim's wording, figure of 26 exams and scope."
+      },
+      {
+        "claim": "OpenAI said it used the most recent publicly available tests or purchased 2022–2023 practice exams and did no specific training for these exams, though a minority of problems were seen during training.",
+        "verified": true,
+        "evidence": "The OpenAI page states the test-selection methodology (most recent publicly available tests or purchased 2022–2023 practice exams), that no specific training was done for the exams, and that a minority of problems were seen during training, matching all elements of the claim."
+      },
+      {
+        "claim": "A Stanford Law School article described the CodeX/Casetext study as finding GPT-4 passed the UBE's multiple-choice portion and both components of the written portion.",
+        "verified": true,
+        "evidence": "The Stanford Law School article attributes the study to CodeX and Casetext and states GPT-4 passed the multiple-choice portion of the UBE and both components of the written portion, as the claim says."
+      },
+      {
+        "claim": "The same Stanford Law article said GPT-4 scored in the 90th percentile, exceeding the average score of real-life bar exam takers.",
+        "verified": true,
+        "evidence": "The same Stanford Law article states GPT-4 exceeded the average score of real-life bar exam takers and scored in the 90th percentile, matching the claim and its value of 90 percentile."
+      },
+      {
+        "claim": "Eric H. Martínez's article 'Re-evaluating GPT-4’s bar exam performance' was published in Artificial Intelligence and Law in 2024.",
+        "verified": true,
+        "evidence": "The source page identifies Eric H. Martinez's article by the stated title, gives the publication date as 3-2024, and lists the journal title as Artificial Intelligence and Law."
+      },
+      {
+        "claim": "Martínez's article presents four sets of findings indicating that OpenAI's estimates of GPT-4's UBE percentile are overinflated.",
+        "verified": true,
+        "evidence": "The abstract states that the paper presents four sets of findings indicating OpenAI's GPT-4 UBE percentile estimates are overinflated."
+      },
+      {
+        "claim": "Martínez's abstract states that data from a recent July administration of the same exam suggest GPT-4's overall UBE percentile was below the 69th percentile.",
+        "verified": true,
+        "evidence": "The abstract states that data from a recent July administration suggests GPT-4's overall UBE percentile was below the 69th percentile."
+      },
+      {
+        "claim": "Martínez's abstract states that GPT-4's essay percentile on that July administration was 48th.",
+        "verified": true,
+        "evidence": "The same abstract sentence states 48th percentile on essays for that July administration."
+      },
+      {
+        "claim": "Martínez's abstract estimates GPT-4's performance against first-time test takers at the 62nd percentile overall, using official NCBE data and conservative statistical assumptions.",
+        "verified": true,
+        "evidence": "The abstract estimates GPT-4's overall performance against first-time test takers at the 62nd percentile using official NCBE data and conservative statistical assumptions."
+      },
+      {
+        "claim": "Martínez's abstract estimates GPT-4's essay performance against first-time test takers at the 42nd percentile.",
+        "verified": true,
+        "evidence": "The abstract states that the same first-time-test-taker estimate includes 42nd percentile on essays."
+      },
+      {
+        "claim": "Martínez's abstract estimates GPT-4's performance against those who passed the exam at the 48th percentile overall.",
+        "verified": true,
+        "evidence": "The abstract states that against those who passed the exam, including licensed or license-pending attorneys, GPT-4's overall performance is estimated at the 48th percentile."
+      },
+      {
+        "claim": "Martínez's abstract estimates GPT-4's essay performance against those who passed the exam at the 15th percentile.",
+        "verified": true,
+        "evidence": "The abstract explicitly states the 15th-percentile essay estimate against those who passed the exam (licensed or license-pending attorneys), matching the claim's population and the stated value of 15 percentile."
+      },
+      {
+        "claim": "The Institute for Law & AI page reports that, limiting the sample to those who passed the bar, GPT-4 scored in the ~45th percentile on the aggregate UBE score.",
+        "verified": true,
+        "evidence": "Section 3.2.2 introduces the results as 'when limiting the sample to those who passed the bar' and then reports GPT-4's aggregate UBE score as ~45th percentile."
+      },
+      {
+        "claim": "The Institute for Law & AI page reports that, limiting the sample to those who passed the bar, GPT-4 scored in the ~69th percentile on the MBE.",
+        "verified": true,
+        "evidence": "Section 3.2.2 gives the ~69th MBE percentile for GPT-4 in the sample limited to those who passed the bar."
+      },
+      {
+        "claim": "The Institute for Law & AI page reports that, limiting the sample to those who passed the bar, GPT-4 scored in the ~15th percentile on the MEE + MPT.",
+        "verified": true,
+        "evidence": "Section 3.2.2 gives the ~15th percentile for the MEE + MPT for GPT-4 in the sample limited to those who passed the bar."
+      },
+      {
+        "claim": "Martínez's article reports successfully replicating GPT-4's MBE score.",
+        "verified": true,
+        "evidence": "The abstract states the paper successfully replicates the MBE score; the full-text excerpt confirms replication of the MBE score of 158. This directly supports the claim."
+      },
+      {
+        "claim": "Martínez's article highlights several methodological issues in the grading of the MPT + MEE components, which call into question the validity of the reported essay score.",
+        "verified": true,
+        "evidence": "The abstract states exactly that the paper highlights methodological issues in the MPT + MEE grading that call into question the validity of the reported essay score."
+      },
+      {
+        "claim": "GPT-4's reported scaled UBE score was 298.",
+        "verified": true,
+        "evidence": "The abstract and body both refer to GPT-4's reported scaled UBE score of 298, matching the claim's figure and its status as the reported (OpenAI/Casetext-simulated) score."
+      },
+      {
+        "claim": "Martínez's re-evaluation reports that OpenAI's technical report provides no direct citation for how the UBE percentile was computed.",
+        "verified": true,
+        "evidence": "Section 2.1 explicitly states that OpenAI's technical report gives no direct citation for how the UBE percentile was computed."
+      },
+      {
+        "claim": "Martínez's re-evaluation reports that OpenAI's cited sources for 'official score distributions' contain no information regarding the Uniform Bar Exam.",
+        "verified": true,
+        "evidence": "Section 2.1 states that the references cited for 'official score distributions' contain no information about the Uniform Bar Exam."
+      },
+      {
+        "claim": "The Institute for Law & AI page states that the NCBE, which writes the UBE, does not release UBE percentiles.",
+        "verified": true,
+        "evidence": "Section 2.3 states that the NCBE, which writes the UBE, does not release UBE percentiles."
+      },
+      {
+        "claim": "The Institute for Law & AI page states that because no official percentile chart for the UBE exists, all generally available online UBE percentile estimates are unofficial.",
+        "verified": true,
+        "evidence": "Section 2.3 directly states that, because no official UBE percentile chart exists, all generally available online estimates are unofficial."
+      },
+      {
+        "claim": "According to Martínez's re-evaluation, OpenAI's technical report described its percentile estimates as 'conservative' estimates meant to reflect 'the lower bound of the percentile range.'",
+        "verified": true,
+        "evidence": "The Institute for Law & AI re-evaluation article states that the GPT-4 technical report characterizes its percentile estimates as 'conservative' estimates meant to reflect 'the lower bound of the percentile range', which is what the claim attributes to the re-evaluation; the quoted wording matches."
+      },
+      {
+        "claim": "Martínez's article says GPT-4's UBE score nears the 90th percentile when using approximate conversions from February administrations of the Illinois Bar Exam.",
+        "verified": true,
+        "evidence": "The abstract states GPT-4's UBE score nears the 90th percentile using approximate conversions from February Illinois Bar Exam administrations, preserving the 'nears' qualifier and the 90 percentile figure."
+      },
+      {
+        "claim": "Martínez's article says those February Illinois estimates are heavily skewed toward repeat test-takers who failed the July administration and score significantly lower than the general test-taking population.",
+        "verified": true,
+        "evidence": "The abstract makes exactly this statement about the February Illinois estimates, matching the claim's content and scope."
+      },
+      {
+        "claim": "Martínez's analysis treats the UBE as having an MBE multiple-choice component and an MPT + MEE written component.",
+        "verified": true,
+        "evidence": "The sources treat the UBE as composed of an MBE component (official NCBE multiple-choice questions with answer choices, whose score is replicated) and an essay component identified as MEE + MPT, supporting the claim's characterization."
+      }
+    ],
+    "unverified": null,
+    "contradictions": null,
+    "verdicts": [
+      {
+        "id": "c6",
+        "status": "supported",
+        "reason": "The source page identifies Eric H. Martinez's article by the stated title, gives the publication date as 3-2024, and lists the journal title as Artificial Intelligence and Law.",
+        "evidence": [
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "Publication Date\n\n3-2024"
+          },
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "Journal Title\n\nArtificial Intelligence and Law"
+          },
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "Eric H. Martinez, *Re-evaluating GPT-4’s bar exam performance*, 33 A.I. & L. 581 (2024)."
+          }
+        ]
+      },
+      {
+        "id": "c7",
+        "status": "supported",
+        "reason": "The abstract states that the paper presents four sets of findings indicating OpenAI's GPT-4 UBE percentile estimates are overinflated.",
+        "evidence": [
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "This paper begins by investigating the methodological challenges in documenting and verifying the 90th-percentile claim, presenting four sets of findings that indicate that OpenAI’s estimates of GPT-4’s UBE percentile are overinflated."
+          }
+        ]
+      },
+      {
+        "id": "c8",
+        "status": "supported",
+        "reason": "The abstract states that data from a recent July administration suggests GPT-4's overall UBE percentile was below the 69th percentile.",
+        "evidence": [
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "Second, data from a recent July administration of the same exam suggests GPT-4’s overall UBE percentile was below the 69th percentile, and 48th percentile on essays."
+          }
+        ]
+      },
+      {
+        "id": "c9",
+        "status": "supported",
+        "reason": "The same abstract sentence states 48th percentile on essays for that July administration.",
+        "evidence": [
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "Second, data from a recent July administration of the same exam suggests GPT-4’s overall UBE percentile was below the 69th percentile, and 48th percentile on essays."
+          }
+        ]
+      },
+      {
+        "id": "c10",
+        "status": "supported",
+        "reason": "The abstract estimates GPT-4's overall performance against first-time test takers at the 62nd percentile using official NCBE data and conservative statistical assumptions.",
+        "evidence": [
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "Third, examining official NCBE data and using several conservative statistical assumptions, GPT-4’s performance against first-time test takers is estimated to be 62nd percentile, including 42nd percentile on essays."
+          }
+        ]
+      },
+      {
+        "id": "c11",
+        "status": "supported",
+        "reason": "The abstract states that the same first-time-test-taker estimate includes 42nd percentile on essays.",
+        "evidence": [
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "Third, examining official NCBE data and using several conservative statistical assumptions, GPT-4’s performance against first-time test takers is estimated to be 62nd percentile, including 42nd percentile on essays."
+          }
+        ]
+      },
+      {
+        "id": "c12",
+        "status": "supported",
+        "reason": "The abstract states that against those who passed the exam, including licensed or license-pending attorneys, GPT-4's overall performance is estimated at the 48th percentile.",
+        "evidence": [
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "Fourth, when examining only those who passed the exam (i.e. licensed or license-pending attorneys), GPT-4’s performance is estimated to drop to 48th percentile overall, and 15th percentile on essays."
+          }
+        ]
+      },
+      {
+        "id": "c13",
+        "status": "supported",
+        "reason": "The abstract explicitly states the 15th-percentile essay estimate against those who passed the exam (licensed or license-pending attorneys), matching the claim's population and the stated value of 15 percentile.",
+        "evidence": [
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "Fourth, when examining only those who passed the exam (i.e. licensed or license-pending attorneys), GPT-4’s performance is estimated to drop to 48th percentile overall, and 15th percentile on essays."
+          }
+        ]
+      },
+      {
+        "id": "c17",
+        "status": "supported",
+        "reason": "The abstract states the paper successfully replicates the MBE score; the full-text excerpt confirms replication of the MBE score of 158. This directly supports the claim.",
+        "evidence": [
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "The paper successfully replicates the MBE score"
+          },
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "The paper successfully replicates the MBE score, but highlights several methodological issues in the grading of the MPT + MEE components of the exam"
+          }
+        ]
+      },
+      {
+        "id": "c18",
+        "status": "supported",
+        "reason": "The abstract states exactly that the paper highlights methodological issues in the MPT + MEE grading that call into question the validity of the reported essay score.",
+        "evidence": [
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "but highlights several methodological issues in the grading of the MPT + MEE components of the exam, which call into question the validity of the reported essay score"
+          }
+        ]
+      },
+      {
+        "id": "c19",
+        "status": "supported",
+        "reason": "The abstract and body both refer to GPT-4's reported scaled UBE score of 298, matching the claim's figure and its status as the reported (OpenAI/Casetext-simulated) score.",
+        "evidence": [
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "In addition to investigating the validity of the percentile claim, the paper also investigates the validity of GPT-4’s reported scaled UBE score of 298."
+          }
+        ]
+      },
+      {
+        "id": "c25",
+        "status": "supported",
+        "reason": "The abstract states GPT-4's UBE score nears the 90th percentile using approximate conversions from February Illinois Bar Exam administrations, preserving the 'nears' qualifier and the 90 percentile figure.",
+        "evidence": [
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "First, although GPT-4’s UBE score nears the 90th percentile when examining approximate conversions from February administrations of the Illinois Bar Exam"
+          }
+        ]
+      },
+      {
+        "id": "c26",
+        "status": "supported",
+        "reason": "The abstract makes exactly this statement about the February Illinois estimates, matching the claim's content and scope.",
+        "evidence": [
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "these estimates are heavily skewed towards repeat test-takers who failed the July administration and score significantly lower than the general test-taking population"
+          }
+        ]
+      },
+      {
+        "id": "c27",
+        "status": "supported",
+        "reason": "The sources treat the UBE as composed of an MBE component (official NCBE multiple-choice questions with answer choices, whose score is replicated) and an essay component identified as MEE + MPT, supporting the claim's characterization.",
+        "evidence": [
+          {
+            "source": "https://scholarship.law.tamu.edu/facscholar/2405/",
+            "quote": "The paper successfully replicates the MBE score, but highlights several methodological issues in the grading of the MPT + MEE components of the exam, which call into question the validity of the reported essay score."
+          },
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "the parameters for a normal distribution of scores were separately estimated for the MBE and essay components (MEE + MPT), as well as the UBE score overall."
+          },
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "the materials used here were the official MBE questions released by the NCBE."
+          }
+        ]
+      },
+      {
+        "id": "c14",
+        "status": "supported",
+        "reason": "Section 3.2.2 introduces the results as 'when limiting the sample to those who passed the bar' and then reports GPT-4's aggregate UBE score as ~45th percentile.",
+        "evidence": [
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "With regard to the aggregate UBE score, GPT-4 scored in the ~45th per- centile."
+          }
+        ]
+      },
+      {
+        "id": "c15",
+        "status": "supported",
+        "reason": "Section 3.2.2 gives the ~69th MBE percentile for GPT-4 in the sample limited to those who passed the bar.",
+        "evidence": [
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "With regard to MBE, GPT-4 scored in the ~69th percentile, whereas for the MEE + MPT, GPT-4 scored in the ~15th percentile."
+          }
+        ]
+      },
+      {
+        "id": "c16",
+        "status": "supported",
+        "reason": "Section 3.2.2 gives the ~15th percentile for the MEE + MPT for GPT-4 in the sample limited to those who passed the bar.",
+        "evidence": [
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "With regard to MBE, GPT-4 scored in the ~69th percentile, whereas for the MEE + MPT, GPT-4 scored in the ~15th percentile."
+          }
+        ]
+      },
+      {
+        "id": "c20",
+        "status": "supported",
+        "reason": "Section 2.1 explicitly states that OpenAI's technical report gives no direct citation for how the UBE percentile was computed.",
+        "evidence": [
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "OpenAI’s technical report provides no direct citation for how the UBE percentile was computed, creating further uncertainty over both the original source and validity of the 90th percentile claim."
+          }
+        ]
+      },
+      {
+        "id": "c21",
+        "status": "supported",
+        "reason": "Section 2.1 states that the references cited for 'official score distributions' contain no information about the Uniform Bar Exam.",
+        "evidence": [
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "Examining these references, however, none of the sources contains any information regarding the Uniform Bar Exam, let alone its “official score distributions” [2, p. 22-23]."
+          }
+        ]
+      },
+      {
+        "id": "c22",
+        "status": "supported",
+        "reason": "Section 2.3 states that the NCBE, which writes the UBE, does not release UBE percentiles.",
+        "evidence": [
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "The National Conference of Bar Examiners (NCBE), the organization that writes the Uniform Bar Exam (UBE) does not release UBE percentiles."
+          }
+        ]
+      },
+      {
+        "id": "c23",
+        "status": "supported",
+        "reason": "Section 2.3 directly states that, because no official UBE percentile chart exists, all generally available online estimates are unofficial.",
+        "evidence": [
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "Because there is no official percentile chart for UBE, all generally available online estimates are unofficial."
+          }
+        ]
+      },
+      {
+        "id": "c1",
+        "status": "supported",
+        "reason": "The OpenAI GPT-4 page (dated March 14, 2023) states in its own words that GPT-4 passes a simulated bar exam with a score around the top 10% of test takers, matching the claim's quote, qualifier ('around') and figure (top 10%).",
+        "evidence": [
+          {
+            "source": "https://openai.com/index/gpt-4-research/",
+            "quote": "For example, it passes a simulated bar exam with a score around the top 10% of test takers; in contrast, GPT‑3.5’s score was around the bottom 10%."
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "status": "supported",
+        "reason": "The page presents its exam chart as 'Estimated percentile lower bounds on 26 exams' and explicitly names the Uniform Bar Exam among those exams, matching the claim's wording, figure of 26 exams and scope.",
+        "evidence": [
+          {
+            "source": "https://openai.com/index/gpt-4-research/",
+            "quote": "Estimated percentile lower bounds on 26 exams. The GPT-4 bars extend well above GPT-3.5 on several exams, including the Uniform Bar Exam."
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "status": "supported",
+        "reason": "The OpenAI page states the test-selection methodology (most recent publicly available tests or purchased 2022–2023 practice exams), that no specific training was done for the exams, and that a minority of problems were seen during training, matching all elements of the claim.",
+        "evidence": [
+          {
+            "source": "https://openai.com/index/gpt-4-research/",
+            "quote": "We proceeded by using the most recent publicly-available tests (in the case of the Olympiads and AP free response questions) or by purchasing 2022–2023 editions of practice exams."
+          },
+          {
+            "source": "https://openai.com/index/gpt-4-research/",
+            "quote": "We did no specific training for these exams. A minority of the problems in the exams were seen by the model during training, but we believe the results to be representative—see our technical report⁠(opens in a new window) for details."
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "status": "supported",
+        "reason": "The Stanford Law School article attributes the study to CodeX and Casetext and states GPT-4 passed the multiple-choice portion of the UBE and both components of the written portion, as the claim says.",
+        "evidence": [
+          {
+            "source": "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/",
+            "quote": "CodeX–The Stanford Center for Legal Informatics and the legal technology company Casetext recently announced what they called “a watershed moment.” Research collaborators had deployed GPT-4, the latest generation Large Language Model (LLM), to take—and pass—the Uniform Bar Exam (UBE)."
+          },
+          {
+            "source": "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/",
+            "quote": "It passed the multiple-choice portion of the exam and both components of the written portion"
+          }
+        ]
+      },
+      {
+        "id": "c5",
+        "status": "supported",
+        "reason": "The same Stanford Law article states GPT-4 exceeded the average score of real-life bar exam takers and scored in the 90th percentile, matching the claim and its value of 90 percentile.",
+        "evidence": [
+          {
+            "source": "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/",
+            "quote": "It passed the multiple-choice portion of the exam and both components of the written portion, exceeding not only all prior LLM’s scores, but also the average score of real-life bar exam takers, scoring in the 90th percentile."
+          }
+        ]
+      },
+      {
+        "id": "c24",
+        "status": "supported",
+        "reason": "The Institute for Law & AI re-evaluation article states that the GPT-4 technical report characterizes its percentile estimates as 'conservative' estimates meant to reflect 'the lower bound of the percentile range', which is what the claim attributes to the re-evaluation; the quoted wording matches.",
+        "evidence": [
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "Moreover, in its technical report, GPT-4 claims that its percentile estimates are “conservative” estimates meant to reflect “the lower bound of the percentile range,” [2, p. 6]"
+          }
+        ]
+      }
+    ],
+    "inferences": [
+      {
+        "id": "k1",
+        "follows": true,
+        "reason": "c1 establishes the March 2023 simulated bar exam/top-10% statement; c2 establishes that the GPT-4 exam-results chart presented those results as estimated percentile lower bounds and included the Uniform Bar Exam; c23 supports that generally available UBE percentile estimates are unofficial. Together these justify the conclusion."
+      },
+      {
+        "id": "k2",
+        "follows": false,
+        "reason": "The premises establish that Martínez's 2024 article found OpenAI's estimates overinflated and gave below-69th overall and 48th essay estimates, but they do not state that the OpenAI estimate being criticized was the 90th-percentile figure, nor do they establish that Martínez's first name is Eric. The conclusion therefore needs an unstated premise identifying the 90th-percentile claim as the target."
+      },
+      {
+        "id": "k3",
+        "follows": false,
+        "reason": "c10-c13 provide lower estimates against first-time test takers and passers, and c18 questions the essay grading, but no listed premise identifies the OpenAI claim as the 90th-percentile claim or supplies the baseline needed for the 'fell further' comparison. Thus the conclusion that the 90th-percentile claim is 'not established and is disputed' is stronger than the listed premises."
+      },
+      {
+        "id": "k4",
+        "follows": true,
+        "reason": "The premises jointly state that Martínez's 2024 article found OpenAI's GPT-4 UBE percentile estimates overinflated and reported that, on a recent July administration, GPT-4's overall percentile was below the 69th and its essay percentile was 48th."
+      },
+      {
+        "id": "k5",
+        "follows": true,
+        "reason": "The premises supply each stated comparison: 62nd overall and 42nd on essays against first-time test takers, 48th overall and 15th on essays against passers, and the article's questioning of the essay score's validity based on methodological issues in MPT + MEE grading."
+      }
+    ]
+  }
+}

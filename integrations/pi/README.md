@@ -18,9 +18,9 @@ offers to install it, or install it yourself:
 
 ```sh
 # Linux, macOS, WSL2
-curl -fsSL https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.sh | bash
+curl -fsSL https://drsh.app/install.sh | bash
 # Windows (PowerShell)
-iex (irm https://raw.githubusercontent.com/juanhuttemann/deep-research/main/scripts/install.ps1)
+iex (irm https://drsh.app/install.ps1)
 ```
 
 It needs drsh 0.30.0 or newer, 0.44.0 to search earlier runs or read their

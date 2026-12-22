@@ -170,7 +170,11 @@ details p{padding-top:10px}
 @media(max-width:600px){.wrap{padding-inline:16px}.hero{padding-top:38px}.lede{font-size:17px}[role=tab]{font-size:12px;padding-inline:6px}.links{gap:14px;font-size:12px}.panel code{font-size:12px}.right{gap:12px}.tag{font-size:12px}}
 #audit .links{margin:18px 0 0}
 
-.shot{height:auto}.links{flex-wrap:wrap;row-gap:10px}.panel code{word-break:normal;overflow-wrap:anywhere} @media(max-width:480px){.panel{position:relative;display:block;padding:12px}.panel code{display:block;padding:0 0 8px}.panel[hidden]{display:none}.panel button.copy{min-height:30px}}
+/* The line the copy button takes. */
+.panel code{background:rgba(111,192,202,.1);border-left:2px solid var(--cyan);border-radius:5px;padding:4px 10px;transition:background .2s,border-color .2s}
+.panel:has(button.copy:hover,button.copy:focus-visible) code{background:rgba(111,192,202,.22)}
+.panel:has(button.copy.done) code{background:rgba(163,197,133,.18);border-color:var(--green)}
+.shot{height:auto}.links{flex-wrap:wrap;row-gap:10px}.panel code{word-break:normal;overflow-wrap:anywhere} @media(max-width:480px){.panel{position:relative;display:block;padding:12px}.panel code{display:block;padding:6px 8px;margin-bottom:8px}.panel[hidden]{display:none}.panel button.copy{min-height:30px}}
 .guide{display:grid;grid-template-columns:180px minmax(0,1fr);gap:48px;margin-top:62px}
 .guide aside{position:sticky;top:24px;align-self:start;display:grid;gap:6px;font-size:15px}
 aside a{color:var(--dim);padding:5px 10px;border-left:2px solid var(--rule)}
@@ -236,7 +240,7 @@ article .tag{letter-spacing:.05em}
       </div>
 <div class="note unix">The <a href="https://github.com/juanhuttemann/deep-research/blob/main/scripts/install.sh">installer</a> verifies the release binary’s checksum.</div>
 <div class="note win">The <a href="https://github.com/juanhuttemann/deep-research/blob/main/scripts/install.ps1">PowerShell installer</a> verifies the binary’s checksum. On Windows, use <code>drsh serve</code> for live progress in your browser. The live terminal UI requires Linux or macOS.</div>
-<div class="note cc"><a href="/docs/getting-started/#use-it-from-an-agent">Read the Claude Code setup guide ↗</a></div>
+<div class="note cc"><a href="/docs/claude-code/">Read the Claude Code setup guide →</a></div>
 <div class="start">After installation, run setup with a model API key. A <a href="https://openrouter.ai/settings/keys">free OpenRouter key</a> works.
 <code>drsh setup</code><code>drsh -p "How do heat pumps work in cold climates?"</code></div>
 </div>
@@ -245,8 +249,9 @@ article .tag{letter-spacing:.05em}
 
   <section class="block" id="demo"><h2>Watch a research run in the terminal</h2><p>In the terminal UI, follow a question about mixture-of-experts models from the first plan to the cited report.</p><video controls playsinline preload="metadata" poster="poster.jpg" src="demo.mp4" aria-label="Recording of a research run in the drsh terminal UI"></video></section>
 <section class="block" id="audit"><h2>See why a claim passed, in the browser</h2><p>Run <code>drsh serve</code> to research in your browser. Review the plan, follow searches live and open the report’s audit to compare a claim with the passage it cites. These screenshots are from the web UI, on a different question: room-temperature superconductors.</p>
+<p><a href="/examples/gpt4-bar-exam/">Read a report where drsh blocked two conclusions and rewrote them →</a></p>
 <a href="web-audit.webp"><img loading="lazy" width="1384" height="900" class="shot" src="web-audit.webp" alt="Web UI audit showing the verdict, source and supporting quote for a claim about superconductors"></a>
-<div class="links"><a href="web-plan.jpg">View plan ↗</a><a href="web-live.jpg">View live research ↗</a></div></section>
+<div class="links"><a href="web-plan.webp">View plan →</a><a href="web-live.webp">View live research →</a></div></section>
   <section class="block" aria-labelledby="how">
   <h2 id="how">How drsh researches a question</h2>
   <figure class="diagram-container wide">
@@ -295,12 +300,12 @@ article .tag{letter-spacing:.05em}
       <dt>Page reading</dt>
       <dd><a href="/docs/services/#3-add-firecrawl-optional">Firecrawl</a><a href="/docs/services/#reading-pdfs-with-liteparse-optional">LiteParse</a></dd>
       <dt>Models</dt>
-      <dd><a href="/docs/getting-started/#models">OpenRouter</a><a href="/docs/getting-started/#models">OpenAI</a><a href="/docs/getting-started/#models">Anthropic</a><a href="/docs/getting-started/#models">Claude subscription</a><a href="/docs/getting-started/#models">vLLM, llama.cpp, LM Studio</a></dd>
+      <dd><a href="/docs/getting-started/#models">OpenRouter</a><a href="/docs/getting-started/#models">OpenAI</a><a href="/docs/getting-started/#models">Anthropic</a><a href="/docs/getting-started/#models">Claude subscription</a><a href="/docs/local-models/">vLLM, llama.cpp, LM Studio, Ollama</a></dd>
       <dt>Agents</dt>
-      <dd><a href="/docs/getting-started/#use-it-from-an-agent">Claude Code</a><a href="https://github.com/juanhuttemann/deep-research/blob/main/integrations/pi/README.md">Pi</a><a href="/docs/getting-started/#use-it-from-an-agent">Codex</a><a href="/docs/getting-started/#use-it-from-an-agent">Cursor</a><a href="/docs/getting-started/#use-it-from-an-agent">Gemini CLI</a><a href="/docs/getting-started/#use-it-from-an-agent">OpenCode</a></dd>
+      <dd><a href="/docs/claude-code/">Claude Code</a><a href="https://github.com/juanhuttemann/deep-research/blob/main/integrations/pi/README.md">Pi</a><a href="/docs/getting-started/#use-it-from-an-agent">Codex</a><a href="/docs/getting-started/#use-it-from-an-agent">Cursor</a><a href="/docs/getting-started/#use-it-from-an-agent">Gemini CLI</a><a href="/docs/getting-started/#use-it-from-an-agent">OpenCode</a></dd>
     </dl>
   </section>
-<section class="block"><h2>Frequently asked questions</h2><details><summary>Can I run drsh for free?</summary><p>Yes. The default setup uses free OpenRouter models and public SearXNG search. Free models have request limits. Paid models incur provider charges.</p></details><details><summary>Can I use a local model?</summary><p>Yes. Point drsh setup at a local server such as llama.cpp, vLLM or LM Studio. Web searches still go to your configured search service.</p></details><details><summary>Does every answer get fact-checked?</summary><p>Instant answers skip fact-checking. For research reports, inspect the audit to see which claims passed, which were blocked and what evidence was available.</p></details><details><summary>Can I use drsh on Windows?</summary><p>Yes. Install with PowerShell and run drsh serve for the browser interface, or use drsh -p for headless runs.</p></details><details><summary>Can I search past reports offline?</summary><p>Yes. Run drsh kb search with a search term to find material in saved runs without a model call.</p></details><br><a href="#install">↑ Back to installation</a></section></main>
+<section class="block"><h2>Frequently asked questions</h2><details><summary>Can I run drsh for free?</summary><p>Yes. The default setup uses free OpenRouter models and public SearXNG search. Free models have request limits. Paid models incur provider charges.</p></details><details><summary>Can I use a local model?</summary><p>Yes. Point drsh setup at a local server such as llama.cpp, vLLM or LM Studio. Web searches still go to your configured search service. <a href="/docs/local-models/">Set up a local model →</a></p></details><details><summary>Does every answer get fact-checked?</summary><p>Instant answers skip fact-checking. For research reports, inspect the audit to see which claims passed, which were blocked and what evidence was available.</p></details><details><summary>Can I use drsh on Windows?</summary><p>Yes. Install with PowerShell and run drsh serve for the browser interface, or use drsh -p for headless runs.</p></details><details><summary>Can I search past reports offline?</summary><p>Yes. Run drsh kb search with a search term to find material in saved runs without a model call.</p></details><br><a href="#install">↑ Back to installation</a></section></main>
 
 <footer>
   <div class="wrap">
