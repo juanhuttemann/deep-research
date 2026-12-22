@@ -14,7 +14,7 @@ pipeline: research → analyze → fact-check → summarize.
 
 ## The gate
 
-`make verify` — fmt, vet, gocyclo <15, ineffassign, golangci-lint, deadcode,
+`make verify`: fmt, vet, gocyclo <15, ineffassign, golangci-lint, deadcode,
 `go test -race ./...`, and a gitignored-`.go` check. **Run it before
 considering any change done.** A lint binary that is not installed is
 reported and skipped, not a build failure; `make tools` installs all four.
@@ -58,7 +58,7 @@ redraw them, and how: [Presentation images](#presentation-images).
 (`.github/workflows/ci.yml`), and so should you after touching a
 platform-split file: `GOOS=darwin GOARCH=arm64 go build -o /dev/null ./...`.
 `//go:build unix` includes darwin, so a Linux-only constant there breaks
-every macOS build while the local build stays green — that has already
+every macOS build while the local build stays green. That has already
 happened once.
 
 ## Research-quality evaluation
@@ -116,13 +116,13 @@ the user's own runs, and get the new GIF approved like the images.
 
 - Standard library `testing` only. No testify, no external test frameworks.
   `t.Fatalf` / `t.Errorf`, `t.Helper()`, and `httptest` servers for HTTP
-  clients — copy the shape of the existing test doubles (see
+  clients; copy the shape of the existing test doubles (see
   `newSearXNGServer` in `internal/tools/tools_test.go`).
 - `<pkg>_test.go` holds unit tests; `regression_test.go` holds the suite that
   pins behaviour a shipped bug got wrong, each test naming the failure it
   prevents. These were once called `pending_test.go`, which read as
   unfinished work; don't reintroduce that name.
-- Keep functions short — gocyclo ceiling is 15, enforced by `make verify`.
+- Keep functions short: gocyclo ceiling is 15, enforced by `make verify`.
 - Comments explain *why*, not *what*. Non-obvious decisions (timeout
   doubling, hash-suffixed filenames, deprecations) are documented inline;
   match that.
@@ -188,7 +188,7 @@ invariants:
   for a directory of Go code, anchor it with a leading `/`, or `make verify`
   fails on hidden `.go` files.
 - `store.ResearchResult.UnmarshalJSON` intentionally accepts legacy JSONL
-  history schemas. Changing result fields must keep old records loading —
+  history schemas. Changing result fields must keep old records loading:
   test both schemas.
 - Deprecated flags (`--depth`) and legacy env names (`OPENROUTER_*`) are kept
   on purpose for existing scripts; don't remove them without reading the
@@ -215,7 +215,7 @@ invariants:
 ## Git
 
 Commit on `main`. Never create a branch for work in this repo unless the user
-explicitly asks for one — every commit in `git log` is on the main line and
+explicitly asks for one: every commit in `git log` is on the main line and
 that is deliberate.
 
 Imperative, sentence-case commit messages describing the change and its

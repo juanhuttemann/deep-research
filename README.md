@@ -68,7 +68,7 @@ Move it onto your `PATH` (or run it as `./drsh`) for the examples
 below.
 
 The live terminal UI is unix-only. Windows binaries work, but the run
-degrades to headless output — one log line per event, then the report.
+degrades to headless output: one log line per event, then the report.
 
 ## Quick start
 
@@ -144,8 +144,9 @@ and the model's reasoning as it streams:
 
 When the run ends, the report opens below it, with the `.md`, `.pdf` and
 `.json` downloads in the header, a button that writes it again in another
-shape, and one that puts it beside another report of the same question. The audit shows what the fact-check decided: the statements that passed or
-were blocked, every claim's verdict, and the quote and page each rests on:
+shape, and one that puts it beside another report of the same question. The audit shows
+what the fact-check decided: the statements that passed or were blocked,
+every claim's verdict, and the quote and page each rests on:
 
 ![The audit view: 2 statements passed and 4 blocked, 25 of 27 claims supported, the question as the analysis read it, a conclusion revised from an earlier one, and the inspector showing a supported claim about the ambient-pressure record, with its sources, one of them snippet only, the checker's assessment and the quote](docs/images/web-audit.jpg)
 
@@ -311,4 +312,4 @@ recorded in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

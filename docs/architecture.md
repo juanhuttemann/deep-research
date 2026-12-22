@@ -1239,7 +1239,7 @@ extension's tests run a drsh built from the tree against the bridge.
 ## Platform split
 
 The terminal UI is unix-only. Platform-split files come in
-`//go:build unix` / `//go:build !unix` pairs — `term_unix.go` /
+`//go:build unix` / `//go:build !unix` pairs, such as `term_unix.go` /
 `term_other.go`, `input_unix.go` / `input_other.go`. On other platforms the
 CLI degrades to headless output.
 
@@ -1247,7 +1247,7 @@ CLI degrades to headless output.
 Linux and the BSDs, and `x/sys/unix` only defines each family's names on that
 family. Those two constants live in `ioctl_linux.go` and `ioctl_bsd.go` so
 the shared `input_unix.go` stays family-neutral. Every variant must compile,
-which CI checks by cross-compiling all six released targets — a Linux-only
+which CI checks by cross-compiling all six released targets. A Linux-only
 constant under a `unix` tag is invisible to a local `go build`.
 
 ## Compatibility constraints

@@ -61,7 +61,7 @@ Official docs: [Installation with Docker](https://docs.searxng.org/admin/install
 
 ### Create the settings file
 
-SearXNG's JSON API is off by default — its default `formats` list contains
+SearXNG's JSON API is off by default; its default `formats` list contains
 only `html`. This CLI asks for `format=json` first and falls back to reading
 the HTML result page, so JSON is not required, but it is the cheaper and
 sturdier of the two. Create the settings file before first start:
@@ -112,7 +112,7 @@ curl -s 'http://localhost:8888/search?q=test&format=json&categories=general' \
 ```
 
 Expect JSON beginning `{"query": "test", "results": [...`. If you get an HTML
-`403 Forbidden` page, the `search.formats` block did not take effect — see
+`403 Forbidden` page, the `search.formats` block did not take effect. See
 [Troubleshooting](#troubleshooting).
 
 Restart after any change to `settings.yml`: `docker restart searxng`.
@@ -159,7 +159,7 @@ sources  9 (9 fetched)      tokens  18.1k
 `fetched` means the page was read. `snippet only` means the search
 result was used without the page. `unverified` means the model suggested the
 URL with search off and it could not be fetched, and no page the model
-named in its place loaded either — if you see that, `SEARXNG_URL` is `off`.
+named in its place loaded either. If you see that, `SEARXNG_URL` is `off`.
 `drsh doctor` checks both services directly.
 
 While a run is in progress each result is reported as it is handled, marked
@@ -241,7 +241,7 @@ docker compose ps --all
 ```
 
 Start the whole stack with `docker compose up -d`, as shown. Do not start
-individual services — in this release the `api` service does not declare a
+individual services. In this release the `api` service does not declare a
 dependency on the database, so bringing it up on its own leaves it unable to
 reach Postgres and it exits.
 
@@ -364,7 +364,7 @@ BRAVE_API_KEY=...
 
 Out of the box, the built-in reader (`scraper: direct`, `--revisit`, and the
 URLs a model names when there is no scraper) already extracts text from public
-text-based PDFs in pure Go — no external tools required. It downloads PDFs up to
+text-based PDFs in pure Go, with no external tools required. It downloads PDFs up to
 20 MiB with the same address checks as any page (and, under `--domains`, every
 redirect held to the list), reads up to 50 pages within a 30s parse timeout,
 and tags those reads `direct-pdf/1` in the run's `.json`. Scanned (no text
@@ -522,4 +522,4 @@ What it does and does not do:
 | `no search answered (rate-limited)` | Every instance refused. With `auto`, public instances limit bursts; retry later, or run your own SearXNG |
 | Every source is `snippet only` | Search works, scraping does not. Check Firecrawl with the curl in section 3; if hosted, check `FIRECRAWL_API_KEY` |
 | Sources reported as `blocked` | The page's name resolved to a private or loopback address, or the page redirected to one, and the reader refused it. A proxy or DNS blocker that answers with such addresses does this to public sites. See [the trust boundary](configuration.md#scraping-trust-boundary) |
-| Settings in `.env` appear to be ignored | Variables already exported in your shell take precedence — `.env` does not overwrite them. Run `env \| grep -E 'OPENAI\|SEARXNG\|FIRECRAWL'` and unset what you do not want |
+| Settings in `.env` appear to be ignored | Variables already exported in your shell take precedence: `.env` does not overwrite them. Run `env \| grep -E 'OPENAI\|SEARXNG\|FIRECRAWL'` and unset what you do not want |

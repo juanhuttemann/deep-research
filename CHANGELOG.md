@@ -5,6 +5,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- `docs/usage.md` and `docs/configuration.md` are about a third of their
+  former length. Every command, flag, config key and environment variable is
+  still documented, and every heading other pages link to is kept; what went
+  is rationale and history, repeated explanations, step-by-step UI narration
+  and internals a user does not need to run drsh.
+
 ## [0.65.1] - 2026-12-21
 
 ### Fixed

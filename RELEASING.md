@@ -9,7 +9,7 @@ push triggers CI to draft a GitHub release with binaries attached
 In `CHANGELOG.md`, rename the `## [Unreleased]` section to
 `## [X.Y.Z] - YYYY-MM-DD` and add a fresh empty `## [Unreleased]` section
 above it. Pick the next semver number (`0.MINOR.0` for a release with new
-features, `0.x.PATCH` for fixes only — the project is pre-1.0).
+features, `0.x.PATCH` for fixes only; the project is pre-1.0).
 
 Then, in `integrations/pi/package.json`, bump `version` when the extension
 changed since its last publish.
@@ -52,7 +52,7 @@ build is a red run on `main`, not a half-empty release. If the tag was pushed
 before `main`'s run finished, the release job fails saying so; re-run it once
 `main` is green (`gh run rerun <id> --failed`).
 
-Ordinary `main` pushes do not trigger a release — the job only fires on
+Ordinary `main` pushes do not trigger a release; the job only fires on
 `refs/tags/v*` (see the `if: startsWith(github.ref, 'refs/tags/')` guard).
 
 ## 4. Publish on GitHub

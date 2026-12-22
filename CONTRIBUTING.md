@@ -35,7 +35,7 @@ request, plus two things `make verify` cannot do locally: it cross-compiles
 all six released targets, and it smoke-tests the built binary's startup
 and history path.
 
-If you touch the platform-split UI files, cross-compile before pushing —
+If you touch the platform-split UI files, cross-compile before pushing.
 `//go:build unix` includes darwin, and a Linux-only constant there breaks
 every macOS build while `go build` stays green:
 
@@ -65,7 +65,7 @@ GOOS=windows GOARCH=amd64 go build -o /dev/null ./...
 - Test files: `<pkg>_test.go` holds the unit tests; `regression_test.go` holds
   the suite that pins behaviour a shipped bug got wrong, each test naming the
   failure it prevents.
-- Keep functions short — the gocyclo ceiling of 15 is enforced by
+- Keep functions short: the gocyclo ceiling of 15 is enforced by
   `make verify`.
 - Comments explain *why*, not *what*. Non-obvious decisions (timeout
   doubling, hash-suffixed filenames, deprecations) are documented inline.
@@ -78,7 +78,7 @@ rules a change has to respect:
 - `internal/ui`'s `Driver` is the only thing that sequences the pipeline.
   `internal/agent` talks to one model and parses its answers; don't move
   sequencing into it.
-- Each assistant phase is a single model call — no multi-turn loops inside an
+- Each assistant phase is a single model call: no multi-turn loops inside an
   agent method.
 - Layering is one-way: `cli` → {agent, config, store, ui}, `agent` → `tools`,
   `tools` standalone. Never import upward.
@@ -98,5 +98,5 @@ User-visible changes get a `CHANGELOG.md` entry under `## [Unreleased]` in
 the same commit; [RELEASING.md](RELEASING.md) covers cutting a release.
 
 Never commit `.env` or anything matching `.gitignore`. If you add a gitignore
-pattern for a directory of Go code, anchor it with a leading `/` — otherwise
+pattern for a directory of Go code, anchor it with a leading `/`, otherwise
 `make verify` fails on hidden `.go` files.
