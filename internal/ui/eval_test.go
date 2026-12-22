@@ -8,7 +8,7 @@ package ui
 // its own. A replay of a recorded run re-runs the analysis too, and two
 // replays then compare different claims and recommendations as much as two
 // checkers. It spends a model request per fact-check call (two for most
-// cases: the claims and the inferences), per case and repeat, and runs only
+// cases: the claims and the inferences; two more where a revision is expected), per case and repeat, and runs only
 // through `make eval-replay`, never in `make verify`.
 
 import (
@@ -37,12 +37,15 @@ type evalScore struct {
 	// follow and blocked only because a premise failed, is still a checker
 	// that got the inference wrong.
 	rawWrong int
-	errors   int
+	// revisionsRight and revisionsWrong are the repair pass's, on the cases
+	// that expect one.
+	revisionsRight, revisionsWrong int
+	errors                         int
 }
 
 func (s evalScore) String() string {
-	return fmt.Sprintf("claims right %d, false accepts %d, false rejects %d; recommendations and conclusions right %d, false approvals %d, false blocks %d; wrong inference judgements %d; errors %d",
-		s.claimsRight, s.falseAccepts, s.falseRejects, s.recsRight, s.falseApprovals, s.falseBlocks, s.rawWrong, s.errors)
+	return fmt.Sprintf("claims right %d, false accepts %d, false rejects %d; recommendations and conclusions right %d, false approvals %d, false blocks %d; wrong inference judgements %d; revisions right %d, wrong %d; errors %d",
+		s.claimsRight, s.falseAccepts, s.falseRejects, s.recsRight, s.falseApprovals, s.falseBlocks, s.rawWrong, s.revisionsRight, s.revisionsWrong, s.errors)
 }
 
 func TestEvalChecker(t *testing.T) {
@@ -123,7 +126,7 @@ func flipped(name string, runs map[string][]string) []string {
 // It also returns each claim's status and each unit's outcome by ID, for
 // telling apart a judgement that changed between repeats.
 func evalCase(ctx context.Context, asst agent.Assistant, c checkerCase, trace *evalTrace) (evalScore, string, map[string]string) {
-	a := &agent.Analysis{Claims: slices.Clone(c.Claims), Recommendations: slices.Clone(c.Recommendations),
+	a := &agent.Analysis{Question: c.Question, Claims: slices.Clone(c.Claims), Recommendations: slices.Clone(c.Recommendations),
 		Conclusions: slices.Clone(c.Conclusions), Computations: slices.Clone(c.Computations)}
 	checkAnalysis(a, c.Findings)
 	// The check as a run makes it: split into parallel calls (see checkParts).
@@ -139,6 +142,9 @@ func evalCase(ctx context.Context, asst agent.Assistant, c checkerCase, trace *e
 		for id := range got {
 			got[id] = "error"
 		}
+		for _, w := range c.Expect.Revised {
+			got[w.judgment()] = "error"
+		}
 		return evalScore{errors: 1}, " (" + err.Error() + ")", got
 	}
 	governAll(a, fc, nil, c.Findings)
@@ -147,11 +153,62 @@ func evalCase(ctx context.Context, asst agent.Assistant, c checkerCase, trace *e
 	misses = append(misses, scoreInferences(&s, c, fc)...)
 	misses = append(misses, scoreRecommendations(&s, c, a)...)
 	got := outcomes(a)
+	misses = append(misses, evalRepair(ctx, asst, c, a, fc, trace, &s, got)...)
 	if len(misses) == 0 {
 		return s, "", got
 	}
 	return s, "\n    " + strings.Join(misses, "\n    "), got
 }
+
+// evalRepair runs the repair pass as a run does on a case that expects a
+// revision, and adds what came of it to got.
+func evalRepair(ctx context.Context, asst agent.Assistant, c checkerCase, a *agent.Analysis, fc *agent.FactCheckResult,
+	trace *evalTrace, s *evalScore, got map[string]string) (misses []string) {
+	if len(c.Expect.Revised) == 0 {
+		return nil
+	}
+	sink := &MultiSink{}
+	d := NewDriver(&tracedAssistant{asst, trace}, sink, nil, 1)
+	d.repair(ctx, c.Question, a, fc)
+	if failure := repairFailure(ctx, sink); failure != "" {
+		// No model judged the revision: scored as a wrong one, a provider that
+		// failed in one variant read as that variant's regression.
+		s.errors++
+		for _, w := range c.Expect.Revised {
+			got[w.judgment()] = "error"
+			misses = append(misses, w.judgment()+" error: "+failure)
+		}
+		return misses
+	}
+	for _, w := range c.Expect.Revised {
+		o := w.outcome(a)
+		got[w.judgment()] = o
+		if o == revisedAsAsked {
+			s.revisionsRight++
+			continue
+		}
+		s.revisionsWrong++
+		misses = append(misses, w.judgment()+" "+o)
+	}
+	return misses
+}
+
+// repairFailure is why the repair pass did not finish, or "". A run goes on
+// with the first check's result when it fails, and says so only in an event.
+func repairFailure(ctx context.Context, sink *MultiSink) string {
+	for _, e := range sink.Timeline {
+		if e.Type == Error {
+			return e.Detail
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// judgment names the revision's outcome among a case's judgements.
+func (w wantRevision) judgment() string { return w.Of + " revision" }
 
 // outcomes is each claim's status and whether each unit passed, by ID.
 func outcomes(a *agent.Analysis) map[string]string {
@@ -252,7 +309,8 @@ func addScore(a, b evalScore) evalScore {
 		claimsRight: a.claimsRight + b.claimsRight, falseAccepts: a.falseAccepts + b.falseAccepts,
 		falseRejects: a.falseRejects + b.falseRejects, recsRight: a.recsRight + b.recsRight,
 		falseApprovals: a.falseApprovals + b.falseApprovals, falseBlocks: a.falseBlocks + b.falseBlocks,
-		rawWrong: a.rawWrong + b.rawWrong, errors: a.errors + b.errors,
+		rawWrong:       a.rawWrong + b.rawWrong,
+		revisionsRight: a.revisionsRight + b.revisionsRight, revisionsWrong: a.revisionsWrong + b.revisionsWrong, errors: a.errors + b.errors,
 	}
 }
 

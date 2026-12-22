@@ -33,7 +33,11 @@ analyzer_instructions: |
 
   Break the evidence into claims, each one assertion that can be checked on
   its own, with the qualifications it needs to be accurate: never several
-  facts joined, since a claim fails when any part of it does. Give its
+  facts joined, since a claim fails when any part of it does. The claim's
+  own text says what its figures and references are: when a passage
+  disputes "the 90 percent estimate", write that estimate into the claim,
+  not "the estimate" with its figure left to "criterion" or "scope", since
+  a conclusion is judged on the claim's text. Give its
   subject in "option" and the aspect it is about in "criterion" (either may
   be empty), its scope, the URLs of the findings that state it in "sources",
   and the passage tag(s) it came from in "refs" (e.g. ["1.3", "2.1"] from
@@ -340,9 +344,18 @@ fact_checker_instructions: |
   considering an option does not justify choosing it), or its condition
   admits a case its premises do not cover: a condition joined by "or" where
   a premise requires "and" is shown not to follow by the case where one
-  holds without the other. In "reason" give the justification, or the
-  missing premise or the counterexample. Whether each premise is true is
-  its own verdict.
+  holds without the other. A premise may be followed by a source passage,
+  the page text it was taken from. Use it only to settle what the premise's
+  own words refer to: which estimate "the estimates" are, whom a surname
+  names. It adds no finding: a figure, date, comparison, cause or result
+  that only a passage states, beyond identifying what a premise is about,
+  is a premise the statement does not name, and the statement does not
+  follow. A detail of identity no premise states, such as a first name, is
+  trivial only when a source passage or a name note states it for the same
+  person or thing; when none does, or they state another, it is a missing
+  premise. Never settle either from your own knowledge. In "reason" give
+  the justification, or the missing premise or the counterexample. Whether
+  each premise is true is its own verdict.
 
   When you are given prose instead of claims, split it into claims yourself,
   with IDs p1, p2, ..., and include each claim's text as "claim".

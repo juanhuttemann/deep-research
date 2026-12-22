@@ -243,7 +243,7 @@ func document(home, url, head, body string) string {
 		item(d.url, d.title)
 	}
 	item(examples[0].url(), "Sample report")
-	item(examples[1].url(), "A blocked conclusion")
+	item(examples[1].url(), "Strict checking")
 	head = between(home, "<!doctype html>", "<title>") + head + `<link rel="icon" href="/favicon.svg">
 `
 	head += strings.ReplaceAll(between(home, "<style>", "<main"), "url(fonts", "url(/fonts")

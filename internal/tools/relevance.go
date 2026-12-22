@@ -1472,3 +1472,61 @@ func renderWithOverflow(blocks, visible []string, keep []bool, scores []float64,
 // Words are the distinct folded words of s that scoring counts: three bytes
 // or longer.
 func Words(s string) []string { return queryWords(newFolder(), s) }
+
+// Fold is s lower-cased and without accents, the form names are compared in:
+// a page writes "Martinez" where another writes "Martínez".
+func Fold(s string) string { return fold(s) }
+
+// BlockPassage is the text of a page's block (1-indexed, as ExcerptNumbered
+// tags them), at most limit bytes of it, or "" when the page has no such
+// block. A longer block gives its lines or sentences nearest to query.
+func BlockPassage(content string, block int, query string, limit int) string {
+	blocks := splitLeads(blockBreak.Split(content, -1))
+	if block < 1 || block > len(blocks) {
+		return ""
+	}
+	b := strings.TrimSpace(blocks[block-1])
+	switch {
+	case len(b) <= limit:
+		return b
+	case strings.Contains(b, "\n"):
+		return excerptLines(b, []string{query}, nil, limit)
+	}
+	return truncateUTF8Bare(sentencesAround(b, query, limit), limit)
+}
+
+// sentenceEnd is where a paragraph's sentences part.
+var sentenceEnd = regexp.MustCompile(`[.!?]["”’)]?\s+`)
+
+// sentencesAround is the contiguous run of a paragraph's sentences around the
+// one that answers query best, as many as fit limit, earlier ones first: a
+// sentence's "it" and "this claim" are named before it.
+func sentencesAround(paragraph, query string, limit int) string {
+	starts := []int{0}
+	for _, m := range sentenceEnd.FindAllStringIndex(paragraph, -1) {
+		if m[1] < len(paragraph) {
+			starts = append(starts, m[1])
+		}
+	}
+	starts = append(starts, len(paragraph))
+	n := len(starts) - 1
+	sentences := make([]string, n)
+	for i := range n {
+		sentences[i] = paragraph[starts[i]:starts[i+1]]
+	}
+	at := 0
+	scores := bestScores(sentences, []string{query}, nil, limit)
+	for i, v := range scores {
+		if v > scores[at] {
+			at = i
+		}
+	}
+	from, to := at, at+1
+	for from > 0 && starts[to]-starts[from-1] <= limit {
+		from--
+	}
+	for to < n && starts[to+1]-starts[from] <= limit {
+		to++
+	}
+	return strings.TrimSpace(paragraph[starts[from]:starts[to]])
+}

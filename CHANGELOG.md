@@ -5,6 +5,23 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- The [bar exam sample report](https://drsh.app/examples/gpt4-bar-exam/) is
+  now presented as an example of strict checking. A note says which of its two
+  blocked conclusions was a false alarm, and why. The run itself is unchanged.
+
+### Fixed
+
+- The fact-check could block a conclusion for naming something its claims only
+  referred to, such as which estimate a study disputes, even when the source
+  said it. For each claim whose passage the analysis recorded, it now sees that
+  passage, which can show what the claim refers to but adds no finding of its
+  own. A first name that a source of the run gives is no longer meant to count
+  as a missing detail.
+- When a blocked conclusion is rewritten, drsh asks for the figure your
+  question is about to be kept, as long as a supported claim states it.
+
 ## [0.69.0] - 2026-12-22
 
 ### Added

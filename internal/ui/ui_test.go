@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
+	"github.com/juanhuttemann/deep-research/internal/compute"
 	"github.com/juanhuttemann/deep-research/internal/tools"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
@@ -1738,6 +1739,7 @@ func TestAnswerUsesTheAnalysisLabels(t *testing.T) {
 type checkerCase struct {
 	Name            string
 	About           string                 `json:"about"`
+	Question        string                 `json:"question,omitempty"`
 	Findings        []agent.Finding        `json:"findings"`
 	Claims          []agent.Claim          `json:"claims"`
 	Recommendations []agent.Recommendation `json:"recommendations"`
@@ -1748,7 +1750,60 @@ type checkerCase struct {
 		NotSupported []string `json:"not_supported"`
 		Approved     []string `json:"approved"`
 		Blocked      []string `json:"blocked"`
+		// Revised are blocked units whose revision is judged too.
+		Revised []wantRevision `json:"revised,omitempty"`
 	} `json:"expect"`
+}
+
+// wantRevision is what the approved revision of a blocked unit must do: write
+// each figure of Keeps, cite a claim of each group of Cites, and have a word
+// that starts with one of each group of Says: a statement can cite the claims
+// for a finding and leave the finding out.
+type wantRevision struct {
+	Of    string     `json:"of"`
+	Keeps []string   `json:"keeps"`
+	Cites [][]string `json:"cites"`
+	Says  [][]string `json:"says"`
+}
+
+const revisedAsAsked = "revised"
+
+// outcome is revisedAsAsked, or what is wrong with the revision a has.
+func (w wantRevision) outcome(a *agent.Analysis) string {
+	out := "not revised"
+	for _, u := range units(a) {
+		if u.r.Revises != w.Of {
+			continue
+		}
+		if out = w.fault(*u.r); out == revisedAsAsked {
+			return out
+		}
+	}
+	return out
+}
+
+func (w wantRevision) fault(r agent.Recommendation) string {
+	if r.Blocked != "" {
+		return "blocked: " + r.Blocked
+	}
+	for _, figure := range w.Keeps {
+		if len(compute.Unstated(figure, statement(r))) > 0 {
+			return "drops " + figure + ": " + statement(r)
+		}
+	}
+	for _, any := range w.Cites {
+		if !slices.ContainsFunc(any, func(id string) bool { return slices.Contains(r.Claims, id) }) {
+			return "cites none of " + strings.Join(any, ", ") + ": " + statement(r)
+		}
+	}
+	for _, any := range w.Says {
+		if !slices.ContainsFunc(words(statement(r)), func(word string) bool {
+			return slices.ContainsFunc(any, func(start string) bool { return strings.HasPrefix(word, start) })
+		}) {
+			return "says none of " + strings.Join(any, ", ") + ": " + statement(r)
+		}
+	}
+	return revisedAsAsked
 }
 
 func loadCheckerCases(t *testing.T) []checkerCase {
@@ -1805,6 +1860,24 @@ func TestCheckerCasesAreWellFormed(t *testing.T) {
 		}
 		if c.About == "" || len(c.Expect.Supported)+len(c.Expect.Approved) == 0 {
 			t.Errorf("%s: a case needs what it tests and a positive expectation", c.Name)
+		}
+	}
+}
+
+// An expected revision needs a unit expected blocked, the question the repair
+// pass is given, and claims the case has.
+func TestCheckerCaseRevisionsAreWellFormed(t *testing.T) {
+	for _, c := range loadCheckerCases(t) {
+		ids := claimIDs(c.Claims)
+		for _, w := range c.Expect.Revised {
+			if !slices.Contains(c.Expect.Blocked, w.Of) || c.Question == "" {
+				t.Errorf("%s: a revision of %s needs it expected blocked, and the question", c.Name, w.Of)
+			}
+			for _, id := range slices.Concat(w.Cites...) {
+				if !slices.Contains(ids, id) {
+					t.Errorf("%s: the revision of %s is to cite %s, not a claim", c.Name, w.Of, id)
+				}
+			}
 		}
 	}
 }

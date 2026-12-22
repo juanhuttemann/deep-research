@@ -82,6 +82,17 @@ func TestGuideMetadataFitsASearchResult(t *testing.T) {
 	}
 }
 
+func TestExampleMetadataFitsASearchResult(t *testing.T) {
+	for _, e := range examples {
+		if n := len([]rune(e.headTitle)); n > 60 {
+			t.Errorf("%s: title is %d characters", e.slug, n)
+		}
+		if n := len([]rune(e.description)); n > 155 {
+			t.Errorf("%s: description is %d characters", e.slug, n)
+		}
+	}
+}
+
 func TestReleaseVersionPrefersTheWorkflows(t *testing.T) {
 	t.Setenv("DRSH_VERSION", "v9.8.7")
 	if got := releaseVersion(); got != "9.8.7" {
@@ -93,15 +104,15 @@ func TestReleaseVersionPrefersTheWorkflows(t *testing.T) {
 // statement that replaced it, and that a run that blocked none shows nothing.
 func TestCaughtShowsTheRewrite(t *testing.T) {
 	var s sample
-	if got := s.caught(); got != "" {
+	if got := s.caught("a note"); got != "" {
 		t.Fatalf("nothing blocked, got %q", got)
 	}
 	err := json.Unmarshal([]byte(`{"analysis":{"conclusions":[{"statement":"kept"},{"statement":"too <far>","blocked":"does not follow","claims":["a"]},{"statement":"narrower","revises":"k2"}]},"fact_check":{"verdicts":[{"id":"a","evidence":[{"source":"https://example.org","quote":"the passage"}]}]}}`), &s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := s.caught()
-	for _, want := range []string{"too &lt;far&gt;", "the passage", "does not follow", "Rewritten as:</strong> narrower"} {
+	got := s.caught("a <note>")
+	for _, want := range []string{"too &lt;far&gt;", "the passage", "does not follow", "Rewritten as:</strong> narrower", "a &lt;note&gt;"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
 		}

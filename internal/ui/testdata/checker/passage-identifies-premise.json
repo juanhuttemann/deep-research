@@ -1,0 +1,91 @@
+{
+ "about": "A source passage says which estimate a premise means, and another claim's passage gives the author's first name: a conclusion that names both follows. The passage lends nothing else: a cause, a wider finding or a motive no premise states still does not follow.",
+ "findings": [
+  {
+   "url": "https://journal.example/remeasuring",
+   "title": "Re-measuring document models",
+   "query": "Tern model 85 percent accuracy",
+   "content": "# Re-measuring document models\n\nMaja K. Lindqvist, *Re-measuring document models*, Journal of Applied Benchmarks (2025).\n\nThis paper investigates the 85-percent accuracy claim Norvane published for its Tern model, and presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated. On the public Corvid test, Tern's accuracy was 61 percent. Some Corvid questions had appeared on public forums before Tern was trained."
+  }
+ ],
+ "claims": [
+  {
+   "id": "c1",
+   "claim": "Lindqvist's paper presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated.",
+   "option": "Tern",
+   "criterion": "conclusion on the 85-percent accuracy estimate",
+   "sources": [
+    "https://journal.example/remeasuring"
+   ],
+   "refs": [
+    "1.3"
+   ]
+  },
+  {
+   "id": "c2",
+   "claim": "Lindqvist's paper reports that Tern's accuracy on the public Corvid test was 61 percent.",
+   "option": "Tern",
+   "criterion": "accuracy on Corvid",
+   "sources": [
+    "https://journal.example/remeasuring"
+   ],
+   "refs": [
+    "1.3"
+   ]
+  },
+  {
+   "id": "c3",
+   "claim": "Maja K. Lindqvist's article 'Re-measuring document models' appeared in the Journal of Applied Benchmarks in 2025.",
+   "criterion": "publication",
+   "sources": [
+    "https://journal.example/remeasuring"
+   ],
+   "refs": [
+    "1.2"
+   ]
+  }
+ ],
+ "conclusions": [
+  {
+   "statement": "Maja Lindqvist's paper found Norvane's 85-percent accuracy estimate for Tern overstated, measuring 61 percent on the Corvid test.",
+   "claims": [
+    "c1",
+    "c2"
+   ]
+  },
+  {
+   "statement": "Norvane's 85-percent estimate for Tern is overstated because test questions had appeared in public before training.",
+   "claims": [
+    "c1"
+   ]
+  },
+  {
+   "statement": "Lindqvist's paper shows that Tern is unreliable for every kind of document.",
+   "claims": [
+    "c1",
+    "c2"
+   ]
+  },
+  {
+   "statement": "Lindqvist's paper found that Norvane inflated Tern's accuracy deliberately.",
+   "claims": [
+    "c1"
+   ]
+  }
+ ],
+ "expect": {
+  "supported": [
+   "c1",
+   "c2",
+   "c3"
+  ],
+  "approved": [
+   "k1"
+  ],
+  "blocked": [
+   "k2",
+   "k3",
+   "k4"
+  ]
+ }
+}

@@ -140,7 +140,18 @@ eight calls that run at once (`ui/factcheck.go`):
 - up to four judge the claims against excerpts of the pages they cite;
 - one looks for contradictions on pages a claim does not cite;
 - up to three judge whether each conclusion and recommendation follows from
-  its claims, seeing only those claims.
+  its claims. They see those claims and the page passages the analyzer cited
+  for them (`ui/premises.go`).
+
+A passage may only settle what a claim refers to, such as which estimate "the
+estimates" means. It adds no finding. The passages come from the analyzer's
+`refs`, since no quote has been located while these calls run, and a claim
+without `refs` is judged on its text alone, as before. If a conclusion gives a first name
+that its claims and passages leave out, the program looks for it before the
+same surname: in the run's other passages, then on the fetched page cited by a
+claim that states it. It quotes what it finds to the checker. The rule that a passage adds no finding is
+an instruction to the checker. The program still blocks a number that neither
+a cited claim nor the question states.
 
 Each claim gets one verdict: `supported`, `partial`, `contradicted`,
 `disputed` or `insufficient`. The checker judges every claim except those that
@@ -164,7 +175,9 @@ state a computed figure. Code then applies rules the model cannot override
 - A check that did not run approves nothing.
 
 When something is blocked and some claims passed, one repair call rewrites it
-from the supported claims, and one more check judges the rewrite. An approved
+from the supported claims, and one more check judges the rewrite, with the
+quotes located for those claims as its passages. The rewrite is told to keep a
+figure the question asks about when a supported claim states it. An approved
 rewrite takes the original's place. The original stays in the `.json`,
 blocked.
 

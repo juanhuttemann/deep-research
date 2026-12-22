@@ -709,7 +709,7 @@ func claimsToCheck(a *agent.Analysis) string {
 		return a.Answer
 	}
 	var sb strings.Builder
-	writePremisePackets(&sb, a, nil)
+	writePremisePackets(&sb, a, nil, premiseSources{})
 	sb.WriteString("Claims:\n")
 	writeClaims(&sb, a.Claims)
 	return sb.String()
@@ -720,8 +720,9 @@ func claimsToCheck(a *agent.Analysis) string {
 // inference on. Listed by ID at the end of the claims, the premises were
 // dozens of lines away among thirty-six claims and pages of evidence, and
 // the check approved a recommendation that turned its rule's "and" into
-// "or" in five runs out of eleven. only limits the list to those IDs.
-func writePremisePackets(sb *strings.Builder, a *agent.Analysis, only []string) {
+// "or" in five runs out of eleven. only limits the list to those IDs. src adds
+// where the premises come from (see premiseSources).
+func writePremisePackets(sb *strings.Builder, a *agent.Analysis, only []string, src premiseSources) {
 	byID := map[string]agent.Claim{}
 	for _, c := range a.Claims {
 		byID[c.ID] = c
@@ -736,6 +737,7 @@ func writePremisePackets(sb *strings.Builder, a *agent.Analysis, only []string) 
 			wrote = true
 		}
 		writeOnePremisePacket(sb, a, u, byID, a.Question)
+		writeUnitSources(sb, u.r, byID, src)
 	}
 	if wrote {
 		sb.WriteString("\n")
@@ -745,7 +747,7 @@ func writePremisePackets(sb *strings.Builder, a *agent.Analysis, only []string) 
 func writeOnePremisePacket(sb *strings.Builder, a *agent.Analysis, u unit, byID map[string]agent.Claim, question string) {
 	fmt.Fprintf(sb, "  - %s: %s\n", u.id, statement(*u.r))
 	if qExtra := unstatedQuestionFigures(u.r, a, byID, question); len(qExtra) > 0 {
-		fmt.Fprintf(sb, "      [audit note: statement uses figure(s) %s from the question not stated verbatim in its cited premises; mark follows=false unless the premises genuinely cover that range/condition or explicitly note its absence]\n", strings.Join(qExtra, ", "))
+		fmt.Fprintf(sb, "      [audit note: statement uses figure(s) %s from the question not stated verbatim in its cited premises; mark follows=false unless the premises, read as their source passages identify them, genuinely cover that range/condition or explicitly note its absence]\n", strings.Join(qExtra, ", "))
 	}
 	for _, id := range u.r.Claims {
 		if c, ok := byID[id]; ok {
@@ -1759,6 +1761,9 @@ func repairPrompt(question string, a *agent.Analysis) string {
 		" statement, split it, or drop what the claims do not support. State only numbers its cited claims state," +
 		" and leave out numbers or ranges from the question unless its cited claims cover them." +
 		" Copy each number exactly as its cited claim writes it and never round it: 41.7 stays 41.7, not 42 or \"about 42\"." +
+		" When the question asks about a figure and a claim above states it, a revision of a statement about that" +
+		" figure keeps it and cites the claim that states it: do not drop it for being absent from the claims the" +
+		" original cited. A comparison (\"further\", \"lower than\") cites the claims for both sides." +
 		" For every figure, specification or scope a revision keeps, cite the claim above that states it, even if the" +
 		" original did not; drop the detail when none does. Cite only the claims above, every one a" +
 		" revision needs; give in \"revises\" the ID it replaces, a recommendation's (r...) as a recommendation," +

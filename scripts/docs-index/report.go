@@ -11,17 +11,19 @@ import (
 
 // example is one published run under /examples/. The words are written here;
 // every claim, quote and verdict on the page comes from the run's download.
-type example struct{ slug, title, headTitle, description, summary string }
+// note, when set, is what a reader should know before the blocked conclusions.
+type example struct{ slug, title, headTitle, description, summary, note string }
 
 var examples = []example{
 	{"moe", "Mixture-of-experts vs. quantization for LLM inference",
 		"Sample drsh report: MoE vs. quantization",
 		"A cited drsh research report on mixture-of-experts and quantization for LLM inference, with every claim's verdict and evidence.",
-		"A research report with claim verdicts."},
-	{"gpt4-bar-exam", "Did GPT-4 really score in the 90th percentile on the bar exam?",
-		"drsh sample: GPT-4's bar exam percentile, checked",
-		"A real drsh run where the fact-check blocked two conclusions that went further than their claims, and rewrote them.",
-		"A report where the fact-check blocked and rewrote two conclusions."},
+		"A research report with claim verdicts.", ""},
+	{"gpt4-bar-exam", "A strict fact-check of GPT-4's bar exam score",
+		"Strict fact-checking example: GPT-4's bar exam score",
+		"A real drsh run where a strict fact-check blocked two conclusions, one of them a false alarm, and what that shows about its limits.",
+		"An example of strict checking: the fact-check blocked two conclusions, one of them a false alarm.",
+		"This run shows how strict the check is, and where it was too strict. The first block was a false alarm: the source says the estimate in dispute is the 90th-percentile one, and another claim gives the author's first name, but the check saw only the text of the claims the conclusion cited. The second conclusion left out claims it needed. Both rewrites dropped the 90th-percentile figure the question asks about. From the release after 0.69.0, the check also sees the source passage behind a claim when the analysis recorded one, and rewrites are asked to keep that figure. This page keeps the original run."},
 }
 
 func (e example) url() string    { return "/examples/" + e.slug + "/" }
@@ -89,7 +91,7 @@ func (s sample) revision(i int) string {
 // caught is what the fact-check blocked, for the top of the page: the
 // conclusion as drafted, the passages behind it and what drsh did. A run that
 // blocked nothing has no such section.
-func (s sample) caught() string {
+func (s sample) caught(note string) string {
 	var b strings.Builder
 	esc := html.EscapeString
 	n := 0
@@ -106,7 +108,10 @@ func (s sample) caught() string {
 	if n == 0 {
 		return ""
 	}
-	return `<h2 id="caught">What drsh caught</h2><p>The checked claims passed against their sources. The fact-check also asks whether each conclusion follows from its claims, and these did not.</p>` + b.String()
+	if note != "" {
+		note = "<p><strong>Known limitation:</strong> " + esc(note) + "</p>"
+	}
+	return `<h2 id="caught">What the fact-check blocked</h2>` + note + `<p>The checked claims passed against their sources. The fact-check also asks whether each conclusion follows from its claims, and it judged that these did not.</p>` + b.String()
 }
 
 func (s sample) audit() (string, error) {
@@ -154,9 +159,9 @@ func buildReport(home string, e example) error {
 		return err
 	}
 	jump := ""
-	caught := s.caught()
+	caught := s.caught(e.note)
 	if caught != "" {
-		jump = `<a href="#caught">What drsh caught ↓</a>`
+		jump = `<a href="#caught">What the fact-check blocked ↓</a>`
 	}
 	question := html.EscapeString(s.Question)
 	subtitle := ""

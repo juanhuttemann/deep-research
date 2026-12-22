@@ -45,6 +45,15 @@ does not require a particular rejection category. Provider errors remain
 errors. `EVAL_STRICT=1` also fails on incorrect raw inference judgments even
 when a failed premise prevented the conclusion from being approved.
 
+A case can also expect a **revision** of a blocked statement (`revised` in its
+`expect`, with the case's `question`). The repair pass then runs on it as in a
+real run, for two more requests, and the result is scored as `<ID> revision`:
+approved, writing each figure in `keeps`, citing a claim from each group in
+`cites`, and using a word that starts with an entry from each group in `says`.
+A failed request in the repair pass is an error, not a wrong revision.
+These are checks on words, not on meaning: read the revision in
+`governed_analysis` too.
+
 Comparisons aggregate correct judgments as k/n for each case/ID; individual
 repetition numbers do not pair independent model samples. Fewer than three
 samples are insufficient. A 0/n to n/n change (n ≥ 3 in both variants) is

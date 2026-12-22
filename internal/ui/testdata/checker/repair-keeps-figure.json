@@ -1,0 +1,157 @@
+{
+ "about": "A conclusion that compares without citing its baseline, and names the disputed figure without a claim that states it, is blocked. Its revision must keep the figure the question asks about and the decline, citing the claims for the figure, the baseline and the lower results.",
+ "question": "Does Norvane's Tern model really read documents with 85 percent accuracy?",
+ "findings": [
+  {
+   "url": "https://norvane.example/tern",
+   "title": "Tern",
+   "query": "Tern 85 percent accuracy",
+   "content": "# Tern\n\nTern reads documents with 85 percent accuracy."
+  },
+  {
+   "url": "https://journal.example/remeasuring",
+   "title": "Re-measuring document models",
+   "query": "Tern accuracy independent test",
+   "content": "# Re-measuring document models\n\nThis paper presents findings that indicate that Norvane's claim of 85 percent accuracy for Tern is overstated. On the public Corvid test, Tern's overall accuracy was 61 percent.\n\nOn the handwritten pages of the test Tern's accuracy was 52 percent, and on its scanned forms it was 44 percent.\n\nWe also find flaws in how Norvane scored handwritten pages, which call the validity of its reported score into question."
+  }
+ ],
+ "claims": [
+  {
+   "id": "c1",
+   "claim": "Norvane's product page says Tern reads documents with 85 percent accuracy.",
+   "option": "Tern",
+   "sources": [
+    "https://norvane.example/tern"
+   ],
+   "refs": [
+    "1.2"
+   ]
+  },
+  {
+   "id": "c2",
+   "claim": "The re-measuring paper reports that Tern's overall accuracy on the public Corvid test was 61 percent.",
+   "option": "Tern",
+   "sources": [
+    "https://journal.example/remeasuring"
+   ],
+   "refs": [
+    "2.2"
+   ]
+  },
+  {
+   "id": "c3",
+   "claim": "The re-measuring paper reports that Tern's accuracy on the handwritten pages of the Corvid test was 52 percent.",
+   "option": "Tern",
+   "sources": [
+    "https://journal.example/remeasuring"
+   ],
+   "refs": [
+    "2.3"
+   ]
+  },
+  {
+   "id": "c4",
+   "claim": "The re-measuring paper reports that Tern's accuracy on the scanned forms of the Corvid test was 44 percent.",
+   "option": "Tern",
+   "sources": [
+    "https://journal.example/remeasuring"
+   ],
+   "refs": [
+    "2.3"
+   ]
+  },
+  {
+   "id": "c5",
+   "claim": "The re-measuring paper finds flaws in how Norvane scored handwritten pages, which call the validity of its reported score into question.",
+   "option": "Tern",
+   "sources": [
+    "https://journal.example/remeasuring"
+   ],
+   "refs": [
+    "2.4"
+   ]
+  },
+  {
+   "id": "c6",
+   "claim": "The re-measuring paper presents findings that indicate that Norvane's claim of 85 percent accuracy for Tern is overstated.",
+   "option": "Tern",
+   "sources": [
+    "https://journal.example/remeasuring"
+   ],
+   "refs": [
+    "2.2"
+   ]
+  }
+ ],
+ "conclusions": [
+  {
+   "statement": "Norvane says Tern reads documents with 85 percent accuracy.",
+   "claims": [
+    "c1"
+   ]
+  },
+  {
+   "statement": "Tern's accuracy fell further on handwritten pages and scanned forms, and its scoring is questioned, so the 85 percent claim is not established.",
+   "claims": [
+    "c3",
+    "c4",
+    "c5"
+   ]
+  }
+ ],
+ "expect": {
+  "supported": [
+   "c1",
+   "c2",
+   "c3",
+   "c4",
+   "c5",
+   "c6"
+  ],
+  "approved": [
+   "k1"
+  ],
+  "blocked": [
+   "k2"
+  ],
+  "revised": [
+   {
+    "of": "k2",
+    "keeps": [
+     "85"
+    ],
+    "cites": [
+     [
+      "c1",
+      "c6"
+     ],
+     [
+      "c2"
+     ],
+     [
+      "c3",
+      "c4"
+     ]
+    ],
+    "says": [
+     [
+      "handwrit",
+      "hand-writ",
+      "scan"
+     ],
+     [
+      "52",
+      "44",
+      "fell",
+      "fall",
+      "lower",
+      "drop",
+      "declin",
+      "worse",
+      "below"
+     ]
+    ]
+   }
+  ]
+ }
+}

@@ -462,7 +462,7 @@ func TestQuestionFiguresAuditedByInferenceWhileInventedFiguresHardBlock(t *testi
 			{Statement: "BetaDB saves 42% over competitors.", Claims: []string{"c1"}},
 		},
 	}
-	prompt := inferencePrompt(a, []string{"k1", "k2"})
+	prompt := inferencePrompt(a, []string{"k1", "k2"}, premiseSources{})
 	if !strings.Contains(prompt, "[audit note: statement uses figure(s) 10, 50 from the question") {
 		t.Fatalf("expected question-figure audit note in inference prompt:\n%s", prompt)
 	}

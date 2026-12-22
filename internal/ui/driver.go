@@ -976,7 +976,7 @@ func prefilterRevisions(a *agent.Analysis, added []string) []string {
 
 func (d *Driver) recheckRevisions(ctx context.Context, a *agent.Analysis, toCheck []string,
 	fc *agent.FactCheckResult) bool {
-	recheck, err := d.factCheck(ctx, inferencePrompt(a, toCheck), true)
+	recheck, err := d.factCheck(ctx, inferencePrompt(a, toCheck, locatedQuotes(a, fc)), true)
 	if err != nil {
 		for _, id := range toCheck {
 			if u, ok := unitByID(a, id); ok {

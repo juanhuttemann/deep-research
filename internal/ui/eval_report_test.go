@@ -83,6 +83,9 @@ func expectedJudgments(c checkerCase) map[string]string {
 	for _, id := range c.Expect.Blocked {
 		out[id] = "blocked"
 	}
+	for _, w := range c.Expect.Revised {
+		out[w.judgment()] = revisedAsAsked
+	}
 	return out
 }
 

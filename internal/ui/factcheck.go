@@ -71,7 +71,7 @@ func checkParts(a *agent.Analysis, findings []agent.Finding, retrieved bool) []c
 	if sweep, ok := sweepCheckPart(a, checked, findings, retrieved); ok {
 		parts = append(parts, sweep)
 	}
-	return append(parts, inferenceCheckParts(a)...)
+	return append(parts, inferenceCheckParts(a, findings, retrieved)...)
 }
 
 func supportCheckParts(a *agent.Analysis, checked []agent.Claim, findings []agent.Finding, retrieved bool) []checkPart {
@@ -119,7 +119,11 @@ func sweepCheckPart(a *agent.Analysis, checked []agent.Claim, findings []agent.F
 	}, true
 }
 
-func inferenceCheckParts(a *agent.Analysis) []checkPart {
+func inferenceCheckParts(a *agent.Analysis, findings []agent.Finding, retrieved bool) []checkPart {
+	var src premiseSources
+	if retrieved {
+		src = citedPassages(a.Claims, findings)
+	}
 	us := units(a)
 	n := min(maxInferenceChecks, (len(us)+inferencesPerCheck-1)/inferencesPerCheck)
 	parts := make([]checkPart, 0, n)
@@ -131,7 +135,7 @@ func inferenceCheckParts(a *agent.Analysis) []checkPart {
 		}
 		parts = append(parts, checkPart{
 			label:  unitsLabel(ids),
-			prompt: inferencePrompt(a, ids),
+			prompt: inferencePrompt(a, ids, src),
 			ids:    ids,
 		})
 	}
@@ -251,12 +255,12 @@ func packClaimBins(chunks [][]agent.Claim, n int) [][]agent.Claim {
 	return slices.DeleteFunc(bins, func(b []agent.Claim) bool { return len(b) == 0 })
 }
 
-func inferencePrompt(a *agent.Analysis, only []string) string {
+func inferencePrompt(a *agent.Analysis, only []string, src premiseSources) string {
 	var sb strings.Builder
 	sb.WriteString("Judge only whether each recommendation and conclusion below follows from" +
 		" the premises listed under it. There are no claims to verify and no findings:" +
 		" return an \"inferences\" entry for each ID and an empty \"verdicts\" list.\n\n")
-	writePremisePackets(&sb, a, only)
+	writePremisePackets(&sb, a, only, src)
 	return sb.String()
 }
 
