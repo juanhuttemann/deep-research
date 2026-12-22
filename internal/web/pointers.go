@@ -41,7 +41,7 @@ func dropPointers(rendered string) string {
 func dropBlockPointers(parts []string, pair []int, drop []bool, from, to int) {
 	for open := to - 1; open >= from; open-- {
 		end := pair[open]
-		if end == 0 || !markPointers(parts, pair, drop, open+1, end) {
+		if end == 0 || !markPointers(parts, pair, drop, open+1, end, true) {
 			continue
 		}
 		parts[open] = "[c1]"
@@ -49,18 +49,19 @@ func dropBlockPointers(parts []string, pair []int, drop []bool, from, to int) {
 			drop[i] = true
 		}
 	}
-	markPointers(parts, pair, drop, from, to)
+	markPointers(parts, pair, drop, from, to, false)
 }
 
 // markPointers marks in drop the pointing words to leave out of parts[from:to],
-// a block or the inside of brackets, with their IDs, and is whether nothing
-// else is there.
-func markPointers(parts []string, pair []int, drop []bool, from, to int) bool {
+// a block or the inside of brackets (bracketed), with their IDs, and is whether
+// nothing else is there. The first sentence inside brackets is no sentence of
+// its own, "x (see [c2], steam)", for markJoined.
+func markPointers(parts []string, pair []int, drop []bool, from, to int, bracketed bool) bool {
 	kept, found := false, false
 	for start := from; start < to; {
 		stop := sentenceStop(parts, pair, start, to)
 		list := phrases(parts, pair, start, stop)
-		gone, whole := pointers(parts, pair, drop, list, !kept)
+		gone, whole := pointers(parts, pair, drop, list, !kept, !bracketed || start > from)
 		words := phraseWords(parts, list[0].parts)
 		switch {
 		case whole:
@@ -103,8 +104,8 @@ func sentenceStop(parts []string, pair []int, from, to int) int {
 // cf. [c3]", end what the first points at. Before a comma and anything else,
 // "see [c2], and steam", the word may point at that too, and stays; what joins
 // the two is marked in drop (markJoined). opens is whether no text is before the
-// sentence.
-func pointers(parts []string, pair []int, drop []bool, list []phrase, opens bool) (gone []bool, whole bool) {
+// sentence, and sentence whether it is one, not the start of brackets.
+func pointers(parts []string, pair []int, drop []bool, list []phrase, opens, sentence bool) (gone []bool, whole bool) {
 	gone = make([]bool, len(list))
 	whole = true
 	for i := 0; i < len(list); {
@@ -125,7 +126,7 @@ func pointers(parts []string, pair []int, drop []bool, list []phrase, opens bool
 		points := next == len(list) || !comma(next) || isPointer(parts, pair, phraseWords(parts, list[next].parts), true)
 		whole = whole && points
 		if !points {
-			markJoined(parts, drop, list[i:next+1])
+			markJoined(parts, drop, list[i:next+1], sentence && i == 0)
 		}
 		for ; i < next; i++ {
 			gone[i] = points
@@ -138,19 +139,24 @@ func pointers(parts []string, pair []int, drop []bool, list []phrase, opens bool
 // besides its claim IDs, "see [c2], and steam", where list is the word's
 // phrases and then that text's: the IDs, the comma and the conjunctions, so
 // that "see steam" is left, as with no comma (pointed), not "see, and steam".
-// With no conjunction the comma may be the sentence's, "Per [c2], steam rises",
-// and stays. So does all of it before another pointing word, "see [c2], and see
-// ice", or "see see ice" was left.
-func markJoined(parts []string, drop []bool, list []phrase) {
+// With no conjunction the comma goes too, "(see [c2], steam)" "(see steam)",
+// unless the word opens a sentence (opens): there the comma is the sentence's,
+// "Per [c2], steam rises", and "Per steam rises" would say something else, so
+// the word goes with its IDs (markOpening). All of it stays before another
+// pointing word after a conjunction, "see [c2], and see ice", or "see see ice"
+// was left, and before the same word with none, "see [c2], see ice".
+func markJoined(parts []string, drop []bool, list []phrase, opens bool) {
 	words, rest := phraseWords(parts, list[0].parts), phraseWords(parts, list[len(list)-1].parts)
 	word := slices.IndexFunc(words, func(i int) bool { return !isBracketedID(parts[i]) })
 	n := conjunctions(parts, rest, 0)
-	if word < 0 || n == 0 || n == len(rest) {
+	if word < 0 || n == len(rest) {
 		return
 	}
-	// The full stop of a "cf." before text ends the sentence here (sentenceStop),
-	// so the word alone tells it; "CF" is an abbreviation (isPointer).
-	if next := parts[rest[n]]; pointing(parts, rest, n) || next != "CF" && strings.EqualFold(next, "cf") {
+	if n == 0 && opens {
+		markOpening(parts, drop, list[0].parts, rest[0])
+		return
+	}
+	if doubles(parts, rest, n, parts[words[word]]) {
 		return
 	}
 	if strings.EqualFold(parts[words[word]], "cf") {
@@ -166,6 +172,56 @@ func markJoined(parts []string, drop []bool, list []phrase) {
 	for i := from; i < to; i++ {
 		drop[i] = i != space
 	}
+}
+
+// doubles is whether dropping what joins a pointing word, word, to the text
+// rest after it would leave two pointing words side by side, n being where
+// rest's conjunctions end. The full stop of a "cf." before text ends the
+// sentence here (sentenceStop), so the word alone tells it; "CF" is an
+// abbreviation (isPointer). With no conjunction the word after may be prose,
+// "(see [c2], per capita)", and only the same word again counts.
+func doubles(parts []string, rest []int, n int, word string) bool {
+	next := parts[rest[n]]
+	if n == 0 {
+		return strings.EqualFold(next, word)
+	}
+	return pointing(parts, rest, n) || next != "CF" && strings.EqualFold(next, "cf")
+}
+
+// markOpening marks a sentence's opening pointing word, its IDs and the comma
+// after them, from the first of first, the word's phrase, to the text at next,
+// and gives that text the sentence's capital: "Per [c2], steam rises" reads
+// "Steam rises". Markup stays, so that what it wraps still pairs up; dropHollow
+// drops it if left empty.
+func markOpening(parts []string, drop []bool, first []int, next int) {
+	at := slices.IndexFunc(first, func(i int) bool { return !isSpace(parts[i]) })
+	for i := first[at]; i < next; i++ {
+		drop[i] = drop[i] || !markupTag.MatchString(parts[i])
+	}
+	parts[next] = capitalized(parts[next])
+}
+
+// capitalized is a part with its first letter in capitals, a link's in its
+// label. Code is as written, and so are a bare claim ID, which may be math, an
+// entity and a link labelled only with claim IDs, which dropIDs names by its
+// site and would no longer know as one in capitals.
+func capitalized(part string) string {
+	at := 0
+	if unnamedLink.MatchString(part) {
+		return part
+	}
+	if isLink(part) {
+		for at < len(part) && part[at] == '<' && !strings.HasPrefix(part[at:], "<code") {
+			at += strings.IndexByte(part[at:], '>') + 1
+		}
+	} else if strings.HasPrefix(part, "<") || strings.HasPrefix(part, "&") || claimID.MatchString(part) {
+		return part
+	}
+	r, size := utf8.DecodeRuneInString(part[at:])
+	if at < len(part) && part[at] == '<' || !unicode.IsLower(r) {
+		return part
+	}
+	return part[:at] + string(unicode.ToUpper(r)) + part[at+size:]
 }
 
 // isPointer is whether a phrase is a pointing word and claim IDs in brackets,

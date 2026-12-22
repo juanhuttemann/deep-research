@@ -219,6 +219,30 @@ func TestReportDropsTheCommaAfterAPointedClaimID(t *testing.T) {
 	}
 }
 
+// With a comma and no conjunction after its claim ID, "(see [c2], steam)", a
+// pointing word lost only the ID and read "(see, steam)", and a sentence opening
+// on one "Per, steam rises.", with citations and without. In brackets the comma
+// goes; opening a sentence the word goes with it, and the text takes a capital,
+// but not a link labelled with a claim ID, which is named by its site.
+func TestReportDropsTheCommaAloneAfterAPointedClaimID(t *testing.T) {
+	data, err := json.Marshal(map[string]string{"version": "1", "question": "Q?", "timestamp": "2026-01-01T00:00:00Z",
+		"report": "Water melts (see [c2], steam) ([Ice](https://ice.example)). See [c2], steam rises. Per [c2], steam rises. Ice [c1], steam. Per [c2], [c3](https://ice.example) melts. Ice (see [c2], per capita)."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(New(context.Background(), fstest.MapFS{"r.json": {Data: data}}, nil).Handler())
+	defer srv.Close()
+
+	for query, want := range map[string]string{
+		"":             "<p>Water melts (see steam). Steam rises. Steam rises. Ice, steam. <a href=\"https://ice.example\">ice.example</a> melts. Ice (see per capita).</p>\n",
+		"?citations=1": "<p>Water melts (see steam) (<a href=\"https://ice.example\">Ice</a>). Steam rises. Steam rises. Ice, steam. <a href=\"https://ice.example\">ice.example</a> melts. Ice (see per capita).</p>\n",
+	} {
+		if _, got := getReport(t, srv.URL, "r.json"+query); got != want {
+			t.Errorf("report%s = %q, want %q", query, got, want)
+		}
+	}
+}
+
 // A pointing word whose only object was a claim ID in brackets stayed alone when
 // the ID went, "x (see)." and a sentence "See.", with citations and without. It
 // goes with the ID, but not where text before it may have it for a verb.

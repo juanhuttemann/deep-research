@@ -76,6 +76,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   is rationale and history, repeated explanations, step-by-step UI narration
   and internals a user does not need to run drsh.
 
+### Fixed
+
+- The serve page no longer leaves a stray comma where a claim ID in
+  brackets followed "see", "cf." or "per" and a comma came next:
+  "(see [c2], steam)" now reads "(see steam)" where it read
+  "(see, steam)". A sentence or list item that opens that way drops the
+  word with its ID, so "Per [c2], steam rises." reads "Steam rises."
+  where it read "Per, steam rises.". With citations shown or hidden.
+
 ## [0.65.1] - 2026-12-21
 
 ### Fixed

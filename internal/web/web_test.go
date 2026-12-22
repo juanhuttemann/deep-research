@@ -786,7 +786,7 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 		{"x (see [c2]) (cf. [c2] and [c3]) (**see [c2]**) (see [c2], [c3]) (See [c2].) [per [c2]].", `<p>x.</p>`},
 		{"x (ice; see [c2]) (see [c2]; ice) (see [c1]; see [c2]; ice) ([c1]; see [c2]) (a (see [c2])).", `<p>x (ice) (ice) (ice) (a).</p>`},
 		{"x (see [c2], cf. [c3]) (see [c1], [c2], per [c3]; ice) (ice, see [c2], cf. [c3]) (see [c2], cf. [c3], steam). See [c1], cf. [c2]. Ice, see [c1], cf. [c2].",
-			`<p>x (ice) (ice) (cf., steam). Ice.</p>`},
+			`<p>x (ice) (ice) (cf. steam). Ice.</p>`},
 		{"x ([Ice](https://ice.example), see [c2]).", `<p>x (<a href="https://ice.example">Ice</a>).</p>`},
 		{"Ice, see [c2]. Ice; per [c2]. Ice, cf. [c2]; steam. `x` melts, see [c2]. `x` (see [c2]).",
 			`<p>Ice. Ice. Ice; steam. <code>x</code> melts. <code>x</code>.</p>`},
@@ -796,14 +796,29 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 		{"- See [c2].\n- Ice", "<ul>\n<li></li>\n<li>Ice</li>\n</ul>"},
 		// With more to point at after a comma and a conjunction, both go with the
 		// IDs, as with no comma. Not with other text before the word, nor before
-		// another such word, nor after any other; a comma alone stays.
+		// another such word, nor after any other.
 		{"x (see [c2], and steam) (cf. [c2], or steam) (Per [c2], and/or steam) (see [c2] , & steam) (see [c2], [c3], and steam) (see [c1] and [c2], and steam) (see [c2], and [c3] steam).",
 			`<p>x (see steam) (cf. steam) (Per steam) (see steam) (see steam) (see steam) (see steam).</p>`},
 		{"See [c2], and steam rises. [c1] See **[c2]**, and **steam**. Ice, see [c2], and steam. Ice (see [c2], cf. [c3], and steam).",
 			`<p>See steam rises. See <strong>steam</strong>. Ice, see steam. Ice (cf. steam).</p>`},
 		{"x (see [c2], and [Ice](https://ice.example)). See [c2],  \nand steam.", "<p>x (see <a href=\"https://ice.example\">Ice</a>). See<br>\nsteam.</p>"},
 		{"As we see [c2], and steam rises. x (see [c2], and see ice) (see [c2], and cf. ice) (see [c2], steam) (ice [c1], and steam) (ice [c1], steam). Per [c2], steam rises.",
-			`<p>As we see, and steam rises. x (see, and see ice) (see, and cf. ice) (see, steam) (ice, and steam) (ice, steam). Per, steam rises.</p>`},
+			`<p>As we see, and steam rises. x (see, and see ice) (see, and cf. ice) (see steam) (ice, and steam) (ice, steam). Steam rises.</p>`},
+		// With a comma alone it goes too where the word opens brackets or follows
+		// text; where it opens a sentence or list item, the comma is the
+		// sentence's and the word goes with it, the text after taking a capital.
+		{"x (see [c2], steam) (per [c2], steam) (cf. [c2], [c3], steam) (ice, see [c2], steam). Ice, see [c2], steam. As we see [c2], steam rises.",
+			`<p>x (see steam) (per steam) (cf. steam) (ice, see steam). Ice, see steam. As we see, steam rises.</p>`},
+		{"See [c2], steam rises. Per [c2], [c3], steam rises. Cf. [c2], steam rises. [c1] Per [c2], él sube. x (ice. See [c2], steam rises.)",
+			`<p>Steam rises. Steam rises. Steam rises. Él sube. x (ice. Steam rises.)</p>`},
+		{"**Per [c2]**, steam rises. Per [c2], **steam** rises. **Per [c2], steam** rises. Per [c2], [ice](https://ice.example) melts. Per [c2], `x` melts. Per [c2], c3 melts.",
+			`<p>Steam rises. <strong>Steam</strong> rises. <strong>Steam</strong> rises. <a href="https://ice.example">Ice</a> melts. <code>x</code> melts. c3 melts.</p>`},
+		{"- See [c2], steam rises\n- Per [c2],  \nsteam rises", "<ul>\n<li>Steam rises</li>\n<li>Steam rises</li>\n</ul>"},
+		// A link labelled only with a claim ID keeps its label for its site's
+		// name. Another pointing word after the comma may be prose and stays with
+		// the first; only the same word again keeps the comma.
+		{"Per [c2], [c3](https://www.ice.example/a) melts. x (see [c2], per capita) (see [c2], cf. ice) (see [c2], see ice) (Per [c2], per ice).",
+			`<p><a href="https://www.ice.example/a">ice.example</a> melts. x (see per capita) (see cf. ice) (see, see ice) (Per, per ice).</p>`},
 		// Not with other text before it, which may have it for a verb; and prose
 		// and code with no ID stay.
 		{"What we see [c2]. Smith et al. see [c2]. x (see also [c2]) (see c2) (see below).",
