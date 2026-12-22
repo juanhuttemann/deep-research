@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/tools"
@@ -134,9 +135,56 @@ func discoverImages(ctx context.Context, client imageSource, plan *Plan, finding
 		collect(sub.Query, nil)
 	}
 	if len(candidates) == 0 {
-		collect(plan.Question, nil)
+		for _, q := range commonsFallbackQueries(plan.Question) {
+			collect(q, nil)
+			if len(candidates) > 0 {
+				break
+			}
+		}
 	}
 	return candidates
+}
+
+var commonsStopWords = map[string]bool{
+	"a": true, "about": true, "an": true, "and": true, "are": true, "as": true,
+	"at": true, "be": true, "been": true, "being": true, "but": true, "by": true,
+	"can": true, "could": true, "did": true, "do": true, "does": true, "for": true,
+	"from": true, "had": true, "has": true, "have": true, "how": true, "in": true,
+	"into": true, "is": true, "of": true, "on": true, "or": true, "should": true,
+	"than": true, "that": true, "the": true, "these": true, "this": true, "those": true,
+	"to": true, "was": true, "were": true, "what": true, "when": true, "where": true,
+	"which": true, "who": true, "whom": true, "whose": true, "why": true, "will": true,
+	"with": true, "would": true,
+}
+
+// commonsFallbackQueries builds progressively shorter Commons search queries
+// from the question, because CirrusSearch ANDs every word and long sentences
+// often match zero file descriptions.
+func commonsFallbackQueries(question string) []string {
+	terms := strings.FieldsFunc(question, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-'
+	})
+	var core []string
+	for _, w := range terms {
+		if !commonsStopWords[strings.ToLower(w)] {
+			core = append(core, w)
+		}
+	}
+	var out []string
+	add := func(q string) {
+		if q != "" && !slices.Contains(out, q) {
+			out = append(out, q)
+		}
+	}
+	if len(core) >= 3 {
+		add(strings.Join(core[:3], " "))
+	}
+	if len(core) >= 2 {
+		add(strings.Join(core[:2], " "))
+	}
+	add(strings.Join(core, " "))
+	add(strings.TrimSpace(question))
+	return out
 }
 
 func (d *Driver) judgeImages(ctx context.Context, client imageSource, candidates []tools.CommonsImage, paragraphs []string, sel *agent.ImageSelection) {

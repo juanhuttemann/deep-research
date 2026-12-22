@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -95,7 +96,7 @@ type commonsInfo struct {
 	Height         int
 	ThumbWidth     int
 	ThumbHeight    int
-	Metadata       map[string]struct{ Value string } `json:"extmetadata"`
+	Metadata       map[string]struct{ Value json.RawMessage } `json:"extmetadata"`
 }
 
 type commonsPage struct {
@@ -103,7 +104,15 @@ type commonsPage struct {
 	Info  []commonsInfo `json:"imageinfo"`
 }
 
-type CommonsClient struct{ client *http.Client }
+type CommonsClient struct {
+	client     *http.Client
+	retryDelay time.Duration
+}
+
+type commonsRetryError struct{ err error }
+
+func (e commonsRetryError) Error() string { return e.err.Error() }
+func (e commonsRetryError) Unwrap() error { return e.err }
 
 func NewCommonsClient() *CommonsClient {
 	client := NewDirectClient(20 * time.Second).HTTPClient
@@ -114,7 +123,7 @@ func NewCommonsClient() *CommonsClient {
 		}
 		return previous(req, via)
 	}
-	return &CommonsClient{client: client}
+	return &CommonsClient{client: client, retryDelay: 750 * time.Millisecond}
 }
 
 func commonsHost(raw string, asset bool) bool {
@@ -123,7 +132,10 @@ func commonsHost(raw string, asset bool) bool {
 		return false
 	}
 	if asset {
-		return strings.EqualFold(u.Hostname(), "upload.wikimedia.org")
+		// Commons imageinfo serves originals on upload.wikimedia.org and bounded
+		// thumbnails on thumb.wikimedia.org.
+		return strings.EqualFold(u.Hostname(), "upload.wikimedia.org") ||
+			strings.EqualFold(u.Hostname(), "thumb.wikimedia.org")
 	}
 	return strings.EqualFold(u.Hostname(), "commons.wikimedia.org")
 }
@@ -132,11 +144,11 @@ func (c *CommonsClient) get(ctx context.Context, target string, asset bool, limi
 	if !commonsHost(target, asset) {
 		return nil, fmt.Errorf("outside Commons scope")
 	}
-	host := "commons.wikimedia.org"
+	hosts := []string{"commons.wikimedia.org"}
 	if asset {
-		host = "upload.wikimedia.org"
+		hosts = []string{"upload.wikimedia.org", "thumb.wikimedia.org"}
 	}
-	ctx = WithRedirectScope(ctx, []string{host})
+	ctx = WithRedirectScope(ctx, hosts)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return nil, err
@@ -147,6 +159,9 @@ func (c *CommonsClient) get(ctx context.Context, target string, asset bool, limi
 		return nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode == http.StatusTooManyRequests || res.StatusCode == http.StatusServiceUnavailable {
+		return nil, commonsRetryError{err: fmt.Errorf("commons HTTP %d", res.StatusCode)}
+	}
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("commons HTTP %d", res.StatusCode)
 	}
@@ -158,6 +173,65 @@ func (c *CommonsClient) get(ctx context.Context, target string, asset bool, limi
 		return nil, fmt.Errorf("commons response exceeds byte limit")
 	}
 	return b, err
+}
+
+func (c *CommonsClient) fetchCandidatesPages(ctx context.Context, target string) ([]commonsPage, error) {
+	data, err := c.get(ctx, target, false, 2<<20)
+	if err != nil {
+		return nil, err
+	}
+	var response struct {
+		Query struct{ Pages []commonsPage }
+		Error *struct {
+			Code string
+			Info string
+		}
+	}
+	if err = json.Unmarshal(data, &response); err != nil {
+		return nil, err
+	}
+	if response.Error != nil {
+		apiErr := fmt.Errorf("commons API error: %s", response.Error.Code)
+		if response.Error.Code == "cirrussearch-too-busy-error" {
+			return nil, commonsRetryError{err: apiErr}
+		}
+		return nil, apiErr
+	}
+	return response.Query.Pages, nil
+}
+
+func (c *CommonsClient) waitRetry(ctx context.Context, attempt int) error {
+	if c.retryDelay <= 0 {
+		return nil
+	}
+	t := time.NewTimer(c.retryDelay * time.Duration(attempt+1))
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+func (c *CommonsClient) candidatesWithRetry(ctx context.Context, target string) ([]commonsPage, error) {
+	const maxAttempts = 5
+	var last error
+	for attempt := range maxAttempts {
+		pages, err := c.fetchCandidatesPages(ctx, target)
+		if err == nil {
+			return pages, nil
+		}
+		last = err
+		var retryErr commonsRetryError
+		if !errors.As(err, &retryErr) || attempt+1 == maxAttempts {
+			return nil, err
+		}
+		if waitErr := c.waitRetry(ctx, attempt); waitErr != nil {
+			return nil, waitErr
+		}
+	}
+	return nil, last
 }
 
 // Candidates requests bounded raster thumbnail URLs and original-file
@@ -176,28 +250,23 @@ func (c *CommonsClient) Candidates(ctx context.Context, query string, titles []s
 	if len(titles) > 0 {
 		v.Set("titles", strings.Join(titles, "|"))
 	} else {
+		search := strings.TrimSpace(query)
+		if !strings.Contains(strings.ToLower(search), "filetype:") {
+			search = "filetype:bitmap " + search
+		}
 		v.Set("generator", "search")
 		v.Set("gsrnamespace", "6")
-		v.Set("gsrsearch", query)
+		v.Set("gsrsearch", search)
 		v.Set("gsrlimit", "12")
 	}
-	data, err := c.get(ctx, "https://commons.wikimedia.org/w/api.php?"+v.Encode(), false, 2<<20)
+	target := "https://commons.wikimedia.org/w/api.php?" + v.Encode()
+	pages, err := c.candidatesWithRetry(ctx, target)
 	if err != nil {
 		return nil, 0, err
 	}
-	var response struct {
-		Query struct{ Pages []commonsPage }
-		Error json.RawMessage
-	}
-	if err = json.Unmarshal(data, &response); err != nil {
-		return nil, 0, err
-	}
-	if len(response.Error) > 0 {
-		return nil, 0, fmt.Errorf("commons API error")
-	}
 	var candidates []CommonsImage
 	rejected := 0
-	for _, p := range response.Query.Pages {
+	for _, p := range pages {
 		if len(p.Info) != 1 {
 			rejected++
 			continue
@@ -221,7 +290,7 @@ func licensedCommons(p commonsPage) (CommonsImage, bool) {
 	}
 	ev := map[string]string{}
 	for _, k := range []string{"LicenseShortName", "LicenseUrl", "UsageTerms", "Copyrighted", "Artist", "Credit", "Attribution", "AttributionRequired", "Restrictions", "ImageDescription"} {
-		ev[k] = plainMetadata(i.Metadata[k].Value)
+		ev[k] = plainMetadataRaw(i.Metadata[k].Value)
 	}
 	name, link, notice, ok := commonsLicense(ev)
 	if !ok {
@@ -313,6 +382,14 @@ func commonsLicense(ev map[string]string) (name, link, notice string, ok bool) {
 
 func allowedCommonsMime(mime string) bool {
 	return strings.EqualFold(mime, "image/png") || strings.EqualFold(mime, "image/jpeg")
+}
+
+func plainMetadataRaw(raw json.RawMessage) string {
+	var s string
+	if len(raw) == 0 || json.Unmarshal(raw, &s) != nil {
+		return ""
+	}
+	return plainMetadata(s)
 }
 
 func plainMetadata(s string) string {

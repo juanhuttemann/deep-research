@@ -144,7 +144,7 @@ func TestCommonsCandidatesRequestBoundedThumbnailsAndRejectNonRaster(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"iiurlwidth=800", "iiurlheight=800", "mime"} {
+	for _, want := range []string{"iiurlwidth=800", "iiurlheight=800", "mime", "filetype%3Abitmap"} {
 		if !strings.Contains(seenQuery, want) {
 			t.Errorf("query %q missing %q", seenQuery, want)
 		}
@@ -163,6 +163,90 @@ func TestCommonsCandidatesRequestBoundedThumbnailsAndRejectNonRaster(t *testing.
 	}
 	if !strings.Contains(got[0].LicenseNotice, "indicate modifications") {
 		t.Errorf("license_notice = %q", got[0].LicenseNotice)
+	}
+}
+
+func TestCommonsAcceptsThumbWikimediaAndRetriesBusySearch(t *testing.T) {
+	im := image.NewRGBA(image.Rect(0, 0, 120, 120))
+	for y := range 120 {
+		for x := range 120 {
+			im.Set(x, y, color.RGBA{R: byte(x * 2), G: byte(y * 2), B: 140, A: 255})
+		}
+	}
+	var jpg bytes.Buffer
+	if err := jpeg.Encode(&jpg, im, &jpeg.Options{Quality: 85}); err != nil {
+		t.Fatal(err)
+	}
+	var searchCalls int
+	var downloadedHost string
+	c := &CommonsClient{client: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Hostname() == "thumb.wikimedia.org" {
+			downloadedHost = r.URL.Hostname()
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Request:    r,
+				Body:       io.NopCloser(bytes.NewReader(jpg.Bytes())),
+			}, nil
+		}
+		searchCalls++
+		if searchCalls == 1 {
+			return &http.Response{
+				StatusCode: http.StatusTooManyRequests,
+				Request:    r,
+				Body:       io.NopCloser(strings.NewReader("")),
+			}, nil
+		}
+		if searchCalls == 2 {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Request:    r,
+				Body:       io.NopCloser(strings.NewReader(`{"error":{"code":"cirrussearch-too-busy-error","info":"Search is currently too busy."}}`)),
+			}, nil
+		}
+		body := `{"query":{"pages":[
+			{"title":"File:Bridge.jpg","imageinfo":[{"url":"https://upload.wikimedia.org/wikipedia/commons/0/05/Bridge.jpg","thumburl":"https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Bridge.jpg/800px-Bridge.jpg","descriptionurl":"https://commons.wikimedia.org/wiki/File:Bridge.jpg","mime":"image/jpeg","width":2400,"height":1600,"thumbwidth":800,"thumbheight":533,"extmetadata":{"CommonsMetadataExtension":{"value":1.2},"LicenseShortName":{"value":"CC BY 4.0"},"LicenseUrl":{"value":"https://creativecommons.org/licenses/by/4.0/"},"Copyrighted":{"value":"True"},"Artist":{"value":"Creator"}}}]}
+		]}}`
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Request:    r,
+			Body:       io.NopCloser(strings.NewReader(body)),
+		}, nil
+	})}}
+
+	got, rejected, err := c.Candidates(context.Background(), "suspension bridge", nil)
+	if err != nil {
+		t.Fatalf("Candidates failed after transient busy errors: %v", err)
+	}
+	if searchCalls != 3 || len(got) != 1 || rejected != 0 {
+		t.Fatalf("calls=%d len=%d rejected=%d, want 3, 1, 0", searchCalls, len(got), rejected)
+	}
+	if got[0].FetchURL() != "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Bridge.jpg/800px-Bridge.jpg" {
+		t.Fatalf("FetchURL = %q", got[0].FetchURL())
+	}
+	dl, err := c.Download(context.Background(), got[0])
+	if err != nil {
+		t.Fatalf("Download from thumb.wikimedia.org failed: %v", err)
+	}
+	if downloadedHost != "thumb.wikimedia.org" || len(dl.Data) == 0 {
+		t.Fatalf("unexpected download host=%q len=%d", downloadedHost, len(dl.Data))
+	}
+}
+
+func TestCommonsStopsImmediatelyOnPermanentAPIError(t *testing.T) {
+	var calls int
+	c := &CommonsClient{client: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Request:    r,
+			Body:       io.NopCloser(strings.NewReader(`{"error":{"code":"badquery","info":"Invalid query"}}`)),
+		}, nil
+	})}}
+	if _, _, err := c.Candidates(context.Background(), "suspension bridge", nil); err == nil {
+		t.Fatal("expected error for permanent Commons API error")
+	}
+	if calls != 1 {
+		t.Fatalf("calls = %d, want 1 (no retry on non-transient API error)", calls)
 	}
 }
 

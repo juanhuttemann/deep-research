@@ -456,3 +456,42 @@ func TestWithReportImagesDisplaysModificationsAndShareAlikeNotice(t *testing.T) 
 		}
 	}
 }
+
+type queryCommonsFixture struct {
+	im    tools.CommonsImage
+	seen  []string
+	match string
+}
+
+func (q *queryCommonsFixture) Candidates(_ context.Context, query string, _ []string) ([]tools.CommonsImage, int, error) {
+	q.seen = append(q.seen, query)
+	if query == q.match {
+		return []tools.CommonsImage{q.im}, 0, nil
+	}
+	return nil, 0, nil
+}
+
+func (q *queryCommonsFixture) Download(context.Context, tools.CommonsImage) (tools.DownloadedImage, error) {
+	return tools.DownloadedImage{}, nil
+}
+
+func TestDiscoverImagesFallsBackToShortQuestionKeywords(t *testing.T) {
+	fixture := imageFixture(t)
+	src := &queryCommonsFixture{im: fixture.Images.Approved[0].CommonsImage, match: "suspension bridges"}
+	plan := PlanFor("How do suspension bridges carry loads?", DepthModes[1], []SubTopic{
+		{ID: "1", Name: "Load path", Query: "suspension bridge main cable tension tower compression anchorage horizontal thrust"},
+	}, 1)
+	sel := &agent.ImageSelection{Rejected: map[string]int{}}
+	got := discoverImages(context.Background(), src, plan, nil, sel)
+	if len(got) != 1 {
+		t.Fatalf("len(got) = %d, want 1; queries tried: %v", len(got), src.seen)
+	}
+	wantOrder := []string{
+		"suspension bridge main cable tension tower compression anchorage horizontal thrust",
+		"suspension bridges carry",
+		"suspension bridges",
+	}
+	if !slices.Equal(src.seen, wantOrder) {
+		t.Fatalf("queries tried = %v, want %v", src.seen, wantOrder)
+	}
+}
