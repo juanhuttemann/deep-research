@@ -21,6 +21,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   as a missing detail.
 - When a blocked conclusion is rewritten, drsh asks for the figure your
   question is about to be kept, as long as a supported claim states it.
+- PDFs read with LiteParse no longer carry a placeholder line for every
+  picture. On a slide deck these could crowd out real text, so a report could
+  miss a figure the PDF states.
 
 ## [0.69.0] - 2026-12-22
 

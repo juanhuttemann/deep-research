@@ -68,7 +68,10 @@ func NewLiteParse(o Options) *LiteParse {
 
 // Parse returns pdf's text as Markdown. OCR is off: a scanned PDF would
 // otherwise hold a page's read for minutes, and its text comes out empty,
-// which the caller treats as no text.
+// which the caller treats as no text. Images are off too: lit's default
+// writes a line such as "![](img_p1_2.png)" for each picture, naming a file
+// that does not exist, and on a slide deck those lines used up the page limit
+// and took the place of the text under a heading.
 func (p *LiteParse) Parse(parent context.Context, pdf []byte) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, p.Timeout)
 	defer cancel()
@@ -77,7 +80,7 @@ func (p *LiteParse) Parse(parent context.Context, pdf []byte) (string, error) {
 		return "", fmt.Errorf("liteparse: %w", err)
 	}
 	cmd := exec.CommandContext(ctx, bin, "parse", "-", "--format", "markdown", "--no-ocr",
-		"--max-pages", strconv.Itoa(p.MaxPages))
+		"--image-mode", "off", "--max-pages", strconv.Itoa(p.MaxPages))
 	cmd.Env = p.Env
 	cmd.Stdin = bytes.NewReader(pdf)
 	out, stderr := &cappedBuffer{limit: litOutputLimit}, &cappedBuffer{limit: 4 << 10}

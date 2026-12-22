@@ -1981,3 +1981,23 @@ func TestPageProxyRefusesTheBrowsersOwnRequests(t *testing.T) {
 		}
 	}
 }
+
+// lit wrote a placeholder line for every picture of a PDF. In a slide deck
+// one stood right under a heading, where an excerpt looks for the line that
+// opens the section, so the model got the placeholder and not that line.
+func TestPDFPicturesDoNotDisplaceASectionsFirstLine(t *testing.T) {
+	server := newPDFServer(t, "application/pdf", inventedPDF)
+	p, err := publicDirect(server.Server, fakeLitParser(t, "slides")).ScrapeURL(context.Background(), "http://public.example/slides.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(p.Content, "![](") {
+		t.Errorf("the page text holds image placeholders:\n%s", p.Content)
+	}
+	got := ExcerptFor(p.Content, []string{"widget output units per shift"}, nil, 600)
+	for _, want := range []string{"## Coastal plant", "Figures cover the pilot line only.", "412 units per shift"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("excerpt misses %q:\n%s", want, got)
+		}
+	}
+}

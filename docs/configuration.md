@@ -127,9 +127,10 @@ such.
 The built-in reader extracts text-based PDFs (`application/pdf`, or
 `application/octet-stream` starting with `%PDF-`) in pure Go: up to 20 MiB,
 50 pages and 30 seconds, tagged `direct-pdf/1`. With `liteparse_path` set,
-it runs `lit parse - --format markdown --no-ocr` instead (reader
-`liteparse`), which keeps tables and columns better; an installed `lit` is
-unused until this key names it. Scanned, encrypted, malformed, oversized or
+it runs `lit parse - --format markdown --no-ocr --image-mode off` instead
+(reader `liteparse`), which keeps tables and columns better and leaves
+pictures out of the text; an installed `lit` is unused until this key names
+it. Scanned, encrypted, malformed, oversized or
 timed-out PDFs keep their snippets. In `--revisit` both report
 `not_comparable` (`reader_unknown`). `drsh doctor` runs `lit --version`.
 Installing it: [services.md](services.md#reading-pdfs-with-liteparse-optional).

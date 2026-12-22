@@ -46,6 +46,8 @@ func fakeLit(mode string) int {
 	case "ok":
 		fmt.Printf("# Invented Widget Specification\n\nargs: %s\nbytes: %d\n\n| Size | Load |\n|---|---|\n| M4 | 12 kN |\n\n%s\n",
 			strings.Join(os.Args[1:], " "), len(in), strings.Repeat("Each widget is rated for its load at room temperature. ", 5))
+	case "slides":
+		fmt.Print(fakeLitSlides(strings.Join(os.Args[1:], " ")))
 	case "fail":
 		fmt.Fprintln(os.Stderr, "[liteparse] total: 1.0ms")
 		fmt.Fprintln(os.Stderr, "Error: PDF error: invalid PDF format")
@@ -90,6 +92,19 @@ func fakeLit(mode string) int {
 		fmt.Println("2.22.0")
 	}
 	return 0
+}
+
+// fakeLitSlides is an invented slide deck as lit run with args prints it: a
+// placeholder where each picture is, unless told to leave pictures out.
+func fakeLitSlides(args string) string {
+	image := "![](img_p1_1.png)\n\n"
+	if strings.Contains(args, "--image-mode off") {
+		image = ""
+	}
+	filler := strings.Repeat(image+"General notes about the invented company and its offices.\n\n", 30)
+	return "# Invented Widget Review\n\n" + filler +
+		"## Coastal plant\n\n" + image + "Figures cover the pilot line only.\n\n" +
+		image + "Widget output reached 412 units per shift.\n\n" + filler
 }
 
 // fakeLitParser is a LiteParse running the test binary in mode.
@@ -147,7 +162,7 @@ func TestPDFIsReadByLit(t *testing.T) {
 	if p.Reader != ReaderLiteParse || p.Title != "Invented Widget Specification" || p.FinalURL != "http://public.example/widget.pdf" {
 		t.Errorf("page = %+v", p)
 	}
-	for _, want := range []string{"args: parse - --format markdown --no-ocr --max-pages 7", fmt.Sprintf("bytes: %d", len(inventedPDF)), "| M4 | 12 kN |"} {
+	for _, want := range []string{"args: parse - --format markdown --no-ocr --image-mode off --max-pages 7", fmt.Sprintf("bytes: %d", len(inventedPDF)), "| M4 | 12 kN |"} {
 		if !strings.Contains(p.Content, want) {
 			t.Errorf("missing %q in %q", want, p.Content)
 		}
