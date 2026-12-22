@@ -227,6 +227,7 @@ func (s *Server) announceWatchLocked(e live.Entry) {
 	s.preparing = false
 	s.start = s.base + int64(len(s.lines))
 	s.base, s.lines, s.partial = s.start, nil, nil
+	s.stamp, s.reviewCost = "", nil
 	start, _ := json.Marshal(struct {
 		Type     string    `json:"type"`
 		Time     time.Time `json:"time"`

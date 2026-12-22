@@ -1634,6 +1634,156 @@ func TestPlanEditsGoToThePlanFunc(t *testing.T) {
 	}
 }
 
+// A check that failed after spending (the image check's probe) answers 422
+// with its error and the plan carrying that cost, which the page keeps; a
+// plain refusal stays a 400 in text.
+func TestPlanCheckThatSpentAnswersWithItsCost(t *testing.T) {
+	spentPlan := map[string]any{"cost": map[string]int{"model_calls": 3}}
+	for _, tc := range []struct {
+		name   string
+		got    any
+		status int
+		want   string
+	}{
+		{"spent", PlanSpent{Plan: spentPlan, Cost: spentPlan["cost"]}, http.StatusUnprocessableEntity,
+			`{"error":"probe failed","plan":{"cost":{"model_calls":3}}}`},
+		{"refused", nil, http.StatusBadRequest, "probe failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New(context.Background(), fstest.MapFS{}, nil)
+			s.Plan = func(context.Context, json.RawMessage, string, string) (any, error) {
+				return tc.got, errors.New("probe failed")
+			}
+			status, body := postPlan(t, s, "")
+			if status != tc.status || body != tc.want {
+				t.Errorf("answered %d %s; want %d %s", status, body, tc.status, tc.want)
+			}
+		})
+	}
+}
+
+// postPlan sends an images-on edit of the plan made by run to s's /api/plan,
+// and returns the status and the body.
+func postPlan(t *testing.T, s *Server, run string) (int, string) {
+	t.Helper()
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	body, _ := json.Marshal(map[string]any{"plan": map[string]any{}, "key": "images", "value": "on", "run": run})
+	resp, err := http.Post(srv.URL+"/api/plan", "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, strings.TrimSpace(string(b))
+}
+
+// What the review's check spent was kept by the tab that asked: a reload, or
+// another tab, took the plan from the run's events with the cost from before
+// it, and the model's vision, cached by then, spent nothing to bring it
+// back. The cost goes into the stream after the plan's run, for every tab,
+// and not into a run going meanwhile, whose stream it is not.
+func TestReviewSpendingGoesIntoTheStream(t *testing.T) {
+	s, stamp := reviewedPlan(t)
+	s.Plan = func(context.Context, json.RawMessage, string, string) (any, error) {
+		return PlanSpent{Plan: map[string]any{"per_topic": 3}, Cost: map[string]int{"model_calls": 3}}, nil
+	}
+	if status, body := postPlan(t, s, stamp); status != http.StatusOK || body != `{"per_topic":3}` {
+		t.Fatalf("a check that spent answered %d %s; want the plan alone", status, body)
+	}
+	lines, _, _, _, _ := s.since(-1)
+	want := `{"type":"review_cost","plan":"` + stamp + `","cost":{"model_calls":3}}`
+	if len(lines) != 3 || string(lines[2]) != want {
+		t.Fatalf("the stream after the check: %q; want the run's lines, then %s", lines, want)
+	}
+
+	// Another plan's spending is not this stream's.
+	postPlan(t, s, "2026-01-02T03:04:05Z")
+	if lines, _, _, _, _ := s.since(-1); len(lines) != 3 {
+		t.Errorf("another plan's check went into the stream: %q", lines[3:])
+	}
+
+	// Nor does a check spend once another run has the slot; the plan's own,
+	// still letting go of it, is no such run.
+	s.mu.Lock()
+	s.cancel = func() {}
+	s.mu.Unlock()
+	if status, body := postPlan(t, s, "2026-01-02T03:04:05Z"); status != http.StatusConflict {
+		t.Errorf("a check during another run answered %d %s; want 409", status, body)
+	}
+	if status, body := postPlan(t, s, stamp); status != http.StatusOK {
+		t.Errorf("a check as the plan's run lets go answered %d %s; want 200", status, body)
+	}
+}
+
+// reviewedPlan is a server whose stream holds a finished planning run, and
+// the start time that names its plan.
+func reviewedPlan(t *testing.T) (*Server, string) {
+	t.Helper()
+	s := New(context.Background(), fstest.MapFS{}, func(_ context.Context, _ Request, w io.Writer) {
+		_, _ = io.WriteString(w, `{"type":"done","status":"complete"}`+"\n")
+	})
+	launchAndWait(t, s, Request{PlanOnly: true})
+	return s, s.stamp
+}
+
+// launchAndWait launches req on s and waits for the run to let go.
+func launchAndWait(t *testing.T, s *Server, req Request) {
+	t.Helper()
+	b, _ := json.Marshal(req)
+	r := httptest.NewRequest("POST", "http://localhost/api/run", bytes.NewReader(b))
+	r.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	s.launch(rec, r)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("launch answered %d %s", rec.Code, rec.Body)
+	}
+	for idle := false; !idle; runtime.Gosched() {
+		s.mu.Lock()
+		idle = s.cancel == nil
+		s.mu.Unlock()
+	}
+}
+
+// Each launch from a review takes what the review spent from the server,
+// over the older cost its tab had: the plan's, and the answers' of a new
+// reading. A change's run says it again under its own name, since a change
+// that fails puts the same plan back; a launch from another plan takes none.
+func TestLaunchesFromAReviewTakeItsSpending(t *testing.T) {
+	old, spent := json.RawMessage(`{"cost":{"model_calls":2}}`), `{"cost":{"model_calls":3}}`
+	for _, tc := range []struct {
+		name          string
+		req           Request
+		other         bool
+		plan, answers string
+		lines         int
+	}{
+		{"plan", Request{Plan: old}, false, spent, "", 2},
+		{"answers", Request{Answers: old, PlanOnly: true}, false, "", spent, 2},
+		{"change", Request{Plan: old, Refine: "more"}, false, spent, "", 3},
+		{"another plan", Request{Plan: old, Refine: "more"}, true, string(old), "", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, stamp := reviewedPlan(t)
+			s.reviewSpent(stamp, map[string]int{"model_calls": 3})
+			var got Request
+			run := s.run
+			s.run = func(ctx context.Context, r Request, w io.Writer) { got = r; run(ctx, r, w) }
+			tc.req.Reviewed = stamp
+			if tc.other {
+				tc.req.Reviewed = "2026-01-02T03:04:05Z"
+			}
+			launchAndWait(t, s, tc.req)
+			if string(got.Plan) != tc.plan || string(got.Answers) != tc.answers {
+				t.Errorf("ran plan %s, answers %s; want %s, %s", got.Plan, got.Answers, tc.plan, tc.answers)
+			}
+			if lines, _, _, _, _ := s.since(-1); len(lines) != tc.lines {
+				t.Errorf("the run's stream: %q; want %d lines", lines, tc.lines)
+			}
+		})
+	}
+}
+
 // The guard read only the Host header, which any client sets: with --addr
 // off loopback, another machine sending Host: localhost launched runs on
 // this machine's credentials. The peer address is checked too.

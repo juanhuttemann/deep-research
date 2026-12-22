@@ -62,6 +62,10 @@ type Request struct {
 	// Refine is a change to make to Plan, in words (--refine), with
 	// PlanOnly: the run ends with the changed plan.
 	Refine string `json:"refine,omitempty"`
+	// Reviewed is the start time of the run whose plan was under review when
+	// this was launched from it (the plan, a change to it, new answers): the
+	// launch takes what that review has spent from the server.
+	Reviewed string `json:"reviewed,omitempty"`
 	// Resume names an interrupted run's checkpoint in the reports
 	// directory (--resume).
 	Resume string `json:"resume,omitempty"`
@@ -310,8 +314,23 @@ type SetModelFunc func(id string) (any, error)
 // PlanFunc re-derives a plan the page's review edited, and applies the
 // review setting key to value when key is set: the budget and what a
 // setting changes are worked out where the terminal brief works them out,
-// not again in the page. Any JSON-encodable value.
+// not again in the page. Any JSON-encodable value, or a PlanSpent. An error
+// with a value too is a check that failed after spending (the image check's
+// probe): the page is answered 422 with {"error", "plan"}, and keeps that
+// plan's cost.
 type PlanFunc func(ctx context.Context, plan json.RawMessage, key, value string) (any, error)
+
+// PlanSpent is a PlanFunc's answer when its check made model calls (the
+// image check's probe): Plan is answered as any value is, and Cost, the
+// plan's cost after the check, goes into the stream after the run that made
+// the plan as a review_cost event. Every tab showing that plan, and every
+// reload of it, takes the cost from there: kept by the tab that asked, it
+// was lost to a reload or another tab, whose check of the model then found
+// the vision cached and spent nothing to bring it back.
+type PlanSpent struct {
+	Plan any
+	Cost any
+}
 
 // maxLines bounds the replay buffer by line count, not bytes. Events are
 // short (a status line, a URL); the longest is the plan event, a few KB, so
@@ -394,6 +413,15 @@ type Server struct {
 	base    int64 // id of lines[0]
 	lines   [][]byte
 	partial []byte
+	// stamp is the start time of the run lines hold, as its start line says
+	// it, "" for a watched one: what the page names the plan it made by.
+	// reviewCost is that plan's cost after the last check of its review that
+	// spent, nil before one.
+	stamp      string
+	reviewCost json.RawMessage
+	// reviewing is held by the check of a review, and by a launch from one:
+	// two at once each started from the same cost, and one was lost.
+	reviewing chan struct{}
 	// changed is closed and replaced on every append: each stream waits on
 	// it and then reads the buffer at its own pace, so a slow tab can fall
 	// behind (and get a gap) but never holds up the run.
@@ -406,7 +434,7 @@ type Server struct {
 func New(ctx context.Context, reports fs.FS, run RunFunc) *Server {
 	seed := time.Now().UnixMicro()
 	return &Server{run: run, reports: reports, ctx: ctx, max: maxLines,
-		start: seed, base: seed, changed: make(chan struct{})}
+		start: seed, base: seed, changed: make(chan struct{}), reviewing: make(chan struct{}, 1)}
 }
 
 // Handler routes the page, the stream and the two controls.
@@ -817,11 +845,28 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 	if req.Launch == "" {
 		req.Launch = rand.Text()
 	}
-	if code, msg := s.begin(req); code != 0 {
+	if code, msg := s.beginReviewed(r.Context(), req); code != 0 {
 		http.Error(w, msg, code)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
+}
+
+// beginReviewed is begin, for a launch from a review with what that review
+// has spent. A check still out is billed whatever is launched meanwhile: its
+// cost is waited for, until ctx ends, and goes with the launch.
+func (s *Server) beginReviewed(ctx context.Context, req Request) (int, string) {
+	if req.Reviewed == "" {
+		return s.begin(req)
+	}
+	release, err := s.holdReview(ctx)
+	if err != nil {
+		return http.StatusServiceUnavailable, cancelledMsg
+	}
+	defer release()
+	cost := s.reviewSpending(req.Reviewed)
+	req.Plan, req.Answers = withCost(req.Plan, cost), withCost(req.Answers, cost)
+	return s.begin(req)
 }
 
 // checkReshape refuses a reshape that names no finished run here, or that
@@ -1001,18 +1046,28 @@ func (s *Server) announce(req Request) {
 	s.preparing = false // told with the start line, so no tab looks idle between
 	s.start = s.base + int64(len(s.lines))
 	s.base, s.lines, s.partial = s.start, nil, nil
+	now, spent := time.Now(), json.RawMessage(nil)
+	if req.Refine != "" && req.Reviewed == s.stamp {
+		spent = s.reviewCost
+	}
+	s.stamp, s.reviewCost = now.Format(time.RFC3339Nano), nil
 	// The first line of every run, so a tab showing the last one knows to
 	// clear it; it carries what was asked, which no ui event repeats. Not an
 	// edited plan: the run's plan event carries that, and a 64 KB request
 	// body would make this the longest line the buffer keeps.
 	shown := req
-	shown.Plan = nil
+	shown.Plan, shown.Reviewed = nil, ""
 	start, _ := json.Marshal(struct {
 		Type string    `json:"type"`
 		Time time.Time `json:"time"`
 		Request
-	}{"start", time.Now(), shown})
+	}{"start", now, shown})
 	s.appendLocked(start)
+	// A change that fails puts the plan it was asked of back, by this run's
+	// name now: what its review spent goes on with it.
+	if spent != nil {
+		s.appendReviewCostLocked(spent)
+	}
 }
 
 // remover deletes what the start screen lists: an interrupted run's
@@ -2225,6 +2280,9 @@ func (s *Server) plan(w http.ResponseWriter, r *http.Request) {
 		Plan  json.RawMessage `json:"plan"`
 		Key   string          `json:"key"`
 		Value string          `json:"value"`
+		// Run is the start time of the run that made the plan, which the
+		// page names it by: the review_cost event says which plan it is for.
+		Run string `json:"run"`
 	}
 	if err := decodeBody(w, r, maxAskBody, &req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -2234,13 +2292,120 @@ func (s *Server) plan(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "plan editing is not available", http.StatusNotImplemented)
 		return
 	}
-	got, err := s.Plan(r.Context(), req.Plan, req.Key, req.Value)
-	if err != nil {
+	got, err := s.editPlan(r.Context(), req.Run, req.Plan, req.Key, req.Value)
+	if errors.Is(err, errReviewOver) {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	if err != nil && got == nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if err != nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_ = json.NewEncoder(w).Encode(struct {
+			Error string `json:"error"`
+			Plan  any    `json:"plan"`
+		}{err.Error(), got})
+		return
+	}
 	_ = json.NewEncoder(w).Encode(got)
+}
+
+// errReviewOver refuses a check of a plan whose review a launch ended while
+// the check waited: what it spent would be in no run.
+var errReviewOver = errors.New("a run was started: this plan is no longer under review")
+
+// editPlan is s.Plan for the plan run made. An edit that sets something can
+// check the model's vision, which spends: those go one at a time, each from
+// what the ones before it left the plan at, whichever tab made them.
+func (s *Server) editPlan(ctx context.Context, run string, plan json.RawMessage, key, value string) (any, error) {
+	if key == "" {
+		return s.Plan(ctx, plan, key, value)
+	}
+	s.mu.Lock()
+	stamp := s.stamp
+	s.mu.Unlock()
+	release, err := s.holdReview(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	s.mu.Lock()
+	// The plan's own run can hold the slot a moment past its done line, with
+	// the review already on screen; any other run there is a launch.
+	over := s.stamp != stamp || s.cancel != nil && run != s.stamp
+	s.mu.Unlock()
+	if over {
+		return nil, errReviewOver
+	}
+	got, err := s.Plan(ctx, withCost(plan, s.reviewSpending(run)), key, value)
+	if spent, ok := got.(PlanSpent); ok {
+		s.reviewSpent(run, spent.Cost)
+		got = spent.Plan
+	}
+	return got, err
+}
+
+// holdReview waits for the review's check or launch before this one, until
+// ctx ends; release lets the next go.
+func (s *Server) holdReview(ctx context.Context) (release func(), err error) {
+	select {
+	case s.reviewing <- struct{}{}:
+		return func() { <-s.reviewing }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// reviewSpending is the cost the review of run's plan has left it at, nil
+// when no check of it spent or the stream is another run's.
+func (s *Server) reviewSpending(run string) json.RawMessage {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if run != s.stamp {
+		return nil
+	}
+	return s.reviewCost
+}
+
+// withCost is body, a plan or answers, at cost; as it was with either
+// missing, or when it is no object, which is its reader's to refuse.
+func withCost(body, cost json.RawMessage) json.RawMessage {
+	var fields map[string]json.RawMessage
+	if len(body) == 0 || cost == nil || json.Unmarshal(body, &fields) != nil || fields == nil {
+		return body
+	}
+	fields["cost"] = cost
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return body
+	}
+	return out
+}
+
+// reviewSpent keeps cost as what the review of run's plan has left it at,
+// and adds it to the stream after that run, for every tab and reload to
+// take. Not once the stream is another run's: that plan is gone from it.
+func (s *Server) reviewSpent(run string, cost any) {
+	raw, err := json.Marshal(cost)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err != nil || run == "" || run != s.stamp {
+		return
+	}
+	s.reviewCost = raw
+	s.appendReviewCostLocked(raw)
+}
+
+func (s *Server) appendReviewCostLocked(cost json.RawMessage) {
+	line, _ := json.Marshal(struct {
+		Type string          `json:"type"`
+		Plan string          `json:"plan"`
+		Cost json.RawMessage `json:"cost"`
+	}{"review_cost", s.stamp, cost})
+	s.appendLocked(line)
 }
 
 func (s *Server) vision(w http.ResponseWriter, r *http.Request) {

@@ -543,22 +543,64 @@ func webPlan(ctx context.Context, load func() (Deps, error), raw json.RawMessage
 		return nil, err
 	}
 	if key != "" {
-		if p, err = ui.ApplyToPlan(p, key, value); err != nil {
+		edited, err := ui.ApplyToPlan(p, key, value)
+		if err != nil {
 			return nil, err
 		}
-		if p.Report.Images && !p.Instant && !p.Depth.IsInstant() {
-			if err := verifyWebVision(ctx, load); err != nil {
+		if edited.Report.Images && !edited.Instant && !edited.Depth.IsInstant() {
+			checked, spent, err := checkWebVision(ctx, load, edited)
+			if err != nil && !spent {
 				return nil, err
 			}
+			if err != nil {
+				// The plan before the edit, carrying what the probe spent:
+				// a failed probe is billed all the same, and the page keeps
+				// that cost for the run (see web.PlanFunc).
+				before := *p
+				before.Cost = checked.Cost
+				return web.PlanSpent{Plan: reviewedPlan(&before), Cost: before.Cost}, err
+			}
+			if spent {
+				return web.PlanSpent{Plan: reviewedPlan(checked), Cost: checked.Cost}, nil
+			}
+			edited = checked
 		}
+		p = edited
 	}
+	return reviewedPlan(p), nil
+}
+
+// reviewedPlan is p as the review shows it: with the budget per sub-agent
+// and the review's settings.
+func reviewedPlan(p *ui.Plan) any {
 	return struct {
 		*ui.Plan
 		PerTopic int          `json:"per_topic"`
 		Settings []ui.Setting `json:"settings"`
-	}{p, p.PerTopic(), ui.ReviewSettings(p)}, nil
+	}{p, p.PerTopic(), ui.ReviewSettings(p)}
 }
 
+// checkWebVision is the review's image check, under the caps a run launched
+// from the page takes (the configured ones: the page sends no cap flags),
+// counted in the plan's cost.
+func checkWebVision(ctx context.Context, load func() (Deps, error), p *ui.Plan) (*ui.Plan, bool, error) {
+	if load == nil {
+		return p, false, nil
+	}
+	d, err := load()
+	if err != nil {
+		return p, false, err
+	}
+	a, err := pickAssistant(d)
+	if err != nil {
+		return p, false, err
+	}
+	applyBudget(a, d.Config.Budget)
+	return ui.CheckVision(ctx, a, p)
+}
+
+// verifyWebVision is the start screen's image check, made before there is a
+// run.
 func verifyWebVision(ctx context.Context, load func() (Deps, error)) error {
 	if load == nil {
 		return nil

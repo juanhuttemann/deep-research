@@ -9,6 +9,8 @@ let brief = null;
 
 function showBrief(plan) {
   brief = structuredClone(plan);
+  // What the plan's review spent, said in the stream before it was shown.
+  brief.cost = laterCost(brief.cost, reviewCost);
   lastPlanSettings = null;
   // The planner wrote each query and its terms for the name it gave. A
   // renamed sub-topic drops both, as the CLI brief does, unless its query
@@ -142,14 +144,45 @@ async function recheckBriefImages() {
     if (msg) $("brief-msg").textContent = msg;
   }
 }
+// reviewCost is what the review of the plan made at planStamp has spent so
+// far, from the stream's review_cost events.
+let reviewCost = null;
+// laterCost is the later of two costs of one plan: each step and check only
+// adds to it, so the one with more attempts (calls for an older one), then
+// more tokens. An answer to an edit sent before another tab's check carries
+// the cost from before it, and taken as it came it undid that check's.
+function laterCost(a, b) {
+  if (!a || !b) return a || b || null;
+  const n = c => [c.attempts || c.model_calls || 0, (c.input_tokens || 0) + (c.output_tokens || 0)];
+  const [x, y] = [n(a), n(b)];
+  return y[0] > x[0] || y[0] === x[0] && y[1] > x[1] ? b : a;
+}
+// setReviewCost is the plan under review's cost as a check left it.
+function setReviewCost(cost) {
+  brief.cost = laterCost(brief.cost, cost);
+}
+// planFailure reads an /api/plan refusal: plain text, or, for a check that
+// failed after spending (the image check's probe), JSON with the error and
+// the plan carrying that cost, which the run still counts.
+async function planFailure(r) {
+  if ((r.headers.get("Content-Type") || "").startsWith("application/json")) {
+    try {
+      const b = await r.json();
+      return { message: String(b.error || "").trim(), cost: b.plan?.cost || null };
+    } catch {}
+  }
+  return { message: (await r.text()).trim(), cost: null };
+}
 async function applyPlanEdit(key, value) {
   const was = brief;
   if (!was) return false;
   try {
     const r = await fetch("/api/plan", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan: editedPlan(), key: key || "", value: value || "" }) });
+      body: JSON.stringify({ plan: editedPlan(), key: key || "", value: value || "", run: planStamp }) });
     if (!r.ok) {
-      $("brief-msg").textContent = (await r.text()).trim();
+      const failed = await planFailure(r);
+      if (brief === was && failed.cost) setReviewCost(failed.cost);
+      $("brief-msg").textContent = failed.message;
       if (lastPlanSettings) $("review-settings").replaceChildren(...lastPlanSettings.map(st => settingControl(st, "b-", refreshPlan, brief.instant && st.key !== "mode")));
       return false;
     }
@@ -167,6 +200,9 @@ async function applyPlanEdit(key, value) {
     // launched its plan at 2 or 3.
     brief.concurrency = p.concurrency || 0;
     brief.effort = p.effort || "";
+    // The image check's probe is planning the run pays for: its cost comes
+    // back on the plan, and the run counts it once.
+    setReviewCost(p.cost || null);
     if (turned) {
       // The topics as edited here, with what the page knows of each edit
       // (a typed search, the planner's name and search), are kept while
@@ -342,11 +378,18 @@ $("refine-form").onsubmit = ev => {
     if (!plan.sub_topics.length) throw new Error("Keep at least one named sub-topic.");
     if (plan.report?.images) {
       const vr = await fetch("/api/plan", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan, key: "images", value: "on" }) });
-      if (!vr.ok) throw new Error((await vr.text()).trim());
+        body: JSON.stringify({ plan, key: "images", value: "on", run: planStamp }) });
+      if (!vr.ok) {
+        const failed = await planFailure(vr);
+        if (failed.cost && brief === refineFrom) setReviewCost(failed.cost);
+        throw new Error(failed.message);
+      }
+      // What the check spent goes with the plan the change is made from.
+      plan.cost = laterCost(plan.cost, (await vr.json()).cost);
+      if (brief === refineFrom) setReviewCost(plan.cost);
     }
     keepDraft({ refine, plan });
-    const r = await postRun({ plan: await fittingPlan(plan), plan_only: true, refine });
+    const r = await postRun({ plan: await fittingPlan(plan), plan_only: true, refine, reviewed: planStamp });
     if (!r.ok) throw new Error((await r.text()).trim());
   }, failed => { refineFrom = null; keepDraft(null); holdReview(false); $("brief-msg").textContent = failed; });
 };
@@ -368,7 +411,7 @@ $("start").onclick = () => launchOnce(async () => {
     await unlessCancelled(planEdits);
     const plan = editedPlan();
     if (!plan.sub_topics.length) throw new Error("Keep at least one named sub-topic.");
-    const r = await postRun({ plan: await fittingPlan(plan) });
+    const r = await postRun({ plan: await fittingPlan(plan), reviewed: planStamp });
     if (!r.ok) throw new Error((await r.text()).trim());
     clearRevisits();
   } finally { holdReview(false); }
@@ -466,6 +509,8 @@ async function launchPlan(req, answers, msg, handoff) {
     if (!handoff && clarifyFor !== from) return;
     const body = { question: req.question, settings, domains: req.domains || [], plan_only: true, answers };
     if (req.revisit && req.revisit.length) body.revisit = req.revisit;
+    // Answered again from the review: what it spent goes with the answers.
+    if (from && from.review) body.reviewed = planStamp;
     const r = handoff ? await launchAfter(body) : await postRun(body);
     if (r.ok) return;
     text = (await r.text()).trim();

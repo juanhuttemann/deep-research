@@ -321,6 +321,9 @@ func (p *Plan) fromInstant(d DepthMode) *Plan {
 		return np
 	}
 	np := p.Before.clone()
+	// But for what was spent since: put back too, the older cost let the
+	// page's image check probe again past the cap a failed one had crossed.
+	np.Cost = p.Cost
 	if np.Depth.Key != d.Key {
 		np = np.WithDepth(d)
 	}

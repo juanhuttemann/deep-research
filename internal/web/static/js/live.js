@@ -622,7 +622,7 @@ function handle(e) {
     watching = e.watch || "";
     reset(); setRunning(true); drawWatching(); loadSetup();
     planning = !!e.plan_only; madePlan = null; planStamp = e.time; instantRun = false; reshaping = !!e.reshape;
-    clarifying = !!e.clarify_only; asked = null; askedCost = null; refineCost = null; grownNote = ""; runAsked = e;
+    clarifying = !!e.clarify_only; asked = null; askedCost = null; refineCost = null; reviewCost = null; grownNote = ""; runAsked = e;
     refining = planning && !!e.refine;
     holdReview(false);
     if (!refining) { refineFrom = null; keepDraft(null); }
@@ -682,6 +682,16 @@ function handle(e) {
     pushAct(e, e.sub_id, "! " + e.detail);
     break;
   case "done": done(e); break;
+  // What the review of the plan this run made has spent (its image check),
+  // from whichever tab checked: the server puts it after the run, so a
+  // reload or another tab, whose check finds the model cached and spends
+  // nothing, still launches the plan with it.
+  case "review_cost":
+    if (e.plan === planStamp) {
+      reviewCost = laterCost(reviewCost, e.cost);
+      if (brief) brief.cost = laterCost(brief.cost, e.cost);
+    }
+    break;
   }
 }
 setInterval(() => {
@@ -714,7 +724,7 @@ function done(e) {
     if (refineFrom) { brief = refineFrom; refineFrom = null; show("brief"); }
     else { showBrief(draft); $("refine-text").value = runAsked.refine; }
     // The change was billed though it made no plan: the plan carries it on.
-    if (refineCost) brief.cost = refineCost;
+    if (refineCost) brief.cost = laterCost(brief.cost, refineCost);
     $("brief-msg").textContent = e.status === "cancelled" ? "Cancelled; the plan is as it was." : "Could not change the plan (" + (e.detail || e.status) + "); it is as it was.";
     return;
   }

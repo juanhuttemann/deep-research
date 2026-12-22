@@ -188,7 +188,10 @@ run that gathered nothing fails and keeps its checkpoint. A run made in
 steps counts as one: what `--clarify-only`, `--plan-only` or the serve
 page's review spent, handed on with the answers or plan, is where its
 tokens, cost and caps start (sent as a `token` event before the first
-call). A resumed run starts from what its plan cost.
+call). That includes the review's vision probe when images are turned on:
+it runs under the configured caps from what the plan already spent (none
+starts past a cap), and what it spends, failed or not, goes into the
+plan's cost. A resumed run starts from what its plan cost.
 
 A dollar cap can't be enforced on calls with no price (an unpriced model,
 the subscription), and depends on billing fields for OpenCode Go. The run
@@ -1028,7 +1031,9 @@ The research model must recognize a generated pixel challenge before
 planning or research. Successful probes are cached in the configuration
 directory for the selected provider, model and endpoint. Claude Code and
 OpenCode endpoints are declined for image runs. Doctor shows vision status
-and probes when images are enabled. A run may spend one probe request and
+and probes when images are enabled. The serve page's review probes when
+images are turned on there, and counts that request in the plan's cost
+([Spending caps](#spending-caps)). A run may spend one probe request and
 up to twelve visual verdict calls, plus ordinary retry and image download
 time. The run can finish with zero approved images.
 

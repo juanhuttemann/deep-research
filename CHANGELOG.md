@@ -5,6 +5,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- Turning images on in the serve page's review ran the vision probe outside
+  the run's spending caps and left its tokens and cost out of the run's
+  totals. The probe now counts as the plan's planning: it does not start
+  once `max_tokens` or `max_cost_usd` is reached, and what it spends, also
+  when it fails, is carried into the run launched from the review.
+
 ## [0.66.0] - 2026-12-22
 
 ### Added

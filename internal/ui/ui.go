@@ -286,6 +286,44 @@ func (o Options) readyWithVision(ctx context.Context, plan *Plan, stage *agent.S
 	return o.ready(withCost(plan, stage), sink)
 }
 
+// CheckVision verifies that a's model reads images before a run of plan, as
+// the serve page's review does when images are turned on. The probe is
+// planning the run pays for, so it runs as the run's own Plan stage would:
+// a's counters start from what the plan already spent, no probe starts past
+// a cap, and what it spent, succeeded or failed, comes back in the returned
+// plan's cost for the run of it to count once. spent says a probe was
+// attempted, so the plan returned with an error carries its cost. A cached
+// verification makes no call, whatever the caps, and hands plan back as it
+// was: a probe that crossed a cap left every later edit of the review
+// refused.
+func CheckVision(ctx context.Context, a agent.Assistant, plan *Plan) (checked *Plan, spent bool, err error) {
+	if v, ok := a.(interface{ VisionStatus() string }); ok && v.VisionStatus() == "verified" {
+		return plan, false, agent.VerifyVision(ctx, a)
+	}
+	var handed agent.StageStats
+	if plan.Cost != nil {
+		handed = *plan.Cost
+	}
+	if c, ok := a.(interface{ CarrySpending(agent.StageStats) }); ok {
+		c.CarrySpending(handed)
+	}
+	// Refused here rather than by the agent's own check, whose error would
+	// read as a model that cannot see.
+	if s, ok := spendingOf(a); ok {
+		if err := s.Exceeded(); err != nil {
+			return plan, false, fmt.Errorf("images not checked: %w", err)
+		}
+	}
+	stage := agent.NewStage(planStageName, time.Now())
+	stage.Carry(handed)
+	err = agent.VerifyVision(agent.WithStage(ctx, stage), a)
+	stage.End(time.Now())
+	if stage.Stats().Attempts == handed.Attempts {
+		return plan, false, err
+	}
+	return withCost(plan, stage), true, err
+}
+
 func (o Options) ready(plan *Plan, sink *MultiSink) (*Plan, error) {
 	// Checked here as well as by the CLI: the brief and the page's review
 	// can switch a run to instant, and an instant answer is unchecked.

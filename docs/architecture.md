@@ -1162,7 +1162,22 @@ flags. Outside the binary, `drsh settings` prints the same list with each
 option's flag (`Option.Arg`), and the Pi extension builds its tool
 parameters, `/research` flags and settings screen from it. A review change goes through `ui.ApplyToPlan`, from the brief's key
 or the page's `/api/plan`, which also returns the budget, so the page keeps
-no copy of the tiers or the budget rules. A new setting is one entry there,
+no copy of the tiers or the budget rules. Turning images on there runs the
+vision probe through `ui.CheckVision`, as the run's Plan stage: under the
+run's caps, from the plan's cost, with the probe added to it. A probe that
+failed after spending answers 422 with `{"error", "plan"}`, the plan before
+the edit carrying that cost, which the page keeps; a cap reached before
+the probe, or a model that cannot be checked, is a plain 400. A cached
+verification makes no call, at a cap too. A check that spent answers a
+`web.PlanSpent`, and the server appends a `review_cost` event (the plan's
+run, by its start time, and the cost after the check) to the stream after
+that run. The server keeps that cost and is the one place it is counted:
+edits that set something go one at a time, each from the cost the last left
+rather than its tab's, and a launch from the review (`reviewed` names the
+plan's run) waits for a check still out and takes the cost with it. A check
+that waited while a run was launched is refused (409) unspent. Every tab, and
+every reload, replays it after the run's own lines, so a tab whose check
+finds the vision cached still launches the plan with the probe's cost. A new setting is one entry there,
 its flag, and its effect on the run.
 
 ## Layering

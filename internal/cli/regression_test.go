@@ -8,9 +8,11 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/png"
 	"io"
 	"io/fs"
 	"maps"
@@ -19,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -2679,4 +2682,412 @@ func inlineAnswersIn(t *testing.T, detail string) string {
 		t.Fatalf("no inline --answers in the error:\n%s", detail)
 	}
 	return strings.ReplaceAll(strings.Trim(quoted, "'"), `'\''`, "'")
+}
+
+// visionProvider is an OpenAI-compatible endpoint that bills every request
+// 10 in and 8 out and answers the vision probe by reading its pixels, or
+// with a wrong answer while wrong is set. It counts the requests it got.
+type visionProvider struct {
+	url      string
+	requests atomic.Int64
+	wrong    atomic.Bool
+	// hold, when set, keeps each request until the test receives from it.
+	hold chan struct{}
+}
+
+var pngDataURL = regexp.MustCompile(`data:image/png;base64,([A-Za-z0-9+/=]+)`)
+
+func newVisionProvider(t *testing.T) *visionProvider {
+	t.Helper()
+	p := &visionProvider{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p.requests.Add(1)
+		body, _ := io.ReadAll(r.Body)
+		if p.hold != nil {
+			select {
+			case p.hold <- struct{}{}:
+			case <-t.Context().Done(): // a failed test ends, not hangs
+			}
+		}
+		answer := "XXXXXXXX"
+		if m := pngDataURL.FindSubmatch(body); m != nil && !p.wrong.Load() {
+			answer = readChallenge(t, string(m[1]))
+		}
+		usage := `"usage":{"prompt_tokens":10,"completion_tokens":8,"total_tokens":18}`
+		if !strings.Contains(string(body), `"stream":true`) {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprintf(w, `{"id":"1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":%q},"finish_reason":"stop"}],%s}`, answer, usage)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintf(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":%q},\"finish_reason\":\"stop\"}]}\n\n", answer)
+		fmt.Fprintf(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[],%s}\n\n", usage)
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	t.Cleanup(srv.Close)
+	p.url = srv.URL
+	return p
+}
+
+// readChallenge is the probe's eight squares, left to right, as letters.
+func readChallenge(t *testing.T, b64 string) string {
+	data, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		t.Error(err)
+		return ""
+	}
+	im, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Error(err)
+		return ""
+	}
+	var out strings.Builder
+	for i := range 8 {
+		r, g, b, _ := im.At(16+i*32, 16).RGBA()
+		switch {
+		case r > 0 && g > 0:
+			out.WriteByte('Y')
+		case r > 0:
+			out.WriteByte('R')
+		case g > 0:
+			out.WriteByte('G')
+		case b > 0:
+			out.WriteByte('B')
+		}
+	}
+	return out.String()
+}
+
+// reviewLoad is the serve page's load: each call builds a fresh assistant on
+// p, as the page's review does per request, sharing the vision cache in
+// cache, with the configured caps budget.
+func reviewLoad(t *testing.T, p *visionProvider, cache string, budget agent.Budget) func() (Deps, error) {
+	t.Helper()
+	cfg := agent.Config{OpenAIAPIKey: "k", OpenAIBaseURL: p.url, OpenAIModel: "m",
+		ModelCallTimeout: 5 * time.Second, VisionCacheDir: cache, Budget: budget}
+	return func() (Deps, error) {
+		return Deps{Config: config.Config{Config: cfg}, Assistant: func() (agent.Assistant, error) { return agent.New(cfg) }}, nil
+	}
+}
+
+// planningSoFar is a reviewed plan whose planning took 2 calls, 200 tokens
+// in and 40 out, with images off.
+const planningSoFar = `{"question":"How do suspension bridges carry load?","depth":{"key":"quick"},"sub_topics":[{"name":"Cables"}],` +
+	`"cost":{"name":"Plan","wall_ms":1000,"model_calls":2,"attempts":2,"input_tokens":200,"output_tokens":40}}`
+
+// reviewedCost is the plan /api/plan answered with, and its cost.
+func reviewedCost(t *testing.T, got any) (json.RawMessage, *agent.StageStats) {
+	t.Helper()
+	if spent, ok := got.(web.PlanSpent); ok {
+		got = spent.Plan
+	}
+	b, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p struct {
+		Cost *agent.StageStats `json:"cost"`
+	}
+	if err := json.Unmarshal(b, &p); err != nil {
+		t.Fatal(err)
+	}
+	return b, p.Cost
+}
+
+// The serve page's review checked a model's vision when images were turned
+// on with a fresh assistant: no caps, nothing carried from the plan, and
+// the probe's tokens absent from the plan's cost, so the run launched from
+// the review spent past its cap without counting the probe. The probe is
+// now the plan's planning: counted once in the plan and in the run of it,
+// and a cached verification adds nothing.
+func TestServedReviewCountsTheImageCheckOnce(t *testing.T) {
+	p := newVisionProvider(t)
+	cache := t.TempDir()
+	load := reviewLoad(t, p, cache, agent.Budget{MaxTokens: 10_000})
+	got, err := webPlan(context.Background(), load, json.RawMessage(planningSoFar), ui.SettingImages, "on")
+	if err != nil {
+		t.Fatalf("images on: %v", err)
+	}
+	plan, cost := reviewedCost(t, got)
+	if p.requests.Load() != 1 || cost == nil || cost.ModelCalls != 3 || cost.InputTokens != 210 || cost.OutputTokens != 48 {
+		t.Fatalf("after %d requests the plan carries %+v; want the probe added once: 3 calls, 210 in, 48 out", p.requests.Load(), cost)
+	}
+	// Said as spending, for the server to put in the stream every tab reads.
+	if spent, ok := got.(web.PlanSpent); !ok || !sameCost(t, spent.Cost, cost) {
+		t.Fatalf("the check answered %T; want a web.PlanSpent carrying %+v", got, cost)
+	}
+
+	// Verified and cached: checked again (the next edit), it makes no call
+	// and leaves the cost as it was.
+	again, err := webPlan(context.Background(), load, plan, ui.SettingImages, "on")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, c := reviewedCost(t, again); p.requests.Load() != 1 || c == nil || *c != *cost {
+		t.Fatalf("a cached check: %d requests, cost %+v; want no request and %+v", p.requests.Load(), c, *cost)
+	}
+	if _, ok := again.(web.PlanSpent); ok {
+		t.Errorf("a cached check said it spent: %+v", again)
+	}
+
+	launchReviewed(t, p, cache, plan)
+}
+
+// launchReviewed launches plan as the page launches it, and checks that the
+// run's Plan stage counts the review's probe once and that the run does not
+// probe again.
+func launchReviewed(t *testing.T, p *visionProvider, cache string, plan json.RawMessage) {
+	t.Helper()
+	dir := t.TempDir()
+	real, err := agent.New(agent.Config{OpenAIAPIKey: "k", OpenAIBaseURL: p.url, OpenAIModel: "m", ModelCallTimeout: 5 * time.Second, VisionCacheDir: cache})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{DataFile: filepath.Join(dir, "r.jsonl"), Config: agent.Config{ModelCallTimeout: time.Second}}
+	var out bytes.Buffer
+	webRun(func() (Deps, error) { return Deps{Assistant: always(seeingStub{real: real}), Config: cfg}, nil }, dir, io.Discard)(context.Background(), web.Request{Plan: plan}, &out)
+	if !strings.Contains(out.String(), `"complete"`) {
+		t.Fatalf("the reviewed run did not complete:\n%s", out.String())
+	}
+	if ps := stageNamed(runStages(t, dir), "Plan"); p.requests.Load() != 1 || ps == nil || ps.ModelCalls != 3 || ps.InputTokens != 210 || ps.OutputTokens != 48 {
+		t.Errorf("after %d requests the run's Plan stage is %+v; want the planning and the probe once: 3 calls, 210 in, 48 out", p.requests.Load(), ps)
+	}
+}
+
+// A probe that fails is billed too: its cost comes back with the plan from
+// before the edit (images off), for the page to keep and the run to count.
+func TestServedReviewKeepsAFailedImageChecksCost(t *testing.T) {
+	p := newVisionProvider(t)
+	p.wrong.Store(true)
+	load := reviewLoad(t, p, t.TempDir(), agent.Budget{})
+	got, err := webPlan(context.Background(), load, json.RawMessage(planningSoFar), ui.SettingImages, "on")
+	if err == nil {
+		t.Fatal("a wrong answer to the probe verified vision")
+	}
+	if _, ok := got.(web.PlanSpent); !ok {
+		t.Fatalf("the failed check answered %T; want a web.PlanSpent", got)
+	}
+	b, cost := reviewedCost(t, got)
+	if p.requests.Load() != 1 || cost == nil || cost.ModelCalls != 3 || cost.InputTokens != 210 || cost.OutputTokens != 48 {
+		t.Fatalf("after %d requests the failed check handed back %+v; want its billed call added: 3 calls, 210 in, 48 out", p.requests.Load(), cost)
+	}
+	if strings.Contains(string(b), `"images":true`) {
+		t.Errorf("the failed check handed back the plan with images on: %s", b)
+	}
+}
+
+// The probe runs under the run's caps from what the plan already spent:
+// past either cap, none starts, and the review is refused as any edit is,
+// with nothing spent to hand back.
+func TestServedReviewStartsNoImageCheckPastTheCap(t *testing.T) {
+	spent := `"cost":{"name":"Plan","model_calls":2,"attempts":2,"input_tokens":200,"output_tokens":40,"cost_usd":0.5}}`
+	priced := strings.Replace(planningSoFar, planningSoFar[strings.Index(planningSoFar, `"cost":`):], spent, 1)
+	for _, tc := range []struct {
+		name   string
+		budget agent.Budget
+		want   string
+	}{
+		{"tokens", agent.Budget{MaxTokens: 240}, "max_tokens"},
+		{"dollars", agent.Budget{MaxCostUSD: 0.5}, "max_cost_usd"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newVisionProvider(t)
+			load := reviewLoad(t, p, t.TempDir(), tc.budget)
+			got, err := webPlan(context.Background(), load, json.RawMessage(priced), ui.SettingImages, "on")
+			if err == nil || !strings.Contains(err.Error(), tc.want) || got != nil || p.requests.Load() != 0 {
+				t.Fatalf("a check past the cap: %v, %v after %d requests; want the cap's error, no plan, no request", err, got, p.requests.Load())
+			}
+		})
+	}
+}
+
+// Leaving instant puts back the plan it replaced, whose cost was from before
+// instant: a failed probe on the way out was forgotten by the next try,
+// which probed again past the cap. The cost spent since goes with it.
+func TestServedReviewLeavingInstantKeepsTheImageChecksCost(t *testing.T) {
+	p := newVisionProvider(t)
+	p.wrong.Store(true)
+	load := reviewLoad(t, p, t.TempDir(), agent.Budget{MaxTokens: 250})
+	withImages := strings.Replace(planningSoFar, `"cost":`, `"report":{"images":true},"cost":`, 1)
+	got, err := webPlan(context.Background(), load, json.RawMessage(withImages), ui.SettingMode, ui.ModeInstant)
+	if err != nil {
+		t.Fatalf("to instant: %v", err)
+	}
+	instant, _ := reviewedCost(t, got)
+	got, err = webPlan(context.Background(), load, instant, ui.SettingMode, "quick")
+	if err == nil {
+		t.Fatal("a wrong answer to the probe verified vision")
+	}
+	failed, cost := reviewedCost(t, got)
+	if cost == nil || cost.ModelCalls != 3 || cost.InputTokens+cost.OutputTokens != 258 {
+		t.Fatalf("the failed check left the plan at %+v; want 3 calls, 258 tokens", cost)
+	}
+	_, err = webPlan(context.Background(), load, failed, ui.SettingMode, "quick")
+	if err == nil || !strings.Contains(err.Error(), "max_tokens") || p.requests.Load() != 1 {
+		t.Errorf("leaving instant again past the cap: %v after %d requests; want the cap's error and the first request alone", err, p.requests.Load())
+	}
+}
+
+// The probe that crosses the cap is the last call it lets through, and the
+// verification it cached needs no other: checking again, or editing another
+// setting with images on, goes through with no request and the cost as it
+// was. Refused, every later edit of the review failed on the cap.
+func TestServedReviewEditsPastTheCapAfterTheImageCheck(t *testing.T) {
+	p := newVisionProvider(t)
+	load := reviewLoad(t, p, t.TempDir(), agent.Budget{MaxTokens: 250})
+	got, err := webPlan(context.Background(), load, json.RawMessage(planningSoFar), ui.SettingImages, "on")
+	if err != nil {
+		t.Fatalf("images on under the cap: %v", err)
+	}
+	plan, cost := reviewedCost(t, got)
+	if cost == nil || cost.InputTokens+cost.OutputTokens < 250 {
+		t.Fatalf("the probe left the plan at %+v; want it past the 250-token cap", cost)
+	}
+	for _, edit := range [][2]string{{ui.SettingImages, "on"}, {ui.SettingMode, "deep"}} {
+		got, err := webPlan(context.Background(), load, plan, edit[0], edit[1])
+		if err != nil {
+			t.Fatalf("%s=%s past the cap with vision cached: %v", edit[0], edit[1], err)
+		}
+		if _, c := reviewedCost(t, got); p.requests.Load() != 1 || c == nil || *c != *cost {
+			t.Errorf("%s=%s: %d requests, cost %+v; want the probe's one request and %+v", edit[0], edit[1], p.requests.Load(), c, *cost)
+		}
+	}
+}
+
+// Two tabs' checks at once each started from the cost their tab had, and
+// one's was lost; a launch while a check was out took the cost from before
+// it. The server makes the checks one at a time, each from what the last
+// left, and a launch from the review waits for the one out: its run counts
+// every request billed, whatever cost its tab sent.
+func TestServedReviewCountsOverlappingImageChecks(t *testing.T) {
+	p := newVisionProvider(t)
+	p.wrong.Store(true)
+	p.hold = make(chan struct{})
+	dir := t.TempDir()
+	post, stamp, ran := serveReview(t, webPlanHook(reviewLoad(t, p, t.TempDir(), agent.Budget{MaxTokens: 10_000})), dir)
+	check := `{"plan":` + planningSoFar + `,"key":"images","value":"on","run":"` + stamp + `"}`
+
+	first, second := post("/api/plan", check), post("/api/plan", check)
+	<-p.hold
+	<-p.hold // arrives only once the first is answered
+	calls := map[int64]bool{}
+	for _, a := range []answered{<-first, <-second} {
+		var failed struct {
+			Plan struct{ Cost agent.StageStats }
+		}
+		if err := json.Unmarshal([]byte(a.body), &failed); err != nil || a.status != http.StatusUnprocessableEntity {
+			t.Fatalf("a failed check answered %d %s", a.status, a.body)
+		}
+		calls[failed.Plan.Cost.ModelCalls] = true
+	}
+	if !calls[3] || !calls[4] {
+		t.Errorf("the two checks left the plan at %v calls; want 3, then 4", calls)
+	}
+
+	p.wrong.Store(false)
+	third := post("/api/plan", check)
+	for p.requests.Load() < 3 {
+		time.Sleep(time.Millisecond)
+	}
+	launch := post("/api/run", `{"plan":`+planningSoFar+`,"reviewed":"`+stamp+`"}`)
+	select {
+	case a := <-launch:
+		t.Fatalf("launched while a check was out: %d %s", a.status, a.body)
+	case <-time.After(50 * time.Millisecond):
+	}
+	<-p.hold
+	if a := <-third; a.status != http.StatusOK {
+		t.Fatalf("the third check answered %d %s", a.status, a.body)
+	}
+	if a := <-launch; a.status != http.StatusAccepted {
+		t.Fatalf("the launch answered %d %s", a.status, a.body)
+	}
+	<-ran
+	if ps := stageNamed(runStages(t, dir), "Plan"); ps == nil || ps.ModelCalls != 5 || ps.InputTokens != 230 || ps.OutputTokens != 64 {
+		t.Errorf("the run's Plan stage is %+v; want the planning and all 3 checks: 5 calls, 230 in, 64 out", ps)
+	}
+}
+
+// answered is what the server answered a post.
+type answered struct {
+	status int
+	body   string
+}
+
+// serveReview is a real server with a plan under review: post sends it a
+// JSON body from another tab, stamp names the plan's run, and ran gets a
+// value when a launch from the review has ended.
+func serveReview(t *testing.T, plan web.PlanFunc, dir string) (post func(path, body string) <-chan answered, stamp string, ran <-chan struct{}) {
+	t.Helper()
+	cfg := config.Config{DataFile: filepath.Join(dir, "r.jsonl"), Config: agent.Config{ModelCallTimeout: time.Second}}
+	launch := webRun(func() (Deps, error) { return Deps{Assistant: always(stub{}), Config: cfg}, nil }, dir, io.Discard)
+	ended := make(chan struct{}, 1)
+	s := web.New(t.Context(), os.DirFS(dir), func(ctx context.Context, r web.Request, w io.Writer) {
+		if r.PlanOnly {
+			return // its plan is planningSoFar
+		}
+		launch(ctx, r, w)
+		ended <- struct{}{}
+	})
+	s.Plan = plan
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(srv.Close)
+	post = func(path, body string) <-chan answered {
+		out := make(chan answered, 1)
+		go func() {
+			resp, err := http.Post(srv.URL+path, "application/json", strings.NewReader(body))
+			if err != nil {
+				out <- answered{body: err.Error()}
+				return
+			}
+			defer func() { _ = resp.Body.Close() }()
+			b, _ := io.ReadAll(resp.Body)
+			out <- answered{resp.StatusCode, string(b)}
+		}()
+		return out
+	}
+	if a := <-post("/api/run", `{"question":"q","plan_only":true}`); a.status != http.StatusAccepted {
+		t.Fatalf("planning answered %d %s", a.status, a.body)
+	}
+	return post, startTime(t, srv.URL), ended
+}
+
+// startTime is the time on the start line the server at url streams first.
+func startTime(t *testing.T, url string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url+"/api/events", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b := make([]byte, 4096)
+	n, _ := io.ReadAtLeast(resp.Body, b, 40)
+	m := regexp.MustCompile(`"time":"([^"]+)"`).FindSubmatch(b[:n])
+	if m == nil {
+		t.Fatalf("no start line in %q", b[:n])
+	}
+	return string(m[1])
+}
+
+// sameCost is whether cost, as a PlanSpent carries it, is want.
+func sameCost(t *testing.T, cost any, want *agent.StageStats) bool {
+	t.Helper()
+	b, _ := json.Marshal(cost)
+	var got agent.StageStats
+	return json.Unmarshal(b, &got) == nil && got == *want
+}
+
+// seeingStub is the stub assistant with the real one's vision: a run of a
+// plan with images on checks it before it starts.
+type seeingStub struct {
+	stub
+	real agent.Assistant
+}
+
+func (s seeingStub) VerifyVision(ctx context.Context) error { return agent.VerifyVision(ctx, s.real) }
+func (s seeingStub) InspectImage(ctx context.Context, prompt string, data []byte, mime string) (string, error) {
+	return agent.InspectImage(ctx, s.real, prompt, data, mime)
 }
