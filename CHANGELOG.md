@@ -64,6 +64,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   `liteparse_path` set. Not having LiteParse is never a warning.
 - `drsh doctor` refuses arguments it does not know, such as
   `drsh doctor search`. Before, it ignored them.
+- `drsh serve`, `drsh init` and `drsh update` refuse arguments too. Before,
+  `drsh serve old-runs` ignored the folder and served the default one, and
+  `drsh update` with a version installed the latest release. The error of
+  `drsh serve` names `--reports`, which takes the folder.
 
 ### Fixed
 

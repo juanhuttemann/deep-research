@@ -174,6 +174,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	initCmd := &cobra.Command{
 		Use:   "init",
 		Short: "write default config files (to set everything up: drsh setup)",
+		Args:  cobra.NoArgs,
 		RunE:  runInit,
 	}
 	initCmd.Flags().Bool("docker", false, "also write a docker-compose.yml for a local SearXNG")
@@ -449,6 +450,7 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: "launch and audit runs from a page on localhost",
+		Args:  serveNoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := checkBudget(cmd, Deps{}); err != nil {
 				return err
@@ -509,6 +511,16 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 	cmd.Flags().Bool("no-open", false, "do not open the page in the default browser")
 	addServeBudgetFlags(cmd)
 	return cmd
+}
+
+// serveNoArgs refuses arguments. The likely one is a folder of runs, which
+// was once dropped without a word and the default folder served instead, so
+// the error names the flag that takes it.
+func serveNoArgs(_ *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		return nil
+	}
+	return fmt.Errorf("drsh serve takes no arguments, got %q; to serve a folder of runs, use --reports DIR", args[0])
 }
 
 // openPage opens the page in the browser. Failing to is not serve failing:

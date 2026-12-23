@@ -19,6 +19,8 @@ func updateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "update",
 		Short: "install the latest release over this binary",
+		// "drsh update <version>" must be refused, not install the latest.
+		Args: cobra.NoArgs,
 		// No config load: a broken config or a missing key is no reason to
 		// refuse the release that may fix it.
 		RunE: runUpdate,
