@@ -13,9 +13,13 @@ notice when a session starts. Versions before 0.3.0 are listed under
 - A run's result tells Pi's agent what read its pages ("Pages read by:
   firecrawl 13, liteparse 1; 2 kept as search snippets."), and names the
   reader of each page read again from an earlier run.
+- A run's live view shows the estimated cost beside the tokens when drsh knows
+  the model's price.
 
 ### Fixed
 
+- A run on drsh's own configured model shows the tokens it used on its card,
+  with the estimated cost when drsh knows the model's price. It showed neither.
 - A page read again no longer says "reader unknown" when its readers are
   known. With the next drsh it names both; with an older one it says they are
   not both known to be the built-in page reader.

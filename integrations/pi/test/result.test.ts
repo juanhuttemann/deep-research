@@ -17,6 +17,8 @@ test("the digest lists what the fact-check did not confirm, and what was blocked
 	assert.deepEqual(d.blocked.map((b) => b.kind), ["recommendation", "conclusion"]);
 	assert.equal(d.sources, 2);
 	assert.equal(d.cited, 1);
+	assert.deepEqual([d.tokens, d.cost], [1200, 0.0036]);
+	assert.equal(digest({ tokens: 1200 }).cost, undefined, "a model with no known price");
 });
 
 // The card listed every blocked unit in the .json, where the repair pass

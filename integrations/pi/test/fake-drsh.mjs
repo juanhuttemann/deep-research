@@ -8,7 +8,7 @@
 // saves to the checkpoint it resumed), then reports its phase, and exits on
 // SIGINT without a word. FAKE_HANG=torn leaves a checkpoint cut off
 // mid-write, FAKE_HANG=empty one with no plan.
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -138,9 +138,12 @@ if (args[0] === "ask") {
 	process.exit(0);
 }
 
+// FAKE_UNPRICED is a model drsh knows no price for: no cost_usd anywhere.
+const priced = (text) => (process.env.FAKE_UNPRICED ? text.replace(/,\s*"cost_usd":\s*[\d.]+/g, "") : text);
+
 function replay(name, stem = "run") {
 	// A run's files are in its folder, named after it; a checkpoint is not.
-	const text = readFileSync(join(fixtures, name), "utf8")
+	const text = priced(readFileSync(join(fixtures, name), "utf8"))
 		.replaceAll("REPORTS/run/run.", `REPORTS/${stem}/${stem}.`)
 		.replaceAll("REPORTS/run.", `REPORTS/${stem}.`)
 		.replaceAll("REPORTS", reports);
@@ -228,6 +231,6 @@ if (args.includes("--plan-only") && process.env.FAKE_HANG_PLAN) {
 	mkdirSync(folder, { recursive: true });
 	// FAKE_NO_REPORT finishes the run with its report not written.
 	if (!process.env.FAKE_NO_REPORT) writeFileSync(join(folder, `${stem}.md`), "# Report\n\nRust is faster [1].\n");
-	copyFileSync(join(fixtures, process.env.FAKE_JSON ?? "run.json"), join(folder, `${stem}.json`));
+	writeFileSync(join(folder, `${stem}.json`), priced(readFileSync(join(fixtures, process.env.FAKE_JSON ?? "run.json"), "utf8")));
 	replay(fixture, stem);
 }

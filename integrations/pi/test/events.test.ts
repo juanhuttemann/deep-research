@@ -19,6 +19,7 @@ test("a run's events fold into what the progress view shows", () => {
 	assert.equal(s.reads, 2);
 	assert.equal(s.sources, 1);
 	assert.equal(s.tokens, 1200);
+	assert.equal(s.cost, 0.0036);
 	assert.deepEqual(s.errors, ["search failed: rate-limited"]);
 	assert.deepEqual(s.domains.map((d) => d.domain), ["go.dev"]);
 	// The report event moved the run on: the last call's line went with it.
@@ -26,6 +27,16 @@ test("a run's events fold into what the progress view shows", () => {
 	// A limit's line holds until it changes again: it is what the run sends
 	// at once now, not a phase's status.
 	assert.deepEqual(s.throttles, { model: "model calls: 6 at once, down from 8 (rate-limited; pausing 2s)" });
+});
+
+test("a token event with no cost keeps the last one known; a run never priced has none", () => {
+	let s = reduce(initialState(), { type: "token", tokens: 900 });
+	assert.equal(s.cost, undefined);
+	s = reduce(s, { type: "token", tokens: 1000, cost_usd: 0.002 });
+	s = reduce(s, { type: "token", tokens: 1100, sources: 2 });
+	assert.deepEqual([s.tokens, s.cost], [1100, 0.002]);
+	s = reduce(s, { type: "report", tokens: 1300, cost_usd: 0.003 });
+	assert.deepEqual([s.tokens, s.cost], [1300, 0.003]);
 });
 
 test("a line-only URL-suggestion tick updates the topic row while keeping its running state and progress", () => {

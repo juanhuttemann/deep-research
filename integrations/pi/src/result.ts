@@ -68,6 +68,10 @@ export interface Digest {
 	// pdf is the PDF's length in drsh's words ("8 pages, about 10 asked"),
 	// absent for a run that saved no page count.
 	pdf?: string;
+	// tokens and cost are what drsh counted for the run; cost is absent when
+	// it knows no price for the model.
+	tokens?: number;
+	cost?: number;
 	images?: { approved?: { file: string; caption: string; artist: string; license: string }[]; reason?: string };
 }
 
@@ -111,8 +115,9 @@ interface RunJSON {
 	title?: string;
 	depth?: string;
 	confidence?: string;
+	tokens?: number;
 	// cost_usd is the run's estimated cost, absent when drsh knows no price
-	// for the model. Not shown yet.
+	// for the model.
 	cost_usd?: number;
 	error?: string;
 	analysis?: {
@@ -317,6 +322,8 @@ export function digest(raw: unknown): Digest {
 		error: j.error || undefined,
 		oneCluster: oneCluster(j),
 		pdf: pdfNote(j),
+		tokens: j.tokens || undefined,
+		cost: j.cost_usd || undefined,
 		...(j.images ? { images: j.images } : {}),
 	};
 }

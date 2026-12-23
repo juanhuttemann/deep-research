@@ -180,6 +180,10 @@ Each call starts an endpoint on `127.0.0.1`, open only to that call's
 random token, where Pi's model answers drsh. The usage counts in Pi's
 session totals. With a Pi model, drsh needs no key of its own.
 
+On drsh's own configured model (`/research-model`) Pi counts nothing: the
+run's card shows the tokens drsh counted and, when drsh knows the model's
+price, the estimated cost.
+
 ## Development
 
 ```sh

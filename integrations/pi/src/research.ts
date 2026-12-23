@@ -359,6 +359,15 @@ function finish(details: ResearchDetails, o: Outcome, question: string): Pick<Re
 	};
 }
 
+// ownUsage is what drsh counted for a run on its own configured model, which
+// no bridge meters: the saved run's totals, else the event stream's (a run
+// stopped or failed saves none).
+export function ownUsage(d: ResearchDetails): ResearchDetails["usage"] {
+	const g = d.outcome?.digest;
+	const from = g?.tokens ? g : d.state;
+	return from?.tokens ? { tokens: from.tokens, cost: from.cost ?? 0 } : undefined;
+}
+
 // beforeRun records a run that ended before its plan, stopped or failed,
 // with the request that asks it again. It recorded nothing, and
 // /research-resume after a stop while planning said no run had happened.

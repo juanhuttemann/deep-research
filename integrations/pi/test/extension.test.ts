@@ -8,7 +8,7 @@ import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import { getKeybindings, visibleWidth } from "@earendil-works/pi-tui";
 import { initTheme, type Theme } from "@earendil-works/pi-coding-agent";
 import type { SettingsMenu } from "../src/menu.ts";
-import type { ResearchDetails } from "../src/render.ts";
+import { outcomeLines, type ResearchDetails } from "../src/render.ts";
 import { implied, step, valueLabel } from "../src/settings.ts";
 import { events, fakeDrsh, fakeStream, fixture, here, model, plain, serve, settings, type Call } from "./helpers.ts";
 
@@ -3304,5 +3304,41 @@ test("the result of a run that started without asking names the values it went a
 		const r = await f.tools.get("deep_research")!.execute("1", { question: "q", mode: "quick", topics: 4, sources: 20 }, undefined, undefined, ctx);
 		assert.match(r.content[0].text, /quick depth, on drsh's configured model, with 4 sub-topics, 12 pages per topic\. Tell the user/, r.content[0].text.slice(0, 300));
 		assert.doesNotMatch(r.content[0].text.split("\n\n")[0], /20/);
+	});
+});
+
+// drsh's own model answers past the bridge, so nothing in Pi counted the
+// run: its card named neither the tokens nor the cost drsh had recorded.
+test("a run on drsh's own model shows drsh's tokens and cost on its card, the cost only when known", async () => {
+	const used = (d: ResearchDetails) => outcomeLines(d, false, plain).filter((l) => l.startsWith("used "));
+	for (const [env, want] of [
+		[{}, "used 1.2K tokens ($0.0036)"],
+		[{ FAKE_UNPRICED: "1" }, "used 1.2K tokens"],
+		// No run saved: the counts are the event stream's.
+		[{ FAKE_JSON: "settings.json" }, "used 1.2K tokens ($0.0036)"],
+	] as const) {
+		await asking("never", env, async (f) => {
+			const r = await research(f, f.ctx, { answers: [] });
+			assert.deepEqual(used(r.details), [want], `deep_research ${JSON.stringify(env)}`);
+			assert.equal(r.usage, undefined, "Pi's totals count only Pi's models");
+			const sent: { details: ResearchDetails }[] = [];
+			f.pi.sendMessage = (m: unknown) => void sent.push(m as { details: ResearchDetails });
+			await f.commands.get("research")!.handler("--topics 3 how fast is it", uiCtx(f, (_t, options) => options[0]).ctx);
+			const deadline = Date.now() + 10_000;
+			while (!sent.length && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+			assert.deepEqual(used(sent[0].details), [want], `/research ${JSON.stringify(env)}`);
+		});
+	}
+});
+
+// The fake drsh counts 1200 tokens and calls no model: a card that took its
+// count on a Pi model would show it over, or beside, the bridge's.
+test("a run on a Pi model never takes drsh's count beside the bridge's", async () => {
+	await asking("never", {}, async (f) => {
+		const ctx = { ...f.ctx, modelRegistry: { find: () => model, hasConfiguredAuth: () => true, streamSimple: fakeStream(() => ({ text: "" })) } };
+		const r = await research(f, ctx, { answers: [], model: `${model.provider}/${model.id}` });
+		assert.equal(r.details.outcome.status, "complete");
+		assert.equal(r.details.usage, undefined);
+		assert.equal(r.usage.totalTokens, 0, "the bridge's own count");
 	});
 });

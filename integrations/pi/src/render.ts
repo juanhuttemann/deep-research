@@ -30,8 +30,9 @@ export interface ResearchDetails {
 	started?: number;
 	state?: RunState;
 	outcome?: OutcomeDetails;
-	// usage is what a /research run spent, shown on its card: Pi counts a
-	// tool call's usage itself, and the run's, sent as a message, nowhere.
+	// usage is what a run spent, shown on its card, when Pi does not count it
+	// itself: a /research run's, sent as a message, and any run's on drsh's
+	// own model, which Pi never sees. A tool call's on a Pi model is Pi's.
 	usage?: { tokens: number; cost: number };
 }
 
@@ -251,7 +252,7 @@ export function progressLines(d: ResearchDetails, t: Theme, now = Date.now(), o:
 	// Before the run, nothing is searched: "0 searches · 0 pages · 0
 	// sources" under the clarifier and the planner was noise.
 	const counts = d.stage === "run" || d.stage === "done" ? [`${s.searches} searches`, `${s.reads} pages`, `${s.sources} sources`] : [];
-	if (s.tokens) counts.push(`${count(s.tokens)} tokens`);
+	if (s.tokens) counts.push(`${count(s.tokens)} tokens${costText(s.cost ?? 0)}`);
 	if (counts.length) lines.push(t.fg("muted", counts.join(" · ")));
 	// A view saved before notes were kept has none.
 	for (const c of s.checked ?? []) {
@@ -261,7 +262,7 @@ export function progressLines(d: ResearchDetails, t: Theme, now = Date.now(), o:
 }
 
 // costText is a run's cost beside its tokens: none when the estimate is
-// zero (a local model, or one Pi has no price for), where "$0.0000" read
+// zero (a local model, or one with no known price), where "$0.0000" read
 // as a figure, and a bound when it rounds to zero.
 export function costText(cost: number): string {
 	if (!(cost > 0)) return "";

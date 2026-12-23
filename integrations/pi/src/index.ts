@@ -22,7 +22,7 @@ import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, ru
 import type { Question } from "./events.ts";
 import { perTopic, planLines, planRows, planView, subTopicNames, tooMany, withSubTopics, type Plan } from "./plan.ts";
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
-import { declined, research, settingUpSearch, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
+import { declined, ownUsage, research, settingUpSearch, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
 import { runPlain } from "./runner.ts";
 import { accept, configuredSearxng, doctorText, hasSearchOnly, neverAgain, offerText, parseSearchSource, parseVersion, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
 import {
@@ -903,6 +903,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const { value, bridge } = await withEndpoint(ctx, model, signal, (env) =>
 			research({ bin: bin(), settings: s, env, signal, reports, model: label, req, hooks }),
 		);
+		if (!bridge) value.details.usage = ownUsage(value.details);
 		if (value.record && modelName) value.record.model = modelName;
 		// A resume drsh reported nothing of (stopped before it launched, or
 		// while it read the checkpoint) ran on no model: its record tied

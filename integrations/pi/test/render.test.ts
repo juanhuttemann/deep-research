@@ -164,6 +164,15 @@ test("a zero cost is not shown; one that rounds to zero is bounded", () => {
 	assert.equal(costText(1.234), " ($1.23)");
 });
 
+test("the live view gives the estimated cost beside the tokens, and none when unknown", () => {
+	const d = running();
+	const counts = () => progressLines(d, plain, d.started!).find((l) => l.includes(" tokens"));
+	d.state = reduce(d.state!, { type: "token", tokens: 1200 });
+	assert.match(counts()!, / · 1\.2K tokens$/);
+	d.state = reduce(d.state!, { type: "token", tokens: 2300, cost_usd: 0.14 });
+	assert.match(counts()!, / · 2\.3K tokens \(\$0\.14\)$/);
+});
+
 test("a run's files name their folder once; expanded, each path in full", () => {
 	const dir = "/r/2026-run-abc";
 	const paths = [`${dir}/Why-it-went-1f2e.md`, `${dir}/Why-it-went-1f2e.pdf`, `${dir}/Why-it-went-1f2e.json`];

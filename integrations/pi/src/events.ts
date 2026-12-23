@@ -64,7 +64,7 @@ export interface DrshEvent {
 	tokens?: number;
 	sources?: number;
 	// cost_usd is the run's estimated cost (token and report events), absent
-	// when drsh knows no price for the model. Not shown here yet.
+	// when drsh knows no price for the model.
 	cost_usd?: number;
 	sub_id?: string;
 	sub_name?: string;
@@ -110,6 +110,10 @@ export interface RunState {
 	reads: number;
 	sources: number;
 	tokens: number;
+	// cost is the run's estimated cost so far; unset while drsh has given
+	// none (a model with no known price), and in a view saved before it was
+	// kept.
+	cost?: number;
 	// status is the latest transient line: which model is asked, a retry.
 	// A phase change clears it: the line belongs to the call that sent it,
 	// and the fact-check showed the analysis's last line under its own
@@ -173,6 +177,13 @@ function note(notes: string[], n: string): string[] {
 		out.splice(i < 0 ? 0 : i, 1);
 	}
 	return out;
+}
+
+// spent takes an event's running totals. Some of drsh's token events count
+// tokens and carry no cost: the last one known stands.
+function spent(s: RunState, e: DrshEvent): void {
+	if (e.tokens) s.tokens = e.tokens;
+	if (e.cost_usd) s.cost = e.cost_usd;
 }
 
 export function parseLine(line: string): DrshEvent | undefined {
@@ -242,11 +253,12 @@ export function reduce(s: RunState, e: DrshEvent): RunState {
 			s.status = "";
 			s.calls = [];
 			if (e.sources) s.sources = e.sources;
+			spent(s, e);
 			break;
 		case "citation":
 		case "token":
 			if (e.sources) s.sources = e.sources;
-			if (e.tokens) s.tokens = e.tokens;
+			spent(s, e);
 			break;
 		case "info":
 			if (e.transient && e.detail) s.status = e.detail.split("\n")[0];
