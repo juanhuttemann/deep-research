@@ -33,6 +33,9 @@ export function hasSearchOnly(version?: string): boolean {
 export const notNow = "Not now";
 export const neverAgain = "Don't ask again";
 export const accept = "Set up local search";
+export const cancelRun = "Cancel the run";
+export const runAnyway = "Run anyway";
+export const changeEngine = "Change the search engine";
 
 // Search sources, as `drsh settings` names them in search_source: where a
 // run's searches go, read from drsh's configuration with no request.
@@ -62,6 +65,33 @@ export function sourceProblem(source: string): string | undefined {
 	if (source === "off") return "search is off, so the model names pages from memory";
 	if (source === "public_searxng") return "it uses public SearXNG instances, which often refuse a run's searches";
 	return undefined;
+}
+
+// refusedEngines are the upstream engines refusing a SearXNG, with their
+// reasons, read from drsh doctor's search line, or undefined where that is
+// not what failed. The line does not say whose SearXNG it is: a lone public
+// instance's reads the same, so ask only where the source is
+// configuredSearxng. That one is running, and setting one up is no answer. The status before it does not tell: a CAPTCHA alone is
+// "unavailable", as other failures are. drsh has worded one SearXNG's line
+// this way since before `doctor --only search`; for several ("their engines")
+// an older drsh gives only counts, which stay a search that does not work.
+export function refusedEngines(doctor: string): string | undefined {
+	return doctor.match(/^✗ search[ \t].*\b(?:its|their) engines did not answer: (.+?)[ \t\r]*$/m)?.[1];
+}
+
+const refusedText = (engines: string) => `Your SearXNG is running, but its search engines are refusing it right now: ${engines}.`;
+
+// refusedQuestion is asked before a run while they refuse. Cancelling goes
+// first: Enter alone starts nothing.
+export function refusedQuestion(engines: string): { title: string; options: string[] } {
+	const lines = [refusedText(engines), "A run now would have little or no web search. Waiting a few minutes may help."];
+	return { title: lines.join("\n"), options: [cancelRun, runAnyway, changeEngine] };
+}
+
+// refusedNotice is /research-doctor's word on it, where there is no run to
+// ask about. The next step is said here too: a drsh up to 0.72.0 prints none.
+export function refusedNotice(engines: string): string {
+	return `${refusedText(engines)}\nWait a few minutes and try again, enable more engines in SearXNG's settings.yml, or choose another engine: drsh setup search`;
 }
 
 // degoogLine is a search line about a degoog, by where drsh's messages name

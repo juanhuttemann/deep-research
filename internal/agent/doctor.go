@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -494,7 +495,7 @@ func checkSearch(ctx context.Context, cfg Config) Check {
 // searchFix is the next step after a failed search check, by how it failed.
 // It matches the advice a run gives after the same failure.
 func searchFix(err error) string {
-	if fix := tools.DegoogFix(err); fix != "" {
+	if fix := cmp.Or(tools.DegoogFix(err), tools.EnginesDownFix(err)); fix != "" {
 		return fix
 	}
 	switch status := tools.SearchStatus(err); {

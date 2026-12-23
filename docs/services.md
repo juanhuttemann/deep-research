@@ -26,7 +26,9 @@ sources as snippets
 ([configuration.md](configuration.md#research-modes)).
 
 In Pi, where search has nothing of its own, the deep-research extension
-offers to have its agent follow this guide for you.
+offers to have its agent follow this guide for you. Where your SearXNG runs
+and its search engines refuse it, there is nothing to set up: the extension
+says so and asks whether to run anyway.
 
 For SearXNG alone, "local SearXNG in Docker" in `drsh setup search` (or
 `drsh init --docker`) writes a ready `docker-compose.yml` and settings file
@@ -637,6 +639,7 @@ What it does and does not do:
 | Every source is `unverified` | Search is off (`SEARXNG_URL` is `off`) and no URL the model suggested could be fetched: check the network |
 | `no search answered: cannot reach SearXNG at …` | Nothing is listening at `SEARXNG_URL`. Start it (`docker compose up -d`, or `docker start searxng`) or fix the URL; `drsh doctor` checks it |
 | `no search answered (rate-limited)` | Every instance refused. With `auto`, public instances limit bursts; retry later, or run your own SearXNG |
+| `no results, and its engines did not answer: …` | SearXNG is running, and the search engines named refuse it (CAPTCHA, too many requests). Wait a few minutes, enable more engines in its `settings.yml`, or choose another engine with `drsh setup search` |
 | `cannot reach degoog at …` | Nothing is listening at `degoog_url`. Start it (`docker start degoog`) or fix the address |
 | `degoog at …: no web engine is installed or switched on` | Install one: [Install web engines](#install-web-engines) |
 | `degoog at …: no results, and its engines did not answer` | The engines named refused your address. Wait a few minutes, or install more engines |

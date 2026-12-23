@@ -8403,3 +8403,18 @@ func TestNoSearchOnDegoogSaysItsOwnFix(t *testing.T) {
 		}
 	}
 }
+
+// A run stopped because a SearXNG's engines refused it said only
+// "rate-limited"; it now gives the next step doctor does.
+func TestNoSearchSaysWhatToDoWhenTheEnginesRefuse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"results":[],"unresponsive_engines":[["engine a","too many requests"]]}`))
+	}))
+	t.Cleanup(srv.Close)
+	_, searchErr := tools.NewSearXNGClient(srv.URL, 0).Search(context.Background(), "q")
+	f, ok := errors.AsType[*Failure](noSearch("no search answered", searchErr))
+	if !ok || f.Status != "rate-limited" || len(f.Fix) != 1 || f.Fix[0] != upperFirst(tools.EnginesDownFix(searchErr)) || f.Fix[0] == "" {
+		t.Errorf("failure = %+v", f)
+	}
+}

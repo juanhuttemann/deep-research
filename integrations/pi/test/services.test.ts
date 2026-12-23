@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { doctorText, guideURL, hasSearchOnly, parseVersion, searchProblem, setupPrompt, withoutURLSecrets } from "../src/services.ts";
+import { doctorText, guideURL, hasSearchOnly, parseVersion, refusedEngines, searchProblem, setupPrompt, withoutURLSecrets } from "../src/services.ts";
 
 test("parseVersion reads a release, and nothing from a build of the tree", () => {
 	assert.equal(parseVersion("drsh version 0.42.0\n"), "0.42.0");
@@ -120,4 +120,24 @@ test("a SearXNG at an address named degoog is still offered the setup", () => {
 		"unavailable: http://degoog:4444/api: status 502",
 		"unavailable: degoog:4444: search request failed",
 	]) assert.match(searchProblem(`✗ search   ${detail}`) ?? "", /search does not work/, detail);
+});
+
+// The lines are drsh's: one SearXNG's is the same since 0.42.0, with no next
+// step under it up to 0.72.0.
+test("a running SearXNG whose engines refuse it is told from one that does not work", () => {
+	const engines = "engine a (CAPTCHA), engine b (Suspended: too many requests)";
+	for (const line of [
+		`✗ search   rate-limited: http://localhost:8888: no results, and its engines did not answer: ${engines}`,
+		`✗ search   unavailable: http://localhost:8888: no results, and its engines did not answer: ${engines}\n           → wait a few minutes`,
+		`✗ search   rate-limited: all 2 SearXNG instances failed: no results, and their engines did not answer: ${engines}`,
+	]) {
+		const doctor = `✓ model\n${line}\n✓ scraper  direct\n`;
+		assert.equal(refusedEngines(doctor), engines, line);
+	}
+	for (const line of [
+		"✗ search   unreachable: cannot reach SearXNG at http://localhost:8888",
+		"✗ search   rate-limited: http://localhost:8888: status 429",
+		"✗ search   rate-limited: all 2 SearXNG instances failed: 2 rate-limited",
+	]) assert.equal(refusedEngines(line), undefined, line);
+	assert.equal(refusedEngines("✓ search   http://localhost:8888 answered (9 results)"), undefined);
 });

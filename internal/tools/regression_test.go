@@ -2217,3 +2217,54 @@ func TestCanonicalURLMatchesThePagesTable(t *testing.T) {
 		}
 	}
 }
+
+// enginesDownServer is a SearXNG that is up and whose engines all refuse it.
+func enginesDownServer(t *testing.T, unresponsive string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"results":[],"unresponsive_engines":` + unresponsive + `}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// A SearXNG that was up with its engines refusing it failed with no next
+// step, and several of them read "2 rate-limited", as if they had refused:
+// no engine was named.
+func TestEnginesDownNamesTheEnginesAndTheNextStep(t *testing.T) {
+	limited := enginesDownServer(t, `[["engine a","CAPTCHA"],["engine b","Suspended: too many requests"]]`)
+	captcha := enginesDownServer(t, `[["engine a","CAPTCHA"]]`)
+	blocked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) }))
+	t.Cleanup(blocked.Close)
+	for _, tc := range []struct {
+		name, urls string
+		public     bool
+		want       string // the end of the message
+		fix        bool
+	}{
+		{"one", limited, false, "no results, and its engines did not answer: engine a (CAPTCHA), engine b (Suspended: too many requests)", true},
+		{"one, a CAPTCHA alone", captcha, false, "its engines did not answer: engine a (CAPTCHA)", true},
+		{"several, each engine once", limited + "," + captcha, false, "all 2 SearXNG instances failed: no results, and their engines did not answer: engine a (CAPTCHA), engine b (Suspended: too many requests)", true},
+		{"one of them refusing itself", captcha + "," + blocked.URL, false, "all 2 SearXNG instances failed: 1 failed otherwise, 1 blocked", false},
+		{"blocked", blocked.URL, false, "", false},
+		{"public", limited + "," + captcha, true, "all 2 public SearXNG instances failed: 1 rate-limited, 1 failed otherwise", false},
+		{"the only public one", captcha, true, "its engines did not answer: engine a (CAPTCHA)", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := NewSearXNGClient(tc.urls, 0)
+			c.Public = tc.public
+			_, err := c.Search(context.Background(), "q")
+			if err == nil || !strings.HasSuffix(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want it to end %q", err, tc.want)
+			}
+			fix := EnginesDownFix(err)
+			if (fix != "") != tc.fix {
+				t.Errorf("fix = %q, want one: %v", fix, tc.fix)
+			}
+			if tc.fix && (!strings.Contains(fix, "wait a few minutes") || !strings.Contains(fix, "settings.yml") || !strings.Contains(fix, "drsh setup search")) {
+				t.Errorf("fix = %q", fix)
+			}
+		})
+	}
+}

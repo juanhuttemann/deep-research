@@ -1275,6 +1275,105 @@ test("search off or failing is offered too; search that answers is not", async (
 	assert.equal(results[0].details.outcome.status, "complete");
 });
 
+// A SearXNG that was up with its engines refusing it was offered a SearXNG.
+// The user is asked whether to run, and Esc or Enter alone starts nothing.
+const refusedTitle = "Your SearXNG is running, but its search engines are refusing it right now";
+const doctors = (drsh: string[][]) => drsh.filter((a) => a[0] === "doctor").length;
+
+test("engines refusing a running SearXNG: the prompt says so, sets nothing up, and cancelling starts no run", async () => {
+	for (const pick of ["Cancel the run", undefined, "Change the search engine"]) {
+		const { titles, notes, results, prompts, drsh } = await offerRun({ FAKE_SEARCH: "refused" }, { [refusedTitle]: pick as string }, 2);
+		// Asked again by the next run: the refusal passes.
+		const asked = titles.filter((t) => t.startsWith(refusedTitle));
+		assert.equal(asked.length, 2, `${pick}: ${titles.join(" | ")}`);
+		assert.equal(asked[0], `${refusedTitle}: engine a (CAPTCHA), engine b (Suspended: too many requests).\nA run now would have little or no web search. Waiting a few minutes may help.`);
+		assert.equal(titles.length, 2, titles.join(" | "));
+		assert.equal(doctors(drsh), 2);
+		assert.ok(drsh.every(readOnly), JSON.stringify(drsh));
+		assert.equal(prompts.length, 0);
+		assert.equal(results[0].details.outcome.status, "cancelled");
+		assert.match(results[0].content[0].text, pick === "Change the search engine" ? /changing the search engine.*drsh setup search/ : /search engines are refusing it/);
+		assert.equal(notes.some((n) => n.includes("in a terminal: drsh setup search")), pick === "Change the search engine", notes.join(" | "));
+	}
+});
+
+test("Run anyway goes on, and is not asked again that session", async () => {
+	const { titles, results, drsh } = await offerRun({ FAKE_SEARCH: "refused" }, { [refusedTitle]: "Run anyway" }, 2);
+	assert.equal(titles.filter((t) => t.startsWith(refusedTitle)).length, 1, titles.join(" | "));
+	assert.equal(doctors(drsh), 1);
+	for (const r of results) assert.equal(r.details.outcome.status, "complete");
+});
+
+test("Don't ask again for the setup offer silences the refused prompt and its check", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-refused-never-"));
+	try {
+		const runs = join(dir, "runs");
+		await offerRun({ FAKE_SEARCH: "broken", DEEP_RESEARCH_PI_RUNS: runs }, { "Web search has nothing": "Don't ask again" });
+		const next = await offerRun({ FAKE_SEARCH: "refused", DEEP_RESEARCH_PI_RUNS: runs });
+		assert.ok(!next.titles.some((t) => t.startsWith(refusedTitle)), next.titles.join(" | "));
+		assert.equal(doctors(next.drsh), 0);
+		assert.equal(next.results[0].details.outcome.status, "complete");
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("engines refusing: /research cancelled starts nothing, and /research-doctor explains without asking", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-refused-cmd-"));
+	const log = join(dir, "args.log");
+	try {
+		await withEnv({ FAKE_SEARCH: "refused", FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: join(dir, "runs") }, async () => {
+			const f = await load(fakeDrsh);
+			const { ctx, seen } = uiCtx(f, (title, options) => (title.startsWith(refusedTitle) ? options[0] : "▶ Start"));
+			await f.commands.get("research")!.handler("Is Go faster?", ctx);
+			assert.equal(seen.titles.length, 1, seen.titles.join(" | "));
+			assert.ok(logged(log).every(readOnly), JSON.stringify(logged(log)));
+			await f.commands.get("research-doctor")!.handler("", ctx);
+			assert.equal(seen.titles.length, 1, seen.titles.join(" | "));
+			assert.ok(f.notes.some((n) => n.startsWith(`${refusedTitle}: engine a (CAPTCHA)`) && /Wait a few minutes.*settings\.yml.*drsh setup search/s.test(n)), f.notes.join(" | "));
+			assert.equal(f.prompts.length, 0);
+			// The doctor asked nothing, so the next run still does.
+			await f.commands.get("research")!.handler("Is Go faster?", ctx);
+			assert.equal(seen.titles.filter((t) => t.startsWith(refusedTitle)).length, 2, seen.titles.join(" | "));
+			assert.ok(logged(log).every(readOnly), JSON.stringify(logged(log)));
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// Where discovery leaves one public instance, its line reads as the user's own
+// SearXNG refused: /research-doctor said theirs was running and dropped the
+// offer. drsh settings says whose it is; a drsh that does not, keeps the offer.
+test("a lone public instance refused by its engines keeps the doctor's setup offer", async () => {
+	const line = "✗ search   unavailable: https://searx.example: no results, and its engines did not answer: engine a (CAPTCHA)";
+	for (const env of [{ FAKE_SEARCH: "public" }, { FAKE_SEARCH: "refused", FAKE_SOURCE: "none" }] as Record<string, string>[]) {
+		await withEnv({ ...env, FAKE_SEARCH_LINE: line }, async () => {
+			const f = await load(fakeDrsh);
+			const { ctx, seen } = uiCtx(f, () => "Not now");
+			await f.commands.get("research-doctor")!.handler("", ctx);
+			assert.equal(seen.titles.length, 1, JSON.stringify(env));
+			assert.match(seen.titles[0], /^Web search has nothing of its own here: search does not work \(unavailable: https:\/\/searx\.example/);
+			assert.deepEqual(seen.options.get(seen.titles[0]), [["Not now", "Set up local search", "Don't ask again"]]);
+			assert.ok(!f.notes.some((n) => n.startsWith(refusedTitle)), f.notes.join(" | "));
+		});
+	}
+});
+
+// A degoog's refused engines are worded as a SearXNG's are, and neither the
+// SearXNG explanation (it has no settings.yml) nor the setup offer is for it:
+// the doctor's own line has its next step.
+test("a degoog refused by its engines is neither called a SearXNG nor offered one", async () => {
+	const line = "✗ search   unavailable: degoog at http://localhost:4444: no results, and its engines did not answer: engine a (blocked)";
+	await withEnv({ FAKE_SEARCH: "degoog", FAKE_SEARCH_LINE: line }, async () => {
+		const f = await load(fakeDrsh);
+		const { ctx, seen } = uiCtx(f, () => "Not now");
+		await f.commands.get("research-doctor")!.handler("", ctx);
+		assert.deepEqual(seen.titles, []);
+		assert.ok(!f.notes.some((n) => n.startsWith(refusedTitle)), f.notes.join(" | "));
+	});
+});
+
 // With public instances, the offer waited on a full drsh doctor (its query
 // walking public instances, then the model and scraper checks) for up to a
 // minute, with only the footer saying anything. Where drsh's configuration

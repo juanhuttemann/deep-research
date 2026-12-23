@@ -17,6 +17,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   installed, or has its engines refused. `docs/services.md` has how to run it.
 - `drsh settings` gives `search_source` as `configured_degoog` for it.
 
+### Fixed
+
+- When your own SearXNG is running but its search engines refuse it (CAPTCHA,
+  too many requests), `drsh doctor`, and a run stopped because no search
+  answered, now say what to do: wait a few minutes, enable more engines in
+  SearXNG's `settings.yml`, or choose another engine with `drsh setup search`.
+- With several SearXNG addresses in that state, the message names the engines
+  and their reasons instead of counting the instances.
+
 ## [0.72.0] - 2026-12-23
 
 ### Added

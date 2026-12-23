@@ -166,6 +166,11 @@ offers to have Pi set up a local one in Docker or Podman
 "Don't ask again" stops the offer before runs; `/research-doctor` still
 makes it.
 
+If your own SearXNG is running but its search engines refuse it (CAPTCHA, too
+many requests), the extension names them and asks before the run: cancel, run
+anyway, or change the search engine (`drsh setup search` in a terminal).
+"Don't ask again" stops this question too.
+
 drsh's built-in page reader reads HTML and text-based PDFs with nothing to
 install. For PDFs with complex tables or columns, drsh can use
 [LiteParse](https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md#reading-pdfs-with-liteparse-optional)

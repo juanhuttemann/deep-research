@@ -1792,7 +1792,7 @@ func (d *Driver) searchFailure(findings []agent.Finding) error {
 func noSearch(lead string, err error) error {
 	f := &Failure{Problem: lead, Cause: err}
 	status := tools.SearchStatus(err)
-	fix := tools.DegoogFix(err)
+	fix := cmp.Or(tools.DegoogFix(err), tools.EnginesDownFix(err))
 	switch {
 	case fix != "":
 		f.Fix = []string{upperFirst(fix)}

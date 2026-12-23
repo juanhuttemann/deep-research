@@ -3132,3 +3132,20 @@ func TestVisionRetryStopsAtTheSpendingCap(t *testing.T) {
 		t.Errorf("%d probes, want 1", n)
 	}
 }
+
+// doctor printed a SearXNG's refused engines and no next step; a CAPTCHA
+// alone, whose status is "unavailable", is the same case.
+func TestDoctorSaysWhatToDoWhenTheEnginesRefuse(t *testing.T) {
+	for _, why := range []string{"CAPTCHA", "Suspended: too many requests"} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"results":[],"unresponsive_engines":[["engine a","` + why + `"]]}`))
+		}))
+		t.Cleanup(srv.Close)
+		c := CheckSearch(context.Background(), Config{SearXNGURL: srv.URL, ModelCallTimeout: time.Second})
+		want := "wait a few minutes and try again, enable more engines in SearXNG's settings.yml, or choose another engine: drsh setup search"
+		if c.OK || !strings.Contains(c.Detail, "engine a ("+why+")") || c.Fix != want {
+			t.Errorf("%s: %+v", why, c)
+		}
+	}
+}

@@ -20,10 +20,10 @@ const reports = flag("reports") ?? ".";
 
 // FAKE_SEARCH picks where searches go (settings' search_source) and
 // doctor's search line: public instances, off, a configured SearXNG that
-// fails or answers, a degoog, a hosted engine, an invalid setting; by default the
+// fails, has its engines refused or answers, a degoog, a hosted engine, an invalid setting; by default the
 // fixture's, a hosted engine, which is neither checked nor offered.
 // FAKE_SOURCE=none is a drsh too old to print search_source.
-const sources = { public: "public_searxng", off: "off", broken: "configured_searxng", ok: "configured_searxng", degoog: "configured_degoog", hosted: "hosted", invalid: "invalid" };
+const sources = { public: "public_searxng", off: "off", broken: "configured_searxng", refused: "configured_searxng", ok: "configured_searxng", degoog: "configured_degoog", hosted: "hosted", invalid: "invalid" };
 // FAKE_VERSION is what --version prints after "drsh version ", 0.42.0 by
 // default; FAKE_VERSION=fail exits non-zero, as a drsh that cannot say,
 // hang waits for SIGINT, and stuck ignores it.
@@ -118,6 +118,7 @@ const searchLines = {
 	public: "! search   https://searx.example answered (9 results) — a public instance: every query goes to a third party you did not pick",
 	off: "✓ search   off — the model suggests URLs and each is fetched; one that cannot be fetched is unverified",
 	broken: "✗ search   unreachable: cannot reach SearXNG at http://localhost:8888",
+	refused: "✗ search   rate-limited: http://localhost:8888: no results, and its engines did not answer: engine a (CAPTCHA), engine b (Suspended: too many requests)",
 };
 // FAKE_DOCTOR_MS holds doctor back that long, as a search that stalls.
 // FAKE_PIDFILE gets doctor's pid, for a test that checks it was stopped.

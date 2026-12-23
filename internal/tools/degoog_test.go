@@ -118,6 +118,11 @@ func TestDegoogFailuresAreToldApart(t *testing.T) {
 		if !strings.Contains(msg, tc.says) || !strings.Contains(fix, tc.fix) {
 			t.Errorf("%s: %q → %q, want %q → %q", tc.name, msg, fix, tc.says, tc.fix)
 		}
+		// Refused engines are the same error on both, and only one of them has
+		// a settings.yml.
+		if fix := EnginesDownFix(tc.err); fix != "" {
+			t.Errorf("%s: SearXNG's next step for a degoog: %q", tc.name, fix)
+		}
 		if strings.Contains(msg+fix, "dg-secret") || strings.Contains(msg+fix, "dummy-pw") {
 			t.Errorf("%s: a credential is shown: %q", tc.name, msg)
 		}

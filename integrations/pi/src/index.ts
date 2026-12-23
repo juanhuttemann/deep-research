@@ -24,7 +24,7 @@ import { perTopic, planLines, planRows, planView, subTopicNames, tooMany, withSu
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
 import { declined, ownUsage, research, settingUpSearch, stoppedRows, stoppedRuns, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
 import { runPlain } from "./runner.ts";
-import { accept, configuredSearxng, doctorText, hasSearchOnly, neverAgain, offerText, parseSearchSource, parseVersion, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
+import { accept, changeEngine, configuredSearxng, doctorText, hasSearchOnly, neverAgain, offerText, parseSearchSource, parseVersion, refusedEngines, refusedNotice, refusedQuestion, runAnyway, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
 import {
 	completions,
 	describe,
@@ -75,7 +75,23 @@ const installHelp = [
 	"or set DRSH_BIN to its path.",
 ].join("\n");
 
+// SearchFound is what drsh said of search: why it has nothing of its own, or
+// the engines refusing the user's running SearXNG; neither where it works.
+type SearchFound = { problem?: string; refused?: string };
+// searchFound reads it from the doctor's output. source is where searches go:
+// only the user's own SearXNG is "running, but refused". A public instance
+// whose engines refuse, or a drsh that does not say, keeps the setup offer.
+function searchFound(doctor: string, source: string | undefined): SearchFound {
+	const refused = source === configuredSearxng ? refusedEngines(doctor) : undefined;
+	return refused ? { refused } : { problem: searchProblem(doctor) };
+}
+
+// SearchHold is why a run does not start: search is being set up first, or
+// the user called it off.
+type SearchHold = "setup" | { cancelled: string };
+
 // noSearchOfferFile marks "Don't ask again" for the local-search offer,
+// which leaves out the check before a run and all it would ask,
 // beside the runs: the extension's own, as drsh's config is the user's.
 function noSearchOfferFile(): string {
 	return join(dirname(reportsRoot()), "no-search-offer");
@@ -371,13 +387,17 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	let closing = false;
 	// searchOffered: the local-search offer was looked at this session. It
 	// is made once a session: asked before every run, "Not now" was a
-	// question each time.
+	// question each time. A run cancelled because the SearXNG's engines
+	// refused it clears it (askRefused).
 	let searchOffered = false;
 
 	// offerLocalSearch offers, where drsh doctor says search has nothing of
 	// its own, to have the agent set up a local SearXNG before the run that
 	// needs it. Accepted, the setup is handed to the agent (handOff) and
-	// true returned: the run waits for it. Asked of the user only: with no
+	// "setup" returned: the run waits for it. Where the user's SearXNG runs
+	// and its engines refuse it, there is nothing to set up: the user is
+	// asked whether to run at all (askRefused), and a run called off returns
+	// why. undefined is a run that goes on. Asked of the user only: with no
 	// UI nothing is offered. always is the doctor's: the place to set things
 	// up offers each time, from the doctor output it already has. then is
 	// the request's last line, what the agent does once search answers.
@@ -388,16 +408,26 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		signal: AbortSignal | undefined,
 		then: string | undefined,
 		o: { always?: boolean; doctor?: string; named?: string } = {},
-	): Promise<boolean> {
+	): Promise<SearchHold | undefined> {
 		const { always = false, doctor } = o;
-		if ((searchOffered && !always) || !ctx.hasUI || signal?.aborted) return false;
+		if ((searchOffered && !always) || !ctx.hasUI || signal?.aborted) return undefined;
+		const offeredBefore = searchOffered;
 		searchOffered = true;
-		if (!always && existsSync(noSearchOfferFile())) return false;
-		const problem = doctor === undefined ? await searchCheck(ctx, signal) : searchProblem(doctor);
-		if (!problem || signal?.aborted) return false;
+		if (!always && existsSync(noSearchOfferFile())) return undefined;
+		const { problem, refused } = doctor === undefined ? await searchCheck(ctx, signal) : searchFound(doctor, refusedEngines(doctor) && (await searchSource(signal)));
+		if (signal?.aborted) return undefined;
+		if (refused) {
+			if (!always) return askRefused(ctx, signal, refused);
+			ctx.ui.notify(refusedNotice(refused), "warning");
+			// Nothing was asked: the next run still checks, unless one before
+			// was told to run anyway.
+			searchOffered = offeredBefore;
+			return undefined;
+		}
+		if (!problem) return undefined;
 		const q = offerText(problem);
 		const pick = await ctx.ui.select(q.title, q.options, { signal });
-		if (signal?.aborted) return false;
+		if (signal?.aborted) return undefined;
 		if (pick === neverAgain) {
 			try {
 				mkdirSync(dirname(noSearchOfferFile()), { recursive: true });
@@ -407,17 +437,34 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				ctx.ui.notify(`could not save it: ${(err as Error).message}`, "warning");
 			}
 		}
-		if (pick !== accept) return false;
+		if (pick !== accept) return undefined;
 		// The version picks the guide and the check its drsh has. A drsh that
 		// does not say, or says no release (a build of any checkout), gets
 		// main's guide and the full doctor, which every drsh has.
 		const version = await drshVersion(signal);
 		// Stopped while it ran: nothing is handed over, and the run that
 		// waited ends as stopped.
-		if (signal?.aborted) return false;
+		if (signal?.aborted) return undefined;
 		const piModel = o.named !== undefined || choice.kind !== "drsh";
 		handOff(ctx, setupPrompt(bin(), { version, searchOnly: hasSearchOnly(version), piModel }, then));
-		return true;
+		return "setup";
+	}
+
+	// askRefused asks whether to run while the engines behind the user's
+	// SearXNG refuse it, and returns why the run is off, or undefined for one
+	// that goes on. Esc calls it off, as Enter alone does. The refusal passes,
+	// so a run called off leaves the next one to check again; "Run anyway" is
+	// not asked twice in a session.
+	async function askRefused(ctx: ExtensionContext, signal: AbortSignal | undefined, engines: string): Promise<SearchHold | undefined> {
+		const q = refusedQuestion(engines);
+		const pick = await ctx.ui.select(q.title, q.options, { signal });
+		if (pick === runAnyway && !signal?.aborted) return undefined;
+		searchOffered = false;
+		// Stopped at the question: the caller ends the run as stopped.
+		if (signal?.aborted) return undefined;
+		if (pick !== changeEngine) return { cancelled: "the user cancelled it because their SearXNG's search engines are refusing it right now" };
+		ctx.ui.notify("The run was not started. To choose another search engine, run this in a terminal: drsh setup search", "info");
+		return { cancelled: "the user is changing the search engine first, with `drsh setup search` in a terminal" };
 	}
 
 	// drshVersion is the release drsh says it is, or undefined where it says
@@ -433,18 +480,23 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		return v?.code === 0 && !v.aborted ? parseVersion(v.stdout) : undefined;
 	}
 
-	// searchCheck is why search has nothing of its own, from drsh's
+	// searchSource is where drsh's searches go, undefined where it does not
+	// say. Read again, not from the session's cached settings: search set up
+	// (or changed) since the session started is what a run will use.
+	async function searchSource(signal: AbortSignal | undefined): Promise<string | undefined> {
+		const out = await runPlain(bin(), ["settings"], { signal }).catch(() => undefined);
+		return out?.code === 0 ? parseSearchSource(out.stdout) : undefined;
+	}
+
+	// searchCheck is what keeps search from working, from drsh's
 	// configuration where that says (off, public instances), and from one
 	// search for a configured SearXNG, which may be stopped. A drsh too old
 	// to say where its searches go is not checked: the full doctor it took
 	// before held the run up to a minute in silence. /research-doctor still
 	// offers from its own output.
-	async function searchCheck(ctx: ExtensionContext, signal: AbortSignal | undefined): Promise<string | undefined> {
-		const settingsOut = await runPlain(bin(), ["settings"], { signal }).catch(() => undefined);
-		// Read again, not the session's cached settings: search set up (or
-		// changed) since the session started is what the run will use.
-		const source = settingsOut?.code === 0 ? parseSearchSource(settingsOut.stdout) : undefined;
-		if (source !== configuredSearxng) return source === undefined ? undefined : sourceProblem(source);
+	async function searchCheck(ctx: ExtensionContext, signal: AbortSignal | undefined): Promise<SearchFound> {
+		const source = await searchSource(signal);
+		if (source !== configuredSearxng) return { problem: source === undefined ? undefined : sourceProblem(source) };
 		return probeSearch(ctx, signal);
 	}
 
@@ -453,7 +505,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// terminal it is Pi's loader, which Esc skips; nothing else could stop
 	// it from /research, whose command Pi waits on before it reads the next.
 	// Skipped, timed out or failed, it offers nothing and the run goes on.
-	async function probeSearch(ctx: ExtensionContext, signal: AbortSignal | undefined): Promise<string | undefined> {
+	async function probeSearch(ctx: ExtensionContext, signal: AbortSignal | undefined): Promise<SearchFound> {
 		const timeout = AbortSignal.timeout(searchCheckLimit);
 		const check = (skip?: AbortSignal) =>
 			runPlain(bin(), ["doctor", "--only", "search"], { signal: AbortSignal.any([timeout, ...(signal ? [signal] : []), ...(skip ? [skip] : [])]) }).catch(() => undefined);
@@ -462,7 +514,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		if (r?.aborted && timeout.aborted && !signal?.aborted) {
 			ctx.ui.notify(`The search check took over ${Math.round(searchCheckLimit / 1000)}s; the run goes on without it.`, "warning");
 		}
-		return r && !r.aborted ? searchProblem(r.stdout) : undefined;
+		return r && !r.aborted ? searchFound(r.stdout, configuredSearxng) : {};
 	}
 
 	// withLoader runs f under a spinner in place of the editor; Esc aborts
@@ -1098,9 +1150,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				if (!r.review) unattended = { bySetting: g.bySetting, setting: g.setting };
 			} else if (r.kind === "new" && g) {
 				const asked = r.run.question;
-				if (await offerLocalSearch(ctx, abort.signal, "Then call deep_research again with the same arguments.", { named: model })) {
-					return { result: settingUpSearch(asked) };
-				}
+				const held = await offerLocalSearch(ctx, abort.signal, "Then call deep_research again with the same arguments.", { named: model });
+				if (held) return { result: held === "setup" ? settingUpSearch(asked) : declined(asked, held.cancelled) };
 				const { requested } = reread;
 				const chosen = await revisitPages(requested.length ? [] : r.run.revisit ?? [], abort.signal);
 				if (!chosen) return { result: declined(asked, "the run was stopped while its pages to revisit were looked up") };
@@ -2053,6 +2104,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		// Accepted, the research is the agent's to run once search answers:
 		// started now, it would search with what was just found wanting.
 		// The options typed with it go too: the run made then is the one asked.
+		// Called off while the search engines refuse, it ends here.
 		if (await offerLocalSearch(ctx, abort.signal, `Then call deep_research with these arguments: ${JSON.stringify({ question, ...toParams(s, parsed.values), ...(parsed.domains.length ? { domains: parsed.domains } : {}) })}`)) return;
 		if (abort.signal.aborted) return;
 		let run: NewRun = { question, values: parsed.values, domains: parsed.domains };
@@ -2424,7 +2476,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			try {
 				const { r, text } = await runDoctor(ctx, model);
 				pi.sendMessage({ customType: "deep-research-doctor", content: text, display: true });
-				// What it found wanting in search, the agent can set up.
+				// What it found wanting in search, the agent can set up; engines
+				// refusing the user's SearXNG are explained.
 				await offerLocalSearch(ctx, undefined, undefined, { always: true, doctor: r.stdout });
 			} catch (err) {
 				const e = err as NodeJS.ErrnoException;

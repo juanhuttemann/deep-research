@@ -14,6 +14,14 @@ notice when a session starts. Versions before 0.3.0 are listed under
   SearXNG in its place. `/research-doctor` says what to do when the degoog
   does not answer.
 
+### Fixed
+
+- When your SearXNG is running but its search engines refuse it (CAPTCHA, too
+  many requests), Pi no longer offers to set up a SearXNG. It names the
+  engines and asks whether to cancel the run, run anyway or change the search
+  engine. `/research-doctor` explains it and says what to do. "Don't ask
+  again", chosen for the setup offer, silences this question too.
+
 ## [0.22.0] - 2026-12-23
 
 ### Added

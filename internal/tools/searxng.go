@@ -282,8 +282,12 @@ func (e *poolError) benched(in *searxInstance, err error) bool {
 // retry and its canary asked no instance, and a site no engine indexes
 // stayed "search-failed" where a lone instance called it unindexed.
 func (c *SearXNGClient) failed(in *searxInstance, pool bool, err error) error {
-	if _, down := errors.AsType[*enginesDownError](err); pool && !down {
+	ed, down := errors.AsType[*enginesDownError](err)
+	if pool && !down {
 		in.rest(c.clock(), err)
+	}
+	if down {
+		ed.public = c.Public
 	}
 	// An unreachable instance already names itself.
 	if _, named := errors.AsType[*unreachableError](err); !named {
@@ -330,6 +334,11 @@ func (e *poolError) Error() string {
 		who = "public SearXNG instances"
 	}
 	summary := strings.Join(parts, ", ")
+	if !e.public && e.onlyEnginesDown() {
+		// The reader's own instances are all up: counted as "2 rate-limited",
+		// they read as the ones refusing, and no engine was named.
+		summary = "no results, and their engines did not answer: " + strings.Join(e.downEngines(), ", ")
+	}
 	// A query that asked nothing did not fail anywhere: saying "all failed"
 	// for it read as ten fresh refusals each time.
 	if e.skipped == e.total {
@@ -365,6 +374,24 @@ func (e *poolError) onlyEnginesDown() bool {
 		}
 	}
 	return true
+}
+
+// downEngines are the upstream engines the pool's instances named, with their
+// reasons, each said once: instances on one machine are refused alike.
+func (e *poolError) downEngines() []string {
+	var out []string
+	for _, err := range e.errs {
+		ed, ok := errors.AsType[*enginesDownError](err)
+		if !ok {
+			continue
+		}
+		for _, name := range ed.engines {
+			if !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
 }
 
 // failureKind names one instance's failure for the pool's summary, as a
@@ -419,6 +446,28 @@ func PublicSearchRefused(err error) bool {
 		return true
 	}
 	return false
+}
+
+// EnginesDownFix is the next step when the reader's own SearXNG answered but
+// its upstream engines refused it, or "" for any other failure. Starting or
+// installing a SearXNG does not help there: one is running. The status does
+// not tell the case apart, as it is "rate-limited" for some refusals and
+// "unavailable" for others, such as a CAPTCHA. Doctor and a stopped run both
+// give it. A degoog fails with the same enginesDownError and has its own next
+// step (DegoogFix): it has no settings.yml.
+func EnginesDownFix(err error) string {
+	if _, degoog := errors.AsType[*degoogError](err); degoog {
+		return ""
+	}
+	if pe, ok := errors.AsType[*poolError](err); ok {
+		if pe.public || !pe.onlyEnginesDown() {
+			return ""
+		}
+	} else if ed, ok := errors.AsType[*enginesDownError](err); !ok || ed.public {
+		return ""
+	}
+	return "wait a few minutes and try again, enable more engines in SearXNG's settings.yml," +
+		" or choose another engine: drsh setup search"
 }
 
 // candidates is the instance list in the order to try, discovering it first
@@ -680,6 +729,7 @@ type enginesDownError struct {
 	// silent are engines that said they answered and gave no result, where
 	// that can be a refusal too (degoog's, see degoogEmpty).
 	silent []string
+	public bool // the instance is a public one, not the reader's own
 }
 
 func newEnginesDown(unresponsive [][]string) *enginesDownError {
