@@ -40,14 +40,19 @@ In a terminal:
 drsh setup model
 ```
 
-Choose the custom endpoint, enter the base URL, press Enter at the key prompt
-if your server takes none, and pick a model from the list. Then press Enter on
-the review screen to save. `drsh setup search` changes the search.
+For Ollama, choose **Ollama** and pick a model. For the others, choose the
+custom endpoint, enter the base URL, press Enter at the key prompt if your
+server takes none, and pick a model from the list. Then press Enter on the
+review screen to save. `drsh setup search` changes the search.
 
 Or without the menus. The model ID is the one your server lists at `/models`:
 
 ```sh
+# Ollama
+drsh login --provider ollama --model <model>
+# the others
 echo "" | drsh login --provider custom --base-url http://localhost:8080/v1 --model <model> --key-stdin
+# then
 drsh doctor
 ```
 

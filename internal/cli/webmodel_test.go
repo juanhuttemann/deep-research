@@ -323,6 +323,131 @@ func TestModelSwitchRefusesAnotherSite(t *testing.T) {
 	}
 }
 
+// Ollama runs without a key, so the page's menu offers its models with none
+// stored; behind a proxy it may need one, and after `drsh logout ollama`
+// picking it saved a default whose every call was a 401. The server cannot
+// be asked: a proxy may list its models to anyone and still want a key for
+// an answer, and a stopped Ollama says nothing.
+func TestWebModelsRefuseALoggedOutOllamaProxy(t *testing.T) {
+	dir, _, b := savedModelsEnv(t)
+	server := func(key string) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !strings.HasSuffix(r.URL.Path, "/models") && r.Header.Get("Authorization") != "Bearer "+key {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_, _ = w.Write([]byte(`{"data":[{"id":"model-o"}]}`))
+		}))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	local, proxied := server(auth.NoKey), server("sk-proxy")
+	login := func(stdin string, srv *httptest.Server, args ...string) auth.Selection {
+		t.Helper()
+		args = append([]string{"login", "--provider", "ollama", "--model", "model-o", "--base-url", srv.URL + "/v1"}, args...)
+		if out, err := runLoginCLI(t, stdin, args...); err != nil {
+			t.Fatalf("login: %v\n%s", err, out)
+		}
+		sel, _, _ := auth.LoadSelection(dir)
+		return sel
+	}
+	keyless, proxy := login("", local), login("sk-proxy", proxied, "--key-stdin")
+	if err := auth.SaveSelection(dir, b); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runLoginCLI(t, "", "logout", "ollama"); err != nil {
+		t.Fatalf("logout: %v\n%s", err, out)
+	}
+	saved := func(want auth.Selection) {
+		t.Helper()
+		if sel, _, _ := auth.LoadSelection(dir); sel != want {
+			t.Errorf("saved %+v, want %+v", sel, want)
+		}
+	}
+	m := &webModels{load: loadOnChange(config.Fingerprint, LoadDeps)}
+	var se *web.StatusError
+	if _, err := m.pick(modelID(proxy)); !errors.As(err, &se) || !strings.Contains(err.Error(), "drsh login") {
+		t.Errorf("a logged-out proxy: %v, want a refusal naming drsh login", err)
+	}
+	saved(b)
+	local.Close()
+	if _, err := m.pick(modelID(keyless)); err != nil {
+		t.Errorf("a keyless Ollama that is stopped: %v", err)
+	}
+	saved(keyless)
+	// The environment's key for the proxy is one a run would use.
+	t.Setenv("OPENAI_BASE_URL", proxy.BaseURL)
+	t.Setenv("OPENAI_API_KEY", "sk-proxy")
+	if _, err := m.pick(modelID(proxy)); err != nil {
+		t.Errorf("a proxy with its key in the environment: %v", err)
+	}
+	saved(proxy)
+}
+
+// The key for an Ollama's address can be stored under Custom endpoint: a
+// proxy's there must unmark the Ollama picked without one, and the "none"
+// the guide had people store there must neither keep Ollama from being marked
+// nor, left behind, pass for the key of a logged-out proxy.
+func TestWebModelsOllamaAfterALogout(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// logins are the providers logged in to at the one address, with
+		// each one's stdin; "-" gives no --key-stdin.
+		logins  [][2]string
+		logout  string
+		env     string // OPENAI_API_KEY for that address, set before the pick
+		refused bool
+	}{
+		{"a proxy put before it later", [][2]string{{"ollama", "-"}, {"custom", "sk-proxy"}}, "custom", "", true},
+		{"moved from the custom endpoint", [][2]string{{"custom", "\n"}, {"ollama", "-"}}, "custom", "", false},
+		{"a keyless custom login later", [][2]string{{"ollama", "-"}, {"custom", "\n"}}, "custom", "", false},
+		{"a none left under custom", [][2]string{{"custom", "\n"}, {"ollama", "sk-proxy"}}, "ollama", "", true},
+		{"that none before the environment's key", [][2]string{{"custom", "\n"}, {"ollama", "sk-proxy"}}, "ollama", "sk-proxy", true},
+		{"the environment's key alone", [][2]string{{"ollama", "sk-proxy"}}, "ollama", "sk-proxy", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _, b := savedModelsEnv(t)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(`{"data":[{"id":"model-o"}]}`))
+			}))
+			t.Cleanup(srv.Close)
+			for _, l := range tc.logins {
+				args := []string{"login", "--provider", l[0], "--model", "model-o", "--base-url", srv.URL + "/v1"}
+				if l[1] != "-" {
+					args = append(args, "--key-stdin")
+				}
+				if out, err := runLoginCLI(t, l[1], args...); err != nil {
+					t.Fatalf("login %s: %v\n%s", l[0], err, out)
+				}
+			}
+			if err := auth.SaveSelection(dir, b); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := runLoginCLI(t, "", "logout", tc.logout); err != nil {
+				t.Fatalf("logout: %v\n%s", err, out)
+			}
+			if tc.env != "" {
+				t.Setenv("OPENAI_BASE_URL", srv.URL+"/v1")
+				t.Setenv("OPENAI_API_KEY", tc.env)
+			}
+			ollama := auth.Selection{Provider: catalog.Ollama, Transport: "openai", BaseURL: srv.URL + "/v1", Model: "model-o"}
+			m := &webModels{load: loadOnChange(config.Fingerprint, LoadDeps)}
+			_, err := m.pick(modelID(ollama))
+			var se *web.StatusError
+			if refused := errors.As(err, &se); refused != tc.refused || err != nil && !refused {
+				t.Fatalf("pick: %v, want refused %v", err, tc.refused)
+			}
+			want := "model-o"
+			if tc.refused {
+				want = b.Model
+			}
+			if sel, _, _ := auth.LoadSelection(dir); sel.Model != want {
+				t.Errorf("saved %+v, want %s", sel, want)
+			}
+		})
+	}
+}
+
 // drsh logout removes a provider's key and keeps its models among the
 // recent ones: picking one saved a default no run could use.
 func TestWebModelsRefuseALoggedOutProvider(t *testing.T) {

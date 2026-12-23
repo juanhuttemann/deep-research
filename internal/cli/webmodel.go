@@ -115,7 +115,13 @@ func hasKey(dir string, sel auth.Selection) error {
 	if err != nil {
 		return err
 	}
-	if store.HasKeyFor(sel.BaseURL) {
+	// An Ollama not marked keyless was used with a real key, so a "none" left
+	// for its address, stored or set, is not the key it needs.
+	counts := func(key string) bool {
+		return key != "" && (sel.Provider != catalog.Ollama || key != auth.NoKey)
+	}
+	c, _, stored := store.CredentialFor(sel.BaseURL, sel.Provider)
+	if sel.Keyless || counts(c.Key) {
 		return nil
 	}
 	refuse := func(format string, args ...any) error {
@@ -127,7 +133,8 @@ func hasKey(dir string, sel auth.Selection) error {
 		// could leave one that no run can use.
 		return refuse("no key stored for %s, and the environment's cannot be read: %w", sel.Provider, err)
 	}
-	if base, key := cfg.FallbackKey(sel.Transport); key != "" && auth.SameEndpoint(base, sel.BaseURL) {
+	// A run sends the environment's key only with none stored, a "none" too.
+	if base, key := cfg.FallbackKey(sel.Transport); !stored && counts(key) && auth.SameEndpoint(base, sel.BaseURL) {
 		return nil
 	}
 	if sel.Provider != catalog.ClaudeSubscription {

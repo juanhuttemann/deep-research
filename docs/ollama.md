@@ -69,11 +69,9 @@ Once the model has answered something, `ollama ps` shows the size in use under
 drsh setup model
 ```
 
-1. Choose **Custom endpoint**. Typing `custom` finds it.
-2. Enter `http://localhost:11434/v1`.
-3. Press Enter at the key prompt. Ollama needs no key.
-4. Pick `qwen3.5:4b` from the list.
-5. On the review screen, press Enter to check and save. Nothing is saved before
+1. Choose **Ollama**. Typing `ollama` finds it. It needs no key.
+2. Pick `qwen3.5:4b` from the list of models you have pulled.
+3. On the review screen, press Enter to check and save. Nothing is saved before
    this.
 
 drsh then prints `saved` with the path of each file it wrote.
@@ -81,8 +79,19 @@ drsh then prints `saved` with the path of each file it wrote.
 Or do the same in one command:
 
 ```sh
-echo "" | drsh login --provider custom --base-url http://localhost:11434/v1 --model qwen3.5:4b --key-stdin
+drsh login --provider ollama --model qwen3.5:4b
 ```
+
+If Ollama listens on another host or port, add
+`--base-url http://<host>:<port>/v1` to that command, or choose **Custom
+endpoint** in the menus and enter the address.
+
+If Ollama sits behind a proxy that wants a key:
+
+- at `http://localhost:11434/v1`, run `drsh login --new-key` and choose
+  **Ollama**. It asks for the key.
+- at another address, add `--base-url` and `--key-stdin` to the command above
+  and pipe the key in, or choose **Custom endpoint** in the menus.
 
 ## 4. Choose a search
 
@@ -112,7 +121,7 @@ drsh doctor
 Look for these lines:
 
 ```
-✓ model    qwen3.5:4b via localhost answers (key from auth.json)
+✓ model    qwen3.5:4b via localhost answers
 ✓ scraper  direct scraped a page
 ```
 
@@ -181,6 +190,12 @@ drsh audit reports/<run>/<run>.json
 
 **`doctor` cannot reach the model.** Check that Ollama is running and that the
 address ends in `/v1`.
+
+**The model list shows `connection refused`.** Ollama is not running. Start it
+and choose Ollama again.
+
+**Setup says `no models installed in Ollama`.** Pull one
+([step 1](#1-pull-a-model)), then choose Ollama again.
 
 **`ollama serve` says the address is already in use.** Ollama is already
 running. Restart that one with the larger context

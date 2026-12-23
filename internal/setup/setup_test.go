@@ -17,13 +17,14 @@ import (
 var providers = []catalog.Provider{
 	{ID: catalog.ClaudeSubscription, Name: "Claude subscription", Transport: catalog.TransportClaude,
 		BaseURL: catalog.AnthropicBaseURL, NoKey: true, Models: []catalog.Model{{ID: "claude-opus-5-5"}}},
+	{ID: catalog.Ollama, Name: "Ollama", Transport: catalog.TransportOpenAI, BaseURL: catalog.OllamaBaseURL, Local: true},
 	{ID: "openrouter", Name: "OpenRouter", Transport: catalog.TransportOpenAI, BaseURL: "https://openrouter.ai/api/v1",
 		DefaultModel: "openrouter/free",
 		Models: []catalog.Model{{ID: "openrouter/free"}, {ID: "z-ai/glm-5", Name: "GLM 5", ContextWindow: 200000, CostIn: 1, CostOut: 3},
 			{ID: "deepseek/deepseek-v4.1-flash", Name: "DeepSeek: DeepSeek V4.1 Flash"}}},
 	{ID: "deepseek", Name: "DeepSeek", Transport: catalog.TransportOpenAI, BaseURL: "https://api.deepseek.com/v1",
 		Models: []catalog.Model{{ID: "deepseek-v4-flash"}, {ID: "deepseek-v4-pro"}}},
-	{ID: catalog.Custom, Name: "Custom endpoint", Transport: catalog.TransportOpenAI},
+	{ID: catalog.Custom, Name: "Custom endpoint", Transport: catalog.TransportOpenAI, Local: true},
 }
 
 // drive feeds msgs to m. The commands of the two asynchronous steps — the
@@ -82,7 +83,7 @@ func provider(name string) []tea.Msg { return steps(typed(name), one(enterKey)) 
 // lacks, and none of another provider's.
 func TestProviderThenItsModels(t *testing.T) {
 	m := New(Options{Providers: providers})
-	want := "Claude subscription,OpenRouter,DeepSeek,Custom endpoint"
+	want := "Claude subscription,Ollama,OpenRouter,DeepSeek,Custom endpoint"
 	if got := strings.Join(shownRows(m), ","); got != want {
 		t.Fatalf("first step rows = %s, want %s", got, want)
 	}
@@ -206,8 +207,8 @@ func storedAt(id, base string) func(string) (string, bool) {
 }
 
 func TestCustomEndpointListsItsModels(t *testing.T) {
-	m := New(Options{Providers: providers, ListModels: func(_ context.Context, base, key string) ([]string, error) {
-		if base != "http://gpu:8000/v1" || key != NoKey {
+	m := New(Options{Providers: providers, ListModels: func(_ context.Context, sel auth.Selection, key string) ([]string, error) {
+		if sel.BaseURL != "http://gpu:8000/v1" || key != NoKey {
 			return nil, errors.New("wrong endpoint or key")
 		}
 		return []string{"qwen3.8-27b"}, nil
@@ -236,6 +237,84 @@ func TestMovedCustomEndpointAsksForAKey(t *testing.T) {
 	m = drive(t, New(opts), steps(typed("custom"), one(enterKey), one(enterKey))...)
 	if m.step == stepKey || m.baseURL != "http://old:8000/v1" {
 		t.Errorf("stored endpoint asked for a key again (step %d, %s)", m.step, m.baseURL)
+	}
+}
+
+// ollamaLister is a ListModels that serves one model and records the
+// endpoint and key it was asked with.
+func ollamaLister(asked *[]string) func(context.Context, auth.Selection, string) ([]string, error) {
+	return func(_ context.Context, sel auth.Selection, key string) ([]string, error) {
+		*asked = append(*asked, sel.Provider+" "+sel.BaseURL+" "+key)
+		return []string{"qwen3.5:4b"}, nil
+	}
+}
+
+// TestOllamaListsItsModelsAtOnce: picking Ollama asks for neither a URL nor
+// a key, and its row says so without taking the default highlight.
+func TestOllamaListsItsModelsAtOnce(t *testing.T) {
+	var asked []string
+	m := New(Options{Providers: providers, ListModels: ollamaLister(&asked)})
+	if it, _ := m.list.selected(); it.id != catalog.ClaudeSubscription {
+		t.Errorf("highlighted row = %q, want the first one unchanged", it.id)
+	}
+	view := ansi.Strip(m.render())
+	if !strings.Contains(view, "local server at localhost:11434") || !strings.Contains(view, "✓ no key needed") {
+		t.Errorf("Ollama's row does not say what it is:\n%s", view)
+	}
+	m = drive(t, m, provider("ollama")...)
+	if m.step != stepModel || strings.Join(shownRows(m), ",") != "qwen3.5:4b" {
+		t.Fatalf("step %d, rows %v; want Ollama's models", m.step, shownRows(m))
+	}
+	if want := "ollama http://localhost:11434/v1 "; len(asked) != 1 || asked[0] != want {
+		t.Errorf("listed with %q, want %q once", asked, want)
+	}
+	if v := ansi.Strip(m.render()); !strings.Contains(v, "Ollama · choose a model") {
+		t.Errorf("model step does not name Ollama:\n%s", v)
+	}
+	m = drive(t, m, enterKey)
+	want := auth.Selection{Provider: "ollama", Transport: "openai", BaseURL: "http://localhost:11434/v1", Model: "qwen3.5:4b"}
+	if res, ok := m.Result(); !ok || res.Selection != want || res.Key != "" {
+		t.Errorf("result = %+v, %v", res, ok)
+	}
+}
+
+// TestOllamaNewKey: login --new-key asks for the key before the models,
+// which may need it; Enter there means none.
+func TestOllamaNewKey(t *testing.T) {
+	for typedKey, want := range map[string]string{"sk-proxy": "sk-proxy", "": NoKey} {
+		var asked []string
+		m := New(Options{Providers: providers, NewKey: true, ListModels: ollamaLister(&asked),
+			StoredEndpoint: storedAt(catalog.Ollama, catalog.OllamaBaseURL)})
+		m = drive(t, m, provider("ollama")...)
+		if m.step != stepKey || !strings.Contains(m.render(), "Enter for none") {
+			t.Fatalf("step = %d, want the optional key prompt:\n%s", m.step, m.render())
+		}
+		m = drive(t, m, steps(typed(typedKey), one(enterKey), one(enterKey))...)
+		if res, ok := m.Result(); !ok || res.Key != want || !strings.HasSuffix(asked[0], " "+want) {
+			t.Errorf("typed %q: key %q, ok %v, listed with %q", typedKey, res.Key, ok, asked)
+		}
+	}
+}
+
+// TestOllamaNotRunning: the connection error is shown and a model ID can
+// still be typed; the check then reports the failure, and "pick another
+// model" lists again.
+func TestOllamaNotRunning(t *testing.T) {
+	lists := 0
+	refused := errors.New("connection refused")
+	m := New(Options{Providers: providers,
+		ListModels: func(context.Context, auth.Selection, string) ([]string, error) { lists++; return nil, refused },
+		Check:      func(context.Context, auth.Selection, string) error { return refused }})
+	m = drive(t, m, provider("ollama")...)
+	if m.step != stepModel || !strings.Contains(m.render(), "connection refused") {
+		t.Fatalf("step = %d, want the model step with the error:\n%s", m.step, m.render())
+	}
+	m = drive(t, m, steps(typed("qwen3.5:4b"), one(enterKey))...)
+	if m.step != stepCheckFailed || m.model != "qwen3.5:4b" {
+		t.Fatalf("step = %d, model %q; want the failed check", m.step, m.model)
+	}
+	if m = drive(t, m, typed("m")...); m.step != stepModel || lists != 2 {
+		t.Errorf("pick another model: step %d after %d listings, want a second listing", m.step, lists)
 	}
 }
 
@@ -331,8 +410,8 @@ func TestKeyDoesNotFollowToAnotherProvider(t *testing.T) {
 func TestCustomKeyDoesNotFollowToAnotherURL(t *testing.T) {
 	var listedWith []string
 	opts := Options{Providers: providers, StoredEndpoint: storedAt(catalog.Custom, "http://b:8000/v1"),
-		ListModels: func(_ context.Context, base, key string) ([]string, error) {
-			listedWith = append(listedWith, base+"="+key)
+		ListModels: func(_ context.Context, sel auth.Selection, key string) ([]string, error) {
+			listedWith = append(listedWith, sel.BaseURL+"="+key)
 			return []string{"m"}, nil
 		}}
 	m := New(opts)
@@ -408,7 +487,7 @@ func TestModelScreensFit80Columns(t *testing.T) {
 
 	longest := map[string]string{}
 	for _, p := range embedded {
-		if p.ID == catalog.Custom {
+		if p.Local {
 			continue
 		}
 		m := drive(t, New(Options{Providers: embedded}), size)
@@ -432,8 +511,10 @@ func TestModelScreensFit80Columns(t *testing.T) {
 
 	fail := errors.New("401 Unauthorized: the key was rejected by " + longURL + " for model " + longModel)
 	custom := Options{Providers: embedded,
-		ListModels: func(context.Context, string, string) ([]string, error) { return []string{longModel, "small"}, nil },
-		Check:      func(context.Context, auth.Selection, string) error { return fail }}
+		ListModels: func(context.Context, auth.Selection, string) ([]string, error) {
+			return []string{longModel, "small"}, nil
+		},
+		Check: func(context.Context, auth.Selection, string) error { return fail }}
 	m = drive(t, New(custom), steps(one(size), typed("custom endpoint"), one(enterKey))...)
 	fits(t, "base URL", m.render(), width, "custom endpoint")
 	m = drive(t, m, steps(typed(longURL), one(enterKey))...)

@@ -31,14 +31,15 @@ func loginCmd() *cobra.Command {
 		Long: "Pick a provider and model, paste the API key (shown as asterisks) and store it in\n" +
 			"auth.json, readable only by you. The stored key wins over OPENAI_API_KEY and\n" +
 			"ANTHROPIC_API_KEY, which remain the fallback.\n\n" +
-			"Without a terminal: echo \"$KEY\" | drsh login --provider openrouter --model openrouter/free --key-stdin",
+			"Without a terminal: echo \"$KEY\" | drsh login --provider openrouter --model openrouter/free --key-stdin\n" +
+			"Ollama needs no key: drsh login --provider ollama --model <id>",
 		Args: cobra.NoArgs,
 		RunE: runLogin,
 	}
 	cmd.Flags().Bool("new-key", false, "ask for the key even when one is stored for the provider")
-	cmd.Flags().String("provider", "", "provider ID, for a scripted login (with --key-stdin)")
+	cmd.Flags().String("provider", "", "provider ID, for a scripted login (with --model, and --key-stdin to give a key)")
 	cmd.Flags().String("model", "", "model ID, for a scripted login")
-	cmd.Flags().String("base-url", "", "endpoint of the custom provider, for a scripted login")
+	cmd.Flags().String("base-url", "", "endpoint of the custom provider, or of ollama when not on localhost:11434, for a scripted login")
 	cmd.Flags().Bool("key-stdin", false, "read the key from stdin instead of asking for it")
 	return cmd
 }
@@ -146,7 +147,7 @@ func pickAndSaveTo(cmd *cobra.Command, out, errOut io.Writer, opts setup.Options
 	opts.Check = func(ctx context.Context, sel auth.Selection, key string) error {
 		return checkSelection(ctx, st, sel, key)
 	}
-	opts.ListModels = agent.ListModels
+	opts.ListModels = modelLister(st)
 	res, ok, err := setup.Run(ctx, opts)
 	if err != nil || !ok {
 		return err
@@ -165,17 +166,7 @@ func isTerminal(v any) bool {
 // the new key, or the one a run would use — stored, else the environment's
 // when it is for that endpoint.
 func checkSelection(ctx context.Context, st loginState, sel auth.Selection, key string) error {
-	var err error
-	if key == "" {
-		key, _, err = st.store.KeyFor(sel.BaseURL, sel.Provider)
-		if base, envKey := st.env.FallbackKey(sel.Transport); key == "" && auth.SameEndpoint(base, sel.BaseURL) {
-			key = envKey
-		}
-	} else {
-		// A "!command" key is checked with what it prints, as a run uses
-		// it; sent as typed it is a certain 401.
-		key, err = auth.Resolve(key)
-	}
+	key, err := requestKey(st, sel, key)
 	if err != nil {
 		return err
 	}
@@ -183,7 +174,90 @@ func checkSelection(ctx context.Context, st loginState, sel auth.Selection, key 
 	if !c.OK {
 		return errors.New(c.Detail)
 	}
-	return nil
+	if sel.Provider == catalog.Ollama {
+		// The check above passes on any answer, and an Ollama with nothing
+		// pulled answers with an empty list: no model could run there.
+		_, err = listModels(ctx, sel, key)
+	}
+	return err
+}
+
+// errNoOllamaModels is an Ollama that runs but has nothing to run.
+var errNoOllamaModels = errors.New("no models installed in Ollama; pull one first: ollama pull <model>")
+
+// listModels lists what sel's local server serves, asked with key as it is.
+// An empty list is an error for Ollama, which lists all it has; another
+// server may serve models it does not list.
+func listModels(ctx context.Context, sel auth.Selection, key string) ([]string, error) {
+	ids, err := agent.ListModels(ctx, sel.BaseURL, key)
+	if err == nil && len(ids) == 0 && sel.Provider == catalog.Ollama {
+		err = errNoOllamaModels
+	}
+	return ids, err
+}
+
+// requestKey is the key to send to sel's endpoint: the one just entered, or
+// with none the one a run would use.
+func requestKey(st loginState, sel auth.Selection, key string) (string, error) {
+	if key != "" {
+		// A "!command" key is checked with what it prints, as a run uses
+		// it; sent as typed it is a certain 401.
+		return auth.Resolve(key)
+	}
+	key, _, err := st.store.KeyFor(sel.BaseURL, sel.Provider)
+	if key == "" && err == nil {
+		key = envKeyAt(st, sel)
+	}
+	if key == "" && err == nil && sel.Provider == catalog.Ollama {
+		key = setup.NoKey
+	}
+	return key, err
+}
+
+// saveSelection writes res's selection to model.json. An Ollama used with
+// no key, or with a "none" that stands for that, is marked as one that runs
+// without; a real key clears the mark from every model at its address.
+func saveSelection(st loginState, res setup.Result) error {
+	sel, key := res.Selection, usedKey(st, res)
+	sel.Keyless = sel.Provider == catalog.Ollama && (key == "" || key == setup.NoKey)
+	if key != "" && key != setup.NoKey {
+		if err := auth.UnmarkKeyless(st.dir, sel.BaseURL); err != nil {
+			return err
+		}
+	}
+	return auth.SaveSelection(st.dir, sel)
+}
+
+// usedKey is the key requestKey gives for res, as it is stored: a command
+// that prints it is not run. "" is no key at all.
+func usedKey(st loginState, res setup.Result) string {
+	if res.Key != "" {
+		return res.Key
+	}
+	if c, _, ok := st.store.CredentialFor(res.Selection.BaseURL, res.Selection.Provider); ok {
+		return c.Key
+	}
+	return envKeyAt(st, res.Selection)
+}
+
+// envKeyAt is the environment's key when it goes to sel's endpoint, else "".
+func envKeyAt(st loginState, sel auth.Selection) string {
+	if base, key := st.env.FallbackKey(sel.Transport); auth.SameEndpoint(base, sel.BaseURL) {
+		return key
+	}
+	return ""
+}
+
+// modelLister lists a local server's models with the key its check would
+// use: one behind a proxy that wants a key lists nothing without it.
+func modelLister(st loginState) func(context.Context, auth.Selection, string) ([]string, error) {
+	return func(ctx context.Context, sel auth.Selection, key string) ([]string, error) {
+		key, err := requestKey(st, sel, key)
+		if err != nil {
+			return nil, err
+		}
+		return listModels(ctx, sel, key)
+	}
 }
 
 // selectionConfig is the agent config a run on sel would get.
@@ -208,7 +282,7 @@ func save(out, errOut io.Writer, st loginState, res setup.Result) error {
 			return fmt.Errorf("store key: %w", err)
 		}
 	}
-	if err := auth.SaveSelection(st.dir, sel); err != nil {
+	if err := saveSelection(st, res); err != nil {
 		return fmt.Errorf("save selection: %w", err)
 	}
 	fmt.Fprintf(out, "using %s · %s\n", sel.Provider, sel.Model)
@@ -266,10 +340,11 @@ func scriptedLogin(cmd *cobra.Command, providerID string) error {
 	if !ok {
 		return fmt.Errorf("unknown provider %q; known: %s", providerID, providerIDs(st.providers))
 	}
-	if p.ID == catalog.Custom {
-		if p.BaseURL, _ = cmd.Flags().GetString("base-url"); p.BaseURL == "" {
-			return errors.New("login --provider custom needs --base-url")
-		}
+	if base, _ := cmd.Flags().GetString("base-url"); p.Local && base != "" {
+		p.BaseURL = base
+	}
+	if p.BaseURL == "" {
+		return errors.New("login --provider custom needs --base-url")
 	}
 	key, err := scriptedKey(cmd.InOrStdin(), fromStdin, p)
 	if err != nil {
@@ -296,7 +371,7 @@ func scriptedKey(in io.Reader, fromStdin bool, p catalog.Provider) (string, erro
 	switch {
 	case key != "":
 		return key, nil
-	case p.ID == catalog.Custom:
+	case p.Local:
 		// A local server without a key, as the picker's empty answer.
 		return setup.NoKey, nil
 	}

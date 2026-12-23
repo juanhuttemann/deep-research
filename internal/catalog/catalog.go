@@ -38,6 +38,7 @@ const (
 // IDs of the entries this package adds to Catwalk's.
 const (
 	ClaudeSubscription = "claude-subscription"
+	Ollama             = "ollama"
 	Custom             = "custom"
 	AnthropicID        = "anthropic"
 	OpenRouterID       = "openrouter"
@@ -49,6 +50,9 @@ const (
 	AnthropicBaseURL = "https://api.anthropic.com"
 )
 
+// OllamaBaseURL is where Ollama listens unless it was told otherwise.
+const OllamaBaseURL = "http://localhost:11434/v1"
+
 // Provider is one entry in the picker.
 type Provider struct {
 	ID           string
@@ -59,6 +63,9 @@ type Provider struct {
 	Models       []Model
 	// NoKey marks an entry that runs without a key (Claude Code).
 	NoKey bool
+	// Local marks a server of the user's own: its models come from its
+	// /models, not from the catalog, and it may take no key.
+	Local bool
 }
 
 // Model is one model a provider serves. Prices are dollars per million
@@ -110,7 +117,7 @@ func Parse(b []byte) ([]Provider, error) {
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return nil, fmt.Errorf("catalog: %w", err)
 	}
-	out := []Provider{claudeSubscription()}
+	out := []Provider{claudeSubscription(), ollama()}
 	for _, p := range raw {
 		if pr, ok := convert(p); ok {
 			out = append(out, pr)
@@ -162,12 +169,22 @@ func claudeSubscription() Provider {
 	}
 }
 
+func ollama() Provider {
+	return Provider{
+		ID: Ollama, Name: "Ollama",
+		Transport: TransportOpenAI, BaseURL: OllamaBaseURL, Local: true,
+	}
+}
+
 func custom() Provider {
 	return Provider{
 		ID: Custom, Name: "Custom endpoint",
-		Transport: TransportOpenAI,
+		Transport: TransportOpenAI, Local: true,
 	}
 }
+
+// ownEntries is how many providers Parse adds to Catwalk's.
+const ownEntries = 3
 
 // Find returns the provider with id.
 func Find(ps []Provider, id string) (Provider, bool) {
@@ -219,7 +236,7 @@ func parsed(b []byte) []Provider {
 		return Embedded()
 	}
 	ps, err := Parse(b)
-	if err != nil || len(ps) <= 2 {
+	if err != nil || len(ps) <= ownEntries {
 		return Embedded()
 	}
 	if a, ok := Find(ps, AnthropicID); ok {

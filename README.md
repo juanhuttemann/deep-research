@@ -196,10 +196,10 @@ to three URLs and drsh keeps only the pages that load
 
 `drsh setup model` lists OpenRouter, OpenAI, Anthropic and other compatible
 providers (from [Catwalk](https://github.com/charmbracelet/catwalk)'s catalog),
-your Claude subscription through Claude Code, and a custom endpoint for a
-[local model server](https://drsh.app/docs/local-models/) such as
-[Ollama](https://drsh.app/docs/ollama/). With a local model, web searches and
-page downloads still leave your machine.
+your Claude subscription through Claude Code,
+[Ollama](https://drsh.app/docs/ollama/), and a custom endpoint for any other
+[local model server](https://drsh.app/docs/local-models/). With a local model,
+web searches and page downloads still leave your machine.
 
 The default, `openrouter/free`, costs nothing and picks a free model per
 request, so every report records which model answered. Free models are capped

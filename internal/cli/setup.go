@@ -211,7 +211,7 @@ func pickerOptions(st loginState, prev setup.Result) setup.Options {
 	opts.Check = func(ctx context.Context, sel auth.Selection, key string) error {
 		return checkSelection(ctx, st, sel, key)
 	}
-	opts.ListModels = agent.ListModels
+	opts.ListModels = modelLister(st)
 	return opts
 }
 
@@ -557,9 +557,9 @@ func writeSetup(st loginState, d setupDraft, cfgFile *config.PendingFile) (wrote
 			return wrote, fmt.Errorf("docker files: %w", err)
 		}
 	}
-	if sel := d.model.Selection; sel.Model != "" {
+	if d.model.Selection.Model != "" {
 		p := filepath.Join(st.dir, auth.ModelFile)
-		if err := auth.SaveSelection(st.dir, sel); err != nil {
+		if err := saveSelection(st, d.model); err != nil {
 			return wrote, fmt.Errorf("%s: %w", p, err)
 		}
 		wrote = append(wrote, p)

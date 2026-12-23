@@ -426,6 +426,12 @@ func applyKeys(cfg *Config, store *auth.Store, sel auth.Selection) error {
 	}
 	if key == "" {
 		source = ""
+		if sel.Provider == catalogOllama && auth.SameEndpoint(sel.BaseURL, base) {
+			// Ollama takes no key. This is not stored at login: there it
+			// would hide the key of a proxy put before Ollama since, or
+			// replace the one of an Ollama at another address.
+			key = auth.NoKey
+		}
 	}
 	cfg.KeySource = source
 	if cfg.Provider == "claude" {
@@ -499,6 +505,9 @@ func fallbackFor(f fallbackKey, v *viper.Viper, keyName string, envNames ...stri
 // catalogClaudeSubscription is catalog.ClaudeSubscription; config does not
 // import the catalog for one string.
 const catalogClaudeSubscription = "claude-subscription"
+
+// catalogOllama is catalog.Ollama, for the same reason.
+const catalogOllama = "ollama"
 
 // AuthDir is the config directory, where `drsh login` keeps auth.json and
 // model.json too: DEEP_RESEARCH_CONFIG_DIR when set, else the per-user one.

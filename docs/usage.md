@@ -921,21 +921,24 @@ drsh logout exa         # or a search service's
 
 Pick a provider, then a model (type to filter, Esc to go back, "other model
 ID…" for an unlisted one). A missing key is asked for, and one free request
-checks it before saving. "Custom endpoint" takes a base URL and lists its
+checks it before saving. "Ollama" lists the models of the Ollama at
+`http://localhost:11434/v1` and needs no key; a key already stored or set for
+that address is used. "Custom endpoint" takes a base URL and lists its
 `/models`. `logout` alone removes the only key or lists them.
 
 ```bash
 echo "$KEY" | drsh login --provider openrouter --model openrouter/free --key-stdin
+drsh login --provider ollama --model qwen3.5:4b
 echo "" | drsh login --provider custom --base-url http://localhost:8000/v1 --model qwen --key-stdin
 ```
 
 | Flag | Meaning |
 | ---- | ------- |
 | `--new-key` | ask for the key even when one is stored |
-| `--provider` | provider ID (`custom` for your own endpoint) |
+| `--provider` | provider ID (`ollama` for a local Ollama, `custom` for your own endpoint) |
 | `--model` | model ID |
-| `--base-url` | endpoint for `--provider custom` |
-| `--key-stdin` | read the key from stdin; without it the stored or environment key is used |
+| `--base-url` | endpoint for `--provider custom`, or for `ollama` when it is not at `http://localhost:11434/v1` |
+| `--key-stdin` | read the key from stdin; without it the stored or environment key is used, and `ollama` needs none |
 
 Where the files go: [configuration.md](configuration.md#stored-keys-drsh-login).
 

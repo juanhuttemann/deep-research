@@ -35,8 +35,10 @@ type Options struct {
 	EnvEndpoint func(transport string) (baseURL string, ok bool)
 	// Check validates a selection and key with one request; nil skips it.
 	Check func(ctx context.Context, sel auth.Selection, key string) error
-	// ListModels lists a custom endpoint's models.
-	ListModels func(ctx context.Context, baseURL, key string) ([]string, error)
+	// ListModels lists the models of a local server (catalog.Provider.Local).
+	// sel has no model yet; key is empty when none was typed, and a stored or
+	// environment one then applies, as in Check.
+	ListModels func(ctx context.Context, sel auth.Selection, key string) ([]string, error)
 	// NewKey asks for a key even when one is stored or in the environment
 	// (login).
 	NewKey bool
@@ -50,7 +52,8 @@ type Options struct {
 }
 
 // Result is what the user picked. Key is empty when no new key was entered
-// (a stored or environment one is used, or the provider needs none). Keep is
+// (a stored or environment one is used, or the provider needs none: Ollama
+// then runs on NoKey). Keep is
 // the Keep row: nothing changes, and Selection is empty.
 type Result struct {
 	Selection auth.Selection
@@ -65,7 +68,7 @@ const (
 	stepModelID                // a model ID the catalog does not list
 	stepBaseURL                // the custom endpoint's URL
 	stepKey                    // the API key
-	stepLoadModels             // listing a custom endpoint's models
+	stepLoadModels             // listing a local server's models
 	stepModel                  // the chosen provider's models
 	stepCheck                  // the check request in flight
 	stepCheckFailed
@@ -76,10 +79,8 @@ const (
 // textinput shows only the placeholder's first letter.
 const inputWidth = 60
 
-// NoKey is stored for a custom endpoint that takes no key. vLLM, LM Studio
-// and llama.cpp ignore the Authorization header unless started with one, and
-// the OpenAI client will not send a request without some key.
-const NoKey = "none"
+// NoKey is stored for a local server when the user gives no key for it.
+const NoKey = auth.NoKey
 
 // Where a provider's key comes from, shown on its row. Empty is a provider
 // that needs one: it is asked for when a model is picked.
@@ -87,6 +88,7 @@ const (
 	MarkStored = "✓ key stored"
 	MarkEnv    = "✓ key from your environment"
 	markNoKey  = "✓ no key: runs through Claude Code, billed to your plan"
+	markOllama = "✓ no key needed"
 )
 
 // Model is the Bubble Tea model. Exported for tests that drive it with key
@@ -149,8 +151,11 @@ func (m Model) providerItems() []item {
 	for _, p := range m.opts.Providers {
 		it := item{id: p.ID, title: p.Name, keywords: p.ID, mark: m.keyMark(p),
 			detail: fmt.Sprintf("%4d models", len(p.Models))}
-		if p.ID == catalog.Custom {
+		switch p.ID {
+		case catalog.Custom:
 			it.detail = "your own server: vLLM, LM Studio, llama.cpp, Ollama…"
+		case catalog.Ollama:
+			it.detail = "local server at localhost:11434"
 		}
 		if it.mark != "" {
 			ready = append(ready, it)
@@ -195,6 +200,8 @@ func (m Model) keyMark(p catalog.Provider) string {
 	switch {
 	case p.NoKey:
 		return markNoKey
+	case p.ID == catalog.Ollama:
+		return markOllama
 	case p.ID == catalog.Custom:
 		// The custom URL is not known yet: any stored key marks it.
 		if _, ok := m.opts.StoredEndpoint(p.ID); ok {
@@ -269,7 +276,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // Esc quits, and while a request is in flight.
 func (m Model) back() (Model, bool) {
 	switch {
-	case m.step == stepModelID, m.step == stepKey && m.model != "" && m.provider.ID != catalog.Custom:
+	case m.step == stepModelID, m.step == stepKey && m.model != "" && !m.provider.Local:
 		return m.modelStep(), true
 	case m.step == stepModel, m.step == stepBaseURL, m.step == stepKey:
 		return m.providerStep(m.provider.ID), true
@@ -301,8 +308,8 @@ func (m Model) updateList(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m.modelChosen(it.id)
 }
 
-// providerChosen opens the provider's models, or for a custom endpoint asks
-// for its URL first.
+// providerChosen opens the provider's models, which Ollama lists itself, or
+// for a custom endpoint asks for its URL first.
 func (m Model) providerChosen(id string) (tea.Model, tea.Cmd) {
 	if id == keepID {
 		m.keep, m.step = true, stepDone
@@ -313,9 +320,15 @@ func (m Model) providerChosen(id string) (tea.Model, tea.Cmd) {
 	// custom endpoint it was typed for a URL about to be entered again, and
 	// kept, it would be checked against, and saved for, another host.
 	m.provider, m.baseURL, m.model, m.key = p, p.BaseURL, "", ""
-	if p.ID == catalog.Custom {
+	switch p.ID {
+	case catalog.Custom:
 		ep, _ := m.opts.StoredEndpoint(p.ID)
 		return m.ask(stepBaseURL, "base URL: ", "http://localhost:8000/v1", false, ep)
+	case catalog.Ollama:
+		if m.needKey() {
+			return m.askKey()
+		}
+		return m.localModels()
 	}
 	return m.modelStep(), nil
 }
@@ -331,15 +344,19 @@ func (m Model) modelChosen(id string) (tea.Model, tea.Cmd) {
 
 // needKey reports whether the provider needs a key it does not have here.
 func (m Model) needKey() bool {
-	if m.provider.NoKey {
+	switch {
+	case m.provider.NoKey:
 		return false
+	case m.provider.ID == catalog.Ollama:
+		// It takes none; the caller finds the one a proxy before it wants.
+		return m.opts.NewKey
 	}
 	return m.opts.NewKey || m.keyAt(m.provider.ID, m.provider.Transport, m.baseURL) == ""
 }
 
 func (m Model) askKey() (tea.Model, tea.Cmd) {
 	hint := "paste your API key"
-	if m.provider.ID == catalog.Custom {
+	if m.provider.Local {
 		hint = "API key (Enter for none)"
 	}
 	return m.ask(stepKey, "key: ", hint, true, "")
@@ -387,32 +404,32 @@ func (m Model) baseURLEntered(v string) (tea.Model, tea.Cmd) {
 	if m.needKey() {
 		return m.askKey()
 	}
-	return m.customModels()
+	return m.localModels()
 }
 
 func (m Model) keyEntered(v string) (tea.Model, tea.Cmd) {
-	if v == "" && m.provider.ID != catalog.Custom {
+	if v == "" && !m.provider.Local {
 		return m, nil
 	}
 	if v == "" {
 		v = NoKey
 	}
 	m.key = v
-	if m.provider.ID == catalog.Custom && m.model == "" {
-		return m.customModels()
+	if m.provider.Local && m.model == "" {
+		return m.localModels()
 	}
 	return m.check()
 }
 
-// customModels lists what a custom endpoint serves.
-func (m Model) customModels() (tea.Model, tea.Cmd) {
+// localModels lists what a local server serves.
+func (m Model) localModels() (tea.Model, tea.Cmd) {
 	if m.opts.ListModels == nil {
 		return m.gotModels(modelsMsg{})
 	}
 	m.step = stepLoadModels
-	list, base, key := m.opts.ListModels, m.baseURL, m.key
+	list, sel, key := m.opts.ListModels, m.selection(), m.key
 	return m, func() tea.Msg {
-		ids, err := list(context.Background(), base, key)
+		ids, err := list(context.Background(), sel, key)
 		return modelsMsg{ids: ids, err: err}
 	}
 }
@@ -422,7 +439,7 @@ type modelsMsg struct {
 	err error
 }
 
-// gotModels shows a custom endpoint's models; when it lists none, the list
+// gotModels shows a local server's models; when it lists none, the list
 // is empty and the typed ID is used.
 func (m Model) gotModels(msg modelsMsg) (tea.Model, tea.Cmd) {
 	items := make([]item, 0, len(msg.ids))
@@ -500,8 +517,8 @@ func (m Model) updateCheckFailed(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Back to the provider's models; a new key stays for it, and Esc
 		// there goes on to the other providers.
 		m.checkErr, m.model = nil, ""
-		if m.provider.ID == catalog.Custom {
-			return m.customModels()
+		if m.provider.Local {
+			return m.localModels()
 		}
 		return m.modelStep(), nil
 	case "k":
@@ -573,7 +590,7 @@ func (m Model) subheading() (string, lipgloss.Style) {
 	switch {
 	case m.step == stepProvider && m.opts.Current.Model != "":
 		return "now: " + m.opts.Current.Provider + " · " + m.opts.Current.Model, m.st.dim
-	case m.step != stepModel || m.provider.ID == catalog.Custom:
+	case m.step != stepModel || m.provider.Local:
 		return "", m.st.dim
 	}
 	if mark := m.keyMark(m.provider); mark != "" {

@@ -44,6 +44,11 @@ type Credential struct {
 	BaseURL string `json:"base_url,omitempty"`
 }
 
+// NoKey is sent to a local server that takes no key. Ollama, vLLM, LM Studio
+// and llama.cpp ignore the Authorization header unless started with one, and
+// the OpenAI client will not send a request without some key.
+const NoKey = "none"
+
 // Selection is the provider and model `login` or `model` last picked.
 // Transport is how deep-research reaches it: "openai" for any
 // OpenAI-compatible endpoint, "claude" for the Messages API or Claude Code.
@@ -52,6 +57,10 @@ type Selection struct {
 	Transport string `json:"transport"`
 	BaseURL   string `json:"base_url,omitempty"`
 	Model     string `json:"model"`
+	// Keyless marks an Ollama picked with no key for its address. Behind a
+	// proxy it may need one, and once `drsh logout` removed that key nothing
+	// else tells the two apart.
+	Keyless bool `json:"keyless,omitempty"`
 }
 
 // Store is the auth.json of one config directory.
@@ -205,6 +214,17 @@ func (s *Store) save() error {
 // returned: with OPENAI_BASE_URL pointed somewhere else for a run, the
 // OpenRouter key would otherwise be sent to whatever host that is.
 func (s *Store) KeyFor(baseURL, provider string) (key, from string, err error) {
+	c, id, ok := s.CredentialFor(baseURL, provider)
+	if !ok {
+		return "", "", nil
+	}
+	key, err = Resolve(c.Key)
+	return key, id, err
+}
+
+// CredentialFor is the credential KeyFor takes its key from, and its
+// provider, without running a command that prints the key.
+func (s *Store) CredentialFor(baseURL, provider string) (c Credential, from string, ok bool) {
 	ids := s.Providers()
 	slices.Sort(ids)
 	if i := slices.Index(ids, provider); i > 0 {
@@ -212,19 +232,10 @@ func (s *Store) KeyFor(baseURL, provider string) (key, from string, err error) {
 	}
 	for _, id := range ids {
 		if c := s.creds[id]; SameEndpoint(c.BaseURL, baseURL) {
-			key, err = Resolve(c.Key)
-			return key, id, err
+			return c, id, true
 		}
 	}
-	return "", "", nil
-}
-
-// HasKeyFor reports whether a key is stored for baseURL, without running the
-// command that prints it.
-func (s *Store) HasKeyFor(baseURL string) bool {
-	return slices.ContainsFunc(s.Providers(), func(id string) bool {
-		return SameEndpoint(s.creds[id].BaseURL, baseURL)
-	})
+	return Credential{}, "", false
 }
 
 // SameEndpoint compares two base URLs, ignoring a trailing slash and case
@@ -281,10 +292,42 @@ func SaveSelection(dir string, sel Selection) error {
 	old, _ := loadModelFile(dir)
 	f := modelFile{Selection: sel}
 	for _, s := range append([]Selection{old.Selection}, old.Recent...) {
+		if s.Provider == sel.Provider && SameEndpoint(s.BaseURL, sel.BaseURL) {
+			// The latest pick says what the address asks for now.
+			s.Keyless = sel.Keyless
+		}
 		if s.Model != "" && !slices.ContainsFunc(append(f.Recent, sel), s.same) && len(f.Recent) < maxRecent {
 			f.Recent = append(f.Recent, s)
 		}
 	}
+	return writeModelFile(dir, f)
+}
+
+// UnmarkKeyless clears Keyless from the saved models at baseURL, whichever
+// provider they were picked under: a key was used there, so a server that
+// ran without one has since been put behind something that wants it.
+func UnmarkKeyless(dir, baseURL string) error {
+	f, err := loadModelFile(dir)
+	if err != nil {
+		return nil // SaveSelection replaces a model.json that does not parse
+	}
+	changed := false
+	unmark := func(s *Selection) {
+		if s.Keyless && SameEndpoint(s.BaseURL, baseURL) {
+			s.Keyless, changed = false, true
+		}
+	}
+	unmark(&f.Selection)
+	for i := range f.Recent {
+		unmark(&f.Recent[i])
+	}
+	if !changed {
+		return nil
+	}
+	return writeModelFile(dir, f)
+}
+
+func writeModelFile(dir string, f modelFile) error {
 	b, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err

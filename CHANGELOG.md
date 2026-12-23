@@ -56,6 +56,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   approve) and `--incomplete` (runs that ended with an error). They combine
   with each other and with `-q` and `--model`, and work with `--json`. Older
   runs that recorded no depth match no `--mode`.
+- `drsh setup model`, `drsh login` and `drsh model` offer **Ollama**, which
+  lists the models of the Ollama on your machine without asking for an address
+  or a key. In a script, `drsh login --provider ollama --model <id>` is
+  enough; `--base-url` names another address and `--key-stdin` gives a key,
+  for a proxy that wants one.
 
 ### Changed
 
@@ -71,6 +76,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- Choosing "Custom endpoint" for a server whose key is already stored, or
+  typing a key as a `!command`, now lists the server's models. Before, the
+  list was requested without the stored key, or with the command itself as
+  the key, and a server that checks keys refused it.
 - `max_cost_usd: inf` or `nan`, and the same given to `--max-cost-usd`, are
   refused with the reason. Before, `inf` could stop every run at its first
   model call, and `nan` was no cap at all.

@@ -195,3 +195,32 @@ func TestEnvOnlyCompatibleEndpointIsTheAPI(t *testing.T) {
 		t.Error("Anthropic's own endpoint, with no login saved, lost the Claude Code sign-in")
 	}
 }
+
+// TestOllamaRunsWithoutAKey: with none stored or set for its address,
+// Ollama's requests carry "none"; the environment's key for that address
+// comes first, and no other endpoint is given the placeholder.
+func TestOllamaRunsWithoutAKey(t *testing.T) {
+	clearProviderEnv(t)
+	const base = "http://localhost:11434/v1"
+	cfg := loginIn(t, &auth.Selection{Provider: "ollama", Transport: "openai", BaseURL: base, Model: "m"}, nil)
+	if cfg.OpenAIAPIKey != auth.NoKey || cfg.KeySource != "" {
+		t.Errorf("key = %q from %q, want none from nowhere", cfg.OpenAIAPIKey, cfg.KeySource)
+	}
+	load := func() Config {
+		t.Helper()
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg
+	}
+	t.Setenv("OPENAI_BASE_URL", "https://openrouter.ai/api/v1")
+	if cfg := load(); cfg.OpenAIAPIKey != "" {
+		t.Errorf("another endpoint is sent %q", cfg.OpenAIAPIKey)
+	}
+	t.Setenv("OPENAI_BASE_URL", base)
+	t.Setenv("OPENAI_API_KEY", "sk-proxy")
+	if cfg := load(); cfg.OpenAIAPIKey != "sk-proxy" || cfg.KeySource != agent.KeyFromEnv {
+		t.Errorf("key = %q from %q, want the environment's", cfg.OpenAIAPIKey, cfg.KeySource)
+	}
+}

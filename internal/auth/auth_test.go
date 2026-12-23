@@ -273,3 +273,25 @@ func TestKeyCommandIsNotHeldByABackgroundChild(t *testing.T) {
 		t.Errorf("the key command took %s, held by its background child", d)
 	}
 }
+
+// A proxy put before a keyless Ollama asks for a key for every model there:
+// the ones picked before it must not stay marked as running without.
+func TestKeylessFollowsTheLatestPickAtAnAddress(t *testing.T) {
+	dir := t.TempDir()
+	pick := func(base, model string, keyless bool) {
+		t.Helper()
+		if err := SaveSelection(dir, Selection{Provider: "ollama", Transport: "openai", BaseURL: base, Model: model, Keyless: keyless}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pick("http://gpu:11434/v1", "other-host", true)
+	pick("http://localhost:11434/v1", "before", true)
+	pick("http://localhost:11434/v1", "after", false)
+	recent, err := Recent(dir)
+	if err != nil || len(recent) != 2 {
+		t.Fatalf("recent = %+v, %v", recent, err)
+	}
+	if recent[0].Keyless || !recent[1].Keyless {
+		t.Errorf("recent = %+v, want the same address unmarked and the other host kept", recent)
+	}
+}

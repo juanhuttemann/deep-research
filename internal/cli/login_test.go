@@ -3,15 +3,19 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/juanhuttemann/deep-research/internal/auth"
 	"github.com/juanhuttemann/deep-research/internal/catalog"
+	"github.com/juanhuttemann/deep-research/internal/config"
 	"github.com/juanhuttemann/deep-research/internal/setup"
 )
 
@@ -166,5 +170,311 @@ func TestScriptedSwitchUsesTheStoredKey(t *testing.T) {
 	_, err = runLoginCLI(t, "", "login", "--provider", "deepseek", "--model", "deepseek-v4-pro")
 	if err == nil || !strings.Contains(err.Error(), "nothing saved") {
 		t.Errorf("no key anywhere: err = %v", err)
+	}
+}
+
+// ollamaAt puts the Ollama preset at base, the test server, in place of the
+// port a developer's own Ollama may be using.
+func ollamaAt(t *testing.T, base string) {
+	t.Helper()
+	ps := catalog.Embedded()
+	for i := range ps {
+		if ps[i].ID == catalog.Ollama {
+			ps[i].BaseURL = base
+		}
+	}
+	loadCatalog = func(context.Context) []catalog.Provider { return ps } // loginEnv restores it
+}
+
+// storedKey is the key auth.json in dir holds for provider id.
+func storedKey(t *testing.T, dir, id string) string {
+	t.Helper()
+	store, err := auth.Load(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := store.Get(id)
+	return c.Key
+}
+
+// TestScriptedOllamaLogin: provider and model are enough, and a run then
+// finds a key without OPENAI_API_KEY.
+func TestScriptedOllamaLogin(t *testing.T) {
+	dir, base := loginEnv(t, setup.NoKey)
+	ollamaAt(t, base)
+	out, err := runLoginCLI(t, "", "login", "--provider", "ollama", "--model", "qwen")
+	if err != nil {
+		t.Fatalf("login: %v\n%s", err, out)
+	}
+	want := auth.Selection{Provider: "ollama", Transport: "openai", BaseURL: base, Model: "qwen", Keyless: true}
+	if sel, _, _ := auth.LoadSelection(dir); sel != want {
+		t.Errorf("selection = %+v, want %+v", sel, want)
+	}
+	if k := storedKey(t, dir, "ollama"); k != "" {
+		t.Errorf("stored %q, a key nobody gave", k)
+	}
+	cfg, err := config.Load()
+	if err != nil || cfg.OpenAIAPIKey != setup.NoKey || cfg.OpenAIBaseURL != base || cfg.OpenAIModel != "qwen" {
+		t.Errorf("a run gets key %q, %s at %s (err %v)", cfg.OpenAIAPIKey, cfg.OpenAIModel, cfg.OpenAIBaseURL, err)
+	}
+}
+
+// TestScriptedOllamaBaseURL: --base-url moves the preset to another address.
+func TestScriptedOllamaBaseURL(t *testing.T) {
+	dir, base := loginEnv(t, setup.NoKey)
+	if out, err := runLoginCLI(t, "", "login", "--provider", "ollama", "--base-url", base+"/", "--model", "qwen"); err != nil {
+		t.Fatalf("login: %v\n%s", err, out)
+	}
+	if sel, _, _ := auth.LoadSelection(dir); sel.Provider != "ollama" || sel.BaseURL != base {
+		t.Errorf("selection = %+v, want ollama at %s", sel, base)
+	}
+}
+
+// TestScriptedOllamaKey: --key-stdin gives a proxy's key, or none when it
+// is empty; without it a key already there for the address is used, whoever
+// it was stored for, and never replaced by "none".
+func TestScriptedOllamaKey(t *testing.T) {
+	login := []string{"login", "--provider", "ollama", "--model", "qwen"}
+	t.Run("stdin", func(t *testing.T) {
+		dir, base := loginEnv(t, "sk-proxy")
+		ollamaAt(t, base)
+		if out, err := runLoginCLI(t, "sk-proxy\n", append(login, "--key-stdin")...); err != nil {
+			t.Fatalf("login: %v\n%s", err, out)
+		}
+		if out, err := runLoginCLI(t, "", login...); err != nil {
+			t.Fatalf("again, without the key: %v\n%s", err, out)
+		}
+		if k := storedKey(t, dir, "ollama"); k != "sk-proxy" {
+			t.Errorf("stored %q", k)
+		}
+	})
+	t.Run("empty stdin", func(t *testing.T) {
+		dir, base := loginEnv(t, setup.NoKey)
+		ollamaAt(t, base)
+		if out, err := runLoginCLI(t, "\n", append(login, "--key-stdin")...); err != nil {
+			t.Fatalf("login: %v\n%s", err, out)
+		}
+		if k := storedKey(t, dir, "ollama"); k != setup.NoKey {
+			t.Errorf("stored %q", k)
+		}
+	})
+	t.Run("stored under custom", func(t *testing.T) {
+		dir, base := loginEnv(t, "sk-proxy")
+		ollamaAt(t, base)
+		if _, err := runLoginCLI(t, "sk-proxy", "login", "--provider", "custom", "--base-url", base, "--model", "qwen", "--key-stdin"); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := runLoginCLI(t, "", login...); err != nil {
+			t.Fatalf("login: %v\n%s", err, out)
+		}
+		if k := storedKey(t, dir, "ollama"); k != "" {
+			t.Errorf("stored %q under ollama, want custom's key left to serve", k)
+		}
+	})
+	t.Run("environment", func(t *testing.T) {
+		dir, base := loginEnv(t, "sk-proxy")
+		ollamaAt(t, base)
+		t.Setenv("OPENAI_API_KEY", "sk-proxy")
+		t.Setenv("OPENAI_BASE_URL", base)
+		if out, err := runLoginCLI(t, "", login...); err != nil {
+			t.Fatalf("login: %v\n%s", err, out)
+		}
+		if k := storedKey(t, dir, "ollama"); k != "" {
+			t.Errorf("stored %q, want the environment's key left to serve", k)
+		}
+	})
+}
+
+// TestModelListUsesTheStoredKey: the picker's list was asked for with no key
+// when one was stored, so a local server behind a key listed nothing.
+func TestModelListUsesTheStoredKey(t *testing.T) {
+	_, base := loginEnv(t, "sk-proxy")
+	if _, err := runLoginCLI(t, "sk-proxy", "login", "--provider", "custom", "--base-url", base, "--model", "qwen", "--key-stdin"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := loadLoginState(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"", "!printf sk-proxy"} {
+		ids, err := modelLister(st)(context.Background(), auth.Selection{Provider: "ollama", Transport: "openai", BaseURL: base}, key)
+		if err != nil || len(ids) != 1 || ids[0] != "qwen" {
+			t.Errorf("key %q: models = %v, %v", key, ids, err)
+		}
+	}
+}
+
+// TestOllamaWithNoModels: a fresh Ollama answers with an empty list. The
+// picker's list and the check before saving both say so and nothing is
+// saved, where the check passed for any model ID typed. A custom endpoint
+// may serve models it does not list, so there an empty list is no error.
+func TestOllamaWithNoModels(t *testing.T) {
+	for _, body := range []string{`{"object":"list","data":[]}`, `{"object":"list","data":null}`} {
+		dir, _ := loginEnv(t, setup.NoKey)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(srv.Close)
+		base := srv.URL + "/v1"
+		ollamaAt(t, base)
+
+		_, err := runLoginCLI(t, "", "login", "--provider", "ollama", "--model", "qwen")
+		if err == nil || !strings.Contains(err.Error(), "no models installed") || !strings.Contains(err.Error(), "nothing saved") {
+			t.Errorf("%s: login err = %v", body, err)
+		}
+		if _, ok, _ := auth.LoadSelection(dir); ok || storedKey(t, dir, "ollama") != "" {
+			t.Errorf("%s: a failed check saved something", body)
+		}
+		st, err := loadLoginState(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		sel := auth.Selection{Provider: "ollama", Transport: "openai", BaseURL: base}
+		if _, err := modelLister(st)(context.Background(), sel, setup.NoKey); !errors.Is(err, errNoOllamaModels) {
+			t.Errorf("%s: list err = %v, want %v", body, err, errNoOllamaModels)
+		}
+		if out, err := runLoginCLI(t, "\n", "login", "--provider", "custom", "--base-url", base, "--model", "qwen", "--key-stdin"); err != nil {
+			t.Errorf("%s: custom endpoint refused: %v\n%s", body, err, out)
+		}
+	}
+}
+
+// TestKeylessLoginDoesNotMaskAKey: the "none" a keyless Ollama login saved
+// by itself won over the key of a proxy put at the same address later, in the
+// next login, the picker's list and runs. A "none" the user gave stays.
+func TestKeylessLoginDoesNotMaskAKey(t *testing.T) {
+	login := []string{"login", "--provider", "ollama", "--model", "qwen"}
+	// keyless logs in to an Ollama without a key, which then starts asking
+	// for sk-proxy at the same address.
+	keyless := func(t *testing.T, args ...string) (base string) {
+		t.Helper()
+		loginEnv(t, "")
+		var locked atomic.Bool
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if locked.Load() && r.Header.Get("Authorization") != "Bearer sk-proxy" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_, _ = w.Write([]byte(`{"data":[{"id":"qwen"}]}`))
+		}))
+		t.Cleanup(srv.Close)
+		base = srv.URL + "/v1"
+		ollamaAt(t, base)
+		if out, err := runLoginCLI(t, "", append(login, args...)...); err != nil {
+			t.Fatalf("keyless login: %v\n%s", err, out)
+		}
+		locked.Store(true)
+		return base
+	}
+	// works checks the three places that look the key up.
+	works := func(t *testing.T, base string) {
+		t.Helper()
+		if cfg, err := config.Load(); err != nil || cfg.OpenAIAPIKey != "sk-proxy" {
+			t.Errorf("a run sends %q (err %v)", cfg.OpenAIAPIKey, err)
+		}
+		if out, err := runLoginCLI(t, "", login...); err != nil {
+			t.Errorf("login again: %v\n%s", err, out)
+		}
+		st, err := loadLoginState(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		sel := auth.Selection{Provider: "ollama", Transport: "openai", BaseURL: base}
+		if ids, err := modelLister(st)(context.Background(), sel, ""); err != nil || len(ids) != 1 {
+			t.Errorf("the picker lists %v, %v", ids, err)
+		}
+	}
+	t.Run("environment key", func(t *testing.T) {
+		base := keyless(t)
+		t.Setenv("OPENAI_BASE_URL", base)
+		t.Setenv("OPENAI_API_KEY", "sk-proxy")
+		works(t, base)
+	})
+	t.Run("key stored under custom", func(t *testing.T) {
+		base := keyless(t)
+		if out, err := runLoginCLI(t, "sk-proxy", "login", "--provider", "custom", "--base-url", base, "--model", "qwen", "--key-stdin"); err != nil {
+			t.Fatalf("custom login: %v\n%s", err, out)
+		}
+		works(t, base)
+	})
+	t.Run("none given on stdin", func(t *testing.T) {
+		base := keyless(t, "--key-stdin")
+		t.Setenv("OPENAI_BASE_URL", base)
+		t.Setenv("OPENAI_API_KEY", "sk-proxy")
+		if cfg, err := config.Load(); err != nil || cfg.OpenAIAPIKey != setup.NoKey {
+			t.Errorf("a run sends %q (err %v), want the stored none", cfg.OpenAIAPIKey, err)
+		}
+	})
+}
+
+// TestLocalOllamaKeepsAProxysKey: picking the local Ollama after one behind
+// a proxy at another address replaced the proxy's key with "none", so
+// switching back needed the key again.
+func TestLocalOllamaKeepsAProxysKey(t *testing.T) {
+	dir, proxy := loginEnv(t, "sk-proxy")
+	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+setup.NoKey {
+			t.Errorf("the local Ollama was sent %q", r.Header.Get("Authorization"))
+		}
+		_, _ = w.Write([]byte(`{"data":[{"id":"qwen"}]}`))
+	}))
+	t.Cleanup(local.Close)
+	ollamaAt(t, local.URL+"/v1")
+	runs := func(base, key string) {
+		t.Helper()
+		if cfg, err := config.Load(); err != nil || cfg.OpenAIBaseURL != base || cfg.OpenAIAPIKey != key {
+			t.Errorf("a run sends %q to %s (err %v), want %q to %s", cfg.OpenAIAPIKey, cfg.OpenAIBaseURL, err, key, base)
+		}
+	}
+	atProxy := []string{"login", "--provider", "ollama", "--model", "qwen", "--base-url", proxy}
+	if out, err := runLoginCLI(t, "sk-proxy", append(atProxy, "--key-stdin")...); err != nil {
+		t.Fatalf("proxy login: %v\n%s", err, out)
+	}
+	runs(proxy, "sk-proxy")
+	if out, err := runLoginCLI(t, "", "login", "--provider", "ollama", "--model", "qwen"); err != nil {
+		t.Fatalf("local login: %v\n%s", err, out)
+	}
+	runs(local.URL+"/v1", setup.NoKey)
+	if out, err := runLoginCLI(t, "", atProxy...); err != nil {
+		t.Fatalf("back to the proxy: %v\n%s", err, out)
+	}
+	runs(proxy, "sk-proxy")
+	if k := storedKey(t, dir, "ollama"); k != "sk-proxy" {
+		t.Errorf("stored %q, want the proxy's key kept", k)
+	}
+}
+
+// TestSetupMarksAKeylessOllama: `drsh setup` saves on its own path, and must
+// mark a keyless pick as login does; one a key is there for is not marked.
+func TestSetupMarksAKeylessOllama(t *testing.T) {
+	for _, tc := range []struct {
+		name, typed, env string
+		want             bool
+	}{
+		{"no key", "", "", true},
+		{"none typed", setup.NoKey, "", true},
+		{"key typed", "sk-proxy", "", false},
+		{"key in the environment", "", "sk-proxy", false},
+		{"none in the environment", "", setup.NoKey, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, base := loginEnv(t, setup.NoKey)
+			if tc.env != "" {
+				t.Setenv("OPENAI_BASE_URL", base)
+				t.Setenv("OPENAI_API_KEY", tc.env)
+			}
+			st, err := loadLoginState(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			sel := auth.Selection{Provider: "ollama", Transport: "openai", BaseURL: base, Model: "qwen"}
+			d := setupDraft{model: setup.Result{Selection: sel, Key: tc.typed}, asked: sections{model: true}}
+			if err := saveSetup(io.Discard, st, d); err != nil {
+				t.Fatal(err)
+			}
+			if got, _, _ := auth.LoadSelection(dir); got.Keyless != tc.want || got.Model != "qwen" {
+				t.Errorf("saved %+v, want keyless %v", got, tc.want)
+			}
+		})
 	}
 }

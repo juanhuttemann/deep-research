@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -29,7 +30,7 @@ func TestParse(t *testing.T) {
 	for _, p := range ps {
 		ids = append(ids, p.ID)
 	}
-	want := []string{ClaudeSubscription, "anthropic", "openai", "openrouter", "kimi", Custom}
+	want := []string{ClaudeSubscription, Ollama, "anthropic", "openai", "openrouter", "kimi", Custom}
 	if len(ids) != len(want) {
 		t.Fatalf("ids = %v, want %v", ids, want)
 	}
@@ -42,11 +43,17 @@ func TestParse(t *testing.T) {
 		{"anthropic", TransportClaude, AnthropicBaseURL},
 		{"openai", TransportOpenAI, OpenAIBaseURL},
 		{"kimi", TransportClaude, "https://api.kimi.com/coding"},
+		{Ollama, TransportOpenAI, "http://localhost:11434/v1"},
 	}
 	for _, c := range checks {
 		p, _ := Find(ps, c.id)
 		if p.Transport != c.transport || p.BaseURL != c.base {
 			t.Errorf("%s = %s %s, want %s %s", c.id, p.Transport, p.BaseURL, c.transport, c.base)
+		}
+	}
+	for _, p := range ps {
+		if want := p.ID == Ollama || p.ID == Custom; p.Local != want {
+			t.Errorf("%s: Local = %v, want %v", p.ID, p.Local, want)
 		}
 	}
 	or, _ := Find(ps, "openrouter")
@@ -90,14 +97,14 @@ func TestLoadRevalidatesAndFallsBack(t *testing.T) {
 	cache := t.TempDir()
 	ctx := context.Background()
 
-	if ps := Load(ctx, srv.Client(), srv.URL, cache); len(ps) != 6 {
+	if ps := Load(ctx, srv.Client(), srv.URL, cache); len(ps) != 7 {
 		t.Fatalf("live load: %d providers", len(ps))
 	}
-	if ps := Load(ctx, srv.Client(), srv.URL, cache); len(ps) != 6 {
+	if ps := Load(ctx, srv.Client(), srv.URL, cache); len(ps) != 7 {
 		t.Fatalf("304 load: %d providers", len(ps))
 	}
 	status.Store(http.StatusInternalServerError)
-	if ps := Load(ctx, srv.Client(), srv.URL, cache); len(ps) != 6 {
+	if ps := Load(ctx, srv.Client(), srv.URL, cache); len(ps) != 7 {
 		t.Fatalf("cached load: %d providers", len(ps))
 	}
 	if ps := Load(ctx, srv.Client(), srv.URL, t.TempDir()); len(ps) != len(Embedded()) {
@@ -231,6 +238,18 @@ func TestPlanKey(t *testing.T) {
 		if got := PlanKey(ps, tc.base, tc.key); got != tc.want {
 			t.Errorf("PlanKey(%q, %q) = %v, want %v", tc.base, tc.key, got, tc.want)
 		}
+	}
+}
+
+// A cached list with no provider deep-research can drive is no catalog: only
+// this package's own entries would show, so the snapshot is used.
+func TestCacheWithNoUsableProviderIsTheSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, cacheFile), []byte("[]"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := len(Cached(dir)), len(Embedded()); got != want {
+		t.Errorf("Cached has %d providers, want the snapshot's %d", got, want)
 	}
 }
 

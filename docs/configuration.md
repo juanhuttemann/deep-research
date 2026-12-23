@@ -39,13 +39,15 @@ needs one; `drsh logout` removes one ([usage](usage.md#login-model-logout)).
   for, plus `service:exa`, `service:tavily`, `service:brave` and
   `service:firecrawl`. It is `0600` in a `0700` directory; a group- or
   world-readable file loads with a warning.
-- `model.json` holds provider, transport, endpoint and model, and the last
-  ten picks under `recent` (offered by `/model` and the serve page).
+- `model.json` holds provider, transport, endpoint and model, `keyless` for an
+  Ollama picked without a key, and the last ten picks under `recent` (offered
+  by `/model` and the serve page).
 
 A key goes only to its own endpoint. A stored key goes where it was entered
 for: with `OPENAI_BASE_URL` pointed elsewhere, `OPENAI_API_KEY` applies
 instead. An environment or `config.yaml` key goes to the endpoint they name
-(OpenRouter by default), never to another provider picked in `login`. A
+(OpenRouter by default), never to another provider picked in `login`. Ollama
+runs without a key, unless one is stored or set for its address. A
 hosted Firecrawl key is not sent to another `FIRECRAWL_URL`.
 
 A key starting with `!` is a command that prints the key (a password manager
@@ -59,8 +61,9 @@ until a `.env` edit changes a variable it sees:
 Providers come from [Catwalk](https://github.com/charmbracelet/catwalk)'s
 catalog, limited to OpenAI, OpenRouter and OpenAI-compatible ones, and
 Anthropic and Anthropic-compatible ones (Kimi, MiniMax), plus the Claude
-subscription through Claude Code and a custom OpenAI-compatible endpoint
-(vLLM, LM Studio, llama.cpp) listed from its `/models`. `login` refreshes
+subscription through Claude Code, a local Ollama, and a custom
+OpenAI-compatible endpoint (vLLM, LM Studio, llama.cpp). The last two list
+their models from `/models`. `login` refreshes
 the built-in copy when online. Only the Claude subscription entry (or
 `provider: claude` without login) bills a Claude plan; Anthropic, Kimi and
 MiniMax use the key.
