@@ -21,7 +21,7 @@ mostly `pages` and `timeline`; read the fields you need (for example with
 | `report_cut_off` | the provider cut the report off at its output limit: the one known reason a report is shorter than its `report_spec.pages` |
 | `analysis` | the analysis, below |
 | `fact_check` | the verification pass, below |
-| `citations` | every source: `title`, `url`, `domain`, `query`, `status` (`ok` fetched, `degraded` snippet only, `unverified` never fetched), `cited` (whether the report body references it) |
+| `citations` | every source: `title`, `url`, `domain`, `query`, `status` (`ok` fetched, `degraded` snippet only, `unverified` never fetched), `cited` (whether the report body references it), `reader` (what read the page: `firecrawl`, `liteparse`, `direct/3` for the built-in reader…; absent for a snippet and in older runs) |
 | `pages` | URL → the stored text of each fetched page |
 | `source_clusters` | the distinct sites or owners behind each claim and approved statement, below |
 | `passages` | every quote the fact-check gave, below |

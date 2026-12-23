@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/tools"
@@ -57,6 +58,12 @@ type RevisitOutcome struct {
 	// past it.
 	Text       string `json:"text,omitempty"`
 	TextReason string `json:"text_reason,omitempty"`
+	// Reader is what read the page now and SavedReader what read the text
+	// the earlier run saved (tools' Reader names), each absent when not
+	// recorded. With both, a text not compared can say why by name:
+	// reader_unknown covers a known reader that is not the built-in one.
+	Reader      string `json:"reader,omitempty"`
+	SavedReader string `json:"saved_reader,omitempty"`
 }
 
 // What a read page's text is next to the text the earlier run saved.
@@ -82,6 +89,7 @@ const (
 // built-in reader compare: a hosted reader can change what it extracts at
 // any time, and another version extracts by other rules.
 func compareText(out *RevisitOutcome, v Revisit, f agent.Finding) {
+	out.Reader, out.SavedReader = readerName(f.Reader), readerName(v.Reader)
 	reason := ""
 	switch {
 	case v.TextKind == "search_snippet":
@@ -105,6 +113,17 @@ func compareText(out *RevisitOutcome, v Revisit, f agent.Finding) {
 	if savedDigest(f.Content) == v.TextSHA256 {
 		out.Text = TextSame
 	}
+}
+
+// readerName is a recorded reader's name without control characters: a
+// saved one comes from a file, and the activity line prints it.
+func readerName(s string) string {
+	return OneLine(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s))
 }
 
 // savedDigest is the SHA-256 of text as the run's .json would keep it:
@@ -355,9 +374,35 @@ func textLine(out RevisitOutcome) string {
 	case TextDiffers:
 		return ": the extracted text differs from the saved capture"
 	case TextNotComparable:
-		return ": not compared with the saved capture (" + strings.ReplaceAll(out.TextReason, "_", " ") + ")"
+		return ": " + notCompared(out)
 	}
 	return ""
+}
+
+// notCompared says why a read page's text was not compared. The Pi
+// extension says it in the same words (revisitWords, integrations/pi).
+func notCompared(out RevisitOutcome) string {
+	which := ""
+	switch out.TextReason {
+	case ReasonReaderUnknown:
+		which = "the built-in page reader"
+	case ReasonReaderDiffers:
+		which = "the same version of the built-in page reader"
+	}
+	if which == "" || out.Reader == "" || out.SavedReader == "" {
+		return "not compared with the saved capture (" + strings.ReplaceAll(out.TextReason, "_", " ") + ")"
+	}
+	return fmt.Sprintf("not compared: saved by %s, read now by %s; only two reads by %s are compared",
+		readerWords(out.SavedReader), readerWords(out.Reader), which)
+}
+
+// readerWords is a reader's recorded name for a person: "direct/3" says
+// nothing to one who has not read how pages are read.
+func readerWords(reader string) string {
+	if tools.IsDirectReader(reader) {
+		return "built-in page reader (" + reader + ")"
+	}
+	return reader
 }
 
 // aliasURL makes from another name of the page to: a search that finds

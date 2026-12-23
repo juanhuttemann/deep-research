@@ -8,8 +8,17 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- A run's result tells Pi's agent what read its pages ("Pages read by:
+  firecrawl 13, liteparse 1; 2 kept as search snippets."), and names the
+  reader of each page read again from an earlier run.
+
 ### Fixed
 
+- A page read again no longer says "reader unknown" when its readers are
+  known. With the next drsh it names both; with an older one it says they are
+  not both known to be the built-in page reader.
 - `research_doctor` still says when LiteParse is not set up with the next
   drsh, whose check always shows what reads PDFs.
 

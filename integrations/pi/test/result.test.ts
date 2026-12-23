@@ -241,6 +241,49 @@ test("the result says how each revisited page went", () => {
 	assert.doesNotMatch(content({ status: "complete", artifacts: [], digest: digest({ question: "q", citations: [] }) }), /read again/);
 });
 
+// The run knew what read every page and its result did not say: an agent
+// wrote scripts against the .json to find out.
+test("the result counts what read the pages, snippets apart", () => {
+	const say = (citations: unknown[]) => content({ status: "complete", artifacts: [], digest: digest({ question: "q", citations }) });
+	const read = (reader?: string) => ({ url: "https://ice.example/x", status: "ok", reader });
+	const snippet = { url: "https://ice.example/s", status: "degraded" };
+	assert.match(say([read("liteparse"), read("firecrawl"), read("firecrawl")]), /^Pages read by: firecrawl 2, liteparse 1\.$/m);
+	assert.match(
+		say([read(), read(), read("direct/3"), snippet, snippet, { url: "https://ice.example/n", status: "unverified" }]),
+		/^Pages read by: built-in page reader \(direct\/3\) 1, reader not recorded 2; 2 kept as search snippets\.$/m,
+	);
+	// Saved before readers were recorded.
+	assert.doesNotMatch(say([read(), snippet]), /Pages read by/);
+	// The fixture is a run as saved, with one page of each kind.
+	assert.match(content({ status: "complete", artifacts: [], digest: digest(load("run.json")) }), /^Pages read by: firecrawl 1; 1 kept as search snippets\.$/m);
+	assert.doesNotMatch(content({ status: "complete", artifacts: [], digest: digest(load("run-instant.json")) }), /Pages read by/);
+	// An instant run reads pages too, and its shorter result left the line out.
+	const instant = { ...load("run-instant.json"), citations: [read("liteparse"), read("firecrawl"), read("firecrawl"), snippet] };
+	assert.match(content({ status: "complete", artifacts: [], digest: digest(instant) }), /^Pages read by: firecrawl 2, liteparse 1; 1 kept as search snippets\.$/m);
+});
+
+// Two known readers were called "reader unknown".
+test("a revisited page names its reader, and the two that could not be compared", () => {
+	const say = (r: object, citations: unknown[] = []) =>
+		content({ status: "complete", artifacts: [], digest: digest({ question: "q", citations, revisits: [{ url: "https://ice.example/a", outcome: "read", ...r }] }) });
+	const unknown = { text: "not_comparable", text_reason: "reader_unknown" };
+	assert.match(say({ text: "same", reader: "direct/3", saved_reader: "direct/3" }), /a: read by built-in page reader \(direct\/3\); the extracted text matches/);
+	assert.match(
+		say({ ...unknown, reader: "liteparse", saved_reader: "firecrawl" }),
+		/a: read by liteparse; not compared: saved by firecrawl, read now by liteparse; only two reads by the built-in page reader are compared$/m,
+	);
+	assert.match(
+		say({ text: "not_comparable", text_reason: "reader_differs", reader: "direct/3", saved_reader: "direct/2" }),
+		/saved by built-in page reader \(direct\/2\), read now by built-in page reader \(direct\/3\); only two reads by the same version of the built-in page reader are compared$/m,
+	);
+	// The saved copy's reader really is not recorded.
+	assert.match(say({ ...unknown, reader: "liteparse" }), /a: read by liteparse; not compared with the saved capture \(reader unknown\)$/m);
+	// A drsh from before it recorded them: the citation has the page's.
+	const old = say({ ...unknown, read_url: "https://ice.example/b" }, [{ url: "https://ice.example/b/", status: "ok", reader: "liteparse" }]);
+	assert.match(old, /a: read by liteparse, now at https:\/\/ice\.example\/b; not compared: the two reads are not both known to be by the built-in page reader$/m);
+	assert.doesNotMatch(old, /reader unknown/);
+});
+
 test("an approved statement resting on one site or owner is said, as no fault", () => {
 	const j = load("run.json");
 	const say = (run: unknown) => content({ status: "complete", artifacts: [], digest: digest(run) });

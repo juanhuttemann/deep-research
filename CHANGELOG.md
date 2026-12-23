@@ -11,6 +11,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   how many characters it got, the time and the first lines, or why it could
   not be read. It makes no model request and no search. When LiteParse is set
   but Firecrawl, Exa or Tavily had to read the PDF, it says why.
+- Each revisited page (`--revisit`) records what read it and what read the
+  saved copy, as `reader` and `saved_reader` in the `.json` and `--jsonl`.
 
 ### Changed
 
@@ -20,6 +22,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- A revisited page whose text could not be compared said "reader unknown" even
+  when both readers were known. It now names them: "saved by firecrawl, read
+  now by liteparse; only two reads by the built-in page reader are compared".
 - In `drsh serve`, "make the plan" after "change answers" lost the reviewed
   plan and the new answers when images were on and the model, picked
   meanwhile, could not read them. The model is now checked first, as part of

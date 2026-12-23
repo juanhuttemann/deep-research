@@ -399,6 +399,34 @@ func TestRevisitTextComparison(t *testing.T) {
 	}
 }
 
+// Two known readers were called "reader unknown" whenever either was not
+// the built-in one: the line names both, and says unknown only when one is
+// not recorded.
+func TestATextNotComparedNamesItsReaders(t *testing.T) {
+	saved := func(reader string) Revisit {
+		return Revisit{TextKind: "page_text", TextSHA256: savedDigest("x"), Reader: reader}
+	}
+	for name, c := range map[string]struct {
+		v    Revisit
+		now  string
+		want string
+	}{
+		"both known":    {saved("firecrawl"), "liteparse", ": not compared: saved by firecrawl, read now by liteparse; only two reads by the built-in page reader are compared"},
+		"one built in":  {saved("direct/3"), "firecrawl", ": not compared: saved by built-in page reader (direct/3), read now by firecrawl; only two reads by the built-in page reader are compared"},
+		"other version": {saved("direct/2"), "direct/3", ": not compared: saved by built-in page reader (direct/2), read now by built-in page reader (direct/3); only two reads by the same version of the built-in page reader are compared"},
+		"saved unknown": {saved(""), "liteparse", ": not compared with the saved capture (reader unknown)"},
+		"new unknown":   {saved("firecrawl"), "", ": not compared with the saved capture (reader unknown)"},
+		"snippet":       {Revisit{TextKind: "search_snippet"}, "liteparse", ": not compared with the saved capture (saved snippet)"},
+		"control bytes": {saved("fire\x1b[2Jcrawl"), "liteparse", ": not compared: saved by fire[2Jcrawl, read now by liteparse; only two reads by the built-in page reader are compared"},
+	} {
+		var out RevisitOutcome
+		compareText(&out, c.v, agent.Finding{Content: "x", Reader: c.now})
+		if got := textLine(out); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
 // The earlier run's digest is of the text as its .json kept it, where
 // invalid UTF-8 is written as U+FFFD: a page read again unchanged, with
 // such bytes in it, read as differing.
@@ -507,5 +535,16 @@ func TestRevisitPDFAndFallbackOutcomesKeepDirectDiffing(t *testing.T) {
 	}
 	if outs[2].Outcome != RevisitRead || outs[2].ReadURL != "https://www.docs.example/app" || outs[2].Text != TextNotComparable || outs[2].TextReason != ReasonReaderUnknown {
 		t.Errorf("fallback revisit = %+v, want read with ReadURL and not_comparable/reader_unknown", outs[2])
+	}
+	checkReaders(t, outs, "direct/1 direct/1", "liteparse liteparse", "firecrawl direct/1")
+}
+
+// checkReaders holds each outcome to "<read now by> <saved by>".
+func checkReaders(t *testing.T, outs []RevisitOutcome, want ...string) {
+	t.Helper()
+	for i, w := range want {
+		if got := outs[i].Reader + " " + outs[i].SavedReader; got != w {
+			t.Errorf("revisit %d readers now and saved = %q, want %q", i, got, w)
+		}
 	}
 }

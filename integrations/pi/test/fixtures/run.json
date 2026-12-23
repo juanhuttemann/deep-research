@@ -183,11 +183,14 @@
     {
       "title": "TechEmpower",
       "url": "https://www.techempower.com/benchmarks/",
-      "cited": true
+      "status": "ok",
+      "cited": true,
+      "reader": "firecrawl"
     },
     {
       "title": "Go GC guide",
       "url": "https://go.dev/doc/gc-guide",
+      "status": "degraded",
       "cited": false
     }
   ],

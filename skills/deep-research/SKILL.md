@@ -58,7 +58,8 @@ itself was fetched.
   is `read`, `gone`, `refused`, `unreadable`, `out_of_scope`, `duplicate`,
   `budget_skipped`, … and is in the run's `.json` under `revisits`: report the ones not
   read. A read one carries `text`: `same` or `differs` from the text the
-  earlier run saved, or `not_comparable` with `text_reason`. Say "the
+  earlier run saved, or `not_comparable` with `text_reason`
+  (`reader` and `saved_reader` name what read each, when recorded). Say "the
   extracted text matches" or "differs", never that the page changed: it
   compares what drsh extracted.
 - `error.code` `stale_capture`: the run's file changed since the search;

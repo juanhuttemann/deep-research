@@ -394,14 +394,18 @@ share the page budget: at most `min(10, pages per sub-topic, pages −
 sub-topics)`.
 
 Each outcome is an `info` event with a `revisit` field (`id`, `url`,
-`read_url`, `run_date`, `outcome`, `code`, `text`, `text_reason`) and a
+`read_url`, `run_date`, `outcome`, `code`, `text`, `text_reason`, `reader`,
+`saved_reader`) and a
 `revisits` entry in the `.json`; `outcome` is `read`, `gone`, `refused`, `unreadable`,
 `out_of_scope`, `target_rejected`, `duplicate`, `budget_skipped` or
 `cancelled`. Its `text` says whether the extracted text is `same` as saved,
 `differs`, or is `not_comparable` (with `text_reason`: `saved_snippet`,
 `no_saved_text`, `saved_text_kind_unknown`, `saved_digest_missing`,
 `reader_unknown` or `reader_differs`). `differs` doesn't prove the page
-changed.
+changed. `reader` is what read the page now and `saved_reader` what read the
+saved copy, each absent when not recorded. `reader_unknown` means the two are
+not both known to be the built-in page reader: with both names present, at least
+one is another reader, and the activity line names them.
 
 Plans, checkpoints and traces keep the pages, so `--plan` works after the
 earlier run is gone. `--revisit` itself is refused with `--plan`,

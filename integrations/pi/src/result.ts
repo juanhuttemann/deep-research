@@ -54,6 +54,11 @@ export interface Digest {
 	// links to none, which says nothing about what it cites.
 	cited?: number;
 	error?: string;
+	// readers counts the pages read in full by what read them, most first,
+	// "" for those with no recorded reader; absent when none has one (older
+	// runs). snippets are the sources kept as search snippets.
+	readers?: [string, number][];
+	snippets?: number;
 	// revisits are the pages chosen from earlier runs that the run read
 	// again, with how each went (drsh 0.44's revisits).
 	revisits: Revisited[];
@@ -82,6 +87,22 @@ export interface Revisited {
 	code?: string;
 	text?: string;
 	text_reason?: string;
+	// reader read the page now, saved_reader the text the earlier run saved;
+	// absent when not recorded.
+	reader?: string;
+	saved_reader?: string;
+	// cited_reader is the page's reader from its citation, for a run whose
+	// drsh recorded neither here.
+	cited_reader?: string;
+}
+
+// Citation is one source: status "ok" was read in full, "degraded" kept its
+// search snippet; reader is what read it.
+interface Citation {
+	url?: string;
+	cited?: boolean;
+	status?: string;
+	reader?: string;
 }
 
 interface RunJSON {
@@ -104,7 +125,7 @@ interface RunJSON {
 	fact_check?: {
 		verdicts?: { id: string; claim?: string; status: string; reason?: string }[];
 	} | null;
-	citations?: { cited?: boolean }[];
+	citations?: Citation[];
 	// pdf_pages is the .pdf's page count, report_spec.pages the target it
 	// was written to, report_cut_off a report the provider cut off.
 	pdf_pages?: number;
@@ -213,6 +234,46 @@ function citedCount(citations: { cited?: boolean }[]): number | undefined {
 	return n === 0 ? undefined : n;
 }
 
+// readBy counts what read the run's pages. A page kept as a snippet is no
+// reader's, and one never fetched is neither.
+function readBy(citations: Citation[]): Pick<Digest, "readers" | "snippets"> {
+	if (!citations.some((c) => c.reader)) return {};
+	const counts = new Map<string, number>();
+	let snippets = 0;
+	for (const c of citations) {
+		if (c.status === "degraded") snippets++;
+		else if (c.reader || c.status === "ok") counts.set(c.reader ?? "", (counts.get(c.reader ?? "") ?? 0) + 1);
+	}
+	// The unrecorded go last, whatever their count.
+	const readers = [...counts].sort(([a, n], [b, m]) => Number(!a) - Number(!b) || m - n || a.localeCompare(b));
+	return { readers, snippets };
+}
+
+// pageKey is a URL as drsh compares two (CanonicalURL, internal/tools): a
+// citation can differ from the revisit's URL by a slash or a fragment.
+function pageKey(url: string): string {
+	try {
+		const u = new URL(url);
+		u.hash = "";
+		u.pathname = u.pathname.replace(/\/+$/, "");
+		return u.href;
+	} catch {
+		return url;
+	}
+}
+
+// revisited is the run's revisits, with the page's reader taken from its
+// citation when the outcome has none (a drsh from before it recorded them).
+function revisited(j: RunJSON): Revisited[] {
+	const readers = new Map((j.citations ?? []).filter((c) => c.url && c.reader).map((c) => [pageKey(c.url!), c.reader!]));
+	return (j.revisits ?? [])
+		.filter((r) => typeof r?.url === "string" && typeof r?.outcome === "string")
+		.map((r) => {
+			const cited = r.outcome === "read" && !r.reader && !r.saved_reader ? readers.get(pageKey(r.read_url || r.url)) : undefined;
+			return cited ? { ...r, cited_reader: cited } : r;
+		});
+}
+
 export function digest(raw: unknown): Digest {
 	const j = (raw ?? {}) as RunJSON;
 	const all = decided(j);
@@ -251,7 +312,8 @@ export function digest(raw: unknown): Digest {
 		gaps: j.analysis?.gaps ?? [],
 		sources: citations.length,
 		cited: citedCount(citations),
-		revisits: (j.revisits ?? []).filter((r) => typeof r?.url === "string" && typeof r?.outcome === "string"),
+		...readBy(citations),
+		revisits: revisited(j),
 		error: j.error || undefined,
 		oneCluster: oneCluster(j),
 		pdf: pdfNote(j),
@@ -322,9 +384,23 @@ function pdfLines(d: Digest): string[] {
 	return d.pdf ? [`PDF: ${d.pdf}. Short of the pages asked with no reason given, drsh does not know why: say the count, do not guess a cause.`] : [];
 }
 
+// readerLines says what read the run's pages: an agent asked whether a
+// reader had been used wrote scripts against the .json to find out.
+function readerLines(d: Digest): string[] {
+	if (!d.readers?.length) return [];
+	const by = d.readers.map(([reader, n]) => `${reader ? readerWords(reader) : "reader not recorded"} ${n}`).join(", ");
+	return [`Pages read by: ${by}${d.snippets ? `; ${d.snippets} kept as search snippets` : ""}.`];
+}
+
+// readerWords is a reader's recorded name as drsh says it (readerWords,
+// internal/ui/revisit.go).
+function readerWords(reader: string): string {
+	return reader.startsWith("direct/") ? `built-in page reader (${reader})` : reader;
+}
+
 function digestLines(d: Digest): string[] {
 	if (d.instant) {
-		return ["NOT FACT-CHECKED: this was an instant run, one search and one answer with no fact-check. Tell the user so.", ...pdfLines(d)];
+		return ["NOT FACT-CHECKED: this was an instant run, one search and one answer with no fact-check. Tell the user so.", ...readerLines(d), ...pdfLines(d)];
 	}
 	const out = [`Confidence: ${d.confidence || "not stated"}.`];
 	if (d.factChecked) {
@@ -358,6 +434,7 @@ function digestLines(d: Digest): string[] {
 		out.push(`Gaps the run could not close: ${d.gaps.join("; ")}`);
 	}
 	out.push(`Sources: ${d.sources} retrieved${d.cited === undefined ? "" : `, ${d.cited} cited`}.`);
+	out.push(...readerLines(d));
 	out.push(...pdfLines(d));
 	out.push(...imageLines(d));
 	if (d.revisits.length) {
@@ -433,16 +510,32 @@ function revisitCount(o: Outcome): string[] {
 function revisitWords(r: Revisited): string {
 	const why = r.code ? ` (${r.code})` : "";
 	if (r.outcome !== "read") return `${r.outcome.replaceAll("_", " ")}${why}`;
-	const moved = r.read_url ? `, now at ${r.read_url}` : "";
+	const reader = r.reader || r.cited_reader;
+	const read = `read${reader ? ` by ${readerWords(reader)}` : ""}${r.read_url ? `, now at ${r.read_url}` : ""}`;
 	switch (r.text) {
 		case "same":
-			return `read${moved}; the extracted text matches the saved capture`;
+			return `${read}; the extracted text matches the saved capture`;
 		case "differs":
-			return `read${moved}; the extracted text differs from the saved capture`;
+			return `${read}; the extracted text differs from the saved capture`;
 		case "not_comparable":
-			return `read${moved}; not compared with the saved capture (${(r.text_reason ?? "").replaceAll("_", " ")})`;
+			return `${read}; ${notCompared(r)}`;
 	}
-	return `read${moved}`;
+	return read;
+}
+
+// notCompared is why a read page's text was not compared, in drsh's words
+// (notCompared, internal/ui/revisit.go). reader_unknown is also drsh's
+// reason for a known reader that is not the built-in one, so "unknown" is
+// said only when a reader is not recorded.
+function notCompared(r: Revisited): string {
+	const which = { reader_unknown: "the built-in page reader", reader_differs: "the same version of the built-in page reader" }[r.text_reason ?? ""];
+	if (which && r.reader && r.saved_reader) {
+		return `not compared: saved by ${readerWords(r.saved_reader)}, read now by ${readerWords(r.reader)}; only two reads by ${which} are compared`;
+	}
+	if (r.text_reason === "reader_unknown" && r.cited_reader) {
+		return "not compared: the two reads are not both known to be by the built-in page reader";
+	}
+	return `not compared with the saved capture (${(r.text_reason ?? "").replaceAll("_", " ")})`;
 }
 
 export function imageLines(d: Digest): string[] {
