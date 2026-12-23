@@ -46,6 +46,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   to launch or edit.
 - The Audit view of `drsh serve` can show only some of a run's claims
   (unconfirmed or supported) or sources (cited or not read in full).
+- `drsh ask <run.json> --history` prints the questions asked about a run so
+  far, with their answers and what each did to the report, wherever they were
+  asked. It needs no key and asks no model. `/history` does the same at the
+  prompt of `drsh ask`.
 
 ### Changed
 

@@ -631,20 +631,23 @@ deleting. A run that ends with no `done` line is shown as failed.
 drsh ask reports/<run>/<run>.json -p "Which source gives the price?"
 drsh ask reports/<run>/<run>.json        # one question per line; an empty line ends it
 drsh ask reports/<run>/<run>.json --fresh -p "Which source gives the price?"  # without the earlier questions
+drsh ask reports/<run>/<run>.json --history  # print the conversation so far
 ```
 
 | Flag | Default | Meaning |
 |---|---|---|
 | `-p`, `--prompt` | | one question; without it, one per line from stdin |
 | `--fresh` | off | don't send earlier questions (they stay saved) |
+| `--history` | off | print the saved questions, answers and edit notes, and exit; needs no key and asks no model; not with `-p` or `--fresh` |
 | `--no-color` | `false` | plain Markdown, no colour or spinner |
 
 Answers questions about a finished run from what it saved: the report, the
 claims and their verdicts, and each fetched page's text, read through the
 `search_sources` and `read_source` tools. Nothing is searched again. Each
 question carries the latest 8 exchanges; the whole conversation is saved in
-`<run>.chat.jsonl`, shared with the `ask ▸` box and the serve page. Answers
-are not fact-checked. It needs a model with tool calls, and with
+`<run>.chat.jsonl`, shared with the `ask ▸` box and the serve page. Typing
+`/history` instead of a question prints it, with `--fresh` too, without the
+model. Answers are not fact-checked. It needs a model with tool calls, and with
 `provider: claude`, `ANTHROPIC_API_KEY`. Colour and the spinner need a
 terminal and are off under `NO_COLOR` or `TERM=dumb`.
 

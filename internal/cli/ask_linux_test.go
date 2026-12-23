@@ -21,8 +21,8 @@ func TestAskSaysItContinuesAConversation(t *testing.T) {
 		fresh  bool
 		want   string
 	}{
-		{"terminal", 2, true, false, "continuing after 2 earlier questions; --fresh starts without them"},
-		{"one", 1, true, false, "continuing after 1 earlier question; --fresh"},
+		{"terminal", 2, true, false, "continuing after 2 earlier questions; /history shows them, --fresh starts without them"},
+		{"one", 1, true, false, "continuing after 1 earlier question; /history shows them, --fresh"},
 		{"none", 0, true, false, ""},
 		{"fresh", 2, true, true, ""},
 		{"redirected", 2, false, false, ""},

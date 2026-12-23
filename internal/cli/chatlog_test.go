@@ -1185,3 +1185,124 @@ func runEdits(path string) (*ui.Edits, error) {
 	}
 	return ui.LoadEdits(path, m)
 }
+
+// askHistory runs `drsh ask` with args where the configuration cannot be
+// loaded, as without a key.
+func askHistory(t *testing.T, args ...string) (stdout, stderr string, err error) {
+	t.Helper()
+	cmd := New(func() (Deps, error) { return Deps{}, errors.New("no key") })
+	var out, errOut bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetIn(strings.NewReader(""))
+	cmd.SetArgs(append([]string{"ask"}, args...))
+	err = cmd.Execute()
+	return out.String(), errOut.String(), err
+}
+
+// wantInOrder checks that s has each of want, one after the other.
+func wantInOrder(t *testing.T, s string, want ...string) {
+	t.Helper()
+	rest := s
+	for _, w := range want {
+		_, after, ok := strings.Cut(rest, w)
+		if !ok {
+			t.Fatalf("no %q in its place in:\n%s", w, s)
+		}
+		rest = after
+	}
+}
+
+// drsh ask gave the model the earlier questions and had no way to show them.
+func TestAskHistoryPrintsTheSavedConversation(t *testing.T) {
+	path, _ := editCmdRun(t)
+	out, errOut, err := askHistory(t, path, "--history")
+	if err != nil || out != "" || errOut != "no questions have been asked about this run yet\n" {
+		t.Errorf("never asked about: stdout %q, stderr %q, err %v", out, errOut, err)
+	}
+	for _, turn := range []agent.Turn{
+		{Question: "First?", Answer: "answer one", Edit: "saved revision 1"},
+		{Question: "Second?", Answer: "answer two"},
+	} {
+		if err := appendTurn(path, turn, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, errOut, err = askHistory(t, path, "--history")
+	if err != nil || errOut != "" {
+		t.Errorf("stderr %q, err %v, want neither", errOut, err)
+	}
+	wantInOrder(t, out, "First?", "answer one", "Saved revision 1.", "Second?", "answer two")
+}
+
+// --history asks nothing: beside it, a question or --fresh would be dropped.
+func TestAskHistoryIsRefusedWithAQuestion(t *testing.T) {
+	path, _ := editCmdRun(t)
+	for _, args := range [][]string{{"-p", "First?"}, {"--fresh"}} {
+		_, _, err := askHistory(t, append([]string{path, "--history"}, args...)...)
+		if err == nil || !strings.Contains(err.Error(), "none of the others can be") {
+			t.Errorf("%v: err = %v, want the flags refused together", args, err)
+		}
+	}
+}
+
+// /history was sent to the model as a question. It shows the whole log, also
+// what a --fresh conversation is not given, which its model still is not.
+func TestHistoryAtTheAskPromptAsksNoModel(t *testing.T) {
+	for name, fresh := range map[string]bool{"continued": false, "--fresh": true} {
+		t.Run(name, func(t *testing.T) {
+			url, bodies := toolProvider(t, [2]string{"", "answer two"}, [2]string{"", "answer three"})
+			path, _ := editCmdRun(t)
+			if err := appendTurn(path, agent.Turn{Question: "First?", Answer: "answer one"}, ""); err != nil {
+				t.Fatal(err)
+			}
+			cmd := New(func() (Deps, error) { return editCmdDeps(url), nil })
+			var out, errOut bytes.Buffer
+			cmd.SetOut(&out)
+			cmd.SetErr(&errOut)
+			cmd.SetIn(strings.NewReader("Second?\n/history\nThird?\n"))
+			args := []string{"ask", path}
+			if fresh {
+				args = append(args, "--fresh")
+			}
+			cmd.SetArgs(args)
+			if err := cmd.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			if errOut.String() != "" {
+				t.Errorf("stderr = %q, want nothing", errOut.String())
+			}
+			// Second?'s answer as it was given, then the history.
+			wantInOrder(t, out.String(), "answer two", "First?", "answer one", "Second?", "answer two", "answer three")
+			if len(*bodies) != 2 {
+				t.Fatalf("%d model requests, want one for each question", len(*bodies))
+			}
+			has, not := []string{"First?", "Second?", "Third?"}, []string{"/history"}
+			if fresh {
+				has, not = has[1:], append(not, "First?")
+			}
+			wantRequest(t, *bodies, 1, has, not)
+			if got := savedTurns(t, path); len(got) != 3 {
+				t.Errorf("%d turns saved, want the three questions: %+v", len(got), got)
+			}
+		})
+	}
+}
+
+// A chat log that cannot be read fails --history, which has nothing else to
+// give, and costs a conversation /history alone.
+func TestAnUnreadableHistoryIsSaid(t *testing.T) {
+	path, _ := editCmdRun(t)
+	if err := os.Mkdir(ui.ChatLog(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const want = "the earlier questions could not be read"
+	if out, _, err := askHistory(t, path, "--history"); err == nil || !strings.Contains(err.Error(), want) || out != "" {
+		t.Errorf("--history: stdout %q, err %v, want %q", out, err, want)
+	}
+	url, _ := toolProvider(t, [2]string{"", "answer one"})
+	out, errOut := askLines(t, editCmdDeps(url), path, "/history", "First?")
+	if !strings.Contains(errOut, "error: "+want) || !strings.Contains(out, "answer one") {
+		t.Errorf("/history: stdout %q, stderr %q, want the error and then the answer", out, errOut)
+	}
+}

@@ -295,11 +295,7 @@ func (s *session) openOn(h *history, m *ui.Meta, turns []agent.Turn, ed *ui.Edit
 	// report has left the alternate screen already.
 	ui.LeaveFullscreen()
 	fmt.Fprintln(s.cmd.ErrOrStderr(), ui.AskHeading(s.noColor()))
-	out := s.cmd.OutOrStdout()
-	for _, t := range turns {
-		fmt.Fprintf(out, "%s%s\n%s\n", ui.AskPrompt(s.noColor()), ui.AskedText(t.Question), ui.FormatMarkdown(out, t.Answer, s.noColor()))
-		ui.PrintOutcomeNote(out, ui.Outcome{Note: t.Edit}, s.noColor())
-	}
+	printTurns(s.cmd.OutOrStdout(), turns, s.noColor())
 	return true
 }
 

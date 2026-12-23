@@ -31,6 +31,11 @@ func askCmd(load func() (Deps, error)) *cobra.Command {
 		Short: "ask follow-up questions about a finished run, answered from its saved sources",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// Before the configuration is loaded: reading what was saved
+			// needs no key.
+			if history, _ := cmd.Flags().GetBool("history"); history {
+				return showHistory(cmd, args[0])
+			}
 			d, err := load()
 			if err != nil {
 				return err
@@ -50,8 +55,53 @@ func askCmd(load func() (Deps, error)) *cobra.Command {
 	}
 	cmd.Flags().StringP("prompt", "p", "", "one question; without it, questions are read one per line")
 	cmd.Flags().Bool("fresh", false, "start without the run's earlier questions; they stay saved, and the new ones are saved after them")
+	cmd.Flags().Bool("history", false, "print the questions asked about the run so far, with their answers, and exit; asks no model and needs no key")
 	cmd.Flags().Bool("no-color", false, "disable ANSI colour")
+	// --history asks nothing, so a question or a way of asking it beside it
+	// would be dropped without a word.
+	for _, other := range []string{"prompt", "fresh"} {
+		cmd.MarkFlagsMutuallyExclusive("history", other)
+	}
 	return cmd
+}
+
+// showHistory is ask --history: the conversation saved with the run whose
+// .json is at path.
+func showHistory(cmd *cobra.Command, path string) error {
+	h, m, err := openRun(path)
+	if err != nil {
+		return err
+	}
+	defer h.close()
+	return printHistory(cmd, h, m)
+}
+
+// printHistory prints the conversation saved with h's run, m. It is read from
+// the chat log each time, not taken from the conversation going on: that
+// lacks what a --fresh one was not given and what another surface has asked
+// since.
+func printHistory(cmd *cobra.Command, h *history, m *ui.Meta) error {
+	turns, err := h.saved(m)
+	if err != nil {
+		return err
+	}
+	if len(turns) == 0 {
+		fmt.Fprintln(cmd.ErrOrStderr(), "no questions have been asked about this run yet")
+		return nil
+	}
+	noColor, _ := cmd.Flags().GetBool("no-color")
+	out := cmd.OutOrStdout()
+	printTurns(out, turns, !wantsColor(out, noColor))
+	return nil
+}
+
+// printTurns prints a saved conversation: each question, its answer and the
+// note of what it did to the report.
+func printTurns(out io.Writer, turns []agent.Turn, noColor bool) {
+	for _, t := range turns {
+		fmt.Fprintf(out, "%s%s\n%s\n", ui.AskPrompt(noColor), ui.AskedText(t.Question), ui.FormatMarkdown(out, t.Answer, noColor))
+		ui.PrintOutcomeNote(out, ui.Outcome{Note: t.Edit}, noColor)
+	}
 }
 
 // sayContinuing tells someone typing questions that the model is given
@@ -66,7 +116,7 @@ func sayContinuing(cmd *cobra.Command, earlier int) {
 	if earlier == 1 {
 		s = ""
 	}
-	fmt.Fprintf(errOut, "continuing after %d earlier question%s; --fresh starts without them\n", earlier, s)
+	fmt.Fprintf(errOut, "continuing after %d earlier question%s; /history shows them, --fresh starts without them\n", earlier, s)
 }
 
 // talk is a conversation about one run, with the edits of its report it
@@ -236,11 +286,20 @@ func (h *history) close() { _ = h.root.Close() }
 // turns is the conversation saved with the run, m. One that cannot be read is
 // said to errOut and costs the earlier questions alone.
 func (h *history) turns(m *ui.Meta, errOut io.Writer) []agent.Turn {
-	turns, err := ui.LoadTurnsInRoot(h.root, filepath.Base(h.path), ui.RunID(m))
+	turns, err := h.saved(m)
 	if err != nil {
-		fmt.Fprintf(errOut, "warning: the earlier questions could not be read: %v\n", err)
+		fmt.Fprintf(errOut, "warning: %v\n", err)
 	}
 	return turns
+}
+
+// saved is the conversation in the run's chat log.
+func (h *history) saved(m *ui.Meta) ([]agent.Turn, error) {
+	turns, err := ui.LoadTurnsInRoot(h.root, filepath.Base(h.path), ui.RunID(m))
+	if err != nil {
+		err = fmt.Errorf("the earlier questions could not be read: %w", err)
+	}
+	return turns, err
 }
 
 // chatAbout takes up the conversation saved with the run whose .json is at
@@ -536,6 +595,8 @@ func converse(cmd *cobra.Command, chat *talk) error {
 		var err error
 		if action, ok := editAction(q); ok {
 			err = editReport(cmd, chat, action)
+		} else if q == "/history" {
+			err = printHistory(cmd, chat.history, chat.m)
 		} else {
 			err = answer(cmd, chat, q)
 		}
