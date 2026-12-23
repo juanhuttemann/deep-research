@@ -48,7 +48,7 @@ Linux, macOS, WSL2, Termux (installs to `~/.local/bin`):
 curl -fsSL https://drsh.app/install.sh | bash
 ```
 
-Windows (native, PowerShell; without the live terminal UI, see below):
+Windows (native, PowerShell):
 
 ```powershell
 iex (irm https://drsh.app/install.ps1)
@@ -79,7 +79,8 @@ make build
 This puts a `drsh` binary in the repo root. Move it onto your `PATH`, or run
 it as `./drsh`.
 
-The live terminal UI needs Linux or macOS. On Windows a run prints one log line
+On Windows the live terminal UI needs Windows 10 or later, in Windows Terminal
+or a console window. In Git Bash's own window (mintty) a run prints one log line
 per event, then the report; `drsh serve` shows it live in your browser.
 
 ## Quick start

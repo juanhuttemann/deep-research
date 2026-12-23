@@ -16,6 +16,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   `drsh doctor` says what to do when it is down, wants a key, has no web engine
   installed, or has its engines refused. `docs/services.md` has how to run it.
 - `drsh settings` gives `search_source` as `configured_degoog` for it.
+- The live terminal UI works on Windows, in Windows Terminal and in PowerShell
+  and cmd windows on Windows 10 or later: the start screen, the brief and its
+  keys, and the run drawn in place, where a run used to print a line per second
+  for each model call. Ctrl-C cancels a run as on Linux, and a pasted question
+  of several lines stays one question. Pipes, redirected output, Git Bash's own
+  window (mintty) and older consoles keep the plain log.
+- Also on Windows: the pickers of `drsh setup` and `drsh login`, the question
+  box of `drsh ask`, progress spinners, and colour in `drsh update` and
+  `drsh audit`. `NO_COLOR` and `--no-color` turn the colour off.
 
 ### Fixed
 

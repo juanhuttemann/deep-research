@@ -563,7 +563,7 @@ drsh serve --addr 127.0.0.1:0   # any free port
 
 A page for launching runs and auditing them. It opens in the default
 browser (`$BROWSER` if set) and is the live view where the terminal UI is
-unavailable (Windows).
+unavailable (a pipe, Git Bash's mintty window on Windows).
 
 - **Launch**: the question, depth and the start screen's settings, "Only
   these sites" (`--domains`), and a knowledge base of saved pages and prior
@@ -1037,8 +1037,12 @@ from an anonymous background check at most once a day, cached in
 
 ## Keys
 
-The interactive UI is unix-only; elsewhere a run prints a log line per
-event, then the report.
+The interactive UI works in terminals on Linux, macOS and Windows (Windows 10
+or later: Windows Terminal, or a PowerShell or cmd window). In a pipe, an older
+Windows console or Git Bash's own window (mintty), a run prints a log line per
+event, then the report. On Windows `--silent` prints the report as plain
+Markdown, and a run whose output is redirected prints its progress as plain
+lines.
 
 In the brief (keys pressed before the plan appears are discarded):
 

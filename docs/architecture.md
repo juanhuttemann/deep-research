@@ -395,9 +395,18 @@ reaches Pi's model through a local OpenAI-compatible bridge, and nothing in
 
 ## Platform split
 
-The terminal UI needs Unix. Elsewhere the CLI prints one log line per event.
-Split files come in `//go:build unix` and `//go:build !unix` pairs, such as
-`term_unix.go` and `term_other.go`.
+The terminal UI runs on Unix and Windows. Elsewhere the CLI prints one log line
+per event. Split files are tagged `unix`, `windows` and `!unix && !windows`,
+such as `term_unix.go`, `term_windows.go` and `term_other.go`.
+
+A Windows console draws escape codes only once its output mode says so.
+`rawTermSize` switches that on, and a console that refuses counts as no
+terminal. The mode outlives the process, so `main`, the signal guard and a
+console control handler give the old one back (`ui.RestoreConsole`). Keys are
+read as console input records, in a mode that delivers arrows and pastes as the
+escape sequences a Unix terminal sends, so everything above `Input` is shared.
+An older Windows 10 console window marks no pastes: several lines arriving at
+once are marked by the reader (`markPaste`).
 
 `unix` includes macOS and the BSDs, where the terminal ioctl constants differ
 from Linux. Those live in `ioctl_linux.go` and `ioctl_bsd.go`. A Linux-only

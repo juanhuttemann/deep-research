@@ -23,3 +23,7 @@ func rawTermSize(f *os.File) (rows, cols int) {
 	}
 	return int(ws.Row), int(ws.Col)
 }
+
+// RestoreConsole does nothing on unix, where a terminal reads escape codes
+// without being switched to: only Windows has a mode to give back.
+func RestoreConsole() {}

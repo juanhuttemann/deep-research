@@ -2,8 +2,8 @@
 # Downloads the latest release binary from GitHub into %LOCALAPPDATA%\deep-research
 # and adds that directory to the user PATH.
 #
-# The live terminal UI is unix-only; on Windows the CLI degrades to headless
-# output (one log line per event, then the report). Everything else works.
+# The live terminal UI needs Windows 10 or later; an older console gets one log
+# line per event, then the report.
 $ErrorActionPreference = 'Stop'
 
 $repo = 'juanhuttemann/deep-research'

@@ -175,11 +175,14 @@ invariants:
   under its "Deliberate differences" with the reason. `TestSurfacesParity`
   fails on a feature missing from either side; `make web` (in `make verify`)
   runs the browser tests, and skips without Node or Playwright's Chromium.
-- The terminal UI is unix-only. Platform-split files use `//go:build unix` /
-  `//go:build !unix` pairs (`term_unix.go`/`term_other.go`,
-  `input_unix.go`/`input_other.go`), and the termios ioctl request numbers
-  that differ between families live in `ioctl_linux.go`/`ioctl_bsd.go`. Every
-  variant must compile; elsewhere the CLI degrades to headless output.
+- The terminal UI runs on unix and Windows. Platform-split files come in
+  threes, `//go:build unix`, `windows` and `!unix && !windows`
+  (`term_unix.go`/`term_windows.go`/`term_other.go`, and `input_*.go` the
+  same), and the termios ioctl request numbers that differ between unix
+  families live in `ioctl_linux.go`/`ioctl_bsd.go`. Every variant must
+  compile; elsewhere the CLI degrades to headless output. CI only builds for
+  Windows: after touching its files run the console tests there
+  (`GOOS=windows go test -c ./internal/ui`, then the `.exe` on Windows).
 
 ## Boundaries
 

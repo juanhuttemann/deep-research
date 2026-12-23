@@ -34,7 +34,7 @@ func (o Options) checkSources(ctx context.Context, sink *MultiSink, domains []st
 	}
 	stop := func() {}
 	if !o.Quiet && !o.JSONL {
-		_, stop = StatusSpinner(o.Stderr, fmt.Sprintf("Checking %d %s", len(domains), plural(len(domains), "source", "sources")), o.NoColor)
+		_, stop = StatusSpinner(o.Stderr, fmt.Sprintf("Checking %d %s", len(domains), plural(len(domains), "source", "sources")), o.plainProgress())
 	}
 	checks, err := sc.CheckDomains(ctx, domains)
 	stop()

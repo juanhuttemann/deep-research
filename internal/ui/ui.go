@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -499,9 +500,10 @@ func (o Options) planStatus(label string) func() {
 	if o.Quiet || o.JSONL {
 		return func() {}
 	}
-	setStatus, stop := StatusSpinner(o.Stderr, label, o.NoColor)
+	plain := o.plainProgress()
+	setStatus, stop := StatusSpinner(o.Stderr, label, plain)
 	// A log prints the retry notice as a line of its own.
-	o.Assistant.SetProgress(callProgress(setStatus, CanAnimate(o.Stderr, o.NoColor)))
+	o.Assistant.SetProgress(callProgress(setStatus, CanAnimate(o.Stderr, plain)))
 	return func() {
 		stop()
 		// Hand the logger back once the spinner is gone: it writes to a row
@@ -509,6 +511,18 @@ func (o Options) planStatus(label string) func() {
 		// non-interactive phases expect.
 		o.Assistant.SetProgress(func(msg string) { _, _ = fmt.Fprintf(o.Stderr, "%s\n", msg) })
 	}
+}
+
+// plainOffScreen is whether a run that draws no live UI keeps every escape
+// code off the console as well: on Windows, where such a run was always
+// plain, --silent and redirected output still are. A unix terminal has its
+// styled --silent report, and its spinner on stderr whatever stdout is.
+const plainOffScreen = runtime.GOOS == "windows"
+
+// plainProgress is whether the planning steps' progress on stderr is printed
+// as lines instead of a spinner.
+func (o Options) plainProgress() bool {
+	return o.NoColor || plainOffScreen && !isTTYWriter(o.Stdout)
 }
 
 // callProgress is the progress logger of a clarify or plan call shown on one
@@ -967,7 +981,7 @@ func (o Options) announce(result *agent.ResearchResult, res RunResult) {
 	case o.JSONL:
 		// The event stream owns the writer; nothing human-readable joins it.
 	case o.Quiet:
-		_, _ = fmt.Fprintf(o.Stdout, "%s\n", FormatMarkdown(o.Stdout, WithReading(WithReportImages(result.Summary.Report, result.Images), result.Clarifications), o.NoColor))
+		_, _ = fmt.Fprintf(o.Stdout, "%s\n", FormatMarkdown(o.Stdout, WithReading(WithReportImages(result.Summary.Report, result.Images), result.Clarifications), o.NoColor || plainOffScreen))
 	default:
 		if o.Bell != nil {
 			o.Bell(fmt.Sprintf("Research complete: %s", OneLine(result.Question)))

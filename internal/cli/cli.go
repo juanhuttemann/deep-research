@@ -2203,7 +2203,7 @@ func printableLine(s string) string {
 
 // doctorSpinner names each active probe on a terminal's stderr, so slow search
 // or scraper checks read as progress rather than a hang. Anywhere else — piped
-// stderr, a dumb terminal, NO_COLOR, or Windows — it stays silent:
+// stderr, a dumb terminal or NO_COLOR — it stays silent:
 // StatusSpinner's non-TTY mode would emit extra lines on scripts' stderr, and
 // ANSI erase escapes do not belong under TERM=dumb or NO_COLOR.
 func doctorSpinner(w io.Writer) (progress func(string), stop func()) {

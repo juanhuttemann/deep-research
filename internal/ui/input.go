@@ -496,8 +496,8 @@ func NewInput(in io.Reader, warn func(string)) Input {
 var _ Input = (*byteReader)(nil)
 
 // terminalOwner is an Input that put the terminal in raw mode and has to give
-// it back however the process ends. Only the unix tty reader is one: a
-// scripted reader reports Raw too, with no terminal behind it.
+// it back however the process ends. Only the unix tty reader and the Windows
+// console reader are: a scripted reader reports Raw too, with no terminal behind it.
 type terminalOwner interface{ ownsTerminal() }
 
 // catchSignals starts holding the signals whose default action ends the
@@ -556,10 +556,11 @@ func guardTerminal(sig chan os.Signal, input Input, r *Renderer) (stop func()) {
 // giveBackOnSignal gives the terminal back before a signal ends the
 // process: restore's raw mode and cursor, then, whichever screen a bare
 // drsh is on, the shell's screen, since the session's own leaving never
-// runs.
+// runs, and last the console mode those escape codes needed.
 func giveBackOnSignal(restore func()) {
 	restore()
 	LeaveFullscreen()
+	RestoreConsole()
 }
 
 // readPromptSeeded reads a line of typed input, reporting it to echo after

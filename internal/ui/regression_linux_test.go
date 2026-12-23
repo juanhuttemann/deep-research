@@ -321,35 +321,6 @@ func TestKeysTypedWhilePlanningAreDroppedUnderTheRunsContext(t *testing.T) {
 	}
 }
 
-// screenOf collects what is written to master's terminal.
-type screenOf struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func readScreen(master *os.File) *screenOf {
-	s := &screenOf{}
-	go func() {
-		buf := make([]byte, 4096)
-		for {
-			n, err := master.Read(buf)
-			s.mu.Lock()
-			s.buf.Write(buf[:n])
-			s.mu.Unlock()
-			if err != nil {
-				return
-			}
-		}
-	}()
-	return s
-}
-
-func (s *screenOf) String() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.buf.String()
-}
-
 // pressWhenShown types each key once the text before it is on the screen.
 func pressWhenShown(master *os.File, s *screenOf, steps ...[2]string) {
 	for _, step := range steps {
