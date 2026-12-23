@@ -583,7 +583,9 @@ unavailable (Windows).
   replays (`drsh serve --reports <dir>/replay` for replays saved elsewhere):
   the two reports side by side under a table of each run's model, format,
   confidence, supported claims, sources, tokens, estimated cost (when either
-  run's price was known) and time.
+  run's price was known) and time; **run again** puts the run's question, and
+  its sites if it was limited to some, back on the start screen to launch or
+  edit. Depth and the other settings stay as the start screen has them.
 - **Recent runs**: the 50 newest; the search box covers all
   (`GET /api/runs?q=…`); `/?run=<name>/<name>.json` opens one
   (`/?run=<name>.json` for an older run saved straight in the directory).

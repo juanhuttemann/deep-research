@@ -180,6 +180,10 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
 - **Comparing reports.** The page's compare shows two reports of a question
   side by side. The terminal has no room for two columns of prose, and its
   scrollback keeps both reports; `compare.spec.js` tests the page's.
+- **Running a question again.** The page's "run again", on a finished run,
+  fills the start screen with that run's question and sites. The terminal has
+  question recall instead: Up and Down at `research ▸` bring back the earlier
+  questions. `again.spec.js` tests the page's.
 - **Checking a question against past runs.** The page's Knowledge Base
   drawer has a "prior runs" mode (`/api/kb/check`) beside its saved-sources
   search. The terminal's `/kb` searches saved sources only: there the

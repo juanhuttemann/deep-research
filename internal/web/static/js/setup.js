@@ -559,7 +559,8 @@ async function launchQuestion() {
   if (stagedRevisits.length) body.revisit = stagedRevisits.map(r => r.id);
   if (!body.question) return;
   if (onlySites() && !body.domains.length) { $("msg").textContent = "Add at least one site, or search the web."; showMore(true); $("domains").focus(); return; }
-  try { localStorage.setItem("sites", $("domains").value); } catch {}
+  // A list "run again" filled in is that run's, not the last one typed.
+  if (!sitesFilled()) try { localStorage.setItem("sites", $("domains").value); } catch {}
   if (body.clarify_only) ownStep = launching.id;
   const r = await postRun(body);
   if (!r.ok) { ownStep = ""; $("msg").textContent = (await r.text()).trim(); }
@@ -884,6 +885,44 @@ $("domains").addEventListener("keydown", ev => {
   if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $("launch").requestSubmit(); }
 });
 showScope();
+// again is what "run again" filled in: the question and the sites (null for a
+// run of the whole web) as the boxes hold them, and own, the list the sites
+// took the place of. null when nothing was.
+let again = null;
+function sitesFilled() { return !!again && again.sites !== null && $("domains").value === again.sites; }
+function pickScope(sites) {
+  $(sites ? "s-sites" : "s-web").checked = true;
+  showScope(); showChanged();
+}
+// fillAgain puts run's question and sites in the start form. The other
+// settings stay as they are there.
+function fillAgain(run) {
+  if (sitesFilled()) $("domains").value = again.own;
+  const own = $("domains").value, sites = run.domains.length > 0;
+  $("q").value = run.question;
+  if (sites) $("domains").value = run.domains.join(", ");
+  again = { question: $("q").value, sites: sites ? $("domains").value : null, own };
+  pickScope(sites);
+  $("q").focus();
+}
+// clearAgain takes back what fillAgain filled in, unless the question was
+// changed since: then it is the reader's, and stays as a typed one does.
+// asked is the question of the plan being discarded, which can be another
+// tab's; the filled one is kept then.
+function clearAgain(asked) {
+  if (!again || $("q").value !== again.question || (asked && asked.trim() !== again.question.trim())) return;
+  $("q").value = "";
+  if (sitesFilled()) $("domains").value = again.own;
+  again = null;
+  pickScope(false);
+}
+// takeAgain fills the form from a saved run's own page, once: a reload opens
+// an empty form.
+function takeAgain() {
+  let run = null;
+  try { run = JSON.parse(sessionStorage.getItem("run-again")); sessionStorage.removeItem("run-again"); } catch {}
+  if (run) fillAgain(run);
+}
 // The example question is a real one: a hot question on a Stack Exchange
 // site, whose titles come HTML-escaped. Until it arrives, or when it
 // cannot, it is one of these, so a stalled request never leaves Tab nothing.

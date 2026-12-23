@@ -482,6 +482,7 @@ $("discard").onclick = () => {
   // A failed change's draft goes with it: another tab's change in the same
   // words, cancelled, brought the discarded plan back on a reload.
   keepDraft(null);
+  clearAgain(planAsked && planAsked.question);
   brief = null; show("home");
 };
 $("start").onclick = () => launchOnce(async () => {
@@ -579,10 +580,11 @@ $("clarify-form").onsubmit = ev => {
   launchOnce(() => launchPlan(c.req, answers, $("clarify-msg")), () => {}); // it says its own
 };
 $("clarify-back").onclick = () => {
-  const review = clarifyFor && clarifyFor.review;
+  const review = clarifyFor && clarifyFor.review, req = clarifyFor && clarifyFor.req;
   clarifyFor = null;
   if (review && brief) { show("brief"); return; }
   try { sessionStorage.setItem("discarded-plan", planStamp); } catch {}
+  clearAgain(req && req.question);
   show("home");
 };
 // launchPlan makes the plan for req's question and settings and the reading

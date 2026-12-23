@@ -85,6 +85,7 @@ function drawState() {
   const starting = !running && !!(launching || preparing);
   $("cancel-start").hidden = !starting;
   $("new").hidden = running || starting || $("run").hidden;
+  $("again-btn").disabled = running || starting;
   for (const b of document.querySelectorAll("[data-launch]")) holdLaunch(b);
   if (starting) setState("starting", true);
   else if (offline) setState("reconnecting…", false);
@@ -706,6 +707,9 @@ function done(e) {
   setRunning(false);
   // Stop watching leaves the run going elsewhere: nothing here ended.
   if (watching && e.status === "left") { show("home"); return; }
+  // Opened by "run again" on a saved run's page: a plan or questions left
+  // from before would cover the question filled in. A reload opens them.
+  if (again && endedAt < loadedAt) { show("home"); return; }
   if (planning) reviewCaps = capsOf(runAsked);
   // A made plan is a step, not a result: a reload while it waits for review
   // opens the review again, unless this tab discarded it.

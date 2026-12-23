@@ -39,6 +39,7 @@ $("cancel").onclick = async () => {
 $("cancel-start").onclick = cancelLaunch;
 $("new").onclick = () => {
   if (permalink) { location.href = "/"; return; }
+  clearAgain();
   show("home");
 };
 
@@ -65,6 +66,7 @@ if (permalink) {
   });
 } else {
   show("home");
+  takeAgain();
   followEvents();
 }
 // followEvents shows the runs as the server says they go.

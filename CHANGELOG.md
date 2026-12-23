@@ -41,6 +41,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   was read, skipped or refused, where a redirect led, the earlier run's date,
   and whether the text matches the saved copy. In `drsh serve`, a page that
   was read opens its saved text. Before, this was only in the run's `.json`.
+- A finished run in `drsh serve` has a **run again** button. It puts the run's
+  question back on the start screen, with its sites if it was limited to some,
+  to launch or edit.
 
 ### Changed
 

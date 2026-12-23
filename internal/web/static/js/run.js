@@ -127,6 +127,7 @@ async function loadAudit(name) {
   // harness's.
   $("ask-card").hidden = isWatched(name);
   if (isWatched(name)) return;
+  $("again-btn").hidden = false;
   offerReshape(rev);
   if (!audit.replay) offerDelete(name, meta.title || meta.question, audit.run);
   offerCompare(name, seq);
@@ -136,7 +137,7 @@ async function loadAudit(name) {
 // shape is the reshape form's choices by setting key.
 let shape = {};
 function closeReportTools() {
-  for (const id of ["reshape-btn", "compare-btn", "reshape", "compare-pick", "compare"]) $(id).hidden = true;
+  for (const id of ["again-btn", "reshape-btn", "compare-btn", "reshape", "compare-pick", "compare"]) $(id).hidden = true;
   for (const id of ["reshape-btn", "compare-btn"]) $(id).setAttribute("aria-expanded", "false");
   $("reshape-msg").textContent = $("delete-msg").textContent = "";
   $("delete-run").hidden = true; $("delete-run").replaceChildren();
@@ -195,6 +196,15 @@ $("reshape").onsubmit = ev => {
       followEvents();
     }
   }, text => { $("reshape-msg").textContent = text; });
+};
+
+// "run again" starts nothing: it fills the start screen in. A saved run's own
+// page follows no events, so it hands the run to the main page.
+$("again-btn").onclick = () => {
+  const run = { question: meta.question, domains: meta.domains || [] };
+  if (!permalink) { show("home"); fillAgain(run); return; }
+  try { sessionStorage.setItem("run-again", JSON.stringify(run)); } catch {}
+  location.href = "/";
 };
 
 function reportURL(name) { return "/reports/" + name.split("/").map(encodeURIComponent).join("/"); }

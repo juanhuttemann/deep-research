@@ -78,7 +78,7 @@ test("a finished watched run opens from its own folder, read-only", async ({ pag
   await expect(md).toHaveAttribute("href", "/reports/" + encodeURIComponent("live/" + id + "/tides.md"));
   await expect(md).toHaveAttribute("download", "tides.md");
   await expect(page.locator("#ask-card")).toBeHidden();
-  for (const tool of ["#reshape-btn", "#compare-btn", "#delete-run"]) await expect(page.locator(tool)).toBeHidden();
+  for (const tool of ["#again-btn", "#reshape-btn", "#compare-btn", "#delete-run"]) await expect(page.locator(tool)).toBeHidden();
   expect(st.asked.filter(p => p.startsWith("/api/chat/") || p.startsWith("/api/compare/"))).toEqual([]);
 });
 
