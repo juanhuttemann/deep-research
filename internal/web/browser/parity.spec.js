@@ -481,6 +481,34 @@ test("[cost-note] a setup with no such cap shows nothing", async ({ page }) => {
   await expect(page.locator("#setup-cost")).toBeHidden();
 });
 
+test("[cost-note] a dollar cap typed for an unpriced model is warned of at once", async ({ page }) => {
+  const note = "max_cost_usd is set, but this model's price is unknown: only max_tokens can stop the run";
+  await openSetup(page, { cost_cap_note: note });
+  await expect(page.locator("#setup-cost")).toBeHidden();
+  await page.locator("#more").click();
+  await page.locator("#max-cost-usd").fill("0.5");
+  await expect(page.locator("#setup-cost")).toHaveAttribute("title", note);
+  await expect(page.locator("#setup-cost")).toBeVisible();
+  await page.locator("#max-cost-usd").fill("0");
+  await expect(page.locator("#setup-cost")).toBeHidden();
+});
+
+test("[spending-caps] the caps in force are named by the settings button, and one typed wins", async ({ page }) => {
+  await openSetup(page, { max_tokens: 40000, max_cost_usd: 0.5 });
+  await expect(page.locator("#changed")).toHaveText("max tokens 40000 · max cost $0.50");
+  await page.locator("#more").click();
+  await expect(page.locator("#max-tokens")).toHaveAttribute("placeholder", "40000");
+  await expect(page.locator("#max-cost-usd")).toHaveAttribute("placeholder", "$0.50");
+  await page.locator("#max-cost-usd").fill("$0.125");
+  await expect(page.locator("#changed")).toHaveText("max tokens 40000 · max cost $0.125");
+});
+
+test("[spending-caps] with none in force nothing is named", async ({ page }) => {
+  await openSetup(page, { max_tokens: 0, max_cost_usd: 0 });
+  await expect(page.locator("#changed")).toHaveText("");
+  await expect(page.locator("#max-tokens")).toHaveAttribute("placeholder", "no cap");
+});
+
 test("[report-title] the run is headed by its title, the question under it", async ({ page }) => {
   await serve(page);
   await expect(page.locator("#question")).toHaveText(plan.title);

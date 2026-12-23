@@ -62,6 +62,13 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
       <div id="revisit-chips" class="revisit-chips" hidden></div>
       <div id="more-panel" class="more-panel" hidden>
         <div id="more-settings" class="more-settings"></div>
+        <!-- Typed amounts, not one of a setting's choices, so outside that
+             list, as the sites are. Empty keeps the cap in force, which is
+             the placeholder. -->
+        <div id="caps" class="more-settings caps" data-feature="spending-caps">
+          <label class="field" title="Stop a run's model calls once it has used this many tokens, and deliver what it gathered. Empty keeps the cap shown.">max tokens<input id="max-tokens" type="text" inputmode="numeric" autocomplete="off" placeholder="no cap"></label>
+          <label class="field" title="Stop a run's model calls once its estimated cost reaches this many US dollars, and deliver what it gathered. Empty keeps the cap shown.">max cost (USD)<input id="max-cost-usd" type="text" inputmode="decimal" autocomplete="off" placeholder="no cap"></label>
+        </div>
       <div class="scope">
         <span class="group"><span class="k">search</span>
         <span class="segmented" role="radiogroup" aria-label="Where to search">

@@ -10,6 +10,7 @@ function show(view) {
   $("clarify").hidden = view !== "clarify";
   $("run").hidden = view !== "run";
   drawState();
+  drawCostNote();
   // The start screen opens on the whole list: the Interrupted runs list is
   // drawn only from it, so a search kept from before would leave it stale.
   if (view === "home") { watching = ""; drawWatching(); $("run-search").value = ""; loadRuns(); loadLive(); loadSetup(); $("q").focus(); }
@@ -265,9 +266,10 @@ async function askSetup(ask, stopped) {
     if (s.max_revisits > 0) maxRevisits = s.max_revisits;
     takeSettings((s.settings || []).filter(st => st.start));
     renderRevisitChips();
+    served = s;
+    drawCaps();
     if (!s.model) return true;
     fillChip("setup-model", s.model, "Model " + (s.line || s.model));
-    showCostNote(s.cost_note);
     setup = s;
     fillChip("setup-search", searchChip(s), "Search: " + s.search + "\nPage text: " + s.pages);
     $("setup").hidden = !!watching;
@@ -397,6 +399,10 @@ function showChanged() {
     const o = st.choices.find(c => c.value === startSettings[st.key]);
     return [st.label + " ", el("b", "", o ? o.label : startSettings[st.key])];
   });
+  for (const c of CAPS) {
+    const now = typedCap(c) || served[c.key];
+    if (now > 0) parts.push([c.label + " ", el("b", "", c.show(now))]);
+  }
   if (onlySites()) parts.push(["", el("b", "", "only these sites")]);
   $("changed").replaceChildren(...parts.flatMap((p, i) => [...(i ? [" · "] : []), ...p]));
 }
@@ -423,6 +429,50 @@ function scraperSet() {
   const p = (setup && setup.pages) || "";
   return !!p && !["none", "snippets only", "page text included"].includes(p) && !p.startsWith("not usable");
 }
+// ---- spending caps ---------------------------------------------------------
+
+// served is /api/info's last answer: the caps in force where none is typed.
+let served = {};
+const CAPS = [
+  { key: "max_tokens", id: "max-tokens", label: "max tokens", show: String, want: "a whole number of tokens",
+    read: v => /^\d+$/.test(v) && Number.isSafeInteger(+v) ? +v : NaN },
+  { key: "max_cost_usd", id: "max-cost-usd", label: "max cost", show: fmtCap, want: "an amount in US dollars, such as 0.50",
+    read: v => { const n = v.replace(/^\$\s*/, ""); return /^(\d+\.?\d*|\.\d+)$/.test(n) && Number.isFinite(+n) ? +n : NaN; } },
+];
+// fmtCap is a dollar cap as the terminal prints it (ui.FormatCap).
+function fmtCap(usd) { return "$" + (+usd.toFixed(2) === usd ? usd.toFixed(2) : usd); }
+// typedCap is the cap in c's box: 0 when empty, NaN when no run can take it.
+function typedCap(c) { const v = $(c.id).value.trim(); return v ? c.read(v) : 0; }
+// typedCaps is what a launch from the start screen sends, only the caps
+// typed; an amount that is none stops the launch.
+function typedCaps() {
+  for (const c of CAPS) {
+    if (!Number.isNaN(typedCap(c))) continue;
+    showMore(true);
+    $(c.id).focus();
+    throw new Error(c.label + " \u201c" + $(c.id).value.trim() + "\u201d: want " + c.want + ", or nothing for the cap in force.");
+  }
+  return capsOf(Object.fromEntries(CAPS.map(c => [c.key, typedCap(c)])));
+}
+// capsOf is the caps a request was launched with, for its next step: a plan
+// does not carry them, and the run after the review went out without.
+function capsOf(req) {
+  return Object.fromEntries(CAPS.filter(c => req && req[c.key] > 0).map(c => [c.key, req[c.key]]));
+}
+function drawCaps() {
+  for (const c of CAPS) $(c.id).placeholder = served[c.key] > 0 ? c.show(served[c.key]) : "no cap";
+  drawCostNote();
+  showChanged();
+}
+// drawCostNote warns of the dollar cap the screen showing goes by: the boxes'
+// on the start screen, else the one its launch was made with. A review
+// reloaded has empty boxes, and a model picked there was not warned of
+// before its image check.
+function drawCostNote() {
+  const cap = $("home").hidden ? capsOf(runAsked).max_cost_usd : typedCap(CAPS[1]);
+  showCostNote(served.cost_note || (cap > 0 ? served.cost_cap_note : ""));
+}
+for (const c of CAPS) $(c.id).oninput = drawCaps;
 // showCostNote warns beside the model about limits on the cost cap, as
 // the terminal's start screen does under its chips (costNoteRows).
 function showCostNote(note) {
@@ -492,6 +542,7 @@ async function launchQuestion() {
     $("msg").textContent = "An instant run reads no page again: it is not fact-checked, and a revisited page is evidence to check; pick another depth, or clear staged revisits.";
     return;
   }
+  const caps = typedCaps();
   // The configuration may have changed since the page was loaded.
   await freshSetup();
   if (startSettings.images === "on" && !await unlessCancelled(visionCheck)) return;
@@ -503,6 +554,7 @@ async function launchQuestion() {
     // review runs it. With clarify off the step asks nothing and moves on.
     // An instant run has neither: it is launched as it is.
     clarify_only: startSettings.mode !== "instant",
+    ...caps,
   };
   if (stagedRevisits.length) body.revisit = stagedRevisits.map(r => r.id);
   if (!body.question) return;

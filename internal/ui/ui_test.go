@@ -2478,11 +2478,11 @@ func TestStartSettingsRowShowsChanges(t *testing.T) {
 	r := NewRenderer(&bytes.Buffer{}, Theme{})
 	r.width, r.rows, r.plain = 100, 30, false
 	r.RenderStart(agent.Setup{}, Settings(RunSettings{}), "an example?", "")
-	if got := r.startSettingsRow(); got != "" {
+	if got := strings.Join(r.startSettingsRows(), "\n"); got != "" {
 		t.Errorf("default row = %q, want none", got)
 	}
 	r.RenderStart(agent.Setup{}, Settings(RunSettings{Mode: "deep", Report: ReportSpec{Words: 1000}}), "an example?", "")
-	row := r.startSettingsRow()
+	row := strings.Join(r.startSettingsRows(), "\n")
 	for _, want := range []string{"depth deep", "words 1000", "+10 more"} {
 		if !strings.Contains(row, want) {
 			t.Errorf("row lacks %q: %q", want, row)
@@ -3902,13 +3902,13 @@ func TestStartSettingsRowShowsSites(t *testing.T) {
 	for _, c := range cases {
 		r.startDomains = c.domains
 		r.RenderStart(agent.Setup{}, Settings(RunSettings{}), "an example?", "")
-		if row := r.startSettingsRow(); !strings.Contains(row, c.want) || !strings.Contains(row, "more") {
+		if row := strings.Join(r.startSettingsRows(), "\n"); !strings.Contains(row, c.want) || !strings.Contains(row, "more") {
 			t.Errorf("%v: row = %q, want %q and the settings counted", c.domains, row, c.want)
 		}
 	}
 	r.startDomains = nil
 	r.RenderStart(agent.Setup{}, Settings(RunSettings{}), "an example?", "")
-	if row := r.startSettingsRow(); row != "" {
+	if row := strings.Join(r.startSettingsRows(), "\n"); row != "" {
 		t.Errorf("whole web: row = %q, want none", row)
 	}
 }
@@ -3937,7 +3937,7 @@ func TestStartSettingsRowKeepsSitesOnNarrowScreen(t *testing.T) {
 		}
 	}
 	r.RenderStart(agent.Setup{}, settings, "an example?", "")
-	row := r.startSettingsRow()
+	row := strings.Join(r.startSettingsRows(), "\n")
 	if dispWidth(row) <= r.width {
 		t.Fatalf("row %q fits %d columns; the test needs one that is clipped", row, r.width)
 	}
@@ -3975,7 +3975,7 @@ func TestSitesLabelFitsItsRoom(t *testing.T) {
 	r.width, r.rows, r.plain = 80, 30, false
 	r.startDomains = []string{long1, long2}
 	r.RenderStart(agent.Setup{}, Settings(RunSettings{}), "an example?", "")
-	if shown := clip(r.startSettingsRow(), r.width); !strings.Contains(shown, "+1") {
+	if shown := clip(strings.Join(r.startSettingsRows(), "\n"), r.width); !strings.Contains(shown, "+1") {
 		t.Errorf("80 columns, two long hosts: shown row = %q, want the count", shown)
 	}
 }

@@ -1604,22 +1604,25 @@ func TestAskRendersTheAnswer(t *testing.T) {
 // settings as the terminal brief does; the page keeps no copy of either.
 func TestPlanEditsGoToThePlanFunc(t *testing.T) {
 	s := New(context.Background(), fstest.MapFS{}, nil)
-	var got struct{ plan, key, value string }
-	s.Plan = func(_ context.Context, plan json.RawMessage, key, value string) (any, error) {
-		got.plan, got.key, got.value = string(plan), key, value
+	var got struct {
+		plan, key, value string
+		caps             Caps
+	}
+	s.Plan = func(_ context.Context, plan json.RawMessage, key, value string, caps Caps) (any, error) {
+		got.plan, got.key, got.value, got.caps = string(plan), key, value, caps
 		return map[string]int{"per_topic": 5}, nil
 	}
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
 	resp, err := http.Post(srv.URL+"/api/plan", "application/json",
-		strings.NewReader(`{"plan":{"question":"q"},"key":"mode","value":"deep"}`))
+		strings.NewReader(`{"plan":{"question":"q"},"key":"mode","value":"deep","max_tokens":9000,"max_cost_usd":0.5}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var out map[string]int
 	_ = json.NewDecoder(resp.Body).Decode(&out)
-	if got.plan != `{"question":"q"}` || got.key != "mode" || got.value != "deep" || out["per_topic"] != 5 {
+	if got.plan != `{"question":"q"}` || got.key != "mode" || got.value != "deep" || got.caps != (Caps{MaxTokens: 9000, MaxCostUSD: 0.5}) || out["per_topic"] != 5 {
 		t.Errorf("PlanFunc got %+v and answered %v", got, out)
 	}
 	bare := httptest.NewServer(New(context.Background(), fstest.MapFS{}, nil).Handler())
@@ -1651,7 +1654,7 @@ func TestPlanCheckThatSpentAnswersWithItsCost(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := New(context.Background(), fstest.MapFS{}, nil)
-			s.Plan = func(context.Context, json.RawMessage, string, string) (any, error) {
+			s.Plan = func(context.Context, json.RawMessage, string, string, Caps) (any, error) {
 				return tc.got, errors.New("probe failed")
 			}
 			status, body := postPlan(t, s, "")
@@ -1679,7 +1682,7 @@ func TestPlanSaysWhichRefusalIsTheImageChecks(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := New(context.Background(), fstest.MapFS{}, nil)
-			s.Plan = func(context.Context, json.RawMessage, string, string) (any, error) { return tc.got, tc.err }
+			s.Plan = func(context.Context, json.RawMessage, string, string, Caps) (any, error) { return tc.got, tc.err }
 			req := httptest.NewRequest(http.MethodPost, "/api/plan", strings.NewReader(`{"plan":{},"key":"mode","value":"deep"}`))
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
@@ -1714,7 +1717,7 @@ func postPlan(t *testing.T, s *Server, run string) (int, string) {
 // and not into a run going meanwhile, whose stream it is not.
 func TestReviewSpendingGoesIntoTheStream(t *testing.T) {
 	s, stamp := reviewedPlan(t)
-	s.Plan = func(context.Context, json.RawMessage, string, string) (any, error) {
+	s.Plan = func(context.Context, json.RawMessage, string, string, Caps) (any, error) {
 		return PlanSpent{Plan: map[string]any{"per_topic": 3}, Cost: map[string]int{"model_calls": 3}}, nil
 	}
 	if status, body := postPlan(t, s, stamp); status != http.StatusOK || body != `{"per_topic":3}` {
@@ -2792,5 +2795,47 @@ func TestRunsWithUnicodeNames(t *testing.T) {
 		if resp.StatusCode != http.StatusOK {
 			t.Errorf("GET %s: %d", path, resp.StatusCode)
 		}
+	}
+}
+
+// A launch's caps reach the run and its start event, from which the page
+// launches the next step; one no run can take is refused before any run.
+func TestLaunchTakesTheCaps(t *testing.T) {
+	ran := make(chan Request, 1)
+	s := New(t.Context(), fstest.MapFS{}, func(_ context.Context, r Request, _ io.Writer) { ran <- r })
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	post := func(path, body string) (int, string) {
+		t.Helper()
+		resp, err := http.Post(srv.URL+path, "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	for _, tc := range []struct{ path, body, want string }{
+		{"/api/run", `{"question":"q","max_tokens":-1}`, "max_tokens -1: want 0 or more"},
+		{"/api/run", `{"question":"q","max_cost_usd":-0.5}`, "max_cost_usd -0.5: want 0 or more"},
+		{"/api/run", `{"question":"q","max_tokens":"lots"}`, "max_tokens"},
+		{"/api/run", `{"reshape":"a.json","max_tokens":5}`, "reshape takes no spending cap"},
+		{"/api/plan", `{"plan":{},"max_tokens":-1}`, "max_tokens -1: want 0 or more"},
+	} {
+		if code, msg := post(tc.path, tc.body); code != http.StatusBadRequest || !strings.Contains(msg, tc.want) {
+			t.Errorf("%s %s: %d %q, want 400 with %q", tc.path, tc.body, code, msg, tc.want)
+		}
+	}
+	if code, msg := post("/api/run", `{"question":"q","max_tokens":40000,"max_cost_usd":0.5}`); code != http.StatusAccepted {
+		t.Fatalf("launch: %d %s", code, msg)
+	}
+	if r := <-ran; r.Caps != (Caps{MaxTokens: 40000, MaxCostUSD: 0.5}) {
+		t.Errorf("the run got %+v", r.Caps)
+	}
+	s.mu.Lock()
+	start := string(s.lines[0])
+	s.mu.Unlock()
+	if !strings.Contains(start, `"max_tokens":40000,"max_cost_usd":0.5`) {
+		t.Errorf("the start event lacks the caps: %s", start)
 	}
 }

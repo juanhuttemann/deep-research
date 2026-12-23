@@ -3,7 +3,9 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,6 +16,8 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/catalog"
 	"github.com/juanhuttemann/deep-research/internal/config"
+	"github.com/juanhuttemann/deep-research/internal/replay"
+	"github.com/juanhuttemann/deep-research/internal/web"
 )
 
 var priced = []catalog.Provider{
@@ -71,7 +75,7 @@ func TestRunBudgetFlagsOverTheConfig(t *testing.T) {
 			t.Errorf("%v: budget = %+v, %v; want %+v", tc.args, got, err, tc.want)
 		}
 	}
-	for _, args := range [][]string{{"--max-tokens", "-1"}, {"--max-cost-usd", "-1"}} {
+	for _, args := range [][]string{{"--max-tokens", "-1"}, {"--max-cost-usd", "-1"}, {"--max-cost-usd", "nan"}, {"--max-cost-usd", "inf"}} {
 		if _, err := runBudget(budgetCmd(t, args...), d); err == nil {
 			t.Errorf("%v: a negative cap was taken", args)
 		}
@@ -250,5 +254,174 @@ func TestMiniMaxPlanKeyIsUnpriced(t *testing.T) {
 	other := agent.Config{OpenAIBaseURL: "https://router.example/v1", OpenAIModel: "m", OpenAIAPIKey: "sk-cp-example"}
 	if got := pricing(other, priced); !got.Known() {
 		t.Error("an sk-cp- key on another provider lost its price")
+	}
+}
+
+// /max-tokens and /max-cost-usd cap the session's later runs over the flag
+// drsh was started with and the config; clear drops both of those chosen and
+// goes back to the config's, and an amount no run takes changes nothing.
+func TestSessionCapCommands(t *testing.T) {
+	d := Deps{Config: config.Config{Config: agent.Config{OpenAIAPIKey: "k", OpenAIBaseURL: "http://127.0.0.1:1/v1", OpenAIModel: "m",
+		Budget: agent.Budget{MaxTokens: 100000}}}}
+	s := startSession(budgetCmd(t, "--max-tokens", "5000"), d, false)
+	for _, tc := range []struct {
+		line, say string
+		want      agent.Budget
+	}{
+		{"/max-tokens", "max tokens: 5000 a run; /max-tokens clear goes back to the configured 100000", agent.Budget{MaxTokens: 5000}},
+		{"/max-tokens 40000", "max tokens: 40000 a run", agent.Budget{MaxTokens: 40000}},
+		{"/max-cost-usd", "max cost: no cap; /max-cost-usd 0.50 sets one", agent.Budget{MaxTokens: 40000}},
+		{"/max-cost-usd $0.50", "max cost: $0.50 a run; /max-cost-usd clear removes it", agent.Budget{MaxTokens: 40000, MaxCostUSD: 0.5}},
+		{"/max-cost-usd 0.25", "max cost: $0.25 a run", agent.Budget{MaxTokens: 40000, MaxCostUSD: 0.25}},
+		{"/max-cost-usd -1", "error: /max-cost-usd", agent.Budget{MaxTokens: 40000, MaxCostUSD: 0.25}},
+		{"/max-cost-usd inf", "error: /max-cost-usd", agent.Budget{MaxTokens: 40000, MaxCostUSD: 0.25}},
+		{"/max-tokens 1.5", "error: /max-tokens", agent.Budget{MaxTokens: 40000, MaxCostUSD: 0.25}},
+		{"/max-tokens CLEAR", "max tokens: 100000 a run, as configured", agent.Budget{MaxTokens: 100000, MaxCostUSD: 0.25}},
+		{"/max-cost-usd off", "max cost: no cap", agent.Budget{MaxTokens: 100000}},
+	} {
+		s.note = ""
+		if !s.typedCommand(tc.line) || !strings.Contains(s.note, tc.say) {
+			t.Errorf("%s said %q, want %q", tc.line, s.note, tc.say)
+		}
+		// What the start screen shows, and what the run will take.
+		run, err := runBudget(s.cmd, s.d)
+		if shown := s.d.Config.Describe(); err != nil || run != tc.want || shown.MaxTokens != tc.want.MaxTokens || shown.MaxCostUSD != tc.want.MaxCostUSD {
+			t.Errorf("%s: the run takes %+v (%v), the screen shows %d and %g; want %+v", tc.line, run, err, shown.MaxTokens, shown.MaxCostUSD, tc.want)
+		}
+		if note := s.d.Config.Describe().CostNote; (note != "") != (tc.want.MaxCostUSD > 0) {
+			t.Errorf("%s: cost note %q", tc.line, note)
+		}
+	}
+	if s.typedCommand("/max-tokensx 5") {
+		t.Error("/max-tokensx was taken for /max-tokens")
+	}
+}
+
+// /resume runs a checkpoint, which has no caps of its own, under the
+// session's, and leaves them on for the next run.
+func TestSessionResumeKeepsTheCaps(t *testing.T) {
+	dir := t.TempDir()
+	raw, _ := json.Marshal(replay.Trace{Version: 1, Question: "q", Mode: "quick",
+		Plan: []agent.SubTopic{{ID: "1", Name: "a", Query: "qa"}},
+		Searches: []replay.Search{{Query: "qa", Result: &agent.ResearchDetail{
+			Findings: []agent.Finding{{URL: "https://example.com", Title: "t", Content: "c", Status: "ok"}}}}}})
+	partial := filepath.Join(dir, "run.abc.partial.json")
+	if err := os.WriteFile(partial, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := &budgeted{}
+	d := Deps{Assistant: always(a), Config: config.Config{DataFile: filepath.Join(dir, "r.jsonl"), Config: agent.Config{ModelCallTimeout: time.Second}}}
+	cmd := New(func() (Deps, error) { return d, nil })
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetIn(strings.NewReader(""))
+	_ = cmd.Flags().Set("reports", dir)
+	_ = cmd.Flags().Set("silent", "true")
+	s := newSession(cmd, d, true)
+	s.typedCommand("/max-tokens 40000")
+	s.note = ""
+	s.resumeRun(partial)
+	if strings.Contains(s.note, "failed") || strings.Contains(s.note, "error") {
+		t.Fatalf("the resume did not run: %q", s.note)
+	}
+	if a.got.MaxTokens != 40000 {
+		t.Errorf("the resumed run was capped at %d, want 40000", a.got.MaxTokens)
+	}
+	if b, err := runBudget(cmd, s.d); err != nil || b.MaxTokens != 40000 {
+		t.Errorf("caps after a resume = %+v, %v", b, err)
+	}
+}
+
+// Every step the page launches takes the caps typed there; an empty box
+// sends no flag, so the run keeps serve's cap or the configured one.
+func TestWebArgsCarryTheCaps(t *testing.T) {
+	caps := web.Caps{MaxTokens: 40000, MaxCostUSD: 0.0000005}
+	for name, r := range map[string]web.Request{
+		"question": {Question: "q"},
+		"answers":  {Question: "q", PlanOnly: true, Answers: json.RawMessage(`{}`)},
+		"plan":     {Plan: json.RawMessage(`{}`)},
+		"refine":   {Plan: json.RawMessage(`{}`), Refine: "shorter"},
+		"resume":   {Resume: "x.partial.json"},
+	} {
+		bare, _, err := webArgs(r, "reports", config.Config{})
+		if err != nil || strings.Contains(strings.Join(bare, " "), "--max-") {
+			t.Errorf("%s with no caps: %v, %v", name, bare, err)
+		}
+		r.Caps = caps
+		args, _, err := webArgs(r, "reports", config.Config{})
+		if got := strings.Join(args, " "); err != nil || !strings.Contains(got, "--max-tokens=40000 --max-cost-usd=0.0000005") {
+			t.Errorf("%s: %v, %v", name, args, err)
+		}
+	}
+}
+
+// /api/info gives the caps a run launched now takes: 0 for none, and serve's
+// flags over the config's.
+func TestServeCapsAreShown(t *testing.T) {
+	d := Deps{Config: config.Config{Config: agent.Config{OpenAIBaseURL: "http://127.0.0.1:1/v1", OpenAIModel: "m"}}}
+	info := func(d Deps, args ...string) string {
+		t.Helper()
+		got, err := webInfo(serveBudget(budgetCmd(t, args...), func() (Deps, error) { return d, nil }))()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(got)
+		return string(b)
+	}
+	if got := info(d); !strings.Contains(got, `"max_tokens":0,"max_cost_usd":0,"cost_cap_note":"max_cost_usd is set`) || strings.Contains(got, `"cost_note"`) {
+		t.Errorf("no caps: %s", got)
+	}
+	d.Config.Budget = agent.Budget{MaxTokens: 100000, MaxCostUSD: 2}
+	if got := info(d, "--max-cost-usd", "0.5"); !strings.Contains(got, `"max_tokens":100000,"max_cost_usd":0.5`) || !strings.Contains(got, `"cost_note"`) {
+		t.Errorf("serve's flag over the config: %s", got)
+	}
+}
+
+func TestServeRefusesABadCap(t *testing.T) {
+	cmd := serveCmd(func() (Deps, error) { t.Error("loaded"); return Deps{}, nil })
+	cmd.SetArgs([]string{"--max-tokens", "-1", "--no-open"})
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	if err := cmd.ExecuteContext(t.Context()); err == nil || !strings.Contains(err.Error(), "--max-tokens -1") {
+		t.Errorf("err = %v, want the flag refused", err)
+	}
+}
+
+// A launch runs under the cap typed on the page over serve's own, and under
+// serve's with none typed.
+func TestWebRunTakesTheTypedCapOverServes(t *testing.T) {
+	for _, tc := range []struct {
+		typed int64
+		want  int64
+	}{{0, 5000}, {700, 700}} {
+		dir := t.TempDir()
+		a := &budgeted{}
+		load := serveBudget(budgetCmd(t, "--max-tokens", "5000"), func() (Deps, error) {
+			return Deps{Assistant: always(a), Config: config.Config{DataFile: filepath.Join(dir, "r.jsonl"),
+				Config: agent.Config{ModelCallTimeout: time.Second, Budget: agent.Budget{MaxTokens: 90000}}}}, nil
+		})
+		webRun(load, dir, io.Discard)(t.Context(), web.Request{Question: "How do tides work?", PlanOnly: true, Caps: web.Caps{MaxTokens: tc.typed}}, io.Discard)
+		if a.got.MaxTokens != tc.want {
+			t.Errorf("typed %d: the run was capped at %d, want %d", tc.typed, a.got.MaxTokens, tc.want)
+		}
+	}
+}
+
+// budgeted keeps the caps its run was given.
+type budgeted struct {
+	stub
+	got agent.Budget
+}
+
+func (b *budgeted) SetBudget(got agent.Budget) { b.got = got }
+
+// The review's image check runs under the cap typed on the page: under the
+// configured one alone it spent past it.
+func TestServedReviewChecksImagesUnderTheTypedCap(t *testing.T) {
+	p := newVisionProvider(t)
+	load := reviewLoad(t, p, t.TempDir(), agent.Budget{MaxTokens: 10_000})
+	_, err := webPlanHook(load)(t.Context(), json.RawMessage(planningSoFar), "images", "on", web.Caps{MaxTokens: 240})
+	if err == nil || !strings.Contains(err.Error(), "max_tokens is 240") || p.requests.Load() != 0 {
+		t.Errorf("err = %v after %d requests, want the typed cap's and none", err, p.requests.Load())
 	}
 }

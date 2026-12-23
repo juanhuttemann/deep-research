@@ -870,7 +870,7 @@ func TestBudgetKeys(t *testing.T) {
 // A cap that is not a number would be read as 0, no cap at all, with
 // nothing said: it is refused, naming the key.
 func TestBudgetKeysRefuseNonsense(t *testing.T) {
-	for _, yaml := range []string{"max_tokens: lots\n", "max_tokens: -5\n", "max_cost_usd: five\n", "max_cost_usd: -1\n"} {
+	for _, yaml := range []string{"max_tokens: lots\n", "max_tokens: -5\n", "max_cost_usd: five\n", "max_cost_usd: -1\n", "max_cost_usd: inf\n", "max_cost_usd: nan\n"} {
 		clearProviderEnv(t)
 		cfgDir := t.TempDir()
 		t.Setenv("DEEP_RESEARCH_CONFIG_DIR", cfgDir)

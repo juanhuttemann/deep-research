@@ -142,6 +142,10 @@ main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
 .more-settings > .group, .more-settings > .field { display: contents; }
 .more-settings .k, .more-settings > .field { color: var(--dim); }
 .more-settings select { justify-self: start; }
+.caps { padding-top: 0; grid-template-columns: minmax(15ch, max-content) 1fr; }
+.caps input { justify-self: start; width: 16ch; max-width: 100%; font: inherit; background: transparent; color: var(--fg);
+  border: 1px solid var(--rule); border-radius: 0; padding: 3px 1ch; }
+.caps input:focus { outline: none; border-color: var(--cyan); }
 .more-panel .scope { border-top: 1px dashed var(--rule); }
 .changed { color: var(--dim); }
 .changed b { color: var(--fg); font-weight: 400; }

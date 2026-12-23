@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 )
@@ -144,6 +145,29 @@ func costSuffix(usd float64) string {
 		return " · " + c
 	}
 	return ""
+}
+
+// FormatCap is a dollar cap as both surfaces print it: "$0.50", and every
+// digit typed when there are more, "$0.125". The page's fmtCap reads the same.
+func FormatCap(usd float64) string {
+	s := strconv.FormatFloat(usd, 'f', 2, 64)
+	if n, _ := strconv.ParseFloat(s, 64); n != usd {
+		s = strconv.FormatFloat(usd, 'f', -1, 64)
+	}
+	return "$" + s
+}
+
+// capLabels name the caps the next run takes, for the start screen's
+// settings rows; none without any.
+func capLabels(t Theme, s agent.Setup) []string {
+	var out []string
+	if s.MaxTokens > 0 {
+		out = append(out, fmt.Sprintf("  %s %d ", t.dim("max tokens"), s.MaxTokens))
+	}
+	if s.MaxCostUSD > 0 {
+		out = append(out, fmt.Sprintf("  %s %s ", t.dim("max cost"), FormatCap(s.MaxCostUSD)))
+	}
+	return out
 }
 
 // costNoteRows warn under the start screen's model chip that the cost cap

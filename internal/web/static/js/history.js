@@ -181,7 +181,7 @@ document.addEventListener("keydown", ev => {
 // Interrupted runs left a checkpoint: Resume continues one without searching
 // again what it searched; Discard gives that work up.
 async function resumeRun(name) {
-  const r = await postRun({ resume: name });
+  const r = await postRun({ resume: name, ...typedCaps() });
   if (!r.ok) throw new Error((await r.text()).trim());
 }
 function stoppedRuns(list) {

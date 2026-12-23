@@ -622,7 +622,7 @@ function handle(e) {
     watching = e.watch || "";
     reset(); setRunning(true); drawWatching(); loadSetup();
     planning = !!e.plan_only; madePlan = null; planStamp = e.time; instantRun = false; reshaping = !!e.reshape;
-    clarifying = !!e.clarify_only; asked = null; askedCost = null; refineCost = null; reviewCost = null; grownNote = ""; runAsked = e;
+    clarifying = !!e.clarify_only; asked = null; askedCost = null; refineCost = null; reviewCost = null; grownNote = ""; runAsked = e; drawCostNote();
     refining = planning && !!e.refine;
     holdReview(false);
     if (!refining) { refineFrom = null; keepDraft(null); }
@@ -706,6 +706,7 @@ function done(e) {
   setRunning(false);
   // Stop watching leaves the run going elsewhere: nothing here ended.
   if (watching && e.status === "left") { show("home"); return; }
+  if (planning) reviewCaps = capsOf(runAsked);
   // A made plan is a step, not a result: a reload while it waits for review
   // opens the review again, unless this tab discarded it.
   if (planning && e.status === "complete" && madePlan) {

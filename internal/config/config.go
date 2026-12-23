@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -876,7 +877,8 @@ func budgetKey(v *viper.Viper, key string, parse func(string) (float64, error)) 
 		return 0, nil
 	}
 	n, err := parse(raw)
-	if err != nil || n < 0 {
+	// "inf" parses, and as a cap would stop every run at its first call.
+	if err != nil || n < 0 || math.IsNaN(n) || math.IsInf(n, 0) {
 		return 0, fmt.Errorf("config: %s %q: want a number, 0 for no cap (%s in config.yaml, or %s_%s)",
 			key, raw, key, EnvPrefix, strings.ToUpper(key))
 	}

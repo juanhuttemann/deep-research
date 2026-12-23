@@ -10,36 +10,50 @@ func TestDescribe(t *testing.T) {
 		want Setup
 	}{
 		{Config{OpenAIModel: "openrouter/free", OpenAIBaseURL: "https://u:p@openrouter.ai/api/v1", SearXNGURL: "auto", Scraper: "none"},
-			Setup{"openrouter/free", "openrouter.ai", "searxng (public instances)", "snippets only", "", "", ""}},
+			Setup{"openrouter/free", "openrouter.ai", "searxng (public instances)", "snippets only", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "http://localhost:8000/v1", SearXNGURL: "http://a:8888, http://b",
 			FirecrawlURL: "http://localhost:3002"},
-			Setup{"m", "", "searxng (a:8888, b)", "firecrawl (localhost:3002)", "", "", ""}},
+			Setup{"m", "", "searxng (a:8888, b)", "firecrawl (localhost:3002)", "", "", "", 0, 0, ""}},
 		{Config{Provider: "claude", ClaudeModel: "claude-opus-5-5", AnthropicBaseURL: "https://api.anthropic.com",
 			SearchEngine: "exa", ExaAPIKey: "k"},
-			Setup{"claude-opus-5-5", "Claude Code, else api.anthropic.com", "exa", "page text included", "", "", ""}},
+			Setup{"claude-opus-5-5", "Claude Code, else api.anthropic.com", "exa", "page text included", "", "", "", 0, 0, ""}},
 		{Config{Provider: "claude", ClaudeAPIOnly: true, ClaudeModel: "c", AnthropicBaseURL: "https://api.anthropic.com",
 			SearchEngine: "tavily", TavilyAPIKey: "k", Scraper: "firecrawl", FirecrawlURL: "https://api.firecrawl.dev"},
-			Setup{"c", "api.anthropic.com", "tavily", "firecrawl (api.firecrawl.dev)", "", "", ""}},
+			Setup{"c", "api.anthropic.com", "tavily", "firecrawl (api.firecrawl.dev)", "", "", "", 0, 0, ""}},
 		// Brave brings snippets: the default reader reads the pages.
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "brave", BraveAPIKey: "k", SearXNGURL: "auto"},
-			Setup{"m", "x.example", "brave", "direct", "", "", ""}},
+			Setup{"m", "x.example", "brave", "direct", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "searxng", SearXNGURL: "auto", Scraper: "exa", ExaAPIKey: "k"},
-			Setup{"m", "x.example", "searxng (public instances)", "exa", "", "", ""}},
+			Setup{"m", "x.example", "searxng (public instances)", "exa", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "off", SearXNGURL: "auto"},
-			Setup{"m", "x.example", "off (model suggests URLs)", "direct", "", "", ""}},
+			Setup{"m", "x.example", "off (model suggests URLs)", "direct", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "off", Scraper: "none"},
-			Setup{"m", "x.example", "off (model suggests URLs)", "direct", "", "", ""}},
+			Setup{"m", "x.example", "off (model suggests URLs)", "direct", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "bing"},
-			Setup{"m", "x.example", `not usable: search setting: search_engine: unknown "bing" (want searxng, exa, tavily, brave or off)`, "none", "", "", ""}},
+			Setup{"m", "x.example", `not usable: search setting: search_engine: unknown "bing" (want searxng, exa, tavily, brave or off)`, "none", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearXNGURL: "auto", Scraper: "firecrawl"},
-			Setup{"m", "x.example", "searxng (public instances)", "not usable: search setting: scraper firecrawl: set FIRECRAWL_URL", "", "", ""}},
+			Setup{"m", "x.example", "searxng (public instances)", "not usable: search setting: scraper firecrawl: set FIRECRAWL_URL", "", "", "", 0, 0, ""}},
 	}
 	for i, c := range cases {
 		got := c.cfg.Describe()
 		got.Harness, got.Line = "", "" // TestModelLine's
+		got.CostCapNote = ""           // TestDescribeSaysTheCaps's
 		if got != c.want {
 			t.Errorf("case %d: got %+v, want %+v", i, got, c.want)
 		}
+	}
+}
+
+// The setup says the caps in force, and what a dollar cap would be warned
+// with before one is set: a page has to warn when one is typed.
+func TestDescribeSaysTheCaps(t *testing.T) {
+	c := Config{OpenAIModel: "m", OpenAIBaseURL: "http://127.0.0.1:1/v1", Budget: Budget{MaxTokens: 40000}}
+	if s := c.Describe(); s.MaxTokens != 40000 || s.MaxCostUSD != 0 || s.CostNote != "" || s.CostCapNote != UnpricedCapNotice {
+		t.Errorf("unpriced, no dollar cap: %+v", s)
+	}
+	c.Budget.MaxCostUSD, c.Pricing = 0.5, Pricing{InPer1M: 1, OutPer1M: 1}
+	if s := c.Describe(); s.MaxCostUSD != 0.5 || s.CostNote != "" || s.CostCapNote != "" {
+		t.Errorf("priced: %+v", s)
 	}
 }
 

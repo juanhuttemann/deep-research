@@ -22,6 +22,12 @@ type Setup struct {
 	// CostNote warns about limits on cost-cap enforcement, shown beside
 	// the model before any run starts.
 	CostNote string `json:"cost_note,omitempty"`
+	// MaxTokens and MaxCostUSD are the caps a run started now takes, 0 for
+	// none. CostCapNote is what CostNote would say under any dollar cap, for
+	// a page to warn with as soon as one is typed.
+	MaxTokens   int64   `json:"max_tokens"`
+	MaxCostUSD  float64 `json:"max_cost_usd"`
+	CostCapNote string  `json:"cost_cap_note,omitempty"`
 }
 
 // ErrSearchConfig marks a search setting that cannot work as written, for
@@ -36,6 +42,9 @@ func (c Config) Describe() Setup {
 	s.Line = ModelLine(s.Model, s.Provider, s.Harness)
 	s.Search, s.Pages = c.describeSearch()
 	s.CostNote = c.costNote()
+	s.MaxTokens, s.MaxCostUSD = c.Budget.MaxTokens, c.Budget.MaxCostUSD
+	c.Budget.MaxCostUSD = 1 // any cap: the note does not depend on its size
+	s.CostCapNote = c.costNote()
 	return s
 }
 

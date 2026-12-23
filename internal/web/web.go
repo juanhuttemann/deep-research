@@ -79,6 +79,27 @@ type Request struct {
 	// Reshape names a finished run in the reports directory whose report is
 	// written again in the shape Settings give (drsh reshape).
 	Reshape string `json:"reshape,omitempty"`
+	Caps
+}
+
+// Caps are the spending caps typed on the page (--max-tokens,
+// --max-cost-usd), 0 for one left empty, which keeps the cap in force. A
+// plan does not carry them, so every step of a launch sends them again, and
+// its start event gives them to the next step.
+type Caps struct {
+	MaxTokens  int64   `json:"max_tokens,omitempty"`
+	MaxCostUSD float64 `json:"max_cost_usd,omitempty"`
+}
+
+// check refuses a cap no run can take.
+func (c Caps) check() error {
+	if c.MaxTokens < 0 {
+		return fmt.Errorf("max_tokens %d: want 0 or more", c.MaxTokens)
+	}
+	if c.MaxCostUSD < 0 {
+		return fmt.Errorf("max_cost_usd %g: want 0 or more", c.MaxCostUSD)
+	}
+	return nil
 }
 
 // checkpointSuffix ends the file an interrupted run left in the reports
@@ -318,7 +339,9 @@ type SetModelFunc func(id string) (any, error)
 // with a value too is a check that failed after spending (the image check's
 // probe): the page is answered 422 with {"error", "plan"}, and keeps that
 // plan's cost. An image check's refusal is an ImageCheckError, spent or not.
-type PlanFunc func(ctx context.Context, plan json.RawMessage, key, value string) (any, error)
+// caps are the page's for the run the plan was made for, which the check
+// runs under.
+type PlanFunc func(ctx context.Context, plan json.RawMessage, key, value string, caps Caps) (any, error)
 
 // PlanSpent is a PlanFunc's answer when its check made model calls (the
 // image check's probe): Plan is answered as any value is, and Cost, the
@@ -833,16 +856,8 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if req.Resume != "" && !isCheckpoint(req.Resume) {
-		http.Error(w, "resume takes a checkpoint name from the reports directory", http.StatusBadRequest)
-		return
-	}
-	if req.Resume != "" && req.Refine != "" {
-		http.Error(w, "refine changes a plan: a resumed run has its own", http.StatusBadRequest)
-		return
-	}
-	if len(req.Revisit) > 0 && (req.Resume != "" || len(req.Plan) > 0) {
-		http.Error(w, "revisit chooses pages for a new plan; a plan or checkpoint carries its own", http.StatusBadRequest)
+	if err := checkLaunch(req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	if req.Reshape != "" {
@@ -862,6 +877,19 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
+}
+
+// checkLaunch refuses a request whose fields no run takes together.
+func checkLaunch(req Request) error {
+	switch {
+	case req.Resume != "" && !isCheckpoint(req.Resume):
+		return errors.New("resume takes a checkpoint name from the reports directory")
+	case req.Resume != "" && req.Refine != "":
+		return errors.New("refine changes a plan: a resumed run has its own")
+	case len(req.Revisit) > 0 && (req.Resume != "" || len(req.Plan) > 0):
+		return errors.New("revisit chooses pages for a new plan; a plan or checkpoint carries its own")
+	}
+	return req.check()
 }
 
 // beginReviewed is begin, for a launch from a review with what that review
@@ -891,6 +919,9 @@ func (s *Server) checkReshape(req Request) (int, string) {
 	if req.Question != "" || req.Resume != "" || req.Refine != "" || len(req.Plan) > 0 || len(req.Revisit) > 0 ||
 		req.PlanOnly || req.ClarifyOnly {
 		return http.StatusBadRequest, "reshape writes a finished run's report again: it takes no question, plan or checkpoint"
+	}
+	if req.Caps != (Caps{}) {
+		return http.StatusBadRequest, "reshape takes no spending cap"
 	}
 	if code, msg := s.checkRun(req.Reshape); code != 0 {
 		return code, msg
@@ -2295,8 +2326,13 @@ func (s *Server) plan(w http.ResponseWriter, r *http.Request) {
 		// Run is the start time of the run that made the plan, which the
 		// page names it by: the review_cost event says which plan it is for.
 		Run string `json:"run"`
+		Caps
 	}
 	if err := decodeBody(w, r, maxAskBody, &req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := req.check(); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -2304,7 +2340,7 @@ func (s *Server) plan(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "plan editing is not available", http.StatusNotImplemented)
 		return
 	}
-	got, err := s.editPlan(r.Context(), req.Run, req.Plan, req.Key, req.Value)
+	got, err := s.editPlan(r.Context(), req.Run, req.Plan, req.Key, req.Value, req.Caps)
 	if errors.Is(err, errReviewOver) {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
@@ -2336,9 +2372,9 @@ var errReviewOver = errors.New("a run was started: this plan is no longer under 
 // editPlan is s.Plan for the plan run made. An edit that sets something can
 // check the model's vision, which spends: those go one at a time, each from
 // what the ones before it left the plan at, whichever tab made them.
-func (s *Server) editPlan(ctx context.Context, run string, plan json.RawMessage, key, value string) (any, error) {
+func (s *Server) editPlan(ctx context.Context, run string, plan json.RawMessage, key, value string, caps Caps) (any, error) {
 	if key == "" {
-		return s.Plan(ctx, plan, key, value)
+		return s.Plan(ctx, plan, key, value, caps)
 	}
 	s.mu.Lock()
 	stamp := s.stamp
@@ -2356,7 +2392,7 @@ func (s *Server) editPlan(ctx context.Context, run string, plan json.RawMessage,
 	if over {
 		return nil, errReviewOver
 	}
-	got, err := s.Plan(ctx, withCost(plan, s.reviewSpending(run)), key, value)
+	got, err := s.Plan(ctx, withCost(plan, s.reviewSpending(run)), key, value, caps)
 	if spent, ok := got.(PlanSpent); ok {
 		s.reviewSpent(run, spent.Cost)
 		got = spent.Plan

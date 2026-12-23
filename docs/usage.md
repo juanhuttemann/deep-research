@@ -68,8 +68,8 @@ It uses the terminal's alternate screen; `--no-fullscreen` or
 place instead. With `--silent`, `--jsonl` or a pipe, a bare `drsh` prints
 the help.
 
-A settings row under the box names settings changed from their defaults and
-any site limit. Commands change a setting for the rest of the session; alone,
+A settings row under the box names settings changed from their defaults, any
+site limit and any spending cap. Commands change a setting for the rest of the session; alone,
 each lists its choices:
 
 | Command | Sets |
@@ -81,7 +81,8 @@ each lists its choices:
 
 Flags given with a bare `drsh` (`--mode`, `--topics`, `--sources`,
 `--no-follow-ups`, `--format`, `--words`, `--pages`, `--tables`, `--effort`,
-`--domains`, `--reports`, `-o`, `--trace`) apply to every run it starts.
+`--domains`, `--max-tokens`, `--max-cost-usd`, `--reports`, `-o`,
+`--trace`) apply to every run it starts.
 Typing `/` opens a menu of commands. The others:
 
 - `/resume` lists the runs in `--reports`, filtered by what you type, with
@@ -95,6 +96,10 @@ Typing `/` opens a menu of commands. The others:
 - `/domains a.com, b.org` limits later runs to those sites, like
   [`--domains`](#researching-only-your-own-sites); `/domains clear` (or
   `off`) lifts it. `/resume` ignores it.
+- `/max-tokens 40000` and `/max-cost-usd 0.50` (or `$0.50`) cap each later
+  run, resumed ones included ([Spending caps](#spending-caps)); alone, each
+  says the cap in force. `clear` (or `off`, or `0`) goes back to the
+  configured cap, dropping one given as a flag too.
 - `/save`, `/discard`, `/undo` and `/diff` act on a pending edit
   ([Editing the report](#editing-the-report)); `/reshape` rewrites the open
   report ([`reshape`](#reshape)) and `/audit` prints its fact-check
@@ -189,7 +194,7 @@ steps counts as one: what `--clarify-only`, `--plan-only` or the serve
 page's review spent, handed on with the answers or plan, is where its
 tokens, cost and caps start (sent as a `token` event before the first
 call). That includes the review's vision probe when images are turned on:
-it runs under the configured caps from what the plan already spent (none
+it runs under the run's caps from what the plan already spent (none
 starts past a cap), and what it spends, failed or not, goes into the
 plan's cost. A resumed run starts from what its plan cost.
 
@@ -210,11 +215,23 @@ the plan" still has the reviewed plan.
 `drsh doctor`'s check is setup spending too. See [Report images](#report-images) for
 what it sends.
 
+On the start screens, a bare `drsh` sets the caps with `/max-tokens` and
+`/max-cost-usd`, and the serve page with the "max tokens" and "max cost"
+boxes under "settings". Both name the caps in force. A cap typed on the page
+wins over `drsh serve`'s flags, and those over `config.yaml`; an empty box
+or `0` keeps the cap in force, so neither screen can lift a configured one.
+A typed cap covers the whole launch: questions, plan, changes to it, its
+image check and the run. It covers resuming an interrupted run too, but not
+a reshape. `/api/info` carries the caps in force as `max_tokens` and
+`max_cost_usd`, `0` for none.
+
 A dollar cap can't be enforced on calls with no price (an unpriced model,
 the subscription), and depends on billing fields for OpenCode Go. The run
 warns before any model call: beside the model on the start screen and serve
 page, as an `info` event with `code` `unpriced-cap` (`--jsonl` too), and on
-stderr. `/api/info` carries it as `cost_note`.
+stderr. `/api/info` carries it as `cost_note`, and what a dollar
+cap would be warned with, set or not, as `cost_cap_note`; the page shows it as
+soon as one is typed.
 
 ### Report length in pages
 
@@ -536,6 +553,8 @@ drsh serve --addr 127.0.0.1:0   # any free port
 | `--addr HOST:PORT` | `127.0.0.1:7777` | address to listen on |
 | `--reports DIR` | `reports` | where runs are written; served at `/reports/` |
 | `--no-open` | off | don't open the browser |
+| `--max-tokens N` | `0` | cap for each run launched from the page, unless the page sets its own; `0` keeps `max_tokens` ([Spending caps](#spending-caps)) |
+| `--max-cost-usd N` | `0` | the same cap on estimated cost in US dollars; `0` keeps `max_cost_usd` |
 
 A page for launching runs and auditing them. It opens in the default
 browser (`$BROWSER` if set) and is the live view where the terminal UI is

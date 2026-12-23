@@ -9,7 +9,8 @@ import (
 // research ▸ and ask ▸ boxes while a "/" is being typed: its own, then one
 // per start setting, from the list the serve page draws its controls from.
 // /domains is the session's own: a site list is not one of a setting's
-// choices, and the serve page's box for it sits outside that list too.
+// choices, and the serve page's box for it sits outside that list too. So
+// are the spending caps, amounts typed freely.
 func commands() []Choice {
 	out := []Choice{
 		{Title: "/resume", Note: "past runs"},
@@ -18,6 +19,8 @@ func commands() []Choice {
 		{Title: "/audit", Note: "the open report's fact-check, claim by claim"},
 		{Title: "/kb", Note: "search knowledge base & revisits"},
 		{Title: "/domains", Note: "limit research to sites"},
+		{Title: "/max-tokens", Note: "cap a run's tokens"},
+		{Title: "/max-cost-usd", Note: "cap a run's estimated cost"},
 	}
 	for _, s := range Settings(RunSettings{}) {
 		if s.Start {

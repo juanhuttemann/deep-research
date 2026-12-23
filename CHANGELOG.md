@@ -25,6 +25,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - `drsh list` shows each run's estimated cost after its tokens, as
   `Cost: ~$0.14`, and `drsh list --json` gives it as `cost_usd`. Both leave it
   out for a run whose price was not known.
+- Spending caps can be seen and set before a run without editing
+  `config.yaml`. The settings of `drsh serve`'s start screen take "max tokens"
+  and "max cost (USD)" for the next runs, and a bare `drsh` has `/max-tokens`
+  and `/max-cost-usd`. Both start screens name the caps in force, and the page
+  warns as soon as a dollar cap is typed for a model whose price is unknown.
+- `drsh serve --max-tokens N` and `--max-cost-usd N` cap every run launched
+  from the page. `/api/info` gives the caps in force as `max_tokens` and
+  `max_cost_usd`.
 
 ### Changed
 
@@ -36,6 +44,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- `max_cost_usd: inf` or `nan`, and the same given to `--max-cost-usd`, are
+  refused with the reason. Before, `inf` could stop every run at its first
+  model call, and `nan` was no cap at all.
 - When LiteParse's `lit` cannot be found or started, for example after the
   Node version it was installed under is removed, PDFs are now read with the
   built-in reader. Before, they kept only their search snippets. With

@@ -176,7 +176,7 @@ async function refuseImages(was, msg, image) {
 // cached costs nothing.
 async function askImages(plan) {
   const r = await fetch("/api/plan", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ plan, key: "images", value: "on", run: planStamp }) });
+    body: JSON.stringify({ plan, key: "images", value: "on", run: planStamp, ...reviewCaps }) });
   if (!r.ok) {
     const failed = await planFailure(r);
     return { refused: failed.message || "The image check failed.", image: failed.image, cost: failed.cost };
@@ -264,7 +264,7 @@ async function applyPlanEdit(key, value) {
   if (!was) return false;
   try {
     const r = await fetch("/api/plan", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan: editedPlan(), key: key || "", value: value || "", run: planStamp }) });
+      body: JSON.stringify({ plan: editedPlan(), key: key || "", value: value || "", run: planStamp, ...reviewCaps }) });
     if (!r.ok) {
       const failed = await planFailure(r);
       if (brief === was && failed.cost) setReviewCost(failed.cost);
@@ -473,7 +473,7 @@ $("refine-form").onsubmit = ev => {
       plan.cost = laterCost(plan.cost, cost);
     }
     keepDraft({ refine, plan });
-    const r = await postRun({ plan: await fittingPlan(plan), plan_only: true, refine, reviewed: planStamp });
+    const r = await postRun({ plan: await fittingPlan(plan), plan_only: true, refine, reviewed: planStamp, ...reviewCaps });
     if (!r.ok) throw new Error((await r.text()).trim());
   }, failed => { refineFrom = null; keepDraft(null); holdReview(false); $("brief-msg").textContent = failed; });
 };
@@ -495,7 +495,7 @@ $("start").onclick = () => launchOnce(async () => {
     await editsApplied();
     const plan = editedPlan();
     if (!plan.sub_topics.length) throw new Error("Keep at least one named sub-topic.");
-    const r = await postRun({ plan: await fittingPlan(plan), reviewed: planStamp });
+    const r = await postRun({ plan: await fittingPlan(plan), reviewed: planStamp, ...reviewCaps });
     if (!r.ok) throw new Error((await r.text()).trim());
     clearRevisits();
   } finally { holdReview(false); }
@@ -507,6 +507,9 @@ $("start").onclick = () => launchOnce(async () => {
 // reviewValues the review settings' values as /api/plan last worked them
 // out: a plan made again for new answers keeps what the review chose.
 let planAsked = null, reviewValues = {};
+// reviewCaps are the caps the plan under review was launched with: its image
+// check, a change to it and its run go out under them.
+let reviewCaps = {};
 // clarifyFor is the request the questions on screen will plan, and whether
 // they were opened from the review.
 let clarifyFor = null;
@@ -601,7 +604,7 @@ async function launchPlan(req, answers, msg, handoff) {
       if (!handoff && clarifyFor !== from) return;
       // A model picked during either wait is checked before the plan goes out.
     } while (again && uncheckedPick && brief?.report?.images);
-    const body = { question: req.question, settings, domains: req.domains || [], plan_only: true, answers };
+    const body = { question: req.question, settings, domains: req.domains || [], plan_only: true, answers, ...capsOf(req) };
     if (req.revisit && req.revisit.length) body.revisit = req.revisit;
     // Answered again from the review: what it spent goes with the answers.
     if (from && from.review) body.reviewed = planStamp;
@@ -663,5 +666,5 @@ function showRunReading(cs) {
 function reviewAsked() {
   const req = planAsked || { question: brief.asked || brief.question, settings: {} };
   const settings = { ...(req.settings || {}), ...(brief.effort ? { effort: brief.effort } : {}), ...reviewValues, sources: String(brief.pinned_per_topic || 0) };
-  return { question: req.question, settings, domains: brief.domains || [], revisit: (brief.revisit || []).map(r => r.id) };
+  return { question: req.question, settings, domains: brief.domains || [], revisit: (brief.revisit || []).map(r => r.id), ...reviewCaps };
 }

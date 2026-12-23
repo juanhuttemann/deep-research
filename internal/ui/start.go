@@ -82,8 +82,8 @@ func (r *Renderer) startLines() []string {
 	out = append(out, r.costNoteRows()...)
 	out = append(out, r.questionRows()...)
 	out = append(out, r.rule())
-	if row := r.startSettingsRow(); row != "" && len(completions(r.promptText)) == 0 {
-		out = append(out, row)
+	if len(completions(r.promptText)) == 0 {
+		out = append(out, r.startSettingsRows()...)
 	}
 	out = append(out, r.commandBlock(r.promptText, completions(r.promptText), r.commandAt, 0,
 		"[enter] research   [ctrl+j] new line   [/] settings", "quit")...)
@@ -110,13 +110,16 @@ func (r *Renderer) questionRows() []string {
 	return r.labelledRows(r.promptLabel+" ▸ ", r.promptText, r.promptCursor)
 }
 
-// startSettingsRow is the next run's start settings set away from their
-// defaults. Listing all of them at auto, on and standard filled the screen's
-// width with nothing chosen; the rest are counted, and "/" lists them. The
-// depth is no exception: the brief shows it and d changes it there, and
-// shown here from the start it read as fixed until the plan was ready.
-func (r *Renderer) startSettingsRow() string {
+// startSettingsRows are the next run's sites, spending caps and start
+// settings set away from their defaults: one row, and another where the caps
+// do not fit beside the sites. Listing all settings at auto, on and standard
+// filled the screen's width with nothing chosen; the rest are counted, and
+// "/" lists them. The depth is no exception: the brief shows it and d changes
+// it there, and shown here from the start it read as fixed until the plan was
+// ready.
+func (r *Renderer) startSettingsRows() []string {
 	row, more := "", 0
+	var rows []string
 	// The serve page names a site list beside its settings button too; the
 	// hosts are said here, as there is no panel to open and read them in.
 	// They come first: a row wider than the screen is clipped at its end,
@@ -124,6 +127,14 @@ func (r *Renderer) startSettingsRow() string {
 	// web because a few settings were changed too.
 	if sites := sitesLabel(r.startDomains, r.width-len("  sites ")-2); sites != "" {
 		row += fmt.Sprintf("  %s %s ", r.T.dim("sites"), sites)
+	}
+	// Nor must a capped run look uncapped: a cap is never the part clipped.
+	// A frame paints all but the screen's last column.
+	for _, c := range capLabels(r.T, r.setup) {
+		if row != "" && dispWidth(row)+dispWidth(c) > r.width-1 {
+			rows, row = append(rows, row), ""
+		}
+		row += c
 	}
 	for _, s := range r.settings {
 		if !s.Start {
@@ -136,10 +147,13 @@ func (r *Renderer) startSettingsRow() string {
 		o, _ := s.Option(s.Value)
 		row += fmt.Sprintf("  %s %s ", r.T.dim(s.Label), o.Label)
 	}
-	if more > 0 && row != "" {
+	if row == "" {
+		return rows
+	}
+	if more > 0 {
 		row += "  " + r.T.dim(fmt.Sprintf("+%d more", more))
 	}
-	return row
+	return append(rows, row)
 }
 
 // StartNoteFits reports whether note fits under the start screen as it

@@ -208,3 +208,56 @@ func TestLiveFrameKeepsTheCostNote(t *testing.T) {
 		t.Errorf("limit lines lack the note: %q", got)
 	}
 }
+
+func TestFormatCap(t *testing.T) {
+	for usd, want := range map[float64]string{0.5: "$0.50", 2: "$2.00", 0.125: "$0.125", 0.001: "$0.001", 100: "$100.00"} {
+		if got := FormatCap(usd); got != want {
+			t.Errorf("FormatCap(%v) = %q, want %q", usd, got, want)
+		}
+	}
+}
+
+// The start screen names the caps in force, and only those. Beside sites, on
+// a narrow screen, they take a row of their own: the dollar amount was
+// clipped at 48 columns, and at 36, where the row fitted the screen but not
+// what a frame paints of it, which leaves the last column free. So it is the
+// painted screen that is read, at every width, drawn whole and in place.
+func TestStartScreenShowsTheCaps(t *testing.T) {
+	setup := agent.Setup{Model: "m", MaxTokens: 40000, MaxCostUSD: 0.5}
+	long := []string{strings.Repeat("a", 50) + ".example", strings.Repeat("b", 50) + ".example"}
+	painted := func(width int, sites []string, inPlace bool) string {
+		var out bytes.Buffer
+		r := NewRenderer(&out, Theme{})
+		r.width, r.rows, r.plain, r.startDomains = width, 40, false, sites
+		if inPlace {
+			r.inline = &region{write: r.write, rows: r.rows, width: width}
+		}
+		r.RenderStart(setup, Settings(RunSettings{}), "an example?", "")
+		return out.String()
+	}
+	for _, sites := range [][]string{nil, {"go.dev"}, {"go.dev", "pkg.go.dev"}, long} {
+		for width := 20; width <= 120; width++ {
+			for _, inPlace := range []bool{false, true} {
+				screen := painted(width, sites, inPlace)
+				for _, want := range []string{"max tokens 40000", "max cost $0.50"} {
+					if !strings.Contains(screen, want) {
+						t.Errorf("%d columns, %d sites, in place %v: no %q:\n%q", width, len(sites), inPlace, want, screen)
+					}
+				}
+				if len(sites) > 0 && !strings.Contains(screen, "  sites ") {
+					t.Errorf("%d columns, in place %v: the sites are gone:\n%q", width, inPlace, screen)
+				}
+			}
+		}
+	}
+	r := NewRenderer(&bytes.Buffer{}, Theme{})
+	r.setup, r.settings = setup, Settings(RunSettings{})
+	r.width, r.startDomains = 80, []string{"go.dev"}
+	if rows := r.startSettingsRows(); len(rows) != 1 {
+		t.Errorf("80 columns: rows = %q, want one", rows)
+	}
+	r.setup, r.startDomains = agent.Setup{Model: "m"}, nil
+	if rows := r.startSettingsRows(); len(rows) != 0 {
+		t.Errorf("no caps: rows = %q, want none", rows)
+	}
+}

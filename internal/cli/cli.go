@@ -450,6 +450,10 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 		Use:   "serve",
 		Short: "launch and audit runs from a page on localhost",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := checkBudget(cmd, Deps{}); err != nil {
+				return err
+			}
+			load := serveBudget(cmd, load)
 			// A config that does not load fails here, not as every launch's
 			// done line.
 			d, err := load()
@@ -503,6 +507,7 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 	cmd.Flags().String("addr", "127.0.0.1:7777", "address to listen on")
 	cmd.Flags().String("reports", "reports", "directory for the .md / .pdf / .json artifacts, which the page lists and can delete")
 	cmd.Flags().Bool("no-open", false, "do not open the page in the default browser")
+	addServeBudgetFlags(cmd)
 	return cmd
 }
 
@@ -582,8 +587,8 @@ func webInfo(load func() (Deps, error)) web.InfoFunc {
 // setting applied as the terminal brief's key applies it, and the budget
 // per sub-agent the brief shows.
 func webPlanHook(load func() (Deps, error)) web.PlanFunc {
-	return func(ctx context.Context, raw json.RawMessage, key, value string) (any, error) {
-		return webPlan(ctx, load, raw, key, value)
+	return func(ctx context.Context, raw json.RawMessage, key, value string, caps web.Caps) (any, error) {
+		return webPlan(ctx, pageBudget(load, caps), raw, key, value)
 	}
 }
 
@@ -634,8 +639,7 @@ func reviewedPlan(p *ui.Plan) any {
 }
 
 // checkWebVision is the review's image check, under the caps a run launched
-// from the page takes (the configured ones: the page sends no cap flags),
-// counted in the plan's cost.
+// from the page takes, load's (see webPlanHook), counted in the plan's cost.
 func checkWebVision(ctx context.Context, load func() (Deps, error), p *ui.Plan) (*ui.Plan, bool, error) {
 	if load == nil {
 		return p, false, nil
@@ -742,7 +746,8 @@ func fitCeiling(ctx context.Context, d Deps, st start) {
 func webArgs(r web.Request, reports string, cfg config.Config) ([]string, io.Reader, error) {
 	if r.Resume != "" {
 		// web accepts only a checkpoint's bare name in the reports directory.
-		return []string{"--jsonl", "--resume=" + filepath.Join(reports, r.Resume), "--reports=" + reports}, strings.NewReader(""), nil
+		args := []string{"--jsonl", "--resume=" + filepath.Join(reports, r.Resume), "--reports=" + reports}
+		return append(args, webCapArgs(r.Caps)...), strings.NewReader(""), nil
 	}
 	if r.Reshape != "" {
 		// web accepts only a run's name in the reports directory, bare or in
@@ -756,7 +761,7 @@ func webArgs(r web.Request, reports string, cfg config.Config) ([]string, io.Rea
 		return append(args, "--", filepath.Join(reports, r.Reshape)), strings.NewReader(""), nil
 	}
 	if len(r.Plan) > 0 {
-		args := []string{"--jsonl", "--plan=-", "--reports=" + reports}
+		args := append([]string{"--jsonl", "--plan=-", "--reports=" + reports}, webCapArgs(r.Caps)...)
 		if r.PlanOnly || r.Refine != "" {
 			// Asked for either way: a step with no change is refused rather
 			// than run as the plan's launch, and a change never dropped.
@@ -774,6 +779,7 @@ func webArgs(r web.Request, reports string, cfg config.Config) ([]string, io.Rea
 		return nil, nil, err
 	}
 	args = append(args, settingArgs...)
+	args = append(args, webCapArgs(r.Caps)...)
 	if len(r.Domains) > 0 {
 		args = append(args, "--domains="+strings.Join(r.Domains, ","))
 	}

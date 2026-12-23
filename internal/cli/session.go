@@ -27,6 +27,9 @@ import (
 type session struct {
 	cmd *cobra.Command
 	d   Deps
+	// configured is the config's caps, under the ones d has from the flags:
+	// what /max-tokens clear goes back to.
+	configured agent.Budget
 	// home is whether there is a research box to go back to: a -p run has
 	// none, and an empty line ends it.
 	home bool
@@ -65,7 +68,7 @@ type impliedFlag struct {
 var reloadDeps = LoadDeps
 
 func newSession(cmd *cobra.Command, d Deps, home bool) *session {
-	return &session{cmd: cmd, d: d, home: home, in: bufio.NewScanner(cmd.InOrStdin())}
+	return &session{cmd: cmd, d: d, configured: d.Config.Budget, home: home, in: bufio.NewScanner(cmd.InOrStdin())}
 }
 
 // interactive is a bare drsh on a terminal: the browser page's start
@@ -90,7 +93,8 @@ func interactive(cmd *cobra.Command, load func() (Deps, error), plain bool) erro
 // note from the caps the runs will have, the flags' over the config's; a
 // plain prompt draws no screen, so its runs warn on stderr instead.
 func startSession(cmd *cobra.Command, d Deps, plain bool) *session {
-	s := newSession(cmd, withRunBudget(cmd, d), true)
+	s := newSession(cmd, d, true)
+	s.d = withRunBudget(cmd, d)
 	s.plain = plain
 	if !plain {
 		markStartScreen(cmd)
@@ -117,8 +121,7 @@ func (s *session) loop() error {
 			s.reshape(strings.TrimPrefix(line, "/reshape"))
 		case line == "/kb" || strings.HasPrefix(line, "/kb "):
 			s.browseKB(strings.TrimSpace(strings.TrimPrefix(line, "/kb")))
-		case isDomains(line):
-			s.domains(strings.TrimPrefix(line, "/domains"))
+		case s.typedCommand(line):
 		case s.isSetting(line):
 			s.chooseSetting(line)
 		case strings.HasPrefix(line, "/"):
@@ -149,6 +152,21 @@ func (s *session) bareCommand(line string) bool {
 	run, ok := map[string]func(){"/resume": s.resume, "/model": s.switchModel, "/audit": s.audit}[line]
 	if ok {
 		run()
+	}
+	return ok
+}
+
+// typedCommand runs line when it is a command that takes a value typed after
+// it and offers no choices, and reports whether it was.
+func (s *session) typedCommand(line string) bool {
+	if isDomains(line) {
+		s.domains(strings.TrimPrefix(line, "/domains"))
+		return true
+	}
+	name, arg, _ := strings.Cut(line, " ")
+	c, ok := capCommands[name]
+	if ok {
+		s.spendingCap(c, arg)
 	}
 	return ok
 }
@@ -563,6 +581,7 @@ func (s *session) switchModel() {
 		s.say("error: " + err.Error())
 		return
 	}
+	s.configured = d.Config.Budget
 	s.reconnect(withRunBudget(s.cmd, d))
 	if runSettings(s.cmd, s.d).Report.Images {
 		if err := s.verifyImageSetting(ui.SettingImages, "on"); err != nil {

@@ -2,11 +2,14 @@ package cli
 
 import (
 	"fmt"
+	"math"
+	"strconv"
 
 	"github.com/spf13/cobra"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/catalog"
+	"github.com/juanhuttemann/deep-research/internal/web"
 )
 
 // pricing is the configured model's price from the provider catalog, zero
@@ -39,6 +42,52 @@ func addBudgetFlags(cmd *cobra.Command) {
 	cmd.Flags().Float64("max-cost-usd", 0, "stop the run's model calls once its estimated cost reaches this many US dollars, and deliver what it gathered (0 = max_cost_usd from the config)")
 }
 
+// addServeBudgetFlags adds the same flags to drsh serve, where they cap every
+// run launched from the page.
+func addServeBudgetFlags(cmd *cobra.Command) {
+	cmd.Flags().Int64("max-tokens", 0, "cap each run launched from the page at this many tokens, unless the page sets its own cap (0 = max_tokens from the config)")
+	cmd.Flags().Float64("max-cost-usd", 0, "cap each run launched from the page at this estimated cost in US dollars, unless the page sets its own cap (0 = max_cost_usd from the config)")
+}
+
+// serveBudget is load with serve's cap flags over the configured caps: what
+// the page shows, its review's image check and its runs all read them there.
+func serveBudget(cmd *cobra.Command, load func() (Deps, error)) func() (Deps, error) {
+	return func() (Deps, error) {
+		d, err := load()
+		return withRunBudget(cmd, d), err
+	}
+}
+
+// pageBudget is load with the caps typed on the page over what it loads.
+func pageBudget(load func() (Deps, error), c web.Caps) func() (Deps, error) {
+	if load == nil {
+		return nil
+	}
+	return func() (Deps, error) {
+		d, err := load()
+		if c.MaxTokens > 0 {
+			d.Config.Budget.MaxTokens = c.MaxTokens
+		}
+		if c.MaxCostUSD > 0 {
+			d.Config.Budget.MaxCostUSD = c.MaxCostUSD
+		}
+		return d, err
+	}
+}
+
+// webCapArgs are the flags for the caps typed on the page. One left empty
+// gives none, and the run keeps serve's flag or the configured cap.
+func webCapArgs(c web.Caps) []string {
+	var args []string
+	if c.MaxTokens > 0 {
+		args = append(args, "--max-tokens="+strconv.FormatInt(c.MaxTokens, 10))
+	}
+	if c.MaxCostUSD > 0 {
+		args = append(args, "--max-cost-usd="+strconv.FormatFloat(c.MaxCostUSD, 'f', -1, 64))
+	}
+	return args
+}
+
 // runBudget is the run's caps: each flag given over the configured one.
 func runBudget(cmd *cobra.Command, d Deps) (agent.Budget, error) {
 	b := d.Config.Budget
@@ -51,7 +100,7 @@ func runBudget(cmd *cobra.Command, d Deps) (agent.Budget, error) {
 		}
 	}
 	if c, _ := cmd.Flags().GetFloat64("max-cost-usd"); cmd.Flags().Changed("max-cost-usd") {
-		if c < 0 {
+		if c < 0 || math.IsNaN(c) || math.IsInf(c, 0) {
 			return b, fmt.Errorf("--max-cost-usd %g: want 0 or more", c)
 		}
 		if c > 0 {
