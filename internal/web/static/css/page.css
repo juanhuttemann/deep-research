@@ -103,13 +103,15 @@ button.setup-chip:hover .v { color: var(--cyan); }
 .btn.ghost:hover:not(:disabled) { color: var(--fg); border-color: var(--rule); }
 .btn.ghost[aria-pressed="true"], .btn.ghost[aria-pressed="true"]:hover:not(:disabled) { color: var(--cyan); border-color: var(--cyan); }
 .btn.sm { min-height: 26px; padding: 1px 1ch; }
-kbd { font: inherit; opacity: .7; }
+/* Asides (a button's key, a choice's note) stand apart by weight and slant,
+   never opacity: it would take their text below the 4.5:1 above. */
+kbd { font: inherit; font-weight: 400; }
 /* A choice of a few: the chosen one in reverse video, as a terminal menu marks it. */
 .segmented { display: inline-flex; flex-wrap: wrap; gap: 0 2px; }
 .segmented input { position: absolute; opacity: 0; pointer-events: none; }
 .segmented label { padding: 1px 1ch; color: var(--dim); cursor: pointer; white-space: nowrap; }
 .segmented label:hover { color: var(--fg); }
-.segmented label small { font-size: inherit; margin-left: 1ch; opacity: .75; }
+.segmented label small { font-size: inherit; margin-left: 1ch; font-weight: 400; font-style: italic; }
 .segmented input:checked + label { background: var(--cyan); color: var(--bg); font-weight: 700; }
 .segmented input:focus-visible + label { outline: 1px solid var(--cyan); outline-offset: 2px; }
 select, input[type=text], .add-topic input { background: transparent; border: 1px solid var(--rule); border-radius: 0; padding: 3px 1ch; color: var(--fg); }

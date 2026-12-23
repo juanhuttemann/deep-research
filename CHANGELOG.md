@@ -103,6 +103,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   Before, it first warned that it was ignoring `--images`, as if the run would
   go on. Flags instant does ignore, such as `--format detailed`, are still
   named in a warning, and the run goes on.
+- In `drsh serve`, the notes beside setting choices, such as "not fact-checked"
+  and "≈300 words", and the ↵ in the "research" and "ask" buttons were too
+  faint to read easily, in both themes. They now show at full strength, the
+  notes in italics.
 
 ## [0.71.0] - 2026-12-22
 
