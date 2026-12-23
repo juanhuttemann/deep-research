@@ -305,6 +305,11 @@ reload.
 **Reshaping** (`drsh reshape`) repeats only the pipeline's last call, from the
 saved analysis and verdicts, and saves the result as a new run.
 
+**Exporting** (`drsh export`, `ui.ExportRun`) makes the Markdown and PDF again
+from the `.json`, the edits and the saved images. It calls no model and reads
+the configuration without the stored keys. It is the one command that writes
+over a run's own `.md` and `.pdf`; it never writes the `.json`.
+
 **Revisiting** (`--revisit`) reads pages from an earlier run again. Only the
 page's address goes into the new run. Its old text never reaches a model.
 

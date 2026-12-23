@@ -858,10 +858,13 @@ func (o Options) writeRun(result *agent.ResearchResult, m Meta) (md, pdf, meta s
 	return md, pdf, meta, charts
 }
 
+// pdfDroppedText is the warning for a PDF with characters no font has.
+const pdfDroppedText = "PDF export replaced characters no font has with ?; pdf_font can name a font that has them, and the Markdown and JSON artifacts keep the full text"
+
 // warnPDF says when the PDF written had characters it could not set.
 func (o Options) warnPDF(result *agent.ResearchResult, pdf string) {
 	if pdf != "" && pdfDropsText(MarkdownReport(result), drawnCharts(result.Analysis)) {
-		_, _ = fmt.Fprintln(o.Stderr, "warning: PDF export replaced characters no font has with ?; pdf_font can name a font that has them, and the Markdown and JSON artifacts keep the full text")
+		_, _ = fmt.Fprintln(o.Stderr, "warning: "+pdfDroppedText)
 	}
 	for _, e := range PDFFontErrors() {
 		_, _ = fmt.Fprintf(o.Stderr, "warning: %s\n", e)

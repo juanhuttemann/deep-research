@@ -2,7 +2,7 @@
 
 `drsh -p "question"` runs a research; a bare `drsh` on a terminal asks for
 the question ([below](#a-bare-drsh)). `setup`, `serve`, `ask`, `reshape`,
-`audit`, `list`, `kb`, `init`, `login`, `model`, `logout`, `settings`,
+`export`, `audit`, `list`, `kb`, `init`, `login`, `model`, `logout`, `settings`,
 `doctor` and `update` are subcommands of the same binary (`make build`).
 `drsh --version` prints the build's version (`dev` for a plain `go build`);
 `--help` prints any command's usage.
@@ -649,6 +649,35 @@ carried over. It also writes a report for a run whose report call failed.
 Refused for instant runs, unanalyzed runs and runs with no page text.
 `/reshape` at `ask ▸` does the same (`--pages` or `/reshape detailed 10p`).
 
+## `export`
+
+```bash
+drsh export reports/<run>/<run>.json                      # its .md and .pdf, made again
+drsh export reports/<run>/<run>.json --pdf ~/report.pdf   # only this file
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--md FILE` | | write the Markdown to FILE, with its charts and images beside it |
+| `--pdf FILE` | | write the PDF to FILE |
+
+Makes a finished run's Markdown and PDF again from what it saved, with no
+key, network or model call: after changing
+[`pdf_font`](#pdf-fonts-and-scripts), or to get a newer drsh's PDF layout.
+The report's text stays the same; to rewrite it, use [`reshape`](#reshape).
+
+Without flags it writes over the run's own `<name>.md` and `<name>.pdf`, and
+over `<name>.r<N>.md` and `.pdf` when a
+[saved edit](#editing-the-report) is in effect. With `--md` or `--pdf` it
+writes only the files named, over any already there, with the edited report
+when there is one. Each file written is printed on its own line; warnings go
+to stderr.
+
+If a saved image is missing or changed on disk, the run's own files are left
+as they are, since the PDF may hold its only copy. `--md` and `--pdf` still
+write the report, without that image. The `.json` never changes, so its
+`pdf_pages` stays the first PDF's.
+
 ## `audit`
 
 ```bash
@@ -1031,7 +1060,8 @@ vowel signs). Khmer, Myanmar, Tibetan and similar scripts are drawn one
 glyph per character. Copied text is the report's, though PDF viewers differ
 on right-to-left text: pdf.js may add a zero-width space or move a
 word-final vowel. A character no font has becomes `?`, with a warning on
-stderr; use the `.md` or `.json`, or add a font in `pdf_font`.
+stderr; use the `.md` or `.json`, or add a font in `pdf_font` and make the
+PDF again with [`drsh export`](#export).
 
 ### Key figures and charts
 

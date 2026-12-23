@@ -508,15 +508,11 @@ func lockFileInRoot(root *os.Root, lock string, wait time.Duration, fn func() er
 func writeRevisionExports(f runFiles, m *Meta, r Revision) (md, pdf string) {
 	rev := fmt.Sprintf(".r%d", r.N)
 	stem := filepath.Base(strings.TrimSuffix(f.path, ".json")) + rev
-	copy := *m
-	copy.Images = ActiveReportImages(r.Report, LoadReportImages(f.root, f.path, m.Images))
-	m = &copy
-	doc := RevisedMarkdown(m, r)
-	if f.write(rev+".md", []byte(doc)) == nil {
+	d := revisionDoc(f, m, r)
+	if f.write(rev+".md", []byte(d.md)) == nil {
 		md = stem + ".md"
 	}
-	_, sub := ReportTitle(m.Title, m.Question)
-	if f.write(rev+".pdf", buildReportPDF(doc, sub, drawnCharts(m.Analysis), imageRasters(m.Images))) == nil {
+	if f.write(rev+".pdf", d.pdf()) == nil {
 		pdf = stem + ".pdf"
 	}
 	return md, pdf

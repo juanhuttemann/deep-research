@@ -7,6 +7,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Added
 
+- `drsh export <run.json>` makes a finished run's Markdown and PDF again from
+  its saved files, with no key, network or model call: after changing
+  `pdf_font`, or to get a newer drsh's PDF layout. It writes over the run's
+  own files and those of the saved edit in effect; `--md FILE` and
+  `--pdf FILE` write only the files named.
 - `drsh doctor --pdf URL` reads one PDF as a run would and shows what read it,
   how many characters it got, the time and the first lines, or why it could
   not be read. It makes no model request and no search. When LiteParse is set

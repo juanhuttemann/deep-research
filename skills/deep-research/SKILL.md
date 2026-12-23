@@ -380,6 +380,10 @@ as `cancelled` with its checkpoint kept.
   report shorter, longer or in tables; also when a run ended with `report
   writing failed`. It is saved under a name of its own. `--jsonl` ends with
   the same `done` line.
+- `drsh export reports/<run>/<run>.json`: makes the run's `.md` and `.pdf` again
+  from its saved files, offline and with no model call, after a change of
+  `pdf_font` or a drsh update. `--md FILE` and `--pdf FILE` write only those
+  files.
 - `--replay TRACE` re-runs only the model phases on a run recorded with
   `--trace`. It is for comparing models or prompts on the same evidence, not
   for answering a question.
