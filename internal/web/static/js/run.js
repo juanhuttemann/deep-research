@@ -240,12 +240,15 @@ async function showCompare() {
   const sides = await Promise.all(picked.map(o => compareSide(o.name, o.label)));
   if (seq !== loadSeq || pick !== compareSeq) return;
   if (sides.includes(null)) { $("compare-msg").textContent = "Could not load " + picked[sides.indexOf(null)].name + "."; return; }
+  // As in the Audit, the estimated cost is a column only where a run was priced.
+  const priced = sides.some(s => num(s.run.cost_usd));
+  const cols = COMPARED.filter(([k]) => k !== "cost" || priced);
   const head = el("tr"), thead = el("thead"), body = el("tbody");
-  head.append(...["", ...COMPARED.map(([k]) => k)].map(k => el("th", "", k)));
+  head.append(...["", ...cols.map(([k]) => k)].map(k => el("th", "", k)));
   thead.append(head);
   for (const s of sides) {
     const tr = el("tr");
-    tr.append(el("th", "", s.label), ...COMPARED.map(([, f]) => el("td", "", f(s.run))));
+    tr.append(el("th", "", s.label), ...cols.map(([, f]) => el("td", "", f(s.run))));
     body.append(tr);
   }
   $("compare-facts").replaceChildren(thead, body);
@@ -281,6 +284,7 @@ const COMPARED = [
   }],
   ["sources", m => String(m.sources || (m.citations || []).length)],
   ["tokens", m => fmtNum(m.tokens)],
+  ["cost", m => fmtCost(num(m.cost_usd)) || "–"],
   ["time", m => m.stages && m.stages.length ? clock(m.stages.reduce((t, s) => t + (s.wall_ms || 0), 0)) : "–"],
 ];
 // ofAnother is what is wrong when the responses (get) are not all of the run

@@ -33,6 +33,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - `drsh serve --max-tokens N` and `--max-cost-usd N` cap every run launched
   from the page. `/api/info` gives the caps in force as `max_tokens` and
   `max_cost_usd`.
+- In `drsh serve`, comparing two reports shows each run's estimated cost next
+  to its tokens. A run whose price was not known shows `–`, and the column is
+  left out when neither price was known.
 
 ### Changed
 

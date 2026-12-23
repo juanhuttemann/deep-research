@@ -65,6 +65,35 @@ test("two reports of a question are compared: their facts, then both side by sid
   await expect(page.locator("#report")).toBeVisible();
 });
 
+test("the comparison has a cost column only when a run compared was priced", async ({ page }) => {
+  const before = { ...saved }, header = page.locator("#compare-facts thead th");
+  const facts = ["", "model", "format", "confidence", "claims supported", "sources", "tokens", "time"];
+  const priced = [...facts.slice(0, 7), "cost", "time"];
+  const compare = async (left, right) => {
+    saved["tides.json"] = { ...before["tides.json"], ...left };
+    saved["replay/tides.json"] = { ...before["replay/tides.json"], ...right };
+    await page.unrouteAll();
+    await open(page, [replay]);
+    await page.locator("#compare-btn").click();
+    await page.locator("#compare-list button").click();
+    await expect(page.locator("#compare-facts tbody tr")).toHaveCount(2);
+  };
+  const costs = page.locator("#compare-facts tbody td:nth-child(8)");
+  try {
+    await compare({ cost_usd: 0.1372 }, { cost_usd: 0.004 });
+    await expect(header).toHaveText(priced);
+    await expect(costs).toHaveText(["~$0.14", "<$0.01"]);
+    await compare({}, { cost_usd: 0.1372 });
+    await expect(header).toHaveText(priced);
+    await expect(costs).toHaveText(["–", "~$0.14"]);
+    await compare({ cost_usd: 0 }, {});
+    await expect(header).toHaveText(facts);
+    await expect(page.locator("#compare-facts tbody tr").first().locator("td")).toHaveCount(7);
+  } finally {
+    Object.assign(saved, before);
+  }
+});
+
 test("a replay opened from its permalink shows its own chart, not the original's of the same name", async ({ page }) => {
   // Both runs drew a chart named alike; only the replay's folder has the replay's.
   const svg = w => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="10"><rect width="${w}" height="10"/></svg>`;

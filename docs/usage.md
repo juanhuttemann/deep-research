@@ -574,7 +574,10 @@ unavailable (Windows).
   and estimated cost per stage); Copy report; questions and edits
   ([Editing the report](#editing-the-report)); **reshape**
   ([`reshape`](#reshape)); **compare** with the question's other reports and
-  replays (`drsh serve --reports <dir>/replay` for replays saved elsewhere).
+  replays (`drsh serve --reports <dir>/replay` for replays saved elsewhere):
+  the two reports side by side under a table of each run's model, format,
+  confidence, supported claims, sources, tokens, estimated cost (when either
+  run's price was known) and time.
 - **Recent runs**: the 50 newest; the search box covers all
   (`GET /api/runs?q=…`); `/?run=<name>/<name>.json` opens one
   (`/?run=<name>.json` for an older run saved straight in the directory).
