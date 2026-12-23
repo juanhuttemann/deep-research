@@ -17,6 +17,7 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/config"
 	"github.com/juanhuttemann/deep-research/internal/tools"
 	"github.com/juanhuttemann/deep-research/internal/ui"
+	"github.com/juanhuttemann/deep-research/internal/web"
 )
 
 type doctorVisionStub struct {
@@ -272,6 +273,17 @@ func TestWebPlanRejectsUnverifiedImages(t *testing.T) {
 	}
 	if stub.probes != 1 {
 		t.Fatalf("probes = %d, want 1", stub.probes)
+	}
+
+	// The check is made on every setting's edit while images are on, and its
+	// refusal says it is the check's; the edit's own refusal does not.
+	withImages := json.RawMessage(strings.Replace(string(raw), `"sub_topics"`, `"report":{"images":true},"sub_topics"`, 1))
+	var unseen web.ImageCheckError
+	if _, err := webPlan(context.Background(), load, withImages, ui.SettingMode, "quick"); !errors.As(err, &unseen) {
+		t.Errorf("the depth's edit with images on: %v; want the image check's refusal", err)
+	}
+	if _, err := webPlan(context.Background(), load, withImages, ui.SettingMode, "bogus"); err == nil || errors.As(err, &unseen) {
+		t.Errorf("an unknown depth: %v; want a refusal that is not the image check's", err)
 	}
 
 	stub.fail = false

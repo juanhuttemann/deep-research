@@ -524,7 +524,7 @@ test("serve brief validates vision when enabling images and when switching model
     const p = { ...req.plan };
     if (req.key === "images") {
       if (req.value === "on" && srv.models[0].id === "b") {
-        return route.fulfill({ status: 400, body: "vision unsupported for model-b\n" });
+        return route.fulfill({ status: 400, headers: unseen.headers, body: "vision unsupported for model-b\n" });
       }
       p.report = { ...(p.report || {}), images: req.value === "on" };
     }
@@ -568,6 +568,9 @@ test("serve brief validates vision when enabling images and when switching model
 const images = value => ({ key: "images", label: "images", start: true, review: true, value, default: "off",
   choices: [{ value: "off", label: "off" }, { value: "on", label: "on" }] });
 const BLIND = "choose a vision-capable API model or turn images off";
+// unseen is /api/plan's refusal by the image check, marked by drsh; an edit
+// refused for another reason has no mark.
+const unseen = { headers: { "X-Drsh-Image-Check": "failed" }, body: BLIND };
 async function serveChecks(page, configured, blind = [], held = null) {
   const srv = { models: saved(), settings: [images(configured)] }, checks = [];
   await serveModels(page, srv);
@@ -584,7 +587,7 @@ async function serveChecks(page, configured, blind = [], held = null) {
     checks.push("review " + model);
     await held;
     const cost = { ...plan.cost, model_calls: plan.cost.model_calls + 1 };
-    if (blind.includes(model)) return route.fulfill({ status: 422, json: { error: BLIND, plan: { ...answer(false), cost } } });
+    if (blind.includes(model)) return route.fulfill({ status: 422, headers: unseen.headers, json: { error: BLIND, plan: { ...answer(false), cost } } });
     return route.fulfill({ json: { ...answer(true), cost } });
   });
   return checks;
@@ -644,6 +647,200 @@ test("a picked model that fails the review's check turns the plan's images off",
   await expect(page.locator("#b-images-off")).toBeChecked();
   expect(checks).toEqual(["review model-b"]);
   expect(await page.evaluate(() => brief.cost.model_calls)).toBe(3);
+});
+
+// A check that failed can pass when asked again: its error stayed beside
+// images that were on. blind is emptied for the check to pass.
+test("the review's image error goes once a later check passes", async ({ page }) => {
+  const blind = ["model-a"];
+  await serveChecks(page, "off", blind);
+  await review(page, false);
+  await page.locator('label[for="b-images-on"]').click();
+  await expect(page.locator("#brief-msg")).toHaveText(BLIND);
+  await expect(page.locator("#b-images-off")).toBeChecked();
+  blind.length = 0;
+  await page.locator('label[for="b-images-on"]').click();
+  await expect(page.locator("#brief-msg")).toHaveText("");
+  await expect(page.locator("#b-images-on")).toBeChecked();
+  expect(await page.evaluate(() => brief.report.images)).toBe(true);
+});
+
+test("the start screen's image error goes once a later check passes", async ({ page }) => {
+  const blind = ["model-a"];
+  const checks = await serveChecks(page, "off", blind);
+  await page.locator("#more").click();
+  await page.locator('label[for="m-images-on"]').click();
+  await expect(page.locator("#msg")).toHaveText(BLIND);
+  await expect(page.locator("#m-images-off")).toBeChecked();
+  blind.length = 0;
+  await page.locator('label[for="m-images-on"]').click();
+  await expect(page.locator("#msg")).toHaveText("");
+  await expect(page.locator("#m-images-on")).toBeChecked();
+  expect(checks).toEqual(["start model-a", "start model-a"]);
+});
+
+// Off can be chosen while a second check is still out: the first one's error
+// goes with the images it was about.
+test("turning images off by hand clears the image error, on both screens", async ({ page }) => {
+  await serveChecks(page, "off", ["model-a"]);
+  await page.locator("#more").click();
+  await page.locator('label[for="m-images-on"]').click();
+  await expect(page.locator("#msg")).toHaveText(BLIND);
+  await page.route("**/api/vision", () => {});
+  await page.locator('label[for="m-images-on"]').click();
+  await page.locator('label[for="m-images-off"]').click();
+  await expect(page.locator("#msg")).toHaveText("");
+
+  await review(page, false);
+  await page.locator('label[for="b-images-on"]').click();
+  await expect(page.locator("#brief-msg")).toHaveText(BLIND);
+  let answer;
+  const held = new Promise(r => answer = r);
+  await page.route("**/api/plan", async route => { await held; await route.fallback(); });
+  await page.locator('label[for="b-images-on"]').click();
+  await page.locator('label[for="b-images-off"]').click();
+  answer();
+  await page.evaluate(() => planEdits);
+  await expect(page.locator("#brief-msg")).toHaveText("");
+  await expect(page.locator("#b-images-off")).toBeChecked();
+});
+
+// With images on, any setting's edit checks the model again, one picked in a
+// terminal meanwhile included, and leaves images on when it fails.
+const rounds = value => ({ key: "follow-ups", label: "follow-ups", review: true, value, default: "on",
+  choices: [{ value: "on", label: "on" }, { value: "off", label: "off" }] });
+async function reviewRefusing(page, refusal) {
+  await serveChecks(page, "off");
+  const state = { refusal };
+  await page.route("**/api/plan", route => {
+    const { plan, key, value } = route.request().postDataJSON();
+    const on = key === "images" ? value === "on" : !!plan.report?.images;
+    if (key && on && state.refusal) return route.fulfill({ status: 400, ...state.refusal });
+    const off = key === "follow-ups" ? value === "off" : !!plan.no_follow_ups;
+    return route.fulfill({ json: { ...plan, report: { images: on }, no_follow_ups: off, per_topic: 3,
+      settings: [images(on ? "on" : "off"), rounds(off ? "off" : "on")] } });
+  });
+  await review(page, true);
+  await page.locator('label[for="b-follow-ups-off"]').click();
+  await expect(page.locator("#brief-msg")).toHaveText(refusal.body);
+  await expect(page.locator("#b-images-on")).toBeChecked();
+  return state;
+}
+
+test("an image error from another setting's change goes when images are turned off", async ({ page }) => {
+  await reviewRefusing(page, unseen);
+  await page.locator('label[for="b-images-off"]').click();
+  await expect(page.locator("#brief-msg")).toHaveText("");
+  await expect(page.locator("#b-images-off")).toBeChecked();
+});
+
+test("an image error from another setting's change goes when that change's check passes", async ({ page }) => {
+  const state = await reviewRefusing(page, unseen);
+  state.refusal = null;
+  await page.locator('label[for="b-follow-ups-off"]').click();
+  await expect(page.locator("#brief-msg")).toHaveText("");
+  await expect(page.locator("#b-follow-ups-off")).toBeChecked();
+  await expect(page.locator("#b-images-on")).toBeChecked();
+});
+
+test("a setting refused for another reason keeps its message when images are turned off", async ({ page }) => {
+  await reviewRefusing(page, { body: "follow-ups cannot change here" });
+  await page.locator('label[for="b-images-off"]').click();
+  await page.evaluate(() => planEdits);
+  expect(await page.evaluate(() => brief.report.images)).toBe(false);
+  await expect(page.locator("#brief-msg")).toHaveText("follow-ups cannot change here");
+});
+
+// A change asked of a plan with images on checks the model first.
+async function refineRefused(page, message) {
+  await page.locator("#refine-text").fill("add surges");
+  await page.locator("#refine-go").click();
+  await expect(page.locator("#brief-msg")).toHaveText(message);
+  await expect(page.locator("#refine-go")).toBeEnabled();
+}
+test("a change's image error goes when images are turned off, or a check passes", async ({ page }) => {
+  // Not the text the first refusal left, or that one's going would pass here.
+  const state = await reviewRefusing(page, unseen), refused = n => ({ ...unseen, body: "vision probe failed " + n });
+  state.refusal = refused(1);
+  await refineRefused(page, "vision probe failed 1");
+  state.refusal = null;
+  await page.locator('label[for="b-follow-ups-off"]').click();
+  await expect(page.locator("#brief-msg")).toHaveText("");
+  state.refusal = refused(2);
+  await refineRefused(page, "vision probe failed 2");
+  await page.locator('label[for="b-images-off"]').click();
+  await expect(page.locator("#brief-msg")).toHaveText("");
+  await expect(page.locator("#b-images-off")).toBeChecked();
+});
+
+test("a change refused for another reason keeps its message when images are turned off", async ({ page }) => {
+  const state = await reviewRefusing(page, unseen);
+  state.refusal = null;
+  await page.route("**/api/run", route => route.fulfill({ status: 409, body: "a run is already going" }));
+  await refineRefused(page, "a run is already going");
+  await page.locator('label[for="b-images-off"]').click();
+  await page.evaluate(() => planEdits);
+  expect(await page.evaluate(() => brief.report.images)).toBe(false);
+  await expect(page.locator("#brief-msg")).toHaveText("a run is already going");
+});
+
+test("the check for new answers clears an earlier image error when it passes", async ({ page }) => {
+  const state = await reviewRefusing(page, unseen);
+  state.refusal = null;
+  expect(await page.evaluate(() => checkAnswersImages({ req: { settings: {} } }))).toBe("");
+  await expect(page.locator("#brief-msg")).toHaveText("");
+  await expect(page.locator("#b-images-on")).toBeChecked();
+});
+
+// drsh refuses any edit of a plan with no named sub-topic before it checks
+// the model: images asked for then, or checked again for a picked model, did
+// not fail the check.
+for (const [how, on] of [["turning images on", false], ["a model pick", true]]) {
+  test("a plan without a named sub-topic refuses " + how + " with a message the image check leaves", async ({ page }) => {
+    await serveChecks(page, "off");
+    await page.route("**/api/plan", route => route.request().postDataJSON().plan.sub_topics.length
+      ? route.fallback() : route.fulfill({ status: 400, body: "no sub-topics\n" }));
+    await review(page, on);
+    await expect(page.locator(on ? "#b-images-on" : "#b-images-off")).toBeChecked();
+    await page.locator(".topic-name").fill("");
+    if (on) await pickOther(page);
+    else await page.locator('label[for="b-images-on"]').click();
+    await expect(page.locator("#brief-msg")).toHaveText("no sub-topics");
+    await expect(page.locator("#b-images-off")).toBeChecked();
+    await page.locator(".topic-name").fill("Basins");
+    await page.locator('label[for="b-images-on"]').click();
+    await page.evaluate(() => planEdits);
+    expect(await page.evaluate(() => brief.report.images)).toBe(true);
+    await expect(page.locator("#brief-msg")).toHaveText("no sub-topics");
+  });
+}
+
+// The message lines are shared: an image check clears only its own error.
+test("an image check that passes leaves other messages", async ({ page }) => {
+  const blind = ["model-a"], note = "The changed plan has 4 sub-topics, past its depth's 3.";
+  await serveChecks(page, "off", blind);
+  await page.locator("#more").click();
+  await page.locator('label[for="m-images-on"]').click();
+  await expect(page.locator("#msg")).toHaveText(BLIND);
+  blind.length = 0;
+  await page.evaluate(() => { $("msg").textContent = "Could not delete the run."; });
+  await page.locator('label[for="m-images-on"]').click();
+  await page.evaluate(() => visionCheck);
+  await expect(page.locator("#msg")).toHaveText("Could not delete the run.");
+
+  await page.evaluate(note => {
+    const time = new Date(Date.now() + 5000).toISOString();
+    handle({ type: "start", time, plan_only: true, refine: "add surges", question: "Why do tides differ?" });
+    handle({ type: "info", time, phase: "Plan", code: "plan-grown", detail: note });
+    handle({ type: "plan", plan: { question: "Why do tides differ?", depth: { key: "standard" },
+      sub_topics: [{ name: "Basins" }], cost: { name: "Plan", model_calls: 2 } } });
+    handle({ type: "done", time, status: "complete" });
+  }, note);
+  await expect(page.locator("#brief-msg")).toHaveText(note);
+  await page.locator('label[for="b-images-on"]').click();
+  await page.evaluate(() => planEdits);
+  expect(await page.evaluate(() => brief.report.images)).toBe(true);
+  await expect(page.locator("#brief-msg")).toHaveText(note);
 });
 
 // The start screen's images setting is not the plan's: a check for it

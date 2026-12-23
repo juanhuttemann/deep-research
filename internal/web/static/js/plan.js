@@ -147,13 +147,20 @@ function recheckBriefImages() {
     uncheckedPick = false;
     const ok = await applyPlanEdit("images", "on");
     if (ok || brief !== was) return;
-    await refuseImages(was, ok === null ? "The server did not answer." : $("brief-msg").textContent);
+    const msg = ok === null ? "The server did not answer." : $("brief-msg").textContent;
+    await refuseImages(was, msg, ok === null || msg === imageErrors["brief-msg"]);
   });
   return planEdits;
 }
+// showRefusal says in the review why an edit or a check was refused. image is
+// that the image check refused it, not that the edit was of images: one of a
+// plan with no named sub-topic is refused before any check.
+function showRefusal(msg, image) {
+  if (image) showImageError("brief-msg", msg); else $("brief-msg").textContent = msg;
+}
 // refuseImages turns the images of the plan under review off, for the reason
-// its check failed.
-async function refuseImages(was, msg) {
+// its check failed; image is showRefusal's.
+async function refuseImages(was, msg, image) {
   // Off here first: the server refuses any edit of a plan whose topics
   // are blank for now, and images then stayed on, unchecked.
   was.report = { ...was.report, images: false };
@@ -161,17 +168,18 @@ async function refuseImages(was, msg) {
   if (lastPlanSettings) lastPlanSettings = lastPlanSettings.map(st => st.key === "images" ? { ...st, value: "off" } : st);
   drawReviewSettings();
   await applyPlanEdit("images", "off");
-  if (brief === was) $("brief-msg").textContent = imagesRefused = msg;
+  if (brief === was) showRefusal(imagesRefused = msg, image);
 }
 // askImages has the server check that the model now reads images, for a
-// launch made from plan: why it does not, or "", and what plan has cost
-// with the check. A pass it has cached costs nothing.
+// launch made from plan: why it does not, or "", whether the check itself
+// said so (image), and what plan has cost with the check. A pass it has
+// cached costs nothing.
 async function askImages(plan) {
   const r = await fetch("/api/plan", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ plan, key: "images", value: "on", run: planStamp }) });
   if (!r.ok) {
     const failed = await planFailure(r);
-    return { refused: failed.message || "The image check failed.", cost: failed.cost };
+    return { refused: failed.message || "The image check failed.", image: failed.image, cost: failed.cost };
   }
   return { refused: "", cost: (await r.json()).cost || null };
 }
@@ -193,14 +201,14 @@ function checkAnswersImages(c) {
     // cannot see. It reads no plan without one, so the question stands in.
     const plan = { ...editedPlan(), sub_topics: [{ name: was.question }] };
     let got;
-    try { got = await askImages(plan); } catch { got = { refused: "The server did not answer.", cost: null }; }
+    try { got = await askImages(plan); } catch { got = { refused: "The server did not answer.", image: true, cost: null }; }
     if (brief !== was) return "";
     if (got.cost) { setReviewCost(got.cost); c.cost = laterCost(c.cost, got.cost); }
-    if (!got.refused) return "";
+    if (!got.refused) { clearImageError("brief-msg"); return ""; }
     c.req.settings.images = "off";
     c.refused = got.refused.replace(/\.$/, "") + ". Images are now off for this plan: make it without them, or turn them on again in its review.";
     if (clarifyFor === c) $("clarify-msg").textContent = c.refused;
-    await refuseImages(was, got.refused);
+    await refuseImages(was, got.refused, got.image);
     return c.refused;
   });
   planEdits = checked;
@@ -233,15 +241,17 @@ function setReviewCost(cost) {
 }
 // planFailure reads an /api/plan refusal: plain text, or, for a check that
 // failed after spending (the image check's probe), JSON with the error and
-// the plan carrying that cost, which the run still counts.
+// the plan carrying that cost, which the run still counts. image is that the
+// image check refused it, which any setting's edit makes while images are on.
 async function planFailure(r) {
+  const image = r.headers.has("X-Drsh-Image-Check");
   if ((r.headers.get("Content-Type") || "").startsWith("application/json")) {
     try {
       const b = await r.json();
-      return { message: String(b.error || "").trim(), cost: b.plan?.cost || null };
+      return { message: String(b.error || "").trim(), cost: b.plan?.cost || null, image };
     } catch {}
   }
-  return { message: (await r.text()).trim(), cost: null };
+  return { message: (await r.text()).trim(), cost: null, image };
 }
 function drawReviewSettings() {
   // An instant plan is every option at its least: only the depth changes.
@@ -258,12 +268,15 @@ async function applyPlanEdit(key, value) {
     if (!r.ok) {
       const failed = await planFailure(r);
       if (brief === was && failed.cost) setReviewCost(failed.cost);
-      $("brief-msg").textContent = failed.message;
+      showRefusal(failed.message, failed.image);
       drawReviewSettings();
       return false;
     }
     const p = await r.json();
     if (brief !== was) return false;
+    // Images turned off, or a check passed: every edit with a key makes one
+    // while images are on, and an instant plan has none.
+    if (key === "images" || key && p.report?.images && !p.instant) clearImageError("brief-msg");
     // Into or out of the instant depth the server returns the plan's new
     // topics (the question alone) and settings: taken whole, or the run
     // launched the old topics at the instant tier, checked.
@@ -452,9 +465,10 @@ $("refine-form").onsubmit = ev => {
     const plan = editedPlan();
     if (!plan.sub_topics.length) throw new Error("Keep at least one named sub-topic.");
     if (plan.report?.images) {
-      const { refused, cost } = await askImages(plan);
+      const { refused, image, cost } = await askImages(plan);
       if (cost && brief === refineFrom) setReviewCost(cost);
-      if (refused) throw new Error(refused);
+      // Shown here as well as by the launch, which knows only the text.
+      if (refused) { showRefusal(refused, image); throw new Error(refused); }
       // What the check spent goes with the plan the change is made from.
       plan.cost = laterCost(plan.cost, cost);
     }

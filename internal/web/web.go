@@ -317,7 +317,7 @@ type SetModelFunc func(id string) (any, error)
 // not again in the page. Any JSON-encodable value, or a PlanSpent. An error
 // with a value too is a check that failed after spending (the image check's
 // probe): the page is answered 422 with {"error", "plan"}, and keeps that
-// plan's cost.
+// plan's cost. An image check's refusal is an ImageCheckError, spent or not.
 type PlanFunc func(ctx context.Context, plan json.RawMessage, key, value string) (any, error)
 
 // PlanSpent is a PlanFunc's answer when its check made model calls (the
@@ -331,6 +331,18 @@ type PlanSpent struct {
 	Plan any
 	Cost any
 }
+
+// ImageCheckError is a PlanFunc's refusal by the image check. Any setting's
+// edit makes that check while images are on, and one that spent nothing is
+// answered as every other refusal is: the page is told which it was
+// (imageCheckHeader), to remove the error once a check passes or images go
+// off, and no other message.
+type ImageCheckError struct{ Err error }
+
+func (e ImageCheckError) Error() string { return e.Err.Error() }
+func (e ImageCheckError) Unwrap() error { return e.Err }
+
+const imageCheckHeader = "X-Drsh-Image-Check"
 
 // maxLines bounds the replay buffer by line count, not bytes. Events are
 // short (a status line, a URL); the longest is the plan event, a few KB, so
@@ -2296,6 +2308,10 @@ func (s *Server) plan(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, errReviewOver) {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
+	}
+	var unseen ImageCheckError
+	if errors.As(err, &unseen) {
+		w.Header().Set(imageCheckHeader, "failed")
 	}
 	if err != nil && got == nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

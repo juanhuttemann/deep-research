@@ -1662,6 +1662,35 @@ func TestPlanCheckThatSpentAnswersWithItsCost(t *testing.T) {
 	}
 }
 
+// The page removes an image check's error once images are accepted or off,
+// and has to tell it from any other refusal: both can be a 400 in text.
+func TestPlanSaysWhichRefusalIsTheImageChecks(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		got    any
+		err    error
+		status int
+		want   string
+	}{
+		{"check", nil, ImageCheckError{errors.New("cannot see")}, http.StatusBadRequest, "failed"},
+		{"check that spent", PlanSpent{Plan: map[string]any{"per_topic": 3}, Cost: map[string]int{"model_calls": 3}},
+			ImageCheckError{errors.New("cannot see")}, http.StatusUnprocessableEntity, "failed"},
+		{"other", nil, errors.New("unknown setting"), http.StatusBadRequest, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New(context.Background(), fstest.MapFS{}, nil)
+			s.Plan = func(context.Context, json.RawMessage, string, string) (any, error) { return tc.got, tc.err }
+			req := httptest.NewRequest(http.MethodPost, "/api/plan", strings.NewReader(`{"plan":{},"key":"mode","value":"deep"}`))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			s.plan(w, req)
+			if got := w.Header().Get(imageCheckHeader); got != tc.want || w.Code != tc.status {
+				t.Errorf("answered %d with %s %q; want %d with %q", w.Code, imageCheckHeader, got, tc.status, tc.want)
+			}
+		})
+	}
+}
+
 // postPlan sends an images-on edit of the plan made by run to s's /api/plan,
 // and returns the status and the body.
 func postPlan(t *testing.T, s *Server, run string) (int, string) {

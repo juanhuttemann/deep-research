@@ -41,6 +41,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   screen showed little or none of their titles, only times and buttons. Each
   title now shows in full, with its time, confidence and blocked count under
   it. Interrupted and live runs read the same way.
+- In `drsh serve`, the error of a failed image check stayed on screen after
+  images were turned on again and the check passed. It now goes once images
+  are accepted or turned off, on the start screen and in the plan's review.
 
 ## [0.71.0] - 2026-12-22
 

@@ -574,6 +574,9 @@ func webPlan(ctx context.Context, load func() (Deps, error), raw json.RawMessage
 		}
 		if edited.Report.Images && !edited.Instant && !edited.Depth.IsInstant() {
 			checked, spent, err := checkWebVision(ctx, load, edited)
+			if err != nil {
+				err = web.ImageCheckError{Err: err}
+			}
 			if err != nil && !spent {
 				return nil, err
 			}

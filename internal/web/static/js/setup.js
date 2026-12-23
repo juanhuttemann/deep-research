@@ -130,8 +130,17 @@ function setStart(k, v) {
   showChanged();
   if (k === "images") {
     if (v === "on") verifyStartVision();
-    else { visionSeq++; visionCheck = Promise.resolve(true); }
+    else { visionSeq++; visionCheck = Promise.resolve(true); clearImageError("msg"); }
   }
+}
+// imageErrors is the image check's last error in each message line it writes
+// to ("msg", "brief-msg"). Left there, it said images had failed beside a
+// later check that passed. The line is shared, so only that text is cleared:
+// a launch's error or the plan-grown note stays.
+const imageErrors = {};
+function showImageError(id, text) { $(id).textContent = imageErrors[id] = text; }
+function clearImageError(id) {
+  if ($(id).textContent === imageErrors[id]) $(id).textContent = "";
 }
 let visionCheck = Promise.resolve(true), visionSeq = 0;
 function verifyStartVision() {
@@ -140,8 +149,8 @@ function verifyStartVision() {
     try {
       const r = await fetch("/api/vision", { method: "POST" });
       if (seq !== visionSeq) return true;
-      if (r.ok || r.status === 404 || r.status === 501) return true;
-      $("msg").textContent = (await r.text()).trim() || "Vision verification failed.";
+      if (r.ok || r.status === 404 || r.status === 501) { clearImageError("msg"); return true; }
+      showImageError("msg", (await r.text()).trim() || "Vision verification failed.");
       const st = startList.find(s => s.key === "images");
       startSettings.images = "off";
       if (st && st.value === "on") chosen.add("images"); else chosen.delete("images");
