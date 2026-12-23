@@ -50,6 +50,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   far, with their answers and what each did to the report, wherever they were
   asked. It needs no key and asks no model. `/history` does the same at the
   prompt of `drsh ask`.
+- `drsh list` can filter past runs with `--mode` (`quick`, `standard`, `deep`,
+  `instant`), `--confidence` (`high`, `medium`, `low`, `unchecked`,
+  `unknown`), `--blocked` (runs with statements the fact-check did not
+  approve) and `--incomplete` (runs that ended with an error). They combine
+  with each other and with `-q` and `--model`, and work with `--json`. Older
+  runs that recorded no depth match no `--mode`.
 
 ### Changed
 

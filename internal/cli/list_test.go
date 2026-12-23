@@ -422,6 +422,140 @@ func TestListFiltersByQueryModelAndLimit(t *testing.T) {
 	}
 }
 
+// seedOutcomeHistory saves runs that differ in tier, confidence, blocked
+// statements and error; "gone" matches what "deep-low" does, its file deleted.
+func seedOutcomeHistory(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	dataFile := filepath.Join(dir, "runs.jsonl")
+	at := time.Date(2026, 7, 1, 9, 0, 0, 0, time.UTC)
+	run := func(id, depth, confidence string, blocked bool, runErr string) store.ResearchResult {
+		at = at.Add(time.Hour)
+		r := store.ResearchResult{ID: id, Depth: depth, ResearchResult: agent.ResearchResult{
+			Question: "question " + id, Timestamp: at, Error: runErr,
+		}}
+		if confidence != "" {
+			r.Summary = &agent.Summary{Confidence: confidence}
+		}
+		// Fact-checked, as all but the legacy and instant runs are.
+		if depth != "" {
+			r.FactCheck = &agent.FactCheckResult{}
+			r.Analysis = &agent.Analysis{Conclusions: []agent.Recommendation{{}}}
+			if blocked {
+				r.Analysis.Conclusions[0].Blocked = "not supported"
+			}
+		}
+		return r
+	}
+	gone := run("gone", "deep", "low", true, "budget reached")
+	gone.JSONPath = filepath.Join(dir, "missing.json")
+	instant := run("instant", "", "unchecked", false, "")
+	instant.Instant = true
+	saveTestRecords(t, dataFile,
+		gone,
+		run("legacy", "", "medium", false, ""),
+		instant,
+		run("standard", "standard", "High", false, ""),
+		run("deep-low", "deep", "low", true, "budget reached"),
+		run("deep-blocked", "deep", "medium", true, ""),
+		run("quick-failed", "quick", "", false, "provider gave up"),
+	)
+	return dataFile
+}
+
+func TestListFiltersByModeConfidenceAndOutcome(t *testing.T) {
+	dataFile := seedOutcomeHistory(t)
+	cases := []struct {
+		args   string
+		want   string // ids, newest first
+		hidden bool   // whether the deleted run matches too
+	}{
+		{"--mode deep", "deep-blocked deep-low", true},
+		{"--mode DEEP", "deep-blocked deep-low", true},
+		// The legacy run recorded no tier, and is not taken for a standard one.
+		{"--mode standard", "standard", false},
+		{"--mode instant", "instant", false},
+		{"--confidence low", "deep-low", true},
+		{"--confidence high", "standard", false},
+		{"--confidence Unchecked", "instant", false},
+		{"--confidence unknown", "quick-failed", false},
+		{"--blocked", "deep-blocked deep-low", true},
+		{"--incomplete", "quick-failed deep-low", true},
+		{"--blocked --incomplete", "deep-low", true},
+		{"--mode deep --confidence medium", "deep-blocked", false},
+		{"--mode deep -q deep-low", "deep-low", false},
+		{"--mode quick --blocked", "", false},
+		{"--mode deep --all", "deep-blocked deep-low gone", false},
+	}
+	for _, c := range cases {
+		t.Run(c.args, func(t *testing.T) {
+			args := strings.Fields(c.args)
+			got, _ := execListJSON(t, dataFile, args...)
+			ids := make([]string, len(got.Runs))
+			for i, r := range got.Runs {
+				ids[i] = r.ID
+			}
+			if strings.Join(ids, " ") != c.want || got.Total != len(ids) {
+				t.Errorf("json ids = %v total = %d, want %q", ids, got.Total, c.want)
+			}
+
+			assertListText(t, dataFile, args, ids, c.hidden)
+		})
+	}
+
+	// --limit cuts what is shown, not the total.
+	got, _ := execListJSON(t, dataFile, "--mode", "deep", "-n", "1")
+	if got.Total != 2 || len(got.Runs) != 1 || got.Runs[0].ID != "deep-blocked" {
+		t.Errorf("limited = %+v, want total=2 and the newest deep run", got)
+	}
+}
+
+// assertListText checks that the text list shows the runs ids names, and says
+// a deleted run matched only when hidden.
+func assertListText(t *testing.T, dataFile string, args, ids []string, hidden bool) {
+	t.Helper()
+	const hint = "1 hidden with deleted report files"
+	out, _, err := execList(t, dataFile, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(out, "Confidence: "); n != len(ids) {
+		t.Errorf("text lists %d runs, want %d:\n%s", n, len(ids), out)
+	}
+	for _, id := range ids {
+		if !strings.Contains(out, "question "+id+"\n") && !strings.Contains(out, "question "+id+" [deleted]\n") {
+			t.Errorf("text is missing %s:\n%s", id, out)
+		}
+	}
+	if strings.Contains(out, hint) != hidden {
+		t.Errorf("hidden-deleted hint shown = %v, want %v:\n%s", !hidden, hidden, out)
+	}
+	if len(ids) == 0 && out != "no matching research runs\n" {
+		t.Errorf("no match = %q", out)
+	}
+}
+
+func TestListRejectsUnknownFilterValues(t *testing.T) {
+	dataFile := seedOutcomeHistory(t)
+	_, modeErr := ui.ParseDepthMode("deeep")
+	const levels = "(want high | medium | low | unchecked | unknown)"
+	cases := []struct{ flag, value, want string }{
+		{"--mode", "deeep", modeErr.Error()},
+		{"--mode", "", `unknown mode "" (want quick | standard | deep | instant)`},
+		{"--confidence", "lowish", `unknown confidence "lowish" ` + levels},
+		{"--confidence", "", `unknown confidence "" ` + levels},
+	}
+	for _, c := range cases {
+		out, _, err := execList(t, dataFile, c.flag, c.value, "--json")
+		if err == nil || err.Error() != c.want {
+			t.Errorf("%s %q: err = %v, want %s", c.flag, c.value, err, c.want)
+		}
+		if out != "" {
+			t.Errorf("%s %q printed to stdout: %q", c.flag, c.value, out)
+		}
+	}
+}
+
 func TestListRejectsInvalidLimit(t *testing.T) {
 	dataFile := filepath.Join(t.TempDir(), "runs.jsonl")
 	for _, bad := range []string{"0", "-2"} {

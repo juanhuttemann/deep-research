@@ -22,12 +22,27 @@ import (
 )
 
 type listOptions struct {
-	Query string
-	Model string
-	Limit int
-	All   bool
-	JSON  bool
+	Query      string
+	Model      string
+	Mode       string
+	Confidence string
+	Blocked    bool
+	Incomplete bool
+	Limit      int
+	All        bool
+	JSON       bool
 }
+
+// filtered reports whether any flag narrows which runs match.
+func (o listOptions) filtered() bool {
+	return o.Query != "" || o.Model != "" || o.Mode != "" || o.Confidence != "" || o.Blocked || o.Incomplete
+}
+
+// unknownConfidence is what a run that recorded no confidence is listed with.
+const unknownConfidence = "unknown"
+
+// listConfidences are the levels --confidence takes.
+var listConfidences = []string{"high", "medium", "low", ui.ConfidenceUnchecked, unknownConfidence}
 
 type listOutput struct {
 	Runs    []listed `json:"runs"`
@@ -79,6 +94,10 @@ func listCmd(load func() (Deps, error)) *cobra.Command {
 	}
 	cmd.Flags().StringP("query", "q", "", "filter by words in title, question, or model (case-insensitive)")
 	cmd.Flags().String("model", "", "filter by model name substring (case-insensitive)")
+	cmd.Flags().String("mode", "", "filter by depth tier: "+strings.Join(depthTiers(), " | "))
+	cmd.Flags().String("confidence", "", "filter by confidence: "+strings.Join(listConfidences, " | "))
+	cmd.Flags().Bool("blocked", false, "only runs with conclusions or recommendations the fact-check did not approve")
+	cmd.Flags().Bool("incomplete", false, "only runs that ended with an error")
 	cmd.Flags().IntP("limit", "n", 0, "maximum number of runs to show (newest first)")
 	cmd.Flags().Bool("all", false, "include runs whose saved report file was deleted")
 	cmd.Flags().Bool("json", false, "print one JSON document")
@@ -88,19 +107,57 @@ func listCmd(load func() (Deps, error)) *cobra.Command {
 func parseListOptions(cmd *cobra.Command) (listOptions, error) {
 	query, _ := cmd.Flags().GetString("query")
 	model, _ := cmd.Flags().GetString("model")
+	blocked, _ := cmd.Flags().GetBool("blocked")
+	incomplete, _ := cmd.Flags().GetBool("incomplete")
 	limit, _ := cmd.Flags().GetInt("limit")
 	all, _ := cmd.Flags().GetBool("all")
 	asJSON, _ := cmd.Flags().GetBool("json")
 	if cmd.Flags().Changed("limit") && limit < 1 {
 		return listOptions{}, errors.New("--limit must be at least 1")
 	}
+	mode, err := choiceFlag(cmd, "mode", depthTiers())
+	if err != nil {
+		return listOptions{}, err
+	}
+	confidence, err := choiceFlag(cmd, "confidence", listConfidences)
+	if err != nil {
+		return listOptions{}, err
+	}
 	return listOptions{
-		Query: strings.TrimSpace(query),
-		Model: strings.TrimSpace(model),
-		Limit: limit,
-		All:   all,
-		JSON:  asJSON,
+		Query:      strings.TrimSpace(query),
+		Model:      strings.TrimSpace(model),
+		Mode:       mode,
+		Confidence: confidence,
+		Blocked:    blocked,
+		Incomplete: incomplete,
+		Limit:      limit,
+		All:        all,
+		JSON:       asJSON,
 	}, nil
+}
+
+func depthTiers() []string {
+	tiers := make([]string, len(ui.DepthModes))
+	for i, m := range ui.DepthModes {
+		tiers[i] = m.Key
+	}
+	return tiers
+}
+
+// choiceFlag is the value of a flag that takes one of choices, empty when the
+// flag was not given. An empty value given is an error like any other: a
+// script's unset variable would list every run as if they had matched, and
+// ui.ParseDepthMode reads it as standard.
+func choiceFlag(cmd *cobra.Command, name string, choices []string) (string, error) {
+	if !cmd.Flags().Changed(name) {
+		return "", nil
+	}
+	given, _ := cmd.Flags().GetString(name)
+	value := strings.ToLower(strings.TrimSpace(given))
+	if !slices.Contains(choices, value) {
+		return "", fmt.Errorf("unknown %s %q (want %s)", name, given, strings.Join(choices, " | "))
+	}
+	return value, nil
 }
 
 func runList(cmd *cobra.Command, d Deps, opts listOptions) error {
@@ -150,7 +207,7 @@ func toListed(r store.ResearchResult) listed {
 		Model:      r.Model,
 		Provider:   r.Provider,
 		Depth:      listDepth(r),
-		Confidence: "unknown",
+		Confidence: unknownConfidence,
 		Findings:   len(r.Findings),
 		Tokens:     r.Tokens,
 		CostUSD:    r.CostUSD,
@@ -243,11 +300,14 @@ func filterListed(all []listed, opts listOptions) (matched []listed, hiddenDelet
 		if modelSub != "" && !strings.Contains(strings.ToLower(r.Model), modelSub) {
 			continue
 		}
+		if !matchesOutcome(r, opts) {
+			continue
+		}
 		if len(queryWords) > 0 && !matchesWords(r, queryWords) {
 			continue
 		}
 		// Counted only once the filters match, so the hint about --all
-		// never promises runs a -q or --model would have dropped anyway.
+		// never promises runs another filter would have dropped anyway.
 		if r.Deleted && !opts.All {
 			hiddenDeleted++
 			continue
@@ -255,6 +315,19 @@ func filterListed(all []listed, opts listOptions) (matched []listed, hiddenDelet
 		matched = append(matched, r)
 	}
 	return matched, hiddenDeleted
+}
+
+// matchesOutcome applies the filters on how a run was made and how it ended.
+// A run that recorded no depth matches no --mode: its tier is not guessed.
+func matchesOutcome(r listed, opts listOptions) bool {
+	switch {
+	case opts.Mode != "" && !strings.EqualFold(r.Depth, opts.Mode),
+		opts.Confidence != "" && !strings.EqualFold(r.Confidence, opts.Confidence),
+		opts.Blocked && (r.Blocked == nil || *r.Blocked == 0),
+		opts.Incomplete && r.Error == "":
+		return false
+	}
+	return true
 }
 
 func matchesWords(r listed, words []string) bool {
@@ -294,7 +367,7 @@ func printListText(w io.Writer, runs []listed, totalRead, hiddenDeleted int, opt
 
 func printListEmpty(w io.Writer, totalRead, hiddenDeleted int, opts listOptions) {
 	msg := "no matching research runs"
-	if opts.Query == "" && opts.Model == "" {
+	if !opts.filtered() {
 		msg = "no research runs found"
 	}
 	switch {

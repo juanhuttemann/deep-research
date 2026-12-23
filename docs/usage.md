@@ -735,6 +735,8 @@ searches**. It is plain text, one item per line, through a pipe.
 ```bash
 drsh list
 drsh list -q "reasoning models" --model claude -n 5
+drsh list --mode deep --confidence low
+drsh list --blocked
 drsh list --all
 drsh list --json
 ```
@@ -749,9 +751,18 @@ hidden unless `--all`.
 | ---- | ------- | ------- |
 | `--query`, `-q TEXT` | — | every word must appear in the title, question or model |
 | `--model TEXT` | — | substring of the model name |
+| `--mode TIER` | — | `quick`, `standard`, `deep` or `instant` |
+| `--confidence LEVEL` | — | `high`, `medium`, `low`, `unchecked` (instant runs) or `unknown` (none recorded) |
+| `--blocked` | off | only runs with a conclusion or recommendation the fact-check did not approve |
+| `--incomplete` | off | only runs that ended with an error |
 | `--limit`, `-n N` | unlimited | newest N matches |
 | `--all` | off | include runs whose `.json` was deleted, as `[deleted]` |
 | `--json` | off | print `{"runs": [...], "total": N, "skipped": M}` |
+
+A run is listed when it matches every filter given, and `total` counts those
+matches before `--limit`. `--mode` leaves out older runs that recorded no
+tier, `--mode standard` included; `--blocked` leaves out runs that were never
+fact-checked.
 
 Each `--json` entry has `timestamp`, `question`, `confidence`, `findings`,
 `fetched` and `tokens`, and when known `id`, `title`, `model`, `provider`,
