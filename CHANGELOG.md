@@ -5,6 +5,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- In `drsh serve`, "make the plan" after "change answers" lost the reviewed
+  plan and the new answers when images were on and the model, picked
+  meanwhile, could not read them. The model is now checked first, as part of
+  the reviewed plan's cost and caps. If the check fails, the answers stay on
+  screen with the reason and images off, and can be sent again.
+
 ## [0.71.0] - 2026-12-22
 
 ### Changed

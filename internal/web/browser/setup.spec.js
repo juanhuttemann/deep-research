@@ -671,7 +671,7 @@ test("a pick on the start screen does not check a plan launched before", async (
 // The questions opened from a review lead back to it, not to the start
 // screen: a model picked there was never checked, and Start failed the run
 // and lost the plan.
-async function pickInAnswers(page, on) {
+async function pickInAnswers(page, on, edit = async () => {}) {
   await page.evaluate(on => {
     const time = new Date(Date.now() + 5000).toISOString();
     handle({ type: "start", time, plan_only: true, question: "Why do tides differ?" });
@@ -680,6 +680,7 @@ async function pickInAnswers(page, on) {
       sub_topics: [{ name: "Basins" }], cost: { name: "Plan", model_calls: 2 } } });
     handle({ type: "done", time, status: "complete" });
   }, on);
+  await edit(page);
   await page.locator("#brief-reading button", { hasText: "change answers" }).click();
   await expect(page.locator("#clarify")).toBeVisible();
   await pickOther(page);
@@ -752,6 +753,190 @@ for (const blind of [false, true]) {
     await expect.poll(() => runs.length).toBe(1);
     expect(runs[0].plan.report.images).toBe(false);
   });
+}
+
+// New answers launch a plan of their own, whose image check failed the run:
+// the plan under review and the answers were lost with it.
+const IMAGES_OFF = BLIND + ". Images are now off for this plan: make it without them, or turn them on again in its review.";
+test("new answers with a picked model that reads images are planned with them, the check in the cost", async ({ page }) => {
+  const checks = await serveChecks(page, "on");
+  const runs = await launches(page);
+  await pickInAnswers(page, true);
+  await page.getByLabel("Pacific").check();
+  await page.locator("#clarify-go").click();
+  await expect.poll(() => runs.length).toBe(1);
+  expect(checks).toEqual(["review model-b"]);
+  expect(runs[0]).toMatchObject({ plan_only: true, reviewed: expect.any(String), settings: { images: "on" },
+    answers: { answers: [{ question: "Which coast?", answer: "Pacific" }], cost: { model_calls: 3 } } });
+});
+
+test("new answers with a picked model that fails the check stay, with the plan, and plan again without images", async ({ page }) => {
+  const checks = await serveChecks(page, "on", ["model-b"]);
+  const runs = await launches(page);
+  await pickInAnswers(page, true);
+  await page.getByLabel("Pacific").check();
+  await page.locator("#clarify-go").click();
+  await expect(page.locator("#clarify-msg")).toHaveText(IMAGES_OFF);
+  await expect(page.locator("#clarify")).toBeVisible();
+  await expect(page.getByLabel("Pacific")).toBeChecked();
+  expect(runs).toEqual([]);
+  await page.locator("#clarify-go").click();
+  await expect.poll(() => runs.length).toBe(1);
+  expect(checks).toEqual(["review model-b"]);
+  expect(runs[0]).toMatchObject({ settings: { images: "off" },
+    answers: { answers: [{ question: "Which coast?", answer: "Pacific" }], cost: { model_calls: 3 } } });
+});
+
+test("after new answers fail the check, the plan is still in its review, where a capable model turns images on", async ({ page }) => {
+  const checks = await serveChecks(page, "on", ["model-b"]);
+  const runs = await launches(page);
+  await pickInAnswers(page, true);
+  await page.locator("#clarify-go").click();
+  await expect(page.locator("#clarify-msg")).toHaveText(IMAGES_OFF);
+  await page.locator("#clarify-back").click();
+  await expect(page.locator("#brief")).toBeVisible();
+  await expect(page.locator("#brief-msg")).toHaveText(BLIND);
+  await expect(page.locator("#b-images-off")).toBeChecked();
+  await pickOther(page);
+  await page.locator('label[for="b-images-on"]').click();
+  await expect(page.locator("#b-images-on")).toBeChecked();
+  await page.locator("#brief-reading button", { hasText: "change answers" }).click();
+  await page.getByLabel("Pacific").check();
+  await page.locator("#clarify-go").click();
+  await expect.poll(() => runs.length).toBe(1);
+  expect(runs[0].settings.images).toBe("on");
+  expect(runs[0].answers.cost.model_calls).toBe(2 + checks.length);
+});
+
+test("new answers of a plan without images are planned with no check", async ({ page }) => {
+  const checks = await serveChecks(page, "on");
+  const runs = await launches(page);
+  await pickInAnswers(page, false);
+  await page.locator("#clarify-go").click();
+  await expect.poll(() => runs.length).toBe(1);
+  expect(checks).toEqual([]);
+  expect(runs[0].settings.images).toBe("off");
+  expect(runs[0].answers.cost.model_calls).toBe(2);
+});
+
+test("a model picked while new answers wait for the check is checked before they are planned", async ({ page }) => {
+  let answer;
+  const checks = await serveChecks(page, "on", ["model-a"], new Promise(r => answer = r));
+  const runs = await launches(page);
+  await pickInAnswers(page, true);
+  await page.locator("#clarify-go").click();
+  await expect.poll(() => checks).toEqual(["review model-b"]);
+  await pickOther(page);
+  answer();
+  await expect(page.locator("#clarify-msg")).toHaveText(IMAGES_OFF);
+  expect(checks).toEqual(["review model-b", "review model-a"]);
+  expect(runs).toEqual([]);
+});
+
+// The refresh of the configuration comes after the check, and the pick's own
+// refresh can still be out when the launch's ends.
+for (const slow of ["the launch's refresh", "the refreshes of both"]) {
+  test("a model picked during " + slow + " is checked before new answers are planned", async ({ page }) => {
+    const checks = await serveChecks(page, "on", ["model-a"]);
+    const runs = await launches(page);
+    await pickInAnswers(page, true);
+    let asked = 0, go;
+    const held = new Promise(r => go = r);
+    await page.route("**/api/info", async route => {
+      asked++;
+      if (asked === 1 || slow !== "the launch's refresh") await held;
+      await route.fallback().catch(() => {}); // a later refresh stops an earlier one
+    });
+    await page.locator("#clarify-go").click();
+    await expect.poll(() => asked).toBe(1);
+    expect(checks).toEqual(["review model-b"]);
+    await page.locator("#setup-model").click();
+    await page.locator(".model-row:not(:disabled)").click();
+    await expect.poll(() => asked).toBe(2);
+    go();
+    await expect(page.locator("#clarify-msg")).toHaveText(IMAGES_OFF);
+    expect(checks).toEqual(["review model-b", "review model-a"]);
+    expect(await page.evaluate(() => brief.cost.model_calls)).toBe(4);
+    expect(runs).toEqual([]);
+  });
+}
+
+for (const press of ["before", "after"]) {
+  test("new answers cancelled and sent again " + press + " the check fails say why before they go without images", async ({ page }) => {
+    let answer;
+    const checks = await serveChecks(page, "on", ["model-b"], new Promise(r => answer = r));
+    const runs = await launches(page);
+    await pickInAnswers(page, true);
+    await page.getByLabel("Pacific").check();
+    await page.locator("#clarify-go").click();
+    await expect.poll(() => checks).toEqual(["review model-b"]);
+    await page.locator("#cancel-start").click();
+    await expect(page.locator("#clarify-msg")).toHaveText("The run was cancelled before it started.");
+    if (press === "before") await page.locator("#clarify-go").click();
+    answer();
+    await expect(page.locator("#clarify-msg")).toHaveText(IMAGES_OFF);
+    await expect(page.locator("#clarify-go")).toBeEnabled();
+    expect(runs).toEqual([]);
+    await page.locator("#clarify-go").click();
+    await expect.poll(() => runs.length).toBe(1);
+    expect(checks).toEqual(["review model-b"]);
+    expect(runs[0]).toMatchObject({ settings: { images: "off" },
+      answers: { answers: [{ question: "Which coast?", answer: "Pacific" }], cost: { model_calls: 3 } } });
+  });
+}
+
+for (const leave of ["back", "cancel"]) {
+  test("new answers left with " + leave + " while the check is out are not planned, and its failure is kept", async ({ page }) => {
+    let answer;
+    const checks = await serveChecks(page, "on", ["model-b"], new Promise(r => answer = r));
+    const runs = await launches(page);
+    await pickInAnswers(page, true);
+    await page.locator("#clarify-go").click();
+    await expect.poll(() => checks).toEqual(["review model-b"]);
+    await page.locator(leave === "back" ? "#clarify-back" : "#cancel-start").click();
+    if (leave === "cancel") {
+      await expect(page.locator("#clarify-msg")).toHaveText("The run was cancelled before it started.");
+      await page.locator("#clarify-back").click();
+    }
+    await expect(page.locator("#brief")).toBeVisible();
+    answer();
+    await expect(page.locator("#brief-msg")).toHaveText(BLIND);
+    await expect(page.locator("#b-images-off")).toBeChecked();
+    expect(await page.evaluate(() => brief.cost.model_calls)).toBe(3);
+    expect(checks).toEqual(["review model-b"]);
+    expect(runs).toEqual([]);
+  });
+}
+
+// The server refuses a plan with no named sub-topic, or more than eight,
+// before it checks the model: that read as a model that cannot see.
+for (const [topics, edit] of [
+  ["whose only sub-topic is blank", page => page.locator(".topic-name").fill("")],
+  ["with nine sub-topics", async page => {
+    for (let i = 2; i <= 9; i++) {
+      await page.locator("#new-topic").fill("Topic " + i);
+      await page.locator("#new-topic").press("Enter");
+    }
+  }],
+]) {
+  for (const blind of [false, true]) {
+    test("new answers for a plan " + topics + " are checked for a model that " + (blind ? "fails" : "passes") + ", its topics kept", async ({ page }) => {
+      const checks = await serveChecks(page, "on", blind ? ["model-b"] : []);
+      const runs = await launches(page);
+      await page.route("**/api/plan", route => {
+        const n = route.request().postDataJSON().plan.sub_topics.length;
+        return n >= 1 && n <= 8 ? route.fallback() : route.fulfill({ status: 400, body: "read plan: " + n + " sub-topics\n" });
+      });
+      await pickInAnswers(page, true, edit);
+      const before = await page.evaluate(() => brief.sub_topics.map(t => t.name));
+      await page.locator("#clarify-go").click();
+      if (blind) await expect(page.locator("#clarify-msg")).toHaveText(IMAGES_OFF);
+      else await expect.poll(() => runs.length).toBe(1);
+      expect(checks).toEqual(["review model-b"]);
+      expect(runs.map(r => [r.settings.images, r.answers.cost.model_calls])).toEqual(blind ? [] : [["on", 3]]);
+      expect(await page.evaluate(() => brief.sub_topics.map(t => t.name))).toEqual(before);
+    });
+  }
 }
 
 // The same holds for a pick made while the plan itself is being made.

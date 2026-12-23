@@ -202,7 +202,11 @@ caps and in the plan's cost; with them off, none is made. A model picked
 during the questions or a run is checked by the next of these two screens
 to show with images on: going "back to the plan" from "change answers"
 makes the review's check. "start research" waits for a check still out, and
-if it fails the plan stays on screen with images off and the reason.
+if it fails the plan stays on screen with images off and the reason. "make
+the plan" from "change answers" makes the review's check first when the
+plan's images are on. If it fails, no plan is made: the answers stay on
+screen with the reason and images off, ready to be sent again, and "back to
+the plan" still has the reviewed plan.
 `drsh doctor`'s check is setup spending too. See [Report images](#report-images) for
 what it sends.
 

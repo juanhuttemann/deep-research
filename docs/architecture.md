@@ -423,5 +423,8 @@ With `--images on`, the Driver picks candidates from Wikimedia Commons after
 the checked report is written. `tools.CommonsClient` checks each file's
 license and bytes. The model must first pass a test that it can see images,
 then it judges the candidates (`agent.Vision`). Those calls count toward the
-run's limits and spending. The run records each image's origin and digest, and
+run's limits and spending. The serve page makes that test from the plan's
+review (`/api/plan`) before it launches a changed plan or one for new
+answers: made by the launched step, a failure would end it and lose the
+reviewed plan. The run records each image's origin and digest, and
 the PDF, the serve page and replays use only images whose digest matches.

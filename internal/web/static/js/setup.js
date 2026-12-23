@@ -153,15 +153,11 @@ function verifyStartVision() {
   visionCheck = p;
   return p;
 }
-// checkPickedModel is the image check of a model just picked: the one the
-// screen showing needs, or none there, since one made where nothing shows
-// images on would count nowhere. uncheckedPick then keeps it for the next
-// screen that has them on, until a check is sent.
+// uncheckedPick is that a model just picked still needs its image check: the
+// one the screen showing needs, or none there, since one made where nothing
+// shows images on would count nowhere. It is kept for the next screen that
+// has them on, until a check is sent.
 let uncheckedPick = false;
-async function checkPickedModel() {
-  uncheckedPick = true;
-  await checkShownScreen();
-}
 // checkShownScreen makes the check a pick still needs, by the screen showing
 // and its images setting: the plan's review counts it in the plan, the start
 // screen's is setup spending. The brief variable does not say a review is
@@ -357,13 +353,15 @@ async function pickModel(id) {
   try {
     const r = await fetch("/api/model", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
     if (!r.ok) throw new Error((await r.text()).trim());
+    // From here a launch would run on it, so it is due before the setup shows it.
+    uncheckedPick = true;
     const list = await r.json();
     drawModels(list);
     // A note says the pick is not what a run will use: it stays to be read.
     if (!list.note) showModels(false);
     $("setup-model").focus();
     await loadSetup();
-    await checkPickedModel();
+    await checkShownScreen();
   } catch (e) {
     for (const b of rows) b.disabled = false;
     modelsFailed(e instanceof TypeError ? "The server did not answer." : e.message);

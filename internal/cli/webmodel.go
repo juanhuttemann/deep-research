@@ -72,7 +72,7 @@ func (w *webModels) list() (any, error) {
 // pick saves the listed model id names and returns the list after it. It does
 // not check that the model reads images: only the page knows whether a plan
 // under review pays for that check, or whether images are on at all, so it
-// asks for the check its screen needs (checkPickedModel in setup.js).
+// asks for the check its screen needs (checkShownScreen in setup.js).
 func (w *webModels) pick(id string) (any, error) {
 	if err := w.save(id); err != nil {
 		return nil, err
