@@ -802,6 +802,11 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 	impl.model, impl.baseURL, impl.harness = cfg.OpenAIModel, cfg.OpenAIBaseURL, cfg.harness()
 	impl.reportedCost = openCodeGo(cfg.OpenAIBaseURL)
 	impl.keyEnv, impl.urlEnv = "OPENAI_API_KEY", "OPENAI_BASE_URL"
+	impl.contextEndpoint = cfg.OpenAIBaseURL
+	if impl.harness != "" {
+		// The loopback bridge has no context of its own to raise.
+		impl.contextEndpoint = cfg.UpstreamEndpoint
+	}
 	impl.params = openAIParams
 
 	// The deadline is applied per call as a context timeout (see impl.call),
@@ -818,7 +823,7 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 		// unreachable. Retry policy lives in impl.call, which knows the
 		// difference between a server that never answered and one that did.
 		option.WithMaxRetries(0),
-		option.WithMiddleware(impl.effortFallback, impl.outputLimitFallback, impl.sniffServedModel),
+		option.WithMiddleware(impl.effortFallback, impl.contextRefusal, impl.outputLimitFallback, impl.sniffServedModel),
 	)
 	// Not openai.NewClient, which adds what the process's environment holds
 	// by now. Chat completions are all the agents use.
@@ -889,6 +894,9 @@ type impl struct {
 	// baseURL is kept so a transport failure can name the endpoint that was
 	// actually tried, which is the one thing the reader has to check.
 	baseURL string
+	// contextEndpoint is where the model runs, which decides how a context
+	// too small for a call is raised: baseURL, or what is behind a harness.
+	contextEndpoint string
 	// keyEnv and urlEnv name the settings an error tells the reader to fix.
 	keyEnv, urlEnv string
 	// keySource is Config.KeySource.
@@ -1404,6 +1412,14 @@ func (a *impl) finalError(err error) error {
 			reason = apiErr.Message
 		}
 		return a.rejectedKey(reason)
+	}
+	// A prompt the context cannot hold is refused again however long the
+	// retry may take.
+	if _, ok := errors.AsType[*contextTooSmall](err); ok {
+		return err
+	}
+	if tooSmall := a.streamedContextRefusal(err); tooSmall != nil {
+		return tooSmall
 	}
 	// A model that cannot call tools refuses every request that offers
 	// them, so a retry is a certain failure; and the provider's wording

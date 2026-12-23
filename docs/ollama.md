@@ -49,8 +49,8 @@ model should do better if your machine can run it, but we have not tested one.
 ## 2. Raise the context window
 
 drsh sends the model long excerpts of web pages. Ollama's default context can
-be as small as 4,096 tokens, and a prompt that does not fit is cut short, so
-start the server with more:
+be as small as 4,096 tokens, and a prompt that does not fit is cut short
+or refused, so start the server with more:
 
 ```sh
 OLLAMA_CONTEXT_LENGTH=32768 ollama serve
@@ -211,6 +211,11 @@ confidence says, and use another model.
 
 **Searches are refused.** Public search servers often refuse automated queries.
 [Use your own](#4-choose-a-search).
+
+**The run stops with "the server's context is too small for this call".** Raise
+it ([step 2](#2-raise-the-context-window)), then continue with the
+`drsh --resume` command the error shows. If it shows none, run the question
+again.
 
 **The answer ignores the sources.** The context may be too small. Check
 `CONTEXT` in `ollama ps`.

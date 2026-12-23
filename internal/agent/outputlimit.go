@@ -138,7 +138,7 @@ func refusesOutputLimit(resp *http.Response, err error) (limitRefusal, string, i
 	reason := clip(errorMessage(head), 160)
 	switch {
 	case strings.Contains(msg, "context length") || strings.Contains(msg, "context_length") ||
-		strings.Contains(msg, "context window"):
+		strings.Contains(msg, "context window") || strings.Contains(msg, "context size"):
 		return limitTooLarge, reason, replyTokensThatFit(string(head))
 	case strings.Contains(msg, "max_completion_tokens"):
 		return limitUnsupported, reason, 0

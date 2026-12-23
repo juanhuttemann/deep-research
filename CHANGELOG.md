@@ -34,6 +34,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   SearXNG's `settings.yml`, or choose another engine with `drsh setup search`.
 - With several SearXNG addresses in that state, the message names the engines
   and their reasons instead of counting the instances.
+- A prompt too long for the server's context is no longer retried as if the
+  failure were temporary. The error now says the context is too small, gives
+  its size when the server names it, and says how to raise it in Ollama,
+  LM Studio and llama.cpp; for a hosted provider it says to use a model with
+  a larger context.
 
 ## [0.72.0] - 2026-12-23
 

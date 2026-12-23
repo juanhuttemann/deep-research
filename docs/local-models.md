@@ -104,7 +104,15 @@ OPENAI_BASE_URL=http://localhost:8000/v1 OPENAI_MODEL=<model> OPENAI_API_KEY=non
 ```
 
 **Context window errors, or answers that ignore the sources.** Raise the
-server's context size. Some servers cut a long prompt short without an error.
+server's context size: `OLLAMA_CONTEXT_LENGTH` or `num_ctx` for Ollama,
+`lms load --context-length` for LM Studio, `-c` for llama.cpp
+([Start a server](#start-a-server)). When the server refuses a prompt as too
+long, drsh asks once more with a smaller output limit or none, and stops if
+that is refused too. A refusal sent inside a stream stops at once. The error
+gives the context size if the server names it. After raising it, continue with
+the `drsh --resume` command the error shows; if it shows none, as when the
+plan itself was refused, run the question again. Some servers cut a long
+prompt short without an error.
 
 **Calls time out.** Raise `model_call_timeout` as above.
 

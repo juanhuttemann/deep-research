@@ -1944,6 +1944,207 @@ func TestReplyTokensThatFit(t *testing.T) {
 	}
 }
 
+// ollamaTooLong is what Ollama 0.40.23 answers a prompt over its context.
+const ollamaTooLong = `{"error":{"message":"the prompt is longer than the context length currently available to the model; shorten the prompt, adjust the context length in settings, or use a model with a longer context length","type":"invalid_request_error","param":null,"code":null}}`
+
+// contextServer answers every request with status and body, and counts them.
+// The assistant may retry twice, as by default.
+func contextServer(t *testing.T, status int, contentType, body string, cfg Config) (Assistant, func() []map[string]any) {
+	t.Helper()
+	var mu sync.Mutex
+	var got []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		mu.Lock()
+		got = append(got, req)
+		mu.Unlock()
+		w.Header().Set("Content-Type", contentType)
+		w.WriteHeader(status)
+		fmt.Fprint(w, body)
+	}))
+	t.Cleanup(srv.Close)
+	cfg.OpenAIAPIKey, cfg.OpenAIBaseURL, cfg.OpenAIModel, cfg.ModelCallRetries = "k", srv.URL, "test", 2
+	a, err := New(cfg)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	return a, func() []map[string]any { mu.Lock(); defer mu.Unlock(); return got }
+}
+
+// A prompt over the server's context was refused six times, three attempts of
+// two requests, and then reported as a raw 400 that named no remedy.
+func TestPromptOverTheContextIsNotRetried(t *testing.T) {
+	a, requests := contextServer(t, http.StatusBadRequest, "application/json", ollamaTooLong, Config{})
+	_, err := a.Analyze(context.Background(), "p")
+	if err == nil {
+		t.Fatal("Analyze succeeded")
+	}
+	got := requests()
+	if len(got) != 2 || got[0]["max_completion_tokens"] == nil || got[1]["max_completion_tokens"] != nil {
+		t.Fatalf("want one request with the output limit and one without, got %d: %v", len(got), got)
+	}
+	for _, want := range []string{"the server's context is too small for this call (the prompt is longer than",
+		"OLLAMA_CONTEXT_LENGTH or num_ctx", "--context-length", "llama.cpp: -c"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error lacks %q: %v", want, err)
+		}
+	}
+	if s := err.Error(); strings.Contains(s, "POST") || strings.Contains(s, `"type"`) {
+		t.Errorf("error shows the raw response: %v", err)
+	}
+}
+
+// The same wording for a prompt that fits once the output limit is gone is
+// still got past, with nothing reported as too small.
+func TestContextRefusalOfTheLimitAloneRecovers(t *testing.T) {
+	srv, a, progress := limitServer(t, func(int) (int, string) { return http.StatusBadRequest, ollamaTooLong })
+	if _, err := a.Analyze(context.Background(), "p"); err != nil {
+		t.Fatalf("Analyze: %v", err)
+	}
+	if n := srv.requests(); n != 2 || srv.body(1)["max_completion_tokens"] != nil {
+		t.Errorf("want the refused request and one without a limit, got %d, last %v", n, srv.body(n-1))
+	}
+	if !strings.Contains(progress(), "asked again without an output limit") {
+		t.Errorf("progress does not say so:\n%s", progress())
+	}
+}
+
+// Each server words the refusal its own way, LM Studio with a plain string
+// for "error" or inside a 200 stream. llama.cpp's is captured from
+// llama-server; LM Studio's are from public reports.
+func TestContextRefusalWordings(t *testing.T) {
+	const kept = "The number of tokens to keep from the initial prompt is greater than the context length"
+	for name, c := range map[string]struct {
+		status   int
+		body     string
+		size     string
+		requests int
+	}{
+		"llama.cpp":        {400, `{"error":{"code":400,"message":"request (3035 tokens) exceeds the available context size (1024 tokens), try increasing it","type":"exceed_context_size_error","n_prompt_tokens":3035,"n_ctx":1024}}`, "it is 1024 tokens", 2},
+		"LM Studio":        {400, `{"error":"` + kept + ` (n_keep: 13055>= n_ctx: 4096). Try to load the model with a larger context length, or provide a shorter input."}`, "it is 4096 tokens", 2},
+		"older LM Studio":  {400, `{"error":"Trying to keep the first 15857 tokens when context the overflows. However, the model is loaded with context length of only 4096 tokens, which is not enough."}`, "it is 4096 tokens", 2},
+		"LM Studio stream": {200, "event: error\ndata: {\"error\":{\"message\":\"" + kept + ". Try to load the model with a larger context length, or provide a shorter input\"}}\n\n", "", 1},
+		"vLLM":             {400, `{"error":{"message":"This model's maximum context length is 8192 tokens. However, you requested 70000 tokens (9000 in the messages, 61000 in the completion).","code":400}}`, "it is 8192 tokens", 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ct := "application/json"
+			if c.status == http.StatusOK {
+				ct = "text/event-stream"
+			}
+			a, requests := contextServer(t, c.status, ct, c.body, Config{})
+			_, err := a.Analyze(context.Background(), "p")
+			if err == nil || !strings.Contains(err.Error(), "the server's context is too small for this call") ||
+				!strings.Contains(err.Error(), c.size) {
+				t.Errorf("error = %v, want the context named too small, %q", err, c.size)
+			}
+			if n := len(requests()); n != c.requests {
+				t.Errorf("%d requests, want %d", n, c.requests)
+			}
+		})
+	}
+}
+
+// Pi's bridge relays a provider's error as a status and its JSON inside the
+// message, and the context error printed that JSON. The bodies are what the
+// bridge answered over Pi's OpenAI adapter for each server's refusal.
+func TestContextRefusalThroughPiShowsTheReason(t *testing.T) {
+	for name, c := range map[string]struct{ body, want string }{
+		"Ollama": {`{"error":{"message":"400: {\"message\":\"the prompt is longer than the context length currently available to the model; shorten the prompt, adjust the context length in settings, or use a model with a longer context length\",\"type\":\"invalid_request_error\",\"param\":null,\"code\":null}","type":"api_error","code":400}}`,
+			"for this call (the prompt is longer than the context length currently available to the model; shorten the prompt, adjust the context length in settings, or use a model with a longer context length) — raise it"},
+		"llama.cpp": {`{"error":{"message":"400: {\"code\":400,\"message\":\"request (3035 tokens) exceeds the available context size (1024 tokens), try increasing it\",\"type\":\"exceed_context_size_error\",\"n_prompt_tokens\":3035,\"n_ctx\":1024}","type":"api_error","code":400}}`,
+			"it is 1024 tokens (request (3035 tokens) exceeds the available context size (1024 tokens), try increasing it) — raise it"},
+		"LM Studio": {`{"error":{"message":"400 \"The number of tokens to keep from the initial prompt is greater than the context length (n_keep: 13055>= n_ctx: 4096). Try to load the model with a larger context length, or provide a shorter input.\"","type":"api_error","code":400}}`,
+			"it is 4096 tokens (The number of tokens to keep from the initial prompt is greater than the context length (n_keep: 13055>= n_ctx: 4096). Try to load the model with a larger context length, or provide a shorter input) — raise it"},
+	} {
+		// The bridge sends the same body as an event once it has begun a stream.
+		for _, streamed := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/streamed=%v", name, streamed), func(t *testing.T) {
+				status, ct, body, requests := http.StatusBadRequest, "application/json", c.body, 2
+				if streamed {
+					status, ct, body, requests = http.StatusOK, "text/event-stream", "data: "+c.body+"\n\n", 1
+				}
+				a, got := contextServer(t, status, ct, body, Config{Harness: "Pi", UpstreamEndpoint: "http://localhost:11434/v1"})
+				_, err := a.Analyze(context.Background(), "p")
+				if err == nil || !strings.Contains(err.Error(), c.want) {
+					t.Errorf("error = %v\nwant it to contain %q", err, c.want)
+				}
+				if n := len(got()); n != requests {
+					t.Errorf("%d requests, want %d", n, requests)
+				}
+			})
+		}
+	}
+}
+
+// For OpenRouter, Pi puts the upstream provider's error on a second line, as
+// JSON or as text, and only that line has the reason.
+func TestContextRefusalThroughPiFromOpenRouter(t *testing.T) {
+	const reason = "This model's maximum context length is 8192 tokens. However, your messages resulted in 9000 tokens"
+	for name, upstream := range map[string]string{
+		"error object": `{"error":{"message":"` + reason + `","code":"context_length_exceeded"}}`,
+		"bare object":  `{"message":"` + reason + `","type":"BadRequestError"}`,
+		"text":         reason,
+	} {
+		t.Run(name, func(t *testing.T) {
+			first, _ := json.Marshal(map[string]any{"message": "Provider returned error", "code": 400, "metadata": map[string]any{"raw": upstream}})
+			body, _ := json.Marshal(map[string]any{"error": map[string]any{"message": "400: " + string(first) + "\n" + upstream, "type": "api_error", "code": 400}})
+			a, _ := contextServer(t, http.StatusBadRequest, "application/json", string(body), Config{Harness: "Pi", UpstreamEndpoint: "https://openrouter.ai/api/v1"})
+			_, err := a.Analyze(context.Background(), "p")
+			want := "it is 8192 tokens (" + reason + ") — use a model with a larger context"
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("error = %v\nwant it to contain %q", err, want)
+			}
+		})
+	}
+}
+
+// Failures that only mention the context may pass on a retry, and keep it.
+func TestOtherContextMentionsAreStillRetried(t *testing.T) {
+	for name, c := range map[string]struct {
+		status   int
+		ct, body string
+	}{
+		"answer outgrew the context": {200, "text/event-stream", "data: {\"error\":{\"message\":\"Context size has been exceeded.\"}}\n\n"},
+		"echoed prompt":              {422, "application/json", `{"detail":[{"msg":"bad field","input":"why a prompt exceeds the context length"}]}`},
+		"template error":             {400, "application/json", `{"error":"Error rendering prompt template. The model is loaded with context length 4096."}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, requests := contextServer(t, c.status, c.ct, c.body, Config{})
+			_, err := a.Analyze(context.Background(), "p")
+			if err == nil || strings.Contains(err.Error(), "too small for this call") {
+				t.Errorf("error = %v, want the provider's own", err)
+			}
+			if n := len(requests()); n < 3 {
+				t.Errorf("%d requests, want all three attempts", n)
+			}
+		})
+	}
+}
+
+// A hosted provider has no server setting to raise, also when it is reached
+// through a harness's loopback bridge.
+func TestContextAdviceFollowsTheEndpoint(t *testing.T) {
+	for endpoint, local := range map[string]bool{
+		"http://localhost:11434/v1": true, "http://127.0.0.1:8080/v1": true, "http://[::1]:8080/v1": true,
+		"http://192.168.1.20:1234/v1": true, "http://10.0.0.5/v1": true, "http://gpu-box:8000/v1": true,
+		"http://studio.local:1234/v1": true, "http://host.docker.internal:11434/v1": true,
+		"https://openrouter.ai/api/v1": false, "https://8.8.8.8/v1": false, "https://local.example.com/v1": false, "": false,
+	} {
+		if got := localEndpoint(endpoint); got != local {
+			t.Errorf("localEndpoint(%q) = %v, want %v", endpoint, got, local)
+		}
+	}
+	for upstream, local := range map[string]bool{"https://api.example.com/v1": false, "http://localhost:11434/v1": true} {
+		a, _ := contextServer(t, http.StatusBadRequest, "application/json", ollamaTooLong, Config{Harness: "Pi", UpstreamEndpoint: upstream})
+		_, err := a.Analyze(context.Background(), "p")
+		if err == nil || !strings.Contains(err.Error(), "use a model with a larger") ||
+			strings.Contains(err.Error(), "OLLAMA_CONTEXT_LENGTH") != local {
+			t.Errorf("behind Pi at %s: error = %v, want local advice %v", upstream, err, local)
+		}
+	}
+}
+
 // An endpoint that knows no max_completion_tokens refuses every request
 // carrying it, so it is left out for the rest of the run.
 func TestUnsupportedOutputLimitIsDroppedAndRemembered(t *testing.T) {
