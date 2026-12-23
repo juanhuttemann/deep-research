@@ -139,7 +139,9 @@ With `scraper: firecrawl`, `exa` or `tavily`, a set `liteparse_path` also has
 download or parse fails.
 
 In `--revisit` both parsers report `not_comparable` (`reader_unknown`).
-`drsh doctor` runs `lit --version`.
+`drsh doctor` names what reads PDFs, running `lit --version` when
+`liteparse_path` is set;
+`drsh doctor --pdf URL` reads one.
 Installing it: [services.md](services.md#reading-pdfs-with-liteparse-optional).
 
 ### Script-built pages: a local browser

@@ -122,13 +122,14 @@ const searchLines = {
 // FAKE_DOCTOR_MS holds doctor back that long, as a search that stalls.
 // FAKE_PIDFILE gets doctor's pid, for a test that checks it was stopped.
 // FAKE_SEARCH_LINE is its search line, whatever FAKE_SEARCH says.
-// FAKE_PDF is the text of its pdf line, which drsh prints only with
-// liteparse_path set.
+// FAKE_PDF is the text of its pdf line, by default the one drsh prints
+// without liteparse_path; empty leaves the line out, as drsh up to 0.71.0 did.
 if (args[0] === "doctor") {
 	if (process.env.FAKE_PIDFILE) writeFileSync(process.env.FAKE_PIDFILE, String(process.pid));
 	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.env.FAKE_DOCTOR_MS ?? 0));
 	const search = `${process.env.FAKE_SEARCH_LINE ?? searchLines[process.env.FAKE_SEARCH] ?? "✓ search"}\n`;
-	process.stdout.write(args.includes("--only") ? search : `✓ model\n${search}✓ scraper  the built-in reader\n${process.env.FAKE_PDF ? `✓ pdf      ${process.env.FAKE_PDF}\n` : ""}`);
+	const pdf = process.env.FAKE_PDF ?? "the built-in reader reads text PDFs; for better tables, LiteParse (optional): https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md#reading-pdfs-with-liteparse-optional";
+	process.stdout.write(args.includes("--only") ? search : `✓ model\n${search}✓ scraper  the built-in reader\n${pdf ? `✓ pdf      ${pdf}\n` : ""}`);
 	// As drsh: a broken check exits non-zero, its lines printed.
 	process.exit(search.startsWith("✗") ? 1 : 0);
 }

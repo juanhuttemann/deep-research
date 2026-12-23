@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 
@@ -331,11 +333,12 @@ func initDocker(out io.Writer, dir string) error {
 }
 
 // doctorCmd checks what a run depends on; --domains adds a source list's
-// preflight, the proof a list works before any run is started on it.
+// preflight, the proof a list works before any run is started on it, and
+// --pdf reads one PDF instead.
 func doctorCmd(load func() (Deps, error)) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "doctor",
-		Short: "check the model endpoint, search and scraper a run depends on",
+		Short: "check the model endpoint, search, scraper and PDF reading a run depends on",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			raw, _ := cmd.Flags().GetStringSlice("domains")
 			domains, err := agent.ParseDomains(raw)
@@ -343,11 +346,9 @@ func doctorCmd(load func() (Deps, error)) *cobra.Command {
 				return err
 			}
 			only, _ := cmd.Flags().GetString("only")
-			if only != "" && only != "search" {
-				return fmt.Errorf("--only: unknown check %q (want search)", only)
-			}
-			if only != "" && len(domains) > 0 {
-				return errors.New("--only search checks search alone; --domains is a check of its own")
+			pdf, _ := cmd.Flags().GetString("pdf")
+			if err := validateDoctorFlags(cmd, only, pdf, len(domains) > 0); err != nil {
+				return err
 			}
 			d, err := load()
 			if err != nil {
@@ -355,6 +356,9 @@ func doctorCmd(load func() (Deps, error)) *cobra.Command {
 			}
 			if only == "search" {
 				return runSearchDoctor(cmd, d)
+			}
+			if pdf != "" {
+				return runPDFDoctor(cmd, d, pdf)
 			}
 			return runDoctor(cmd, d, domains)
 		},
@@ -364,7 +368,28 @@ func doctorCmd(load func() (Deps, error)) *cobra.Command {
 	// waits on (the Pi extension's offer): the model and scraper checks
 	// before and after it added up to 20s each to a question about search.
 	cmd.Flags().String("only", "", "run one check alone: search")
+	cmd.Flags().String("pdf", "", "only read the PDF at this URL as a run would, and show what was read (no model request)")
 	return cmd
+}
+
+// validateDoctorFlags refuses the checks that run alone beside another.
+func validateDoctorFlags(cmd *cobra.Command, only, pdf string, domains bool) error {
+	if only != "" && only != "search" {
+		return fmt.Errorf("--only: unknown check %q (want search)", only)
+	}
+	if only != "" && domains {
+		return errors.New("--only search checks search alone; --domains is a check of its own")
+	}
+	if !cmd.Flags().Changed("pdf") {
+		return nil
+	}
+	if only != "" || cmd.Flags().Changed("domains") {
+		return errors.New("--pdf reads one PDF and checks nothing else; run it without --only and --domains")
+	}
+	if u, err := url.Parse(pdf); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return errors.New("--pdf takes an http or https URL: a run reads no local files")
+	}
+	return nil
 }
 
 // settingsCmd prints the run settings as JSON, at the values a run started
@@ -2024,6 +2049,65 @@ func runSearchDoctor(cmd *cobra.Command, d Deps) error {
 		return fmt.Errorf("doctor found %d problem(s)", problems)
 	}
 	return nil
+}
+
+// The start of the text doctor --pdf shows: enough to see whether the words
+// and tables came out, without the document filling the screen.
+const (
+	pdfPreviewLines = 10
+	pdfPreviewWidth = 100
+)
+
+// runPDFDoctor is doctor --pdf: one PDF read as a run would read it, then the
+// start of its text. It fails when the PDF could not be read.
+func runPDFDoctor(cmd *cobra.Command, d Deps, url string) error {
+	progress, stop := doctorSpinner(cmd.ErrOrStderr())
+	progress("reading the PDF")
+	check, text := agent.CheckPDF(cmd.Context(), d.Config.Config, url)
+	stop()
+	// A reader's error can quote the page.
+	check.Detail = printableLine(check.Detail)
+	out := cmd.OutOrStdout()
+	if problems, _ := printChecks(out, []agent.Check{check}); problems > 0 {
+		return errors.New("the PDF could not be read")
+	}
+	for _, line := range pdfPreview(text) {
+		fmt.Fprintf(out, "  %s\n", line)
+	}
+	return nil
+}
+
+// pdfPreview is text's first non-empty lines, each cut to fit.
+func pdfPreview(text string) []string {
+	var lines []string
+	for line := range strings.Lines(text) {
+		if line = printableLine(line); line == "" {
+			continue
+		}
+		if r := []rune(line); len(r) > pdfPreviewWidth {
+			line = string(r[:pdfPreviewWidth-1]) + "…"
+		}
+		if lines = append(lines, line); len(lines) == pdfPreviewLines {
+			break
+		}
+	}
+	return lines
+}
+
+// printableLine is s on one line without control or invisible formatting
+// characters: a document's text is a stranger's, and an escape sequence in it
+// would drive the terminal.
+func printableLine(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsSpace(r):
+			return ' '
+		case unicode.IsControl(r), unicode.Is(unicode.Cf, r):
+			return -1
+		}
+		return r
+	}, s)
+	return strings.TrimSpace(s)
 }
 
 // doctorSpinner names each active probe on a terminal's stderr, so slow search

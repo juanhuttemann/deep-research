@@ -93,7 +93,7 @@ drsh -p "Can AI agents do real software engineering work yet?"
 nothing until you confirm. A free OpenRouter key (no card) is at
 <https://openrouter.ai/keys>. The default [search](#search) needs no setup.
 
-Something off? `drsh doctor` checks the model, search and page reader.
+Something off? `drsh doctor` checks the model, search, and what reads pages and PDFs.
 
 ## What a run looks like
 

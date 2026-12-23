@@ -625,6 +625,7 @@ func (s *SearchTools) litPDF(ctx context.Context, url string) (*ScrapedContent, 
 	if errors.Is(err, errOffScope) {
 		return nil, err
 	}
+	reportLitSkipped(ctx, err)
 	return nil, nil
 }
 

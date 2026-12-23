@@ -873,6 +873,7 @@ needed.
 drsh doctor
 drsh doctor --domains go.dev,pkg.go.dev   # also check a site list
 drsh doctor --only search                 # the search check alone
+drsh doctor --pdf https://example.com/report.pdf   # read one PDF, nothing else
 ```
 
 Checks each dependency without spending model tokens, except that with
@@ -880,7 +881,8 @@ Checks each dependency without spending model tokens, except that with
 [image check](#report-images), a small billed request: the `config.yaml`
 read, the model endpoint and key (and where the key came from; an
 OpenRouter key's usage; for `provider: claude`, subscription or key), the
-search backend, the scraper, `lit` if configured, the browser if
+search backend, the scraper, what reads PDFs (running `lit --version` if
+`liteparse_path` is set), the browser if
 `browser_path` is set (does it start headless, and which version:
 [services.md](services.md#rendering-script-built-pages-with-a-local-browser-optional)),
 and each `--mode`'s request budget. `--domains` checks sites too; `--only search` checks search
@@ -891,6 +893,20 @@ Lines are `✓` (fine), `!` (works, at lower quality) or `✗` (broken), with an
 SearXNG or Brave, about public SearXNG (which often refuses later
 searches), and about a stale `config/config.yaml` or `.env` in the working
 directory. It ends with `ready to run`, or exits non-zero.
+
+`--pdf URL` reads that one PDF through the readers and address checks a run
+uses, and prints what read it, how many characters it kept, the time, and the
+first 10 lines of text. It checks nothing else, so it makes no model request
+or search and refuses `--only` and `--domains`. A hosted scraper charges for
+the page as in a run. It takes `http` and `https` URLs, not local files.
+
+- `✓`: read. With `scraper: none`, it adds that PDFs in search results are not
+  read.
+- `!`: Firecrawl, Exa or Tavily read it because LiteParse, asked first, could
+  not; the line says why. Exits zero.
+- `✗`: not read, and why; exits non-zero. A URL that serves something other
+  than a PDF is "not a PDF" when drsh downloads it itself; an external scraper
+  does not say what kind of file it read.
 
 ## `update`
 

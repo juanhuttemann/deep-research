@@ -336,11 +336,11 @@ func TestDiagnoseProgressReportsSteps(t *testing.T) {
 	checks := Diagnose(context.Background(), cfg, func(step string) {
 		steps = append(steps, step)
 	})
-	if got := strings.Join(steps, ","); got != "checking model,checking search,checking scraper" {
-		t.Errorf("steps without liteparse = %q, want model,search,scraper", got)
+	if got := strings.Join(steps, ","); got != "checking model,checking search,checking scraper,checking pdf" {
+		t.Errorf("steps without liteparse = %q, want model,search,scraper,pdf", got)
 	}
-	if len(checks) != 3 {
-		t.Errorf("checks = %d, want 3", len(checks))
+	if len(checks) != 4 {
+		t.Errorf("checks = %d, want 4", len(checks))
 	}
 
 	steps = nil

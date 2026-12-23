@@ -149,15 +149,17 @@ function keyLike(s: string): boolean {
 // doctorText is research_doctor's answer: what the check found, then where
 // the agent goes on from there, so it need not dig for the rest.
 //
-// drsh doctor prints a pdf line only where liteparse_path is set. Asked
-// whether LiteParse was, the agent got no answer from its absence, so that
-// is said, once the doctor got as far as the readers (its scraper line).
+// The pdf line opens with "liteparse" only where liteparse_path is set; up to
+// drsh 0.71.0 there was no pdf line without it. Asked whether LiteParse was
+// set up, the agent got no answer from either, so that is said, once the
+// doctor got as far as the readers (its scraper line). Whether PDFs are read
+// without it is the doctor's to say: with a broken scraper they are not.
 //
 // The answer goes to the model, so no address in it keeps its credentials.
 export function doctorText(report: string, version?: string): string {
 	const parts = [withoutURLSecrets(report)];
-	if (/^[✓✗!] scraper\b/m.test(report) && !/^[✓✗!] pdf\b/m.test(report)) {
-		parts.push("There is no pdf line, so LiteParse is not set up (liteparse_path is unset): PDFs are read without it. That is optional, not a fault.");
+	if (/^[✓✗!] scraper\b/m.test(report) && !/^[✓✗!] pdf[ \t]+liteparse\b/m.test(report)) {
+		parts.push("LiteParse is not set up (liteparse_path is unset). That is optional, not a fault.");
 	}
 	parts.push(
 		`Guide for this drsh, to set up search, page reading or PDFs with LiteParse: ${guideURL(version)}`,

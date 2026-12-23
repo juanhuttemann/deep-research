@@ -400,7 +400,15 @@ or, to keep it, in `config.yaml`:
 liteparse_path: lit
 ```
 
-`drsh doctor` then shows a `pdf` line with the version `lit` reports. A PDF
+`drsh doctor` always has a `pdf` line naming what reads PDFs; it now starts
+with `liteparse` and the version `lit` reports. To see one PDF read, with no
+model request ([usage](usage.md#doctor)):
+
+```sh
+drsh doctor --pdf https://example.com/report.pdf
+```
+
+A PDF
 read this way is labelled `✓ fetched` like any page, and its reader in the
 run's `.json` is `liteparse`.
 

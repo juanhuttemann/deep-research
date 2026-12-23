@@ -1379,7 +1379,9 @@ test("research_doctor reports the check and the guide, and offers nothing", asyn
 			const check = async () => (await f.tools.get("research_doctor")!.execute("1", {}, undefined, undefined, ctx)).content[0].text as string;
 			const text = await check();
 			assert.match(text, /^drsh doctor: ready\n\n✓ model\n! search/);
+			assert.match(text, /✓ pdf {6}the built-in reader/);
 			assert.match(text, /LiteParse is not set up/);
+			assert.match(await withEnv({ FAKE_PDF: "" }, check), /LiteParse is not set up/, "a drsh with no pdf line");
 			assert.match(text, /blob\/v0\.70\.0\/docs\/services\.md/);
 			const set = await withEnv({ FAKE_PDF: "liteparse 2.22.0 reads PDFs" }, check);
 			assert.match(set, /✓ pdf {6}liteparse 2\.22\.0 reads PDFs/);

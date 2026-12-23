@@ -51,14 +51,21 @@ test("runs on drsh's own model are not told drsh needs no key", () => {
 	assert.match(p, /Do not read, print or copy credentials/);
 });
 
-// drsh doctor prints no pdf line where LiteParse is not set up, and the
-// agent, asked whether it was, took no answer from that. A doctor that
-// stopped before the readers says nothing of it either way.
-test("the agent's check says what a missing pdf line means, only where the doctor got that far", () => {
+// Where LiteParse is not set up, drsh doctor's pdf line names another reader,
+// and up to 0.71.0 there was none: the agent, asked whether it was, took no
+// answer from that. A doctor that stopped before the readers says nothing of
+// it either way.
+test("the agent's check says when LiteParse is not set up, only where the doctor got that far", () => {
 	const unset = doctorText("✓ model\n✓ search\n✓ scraper  direct", "0.70.0");
 	assert.match(unset, /LiteParse is not set up \(liteparse_path is unset\)/);
 	assert.match(unset, /blob\/v0\.70\.0\/docs\/services\.md/);
 	assert.match(unset, /Do not inspect the drsh binary.*auth\.json/);
+	for (const line of ["the built-in reader reads text PDFs; for better tables, LiteParse (optional): https://x.example/services.md#liteparse", "firecrawl reads PDFs"]) {
+		assert.match(doctorText(`✓ scraper  direct\n✓ pdf      ${line}`), /LiteParse is not set up/);
+	}
+	const broken = doctorText("✗ scraper  search setting: scraper exa: no API key: set EXA_API_KEY\n✓ pdf      PDFs cannot be read until the scraper is fixed (see the scraper line)");
+	assert.match(broken, /LiteParse is not set up/);
+	assert.doesNotMatch(broken, /PDFs are read/, "contradicts the pdf line");
 	for (const mark of ["✓", "✗"]) assert.doesNotMatch(doctorText(`✓ scraper  direct\n${mark} pdf      liteparse`), /not set up/);
 	assert.doesNotMatch(doctorText("config.yaml: not valid YAML"), /not set up/);
 });

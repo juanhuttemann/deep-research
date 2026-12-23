@@ -86,7 +86,7 @@ func TestDiagnoseBrowserOptional(t *testing.T) {
 	if c.OK || !strings.Contains(c.Detail, cfg.BrowserPath) || !strings.Contains(c.Fix, ServicesDoc) {
 		t.Errorf("missing browser: %+v", c)
 	}
-	if got := strings.Join(steps, ","); got != "checking model,checking search,checking scraper,checking browser" {
+	if got := strings.Join(steps, ","); got != "checking model,checking search,checking scraper,checking pdf,checking browser" {
 		t.Errorf("progress: %s", got)
 	}
 }

@@ -8,6 +8,11 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Fixed
+
+- `research_doctor` still says when LiteParse is not set up with the next
+  drsh, whose check always shows what reads PDFs.
+
 ## [0.21.0] - 2026-12-22
 
 ### Added

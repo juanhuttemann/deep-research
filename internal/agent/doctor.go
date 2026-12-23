@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/anthropics/anthropic-sdk-go"
 	aoption "github.com/anthropics/anthropic-sdk-go/option"
@@ -64,12 +65,8 @@ func Diagnose(ctx context.Context, cfg Config, progress func(step string)) []Che
 	report("checking scraper")
 	scraper := checkScraper(ctx, cfg)
 	checks := []Check{model, search, scraper}
-	// No line without liteparse_path: reading PDFs is an extra nobody
-	// without it has asked for.
-	if lp := tools.NewLiteParse(cfg.SearchOptions()); lp != nil {
-		report("checking pdf")
-		checks = append(checks, checkPDF(ctx, cfg, lp))
-	}
+	report("checking pdf")
+	checks = append(checks, checkPDF(ctx, cfg))
 	if browser := tools.NewBrowser(cfg.SearchOptions()); browser != nil {
 		report("checking browser")
 		checks = append(checks, checkBrowser(ctx, cfg, browser))
@@ -105,22 +102,109 @@ func checkBrowser(ctx context.Context, cfg Config, browser *tools.Browser) Check
 	return c
 }
 
-// checkPDF runs the lit command liteparse_path names. A wrong path is
-// otherwise found only as PDFs quietly left to their snippets.
-func checkPDF(ctx context.Context, cfg Config, lp *tools.LiteParse) Check {
+// checkPDF names what reads PDFs. With liteparse_path set it runs that
+// command: a wrong path is otherwise found only as PDFs quietly left to their
+// snippets. Unset, LiteParse is an option and never a warning, even when the
+// scraper cannot be set up: that failure is the scraper line's.
+func checkPDF(ctx context.Context, cfg Config) Check {
 	c := Check{Name: "pdf"}
-	version, err := lp.Version(ctx)
-	if err != nil {
-		c.Detail = fmt.Sprintf("liteparse %s: %v", lp.Path, err)
-		c.Fix = "install it with npm install -g @llamaindex/liteparse, or set liteparse_path to its full path (" + ServicesDoc + ")"
+	scraper, scraperErr := tools.NewScraper(cfg.SearchOptions(), diagnoseTimeout)
+	external := scraperErr == nil && scraper != nil && scraper.Name() != tools.ScraperDirect
+	note := ""
+	if scraperErr == nil {
+		note = unreadPDFs(cfg, scraper)
+	}
+	if lp := tools.NewLiteParse(cfg.SearchOptions()); lp != nil {
+		version, err := lp.Version(ctx)
+		if err != nil {
+			c.Detail = fmt.Sprintf("liteparse %s: %v", lp.Path, err)
+			c.Fix = "install it with npm install -g @llamaindex/liteparse, or set liteparse_path to its full path (" + ServicesDoc + ")"
+			return c
+		}
+		c.OK, c.Detail = true, "liteparse "+version+" reads PDFs"
+		switch {
+		case external:
+			// The two share the work: say which reads what.
+			c.Detail += "; " + scraper.Name() + " reads other pages"
+		case note != "":
+			c.Detail += " at URLs the model names; " + note
+		}
 		return c
 	}
-	c.OK, c.Detail = true, "liteparse "+version+" reads PDFs"
-	// With another scraper the two share the work: say which reads what.
-	if s, err := tools.NewScraper(cfg.SearchOptions(), diagnoseTimeout); err == nil && s != nil && s.Name() != tools.ScraperDirect {
-		c.Detail += "; " + s.Name() + " reads other pages"
+	c.OK = true
+	switch {
+	case scraperErr != nil:
+		c.Detail = "PDFs cannot be read until the scraper is fixed (see the scraper line)"
+	case external:
+		c.Detail = scraper.Name() + " reads PDFs"
+	case note != "":
+		c.Detail = "the built-in reader reads text PDFs at URLs the model names; " + note
+	default:
+		c.Detail = "the built-in reader reads text PDFs; for better tables, LiteParse (optional): " + pdfDoc
 	}
 	return c
+}
+
+// pdfDoc is where setting up LiteParse is explained.
+const pdfDoc = ServicesDoc + "#reading-pdfs-with-liteparse-optional"
+
+// unreadPDFs says what a run makes of the PDFs a search returns when it has
+// no scraper to read them, or "" when it has one or searches nothing.
+func unreadPDFs(cfg Config, scraper tools.Scraper) string {
+	if scraper != nil || !cfg.SearchEnabled() {
+		return ""
+	}
+	if tools.InlineText(cfg.SearchEngine) {
+		return "PDFs in search results are not read, only the text " + strings.ToLower(strings.TrimSpace(cfg.SearchEngine)) + " returns with them"
+	}
+	return "PDFs in search results are not read, only their search snippets"
+}
+
+// CheckPDF reads the PDF at url as a run would (`drsh doctor --pdf`) and
+// returns what came of it and the text read. It makes no model request and
+// no search, so neither has to work.
+func CheckPDF(ctx context.Context, cfg Config, url string) (Check, string) {
+	c := Check{Name: "pdf"}
+	st, err := tools.NewReader(cfg.SearchOptions())
+	if err != nil {
+		c.Detail = err.Error()
+		return c, ""
+	}
+	start := time.Now()
+	read, err := st.CheckPDF(ctx, url)
+	took := time.Since(start).Seconds()
+	skipped := ""
+	if read.LiteParse != nil {
+		skipped = "; LiteParse, asked first, did not: " + read.LiteParse.Error()
+	}
+	if err != nil {
+		if st.Scraper != nil && st.Scraper.Name() != tools.ScraperDirect {
+			err = fmt.Errorf("%s could not read it: %w", st.Scraper.Name(), err)
+		}
+		c.Detail = err.Error() + skipped
+		return c, ""
+	}
+	c.OK, c.Warn = true, read.LiteParse != nil
+	c.Detail = fmt.Sprintf("%s read it: %d characters in %.1fs%s",
+		pdfReader(read.Page.Reader, st.Scraper), utf8.RuneCountInString(read.Page.Content), took, skipped)
+	if note := unreadPDFs(cfg, st.Scraper); note != "" {
+		c.Detail += "; " + note
+	}
+	return c, read.Page.Content
+}
+
+// pdfReader names what read a PDF: the built-in reader and LiteParse as a
+// run's .json does, an external scraper by the name it is configured under.
+func pdfReader(reader string, scraper tools.Scraper) string {
+	switch {
+	case reader == tools.ReaderLiteParse:
+		return reader
+	case reader == tools.ReaderDirectPDF:
+		return "the built-in reader (" + reader + ")"
+	case scraper != nil:
+		return scraper.Name()
+	}
+	return reader
 }
 
 // DiagnoseDomains runs a run's source-list preflight on its own: one line per

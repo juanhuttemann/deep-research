@@ -247,12 +247,15 @@ func (c *DirectClient) readPDF(ctx context.Context, target string, resp io.Reade
 		return nil, fmt.Errorf("%w: direct extraction does not support %q", errUnsupportedContentType, kind)
 	}
 	title, text, reader, err := c.parsePDF(ctx, body)
+	if errors.Is(err, errEmptyScrape) {
+		return nil, errEmptyPDF
+	}
 	if err != nil {
 		return nil, err
 	}
 	text = cleanPageText(text)
 	if strings.TrimSpace(text) == "" {
-		return nil, errEmptyScrape
+		return nil, errEmptyPDF
 	}
 	if reader == ReaderLiteParse {
 		title = litTitle(text)

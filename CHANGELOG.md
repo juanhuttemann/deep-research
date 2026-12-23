@@ -5,6 +5,19 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `drsh doctor --pdf URL` reads one PDF as a run would and shows what read it,
+  how many characters it got, the time and the first lines, or why it could
+  not be read. It makes no model request and no search. When LiteParse is set
+  but Firecrawl, Exa or Tavily had to read the PDF, it says why.
+
+### Changed
+
+- `drsh doctor` always shows a `pdf` line naming what reads PDFs: the built-in
+  reader, LiteParse, or the scraper. Before, it appeared only with
+  `liteparse_path` set. Not having LiteParse is never a warning.
+
 ### Fixed
 
 - In `drsh serve`, "make the plan" after "change answers" lost the reviewed
