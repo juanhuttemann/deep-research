@@ -40,6 +40,7 @@ async function serve(page, events) {
     const headers = { "X-Drsh-Run": "ab12" };
     if (p.startsWith("/api/revision/")) return route.fulfill({ headers, json: { html: "<p>The moon pulls the sea.</p>" } });
     if (p.startsWith("/reports/") && p.endsWith(".json")) return route.fulfill({ headers, json: saved });
+    if (p === "/reports/live/" + id + "/tides.md") return route.fulfill({ body: "The moon." });
     return route.fulfill({ status: 404, body: "" });
   });
   await page.goto("http://drsh.test/");
@@ -73,6 +74,9 @@ test("a finished watched run opens from its own folder, read-only", async ({ pag
   expect(st.asked).toContain("/reports/" + name);
   expect(st.asked).toContain("/api/revision/" + name);
   await expect(page.locator("#files a", { hasText: "permalink" })).toHaveAttribute("href", "/?run=" + encodeURIComponent(name));
+  const md = page.locator("#exports a", { hasText: "md" });
+  await expect(md).toHaveAttribute("href", "/reports/" + encodeURIComponent("live/" + id + "/tides.md"));
+  await expect(md).toHaveAttribute("download", "tides.md");
   await expect(page.locator("#ask-card")).toBeHidden();
   for (const tool of ["#reshape-btn", "#compare-btn", "#delete-run"]) await expect(page.locator(tool)).toBeHidden();
   expect(st.asked.filter(p => p.startsWith("/api/chat/") || p.startsWith("/api/compare/"))).toEqual([]);

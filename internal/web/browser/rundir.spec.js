@@ -37,6 +37,10 @@ async function serve(page, revision = {}) {
   return asked;
 }
 
+// downloads is the name each of the header's file links asks to be saved
+// under: null for the .json, which opens instead.
+const downloads = links => links.evaluateAll(as => as.map(a => a.getAttribute("download")));
+
 const fileURL = f => "/reports/" + encodeURIComponent(stem + "/" + f);
 
 test("a run in its folder is listed by its question and opened from there, with its chart and files", async ({ page }) => {
@@ -52,6 +56,11 @@ test("a run in its folder is listed by its question and opened from there, with 
   await expect(links).toHaveText(["md", "pdf", "json"]);
   expect(await links.evaluateAll(as => as.map(a => a.getAttribute("href")))).toEqual(
     [fileURL(stem + ".md"), fileURL(stem + ".pdf"), "/reports/" + encodeURIComponent(name)]);
+  // The file's own name: a browser turns a folder's slash into "_".
+  expect(await downloads(links)).toEqual([stem + ".md", stem + ".pdf", null]);
+  const download = page.waitForEvent("download");
+  await links.filter({ hasText: "pdf" }).click();
+  expect((await download).suggestedFilename()).toBe(stem + ".pdf");
 });
 
 test("a saved edit of a run in its folder offers the edit's files from that folder", async ({ page }) => {
@@ -62,6 +71,7 @@ test("a saved edit of a run in its folder offers the edit's files from that fold
   await expect(links).toHaveText(["md", "pdf", "json"]);
   expect(await links.evaluateAll(as => as.map(a => a.getAttribute("href")))).toEqual(
     [fileURL(stem + ".r1.md"), fileURL(stem + ".r1.pdf"), "/reports/" + encodeURIComponent(name)]);
+  expect(await downloads(links)).toEqual([stem + ".r1.md", stem + ".r1.pdf", null]);
 });
 
 test("a run that just finished is opened by its name in its folder, from the paths its done line gives", async ({ page }) => {

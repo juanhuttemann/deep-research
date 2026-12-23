@@ -72,6 +72,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - In `drsh serve`, the error of a failed image check stayed on screen after
   images were turned on again and the check passed. It now goes once images
   are accepted or turned off, on the start screen and in the plan's review.
+- In `drsh serve`, a report downloaded from a run's header is saved under its
+  own name, such as `tides.pdf`. Before, the name was doubled, as in
+  `tides_tides.pdf`.
 
 ## [0.71.0] - 2026-12-22
 

@@ -793,7 +793,8 @@ async function exports(name, hasMd, rev, seq) {
   if (seq !== loadSeq) return;
   const links = [["md", !!files.md], ["pdf", pdf], ["json", true]].filter(([, ok]) => ok).map(([ext]) => {
     const a = el("a", "btn sm", ext); a.href = url(files[ext]);
-    if (ext !== "json") a.download = files[ext];
+    // The name alone: a browser saves "<stem>/<stem>.pdf" as "<stem>_<stem>.pdf".
+    if (ext !== "json") a.download = files[ext].split("/").pop();
     return a;
   });
   $("exports").replaceChildren(el("span", "k", "download"), ...links);
