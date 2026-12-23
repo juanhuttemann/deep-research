@@ -577,7 +577,9 @@ unavailable (Windows).
 - **Report**: a Reading view; Audit (every claim, verdict, quote and source,
   how each revisited page went,
   how key figures were computed, sites behind each statement, time, tokens
-  and estimated cost per stage); Copy report; questions and edits
+  and estimated cost per stage), where Claims can be filtered to
+  **unconfirmed** or **supported** and Sources to **cited** or **not read in
+  full**; Copy report; questions and edits
   ([Editing the report](#editing-the-report)); **reshape**
   ([`reshape`](#reshape)); **compare** with the question's other reports and
   replays (`drsh serve --reports <dir>/replay` for replays saved elsewhere):

@@ -401,3 +401,128 @@ for (const width of [1200, 390]) {
     await page.locator("#revisits-wrap").screenshot({ path: info.outputPath(`revisits-${width}.png`) });
   });
 }
+
+// One claim of each status, one of a status this page does not know, and one
+// that was never given any.
+const mixedClaims = ["supported", "partial", "disputed", "contradicted", "insufficient", "unsourced", "a_later_one", undefined, "supported"]
+  .map((status, i) => ({ id: "c" + (i + 1), claim: "Pool finding " + (i + 1) + ".", status, sources: [urls.query] }));
+const mixedSources = [["ok", true], ["ok", false], ["degraded", true], ["unverified", false], [undefined, true]]
+  .map(([status, cited], i) => ({ title: "Source " + (i + 1), url: "https://www.tides.example/s" + (i + 1), status, cited }));
+const mixed = { ...saved, analysis: { claims: mixedClaims }, citations: mixedSources, passages: [], fact_check: {} };
+const pick = (page, id) => page.locator(`label[for=${id}]`).click();
+const openRun = async (page, run) => {
+  await page.route("**/other.json", route => route.fulfill({ json: route.request().url().includes("/api/revision/") ? { html: "<p>Other.</p>" } : run }));
+  await page.evaluate(() => loadAudit("other.json"));
+};
+
+test("the audit's claims filter to the unconfirmed or the supported", async ({ page }) => {
+  await openAudit(page, mixed);
+  const rows = page.locator("#claims .claim-row:visible"), names = page.locator("#claims .claim-row:visible .muted");
+  await expect(rows).toHaveCount(9);
+  await expect(page.locator("#c-claims")).toHaveText("9");
+  const stats = await page.locator("#stats").textContent();
+  await pick(page, "claims-unconfirmed");
+  // Numbered as in the whole list.
+  await expect(names).toHaveText([2, 3, 4, 5, 6, 7, 8].map(n => "Claim #" + n));
+  await expect(page.locator("#c-claims")).toHaveText("7 of 9");
+  await pick(page, "claims-supported");
+  await expect(names).toHaveText(["Claim #1", "Claim #9"]);
+  await expect(page.locator("#c-claims")).toHaveText("2 of 9");
+  // The sources and the run's totals are not the claims filter's.
+  await expect(page.locator("#srcs .row:visible")).toHaveCount(5);
+  await expect(page.locator("#stats")).toHaveText(stats);
+  await pick(page, "claims-all");
+  await expect(rows).toHaveCount(9);
+  await expect(page.locator("#c-claims")).toHaveText("9");
+});
+
+test("the audit's sources filter to the cited or those not read in full", async ({ page }) => {
+  await openAudit(page, mixed);
+  const titles = () => page.locator("#srcs .row:visible").evaluateAll(rs => rs.map(r => r.querySelector(".txt").firstChild.textContent));
+  await pick(page, "srcs-cited");
+  expect(await titles()).toEqual(["Source 1", "Source 3", "Source 5"]);
+  await expect(page.locator("#c-srcs")).toHaveText("3 of 5");
+  await pick(page, "srcs-unread");
+  expect(await titles()).toEqual(["Source 3", "Source 4", "Source 5"]);
+  await expect(page.locator("#claims .claim-row:visible")).toHaveCount(9);
+  await pick(page, "srcs-all");
+  expect(await titles()).toHaveLength(5);
+  await expect(page.locator("#c-srcs")).toHaveText("5");
+});
+
+test("a filter that matches nothing says so, and goes when it matches again", async ({ page }) => {
+  await openAudit(page, { ...saved, citations: [{ title, url: urls.query, status: "ok", cited: false }] });
+  await pick(page, "claims-unconfirmed");
+  await expect(page.locator("#claims li:visible")).toHaveText(["No unconfirmed claims: every claim is supported."]);
+  await expect(page.locator("#c-claims")).toHaveText("0 of 1");
+  await pick(page, "claims-supported");
+  await expect(page.locator("#claims .empty")).toHaveCount(0);
+  await expect(page.locator("#claims .claim-row:visible")).toHaveCount(1);
+  await expect(page.locator("#c-claims")).toHaveText("1 of 1");
+  await pick(page, "srcs-cited");
+  await expect(page.locator("#srcs li:visible")).toHaveText(["No source is cited in the report."]);
+  await pick(page, "srcs-unread");
+  await expect(page.locator("#srcs li:visible")).toHaveText(["Every source was read in full."]);
+  await openRun(page, { ...mixed, analysis: { claims: [mixedClaims[1]] } });
+  await pick(page, "claims-supported");
+  await expect(page.locator("#claims li:visible")).toHaveText(["No supported claims."]);
+});
+
+test("a filtered claim or source opens in the inspector, and filtering leaves it open", async ({ page }) => {
+  await openAudit(page, mixed);
+  const lead = page.locator("#inspector .lead"), back = page.locator("#inspector .back");
+  await pick(page, "claims-unconfirmed");
+  const row = page.locator("#claims .claim-row").nth(3);
+  await row.click();
+  await expect(lead).toHaveText("Pool finding 4.");
+  await back.click();
+  // Its row is shown: the filter stays.
+  await expect(row).toBeFocused();
+  await expect(page.locator("#claims-unconfirmed")).toBeChecked();
+  await pick(page, "claims-supported");
+  await expect(lead).toHaveText("Pool finding 4.");
+  await expect(row).toBeHidden();
+  await expect(row).toHaveClass(/active/);
+  // Hidden by the filter: going back to it shows the whole list again.
+  await back.click();
+  await expect(row).toBeFocused();
+  await expect(page.locator("#claims-all")).toBeChecked();
+  await expect(page.locator("#c-claims")).toHaveText("9");
+
+  await pick(page, "srcs-unread");
+  await page.locator("#srcs .row:visible").first().click();
+  await expect(lead).toHaveText("Source 3");
+});
+
+test("another run opens unfiltered, and one with no claims or sources has no filter", async ({ page }) => {
+  await openAudit(page, mixed);
+  await pick(page, "claims-supported");
+  await pick(page, "srcs-unread");
+  await openRun(page, { ...mixed, analysis: { claims: mixedClaims.slice(0, 3) } });
+  await expect(page.locator("#c-claims")).toHaveText("3");
+  await expect(page.locator("#claims-all")).toBeChecked();
+  await expect(page.locator("#claims .claim-row:visible")).toHaveCount(3);
+  await expect(page.locator("#srcs-all")).toBeChecked();
+  await expect(page.locator("#srcs .row:visible")).toHaveCount(5);
+  await openRun(page, { ...saved, instant: true, analysis: {}, citations: [], passages: [], fact_check: {} });
+  await expect(page.locator("#claims li")).toHaveText(["An instant run states no claims to check."]);
+  await expect(page.locator("#claims-filter")).toBeHidden();
+  await expect(page.locator("#srcs-filter")).toBeHidden();
+  await expect(page.locator("#c-claims")).toHaveText("0");
+});
+
+for (const width of [1200, 390]) {
+  test(`the audit's filters fit and work from the keyboard at ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openAudit(page, mixed);
+    await page.locator("#claims-all").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#c-claims")).toHaveText("7 of 9");
+    await pick(page, "srcs-unread");
+    for (const over of await page.locator(".list-filter").evaluateAll(ns => ns.map(n => n.scrollWidth - n.clientWidth))) expect(over).toBeLessThanOrEqual(0);
+    // No rule above the first row shown, under the card's own edge.
+    expect(await page.locator("#claims li:visible").first().evaluate(n => getComputedStyle(n).borderTopWidth)).toBe("0px");
+    expect(await page.locator("#claims li:visible").nth(1).evaluate(n => getComputedStyle(n).borderTopWidth)).toBe("1px");
+    await page.locator(".audit").screenshot({ path: info.outputPath(`filters-${width}.png`) });
+  });
+}

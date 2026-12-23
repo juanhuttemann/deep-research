@@ -44,6 +44,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - A finished run in `drsh serve` has a **run again** button. It puts the run's
   question back on the start screen, with its sites if it was limited to some,
   to launch or edit.
+- The Audit view of `drsh serve` can show only some of a run's claims
+  (unconfirmed or supported) or sources (cited or not read in full).
 
 ### Changed
 

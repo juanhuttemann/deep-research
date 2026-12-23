@@ -259,8 +259,18 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
             <h2>Not established <span id="c-blocked" class="count"></span></h2>
             <div id="blocked"></div>
             <h2>Claims <span id="c-claims" class="count"></span></h2>
+            <div id="claims-filter" class="segmented list-filter" role="radiogroup" aria-label="Claims to show" hidden>
+              <input type="radio" name="claims-filter" id="claims-all" value="all" checked><label for="claims-all">all</label>
+              <input type="radio" name="claims-filter" id="claims-unconfirmed" value="unconfirmed"><label for="claims-unconfirmed">unconfirmed</label>
+              <input type="radio" name="claims-filter" id="claims-supported" value="supported"><label for="claims-supported">supported</label>
+            </div>
             <ul id="claims" class="list card"></ul>
             <h2>Sources <span id="c-srcs" class="count"></span></h2>
+            <div id="srcs-filter" class="segmented list-filter" role="radiogroup" aria-label="Sources to show" hidden>
+              <input type="radio" name="srcs-filter" id="srcs-all" value="all" checked><label for="srcs-all">all</label>
+              <input type="radio" name="srcs-filter" id="srcs-cited" value="cited"><label for="srcs-cited">cited</label>
+              <input type="radio" name="srcs-filter" id="srcs-unread" value="unread"><label for="srcs-unread">not read in full</label>
+            </div>
             <ul id="srcs" class="list card"></ul>
             <div id="revisits-wrap" hidden>
               <h2>Revisited pages <span id="c-revisits" class="count"></span></h2>

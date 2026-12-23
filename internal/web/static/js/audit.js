@@ -64,6 +64,41 @@ function supportingClaims(u, byId) {
   return d;
 }
 function stat(v, l) { const c = el("span", "stat"); c.append(el("span", "l", l), el("b", "", String(v))); return c; }
+// The Audit's filters: what each choice but "all" keeps of a list, and what
+// the list says when that is nothing. A status drsh does not know is neither
+// supported nor read in full.
+const AUDIT_FILTERS = {
+  claims: {
+    unconfirmed: [c => c.status !== "supported", "No unconfirmed claims: every claim is supported."],
+    supported: [c => c.status === "supported", "No supported claims."],
+  },
+  srcs: {
+    cited: [c => !!c.cited, "No source is cited in the report."],
+    unread: [c => c.status !== "ok", "Every source was read in full."],
+  },
+};
+// auditItems is what the rows of a filtered list show, in the rows' order.
+function auditItems(list) { return (list === "claims" ? (meta.analysis || {}).claims : meta.citations) || []; }
+// filterAudit shows the rows of a list its filter keeps. It hides the others
+// rather than drawing the list again, so the row open in the inspector stays
+// marked and is still there to go back to.
+function filterAudit(list) {
+  const items = auditItems(list), box = $(list);
+  const filter = AUDIT_FILTERS[list][document.querySelector(`input[name=${list}-filter]:checked`).value];
+  const [keep, none] = filter || [() => true, ""];
+  let shown = 0;
+  items.forEach((c, i) => { const on = keep(c); box.children[i].hidden = !on; if (on) shown++; });
+  box.querySelector(".no-match")?.remove();
+  if (items.length && !shown) box.append(el("li", "empty no-match", none));
+  $("c-" + list).textContent = filter ? shown + " of " + items.length : shown;
+}
+// resetFilter shows all of a list again, with no filter over an empty one.
+function resetFilter(list) {
+  $(list + "-all").checked = true;
+  $(list + "-filter").hidden = !auditItems(list).length;
+  filterAudit(list);
+}
+for (const list of Object.keys(AUDIT_FILTERS)) $(list + "-filter").onchange = () => filterAudit(list);
 function renderAudit() {
   const a = meta.analysis || {};
   $("audit").hidden = false;
@@ -104,7 +139,7 @@ function renderAudit() {
     const li = el("li"); li.append(b); claims.append(li);
   }
   if (!claims.childElementCount) claims.append(el("li", "empty", meta.error || (meta.instant ? "An instant run states no claims to check." : "The analysis stated no claims.")));
-  $("c-claims").textContent = (a.claims || []).length;
+  resetFilter("claims");
 
   const srcs = $("srcs"); srcs.replaceChildren();
   for (const c of meta.citations || []) {
@@ -114,7 +149,7 @@ function renderAudit() {
     b.onclick = () => showPage(c.url, null, false, b);
     const li = el("li"); li.append(b); srcs.append(li);
   }
-  $("c-srcs").textContent = (meta.citations || []).length;
+  resetFilter("srcs");
   auditRevisits(meta.revisits);
   auditFigures(a);
   auditSearches(a);
@@ -340,7 +375,11 @@ function inspector(origin) {
   v.replaceChildren(); v.scrollTop = 0;
   if (inspectorOrigin && inspectorOrigin !== document.body) {
     const back = el("button", "audit-ref back", "← Back to selection"), origin = inspectorOrigin;
-    back.onclick = () => { origin.focus({ preventScroll: true }); origin.scrollIntoView({ block: "center" }); };
+    back.onclick = () => {
+      // A row its list's filter hides can be neither focused nor scrolled to.
+      if (origin.closest("li[hidden]")) resetFilter(origin.closest("ul").id);
+      origin.focus({ preventScroll: true }); origin.scrollIntoView({ block: "center" });
+    };
     v.append(back);
   }
   requestAnimationFrame(() => {

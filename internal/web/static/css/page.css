@@ -471,7 +471,8 @@ button.step:hover, button.step.open { text-decoration: underline; text-underline
 @media (max-width: 960px) { .audit { grid-template-columns: minmax(0, 1fr); } }
 .audit h2 { margin: 28px 0 8px; display: flex; gap: 1ch; font-weight: 700; color: var(--cyan); letter-spacing: .04em; text-transform: uppercase; }
 .audit h2:first-of-type { margin-top: 4px; }
-.audit h2 .count { color: var(--dim); font-weight: 400; letter-spacing: 0; }
+.list-filter { margin-bottom: 8px; }
+.audit h2 .count { color: var(--dim); font-weight: 400; letter-spacing: 0; text-transform: none; }
 .interp { color: var(--dim); margin: 0 0 20px; }
 .interp:empty { display: none; }
 .src-warn { color: var(--yellow); margin: 16px 0 0; }
@@ -507,7 +508,8 @@ button.step:hover, button.step.open { text-decoration: underline; text-underline
 .claim-row:hover .claim-action { text-decoration: underline; }
 .claim-failed { color: var(--red); }
 .list { list-style: none; margin: 0; padding: 0; overflow: hidden; }
-.list > li + li { border-top: 1px solid var(--rule); }
+/* Not li + li: the first row a filter leaves has only hidden ones above it. */
+.list > li:not([hidden]) ~ li { border-top: 1px solid var(--rule); }
 .row { display: flex; gap: 2ch; align-items: flex-start; width: 100%; padding: 6px 2ch; text-align: left; background: none; border: 0; cursor: pointer; }
 .row:hover { background: var(--bg-2); }
 .row.static { cursor: default; }
