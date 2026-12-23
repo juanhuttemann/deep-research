@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-23
+
 ### Added
 
 - `drsh export <run.json>` makes a finished run's Markdown and PDF again from

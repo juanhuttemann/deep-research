@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-23
+
 ### Added
 
 - A run's result tells Pi's agent what read its pages ("Pages read by:
