@@ -2197,3 +2197,23 @@ func TestDomainCheckLeavesTheLostLitNoticeToTheRun(t *testing.T) {
 		})
 	}
 }
+
+// The serve page finds a revisited page's saved text by drsh's own rule for
+// one page (canonicalURL, web/static/js/util.js). Without a table both are
+// held to, the page took "/wiki/Café" and "/wiki/Caf%C3%A9" for two and the
+// text did not open.
+func TestCanonicalURLMatchesThePagesTable(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "web", "browser", "testdata", "canonical-urls.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table [][2]string
+	if err := json.Unmarshal(raw, &table); err != nil || len(table) == 0 {
+		t.Fatalf("%d addresses: %v", len(table), err)
+	}
+	for _, c := range table {
+		if got := CanonicalURL(c[0]); got != c[1] {
+			t.Errorf("CanonicalURL(%q) = %q, want %q", c[0], got, c[1])
+		}
+	}
+}

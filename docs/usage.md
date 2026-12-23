@@ -424,6 +424,11 @@ saved copy, each absent when not recorded. `reader_unknown` means the two are
 not both known to be the built-in page reader: with both names present, at least
 one is another reader, and the activity line names them.
 
+The audit of a finished run lists them under **Revisited pages**, in
+`drsh audit`, `/audit` and `drsh serve`'s Audit view: each page's outcome, the
+earlier run's date, where a redirect led, and how the text compared. In
+`drsh serve`, a page that was read opens its saved text.
+
 Plans, checkpoints and traces keep the pages, so `--plan` works after the
 earlier run is gone. `--revisit` itself is refused with `--plan`,
 `--resume`, `--replay`, `--clarify-only` and instant runs.
@@ -570,6 +575,7 @@ unavailable (Windows).
   ([surfaces.md](surfaces.md)), plus the model's reasoning. Closing the tab
   doesn't cancel; Cancel does. Interrupted runs offer Resume and Discard.
 - **Report**: a Reading view; Audit (every claim, verdict, quote and source,
+  how each revisited page went,
   how key figures were computed, sites behind each statement, time, tokens
   and estimated cost per stage); Copy report; questions and edits
   ([Editing the report](#editing-the-report)); **reshape**
@@ -709,8 +715,9 @@ drsh audit reports/<run>/<run>.json | grep -A3 "Contradicted"
 
 Prints a run's audit from its `.json`, with no config, key or network: the
 **Answer**, what was **Not established** and why, every **Claim** with its
-verdicts and quotes, the **Sources**, and **Further searches**. It is plain
-text, one item per line, through a pipe.
+verdicts and quotes, the **Sources**, the **Revisited pages** when the run
+had any ([how each went](#revisiting-pages-from-earlier-runs)), and **Further
+searches**. It is plain text, one item per line, through a pipe.
 
 | Flag | Default | Meaning |
 |---|---|---|

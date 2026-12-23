@@ -2,9 +2,11 @@ package ui
 
 import (
 	"bytes"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 )
@@ -197,5 +199,106 @@ func TestWithConfidence(t *testing.T) {
 func TestCommandsOfferAudit(t *testing.T) {
 	if !slices.Contains(CommandNames(), "/audit") || !slices.Contains(AskCommandNames(), "/audit") {
 		t.Errorf("commands = %v, ask commands = %v", CommandNames(), AskCommandNames())
+	}
+}
+
+// auditRevisits are a revisit of each outcome, and of each comparison.
+func auditRevisits() []RevisitOutcome {
+	day := time.Date(2026, 3, 4, 12, 0, 0, 0, time.Local)
+	return []RevisitOutcome{
+		{URL: "https://a.example/review", RunDate: &day, Outcome: RevisitRead, Text: TextSame},
+		{URL: "https://b.example/old", ReadURL: "https://b.example/specs", RunDate: &day, Outcome: RevisitRead, Text: TextDiffers},
+		{URL: "https://c.example/pdf", Outcome: RevisitRead, Text: TextNotComparable, TextReason: ReasonSavedSnippet},
+		{URL: "https://d.example/pdf", Outcome: RevisitRead, Text: TextNotComparable, TextReason: ReasonReaderUnknown, SavedReader: "direct/3", Reader: "liteparse"},
+		{URL: "https://e.example/x", RunDate: &day, Outcome: RevisitGone, Code: "http404"},
+		{URL: "https://f.example/x", Outcome: RevisitRefused, Code: "challenge"},
+		{URL: "https://g.example/x", Outcome: RevisitUnreadable, Code: "noreader"},
+		{URL: "https://h.example/x", Outcome: RevisitOutOfScope},
+		{URL: "https://i.example/x", Outcome: RevisitTargetRejected},
+		{URL: "https://a.example/review/", Outcome: RevisitDuplicate},
+		{URL: "https://j.example/x", Outcome: RevisitBudgetSkipped},
+		{URL: "https://k.example/x", Outcome: RevisitCancelled},
+		{URL: "https://l.example/x", Outcome: "a_later_one"},
+	}
+}
+
+// How the pages chosen from earlier runs went was only in the .json: the
+// audit lists each, in the order chosen, in the activity's words.
+func TestAuditListsRevisitedPages(t *testing.T) {
+	m := auditRun()
+	m.Revisits = auditRevisits()
+	got := AuditText(m, AuditOptions{})
+	_, section, _ := strings.Cut(got, "\nREVISITED PAGES ")
+	section, _, _ = strings.Cut(section, "\nFURTHER SEARCHES")
+	want := `(13)
+  ✓ Read              https://a.example/review
+    earlier run: 2026-03-04
+    the extracted text matches the saved capture
+  ✓ Read              https://b.example/old
+    now at https://b.example/specs
+    earlier run: 2026-03-04
+    the extracted text differs from the saved capture
+  ✓ Read              https://c.example/pdf
+    earlier run: date unknown
+    not compared with the saved capture (saved snippet)
+  ✓ Read              https://d.example/pdf
+    earlier run: date unknown
+    not compared: saved by built-in page reader (direct/3), read now by liteparse; only two reads by the built-in page reader are compared
+  ✗ Gone (http404)    https://e.example/x
+    earlier run: 2026-03-04
+  ✗ Refused (challenge) https://f.example/x
+    earlier run: date unknown
+  ✗ Unreadable (noreader) https://g.example/x
+    earlier run: date unknown
+  ∅ Out of scope      https://h.example/x
+    earlier run: date unknown
+    outside the domain list, not read
+  ✗ Target rejected   https://i.example/x
+    earlier run: date unknown
+  ∅ Duplicate         https://a.example/review/
+    earlier run: date unknown
+    chosen twice, read once
+  ∅ Budget skipped    https://j.example/x
+    earlier run: date unknown
+    past the run's page budget, not read
+  ∅ Cancelled         https://k.example/x
+    earlier run: date unknown
+    stopped
+  ? Outcome unknown   https://l.example/x
+    earlier run: date unknown
+`
+	if section != want {
+		t.Errorf("revisited pages:\n%s\nwant:\n%s", section, want)
+	}
+}
+
+func TestAuditWithoutRevisitsHasNoSection(t *testing.T) {
+	if got := AuditText(auditRun(), AuditOptions{}); strings.Contains(got, "REVISITED") {
+		t.Errorf("a run that revisited nothing has the section:\n%s", got)
+	}
+}
+
+// A reshaped report did no reading of its own: its audit keeps the run's.
+func TestAuditOfAReshapeListsRevisitedPages(t *testing.T) {
+	path, m := reshapeRun(t, func(m *Meta) { m.Revisits = auditRevisits() })
+	w := &reportWriter{fakeAssistant: fakeAssistant{summary: "## Why\n\nAcme is fast."}}
+	got, _ := reshapeTo(t, w, path, m, ReportSpec{Format: "brief"})
+	if text := AuditText(got, AuditOptions{}); !strings.Contains(text, "REVISITED PAGES (13)") || !strings.Contains(text, "now at https://b.example/specs") {
+		t.Errorf("a reshape's audit lost the revisited pages:\n%s", text)
+	}
+}
+
+// The page words each outcome itself, beside its mark.
+func TestRevisitLabelsMatchThePage(t *testing.T) {
+	_, table, _ := strings.Cut(webPage(t), "const REVISIT = {")
+	table, _, _ = strings.Cut(table, "\n};")
+	rows := regexp.MustCompile(`(?m)^\s+(\w+): \["(\w+)", "([^"]+)", "([^"]*)"\]`).FindAllStringSubmatch(table, -1)
+	if len(rows) != len(revisitTags) {
+		t.Fatalf("the page has %d outcomes, the program %d", len(rows), len(revisitTags))
+	}
+	for _, r := range rows {
+		if tag := revisitTags[r[1]]; tag != [2]string{r[2], r[3]} || revisitWhy[r[1]] != r[4] {
+			t.Errorf("%s: the page has %q, the program %q %q", r[1], r[2:], tag, revisitWhy[r[1]])
+		}
 	}
 }

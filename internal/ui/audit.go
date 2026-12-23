@@ -22,8 +22,8 @@ type AuditOptions struct {
 
 // AuditText is the serve page's Audit (renderAudit, web/static/js/audit.js) as terminal
 // text, from a saved run alone: what passed and what was blocked and why,
-// each claim's verdicts, reasons and quotes, where each source came from, and
-// the searches the analysis would run next. The report keeps its claims in
+// each claim's verdicts, reasons and quotes, where each source came from, how
+// each revisited page went, and the searches the analysis would run next. The report keeps its claims in
 // words; the audit numbers them as the page does ("Claim #1"), and the
 // checker's own ids in a reason (c3, k1, r2) are turned into those numbers.
 // The page's Figures and its evidence inspector are left out: see
@@ -35,6 +35,7 @@ func AuditText(m *Meta, o AuditOptions) string {
 	w.units(true)
 	w.claims()
 	w.sources()
+	w.revisits()
 	w.searches()
 	return w.sb.String()
 }

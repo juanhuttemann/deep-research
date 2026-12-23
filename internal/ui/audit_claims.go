@@ -184,6 +184,60 @@ func (w *auditWriter) sources() {
 	}
 }
 
+// revisitTags are the page's REVISIT marks: how a page chosen from an
+// earlier run went when the run tried to read it again.
+var revisitTags = map[string][2]string{
+	RevisitRead:           {"ok", "✓ Read"},
+	RevisitGone:           {"bad", "✗ Gone"},
+	RevisitRefused:        {"bad", "✗ Refused"},
+	RevisitUnreadable:     {"bad", "✗ Unreadable"},
+	RevisitOutOfScope:     {"off", "∅ Out of scope"},
+	RevisitTargetRejected: {"bad", "✗ Target rejected"},
+	RevisitDuplicate:      {"off", "∅ Duplicate"},
+	RevisitBudgetSkipped:  {"off", "∅ Budget skipped"},
+	RevisitCancelled:      {"off", "∅ Cancelled"},
+}
+
+// revisits writes how each page the reader chose to read again went, in the
+// order chosen. A run that chose none has no section.
+func (w *auditWriter) revisits() {
+	if len(w.m.Revisits) == 0 {
+		return
+	}
+	w.heading("REVISITED PAGES", len(w.m.Revisits), "")
+	for _, r := range w.m.Revisits {
+		w.revisit(r)
+	}
+}
+
+func (w *auditWriter) revisit(r RevisitOutcome) {
+	tag, ok := revisitTags[r.Outcome]
+	if !ok {
+		tag = [2]string{"off", "? Outcome unknown"}
+	}
+	label := tag[1]
+	if r.Code != "" {
+		label += " (" + OneLine(r.Code) + ")"
+	}
+	pad := strings.Repeat(" ", max(sourceTagWidth-dispWidth(label), 1))
+	w.raw(2, w.tone(tag[0], label)+pad+OneLine(r.URL))
+	if r.ReadURL != "" {
+		w.line(4, "now at "+r.ReadURL, w.t.dim)
+	}
+	date := "date unknown"
+	if r.RunDate != nil {
+		date = r.RunDate.Local().Format("2006-01-02")
+	}
+	w.line(4, "earlier run: "+date, w.t.dim)
+	why := revisitWhy[r.Outcome]
+	if r.Outcome == RevisitRead {
+		why = strings.TrimPrefix(textLine(r), ": ")
+	}
+	if why != "" {
+		w.line(4, why, nil)
+	}
+}
+
 // searches are the analysis's follow-up queries, which were never run.
 func (w *auditWriter) searches() {
 	var qs []string

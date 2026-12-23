@@ -36,6 +36,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - In `drsh serve`, comparing two reports shows each run's estimated cost next
   to its tokens. A run whose price was not known shows `–`, and the column is
   left out when neither price was known.
+- The audit of a run that revisited pages (`--revisit`) lists them under
+  "Revisited pages", in `drsh audit`, `/audit` and `drsh serve`: whether each
+  was read, skipped or refused, where a redirect led, the earlier run's date,
+  and whether the text matches the saved copy. In `drsh serve`, a page that
+  was read opens its saved text. Before, this was only in the run's `.json`.
 
 ### Changed
 

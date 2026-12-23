@@ -135,6 +135,12 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
   owners an approved statement or a claim rests on (`clusterLine`,
   `auditWriter.clusters`, from the `.json`'s `source_clusters`). The `.md`
   and `.pdf` leave it out. `audit.spec.js` tests the page's.
+- **Revisited pages.** Both audits list how each page chosen with
+  `--revisit` went, in the same words (`auditWriter.revisits`,
+  `auditRevisits`, from the `.json`'s `revisits`), and neither has the
+  section for a run that chose none. On the page, one that was read opens its
+  saved text in the inspector; the terminal has no inspector.
+  `audit.spec.js` tests the page's.
 - **Citations.** Neither surface gives a citation a row of its own. The
   read's green dot already says the page was kept.
 - **Source links in the report.** The page's reading view leaves them out

@@ -37,6 +37,58 @@ function urlDisplay(u) {
   const rest = u.trim().replace(/^[^:]*:\/\/[^/?#]*/, "").replace(/#.*$/s, "").replace(/^([^?]*?)\/+(?=\?|$)/, "$1");
   return x.host.replace(/^www\./, "") + seen(rest);
 }
+// canonicalURL is the address by which drsh knows a page: two that differ
+// only in it are one source (tools.CanonicalURL, whose rule this repeats;
+// testdata/canonical-urls.json holds the two together). The browser's URL
+// parser is no help: it also resolves dots and rewrites queries, which Go
+// leaves as written.
+function canonicalURL(raw) {
+  raw = raw.trim();
+  const asWritten = raw.replace(/\/+$/, "");
+  let u = raw;
+  if (raw.startsWith("//")) u = "https:" + raw;
+  else if (/^[^\/?#:\s.][^\/?#:\s]*\.[^\/?#:\s]*(?=[\/?#]|$)/.test(raw)) u = "https://" + raw;
+  const m = /^([a-z][a-z0-9+.-]*):\/\/([^\/?#]+)([^?#]*)(\?[^#]*)?(#.*)?$/is.exec(u);
+  // What Go cannot parse it keeps as written.
+  if (!m || /[\x00-\x1f\x7f]/.test(u) || /%(?![0-9a-f]{2})/i.test(m[3] + (m[5] || ""))) return asWritten;
+  const scheme = m[1].toLowerCase(), at = m[2].lastIndexOf("@");
+  const user = canonicalUser(m[2].slice(0, at + 1)), host = canonicalHost(scheme, m[2].slice(at + 1));
+  return user === null || !host ? asWritten : scheme + "://" + user + host + canonicalPath(m[3]) + (m[4] || "");
+}
+// Escapes are of bytes, one character each here, as one need not be UTF-8.
+const utf8Bytes = s => Array.from(new TextEncoder().encode(s), b => String.fromCharCode(b)).join("");
+const unescaped = b => b.replace(/%([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+const escaped = (b, unsafe) => b.replace(unsafe, c => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
+// canonicalHost is a host and port, lower case, its non-ASCII letters
+// escaped: "bücher.example" and "b%C3%BCcher.example" are one site. "" is
+// one Go refuses.
+function canonicalHost(scheme, host) {
+  const web = /^https?$/.test(scheme), v6 = /^\[([^\[\]%]*)(%25[^\[\]]*)?\](:\d*)?$/.exec(host);
+  if (v6) {
+    try { new URL("http://[" + v6[1] + "]"); } catch { return ""; }
+  } else if (!(web ? /^[^:\[]*(:\d*)?$/ : /^[^\[]*?(:\d*)?$/).test(host) || (host.includes(":") && !/:\d*$/.test(host)) ||
+    /[^\w\-.~!$&'()*+,;=:\]<>"%\x80-\uffff]|%(?!25|[89a-f][0-9a-f])/i.test(host)) return "";
+  const lower = [...new TextDecoder().decode(Uint8Array.from(unescaped(utf8Bytes(host)), c => c.charCodeAt(0)))]
+    .map(c => c === "\u0130" ? "i" : c.toLowerCase()).join("");
+  const port = { http: /:80$/, https: /:443$/ }[scheme];
+  return escaped(utf8Bytes(port ? lower.replace(port, "") : lower), /[^\w\-.~!$&'()*+,;=:\[\]<>"]/g);
+}
+// canonicalUser is a user name and password, with the @ after them: "" for
+// none, null for what Go refuses.
+function canonicalUser(user) {
+  if (!user) return "";
+  if (/[^\w\-.:~!$&'()*+,;=%@]|%(?![0-9a-f]{2})/i.test(user)) return null;
+  const [, name, password = ""] = /^([^:]*)(:.*)?@$/.exec(user);
+  const part = s => escaped(unescaped(s), /[^\w\-.~$&+,;=]/g);
+  return part(name) + (password && ":" + part(password.slice(1))) + "@";
+}
+// canonicalPath is a path less its last slashes, escaped as Go writes it: as
+// it came when that is valid and nothing was cut, else escaped again.
+function canonicalPath(path) {
+  const raw = utf8Bytes(path), decoded = unescaped(raw), cut = decoded.replace(/\/+$/, "");
+  if (cut === decoded && /^[\w\-.~$&+,\/:;=@!'()*\[\]%]*$/.test(raw)) return raw;
+  return escaped(cut, /[^\w\-.~$&+,\/:;=@]/g);
+}
 // seen marks what cannot be seen in an address (a space, a direction mark)
 // by its code point: as a percent escape it would read as one already there.
 // The mark's own ⟨ is marked too, so two addresses never come out the same.
@@ -75,6 +127,19 @@ const QUOTE = {
   snippetFound: ["warn", "~ Quote found in search snippet", "The wording matches only the saved search-result excerpt. The full page was not retrieved."],
   snippetMissing: ["bad", "✗ Quote not found in search snippet", "The wording could not be matched to the saved excerpt. The full page was not retrieved."],
   nopage: ["bad", "∅ No source text to check", "No retrieved source text is available to verify this quote."],
+};
+// How a page chosen from an earlier run went when the run tried to read it
+// again, in drsh's own words (revisitTags, revisitWhy, internal/ui).
+const REVISIT = {
+  read: ["ok", "✓ Read", ""],
+  gone: ["bad", "✗ Gone", ""],
+  refused: ["bad", "✗ Refused", ""],
+  unreadable: ["bad", "✗ Unreadable", ""],
+  out_of_scope: ["off", "∅ Out of scope", "outside the domain list, not read"],
+  target_rejected: ["bad", "✗ Target rejected", ""],
+  duplicate: ["off", "∅ Duplicate", "chosen twice, read once"],
+  budget_skipped: ["off", "∅ Budget skipped", "past the run's page budget, not read"],
+  cancelled: ["off", "∅ Cancelled", "stopped"],
 };
 const OUTCOME = { complete: ["ok", "✓ Complete"], incomplete: ["warn", "Incomplete"], failed: ["bad", "✗ Failed"], cancelled: ["off", "Cancelled"] };
 function tag([cls, text]) { return el("span", "tag " + cls, text); }

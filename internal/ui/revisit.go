@@ -350,19 +350,22 @@ func revisitLine(out RevisitOutcome) string {
 			line += ", now at " + tools.DomainOf(out.ReadURL)
 		}
 		return line + textLine(out)
-	case RevisitDuplicate:
-		return "revisit " + page + ": chosen twice, read once"
-	case RevisitBudgetSkipped:
-		return "revisit " + page + ": past the run's page budget, not read"
-	case RevisitCancelled:
-		return "revisit " + page + ": stopped"
-	case RevisitOutOfScope:
-		return "revisit " + page + ": outside the domain list, not read"
+	case RevisitDuplicate, RevisitBudgetSkipped, RevisitCancelled, RevisitOutOfScope:
+		return "revisit " + page + ": " + revisitWhy[out.Outcome]
 	}
 	if out.Code != "" {
 		return "revisit " + page + ": " + strings.ReplaceAll(out.Outcome, "_", " ") + " (" + out.Code + ")"
 	}
 	return "revisit " + page + ": " + strings.ReplaceAll(out.Outcome, "_", " ")
+}
+
+// revisitWhy says why a page was not read, for the outcomes that are not
+// the page's own doing. The audits say it in the same words.
+var revisitWhy = map[string]string{
+	RevisitDuplicate:     "chosen twice, read once",
+	RevisitBudgetSkipped: "past the run's page budget, not read",
+	RevisitCancelled:     "stopped",
+	RevisitOutOfScope:    "outside the domain list, not read",
 }
 
 // textLine is a read's comparison with the saved text, in the activity's

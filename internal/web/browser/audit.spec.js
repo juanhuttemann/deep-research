@@ -1,5 +1,6 @@
 // The serve page's Audit view of a finished run, opened from a saved .json
 // that this file answers for: nothing reaches a network or a drsh.
+import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import { pageHTML, staticFile } from "./page.js";
 
@@ -309,3 +310,94 @@ test("a figure left out of Key figures keeps its value in the audit and says why
   await expect(cards.nth(1)).toContainText("8 species");
   await expect(cards.nth(1).locator(".why")).toHaveCount(0);
 });
+
+// How the pages chosen from earlier runs went (meta.revisits).
+const revisits = [
+  { id: "a1.a", url: urls.query, run_date: "2026-03-04T12:00:00Z", outcome: "read", text: "same" },
+  { id: "a1.b", url: "https://www.tides.example/old", read_url: urls.barnacles, run_date: "2026-03-04T12:00:00Z", outcome: "read", text: "differs" },
+  // Cited with a last slash, which drsh does not record as a redirect.
+  { id: "a1.c", url: "https://www.tides.example/species/anemones", outcome: "read", text: "not_comparable", text_reason: "saved_snippet" },
+  { id: "a1.d", url: "https://www.tides.example/uncited", outcome: "read", text: "not_comparable", text_reason: "reader_unknown", saved_reader: "direct/3", reader: "liteparse" },
+  { id: "a1.e", url: "https://www.tides.example/lost", outcome: "gone", code: "http404" },
+  { id: "a1.f", url: "https://www.tides.example/shut", outcome: "refused", code: "challenge" },
+  { id: "a1.g", url: "https://www.tides.example/late", outcome: "budget_skipped" },
+  { id: "a1.h", url: urls.query, outcome: "duplicate" },
+  { id: "a1.i", url: "https://other.example/<b>x</b>", outcome: "out_of_scope" },
+  { id: "a1.j", url: "https://www.tides.example/new", outcome: "a_later_one" },
+];
+
+test("the audit lists how each revisited page went, in the order chosen", async ({ page }) => {
+  await openAudit(page, { ...saved, revisits });
+  await expect(page.locator("#revisits-wrap h2")).toHaveText("Revisited pages 10");
+  const unknown = "earlier run: date unknown";
+  const rows = await page.locator("#revisits .row").evaluateAll(rs => rs.map(r =>
+    [r.querySelector(".tag").textContent, r.querySelector(".txt").firstChild.textContent, ...[...r.querySelectorAll(".sub")].map(s => s.textContent)]));
+  expect(rows).toEqual([
+    ["✓ Read", urls.query, "earlier run: 2026-03-04", "the extracted text matches the saved capture"],
+    ["✓ Read", "https://www.tides.example/old", "now at " + urls.barnacles, "earlier run: 2026-03-04", "the extracted text differs from the saved capture"],
+    ["✓ Read", "https://www.tides.example/species/anemones", unknown, "not compared with the saved capture (saved snippet)"],
+    ["✓ Read", "https://www.tides.example/uncited", unknown,
+      "not compared: saved by built-in page reader (direct/3), read now by liteparse; only two reads by the built-in page reader are compared"],
+    ["✗ Gone (http404)", "https://www.tides.example/lost", unknown],
+    ["✗ Refused (challenge)", "https://www.tides.example/shut", unknown],
+    ["∅ Budget skipped", "https://www.tides.example/late", unknown, "past the run's page budget, not read"],
+    ["∅ Duplicate", urls.query, unknown, "chosen twice, read once"],
+    ["∅ Out of scope", "https://other.example/<b>x</b>", unknown, "outside the domain list, not read"],
+    ["? Outcome unknown", "https://www.tides.example/new", unknown],
+  ]);
+  await expect(page.locator("#revisits b")).toHaveCount(0);
+});
+
+test("a revisited page that was read opens its saved text, and no other does", async ({ page }) => {
+  await openAudit(page, { ...saved, revisits });
+  const inspector = page.locator("#inspector");
+  await expect(page.locator("#revisits button")).toHaveCount(3);
+  await page.locator("#revisits button").nth(0).click();
+  await expect(inspector.locator("pre.page")).toHaveText(quote);
+  // Moved, and saved under another spelling: the source as the run cites it.
+  await page.locator("#revisits button").nth(1).click();
+  await expect(inspector.locator(".src.cited a")).toHaveAttribute("href", urls.barnacles);
+  await page.locator("#revisits button").nth(2).click();
+  await expect(inspector.locator(".src.cited a")).toHaveAttribute("href", urls.slash);
+});
+
+// drsh takes these for one page, so the revisit names no read_url.
+for (const [chosen, cited] of [
+  ["https://www.tides.example/wiki/Café", "https://www.tides.example/wiki/Caf%C3%A9"],
+  ["https://www.tides.example/wiki/Caf%C3%A9", "https://www.tides.example/wiki/Café"],
+  ["https://www.tides.example/north shore", "https://www.tides.example/north%20shore/"],
+  ["https://bücher.example/tides", "https://b%C3%BCcher.example/tides"],
+  ["https://b%C3%BCcher.example/tides", "https://Bücher.example/tides"],
+]) {
+  test(`a revisit of ${chosen} opens the text saved as ${cited}`, async ({ page }) => {
+    await openAudit(page, { ...saved, citations: [{ title, url: cited, status: "ok", cited: true }], pages: { [cited]: quote },
+      revisits: [{ url: chosen, outcome: "read", text: "same" }] });
+    await page.locator("#revisits button").click();
+    await expect(page.locator("#inspector pre.page")).toHaveText(quote);
+  });
+}
+
+test("the page knows one address from another as drsh does", async ({ page }) => {
+  // tools.CanonicalURL is held to the same table.
+  const table = JSON.parse(readFileSync(new URL("testdata/canonical-urls.json", import.meta.url), "utf8"));
+  await openAudit(page);
+  expect(await page.evaluate(us => us.map(u => [u, canonicalURL(u)]), table.map(([u]) => u))).toEqual(table);
+});
+
+test("a run that revisited nothing has no Revisited pages, even after one that did", async ({ page }) => {
+  await openAudit(page, { ...saved, revisits });
+  await expect(page.locator("#revisits-wrap")).toBeVisible();
+  await page.route("**/old.json", route => route.fulfill({ json: route.request().url().includes("/api/revision/") ? { html: "<p>Old.</p>" } : saved }));
+  await page.evaluate(() => loadAudit("old.json"));
+  await expect(page.locator("#revisits-wrap")).toBeHidden();
+  await expect(page.locator("#revisits .row")).toHaveCount(0);
+});
+
+for (const width of [1200, 390]) {
+  test(`revisited pages fit the audit at ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openAudit(page, { ...saved, revisits: [...revisits, { url: long, outcome: "read", read_url: long + "winter", text: "same" }] });
+    for (const over of await page.locator("#revisits .row, #revisits .sub").evaluateAll(ns => ns.map(n => n.scrollWidth - n.clientWidth))) expect(over).toBeLessThanOrEqual(0);
+    await page.locator("#revisits-wrap").screenshot({ path: info.outputPath(`revisits-${width}.png`) });
+  });
+}

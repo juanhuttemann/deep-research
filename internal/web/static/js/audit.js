@@ -115,6 +115,7 @@ function renderAudit() {
     const li = el("li"); li.append(b); srcs.append(li);
   }
   $("c-srcs").textContent = (meta.citations || []).length;
+  auditRevisits(meta.revisits);
   auditFigures(a);
   auditSearches(a);
   auditStages(meta.stages);
@@ -135,6 +136,51 @@ function renderAudit() {
     stat(supported + "/" + (a.claims || []).length, "claims supported"),
     stat(fetched + "/" + (meta.citations || []).length, "sources fetched in full"));
   placeholder();
+}
+// auditRevisits is how each page the reader chose to read again went, in the
+// order chosen (auditWriter.revisits). A page read opens its saved text; the
+// others have none.
+function auditRevisits(revisits) {
+  const rs = Array.isArray(revisits) ? revisits.filter(r => r && typeof r === "object") : [];
+  $("revisits").replaceChildren(...rs.map(r => {
+    const [cls, label, why] = REVISIT[r.outcome] || ["off", "? Outcome unknown", ""], url = r.url || "";
+    const saved = r.outcome === "read" ? savedAs(r.read_url || url) : null;
+    const row = el(saved == null ? "div" : "button", "row" + (saved == null ? " static" : "")), txt = el("span", "txt", seen(url));
+    row.title = url;
+    // Full addresses: a page not read is in no list of sources to tell it by.
+    for (const line of [r.read_url && "now at " + seen(r.read_url), "earlier run: " + runDay(r.run_date), r.outcome === "read" ? comparedText(r) : why])
+      if (line) txt.append(el("span", "sub addr", line));
+    row.append(tag([cls, label + (r.code ? " (" + r.code + ")" : "")]), txt);
+    if (saved != null) { row.dataset.page = saved; row.onclick = () => showPage(saved, null, false, row); }
+    const li = el("li"); li.append(row);
+    return li;
+  }));
+  $("c-revisits").textContent = rs.length || "";
+  $("revisits-wrap").hidden = !rs.length;
+}
+// savedAs is the address the run saved a page's text or citation under,
+// null for a page it saved neither of. It can differ from the one asked for
+// by a last slash or an escape, which drsh does not record as a redirect.
+function savedAs(url) {
+  const all = [...Object.keys(meta.pages || {}), ...(meta.citations || []).map(c => c.url)];
+  return all.find(u => u === url) ?? all.find(u => canonicalURL(u) === canonicalURL(url)) ?? null;
+}
+// runDay is a run's day here, as the terminal writes it.
+function runDay(iso) {
+  const d = new Date(iso || NaN), two = n => String(n).padStart(2, "0");
+  return isNaN(d) ? "date unknown" : d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
+}
+// comparedText is a read page's text next to the text the earlier run saved,
+// in drsh's words (textLine and notCompared, internal/ui/revisit.go): what
+// was extracted, never whether the page changed.
+function comparedText(r) {
+  if (r.text === "same") return "the extracted text matches the saved capture";
+  if (r.text === "differs") return "the extracted text differs from the saved capture";
+  if (r.text !== "not_comparable") return "";
+  const by = n => n.startsWith("direct/") ? "built-in page reader (" + n + ")" : n;
+  const which = { reader_unknown: "the built-in page reader", reader_differs: "the same version of the built-in page reader" }[r.text_reason];
+  if (!which || !r.reader || !r.saved_reader) return "not compared with the saved capture (" + (r.text_reason || "").replaceAll("_", " ") + ")";
+  return "not compared: saved by " + by(r.saved_reader) + ", read now by " + by(r.reader) + "; only two reads by " + which + " are compared";
 }
 // auditFigures is how each figure in the report's Key figures was worked
 // out, what could not be, and what was left out of it: the report gives the figures, the audit the
