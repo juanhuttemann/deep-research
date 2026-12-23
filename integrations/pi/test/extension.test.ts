@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
@@ -411,6 +411,66 @@ test("/research-resume continues the last stopped run from its checkpoint", asyn
 				await stop("", ctx);
 				await ended(2);
 			}
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// With nothing of its own to resume, a session said so and left the user to
+// find the checkpoint's path outside Pi.
+test("/research-resume lists stopped runs when the session has none to resume", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-resume-pick-"));
+	const log = join(dir, "args.log");
+	const runs = join(dir, "runs");
+	const save = (name: string, question: string, at: number) => {
+		mkdirSync(join(runs, name), { recursive: true });
+		const path = join(runs, name, "run.abc.partial.json");
+		writeFileSync(path, JSON.stringify({ question, plan: [{ name: "Benchmarks" }] }));
+		utimesSync(path, at, at);
+		return path;
+	};
+	try {
+		await withEnv({ FAKE_QUESTIONS: "none", FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: runs }, async () => {
+			const f = await load(fakeDrsh);
+			let sent = 0;
+			f.pi.sendMessage = () => void sent++;
+			let choose: (options: string[]) => string | undefined = () => undefined;
+			const { ctx, seen } = uiCtx(f, (title, options) => (title === "Stopped research runs" ? choose(options) : undefined));
+			const resume = f.commands.get("research-resume")!.handler;
+			const resumed = () => logged(log).flatMap((a) => a.filter((x) => x.startsWith("--resume=")));
+			const ended = async (n: number) => {
+				const deadline = Date.now() + 10000;
+				while (sent < n && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+				assert.equal(sent, n, "the resumed run did not end");
+			};
+
+			await resume("", ctx);
+			assert.ok(f.notes.some((n) => n.includes(`No research run in this session yet, and no stopped runs were found in ${runs}; /research-resume <checkpoint path>`)), JSON.stringify(f.notes));
+			assert.deepEqual(seen.titles, [], "an empty list was shown");
+
+			const old = save("a", "Is Go faster?", 1000);
+			save("b", "Is Rust faster?", 2000);
+			await resume("", ctx);
+			assert.deepEqual(seen.options.get("Stopped research runs")?.[0].map((o) => o.replace(/^\S+ \S+ {2}/, "")), ["Is Rust faster?", "Is Go faster?"]);
+			assert.deepEqual(resumed(), [], "closing the list still resumed");
+
+			choose = (options) => options[1];
+			await resume("", ctx);
+			await ended(1);
+			assert.deepEqual(resumed(), [`--resume=${old}`]);
+
+			// That run completed, so the session's last run has nothing left:
+			// the list is back.
+			await resume("", ctx);
+			await ended(2);
+			assert.equal(seen.options.get("Stopped research runs")?.length, 3);
+
+			// A path given is resumed with no list.
+			await resume(old, ctx);
+			await ended(3);
+			assert.equal(seen.options.get("Stopped research runs")?.length, 3);
+			assert.deepEqual(resumed(), Array(3).fill(`--resume=${old}`));
 		});
 	} finally {
 		rmSync(dir, { recursive: true, force: true });

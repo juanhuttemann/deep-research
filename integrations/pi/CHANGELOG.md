@@ -15,6 +15,9 @@ notice when a session starts. Versions before 0.3.0 are listed under
   reader of each page read again from an earlier run.
 - A run's live view shows the estimated cost beside the tokens when drsh knows
   the model's price.
+- `/research-resume` with nothing to resume in the session (a new one, or its
+  last run finished) lists the stopped runs saved by any session, newest
+  first, for you to pick one. It used to ask for the checkpoint's path.
 
 ### Fixed
 

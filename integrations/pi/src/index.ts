@@ -22,7 +22,7 @@ import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, ru
 import type { Question } from "./events.ts";
 import { perTopic, planLines, planRows, planView, subTopicNames, tooMany, withSubTopics, type Plan } from "./plan.ts";
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
-import { declined, ownUsage, research, settingUpSearch, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
+import { declined, ownUsage, research, settingUpSearch, stoppedRows, stoppedRuns, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
 import { runPlain } from "./runner.ts";
 import { accept, configuredSearxng, doctorText, hasSearchOnly, neverAgain, offerText, parseSearchSource, parseVersion, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
 import {
@@ -1914,16 +1914,32 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		handler: (args, ctx) => claimForCommand(ctx, (abort) => researchCommand(args, ctx, abort)),
 	});
 
+	// pickStopped is the checkpoint the user picks among the stopped runs in
+	// the runs folder, whichever session ran them; undefined when they closed
+	// the list, or there is none, which a notice says after why.
+	async function pickStopped(ctx: ExtensionContext, why: string, signal: AbortSignal): Promise<string | undefined> {
+		const runs = await stoppedRuns(reportsRoot(), signal);
+		if (signal.aborted) return undefined;
+		if (!runs.length) {
+			ctx.ui.notify(`${why}, and no stopped runs were found in ${reportsRoot()}; /research-resume <checkpoint path> resumes another`, "info");
+			return undefined;
+		}
+		const rows = stoppedRows(runs);
+		const pick = await pickFiltered(ctx, "Stopped research runs", rows, signal);
+		return pick === undefined || signal.aborted ? undefined : runs[rows.indexOf(pick)]?.path;
+	}
+
 	pi.registerCommand("research-resume", {
-		description: "Resume the last stopped research run, or the checkpoint given",
+		description: "Resume the last stopped research run, one picked from earlier sessions, or the checkpoint given",
 		handler: (args, ctx) =>
 			claimForCommand(ctx, async (abort) => {
-				const checkpoint = args.trim() || lastRun?.checkpoint;
-				if (checkpoint) {
+				const resume = async (checkpoint: string) => {
 					const model = await resumeOn(ctx, resumeModel(ctx, checkpoint), abort.signal);
 					if (model === false) return undefined;
 					return { running: backgroundRun(ctx, abort, { kind: "resume", checkpoint }, model) };
-				}
+				};
+				const checkpoint = args.trim() || lastRun?.checkpoint;
+				if (checkpoint) return resume(checkpoint);
 				// Stopped before its plan: nothing was spent and drsh kept no
 				// checkpoint, so it is asked again as it was, settings and
 				// answers included, with the plan to review.
@@ -1932,11 +1948,11 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 					if (model === false) return undefined;
 					return { running: backgroundRun(ctx, abort, { kind: "new", run: structuredClone(lastRun.request), review: true }, model) };
 				}
-				// Only the last run is resumed: one that ended after a
-				// stopped run superseded it.
+				// Only the last run is resumed unasked: one that ended after a
+				// stopped run superseded it. The rest are the user's to pick.
 				const why = lastRun ? `The last research run (${lastRun.status}) left nothing to resume` : "No research run in this session yet";
-				ctx.ui.notify(`${why}; /research-resume <checkpoint path> resumes another`, "info");
-				return undefined;
+				const picked = await pickStopped(ctx, why, abort.signal);
+				return picked ? resume(picked) : undefined;
 			}),
 	});
 

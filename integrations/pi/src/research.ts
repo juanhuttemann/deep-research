@@ -4,7 +4,7 @@
 // to ask (clarify off, instant), so this knows no setting by name.
 
 import { existsSync } from "node:fs";
-import { readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { lstat, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { newRunArgs, planRunArgs, refineArgs, resumeArgs, type Answer, type NewRun } from "./args.ts";
 import { initialState, reduce, type Question } from "./events.ts";
@@ -309,6 +309,54 @@ async function checkpointLeft(c: Call): Promise<string | undefined> {
 function resumable(raw: unknown): boolean {
 	const t = raw as { question?: unknown; plan?: unknown } | null | undefined;
 	return typeof t?.question === "string" && t.question.trim() !== "" && Array.isArray(t.plan) && t.plan.length > 0;
+}
+
+// StoppedRun is a checkpoint found in the runs folder: its question, and
+// when it was last saved (ms).
+export interface StoppedRun {
+	path: string;
+	question: string;
+	saved: number;
+}
+
+// stoppedRuns is the checkpoints under root, one folder deep as the
+// extension saves them, newest first: what a new session, or one whose last
+// run finished, can resume. A file that is not a checkpoint drsh can resume
+// from is passed over, as is a link, which drsh refuses. A run going in
+// another session is listed too: the lock file beside a checkpoint outlives
+// its run and only the OS lock on it, which Node cannot test, says the run
+// is going. drsh tests it and refuses that resume.
+export async function stoppedRuns(root: string, signal?: AbortSignal): Promise<StoppedRun[]> {
+	const out: StoppedRun[] = [];
+	const folders = await readdir(root, { withFileTypes: true }).catch(() => []);
+	for (const dir of folders.filter((d) => d.isDirectory())) {
+		const names = await readdir(join(root, dir.name)).catch(() => [] as string[]);
+		for (const name of names.filter((n) => n.endsWith(".partial.json"))) {
+			if (signal?.aborted) return [];
+			const path = join(root, dir.name, name);
+			const st = await lstat(path).catch(() => undefined);
+			if (!st?.isFile()) continue;
+			const raw = await readJSON(path);
+			if (resumable(raw)) out.push({ path, question: (raw as { question: string }).question, saved: st.mtimeMs });
+		}
+	}
+	return out.sort((a, b) => b.saved - a.saved);
+}
+
+// stoppedRows is a line for each run: when it was saved, in local time, and
+// its question on one line. The list gives back the line picked, so a line
+// already used is numbered.
+export function stoppedRows(runs: StoppedRun[]): string[] {
+	const two = (n: number) => String(n).padStart(2, "0");
+	const used = new Map<string, number>();
+	return runs.map((r) => {
+		const d = new Date(r.saved);
+		const when = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+		const question = r.question.replace(/[\s\p{Cc}]+/gu, " ").trim();
+		const n = (used.get(when + question) ?? 0) + 1;
+		used.set(when + question, n);
+		return `${when}${n > 1 ? ` (${n})` : ""}  ${question}`;
+	});
 }
 
 // outcome reads what a run's done line says it wrote.

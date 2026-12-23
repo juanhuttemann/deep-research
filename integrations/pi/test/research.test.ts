@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { progressLines, type ResearchDetails } from "../src/render.ts";
-import { research, type Hooks, type Request } from "../src/research.ts";
+import { research, stoppedRows, stoppedRuns, type Hooks, type Request } from "../src/research.ts";
 import { runJsonl } from "../src/runner.ts";
 import { fakeDrsh, plain, settings, tempDir } from "./helpers.ts";
 
@@ -330,4 +330,47 @@ test("a plan refined at its review runs as changed; a change that fails leaves i
 		if (mode === "fail") assert.equal(ran.cost?.model_calls, 3, JSON.stringify(ran));
 		assert.ok(c.argv().some((a) => a.includes("--refine=Memory use")));
 	}
+});
+
+// Only the session's last run could be resumed: a checkpoint left by another
+// session, or before a newer run, had to be found by hand.
+test("stopped runs are found in the runs folder, newest first, bad files passed over", async () => {
+	const root = tempDir("pi-dr-stopped-");
+	const plan = [{ name: "Benchmarks" }];
+	const save = (dir: string, name: string, body: string, at: number) => {
+		mkdirSync(join(root, dir), { recursive: true });
+		const path = join(root, dir, name);
+		writeFileSync(path, body);
+		utimesSync(path, at, at);
+		return path;
+	};
+	const old = save("a", "a.1.partial.json", JSON.stringify({ question: "older", plan }), 1000);
+	const late = save("b", "b.1.partial.json", JSON.stringify({ question: "newer", plan }), 2000);
+	// The lock file drsh leaves beside a stopped run does not hide it.
+	save("b", ".b.1.partial.json.lock", "", 2000);
+	save("c", "torn.partial.json", '{"question": "to', 3000);
+	save("c", "noplan.partial.json", JSON.stringify({ question: "q", plan: [] }), 3000);
+	save("c", "noquestion.partial.json", JSON.stringify({ plan }), 3000);
+	save("c", "null.partial.json", "null", 3000);
+	save("c", "run.json", JSON.stringify({ question: "finished", plan }), 3000);
+	save("d/deeper", "x.partial.json", JSON.stringify({ question: "too deep", plan }), 3000);
+	save(".", "root.partial.json", JSON.stringify({ question: "not in a folder", plan }), 3000);
+	mkdirSync(join(root, "c", "folder.partial.json"));
+	if (process.platform !== "win32") symlinkSync(old, join(root, "c", "link.partial.json"));
+	assert.deepEqual(await stoppedRuns(root), [
+		{ path: late, question: "newer", saved: 2_000_000 },
+		{ path: old, question: "older", saved: 1_000_000 },
+	]);
+	assert.deepEqual(await stoppedRuns(join(root, "missing")), []);
+	assert.deepEqual(await stoppedRuns(root, AbortSignal.abort()), []);
+});
+
+test("a stopped run's row is its local time and question on one line, no two alike", () => {
+	const saved = new Date(2026, 0, 2, 3, 4).getTime();
+	const run = (question: string) => ({ path: "p", question, saved });
+	assert.deepEqual(stoppedRows([run("Is Go\n\x1b faster?"), run("Is Go faster?"), run("Is Rust?")]), [
+		"2026-01-02 03:04  Is Go faster?",
+		"2026-01-02 03:04 (2)  Is Go faster?",
+		"2026-01-02 03:04  Is Rust?",
+	]);
 });

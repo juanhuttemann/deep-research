@@ -75,11 +75,24 @@ fact-checked. The depth's help says what a run does at each depth.
 | --- | --- |
 | `/research [flags] question` | Runs a research. |
 | `/research-stop` | Stops the run. |
-| `/research-resume [checkpoint]` | Continues a stopped, failed or incomplete run. |
+| `/research-resume [checkpoint]` | Continues a stopped, failed or incomplete run: the session's last one, or one you pick from a list ([below](#resuming-a-stopped-run)). |
 | `/research-model` | Picks the model runs use: Pi's current one (the default), another of Pi's, or drsh's own. |
 | `/research-confirm` | Picks when a run the agent starts asks you first. |
 | `/research-kb query` | Searches what earlier runs saved. Also `show <id>` and `check <question>`. |
 | `/research-doctor` | Checks the model, search and the scraper. |
+
+## Resuming a stopped run
+
+`/research-resume` continues the session's last run when it was stopped,
+failed or incomplete. When there is nothing to resume in the session (a new
+one, or its last run finished), it lists the stopped runs saved by any
+session, newest first, with when each was last saved and its question. Type
+to filter, Enter resumes one, Esc closes the list. A run from another session
+resumes on your default research model.
+
+The list can include a run still going in another Pi session; picking it
+fails with "checkpoint is in use by an active run" and leaves that run alone.
+`/research-resume <checkpoint>` resumes a checkpoint by its path.
 
 ## When the agent asks first
 
