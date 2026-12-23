@@ -214,6 +214,16 @@ main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
 .runs .stopped { display: flex; align-items: center; gap: 2ch; padding: 4px 0 4px 1ch; }
 .runs .stopped::before { content: "✗"; color: var(--yellow); }
 .runs .stopped .btn { flex-shrink: 0; }
+/* Beside its note, which never shrinks, a narrow screen leaves the title
+   little width or none: there it wraps in full, over the note and a
+   checkpoint's buttons. */
+@media (max-width: 820px) {
+  .runs a, .runs .stopped { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 2ch; }
+  .runs .stopped { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+  .runs .stopped::before { align-self: start; }
+  .runs .t { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; }
+  .runs .when { grid-column: 2; white-space: normal; }
+}
 
 /* ---- plan review ---- */
 .brief { max-width: 88ch; margin: 4vh auto 0; }

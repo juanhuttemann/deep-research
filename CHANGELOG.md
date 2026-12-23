@@ -37,6 +37,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   meanwhile, could not read them. The model is now checked first, as part of
   the reviewed plan's cost and caps. If the check fails, the answers stay on
   screen with the reason and images off, and can be sent again.
+- On a phone or another narrow screen, the runs listed on `drsh serve`'s start
+  screen showed little or none of their titles, only times and buttons. Each
+  title now shows in full, with its time, confidence and blocked count under
+  it. Interrupted and live runs read the same way.
 
 ## [0.71.0] - 2026-12-22
 
