@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -1999,5 +2000,200 @@ func TestPDFPicturesDoNotDisplaceASectionsFirstLine(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("excerpt misses %q:\n%s", want, got)
 		}
+	}
+}
+
+// lostLits are the ways lit does not start: its path is gone, or (npm's lit
+// is a "#!/usr/bin/env node" script) its Node is.
+func lostLits(t *testing.T) map[string]*LiteParse {
+	t.Helper()
+	lits := map[string]*LiteParse{
+		"path gone": {Path: filepath.Join(t.TempDir(), "gone", "lit"), MaxPages: 1, Timeout: time.Second},
+		"not found": {Path: "deep-research-no-such-lit", MaxPages: 1, Timeout: time.Second},
+	}
+	if runtime.GOOS != "windows" {
+		for _, mode := range []string{"nonode", "norun"} {
+			lit := fakeLitParser(t, mode)
+			lit.Env = append(os.Environ(), fakeLitEnv+"="+mode)
+			lits[mode] = lit
+		}
+	}
+	return lits
+}
+
+func widgetPDFServer(t *testing.T) *pdfServer {
+	t.Helper()
+	return newPDFServer(t, "application/pdf", buildTestPDF(t, "Widget", [][]string{{"BT /F1 12 Tf 72 720 Td (Widget output reached 412 units.) Tj ET"}}, false))
+}
+
+// litNotices has st log to a list of its lines about lit; the returned
+// function reads it.
+func litNotices(st *SearchTools) func() []string {
+	var mu sync.Mutex
+	var notices []string
+	st.SetLogger(func(m string) {
+		mu.Lock()
+		defer mu.Unlock()
+		if strings.Contains(m, "liteparse") {
+			notices = append(notices, strings.TrimSpace(m))
+		}
+	})
+	return func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(notices)
+	}
+}
+
+// A lit that did not start left every PDF to its search snippet, though the
+// built-in parser reads them with liteparse_path unset. The run says so once,
+// whichever of its readers met the failure, and not once per PDF.
+func TestLostLitLeavesPDFsToTheBuiltInParser(t *testing.T) {
+	for name, lit := range lostLits(t) {
+		t.Run(name, func(t *testing.T) {
+			server := widgetPDFServer(t)
+			reader := func() *DirectClient {
+				c := publicDirect(server.Server, lit)
+				c.BuiltinPDF = DefaultDirectPDF()
+				return c
+			}
+			var results []map[string]any
+			for _, u := range []string{"a", "b", "c"} {
+				results = append(results, map[string]any{"title": "Widget", "url": "http://public.example/" + u + ".pdf", "content": "Search snippet"})
+			}
+			sx := newSearXNGServer(t, results)
+			st := &SearchTools{Engine: NewSearXNGClient(sx.URL, time.Second), Scraper: reader(), Direct: reader(), MaxURLsPerQuery: 3, ScrapeParallelism: 3}
+			notices := litNotices(st)
+			got, err := st.Search(context.Background(), "widget", nil)
+			if err != nil || len(got.Findings) != 3 {
+				t.Fatalf("results %+v, err %v; want 3 findings", got, err)
+			}
+			for _, f := range got.Findings {
+				if f.Reader != ReaderDirectPDF || !strings.Contains(f.Content, "412 units") {
+					t.Errorf("finding %+v", f)
+				}
+			}
+			for _, read := range []func(context.Context, string) (*SearchFinding, SourceSignal){st.Revisit, st.ReadLinked} {
+				if f, sig := read(context.Background(), "http://public.example/again.pdf"); f == nil || f.Reader != ReaderDirectPDF {
+					t.Errorf("read again %+v, signal %+v", f, sig)
+				}
+			}
+			said := notices()
+			if len(said) != 1 || !strings.HasPrefix(said[0], "liteparse did not start (") || !strings.HasSuffix(said[0], "); PDFs read with the built-in reader") {
+				t.Errorf("notices %q, want one", said)
+			}
+		})
+	}
+}
+
+// doctor --pdf, and the read of a URL a model names with no scraper: the
+// built-in parser reads the PDF and the reason lit did not is kept.
+func TestCheckPDFSaysLitDidNotStart(t *testing.T) {
+	for name, lit := range lostLits(t) {
+		reader := publicDirect(widgetPDFServer(t).Server, lit)
+		reader.BuiltinPDF = DefaultDirectPDF()
+		read, err := (&SearchTools{Named: reader}).CheckPDF(context.Background(), checkedPDF)
+		if err != nil || read.Page.Reader != ReaderDirectPDF || read.LiteParse == nil {
+			t.Errorf("%s: read %+v, err %v", name, read, err)
+			continue
+		}
+		// The missing program is named, without the control characters.
+		if want := "exit status 127: env: 'node': No such file or directory[2J"; name == "nonode" && read.LiteParse.Error() != "liteparse: "+want {
+			t.Errorf("reason %q, want %q", read.LiteParse, want)
+		}
+	}
+}
+
+// Beside another scraper a lost lit leaves PDFs to that scraper, as with
+// liteparse_path unset; the notice names it.
+func TestLostLitBesideAScraperIsSaidOnce(t *testing.T) {
+	for name, lit := range lostLits(t) {
+		sc := &scrapeRecorder{}
+		st := &SearchTools{Scraper: sc, PDFs: publicDirect(widgetPDFServer(t).Server, lit)}
+		notices := litNotices(st)
+		for _, u := range []string{"http://public.example/a.pdf", "http://public.example/b.pdf"} {
+			if page, err := st.body(context.Background(), SearchResult{URL: u}); err != nil || page.Reader != ReaderFirecrawl {
+				t.Errorf("%s: page %+v, err %v", name, page, err)
+			}
+		}
+		if said := notices(); len(said) != 1 || !strings.HasSuffix(said[0], "; PDFs read with "+sc.Name()) {
+			t.Errorf("%s: notices %q", name, said)
+		}
+	}
+}
+
+// Only a lit that did not start is replaced: one that failed on the file or
+// ran out of time is the PDF's failure, and a stopped run starts no other
+// parser and says nothing.
+func TestBuiltInParserDoesNotReplaceALitThatRan(t *testing.T) {
+	server := widgetPDFServer(t)
+	parse := func(ctx context.Context, lit *LiteParse) error {
+		c := publicDirect(server.Server, lit)
+		c.BuiltinPDF = &DirectPDF{extract: func(context.Context, []byte, int) (string, string, error) {
+			t.Error("the built-in parser was started")
+			return "", "text", nil
+		}}
+		st := &SearchTools{}
+		st.SetLogger(func(m string) { t.Errorf("logged %q", m) })
+		_, _, _, err := c.parsePDF(st.withLitNotice(ctx), inventedPDF)
+		return err
+	}
+	for mode, want := range map[string]string{"fail": "invalid PDF format", "slow": "gave up after"} {
+		lit := fakeLitParser(t, mode)
+		if mode == "slow" {
+			lit.Timeout = 300 * time.Millisecond
+		}
+		if err := parse(context.Background(), lit); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want %q", mode, err, want)
+		}
+	}
+	stopped, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, lit := range lostLits(t) {
+		if err := parse(stopped, lit); !errors.Is(err, context.Canceled) {
+			t.Errorf("%s, stopped: err = %v", name, err)
+		}
+	}
+}
+
+// The --domains check reads sample pages before the run has a log: with the
+// live UI and --jsonl its lines are dropped, and a sampled PDF used up the
+// run's one notice there. The run's own first PDF read says it, once.
+func TestDomainCheckLeavesTheLostLitNoticeToTheRun(t *testing.T) {
+	for _, reader := range []string{"the built-in reader", ScraperFirecrawl} {
+		t.Run(reader, func(t *testing.T) {
+			server := widgetPDFServer(t)
+			pdfs := publicDirect(server.Server, &LiteParse{Path: "deep-research-no-such-lit", MaxPages: 1, Timeout: time.Second})
+			sx := newSearXNGServer(t, []map[string]any{
+				{"title": "Widget", "url": "http://public.example/a.pdf", "content": "Search snippet"},
+				{"title": "Widget", "url": "http://public.example/b.pdf", "content": "Search snippet"},
+			})
+			st := &SearchTools{Engine: NewSearXNGClient(sx.URL, time.Second), MaxURLsPerQuery: 3, ScrapeParallelism: 2}
+			if reader == ScraperFirecrawl {
+				st.Scraper, st.PDFs = &scrapeRecorder{}, pdfs
+			} else {
+				pdfs.BuiltinPDF = DefaultDirectPDF()
+				st.Scraper = pdfs
+			}
+			dropped := litNotices(st)
+			if checks := st.CheckDomains(context.Background(), []string{"public.example"}); !checks[0].Usable() || server.hits.Load() == 0 {
+				t.Fatalf("the check read no PDF: %+v, %d downloads", checks, server.hits.Load())
+			}
+			var mu sync.Mutex
+			var said []string
+			ctx := WithSearchLog(context.Background(), func(m string) {
+				mu.Lock()
+				defer mu.Unlock()
+				if strings.Contains(m, "liteparse") {
+					said = append(said, m)
+				}
+			})
+			if _, err := st.Search(ctx, "widget", nil); err != nil {
+				t.Fatal(err)
+			}
+			if len(said) != 1 || !strings.HasSuffix(said[0], "; PDFs read with "+reader) || len(dropped()) != 0 {
+				t.Errorf("run said %q, check said %q; want one notice, in the run", said, dropped())
+			}
+		})
 	}
 }

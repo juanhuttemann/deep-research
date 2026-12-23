@@ -181,7 +181,8 @@ max_cost_usd: 0
 # URL path ends in .pdf, and that scraper reads the rest and any PDF LiteParse
 # could not. Install: npm install -g @llamaindex/liteparse (Node 18 or later).
 # Up to liteparse_max_pages pages are read, and a PDF lit has not finished in
-# liteparse_timeout keeps its snippet, or goes to that other scraper.
+# liteparse_timeout keeps its snippet, or goes to that other scraper. If lit
+# cannot start, PDFs are read as if liteparse_path were unset.
 # LITEPARSE_PATH overrides the path.
 # docs/services.md has the details.
 # liteparse_path: lit

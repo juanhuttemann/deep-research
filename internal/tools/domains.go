@@ -210,6 +210,9 @@ func (c DomainCheck) Line() string {
 	return c.Status + " — " + c.Detail
 }
 
+// domainCheckKey marks the reads CheckDomains makes (see noteLitDown).
+type domainCheckKey struct{}
+
 // CheckDomains proves each domain works before a run spends a model call on
 // it: a search scoped to the domain must find pages there, and the first of
 // them must be readable through the scraper (or come with its text, on Exa
@@ -219,7 +222,7 @@ func (s *SearchTools) CheckDomains(ctx context.Context, domains []string) []Doma
 	// --domains never stores it: its reads are held to the list it is given,
 	// so a listed result that redirects off it is not proved readable by an
 	// unlisted site's page (see holdToDomains).
-	ctx = holdToDomains(ctx, domains)
+	ctx = context.WithValue(holdToDomains(ctx, domains), domainCheckKey{}, true)
 	out := make([]DomainCheck, len(domains))
 	sem := make(chan struct{}, max(s.ScrapeParallelism, 1))
 	var wg sync.WaitGroup

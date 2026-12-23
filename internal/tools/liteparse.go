@@ -10,9 +10,11 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // ReaderLiteParse names a PDF's text read by LiteParse's lit command. It is
@@ -77,7 +79,10 @@ func (p *LiteParse) Parse(parent context.Context, pdf []byte) (string, error) {
 	defer cancel()
 	bin, err := LookPathIn(p.Path, p.Env)
 	if err != nil {
-		return "", fmt.Errorf("liteparse: %w", err)
+		if perr := parent.Err(); perr != nil {
+			return "", perr
+		}
+		return "", &litStartError{err}
 	}
 	cmd := exec.CommandContext(ctx, bin, "parse", "-", "--format", "markdown", "--no-ocr",
 		"--image-mode", "off", "--max-pages", strconv.Itoa(p.MaxPages))
@@ -85,7 +90,7 @@ func (p *LiteParse) Parse(parent context.Context, pdf []byte) (string, error) {
 	cmd.Stdin = bytes.NewReader(pdf)
 	out, stderr := &cappedBuffer{limit: litOutputLimit}, &cappedBuffer{limit: 4 << 10}
 	cmd.Stdout, cmd.Stderr = out, stderr
-	err = runTree(cmd)
+	started, err := runTree(cmd)
 	// The caller's stop is returned as it is: a search waiting on this
 	// read (scrapeShared) retries a read its leader's cancel or deadline
 	// ended, and the killed process's exit error or the timeout message
@@ -98,6 +103,12 @@ func (p *LiteParse) Parse(parent context.Context, pdf []byte) (string, error) {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return "", fmt.Errorf("liteparse: gave up after %s", p.Timeout)
 	}
+	if err != nil && !started {
+		return "", &litStartError{err}
+	}
+	if neverRan(err) {
+		return "", &litStartError{fmt.Errorf("%w%s", err, firstLine(stderr.String()))}
+	}
 	if err != nil {
 		return "", fmt.Errorf("liteparse: %w%s", err, litMessage(stderr.String()))
 	}
@@ -105,6 +116,42 @@ func (p *LiteParse) Parse(parent context.Context, pdf []byte) (string, error) {
 		return "", errors.New("liteparse: output exceeds its limit")
 	}
 	return out.String(), nil
+}
+
+// litStartError is a lit that never ran, so its failure says nothing of the
+// PDF: another reader may still read it.
+type litStartError struct{ reason error }
+
+func (e *litStartError) Error() string { return "liteparse: " + e.reason.Error() }
+func (e *litStartError) Unwrap() error { return e.reason }
+
+// neverRan reports the exit codes a Unix shell or env gives for a command it
+// could not run (126) or find (127). npm's lit is a "#!/usr/bin/env node"
+// script: with its Node gone the script itself is found and started, and only
+// the code says that lit was not. Windows gives these codes no such meaning.
+func neverRan(err error) bool {
+	var exit *exec.ExitError
+	if runtime.GOOS == "windows" || !errors.As(err, &exit) {
+		return false
+	}
+	return exit.ExitCode() == 126 || exit.ExitCode() == 127
+}
+
+// firstLine is ": " and the first line of stderr, which names the program
+// that was missing, or "" when there is none. It is shown in the run's log,
+// so control characters are left out and its length is held.
+func firstLine(stderr string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(stderr), "\n")
+	line = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, line)
+	if line == "" {
+		return ""
+	}
+	return ": " + truncateUTF8Bare(line, 200)
 }
 
 // Version runs lit --version, for drsh doctor.
@@ -119,7 +166,7 @@ func (p *LiteParse) Version(ctx context.Context) (string, error) {
 	cmd.Env = p.Env
 	out := &cappedBuffer{limit: 4 << 10}
 	cmd.Stdout = out
-	if err := runTree(cmd); err != nil {
+	if _, err := runTree(cmd); err != nil {
 		return "", err
 	}
 	// A command that exits 0 and says nothing is not lit: doctor would
@@ -135,21 +182,22 @@ func (p *LiteParse) Version(ctx context.Context) (string, error) {
 // (see procTree): lit may be a wrapper, as npm's lit.cmd on Windows is,
 // whose parser is its child, and killing the wrapper alone left the parser
 // running after the timeout. The wait delay still bounds Wait should a
-// process the kill missed hold the pipes open.
-func runTree(cmd *exec.Cmd) error {
+// process the kill missed hold the pipes open. started is false when the
+// command never ran.
+func runTree(cmd *exec.Cmd) (started bool, err error) {
 	tree := prepareTree(cmd)
 	defer tree.release()
 	cmd.Cancel = func() error { return tree.kill(cmd.Process) }
 	cmd.WaitDelay = time.Second
 	if err := cmd.Start(); err != nil {
-		return err
+		return false, err
 	}
 	if err := tree.started(cmd.Process); err != nil {
 		_ = tree.kill(cmd.Process)
 		_ = cmd.Wait()
-		return err
+		return false, err
 	}
-	return cmd.Wait()
+	return true, cmd.Wait()
 }
 
 // killProcess kills p, which having already exited is no error.
@@ -231,7 +279,7 @@ func (c *DirectClient) routeDocument(ctx context.Context, target string, resp *h
 }
 
 // readPDF reads a PDF response's body under docLimit and hands it to LiteParse
-// when configured, or to the built-in pure-Go parser otherwise.
+// when configured, or to the built-in pure-Go parser otherwise (see parsePDF).
 func (c *DirectClient) readPDF(ctx context.Context, target string, resp io.Reader, kind string) (*ScrapedContent, error) {
 	if media, _, _ := mime.ParseMediaType(kind); media != "application/pdf" && media != "application/octet-stream" {
 		return nil, fmt.Errorf("%w: direct extraction does not support %q", errUnsupportedContentType, kind)
@@ -263,13 +311,22 @@ func (c *DirectClient) readPDF(ctx context.Context, target string, resp io.Reade
 	return &ScrapedContent{URL: target, Title: title, Content: truncateUTF8Bare(text, hostedContentLimit), Reader: reader}, nil
 }
 
+// parsePDF reads body with lit when it is set. A lit that did not start leaves
+// the PDF to the built-in parser: with the setting removed that one would have
+// read it, so a lit lost with its Node version was worse than none. One that
+// ran and failed, or timed out, is the PDF's failure and is returned.
 func (c *DirectClient) parsePDF(ctx context.Context, body []byte) (title, text, reader string, err error) {
 	if c.Docs != nil {
 		text, err = c.Docs.Parse(ctx, body)
-		if err != nil {
+		if err == nil {
+			return "", text, ReaderLiteParse, nil
+		}
+		var down *litStartError
+		if c.BuiltinPDF == nil || !errors.As(err, &down) {
 			return "", "", "", err
 		}
-		return "", text, ReaderLiteParse, nil
+		reportLitSkipped(ctx, err)
+		reportLitDown(ctx, down)
 	}
 	title, text, err = c.BuiltinPDF.Parse(ctx, body)
 	if err != nil {

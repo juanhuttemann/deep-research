@@ -103,8 +103,8 @@ func checkBrowser(ctx context.Context, cfg Config, browser *tools.Browser) Check
 }
 
 // checkPDF names what reads PDFs. With liteparse_path set it runs that
-// command: a wrong path is otherwise found only as PDFs quietly left to their
-// snippets. Unset, LiteParse is an option and never a warning, even when the
+// command: a wrong path is otherwise found only as one line in a run's log,
+// while another reader takes the PDFs. Unset, LiteParse is an option and never a warning, even when the
 // scraper cannot be set up: that failure is the scraper line's.
 func checkPDF(ctx context.Context, cfg Config) Check {
 	c := Check{Name: "pdf"}

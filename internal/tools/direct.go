@@ -27,12 +27,12 @@ import (
 type DirectClient struct {
 	HTTPClient *http.Client
 	// Docs reads the PDFs this client downloads with LiteParse; it takes
-	// precedence over BuiltinPDF when set. Its pages are named ReaderLiteParse,
+	// precedence over BuiltinPDF when set and able to start. Its pages are named ReaderLiteParse,
 	// never DirectReader, so the built-in HTML reader's pinned output does not
 	// change with it.
 	Docs *LiteParse
 	// BuiltinPDF reads PDFs with the built-in pure-Go fallback when Docs is
-	// nil, tagging pages ReaderDirectPDF. Left nil on NewDirectClient so bare
+	// nil or its lit did not start, tagging pages ReaderDirectPDF. Left nil on NewDirectClient so bare
 	// callers stay HTML-only unless opted in; newDirect, namedReader, and
 	// directReader set it by default.
 	BuiltinPDF *DirectPDF

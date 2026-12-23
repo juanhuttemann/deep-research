@@ -22,6 +22,13 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- When LiteParse's `lit` cannot be found or started, for example after the
+  Node version it was installed under is removed, PDFs are now read with the
+  built-in reader. Before, they kept only their search snippets. With
+  Firecrawl, Exa or Tavily as the scraper, that scraper still reads them. The
+  run's log says once that LiteParse did not start and why, `drsh doctor
+  --pdf` says so too, and `drsh doctor` still shows `✗ pdf`. The guide now
+  explains which path to save under fnm or nvm.
 - A revisited page whose text could not be compared said "reader unknown" even
   when both readers were known. It now names them: "saved by firecrawl, read
   now by liteparse; only two reads by the built-in page reader are compared".

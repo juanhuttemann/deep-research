@@ -16,13 +16,14 @@ var ErrNotPDF = errors.New("not a PDF: the URL serves a web page or another kind
 var errEmptyPDF = fmt.Errorf("%w: the PDF holds no text, as a scan holds none", errEmptyScrape)
 
 // litSkippedKey carries the function told why a PDF LiteParse was asked for
-// first went to the scraper.
+// first went to the scraper or the built-in parser.
 type litSkippedKey struct{}
 
 // PDFRead is one PDF's read by CheckPDF.
 type PDFRead struct {
 	Page *ScrapedContent
-	// LiteParse is why LiteParse, asked first, left the PDF to the scraper;
+	// LiteParse is why LiteParse, asked first, left the PDF to the scraper
+	// or, when it did not start, to the built-in parser;
 	// nil when it was not asked or read it.
 	LiteParse error
 }
@@ -71,7 +72,8 @@ func fromPDF(page *ScrapedContent, err error) bool {
 }
 
 // reportLitSkipped tells a CheckPDF waiting on ctx why LiteParse did not read
-// the PDF. A run asks for no reason: the scraper reads the page either way.
+// the PDF. A run asks for no reason, since the page is read either way; it
+// says only that lit did not start (noteLitDown).
 func reportLitSkipped(ctx context.Context, err error) {
 	report, ok := ctx.Value(litSkippedKey{}).(func(error))
 	if !ok {

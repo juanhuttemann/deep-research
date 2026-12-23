@@ -49,10 +49,8 @@ func fakeLit(mode string) int {
 			strings.Join(os.Args[1:], " "), len(in), strings.Repeat("Each widget is rated for its load at room temperature. ", 5))
 	case "slides":
 		fmt.Print(fakeLitSlides(strings.Join(os.Args[1:], " ")))
-	case "fail":
-		fmt.Fprintln(os.Stderr, "[liteparse] total: 1.0ms")
-		fmt.Fprintln(os.Stderr, "Error: PDF error: invalid PDF format")
-		return 1
+	case "fail", "nonode", "norun":
+		return fakeLitFailure(mode)
 	case "empty":
 		fmt.Print("\n  \n")
 	case "slow":
@@ -106,6 +104,22 @@ func fakeLitSlides(args string) string {
 	return "# Invented Widget Review\n\n" + filler +
 		"## Coastal plant\n\n" + image + "Figures cover the pilot line only.\n\n" +
 		image + "Widget output reached 412 units per shift.\n\n" + filler
+}
+
+// fakeLitFailure is lit failing on the file ("fail"), or what env and a
+// shell answer for a lit script whose Node is gone.
+func fakeLitFailure(mode string) int {
+	if mode == "fail" {
+		fmt.Fprintln(os.Stderr, "[liteparse] total: 1.0ms")
+		fmt.Fprintln(os.Stderr, "Error: PDF error: invalid PDF format")
+		return 1
+	}
+	fmt.Fprintln(os.Stderr, "env: 'node': No such file or directory\x1b[2J")
+	fmt.Fprintln(os.Stderr, "env: use -[v]S to pass options in shebang lines")
+	if mode == "norun" {
+		return 126
+	}
+	return 127
 }
 
 // fakeLitParser is a LiteParse running the test binary in mode.

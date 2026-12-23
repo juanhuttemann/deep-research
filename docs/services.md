@@ -400,6 +400,26 @@ or, to keep it, in `config.yaml`:
 liteparse_path: lit
 ```
 
+With a Node version manager (fnm, nvm), `lit` belongs to the Node version it
+was installed under. `liteparse_path: lit` works where that version is the
+active one. To save a full path instead, print the real one:
+
+```sh
+echo "$(npm prefix -g)/bin/lit"      # macOS and Linux
+```
+
+It contains the Node version, for example
+`~/.nvm/versions/node/v24.1.0/bin/lit` (write `~` out in `config.yaml`). Do not save
+what `which lit` prints under fnm: that folder (`fnm_multishells`) belongs to
+one shell and goes away. After changing or removing that Node version, install
+LiteParse again under the new one and save the new path. `lit` also needs
+`node` on the `PATH` drsh runs with, even when its own path is full.
+
+If `lit` cannot be found or started, PDFs are still read: by the built-in
+parser, or by Firecrawl, Exa or Tavily when one of them is the scraper. The
+run's log says so once (`liteparse did not start (…); PDFs read with the
+built-in reader`), and `drsh doctor` shows `✗ pdf`.
+
 `drsh doctor` always has a `pdf` line naming what reads PDFs; it now starts
 with `liteparse` and the version `lit` reports. To see one PDF read, with no
 model request ([usage](usage.md#doctor)):
@@ -425,7 +445,7 @@ What it does and does not do:
   Exa or Tavily return with the search is used as it is.
 - During `--revisit`, PDFs are downloaded directly with SSRF and `--domains` hop-by-hop redirect checks
   and parsed with `lit` (or the built-in pure-Go parser when `liteparse_path`
-  is unset), tagged `liteparse` or `direct-pdf/1` and reported `not_comparable`
+  is unset or `lit` cannot start), tagged `liteparse` or `direct-pdf/1` and reported `not_comparable`
   against saved captures while static HTML revisits keep `direct/3` diffing.
 - A PDF is one served as `application/pdf`, or as
   `application/octet-stream` that starts like one; other files are never
@@ -434,7 +454,8 @@ What it does and does not do:
   to the scraper when there is one besides the built-in reader.
 - Up to `liteparse_max_pages` pages are read (50 by default). A PDF `lit`
   has not finished in `liteparse_timeout` (60s by default) is stopped and
-  handled the same way, and so is one `lit` cannot read.
+  handled the same way, and so is one `lit` cannot read. The built-in parser
+  is not tried on these, only when `lit` did not start.
 - The text is Markdown. Prose and headings come out in reading order, two
   columns included; tables come out as tables when the PDF lays them out
   as one, and a figure or a loosely set table may come out as loose lines.

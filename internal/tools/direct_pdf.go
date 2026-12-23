@@ -16,7 +16,7 @@ import (
 )
 
 // ReaderDirectPDF names a PDF's text read by the built-in pure-Go parser when
-// LiteParse is not configured. It is distinct from DirectReader and
+// LiteParse is not configured or did not start. It is distinct from DirectReader and
 // ReaderLiteParse ("liteparse"): IsDirectReader is false for it, so
 // --revisit never compares it and TestDirectReaderOutputIsPinned is untouched.
 const ReaderDirectPDF = "direct-pdf/1"
@@ -34,7 +34,7 @@ const (
 // DirectPDF reads text from a PDF in memory using the hardened pure-Go parser
 // in internal/tools/pdf, with no external binary or third-party dependency.
 // It is the built-in fallback on DirectClient when LiteParse (Docs) is not
-// configured.
+// configured or did not start.
 type DirectPDF struct {
 	MaxPages int
 	Timeout  time.Duration

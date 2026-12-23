@@ -84,7 +84,8 @@ filter, since an engine may ignore it.
 The built-in reader validates every address when it connects and at every
 redirect, so a page cannot lead drsh to a private address. The same path reads
 PDFs, with LiteParse when `liteparse_path` is set and the built-in parser
-otherwise. When another scraper is configured, a set `liteparse_path` still
+otherwise, or when `lit` did not start (`DirectClient.parsePDF`); a `lit` that
+ran and failed is the PDF's failure. When another scraper is configured, a set `liteparse_path` still
 sends URLs ending in `.pdf` down this path first; the scraper reads what it
 cannot (`SearchTools.litPDF`).
 

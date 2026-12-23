@@ -25,7 +25,8 @@ import (
 // A job that cannot be made, set up or joined (drsh itself running in a
 // job that forbids nesting, say) is an error before lit ever runs: resumed
 // outside the job, its parser would outlive the timeout. runTree then
-// kills the suspended lit and the PDF keeps its snippet.
+// kills the suspended lit, which counts as one that did not start
+// (litStartError).
 type procTree struct {
 	mu  sync.Mutex
 	job windows.Handle

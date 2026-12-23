@@ -907,7 +907,8 @@ the page as in a run. It takes `http` and `https` URLs, not local files.
 - `✓`: read. With `scraper: none`, it adds that PDFs in search results are not
   read.
 - `!`: Firecrawl, Exa or Tavily read it because LiteParse, asked first, could
-  not; the line says why. Exits zero.
+  not, or the built-in reader did because LiteParse did not start; the line
+  says why. Exits zero.
 - `✗`: not read, and why; exits non-zero. A URL that serves something other
   than a PDF is "not a PDF" when drsh downloads it itself; an external scraper
   does not say what kind of file it read.

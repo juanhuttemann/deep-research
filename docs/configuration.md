@@ -131,12 +131,15 @@ it runs `lit parse - --format markdown --no-ocr --image-mode off` instead
 (reader `liteparse`), which keeps tables and columns better and leaves
 pictures out of the text; an installed `lit` is unused until this key names
 it. Scanned, encrypted, malformed, oversized or
-timed-out PDFs keep their snippets.
+timed-out PDFs keep their snippets. When `lit` cannot be found or started (a
+wrong path, or its Node version removed), the built-in parser reads the PDFs
+instead and the run's log says so once.
 
 With `scraper: firecrawl`, `exa` or `tavily`, a set `liteparse_path` also has
 `lit` read the pages that scraper would be asked for whose URL path ends in
 `.pdf`. The scraper reads every other page, and any such PDF whose direct
-download or parse fails.
+download or parse fails or, with one line in the run's log, when `lit` cannot
+start.
 
 In `--revisit` both parsers report `not_comparable` (`reader_unknown`).
 `drsh doctor` names what reads PDFs, running `lit --version` when

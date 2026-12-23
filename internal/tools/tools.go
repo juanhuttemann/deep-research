@@ -416,11 +416,14 @@ type SearchTools struct {
 	// PDFs, when set, downloads a page whose URL names a PDF and reads it
 	// with LiteParse before Scraper is asked for it (see litPDF).
 	PDFs *DirectClient
+
+	// litDown has the run say once that lit did not start (noteLitDown).
+	litDown sync.Once
 }
 
 // directReader is the primary reader of a revisit: it fetches HTML, plain
-// text, and PDFs (with LiteParse when configured, else the built-in pure-Go
-// parser) directly under dial-time SSRF and hop-by-hop redirect checks.
+// text, and PDFs (with LiteParse when configured and able to start, else the
+// built-in pure-Go parser) directly under dial-time SSRF and hop-by-hop redirect checks.
 func (s *SearchTools) directReader() *DirectClient {
 	s.directOnce.Do(func() {
 		if s.Direct == nil {
@@ -499,6 +502,37 @@ func (s *SearchTools) scrapeLog(ctx context.Context) context.Context {
 		return ctx
 	}
 	return WithSearchLog(ctx, s.logf)
+}
+
+// litDownKey carries the function told that lit did not start and that the
+// built-in parser reads the PDF.
+type litDownKey struct{}
+
+// withLitNotice has the built-in reader's reads under ctx tell this run when
+// lit did not start. A run holds several built-in readers, so the notice is
+// kept to one here and not in them.
+func (s *SearchTools) withLitNotice(ctx context.Context) context.Context {
+	return context.WithValue(ctx, litDownKey{}, func(err *litStartError) { s.noteLitDown(ctx, err, "the built-in reader") })
+}
+
+func reportLitDown(ctx context.Context, err *litStartError) {
+	if report, ok := ctx.Value(litDownKey{}).(func(*litStartError)); ok {
+		report(err)
+	}
+}
+
+// noteLitDown logs, once per run, that lit did not start and what reads PDFs
+// in its place: every PDF of the run meets the same failure. The domain check
+// says nothing and leaves the notice to the run's own reads: it comes before
+// the run's log, and under the live UI or --jsonl its lines go nowhere, so the
+// one notice was spent where nobody saw it.
+func (s *SearchTools) noteLitDown(ctx context.Context, err *litStartError, reader string) {
+	if ctx.Value(domainCheckKey{}) != nil {
+		return
+	}
+	s.litDown.Do(func() {
+		s.logIn(ctx, fmt.Sprintf("  liteparse did not start (%v); PDFs read with %s", err.reason, reader))
+	})
 }
 
 // logIn reports msg for the search running under ctx.
@@ -626,6 +660,10 @@ func (s *SearchTools) litPDF(ctx context.Context, url string) (*ScrapedContent, 
 		return nil, err
 	}
 	reportLitSkipped(ctx, err)
+	var down *litStartError
+	if errors.As(err, &down) {
+		s.noteLitDown(ctx, down, s.Scraper.Name())
+	}
 	return nil, nil
 }
 
@@ -1011,7 +1049,7 @@ func (s *SearchTools) directRead(ctx context.Context, url, engine string, fresh 
 // A page read from its data alone (an app's shell) goes to that scraper too,
 // and keeps its data reading only when the scraper fails.
 func (s *SearchTools) revisitRead(ctx context.Context, url string, fresh bool) (*ScrapedContent, error) {
-	directCtx := s.scrapeLog(ctx)
+	directCtx := s.withLitNotice(s.scrapeLog(ctx))
 	if len(s.Domains) > 0 {
 		directCtx = WithRedirectScope(directCtx, s.Domains)
 	}
@@ -1189,7 +1227,7 @@ func (s *SearchTools) body(ctx context.Context, r SearchResult) (*ScrapedContent
 	if strings.TrimSpace(r.Body) != "" {
 		return &ScrapedContent{URL: r.URL, Content: r.Body, Reader: r.Engine + "/search"}, nil
 	}
-	ctx = s.scrapeLog(holdToDomains(ctx, s.Domains))
+	ctx = s.withLitNotice(s.scrapeLog(holdToDomains(ctx, s.Domains)))
 	var page *ScrapedContent
 	var err error
 	if r.Engine == EngineModel && s.Scraper == nil {
