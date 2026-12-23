@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-22
+
 ### Changed
 
 - With `liteparse_path` set, LiteParse now reads PDFs even when Firecrawl, Exa
