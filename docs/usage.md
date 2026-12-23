@@ -675,7 +675,8 @@ drsh list --json
 ```
 
 Lists past runs from `data_file`, newest first, with title, confidence,
-blocked count, sources, tokens, model, tier, duration and the `.json` path
+blocked count, sources, tokens, estimated cost (`Cost: ~$0.14`, left out when
+no price was known), model, tier, duration and the `.json` path
 (`Report: <path>`, for [`drsh ask`](#ask)). Runs whose `.json` is gone are
 hidden unless `--all`.
 
@@ -689,9 +690,9 @@ hidden unless `--all`.
 
 Each `--json` entry has `timestamp`, `question`, `confidence`, `findings`,
 `fetched` and `tokens`, and when known `id`, `title`, `model`, `provider`,
-`depth`, `duration_ms`, `json_path`, `blocked`, `deleted` and `error`.
-History records carry `cost_usd` when the price was known, and keep 4000 characters of each page; the full text is in the run's
-`.json`.
+`depth`, `cost_usd`, `duration_ms`, `json_path`, `blocked`, `deleted` and
+`error`. History records keep 4000 characters of each page; the full text is
+in the run's `.json`.
 
 ## `kb`
 

@@ -492,6 +492,58 @@ func TestListJSONEnvelopeAndSkippedCount(t *testing.T) {
 	}
 }
 
+// The history kept each run's estimated cost and list never showed it. A run
+// with no known price has none, which must not read as free.
+func TestListShowsEstimatedCostWhenKnown(t *testing.T) {
+	dataFile := filepath.Join(t.TempDir(), "runs.jsonl")
+	at := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	cases := []struct {
+		id   string
+		cost float64
+		line string
+	}{
+		{"unpriced", 0, "Tokens: 1000"},
+		{"priced", 0.1449, "Tokens: 1000 | Cost: ~$0.14"},
+		{"under-a-cent", 0.004, "Tokens: 1000 | Cost: <$0.01"},
+	}
+	for _, c := range cases {
+		saveTestRecords(t, dataFile, store.ResearchResult{ID: c.id, ResearchResult: agent.ResearchResult{
+			Question: c.id, Timestamp: at, Tokens: 1000, CostUSD: c.cost}})
+	}
+
+	out, _, err := execList(t, dataFile)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	for _, c := range cases {
+		want := "[2026-09-01] " + c.id + "\nConfidence: unknown | Findings: 0 | Fetched: 0/0 | " + c.line + "\n"
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+
+	raw, _, err := execList(t, dataFile, "--json")
+	if err != nil {
+		t.Fatalf("list --json: %v", err)
+	}
+	var got struct {
+		Runs []map[string]any `json:"runs"`
+	}
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatalf("unmarshal json: %v\n%s", err, raw)
+	}
+	if len(got.Runs) != len(cases) {
+		t.Fatalf("listed %d runs, want %d", len(got.Runs), len(cases))
+	}
+	for i, c := range cases {
+		run := got.Runs[len(cases)-1-i] // newest first
+		cost, ok := run["cost_usd"]
+		if ok != (c.cost > 0) || (ok && cost != c.cost) {
+			t.Errorf("%s: cost_usd = %v (present %v), want %v", c.id, cost, ok, c.cost)
+		}
+	}
+}
+
 func TestListRejectsPositionalArgs(t *testing.T) {
 	_, _, err := execList(t, filepath.Join(t.TempDir(), "runs.jsonl"), "unexpected")
 	if err == nil {

@@ -48,14 +48,16 @@ type listed struct {
 	Confidence string    `json:"confidence"`
 	// Blocked counts the conclusions and recommendations the fact-check did
 	// not approve; absent for a run never fact-checked (instant, legacy).
-	Blocked    *int   `json:"blocked,omitempty"`
-	Findings   int    `json:"findings"`
-	Fetched    int    `json:"fetched"`
-	Tokens     int    `json:"tokens"`
-	DurationMS int64  `json:"duration_ms,omitempty"`
-	JSONPath   string `json:"json_path,omitempty"`
-	Deleted    bool   `json:"deleted,omitempty"`
-	Error      string `json:"error,omitempty"`
+	Blocked  *int `json:"blocked,omitempty"`
+	Findings int  `json:"findings"`
+	Fetched  int  `json:"fetched"`
+	Tokens   int  `json:"tokens"`
+	// CostUSD is the run's estimated cost; absent when no price was known.
+	CostUSD    float64 `json:"cost_usd,omitempty"`
+	DurationMS int64   `json:"duration_ms,omitempty"`
+	JSONPath   string  `json:"json_path,omitempty"`
+	Deleted    bool    `json:"deleted,omitempty"`
+	Error      string  `json:"error,omitempty"`
 }
 
 func listCmd(load func() (Deps, error)) *cobra.Command {
@@ -151,6 +153,7 @@ func toListed(r store.ResearchResult) listed {
 		Confidence: "unknown",
 		Findings:   len(r.Findings),
 		Tokens:     r.Tokens,
+		CostUSD:    r.CostUSD,
 		DurationMS: stagesDurationMS(r.Stages),
 		JSONPath:   r.JSONPath,
 		Deleted:    reportGone(r.JSONPath, r.Timestamp),
@@ -320,8 +323,12 @@ func printListEntry(w io.Writer, r listed, cwd string) {
 	if r.Blocked != nil && *r.Blocked > 0 {
 		blocked = fmt.Sprintf(" | Blocked: %d", *r.Blocked)
 	}
-	fmt.Fprintf(w, "Confidence: %s%s | Findings: %d | Fetched: %d/%d | Tokens: %d\n",
-		r.Confidence, blocked, r.Findings, r.Fetched, r.Findings, r.Tokens)
+	cost := ui.FormatCost(r.CostUSD)
+	if cost != "" {
+		cost = " | Cost: " + cost
+	}
+	fmt.Fprintf(w, "Confidence: %s%s | Findings: %d | Fetched: %d/%d | Tokens: %d%s\n",
+		r.Confidence, blocked, r.Findings, r.Fetched, r.Findings, r.Tokens, cost)
 	if meta := listMetaLine(r); meta != "" {
 		fmt.Fprintln(w, meta)
 	}

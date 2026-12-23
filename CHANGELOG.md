@@ -13,6 +13,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   but Firecrawl, Exa or Tavily had to read the PDF, it says why.
 - Each revisited page (`--revisit`) records what read it and what read the
   saved copy, as `reader` and `saved_reader` in the `.json` and `--jsonl`.
+- `drsh list` shows each run's estimated cost after its tokens, as
+  `Cost: ~$0.14`, and `drsh list --json` gives it as `cost_usd`. Both leave it
+  out for a run whose price was not known.
 
 ### Changed
 
