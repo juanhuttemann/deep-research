@@ -411,9 +411,6 @@ func savedFor(sel auth.Selection, transport string) auth.Selection {
 // for one run never receives the stored OpenRouter key, and a DeepSeek chosen
 // in login never receives the OPENAI_API_KEY meant for OpenRouter.
 func applyKeys(cfg *Config, store *auth.Store, sel auth.Selection) error {
-	if err := applyServiceKeys(cfg, store); err != nil {
-		return err
-	}
 	base, transport := cfg.OpenAIBaseURL, "openai"
 	if cfg.Provider == "claude" {
 		base, transport = cfg.AnthropicBaseURL, "claude"
@@ -456,6 +453,13 @@ func anthropicHost(base string) bool {
 	return err == nil && strings.EqualFold(u.Hostname(), "api.anthropic.com")
 }
 
+// ServiceKeyError is a load stopped by a search service's stored key, which
+// says nothing about the model: LoadModel does not meet it.
+type ServiceKeyError struct{ Err error }
+
+func (e ServiceKeyError) Error() string { return e.Err.Error() }
+func (e ServiceKeyError) Unwrap() error { return e.Err }
+
 // applyServiceKeys puts a key `drsh setup` stored for a search service in
 // place of the environment's and config.yaml's. Setup asked for it, so it is
 // the one meant; the environment's stays the fallback, as for model keys. Each
@@ -471,7 +475,7 @@ func applyServiceKeys(cfg *Config, store *auth.Store) error {
 		}
 		key, err := store.ServiceKey(s.name, s.baseURL)
 		if err != nil {
-			return fmt.Errorf("stored %s key in %s: %w", s.name, store.Path(), err)
+			return ServiceKeyError{fmt.Errorf("stored %s key in %s: %w", s.name, store.Path(), err)}
 		}
 		if key != "" {
 			*s.dst = key
@@ -535,14 +539,29 @@ func loadLogin() (*auth.Store, auth.Selection, error) {
 var loadMu sync.Mutex
 
 // Load resolves configuration via the Dirs chain.
-func Load() (Config, error) { return load(true) }
+func Load() (Config, error) { return load(allKeys) }
 
 // LoadSettings is Load without the stored keys, so no key command runs: for
 // a question about the configuration that a locked vault must not stop. It
 // is not a configuration to run on.
-func LoadSettings() (Config, error) { return load(false) }
+func LoadSettings() (Config, error) { return load(noKeys) }
 
-func load(withKeys bool) (Config, error) {
+// LoadModel is Load without the search services' stored keys: for a check
+// that asks only the model, which a vault locked on the search key must
+// neither stop nor hold up. It is not a configuration to search with.
+func LoadModel() (Config, error) { return load(modelKey) }
+
+// storedKeys is which of the keys login and setup stored a load resolves,
+// each of which may run a command.
+type storedKeys int
+
+const (
+	noKeys storedKeys = iota
+	modelKey
+	allKeys
+)
+
+func load(keys storedKeys) (Config, error) {
 	loadMu.Lock()
 	defer loadMu.Unlock()
 	dirs := Dirs()
@@ -612,7 +631,7 @@ func load(withKeys bool) (Config, error) {
 		return Config{}, err
 	}
 
-	if err := applyLogin(&cfg, v, withKeys); err != nil {
+	if err := applyLogin(&cfg, v, keys); err != nil {
 		return Config{}, err
 	}
 	if cfg.Provider != "openai" && cfg.Provider != "claude" {
@@ -638,15 +657,20 @@ func load(withKeys bool) (Config, error) {
 }
 
 // applyLogin settles the provider and search settings on what login saved,
-// and with withKeys the keys they need.
-func applyLogin(cfg *Config, v *viper.Viper, withKeys bool) error {
+// and the stored keys asked for.
+func applyLogin(cfg *Config, v *viper.Viper, keys storedKeys) error {
 	store, sel, err := loadLogin()
 	if err != nil {
 		return err
 	}
 	applyEnvDefaults(cfg, v, sel)
-	if !withKeys {
+	if keys == noKeys {
 		return nil
+	}
+	if keys == allKeys {
+		if err := applyServiceKeys(cfg, store); err != nil {
+			return err
+		}
 	}
 	return applyKeys(cfg, store, sel)
 }

@@ -34,7 +34,10 @@ import (
 // Deps carries everything a command needs.
 type Deps struct {
 	Assistant func() (agent.Assistant, error) // built lazily, one per run
-	Config    config.Config
+	// Vision builds the assistant doctor's image check asks: the model
+	// without search or a page reader, whose broken settings are not its own.
+	Vision func() (agent.Assistant, error)
+	Config config.Config
 	// Limits keeps the limits 429s taught a run for the next one; the zero
 	// Store keeps nothing, as in tests.
 	Limits limit.Store
@@ -208,8 +211,15 @@ func validateResearchFlags(cmd *cobra.Command, _ []string) error {
 
 // LoadDeps loads the configuration commands run on. A session's /model
 // loads it again.
-func LoadDeps() (Deps, error) {
-	cfg, err := config.Load()
+func LoadDeps() (Deps, error) { return depsFrom(config.Load) }
+
+// loadVisionDeps loads what doctor --only vision runs on: the model and its
+// key, without running the commands that print the search services' keys. A
+// variable so a test can hand it a model.
+var loadVisionDeps = func() (Deps, error) { return depsFrom(config.LoadModel) }
+
+func depsFrom(load func() (config.Config, error)) (Deps, error) {
+	cfg, err := load()
 	if err != nil {
 		return Deps{}, err
 	}
@@ -222,6 +232,7 @@ func LoadDeps() (Deps, error) {
 	path, _ := limit.DefaultPath()
 	return Deps{
 		Assistant: func() (agent.Assistant, error) { return agent.New(cfg.Config) },
+		Vision:    func() (agent.Assistant, error) { return agent.NewModelOnly(cfg.Config) },
 		Config:    cfg,
 		Limits:    limit.Store{Path: path},
 	}, nil
@@ -333,12 +344,16 @@ func initDocker(out io.Writer, dir string) error {
 }
 
 // doctorCmd checks what a run depends on; --domains adds a source list's
-// preflight, the proof a list works before any run is started on it, and
-// --pdf reads one PDF instead.
+// preflight, the proof a list works before any run is started on it, --images
+// asks for the vision probe a run with images makes, and --pdf reads one PDF
+// instead.
 func doctorCmd(load func() (Deps, error)) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "check the model endpoint, search, scraper and PDF reading a run depends on",
+		// A run takes --images on|off, and here it is a switch: "--images off"
+		// must be refused, not make the billed probe with "off" ignored.
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			raw, _ := cmd.Flags().GetStringSlice("domains")
 			domains, err := agent.ParseDomains(raw)
@@ -350,9 +365,13 @@ func doctorCmd(load func() (Deps, error)) *cobra.Command {
 			if err := validateDoctorFlags(cmd, only, pdf, len(domains) > 0); err != nil {
 				return err
 			}
+			if only == "vision" {
+				return runVisionDoctor(cmd)
+			}
+			images, _ := cmd.Flags().GetBool("images")
 			d, err := load()
 			if err != nil {
-				return err
+				return doctorLoadError(cmd, err, images)
 			}
 			if only == "search" {
 				return runSearchDoctor(cmd, d)
@@ -360,31 +379,36 @@ func doctorCmd(load func() (Deps, error)) *cobra.Command {
 			if pdf != "" {
 				return runPDFDoctor(cmd, d, pdf)
 			}
-			return runDoctor(cmd, d, domains)
+			return runDoctor(cmd, d, domains, images)
 		},
 	}
 	cmd.Flags().StringSlice("domains", nil, "also check that these sites can be searched and read (comma-separated)")
 	// --only search is the one check a program offering to set up search
 	// waits on (the Pi extension's offer): the model and scraper checks
 	// before and after it added up to 20s each to a question about search.
-	cmd.Flags().String("only", "", "run one check alone: search")
+	cmd.Flags().String("only", "", "run one check alone: search | vision (vision is one small model request, two after a misread, unless a pass is cached)")
+	cmd.Flags().Bool("images", false, "also check that the model can see images, with report_images off too (one small model request, two after a misread, unless a pass is cached)")
 	cmd.Flags().String("pdf", "", "only read the PDF at this URL as a run would, and show what was read (no model request)")
 	return cmd
 }
 
 // validateDoctorFlags refuses the checks that run alone beside another.
 func validateDoctorFlags(cmd *cobra.Command, only, pdf string, domains bool) error {
-	if only != "" && only != "search" {
-		return fmt.Errorf("--only: unknown check %q (want search)", only)
+	if only != "" && only != "search" && only != "vision" {
+		return fmt.Errorf("--only: unknown check %q (want search or vision)", only)
 	}
 	if only != "" && domains {
-		return errors.New("--only search checks search alone; --domains is a check of its own")
+		return fmt.Errorf("--only %[1]s checks %[1]s alone; --domains is a check of its own", only)
+	}
+	images, _ := cmd.Flags().GetBool("images")
+	if only == "search" && images {
+		return errors.New("--only search checks search alone; for the image check alone use --only vision")
 	}
 	if !cmd.Flags().Changed("pdf") {
 		return nil
 	}
-	if only != "" || cmd.Flags().Changed("domains") {
-		return errors.New("--pdf reads one PDF and checks nothing else; run it without --only and --domains")
+	if only != "" || images || cmd.Flags().Changed("domains") {
+		return errors.New("--pdf reads one PDF and checks nothing else; run it without --only, --images and --domains")
 	}
 	if u, err := url.Parse(pdf); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return errors.New("--pdf takes an http or https URL: a run reads no local files")
@@ -2006,8 +2030,9 @@ func printResult(cmd *cobra.Command, result *agent.ResearchResult, printed bool)
 }
 
 // runDoctor prints one line per dependency and fails when any is broken.
-// With domains, it also runs the source-list preflight a run would.
-func runDoctor(cmd *cobra.Command, d Deps, domains []string) error {
+// With domains, it also runs the source-list preflight a run would; with
+// images, the vision probe even while report_images is off.
+func runDoctor(cmd *cobra.Command, d Deps, domains []string, images bool) error {
 	out := cmd.OutOrStdout()
 	fmt.Fprintf(out, "  config   %s\n", configSource())
 	warnings := 0
@@ -2020,7 +2045,11 @@ func runDoctor(cmd *cobra.Command, d Deps, domains []string) error {
 	}
 	progress, stop := doctorSpinner(cmd.ErrOrStderr())
 	checks := agent.Diagnose(cmd.Context(), d.Config.Config, progress)
-	checks = append(checks, visionDoctor(cmd.Context(), d))
+	probe := images || d.Config.Report.Images
+	if probe {
+		progress("checking vision")
+	}
+	checks = append(checks, visionDoctor(cmd.Context(), d, probe))
 	if len(domains) > 0 {
 		progress("checking domains")
 		checks = append(checks, agent.DiagnoseDomains(cmd.Context(), d.Config.Config, domains)...)
@@ -2048,6 +2077,40 @@ func runSearchDoctor(cmd *cobra.Command, d Deps) error {
 	progress("checking search")
 	check := agent.CheckSearch(cmd.Context(), d.Config.Config)
 	stop()
+	if problems, _ := printChecks(cmd.OutOrStdout(), []agent.Check{check}); problems > 0 {
+		return fmt.Errorf("doctor found %d problem(s)", problems)
+	}
+	return nil
+}
+
+// doctorLoadError is how doctor ends on a configuration that does not load.
+// With --images the vision check was asked for, so its line says why there is
+// no model to ask, unless what stopped the load was a search service's key.
+func doctorLoadError(cmd *cobra.Command, err error, images bool) error {
+	var serviceKey config.ServiceKeyError
+	if !images || errors.As(err, &serviceKey) {
+		return err
+	}
+	printChecks(cmd.OutOrStdout(), []agent.Check{{Name: "vision", Detail: err.Error()}})
+	return errors.New("the configuration does not load, so doctor's other checks did not run")
+}
+
+// runVisionDoctor is doctor's vision line alone (doctor --only vision): the
+// probe a run with images makes, whatever report_images is set to. It loads
+// its own configuration, one no search setting or key can stop. One that does
+// not load (an unknown provider, a locked model key) leaves no model to ask,
+// which is the check's failure as much as a model that cannot see.
+func runVisionDoctor(cmd *cobra.Command) error {
+	check := agent.Check{Name: "vision"}
+	// Loaded before the spinner draws: a key command may prompt.
+	if d, err := loadVisionDeps(); err != nil {
+		check.Detail = err.Error()
+	} else {
+		progress, stop := doctorSpinner(cmd.ErrOrStderr())
+		progress("checking vision")
+		check = visionDoctor(cmd.Context(), d, true)
+		stop()
+	}
 	if problems, _ := printChecks(cmd.OutOrStdout(), []agent.Check{check}); problems > 0 {
 		return fmt.Errorf("doctor found %d problem(s)", problems)
 	}
@@ -2326,25 +2389,33 @@ func replayImages(cmd *cobra.Command, st start) *agent.ImageSelection {
 }
 
 // visionFix is doctor's advice for a failed image check: another model only
-// when the failure may be the model's.
-func visionFix(err error) string {
+// when the failure may be the model's. on is whether report_images is, since
+// a check asked for with it off has nothing to turn off.
+func visionFix(err error, on bool) string {
+	off := "leave report_images off"
+	if on {
+		off = "turn report_images off"
+	}
 	switch {
 	case errors.Is(err, agent.ErrBudgetExceeded):
-		return "raise max_tokens or max_cost_usd, or turn report_images off"
+		return "raise max_tokens or max_cost_usd, or " + off
 	case errors.Is(err, agent.ErrVisionMisread):
-		return "raise reasoning_effort.vision, choose another vision-capable API model or turn report_images off"
+		return "raise reasoning_effort.vision, choose another vision-capable API model or " + off
 	}
-	return "choose a vision-capable API model or turn report_images off"
+	return "choose a vision-capable API model or " + off
 }
 
-func visionDoctor(ctx context.Context, d Deps) agent.Check {
+// visionDoctor is doctor's vision line: what is known of the model's vision,
+// or with probe, the check a run with images makes, which a cached pass
+// answers without a request.
+func visionDoctor(ctx context.Context, d Deps, probe bool) agent.Check {
 	check := agent.Check{Name: "vision", OK: true, Detail: "unverified (images off)"}
-	if d.Assistant == nil {
+	if d.Vision == nil {
 		return check
 	}
-	a, err := d.Assistant()
+	a, err := d.Vision()
 	if err != nil {
-		if d.Config.Report.Images {
+		if probe {
 			check.OK = false
 			check.Detail = err.Error()
 		}
@@ -2353,11 +2424,11 @@ func visionDoctor(ctx context.Context, d Deps) agent.Check {
 	if v, ok := a.(interface{ VisionStatus() string }); ok {
 		check.Detail = v.VisionStatus()
 	}
-	if d.Config.Report.Images {
+	if probe {
 		if err := agent.VerifyVision(ctx, a); err != nil {
 			check.OK = false
 			check.Detail = err.Error()
-			check.Fix = visionFix(err)
+			check.Fix = visionFix(err, d.Config.Report.Images)
 		} else {
 			check.Detail = "verified"
 		}

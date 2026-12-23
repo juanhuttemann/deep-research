@@ -11,6 +11,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   how many characters it got, the time and the first lines, or why it could
   not be read. It makes no model request and no search. When LiteParse is set
   but Firecrawl, Exa or Tavily had to read the PDF, it says why.
+- `drsh doctor --images` also checks that the model can see images while
+  `report_images` is off, and `drsh doctor --only vision` makes that check
+  alone. It is one small model request, two after a misread, and none once a
+  pass is cached. A failure says what to change.
 - Each revisited page (`--revisit`) records what read it and what read the
   saved copy, as `reader` and `saved_reader` in the `.json` and `--jsonl`.
 - `drsh list` shows each run's estimated cost after its tokens, as
@@ -22,6 +26,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - `drsh doctor` always shows a `pdf` line naming what reads PDFs: the built-in
   reader, LiteParse, or the scraper. Before, it appeared only with
   `liteparse_path` set. Not having LiteParse is never a warning.
+- `drsh doctor` refuses arguments it does not know, such as
+  `drsh doctor search`. Before, it ignored them.
 
 ### Fixed
 

@@ -878,12 +878,14 @@ needed.
 drsh doctor
 drsh doctor --domains go.dev,pkg.go.dev   # also check a site list
 drsh doctor --only search                 # the search check alone
+drsh doctor --images                      # also check that the model can see images
+drsh doctor --only vision                 # that image check alone
 drsh doctor --pdf https://example.com/report.pdf   # read one PDF, nothing else
 ```
 
 Checks each dependency without spending model tokens, except that with
-`report_images` on and no cached pass it makes the
-[image check](#report-images), a small billed request: the `config.yaml`
+`report_images` on, `--images` or `--only vision`, and no cached pass, it
+makes the [image check](#report-images), a small billed request: the `config.yaml`
 read, the model endpoint and key (and where the key came from; an
 OpenRouter key's usage; for `provider: claude`, subscription or key), the
 search backend, the scraper, what reads PDFs (running `lit --version` if
@@ -892,6 +894,15 @@ search backend, the scraper, what reads PDFs (running `lit --version` if
 [services.md](services.md#rendering-script-built-pages-with-a-local-browser-optional)),
 and each `--mode`'s request budget. `--domains` checks sites too; `--only search` checks search
 alone.
+
+`--images` and `--only vision` tell you whether the model can be used with
+`--images on` while `report_images` is off. `--images` adds the image check to
+the others; `--only vision` makes it alone, without asking search or the
+scraper or running the commands that print their keys, and refuses
+`--domains`. Both report a cached pass without a new
+request, and exit non-zero with a fix when the check fails. `--images` is a
+switch, without the `on` or `off` a run takes, and does not go with
+`--only search`.
 
 Lines are `✓` (fine), `!` (works, at lower quality) or `✗` (broken), with an
 `→` fix. It warns about a search returning nothing, about no scraper behind
@@ -902,7 +913,7 @@ directory. It ends with `ready to run`, or exits non-zero.
 `--pdf URL` reads that one PDF through the readers and address checks a run
 uses, and prints what read it, how many characters it kept, the time, and the
 first 10 lines of text. It checks nothing else, so it makes no model request
-or search and refuses `--only` and `--domains`. A hosted scraper charges for
+or search and refuses `--only`, `--images` and `--domains`. A hosted scraper charges for
 the page as in a run. It takes `http` and `https` URLs, not local files.
 
 - `✓`: read. With `scraper: none`, it adds that PDFs in search results are not
@@ -1072,7 +1083,8 @@ The research model must recognize a generated pixel challenge before
 planning or research. Successful probes are cached in the configuration
 directory for the selected provider, model and endpoint. Claude Code and
 OpenCode endpoints are declined for image runs. Doctor shows vision status
-and probes when images are enabled. The serve page's review probes when
+and probes when images are enabled, or when asked with
+[`--images` or `--only vision`](#doctor). The serve page's review probes when
 images are turned on there, and counts that request in the plan's cost
 ([Spending caps](#spending-caps)). Turning images on in a start screen
 probes too, before any run: the provider bills that request, but no run

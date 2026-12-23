@@ -760,6 +760,14 @@ func New(cfg Config) (Assistant, error) {
 	return impl, nil
 }
 
+// NewModelOnly is New for a check that asks only the model (doctor's vision
+// line): no search engine or page reader is set up, so a setting of theirs
+// that cannot work does not stop it.
+func NewModelOnly(cfg Config) (Assistant, error) {
+	cfg.SearchEngine, cfg.Scraper = "off", "none"
+	return New(cfg)
+}
+
 // newAgentFunc builds one named agent on the configured provider. tools are
 // for agent.Chat; the pipeline's phases have none.
 type newAgentFunc func(name, instructions string, tools []tool.Tool) *agent.Agent
