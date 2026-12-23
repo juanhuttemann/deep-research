@@ -431,6 +431,10 @@ func TestInstantModeRefusesExplicitImagesFlag(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "text-only") {
 		t.Fatalf("err = %v, want text-only refusal", err)
 	}
+	// The warning said the run went on without images, above the refusal.
+	if strings.Contains(errOut.String(), "ignoring") {
+		t.Errorf("stderr says a flag is ignored in a refused run: %q", errOut.String())
+	}
 }
 
 func writeImageRunFixture(t *testing.T, dir string) (path, rel string, data []byte, m *ui.Meta) {

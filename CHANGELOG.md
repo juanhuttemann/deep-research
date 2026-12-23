@@ -75,6 +75,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - In `drsh serve`, a report downloaded from a run's header is saved under its
   own name, such as `tides.pdf`. Before, the name was doubled, as in
   `tides_tides.pdf`.
+- `drsh --mode instant --images on` only says that instant runs are text-only.
+  Before, it first warned that it was ignoring `--images`, as if the run would
+  go on. Flags instant does ignore, such as `--format detailed`, are still
+  named in a warning, and the run goes on.
 
 ## [0.71.0] - 2026-12-22
 

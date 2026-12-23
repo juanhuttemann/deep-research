@@ -1677,6 +1677,29 @@ func TestInstantRunMakesNoPlannerCall(t *testing.T) {
 	}
 }
 
+// A flag instant holds at its least is said to be ignored, and the run goes
+// on without it.
+func TestInstantRunWarnsOfAnIgnoredFlagAndRuns(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.Config{DataFile: filepath.Join(dir, "r.jsonl"),
+		Config: agent.Config{ModelCallTimeout: time.Second, SearXNGURL: "http://127.0.0.1:1"}}
+	cmd := New(func() (Deps, error) { return Deps{Assistant: always(stub{}), Config: cfg}, nil })
+	var out, errOut bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetIn(strings.NewReader(""))
+	cmd.SetArgs([]string{"-p", "q", "--mode", "instant", "--format", "detailed", "--jsonl", "--reports", dir})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("instant run: %v", err)
+	}
+	if n := strings.Count(errOut.String(), "ignoring --format\n"); n != 1 {
+		t.Errorf("--format named as ignored %d times, want once: %q", n, errOut.String())
+	}
+	if !strings.Contains(out.String(), `"instant":true`) {
+		t.Errorf("no instant plan in the stream: %q", out.String())
+	}
+}
+
 // --mode instant is every option at its least, over the config's values
 // and over a flag given beside it, in either order; the flag is said to be
 // ignored.
@@ -1693,7 +1716,7 @@ func TestInstantModeHoldsEveryOptionAtItsLeast(t *testing.T) {
 		}
 		var errOut bytes.Buffer
 		cmd.SetErr(&errOut)
-		_ = checkInstant(cmd, Deps{Config: config.Config{Config: agent.Config{SearXNGURL: "http://x"}}}, start{})
+		warnInstantIgnores(cmd, Deps{Config: config.Config{Config: agent.Config{SearXNGURL: "http://x"}}}, start{})
 		if !strings.Contains(errOut.String(), "ignoring --format") {
 			t.Errorf("%v: no word that --format is ignored: %q", args, errOut.String())
 		}

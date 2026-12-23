@@ -978,7 +978,7 @@ func runSettings(cmd *cobra.Command, d Deps) ui.RunSettings {
 	rs := ui.RunSettings{Mode: mode, SubTopics: subTopics(cmd, d), Sources: sourceBudget(cmd, d), NoFollowUps: noFollowUps(cmd, d),
 		Report: report, NoClarify: noClarify(cmd, d), Concurrency: max(p, 0), MaxConcurrency: d.Config.Concurrency, Effort: effort}
 	// The instant tier is every option at its least, over the config's
-	// values and the flags alike (checkInstant warns about the flags).
+	// values and the flags alike (warnInstantIgnores names the flags).
 	if implied, err := rs.WithImplied(); err == nil {
 		rs = implied
 	}
@@ -1215,9 +1215,6 @@ func throttle(a agent.Assistant, cmd *cobra.Command, d Deps, st start) func(clea
 // write the findings it then answers from, and an answer in one unchecked
 // call from what the model recalls is what instant runs promise not to be.
 // A replay is exempt: it answers from the searches it recorded.
-//
-// A flag given beside --mode instant for a setting instant holds at its
-// least is ignored, and said to be: instant is every option at its least.
 func checkInstant(cmd *cobra.Command, d Deps, st start) error {
 	rs := runSettings(cmd, d)
 	on := rs.Instant()
@@ -1230,20 +1227,29 @@ func checkInstant(cmd *cobra.Command, d Deps, st start) error {
 	if on && !st.replay && !d.Config.SearchEnabled() {
 		return errors.New("an instant run answers from a web search, and search is off: set search_engine (drsh setup), or pick another --mode")
 	}
-	if st.plan == nil && rs.Instant() {
-		var ignored []string
-		for k := range ui.Implied(ui.Settings(rs)) {
-			if settingGiven(cmd, k) {
-				s, _ := ui.SettingFor(ui.Settings(rs), k)
-				ignored = append(ignored, "--"+s.FlagName())
-			}
-		}
-		if len(ignored) > 0 {
-			slices.Sort(ignored)
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: --mode instant runs every option at its least; ignoring %s\n", strings.Join(ignored, ", "))
+	return nil
+}
+
+// warnInstantIgnores says which flags given beside --mode instant are
+// ignored, being for settings instant holds at their least. It is no part of
+// checkInstant: checkStart evaluates every check whichever one refuses, and
+// the warning then said --images was ignored in a run refused for it.
+func warnInstantIgnores(cmd *cobra.Command, d Deps, st start) {
+	rs := runSettings(cmd, d)
+	if st.plan != nil || !rs.Instant() {
+		return
+	}
+	var ignored []string
+	for k := range ui.Implied(ui.Settings(rs)) {
+		if settingGiven(cmd, k) {
+			s, _ := ui.SettingFor(ui.Settings(rs), k)
+			ignored = append(ignored, "--"+s.FlagName())
 		}
 	}
-	return nil
+	if len(ignored) > 0 {
+		slices.Sort(ignored)
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: --mode instant runs every option at its least; ignoring %s\n", strings.Join(ignored, ", "))
+	}
 }
 
 // searchOff reports a run with no web search to answer an instant plan
@@ -2277,7 +2283,12 @@ func checkStart(cmd *cobra.Command, d Deps, question string, st start) ([]ui.Rev
 		checkInstantImages(cmd, d, st), checkInstant(cmd, d, st), checkReplayRevisits(cmd, st), checkBudget(cmd, d)); err != nil {
 		return nil, err
 	}
-	return resolveRevisits(cmd)
+	revisits, err := resolveRevisits(cmd)
+	if err != nil {
+		return nil, err
+	}
+	warnInstantIgnores(cmd, d, st)
+	return revisits, nil
 }
 
 // refineFlag adds --refine, after the flags it excludes.

@@ -400,7 +400,7 @@ func (s Setting) FlagName() string {
 // WithImplied is rs with what its chosen options imply (Option.Implies) set
 // over every other value: instant is every option at its least, and a flag
 // given beside --mode instant does not raise one (the CLI warns that it is
-// ignored, see checkInstant).
+// ignored, see warnInstantIgnores).
 func (rs RunSettings) WithImplied() (RunSettings, error) {
 	// The tier as ParseDepthMode reads it: --mode INSTANT ran the instant
 	// tier while its option, looked up by the exact value, implied nothing.
