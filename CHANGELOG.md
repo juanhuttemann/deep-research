@@ -25,6 +25,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - Also on Windows: the pickers of `drsh setup` and `drsh login`, the question
   box of `drsh ask`, progress spinners, and colour in `drsh update` and
   `drsh audit`. `NO_COLOR` and `--no-color` turn the colour off.
+- `drsh doctor` has a `context` line for a model on your own machine or
+  network: how many tokens of context Ollama, LM Studio or llama.cpp runs it
+  with. It warns below 16,384, too small for a fact-checked run, and says how
+  to raise it. It also warns when LM Studio's parallel calls may share one
+  context and `concurrency` is above 1. With Ollama, this loads the model,
+  which uses no tokens but can take up to a minute.
 
 ### Fixed
 

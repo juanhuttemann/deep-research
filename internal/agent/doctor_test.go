@@ -336,8 +336,8 @@ func TestDiagnoseProgressReportsSteps(t *testing.T) {
 	checks := Diagnose(context.Background(), cfg, func(step string) {
 		steps = append(steps, step)
 	})
-	if got := strings.Join(steps, ","); got != "checking model,checking search,checking scraper,checking pdf" {
-		t.Errorf("steps without liteparse = %q, want model,search,scraper,pdf", got)
+	if got := strings.Join(steps, ","); got != "checking model,checking context,checking search,checking scraper,checking pdf" {
+		t.Errorf("steps without liteparse = %q, want model,context,search,scraper,pdf", got)
 	}
 	if len(checks) != 4 {
 		t.Errorf("checks = %d, want 4", len(checks))
@@ -348,8 +348,8 @@ func TestDiagnoseProgressReportsSteps(t *testing.T) {
 	checks = Diagnose(context.Background(), cfg, func(step string) {
 		steps = append(steps, step)
 	})
-	if got := strings.Join(steps, ","); got != "checking model,checking search,checking scraper,checking pdf" {
-		t.Errorf("steps with liteparse = %q, want model,search,scraper,pdf", got)
+	if got := strings.Join(steps, ","); got != "checking model,checking context,checking search,checking scraper,checking pdf" {
+		t.Errorf("steps with liteparse = %q, want model,context,search,scraper,pdf", got)
 	}
 	if len(checks) != 4 {
 		t.Errorf("checks with liteparse = %d, want 4", len(checks))

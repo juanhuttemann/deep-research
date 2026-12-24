@@ -56,7 +56,10 @@ echo "" | drsh login --provider custom --base-url http://localhost:8080/v1 --mod
 drsh doctor
 ```
 
-`drsh doctor` should show `✓ model … via localhost answers`.
+`drsh doctor` should show `✓ model … via localhost answers`. With Ollama,
+llama.cpp, or a model loaded in LM Studio, a [`context` line](usage.md#the-context-line)
+shows the context in use, and warns below 16,384 tokens. With LM Studio it also
+warns when parallel calls may share that context: set `concurrency: 1`.
 
 ## Example
 
@@ -106,7 +109,8 @@ OPENAI_BASE_URL=http://localhost:8000/v1 OPENAI_MODEL=<model> OPENAI_API_KEY=non
 **Context window errors, or answers that ignore the sources.** Raise the
 server's context size: `OLLAMA_CONTEXT_LENGTH` or `num_ctx` for Ollama,
 `lms load --context-length` for LM Studio, `-c` for llama.cpp
-([Start a server](#start-a-server)). When the server refuses a prompt as too
+([Start a server](#start-a-server)). `drsh doctor` shows the size in use for
+all three. When the server refuses a prompt as too
 long, drsh asks once more with a smaller output limit or none, and stops if
 that is refused too. A refusal sent inside a stream stops at once. The error
 gives the context size if the server names it. After raising it, continue with

@@ -90,6 +90,10 @@ type Config struct {
 	// ModelCallRetries is how many extra attempts a failed model call gets.
 	// Zero means one attempt and no retry.
 	ModelCallRetries int
+	// DoctorConcurrency is the run's concurrency, for doctor to compare with
+	// what a local server takes at once. Only doctor sets it: a run's is
+	// config.Config.Concurrency.
+	DoctorConcurrency int
 	// Effort is each phase's reasoning effort; a phase left "" sends none.
 	Effort Effort
 	// Pricing is the model's price, resolved from the provider catalog by

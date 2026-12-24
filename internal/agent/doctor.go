@@ -53,7 +53,8 @@ const diagnoseTimeout = 20 * time.Second
 // Diagnose makes one cheap request per dependency a run has — the model
 // endpoint, the search backend, the scraper — and says what each answered. A
 // run that produced nothing useful otherwise gave no way to tell which one was
-// the cause. It spends no model tokens. When progress is non-nil, it is called
+// the cause. It spends no model tokens. A model server on this machine or its
+// network is also asked for its context, which can mean loading the model. When progress is non-nil, it is called
 // with the active step before each probe so interactive callers can show live
 // progress during slow checks.
 func Diagnose(ctx context.Context, cfg Config, progress func(step string)) []Check {
@@ -63,12 +64,18 @@ func Diagnose(ctx context.Context, cfg Config, progress func(step string)) []Che
 		}
 	}
 	report("checking model")
-	model := checkModel(ctx, cfg)
+	checks := []Check{checkModel(ctx, cfg)}
+	if checks[0].OK && asksContext(cfg) {
+		report("checking context")
+		if c, ok := checkContext(ctx, cfg); ok {
+			checks = append(checks, c)
+		}
+	}
 	report("checking search")
 	search := checkSearch(ctx, cfg)
 	report("checking scraper")
 	scraper := checkScraper(ctx, cfg)
-	checks := []Check{model, search, scraper}
+	checks = append(checks, search, scraper)
 	report("checking pdf")
 	checks = append(checks, checkPDF(ctx, cfg))
 	if browser := tools.NewBrowser(cfg.SearchOptions()); browser != nil {

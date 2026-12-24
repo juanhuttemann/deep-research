@@ -60,8 +60,8 @@ If Ollama already runs in the background, a second server cannot start on the
 same port. Set `OLLAMA_CONTEXT_LENGTH` for the running one and restart it
 ([Ollama's FAQ](https://docs.ollama.com/faq) says how on each system).
 
-Once the model has answered something, `ollama ps` shows the size in use under
-`CONTEXT`.
+`drsh doctor` ([step 5](#5-check-the-setup)) shows the size in use and warns when
+it is too small. So does `ollama ps`, under `CONTEXT`, once the model is loaded.
 
 ## 3. Point drsh at Ollama
 
@@ -122,8 +122,16 @@ Look for these lines:
 
 ```
 ✓ model    qwen3.5:4b via localhost answers
+✓ context  32768 tokens in Ollama
 ✓ scraper  direct scraped a page
 ```
+
+The `context` line loads the model, which can take up to a minute. If it starts
+with `!`, the context is too small for a fact-checked run: do what the line
+under it says, then run `drsh doctor` again. If there is no `context` line,
+Ollama did not load the model within a minute, did not say its context, or the
+model is one of Ollama's cloud models. After a slow load, running `drsh doctor`
+again can show it.
 
 With your own SearXNG there is also `✓ search   http://localhost:8888
 answered`. If it says `unreachable`, SearXNG is not running: go back to step 4

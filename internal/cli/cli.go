@@ -2069,7 +2069,9 @@ func runDoctor(cmd *cobra.Command, d Deps, domains []string, images bool) error 
 		}
 	}
 	progress, stop := doctorSpinner(cmd.ErrOrStderr())
-	checks := agent.Diagnose(cmd.Context(), d.Config.Config, progress)
+	cfg := d.Config.Config
+	cfg.DoctorConcurrency = configuredConcurrency(d)
+	checks := agent.Diagnose(cmd.Context(), cfg, progress)
 	probe := images || d.Config.Report.Images
 	if probe {
 		progress("checking vision")

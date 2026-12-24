@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/netip"
 	"regexp"
 	"strings"
 
@@ -160,18 +159,6 @@ func unwrapRefusal(msg, code string) (string, string) {
 	return msg, code
 }
 
-// localEndpoint reports whether raw is on the user's machine or network:
-// loopback, a private or link-local address, or a name only a local network
-// resolves.
-func localEndpoint(raw string) bool {
-	host := strings.ToLower(strings.TrimSuffix(hostname(raw), "."))
-	if host == "" {
-		return false
-	}
-	if ip, err := netip.ParseAddr(host); err == nil {
-		ip = ip.Unmap()
-		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
-	}
-	return isLoopback(host) || !strings.Contains(host, ".") ||
-		strings.HasSuffix(host, ".local") || host == "host.docker.internal"
-}
+// localEndpoint reports whether raw is on the user's machine or network, by
+// the same rule as doctor's context line (onLocalNetwork).
+func localEndpoint(raw string) bool { return onLocalNetwork(hostname(raw)) }

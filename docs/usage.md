@@ -972,7 +972,8 @@ search backend, the scraper, what reads PDFs (running `lit --version` if
 `liteparse_path` is set), the browser if
 `browser_path` is set (does it start headless, and which version:
 [services.md](services.md#rendering-script-built-pages-with-a-local-browser-optional)),
-and each `--mode`'s request budget. `--domains` checks sites too; `--only search` checks search
+and each `--mode`'s request budget. A model on your own machine or network
+also gets a [`context` line](#the-context-line). `--domains` checks sites too; `--only search` checks search
 alone.
 
 `--images` and `--only vision` tell you whether the model can be used with
@@ -987,8 +988,39 @@ switch, without the `on` or `off` a run takes, and does not go with
 Lines are `✓` (fine), `!` (works, at lower quality) or `✗` (broken), with an
 `→` fix. It warns about a search returning nothing, about no scraper behind
 SearXNG, degoog or Brave, about public SearXNG (which often refuses later
-searches), and about a stale `config/config.yaml` or `.env` in the working
+searches), about a local model's context, and about a stale `config/config.yaml` or `.env` in the working
 directory. It ends with `ready to run`, or exits non-zero.
+
+### The `context` line
+
+```
+! context  4096 tokens in Ollama: too small for a fact-checked run
+```
+
+For a server on this machine or a local network (a loopback, private or
+link-local address, a name without a dot, `.local` or `host.docker.internal`),
+doctor reports the context the model runs with, not the most it supports.
+Hosted providers are not asked, nor is the model Pi lends a run.
+
+- **Ollama**: doctor loads the model, as a run would, because its context is
+  only known then. This uses no tokens, but it can take up to a minute, may
+  unload another model, and keeps this one in memory until Ollama unloads it.
+  If Ollama unloads it at once (`OLLAMA_KEEP_ALIVE=0`), doctor loads it a
+  second time and has it kept for ten seconds.
+  Ollama's cloud models are not loaded and get no line.
+- **LM Studio**: read from the loaded model. Doctor does not load one.
+- **llama.cpp**: the context of one slot. From a router (`--models-dir`), it is
+  read for a model already loaded; doctor does not load one.
+
+It warns below 16,384 tokens; [32,768 is a good start](local-models.md#prerequisites).
+With LM Studio it also warns when the model takes several calls at once and
+`concurrency` is above 1: those calls may share one context, so use
+`concurrency: 1`. LM Studio does not say whether they do.
+
+There is no line when the server does not say, or when Ollama does not load
+the model within a minute.
+
+### Reading one PDF
 
 `--pdf URL` reads that one PDF through the readers and address checks a run
 uses, and prints what read it, how many characters it kept, the time, and the
