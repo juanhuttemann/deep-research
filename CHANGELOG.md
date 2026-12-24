@@ -11,6 +11,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   offline and without a key: the saved edit when one is in effect, with the
   run's confidence and fact-check counts. Through a pipe or with `--no-color`
   it is plain Markdown. [How it works](docs/usage.md#view).
+- `drsh serve <run.json>` opens the page on that finished run and serves the
+  folder it was saved in, wherever that is. With `--reports`, the run must be
+  in that folder. [How it works](docs/usage.md#serve).
 
 ## [0.74.0] - 2026-12-24
 

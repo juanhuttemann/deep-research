@@ -14,9 +14,10 @@ import (
 // report can be compared with them.
 const replayDir = "replay"
 
-// isReportName is isRunName, for a replay's run as well: "replay/x.json".
-// A replay is saved flat, never in a folder of its own.
-func isReportName(name string) bool {
+// IsReportName is isRunName, for a replay's run as well: "replay/x.json".
+// A replay is saved flat, never in a folder of its own. It is what the page
+// can open as "/?run=<name>".
+func IsReportName(name string) bool {
 	if rest, ok := strings.CutPrefix(name, replayDir+"/"); ok {
 		return !strings.Contains(rest, "/") && isRunName(rest)
 	}
@@ -28,7 +29,7 @@ func isReportName(name string) bool {
 // each one's facts and report by name.
 func (s *Server) compare(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	if !isReportName(name) {
+	if !IsReportName(name) {
 		http.Error(w, "compare takes a run's .json name from the reports directory", http.StatusBadRequest)
 		return
 	}

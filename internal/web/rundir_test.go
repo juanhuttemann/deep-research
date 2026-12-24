@@ -52,8 +52,8 @@ func TestIsRunNameTakesOneRunFolder(t *testing.T) {
 		"replay/q/q.json": false,
 		"q/q.json":        true,
 	} {
-		if got := isReportName(name); got != want {
-			t.Errorf("isReportName(%q) = %v, want %v", name, got, want)
+		if got := IsReportName(name); got != want {
+			t.Errorf("IsReportName(%q) = %v, want %v", name, got, want)
 		}
 	}
 }

@@ -451,11 +451,18 @@ func settingsCmd(load func() (Deps, error)) *cobra.Command {
 // serveCmd runs the browser UI on this machine.
 func serveCmd(load func() (Deps, error)) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "serve",
+		Use:   "serve [run.json]",
 		Short: "launch and audit runs from a page on localhost",
-		Args:  serveNoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Long: "Serves a page to launch runs and audit them, and opens it in the browser. With a finished run's\n" +
+			".json it opens on that run, and serves the reports directory the run was saved in unless\n" +
+			"--reports names one.",
+		Args: serveArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := checkBudget(cmd, Deps{}); err != nil {
+				return err
+			}
+			reports, page, err := serveTarget(cmd, args)
+			if err != nil {
 				return err
 			}
 			load := serveBudget(cmd, load)
@@ -466,11 +473,11 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 				return err
 			}
 			addr, _ := cmd.Flags().GetString("addr")
-			reports, _ := cmd.Flags().GetString("reports")
 			noOpen, _ := cmd.Flags().GetBool("no-open")
 			log := cmd.ErrOrStderr()
 			notice := serveNotice(cmd, d.Config)
 			ready := func(url string) {
+				url += page
 				serveBanner(log, url, reports, d.Config.Describe(), notice.line(), wantsColor(log, false))
 				if !noOpen {
 					openPage(url, log)
@@ -510,20 +517,10 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 		},
 	}
 	cmd.Flags().String("addr", "127.0.0.1:7777", "address to listen on")
-	cmd.Flags().String("reports", "reports", "directory for the .md / .pdf / .json artifacts, which the page lists and can delete")
+	cmd.Flags().String("reports", "reports", "directory for the .md / .pdf / .json artifacts, which the page lists and can delete; with a run.json, the one it was saved in")
 	cmd.Flags().Bool("no-open", false, "do not open the page in the default browser")
 	addServeBudgetFlags(cmd)
 	return cmd
-}
-
-// serveNoArgs refuses arguments. The likely one is a folder of runs, which
-// was once dropped without a word and the default folder served instead, so
-// the error names the flag that takes it.
-func serveNoArgs(_ *cobra.Command, args []string) error {
-	if len(args) == 0 {
-		return nil
-	}
-	return fmt.Errorf("drsh serve takes no arguments, got %q; to serve a folder of runs, use --reports DIR", args[0])
 }
 
 // openPage opens the page in the browser. Failing to is not serve failing:

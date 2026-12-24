@@ -374,6 +374,8 @@ as `cancelled` with its checkpoint kept.
 - `drsh list`: past runs, their findings and tokens.
 - `drsh serve`: a local page to launch runs and audit claims, for a
   user who wants to look at the evidence themselves.
+  `drsh serve "$dir/<name>/<name>.json"` opens it on that run (newer than drsh
+  0.74.0). It keeps running until stopped.
 - `drsh view reports/<run>/<run>.json`: prints the run's report, offline, with its
   saved edit when one is in effect.
 - `drsh reshape reports/<run>/<run>.json --format brief`: the same run's report in

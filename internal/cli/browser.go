@@ -47,10 +47,14 @@ func browserCommand(goos string, getenv func(string) string, lookPath func(strin
 	}
 	// WSL has Windows' browser and seldom a Linux one: wslview (wslu) opens
 	// it, and explorer.exe, which every WSL can run, does when wslu is not
-	// installed.
+	// installed. It opens no page for a URL with a query ("/?run=…"), which
+	// Windows' own URL handler does.
 	if getenv("WSL_DISTRO_NAME") != "" || getenv("WSL_INTEROP") != "" {
 		if _, err := lookPath("wslview"); err == nil {
 			return "wslview", []string{url}
+		}
+		if strings.Contains(url, "?") {
+			return "rundll32.exe", []string{"url.dll,FileProtocolHandler", url}
 		}
 		return "explorer.exe", []string{url}
 	}

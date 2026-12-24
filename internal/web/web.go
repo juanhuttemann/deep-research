@@ -549,6 +549,8 @@ func Serve(ctx context.Context, addr, reports string, run RunFunc, h Hooks, read
 	if err != nil {
 		return err
 	}
+	// Serve below closes it, but a ready that panics never gets there.
+	defer func() { _ = ln.Close() }()
 	go s.followSpool(ctx)
 	// localhost, whatever the bind: localOnly refuses any other name or peer.
 	url := fmt.Sprintf("http://localhost:%d", ln.Addr().(*net.TCPAddr).Port)
@@ -1911,7 +1913,7 @@ func markSources(cited string) string {
 // page applies its own link rule on top.
 func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	if !isReportName(name) {
+	if !IsReportName(name) {
 		http.Error(w, "report takes a run's .json name from the reports directory", http.StatusBadRequest)
 		return
 	}
@@ -1971,7 +1973,7 @@ func (s *Server) active(name string) (md string, info any, id string, err error)
 // files. It takes a replay's path too, as report does.
 func (s *Server) revision(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	if !isReportName(name) {
+	if !IsReportName(name) {
 		http.Error(w, "revision takes a run's .json name from the reports directory", http.StatusBadRequest)
 		return
 	}
@@ -2634,7 +2636,7 @@ func (s *Server) runFile(w http.ResponseWriter, r *http.Request) {
 	if s.serveImage(w, r, name) {
 		return
 	}
-	if fi, err := fs.Stat(s.reports, name); s.RunID != nil && isReportName(name) && err == nil && fi.Mode().IsRegular() {
+	if fi, err := fs.Stat(s.reports, name); s.RunID != nil && IsReportName(name) && err == nil && fi.Mode().IsRegular() {
 		if data, err := fs.ReadFile(s.reports, name); err == nil {
 			sayRun(w, s.RunID(data))
 			if s.isReplay(name, bytes.NewReader(data)) {

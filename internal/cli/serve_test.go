@@ -2,10 +2,17 @@ package cli
 
 import (
 	"bytes"
+	"errors"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
+	"github.com/juanhuttemann/deep-research/internal/config"
 )
 
 // serve said only "serving on <url>": nothing of the model or search a
@@ -24,3 +31,274 @@ func TestServeBannerSaysWhatRunsUse(t *testing.T) {
 		t.Errorf("escapes in a banner without colour:\n%q", got)
 	}
 }
+
+// putRun saves a finished run at the slash path name under dir.
+func putRun(t *testing.T, dir, name string) string {
+	t.Helper()
+	return putFile(t, dir, name, `{"question":"Do otters nap?","timestamp":"2026-01-02T03:04:05Z","report":"Yes."}`)
+}
+
+func putFile(t *testing.T, dir, name, body string) string {
+	t.Helper()
+	path := filepath.Join(dir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// targetOf is what drsh serve serves and opens for args.
+func targetOf(t *testing.T, args ...string) (reports, page string, err error) {
+	t.Helper()
+	cmd := serveCmd(func() (Deps, error) { return Deps{}, nil })
+	if err := cmd.ParseFlags(args); err != nil {
+		t.Fatal(err)
+	}
+	return serveTarget(cmd, cmd.Flags().Args())
+}
+
+func TestServeTargetOfARun(t *testing.T) {
+	dir := t.TempDir()
+	folder := putRun(t, dir, "otters/otters.json")
+	flat := putRun(t, dir, "old & dry 1.json")
+	replayed := putRun(t, dir, "replay/otters.json")
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(dir, link); err != nil {
+		link = dir // Windows without the right to make links
+	}
+	for _, tc := range []struct {
+		name          string
+		args          []string
+		reports, page string
+	}{
+		{"no run", nil, "reports", ""},
+		{"no run, a folder given", []string{"--reports", dir}, dir, ""},
+		{"in a folder of its own", []string{folder}, dir, "/?run=otters%2Fotters.json"},
+		{"flat, with a name to encode", []string{flat}, dir, "/?run=old+%26+dry+1.json"},
+		{"a replay", []string{replayed}, filepath.Join(dir, "replay"), "/?run=otters.json"},
+		{"inside --reports", []string{folder, "--reports", dir}, dir, "/?run=otters%2Fotters.json"},
+		{"a replay inside --reports", []string{replayed, "--reports", dir}, dir, "/?run=replay%2Fotters.json"},
+		{"its own folder as --reports", []string{folder, "--reports", filepath.Dir(folder)}, filepath.Dir(folder), "/?run=otters.json"},
+		{"--reports through a link", []string{folder, "--reports", link}, link, "/?run=otters%2Fotters.json"},
+	} {
+		reports, page, err := targetOf(t, tc.args...)
+		if err != nil || (reports != tc.reports && !isSame(reports, tc.reports)) || page != tc.page {
+			t.Errorf("%s: serves %q at %q (%v), want %q at %q", tc.name, reports, page, err, tc.reports, tc.page)
+		}
+	}
+}
+
+// Named from inside its own folder, a run has no folder in its path, and was
+// taken for a flat one: its folder would be served as the reports directory.
+func TestServeTargetFromInsideTheRunsFolder(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(filepath.Dir(putRun(t, dir, "otters/otters.json")))
+	reports, page, err := targetOf(t, "otters.json")
+	if err != nil || !isSame(reports, dir) || page != "/?run=otters%2Fotters.json" {
+		t.Errorf("serves %q at %q (%v), want %q", reports, page, err, dir)
+	}
+}
+
+// Where the file system ignores case, a run typed in another case was taken
+// for a flat one: refused with --reports, and without it served from its own
+// folder.
+func TestServeTargetInAnotherCase(t *testing.T) {
+	dir := t.TempDir()
+	putRun(t, dir, "otters/otters.json")
+	if _, err := os.Stat(filepath.Join(dir, "OTTERS")); err != nil {
+		t.Skip("the file system tells case apart")
+	}
+	for _, typed := range []string{"Otters/otters.json", "otters/Otters.JSON", "OTTERS/OTTERS.JSON"} {
+		path := filepath.Join(dir, filepath.FromSlash(typed))
+		for _, args := range [][]string{{path}, {path, "--reports", dir}} {
+			reports, page, err := targetOf(t, args...)
+			if err != nil || !isSame(reports, dir) || page != "/?run=otters%2Fotters.json" {
+				t.Errorf("%q: serves %q at %q (%v)", args, reports, page, err)
+			}
+		}
+	}
+}
+
+// On WSL explorer.exe opens no page for a URL with a query, as a run's is.
+func TestWSLOpensARunsPage(t *testing.T) {
+	missing := func(string) (string, error) { return "", errors.New("not found") }
+	env := func(k string) string { return map[string]string{"WSL_INTEROP": "/run/WSL/1_interop"}[k] }
+	url := "http://localhost:1/?run=otters.json"
+	if name, args := browserCommand("linux", env, missing, url); name != "rundll32.exe" || !slices.Equal(args, []string{"url.dll,FileProtocolHandler", url}) {
+		t.Errorf("opens with %s %q", name, args)
+	}
+}
+
+// From a working folder reached through a link, ".." is the parent of the
+// folder and not of the link. The path was made absolute from $PWD, which names
+// the link, and the run beside the link was opened, or the one asked for was
+// said to be missing.
+func TestServeTargetFromALinkedFolder(t *testing.T) {
+	for _, decoy := range []bool{false, true} {
+		real, home := t.TempDir(), t.TempDir()
+		current := filepath.Join(real, "current")
+		if err := os.Mkdir(current, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		putRun(t, real, "reports/otters/otters.json")
+		if decoy {
+			putRun(t, home, "reports/otters/otters.json")
+		}
+		link := filepath.Join(home, "research")
+		if err := os.Symlink(current, link); err != nil {
+			t.Skip("no right to make links")
+		}
+		if !isSame(link+"/../reports", filepath.Join(real, "reports")) {
+			t.Skip("the system takes .. off a path by its name")
+		}
+		t.Chdir(link) // sets $PWD to it, as a shell does
+		up := filepath.FromSlash("../reports")
+		for _, args := range [][]string{
+			{up + "/otters/otters.json"},
+			{up + "/otters/otters.json", "--reports", up},
+			{link + "/../reports/otters/otters.json"},
+		} {
+			reports, page, err := targetOf(t, args...)
+			if err != nil || !isSame(reports, filepath.Join(real, "reports")) || page != "/?run=otters%2Fotters.json" {
+				t.Errorf("%q, a run beside the link %v: serves %q at %q (%v)", args, decoy, reports, page, err)
+			}
+		}
+	}
+}
+
+// A link to a run's folder, or to its file, has a name of its own, and hid
+// that the run is in a folder: it was refused with --reports, and without it
+// the run's folder was served as the reports directory.
+func TestServeTargetThroughALinkToTheRun(t *testing.T) {
+	dir, home := t.TempDir(), t.TempDir()
+	run := putRun(t, dir, "otters/otters.json")
+	folder, file := filepath.Join(home, "current-run"), filepath.Join(home, "latest.json")
+	if err := errors.Join(os.Symlink(filepath.Dir(run), folder), os.Symlink(run, file)); err != nil {
+		t.Skip("no right to make links")
+	}
+	t.Chdir(folder) // sets $PWD to it, as a shell does
+	for _, typed := range []string{"otters.json", filepath.Join(folder, "otters.json"), file} {
+		for _, args := range [][]string{{typed}, {typed, "--reports", dir}} {
+			reports, page, err := targetOf(t, args...)
+			if err != nil || !isSame(reports, dir) || page != "/?run=otters%2Fotters.json" {
+				t.Errorf("%q: serves %q at %q (%v)", args, reports, page, err)
+			}
+		}
+	}
+}
+
+// A run whose folder in --reports is a link is still found by the link's name.
+func TestServeTargetNamedByALinkInReports(t *testing.T) {
+	dir := t.TempDir()
+	putRun(t, dir, "store/otters.json")
+	if err := os.Symlink("store", filepath.Join(dir, "otters")); err != nil {
+		t.Skip("no right to make links")
+	}
+	reports, page, err := targetOf(t, filepath.Join(dir, "otters", "otters.json"), "--reports", dir)
+	if err != nil || reports != dir || page != "/?run=otters%2Fotters.json" {
+		t.Errorf("serves %q at %q (%v)", reports, page, err)
+	}
+}
+
+// Whatever is no finished run the page can open is refused before the
+// configuration is loaded, so before anything listens.
+func TestServeRefusesWhatIsNoRun(t *testing.T) {
+	dir, other := t.TempDir(), t.TempDir()
+	run := putRun(t, dir, "otters/otters.json")
+	outside := putRun(t, other, "seals.json")
+	args := map[string]struct {
+		args []string
+		want string
+	}{
+		"missing":           {[]string{filepath.Join(dir, "none.json")}, "there is no run"},
+		"a folder":          {[]string{dir}, "--reports DIR"},
+		"two runs":          {[]string{run, outside}, "at most one"},
+		"a checkpoint":      {[]string{putRun(t, dir, "otters.1.partial.json")}, "not a finished run"},
+		"a trace":           {[]string{putRun(t, dir, "otters.trace.json")}, "not a finished run"},
+		"a report":          {[]string{putFile(t, dir, "otters/otters.md", "Yes.")}, "not a finished run"},
+		"other JSON":        {[]string{putFile(t, dir, "plan.json", `{"topics":[]}`)}, "not a run's .json"},
+		"broken JSON":       {[]string{putFile(t, dir, "cut.json", `{"question":`)}, "not a run's .json"},
+		"outside --reports": {[]string{outside, "--reports", dir}, "not in the reports directory"},
+		"no such --reports": {[]string{run, "--reports", filepath.Join(dir, "none")}, "not in the reports directory"},
+		"too deep":          {[]string{putRun(t, dir, "a/b/b.json"), "--reports", dir}, "not in the reports directory"},
+	}
+	link := filepath.Join(dir, "linked.json")
+	if err := os.Symlink(outside, link); err == nil {
+		args["a link out of the directory"] = struct {
+			args []string
+			want string
+		}{[]string{link, "--reports", dir}, "cannot be read"}
+	}
+	// As a named pipe, which has no portable call to make one.
+	socket := filepath.Join(dir, "socket.json")
+	if ln, err := net.Listen("unix", socket); err == nil {
+		defer func() { _ = ln.Close() }()
+		args["no regular file"] = struct {
+			args []string
+			want string
+		}{[]string{socket}, "not a regular file"}
+	}
+	for name, tc := range args {
+		cmd := serveCmd(func() (Deps, error) { t.Errorf("%s: loaded", name); return Deps{}, errors.New("loaded") })
+		cmd.SetArgs(append(tc.args, "--no-open", "--addr", "127.0.0.1:0"))
+		cmd.SetOut(io.Discard)
+		cmd.SetErr(io.Discard)
+		if err := cmd.ExecuteContext(t.Context()); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want %q", name, err, tc.want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "none")); !os.IsNotExist(err) {
+		t.Errorf("the missing --reports was made: %v", err)
+	}
+}
+
+// The banner and the browser get the run's own URL, and the bare one with no
+// run.
+func TestServeOpensTheRunsPage(t *testing.T) {
+	saved := openBrowser
+	t.Cleanup(func() { openBrowser = saved })
+	run := putRun(t, t.TempDir(), "otters/otters.json")
+	for _, tc := range []struct {
+		args []string
+		page string
+	}{
+		{[]string{run}, "/?run=otters%2Fotters.json"},
+		{[]string{"--reports", t.TempDir()}, ""},
+	} {
+		opened := make(chan string, 1)
+		openBrowser = func(url string) (bool, error) {
+			opened <- url
+			panic(errServed) // the server never returns by itself
+		}
+		var log bytes.Buffer
+		func() {
+			defer func() {
+				if r := recover(); r != nil && r != errServed {
+					panic(r)
+				}
+			}()
+			cmd := serveCmd(func() (Deps, error) { return Deps{Config: config.Config{}}, nil })
+			cmd.SetArgs(append(tc.args, "--addr", "127.0.0.1:0"))
+			cmd.SetErr(&log)
+			cmd.SetOut(io.Discard)
+			t.Errorf("serve ended: %v", cmd.ExecuteContext(t.Context()))
+		}()
+		if len(opened) == 0 {
+			t.Fatal("no page was opened")
+		}
+		url := <-opened
+		port, page, _ := strings.Cut(strings.TrimPrefix(url, "http://localhost:"), "/")
+		if page != strings.TrimPrefix(tc.page, "/") || port == "" || !strings.Contains(log.String(), "➜ "+url+"\n") {
+			t.Errorf("opened %q, want page %q, and in the banner:\n%s", url, tc.page, log.String())
+		}
+		if c, err := net.Dial("tcp", "127.0.0.1:"+port); err == nil {
+			_ = c.Close()
+			t.Error("the listener was left open")
+		}
+	}
+}
+
+var errServed = errors.New("served")

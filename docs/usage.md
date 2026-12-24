@@ -555,12 +555,13 @@ in Claude Code or `npx skills add juanhuttemann/deep-research` elsewhere.
 ```bash
 drsh serve                      # http://localhost:7777
 drsh serve --addr 127.0.0.1:0   # any free port
+drsh serve reports/<run>/<run>.json   # open the page on this run
 ```
 
 | Flag | Default | Meaning |
 |---|---|---|
 | `--addr HOST:PORT` | `127.0.0.1:7777` | address to listen on |
-| `--reports DIR` | `reports` | where runs are written; served at `/reports/` |
+| `--reports DIR` | `reports`; with a `<run.json>`, the folder it was saved in | where runs are written; served at `/reports/` |
 | `--no-open` | off | don't open the browser |
 | `--max-tokens N` | `0` | cap for each run launched from the page, unless the page sets its own; `0` keeps `max_tokens` ([Spending caps](#spending-caps)) |
 | `--max-cost-usd N` | `0` | the same cap on estimated cost in US dollars; `0` keeps `max_cost_usd` |
@@ -568,6 +569,12 @@ drsh serve --addr 127.0.0.1:0   # any free port
 A page for launching runs and auditing them. It opens in the default
 browser (`$BROWSER` if set) and is the live view where the terminal UI is
 unavailable (a pipe, Git Bash's mintty window on Windows).
+
+With a finished run's `.json`, the page opens on that run and the printed URL
+is the run's. The reports folder it was saved in is served, so a run saved
+elsewhere (by the Claude Code skill or the Pi extension) opens too, and runs
+launched from the page are saved there. With `--reports DIR`, the run must be
+in that folder. A file that is not a finished run is an error.
 
 - **Launch**: the question, depth and the start screen's settings, "Only
   these sites" (`--domains`), and a knowledge base of saved pages and prior
