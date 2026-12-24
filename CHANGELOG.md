@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-23
+
 ### Added
 
 - Web search can go through your own [degoog](https://github.com/degoog-org/degoog),

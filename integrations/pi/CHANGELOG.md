@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-23
+
 ### Added
 
 - With drsh searching through your own degoog, Pi does not offer to set up a
