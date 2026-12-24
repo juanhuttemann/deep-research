@@ -90,21 +90,22 @@ test("a reloaded review warns of its dollar cap before a picked model's image ch
   });
   await page.route("**/api/plan", async route => {
     const b = route.request().postDataJSON();
-    if (b.key === "images") warned = await page.locator("#setup-cost").getAttribute("title");
+    if (b.key === "images") warned = await page.locator("#brief .cost-note").textContent();
     return route.fulfill({ json: { ...b.plan, per_topic: 3, settings: [] } });
   });
   await page.reload();
   await expect(page.locator("#brief")).toBeVisible();
   await expect(page.locator("#max-cost-usd")).toHaveValue("");
   await expect(page.locator("#setup-model .v")).toHaveText("priced");
-  await expect(page.locator("#setup-cost")).toBeHidden();
+  await expect(page.locator("#brief .cost-note")).toBeHidden();
   await page.locator("#setup-model").click();
   await page.locator(".model-row", { hasText: "unpriced" }).click();
-  await expect.poll(() => warned).toBe(note);
-  await expect(page.locator("#setup-cost")).toBeVisible();
+  await expect.poll(() => warned).toBe("! " + note);
+  await expect(page.locator("#brief .cost-note")).toBeVisible();
   // The start screen goes by its own boxes again.
   await page.locator("#discard").click();
-  await expect(page.locator("#setup-cost")).toBeHidden();
+  await expect(page.locator("#q")).toBeVisible();
+  await expect(page.locator("#home .cost-note")).toBeHidden();
 });
 
 test("empty boxes send no cap, so the run keeps the one in force", async ({ page }) => {

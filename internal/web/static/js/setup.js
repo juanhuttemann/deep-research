@@ -473,11 +473,16 @@ function drawCostNote() {
   showCostNote(served.cost_note || (cap > 0 ? served.cost_cap_note : ""));
 }
 for (const c of CAPS) $(c.id).oninput = drawCaps;
-// showCostNote warns beside the model about limits on the cost cap, as
-// the terminal's start screen does under its chips (costNoteRows).
+// showCostNote says in full, on each screen that launches a paid call, that
+// the cost cap may not stop it, as the terminal's start screen does under its
+// chips (costNoteRows).
 function showCostNote(note) {
-  $("setup-cost").hidden = !note;
-  $("setup-cost").title = note || "";
+  const text = note ? "! " + note : "";
+  for (const p of document.querySelectorAll(".cost-note")) {
+    p.hidden = !note;
+    // Rewritten on each key typed, a status is read out again on each.
+    if (p.textContent !== text) p.textContent = text;
+  }
 }
 function fillChip(id, value, title) {
   $(id).querySelector(".v").textContent = value;

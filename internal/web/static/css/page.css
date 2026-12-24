@@ -69,8 +69,6 @@ button.setup-chip { padding: 0; border: 0; background: none; cursor: pointer; }
 button.setup-chip::after { content: "▾"; color: var(--dim); }
 button.setup-chip[aria-expanded=true]::after { content: "▴"; }
 button.setup-chip:hover .v { color: var(--cyan); }
-/* A cost cap the model cannot be held to, said beside it (showCostNote). */
-.setup-chip.warn .v { color: var(--yellow); }
 .model-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; width: max-content; min-width: 34ch; max-width: 64ch;
   max-height: 70vh; overflow: auto; padding: 6px 0; border: 1px solid var(--rule); background: var(--surface); }
 .model-panel p { margin: 0; padding: 4px 1.5ch; color: var(--dim); }
@@ -132,6 +130,9 @@ main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
 .composer textarea { flex: 1; display: block; width: 100%; min-height: 3.2em; max-height: 40vh; resize: none; field-sizing: content;
   border: 0; outline: 0; padding: 0; background: transparent; color: var(--fg); line-height: 1.6; caret-color: var(--cyan); }
 .composer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 3ch; padding: 8px 1.5ch 10px; }
+/* A cost cap the model cannot be held to (showCostNote). */
+.cost-note { margin: 0; padding: 0 1.5ch 10px; color: var(--yellow); overflow-wrap: anywhere; }
+.brief .cost-note { padding: 10px 2ch; border-top: 1px solid var(--rule); }
 .group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 1ch; }
 .field { display: inline-flex; align-items: center; gap: 1ch; color: var(--dim); }
 .composer-bar .btn.primary { margin-left: auto; }

@@ -27,6 +27,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- `drsh serve` says in full when a dollar cap can't stop the run because the
+  model's price is unknown: under the question box's buttons, and above those
+  of the clarifying questions and the plan review. It was a "cost cap warning"
+  in the header, cut off on phones, with the reason only in a hover tooltip.
 - When a local model server such as LM Studio stops answering, drsh no longer
   piles new requests onto it. The retry waits until no other model call is
   running, and the rest of the run makes one call at a time. If the server

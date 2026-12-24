@@ -227,8 +227,9 @@ a reshape. `/api/info` carries the caps in force as `max_tokens` and
 
 A dollar cap can't be enforced on calls with no price (an unpriced model,
 the subscription), and depends on billing fields for OpenCode Go. The run
-warns before any model call: beside the model on the start screen and serve
-page, as an `info` event with `code` `unpriced-cap` (`--jsonl` too), and on
+warns before any model call: under the model on the terminal's start screen,
+by the launch button on the serve page (start screen, clarifying questions and
+plan review), as an `info` event with `code` `unpriced-cap` (`--jsonl` too), and on
 stderr. `/api/info` carries it as `cost_note`, and what a dollar
 cap would be warned with, set or not, as `cost_cap_note`; the page shows it as
 soon as one is typed.

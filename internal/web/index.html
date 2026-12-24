@@ -23,7 +23,6 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
         <div id="model-panel" class="model-panel" hidden></div>
       </div>
       <span id="setup-search" class="setup-chip"><span class="k">search</span><span class="v"></span></span>
-      <span id="setup-cost" class="setup-chip warn" data-feature="cost-note" hidden><span class="k">cost cap</span><span class="v">warning</span></span>
     </div>
     <!-- In the setup's place while a run started elsewhere is watched: the
          setup is serve's, not that run's, which a harness configured. -->
@@ -59,6 +58,10 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
         <span id="changed" class="changed"></span>
         <button id="go" class="btn primary" type="submit" data-launch>research <kbd>↵</kbd></button>
       </div>
+      <!-- A cost cap the model cannot be held to, in full where a paid call is
+           launched from: a header chip was cut on a phone, and kept the
+           reason in a tooltip no touch or key could open. -->
+      <p class="cost-note" role="status" data-feature="cost-note" hidden></p>
       <div id="revisit-chips" class="revisit-chips" hidden></div>
       <div id="more-panel" class="more-panel" hidden>
         <div id="more-settings" class="more-settings"></div>
@@ -141,6 +144,7 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
         <input id="new-query" placeholder="its search (optional)" aria-label="New sub-topic's search" maxlength="200">
         <button class="btn sm" type="submit">add</button>
       </form>
+      <p class="cost-note" role="status" data-feature="cost-note" hidden></p>
       <div class="brief-foot">
         <button id="discard" class="btn ghost" type="button">discard</button>
         <button id="start" class="btn primary" type="button" data-launch>start research</button>
@@ -159,6 +163,7 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
         <p id="clarify-lede"></p>
       </div>
       <div id="questions"></div>
+      <p class="cost-note" role="status" data-feature="cost-note" hidden></p>
       <div class="brief-foot">
         <button id="clarify-back" class="btn ghost" type="button">discard</button>
         <button id="clarify-go" class="btn primary" type="submit" data-launch>make the plan</button>

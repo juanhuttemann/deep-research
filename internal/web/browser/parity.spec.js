@@ -448,22 +448,21 @@ async function openSetup(page, info) {
     return route.fulfill({ status: 404, body: "" });
   });
   await page.goto("http://drsh.test/");
-  await expect(page.locator("#setup-model .v")).toHaveText("m");
+  await expect(page.locator("#setup-model .v")).toHaveText(info.model || "m");
 }
 
 test("[cost-note] a cost cap the model cannot be held to is said beside it", async ({ page }) => {
   const note = "max_cost_usd is set, but this model's price is unknown: only max_tokens can stop the run";
   await openSetup(page, { cost_note: note });
-  await expect(page.locator("#setup-cost")).toBeVisible();
-  await expect(page.locator("#setup-cost")).toHaveText("cost capwarning");
-  await expect(page.locator("#setup-cost")).toHaveAttribute("title", note);
+  await expect(page.locator("#home .cost-note")).toBeVisible();
+  await expect(page.locator("#home .cost-note")).toHaveText("! " + note);
 });
 
 test("[cost-note] OpenCode Go explains the conditional cap on setup and in the live run", async ({ page }) => {
   const note = "max_cost_usd counts OpenCode Go's reported balance charges. Calls without billing fields have unknown cost";
   await openSetup(page, { cost_note: note });
-  await expect(page.locator("#setup-cost")).toBeVisible();
-  await expect(page.locator("#setup-cost")).toHaveAttribute("title", note);
+  await expect(page.locator("#home .cost-note")).toBeVisible();
+  await expect(page.locator("#home .cost-note")).toHaveText("! " + note);
   await serve(page, before(e => e.type === "report"), [{ type: "info", phase: "Plan", code: "unpriced-cap", detail: note, time: run[0].time }]);
   await expect(page.locator("#throttles .cost-cap")).toHaveText("! " + note);
 });
@@ -478,19 +477,86 @@ test("[cost-note] a live run keeps the notice above the limit lines, and the nex
 
 test("[cost-note] a setup with no such cap shows nothing", async ({ page }) => {
   await openSetup(page, {});
-  await expect(page.locator("#setup-cost")).toBeHidden();
+  await expect(page.locator("#home .cost-note")).toBeHidden();
 });
 
 test("[cost-note] a dollar cap typed for an unpriced model is warned of at once", async ({ page }) => {
   const note = "max_cost_usd is set, but this model's price is unknown: only max_tokens can stop the run";
   await openSetup(page, { cost_cap_note: note });
-  await expect(page.locator("#setup-cost")).toBeHidden();
+  await expect(page.locator("#home .cost-note")).toBeHidden();
   await page.locator("#more").click();
   await page.locator("#max-cost-usd").fill("0.5");
-  await expect(page.locator("#setup-cost")).toHaveAttribute("title", note);
-  await expect(page.locator("#setup-cost")).toBeVisible();
+  await expect(page.locator("#home .cost-note")).toHaveText("! " + note);
+  await expect(page.locator("#home .cost-note")).toBeVisible();
   await page.locator("#max-cost-usd").fill("0");
-  await expect(page.locator("#setup-cost")).toBeHidden();
+  await expect(page.locator("#home .cost-note")).toBeHidden();
+});
+
+// The warning was a header chip: cut to "cost cap" at these widths, and its
+// reason a tooltip no touch or key could open.
+for (const width of [320, 360, 390, 430]) {
+  test("[cost-note] the reason reads in full at " + width + "px where a paid call is launched, and the header stays whole", async ({ page }) => {
+    const note = "max_cost_usd is set, but this model's price is unknown: only max_tokens can stop the run";
+    await page.setViewportSize({ width, height: 800 });
+    await openSetup(page, { model: "openrouter/a-long-model-name", cost_cap_note: note });
+    // header checks that nothing in the bar overlaps or leaves the screen.
+    const header = async () => {
+      const boxes = await page.locator(".topbar-inner > *").evaluateAll(ns => ns.filter(n => n.offsetWidth && !n.classList.contains("spacer"))
+        .map(n => { const r = n.getBoundingClientRect(); return { id: n.id || n.className, left: r.left, right: r.right }; }));
+      boxes.forEach((b, i) => { if (i) expect(b.left, b.id).toBeGreaterThanOrEqual(boxes[i - 1].right); });
+      expect(boxes.at(-1).right).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    };
+    // whole checks that the screen's note is all there.
+    const whole = async screen => {
+      const p = page.locator(screen + " .cost-note");
+      await expect(p).toBeVisible();
+      await expect(p).toHaveText("! " + note);
+      await page.screenshot({ path: "test-results/cost-" + screen.slice(1) + "-" + width + ".png" });
+      const cut = await p.evaluate(n => {
+        const text = document.createRange(); text.selectNodeContents(n);
+        const t = text.getBoundingClientRect(), b = n.getBoundingClientRect();
+        return t.left < b.left || t.right > b.right + .5 || t.bottom > b.bottom + .5 || n.scrollWidth > n.clientWidth;
+      });
+      expect(cut).toBe(false);
+      await header();
+    };
+    await page.locator("#more").click();
+    await page.locator("#max-cost-usd").fill("0.5");
+    await whole("#home");
+    // Shut settings keep it.
+    await page.locator("#more").click();
+    await whole("#home");
+    await page.evaluate(() => {
+      const at = new Date(Date.now() + 5000).toISOString();
+      handle({ type: "start", time: at, clarify_only: true, question: "Why do tides differ?", max_cost_usd: 0.5 });
+      handle({ type: "clarify", questions: [{ id: "q1", text: "Which coast?", options: ["east", "west"] }] });
+      handle({ type: "done", time: at, status: "complete" });
+    });
+    await whole("#clarify");
+    await review(page, plan, { max_cost_usd: 0.5 });
+    await whole("#brief");
+    await review(page, plan, {});
+    await expect(page.locator("#brief .cost-note")).toBeHidden();
+    // The run view is where the header has its "new" button.
+    await page.evaluate(() => show("run"));
+    await expect(page.locator("#new")).toBeVisible();
+    await page.screenshot({ path: "test-results/cost-run-" + width + ".png" });
+    await header();
+  });
+}
+
+test("[cost-note] a typed cap's warning goes once the model has a price", async ({ page }) => {
+  const note = "max_cost_usd is set, but this model's price is unknown: only max_tokens can stop the run";
+  await openSetup(page, { cost_cap_note: note });
+  await page.locator("#more").click();
+  await page.locator("#max-cost-usd").fill("0.5");
+  await expect(page.locator("#home .cost-note")).toBeVisible();
+  await page.route("**/api/info", route => route.fulfill({ json: { model: "priced", search: "searxng", pages: "built-in" } }));
+  await page.evaluate(() => loadSetup());
+  await expect(page.locator("#setup-model .v")).toHaveText("priced");
+  await expect(page.locator("#max-cost-usd")).toHaveValue("0.5");
+  await expect(page.locator("#home .cost-note")).toBeHidden();
 });
 
 test("[spending-caps] the caps in force are named by the settings button, and one typed wins", async ({ page }) => {
