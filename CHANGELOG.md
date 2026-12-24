@@ -5,6 +5,18 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Web search can go through your own [degoog](https://github.com/degoog-org/degoog),
+  a self-hosted aggregator that asks several engines at once: choose "my own
+  degoog" in `drsh setup search`, or run
+  `drsh setup search --engine degoog --url http://localhost:4444`. The settings
+  are `search_engine: degoog` and `degoog_url` (`DEGOOG_URL`), with
+  `degoog_api_key` (`DEGOOG_API_KEY`) for one that protects its search routes.
+  `drsh doctor` says what to do when it is down, wants a key, has no web engine
+  installed, or has its engines refused. `docs/services.md` has how to run it.
+- `drsh settings` gives `search_source` as `configured_degoog` for it.
+
 ## [0.72.0] - 2026-12-23
 
 ### Added

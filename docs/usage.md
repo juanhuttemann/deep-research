@@ -376,7 +376,7 @@ stderr, or as `source` events under `--jsonl`:
 | `unreadable` | none of the first three pages readable | no |
 | `search-failed` | the search itself failed | no |
 
-Exa and Tavily filter by domain; SearXNG and Brave get `site:` operators.
+Exa and Tavily filter by domain; SearXNG, degoog and Brave get `site:` operators.
 Off-list results, and pages that redirect off the list, are dropped
 (`off_scope`; see the
 [scraping trust boundary](configuration.md#scraping-trust-boundary)). On
@@ -536,7 +536,7 @@ Searches and scraping send no heartbeat; silence alone doesn't mean a hang.
 `key`, `label`, `help`, `value`, `choices` (with the exact `arg`, such as
 `--no-follow-ups=true`, and what it `implies`), and for counts `flag`,
 `max` and `min`. `search_source` is `off`, `public_searxng`,
-`configured_searxng`, `hosted` or `invalid`. Programs should offer settings
+`configured_searxng`, `configured_degoog`, `hosted` or `invalid`. Programs should offer settings
 from this list, not a copy.
 
 [`integrations/pi`](../integrations/pi/README.md) is a [Pi](https://pi.dev)
@@ -855,7 +855,7 @@ the review, which warns about overriding environment variables.
 
 - **Model**: any provider's model; the key is checked with one free request.
 - **Web search**: public SearXNG (default), local SearXNG in Docker, your
-  own SearXNG, Exa, Tavily, Brave, or none (the model suggests URLs; see
+  own SearXNG, your own degoog, Exa, Tavily, Brave, or none (the model suggests URLs; see
   [When search fails](configuration.md#when-search-fails)).
 - **Page extraction**: the built-in reader (default), none, Firecrawl
   self-hosted or hosted, Exa or Tavily.
@@ -866,6 +866,7 @@ the review, which warns about overriding environment variables.
 echo "$KEY" | drsh login --provider openrouter --model openrouter/free --key-stdin
 drsh setup search --engine searxng                       # public instances
 drsh setup search --engine searxng --url http://localhost:8888
+drsh setup search --engine degoog --url http://localhost:4444
 echo "$EXA_KEY" | drsh setup search --engine exa --key-stdin
 drsh setup search --engine off                           # no web search
 drsh setup scraper --scraper firecrawl --url http://localhost:3002
@@ -876,10 +877,10 @@ drsh setup scraper --scraper none
 
 | Flag | Meaning |
 | ---- | ------- |
-| `--engine` | `setup search`: `searxng`, `exa`, `tavily`, `brave` or `off` |
+| `--engine` | `setup search`: `searxng`, `degoog`, `exa`, `tavily`, `brave` or `off` |
 | `--scraper` | `setup scraper`: `direct`, `none`, `firecrawl`, `exa` or `tavily`; needs web search on |
-| `--url` | SearXNG address(es), or Firecrawl's |
-| `--key-stdin` | read the service's key from stdin |
+| `--url` | SearXNG address(es), degoog's or Firecrawl's |
+| `--key-stdin` | read the service's key from stdin (a degoog needs one only when it protects its search routes) |
 | `--no-check` | save without checking |
 
 A failed check saves nothing.
@@ -985,7 +986,7 @@ switch, without the `on` or `off` a run takes, and does not go with
 
 Lines are `✓` (fine), `!` (works, at lower quality) or `✗` (broken), with an
 `→` fix. It warns about a search returning nothing, about no scraper behind
-SearXNG or Brave, about public SearXNG (which often refuses later
+SearXNG, degoog or Brave, about public SearXNG (which often refuses later
 searches), and about a stale `config/config.yaml` or `.env` in the working
 directory. It ends with `ready to run`, or exits non-zero.
 

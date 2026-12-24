@@ -87,6 +87,8 @@ func (c Config) describeSearch() (search, pages string) {
 		return "not usable: " + err.Error(), "none"
 	}
 	switch {
+	case engine.Name() == tools.EngineDegoog:
+		search = "degoog (" + host(c.DegoogURL) + ")"
 	case engine.Name() != tools.EngineSearXNG:
 		search = engine.Name()
 	case strings.EqualFold(c.SearXNGURL, "auto"):
@@ -138,6 +140,7 @@ const (
 	SearchOff        = "off"
 	SearchPublic     = "public_searxng"
 	SearchConfigured = "configured_searxng"
+	SearchDegoog     = "configured_degoog"
 	SearchHosted     = "hosted"
 	SearchInvalid    = "invalid"
 )
@@ -145,7 +148,7 @@ const (
 // SearchSource is where a run's searches go, from the configuration alone,
 // for a program deciding what to offer (the Pi extension's local-search
 // offer): it spends no request, where doctor's query against public
-// instances took up to its whole 40s. A configured SearXNG may be on this
+// instances took up to its whole 40s. A configured SearXNG or degoog may be on this
 // machine or another, so whether it answers is doctor's to say. A setting
 // the engine refuses (an unknown engine, a hosted one with no key) is
 // invalid, not a SearXNG to set up.
@@ -157,6 +160,8 @@ func (c Config) SearchSource() string {
 	switch {
 	case err != nil:
 		return SearchInvalid
+	case engine.Name() == tools.EngineDegoog:
+		return SearchDegoog
 	case engine.Name() != tools.EngineSearXNG:
 		return SearchHosted
 	case strings.EqualFold(strings.TrimSpace(c.SearXNGURL), "auto"):

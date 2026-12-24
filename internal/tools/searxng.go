@@ -666,7 +666,7 @@ func (c *SearXNGClient) searchJSON(ctx context.Context, base, query string) ([]S
 	if len(data.Results) == 0 && len(data.Unresponsive) > 0 {
 		return nil, newEnginesDown(data.Unresponsive)
 	}
-	return c.limit(data.Results), nil
+	return capResults(data.Results, c.ResultLimit), nil
 }
 
 // enginesDownError is an instance that answered with no results while its
@@ -677,6 +677,9 @@ func (c *SearXNGClient) searchJSON(ctx context.Context, base, query string) ([]S
 type enginesDownError struct {
 	engines []string // "google cse (Suspended: too many requests)"
 	limited bool     // one of them was rate-limited or suspended
+	// silent are engines that said they answered and gave no result, where
+	// that can be a refusal too (degoog's, see degoogEmpty).
+	silent []string
 }
 
 func newEnginesDown(unresponsive [][]string) *enginesDownError {
@@ -697,7 +700,15 @@ func newEnginesDown(unresponsive [][]string) *enginesDownError {
 }
 
 func (e *enginesDownError) Error() string {
-	return "no results, and its engines did not answer: " + strings.Join(e.engines, ", ")
+	silent := strings.Join(e.silent, ", ")
+	if len(e.engines) == 0 {
+		return "no results from " + silent + ", which can be a refusal they did not report"
+	}
+	msg := "no results, and its engines did not answer: " + strings.Join(e.engines, ", ")
+	if silent != "" {
+		msg += "; no results from " + silent
+	}
+	return msg
 }
 
 func (c *SearXNGClient) searchHTML(ctx context.Context, base, query string) ([]SearchResult, error) {
@@ -727,14 +738,14 @@ func (c *SearXNGClient) searchHTML(ctx context.Context, base, query string) ([]S
 	if err != nil {
 		return nil, err
 	}
-	return c.limit(res), nil
+	return capResults(res, c.ResultLimit), nil
 }
 
-// limit caps an answer at ResultLimit. Results with a URL no reader may fetch
+// capResults caps an answer at n results. Results with a URL no reader may fetch
 // go last: SearchTools drops them, and cut in the instance's order they took
 // the places of pages that could be read.
-func (c *SearXNGClient) limit(res []SearchResult) []SearchResult {
-	if len(res) > c.ResultLimit {
+func capResults(res []SearchResult, n int) []SearchResult {
+	if len(res) > n {
 		dead := func(r SearchResult) int {
 			if checkScrapeTarget(r.URL) != nil {
 				return 1
@@ -742,7 +753,7 @@ func (c *SearXNGClient) limit(res []SearchResult) []SearchResult {
 			return 0
 		}
 		slices.SortStableFunc(res, func(a, b SearchResult) int { return dead(a) - dead(b) })
-		return res[:c.ResultLimit]
+		return res[:n]
 	}
 	return res
 }
@@ -875,8 +886,7 @@ func DialFailure(err error) (reason string, ok bool) {
 // connect: connection refused"); what the reader acts on is which server and
 // why.
 type unreachableError struct {
-	// service names what was not reached; empty reads as SearXNG, the one
-	// engine whose address the reader configures.
+	// service names what was not reached; empty reads as SearXNG.
 	service     string
 	url, reason string
 	err         error
@@ -889,7 +899,7 @@ func (e *unreachableError) Error() string {
 func (e *unreachableError) Unwrap() error { return e.err }
 
 // UnreachableService names the service err could not reach — "SearXNG",
-// "Exa", "Tavily" or "Brave" — or "" when err is not a failure to reach one. The hint
+// "degoog", "Exa", "Tavily" or "Brave" — or "" when err is not a failure to reach one. The hint
 // that follows a failed run depends on it: SEARXNG_URL is no help when the
 // service nothing answered at was Exa.
 func UnreachableService(err error) string {

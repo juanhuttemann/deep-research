@@ -23,6 +23,8 @@ func TestDescribe(t *testing.T) {
 		// Brave brings snippets: the default reader reads the pages.
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "brave", BraveAPIKey: "k", SearXNGURL: "auto"},
 			Setup{"m", "x.example", "brave", "direct", "", "", "", 0, 0, ""}},
+		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "degoog", DegoogURL: "http://u:p@box:4444", SearXNGURL: "auto"},
+			Setup{"m", "x.example", "degoog (box:4444)", "direct", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "searxng", SearXNGURL: "auto", Scraper: "exa", ExaAPIKey: "k"},
 			Setup{"m", "x.example", "searxng (public instances)", "exa", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "off", SearXNGURL: "auto"},
@@ -30,7 +32,7 @@ func TestDescribe(t *testing.T) {
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "off", Scraper: "none"},
 			Setup{"m", "x.example", "off (model suggests URLs)", "direct", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "bing"},
-			Setup{"m", "x.example", `not usable: search setting: search_engine: unknown "bing" (want searxng, exa, tavily, brave or off)`, "none", "", "", "", 0, 0, ""}},
+			Setup{"m", "x.example", `not usable: search setting: search_engine: unknown "bing" (want searxng, degoog, exa, tavily, brave or off)`, "none", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearXNGURL: "auto", Scraper: "firecrawl"},
 			Setup{"m", "x.example", "searxng (public instances)", "not usable: search setting: scraper firecrawl: set FIRECRAWL_URL", "", "", "", 0, 0, ""}},
 	}
@@ -73,6 +75,8 @@ func TestSearchSource(t *testing.T) {
 		{"configured", Config{SearXNGURL: "http://localhost:8888"}, SearchConfigured},
 		{"hosted", Config{SearchEngine: "exa", ExaAPIKey: "k"}, SearchHosted},
 		{"brave", Config{SearchEngine: "brave", BraveAPIKey: "k"}, SearchHosted},
+		{"degoog", Config{SearchEngine: "degoog", DegoogURL: "http://localhost:4444", SearXNGURL: "auto"}, SearchDegoog},
+		{"degoog without its address", Config{SearchEngine: "degoog"}, SearchInvalid},
 		{"brave without its key", Config{SearchEngine: "brave"}, SearchInvalid},
 		{"hosted without its key", Config{SearchEngine: "tavily"}, SearchInvalid},
 		{"unknown engine", Config{SearchEngine: "bing"}, SearchInvalid},

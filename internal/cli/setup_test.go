@@ -1,15 +1,22 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/juanhuttemann/deep-research/internal/auth"
+	"github.com/juanhuttemann/deep-research/internal/config"
+	"github.com/juanhuttemann/deep-research/internal/setup"
 )
 
 // setupEnv is loginEnv with the search settings cleared too, and a SearXNG
@@ -17,7 +24,7 @@ import (
 func setupEnv(t *testing.T) (dir, searxng string) {
 	t.Helper()
 	dir, _ = loginEnv(t, "sk-good")
-	for _, k := range []string{"SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY",
+	for _, k := range []string{"SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY", "DEGOOG_URL", "DEGOOG_API_KEY", "DEEP_RESEARCH_DEGOOG_URL", "DEEP_RESEARCH_DEGOOG_API_KEY",
 		"DEEP_RESEARCH_SEARCH_ENGINE", "DEEP_RESEARCH_SCRAPER", "DEEP_RESEARCH_SEARXNG_URL", "DEEP_RESEARCH_FIRECRAWL_URL",
 		"DEEP_RESEARCH_EXA_API_KEY", "DEEP_RESEARCH_TAVILY_API_KEY", "DEEP_RESEARCH_BRAVE_API_KEY", "DEEP_RESEARCH_FIRECRAWL_API_KEY"} {
 		t.Setenv(k, "")
@@ -213,5 +220,706 @@ func TestScriptedSetupScraperWarnsOnDotEnvOverride(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("scraper env override output lacks %q:\n%s", want, out)
 		}
+	}
+}
+
+// newDegoog is a degoog that finds one page, and with key set refuses a
+// search without it.
+func newDegoog(t *testing.T, key string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if key != "" && r.Header.Get("Authorization") != "Bearer "+key {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":"You shall not pass!"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"results":[{"url":"https://a.example/x","title":"Metasearch","snippet":"s","source":"Bing"}],
+			"engineTimings":[{"name":"Bing","resultCount":1,"status":"ok"}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// TestScriptedDegoogSearch: an open degoog needs its address alone.
+func TestScriptedDegoogSearch(t *testing.T) {
+	dir, _ := setupEnv(t)
+	if _, err := runLoginCLI(t, "", "setup", "search", "--engine", "degoog"); err == nil || !strings.Contains(err.Error(), "needs --url") {
+		t.Fatalf("no address: %v", err)
+	}
+	open := newDegoog(t, "")
+	out, err := runLoginCLI(t, "", "setup", "search", "--engine", "degoog", "--url", open+"/")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	cfg := readConfig(t, dir)
+	if !strings.Contains(cfg, "search_engine: \"degoog\"") || !strings.Contains(cfg, "degoog_url: \""+open+"\"") {
+		t.Errorf("config.yaml:\n%s", cfg)
+	}
+	if !strings.Contains(out, "degoog at "+open+" answered") || strings.Contains(out, "public instance") {
+		t.Errorf("check:\n%s", out)
+	}
+
+}
+
+// TestScriptedProtectedDegoog: a degoog that protects its searches fails the
+// check saying it wants its key, which is stored for that address and never
+// printed.
+func TestScriptedProtectedDegoog(t *testing.T) {
+	dir, _ := setupEnv(t)
+	locked := newDegoog(t, "dg-secret")
+	out, err := runLoginCLI(t, "", "setup", "search", "--engine", "degoog", "--url", locked)
+	if err == nil || !strings.Contains(err.Error(), "--key-stdin") || !strings.Contains(out, "asks for an API key") {
+		t.Fatalf("locked: %v\n%s", err, out)
+	}
+	out, err = runLoginCLI(t, "dg-secret\n", "setup", "search", "--engine", "degoog", "--url", locked, "--key-stdin")
+	if err != nil {
+		t.Fatalf("with its key: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "dg-secret") || strings.Contains(readConfig(t, dir), "dg-secret") {
+		t.Error("the key was printed or written to config.yaml")
+	}
+	store, err := auth.Load(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, ok := store.Service("degoog"); !ok || c.Key != "dg-secret" || c.BaseURL != locked {
+		t.Errorf("stored for %q, %v", c.BaseURL, ok)
+	}
+	// The address and the stored key are kept by a later rerun.
+	if out, err := runLoginCLI(t, "", "setup", "search", "--engine", "degoog"); err != nil {
+		t.Errorf("rerun: %v\n%s", err, out)
+	}
+}
+
+// newKeyRecorder is a degoog that answers with status and records the
+// Authorization headers it was sent.
+func newKeyRecorder(t *testing.T, status int) (string, func() string) {
+	t.Helper()
+	var mu sync.Mutex
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.Header.Get("Authorization"))
+		mu.Unlock()
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"results":[{"url":"https://a.example/x","title":"t"}],"engineTimings":[{"name":"Bing","resultCount":1}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return strings.Join(seen, "|")
+	}
+}
+
+// TestDegoogKeyDoesNotFollowANewAddress: with DEGOOG_API_KEY exported for the
+// configured degoog, setup --url for another sent that key to the new one, in
+// its check and in every run after the save.
+func TestDegoogKeyDoesNotFollowANewAddress(t *testing.T) {
+	setupEnv(t)
+	first := newDegoog(t, "old-key")
+	t.Setenv("DEGOOG_API_KEY", "old-key")
+	// The first address set up takes the variable: it is for no other.
+	if out, err := runLoginCLI(t, "", "setup", "search", "--engine", "degoog", "--url", first); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	second, sent := newKeyRecorder(t, http.StatusOK)
+	out, err := runLoginCLI(t, "", "setup", "search", "--engine", "degoog", "--url", second)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(strings.Join(strings.Fields(out), " "), "is kept for "+first+" and is not sent") || strings.Contains(out, "old-key") {
+		t.Errorf("output:\n%s", out)
+	}
+	if got := sent(); got != "" {
+		t.Errorf("the check sent %q to the new address", got)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DegoogURL != second || cfg.DegoogAPIKey != "" {
+		t.Errorf("a run would send %q to %s", cfg.DegoogAPIKey, cfg.DegoogURL)
+	}
+	// A key given for the new address is used, and logout goes back to the
+	// variable.
+	if out, err := runLoginCLI(t, "new-key\n", "setup", "search", "--engine", "degoog", "--key-stdin"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := sent(); got != "|Bearer new-key" && got != "Bearer new-key" {
+		t.Errorf("sent %q, want the new key", got)
+	}
+	if _, err := runLoginCLI(t, "", "logout", "degoog"); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, _ := config.Load(); cfg.DegoogAPIKey != "old-key" {
+		t.Errorf("after logout: %q", cfg.DegoogAPIKey)
+	}
+}
+
+// TestEditingBackKeepsTheDegoogKey: a draft moved to another degoog and back
+// uses the environment's key at the first again, and says it is withheld only
+// while no other key is for the second.
+func TestEditingBackKeepsTheDegoogKey(t *testing.T) {
+	setupEnv(t)
+	t.Setenv("DEGOOG_API_KEY", "old-key")
+	t.Setenv("DEEP_RESEARCH_DEGOOG_URL", "http://a:4444")
+	st, err := loadLoginState(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := setup.Services{SearchAsked: true, Engine: "degoog", DegoogURL: "http://b:4444"}
+	if degoogKeyStays(st, s) == "" || keyMark(st, "degoog", s.DegoogURL) != "" {
+		t.Error("moved: the key is offered for the new address")
+	}
+	s.Keys = map[string]auth.Credential{"degoog": {Key: "b-key", BaseURL: "http://b:4444"}}
+	if note := degoogKeyStays(st, s); note != "" {
+		t.Errorf("with a key typed for it: %s", note)
+	}
+	s.Keys, s.DegoogURL = nil, "http://a:4444/"
+	if degoogKeyStays(st, s) != "" || keyMark(st, "degoog", s.DegoogURL) != setup.MarkEnv {
+		t.Error("moved back: the key is withheld from its own address")
+	}
+}
+
+// moveDegoog runs setup search for the degoog at url, and returns the key a
+// run would send there once it is saved.
+func moveDegoog(t *testing.T, url string) string {
+	t.Helper()
+	if out, err := runLoginCLI(t, "", "setup", "search", "--engine", "degoog", "--url", url); err != nil {
+		t.Fatalf("move to %s: %v\n%s", url, err, out)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DegoogURL != url {
+		t.Fatalf("degoog at %s, want %s", cfg.DegoogURL, url)
+	}
+	return cfg.DegoogAPIKey
+}
+
+// TestMovingDegoogKeepsItsStoredKey: withholding DEGOOG_API_KEY from a new
+// degoog replaced the key stored for the old one, which was gone on return.
+func TestMovingDegoogKeepsItsStoredKey(t *testing.T) {
+	dir, _ := setupEnv(t)
+	first := newDegoog(t, "stored-key")
+	if out, err := runLoginCLI(t, "stored-key\n", "setup", "search", "--engine", "degoog", "--url", first, "--key-stdin"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	t.Setenv("DEGOOG_API_KEY", "env-key")
+	second, sentSecond := newKeyRecorder(t, http.StatusOK)
+	third, sentThird := newKeyRecorder(t, http.StatusOK)
+	for _, url := range []string{second, third} {
+		if key := moveDegoog(t, url); key != "" {
+			t.Errorf("a run would send %q to a new address", key)
+		}
+	}
+	if sentSecond() != "" || sentThird() != "" {
+		t.Errorf("the checks sent %q and %q", sentSecond(), sentThird())
+	}
+	if key := moveDegoog(t, first); key != "stored-key" {
+		t.Errorf("back at the first: %q", key)
+	}
+	// With the stored key gone, the variable's still belongs to the first.
+	moveDegoog(t, second)
+	store, err := auth.Load(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Delete(auth.ServiceID("degoog")); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, _ := config.Load(); cfg.DegoogAPIKey != "" {
+		t.Errorf("at the second: %q", cfg.DegoogAPIKey)
+	}
+	if out, err := runLoginCLI(t, "", "setup", "search", "--engine", "degoog", "--url", first, "--no-check"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if cfg, _ := config.Load(); cfg.DegoogAPIKey != "env-key" {
+		t.Errorf("back at the first with no stored key: %q", cfg.DegoogAPIKey)
+	}
+}
+
+// TestDegoogKeyOfAnotherTerminalStays: setup run where DEGOOG_API_KEY is not
+// exported recorded nothing, and the terminal that has it sent it to the new
+// degoog. A DEGOOG_URL set only for setup's shell does not hide the address
+// config.yaml had.
+func TestDegoogKeyOfAnotherTerminalStays(t *testing.T) {
+	for name, envURL := range map[string]bool{"address in config.yaml": false, "DEGOOG_URL already the new one": true} {
+		t.Run(name, func(t *testing.T) {
+			dir, _ := setupEnv(t)
+			first, second := newDegoog(t, "old-key"), newDegoog(t, "")
+			writeSetupFile(t, dir, "config.yaml", "search_engine: degoog\ndegoog_url: "+first+"\n")
+			if envURL {
+				t.Setenv("DEGOOG_URL", second)
+			}
+			out, err := runLoginCLI(t, "", "setup", "search", "--engine", "degoog", "--url", second)
+			if err != nil || strings.Contains(out, "degoog key") {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			t.Setenv("DEGOOG_URL", "")
+			t.Setenv("DEGOOG_API_KEY", "old-key")
+			if cfg, err := config.Load(); err != nil || cfg.DegoogURL != second || cfg.DegoogAPIKey != "" {
+				t.Errorf("a run would send %q to %s, %v", cfg.DegoogAPIKey, cfg.DegoogURL, err)
+			}
+			if key := moveDegoog(t, first); key != "old-key" {
+				t.Errorf("back at the first: %q", key)
+			}
+		})
+	}
+}
+
+// TestDegoogURLForOneShellMovesNoKey: with DEGOOG_URL set to the new degoog
+// for setup's shell, the old one's key was taken as the new one's: the check
+// sent it there, and so did every run after the variable was gone.
+func TestDegoogURLForOneShellMovesNoKey(t *testing.T) {
+	for _, where := range []string{"config.yaml", ".env", "shell"} {
+		t.Run(where, func(t *testing.T) {
+			dir, _ := setupEnv(t)
+			// One of its own: the .env's, read before, would be taken for it.
+			oldKey := "old-key-" + where
+			first := newDegoog(t, oldKey)
+			second, sent := newKeyRecorder(t, http.StatusOK)
+			file := "search_engine: degoog\ndegoog_url: " + first + "\n"
+			switch where {
+			case "config.yaml":
+				file += "degoog_api_key: " + oldKey + "\n"
+			case ".env":
+				writeSetupFile(t, dir, ".env", "DEGOOG_API_KEY="+oldKey+"\n")
+			case "shell":
+				t.Setenv("DEGOOG_API_KEY", oldKey)
+			}
+			writeSetupFile(t, dir, "config.yaml", file)
+			t.Setenv("DEGOOG_URL", second)
+			moveDegoog(t, second)
+			t.Setenv("DEGOOG_URL", "")
+			cfg, err := config.Load()
+			if err != nil || cfg.DegoogURL != second || cfg.DegoogAPIKey != "" {
+				t.Errorf("a run would send %q to %s, %v", cfg.DegoogAPIKey, cfg.DegoogURL, err)
+			}
+			if got := sent(); got != "" {
+				t.Errorf("the check sent %q", got)
+			}
+			if key := moveDegoog(t, first); key != oldKey {
+				t.Errorf("back at the first: %q", key)
+			}
+		})
+	}
+}
+
+// TestDegoogInDotEnvKeepsItsKey: with the old degoog's address and key both
+// in .env, a DEGOOG_URL set to the new one for setup's shell hid that address,
+// and the key went to the new one. An older address left in config.yaml is
+// not the key's either.
+func TestDegoogInDotEnvKeepsItsKey(t *testing.T) {
+	for name, stale := range map[string]bool{"config.yaml has none": false, "config.yaml has the new address": true} {
+		t.Run(name, func(t *testing.T) {
+			dir, _ := setupEnv(t)
+			oldKey := "dotenv-key-" + name
+			first := newDegoog(t, oldKey)
+			second, sent := newKeyRecorder(t, http.StatusOK)
+			writeSetupFile(t, dir, ".env", "DEGOOG_URL="+first+"\nDEGOOG_API_KEY=\""+oldKey+"\"\n")
+			if stale {
+				writeSetupFile(t, dir, "config.yaml", "search_engine: degoog\ndegoog_url: "+second+"\n")
+			}
+			t.Setenv("DEGOOG_URL", second)
+			moveDegoog(t, second)
+			// The .env still names the first: its key goes there.
+			_ = os.Unsetenv("DEGOOG_URL")
+			if cfg, err := config.Load(); err != nil || cfg.DegoogURL != first || cfg.DegoogAPIKey != oldKey {
+				t.Errorf("with the .env as it was: %q to %s, %v", cfg.DegoogAPIKey, cfg.DegoogURL, err)
+			}
+			// Without that line the saved address is used, and not the key.
+			writeSetupFile(t, dir, ".env", "DEGOOG_API_KEY=\""+oldKey+"\"\n")
+			if cfg, err := config.Load(); err != nil || cfg.DegoogURL != second || cfg.DegoogAPIKey != "" {
+				t.Errorf("a run would send %q to %s, %v", cfg.DegoogAPIKey, cfg.DegoogURL, err)
+			}
+			if got := sent(); got != "" {
+				t.Errorf("the check sent %q", got)
+			}
+		})
+	}
+}
+
+// TestEachDegoogKeyKeepsItsAddress: with one degoog's address and key in .env
+// and another's in config.yaml, setup bound both keys to one address. The
+// .env's key, the one a run uses, went to config.yaml's degoog; that one's
+// own key is for it.
+func TestEachDegoogKeyKeepsItsAddress(t *testing.T) {
+	dir, _ := setupEnv(t)
+	inDotEnv, inFile := newDegoog(t, "key-in-dotenv"), newDegoog(t, "key-in-file")
+	third, sent := newKeyRecorder(t, http.StatusOK)
+	writeSetupFile(t, dir, ".env", "DEGOOG_URL="+inDotEnv+"\nDEGOOG_API_KEY=key-in-dotenv\n")
+	writeSetupFile(t, dir, "config.yaml", "search_engine: degoog\ndegoog_url: "+inFile+"\ndegoog_api_key: key-in-file\n")
+	if cfg, err := config.Load(); err != nil || cfg.DegoogURL != inDotEnv || cfg.DegoogAPIKey != "key-in-dotenv" {
+		t.Fatalf("before: %q to %s, %v", cfg.DegoogAPIKey, cfg.DegoogURL, err)
+	}
+	// The check fails unless config.yaml's degoog gets its own key, and
+	// moveDegoog returns the one a run sends.
+	t.Setenv("DEGOOG_URL", inFile)
+	if key := moveDegoog(t, inFile); key != "key-in-file" {
+		t.Errorf("at config.yaml's: %q", key)
+	}
+	// Later runs, with .env as it was and then without its address.
+	_ = os.Unsetenv("DEGOOG_URL")
+	if cfg, err := config.Load(); err != nil || cfg.DegoogURL != inDotEnv || cfg.DegoogAPIKey != "key-in-dotenv" {
+		t.Errorf("at .env's: %q to %s, %v", cfg.DegoogAPIKey, cfg.DegoogURL, err)
+	}
+	writeSetupFile(t, dir, ".env", "DEGOOG_API_KEY=key-in-dotenv\n")
+	if cfg, err := config.Load(); err != nil || cfg.DegoogURL != inFile || cfg.DegoogAPIKey != "key-in-file" {
+		t.Errorf("without .env's address: %q to %s, %v", cfg.DegoogAPIKey, cfg.DegoogURL, err)
+	}
+	// Neither follows to a third, and each is back at its own.
+	if key := moveDegoog(t, third); key != "" || sent() != "" {
+		t.Errorf("at a third: a run would send %q, the check sent %q", key, sent())
+	}
+	if key := moveDegoog(t, inDotEnv); key != "key-in-dotenv" {
+		t.Errorf("back at .env's: %q", key)
+	}
+	if key := moveDegoog(t, inFile); key != "key-in-file" {
+		t.Errorf("back at config.yaml's: %q", key)
+	}
+}
+
+// TestMoveBindsTheNewDegoogsKeyToo: a move to the degoog config.yaml's key is
+// for recorded only the address left behind, and a DEGOOG_URL set by hand
+// afterwards took that key to a third one.
+func TestMoveBindsTheNewDegoogsKeyToo(t *testing.T) {
+	dir, _ := setupEnv(t)
+	inFile := newDegoog(t, "key-in-file")
+	third, sent := newKeyRecorder(t, http.StatusOK)
+	writeSetupFile(t, dir, ".env", "DEGOOG_URL="+newDegoog(t, "key-in-dotenv")+"\nDEGOOG_API_KEY=key-in-dotenv\n")
+	writeSetupFile(t, dir, "config.yaml", "search_engine: degoog\ndegoog_url: "+inFile+"\ndegoog_api_key: key-in-file\n")
+	t.Setenv("DEGOOG_URL", inFile)
+	moveDegoog(t, inFile)
+
+	t.Setenv("DEGOOG_URL", third)
+	doctorReaches(t, third)
+	if got := sent(); got != "" {
+		t.Errorf("doctor sent %q to a third degoog", got)
+	}
+}
+
+// doctorReaches runs drsh doctor --only search on the configuration as it is
+// saved, and expects the degoog at url to answer.
+func doctorReaches(t *testing.T, url string) {
+	t.Helper()
+	cmd := New(func() (Deps, error) {
+		cfg, err := config.Load()
+		return Deps{Config: cfg}, err
+	})
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs([]string{"doctor", "--only", "search"})
+	if err := cmd.Execute(); err != nil || !strings.Contains(out.String(), "degoog at "+url+" answered") {
+		t.Fatalf("doctor: %v\n%s", err, out.String())
+	}
+}
+
+// TestKeepingADegoogUnderAnOverride: setup run to keep the configured degoog
+// while DEGOOG_URL named another checked that one without the key and
+// recorded nothing, so the next run sent it the key.
+func TestKeepingADegoogUnderAnOverride(t *testing.T) {
+	for _, where := range []string{"config.yaml", ".env"} {
+		t.Run(where, func(t *testing.T) {
+			dir, _ := setupEnv(t)
+			key := "kept-key-" + where
+			kept := newDegoog(t, key)
+			other, sent := newKeyRecorder(t, http.StatusOK)
+			file := "search_engine: degoog\ndegoog_url: " + kept + "\n"
+			if where == ".env" {
+				writeSetupFile(t, dir, ".env", "DEGOOG_API_KEY="+key+"\n")
+			} else {
+				file += "degoog_api_key: " + key + "\n"
+			}
+			writeSetupFile(t, dir, "config.yaml", file)
+			t.Setenv("DEGOOG_URL", other)
+			if out, err := runLoginCLI(t, "", "setup", "search", "--engine", "degoog", "--url", kept); err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			doctorReaches(t, other)
+			if got := strings.Trim(sent(), "|"); got != "" {
+				t.Errorf("the other degoog was sent %q", got)
+			}
+			// Without the variable the kept one gets its key: it refuses
+			// a search without it.
+			t.Setenv("DEGOOG_URL", "")
+			doctorReaches(t, kept)
+		})
+	}
+}
+
+// TestAnotherEngineUnderADegoogOverride: with the environment choosing degoog
+// and its address, setup of another engine checked that degoog without the
+// configured one's key and recorded nothing, so the next run sent it the key.
+func TestAnotherEngineUnderADegoogOverride(t *testing.T) {
+	for _, args := range [][]string{{"searxng"}, {"off"}, {"exa", "--key-stdin"}} {
+		t.Run(args[0], func(t *testing.T) {
+			dir, _ := setupEnv(t)
+			kept := newDegoog(t, "kept-key")
+			other, sent := newKeyRecorder(t, http.StatusOK)
+			writeSetupFile(t, dir, "config.yaml", "search_engine: degoog\ndegoog_url: "+kept+"\ndegoog_api_key: kept-key\n")
+			t.Setenv("DEEP_RESEARCH_SEARCH_ENGINE", "degoog")
+			t.Setenv("DEGOOG_URL", other)
+			if out, err := runLoginCLI(t, "exa-key\n", append([]string{"setup", "search", "--engine"}, args...)...); err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			doctorReaches(t, other)
+			if got := strings.Trim(sent(), "|"); got != "" {
+				t.Errorf("the other degoog was sent %q", got)
+			}
+			t.Setenv("DEGOOG_URL", "")
+			doctorReaches(t, kept)
+		})
+	}
+}
+
+// TestLockedKeyChecksTheOverridingDegoog: with the model's key locked, setup
+// checked the engine picked and not the degoog the environment sends runs to.
+func TestLockedKeyChecksTheOverridingDegoog(t *testing.T) {
+	for name, tc := range map[string]struct {
+		engine string
+		other  bool // DEGOOG_URL names another than config.yaml's
+	}{
+		"off, DEGOOG_URL":               {"off", true},
+		"searxng, DEGOOG_URL":           {"searxng", true},
+		"off, config.yaml's address":    {"off", false},
+		"searxng, config.yaml's degoog": {"searxng", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, searxng := setupEnv(t)
+			reached := newDegoog(t, "kept-key")
+			sent := func() string { return "" }
+			writeSetupFile(t, dir, "config.yaml", "search_engine: degoog\ndegoog_url: "+reached+"\ndegoog_api_key: kept-key\n")
+			t.Setenv("DEEP_RESEARCH_SEARCH_ENGINE", "degoog")
+			if tc.other {
+				reached, sent = newKeyRecorder(t, http.StatusOK)
+				t.Setenv("DEGOOG_URL", reached)
+			}
+			args := []string{"setup", "search", "--engine", tc.engine}
+			if tc.engine == "searxng" {
+				args = append(args, "--url", searxng)
+			}
+			unlock := lockModelKey(t, dir, "https://openrouter.ai/api/v1")
+			out, err := runLoginCLI(t, "", args...)
+			if err != nil || !strings.Contains(out, "degoog at "+reached+" answered") || strings.Contains(out, searxng+" answered") {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			unlock()
+			doctorReaches(t, reached)
+			if got := strings.Trim(sent(), "|"); got != "" {
+				t.Errorf("the other degoog was sent %q", got)
+			}
+		})
+	}
+}
+
+// TestLockedKeyScraperSetupSendsNoWithheldKey: after a move, setup of the
+// scraper with the model's key locked checked on settings read without the
+// recorded addresses, and sent the new degoog the old one's key.
+func TestLockedKeyScraperSetupSendsNoWithheldKey(t *testing.T) {
+	dir, _ := setupEnv(t)
+	t.Setenv("DEGOOG_API_KEY", "old-key")
+	moveDegoog(t, newDegoog(t, "old-key"))
+	second, sent := newKeyRecorder(t, http.StatusOK)
+	moveDegoog(t, second)
+	t.Setenv("DEEP_RESEARCH_SEARCH_ENGINE", "degoog")
+	unlock := lockModelKey(t, dir, "https://openrouter.ai/api/v1")
+	out, err := runLoginCLI(t, "", "setup", "scraper", "--scraper", "direct")
+	if err != nil || !strings.Contains(out, "degoog at "+second+" answered") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if cfg, err := config.LoadSettings(); err != nil || cfg.DegoogURL != second || cfg.DegoogAPIKey != "" {
+		t.Errorf("the settings hold %q for %s, %v", cfg.DegoogAPIKey, cfg.DegoogURL, err)
+	}
+	unlock()
+	doctorReaches(t, second)
+	if got := strings.Trim(sent(), "|"); got != "" {
+		t.Errorf("the second degoog was sent %q", got)
+	}
+}
+
+// TestScraperSetupKeepsTheDegoogKey: a scraper's setup moves no degoog, so
+// its check searches with the key a run sends, also with a DEGOOG_URL that is
+// not config.yaml's.
+func TestScraperSetupKeepsTheDegoogKey(t *testing.T) {
+	dir, _ := setupEnv(t)
+	writeSetupFile(t, dir, "config.yaml", "search_engine: degoog\ndegoog_url: http://old.example:4444\n")
+	inEnv := newDegoog(t, "env-key")
+	t.Setenv("DEGOOG_URL", inEnv)
+	t.Setenv("DEGOOG_API_KEY", "env-key")
+	if out, err := runLoginCLI(t, "", "setup", "scraper", "--scraper", "direct"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if cfg, err := config.Load(); err != nil || cfg.DegoogAPIKey != "env-key" {
+		t.Errorf("a run would send %q, %v", cfg.DegoogAPIKey, err)
+	}
+}
+
+// TestDegoogKeyRetryKeepsTheScraper: a key typed after a refused search is
+// saved with the search alone, not with this shell's scraper.
+func TestDegoogKeyRetryKeepsTheScraper(t *testing.T) {
+	dir, _ := setupEnv(t)
+	writeSetupFile(t, dir, "config.yaml", "scraper: direct\n")
+	t.Setenv("DEEP_RESEARCH_SCRAPER", "none")
+	st, err := loadLoginState(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := currentServices(st)
+	s.SearchAsked, s.Engine, s.DegoogURL = true, "degoog", newDegoog(t, "k")
+	m, _ := setup.NewDegoogKey(s).Update(tea.PasteMsg{Content: "k"})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	s, ok := m.(setup.ServicesModel).Result()
+	if !ok || s.Keys["degoog"].Key != "k" {
+		t.Fatalf("%+v, %v", s.Keys, ok)
+	}
+	d := setupDraft{services: s, asked: sections{search: true}}
+	if ok, _ := checkServices(t.Context(), io.Discard, st, d); !ok {
+		t.Fatal("the check failed with the key")
+	}
+	if err := saveSetup(io.Discard, st, d); err != nil {
+		t.Fatal(err)
+	}
+	if got := readConfig(t, dir); !strings.Contains(got, "scraper: direct\n") || !strings.Contains(got, "search_engine: \"degoog\"") {
+		t.Errorf("config.yaml:\n%s", got)
+	}
+}
+
+// TestLogoutFreesTheDegoogVariable: with nothing stored but where
+// DEGOOG_API_KEY belongs, logout degoog lets it go to the degoog in use.
+func TestLogoutFreesTheDegoogVariable(t *testing.T) {
+	setupEnv(t)
+	t.Setenv("DEGOOG_API_KEY", "env-key")
+	moveDegoog(t, newDegoog(t, "env-key"))
+	if key := moveDegoog(t, newDegoog(t, "")); key != "" {
+		t.Fatalf("moved: %q", key)
+	}
+	if out, err := runLoginCLI(t, "", "logout", "degoog"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if cfg, _ := config.Load(); cfg.DegoogAPIKey != "env-key" {
+		t.Errorf("after logout: %q", cfg.DegoogAPIKey)
+	}
+	if _, err := runLoginCLI(t, "", "logout", "degoog"); err == nil {
+		t.Error("a second logout found something to remove")
+	}
+}
+
+// TestDegoogKeyStaysWhenTheConfigDoesNotLoad: a locked vault on the model's
+// key left setup with an empty configuration, so it saw no old degoog and no
+// key to keep from the new one. Unlocked, the next run sent it there.
+func TestDegoogKeyStaysWhenTheConfigDoesNotLoad(t *testing.T) {
+	for name, oldSettings := range map[string]string{
+		"key in the environment": "",
+		"key in config.yaml":     "degoog_api_key: old-key\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, _ := setupEnv(t)
+			writeSetupFile(t, dir, "config.yaml", "search_engine: degoog\ndegoog_url: http://old.example:4444\n"+oldSettings)
+			if oldSettings == "" {
+				writeSetupFile(t, dir, ".env", "DEGOOG_API_KEY=old-key\n")
+			}
+			cfg, err := config.Load()
+			if err != nil || cfg.DegoogAPIKey != "old-key" {
+				t.Fatalf("before: %q, %v", cfg.DegoogAPIKey, err)
+			}
+			unlock := lockModelKey(t, dir, cfg.OpenAIBaseURL)
+			second, sent := newKeyRecorder(t, http.StatusOK)
+			if out, err := runLoginCLI(t, "", "setup", "search", "--engine", "degoog", "--url", second); err != nil || !strings.Contains(strings.Join(strings.Fields(out), " "), "is kept for http://old.example:4444") {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			unlock()
+			cfg, err = config.Load()
+			if err != nil || cfg.DegoogURL != second || cfg.DegoogAPIKey != "" || sent() != "" {
+				t.Errorf("unlocked: a run would send %q to %s, the check sent %q, %v", cfg.DegoogAPIKey, cfg.DegoogURL, sent(), err)
+			}
+		})
+	}
+}
+
+// TestUnreadableEnvSavesNoDegoog: with a .env that does not parse, nothing
+// says which degoog a key in it is for.
+func TestUnreadableEnvSavesNoDegoog(t *testing.T) {
+	dir, _ := setupEnv(t)
+	writeSetupFile(t, dir, ".env", "DEGOOG_API_KEY=\"old-key\n")
+	second, _ := newKeyRecorder(t, http.StatusOK)
+	out, err := runLoginCLI(t, "", "setup", "search", "--engine", "degoog", "--url", second)
+	if err == nil || !strings.Contains(err.Error(), "nothing saved: cannot tell which degoog") || strings.Contains(err.Error()+out, "old-key") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := readConfig(t, dir); got != "" {
+		t.Errorf("config.yaml was written:\n%s", got)
+	}
+}
+
+// lockModelKey stores a key for base whose command fails, so that no
+// configuration loads until unlock is called.
+func lockModelKey(t *testing.T, dir, base string) (unlock func()) {
+	t.Helper()
+	open := func() *auth.Store {
+		store, err := auth.Load(dir, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return store
+	}
+	if err := open().Set("locked", auth.Credential{Key: "!exit 1", BaseURL: base}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := config.Load(); err == nil {
+		t.Fatal("the vault is not locked")
+	}
+	return func() {
+		t.Helper()
+		if _, err := open().Delete("locked"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func writeSetupFile(t *testing.T, dir, name, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestDegoogURLOverrideIsNotAskedForAKey: with DEGOOG_URL naming a protected
+// degoog, its 401 asked for a key that was bound to the address typed in
+// setup, so no key entered ever passed the check.
+func TestDegoogURLOverrideIsNotAskedForAKey(t *testing.T) {
+	dir, _ := setupEnv(t)
+	inEnv := newDegoog(t, "env-key")
+	t.Setenv("DEGOOG_URL", inEnv)
+	chosen, sent := newKeyRecorder(t, http.StatusOK)
+	out, err := runLoginCLI(t, "b-key\n", "setup", "search", "--engine", "degoog", "--url", chosen, "--key-stdin")
+	if err == nil || strings.Contains(err.Error(), "--key-stdin") {
+		t.Fatalf("err = %v", err)
+	}
+	flat := strings.Join(strings.Fields(out), " ")
+	for _, want := range []string{"degoog at " + inEnv + ": status 401", "The degoog at " + inEnv + " answered, not your choice here: DEGOOG_URL,", "unset it"} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if sent() != "" || readConfig(t, dir) != "" {
+		t.Error("the chosen degoog was asked, or a failed check saved")
+	}
+	// The interactive loop asks for a key only when checkServices says so.
+	st, err := loadLoginState(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := setupDraft{services: setup.Services{SearchAsked: true, Engine: "degoog", DegoogURL: chosen}}
+	if ok, needsKey := checkServices(t.Context(), io.Discard, st, d); ok || needsKey {
+		t.Errorf("ok %v, needsKey %v with an override in the way", ok, needsKey)
+	}
+	d.services.DegoogURL = inEnv
+	if ok, needsKey := checkServices(t.Context(), io.Discard, st, d); ok || !needsKey {
+		t.Errorf("ok %v, needsKey %v for the instance that answered", ok, needsKey)
 	}
 }

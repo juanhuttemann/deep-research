@@ -17,7 +17,7 @@ import (
 func clearSearchEnv(t *testing.T) {
 	t.Helper()
 	clearProviderEnv(t)
-	for _, k := range []string{"SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY",
+	for _, k := range []string{"SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY", "DEGOOG_URL", "DEGOOG_API_KEY", "DEEP_RESEARCH_DEGOOG_URL", "DEEP_RESEARCH_DEGOOG_API_KEY",
 		"DEEP_RESEARCH_SEARCH_ENGINE", "DEEP_RESEARCH_SCRAPER", "DEEP_RESEARCH_SEARXNG_URL", "DEEP_RESEARCH_FIRECRAWL_URL",
 		"DEEP_RESEARCH_EXA_API_KEY", "DEEP_RESEARCH_TAVILY_API_KEY", "DEEP_RESEARCH_BRAVE_API_KEY", "DEEP_RESEARCH_FIRECRAWL_API_KEY"} {
 		t.Setenv(k, "")
@@ -108,8 +108,8 @@ func TestStoredBraveKeyIsUsedOnBrave(t *testing.T) {
 	if cfg.BraveAPIKey != "brave-stored" {
 		t.Errorf("brave %q", cfg.BraveAPIKey)
 	}
-	if cfg.ServiceFallbackKey("brave") != "brave-env" {
-		t.Errorf("fallback %q", cfg.ServiceFallbackKey("brave"))
+	if cfg.ServiceFallbackKey("brave", agent.BraveURL) != "brave-env" {
+		t.Errorf("fallback %q", cfg.ServiceFallbackKey("brave", agent.BraveURL))
 	}
 }
 
@@ -305,5 +305,92 @@ func TestSearchOverridesInReadsDotEnvWithoutMutatingEnv(t *testing.T) {
 	got = SearchOverridesIn(dir, want)
 	if len(got) != 1 || got[0].Value != "http://shell.example:8888" || got[0].Source != "the environment" {
 		t.Errorf("with env set: SearchOverridesIn = %+v", got)
+	}
+}
+
+// TestDegoogSettingsThroughEveryChannel: degoog's address and key come from
+// config.yaml, and from the environment under either name, which wins.
+func TestDegoogSettingsThroughEveryChannel(t *testing.T) {
+	clearSearchEnv(t)
+	dir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", dir)
+	want := func(url, key string) {
+		t.Helper()
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.DegoogURL != url || cfg.DegoogAPIKey != key {
+			t.Errorf("url %q, key %q; want %q, %q", cfg.DegoogURL, cfg.DegoogAPIKey, url, key)
+		}
+	}
+	want("", "")
+	writeFile(t, filepath.Join(dir, "config.yaml"), "search_engine: degoog\ndegoog_url: http://file:4444\ndegoog_api_key: file-key\n")
+	want("http://file:4444", "file-key")
+	t.Setenv("DEEP_RESEARCH_DEGOOG_URL", "http://prefixed:4444")
+	t.Setenv("DEEP_RESEARCH_DEGOOG_API_KEY", "prefixed-key")
+	want("http://prefixed:4444", "prefixed-key")
+	t.Setenv("DEGOOG_URL", "http://env:4444")
+	t.Setenv("DEGOOG_API_KEY", "env-key")
+	want("http://env:4444", "env-key")
+}
+
+// TestDegoogHomes: a key belongs to a saved address, the one beside it or the
+// one runs send it to, and never to one only this shell has.
+func TestDegoogHomes(t *testing.T) {
+	for _, tc := range []struct{ file, dotEnv, shell, env, config string }{
+		{"", "", "", "", ""},
+		{"", "", "new", "new", "new"},
+		{"file", "", "new", "file", "file"},
+		{"", "dotenv", "new", "dotenv", "dotenv"},
+		{"file", "dotenv", "new", "dotenv", "file"},
+	} {
+		if env, config := degoogHomes(tc.file, tc.dotEnv, tc.shell); env != tc.env || config != tc.config {
+			t.Errorf("config.yaml %q, .env %q, shell %q: %q, %q; want %q, %q", tc.file, tc.dotEnv, tc.shell, env, config, tc.env, tc.config)
+		}
+	}
+}
+
+// TestDegoogKeysAt: at an address only a key for it is used, the
+// environment's first, and one with no address goes anywhere.
+func TestDegoogKeysAt(t *testing.T) {
+	env, file := BoundKey{"env", "http://a"}, BoundKey{"file", "http://b"}
+	for name, tc := range map[string]struct {
+		keys            DegoogKeys
+		base, key, held string
+	}{
+		"the environment's":       {DegoogKeys{env, file}, "http://a/", "env", ""},
+		"config.yaml's":           {DegoogKeys{env, file}, "http://b", "file", ""},
+		"neither's":               {DegoogKeys{env, file}, "http://c", "", "http://a"},
+		"config.yaml's alone":     {DegoogKeys{BoundKey{"", "http://a"}, file}, "http://c", "", "http://b"},
+		"no address":              {DegoogKeys{BoundKey{"env", ""}, BoundKey{"file", ""}}, "http://c", "env", ""},
+		"an address without keys": {DegoogKeys{BoundKey{"", "http://a"}, BoundKey{"", "http://a"}}, "http://c", "", ""},
+	} {
+		if key, held := tc.keys.At(tc.base), tc.keys.HeldFor(tc.base); key != tc.key || held != tc.held {
+			t.Errorf("%s: %q, held for %q; want %q, %q", name, key, held, tc.key, tc.held)
+		}
+	}
+}
+
+// TestDegoogKeyStaysWithItsAddress: a key stored for one degoog is not sent
+// to another, and scraper: degoog, refused as a setting, resolves none.
+func TestDegoogKeyStaysWithItsAddress(t *testing.T) {
+	clearSearchEnv(t)
+	t.Setenv("DEEP_RESEARCH_SEARCH_ENGINE", "degoog")
+	creds := map[string]auth.Credential{
+		auth.ServiceID("degoog"): {Type: auth.TypeService, Key: "dg-stored", BaseURL: "http://localhost:4444"}}
+	t.Setenv("DEGOOG_URL", "http://localhost:4444/")
+	if cfg := loginIn(t, nil, creds); cfg.DegoogAPIKey != "dg-stored" {
+		t.Errorf("key %q", cfg.DegoogAPIKey)
+	}
+	t.Setenv("DEGOOG_URL", "http://elsewhere:4444")
+	if cfg := loginIn(t, nil, creds); cfg.DegoogAPIKey != "" {
+		t.Errorf("sent elsewhere: %q", cfg.DegoogAPIKey)
+	}
+	t.Setenv("DEEP_RESEARCH_SEARCH_ENGINE", "searxng")
+	t.Setenv("DEEP_RESEARCH_SCRAPER", "degoog")
+	t.Setenv("DEGOOG_URL", "http://localhost:4444")
+	if cfg := loginIn(t, nil, creds); cfg.DegoogAPIKey != "" {
+		t.Errorf("resolved for a scraper: %q", cfg.DegoogAPIKey)
 	}
 }

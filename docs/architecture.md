@@ -260,8 +260,8 @@ not limited this way, since they go to many different sites.
   the lowered limit, and its timeout starts only once it is admitted. A queued
   call is never killed for being silent.
 - **Only a real 429 (or 529) counts.** A daily cap, a 401 or a 5xx says
-  nothing about concurrency. Neither does a SearXNG that answers 200 with its
-  engines suspended.
+  nothing about concurrency. Neither does a SearXNG or a degoog that answers 200
+  with its engines refused.
 - **One burst is one lesson.** Calls already in flight when the first 429
   arrives cannot each lower the limit again.
 - **Limits are remembered.** One run makes too few calls to learn its limit,

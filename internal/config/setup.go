@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,20 +23,22 @@ const (
 	ServiceExa       = "exa"
 	ServiceTavily    = "tavily"
 	ServiceBrave     = "brave"
+	ServiceDegoog    = "degoog"
 	ServiceFirecrawl = "firecrawl"
 )
 
 // SearchSettings are the config.yaml keys `drsh setup` writes. Engine is
-// searxng, exa, tavily, brave or off; SearXNGURL "auto" or one or more URLs;
+// searxng, degoog, exa, tavily, brave or off; SearXNGURL "auto" or one or more
+// URLs; DegoogURL one URL;
 // Scraper direct, none, firecrawl, exa or tavily, or "" when nothing chose one.
 type SearchSettings struct {
-	Engine, SearXNGURL, Scraper, FirecrawlURL string
+	Engine, SearXNGURL, DegoogURL, Scraper, FirecrawlURL string
 }
 
 // Search is the search a run on c uses, in the words setup writes. An empty
 // scraper with a Firecrawl address is Firecrawl, as the run reads it.
 func (c Config) Search() SearchSettings {
-	s := SearchSettings{Engine: strings.ToLower(c.SearchEngine), SearXNGURL: c.SearXNGURL,
+	s := SearchSettings{Engine: strings.ToLower(c.SearchEngine), SearXNGURL: c.SearXNGURL, DegoogURL: c.DegoogURL,
 		Scraper: strings.ToLower(c.Scraper), FirecrawlURL: c.FirecrawlURL}
 	if s.Engine == "" {
 		s.Engine = "searxng"
@@ -66,6 +69,8 @@ var searchSettings = []searchSetting{
 		func(SearchSettings) bool { return true }},
 	{"searxng_url", []string{"SEARXNG_URL"}, func(s SearchSettings) string { return s.SearXNGURL },
 		func(s SearchSettings) bool { return s.Engine == "searxng" }},
+	{"degoog_url", []string{"DEGOOG_URL"}, func(s SearchSettings) string { return s.DegoogURL },
+		func(s SearchSettings) bool { return s.Engine == ServiceDegoog }},
 	{"scraper", nil, func(s SearchSettings) string { return s.Scraper },
 		func(s SearchSettings) bool { return s.Engine != "off" }},
 	{"firecrawl_url", []string{"FIRECRAWL_URL"}, func(s SearchSettings) string { return s.FirecrawlURL },
@@ -88,8 +93,139 @@ func firstSet(key string, names ...string) (name, value string, ok bool) {
 }
 
 // ServiceFallbackKey is the named service's key from the environment or
-// config.yaml, the one used when no stored key is for its address.
-func (c Config) ServiceFallbackKey(name string) string { return c.serviceFallback[name] }
+// config.yaml, the one used at base when no stored key is for it.
+func (c Config) ServiceFallbackKey(name, base string) string {
+	if name == ServiceDegoog {
+		return c.degoog.At(base)
+	}
+	return c.serviceFallback[name]
+}
+
+// WithDegoogKeys is c with k as degoog's fallback keys, as a load after setup
+// saves another address would have them.
+func (c Config) WithDegoogKeys(k DegoogKeys) Config {
+	c.degoog = k
+	return c
+}
+
+// DegoogKeys are degoog's keys outside auth.json, each with the one address
+// it may go to.
+type DegoogKeys struct{ Env, Config BoundKey }
+
+// BoundKey is a key and its address, "" for any.
+type BoundKey struct{ Key, Home string }
+
+func (k BoundKey) goesTo(base string) bool {
+	return k.Key != "" && (k.Home == "" || auth.SameEndpoint(k.Home, base))
+}
+
+// At is the key sent to the degoog at base: the environment's, else
+// config.yaml's, of those that may go there.
+func (k DegoogKeys) At(base string) string {
+	for _, b := range []BoundKey{k.Env, k.Config} {
+		if b.goesTo(base) {
+			return b.Key
+		}
+	}
+	return ""
+}
+
+// Leaves reports whether a degoog at base is another than the one either key
+// is for, though the key is not there to see.
+func (k DegoogKeys) Leaves(base string) bool {
+	left := func(home string) bool { return home != "" && !auth.SameEndpoint(home, base) }
+	return left(k.Env.Home) || left(k.Config.Home)
+}
+
+// HeldFor is the address of a key there is and that is not sent to base, or
+// "" when one is sent or there is none.
+func (k DegoogKeys) HeldFor(base string) string {
+	switch {
+	case k.At(base) != "":
+		return ""
+	case k.Env.Key != "":
+		return k.Env.Home
+	case k.Config.Key != "":
+		return k.Config.Home
+	}
+	return ""
+}
+
+// degoogKeys are the keys the environment, the .env included, and file, the
+// config.yaml without the environment, hold, for any address.
+func degoogKeys(file *viper.Viper) DegoogKeys {
+	return DegoogKeys{
+		Env:    BoundKey{Key: strings.TrimSpace(firstEnv(envNames("degoog_api_key", "DEGOOG_API_KEY")...))},
+		Config: BoundKey{Key: strings.TrimSpace(file.GetString("degoog_api_key"))},
+	}
+}
+
+// SetupDegoogKeys are degoog's fallback keys as setup finds them, each kept
+// to the address recorded for it in store, else to the one it goes with in
+// the current configuration (degoogHomes). A key that is not there has its
+// address too: it may be exported only in the terminal that runs the
+// research, and would follow degoog from there.
+//
+// It reads the .env and config.yaml alone: a load stopped by a locked vault
+// or another setting must not hide what setup is about to replace.
+func SetupDegoogKeys(store *auth.Store) (DegoogKeys, error) {
+	loadMu.Lock()
+	defer loadMu.Unlock()
+	dirs := Dirs()
+	vars, err := readDotEnv(dirs)
+	if err != nil {
+		return DegoogKeys{}, err
+	}
+	if err := dotEnv.apply(vars); err != nil {
+		return DegoogKeys{}, err
+	}
+	file, err := readConfigYAML(dirs)
+	if err != nil {
+		return DegoogKeys{}, err
+	}
+	names := envNames("degoog_url", "DEGOOG_URL")
+	env, config := degoogHomes(strings.TrimSpace(file.GetString("degoog_url")), firstOf(vars, names), strings.TrimSpace(firstEnv(names...)))
+	k := degoogKeys(file)
+	k.Env.Home = cmp.Or(store.FallbackHome(ServiceDegoog, auth.FromEnv), env)
+	k.Config.Home = cmp.Or(store.FallbackHome(ServiceDegoog, auth.FromConfig), config)
+	return k, nil
+}
+
+// degoogHomes are the addresses the environment's key and config.yaml's go
+// with. config.yaml's goes with the address beside it. The environment's goes
+// where a run sends it: to the .env's address, else config.yaml's. A
+// DEGOOG_URL of the shell comes last for both: set for one command, to the
+// new degoog, it would make the old one's key the new one's.
+func degoogHomes(file, dotEnv, shell string) (env, config string) {
+	return cmp.Or(dotEnv, file, shell), cmp.Or(file, dotEnv, shell)
+}
+
+// firstOf is the first of names that vars sets to something.
+func firstOf(vars map[string]string, names []string) string {
+	for _, n := range names {
+		if v := strings.TrimSpace(vars[n]); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// InEffect is s as a run in this environment uses it once saved: a setting a
+// variable sets has that value, as in WithSearch.
+func (s SearchSettings) InEffect() SearchSettings {
+	dst := map[string]*string{"search_engine": &s.Engine, "searxng_url": &s.SearXNGURL, "degoog_url": &s.DegoogURL,
+		"scraper": &s.Scraper, "firecrawl_url": &s.FirecrawlURL}
+	for _, st := range searchSettings {
+		if _, v, ok := firstSet(st.key, st.env...); ok {
+			*dst[st.key] = v
+		}
+	}
+	s.Engine, s.Scraper = strings.ToLower(s.Engine), strings.ToLower(s.Scraper)
+	if s.Engine == "none" { // as a load reads it
+		s.Engine = "off"
+	}
+	return s
+}
 
 // WithSearch is c as a run would resolve it once s is saved: a setting the
 // environment sets keeps the environment's value, and one s leaves empty
@@ -97,10 +233,11 @@ func (c Config) ServiceFallbackKey(name string) string { return c.serviceFallbac
 // it was typed for; a service without one for the address it now has gets
 // its stored key there, else the environment's or config.yaml's.
 func (c Config) WithSearch(s SearchSettings, keys map[string]auth.Credential, store *auth.Store) (Config, error) {
+	// The variables' values too, not left as c has them: c is empty when the
+	// configuration did not load, and the check then went to another engine
+	// than the run.
+	s = s.InEffect()
 	for _, st := range searchSettings {
-		if _, _, ok := firstSet(st.key, st.env...); ok {
-			continue
-		}
 		v := st.get(s)
 		if v == "" {
 			continue
@@ -110,17 +247,19 @@ func (c Config) WithSearch(s SearchSettings, keys map[string]auth.Credential, st
 			c.SearchEngine = v
 		case "searxng_url":
 			c.SearXNGURL = v
+		case "degoog_url":
+			c.DegoogURL = v
 		case "scraper":
 			c.Scraper = v
 		case "firecrawl_url":
 			c.FirecrawlURL = v
 		}
 	}
-	if strings.EqualFold(c.SearXNGURL, "off") {
+	if strings.EqualFold(c.SearXNGURL, "off") || strings.EqualFold(c.SearXNGURL, "none") {
 		c.SearXNGURL = ""
 	}
 	for _, sv := range c.serviceSlots() {
-		*sv.dst = c.serviceFallback[sv.name]
+		*sv.dst = c.ServiceFallbackKey(sv.name, sv.baseURL)
 		if !c.usesService(sv.name) {
 			continue
 		}
@@ -163,6 +302,7 @@ func (c *Config) serviceSlots() []serviceSlot {
 		{ServiceExa, agent.ExaURL, &c.ExaAPIKey},
 		{ServiceTavily, agent.TavilyURL, &c.TavilyAPIKey},
 		{ServiceBrave, agent.BraveURL, &c.BraveAPIKey},
+		{ServiceDegoog, c.DegoogURL, &c.DegoogAPIKey},
 		{ServiceFirecrawl, c.FirecrawlURL, &c.FirecrawlAPIKey},
 	}
 }
@@ -173,9 +313,10 @@ func (c *Config) serviceSlots() []serviceSlot {
 // searches with SearXNG.
 func (c Config) usesService(name string) bool {
 	s := c.Search()
-	// Brave reads no pages: a scraper: brave is refused for that, not
-	// after a key nothing would use was resolved.
-	return s.Engine != "off" && (s.Engine == name || (s.Scraper == name && name != ServiceBrave))
+	// Brave and degoog read no pages: either as the scraper is refused for
+	// that, not after a key nothing would use was resolved.
+	reads := name != ServiceBrave && name != ServiceDegoog
+	return s.Engine != "off" && (s.Engine == name || (s.Scraper == name && reads))
 }
 
 // Override is an environment variable that wins over what setup saves.

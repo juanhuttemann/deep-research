@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/juanhuttemann/deep-research/internal/limit"
 )
 
 // hostedTimeout bounds one request to a hosted search or extract API. A
@@ -39,7 +41,7 @@ const (
 	tavilyKeyLimit  = 433
 )
 
-// hostedClient is what Exa, Tavily and Brave share: a request with a key,
+// hostedClient is what Exa, Tavily, Brave and a self-hosted degoog share: a request with a key,
 // whose failures are classified the same way as SearXNG's and Firecrawl's.
 type hostedClient struct {
 	service    string
@@ -110,7 +112,7 @@ func (c *hostedClient) send(req *http.Request, out any) error {
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
 		if reason, ok := DialFailure(err); ok {
-			return &unreachableError{service: c.service, url: c.BaseURL, reason: reason, err: err}
+			return &unreachableError{service: c.service, url: limit.Endpoint(c.BaseURL), reason: reason, err: err}
 		}
 		return fmt.Errorf("%s request failed: %w", c.service, err)
 	}

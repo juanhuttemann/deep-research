@@ -8386,3 +8386,20 @@ func TestOneRowPromptFits(t *testing.T) {
 		}
 	}
 }
+
+// A degoog that is down or has no engine was told as a hosted engine's
+// failure is: "Check this machine's network".
+func TestNoSearchOnDegoogSaysItsOwnFix(t *testing.T) {
+	sv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"results":[],"engineTimings":[]}`)
+	}))
+	c := tools.NewDegoogClient(sv.URL, "", 0)
+	_, empty := c.Search(context.Background(), "q")
+	sv.Close()
+	_, dead := c.Search(context.Background(), "q")
+	for want, err := range map[string]error{"Install a web engine in degoog": empty, "Check that degoog is running": dead} {
+		if got := noSearch("no search answered", err).Error(); !strings.Contains(got, want) {
+			t.Errorf("%q lacks %q", got, want)
+		}
+	}
+}

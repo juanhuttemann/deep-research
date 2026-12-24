@@ -308,6 +308,8 @@ func TestSearchScreensFit80Columns(t *testing.T) {
 		"scraper":          start(public, false, true),
 		"scraper with exa": start(Services{Engine: "exa"}, false, true),
 		"searxng address":  driveSvc(t, start(ownSearXNG, true, false), enterKey),
+		"degoog address":   driveSvc(t, moveTo(t, start(public, true, false), "degoog"), enterKey),
+		"degoog key":       driveSvc(t, NewDegoogKey(Services{Engine: "degoog", DegoogURL: "http://box:4444"}), size),
 		"exa key":          driveSvc(t, moveTo(t, start(public, true, false), "exa"), enterKey, enterKey),
 		"firecrawl address": driveSvc(t, moveTo(t, start(public, false, true), "firecrawl"),
 			enterKey),
@@ -323,5 +325,57 @@ func TestSearchScreensFit80Columns(t *testing.T) {
 		if got := strings.Join(strings.Fields(ansi.Strip(view)), " "); !strings.Contains(got, about) {
 			t.Errorf("%s: the sentence under the title is not shown whole: %q", name, view)
 		}
+	}
+}
+
+// TestDegoogAsksOnlyItsAddress: most degoogs have no key, so the steps do
+// not ask for one; the SearXNG address chosen before is left as it was.
+func TestDegoogAsksOnlyItsAddress(t *testing.T) {
+	m := driveSvc(t, moveTo(t, NewServices(svcOpts(Services{Engine: "searxng", SearXNGURL: "auto", Scraper: "direct"}, true, false)), "degoog"), enterKey)
+	m = driveSvc(t, m, append(typed("box:4444"), enterKey)...)
+	if m.err == nil {
+		t.Error("an address without http:// was taken")
+	}
+	m.input.SetValue("http://box:4444/")
+	m = driveSvc(t, m, enterKey)
+	s, ok := m.Result()
+	if !ok || s.Engine != "degoog" || s.DegoogURL != "http://box:4444" || s.SearXNGURL != "auto" || len(s.Keys) != 0 {
+		t.Errorf("%+v, %v", s, ok)
+	}
+	// A rerun starts on it.
+	again := NewServices(svcOpts(s, true, false))
+	if it, _ := again.list.selected(); it.id != "degoog" {
+		t.Errorf("rerun starts on %q", it.id)
+	}
+}
+
+// TestDegoogKeyPromptAsksNoOtherSection: the prompt marked the scraper as
+// asked, so saving the key wrote a scraper set only for this shell.
+func TestDegoogKeyPromptAsksNoOtherSection(t *testing.T) {
+	for _, scraper := range []bool{false, true} {
+		m := NewDegoogKey(Services{SearchAsked: true, ScraperAsked: scraper, Engine: "degoog", DegoogURL: "http://box:4444", Scraper: "none"})
+		s, ok := driveSvc(t, m, append(typed("k"), enterKey)...).Result()
+		if !ok || !s.SearchAsked || s.ScraperAsked != scraper || s.Scraper != "none" {
+			t.Errorf("scraper asked %v: %+v, %v", scraper, s, ok)
+		}
+	}
+}
+
+// TestRefusedDegoogKeyIsAskedAgain: once degoog refused a search, a key is
+// typed for its address; the refused one is not kept with Enter.
+func TestRefusedDegoogKeyIsAskedAgain(t *testing.T) {
+	old := Services{Engine: "degoog", DegoogURL: "http://box:4444",
+		Keys: map[string]auth.Credential{"degoog": {Key: "wrong", BaseURL: "http://box:4444"}}}
+	m := driveSvc(t, NewDegoogKey(old), enterKey)
+	if _, ok := m.Result(); ok || m.err == nil {
+		t.Error("Enter kept the refused key")
+	}
+	m = driveSvc(t, m, append(typed("right"), enterKey)...)
+	s, ok := m.Result()
+	if !ok || s.Keys["degoog"] != (auth.Credential{Key: "right", BaseURL: "http://box:4444"}) {
+		t.Errorf("%+v, %v", s.Keys, ok)
+	}
+	if old.Keys["degoog"].Key != "wrong" {
+		t.Error("quitting would have lost the draft's key")
 	}
 }

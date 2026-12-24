@@ -72,8 +72,8 @@ func setupSearchCmd() *cobra.Command {
 			return runSetup(cmd, sections{search: true})
 		},
 	}
-	cmd.Flags().String("engine", "", "for a script: searxng, exa, tavily, brave or off")
-	cmd.Flags().String("url", "", "with --engine searxng: your instance(s), comma-separated (default: public instances)")
+	cmd.Flags().String("engine", "", "for a script: searxng, degoog, exa, tavily, brave or off")
+	cmd.Flags().String("url", "", "with --engine searxng: your instance(s), comma-separated (default: public instances); with --engine degoog: its address")
 	scriptFlags(cmd)
 	return cmd
 }
@@ -157,7 +157,7 @@ func setupLoop(ctx context.Context, out io.Writer, st loginState, draft setupDra
 		if !ok {
 			break
 		}
-		switch reviewAndCheck(ctx, out, st, draft) {
+		switch reviewAndCheck(ctx, out, st, &draft) {
 		case "edit":
 			continue
 		case "save":
@@ -244,7 +244,7 @@ func currentServices(st loginState) setup.Services {
 	}
 	s := st.env.Search()
 	_, err := os.Stat(filepath.Join(st.dir, "docker-compose.yml"))
-	return setup.Services{Engine: s.Engine, SearXNGURL: s.SearXNGURL, Scraper: s.Scraper, FirecrawlURL: s.FirecrawlURL,
+	return setup.Services{Engine: s.Engine, SearXNGURL: s.SearXNGURL, DegoogURL: s.DegoogURL, Scraper: s.Scraper, FirecrawlURL: s.FirecrawlURL,
 		Docker: s.Engine == "searxng" && auth.SameEndpoint(s.SearXNGURL, config.LocalSearXNG) && err == nil}
 }
 
@@ -262,7 +262,7 @@ func keyMark(st loginState, service, base string) string {
 	if c, ok := st.store.Service(service); ok && auth.SameEndpoint(c.BaseURL, base) {
 		return setup.MarkStored
 	}
-	if st.env.ServiceFallbackKey(service) != "" {
+	if st.env.WithDegoogKeys(st.degoog).ServiceFallbackKey(service, base) != "" {
 		return setup.MarkEnv
 	}
 	return ""
@@ -271,11 +271,14 @@ func keyMark(st loginState, service, base string) string {
 // settings is the draft's search in config.yaml's words: full, as a run
 // would see it, and only what was asked, as setup writes it.
 func settings(s setup.Services) (full, write config.SearchSettings) {
-	full = config.SearchSettings{Engine: s.Engine, SearXNGURL: s.SearXNGURL, Scraper: s.Scraper, FirecrawlURL: s.FirecrawlURL}
+	full = config.SearchSettings{Engine: s.Engine, SearXNGURL: s.SearXNGURL, DegoogURL: s.DegoogURL, Scraper: s.Scraper, FirecrawlURL: s.FirecrawlURL}
 	if s.SearchAsked {
 		write.Engine = s.Engine
 		if s.Engine == "searxng" {
 			write.SearXNGURL = s.SearXNGURL
+		}
+		if s.Engine == config.ServiceDegoog {
+			write.DegoogURL = s.DegoogURL
 		}
 	}
 	if s.ScraperAsked {
@@ -288,9 +291,9 @@ func settings(s setup.Services) (full, write config.SearchSettings) {
 }
 
 // reviewAndCheck shows what will be saved, then checks it: "save", "edit" or
-// "" to cancel.
-func reviewAndCheck(ctx context.Context, out io.Writer, st loginState, d setupDraft) string {
-	pick, err := setup.Ask(ctx, review(st, d), []setup.Choice{
+// "" to cancel. A key the check found missing is asked for and added to d.
+func reviewAndCheck(ctx context.Context, out io.Writer, st loginState, d *setupDraft) string {
+	pick, err := setup.Ask(ctx, review(st, *d), []setup.Choice{
 		{Key: "enter", Help: "enter check and save"}, {Key: "e", Help: "e edit"}, {Key: "esc", Help: "esc cancel"}})
 	switch {
 	case err != nil || pick == "esc" || pick == "":
@@ -302,9 +305,23 @@ func reviewAndCheck(ctx context.Context, out io.Writer, st loginState, d setupDr
 		// The picker checked the model before it returned.
 		return "save"
 	}
+	return checkUntilSettled(ctx, out, st, d)
+}
+
+// checkUntilSettled checks d's services until they pass or the reader says
+// what to do about a failure, answering as reviewAndCheck does.
+func checkUntilSettled(ctx context.Context, out io.Writer, st loginState, d *setupDraft) string {
 	for {
-		if checkServices(ctx, out, st, d) {
+		ok, needsKey := checkServices(ctx, out, st, *d)
+		if ok {
 			return "save"
+		}
+		if needsKey {
+			// Quit there, the failed check's own choices follow.
+			if s, typed, err := setup.RunDegoogKey(ctx, d.services); err == nil && typed {
+				d.services = s
+				continue
+			}
 		}
 		pick, err := setup.Ask(ctx, setup.Failed("The check failed.")+" A setting that fails now usually fails in a run too.",
 			[]setup.Choice{{Key: "r", Help: "r check again"}, {Key: "e", Help: "e edit"},
@@ -339,6 +356,9 @@ func review(st loginState, d setupDraft) string {
 	for _, name := range slices.Sorted(maps.Keys(d.services.Keys)) {
 		fmt.Fprintf(&b, "  %-8s %s key  %s\n", "", serviceTitle(name), setup.Dim("→ auth.json"))
 	}
+	if note := degoogKeyStays(st, d.services); note != "" {
+		fmt.Fprintf(&b, "  %-8s %s\n", "", setup.Hang(note, 78, 11))
+	}
 	if localDocker(d.services) {
 		fmt.Fprintf(&b, "  %-8s %s\n", "", setup.Dim("docker-compose.yml and searxng/settings.yml → "+st.dir+"; start it after saving"))
 	}
@@ -359,6 +379,44 @@ func review(st loginState, d setupDraft) string {
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// setsDegoog reports whether s chooses a degoog and so saves its address.
+func setsDegoog(s setup.Services) bool {
+	return s.SearchAsked && s.Engine == config.ServiceDegoog
+}
+
+// degoogKeyStays says that a key in the environment or config.yaml is not
+// sent to s's degoog, or is "" when one is, when setup sees none, or when
+// another is typed or stored for it.
+func degoogKeyStays(st loginState, s setup.Services) string {
+	home, typed := st.degoog.HeldFor(s.DegoogURL), s.Keys[config.ServiceDegoog]
+	if !setsDegoog(s) || home == "" || typed.Key != "" && auth.SameEndpoint(typed.BaseURL, s.DegoogURL) ||
+		keyMark(st, config.ServiceDegoog, s.DegoogURL) != "" {
+		return ""
+	}
+	return "The degoog key from your environment or config.yaml is kept for " + shownURL(home) + " and is not sent to this one."
+}
+
+// degoogHomeKnown is an error when runs will search a degoog and nothing says
+// where a key in the environment or config.yaml belongs: saved, the address
+// would get that key in the first run that can read it.
+func degoogHomeKnown(st loginState, s setup.Services) error {
+	if st.degoogErr == nil || len(degoogsOf(s)) == 0 {
+		return nil
+	}
+	return fmt.Errorf("cannot tell which degoog a key in your environment or config.yaml is for: %w", st.degoogErr)
+}
+
+// keyOverride is the variable that sends searches to another degoog than
+// full names, if any: a key entered for full's would never reach it.
+func keyOverride(full config.SearchSettings) (config.Override, bool) {
+	for _, o := range config.SearchOverrides(full) {
+		if o.Setting == "search_engine" || o.Setting == "degoog_url" {
+			return o, true
+		}
+	}
+	return config.Override{}, false
 }
 
 func writeOverrides(w io.Writer, indent string, overrides []config.Override) {
@@ -400,6 +458,8 @@ func serviceTitle(name string) string {
 		return "Tavily"
 	case config.ServiceBrave:
 		return "Brave"
+	case config.ServiceDegoog:
+		return "degoog"
 	}
 	return "Firecrawl"
 }
@@ -408,6 +468,8 @@ func engineLine(s setup.Services) string {
 	switch {
 	case s.Engine == "off":
 		return "no web search (model suggests URLs)"
+	case s.Engine == config.ServiceDegoog:
+		return "degoog at " + shownURL(s.DegoogURL)
 	case s.Engine != "searxng":
 		return serviceTitle(s.Engine)
 	case s.Docker:
@@ -443,25 +505,45 @@ func scraperLine(s setup.Services) string {
 	return serviceTitle(s.Scraper)
 }
 
+// checkedConfig is the configuration a draft is checked on top of. One that a
+// locked vault keeps from loading still has its settings: from an empty one
+// the check missed an address only config.yaml has.
+func checkedConfig(st loginState) config.Config {
+	if st.loadErr != nil {
+		if cfg, err := config.LoadSettings(); err == nil {
+			return cfg
+		}
+	}
+	return st.env
+}
+
 // checkServices runs doctor's search and scraper checks on the draft, as a
-// run would resolve it, and prints them.
-func checkServices(ctx context.Context, out io.Writer, st loginState, d setupDraft) bool {
+// run would resolve it, and prints them. needsKey says the search was
+// refused for want of a degoog's key that can be entered here: not when a
+// variable sent the search to another instance than the one chosen.
+func checkServices(ctx context.Context, out io.Writer, st loginState, d setupDraft) (ok, needsKey bool) {
 	full, _ := settings(d.services)
-	cfg, err := st.env.WithSearch(full, d.services.Keys, st.store)
+	env := checkedConfig(st)
+	if d.services.SearchAsked {
+		// As it will be once saved. A scraper's setup moves no degoog.
+		env = env.WithDegoogKeys(st.degoog)
+	}
+	cfg, err := env.WithSearch(full, d.services.Keys, st.store)
 	if err != nil {
 		fmt.Fprintf(out, "  %s %s\n", setup.Mark("✗"), setup.Hang(err.Error(), outWidth(out), 4))
-		return false
+		return false, false
 	}
 	if !cfg.SearchEnabled() {
 		// Nothing searches, so there is no query to check; drsh doctor reads
 		// a page as the URLs the model suggests are fetched.
-		return true
+		return true, false
 	}
 	fmt.Fprintln(out, setup.Dim("checking: one search query and one page read…"))
 	fmt.Fprintln(out)
-	ok := true
+	ok = true
 	w := outWidth(out)
 	for _, c := range []agent.Check{agent.CheckSearch(ctx, cfg.Config), agent.CheckScraper(ctx, cfg.Config)} {
+		needsKey = needsKey || c.NeedsKey
 		mark := "✓"
 		switch {
 		case !c.OK:
@@ -476,8 +558,14 @@ func checkServices(ctx context.Context, out io.Writer, st loginState, d setupDra
 			fmt.Fprintf(out, "%s%s %s\n", strings.Repeat(" ", checkIndent), setup.Dim("→"), setup.Hang(c.Fix, w, checkIndent+2))
 		}
 	}
+	if o, other := keyOverride(full); needsKey && other {
+		needsKey = false
+		fmt.Fprintf(out, "%s%s\n", strings.Repeat(" ", checkIndent), setup.Hang(fmt.Sprintf(
+			"The degoog at %s answered, not your choice here: %s, set in %s, overrides it. A key entered here would not reach it. To use your choice, %s.",
+			shownURL(cfg.DegoogURL), o.Var, o.Source, overrideFix(o)), w, checkIndent))
+	}
 	fmt.Fprintln(out)
-	return ok
+	return ok, needsKey
 }
 
 // checkIndent is where a check's detail starts: "  ✓ search   ".
@@ -506,6 +594,9 @@ func localDocker(s setup.Services) bool {
 // first write, so a file that cannot take the settings stops the save before
 // anything changed; a later failure says what was already written.
 func saveSetup(out io.Writer, st loginState, d setupDraft) error {
+	if err := degoogHomeKnown(st, d.services); err != nil {
+		return fmt.Errorf("nothing saved: %w", err)
+	}
 	_, write := settings(d.services)
 	var cfgFile *config.PendingFile
 	if d.services.SearchAsked || d.services.ScraperAsked {
@@ -567,15 +658,60 @@ func writeSetup(st loginState, d setupDraft, cfgFile *config.PendingFile) (wrote
 	return wrote, nil
 }
 
+// degoogsOf are the degoogs s has to do with: the one it chooses, and the one
+// a run searches with once it is saved, which a variable can name whatever s
+// chooses. The check goes to the second.
+func degoogsOf(s setup.Services) []string {
+	if !s.SearchAsked {
+		return nil
+	}
+	var urls []string
+	full, _ := settings(s)
+	for _, c := range []config.SearchSettings{full, full.InEffect()} {
+		if c.Engine == config.ServiceDegoog {
+			urls = append(urls, c.DegoogURL)
+		}
+	}
+	return urls
+}
+
+// saveDegoogHomes records the address of each degoog key outside auth.json
+// when s moves degoog, or a variable sends runs to another than theirs.
+// Without it the old one's key was sent to the new address by every run once
+// it was saved; and one that is for the new address already, to the next a
+// DEGOOG_URL named. The address runs use counts because the check went there
+// without the key: a run after it must not send what the check held back.
+func saveDegoogHomes(st loginState, s setup.Services) (saved int, err error) {
+	if !slices.ContainsFunc(degoogsOf(s), st.degoog.Leaves) {
+		return 0, nil
+	}
+	for _, k := range []struct{ from, home string }{{auth.FromEnv, st.degoog.Env.Home}, {auth.FromConfig, st.degoog.Config.Home}} {
+		if k.home == "" || st.store.FallbackHome(config.ServiceDegoog, k.from) != "" {
+			continue
+		}
+		if err := st.store.SetFallbackHome(config.ServiceDegoog, k.from, k.home); err != nil {
+			return saved, err
+		}
+		saved++
+	}
+	return saved, nil
+}
+
 // saveKeys stores the keys typed in setup: the model's for its provider and
-// endpoint, each service's for the address it goes to. It returns how many
-// it saved before any failure.
+// endpoint, each service's for the address it goes to. The
+// addresses of degoog's other keys are recorded before config.yaml has the
+// new one. It returns how many it saved before any
+// failure.
 func saveKeys(st loginState, d setupDraft) (saved int, err error) {
 	if sel := d.model.Selection; d.model.Key != "" {
 		if err := st.store.Set(sel.Provider, auth.Credential{Key: d.model.Key, BaseURL: sel.BaseURL}); err != nil {
 			return saved, err
 		}
 		saved++
+	}
+	n, err := saveDegoogHomes(st, d.services)
+	if saved += n; err != nil {
+		return saved, err
 	}
 	for _, name := range slices.Sorted(maps.Keys(d.services.Keys)) {
 		// Bound to the address it was typed for, not to where the service
@@ -637,9 +773,13 @@ func scriptedSearch(cmd *cobra.Command) error {
 	switch s.Engine {
 	case "searxng":
 		s.SearXNGURL = cmp.Or(strings.TrimSpace(addr), "auto")
+	case config.ServiceDegoog:
+		if s.DegoogURL = strings.TrimRight(cmp.Or(strings.TrimSpace(addr), s.DegoogURL), "/"); s.DegoogURL == "" {
+			return errors.New("--engine degoog needs --url, e.g. http://localhost:4444")
+		}
 	case config.ServiceExa, config.ServiceTavily, config.ServiceBrave, "off":
 	default:
-		return fmt.Errorf("--engine %q: want searxng, exa, tavily, brave or off", engine)
+		return fmt.Errorf("--engine %q: want searxng, degoog, exa, tavily, brave or off", engine)
 	}
 	if s.Engine != "searxng" && s.Engine != "off" {
 		if s, err = scriptedServiceKey(cmd, st, s, s.Engine); err != nil {
@@ -681,12 +821,16 @@ func scriptedScraper(cmd *cobra.Command) error {
 
 // scriptedServiceKey takes the service's key from stdin with --key-stdin. Without
 // it the stored or environment key is kept, and a hosted service with none
-// is an error before any request; a self-hosted Firecrawl needs none.
+// is an error before any request; a degoog or a self-hosted Firecrawl may
+// need none.
 func scriptedServiceKey(cmd *cobra.Command, st loginState, s setup.Services, service string) (setup.Services, error) {
 	s.Keys = map[string]auth.Credential{}
 	base := map[string]string{config.ServiceExa: agent.ExaURL, config.ServiceTavily: agent.TavilyURL, config.ServiceBrave: agent.BraveURL}[service]
-	if service == config.ServiceFirecrawl {
+	switch service {
+	case config.ServiceFirecrawl:
 		base = s.FirecrawlURL
+	case config.ServiceDegoog:
+		base = s.DegoogURL
 	}
 	if fromStdin, _ := cmd.Flags().GetBool("key-stdin"); fromStdin {
 		b, err := io.ReadAll(io.LimitReader(cmd.InOrStdin(), 64<<10))
@@ -700,7 +844,7 @@ func scriptedServiceKey(cmd *cobra.Command, st loginState, s setup.Services, ser
 		s.Keys[service] = auth.Credential{Key: key, BaseURL: base}
 		return s, nil
 	}
-	hosted := service != config.ServiceFirecrawl || auth.SameEndpoint(base, agent.FirecrawlURL)
+	hosted := service != config.ServiceDegoog && (service != config.ServiceFirecrawl || auth.SameEndpoint(base, agent.FirecrawlURL))
 	if hosted && keyMark(st, service, base) == "" {
 		return s, fmt.Errorf("%s needs a key: echo \"$KEY\" | drsh setup %s ... --key-stdin", serviceTitle(service), cmd.Name())
 	}
@@ -708,14 +852,23 @@ func scriptedServiceKey(cmd *cobra.Command, st loginState, s setup.Services, ser
 }
 
 func scriptedSave(cmd *cobra.Command, st loginState, s setup.Services) error {
+	if note := degoogKeyStays(st, s); note != "" {
+		fmt.Fprintf(cmd.OutOrStdout(), "%s\n\n", setup.Hang(note, outWidth(cmd.OutOrStdout()), 0))
+	}
 	d := setupDraft{services: s, asked: sections{search: s.SearchAsked, scraper: s.ScraperAsked}}
 	full, _ := settings(d.services)
 	if overrides := config.SearchOverrides(full); len(overrides) > 0 {
 		writeOverrides(cmd.OutOrStdout(), "", overrides)
 		fmt.Fprintln(cmd.OutOrStdout())
 	}
-	if noCheck, _ := cmd.Flags().GetBool("no-check"); !noCheck && !checkServices(cmdContext(cmd), cmd.OutOrStdout(), st, d) {
-		return errors.New("check failed, nothing saved (--no-check saves without it)")
+	if noCheck, _ := cmd.Flags().GetBool("no-check"); !noCheck {
+		ok, needsKey := checkServices(cmdContext(cmd), cmd.OutOrStdout(), st, d)
+		if needsKey && s.SearchAsked { // --key-stdin is the scraper's key otherwise
+			return errors.New("check failed, nothing saved: give the key with --key-stdin")
+		}
+		if !ok {
+			return errors.New("check failed, nothing saved (--no-check saves without it)")
+		}
 	}
 	return saveSetup(cmd.OutOrStdout(), st, d)
 }

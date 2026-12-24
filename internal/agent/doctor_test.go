@@ -355,3 +355,36 @@ func TestDiagnoseProgressReportsSteps(t *testing.T) {
 		t.Errorf("checks with liteparse = %d, want 4", len(checks))
 	}
 }
+
+// Doctor names the degoog that answered, says nothing of public instances
+// though searxng_url is still auto, and gives each failure its own way out.
+func TestDiagnoseDegoog(t *testing.T) {
+	status, body := http.StatusOK, ""
+	sv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+		fmt.Fprint(w, body)
+	}))
+	cfg := Config{SearchEngine: "degoog", DegoogURL: sv.URL, SearXNGURL: "auto", ModelCallTimeout: time.Second}
+	for _, tc := range []struct {
+		status      int
+		body        string
+		detail, fix string
+		ok, key     bool
+	}{
+		{200, `{"results":[{"url":"https://a.example","title":"a"}],"engineTimings":[{"name":"Bing","resultCount":1}]}`, "degoog at " + sv.URL + " answered (1 result)", "", true, false},
+		{200, `{"results":[],"engineTimings":[]}`, "no web engine", "install a web engine", false, false},
+		{200, `{"results":[],"engineTimings":[{"name":"Bing","status":"blocked"}]}`, "Bing (blocked)", "wait a few minutes", false, false},
+		{401, `{}`, "unauthorized: degoog at " + sv.URL + ": status 401", "asks for an API key", false, true},
+	} {
+		status, body = tc.status, tc.body
+		c := checkSearch(context.Background(), cfg)
+		if c.OK != tc.ok || c.Warn || c.NeedsKey != tc.key || !strings.HasSuffix(c.Detail, tc.detail) && tc.ok ||
+			!strings.Contains(c.Detail, tc.detail) || !strings.Contains(c.Fix, tc.fix) {
+			t.Errorf("%d %s: %+v", tc.status, tc.body, c)
+		}
+	}
+	sv.Close()
+	if c := checkSearch(context.Background(), cfg); c.OK || !strings.Contains(c.Detail, "cannot reach degoog at "+sv.URL) || !strings.Contains(c.Fix, "degoog is running") {
+		t.Errorf("unreachable: %+v", c)
+	}
+}

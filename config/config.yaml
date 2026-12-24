@@ -160,6 +160,14 @@ max_cost_usd: 0
 # every source degrading to "snippet only". FIRECRAWL_API_KEY overrides this.
 # firecrawl_api_key:
 
+# degoog instead of SearXNG: a self-hosted aggregator of several web engines
+# (search_engine: degoog, below). degoog_url is its one address. The key is
+# needed only when it protects its search routes; keep it in auth.json (drsh
+# setup search) or DEGOOG_API_KEY rather than here. DEGOOG_URL overrides the
+# address. docs/services.md has how to run it.
+# degoog_url: http://localhost:4444
+# degoog_api_key:
+
 # Hosted search instead of SearXNG: exa, tavily or brave. Exa and Tavily
 # return the pages' text too, so no scraper is needed; Brave returns snippets,
 # and the scraper reads the pages as it does for SearXNG (scraper: none keeps

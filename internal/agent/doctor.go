@@ -29,6 +29,9 @@ type Check struct {
 	// change or the command to run. Before it, a failed search printed what
 	// broke and left the reader to work out the way out.
 	Fix string
+	// NeedsKey is set when a degoog refused the search for want of its key,
+	// or a wrong one: setup then asks for it, and only then.
+	NeedsKey bool
 }
 
 // ServicesDoc is where running SearXNG and Firecrawl is explained.
@@ -461,6 +464,7 @@ func checkSearch(ctx context.Context, cfg Config) Check {
 	if err != nil {
 		c.Detail = fmt.Sprintf("%s: %v", tools.SearchStatus(err), err)
 		c.Fix = searchFix(err)
+		c.NeedsKey = tools.DegoogNeedsKey(err)
 		return c
 	}
 	c.OK = true
@@ -473,7 +477,7 @@ func checkSearch(ctx context.Context, cfg Config) Check {
 		c.Fix = "a search for a common subject came back empty, so a run may find nothing; " + tools.SearchFix
 	}
 	switch {
-	case strings.EqualFold(cfg.SearXNGURL, "auto") && !tools.Hosted(cfg.SearchEngine):
+	case strings.EqualFold(cfg.SearXNGURL, "auto") && engine.Name() == tools.EngineSearXNG:
 		c.Detail += " — a public instance: every query goes to a third party you did not pick"
 		// Public instances answer doctor's one query and then refuse a
 		// run's dozens, so a ✓ here promised what a run rarely gets.
@@ -490,6 +494,9 @@ func checkSearch(ctx context.Context, cfg Config) Check {
 // searchFix is the next step after a failed search check, by how it failed.
 // It matches the advice a run gives after the same failure.
 func searchFix(err error) string {
+	if fix := tools.DegoogFix(err); fix != "" {
+		return fix
+	}
 	switch status := tools.SearchStatus(err); {
 	case tools.PublicSearchRefused(err):
 		return "public instances refuse automated queries; retrying will not help. " + upperFirst(tools.SearchFix)
@@ -504,11 +511,13 @@ func searchFix(err error) string {
 	return ""
 }
 
-// searchEndpoint names who answered: the SearXNG instance, or the hosted API.
+// searchEndpoint names who answered: the SearXNG or degoog instance, or the hosted API.
 func searchEndpoint(e tools.Searcher) string {
 	switch e := e.(type) {
 	case *tools.SearXNGClient:
 		return e.Preferred()
+	case *tools.DegoogClient:
+		return "degoog at " + e.Address()
 	case *tools.ExaClient:
 		return e.BaseURL
 	case *tools.TavilyClient:

@@ -8,6 +8,12 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- With drsh searching through your own degoog, Pi does not offer to set up a
+  SearXNG in its place. `/research-doctor` says what to do when the degoog
+  does not answer.
+
 ## [0.22.0] - 2026-12-23
 
 ### Added

@@ -165,7 +165,9 @@ page again as it is now. More in the
   queries, and often refuse a run partway.
 - **Self-hosted, free:** a local SearXNG in Docker (**recommended**: private
   and more reliable; setup writes the files, one `docker compose` command
-  starts it), or your own SearXNG at one address or several.
+  starts it), your own SearXNG at one address or several, or your own
+  [degoog](docs/services.md#using-degoog-instead-of-searxng), which asks
+  several engines at once.
 - **Hosted API, paid per search, needs an API key:** [Exa](https://exa.ai)
   and [Tavily](https://tavily.com) return each result's page text;
   [Brave](https://brave.com/search/api/) searches its own index and returns

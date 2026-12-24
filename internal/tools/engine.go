@@ -3,6 +3,7 @@ package tools
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -14,6 +15,7 @@ const (
 	EngineExa        = "exa"
 	EngineTavily     = "tavily"
 	EngineBrave      = "brave"
+	EngineDegoog     = "degoog"
 	ScraperFirecrawl = "firecrawl"
 	ScraperNone      = "none"
 	ScraperDirect    = "direct"
@@ -22,9 +24,13 @@ const (
 // Options selects the search engine and the scraper, and carries what each
 // needs to reach its service.
 type Options struct {
-	// Engine is searxng (the default when empty), exa, tavily or brave.
+	// Engine is searxng (the default when empty), degoog, exa, tavily or brave.
 	Engine     string
 	SearXNGURL string
+	DegoogURL  string
+	// DegoogAPIKey is for a degoog that protects its search routes; most
+	// need none.
+	DegoogAPIKey string
 	// Scraper is direct, firecrawl, exa, tavily or none. Empty means Firecrawl when
 	// FirecrawlURL is set, else direct HTML extraction.
 	Scraper         string
@@ -59,11 +65,19 @@ var ErrSearchConfig = errors.New("search setting")
 var errNoKey = errors.New("no API key")
 
 // NewEngine builds the configured search engine. timeout bounds one SearXNG
-// request; the hosted engines use their own.
+// request; degoog, which waits for its slowest engine, and the hosted engines
+// use their own.
 func NewEngine(o Options, timeout time.Duration) (Searcher, error) {
 	switch name := strings.ToLower(strings.TrimSpace(o.Engine)); name {
 	case "", EngineSearXNG:
 		c := NewSearXNGClient(o.SearXNGURL, timeout)
+		c.HTTPClient.Transport = Transport(o.Env)
+		return c, nil
+	case EngineDegoog:
+		if err := checkDegoogURL(o.DegoogURL); err != nil {
+			return nil, err
+		}
+		c := NewDegoogClient(o.DegoogURL, o.DegoogAPIKey, 0)
 		c.HTTPClient.Transport = Transport(o.Env)
 		return c, nil
 	case EngineExa:
@@ -88,8 +102,21 @@ func NewEngine(o Options, timeout time.Duration) (Searcher, error) {
 		c.HTTPClient.Transport = Transport(o.Env)
 		return c, nil
 	default:
-		return nil, fmt.Errorf("%w: search_engine: unknown %q (want searxng, exa, tavily, brave or off)", ErrSearchConfig, name)
+		return nil, fmt.Errorf("%w: search_engine: unknown %q (want searxng, degoog, exa, tavily, brave or off)", ErrSearchConfig, name)
 	}
+}
+
+// checkDegoogURL refuses an address no degoog can be asked at. It is not
+// quoted: a URL can carry a password.
+func checkDegoogURL(raw string) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return fmt.Errorf("%w: search_engine degoog: set DEGOOG_URL", ErrSearchConfig)
+	}
+	if u, err := url.Parse(raw); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || strings.Contains(raw, ",") {
+		return fmt.Errorf("%w: degoog_url: want one http:// or https:// address", ErrSearchConfig)
+	}
+	return nil
 }
 
 // NewScraper builds the configured scraper, or nil for none.
@@ -131,9 +158,10 @@ func NewScraper(o Options, timeout time.Duration) (Scraper, error) {
 		c := NewTavilyClient(TavilyURL, o.TavilyAPIKey, timeout)
 		c.HTTPClient.Transport = Transport(o.Env)
 		return c, nil
-	case EngineBrave:
-		// Brave answers with snippets and reads no page.
-		return nil, fmt.Errorf("%w: scraper brave: Brave searches but reads no pages (want direct, firecrawl, exa, tavily or none)", ErrSearchConfig)
+	case EngineBrave, EngineDegoog:
+		// They answer with snippets and read no page.
+		who := map[string]string{EngineBrave: "Brave", EngineDegoog: "degoog"}[name]
+		return nil, fmt.Errorf("%w: scraper %s: %s searches but reads no pages (want direct, firecrawl, exa, tavily or none)", ErrSearchConfig, name, who)
 	default:
 		return nil, fmt.Errorf("%w: scraper: unknown %q (want direct, firecrawl, exa, tavily or none)", ErrSearchConfig, name)
 	}

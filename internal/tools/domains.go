@@ -110,7 +110,7 @@ type DomainSearcher interface {
 }
 
 // searchIn runs query on e, restricted to domains when there are any.
-// SearXNG has no parameter for it, so the restriction goes in the query as
+// SearXNG and degoog have no parameter for it, so the restriction goes in the query as
 // site: operators: Google, Bing, DuckDuckGo and Brave honour them, others
 // ignore them, and the results are filtered either way (see Search).
 func searchIn(ctx context.Context, e Searcher, query string, domains []string) ([]SearchResult, error) {

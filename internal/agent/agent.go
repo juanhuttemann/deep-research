@@ -98,7 +98,7 @@ type Config struct {
 	// Budget caps a research run's spending (max_tokens, max_cost_usd).
 	// A conversation about a finished run (NewChat) is not capped.
 	Budget Budget
-	// SearchEngine is searxng (also when empty), exa, tavily, brave or off.
+	// SearchEngine is searxng (also when empty), degoog, exa, tavily, brave or off.
 	SearchEngine    string
 	SearXNGURL      string
 	Scraper         string
@@ -107,6 +107,8 @@ type Config struct {
 	ExaAPIKey       string
 	TavilyAPIKey    string
 	BraveAPIKey     string
+	DegoogURL       string
+	DegoogAPIKey    string
 	// LiteParse* are what reads PDFs, whatever the scraper (see
 	// tools.LiteParse); an empty path leaves them to the scraper.
 	LiteParsePath     string
@@ -136,6 +138,7 @@ func (c Config) SearchOptions() tools.Options {
 		Engine: c.SearchEngine, SearXNGURL: c.SearXNGURL,
 		Scraper: c.Scraper, FirecrawlURL: c.FirecrawlURL, FirecrawlAPIKey: c.FirecrawlAPIKey,
 		ExaAPIKey: c.ExaAPIKey, TavilyAPIKey: c.TavilyAPIKey, BraveAPIKey: c.BraveAPIKey,
+		DegoogURL: c.DegoogURL, DegoogAPIKey: c.DegoogAPIKey,
 		LiteParsePath: c.LiteParsePath, LiteParseMaxPages: c.LiteParseMaxPages, LiteParseTimeout: c.LiteParseTimeout,
 		BrowserPath: c.BrowserPath,
 		Env:         c.Env,

@@ -57,7 +57,7 @@ func modelCmd() *cobra.Command {
 
 func logoutCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "logout [provider|exa|tavily|brave|firecrawl]",
+		Use:   "logout [provider|exa|tavily|brave|degoog|firecrawl]",
 		Short: "remove a stored API key",
 		Args:  cobra.MaximumNArgs(1),
 		RunE:  runLogout,
@@ -89,6 +89,11 @@ type loginState struct {
 	// loadErr is why env did not load; env is then empty, and setup starts
 	// from the defaults rather than refusing to repair the setup.
 	loadErr error
+	// degoog is degoog's keys in the environment and config.yaml, each with
+	// the address it belongs to. They are read apart from env; degoogErr says
+	// why they could not be.
+	degoog    config.DegoogKeys
+	degoogErr error
 }
 
 func loadLoginState(ctx context.Context) (loginState, error) {
@@ -113,7 +118,9 @@ func loadLoginState(ctx context.Context) (loginState, error) {
 		return loginState{}, err
 	}
 	providers := loadCatalog(ctx)
-	return loginState{dir: dir, store: store, current: current, providers: providers, env: env, loadErr: loadErr}, nil
+	degoog, degoogErr := config.SetupDegoogKeys(store)
+	return loginState{dir: dir, store: store, current: current, providers: providers,
+		env: env, loadErr: loadErr, degoog: degoog, degoogErr: degoogErr}, nil
 }
 
 // pickAndSave runs the picker and saves what it returns.
@@ -386,6 +393,17 @@ func providerIDs(ps []catalog.Provider) string {
 	return strings.Join(ids, ", ")
 }
 
+// removeKey removes entry, the key of id. For degoog it also forgets which
+// address the environment's key was for, as freed reports: logout is how to
+// say that key is for the degoog in use now.
+func removeKey(store *auth.Store, entry, id string) (found, freed bool, err error) {
+	if found, err = store.Delete(entry); err != nil || id != config.ServiceDegoog {
+		return found, false, err
+	}
+	freed, err = store.ForgetFallbackHomes(id)
+	return found, freed, err
+}
+
 func runLogout(cmd *cobra.Command, args []string) error {
 	dir, err := config.AuthDir()
 	if err != nil {
@@ -414,9 +432,13 @@ func runLogout(cmd *cobra.Command, args []string) error {
 	if !slices.Contains(providers, id) && slices.Contains(services, id) {
 		entry = auth.ServiceID(id)
 	}
-	found, err := store.Delete(entry)
+	found, freed, err := removeKey(store, entry, id)
 	if err != nil {
 		return err
+	}
+	if freed && !found {
+		fmt.Fprintln(cmd.OutOrStdout(), "no degoog key was stored; a run now sends DEGOOG_API_KEY from the environment or config.yaml, if one is set, to the degoog in use")
+		return nil
 	}
 	if !found {
 		return fmt.Errorf("no key stored for %q (stored: %s)", id, strings.Join(stored, ", "))

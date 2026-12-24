@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { doctorText, guideURL, hasSearchOnly, parseVersion, setupPrompt, withoutURLSecrets } from "../src/services.ts";
+import { doctorText, guideURL, hasSearchOnly, parseVersion, searchProblem, setupPrompt, withoutURLSecrets } from "../src/services.ts";
 
 test("parseVersion reads a release, and nothing from a build of the tree", () => {
 	assert.equal(parseVersion("drsh version 0.42.0\n"), "0.42.0");
@@ -95,4 +95,29 @@ test("no address in the agent's check keeps its credentials", () => {
 		"http://localhost:8888 refused; write to help@example.com",
 		"           → drsh setup search sets it up (https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md). Without Docker",
 	]) assert.equal(withoutURLSecrets(line), line);
+});
+
+// The offer sets up a SearXNG, which would replace the degoog the user chose.
+test("a degoog that fails is not offered a SearXNG in its place", () => {
+	for (const detail of [
+		"unreachable: cannot reach degoog at http://localhost:4444 (connection refused)",
+		"unauthorized: degoog at http://localhost:4444: status 401",
+		"unavailable: degoog at http://localhost:4444: no web engine is installed or switched on",
+		"unavailable: degoog request failed: context deadline exceeded",
+		"unavailable: decode degoog response: unexpected EOF",
+		"search setting: search_engine degoog: set DEGOOG_URL",
+		"search setting: degoog_url: want one http:// or https:// address",
+	]) assert.equal(searchProblem(`✗ search   ${detail}`), undefined, detail);
+	assert.equal(searchProblem("! search   degoog at http://localhost:4444 answered (0 results)"), undefined);
+});
+
+// A degoog's SearXNG-compatible API is a SearXNG to drsh, and is offered one
+// when it is down: the host's name is not the engine's.
+test("a SearXNG at an address named degoog is still offered the setup", () => {
+	for (const detail of [
+		"unreachable: cannot reach SearXNG at http://localhost:8888 (connection refused)",
+		"unreachable: cannot reach SearXNG at http://degoog:4444/api (host not found)",
+		"unavailable: http://degoog:4444/api: status 502",
+		"unavailable: degoog:4444: search request failed",
+	]) assert.match(searchProblem(`✗ search   ${detail}`) ?? "", /search does not work/, detail);
 });

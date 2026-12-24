@@ -11,6 +11,8 @@ Firecrawl renders such pages and handles complex layouts:
 | SearXNG | searches the web, returns result URLs and snippets | `http://localhost:8888` | none |
 | Firecrawl | fetches each result page and returns Markdown | `http://localhost:3002` | none when self-hosted |
 
+[degoog](#using-degoog-instead-of-searxng) can take SearXNG's place.
+
 Point `drsh setup search` at your SearXNG, and `drsh setup scraper` at your
 Firecrawl to scrape the pages (or set `SEARXNG_URL` and `FIRECRAWL_URL`). SearXNG alone is enough for web search. Without an extraction service the
 built-in reader fetches HTML, plain text and text-based PDFs; unsupported or
@@ -334,6 +336,85 @@ The hosted service rejects unauthenticated scrapes with 401, and the run
 continues on search snippets rather than stopping, so a missing or wrong key
 shows up as every source being `snippet only`.
 
+## Using degoog instead of SearXNG
+
+[degoog](https://github.com/degoog-org/degoog) is a self-hosted search
+aggregator. It asks several web engines at once, so when one refuses your
+address the others still answer. It reads those engines' result pages from
+your address, as SearXNG does, and they can all refuse it too. It returns
+snippets, so the page reader or Firecrawl reads the pages as behind SearXNG.
+
+### Start the container
+
+```sh
+mkdir -p degoog/data
+
+docker run --name degoog -d --restart unless-stopped \
+    -p 127.0.0.1:4444:4444 \
+    -e PUID="$(id -u)" -e PGID="$(id -g)" \
+    -e DEGOOG_SETTINGS_PASSWORDS='choose-a-password' \
+    -v "$PWD/degoog/data:/app/data" \
+    ghcr.io/degoog-org/degoog:latest
+```
+
+Publish it on `127.0.0.1` as shown: anyone who can reach it can search
+through it. `DEGOOG_SETTINGS_PASSWORDS` protects its settings page; without
+it degoog makes up a new password at each start and prints it in
+`docker logs degoog`. `PUID` and `PGID` keep the data directory yours.
+
+### Install web engines
+
+A new degoog has no web engine and finds nothing. Open
+<http://localhost:4444/settings>, enter the password, then **Store**,
+**Engines**, and press **Install** on a few of type Web, such as Bing,
+DuckDuckGo and Startpage. They are switched on at once. Store extensions run
+their code on your server: degoog reviews its official repository, not the
+ones you add.
+
+### Check it works
+
+```sh
+curl -s 'http://localhost:4444/api/search?q=test' | head -c 200
+```
+
+Expect JSON beginning `{"results":[{"title":`. `{"results":[],` with
+`"engineTimings":[]` means no web engine is installed.
+
+### Point deep-research at it
+
+```sh
+drsh setup search --engine degoog --url http://localhost:4444
+drsh doctor --only search
+```
+
+`drsh setup search` with no flags has it as "my own degoog". Or set it in
+`config.yaml` (`search_engine: degoog`, `degoog_url`), or put these lines in
+`~/.config/deep-research/.env` (in a shell, `export` each one):
+
+```sh
+DEEP_RESEARCH_SEARCH_ENGINE=degoog
+DEGOOG_URL=http://localhost:4444
+```
+
+A key is needed only if you turn on **Protect search routes** in degoog's
+Settings, **Server**, **API key**. `drsh setup search` asks for it when degoog
+refuses the search; without a terminal, give it on stdin:
+
+```sh
+echo "$DEGOOG_KEY" | drsh setup search --engine degoog --url http://localhost:4444 --key-stdin
+```
+
+`DEGOOG_API_KEY` works too. When setup moves drsh from one degoog to another,
+a key in that variable or in `degoog_api_key` is kept for the old one: runs
+send it only there, even if it was not set in the terminal where you ran
+setup, and also if you change `degoog_url` or `DEGOOG_URL` by hand later. A
+key in `config.yaml` is for the address beside it; one in the environment is
+for the address in `.env`, else `config.yaml`'s, else `DEGOOG_URL`. For the
+new one, enter its key in setup. Or put it in `DEGOOG_API_KEY` and run `drsh
+logout degoog`, which removes a stored degoog key too and lets these keys go
+to the degoog in use. A key stored for the old one stays until you enter
+another.
+
 ## Using Exa, Tavily or Brave instead
 
 Both are hosted search APIs that return each result's page text with the
@@ -556,6 +637,11 @@ What it does and does not do:
 | Every source is `unverified` | Search is off (`SEARXNG_URL` is `off`) and no URL the model suggested could be fetched: check the network |
 | `no search answered: cannot reach SearXNG at …` | Nothing is listening at `SEARXNG_URL`. Start it (`docker compose up -d`, or `docker start searxng`) or fix the URL; `drsh doctor` checks it |
 | `no search answered (rate-limited)` | Every instance refused. With `auto`, public instances limit bursts; retry later, or run your own SearXNG |
+| `cannot reach degoog at …` | Nothing is listening at `degoog_url`. Start it (`docker start degoog`) or fix the address |
+| `degoog at …: no web engine is installed or switched on` | Install one: [Install web engines](#install-web-engines) |
+| `degoog at …: no results, and its engines did not answer` | The engines named refused your address. Wait a few minutes, or install more engines |
+| `degoog at …: status 401` | It protects its search routes. Enter its key in `drsh setup search` |
+| `degoog at …: status 429` | Its own rate limit (Settings, Server, Rate limit) refused the search: raise it or turn it off |
 | Every source is `snippet only` | Search works, scraping does not. Check Firecrawl with the curl in section 3; if hosted, check `FIRECRAWL_API_KEY` |
 | Sources reported as `blocked` | The page's name resolved to a private or loopback address, or the page redirected to one, and the reader refused it. A proxy or DNS blocker that answers with such addresses does this to public sites. See [the trust boundary](configuration.md#scraping-trust-boundary) |
-| Settings in `.env` appear to be ignored | Variables already exported in your shell take precedence: `.env` does not overwrite them. Run `env \| grep -E 'OPENAI\|SEARXNG\|FIRECRAWL'` and unset what you do not want |
+| Settings in `.env` appear to be ignored | Variables already exported in your shell take precedence: `.env` does not overwrite them. Run `env \| cut -d= -f1 \| grep -E 'OPENAI\|SEARXNG\|DEGOOG\|FIRECRAWL'`, which prints their names and not the keys in them, and unset what you do not want |

@@ -15,8 +15,9 @@ import (
 // Services is what setup asks about web search: the engine and the page
 // scraper, in config.yaml's words, plus what config.yaml does not hold.
 type Services struct {
-	Engine     string // searxng, exa, tavily, brave or off
+	Engine     string // searxng, degoog, exa, tavily, brave or off
 	SearXNGURL string // "auto", or one or more URLs
+	DegoogURL  string // one URL
 	// Docker is a local SearXNG that setup writes the Docker files for.
 	Docker       bool
 	Scraper      string // direct, none, firecrawl, exa or tavily; "" when nothing chose one
@@ -50,6 +51,7 @@ type svcStep int
 const (
 	svcEngine svcStep = iota
 	svcSearXNGURL
+	svcDegoogURL
 	svcScraper
 	svcFirecrawlURL
 	svcKey
@@ -69,6 +71,7 @@ type ServicesModel struct {
 	inScraper bool   // past the engine: a finished step ends the run
 	err       error
 	quit      bool
+	refused   bool // the key is asked because the service refused a search
 	// width is the terminal's, from its size message; 0 until one comes,
 	// when the sentence under the title is left on one line.
 	width int
@@ -108,6 +111,8 @@ func serviceName(id string) string {
 		return "Tavily"
 	case "brave":
 		return "Brave"
+	case "degoog":
+		return "degoog"
 	}
 	return "Firecrawl"
 }
@@ -121,6 +126,8 @@ func (m ServicesModel) baseURL(service string) string {
 		return m.opts.TavilyURL
 	case "brave":
 		return m.opts.BraveURL
+	case "degoog":
+		return m.s.DegoogURL
 	}
 	return m.s.FirecrawlURL
 }
@@ -143,6 +150,8 @@ func (m ServicesModel) engineItems() []item {
 		{id: "docker", title: "local SearXNG in Docker",
 			detail: "free and private; setup writes the files, you start it with one command"},
 		{id: "own", title: "my own SearXNG", detail: "one address, or several separated by commas"},
+		{id: "degoog", title: "my own degoog",
+			detail: "self-hosted, free; asks several engines at once; to set up: docs/services.md"},
 		{id: "exa", title: "Exa", mark: m.opts.KeyMark("exa", m.opts.ExaURL),
 			detail: "hosted, about $0.007 a search, page text included; needs a key"},
 		{id: "tavily", title: "Tavily", mark: m.opts.KeyMark("tavily", m.opts.TavilyURL),
@@ -184,6 +193,10 @@ func (m ServicesModel) engineChosen(id string) (tea.Model, tea.Cmd) {
 			prefill = ""
 		}
 		return m.ask(svcSearXNGURL, "address: ", "http://localhost:8888", false, prefill)
+	case "degoog":
+		// Its key is asked only once it refuses a search (RunDegoogKey): most
+		// have none.
+		return m.ask(svcDegoogURL, "address: ", "http://localhost:4444", false, m.s.DegoogURL)
 	case "off":
 		m.s.Engine, m.s.Docker = "off", false
 		return m.finish()
@@ -367,7 +380,7 @@ func (m ServicesModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.engineChosen(it.id)
 		}
 		return m.scraperChosen(it.id)
-	case svcSearXNGURL, svcFirecrawlURL, svcKey:
+	case svcSearXNGURL, svcDegoogURL, svcFirecrawlURL, svcKey:
 		if !enter(msg) {
 			var cmd tea.Cmd
 			m.input, cmd = m.input.Update(msg)
@@ -387,9 +400,16 @@ func (m ServicesModel) entered(v string) (tea.Model, tea.Cmd) {
 		}
 		m.s.Engine, m.s.SearXNGURL, m.s.Docker = "searxng", v, false
 		return m.afterEngine()
+	case svcDegoogURL:
+		if err := checkOneURL(v); err != nil {
+			m.err = err
+			return m, nil
+		}
+		m.s.Engine, m.s.DegoogURL, m.s.Docker = "degoog", strings.TrimRight(v, "/"), false
+		return m.afterEngine()
 	case svcFirecrawlURL:
-		if err := checkURLs(v); err != nil || strings.Contains(v, ",") {
-			m.err = errors.New("want one http:// or https:// address")
+		if err := checkOneURL(v); err != nil {
+			m.err = err
 			return m, nil
 		}
 		m.s.FirecrawlURL = strings.TrimRight(v, "/")
@@ -403,6 +423,13 @@ func (m ServicesModel) entered(v string) (tea.Model, tea.Cmd) {
 		m.s.Keys[m.keyFor] = auth.Credential{Key: v, BaseURL: m.baseURL(m.keyFor)}
 	}
 	return m.next()
+}
+
+func checkOneURL(v string) error {
+	if checkURLs(v) != nil || strings.Contains(v, ",") {
+		return errors.New("want one http:// or https:// address")
+	}
+	return nil
 }
 
 // checkURLs accepts one http(s) address or several separated by commas.
@@ -473,16 +500,46 @@ func (m ServicesModel) heading() (title, about string) {
 		return "page extraction", "What reads each search result's page, so a claim is checked against the page itself."
 	case svcSearXNGURL:
 		return "your SearXNG", "Its JSON API should be on; an instance without it is read through its result page."
+	case svcDegoogURL:
+		return "your degoog", "It needs at least one web engine, installed from its own store."
 	case svcFirecrawlURL:
 		return "your Firecrawl", ""
 	}
+	if m.refused {
+		return serviceName(m.keyFor) + " API key", "It refused the search without a valid key. Copy it from degoog's Settings, Server, API key."
+	}
 	return serviceName(m.keyFor) + " API key", ""
+}
+
+// NewDegoogKey asks for the key of the degoog at s's address, which refused
+// a search: a key typed or stored for it before is not one to keep.
+func NewDegoogKey(s Services) ServicesModel {
+	keys := maps.Clone(s.Keys)
+	delete(keys, "degoog")
+	s.Keys = keys
+	m := NewServices(ServiceOptions{Current: s})
+	// NewServices opened the scraper step, which marks it asked: a scraper
+	// the environment set for this shell was then saved with the key.
+	m.s.SearchAsked, m.s.ScraperAsked = s.SearchAsked, s.ScraperAsked
+	m.inScraper, m.refused, m.keyFor = true, true, "degoog"
+	next, _ := m.ask(svcKey, "key: ", "paste your degoog API key", true, "")
+	return next.(ServicesModel)
+}
+
+// RunDegoogKey is NewDegoogKey on the terminal; ok is false when the user
+// quit.
+func RunDegoogKey(ctx context.Context, s Services) (Services, bool, error) {
+	return runServices(ctx, NewDegoogKey(s))
 }
 
 // RunServices shows the search steps on the terminal and returns what was
 // chosen; ok is false when the user quit.
 func RunServices(ctx context.Context, opts ServiceOptions) (Services, bool, error) {
-	final, err := tea.NewProgram(NewServices(opts), tea.WithContext(ctx)).Run()
+	return runServices(ctx, NewServices(opts))
+}
+
+func runServices(ctx context.Context, m ServicesModel) (Services, bool, error) {
+	final, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
 	if err != nil {
 		return Services{}, false, err
 	}

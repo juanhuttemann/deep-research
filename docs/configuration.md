@@ -7,9 +7,9 @@ directory:
 
 | File | Holds | Written by |
 | ---- | ----- | ---------- |
-| `auth.json` | API keys: the model provider's, Exa's, Tavily's, Brave's and hosted Firecrawl's | `setup`, `login` |
+| `auth.json` | API keys: the model provider's, Exa's, Tavily's, Brave's, a protected degoog's and hosted Firecrawl's | `setup`, `login` |
 | `model.json` | provider, endpoint and model; no secrets | `setup`, `setup model`, `login`, `model` |
-| `config.yaml` | everything else; setup changes only `search_engine`, `searxng_url`, `scraper` and `firecrawl_url` | `setup search`, `setup scraper`, `init` (`init --docker` writes local SearXNG here), you |
+| `config.yaml` | everything else; setup changes only `search_engine`, `searxng_url`, `degoog_url`, `scraper` and `firecrawl_url` | `setup search`, `setup scraper`, `init` (`init --docker` writes local SearXNG here), you |
 | `.env` | environment variables, read at start; `serve` rereads it for each run and question | you (`init` writes a template) |
 
 ## Precedence
@@ -20,7 +20,7 @@ picked), then `config.yaml`, then built-in defaults. `setup` and
 
 API keys differ: a key stored by `setup` or `login` wins, then the
 environment (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `EXA_API_KEY`,
-`TAVILY_API_KEY`, `BRAVE_API_KEY`, `FIRECRAWL_API_KEY`), then `config.yaml`.
+`TAVILY_API_KEY`, `BRAVE_API_KEY`, `DEGOOG_API_KEY`, `FIRECRAWL_API_KEY`), then `config.yaml`.
 
 The config directory is `$DEEP_RESEARCH_CONFIG_DIR`, else
 `~/.config/deep-research/` (`%AppData%\deep-research` on Windows,
@@ -36,8 +36,8 @@ when one holds deep-research settings, runs warn and `doctor` names it. New
 needs one; `drsh logout` removes one ([usage](usage.md#login-model-logout)).
 
 - `auth.json` holds one key per provider with the endpoint it was entered
-  for, plus `service:exa`, `service:tavily`, `service:brave` and
-  `service:firecrawl`. It is `0600` in a `0700` directory; a group- or
+  for, plus `service:exa`, `service:tavily`, `service:brave`,
+  `service:degoog` and `service:firecrawl`. It is `0600` in a `0700` directory; a group- or
   world-readable file loads with a warning.
 - `model.json` holds provider, transport, endpoint and model, `keyless` for an
   Ollama picked without a key, and the last ten picks under `recent` (offered
@@ -48,7 +48,9 @@ for: with `OPENAI_BASE_URL` pointed elsewhere, `OPENAI_API_KEY` applies
 instead. An environment or `config.yaml` key goes to the endpoint they name
 (OpenRouter by default), never to another provider picked in `login`. Ollama
 runs without a key, unless one is stored or set for its address. A
-hosted Firecrawl key is not sent to another `FIRECRAWL_URL`.
+hosted Firecrawl key is not sent to another `FIRECRAWL_URL`. Once setup moves
+degoog to another address, `DEGOOG_API_KEY` stays with the old one
+([services.md](services.md)); `auth.json` records which that is.
 
 A key starting with `!` is a command that prints the key (a password manager
 or keychain). It gets 10 seconds; its output is reused for five minutes, or
@@ -83,9 +85,11 @@ setup choices.
 | `DEEP_RESEARCH_HARNESS` | set by a host program that answers drsh's model calls locally (the Pi extension sets `Pi`); reports name the model `Pi <id> (<provider>)`. Not for drsh alone | — |
 | `DEEP_RESEARCH_UPSTREAM_ENDPOINT`, `DEEP_RESEARCH_UPSTREAM_TRANSPORT` | the harness's stable upstream endpoint and transport (`baseUrl` and `api` in Pi), used to key the cached vision probe independently of the loopback bridge port. Not for drsh alone | — |
 | `SEARXNG_URL` | one URL, a comma-separated list, `auto` (public instances) or `off` | `auto` |
+| `DEGOOG_URL` | the address of your [degoog](services.md#using-degoog-instead-of-searxng), used with `search_engine: degoog` | — |
+| `DEGOOG_API_KEY` | its API key, only when it protects its search routes and none is stored | — |
 | `FIRECRAWL_URL` | Firecrawl instance; a trailing slash is ignored | — (built-in reader) |
 | `FIRECRAWL_API_KEY` | hosted Firecrawl token when none is stored | — |
-| `DEEP_RESEARCH_SEARCH_ENGINE` | `searxng`, `exa`, `tavily`, `brave` or `off` | `searxng` |
+| `DEEP_RESEARCH_SEARCH_ENGINE` | `searxng`, `degoog`, `exa`, `tavily`, `brave` or `off` | `searxng` |
 | `DEEP_RESEARCH_SCRAPER` | `direct`, `firecrawl`, `exa`, `tavily` or `none` | `firecrawl` with `FIRECRAWL_URL`; none on Exa and Tavily; else `direct` |
 | `EXA_API_KEY` | [Exa](https://exa.ai) key | — |
 | `TAVILY_API_KEY` | [Tavily](https://tavily.com) key | — |
@@ -94,10 +98,11 @@ setup choices.
 Each also works in `config.yaml` as the lower-case key (`openai_base_url`,
 `openai_model`, `harness`, `searxng_url`, `firecrawl_url`,
 `firecrawl_api_key`, `search_engine`, `scraper`, `exa_api_key`,
-`tavily_api_key`, `brave_api_key`, `liteparse_path`); keep keys in
+`tavily_api_key`, `brave_api_key`, `degoog_url`, `degoog_api_key`,
+`liteparse_path`); keep keys in
 `auth.json` or `.env` instead. The legacy `OPENROUTER_API_KEY`,
 `OPENROUTER_BASE_URL` and `OPENROUTER_MODEL` are still read as a fallback.
-Self-hosting SearXNG and Firecrawl: [services.md](services.md).
+Self-hosting SearXNG, degoog and Firecrawl: [services.md](services.md).
 
 ### Built-in page extraction
 
@@ -189,6 +194,17 @@ limit splits a long `site:` list into several billed searches. Per-second
 refusals are `rate-limited`, the monthly quota `quota`. As of December 2026
 it bills $5 per 1,000 searches with $5 free a month; a Free-plan key allowed
 one search a second, which a run's parallel searches hit at once.
+
+### degoog
+
+`search_engine: degoog` searches through your own
+[degoog](https://github.com/degoog-org/degoog) at `degoog_url`, one address.
+It asks several web engines at once and returns snippets, so the scraper reads
+the pages; there is no `scraper: degoog`. `degoog_api_key` is sent as a
+`Bearer` token, and only when set. An engine that degoog reports as refused
+fails a search only when no other engine found anything, and does not lower
+how many searches drsh makes at once; a `429` from degoog itself does.
+How to run it: [services.md](services.md#using-degoog-instead-of-searxng).
 
 ### The default model
 
@@ -348,7 +364,7 @@ unedited one, or it hides newer prompts.
 ## Research modes
 
 - **Web search** (`searxng_url`, `auto` by default, or `search_engine` set
-  to `exa`, `tavily` or `brave`). Result pages are read by `scraper`, else
+  to `degoog`, `exa`, `tavily` or `brave`). Result pages are read by `scraper`, else
   Firecrawl when `firecrawl_url` is set, else nothing on Exa and Tavily,
   else the built-in reader. Firecrawl gets 60 seconds a page. Sources are
   labelled `✓ fetched`, `! snippet only` (with `noservice`, `empty` or the

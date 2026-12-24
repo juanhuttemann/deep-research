@@ -353,7 +353,7 @@ type SearchResult struct {
 	instance string
 }
 
-// Searcher is a web search engine: SearXNG, Exa, Tavily or Brave.
+// Searcher is a web search engine: SearXNG, degoog, Exa, Tavily or Brave.
 type Searcher interface {
 	Search(ctx context.Context, query string) ([]SearchResult, error)
 	// Name is the engine as search_engine spells it.
@@ -552,7 +552,7 @@ func (s *SearchTools) logIn(ctx context.Context, msg string) {
 type httpError struct {
 	Code int
 	Body string
-	// Keyed is set for a service that takes an API key (Exa, Tavily, Brave). Only
+	// Keyed is set for a service that takes an API key (Exa, Tavily, Brave, degoog). Only
 	// there is a 401 a key to fix or a 402 credit to buy: a public SearXNG
 	// instance behind basic auth answers 401 too, and has no key of yours.
 	Keyed bool

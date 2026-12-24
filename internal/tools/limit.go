@@ -327,9 +327,12 @@ func observe(ctx context.Context, queued time.Duration, limited int) {
 func (s *SearchTools) EngineName() string { return s.engineName() }
 
 // EngineURL is where the engine answers, as the saved search limit is keyed:
-// the SearXNG instances without credentials or query, "auto" for the public
+// the SearXNG or degoog without credentials or query, "auto" for the public
 // pool, and "" for a hosted API, which has one address.
 func (s *SearchTools) EngineURL() string {
+	if c, ok := s.Engine.(*DegoogClient); ok {
+		return c.Address()
+	}
 	c, ok := s.Engine.(*SearXNGClient)
 	if !ok {
 		return ""

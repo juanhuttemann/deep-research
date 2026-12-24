@@ -1792,7 +1792,13 @@ func (d *Driver) searchFailure(findings []agent.Finding) error {
 func noSearch(lead string, err error) error {
 	f := &Failure{Problem: lead, Cause: err}
 	status := tools.SearchStatus(err)
+	fix := tools.DegoogFix(err)
 	switch {
+	case fix != "":
+		f.Fix = []string{upperFirst(fix)}
+		if status != "unreachable" { // the cause says it in words
+			f.Status = status
+		}
 	case status == "unreachable" && tools.UnreachableService(err) != "SearXNG":
 		// A hosted engine has a fixed address: what failed is the network.
 		f.Fix = []string{"Check this machine's network (drsh doctor checks it)"}

@@ -111,7 +111,7 @@ func warnPermissive(p string, warn io.Writer) {
 	}
 }
 
-// Service keys — Exa, Tavily, Brave, hosted Firecrawl — sit beside the providers'
+// Service keys — Exa, Tavily, Brave, degoog, hosted Firecrawl — sit beside the providers'
 // as flat "service:<name>" entries of type "service". A nested "services"
 // object would load in an older binary as one empty credential and be dropped
 // on its next save; a flat entry survives it, though an older binary's KeyFor
@@ -180,6 +180,43 @@ func (s *Store) ServiceKey(name, baseURL string) (string, error) {
 		return "", nil
 	}
 	return Resolve(c.Key)
+}
+
+// typeFallbackHome is an entry that holds no key: the address a service's key
+// in the environment or config.yaml was meant for. It is an entry of its own
+// so that recording it leaves the service's stored key as it was, and one
+// that Services and Providers do not list.
+const typeFallbackHome = "fallback_home"
+
+// Where a fallback key is. Each has its own address: the two can hold keys of
+// different servers.
+const (
+	FromEnv    = "env"
+	FromConfig = "config"
+)
+
+func fallbackHomeID(name, from string) string { return ServiceID(name) + ":" + from }
+
+// FallbackHome is the only address the named service's key in from may be
+// sent to, or "" when none was recorded.
+func (s *Store) FallbackHome(name, from string) string {
+	return s.creds[fallbackHomeID(name, from)].BaseURL
+}
+
+// SetFallbackHome records baseURL as FallbackHome and saves the file.
+func (s *Store) SetFallbackHome(name, from, baseURL string) error {
+	return s.Set(fallbackHomeID(name, from), Credential{Type: typeFallbackHome, BaseURL: baseURL})
+}
+
+// ForgetFallbackHomes lets the service's fallback keys go to any address
+// again. It reports whether one was recorded.
+func (s *Store) ForgetFallbackHomes(name string) (bool, error) {
+	env, err := s.Delete(fallbackHomeID(name, FromEnv))
+	if err != nil {
+		return env, err
+	}
+	config, err := s.Delete(fallbackHomeID(name, FromConfig))
+	return env || config, err
 }
 
 // Set stores c for provider and saves the file.

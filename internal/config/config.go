@@ -83,6 +83,8 @@ type Config struct {
 	// config.yaml, before a stored one replaced it: what a service falls back
 	// to when setup points it at an address its stored key is not for.
 	serviceFallback map[string]string
+	// degoog is degoog's part of it, by where each key is.
+	degoog DegoogKeys
 }
 
 type fallbackKey struct{ baseURL, key, source string }
@@ -116,6 +118,11 @@ const EnvTemplate = `# Environment overrides for deep-research, for CI and one-o
 # reader each setup uses: docs/configuration.md, "Research modes".
 # FIRECRAWL_URL=http://localhost:3002
 # FIRECRAWL_API_KEY=
+# degoog, a self-hosted alternative to SearXNG (docs/services.md). The key is
+# only for one that protects its search routes:
+# DEEP_RESEARCH_SEARCH_ENGINE=degoog
+# DEGOOG_URL=http://localhost:4444
+# DEGOOG_API_KEY=
 # Hosted search instead of SearXNG (page text comes with each result):
 # DEEP_RESEARCH_SEARCH_ENGINE=exa
 # EXA_API_KEY=
@@ -391,6 +398,8 @@ func applyEnvDefaults(cfg *Config, v *viper.Viper, sel auth.Selection) {
 	cfg.ExaAPIKey = pick("exa_api_key", "", "", "EXA_API_KEY")
 	cfg.TavilyAPIKey = pick("tavily_api_key", "", "", "TAVILY_API_KEY")
 	cfg.BraveAPIKey = pick("brave_api_key", "", "", "BRAVE_API_KEY")
+	cfg.DegoogURL = pick("degoog_url", "", "", "DEGOOG_URL")
+	cfg.DegoogAPIKey = pick("degoog_api_key", "", "", "DEGOOG_API_KEY")
 	cfg.LiteParsePath = pick("liteparse_path", "", "", "LITEPARSE_PATH")
 	cfg.BrowserPath = pick("browser_path", "", "")
 }
@@ -474,9 +483,11 @@ func (e ServiceKeyError) Unwrap() error { return e.Err }
 // only for a service the run uses.
 func applyServiceKeys(cfg *Config, store *auth.Store) error {
 	cfg.serviceFallback = map[string]string{
-		ServiceExa: cfg.ExaAPIKey, ServiceTavily: cfg.TavilyAPIKey, ServiceBrave: cfg.BraveAPIKey, ServiceFirecrawl: cfg.FirecrawlAPIKey,
+		ServiceExa: cfg.ExaAPIKey, ServiceTavily: cfg.TavilyAPIKey, ServiceBrave: cfg.BraveAPIKey,
+		ServiceFirecrawl: cfg.FirecrawlAPIKey,
 	}
 	for _, s := range cfg.serviceSlots() {
+		*s.dst = cfg.ServiceFallbackKey(s.name, s.baseURL)
 		if !cfg.usesService(s.name) {
 			continue
 		}
@@ -571,6 +582,20 @@ const (
 	allKeys
 )
 
+// readConfigYAML reads config.yaml alone, without the environment.
+func readConfigYAML(dirs []string) (*viper.Viper, error) {
+	_, cfgYAML, err := readFile(dirs, "config.yaml", embeddedConfig("config.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	v := viper.New()
+	v.SetConfigType("yaml")
+	if err := v.ReadConfig(strings.NewReader(cfgYAML)); err != nil {
+		return nil, fmt.Errorf("read config.yaml: %w", err)
+	}
+	return v, nil
+}
+
 func load(keys storedKeys) (Config, error) {
 	loadMu.Lock()
 	defer loadMu.Unlock()
@@ -583,15 +608,12 @@ func load(keys storedKeys) (Config, error) {
 			f, strings.Join(dirs, ", "))
 	}
 
-	_, cfgYAML, err := readFile(dirs, "config.yaml", embeddedConfig("config.yaml"))
+	v, err := readConfigYAML(dirs)
 	if err != nil {
 		return Config{}, err
 	}
-	v := viper.New()
-	v.SetConfigType("yaml")
-	if err := v.ReadConfig(strings.NewReader(cfgYAML)); err != nil {
-		return Config{}, fmt.Errorf("read config.yaml: %w", err)
-	}
+	// Read before the environment covers it.
+	degoog := degoogKeys(v)
 	// Every config.yaml key can also be set as DEEP_RESEARCH_<KEY>, e.g.
 	// DEEP_RESEARCH_SOURCES_PER_TOPIC=9. This is documented in docs/configuration.md and in config.yaml:
 	// an override channel nobody has written down is indistinguishable from
@@ -630,6 +652,7 @@ func load(keys storedKeys) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	cfg.degoog = degoog
 	if err := loadModelCalls(&cfg, v); err != nil {
 		return Config{}, err
 	}
@@ -674,6 +697,11 @@ func applyLogin(cfg *Config, v *viper.Viper, keys storedKeys) error {
 		return err
 	}
 	applyEnvDefaults(cfg, v, sel)
+	// In every kind of load: settings read without the stored keys had
+	// degoog's other key for any address, and setup's check sent it.
+	cfg.degoog.Env.Home = store.FallbackHome(ServiceDegoog, auth.FromEnv)
+	cfg.degoog.Config.Home = store.FallbackHome(ServiceDegoog, auth.FromConfig)
+	cfg.DegoogAPIKey = cfg.degoog.At(cfg.DegoogURL)
 	if keys == noKeys {
 		return nil
 	}
@@ -1048,6 +1076,16 @@ func embeddedConfig(name string) string {
 // configuration again while it runs. Variables set outside the file are
 // never touched.
 func loadDotEnv(dirs []string) error {
+	vars, err := readDotEnv(dirs)
+	if err != nil {
+		return err
+	}
+	return dotEnv.apply(vars)
+}
+
+// readDotEnv is what the .env files say, the first of dirs winning, also for
+// a variable the shell overrides.
+func readDotEnv(dirs []string) (map[string]string, error) {
 	vars := map[string]string{}
 	for _, d := range dirs {
 		p := filepath.Join(d, ".env")
@@ -1062,7 +1100,7 @@ func loadDotEnv(dirs []string) error {
 			if !errors.As(err, &pathErr) {
 				err = errors.New("not valid: look for a quote left open or a line that is not NAME=value")
 			}
-			return fmt.Errorf("load %s: %w", p, err)
+			return nil, fmt.Errorf("load %s: %w", p, err)
 		}
 		for _, k := range slices.Sorted(maps.Keys(got)) {
 			if name := envName(k); !hasKey(vars, name) {
@@ -1070,7 +1108,7 @@ func loadDotEnv(dirs []string) error {
 			}
 		}
 	}
-	return dotEnv.apply(vars)
+	return vars, nil
 }
 
 // envName is the one spelling a variable is kept under. Windows ignores case
@@ -1186,6 +1224,7 @@ func Fingerprint() string {
 // holding it is the project's.
 var strayKeys = []string{
 	"DEEP_RESEARCH_", "SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY",
+	"DEGOOG_URL", "DEGOOG_API_KEY", "degoog_url",
 	"sources_per_topic", "searxng_url", "firecrawl_url", "model_call_timeout", "search_engine",
 }
 
