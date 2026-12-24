@@ -179,6 +179,8 @@ type DomainCheck struct {
 	// every domain has one, the search is what is down, and the run says
 	// that rather than blaming each site.
 	searchErr error
+	// engine is the search engine whose results the pages are.
+	engine string
 }
 
 // SearchFailedCheck is the check of a domain whose search did not answer.
@@ -210,7 +212,8 @@ func (c DomainCheck) Line() string {
 	return c.Status + " — " + c.Detail
 }
 
-// domainCheckKey marks the reads CheckDomains makes (see noteLitDown).
+// domainCheckKey marks the reads CheckDomains makes (see noteLitDown). Its value
+// is the lines the check has logged of its fallbacks (sayAside).
 type domainCheckKey struct{}
 
 // CheckDomains proves each domain works before a run spends a model call on
@@ -222,7 +225,7 @@ func (s *SearchTools) CheckDomains(ctx context.Context, domains []string) []Doma
 	// --domains never stores it: its reads are held to the list it is given,
 	// so a listed result that redirects off it is not proved readable by an
 	// unlisted site's page (see holdToDomains).
-	ctx = context.WithValue(holdToDomains(ctx, domains), domainCheckKey{}, true)
+	ctx = context.WithValue(holdToDomains(ctx, domains), domainCheckKey{}, &sync.Map{})
 	out := make([]DomainCheck, len(domains))
 	sem := make(chan struct{}, max(s.ScrapeParallelism, 1))
 	var wg sync.WaitGroup
@@ -286,6 +289,9 @@ func (s *SearchTools) disambiguateEnginesDown(ctx context.Context, out []DomainC
 // check" was the truth. The same goes for an engine that says every one of its
 // own refused (unsearched).
 func enginesDownOnly(err error) bool {
+	if ce, ok := errors.AsType[*chainError](err); ok {
+		return ce.enginesDownOnly()
+	}
 	if pe, ok := errors.AsType[*poolError](err); ok {
 		return pe.onlyEnginesDown()
 	}
@@ -301,7 +307,7 @@ func (s *SearchTools) searchCanaryOK(ctx context.Context, out []DomainCheck) boo
 	if canary == "" {
 		return false
 	}
-	on, err := s.probe(ctx, canary)
+	on, _, err := s.probe(ctx, canary)
 	return err == nil && len(on) > 0
 }
 
@@ -330,10 +336,18 @@ func (s *SearchTools) unindexedEnginesDown(ctx context.Context, c DomainCheck) D
 		}
 		note = fmt.Sprintf(" (%d upstream %s unresponsive)", len(ed.engines), word)
 	}
+	who := s.engineName()
+	if fs := EngineFailures(c.searchErr); fs != nil {
+		names := make([]string, len(fs))
+		for i, f := range fs {
+			names[i] = f.Engine
+		}
+		who = strings.Join(names, " and ")
+	}
 	return DomainCheck{
 		Domain: c.Domain,
 		Status: DomainUnindexed,
-		Detail: s.engineName() + " returned no pages on it, asked twice" + note + s.homepageNote(ctx, c.Domain),
+		Detail: who + " returned no pages on it, asked twice" + note + s.homepageNote(ctx, c.Domain),
 	}
 }
 
@@ -364,11 +378,11 @@ func shouldRetryProbe(on []SearchResult, err error) bool {
 // checkDomain is one domain's preflight.
 func (s *SearchTools) checkDomain(ctx context.Context, domain string) DomainCheck {
 	c := DomainCheck{Domain: domain}
-	on, err := s.probe(ctx, domain)
+	on, engine, err := s.probe(ctx, domain)
 	if shouldRetryProbe(on, err) {
 		select {
 		case <-time.After(probeRetryWait):
-			on, err = s.retryProbe(ctx, domain, err)
+			on, engine, err = s.retryProbe(ctx, domain, err)
 		case <-ctx.Done():
 			err = ctx.Err()
 		}
@@ -376,10 +390,10 @@ func (s *SearchTools) checkDomain(ctx context.Context, domain string) DomainChec
 	if err != nil {
 		return SearchFailedCheck(domain, err)
 	}
-	c.Pages = len(on)
+	c.Pages, c.engine = len(on), engine
 	if len(on) == 0 {
 		c.Status = DomainUnindexed
-		c.Detail = s.engineName() + " returned no pages on it, asked twice" + s.homepageNote(ctx, domain)
+		c.Detail = engine + " returned no pages on it, asked twice" + s.homepageNote(ctx, domain)
 		return c
 	}
 	return s.checkExtract(ctx, c, on[:min(len(on), maxSamples)])
@@ -390,19 +404,20 @@ func (s *SearchTools) checkDomain(ctx context.Context, domain string) DomainChec
 // meanwhile, says nothing about the site: it keeps the first probe's error,
 // the answers of the instances that did search it, for
 // disambiguateEnginesDown to judge.
-func (s *SearchTools) retryProbe(ctx context.Context, domain string, first error) ([]SearchResult, error) {
-	on, err := s.probe(ctx, domain)
+func (s *SearchTools) retryProbe(ctx context.Context, domain string, first error) ([]SearchResult, string, error) {
+	on, engine, err := s.probe(ctx, domain)
 	if first != nil && SearchResting(err) {
-		return nil, first
+		return nil, engine, first
 	}
-	return on, err
+	return on, engine, err
 }
 
-// probe searches the domain for itself and keeps the results on it.
-func (s *SearchTools) probe(ctx context.Context, domain string) ([]SearchResult, error) {
-	res, err := s.engineSearch(ctx, domain, []string{domain})
+// probe searches the domain for itself and keeps the results on it, with the
+// name of the engine they are from.
+func (s *SearchTools) probe(ctx context.Context, domain string) ([]SearchResult, string, error) {
+	res, engine, err := s.engineSearch(ctx, domain, []string{domain})
 	if err != nil {
-		return nil, err
+		return nil, engine.Name(), err
 	}
 	var on []SearchResult
 	for _, r := range dedupeResults(res) {
@@ -410,7 +425,7 @@ func (s *SearchTools) probe(ctx context.Context, domain string) ([]SearchResult,
 			on = append(on, r)
 		}
 	}
-	return on, nil
+	return on, engine.Name(), nil
 }
 
 // maxSamples is how many of a domain's pages the preflight tries to read. A
@@ -439,7 +454,7 @@ func (s *SearchTools) checkExtract(ctx context.Context, c DomainCheck, samples [
 		snippet = snippet || strings.TrimSpace(r.Content) != ""
 	}
 	if snippet {
-		c.Status, c.Detail = DomainSnippetOnly, s.snippetDetail(first, c.Chars)
+		c.Status, c.Detail = DomainSnippetOnly, snippetDetail(c.engine, first, c.Chars)
 		return c
 	}
 	c.Status, c.Detail = DomainUnreadable, extractDetail(first, c.Chars)
@@ -465,12 +480,12 @@ func (s *SearchTools) readSample(ctx context.Context, r SearchResult) (int, erro
 // snippetDetail says why a domain's sources will be snippets. On Exa and
 // Tavily no scraper is needed until the engine sends a result without its
 // text, so "no scraper configured" there read as a setup mistake.
-func (s *SearchTools) snippetDetail(err error, chars int) string {
+func snippetDetail(engine string, err error, chars int) string {
 	if !errors.Is(err, errNoScraper) {
 		return "its search snippets are the sources; the pages could not be read: " + extractDetail(err, chars)
 	}
-	if InlineText(s.engineName()) {
-		return s.engineName() + " sent no page text with its results and no scraper is configured; its search snippets are the sources"
+	if InlineText(engine) {
+		return engine + " sent no page text with its results and no scraper is configured; its search snippets are the sources"
 	}
 	return "no scraper configured; its search snippets are the sources"
 }
@@ -515,7 +530,7 @@ func (s *SearchTools) engineName() string {
 // it names what to research, so it costs one search and no scrape (on
 // Brave, one request for each part a long source list is split into).
 func (s *SearchTools) Leads(ctx context.Context, query string, n int) ([]SearchResult, error) {
-	res, err := s.engineSearch(ctx, query, s.Domains)
+	res, _, err := s.engineSearch(context.WithValue(ctx, leadsKey{}, true), query, s.Domains)
 	if err != nil {
 		return nil, err
 	}

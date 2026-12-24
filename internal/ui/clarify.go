@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // Question is one thing the clarifier asks before planning; Clarification is
@@ -188,6 +189,8 @@ func (o Options) askClarifier(ctx context.Context) ([]Question, error) {
 		return qs, nil
 	case ctx.Err() != nil || errors.Is(err, context.Canceled):
 		return nil, err
+	case tools.SettingStopped(err):
+		return nil, noSearch(settingStop, err) // the plan would stop at it too
 	case o.ClarifyOnly:
 		return nil, fmt.Errorf("clarify: %w", err)
 	}

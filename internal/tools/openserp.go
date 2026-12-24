@@ -122,34 +122,49 @@ func (c *OpenSERPClient) SearchIn(ctx context.Context, query string, domains []s
 func (c *OpenSERPClient) search(ctx context.Context, query string, domains []string) ([]SearchResult, error) {
 	down := &enginesDownError{}
 	unknown, empty, hidden := 0, false, false
+	// nothing is set when an engine is known to have searched and found no page.
+	nothing := false
 	for _, engine := range c.Engines {
 		ans, err := c.ask(ctx, query, engine)
 		refused, ok := errors.AsType[*openserpRefused](err)
 		switch {
 		case ok:
-			down.engines = append(down.engines, fmt.Sprintf("%s (%s)", engine, refused.why()))
-			// Its word for a search site's own 429, reported as "blocked".
-			down.limited = down.limited || strings.Contains(refused.Message, "rate_limited")
+			down.addRefused(engine, refused)
 			continue
 		case errors.Is(err, errNoSuchEngine):
 			unknown++
 			down.engines = append(down.engines, engine+" (not an engine of this OpenSERP)")
 			continue
 		case err != nil:
-			return nil, &openserpError{err}
+			return nil, &openserpError{err: err, empty: nothing}
 		}
 		found, why, links := usableOpenSERP(ans.Results, domains)
 		if len(found) > 0 {
 			return capResults(found, c.ResultLimit), nil
 		}
 		empty, hidden = empty || !links, hidden || links
+		// Named among those that responded, and nothing dropped: its own word
+		// that it found no page.
+		nothing = nothing || len(ans.Results) == 0 && len(*ans.Meta.Responded) > 0
 		down.silent = append(down.silent, engine+why)
 	}
 	if unknown == len(c.Engines) {
-		return nil, &openserpError{fmt.Errorf("OpenSERP at %s: %w: %s", c.Address(), errNoSuchEngine, strings.Join(c.Engines, ", "))}
+		return nil, &openserpError{err: fmt.Errorf("OpenSERP at %s: %w: %s", c.Address(), errNoSuchEngine, strings.Join(c.Engines, ", "))}
 	}
 	down.unsearched = !empty || hidden
-	return nil, &openserpError{fmt.Errorf("OpenSERP at %s: %w", c.Address(), down)}
+	return nil, &openserpError{err: fmt.Errorf("OpenSERP at %s: %w", c.Address(), down), empty: nothing}
+}
+
+// addRefused counts engine among those that failed, by how it did.
+func (e *enginesDownError) addRefused(engine string, r *openserpRefused) {
+	e.engines = append(e.engines, fmt.Sprintf("%s (%s)", engine, r.why()))
+	switch {
+	case strings.Contains(r.Message, "rate_limited"):
+		// Its word for a search site's own 429, reported as "blocked".
+		e.limited = true
+	case r.Code == "blocked" || r.Code == "captcha_detected":
+		e.refused++
+	}
 }
 
 // ask is one request for engine's results.
@@ -166,7 +181,11 @@ func (c *OpenSERPClient) ask(ctx context.Context, query, engine string) (openser
 		return ans, fmt.Errorf("OpenSERP at %s: %w", c.Address(), he)
 	case notJSON(err):
 		// A web page: another server's, or a proxy's own.
-		return ans, fmt.Errorf("OpenSERP at %s: %w (not JSON)", c.Address(), errNotOpenSERP)
+		shown := fmt.Errorf("OpenSERP at %s: %w (not JSON)", c.Address(), errNotOpenSERP)
+		if m, ok := errors.AsType[*misread](err); ok {
+			return ans, m.at("OpenSERP at "+c.Address(), shown, errNotOpenSERP)
+		}
+		return ans, shown
 	case err != nil:
 		return ans, err
 	case ans.Meta.Responded == nil:
@@ -278,7 +297,12 @@ func openserpRefusal(body []byte) error {
 
 // openserpError is a failed search of an OpenSERP. It says nothing of its
 // own; it marks whose failure err is, for OpenSERPFix.
-type openserpError struct{ err error }
+type openserpError struct {
+	err error
+	// empty is set when one of its engines did answer, with no result
+	// (FoundNothing).
+	empty bool
+}
 
 func (e *openserpError) Error() string { return e.err.Error() }
 func (e *openserpError) Unwrap() error { return e.err }

@@ -16,6 +16,16 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   by default). When one is refused or finds nothing, the next is asked.
   `drsh doctor` says what to do when it is down or its engines refuse.
   [How to run it](docs/services.md#using-openserp-instead-of-searxng).
+- `search_fallback` names other search engines to ask, in order, when the first
+  is refused, rate-limited or down, as in `search_fallback: degoog,openserp`
+  (`DEEP_RESEARCH_SEARCH_FALLBACK`). Set it in `config.yaml`, in
+  `drsh setup search`, or with `drsh setup search --fallback degoog,openserp`.
+  The run's log says when it switches and when it switches back, the run's
+  `.json` names the engine that found each source (`search_engine`), and
+  `drsh doctor` checks every engine. `drsh settings` lists them in
+  `search_fallback`. It is off unless set, and hosted engines
+  are used only if you name them.
+  [How it works](docs/configuration.md#falling-back-to-another-engine).
 - `search_source` in `drsh settings` can be `configured_openserp`.
 
 ### Changed

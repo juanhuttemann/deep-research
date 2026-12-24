@@ -1475,6 +1475,30 @@ func TestSettingsSaysWhereSearchesGo(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil || got.SearchSource != agent.SearchPublic {
 		t.Errorf("search_source = %q (%v), want %q", got.SearchSource, err, agent.SearchPublic)
 	}
+	if strings.Contains(out.String(), "search_fallback") {
+		t.Error("search_fallback without one")
+	}
+}
+
+// The engines behind the first are listed too: with one that can answer, the
+// extension has no search to offer to set up.
+func TestSettingsListsTheFallbacks(t *testing.T) {
+	for engine, want := range map[string]string{"": "degoog exa", "off": ""} {
+		cfg := agent.Config{SearXNGURL: "auto", SearchEngine: engine, SearchFallback: "degoog, exa", DegoogURL: "http://dg:4444", ExaAPIKey: "k"}
+		cmd := New(func() (Deps, error) { return Deps{Config: config.Config{Config: cfg}}, nil })
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetArgs([]string{"settings"})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		var got struct {
+			SearchFallback []string `json:"search_fallback"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil || strings.Join(got.SearchFallback, " ") != want {
+			t.Errorf("engine %q: %q (%v), want %q", engine, got.SearchFallback, err, want)
+		}
+	}
 }
 
 // TestSetupSearchSaysTheModelHasNoKey: a search setup on a machine with no

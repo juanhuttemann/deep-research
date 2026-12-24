@@ -353,6 +353,37 @@ test("[throttle] each resource's latest limit stays under the tree, model calls 
   await expect(page.locator("#log")).toContainText("model calls: 6 at once, down from 8");
 });
 
+test("[throttle] after a switch of search engine the limit line names the engine it is about", async ({ page }) => {
+  const limit = throttleEvent("search", 3, 2, "rate-limited", "searxng searches: 2 at once, down from 3 (rate-limited; pausing 1m)");
+  limit.throttle.engine = "searxng";
+  await serve(page, factCheck + 1, [limit,
+    { type: "info", phase: "Fact-Check", detail: "searxng rate-limited · searching with degoog", time: run[factCheck].time }]);
+  await expect(page.locator("#throttles .throttle")).toHaveText(["⇣ " + limit.detail]);
+});
+
+test("[search-switch] a switch of search engine while planning is a row of the plan step's activity, once", async ({ page }) => {
+  const line = "searxng rate-limited · searching with degoog";
+  await serve(page, 1);
+  await page.evaluate(({ question, line }) => {
+    const at = new Date(Date.now() + 5000).toISOString();
+    handle({ type: "start", time: at, question, plan_only: true });
+    handle({ type: "info", time: at, phase: "Plan", detail: line });
+    // The planner's status replaces the row above the tail, not the tail's.
+    handle({ type: "info", time: at, phase: "Plan", transient: true, detail: "planning — thinking · 0:12" });
+  }, { question, line });
+  await page.locator("#activity > summary").click();
+  await expect(page.locator("#log .act", { hasText: line })).toHaveCount(1);
+});
+
+test("[search-switch] a switch in the research is a row of its topic, as is the return", async ({ page }) => {
+  const topic = run.find(e => e.type === "subagent" && e.sub_id), time = run[factCheck].time;
+  const said = detail => ({ type: "info", phase: "Research", time, detail, sub_id: topic.sub_id, sub_name: topic.sub_name });
+  await serve(page, factCheck, [said("searxng rate-limited · searching with degoog"), said("searxng answers again · searching with it")]);
+  await page.keyboard.press("a");
+  await page.keyboard.press("1");
+  for (const line of ["searching with degoog", "answers again"]) await expect(page.locator("#log .act", { hasText: line })).toHaveCount(1);
+});
+
 test("[throttle] a run with no throttle event shows no limit line", async ({ page }) => {
   await serve(page);
   await expect(page.locator("#throttles")).toBeHidden();

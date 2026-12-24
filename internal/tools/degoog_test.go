@@ -185,7 +185,7 @@ func TestDegoogOnlyItsOwn429LowersTheSearchLimit(t *testing.T) {
 func TestDegoogScopesThroughSiteOperators(t *testing.T) {
 	sv, q, _ := newDegoogServer(t, 200, degoogAnswer)
 	st := &SearchTools{Engine: NewDegoogClient(sv.URL, "", 0)}
-	if _, err := st.engineSearch(context.Background(), "wal", []string{"a.example", "b.example"}); err != nil {
+	if _, _, err := st.engineSearch(context.Background(), "wal", []string{"a.example", "b.example"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := q.Get("q"); got != "wal (site:a.example OR site:b.example)" {
@@ -209,7 +209,7 @@ func TestDegoogEngineSettings(t *testing.T) {
 	}
 	// Snippets only: the built-in reader reads the pages, and the saved
 	// limit's key carries no credential.
-	if _, direct := st.Scraper.(*DirectClient); !direct || InlineText("degoog") || Hosted("degoog") || st.EngineURL() != "http://box:4444" {
-		t.Errorf("scraper %T, url %q", st.Scraper, st.EngineURL())
+	if _, direct := st.Scraper.(*DirectClient); !direct || InlineText("degoog") || Hosted("degoog") || engineURL(st.Engine) != "http://box:4444" {
+		t.Errorf("scraper %T, url %q", st.Scraper, engineURL(st.Engine))
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -291,5 +292,138 @@ func TestNotedSignalsNameTheRefusingSites(t *testing.T) {
 	_, _ = a.ResearchDetail(context.Background(), "q", nil)
 	if len(prompts) != 1 || !strings.Contains(prompts[0], "named: walled.example.") {
 		t.Errorf("prompts = %q, want the refusing site alone named (a scraper's own 401 is no word on the site)", prompts)
+	}
+}
+
+// fallbackAgent searches degoog and then a SearXNG, with the bodies they
+// answer; a finding is a snippet, and asked counts the SearXNG's queries.
+func fallbackAgent(t *testing.T, degoog, searx string, prompts *[]string) (a *impl, asked *atomic.Int32) {
+	t.Helper()
+	asked = &atomic.Int32{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			_, _ = w.Write([]byte(degoog))
+			return
+		}
+		asked.Add(1)
+		_, _ = w.Write([]byte(searx))
+	}))
+	t.Cleanup(srv.Close)
+	st, err := tools.NewSearchToolsFrom(tools.Options{Engine: "degoog", DegoogURL: srv.URL, Fallback: "searxng", SearXNGURL: srv.URL, Scraper: "none"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &impl{searchTools: st, search: namingModel(prompts, "http://public.example/study")}, asked
+}
+
+// A setting to fix ends the search: neither the next engine nor URLs the
+// model suggests stand in for it, or the run ends with nobody told.
+func TestSettingFailureAsksNeitherTheNextEngineNorTheModel(t *testing.T) {
+	var prompts []string
+	a, asked := fallbackAgent(t, `{"results":[],"engineTimings":[]}`, `{"results":[]}`, &prompts)
+	det, err := a.ResearchDetail(context.Background(), "tidal storage", nil)
+	if det != nil || !tools.SettingStopped(err) || !strings.Contains(err.Error(), "no web engine is installed") {
+		t.Errorf("det %+v, err %v", det, err)
+	}
+	if asked.Load() != 0 || len(prompts) != 0 {
+		t.Errorf("asked the next engine %d times and the model %d", asked.Load(), len(prompts))
+	}
+}
+
+// A finding keeps the engine that found it, apart from its page's reader.
+func TestFindingNamesTheEngineThatFoundIt(t *testing.T) {
+	a, _ := fallbackAgent(t, `{"results":[],"engineTimings":[{"name":"X","status":"blocked"}]}`,
+		`{"results":[{"title":"Tidal storage","url":"https://a.example/1","content":"tidal storage","engine":"google"}]}`, nil)
+	det, err := a.ResearchDetail(context.Background(), "tidal storage", []string{"tidal", "storage"})
+	if err != nil || len(det.Findings) != 1 || det.Findings[0].SearchEngine != "searxng" {
+		t.Errorf("%+v, %v", det, err)
+	}
+}
+
+// Each engine's own reason is said before the model's URLs stand in for the
+// search: once one loads, nothing else shows the failure. That holds when
+// planning's search put the engines to rest, and the research asked neither.
+func TestFailuresAreSaidBeforeSuggestedURLs(t *testing.T) {
+	for name, planned := range map[string]bool{"research alone": false, "after planning": true} {
+		t.Run(name, func(t *testing.T) { failuresAreSaid(t, planned) })
+	}
+}
+
+// refusedAgent searches a SearXNG that is down and then a degoog whose engine is
+// blocked; the URL its model names loads. asked counts the requests of both.
+func refusedAgent(t *testing.T) (a *impl, asked *atomic.Int32) {
+	t.Helper()
+	asked = &atomic.Int32{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		if !strings.HasPrefix(r.URL.Path, "/api/") {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"results":[],"engineTimings":[{"name":"X","status":"blocked"}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	st, err := tools.NewSearchToolsFrom(tools.Options{SearXNGURL: srv.URL, Fallback: "degoog", DegoogURL: srv.URL}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Scraper = namedPageReader(t, map[string]string{"/study": tidalPage})
+	plan := func(context.Context, string) (string, error) { return `{"subtopics":[{"name":"A","query":"a"}]}`, nil }
+	return &impl{searchTools: st, search: namingModel(nil, "http://public.example/study"), plan: plan}, asked
+}
+
+func failuresAreSaid(t *testing.T, planned bool) {
+	t.Helper()
+	a, asked := refusedAgent(t)
+	if planned {
+		if _, err := a.Plan(context.Background(), "How do tides work?", Breadth{Max: 3}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := asked.Load()
+	var lines []string
+	ctx := tools.WithSearchLog(context.Background(), func(l string) { lines = append(lines, l) })
+	for range 2 {
+		if det, err := a.ResearchDetail(ctx, "tidal storage", nil); err != nil || !det.Usable() {
+			t.Fatalf("%+v, %v", det, err)
+		}
+	}
+	log := strings.Join(lines, "\n")
+	first, _, _ := strings.Cut(log, "model suggesting URLs")
+	if !strings.Contains(first, "searxng failed: ") || !strings.Contains(first, "502") || !strings.Contains(first, "degoog failed: ") || !strings.Contains(first, "X (blocked)") {
+		t.Errorf("before the suggestion:\n%s", first)
+	}
+	if planned && (before == 0 || asked.Load() != before) {
+		t.Errorf("%d requests while planning, %d after the research; want both engines at rest by then", before, asked.Load())
+	}
+	// The second query asked neither: their reasons are not repeated.
+	if strings.Count(log, "searxng failed: ") != 1 || strings.Count(log, "degoog failed: ") != 1 {
+		t.Errorf("log:\n%s", log)
+	}
+}
+
+// Planning and the clarifying check stop on a setting to fix before their
+// model call. Any other failed search leaves them to go on without results.
+func TestPlanningStopsOnASettingFailure(t *testing.T) {
+	const bare, blocked = `{"results":[],"engineTimings":[]}`, `{"results":[],"engineTimings":[{"name":"X","status":"blocked"}]}`
+	const refused = `{"results":[],"unresponsive_engines":[["g","CAPTCHA"]]}`
+	for degoog, stops := range map[string]bool{bare: true, blocked: false} {
+		a, asked := fallbackAgent(t, degoog, refused, nil)
+		calls := 0
+		a.plan = func(context.Context, string) (string, error) {
+			calls++
+			return `{"subtopics":[{"name":"A","query":"a"}]}`, nil
+		}
+		a.clarify = func(context.Context, string) (string, error) { calls++; return `{"questions":[]}`, nil }
+		_, clarifyErr := a.Clarify(context.Background(), "How do tides work?")
+		_, planErr := a.Plan(context.Background(), "How do tides work?", Breadth{Max: 3}, nil)
+		if tools.SettingStopped(clarifyErr) != stops || tools.SettingStopped(planErr) != stops {
+			t.Errorf("%s: clarify %v, plan %v", degoog, clarifyErr, planErr)
+		}
+		if stops && (calls != 0 || asked.Load() != 0) || !stops && (calls != 2 || clarifyErr != nil || planErr != nil) {
+			t.Errorf("%s: %d model calls, next engine asked %d times; %v, %v", degoog, calls, asked.Load(), clarifyErr, planErr)
+		}
 	}
 }

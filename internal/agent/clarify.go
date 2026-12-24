@@ -48,8 +48,11 @@ func (a *impl) Clarify(ctx context.Context, question string) ([]Question, error)
 	// The question as typed, its lines kept, as the planner gets it: the
 	// search below is then the plan's too, from the cache.
 	question = strings.TrimSpace(question)
-	leads := clarifyLeadsBlock(a.questionLeads(ctx, question, "searching the question to check it against today's web"))
-	out, err := a.clarify(ctx, "Question: "+question+leads)
+	leads, err := a.questionLeads(ctx, question, "searching the question to check it against today's web")
+	if err != nil {
+		return nil, err
+	}
+	out, err := a.clarify(ctx, "Question: "+question+clarifyLeadsBlock(leads))
 	if err != nil {
 		return nil, err
 	}

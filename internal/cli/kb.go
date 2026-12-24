@@ -682,7 +682,7 @@ func decodeHeadField(key string, value json.RawMessage, fields map[string]any, c
 var helperKeys = map[string]bool{
 	"question": true, "sub_topics": true, "depth": true, "report": true,
 	"questions": true, "answers": true, "cost": true,
-	"settings": true, "search_source": true,
+	"settings": true, "search_source": true, "search_fallback": true,
 }
 
 // isHelperObject reports whether a JSON object matches a known drsh helper
@@ -735,7 +735,11 @@ func isHelperClarified(seen map[string]bool, raw map[string]json.RawMessage) boo
 }
 
 func isHelperSettings(seen map[string]bool, raw map[string]json.RawMessage) bool {
-	if len(seen) != 2 || !seen["settings"] || !seen["search_source"] {
+	if !seen["settings"] || !seen["search_source"] || !onlyKeys(seen, "settings", "search_source", "search_fallback") {
+		return false
+	}
+	var fallback []string
+	if seen["search_fallback"] && !decodeStrict(raw["search_fallback"], &fallback) {
 		return false
 	}
 	var src string

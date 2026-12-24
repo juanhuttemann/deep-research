@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/url"
@@ -26,9 +27,15 @@ const (
 // needs to reach its service.
 type Options struct {
 	// Engine is searxng (the default when empty), degoog, openserp, exa, tavily or brave.
-	Engine     string
+	Engine string
+	// Fallback is the engines to ask, in order and separated by commas, when
+	// Engine fails (see engineChain); empty asks none.
+	Fallback   string
 	SearXNGURL string
-	DegoogURL  string
+	// SearXNGUnset is set when SearXNGURL is only the default: searxng as a
+	// fallback then has no address to go to.
+	SearXNGUnset bool
+	DegoogURL    string
 	// DegoogAPIKey is for a degoog that protects its search routes; most
 	// need none.
 	DegoogAPIKey string
@@ -73,20 +80,28 @@ var errNoKey = errors.New("no API key")
 // request; degoog, which waits for its slowest engine, OpenSERP and the hosted
 // engines use their own.
 func NewEngine(o Options, timeout time.Duration) (Searcher, error) {
-	switch name := strings.ToLower(strings.TrimSpace(o.Engine)); name {
+	return newEngine(o, "search_engine", strings.ToLower(strings.TrimSpace(o.Engine)), timeout)
+}
+
+// newEngine is the engine called name, which setting names.
+func newEngine(o Options, setting, name string, timeout time.Duration) (Searcher, error) {
+	switch name {
 	case "", EngineSearXNG:
+		if err := checkSearXNGURLs(o); err != nil {
+			return nil, err
+		}
 		c := NewSearXNGClient(o.SearXNGURL, timeout)
 		c.HTTPClient.Transport = Transport(o.Env)
 		return c, nil
 	case EngineDegoog:
-		if err := checkOneURL(EngineDegoog, "degoog_url", o.DegoogURL); err != nil {
+		if err := cmp.Or(checkOneURL(setting, EngineDegoog, "degoog_url", o.DegoogURL), checkBaseURL(o, "degoog_url", o.DegoogURL)); err != nil {
 			return nil, err
 		}
 		c := NewDegoogClient(o.DegoogURL, o.DegoogAPIKey, 0)
 		c.HTTPClient.Transport = Transport(o.Env)
 		return c, nil
 	case EngineOpenSERP:
-		if err := checkOneURL(EngineOpenSERP, "openserp_url", o.OpenSERPURL); err != nil {
+		if err := cmp.Or(checkOneURL(setting, EngineOpenSERP, "openserp_url", o.OpenSERPURL), checkBaseURL(o, "openserp_url", o.OpenSERPURL)); err != nil {
 			return nil, err
 		}
 		c := NewOpenSERPClient(o.OpenSERPURL, o.OpenSERPEngines, 0)
@@ -94,48 +109,54 @@ func NewEngine(o Options, timeout time.Duration) (Searcher, error) {
 		return c, nil
 	case EngineExa:
 		if o.ExaAPIKey == "" {
-			return nil, fmt.Errorf("%w: search_engine exa: %w: set EXA_API_KEY", ErrSearchConfig, errNoKey)
+			return nil, fmt.Errorf("%w: %s exa: %w: set EXA_API_KEY", ErrSearchConfig, setting, errNoKey)
 		}
 		c := NewExaClient(ExaURL, o.ExaAPIKey, 0)
 		c.HTTPClient.Transport = Transport(o.Env)
 		return c, nil
 	case EngineTavily:
 		if o.TavilyAPIKey == "" {
-			return nil, fmt.Errorf("%w: search_engine tavily: %w: set TAVILY_API_KEY", ErrSearchConfig, errNoKey)
+			return nil, fmt.Errorf("%w: %s tavily: %w: set TAVILY_API_KEY", ErrSearchConfig, setting, errNoKey)
 		}
 		c := NewTavilyClient(TavilyURL, o.TavilyAPIKey, 0)
 		c.HTTPClient.Transport = Transport(o.Env)
 		return c, nil
 	case EngineBrave:
 		if o.BraveAPIKey == "" {
-			return nil, fmt.Errorf("%w: search_engine brave: %w: set BRAVE_API_KEY", ErrSearchConfig, errNoKey)
+			return nil, fmt.Errorf("%w: %s brave: %w: set BRAVE_API_KEY", ErrSearchConfig, setting, errNoKey)
 		}
 		c := NewBraveClient(BraveURL, o.BraveAPIKey, 0)
 		c.HTTPClient.Transport = Transport(o.Env)
 		return c, nil
 	default:
-		return nil, fmt.Errorf("%w: search_engine: unknown %q (want searxng, degoog, openserp, exa, tavily, brave or off)", ErrSearchConfig, name)
+		return nil, fmt.Errorf("%w: %s: unknown %q (want searxng, degoog, openserp, exa, tavily, brave or off)", ErrSearchConfig, setting, name)
 	}
 }
 
 // checkOneURL refuses an address the self-hosted engine cannot be asked at.
 // It is not quoted: a URL can carry a password. key is its setting, whose
 // variable is the same name in capitals.
-func checkOneURL(engine, key, raw string) error {
+func checkOneURL(setting, engine, key, raw string) error {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return fmt.Errorf("%w: search_engine %s: set %s", ErrSearchConfig, engine, strings.ToUpper(key))
+		return fmt.Errorf("%w: %s %s: set %s", ErrSearchConfig, setting, engine, strings.ToUpper(key))
 	}
-	if u, err := url.Parse(raw); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || strings.Contains(raw, ",") {
+	if !httpAddress(raw) || strings.Contains(raw, ",") {
 		return fmt.Errorf("%w: %s: want one http:// or https:// address", ErrSearchConfig, key)
 	}
 	return nil
 }
 
+// httpAddress reports whether raw is a URL a request can go to.
+func httpAddress(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Hostname() != "" && (u.Scheme == "http" || u.Scheme == "https")
+}
+
 // NewScraper builds the configured scraper, or nil for none.
 func NewScraper(o Options, timeout time.Duration) (Scraper, error) {
 	name := strings.ToLower(strings.TrimSpace(o.Scraper))
-	if name == "" && strings.TrimSpace(o.FirecrawlURL) == "" && InlineText(o.Engine) {
+	if name == "" && strings.TrimSpace(o.FirecrawlURL) == "" && AllInlineText(o) {
 		return nil, nil
 	}
 	if name == "" {
@@ -208,7 +229,11 @@ func NewSearchToolsFrom(o Options, timeout time.Duration) (*SearchTools, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &SearchTools{env: o.Env, Engine: engine, Scraper: scraper, Named: namedDirect(o, scraper), Direct: revisitDirect(o), PDFs: pdfDirect(o, scraper), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
+	fallbacks, err := NewFallbacks(o, timeout)
+	if err != nil {
+		return nil, err
+	}
+	return &SearchTools{env: o.Env, Engine: engine, chain: newEngineChain(engine, fallbacks), Scraper: scraper, Named: namedDirect(o, scraper), Direct: revisitDirect(o), PDFs: pdfDirect(o, scraper), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
 }
 
 // NewReader builds the tools that fetch the URLs a model suggests with web

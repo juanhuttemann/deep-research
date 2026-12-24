@@ -1835,10 +1835,10 @@ func (e *countingEngine) Name() string { return "test" }
 func TestPlanLeadsAreSearchedAgainForANewSourceList(t *testing.T) {
 	eng := &countingEngine{}
 	a := &impl{searchTools: &tools.SearchTools{Engine: eng}}
-	a.planLeadsBlock(context.Background(), "q")
-	a.planLeadsBlock(context.Background(), "q")
+	_, _ = a.planLeadsBlock(context.Background(), "q")
+	_, _ = a.planLeadsBlock(context.Background(), "q")
 	a.ScopeTo([]string{"go.dev"})
-	block := a.planLeadsBlock(context.Background(), "q")
+	block, _ := a.planLeadsBlock(context.Background(), "q")
 	if n := eng.n.Load(); n != 4 {
 		t.Errorf("searches = %d, want one pair per source list", n)
 	}
@@ -3343,7 +3343,7 @@ func TestDoctorSaysWhatToDoWhenTheEnginesRefuse(t *testing.T) {
 			_, _ = w.Write([]byte(`{"results":[],"unresponsive_engines":[["engine a","` + why + `"]]}`))
 		}))
 		t.Cleanup(srv.Close)
-		c := CheckSearch(context.Background(), Config{SearXNGURL: srv.URL, ModelCallTimeout: time.Second})
+		c := CheckSearch(context.Background(), Config{SearXNGURL: srv.URL, ModelCallTimeout: time.Second})[0]
 		want := "wait a few minutes and try again, enable more engines in SearXNG's settings.yml, or choose another engine: drsh setup search"
 		if c.OK || !strings.Contains(c.Detail, "engine a ("+why+")") || c.Fix != want {
 			t.Errorf("%s: %+v", why, c)

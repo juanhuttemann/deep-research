@@ -8436,3 +8436,193 @@ func TestNoSearchOnOpenSERPSaysItsOwnFix(t *testing.T) {
 		}
 	}
 }
+
+// A run every engine of which refused names each one's own next step.
+func TestNoSearchWithFallbacksSaysEachFix(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			_, _ = w.Write([]byte(`{"results":[],"engineTimings":[{"name":"X","status":"blocked"}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"results":[],"unresponsive_engines":[["engine a","too many requests"]]}`))
+	}))
+	t.Cleanup(srv.Close)
+	st, err := tools.NewSearchToolsFrom(tools.Options{SearXNGURL: srv.URL, Fallback: "degoog", DegoogURL: srv.URL}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, searchErr := st.Search(context.Background(), "q", nil)
+	f, ok := errors.AsType[*Failure](noSearch("no search answered", searchErr))
+	if !ok || len(f.Fix) != 2 || !strings.HasPrefix(f.Fix[0], "searxng: Wait a few minutes") || !strings.HasPrefix(f.Fix[1], "degoog: Wait a few minutes") {
+		t.Errorf("failure = %+v", f)
+	}
+}
+
+// unsetSearch is a search that a setting to fix ends, though there is another
+// engine to ask.
+type unsetSearch struct {
+	*fakeAssistant
+	st      *tools.SearchTools
+	queries atomic.Int32
+}
+
+func (u *unsetSearch) ResearchDetail(ctx context.Context, q string, terms []string) (*agent.ResearchDetail, error) {
+	if u.queries.Add(1) == 1 {
+		return u.fakeAssistant.ResearchDetail(ctx, q, terms)
+	}
+	_, err := u.st.Search(ctx, q, terms)
+	return nil, err
+}
+
+// A setting to fix is reported with its own words, stops its topic, and
+// leaves no follow-up round to fail on it too.
+func TestSettingFailureStopsTheSearching(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"results":[],"engineTimings":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+	st, err := tools.NewSearchToolsFrom(tools.Options{Engine: "degoog", DegoogURL: srv.URL, Fallback: "searxng", SearXNGURL: srv.URL}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &unsetSearch{fakeAssistant: &fakeAssistant{}, st: st}
+	sink := &MultiSink{}
+	d := NewDriver(a, sink, nil, 1)
+	found, uncovered := d.research(context.Background(), newTestPlan("quick", refusedTopics))
+	d.followUp(context.Background(), newTestPlan("quick", refusedTopics), found, uncovered)
+	// The first topic's two queries, then one for each other topic.
+	if n := a.queries.Load(); n != 4 {
+		t.Errorf("%d queries sent, want 4", n)
+	}
+	failed, skipped := 0, false
+	for _, e := range sink.TimelineSnapshot() {
+		if e.Type == Error && strings.Contains(e.Detail, "no web engine is installed") {
+			failed++
+		}
+		skipped = skipped || strings.Contains(e.Detail, "not followed up: search has a setting to fix")
+	}
+	if failed != 3 || !skipped {
+		t.Errorf("%d failures reported, follow-up round skipped: %v", failed, skipped)
+	}
+	if f, ok := errors.AsType[*Failure](noSearch("no search answered", d.searchErr)); !ok || len(f.Fix) != 1 || !strings.Contains(f.Fix[0], "nstall a web engine in degoog") {
+		t.Errorf("failure = %+v", f)
+	}
+}
+
+// switchingPlanner's search moves to another engine while it plans.
+type switchingPlanner struct {
+	*fakeAssistant
+	say func(string)
+}
+
+func (s *switchingPlanner) SetSwitch(f func(string)) { s.say = f }
+
+func (s *switchingPlanner) Plan(ctx context.Context, q string, b agent.Breadth, r []agent.Clarification) (agent.Outline, error) {
+	s.say("searxng rate-limited · searching with degoog")
+	return s.fakeAssistant.Plan(ctx, q, b, r)
+}
+
+// A switch the planner's search made was a passing status. It is a row of the
+// run's activity from the moment it happens, one event on the stream.
+func TestSwitchWhilePlanningIsInTheActivity(t *testing.T) {
+	var out bytes.Buffer
+	if _, err := Run(context.Background(), Options{Question: "How do fjords form?", Assistant: &switchingPlanner{fakeAssistant: &fakeAssistant{}},
+		PlanOnly: true, JSONL: true, Stdout: &out, Stderr: io.Discard}); err != nil {
+		t.Fatal(err)
+	}
+	const line = "searxng rate-limited · searching with degoog"
+	if strings.Count(out.String(), line) != 1 || strings.Index(out.String(), line) > strings.Index(out.String(), `"type":"plan"`) ||
+		!strings.Contains(out.String(), `"phase":"Plan"`) {
+		t.Errorf("stream:\n%s", out.String())
+	}
+	r := NewRenderer(io.Discard, Theme{})
+	r.plain, r.width, r.rows = false, 120, 24
+	a := &switchingPlanner{fakeAssistant: &fakeAssistant{}}
+	wireSwitch(a, &MultiSink{Sinks: []Sink{r}})
+	a.say(line)
+	r.Emit(Event{Type: PlanReady, Plan: newTestPlan("quick", refusedTopics)})
+	r.Emit(Event{Type: Phase, Phase: "Research", Detail: "Running sub-agents"})
+	r.ToggleActivity()
+	if frame := strings.Join(r.frameLines(), "\n"); strings.Count(frame, line) != 1 {
+		t.Errorf("the live frame's activity:\n%s", frame)
+	}
+}
+
+// A saved source names the search engine that found it; a run from before
+// that was kept, or with one engine, says nothing.
+func TestCitationsKeepTheSearchEngine(t *testing.T) {
+	cits := citations(&agent.ResearchResult{Findings: []agent.Finding{
+		{URL: "https://a.example/1", Reader: "direct/3", SearchEngine: "degoog"}, {URL: "https://b.example/1"}}}, "")
+	raw, err := json.Marshal(cits)
+	if err != nil || strings.Count(string(raw), "search_engine") != 1 || cits[0].SearchEngine != "degoog" {
+		t.Errorf("%s, %v", raw, err)
+	}
+	m := &Meta{Citations: cits}
+	if fs := m.savedFindings(); fs[0].SearchEngine != "degoog" || fs[1].SearchEngine != "" {
+		t.Errorf("read back: %+v", fs)
+	}
+}
+
+// unsetPlanner's search ends on a setting to fix, in the clarifying check or
+// in the planner.
+type unsetPlanner struct {
+	*fakeAssistant
+	err     error
+	clarify bool
+}
+
+func (u *unsetPlanner) Clarify(ctx context.Context, q string) ([]agent.Question, error) {
+	if u.clarify {
+		return nil, u.err
+	}
+	return u.fakeAssistant.Clarify(ctx, q)
+}
+
+func (u *unsetPlanner) Plan(context.Context, string, agent.Breadth, []agent.Clarification) (agent.Outline, error) {
+	return agent.Outline{}, u.err
+}
+
+// A run whose planning a search setting stops says what to fix, and is not
+// planned without the check when the check met it first.
+func TestSettingFailureStopsThePlanning(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"results":[],"engineTimings":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+	st, err := tools.NewSearchToolsFrom(tools.Options{Engine: "degoog", DegoogURL: srv.URL, Fallback: "searxng", SearXNGURL: srv.URL}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, setting := st.Leads(context.Background(), "q", 3)
+	for name, o := range map[string]Options{
+		"plan":         {PlanOnly: true},
+		"clarify only": {ClarifyOnly: true, Clarify: true},
+	} {
+		var warned bytes.Buffer
+		o.Question, o.Assistant = "How do fjords form?", &unsetPlanner{fakeAssistant: &fakeAssistant{}, err: setting, clarify: o.Clarify}
+		o.JSONL, o.Stdout, o.Stderr = true, io.Discard, &warned
+		_, err := Run(context.Background(), o)
+		f, ok := errors.AsType[*Failure](err)
+		if !ok || !strings.Contains(err.Error(), "no web engine is installed") || len(f.Fix) != 1 || !strings.Contains(f.Fix[0], "nstall a web engine in degoog") || warned.Len() != 0 {
+			t.Errorf("%s: %v; stderr %q", name, err, warned.String())
+		}
+	}
+}
+
+// The limit line under the tree names the engine it is about: after a switch
+// it read as a pause of the engine that was answering.
+func TestLimitLineNamesTheEngineAfterASwitch(t *testing.T) {
+	r := NewRenderer(io.Discard, Theme{})
+	r.plain, r.width, r.rows = false, 120, 24
+	r.Emit(Event{Type: PlanReady, Plan: newTestPlan("quick", refusedTopics)})
+	r.Emit(Event{Type: Phase, Phase: "Research", Detail: "Running sub-agents"})
+	r.Emit(ThrottleEvent(agent.Throttle{Resource: "search", Engine: "searxng", From: 3, To: 2, Reason: "rate-limited", RetryAfterMS: 60000}))
+	r.Emit(Event{Type: Info, Phase: "Research", Detail: "searxng rate-limited · searching with degoog"})
+	const line = "⇣ searxng searches: 2 at once, down from 3 (rate-limited; pausing 1m)"
+	if frame := strings.Join(r.frameLines(), "\n"); !strings.Contains(frame, line) {
+		t.Errorf("no %q in:\n%s", line, frame)
+	}
+}

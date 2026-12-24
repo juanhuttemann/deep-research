@@ -40,6 +40,7 @@ export const changeEngine = "Change the search engine";
 // Search sources, as `drsh settings` names them in search_source: where a
 // run's searches go, read from drsh's configuration with no request.
 export const configuredSearxng = "configured_searxng";
+export const publicSearxng = "public_searxng";
 
 // parseSearchSource is search_source out of `drsh settings`, or undefined
 // from a drsh too old to print it (or output that is not its JSON).
@@ -50,6 +51,24 @@ export function parseSearchSource(json: string): string | undefined {
 	} catch {
 		return undefined;
 	}
+}
+
+// parseSearchFallback is search_fallback out of `drsh settings`: the engines
+// drsh asks when the first fails, none from a drsh too old to have it.
+export function parseSearchFallback(json: string): string[] {
+	try {
+		const f = (JSON.parse(json) as { search_fallback?: unknown }).search_fallback;
+		return Array.isArray(f) ? f.filter((n): n is string => typeof n === "string") : [];
+	} catch {
+		return [];
+	}
+}
+
+// hasHosted is whether one of the engines is a hosted one. It answers with the
+// user's own key, so there is nothing to set up, and a check would spend its
+// credit before every run.
+export function hasHosted(engines: string[]): boolean {
+	return engines.some((e) => ["exa", "tavily", "brave"].includes(e));
 }
 
 // sourceProblem is why search has nothing of its own, where the source says
@@ -63,7 +82,7 @@ export function parseSearchSource(json: string): string | undefined {
 // replace the engine the user chose: the run says what is wrong with it.
 export function sourceProblem(source: string): string | undefined {
 	if (source === "off") return "search is off, so the model names pages from memory";
-	if (source === "public_searxng") return "it uses public SearXNG instances, which often refuse a run's searches";
+	if (source === publicSearxng) return "it uses public SearXNG instances, which often refuse a run's searches";
 	return undefined;
 }
 
@@ -109,8 +128,13 @@ export function searchProblem(doctor: string): string | undefined {
 	const m = doctor.match(/^([✓✗!]) search[ \t]*(.*)$/m);
 	if (!m) return undefined;
 	const [, mark, detail] = m;
+	// search_fallback has another engine to ask while this one fails.
+	if (mark === "!" && /; a run searches with [a-z]+ instead$/.test(detail.trimEnd())) return undefined;
 	if (mark === "✓" && detail.startsWith("off")) return "search is off, so the model names pages from memory";
 	if (mark === "✓") return undefined;
+	// Public instances that answered now, with an engine of the user's own for
+	// when they refuse.
+	if (mark === "!" && /^✓ fallback\b/m.test(doctor)) return undefined;
 	if (mark === "!" && /public instance/.test(detail)) return "it uses public SearXNG instances, which often refuse a run's searches";
 	if (ownEngineLine.test(detail)) return undefined;
 	return `search does not work (${detail})`;

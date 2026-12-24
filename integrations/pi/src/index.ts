@@ -24,7 +24,7 @@ import { perTopic, planLines, planRows, planView, subTopicNames, tooMany, withSu
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
 import { declined, ownUsage, research, settingUpSearch, stoppedRows, stoppedRuns, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
 import { runPlain } from "./runner.ts";
-import { accept, changeEngine, configuredSearxng, doctorText, hasSearchOnly, neverAgain, offerText, parseSearchSource, parseVersion, refusedEngines, refusedNotice, refusedQuestion, runAnyway, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
+import { accept, changeEngine, configuredSearxng, doctorText, hasHosted, hasSearchOnly, neverAgain, offerText, parseSearchFallback, parseSearchSource, parseVersion, publicSearxng, refusedEngines, refusedNotice, refusedQuestion, runAnyway, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
 import {
 	completions,
 	describe,
@@ -414,7 +414,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const offeredBefore = searchOffered;
 		searchOffered = true;
 		if (!always && existsSync(noSearchOfferFile())) return undefined;
-		const { problem, refused } = doctor === undefined ? await searchCheck(ctx, signal) : searchFound(doctor, refusedEngines(doctor) && (await searchSource(signal)));
+		const { problem, refused } = doctor === undefined ? await searchCheck(ctx, signal) : searchFound(doctor, refusedEngines(doctor) && (await searchSource(signal)).source);
 		if (signal?.aborted) return undefined;
 		if (refused) {
 			if (!always) return askRefused(ctx, signal, refused);
@@ -483,21 +483,25 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// searchSource is where drsh's searches go, undefined where it does not
 	// say. Read again, not from the session's cached settings: search set up
 	// (or changed) since the session started is what a run will use.
-	async function searchSource(signal: AbortSignal | undefined): Promise<string | undefined> {
+	async function searchSource(signal: AbortSignal | undefined): Promise<{ source?: string; fallback: string[] }> {
 		const out = await runPlain(bin(), ["settings"], { signal }).catch(() => undefined);
-		return out?.code === 0 ? parseSearchSource(out.stdout) : undefined;
+		return out?.code === 0 ? { source: parseSearchSource(out.stdout), fallback: parseSearchFallback(out.stdout) } : { fallback: [] };
 	}
 
 	// searchCheck is what keeps search from working, from drsh's
 	// configuration where that says (off, public instances), and from one
-	// search for a configured SearXNG, which may be stopped. A drsh too old
+	// search for a configured SearXNG, which may be stopped, or for public
+	// instances with a search_fallback behind them: that one may answer, and
+	// then there is nothing to set up. A drsh too old
 	// to say where its searches go is not checked: the full doctor it took
 	// before held the run up to a minute in silence. /research-doctor still
 	// offers from its own output.
 	async function searchCheck(ctx: ExtensionContext, signal: AbortSignal | undefined): Promise<SearchFound> {
-		const source = await searchSource(signal);
-		if (source !== configuredSearxng) return { problem: source === undefined ? undefined : sourceProblem(source) };
-		return probeSearch(ctx, signal);
+		const { source, fallback } = await searchSource(signal);
+		if (source === undefined) return {};
+		const covered = source === publicSearxng && fallback.length > 0;
+		if (source !== configuredSearxng && !covered) return { problem: sourceProblem(source) };
+		return hasHosted(fallback) ? {} : probeSearch(ctx, signal, source);
 	}
 
 	// probeSearch runs drsh doctor --only search, the wait shown where the
@@ -505,16 +509,16 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// terminal it is Pi's loader, which Esc skips; nothing else could stop
 	// it from /research, whose command Pi waits on before it reads the next.
 	// Skipped, timed out or failed, it offers nothing and the run goes on.
-	async function probeSearch(ctx: ExtensionContext, signal: AbortSignal | undefined): Promise<SearchFound> {
+	async function probeSearch(ctx: ExtensionContext, signal: AbortSignal | undefined, source: string): Promise<SearchFound> {
 		const timeout = AbortSignal.timeout(searchCheckLimit);
 		const check = (skip?: AbortSignal) =>
 			runPlain(bin(), ["doctor", "--only", "search"], { signal: AbortSignal.any([timeout, ...(signal ? [signal] : []), ...(skip ? [skip] : [])]) }).catch(() => undefined);
-		const message = `Checking that your SearXNG answers (drsh doctor --only search, up to ${Math.round(searchCheckLimit / 1000)}s)`;
+		const message = `Checking that ${source === configuredSearxng ? "your SearXNG" : "web search"} answers (drsh doctor --only search, up to ${Math.round(searchCheckLimit / 1000)}s)`;
 		const r = ctx.mode === "tui" ? await withLoader(ctx, message, check) : await withClock(ctx, message, check);
 		if (r?.aborted && timeout.aborted && !signal?.aborted) {
 			ctx.ui.notify(`The search check took over ${Math.round(searchCheckLimit / 1000)}s; the run goes on without it.`, "warning");
 		}
-		return r && !r.aborted ? searchFound(r.stdout, configuredSearxng) : {};
+		return r && !r.aborted ? searchFound(r.stdout, source) : {};
 	}
 
 	// withLoader runs f under a spinner in place of the editor; Esc aborts

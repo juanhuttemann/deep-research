@@ -41,6 +41,8 @@ export interface Call extends CallState {
 // ceiling from a limit an earlier run learned.
 export interface Throttle {
 	resource: string;
+	// engine is the search engine whose limit it is, with search_fallback.
+	engine?: string;
 	from: number;
 	to: number;
 	reason: string;

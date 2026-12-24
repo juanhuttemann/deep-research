@@ -187,7 +187,13 @@ max_cost_usd: 0
 # exa, tavily or none. Keys: EXA_API_KEY / TAVILY_API_KEY / BRAVE_API_KEY,
 # or stored by `drsh setup`, rather than here.
 # docs/configuration.md has costs.
+# search_fallback is other engines to ask, in order, when search_engine is
+# refused, rate-limited or down (degoog, openserp, searxng, exa, tavily,
+# brave). Each needs its own address or key, and searxng its searxng_url. The
+# engine that failed is asked again after a rest of 2 to 10 minutes. Unset, no
+# other engine is asked; a hosted one spends credit, and only if named here.
 # search_engine: searxng
+# search_fallback: degoog,openserp
 # scraper: direct
 
 # PDFs for the built-in reader (scraper: direct): text-based PDFs (up to 20 MiB,

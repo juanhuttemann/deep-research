@@ -17,6 +17,11 @@ import (
 type Services struct {
 	Engine     string // searxng, degoog, openserp, exa, tavily, brave or off
 	SearXNGURL string // "auto", or one or more URLs
+	// Fallback is the engines asked when Engine fails, comma-separated, ""
+	// for none.
+	Fallback string
+	// SearXNGUnset is set when SearXNGURL is only the default, or off.
+	SearXNGUnset bool
 	// DegoogURL and OpenSERPURL are one URL each.
 	DegoogURL, OpenSERPURL string
 	// Docker is a local SearXNG that setup writes the Docker files for.
@@ -31,7 +36,13 @@ type Services struct {
 	// SearchAsked and ScraperAsked say which steps were shown: only what was
 	// asked is saved, so a setting nobody looked at is not rewritten.
 	SearchAsked, ScraperAsked bool
+	// FallbackAsked is set once a fallback was chosen, or none in place of
+	// one, and FallbackURL when an address was typed for it.
+	FallbackAsked, FallbackURL bool
 }
+
+// Asked reports whether anything about search or pages was.
+func (s Services) Asked() bool { return s.SearchAsked || s.ScraperAsked || s.FallbackAsked }
 
 // ServiceOptions configure one run of the search steps.
 type ServiceOptions struct {
@@ -40,6 +51,9 @@ type ServiceOptions struct {
 	// scraper when the new engine leaves it nothing that works, or when a
 	// hosted engine could read the pages too and nothing reads them now.
 	Search, Scraper bool
+	// Fallback has the search step followed by one that picks an engine to
+	// ask when the first fails.
+	Fallback bool
 	// KeyMark says where a service's key for baseURL comes from now
 	// ("✓ key stored"), or "" when there is none.
 	KeyMark func(service, baseURL string) string
@@ -54,6 +68,7 @@ const (
 	svcSearXNGURL
 	svcDegoogURL
 	svcOpenSERPURL
+	svcFallback
 	svcScraper
 	svcFirecrawlURL
 	svcKey
@@ -71,9 +86,12 @@ type ServicesModel struct {
 	input     textinput.Model
 	keyFor    string // the service whose key is asked
 	inScraper bool   // past the engine: a finished step ends the run
-	err       error
-	quit      bool
-	refused   bool // the key is asked because the service refused a search
+	// inFallback is set from the fallback's step on: an address or key asked
+	// then is the fallback's, not the engine's.
+	inFallback bool
+	err        error
+	quit       bool
+	refused    bool // the key is asked because the service refused a search
 	// width is the terminal's, from its size message; 0 until one comes,
 	// when the sentence under the title is left on one line.
 	width int
@@ -179,7 +197,7 @@ func (m ServicesModel) currentEngine() string {
 }
 
 func (m ServicesModel) engineStep() ServicesModel {
-	m.step, m.inScraper, m.s.SearchAsked = svcEngine, false, true
+	m.step, m.inScraper, m.inFallback, m.s.SearchAsked = svcEngine, false, false, true
 	m.list = newPlainList(m.engineItems())
 	m.list.selectID(m.currentEngine())
 	return m
@@ -217,11 +235,91 @@ func (m ServicesModel) engineChosen(id string) (tea.Model, tea.Cmd) {
 
 // afterEngine goes on to the scraper when it is asked for, or when the new
 // engine needs it.
+//
+// The fallback is asked first: an engine added with it needs no scraper that
+// the first one does not.
 func (m ServicesModel) afterEngine() (tea.Model, tea.Cmd) {
+	if m.opts.Fallback && !m.inFallback {
+		return m.fallbackStep(), nil
+	}
 	if m.needScraper() {
 		return m.scraperStep()
 	}
 	return m.finish()
+}
+
+// keepFallback is the row that leaves a list of several fallbacks, which the
+// step cannot make, as it is.
+const keepFallback = "keep"
+
+func (m ServicesModel) fallbackItems() []item {
+	items := []item{{id: "", title: "no fallback", detail: "a failed search has the model suggest URLs"}}
+	if strings.Contains(m.s.Fallback, ",") {
+		items = append(items, item{id: keepFallback, title: "keep " + strings.ReplaceAll(m.s.Fallback, ",", ", then "),
+			detail: "the search_fallback you have now"})
+	}
+	for _, it := range m.engineItems() {
+		switch it.id {
+		case "public", "docker", "off":
+			continue
+		case "own":
+			// The public instances are typed as auto, not a row of their own:
+			// queries go to third parties only when that is written.
+			it = item{id: "searxng", title: "SearXNG", detail: "your own address or addresses, or auto for public instances"}
+		}
+		if it.id != m.s.Engine {
+			items = append(items, it)
+		}
+	}
+	return items
+}
+
+func (m ServicesModel) fallbackStep() ServicesModel {
+	m.step, m.inFallback = svcFallback, true
+	m.list = newPlainList(m.fallbackItems())
+	if strings.Contains(m.s.Fallback, ",") {
+		m.list.selectID(keepFallback)
+	} else {
+		m.list.selectID(m.s.Fallback)
+	}
+	return m
+}
+
+func (m ServicesModel) fallbackChosen(id string) (tea.Model, tea.Cmd) {
+	if id == keepFallback {
+		return m.afterEngine()
+	}
+	m.s.FallbackAsked = m.s.FallbackAsked || id != m.s.Fallback
+	m.s.Fallback = id
+	switch id {
+	case "":
+		return m.afterEngine()
+	case "searxng":
+		prefill := m.s.SearXNGURL
+		if strings.EqualFold(prefill, "auto") && m.s.SearXNGUnset {
+			prefill = ""
+		}
+		return m.ask(svcSearXNGURL, "address: ", "http://localhost:8888", false, prefill)
+	case "degoog":
+		return m.ask(svcDegoogURL, "address: ", "http://localhost:4444", false, m.s.DegoogURL)
+	case "openserp":
+		return m.ask(svcOpenSERPURL, "address: ", "http://localhost:7000", false, m.s.OpenSERPURL)
+	}
+	return m.askKey(id)
+}
+
+// fallbackAddress takes the address typed for the fallback.
+func (m ServicesModel) fallbackAddress(v string) (tea.Model, tea.Cmd) {
+	switch m.step {
+	case svcSearXNGURL:
+		m.s.SearXNGURL, m.s.SearXNGUnset, m.s.Docker = v, false, false
+	case svcDegoogURL:
+		m.s.DegoogURL = v
+	default:
+		m.s.OpenSERPURL = v
+	}
+	m.s.FallbackAsked, m.s.FallbackURL = true, true
+	return m.afterEngine()
 }
 
 func (m ServicesModel) needScraper() bool {
@@ -372,7 +470,7 @@ func (m ServicesModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch m.step {
-	case svcEngine, svcScraper:
+	case svcEngine, svcFallback, svcScraper:
 		if !enter(msg) {
 			var cmd tea.Cmd
 			m.list, cmd = m.list.update(msg)
@@ -382,8 +480,11 @@ func (m ServicesModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !ok {
 			return m, nil
 		}
-		if m.step == svcEngine {
+		switch m.step {
+		case svcEngine:
 			return m.engineChosen(it.id)
+		case svcFallback:
+			return m.fallbackChosen(it.id)
 		}
 		return m.scraperChosen(it.id)
 	case svcSearXNGURL, svcDegoogURL, svcOpenSERPURL, svcFirecrawlURL, svcKey:
@@ -400,9 +501,15 @@ func (m ServicesModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m ServicesModel) entered(v string) (tea.Model, tea.Cmd) {
 	switch m.step {
 	case svcSearXNGURL:
+		if m.inFallback && strings.EqualFold(v, "auto") {
+			return m.fallbackAddress("auto")
+		}
 		if err := checkURLs(v); err != nil {
 			m.err = err
 			return m, nil
+		}
+		if m.inFallback {
+			return m.fallbackAddress(v)
 		}
 		m.s.Engine, m.s.SearXNGURL, m.s.Docker = "searxng", v, false
 		return m.afterEngine()
@@ -412,6 +519,9 @@ func (m ServicesModel) entered(v string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		v = strings.TrimRight(v, "/")
+		if m.inFallback {
+			return m.fallbackAddress(v)
+		}
 		m.s.Docker = false
 		if m.step == svcDegoogURL {
 			m.s.Engine, m.s.DegoogURL = "degoog", v
@@ -478,7 +588,7 @@ func (m ServicesModel) View() tea.View {
 	}
 	b.WriteString("\n")
 	switch m.step {
-	case svcEngine, svcScraper:
+	case svcEngine, svcFallback, svcScraper:
 		b.WriteString(m.list.view(m.st, m.width))
 	case svcKey:
 		b.WriteString(m.input.View())
@@ -495,7 +605,7 @@ func (m ServicesModel) View() tea.View {
 		b.WriteString("\n")
 	}
 	help := "enter confirm · esc quit"
-	if m.step == svcEngine || m.step == svcScraper {
+	if m.step == svcEngine || m.step == svcFallback || m.step == svcScraper {
 		help = "↑/↓ move · enter select · esc quit"
 	}
 	b.WriteString("\n")
@@ -508,9 +618,14 @@ func (m ServicesModel) heading() (title, about string) {
 	switch m.step {
 	case svcEngine:
 		return "web search", "Where research looks for sources."
+	case svcFallback:
+		return "when that search fails", "An engine to ask when the first is refused, rate-limited or down. Optional."
 	case svcScraper:
 		return "page extraction", "What reads each search result's page, so a claim is checked against the page itself."
 	case svcSearXNGURL:
+		if m.inFallback {
+			return "SearXNG as the fallback", "Your instance's address, or auto for public ones, where third parties see the queries."
+		}
 		return "your SearXNG", "Its JSON API should be on; an instance without it is read through its result page."
 	case svcDegoogURL:
 		return "your degoog", "It needs at least one web engine, installed from its own store."

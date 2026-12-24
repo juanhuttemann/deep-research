@@ -103,8 +103,13 @@ type Config struct {
 	// A conversation about a finished run (NewChat) is not capped.
 	Budget Budget
 	// SearchEngine is searxng (also when empty), degoog, openserp, exa, tavily, brave or off.
-	SearchEngine    string
-	SearXNGURL      string
+	SearchEngine string
+	// SearchFallback is the engines asked, in order, when SearchEngine fails
+	// (tools.Options.Fallback).
+	SearchFallback string
+	SearXNGURL     string
+	// SearXNGUnset is set when SearXNGURL is the default, not a setting.
+	SearXNGUnset    bool
 	Scraper         string
 	FirecrawlURL    string
 	FirecrawlAPIKey string
@@ -142,7 +147,7 @@ func (c Config) SearchEnabled() bool {
 // SearchOptions is the search configuration in the form tools takes it.
 func (c Config) SearchOptions() tools.Options {
 	return tools.Options{
-		Engine: c.SearchEngine, SearXNGURL: c.SearXNGURL,
+		Engine: c.SearchEngine, Fallback: c.SearchFallback, SearXNGURL: c.SearXNGURL, SearXNGUnset: c.SearXNGUnset,
 		Scraper: c.Scraper, FirecrawlURL: c.FirecrawlURL, FirecrawlAPIKey: c.FirecrawlAPIKey,
 		ExaAPIKey: c.ExaAPIKey, TavilyAPIKey: c.TavilyAPIKey, BraveAPIKey: c.BraveAPIKey,
 		DegoogURL: c.DegoogURL, DegoogAPIKey: c.DegoogAPIKey,
@@ -213,6 +218,10 @@ type Finding struct {
 	// Reader names what produced Content (tools' Reader names), "" for a
 	// search snippet or a run from before readers were recorded.
 	Reader string `json:"reader,omitempty"`
+	// SearchEngine is the search engine that found the page, in a run with
+	// others to fall back on (search_fallback); "" in any other, and for a
+	// page the model or the reader named.
+	SearchEngine string `json:"search_engine,omitempty"`
 	// Links are the fetched page's links, which the follow-up round may
 	// read. The run's .json keeps them; the history does not.
 	Links []PageLink `json:"links,omitempty"`
@@ -2807,7 +2816,10 @@ const defaultSubTopicCount = 4
 func (a *impl) Plan(ctx context.Context, question string, b Breadth, reading []Clarification) (Outline, error) {
 	// The search comes first so the line below is true when it shows: the
 	// deadline it names is the model call's, not the search's.
-	leads := a.planLeadsBlock(ctx, leadsFor(question, b, reading))
+	leads, err := a.planLeadsBlock(ctx, leadsFor(question, b, reading))
+	if err != nil {
+		return Outline{}, err
+	}
 	// The deadline is part of the answer to "how long will this sit here":
 	// planning is one call with nothing on screen behind it.
 	a.log(fmt.Sprintf("asking %s for sub-topics (up to %s)", a.model, roundDuration(a.timeout)))

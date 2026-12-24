@@ -328,7 +328,7 @@ func TestBraveSplitRetryWaitsForTheSearchLimit(t *testing.T) {
 	a, b := "a"+strings.Repeat("x", 300)+".example", "b"+strings.Repeat("x", 300)+".example"
 	// engineSearch is where Search meets the limit, with the domains it
 	// scopes the run to.
-	got, err := st.engineSearch(context.Background(), "heat pumps", []string{a, b})
+	got, _, err := st.engineSearch(context.Background(), "heat pumps", []string{a, b})
 	if err != nil {
 		t.Fatal(err)
 	}

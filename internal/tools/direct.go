@@ -302,10 +302,8 @@ func convertHTML(body string, at *url.URL, prune func(*html.Node)) (*htmlReading
 		page.Title = strings.Join(strings.Fields(nodeText(n)), " ")
 	}
 	// A challenge page is not article evidence even when the server says 200.
-	for _, s := range []string{"just a moment", "access denied", "verify you are human"} {
-		if strings.Contains(strings.ToLower(page.Title), s) {
-			return nil, fmt.Errorf("%w: %s", errPageChallenge, page.Title)
-		}
+	if containsAny(strings.ToLower(page.Title), challengeTitles) {
+		return nil, fmt.Errorf("%w: %s", errPageChallenge, page.Title)
 	}
 	content := root
 	for _, tag := range []string{"main", "article", "body"} {

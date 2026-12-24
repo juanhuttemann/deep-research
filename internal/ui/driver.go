@@ -1075,6 +1075,14 @@ func malformed(a *agent.Analysis) bool {
 	return len(a.Claims) == 0 && len(units(a)) == 0 && (answer == "" || strings.HasPrefix(answer, "{"))
 }
 
+// searchNeedsSetting reports whether the last search that failed ended on a
+// setting to fix.
+func (d *Driver) searchNeedsSetting() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return tools.SettingStopped(d.searchErr)
+}
+
 func (d *Driver) isSearchDown() bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -1360,8 +1368,11 @@ func (d *Driver) followUp(ctx context.Context, plan *Plan, findings []agent.Find
 	if !allowSearch && len(links) == 0 {
 		// Every query of the round would be refused too, so the call that
 		// chooses them would be spent for nothing.
-		d.emit(Event{Type: Info, Phase: "Research",
-			Detail: "open questions not followed up: search is refusing queries (rate-limited or challenged)"})
+		why := "search is refusing queries (rate-limited or challenged)"
+		if d.searchNeedsSetting() {
+			why = "search has a setting to fix (drsh doctor checks it)"
+		}
+		d.emit(Event{Type: Info, Phase: "Research", Detail: "open questions not followed up: " + why})
 		return findings, uncovered
 	}
 	ctx = d.stage(ctx, "Follow-ups")
@@ -1711,6 +1722,12 @@ func (d *Driver) searchFailed(det *agent.ResearchDetail, err error, id string) (
 		d.emit(Event{Type: Error, Detail: err.Error(), SubID: id, Status: status, Line: "no search available"})
 		return true
 	}
+	if tools.SettingStopped(err) {
+		// Every query fails on it until the reader changes it.
+		d.emit(Event{Type: Error, Detail: "search failed: " + err.Error(), SubID: id,
+			Status: status, Line: "a search setting to fix; not trying another query"})
+		return true
+	}
 	if searchRefused(err) {
 		// The next query would meet the same limiter, and add to it.
 		d.emit(Event{Type: Error, Detail: "search failed: " + err.Error(), SubID: id,
@@ -1765,7 +1782,7 @@ func (d *Driver) noteSearch(started time.Time, err error, det *agent.ResearchDet
 	default:
 		d.searchesOK++
 	}
-	if tools.SearchResting(err) || searchRefused(err) {
+	if tools.SearchResting(err) || searchRefused(err) || tools.SettingStopped(err) {
 		d.searchDown, d.downAt = true, time.Now()
 	} else if started.After(d.downAt) {
 		d.searchDown = false
@@ -1787,10 +1804,28 @@ func (d *Driver) searchFailure(findings []agent.Finding) error {
 	return noSearch("no search answered", d.searchErr)
 }
 
+// settingStop leads the error of planning that a search setting ended.
+const settingStop = "a search setting needs fixing"
+
 // noSearch is the error of a run that stopped because no search answered,
 // led by lead and ending on what to check for the way it failed.
 func noSearch(lead string, err error) error {
 	f := &Failure{Problem: lead, Cause: err}
+	if fs := tools.EngineFailures(err); fs != nil {
+		// Each engine failed its own way, and the cause names them all.
+		if last := fs[len(fs)-1]; tools.SettingFailure(last.Err) {
+			fs = fs[len(fs)-1:] // what the search stopped at
+		}
+		for _, e := range fs {
+			one := &Failure{}
+			errors.As(noSearch("", e.Err), &one)
+			for _, fix := range one.Fix {
+				f.Fix = append(f.Fix, e.Engine+": "+fix)
+			}
+			f.Doc = cmp.Or(f.Doc, one.Doc)
+		}
+		return f
+	}
 	status := tools.SearchStatus(err)
 	fix := tools.EngineFix(err)
 	switch {

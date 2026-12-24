@@ -17,6 +17,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/juanhuttemann/deep-research/internal/limit"
+
 	"golang.org/x/net/html"
 )
 
@@ -53,6 +55,10 @@ const (
 // errChallenge marks an instance that answered with a bot challenge instead
 // of results.
 var errChallenge = errors.New("bot challenge instead of results")
+
+// errNotSearXNG is what errChallenge is in a search with fallbacks when the page
+// is another server's (inChain).
+var errNotSearXNG = errors.New("the answer is not a SearXNG's")
 
 // errNotJSON marks a JSON request answered with something else.
 var errNotJSON = errors.New("response is not JSON")
@@ -112,14 +118,18 @@ func (in *searxInstance) resting(now time.Time) error {
 }
 
 func (in *searxInstance) rest(now time.Time, err error) {
-	d := loadRest
-	switch SearchStatus(err) {
-	case "challenge", "blocked", "unreachable":
-		d = refusalRest
-	}
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	in.restUntil, in.refusal = now.Add(d), err
+	in.restUntil, in.refusal = now.Add(restFor(err)), err
+}
+
+// restFor is how long an instance of a pool that failed with err rests.
+func restFor(err error) time.Duration {
+	switch SearchStatus(err) {
+	case "challenge", "blocked", "unreachable":
+		return refusalRest
+	}
+	return loadRest
 }
 
 // NewSearXNGClient creates a client for baseURL: one instance, a
@@ -180,20 +190,41 @@ func (c *SearXNGClient) Search(ctx context.Context, query string) ([]SearchResul
 			empty, answered = res, true
 			continue
 		}
+		if pe, paused := errors.AsType[*pausedError](err); paused {
+			// One limit covers every instance: none is asked during a pause.
+			if answered {
+				return empty, nil
+			}
+			return nil, pe.afterPool(failed)
+		}
 		if ctx.Err() != nil {
 			// The query's deadline, not the instance's answer.
 			failed.errs = append(failed.errs, fmt.Errorf("%s: %w", in.url, err))
 			break
 		}
-		failed.errs = append(failed.errs, c.failed(in, pool, err))
+		failed.errs = append(failed.errs, c.failed(ctx, in, pool, err))
 	}
-	switch {
-	case answered:
+	if answered {
 		return empty, nil
-	case len(failed.errs) == 1 && failed.skipped == 0:
-		return nil, failed.errs[0]
 	}
-	return nil, failed
+	return nil, failed.one()
+}
+
+// one is e, or the failure of the only instance, asked, as it came.
+func (e *poolError) one() error {
+	if len(e.errs) == 1 && e.skipped == 0 {
+		return e.errs[0]
+	}
+	return e
+}
+
+// afterPool is e, with what the instances of a pool answered before it.
+func (e *pausedError) afterPool(p *poolError) error {
+	said := make([]string, len(p.errs))
+	for i, err := range p.errs {
+		said[i] = err.Error()
+	}
+	return &pausedError{left: e.left, public: p.public, after: strings.Join(said, "; ")}
 }
 
 // benchedError is a pool member another query benched while this one waited
@@ -281,7 +312,17 @@ func (e *poolError) benched(in *searxInstance, err error) bool {
 // unindexed site: probe benched the whole pool, so the --domains check's
 // retry and its canary asked no instance, and a site no engine indexes
 // stayed "search-failed" where a lone instance called it unindexed.
-func (c *SearXNGClient) failed(in *searxInstance, pool bool, err error) error {
+//
+// In a search with fallbacks it rests for what that search takes err as
+// (inChain): an outage rested as the challenge it reads as kept the pool, and
+// the run, off it for ten minutes instead of two.
+func (c *SearXNGClient) failed(ctx context.Context, in *searxInstance, pool bool, err error) error {
+	if taken := inChain(err); inFallbacks(ctx) && taken != err {
+		if pool {
+			in.rest(c.clock(), taken)
+		}
+		return taken // it names the instance
+	}
 	ed, down := errors.AsType[*enginesDownError](err)
 	if pool && !down {
 		in.rest(c.clock(), err)
@@ -413,10 +454,13 @@ func failureKind(err error) string {
 	}
 }
 
-// SearchResting reports whether err is a query that asked no instance at
-// all, every one still resting from a refusal. More queries now fail the same
+// SearchResting reports whether err is a query that asked no instance and no
+// fallback engine at all, every one still resting from a refusal. More queries now fail the same
 // way until a rest ends, so a caller has no reason to send them.
 func SearchResting(err error) bool {
+	if ce, ok := errors.AsType[*chainError](err); ok {
+		return ce.allResting()
+	}
 	pe, ok := errors.AsType[*poolError](err)
 	return ok && pe.skipped == pe.total
 }
@@ -437,6 +481,12 @@ const SearchFix = "run SearXNG in Docker: drsh setup search sets it up and print
 // in the reader's setup, but the sign that the public pool will not serve
 // this run and a search of their own would.
 func PublicSearchRefused(err error) bool {
+	if fs := EngineFailures(err); fs != nil {
+		return slices.ContainsFunc(fs, func(f EngineFailure) bool { return PublicSearchRefused(f.Err) })
+	}
+	if pe, ok := errors.AsType[*pausedError](err); ok {
+		return pe.public
+	}
 	pe, ok := errors.AsType[*poolError](err)
 	if !ok || !pe.public {
 		return false
@@ -473,6 +523,9 @@ func EnginesDownFix(err error) string {
 // EngineFix is the next step after a failed search that the engine in use has
 // one of its own for, or "". Doctor and a stopped run both give it.
 func EngineFix(err error) string {
+	if errors.Is(err, errNotSearXNG) {
+		return "check that searxng_url (SEARXNG_URL) is a SearXNG's address and that its page searches"
+	}
 	return cmp.Or(DegoogFix(err), OpenSERPFix(err), EnginesDownFix(err))
 }
 
@@ -605,6 +658,9 @@ func (c *SearXNGClient) searchOne(ctx context.Context, in *searxInstance, query 
 			// blocked for ten minutes rather than two.
 			err = &restedAlready{err: jsonErr}
 		}
+		if _, paused := errors.AsType[*pausedError](err); paused && SearchStatus(jsonErr) == "rate-limited" {
+			err = jsonErr // the 429 that paused it says more
+		}
 	}
 	for i := range res {
 		res[i].instance = in.url
@@ -712,11 +768,17 @@ func (c *SearXNGClient) searchJSON(ctx context.Context, base, query string) ([]S
 	}
 	b, err := readJSON(resp.Body, maxJSONString, 2*1024*1024, &data)
 	if err != nil {
-		return nil, fmt.Errorf("decode search response: %w", err)
+		m := &misread{err: fmt.Errorf("decode search response: %w", err), kind: kindOfBody(b, err)}
+		return nil, m.at("SearXNG at "+limit.Endpoint(base), m.err, errNotSearXNG)
 	}
 	// The instance answered, even if its own engines did not.
 	if hasResults(b) {
 		readAnswer(ctx)
+	} else if inFallbacks(ctx) {
+		// Another server's JSON. A search of one engine takes it as an empty
+		// answer; here that kept the wrong address from ever being said.
+		m := &misread{err: errNotSearXNG, kind: othersAnswer}
+		return nil, m.at("SearXNG at "+limit.Endpoint(base), errNotSearXNG, errNotSearXNG)
 	}
 	if len(data.Results) == 0 && len(data.Unresponsive) > 0 {
 		return nil, newEnginesDown(data.Unresponsive)
@@ -732,6 +794,9 @@ func (c *SearXNGClient) searchJSON(ctx context.Context, base, query string) ([]S
 type enginesDownError struct {
 	engines []string // "google cse (Suspended: too many requests)"
 	limited bool     // one of them was rate-limited or suspended
+	// refused counts the engines that met a CAPTCHA or a block, which outlast
+	// a rate limit (see upstreamRefused).
+	refused int
 	// silent are engines that said they answered and gave no result, where
 	// that can be a refusal too (see degoogEmpty and OpenSERPClient.Search).
 	silent []string
@@ -755,6 +820,9 @@ func newEnginesDown(unresponsive [][]string) *enginesDownError {
 		e.engines = append(e.engines, fmt.Sprintf("%s (%s)", name, why))
 		low := strings.ToLower(why)
 		e.limited = e.limited || strings.Contains(low, "too many requests") || strings.Contains(low, "suspended")
+		if strings.Contains(low, "captcha") || strings.Contains(low, "access denied") {
+			e.refused++
+		}
 	}
 	return e
 }
@@ -795,10 +863,26 @@ func (c *SearXNGClient) searchHTML(ctx context.Context, base, query string) ([]S
 	if whole && (err == nil || errors.As(err, &down)) {
 		readAnswer(ctx) // a results page, as searchJSON's answer
 	}
+	if errors.Is(err, errChallenge) {
+		err = c.notResults(b, base)
+	}
 	if err != nil {
 		return nil, err
 	}
 	return capResults(res, c.ResultLimit), nil
+}
+
+// notResults is errChallenge for b, a page of the instance at base with no
+// results list, marked where a search with fallbacks takes it for something
+// else: an outage, or another server's page. One of SearXNG's own without the
+// list is its failure, and a public instance's address is nobody's setting.
+func (c *SearXNGClient) notResults(b []byte, base string) error {
+	kind := kindOfPage(b)
+	if kind == outageAnswer || kind == othersAnswer && !c.Public && !searxngPage(b) {
+		m := &misread{kind: kind}
+		return m.at("SearXNG at "+limit.Endpoint(base), errChallenge, errNotSearXNG)
+	}
+	return errChallenge
 }
 
 // capResults caps an answer at n results. Results with a URL no reader may fetch
@@ -975,28 +1059,18 @@ func SearchStatus(err error) string {
 	if err == nil {
 		return ""
 	}
+	if ce, ok := errors.AsType[*chainError](err); ok {
+		return ce.status()
+	}
+	if _, ok := errors.AsType[*pausedError](err); ok {
+		return "rate-limited"
+	}
 	if errors.Is(err, errChallenge) {
 		return "challenge"
 	}
-	var he *httpError
-	if errors.As(err, &he) {
-		switch he.Code {
-		case http.StatusTooManyRequests:
-			return "rate-limited"
-		case http.StatusUnauthorized:
-			// A missing or wrong key, which no retry or other instance will
-			// fix — when the service takes one.
-			if he.Keyed {
-				return "unauthorized"
-			}
-		case http.StatusPaymentRequired, tavilyPlanLimit, tavilyKeyLimit:
-			if he.Keyed {
-				return "quota"
-			}
-		case http.StatusForbidden:
-			return "blocked"
-		case http.StatusTeapot, http.StatusAccepted:
-			return "challenge"
+	if he, ok := errors.AsType[*httpError](err); ok {
+		if status := he.status(); status != "" {
+			return status
 		}
 	}
 	if _, ok := errors.AsType[*unreachableError](err); ok {
@@ -1006,6 +1080,30 @@ func SearchStatus(err error) string {
 		return "rate-limited"
 	}
 	return "unavailable"
+}
+
+// status is SearchStatus of the response, "" for one that says no more than
+// that it failed.
+func (he *httpError) status() string {
+	switch he.Code {
+	case http.StatusTooManyRequests:
+		return "rate-limited"
+	case http.StatusUnauthorized:
+		// A missing or wrong key, which no retry or other instance will
+		// fix — when the service takes one.
+		if he.Keyed {
+			return "unauthorized"
+		}
+	case http.StatusPaymentRequired, tavilyPlanLimit, tavilyKeyLimit:
+		if he.Keyed {
+			return "quota"
+		}
+	case http.StatusForbidden:
+		return "blocked"
+	case http.StatusTeapot, http.StatusAccepted:
+		return "challenge"
+	}
+	return ""
 }
 
 // DiscoverInstances reads the searx.space list and returns the instances worth

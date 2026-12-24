@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/juanhuttemann/deep-research/internal/limit"
-	"github.com/juanhuttemann/deep-research/internal/tools"
+
 	"github.com/openai/openai-go/v3/packages/ssestream"
 )
 
@@ -35,8 +35,11 @@ type Throttling struct {
 type Throttle struct {
 	// Resource is "model" or "search".
 	Resource string `json:"resource"`
-	From     int    `json:"from"`
-	To       int    `json:"to"`
+	// Engine is the search engine whose limit it is, in a run with
+	// search_fallback: each engine has its own.
+	Engine string `json:"engine,omitempty"`
+	From   int    `json:"from"`
+	To     int    `json:"to"`
 	// Reason is rate-limited, recovered or saved (limit.Reason*).
 	Reason string `json:"reason"`
 	// RetryAfterMS is the pause a 429 started.
@@ -55,6 +58,9 @@ func throttleOf(c limit.Change) Throttle {
 func (t Throttle) Text() string {
 	what := map[string]string{"model": "model calls", "search": "searches"}[t.Resource]
 	what = cmp.Or(what, t.Resource)
+	if t.Engine != "" {
+		what = t.Engine + " " + what
+	}
 	switch t.Reason {
 	case limit.ReasonRateLimited:
 		s := fmt.Sprintf("%s: %d at once, down from %d (rate-limited", what, t.To, t.From)
@@ -87,7 +93,9 @@ func ago(d time.Duration) string {
 
 // throttles is a run's limiters and who hears of their changes.
 type throttles struct {
-	model, search *limit.Remembered
+	model *limit.Remembered
+	// search has one limit for each engine: the run's and its fallbacks'.
+	search []*limit.Remembered
 
 	mu sync.Mutex
 	f  func(Throttle)
@@ -107,9 +115,28 @@ func (a *impl) Throttle(t Throttling) {
 	if st == nil || t.NoSearch {
 		return
 	}
-	a.limits.search = limit.Open(t.Store, searchKey(st), t.SearchTop,
-		limit.Options{Name: "search", Ceiling: t.SearchCeiling, OnChange: notify, Deferred: true}, notify)
-	st.Limiter = a.limits.search.Limiter
+	main := true
+	st.SetLimiters(func(engine, url string) *limit.Limiter {
+		notify := func(c limit.Change) {
+			th := throttleOf(c)
+			// Unnamed, the pause of an engine that a 429 benched read as the
+			// next one's, which was answering.
+			if st.FallsBack() {
+				th.Engine = engine
+			}
+			a.throttled(th)
+		}
+		said := notify
+		if !main {
+			// A fallback's saved limit is no news while the run does not use it.
+			said = func(limit.Change) {}
+		}
+		main = false
+		l := limit.Open(t.Store, limit.Key("search", engine, url), t.SearchTop,
+			limit.Options{Name: "search", Ceiling: t.SearchCeiling, OnChange: notify, Deferred: true}, said)
+		a.limits.search = append(a.limits.search, l)
+		return l.Limiter
+	})
 }
 
 // LowerLimits brings the run's limits down to model and search calls at
@@ -119,8 +146,8 @@ func (a *impl) LowerLimits(model, search int) {
 	if a.limits.model != nil {
 		a.limits.model.Lower(model)
 	}
-	if a.limits.search != nil {
-		a.limits.search.Lower(search)
+	for _, l := range a.limits.search {
+		l.Lower(search)
 	}
 }
 
@@ -128,7 +155,9 @@ func (a *impl) LowerLimits(model, search int) {
 // limit.Remembered.Close).
 func (a *impl) CloseLimits() {
 	a.limits.model.Close()
-	a.limits.search.Close()
+	for _, l := range a.limits.search {
+		l.Close()
+	}
 }
 
 // SetThrottle receives each change of the run's limits, those said before
@@ -141,6 +170,14 @@ func (a *impl) SetThrottle(f func(Throttle)) {
 	a.limits.mu.Unlock()
 	for _, t := range early {
 		f(t)
+	}
+}
+
+// SetSwitch receives each switch between the search engines of
+// search_fallback made before the research (tools.SearchTools.OnSwitch).
+func (a *impl) SetSwitch(f func(string)) {
+	if a.searchTools != nil {
+		a.searchTools.OnSwitch = f
 	}
 }
 
@@ -171,12 +208,6 @@ func (a *impl) modelKey() string {
 		return limit.Key("model", "claude", a.model)
 	}
 	return limit.Key("model", limit.Endpoint(a.baseURL), a.model)
-}
-
-// searchKey names the search limit's saved entry: the engine and, for
-// SearXNG, the instance it answers on.
-func searchKey(st *tools.SearchTools) string {
-	return limit.Key("search", st.EngineName(), st.EngineURL())
 }
 
 // acquireModel waits for the model limit before an attempt. Its timers start

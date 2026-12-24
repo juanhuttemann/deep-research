@@ -43,7 +43,7 @@ func (m *Meta) savedFindings() []agent.Finding {
 	out := make([]agent.Finding, len(m.Citations))
 	for i, c := range m.Citations {
 		out[i] = agent.Finding{Query: c.Query, Title: c.Title, URL: c.URL, Content: m.Pages[c.URL],
-			Confidence: c.Confidence, Status: c.Status, Reader: c.Reader}
+			Confidence: c.Confidence, Status: c.Status, Reader: c.Reader, SearchEngine: c.SearchEngine}
 	}
 	return out
 }

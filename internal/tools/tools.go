@@ -370,6 +370,11 @@ type Scraper interface {
 // SearchTools provides real web search and webpage scraping capabilities.
 type SearchTools struct {
 	Engine Searcher
+	// chain is Engine and what search_fallback names, nil without a fallback.
+	chain *engineChain
+	// OnSwitch receives each switch between the engines of chain made by a
+	// search before the research (saySwitch); nil logs it like any other line.
+	OnSwitch func(string)
 	// Scraper is nil when none is configured, and every result without a Body
 	// then keeps its search snippet.
 	Scraper         Scraper
@@ -676,7 +681,12 @@ func namesPDF(raw string) bool {
 
 // SearchResults is the full result of a search query.
 type SearchResults struct {
-	Query     string
+	Query string
+	// Engine is the engine that answered.
+	Engine string
+	// Backend is Engine where search_fallback gave the run others to ask, ""
+	// without one.
+	Backend   string
 	Findings  []SearchFinding
 	URLsFound []string
 	// Signals records the source-quality outcome for each attempted fetch,
@@ -816,7 +826,7 @@ func bareHost(raw string) bool {
 func (s *SearchTools) Search(ctx context.Context, query string, terms []string) (*SearchResults, error) {
 	// Returned as it is: every caller says "search failed" itself, and the
 	// prefix here printed it twice in every error line.
-	searchResults, err := s.engineSearch(ctx, query, s.Domains)
+	searchResults, engine, err := s.engineSearch(ctx, query, s.Domains)
 	if err != nil {
 		return nil, err
 	}
@@ -852,17 +862,21 @@ func (s *SearchTools) Search(ctx context.Context, query string, terms []string) 
 			URL: r.URL, Domain: DomainOf(r.URL), Title: r.Title, Score: r.Score,
 		})
 	}
-	s.logResults(ctx, searchResults)
+	s.logResults(ctx, engine, searchResults)
 	if len(candidates) == 0 && len(known) == 0 && len(offTopic) > 0 {
 		// Nothing a page could answer from: an instance that does this was
 		// seen answering every query with results for its first word alone.
-		if r, ok := s.Engine.(offTopicRester); ok {
+		if r, ok := engine.(offTopicRester); ok {
 			r.restOffTopic(searchResults[0].instance)
 		}
 	}
 
 	fs, sg, us := s.fetchAll(ctx, candidates)
-	return &SearchResults{Query: query, Findings: fs, URLsFound: us, Signals: sg, Skipped: skipped, Known: known}, nil
+	backend := ""
+	if s.chain != nil {
+		backend = engine.Name()
+	}
+	return &SearchResults{Query: query, Engine: engine.Name(), Backend: backend, Findings: fs, URLsFound: us, Signals: sg, Skipped: skipped, Known: known}, nil
 }
 
 // fetchAll reads each candidate's page. Scraping dominates a search's
@@ -951,7 +965,7 @@ func (s *SearchTools) Read(ctx context.Context, query string, named []SearchResu
 	}
 	s.logIn(ctx, fmt.Sprintf("  %-9s suggested %d %s", EngineModel, len(candidates), unit))
 	fs, sg, us := s.fetchAll(ctx, candidates)
-	return &SearchResults{Query: query, Findings: fs, URLsFound: us, Signals: sg, Known: known}
+	return &SearchResults{Query: query, Engine: EngineModel, Findings: fs, URLsFound: us, Signals: sg, Known: known}
 }
 
 // EngineRevisit labels a page the reader chose to read again (--revisit):
@@ -1197,8 +1211,8 @@ type offTopicRester interface {
 // instance, so a run's junk can be traced to where it came from. Off-topic
 // results are the run's to report, once per search; each used to get a
 // line here as well.
-func (s *SearchTools) logResults(ctx context.Context, res []SearchResult) {
-	line := fmt.Sprintf("  %-9s %d results", s.Engine.Name(), len(res))
+func (s *SearchTools) logResults(ctx context.Context, engine Searcher, res []SearchResult) {
+	line := fmt.Sprintf("  %-9s %d results", engine.Name(), len(res))
 	if len(res) > 0 && res[0].instance != "" {
 		line += " from " + DomainOf(res[0].instance)
 	}

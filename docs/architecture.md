@@ -251,7 +251,7 @@ price is unknown, is announced before the first call.
 The plan decides how much work a run does. `internal/limit` decides how much
 of it happens at once. A model never does.
 
-There is one limiter for model calls and one for searches. Each works like TCP
+There is one limiter for model calls and one for each search engine. Each works like TCP
 congestion control: a 429 lowers the limit by a quarter and holds new calls
 for the `Retry-After`, and a run of successes raises it by one. Page reads are
 not limited this way, since they go to many different sites.
@@ -271,6 +271,14 @@ not limited this way, since they go to many different sites.
   Nothing is saved for the next run. A silent call beside a streaming one of its
   phase may only be queued (`SiblingTracker`): it is not given up on while that
   one streams, unless it reaches the stream ceiling.
+- **A fallback engine sits above the limits.** `engineChain`
+  (`internal/tools/fallback.go`) asks the engines of `search_fallback` in order,
+  each under its own limiter, and rests the one that failed. Queries queued for
+  an engine when it is benched move on at once, and so does a query whose next
+  request a pause holds (`pausedError`). The Driver sees one search. One
+  that ends on a setting to fix matches `ErrSearchConfig`, so the agent neither
+  asks the model for URLs instead nor plans without the search. A switch made while planning, before the Driver
+  exists, reaches the events through `SetSwitch`.
 - **One burst is one lesson.** Calls already in flight when the first 429
   arrives cannot each lower the limit again.
 - **Limits are remembered.** One run makes too few calls to learn its limit,

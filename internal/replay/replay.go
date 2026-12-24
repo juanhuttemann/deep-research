@@ -1012,6 +1012,7 @@ func (r *Resumer) CarrySpending(c agent.StageStats)         { carrySpending(r.As
 func (r *Resumer) SetBudget(b agent.Budget)                 { setBudget(r.Assistant, b) }
 func (r *Resumer) SetCalls(f func(string, agent.CallState)) { setCalls(r.Assistant, f) }
 func (r *Resumer) SetThrottle(f func(agent.Throttle))       { setThrottle(r.Assistant, f) }
+func (r *Resumer) SetSwitch(f func(string))                 { setSwitch(r.Assistant, f) }
 
 // A resumed run searches live for what its checkpoint lacks, so it is
 // scoped like any other; a Player searches nothing and is not a scoper.
@@ -1035,6 +1036,7 @@ func (r *Recorder) CarrySpending(c agent.StageStats)         { carrySpending(r.A
 func (r *Recorder) SetBudget(b agent.Budget)                 { setBudget(r.Assistant, b) }
 func (r *Recorder) SetCalls(f func(string, agent.CallState)) { setCalls(r.Assistant, f) }
 func (r *Recorder) SetThrottle(f func(agent.Throttle))       { setThrottle(r.Assistant, f) }
+func (r *Recorder) SetSwitch(f func(string))                 { setSwitch(r.Assistant, f) }
 func (p *Player) ModelInfo() (string, string)                { return modelInfo(p.Assistant) }
 func (p *Player) Harness() string                            { return harness(p.Assistant) }
 func (p *Player) ServedModels() []string                     { return servedModels(p.Assistant) }
@@ -1046,6 +1048,7 @@ func (p *Player) CarrySpending(c agent.StageStats)           { carrySpending(p.A
 func (p *Player) SetBudget(b agent.Budget)                   { setBudget(p.Assistant, b) }
 func (p *Player) SetCalls(f func(string, agent.CallState))   { setCalls(p.Assistant, f) }
 func (p *Player) SetThrottle(f func(agent.Throttle))         { setThrottle(p.Assistant, f) }
+func (p *Player) SetSwitch(f func(string))                   { setSwitch(p.Assistant, f) }
 
 func (r *Recorder) CheckDomains(ctx context.Context, domains []string) ([]agent.DomainCheck, error) {
 	return checkDomains(ctx, r.Assistant, domains)
@@ -1128,6 +1131,12 @@ func setUsage(a agent.Assistant, f func(int)) {
 func setThrottle(a agent.Assistant, f func(agent.Throttle)) {
 	if s, ok := a.(interface{ SetThrottle(func(agent.Throttle)) }); ok {
 		s.SetThrottle(f)
+	}
+}
+
+func setSwitch(a agent.Assistant, f func(string)) {
+	if s, ok := a.(interface{ SetSwitch(func(string)) }); ok {
+		s.SetSwitch(f)
 	}
 }
 

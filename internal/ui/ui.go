@@ -177,6 +177,7 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	// plan or the answers: this process's own is added to it.
 	planStage.Carry(o.handedCost())
 	startSpending(o.Assistant, sink, o.handedCost())
+	wireSwitch(o.Assistant, sink)
 	plan, usable, err := o.scopedPlan(agent.WithStage(ctx, planStage), sink, o.asker(ctx, renderer, interactive, script))
 	planStage.End(o.Now())
 	if err != nil {
@@ -487,7 +488,7 @@ func (o Options) plan(ctx context.Context, c Clarified) (*Plan, error) {
 	defer o.planStatus("Changing the plan")()
 	p, err := o.refined(ctx, o.Plan, o.Refine)
 	if err != nil {
-		return nil, fmt.Errorf("plan: %w", err)
+		return nil, planFailed(err)
 	}
 	return p, nil
 }
@@ -585,7 +586,7 @@ func (o Options) buildPlan(ctx context.Context, c Clarified) (*Plan, error) {
 	plan, err := planner.Plan(ctx, o.Question)
 	stopStatus()
 	if err != nil {
-		return nil, fmt.Errorf("plan: %w", err)
+		return nil, planFailed(err)
 	}
 	plan.NoFollowUps, plan.Report, plan.Instant = o.NoFollowUps, o.Report, instant
 	plan.Concurrency, plan.Effort = o.ChosenConcurrency, o.Effort
@@ -602,6 +603,15 @@ func (o Options) buildPlan(ctx context.Context, c Clarified) (*Plan, error) {
 			o.SourcesPerTopic, maxRunSources, plan.PerTopic())
 	}
 	return plan, nil
+}
+
+// planFailed is a planner's error for the reader: with the fix, where a search
+// setting stopped it.
+func planFailed(err error) error {
+	if tools.SettingStopped(err) {
+		return noSearch(settingStop, err)
+	}
+	return fmt.Errorf("plan: %w", err)
 }
 
 // confirmBrief runs the plan-confirmation loop and reports whether the reader
@@ -736,6 +746,17 @@ func wireProgress(a agent.Assistant, emit func(Event)) {
 	}
 	if s, ok := a.(interface{ SetThrottle(func(agent.Throttle)) }); ok {
 		s.SetThrottle(func(t agent.Throttle) { emit(ThrottleEvent(t)) })
+	}
+}
+
+// wireSwitch makes an event of each switch between search engines
+// (search_fallback) that planning makes. As a progress line it was a passing
+// word beside the live terminal's spinner, and a run whose first engine was
+// back by the time its plan was approved never said that the plan came from
+// another. A switch in the research is a line of its topic (runSubAgent).
+func wireSwitch(a agent.Assistant, sink Sink) {
+	if s, ok := a.(interface{ SetSwitch(func(string)) }); ok {
+		s.SetSwitch(func(line string) { sink.Emit(Event{Type: Info, Phase: planStageName, Detail: line}) })
 	}
 }
 

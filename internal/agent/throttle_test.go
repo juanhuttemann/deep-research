@@ -304,6 +304,8 @@ func TestThrottleTextSaysWhatHappened(t *testing.T) {
 			"model calls: 6 at once, down from 8 (rate-limited; pausing 2s)"},
 		{Throttle{Resource: "search", From: 1, To: 1, Reason: limit.ReasonRateLimited, RetryAfterMS: 2000},
 			"searches: 1 at once (rate-limited; pausing 2s)"},
+		{Throttle{Resource: "search", Engine: "searxng", From: 3, To: 2, Reason: limit.ReasonRateLimited, RetryAfterMS: 60000},
+			"searxng searches: 2 at once, down from 3 (rate-limited; pausing 1m)"},
 		{Throttle{Resource: "model", From: 4, To: 5, Reason: limit.ReasonRecovered}, "model calls: 5 at once, up from 4"},
 		{Throttle{Resource: "model", From: 8, To: 2, Reason: limit.ReasonSaved, SinceS: 3 * 3600},
 			"model calls: 2 at once (rate-limited 3 h ago)"},
@@ -544,7 +546,7 @@ func TestReplayUpdatesTheModelEntryOnly(t *testing.T) {
 	}
 	store := limit.Store{Path: filepath.Join(t.TempDir(), limit.StoreFile)}
 	store.Set(im.modelKey(), 5)
-	store.Set(searchKey(im.searchTools), 1)
+	store.Set(limit.Key("search", "searxng", "http://127.0.0.1:1"), 1)
 	im.Throttle(Throttling{ModelCeiling: 8, ModelTop: 8, SearchCeiling: 1, SearchTop: 3, Store: store, NoSearch: true})
 	if _, err := im.FactCheck(context.Background(), "claims"); err != nil {
 		t.Fatal(err)
@@ -553,7 +555,7 @@ func TestReplayUpdatesTheModelEntryOnly(t *testing.T) {
 	if e, ok := store.Get(im.modelKey()); !ok || e.Limit != 6 {
 		t.Errorf("model entry %+v, %v; want the clean replay's 5+1", e, ok)
 	}
-	if e, ok := store.Get(searchKey(im.searchTools)); !ok || e.Limit != 1 {
+	if e, ok := store.Get(limit.Key("search", "searxng", "http://127.0.0.1:1")); !ok || e.Limit != 1 {
 		t.Errorf("search entry %+v, %v; want the 1 it had", e, ok)
 	}
 }
@@ -615,5 +617,44 @@ func TestKeptCutOffAtMaxCountKeepsEarlierWaste(t *testing.T) {
 	}
 	if s := st.Stats(); s.WastedTokens < 100 {
 		t.Errorf("stage %+v; want the empty stream's 100 tokens still wasted", s)
+	}
+}
+
+// Each engine of a run with fallbacks has a limit of its own, and a change of
+// one says whose it is. With one engine there is nothing to tell apart.
+func TestSearchThrottleNamesItsEngine(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"results":[{"url":"https://b.example","title":"b"}],"engineTimings":[]}`)
+			return
+		}
+		w.Header().Set("Retry-After", "1")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	t.Cleanup(srv.Close)
+	for fallback, want := range map[string]string{"degoog": "searxng searches: 2 at once, down from 3", "": "searches: 2 at once, down from 3"} {
+		a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m", SearXNGURL: srv.URL, DegoogURL: srv.URL, SearchFallback: fallback})
+		if err != nil {
+			t.Fatal(err)
+		}
+		im := a.(*impl)
+		var mu sync.Mutex
+		var got []Throttle
+		im.SetThrottle(func(th Throttle) {
+			mu.Lock()
+			got = append(got, th)
+			mu.Unlock()
+		})
+		im.Throttle(Throttling{ModelCeiling: 1, ModelTop: 1, SearchCeiling: 3, SearchTop: 3})
+		_, err = im.searchTools.Leads(context.Background(), "q", 5)
+		if (err == nil) != (fallback != "") {
+			t.Errorf("fallback %q: %v", fallback, err)
+		}
+		mu.Lock()
+		if len(got) == 0 || !strings.HasPrefix(got[0].Text(), want) || (got[0].Engine != "") != (fallback != "") {
+			t.Errorf("fallback %q: %+v", fallback, got)
+		}
+		mu.Unlock()
 	}
 }

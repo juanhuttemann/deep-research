@@ -321,6 +321,16 @@ func (l *Limiter) Acquire(ctx context.Context) (*Slot, error) {
 	}
 }
 
+// Paused is how much longer a 429 holds every admission, 0 when none does.
+func (l *Limiter) Paused() time.Duration {
+	if l == nil {
+		return 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return max(l.until.Sub(l.clock.Now()), 0)
+}
+
 // Done ends the call with its outcome. retryAfter is a 429's Retry-After,
 // zero when it named none. A second call does nothing.
 func (s *Slot) Done(o Outcome, retryAfter time.Duration) {

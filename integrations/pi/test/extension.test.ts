@@ -1396,6 +1396,33 @@ test("the offer is decided from drsh's configuration: no doctor for off, public,
 	}
 });
 
+// Public instances with a search_fallback behind them: a run goes on at that
+// engine when they refuse, so a SearXNG is offered only where it fails too. A
+// hosted one is neither checked, which costs its credit, nor in need of it.
+test("public instances with a fallback that answers get no offer, and one that fails does", async () => {
+	const answers = "! search   https://searx.example answered (9 results) — a public instance: every query goes to a third party you did not pick";
+	const refused = "! search   challenge: all 10 SearXNG instances failed; a run searches with degoog instead";
+	const works = "✓ fallback degoog at http://localhost:4444 answered (9 results)";
+	const fails = "! fallback degoog unreachable: cannot reach degoog at http://localhost:4444 (connection refused)";
+	for (const [fallback, line, offered, checks] of [
+		["degoog", `${answers}\n${works}`, false, 1],
+		["degoog", `${refused}\n${works}`, false, 1],
+		["degoog", `${answers}\n${fails}`, true, 1],
+		["exa", answers, false, 0],
+	] as const) {
+		const { titles, drsh, results } = await offerRun({ FAKE_SEARCH: "public", FAKE_FALLBACK: fallback, FAKE_SEARCH_LINE: line }, { "Web search has nothing": "Not now" });
+		assert.equal(titles.some((t) => t.startsWith("Web search has nothing")), offered, `${fallback} ${line}: ${titles.join(" | ")}`);
+		assert.equal(doctors(drsh), checks, JSON.stringify(drsh));
+		assert.equal(results[0].details.outcome.status, "complete");
+	}
+	// Search off asks no fallback, and a SearXNG of the user's own is still
+	// checked: its engines refusing is not covered by a degoog that fails.
+	const off = await offerRun({ FAKE_SEARCH: "off", FAKE_SEARCH_LINE: works }, { "Web search has nothing": "Not now" });
+	assert.ok(off.titles.some((t) => t.startsWith("Web search has nothing")), off.titles.join(" | "));
+	const own = await offerRun({ FAKE_SEARCH: "refused", FAKE_FALLBACK: "degoog" }, { [refusedTitle]: "Run anyway" });
+	assert.ok(own.titles.some((t) => t.startsWith(refusedTitle)), own.titles.join(" | "));
+});
+
 // A configured SearXNG may be stopped: its search alone is checked, and
 // the check shows above the editor with its clock while it runs.
 test("a configured SearXNG gets a search-only check, shown while it runs and cleared after", async () => {

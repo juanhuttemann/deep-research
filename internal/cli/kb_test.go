@@ -552,6 +552,11 @@ func writeHelperFixtures(t *testing.T, root string) {
 		Settings     []ui.Setting `json:"settings"`
 		SearchSource string       `json:"search_source"`
 	}{ui.Settings(ui.RunSettings{Mode: "standard"}), "searxng"})
+	writeJSON(t, filepath.Join(root, "settings-fallback.json"), struct {
+		Settings       []ui.Setting `json:"settings"`
+		SearchSource   string       `json:"search_source"`
+		SearchFallback []string     `json:"search_fallback"`
+	}{ui.Settings(ui.RunSettings{Mode: "standard"}), "public_searxng", []string{"degoog"}})
 }
 
 func skipMap(skips []kb.Skip) map[string]string {

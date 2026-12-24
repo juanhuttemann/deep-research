@@ -69,10 +69,14 @@ func setupSearchCmd() *cobra.Command {
 			if cmd.Flags().Changed("engine") {
 				return scriptedSearch(cmd)
 			}
+			if cmd.Flags().Changed("fallback") {
+				return scriptedFallback(cmd)
+			}
 			return runSetup(cmd, sections{search: true})
 		},
 	}
 	cmd.Flags().String("engine", "", "for a script: searxng, degoog, openserp, exa, tavily, brave or off")
+	cmd.Flags().String("fallback", "", "for a script: engines to ask, in order, when the first fails, comma-separated, each with its address or key saved already; off for none")
 	cmd.Flags().String("url", "", "with --engine searxng: your instance(s), comma-separated (default: public instances); with --engine degoog or openserp: its address")
 	scriptFlags(cmd)
 	return cmd
@@ -181,7 +185,7 @@ func collect(ctx context.Context, st loginState, d setupDraft) (setupDraft, bool
 	}
 	if d.asked.search || d.asked.scraper {
 		cur := currentServices(st)
-		if d.services.SearchAsked || d.services.ScraperAsked {
+		if d.services.Asked() {
 			cur = d.services
 		}
 		s, ok, err := setup.RunServices(ctx, serviceOptions(st, cur, d.asked))
@@ -244,13 +248,17 @@ func currentServices(st loginState) setup.Services {
 	}
 	s := st.env.Search()
 	_, err := os.Stat(filepath.Join(st.dir, "docker-compose.yml"))
-	return setup.Services{Engine: s.Engine, SearXNGURL: s.SearXNGURL, DegoogURL: s.DegoogURL, OpenSERPURL: s.OpenSERPURL, Scraper: s.Scraper, FirecrawlURL: s.FirecrawlURL,
+	// searxng_url: off is no address either. Search reads it as auto when
+	// searxng is the engine, and a fallback saved on that was refused by the
+	// next run.
+	noAddress := st.env.SearXNGUnset || st.env.SearXNGURL == ""
+	return setup.Services{Engine: s.Engine, Fallback: s.Fallback, SearXNGUnset: noAddress, SearXNGURL: s.SearXNGURL, DegoogURL: s.DegoogURL, OpenSERPURL: s.OpenSERPURL, Scraper: s.Scraper, FirecrawlURL: s.FirecrawlURL,
 		Docker: s.Engine == "searxng" && auth.SameEndpoint(s.SearXNGURL, config.LocalSearXNG) && err == nil}
 }
 
 func serviceOptions(st loginState, cur setup.Services, sec sections) setup.ServiceOptions {
 	return setup.ServiceOptions{
-		Current: cur, Search: sec.search, Scraper: sec.scraper,
+		Current: cur, Search: sec.search, Scraper: sec.scraper, Fallback: sec.search && !sec.model,
 		KeyMark:      func(service, base string) string { return keyMark(st, service, base) },
 		LocalSearXNG: config.LocalSearXNG, ExaURL: agent.ExaURL, TavilyURL: agent.TavilyURL, BraveURL: agent.BraveURL, FirecrawlURL: agent.FirecrawlURL,
 	}
@@ -271,7 +279,7 @@ func keyMark(st loginState, service, base string) string {
 // settings is the draft's search in config.yaml's words: full, as a run
 // would see it, and only what was asked, as setup writes it.
 func settings(s setup.Services) (full, write config.SearchSettings) {
-	full = config.SearchSettings{Engine: s.Engine, SearXNGURL: s.SearXNGURL, DegoogURL: s.DegoogURL, OpenSERPURL: s.OpenSERPURL, Scraper: s.Scraper, FirecrawlURL: s.FirecrawlURL}
+	full = config.SearchSettings{Engine: s.Engine, Fallback: s.Fallback, SearXNGURL: s.SearXNGURL, SearXNGSet: !s.SearXNGUnset, DegoogURL: s.DegoogURL, OpenSERPURL: s.OpenSERPURL, Scraper: s.Scraper, FirecrawlURL: s.FirecrawlURL}
 	if s.SearchAsked {
 		write.Engine = s.Engine
 		if s.Engine == "searxng" {
@@ -281,6 +289,20 @@ func settings(s setup.Services) (full, write config.SearchSettings) {
 			write.DegoogURL = s.DegoogURL
 		}
 		if s.Engine == config.EngineOpenSERP {
+			write.OpenSERPURL = s.OpenSERPURL
+		}
+	}
+	if s.FallbackAsked {
+		full.Fallback = cmp.Or(s.Fallback, "off")
+		write.Fallback = full.Fallback
+	}
+	if s.FallbackURL {
+		switch s.Fallback {
+		case "searxng":
+			write.SearXNGURL = s.SearXNGURL
+		case config.ServiceDegoog:
+			write.DegoogURL = s.DegoogURL
+		case config.EngineOpenSERP:
 			write.OpenSERPURL = s.OpenSERPURL
 		}
 	}
@@ -304,7 +326,7 @@ func reviewAndCheck(ctx context.Context, out io.Writer, st loginState, d *setupD
 	case pick == "e":
 		return "edit"
 	}
-	if !d.services.SearchAsked && !d.services.ScraperAsked {
+	if !d.services.Asked() {
 		// The picker checked the model before it returned.
 		return "save"
 	}
@@ -353,6 +375,9 @@ func review(st loginState, d setupDraft) string {
 	if d.services.SearchAsked {
 		fmt.Fprintf(&b, "  %-8s %s  %s\n", "search", engineLine(d.services), setup.Dim("→ config.yaml"))
 	}
+	if d.services.FallbackAsked {
+		fmt.Fprintf(&b, "  %-8s %s  %s\n", "fallback", fallbackLine(d.services), setup.Dim("→ config.yaml"))
+	}
 	if d.services.ScraperAsked {
 		fmt.Fprintf(&b, "  %-8s %s  %s\n", "pages", scraperLine(d.services), setup.Dim("→ config.yaml"))
 	}
@@ -369,16 +394,16 @@ func review(st loginState, d setupDraft) string {
 	if d.model.Selection.Model != "" {
 		overrides = append(overrides, config.ModelOverrides(d.model.Selection)...)
 	}
-	if d.services.SearchAsked || d.services.ScraperAsked {
+	if d.services.Asked() {
 		overrides = append(overrides, config.SearchOverrides(full)...)
 	}
 	if len(overrides) > 0 {
 		b.WriteString("\n")
 		writeOverrides(&b, "  ", overrides)
 	}
-	if (d.services.SearchAsked || d.services.ScraperAsked) && full.Engine != "off" {
+	if d.services.Asked() && full.Engine != "off" {
 		b.WriteString("\n")
-		b.WriteString(setup.Dim("  Saving checks it first: one search query and one page read (a hosted service may charge)."))
+		b.WriteString(setup.Dim("  Saving checks it first: one query to each search engine and one page read (a hosted service may charge)."))
 		b.WriteString("\n")
 	}
 	return b.String()
@@ -386,7 +411,8 @@ func review(st loginState, d setupDraft) string {
 
 // setsDegoog reports whether s chooses a degoog and so saves its address.
 func setsDegoog(s setup.Services) bool {
-	return s.SearchAsked && s.Engine == config.ServiceDegoog
+	full, _ := settings(s)
+	return s.SearchAsked && s.Engine == config.ServiceDegoog || s.FallbackAsked && full.Uses(config.ServiceDegoog)
 }
 
 // degoogKeyStays says that a key in the environment or config.yaml is not
@@ -415,7 +441,7 @@ func degoogHomeKnown(st loginState, s setup.Services) error {
 // full names, if any: a key entered for full's would never reach it.
 func keyOverride(full config.SearchSettings) (config.Override, bool) {
 	for _, o := range config.SearchOverrides(full) {
-		if o.Setting == "search_engine" || o.Setting == "degoog_url" {
+		if o.Setting == "search_engine" || o.Setting == "search_fallback" || o.Setting == "degoog_url" {
 			return o, true
 		}
 	}
@@ -485,6 +511,18 @@ func engineLine(s setup.Services) string {
 	return "SearXNG at " + shownURL(s.SearXNGURL)
 }
 
+// fallbackLine is s's fallbacks in the review's words.
+func fallbackLine(s setup.Services) string {
+	names := agent.FallbackNames(s.Fallback, s.Engine)
+	if len(names) == 0 {
+		return "none"
+	}
+	for i, name := range names {
+		names[i] = engineLine(setup.Services{Engine: name, SearXNGURL: s.SearXNGURL, DegoogURL: s.DegoogURL, OpenSERPURL: s.OpenSERPURL})
+	}
+	return strings.Join(names, ", then ")
+}
+
 // shownURL is an address as the screen shows it: without the credentials
 // a URL can carry (agent.SafeEndpoint), which a scrollback, a recording or
 // a scripted run's log keeps. Anything else is shown as it is.
@@ -529,7 +567,7 @@ func checkedConfig(st loginState) config.Config {
 func checkServices(ctx context.Context, out io.Writer, st loginState, d setupDraft) (ok, needsKey bool) {
 	full, _ := settings(d.services)
 	env := checkedConfig(st)
-	if d.services.SearchAsked {
+	if d.services.SearchAsked || d.services.FallbackAsked {
 		// As it will be once saved. A scraper's setup moves no degoog.
 		env = env.WithDegoogKeys(st.degoog)
 	}
@@ -543,25 +581,17 @@ func checkServices(ctx context.Context, out io.Writer, st loginState, d setupDra
 		// a page as the URLs the model suggests are fetched.
 		return true, false
 	}
-	fmt.Fprintln(out, setup.Dim("checking: one search query and one page read…"))
+	fmt.Fprintln(out, setup.Dim("checking: one query to each search engine and one page read…"))
 	fmt.Fprintln(out)
 	ok = true
 	w := outWidth(out)
-	for _, c := range []agent.Check{agent.CheckSearch(ctx, cfg.Config), agent.CheckScraper(ctx, cfg.Config)} {
+	for _, c := range append(agent.CheckSearch(ctx, cfg.Config), agent.CheckScraper(ctx, cfg.Config)) {
+		if c.Down && d.services.FallbackAsked {
+			c.OK = false
+		}
 		needsKey = needsKey || c.NeedsKey
-		mark := "✓"
-		switch {
-		case !c.OK:
-			mark, ok = "✗", false
-		case c.Warn:
-			mark = "!"
-		}
-		// Detail and fix wrap under the detail's column, not the screen's
-		// first, so the name and mark stay the left edge of each check.
-		fmt.Fprintf(out, "  %s %s %s\n", setup.Mark(mark), setup.Bold(c.Name)+strings.Repeat(" ", max(8-len(c.Name), 0)), setup.Hang(c.Detail, w, checkIndent))
-		if c.Fix != "" && (!c.OK || c.Warn) {
-			fmt.Fprintf(out, "%s%s %s\n", strings.Repeat(" ", checkIndent), setup.Dim("→"), setup.Hang(c.Fix, w, checkIndent+2))
-		}
+		ok = ok && c.OK
+		printServiceCheck(out, c, w)
 	}
 	if o, other := keyOverride(full); needsKey && other {
 		needsKey = false
@@ -571,6 +601,23 @@ func checkServices(ctx context.Context, out io.Writer, st loginState, d setupDra
 	}
 	fmt.Fprintln(out)
 	return ok, needsKey
+}
+
+// printServiceCheck prints one check of setup's: detail and fix wrap under the
+// detail's column, not the screen's first, so the name and mark stay the left
+// edge of each check.
+func printServiceCheck(out io.Writer, c agent.Check, w int) {
+	mark := "✓"
+	switch {
+	case !c.OK:
+		mark = "✗"
+	case c.Warn:
+		mark = "!"
+	}
+	fmt.Fprintf(out, "  %s %s %s\n", setup.Mark(mark), setup.Bold(c.Name)+strings.Repeat(" ", max(8-len(c.Name), 0)), setup.Hang(c.Detail, w, checkIndent))
+	if c.Fix != "" && (!c.OK || c.Warn) {
+		fmt.Fprintf(out, "%s%s %s\n", strings.Repeat(" ", checkIndent), setup.Dim("→"), setup.Hang(c.Fix, w, checkIndent+2))
+	}
 }
 
 // checkIndent is where a check's detail starts: "  ✓ search   ".
@@ -604,7 +651,7 @@ func saveSetup(out io.Writer, st loginState, d setupDraft) error {
 	}
 	_, write := settings(d.services)
 	var cfgFile *config.PendingFile
-	if d.services.SearchAsked || d.services.ScraperAsked {
+	if d.services.Asked() {
 		p, err := config.SearchFile(st.dir, write)
 		if err != nil {
 			return fmt.Errorf("nothing saved: %w", err)
@@ -667,13 +714,13 @@ func writeSetup(st loginState, d setupDraft, cfgFile *config.PendingFile) (wrote
 // a run searches with once it is saved, which a variable can name whatever s
 // chooses. The check goes to the second.
 func degoogsOf(s setup.Services) []string {
-	if !s.SearchAsked {
+	if !s.SearchAsked && !s.FallbackAsked {
 		return nil
 	}
 	var urls []string
 	full, _ := settings(s)
 	for _, c := range []config.SearchSettings{full, full.InEffect()} {
-		if c.Engine == config.ServiceDegoog {
+		if c.Uses(config.ServiceDegoog) {
 			urls = append(urls, c.DegoogURL)
 		}
 	}
@@ -774,6 +821,9 @@ func scriptedSearch(cmd *cobra.Command) error {
 	engine, _ := cmd.Flags().GetString("engine")
 	addr, _ := cmd.Flags().GetString("url")
 	s := currentServices(st)
+	if s, err = withFallback(cmd, st, s, strings.ToLower(strings.TrimSpace(engine))); err != nil {
+		return err
+	}
 	s.SearchAsked, s.Docker, s.Engine = true, false, strings.ToLower(strings.TrimSpace(engine))
 	switch s.Engine {
 	case "searxng":
@@ -800,6 +850,79 @@ func scriptedSearch(cmd *cobra.Command) error {
 		}
 	}
 	return scriptedSave(cmd, st, s)
+}
+
+// scriptedFallback is `setup search --fallback` alone: the engine stays.
+func scriptedFallback(cmd *cobra.Command) error {
+	for _, f := range []string{"url", "key-stdin"} {
+		if cmd.Flags().Changed(f) {
+			return fmt.Errorf("--%s goes with --engine; --fallback uses the addresses and keys already saved", f)
+		}
+	}
+	st, err := loadLoginState(cmdContext(cmd))
+	if err != nil {
+		return err
+	}
+	s := currentServices(st)
+	list, _ := cmd.Flags().GetString("fallback")
+	if s.Engine == "off" && !clearsFallback(list) {
+		return errors.New("search is off, so nothing falls back: turn it on first, drsh setup search --engine <name>")
+	}
+	if s, err = withFallback(cmd, st, s, s.Engine); err != nil {
+		return err
+	}
+	return scriptedSave(cmd, st, s)
+}
+
+// clearsFallback reports whether --fallback's list asks for no engine.
+func clearsFallback(list string) bool {
+	return slices.Contains([]string{"off", "none"}, strings.ToLower(strings.TrimSpace(list)))
+}
+
+// withFallback is s with --fallback's engines behind engine, unchanged
+// without the flag. Each must have what it needs already.
+func withFallback(cmd *cobra.Command, st loginState, s setup.Services, engine string) (setup.Services, error) {
+	if !cmd.Flags().Changed("fallback") {
+		return s, nil
+	}
+	list, _ := cmd.Flags().GetString("fallback")
+	names := agent.FallbackNames(list, engine)
+	if len(names) == 0 && !clearsFallback(list) {
+		return s, fmt.Errorf("--fallback %q names no engine besides %s (off for none)", list, cmp.Or(engine, "searxng"))
+	}
+	for _, name := range names {
+		if err := fallbackReady(st, s, name); err != nil {
+			return s, err
+		}
+	}
+	s.Fallback, s.FallbackAsked = strings.Join(names, ","), true
+	return s, nil
+}
+
+// fallbackReady is what engine name still needs before it can be a fallback.
+func fallbackReady(st loginState, s setup.Services, name string) error {
+	switch name {
+	case "searxng":
+		if s.SearXNGUnset {
+			return errors.New("--fallback searxng needs searxng_url in config.yaml (or SEARXNG_URL): your instance, or auto for public ones")
+		}
+	case config.ServiceDegoog:
+		if s.DegoogURL == "" {
+			return errors.New("--fallback degoog needs degoog_url in config.yaml (or DEGOOG_URL), e.g. http://localhost:4444")
+		}
+	case config.EngineOpenSERP:
+		if s.OpenSERPURL == "" {
+			return errors.New("--fallback openserp needs openserp_url in config.yaml (or OPENSERP_URL), e.g. http://localhost:7000")
+		}
+	case config.ServiceExa, config.ServiceTavily, config.ServiceBrave:
+		base := map[string]string{config.ServiceExa: agent.ExaURL, config.ServiceTavily: agent.TavilyURL, config.ServiceBrave: agent.BraveURL}[name]
+		if keyMark(st, name, base) == "" {
+			return fmt.Errorf("--fallback %s needs its key: set %s_API_KEY, or choose it in drsh setup search, which stores one", name, strings.ToUpper(name))
+		}
+	default:
+		return fmt.Errorf("--fallback %q: want searxng, degoog, openserp, exa, tavily or brave, or off for none", name)
+	}
+	return nil
 }
 
 // scriptedScraper is `setup scraper --scraper`.
@@ -876,7 +999,7 @@ func scriptedSave(cmd *cobra.Command, st loginState, s setup.Services) error {
 	}
 	if noCheck, _ := cmd.Flags().GetBool("no-check"); !noCheck {
 		ok, needsKey := checkServices(cmdContext(cmd), cmd.OutOrStdout(), st, d)
-		if needsKey && s.SearchAsked { // --key-stdin is the scraper's key otherwise
+		if needsKey && (s.SearchAsked || s.FallbackAsked) { // --key-stdin is the scraper's key otherwise
 			return errors.New("check failed, nothing saved: give the key with --key-stdin")
 		}
 		if !ok {

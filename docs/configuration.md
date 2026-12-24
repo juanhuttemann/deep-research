@@ -9,7 +9,7 @@ directory:
 | ---- | ----- | ---------- |
 | `auth.json` | API keys: the model provider's, Exa's, Tavily's, Brave's, a protected degoog's and hosted Firecrawl's | `setup`, `login` |
 | `model.json` | provider, endpoint and model; no secrets | `setup`, `setup model`, `login`, `model` |
-| `config.yaml` | everything else; setup changes only `search_engine`, `searxng_url`, `degoog_url`, `openserp_url`, `scraper` and `firecrawl_url` | `setup search`, `setup scraper`, `init` (`init --docker` writes local SearXNG here), you |
+| `config.yaml` | everything else; setup changes only `search_engine`, `search_fallback`, `searxng_url`, `degoog_url`, `openserp_url`, `scraper` and `firecrawl_url` | `setup search`, `setup scraper`, `init` (`init --docker` writes local SearXNG here), you |
 | `.env` | environment variables, read at start; `serve` rereads it for each run and question | you (`init` writes a template) |
 
 ## Precedence
@@ -92,6 +92,7 @@ setup choices.
 | `FIRECRAWL_URL` | Firecrawl instance; a trailing slash is ignored | — (built-in reader) |
 | `FIRECRAWL_API_KEY` | hosted Firecrawl token when none is stored | — |
 | `DEEP_RESEARCH_SEARCH_ENGINE` | `searxng`, `degoog`, `openserp`, `exa`, `tavily`, `brave` or `off` | `searxng` |
+| `DEEP_RESEARCH_SEARCH_FALLBACK` | [other engines to ask](#falling-back-to-another-engine), in order and comma-separated, when that one fails; `off` for none | — (none) |
 | `DEEP_RESEARCH_SCRAPER` | `direct`, `firecrawl`, `exa`, `tavily` or `none` | `firecrawl` with `FIRECRAWL_URL`; none on Exa and Tavily; else `direct` |
 | `EXA_API_KEY` | [Exa](https://exa.ai) key | — |
 | `TAVILY_API_KEY` | [Tavily](https://tavily.com) key | — |
@@ -99,7 +100,7 @@ setup choices.
 
 Each also works in `config.yaml` as the lower-case key (`openai_base_url`,
 `openai_model`, `harness`, `searxng_url`, `firecrawl_url`,
-`firecrawl_api_key`, `search_engine`, `scraper`, `exa_api_key`,
+`firecrawl_api_key`, `search_engine`, `search_fallback`, `scraper`, `exa_api_key`,
 `tavily_api_key`, `brave_api_key`, `degoog_url`, `degoog_api_key`,
 `openserp_url`, `openserp_engines`,
 `liteparse_path`); keep keys in
@@ -359,7 +360,9 @@ OpenRouter's daily cap and a SearXNG whose upstream engines are blocked
 don't count.
 
 Each change is shown (`model calls: 6 at once, down from 8 (rate-limited;
-pausing 2s)`) and sent as a `throttle` event ([usage](usage.md#events)). A
+pausing 2s)`) and sent as a `throttle` event ([usage](usage.md#events)). With
+`search_fallback` each engine has its own limit, and the line names it
+(`searxng searches: 2 at once, …`). A
 lowered limit is saved for the next run in `limits.json` in the user cache
 directory (`~/.cache/deep-research/` on Linux, honouring `$XDG_CACHE_HOME`;
 `~/Library/Caches/deep-research/` on macOS;
@@ -404,9 +407,61 @@ unedited one, or it hides newer prompts.
   self-consistency, and the report says its claims are unverified; in a
   mixed run, unfetched findings are marked `[never fetched]`.
 
+### Falling back to another engine
+
+`search_fallback` names the engines to ask, in order, when `search_engine`
+fails:
+
+```yaml
+search_engine: searxng
+search_fallback: degoog,openserp
+```
+
+Unset, no other engine is asked. Each engine needs its own address or key. One
+without it, or an unknown name, stops the run before it starts. `searxng` in
+the list needs `searxng_url` set; write `auto` there to use public instances.
+With a fallback, a `searxng_url` without `http://` or `https://`, or an engine's
+address with a `?` or `#` in it, also stops the run before it starts.
+A hosted engine (`exa`, `tavily`, `brave`) gets your queries, and spends credit,
+only if you name it.
+
+- **Falls back:** when an engine is rate-limited, challenged, blocked,
+  unreachable, too slow or out of credit, answers with an error, or has its own
+  search engines refused.
+- **Does not fall back:** on a search that finds nothing, which is an answer, or
+  on a setting to fix: a rejected key, an address where another page or service
+  answers (a bot challenge there does fall back), a degoog with no web engine,
+  or an OpenSERP with none of `openserp_engines`. The search then fails with that
+  message, and the model suggests no URLs in its place. Met while planning, it
+  stops the run before the planner is asked.
+- **Rest:** a failed engine is not asked again for ten minutes after a challenge,
+  a block or no connection, or two minutes otherwise. A SearXNG, degoog or
+  OpenSERP whose own search engines all met a CAPTCHA or a block rests ten.
+  Several SearXNG instances rest ten only if each one would. Then the engine is
+  tried first again.
+- **Waiting:** while planning, which gives its searches 20 seconds, each engine
+  gets an even share of the time left. A `429` that asks for a wait is not waited
+  out while another engine can be asked. With several SearXNG instances, a `429`
+  from one moves on from all of them, since they share one limit.
+- **Log:** `searxng rate-limited · searching with degoog` when a run
+  switches, also while it plans, and `searxng answers again · searching with it`
+  when it returns. `searxng queue timed out · this search goes to degoog` is one
+  search that ran out of time waiting for its turn; the run stays with SearXNG.
+  `searxng unavailable · the site check also asks degoog` is the same for the
+  check of `--domains`, said once for the whole list.
+- **Saved run:** each source in the run's `.json` names the engine that found it
+  in `search_engine`. Without `search_fallback` the field is absent.
+- **Pages:** if any engine in the list returns only snippets, the default page
+  reader is used, also behind Exa or Tavily.
+
+When every engine fails, the log says why each one did, and the model suggests
+URLs, as below. `drsh doctor` checks each engine, with one query each, and says
+when one answers but takes longer than planning waits for it.
+
 ### When search fails
 
-A search that fails or finds nothing relevant gets one model call that
+A search that fails, on [every engine](#falling-back-to-another-engine) if
+there are several, or finds nothing relevant gets one model call that
 suggests up to three URLs (on the `--domains` sites, if any), fetched like
 search results within the same budget. The log shows
 `searxng unreachable · model suggesting URLs to fetch`, then

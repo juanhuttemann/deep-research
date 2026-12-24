@@ -23,6 +23,7 @@ const reports = flag("reports") ?? ".";
 // fails, has its engines refused or answers, a degoog, an OpenSERP, a hosted engine, an invalid setting; by default the
 // fixture's, a hosted engine, which is neither checked nor offered.
 // FAKE_SOURCE=none is a drsh too old to print search_source.
+// FAKE_FALLBACK is settings' search_fallback, comma-separated.
 const sources = { public: "public_searxng", off: "off", broken: "configured_searxng", refused: "configured_searxng", ok: "configured_searxng", degoog: "configured_degoog", openserp: "configured_openserp", hosted: "hosted", invalid: "invalid" };
 // FAKE_VERSION is what --version prints after "drsh version ", 0.42.0 by
 // default; FAKE_VERSION=fail exits non-zero, as a drsh that cannot say,
@@ -110,6 +111,7 @@ if (args[0] === "kb") {
 if (args[0] === "settings") {
 	const settings = JSON.parse(readFileSync(join(fixtures, "settings.json"), "utf8"));
 	if (sources[process.env.FAKE_SEARCH]) settings.search_source = sources[process.env.FAKE_SEARCH];
+	if (process.env.FAKE_FALLBACK) settings.search_fallback = process.env.FAKE_FALLBACK.split(",");
 	if (process.env.FAKE_SOURCE === "none") delete settings.search_source;
 	process.stdout.write(JSON.stringify(settings));
 	process.exit(0);

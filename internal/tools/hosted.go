@@ -145,7 +145,7 @@ func (c *hostedClient) send(req *http.Request, out any) error {
 	sawResponse(ctx, resp)
 	b, err := readJSON(resp.Body, maxJSONString, hostedBodyLimit, out)
 	if err != nil {
-		return fmt.Errorf("decode %s response: %w", c.service, err)
+		return &misread{err: fmt.Errorf("decode %s response: %w", c.service, err), kind: kindOfBody(b, err)}
 	}
 	answer := c.answer
 	if answer == nil {

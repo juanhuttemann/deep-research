@@ -33,6 +33,11 @@ func TestDescribe(t *testing.T) {
 			Setup{"m", "x.example", "off (model suggests URLs)", "direct", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "off", Scraper: "none"},
 			Setup{"m", "x.example", "off (model suggests URLs)", "direct", "", "", "", 0, 0, ""}},
+		// A fallback with snippets needs a reader, whatever the first engine brings.
+		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "exa", ExaAPIKey: "k", SearchFallback: "degoog,searxng", DegoogURL: "http://box:4444", SearXNGURL: "http://a:8888"},
+			Setup{"m", "x.example", "exa, then degoog (box:4444), then searxng (a:8888)", "direct", "", "", "", 0, 0, ""}},
+		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearXNGURL: "auto", SearchFallback: "degoog"},
+			Setup{"m", "x.example", "not usable: search setting: search_fallback degoog: set DEGOOG_URL", "none", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "bing"},
 			Setup{"m", "x.example", `not usable: search setting: search_engine: unknown "bing" (want searxng, degoog, openserp, exa, tavily, brave or off)`, "none", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearXNGURL: "auto", Scraper: "firecrawl"},

@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -32,6 +34,10 @@ type Check struct {
 	// NeedsKey is set when a degoog refused the search for want of its key,
 	// or a wrong one: setup then asks for it, and only then.
 	NeedsKey bool
+	// Down is a fallback engine that did not answer while an engine before or
+	// after it does: a warning for a run, which goes on without it, and a
+	// failure for setup, which was asked to add it.
+	Down bool
 }
 
 // ServicesDoc is where running SearXNG and Firecrawl is explained.
@@ -71,10 +77,10 @@ func Diagnose(ctx context.Context, cfg Config, progress func(step string)) []Che
 		}
 	}
 	report("checking search")
-	search := checkSearch(ctx, cfg)
+	search := CheckSearch(ctx, cfg)
 	report("checking scraper")
 	scraper := checkScraper(ctx, cfg)
-	checks = append(checks, search, scraper)
+	checks = append(append(checks, search...), scraper)
 	report("checking pdf")
 	checks = append(checks, checkPDF(ctx, cfg))
 	if browser := tools.NewBrowser(cfg.SearchOptions()); browser != nil {
@@ -164,7 +170,7 @@ func unreadPDFs(cfg Config, scraper tools.Scraper) string {
 	if scraper != nil || !cfg.SearchEnabled() {
 		return ""
 	}
-	if tools.InlineText(cfg.SearchEngine) {
+	if tools.AllInlineText(cfg.SearchOptions()) {
 		return "PDFs in search results are not read, only the text " + strings.ToLower(strings.TrimSpace(cfg.SearchEngine)) + " returns with them"
 	}
 	return "PDFs in search results are not read, only their search snippets"
@@ -346,9 +352,111 @@ func keyFrom(cfg Config) string {
 	return " (key from " + cfg.KeySource + ")"
 }
 
-// CheckSearch is doctor's search check alone: one real query, which a hosted
-// engine charges for.
-func CheckSearch(ctx context.Context, cfg Config) Check { return checkSearch(ctx, cfg) }
+// CheckSearch is doctor's search check alone: one real query to the search
+// engine, and one to each it falls back to, which a hosted engine charges
+// for. The engine's own check comes first.
+func CheckSearch(ctx context.Context, cfg Config) []Check {
+	if !cfg.SearchEnabled() {
+		return []Check{{Name: "search", OK: true, Detail: "off — the model suggests URLs and each is fetched; one that cannot be fetched is unverified"}}
+	}
+	o := cfg.SearchOptions()
+	names := append([]string{""}, tools.FallbackNames(o.Fallback, o.Engine)...)
+	engines, checks, errs := make([]tools.Searcher, len(names)), make([]Check, len(names)), make([]error, len(names))
+	starts := true // no run does with an engine that cannot be asked as set up
+	for i, name := range names {
+		if i == 0 {
+			engines[i], errs[i] = tools.NewEngine(o, cfg.ModelCallTimeout)
+		} else {
+			engines[i], errs[i] = tools.NewFallback(o, name, cfg.ModelCallTimeout)
+		}
+		if errs[i] != nil {
+			starts, checks[i] = false, Check{Name: "search", Detail: errs[i].Error()}
+		}
+	}
+	took := queryEngines(ctx, cfg, engines, checks, errs)
+	for i := 1; i < len(checks); i++ {
+		checks[i].Name = "fallback"
+	}
+	if starts {
+		excuseFallbacks(checks, errs, engines)
+		notePlanning(checks, errs, engines, took)
+	}
+	return checks
+}
+
+// queryEngines checks each engine that errs has no error for, all at once,
+// since each may take most of a minute to fail, and returns how long each took.
+func queryEngines(ctx context.Context, cfg Config, engines []tools.Searcher, checks []Check, errs []error) []time.Duration {
+	took := make([]time.Duration, len(engines))
+	var wg sync.WaitGroup
+	for i, e := range engines {
+		if errs[i] != nil {
+			continue
+		}
+		wg.Go(func() {
+			began := time.Now()
+			checks[i], errs[i] = checkEngine(ctx, cfg, e, i < len(engines)-1)
+			took[i] = time.Since(began)
+			if i > 0 && errs[i] != nil {
+				checks[i].Detail = e.Name() + " " + checks[i].Detail
+			}
+		})
+	}
+	wg.Wait()
+	return took
+}
+
+// notePlanning says, on the line of the engine a run would use, when it
+// answered too late for the planner, whose searches share leadsWait among the
+// engines (tools.SearchTools.Leads): one that took 12 seconds passed here,
+// and the plan was made with the next.
+func notePlanning(checks []Check, errs []error, engines []tools.Searcher, took []time.Duration) {
+	uses := slices.Index(errs, nil)
+	if len(engines) < 2 || uses < 0 || slices.ContainsFunc(errs[:uses], tools.SettingFailure) {
+		return
+	}
+	left, waits, then := leadsWait, time.Duration(0), "goes on without search results"
+	for i, e := range engines {
+		share := left / time.Duration(len(engines)-i)
+		if i == uses {
+			waits = share
+		}
+		if tools.SettingFailure(errs[i]) {
+			then = "stops at " + e.Name() + "'s setting"
+			break
+		}
+		if errs[i] == nil && took[i] <= share {
+			if i == uses {
+				return
+			}
+			then = "searches with " + e.Name()
+			break
+		}
+		left -= min(took[i], share)
+	}
+	checks[uses].Detail += fmt.Sprintf("; it took %s, and planning waits %s for it, then %s", tenths(took[uses]), tenths(waits), then)
+}
+
+func tenths(d time.Duration) time.Duration { return d.Round(100 * time.Millisecond) }
+
+// excuseFallbacks makes warnings of the engines that failed where a run would
+// still search, and has the search line name the engine it would use: the
+// first that answered, unless one before it failed on a setting, which a run
+// stops at.
+func excuseFallbacks(checks []Check, errs []error, engines []tools.Searcher) {
+	uses := slices.Index(errs, nil)
+	if uses < 0 || slices.ContainsFunc(errs[:uses], tools.SettingFailure) {
+		return
+	}
+	for i, err := range errs {
+		if err != nil {
+			checks[i].OK, checks[i].Warn, checks[i].Down = true, true, i > 0
+		}
+	}
+	if uses > 0 {
+		checks[0].Detail += "; a run searches with " + engines[uses].Name() + " instead"
+	}
+}
 
 // CheckScraper is doctor's scraper check alone: one page read through it.
 func CheckScraper(ctx context.Context, cfg Config) Check { return checkScraper(ctx, cfg) }
@@ -451,40 +559,37 @@ func getJSON(ctx context.Context, env *tools.Env, u, key string) ([]byte, error)
 	return raw, nil
 }
 
-// checkSearch runs one real query: searx.space's checker is whitelisted by
-// most limiters, so only a query from here proves an instance answers this
-// client, and only a query proves a hosted engine takes the key.
-func checkSearch(ctx context.Context, cfg Config) Check {
-	c := Check{Name: "search"}
-	if !cfg.SearchEnabled() {
-		c.OK, c.Detail = true, "off — the model suggests URLs and each is fetched; one that cannot be fetched is unverified"
-		return c
-	}
-	engine, err := tools.NewEngine(cfg.SearchOptions(), cfg.ModelCallTimeout)
-	if err != nil {
-		c.Detail = err.Error()
-		return c
-	}
-	return checkEngine(ctx, cfg, engine)
-}
-
-// checkEngine is checkSearch's query on engine. An OpenSERP has its client's
+// checkEngine runs one real query on engine, and returns its error too:
+// searx.space's checker is whitelisted by most limiters, so only a query from
+// here proves an instance answers this client, and only a query proves a
+// hosted engine takes the key. An OpenSERP has its client's
 // limit on each request and none here on them all, as in a run: it asks the
 // next search engine when one is refused or finds nothing, and a limit on the
 // whole search cut that short after a slow first one.
-func checkEngine(ctx context.Context, cfg Config, engine tools.Searcher) Check {
+//
+// With fallbacks the query is made as a run makes it (tools.ProbeEngine), more
+// being whether another engine comes after this one. Asked past a 429 that a
+// run moves on from, an engine passed here that the run would not search with.
+func checkEngine(ctx context.Context, cfg Config, engine tools.Searcher, more bool) (Check, error) {
 	c := Check{Name: "search"}
 	if engine.Name() != tools.EngineOpenSERP {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 2*diagnoseTimeout)
 		defer cancel()
 	}
-	res, err := engine.Search(ctx, "open source metasearch engine")
+	const query = "open source metasearch engine"
+	search := engine.Search
+	if len(cfg.Fallbacks()) > 0 {
+		search = func(ctx context.Context, q string) ([]tools.SearchResult, error) {
+			return tools.ProbeEngine(ctx, engine, q, more)
+		}
+	}
+	res, err := search(ctx, query)
 	if err != nil {
 		c.Detail = fmt.Sprintf("%s: %v", tools.SearchStatus(err), err)
 		c.Fix = searchFix(err)
 		c.NeedsKey = tools.DegoogNeedsKey(err)
-		return c
+		return c, err
 	}
 	c.OK = true
 	c.Detail = fmt.Sprintf("%s answered (%d %s)", searchEndpoint(engine), len(res), pick(len(res), "result", "results"))
@@ -504,10 +609,10 @@ func checkEngine(ctx context.Context, cfg Config, engine tools.Searcher) Check {
 			c.Warn = true
 			c.Fix = "public instances often refuse a run's searches partway; for more reliable search, " + tools.SearchFix
 		}
-	case tools.Hosted(cfg.SearchEngine):
+	case tools.Hosted(engine.Name()):
 		c.Detail += " — a hosted service: every query goes to it, and each answered one spends credit"
 	}
-	return c
+	return c, nil
 }
 
 // searchFix is the next step after a failed search check, by how it failed.
@@ -564,7 +669,7 @@ func checkScraper(ctx context.Context, cfg Config) Check {
 	}
 	if scraper == nil {
 		c.OK = true
-		if tools.InlineText(cfg.SearchEngine) {
+		if tools.AllInlineText(cfg.SearchOptions()) {
 			c.Detail = "none needed — " + strings.ToLower(cfg.SearchEngine) + " returns page text with each result"
 			return c
 		}

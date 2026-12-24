@@ -440,7 +440,9 @@ func settingsCmd(load func() (Deps, error)) *cobra.Command {
 			return enc.Encode(struct {
 				Settings     []ui.Setting `json:"settings"`
 				SearchSource string       `json:"search_source"`
-			}{ui.Settings(defaultSettings(d.Config)), d.Config.SearchSource()})
+				// The engines asked when that one fails (search_fallback).
+				SearchFallback []string `json:"search_fallback,omitempty"`
+			}{ui.Settings(defaultSettings(d.Config)), d.Config.SearchSource(), d.Config.Fallbacks()})
 		},
 	}
 }
@@ -2097,14 +2099,15 @@ func runDoctor(cmd *cobra.Command, d Deps, domains []string, images bool) error 
 	return nil
 }
 
-// runSearchDoctor is doctor's search line alone (doctor --only search),
+// runSearchDoctor is doctor's search line alone (doctor --only search), with
+// a line for each fallback,
 // failing as doctor does when search is broken.
 func runSearchDoctor(cmd *cobra.Command, d Deps) error {
 	progress, stop := doctorSpinner(cmd.ErrOrStderr())
 	progress("checking search")
-	check := agent.CheckSearch(cmd.Context(), d.Config.Config)
+	checks := agent.CheckSearch(cmd.Context(), d.Config.Config)
 	stop()
-	if problems, _ := printChecks(cmd.OutOrStdout(), []agent.Check{check}); problems > 0 {
+	if problems, _ := printChecks(cmd.OutOrStdout(), checks); problems > 0 {
 		return fmt.Errorf("doctor found %d problem(s)", problems)
 	}
 	return nil

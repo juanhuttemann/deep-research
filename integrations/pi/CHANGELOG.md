@@ -13,6 +13,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 - With drsh searching through your own OpenSERP, Pi does not offer to set up a
   SearXNG in its place. `/research-doctor` says what to do when it does not
   answer.
+- When your SearXNG fails, or drsh uses public SearXNG instances, and a
+  `search_fallback` answers, Pi starts the run without asking and does not offer
+  to set up a SearXNG. With public instances first, this needs a drsh that lists
+  `search_fallback` in `drsh settings`.
 
 ## [0.23.0] - 2026-12-23
 

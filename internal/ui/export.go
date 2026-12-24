@@ -115,6 +115,9 @@ type MetaCitation struct {
 	// Reader names what produced the page's saved text (tools' Reader
 	// names), absent for a snippet and for runs from before it was kept.
 	Reader string `json:"reader,omitempty"`
+	// SearchEngine is the search engine that found it (agent.Finding), absent
+	// for a run with no search_fallback.
+	SearchEngine string `json:"search_engine,omitempty"`
 }
 
 // MetaPassage is one quote the fact-check gave as evidence, resolved to the
@@ -335,7 +338,8 @@ func citations(res *agent.ResearchResult, body string) []MetaCitation {
 			Confidence: f.Confidence, Status: citationStatus(f), Domain: tools.DomainOf(f.URL),
 			// Every body contains the empty string: a URL-less finding was
 			// always "cited", which also defeated the cited-nothing fallback.
-			Cited: f.URL != "" && strings.Contains(body, f.URL),
+			Cited:        f.URL != "" && strings.Contains(body, f.URL),
+			SearchEngine: f.SearchEngine,
 		}
 		// The status and reader are those of the text saved for the page,
 		// which pages holds: a page found twice could pair one finding's

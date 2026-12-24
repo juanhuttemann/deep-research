@@ -433,3 +433,38 @@ func TestOpenSERPSettingsThroughEveryChannel(t *testing.T) {
 		t.Errorf("overrides = %+v", o)
 	}
 }
+
+// search_fallback comes from the environment, config.yaml (as text or a
+// list) or nowhere, and a stored key of an engine it names is used.
+func TestSearchFallbackSetting(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", dir)
+	for _, k := range []string{"DEEP_RESEARCH_SEARCH_FALLBACK", "DEEP_RESEARCH_SEARCH_ENGINE", "SEARXNG_URL", "DEEP_RESEARCH_SEARXNG_URL"} {
+		t.Setenv(k, "")
+	}
+	for _, tc := range []struct {
+		yaml, env, want string
+		unset           bool
+	}{
+		{"", "", "", true},
+		{"search_fallback: Degoog, openserp\nsearxng_url: auto\n", "", "degoog,openserp", false},
+		{"search_fallback: [degoog, openserp]\n", "", "degoog,openserp", true},
+		{"search_fallback: degoog\n", "off", "", true},
+		{"search_fallback: degoog\n", "exa", "exa", true},
+	} {
+		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(tc.yaml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("DEEP_RESEARCH_SEARCH_FALLBACK", tc.env)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.SearchFallback != tc.want || cfg.SearXNGUnset != tc.unset || cfg.SearXNGURL != "auto" {
+			t.Errorf("%q with %q: %q, unset %v, url %q", tc.yaml, tc.env, cfg.SearchFallback, cfg.SearXNGUnset, cfg.SearXNGURL)
+		}
+		if got := cfg.usesService("exa"); got != (tc.want == "exa") {
+			t.Errorf("%q: uses exa %v", tc.want, got)
+		}
+	}
+}

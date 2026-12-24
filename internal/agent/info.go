@@ -34,6 +34,18 @@ type Setup struct {
 // callers that do not import tools: it is not the model's key to fix.
 var ErrSearchConfig = tools.ErrSearchConfig
 
+// Fallbacks are the engines a run asks when its first fails, in order: none
+// with search off, or without search_fallback.
+func (c Config) Fallbacks() []string {
+	if !c.SearchEnabled() {
+		return nil
+	}
+	return tools.FallbackNames(c.SearchFallback, c.SearchEngine)
+}
+
+// FallbackNames is tools.FallbackNames, for callers that do not import tools.
+func FallbackNames(list, main string) []string { return tools.FallbackNames(list, main) }
+
 // Describe is the run's model, provider, search engine and page source.
 func (c Config) Describe() Setup {
 	s := Setup{}
@@ -86,17 +98,13 @@ func (c Config) describeSearch() (search, pages string) {
 	if err != nil {
 		return "not usable: " + err.Error(), "none"
 	}
-	switch {
-	case engine.Name() == tools.EngineDegoog:
-		search = "degoog (" + host(c.DegoogURL) + ")"
-	case engine.Name() == tools.EngineOpenSERP:
-		search = "openserp (" + host(c.OpenSERPURL) + ")"
-	case engine.Name() != tools.EngineSearXNG:
-		search = engine.Name()
-	case strings.EqualFold(c.SearXNGURL, "auto"):
-		search = "searxng (public instances)"
-	default:
-		search = "searxng (" + hosts(c.SearXNGURL) + ")"
+	fallbacks, err := tools.NewFallbacks(o, 0)
+	if err != nil {
+		return "not usable: " + err.Error(), "none"
+	}
+	search = c.shownEngine(engine)
+	for _, e := range fallbacks {
+		search += ", then " + c.shownEngine(e)
 	}
 	scraper, err := tools.NewScraper(o, 0)
 	switch {
@@ -104,12 +112,27 @@ func (c Config) describeSearch() (search, pages string) {
 		pages = "not usable: " + err.Error()
 	case scraper != nil:
 		pages = shownScraper(c, scraper)
-	case tools.InlineText(engine.Name()):
+	case tools.AllInlineText(o):
 		pages = "page text included"
 	default:
 		pages = "snippets only"
 	}
 	return search, pages
+}
+
+// shownEngine is a search engine for display, with where it answers.
+func (c Config) shownEngine(e tools.Searcher) string {
+	switch name := e.Name(); {
+	case name == tools.EngineDegoog:
+		return "degoog (" + host(c.DegoogURL) + ")"
+	case name == tools.EngineOpenSERP:
+		return "openserp (" + host(c.OpenSERPURL) + ")"
+	case name != tools.EngineSearXNG:
+		return name
+	case strings.EqualFold(c.SearXNGURL, "auto"):
+		return "searxng (public instances)"
+	}
+	return "searxng (" + hosts(c.SearXNGURL) + ")"
 }
 
 // shownScraper is the scraper for display: Firecrawl, which runs anywhere,
@@ -154,14 +177,15 @@ const (
 // instances took up to its whole 40s. A configured SearXNG, degoog or
 // OpenSERP may be on this machine or another, so whether it answers is doctor's to say. A setting
 // the engine refuses (an unknown engine, a hosted one with no key) is
-// invalid, not a SearXNG to set up.
+// invalid, not a SearXNG to set up. With fallbacks it is the first engine's.
 func (c Config) SearchSource() string {
 	if !c.SearchEnabled() {
 		return SearchOff
 	}
 	engine, err := tools.NewEngine(c.SearchOptions(), 0)
+	_, fallbackErr := tools.NewFallbacks(c.SearchOptions(), 0)
 	switch {
-	case err != nil:
+	case err != nil || fallbackErr != nil:
 		return SearchInvalid
 	case engine.Name() == tools.EngineDegoog:
 		return SearchDegoog

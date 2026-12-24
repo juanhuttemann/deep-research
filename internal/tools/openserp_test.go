@@ -271,7 +271,7 @@ func TestOpenSERPEngineRefusalsLeaveTheSearchLimitAlone(t *testing.T) {
 func TestOpenSERPScopesThroughSiteOperators(t *testing.T) {
 	sv, asked := newOpenSERPServer(t, map[string]openserpReply{"duckduckgo": openserpBody(`"duckduckgo"`, `{"type":"organic","title":"B","url":"https://b.example/x"}`)})
 	st := &SearchTools{Engine: NewOpenSERPClient(sv.URL, "", 0)}
-	if _, err := st.engineSearch(context.Background(), "wal", []string{"a.example", "b.example"}); err != nil {
+	if _, _, err := st.engineSearch(context.Background(), "wal", []string{"a.example", "b.example"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := (*asked)[0].Get("text"); got != "wal (site:a.example OR site:b.example)" {
@@ -293,8 +293,8 @@ func TestOpenSERPEngineSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, direct := st.Scraper.(*DirectClient); !direct || InlineText("openserp") || Hosted("openserp") || st.EngineURL() != "http://box:7000" {
-		t.Errorf("scraper %T, url %q", st.Scraper, st.EngineURL())
+	if _, direct := st.Scraper.(*DirectClient); !direct || InlineText("openserp") || Hosted("openserp") || engineURL(st.Engine) != "http://box:7000" {
+		t.Errorf("scraper %T, url %q", st.Scraper, engineURL(st.Engine))
 	}
 	if got := st.Engine.(*OpenSERPClient).Engines; len(got) != 1 || got[0] != "google" {
 		t.Errorf("engines = %v", got)

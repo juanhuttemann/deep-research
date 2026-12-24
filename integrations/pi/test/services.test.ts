@@ -125,6 +125,13 @@ test("an OpenSERP that fails is not offered a SearXNG in its place", () => {
 
 // A degoog's SearXNG-compatible API is a SearXNG to drsh, and is offered one
 // when it is down: the host's name is not the engine's.
+test("a SearXNG that a fallback covers for is not offered the setup", () => {
+	const line = "search   unreachable: cannot reach SearXNG at http://localhost:8888 (connection refused)";
+	assert.equal(searchProblem(`! ${line}; a run searches with degoog instead\n✓ fallback degoog at http://localhost:4444 answered (9 results)`), undefined);
+	assert.match(searchProblem(`✗ ${line}\n✗ fallback degoog unreachable: cannot reach degoog at http://localhost:4444 (connection refused)`) ?? "", /search does not work/);
+	assert.equal(refusedEngines("! search   rate-limited: http://localhost:8888: no results, and its engines did not answer: a (b); a run searches with degoog instead"), undefined);
+});
+
 test("a SearXNG at an address named degoog is still offered the setup", () => {
 	for (const detail of [
 		"unreachable: cannot reach SearXNG at http://localhost:8888 (connection refused)",

@@ -313,6 +313,8 @@ func TestSearchScreensFit80Columns(t *testing.T) {
 		"exa key":          driveSvc(t, moveTo(t, start(public, true, false), "exa"), enterKey, enterKey),
 		"firecrawl address": driveSvc(t, moveTo(t, start(public, false, true), "firecrawl"),
 			enterKey),
+		"fallback":         driveSvc(t, atFallback(t, ownSearXNG), size),
+		"searxng fallback": driveSvc(t, atSearXNGFallback(t, Services{SearXNGURL: "auto"}), size),
 	}
 	for name, m := range screens {
 		view := m.View().Content
@@ -397,5 +399,87 @@ func TestOpenSERPAsksOnlyItsAddress(t *testing.T) {
 	again := NewServices(svcOpts(s, true, false))
 	if it, _ := again.list.selected(); it.id != "openserp" {
 		t.Errorf("rerun starts on %q", it.id)
+	}
+}
+
+// atFallback is the search step with cur's own SearXNG kept, on to the
+// fallback's.
+func atFallback(t *testing.T, cur Services) ServicesModel {
+	t.Helper()
+	o := svcOpts(cur, true, false)
+	o.Fallback = true
+	m := driveSvc(t, driveSvc(t, NewServices(o), enterKey), enterKey)
+	if m.step != svcFallback {
+		t.Fatalf("step %d, want the fallback's", m.step)
+	}
+	return m
+}
+
+// The optional fallback step: none by default, one engine with its address,
+// and a longer list from config.yaml left alone by Enter.
+func TestFallbackStep(t *testing.T) {
+	own := Services{Engine: "searxng", SearXNGURL: "http://box:8888", Scraper: "direct"}
+	if s, ok := driveSvc(t, atFallback(t, own), enterKey).Result(); !ok || s.Fallback != "" || s.FallbackAsked {
+		t.Errorf("Enter chose %+v, %v", s, ok)
+	}
+	m := driveSvc(t, moveTo(t, atFallback(t, own), "degoog"), enterKey)
+	if m.step != svcDegoogURL {
+		t.Fatalf("step %d, want degoog's address", m.step)
+	}
+	m.input.SetValue("http://dg:4444/")
+	s, ok := driveSvc(t, m, enterKey).Result()
+	if !ok || s.Engine != "searxng" || s.Fallback != "degoog" || s.DegoogURL != "http://dg:4444" || !s.FallbackAsked || !s.FallbackURL {
+		t.Errorf("degoog behind SearXNG: %+v, %v", s, ok)
+	}
+}
+
+func TestFallbackStepKeepsALongerList(t *testing.T) {
+	long := Services{Engine: "searxng", SearXNGURL: "http://box:8888", Scraper: "direct", Fallback: "degoog,openserp"}
+	if s, ok := driveSvc(t, atFallback(t, long), enterKey).Result(); !ok || s.Fallback != "degoog,openserp" || s.FallbackAsked {
+		t.Errorf("a list: %+v, %v", s, ok)
+	}
+	if s, ok := driveSvc(t, moveTo(t, atFallback(t, long), ""), enterKey).Result(); !ok || s.Fallback != "" || !s.FallbackAsked {
+		t.Errorf("cleared: %+v, %v", s, ok)
+	}
+}
+
+// atSearXNGFallback is the address of a SearXNG behind a degoog, with cur's
+// SearXNG setting.
+func atSearXNGFallback(t *testing.T, cur Services) ServicesModel {
+	t.Helper()
+	cur.Engine, cur.DegoogURL, cur.Scraper = "degoog", "http://dg:4444", "direct"
+	m := driveSvc(t, moveTo(t, atFallback(t, cur), "searxng"), enterKey)
+	if m.step != svcSearXNGURL {
+		t.Fatalf("step %d, want SearXNG's address", m.step)
+	}
+	return m
+}
+
+// The public instances can be the fallback, but only where auto is written:
+// the picker cleared one from config.yaml, and refused it typed. As the first
+// engine they have their own row, and "my own SearXNG" still wants an address.
+func TestSearXNGFallbackTakesAuto(t *testing.T) {
+	written := atSearXNGFallback(t, Services{SearXNGURL: "auto"})
+	if got := written.input.Value(); got != "auto" {
+		t.Errorf("a written auto is offered as %q", got)
+	}
+	unset := atSearXNGFallback(t, Services{SearXNGURL: "auto", SearXNGUnset: true})
+	if got := unset.input.Value(); got != "" {
+		t.Errorf("an unset address is offered as %q", got)
+	}
+	if m := driveSvc(t, unset, enterKey); m.step != svcSearXNGURL || m.err == nil {
+		t.Errorf("Enter on an empty address went on to step %d, %v", m.step, m.err)
+	}
+	unset.input.SetValue("AUTO")
+	for name, m := range map[string]ServicesModel{"kept": written, "typed": unset} {
+		s, ok := driveSvc(t, m, enterKey).Result()
+		if !ok || s.Fallback != "searxng" || s.SearXNGURL != "auto" || s.SearXNGUnset || !s.FallbackAsked || !s.FallbackURL {
+			t.Errorf("%s: %+v, %v", name, s, ok)
+		}
+	}
+	own := driveSvc(t, moveTo(t, NewServices(svcOpts(public, true, false)), "own"), enterKey)
+	own.input.SetValue("auto")
+	if m := driveSvc(t, own, enterKey); m.step != svcSearXNGURL || m.err == nil {
+		t.Errorf("my own SearXNG took auto: step %d, %v", m.step, m.err)
 	}
 }

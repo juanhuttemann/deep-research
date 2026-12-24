@@ -72,35 +72,43 @@ type leads struct {
 // search again; a changed --domains list searches anew, or open-web results
 // would plan a run confined to other sites. The clarifier's search is the
 // same one, so a plan after it searches nothing more.
-func (a *impl) planLeadsBlock(ctx context.Context, question string) string {
-	return leadsBlock(a.checkedLeads(ctx, question))
+//
+// A search that a setting to fix ended, with other engines to ask, is an
+// error: the run would stop at it too, after a plan from memory was paid for.
+func (a *impl) planLeadsBlock(ctx context.Context, question string) (string, error) {
+	l, err := a.checkedLeads(ctx, question)
+	return leadsBlock(l), err
 }
 
 // questionLeads are the question's search results, from the cache or
 // searched now within leadsWait with status shown; nil when there is no web search or both
-// searches failed. GitHub is not asked here: the clarifier does not need it,
+// searches failed, with an error only for a setting to fix
+// (tools.SettingStopped). GitHub is not asked here: the clarifier does not need it,
 // and a --clarify-only process would spend the API's hourly allowance on
 // lookups its plan, a process of its own, makes again.
-func (a *impl) questionLeads(ctx context.Context, question, status string) *leads {
+func (a *impl) questionLeads(ctx context.Context, question, status string) (*leads, error) {
 	if a.searchTools == nil {
-		return nil
+		return nil, nil
 	}
 	key := leadsKey(question, a.searchTools.Domains)
 	if l, ok := a.cachedLeads(key); ok {
-		return l
+		return l, nil
 	}
 	sctx, cancel := context.WithTimeout(ctx, leadsWait)
 	defer cancel()
 	a.log(status)
 	l, err := a.gatherLeads(sctx, flat(question))
+	if tools.SettingStopped(err) {
+		return nil, err
+	}
 	if err != nil {
 		// A plan or a check from memory is what every run had before; a
 		// search that fails is no reason to have none.
 		a.log(fmt.Sprintf("going on without search results: %v", err))
-		return nil
+		return nil, nil
 	}
 	a.storeLeads(key, l)
-	return l
+	return l, nil
 }
 
 // checkedLeads are questionLeads with what GitHub says of the repositories
@@ -108,12 +116,12 @@ func (a *impl) questionLeads(ctx context.Context, question, status string) *lead
 // The searches and the lookups share one leadsWait, as they did when the
 // plan made both: the plan must not wait twice as long when nothing was
 // searched before it.
-func (a *impl) checkedLeads(ctx context.Context, question string) *leads {
+func (a *impl) checkedLeads(ctx context.Context, question string) (*leads, error) {
 	sctx, cancel := context.WithTimeout(ctx, leadsWait)
 	defer cancel()
-	l := a.questionLeads(sctx, question, "searching the question to plan from today's web")
+	l, err := a.questionLeads(sctx, question, "searching the question to plan from today's web")
 	if l == nil || l.checked {
-		return l
+		return l, err
 	}
 	// The cached results are the clarifier's too: checked on a copy, so a
 	// reader of the cache never sees them half-annotated.
@@ -121,7 +129,7 @@ func (a *impl) checkedLeads(ctx context.Context, question string) *leads {
 	a.checkRepos(sctx, c)
 	c.checked = true
 	a.storeLeads(leadsKey(question, a.searchTools.Domains), c)
-	return c
+	return c, nil
 }
 
 func leadsKey(question string, domains []string) string {
@@ -141,7 +149,8 @@ func (a *impl) cachedLeads(key string) (*leads, bool) {
 }
 
 // gatherLeads runs the question's search and its status search at once.
-// Either search alone is enough to plan from.
+// Either search alone is enough to plan from, unless the other ended on a
+// setting to fix.
 func (a *impl) gatherLeads(ctx context.Context, question string) (*leads, error) {
 	var found, status []tools.SearchResult
 	var errFound, errStatus error
@@ -149,6 +158,11 @@ func (a *impl) gatherLeads(ctx context.Context, question string) (*leads, error)
 	wg.Go(func() { found, errFound = a.searchTools.Leads(ctx, question, planLeads) })
 	wg.Go(func() { status, errStatus = a.searchTools.Leads(ctx, question+statusTerms, planLeads) })
 	wg.Wait()
+	for _, err := range []error{errFound, errStatus} {
+		if tools.SettingStopped(err) {
+			return nil, err
+		}
+	}
 	if errFound != nil && errStatus != nil {
 		return nil, errFound
 	}

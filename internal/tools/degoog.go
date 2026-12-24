@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -89,6 +90,9 @@ func (c *DegoogClient) search(ctx context.Context, query string) ([]SearchResult
 			// one the reader has in mind.
 			return nil, fmt.Errorf("degoog at %s: %w", c.Address(), he)
 		}
+		if m, ok := errors.AsType[*misread](err); ok {
+			return nil, m.at("degoog at "+c.Address(), err, errNotDegoog)
+		}
 		return nil, err
 	}
 	if data.Results == nil || data.Timings == nil {
@@ -134,6 +138,9 @@ func degoogEmpty(timings []degoogTiming) error {
 		default:
 			e.engines = append(e.engines, fmt.Sprintf("%s (%s)", t.Name, t.why()))
 			e.limited = e.limited || t.Status == "rate_limited"
+			if slices.Contains([]string{"blocked", "captcha", "interstitial"}, t.Status) {
+				e.refused++
+			}
 		}
 	}
 	if !web {

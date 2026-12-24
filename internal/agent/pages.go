@@ -30,7 +30,7 @@ func searchDetail(query string, res *tools.SearchResults) *ResearchDetail {
 		Known:    res.Known,
 	}
 	for i, f := range res.Findings {
-		det.Findings[i] = Finding{Query: query, Title: f.Title, Content: f.Content, URL: f.URL, Confidence: f.Confidence, Reader: f.Reader, Links: f.Links, ImageLinks: f.ImageLinks}
+		det.Findings[i] = Finding{Query: query, Title: f.Title, Content: f.Content, URL: f.URL, Confidence: f.Confidence, Reader: f.Reader, SearchEngine: res.Backend, Links: f.Links, ImageLinks: f.ImageLinks}
 	}
 	return det
 }
@@ -66,11 +66,14 @@ func (a *impl) searchOrNamed(ctx context.Context, query string, terms []string) 
 	if ctx.Err() != nil || errors.Is(err, tools.ErrSearchConfig) {
 		return det, err
 	}
-	why := "nothing on the subject"
+	var why string
 	if err != nil {
-		why = tools.SearchStatus(err)
+		why = a.searchTools.FailedLabel(err)
+		a.logFailures(ctx, err)
+	} else {
+		why = fmt.Sprintf("%-9s nothing on the subject", res.Engine)
 	}
-	a.searchTools.LogIn(ctx, fmt.Sprintf("  %-9s %s · model suggesting URLs to fetch", a.searchTools.Engine.Name(), why))
+	a.searchTools.LogIn(ctx, "  "+why+" · model suggesting URLs to fetch")
 	named := a.readNamed(ctx, query, a.searchTools.Domains)
 	if named == nil {
 		return det, err
@@ -86,6 +89,18 @@ func (a *impl) searchOrNamed(ctx context.Context, query string, terms []string) 
 		named.Known = append(det.Known, named.Known...)
 	}
 	return named, nil
+}
+
+// logFailures says why each engine of a search with fallbacks failed, before
+// URLs the model suggests stand in for it: once one loads, the search's own
+// error is shown nowhere else. What an engine rests for is said once, also when
+// planning's search met it: its own line there was a passing status.
+func (a *impl) logFailures(ctx context.Context, err error) {
+	for _, f := range tools.EngineFailures(err) {
+		if f.Tell() {
+			a.searchTools.LogIn(ctx, fmt.Sprintf("  %s failed: %v", f.Engine, f.Err))
+		}
+	}
 }
 
 // readNamed asks the model for pages that answer query and reads them, nil

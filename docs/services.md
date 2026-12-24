@@ -515,6 +515,29 @@ DEEP_RESEARCH_SEARCH_ENGINE=brave
 BRAVE_API_KEY=...
 ```
 
+## Using a second engine when the first is refused
+
+A search engine you host can be refused by the sites it asks, often for minutes
+or hours. With a second one running, drsh can go on there. For SearXNG with
+[degoog](#using-degoog-instead-of-searxng) behind it, put both in `config.yaml`:
+
+```yaml
+search_engine: searxng
+searxng_url: http://localhost:8888
+search_fallback: degoog
+degoog_url: http://localhost:4444
+```
+
+Then run `drsh doctor`: it has a `search` line for SearXNG and a `fallback` line
+for degoog. If SearXNG is refused and degoog answers, the `search` line is a
+warning that names degoog as the engine a run uses.
+
+Both ask search sites from the same address, so a site that refuses one may
+refuse the other. It helps most when they ask different sites, or when one is
+[OpenSERP](#using-openserp-instead-of-searxng), which uses a browser. Which
+failures count, and how long an engine rests:
+[Falling back to another engine](configuration.md#falling-back-to-another-engine).
+
 ## Reading PDFs with LiteParse (optional)
 
 Out of the box, the built-in reader (`scraper: direct`, `--revisit`, and the

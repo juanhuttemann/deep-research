@@ -524,7 +524,8 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
   `attempts`, `judged`, `asked` and `seconds`.
 - `throttle`: a concurrency limit changed: `resource`, `from`, `to`,
   `reason` (`rate-limited`, `recovered`, `saved`), `retry_after_ms`,
-  `since_s` ([Rate limits](configuration.md#rate-limits)).
+  `since_s`, and with `search_fallback` the `engine` whose search limit it is
+  ([Rate limits](configuration.md#rate-limits)).
 - `token`: the run's total `tokens` after each call, and `cost_usd` when
   the price is known (the `report` event carries both for the whole run).
 - `phase`, `subagent`, `search`, `read`, `verify`, `citation`, `report`,
@@ -538,7 +539,9 @@ Searches and scraping send no heartbeat; silence alone doesn't mean a hang.
 `--no-follow-ups=true`, and what it `implies`), and for counts `flag`,
 `max` and `min`. `search_source` is `off`, `public_searxng`,
 `configured_searxng`, `configured_degoog`, `configured_openserp`, `hosted` or
-`invalid`. Programs should offer settings from this list, not a copy.
+`invalid`; with a `search_fallback` it is the first engine's, and
+`search_fallback` lists the others in order. Programs should offer settings from
+this list, not a copy.
 
 [`integrations/pi`](../integrations/pi/README.md) is a [Pi](https://pi.dev)
 extension built on this contract (a `deep_research` tool), and
@@ -858,7 +861,10 @@ the review, which warns about overriding environment variables.
 - **Web search**: public SearXNG (default), local SearXNG in Docker, your
   own SearXNG, your own degoog, your own OpenSERP, Exa, Tavily, Brave, or none
   (the model suggests URLs; see
-  [When search fails](configuration.md#when-search-fails)).
+  [When search fails](configuration.md#when-search-fails)). `drsh setup search`
+  alone also offers a [fallback](configuration.md#falling-back-to-another-engine),
+  one engine to ask when that one fails; for several, use `--fallback`. For
+  SearXNG as the fallback, enter its address, or `auto` for public instances.
 - **Page extraction**: the built-in reader (default), none, Firecrawl
   self-hosted or hosted, Exa or Tavily.
 
@@ -872,6 +878,7 @@ drsh setup search --engine degoog --url http://localhost:4444
 drsh setup search --engine openserp --url http://localhost:7000
 echo "$EXA_KEY" | drsh setup search --engine exa --key-stdin
 drsh setup search --engine off                           # no web search
+drsh setup search --fallback degoog,openserp             # asked, in order, when the engine fails
 drsh setup scraper --scraper firecrawl --url http://localhost:3002
 echo "$FC_KEY" | drsh setup scraper --scraper firecrawl --url https://api.firecrawl.dev --key-stdin
 drsh setup scraper --scraper direct                      # the built-in page reader
@@ -881,6 +888,7 @@ drsh setup scraper --scraper none
 | Flag | Meaning |
 | ---- | ------- |
 | `--engine` | `setup search`: `searxng`, `degoog`, `openserp`, `exa`, `tavily`, `brave` or `off` |
+| `--fallback` | `setup search`: engines to ask, in order, when the first fails, or `off`; each needs its address or key saved already. Without `--engine`, the first engine stays |
 | `--scraper` | `setup scraper`: `direct`, `none`, `firecrawl`, `exa` or `tavily`; needs web search on |
 | `--url` | SearXNG address(es), degoog's, OpenSERP's or Firecrawl's |
 | `--key-stdin` | read the service's key from stdin (a degoog needs one only when it protects its search routes) |
@@ -977,7 +985,9 @@ search backend, the scraper, what reads PDFs (running `lit --version` if
 [services.md](services.md#rendering-script-built-pages-with-a-local-browser-optional)),
 and each `--mode`'s request budget. A model on your own machine or network
 also gets a [`context` line](#the-context-line). `--domains` checks sites too; `--only search` checks search
-alone.
+alone. Each engine in `search_fallback` gets a `fallback` line and one query,
+which a hosted engine charges for. One without its address or key is `✗`, as no
+run starts with it, and the others are still checked.
 
 `--images` and `--only vision` tell you whether the model can be used with
 `--images on` while `report_images` is off. `--images` adds the image check to
@@ -992,7 +1002,8 @@ Lines are `✓` (fine), `!` (works, at lower quality) or `✗` (broken), with an
 `→` fix. It warns about a search returning nothing, about no scraper behind
 SearXNG, degoog, OpenSERP or Brave, about public SearXNG (which often refuses later
 searches), about a local model's context, and about a stale `config/config.yaml` or `.env` in the working
-directory. It ends with `ready to run`, or exits non-zero.
+directory. A search engine that fails while a fallback answers is a warning
+too. It ends with `ready to run`, or exits non-zero.
 
 ### The `context` line
 

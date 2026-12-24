@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/joho/godotenv"
@@ -34,14 +35,20 @@ const (
 // searxng, degoog, openserp, exa, tavily, brave or off; SearXNGURL "auto" or
 // one or more URLs; DegoogURL and OpenSERPURL one URL;
 // Scraper direct, none, firecrawl, exa or tavily, or "" when nothing chose one.
+//
+// Fallback is the engines asked when Engine fails, comma-separated; "off"
+// clears it, and "" leaves it as it is.
 type SearchSettings struct {
-	Engine, SearXNGURL, DegoogURL, OpenSERPURL, Scraper, FirecrawlURL string
+	Engine, Fallback, SearXNGURL, DegoogURL, OpenSERPURL, Scraper, FirecrawlURL string
+	// SearXNGSet says that SearXNGURL was chosen: an "auto" can also be only
+	// what an unset one reads as, which is no address for a fallback.
+	SearXNGSet bool
 }
 
 // Search is the search a run on c uses, in the words setup writes. An empty
 // scraper with a Firecrawl address is Firecrawl, as the run reads it.
 func (c Config) Search() SearchSettings {
-	s := SearchSettings{Engine: strings.ToLower(c.SearchEngine), SearXNGURL: c.SearXNGURL, DegoogURL: c.DegoogURL, OpenSERPURL: c.OpenSERPURL,
+	s := SearchSettings{Engine: strings.ToLower(c.SearchEngine), Fallback: c.SearchFallback, SearXNGURL: c.SearXNGURL, DegoogURL: c.DegoogURL, OpenSERPURL: c.OpenSERPURL,
 		Scraper: strings.ToLower(c.Scraper), FirecrawlURL: c.FirecrawlURL}
 	if s.Engine == "" {
 		s.Engine = "searxng"
@@ -54,6 +61,17 @@ func (c Config) Search() SearchSettings {
 		s.Scraper = ServiceFirecrawl
 	}
 	return s
+}
+
+// Uses reports whether a run on s searches with engine, first or as a
+// fallback.
+func (s SearchSettings) Uses(engine string) bool {
+	return s.Engine == engine || s.Engine != "off" && slices.Contains(agent.FallbackNames(s.Fallback, s.Engine), engine)
+}
+
+// fallbackList is a search_fallback as a run asks it (agent.FallbackNames).
+func fallbackList(list, engine string) string {
+	return strings.Join(agent.FallbackNames(list, engine), ",")
 }
 
 // searchSetting is one key setup writes, with the environment variables that
@@ -70,12 +88,14 @@ type searchSetting struct {
 var searchSettings = []searchSetting{
 	{"search_engine", nil, func(s SearchSettings) string { return s.Engine },
 		func(SearchSettings) bool { return true }},
+	{"search_fallback", nil, func(s SearchSettings) string { return s.Fallback },
+		func(s SearchSettings) bool { return s.Engine != "off" }},
 	{"searxng_url", []string{"SEARXNG_URL"}, func(s SearchSettings) string { return s.SearXNGURL },
-		func(s SearchSettings) bool { return s.Engine == "searxng" }},
+		func(s SearchSettings) bool { return s.Uses("searxng") }},
 	{"degoog_url", []string{"DEGOOG_URL"}, func(s SearchSettings) string { return s.DegoogURL },
-		func(s SearchSettings) bool { return s.Engine == ServiceDegoog }},
+		func(s SearchSettings) bool { return s.Uses(ServiceDegoog) }},
 	{"openserp_url", []string{"OPENSERP_URL"}, func(s SearchSettings) string { return s.OpenSERPURL },
-		func(s SearchSettings) bool { return s.Engine == EngineOpenSERP }},
+		func(s SearchSettings) bool { return s.Uses(EngineOpenSERP) }},
 	{"scraper", nil, func(s SearchSettings) string { return s.Scraper },
 		func(s SearchSettings) bool { return s.Engine != "off" }},
 	{"firecrawl_url", []string{"FIRECRAWL_URL"}, func(s SearchSettings) string { return s.FirecrawlURL },
@@ -218,7 +238,7 @@ func firstOf(vars map[string]string, names []string) string {
 // InEffect is s as a run in this environment uses it once saved: a setting a
 // variable sets has that value, as in WithSearch.
 func (s SearchSettings) InEffect() SearchSettings {
-	dst := map[string]*string{"search_engine": &s.Engine, "searxng_url": &s.SearXNGURL, "degoog_url": &s.DegoogURL, "openserp_url": &s.OpenSERPURL,
+	dst := map[string]*string{"search_engine": &s.Engine, "search_fallback": &s.Fallback, "searxng_url": &s.SearXNGURL, "degoog_url": &s.DegoogURL, "openserp_url": &s.OpenSERPURL,
 		"scraper": &s.Scraper, "firecrawl_url": &s.FirecrawlURL}
 	for _, st := range searchSettings {
 		if _, v, ok := firstSet(st.key, st.env...); ok {
@@ -242,29 +262,7 @@ func (c Config) WithSearch(s SearchSettings, keys map[string]auth.Credential, st
 	// configuration did not load, and the check then went to another engine
 	// than the run.
 	s = s.InEffect()
-	for _, st := range searchSettings {
-		v := st.get(s)
-		if v == "" {
-			continue
-		}
-		switch st.key {
-		case "search_engine":
-			c.SearchEngine = v
-		case "searxng_url":
-			c.SearXNGURL = v
-		case "degoog_url":
-			c.DegoogURL = v
-		case "openserp_url":
-			c.OpenSERPURL = v
-		case "scraper":
-			c.Scraper = v
-		case "firecrawl_url":
-			c.FirecrawlURL = v
-		}
-	}
-	if strings.EqualFold(c.SearXNGURL, "off") || strings.EqualFold(c.SearXNGURL, "none") {
-		c.SearXNGURL = ""
-	}
+	c.setSearch(s)
 	for _, sv := range c.serviceSlots() {
 		*sv.dst = c.ServiceFallbackKey(sv.name, sv.baseURL)
 		if !c.usesService(sv.name) {
@@ -279,6 +277,36 @@ func (c Config) WithSearch(s SearchSettings, keys map[string]auth.Credential, st
 		}
 	}
 	return c, nil
+}
+
+// setSearch sets each setting s has; one it leaves empty stays.
+func (c *Config) setSearch(s SearchSettings) {
+	for _, st := range searchSettings {
+		v := st.get(s)
+		if v == "" {
+			continue
+		}
+		switch st.key {
+		case "search_engine":
+			c.SearchEngine = v
+		case "search_fallback":
+			c.SearchFallback = fallbackList(v, s.Engine)
+		case "searxng_url":
+			c.SearXNGUnset = c.SearXNGUnset && !s.SearXNGSet && strings.EqualFold(v, "auto")
+			c.SearXNGURL = v
+		case "degoog_url":
+			c.DegoogURL = v
+		case "openserp_url":
+			c.OpenSERPURL = v
+		case "scraper":
+			c.Scraper = v
+		case "firecrawl_url":
+			c.FirecrawlURL = v
+		}
+	}
+	if strings.EqualFold(c.SearXNGURL, "off") || strings.EqualFold(c.SearXNGURL, "none") {
+		c.SearXNGURL = ""
+	}
 }
 
 // draftKey is the key a service gets in a draft: the one typed in setup when
@@ -323,7 +351,7 @@ func (c Config) usesService(name string) bool {
 	// Brave and degoog read no pages: either as the scraper is refused for
 	// that, not after a key nothing would use was resolved.
 	reads := name != ServiceBrave && name != ServiceDegoog
-	return s.Engine != "off" && (s.Engine == name || (s.Scraper == name && reads))
+	return s.Engine != "off" && (s.Uses(name) || (s.Scraper == name && reads))
 }
 
 // Override is an environment variable that wins over what setup saves.

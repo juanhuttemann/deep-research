@@ -135,6 +135,9 @@ const EnvTemplate = `# Environment overrides for deep-research, for CI and one-o
 # the pages unless DEEP_RESEARCH_SCRAPER=none:
 # DEEP_RESEARCH_SEARCH_ENGINE=brave
 # BRAVE_API_KEY=
+# Other engines to ask, in order, when that one is refused or down; each needs
+# its own address or key. Unset, none is asked:
+# DEEP_RESEARCH_SEARCH_FALLBACK=degoog,openserp
 # LiteParse's lit command reads PDFs, whatever the scraper (docs/services.md):
 # LITEPARSE_PATH=lit
 # A local Chromium-family browser renders pages only scripts fill in
@@ -385,7 +388,10 @@ func applyEnvDefaults(cfg *Config, v *viper.Viper, sel auth.Selection) {
 	}
 	// Public instances out of the box ("auto"); "off" is the model-as-search
 	// mode that used to be the default, kept for runs that want no search.
-	cfg.SearXNGURL = pick("searxng_url", "", "auto", "SEARXNG_URL")
+	cfg.SearXNGURL = pick("searxng_url", "", "", "SEARXNG_URL")
+	if cfg.SearXNGURL == "" {
+		cfg.SearXNGURL, cfg.SearXNGUnset = "auto", true
+	}
 	if strings.EqualFold(cfg.SearXNGURL, "off") || strings.EqualFold(cfg.SearXNGURL, "none") {
 		cfg.SearXNGURL = ""
 	}
@@ -397,6 +403,8 @@ func applyEnvDefaults(cfg *Config, v *viper.Viper, sel auth.Selection) {
 	if cfg.SearchEngine == "none" {
 		cfg.SearchEngine = "off"
 	}
+	// A YAML list reads as no string (see openserp_engines below).
+	cfg.SearchFallback = fallbackList(pick("search_fallback", "", strings.Join(v.GetStringSlice("search_fallback"), ",")), cfg.SearchEngine)
 	cfg.Scraper = strings.ToLower(pick("scraper", "", ""))
 	cfg.ExaAPIKey = pick("exa_api_key", "", "", "EXA_API_KEY")
 	cfg.TavilyAPIKey = pick("tavily_api_key", "", "", "TAVILY_API_KEY")
@@ -1232,7 +1240,7 @@ func Fingerprint() string {
 var strayKeys = []string{
 	"DEEP_RESEARCH_", "SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY",
 	"DEGOOG_URL", "DEGOOG_API_KEY", "degoog_url", "OPENSERP_URL", "openserp_url", "openserp_engines",
-	"sources_per_topic", "searxng_url", "firecrawl_url", "model_call_timeout", "search_engine",
+	"sources_per_topic", "searxng_url", "firecrawl_url", "model_call_timeout", "search_engine", "search_fallback",
 }
 
 // StrayFiles lists the working directory's config/config.yaml and .env when

@@ -2,6 +2,7 @@ package tools
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -37,20 +38,119 @@ func WithSearchObserver(ctx context.Context, o SearchObserver) context.Context {
 // HTML fallback or another instance that answered. A site refusing a page
 // read is that site's, not the engine's capacity, and never comes through
 // here.
-func (s *SearchTools) engineSearch(ctx context.Context, query string, domains []string) ([]SearchResult, error) {
+//
+// With a fallback, each engine it is asked of is one such query. The engine
+// returned is the one that answered, or the last that failed.
+func (s *SearchTools) engineSearch(ctx context.Context, query string, domains []string) ([]SearchResult, Searcher, error) {
+	if s.chain != nil {
+		return s.chainSearch(ctx, query, domains)
+	}
+	res, err := s.searchOn(ctx, nil, s.Engine, s.Limiter, query, domains)
+	return res, s.Engine, err
+}
+
+// turn is how a query to an engine of a chain waits for the engine's limit.
+type turn struct {
+	// wait ends once the engine is benched.
+	wait context.Context
+	// moveOn has it give up on a pause (pausedError): there is another engine
+	// to ask meanwhile.
+	moveOn bool
+}
+
+// pausedError is a request not sent because a 429 holds the engine's searches
+// and there is another engine to ask. Waited out, a SearXNG's Retry-After of a
+// minute, before its HTML page could be asked too, took longer than all the
+// planner's searches may.
+type pausedError struct {
+	left   time.Duration
+	public bool // the engine is the public SearXNG instances
+	// after is what the instances asked before it answered, "" for none.
+	after string
+}
+
+func (e *pausedError) Error() string {
+	msg := fmt.Sprintf("its rate limit holds searches for another %s", max(e.left.Round(time.Second), time.Second))
+	if e.after != "" {
+		msg = e.after + "; " + msg
+	}
+	return msg
+}
+
+// paused is the pause that t's query gives up on, nil to wait or go ahead.
+func (t *turn) paused(lim *limit.Limiter) error {
+	if t == nil || !t.moveOn {
+		return nil
+	}
+	if left := lim.Paused(); left > 0 {
+		return &pausedError{left: left}
+	}
+	return nil
+}
+
+// acquire is a slot of lim for a request of t's query, whose own context is
+// ctx. The error of a query whose engine was benched meanwhile says so.
+func (t *turn) acquire(ctx context.Context, lim *limit.Limiter) (*limit.Slot, error) {
+	if t == nil {
+		return lim.Acquire(ctx) // a nil limiter admits at once
+	}
+	if err := t.paused(lim); err != nil {
+		return nil, err
+	}
+	wait, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(t.wait, cancel)()
+	slot, err := lim.Acquire(wait)
+	if err != nil && ctx.Err() == nil {
+		// The engine's gate has why it was benched.
+		if _, benched := dispatch(ctx, func() bool { return false }); benched != nil {
+			return nil, benched
+		}
+	}
+	if err != nil {
+		return nil, &queuedError{err: err}
+	}
+	return slot, nil
+}
+
+// queuedError is a request whose query ran out of time waiting for the limit:
+// it says nothing of the engine, which may be answering the ones before it.
+type queuedError struct{ err error }
+
+func (e *queuedError) Error() string { return "still waiting for its turn: " + e.err.Error() }
+func (e *queuedError) Unwrap() error { return e.err }
+
+// ProbeEngine is a query as a search with fallbacks makes it to one of its
+// engines, for a check of that engine alone. moveOn is whether another engine
+// comes after it: a run then does not wait out a 429 for a second request.
+func ProbeEngine(ctx context.Context, engine Searcher, query string, moveOn bool) ([]SearchResult, error) {
+	lim := limit.New(limit.Options{Name: "search", Ceiling: 1, Deferred: true})
+	res, err := (&SearchTools{}).searchOn(ctx, &turn{wait: ctx, moveOn: moveOn}, engine, lim, query, nil)
+	if FoundNothing(err) {
+		return nil, nil // a run's answer, for which it asks no other engine
+	}
+	return res, err
+}
+
+// searchOn is one query to engine under its limiter. t is how it waits for
+// the limit in a chain, nil outside one.
+func (s *SearchTools) searchOn(ctx context.Context, t *turn, engine Searcher, limiter *limit.Limiter, query string, domains []string) ([]SearchResult, error) {
 	began := time.Now()
-	slot, err := s.Limiter.Acquire(ctx) // a nil Limiter admits at once
+	slot, err := t.acquire(ctx, limiter)
 	if err != nil {
 		if o, ok := ctx.Value(observerKey{}).(SearchObserver); ok && o != nil {
 			o.SearchWaited(time.Since(began))
 		}
 		return nil, err
 	}
-	seen := &refusals{lim: s.Limiter, slot: slot}
+	seen := &refusals{lim: limiter, slot: slot, turn: t}
 	if slot != nil {
 		seen.queued = slot.Queued
 	}
-	res, err := searchIn(context.WithValue(ctx, refusalsKey{}, seen), s.Engine, query, domains)
+	res, err := searchIn(context.WithValue(ctx, refusalsKey{}, seen), engine, query, domains)
+	if t != nil {
+		err = inChain(err)
+	}
 	n, slot, queued, last, answered, sent, carried := seen.result()
 	switch {
 	case !sent && err != nil:
@@ -109,6 +209,7 @@ func (s *SearchTools) engineSearch(ctx context.Context, query string, domains []
 // request's 429 was not counted a success either.
 type refusals struct {
 	lim    *limit.Limiter
+	turn   *turn
 	mu     sync.Mutex
 	slot   *limit.Slot
 	n      int
@@ -127,6 +228,12 @@ type refusals struct {
 }
 
 type refusalsKey struct{}
+
+// inFallbacks reports whether ctx's query is one of a search with fallbacks.
+func inFallbacks(ctx context.Context) bool {
+	r, ok := ctx.Value(refusalsKey{}).(*refusals)
+	return ok && r.turn != nil
+}
 
 func (r *refusals) result() (n int, slot *limit.Slot, queued time.Duration, last limit.Outcome, answered, sent, carried bool) {
 	r.mu.Lock()
@@ -189,6 +296,10 @@ func admitRequest(ctx context.Context) error {
 		} else if r.answered {
 			last = r.last
 		}
+		if err := r.turn.paused(r.lim); err != nil {
+			r.mu.Unlock()
+			return err // the slot is settled with the query (searchOn)
+		}
 		old := r.slot
 		r.slot, r.answered, r.ok, r.carried = nil, false, false, false
 		r.mu.Unlock()
@@ -197,11 +308,11 @@ func admitRequest(ctx context.Context) error {
 			requeued(ctx)
 		}
 		began := time.Now()
-		slot, err := r.lim.Acquire(ctx)
+		slot, err := r.turn.acquire(ctx, r.lim)
 		r.mu.Lock()
 		r.slot = slot
 		if slot == nil {
-			// Cancelled while queued: the wait was real, and the query's
+			// Given up while queued: the wait was real, and the query's
 			// observation (engineSearch) carries it.
 			r.queued += time.Since(began)
 			r.mu.Unlock()
@@ -230,7 +341,22 @@ type readyKey struct{}
 // check and the decision are one step under the instance's own lock: made
 // apart, a rest another query's 429 set between them went unseen, and the
 // request went out into that 429's pause.
+//
+// A gate ctx already has is asked too: an instance is asked only while the
+// engine it belongs to may be (engineChain).
 func WithReady(ctx context.Context, gate func(send func() bool) (bool, error)) context.Context {
+	if outer, ok := ctx.Value(readyKey{}).(func(func() bool) (bool, error)); ok && outer != nil {
+		inner := gate
+		gate = func(send func() bool) (bool, error) {
+			var held error
+			sent, err := inner(func() bool {
+				ok, err := outer(send)
+				held = err
+				return ok
+			})
+			return sent, cmp.Or(err, held)
+		}
+	}
 	return context.WithValue(ctx, readyKey{}, gate)
 }
 
@@ -323,17 +449,14 @@ func observe(ctx context.Context, queued time.Duration, limited int) {
 	}
 }
 
-// EngineName is the engine as the search_engine setting spells it.
-func (s *SearchTools) EngineName() string { return s.engineName() }
-
-// EngineURL is where the engine answers, as the saved search limit is keyed:
+// engineURL is where the engine answers, as the saved search limit is keyed:
 // the SearXNG, degoog or OpenSERP without credentials or query, "auto" for the public
 // pool, and "" for a hosted API, which has one address.
-func (s *SearchTools) EngineURL() string {
-	if c, ok := s.Engine.(interface{ Address() string }); ok {
+func engineURL(e Searcher) string {
+	if c, ok := e.(interface{ Address() string }); ok {
 		return c.Address()
 	}
-	c, ok := s.Engine.(*SearXNGClient)
+	c, ok := e.(*SearXNGClient)
 	if !ok {
 		return ""
 	}

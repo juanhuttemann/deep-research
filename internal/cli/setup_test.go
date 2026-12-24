@@ -14,6 +14,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/auth"
 	"github.com/juanhuttemann/deep-research/internal/config"
 	"github.com/juanhuttemann/deep-research/internal/setup"
@@ -26,7 +27,7 @@ func setupEnv(t *testing.T) (dir, searxng string) {
 	dir, _ = loginEnv(t, "sk-good")
 	for _, k := range []string{"SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY", "DEGOOG_URL", "DEGOOG_API_KEY", "DEEP_RESEARCH_DEGOOG_URL", "DEEP_RESEARCH_DEGOOG_API_KEY",
 		"OPENSERP_URL", "DEEP_RESEARCH_OPENSERP_URL", "DEEP_RESEARCH_OPENSERP_ENGINES",
-		"DEEP_RESEARCH_SEARCH_ENGINE", "DEEP_RESEARCH_SCRAPER", "DEEP_RESEARCH_SEARXNG_URL", "DEEP_RESEARCH_FIRECRAWL_URL",
+		"DEEP_RESEARCH_SEARCH_ENGINE", "DEEP_RESEARCH_SEARCH_FALLBACK", "DEEP_RESEARCH_SCRAPER", "DEEP_RESEARCH_SEARXNG_URL", "DEEP_RESEARCH_FIRECRAWL_URL",
 		"DEEP_RESEARCH_EXA_API_KEY", "DEEP_RESEARCH_TAVILY_API_KEY", "DEEP_RESEARCH_BRAVE_API_KEY", "DEEP_RESEARCH_FIRECRAWL_API_KEY"} {
 		t.Setenv(k, "")
 		_ = os.Unsetenv(k)
@@ -978,5 +979,158 @@ func TestSetupChecksOpenSERPsNextEngine(t *testing.T) {
 	out, err := runLoginCLI(t, "", "setup", "search", "--engine", "openserp", "--url", srv.URL)
 	if err != nil || !strings.Contains(out, "OpenSERP at "+srv.URL+" answered (1 result)") {
 		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+// --fallback takes engines that have what they need already.
+func TestScriptedFallback(t *testing.T) {
+	_, searxng := setupEnv(t)
+	t.Setenv("SEARXNG_URL", searxng)
+	set := func(args ...string) (string, error) {
+		return runLoginCLI(t, "", append([]string{"setup", "search"}, args...)...)
+	}
+	for list, want := range map[string]string{"degoog": "needs degoog_url", "openserp": "needs openserp_url", "exa": "needs its key",
+		"bing": "want searxng", "searxng": "names no engine besides searxng", "": "names no engine"} {
+		if _, err := set("--fallback", list); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("--fallback %q: %v, want %q", list, err, want)
+		}
+	}
+	if _, err := set("--fallback", "off", "--url", "http://x:1"); err == nil || !strings.Contains(err.Error(), "--url goes with --engine") {
+		t.Errorf("--url: %v", err)
+	}
+}
+
+// It is checked and saved with the first engine left as it is; off clears it.
+func TestScriptedFallbackSaves(t *testing.T) {
+	dir, searxng := setupEnv(t)
+	t.Setenv("SEARXNG_URL", searxng)
+	t.Setenv("DEGOOG_URL", newDegoog(t, ""))
+	set := func(list string) (string, error) {
+		return runLoginCLI(t, "", "setup", "search", "--fallback", list)
+	}
+	out, err := set("degoog")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	cfg := readConfig(t, dir)
+	if !strings.Contains(cfg, `search_fallback: "degoog"`) || strings.Contains(cfg, "\nsearch_engine:") || strings.Contains(cfg, "\ndegoog_url:") {
+		t.Errorf("config.yaml:\n%s", cfg)
+	}
+	if !strings.Contains(out, "fallback") || !strings.Contains(out, ", then degoog (") {
+		t.Errorf("output:\n%s", out)
+	}
+	t.Setenv("DEGOOG_URL", "http://127.0.0.1:1")
+	if out, err := set("degoog"); err == nil || !strings.Contains(err.Error(), "nothing saved") {
+		t.Errorf("a fallback that does not answer was saved: %v\n%s", err, out)
+	}
+	if out, err := set("off"); err != nil || !strings.Contains(readConfig(t, dir), `search_fallback: "off"`) || strings.Contains(out, ", then") {
+		t.Errorf("off: %v\n%s", err, out)
+	}
+}
+
+// The list can be cleared while search is off, with no engine checked; naming
+// an engine then still says to turn search on.
+func TestFallbackOffWithSearchOff(t *testing.T) {
+	dir, _ := setupEnv(t)
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("search_engine: off\nsearch_fallback: degoog\ndegoog_url: http://127.0.0.1:1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runLoginCLI(t, "", "setup", "search", "--fallback", "degoog"); err == nil || !strings.Contains(err.Error(), "search is off") {
+		t.Errorf("naming one: %v", err)
+	}
+	out, err := runLoginCLI(t, "", "setup", "search", "--fallback", "off")
+	cfg := readConfig(t, dir)
+	if err != nil || strings.Contains(out, "checking:") || strings.Contains(cfg, "search_fallback: degoog") || !strings.Contains(cfg, "search_engine: off") {
+		t.Errorf("%v\n%s\nconfig.yaml:\n%s", err, out, cfg)
+	}
+}
+
+// searxng_url: off, the old way to turn search off, is no address for a
+// fallback, with --no-check too: the next run refused what was saved. auto is
+// one, since it was written on purpose.
+func TestScriptedFallbackNeedsASearXNGAddress(t *testing.T) {
+	dir, _ := setupEnv(t)
+	t.Setenv("DEGOOG_URL", "http://dg.example:4444")
+	path := filepath.Join(dir, "config.yaml")
+	for name, tc := range map[string]struct {
+		config string
+		args   []string
+		ok     bool
+	}{
+		"off":             {"search_engine: degoog\nsearxng_url: off\n", nil, false},
+		"none":            {"search_engine: degoog\nsearxng_url: none\n", nil, false},
+		"off, new engine": {"searxng_url: off\n", []string{"--engine", "degoog"}, false},
+		"unset":           {"search_engine: degoog\n", nil, false},
+		"auto":            {"search_engine: degoog\nsearxng_url: auto\n", nil, true},
+		"an address":      {"search_engine: degoog\nsearxng_url: http://box.example:8888\n", nil, true},
+	} {
+		if err := os.WriteFile(path, []byte(tc.config), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runLoginCLI(t, "", append([]string{"setup", "search", "--fallback", "searxng", "--no-check"}, tc.args...)...)
+		saved := readConfig(t, dir)
+		if tc.ok != (err == nil) || tc.ok != strings.Contains(saved, "search_fallback") || !tc.ok && (!strings.Contains(err.Error(), "needs searxng_url") || saved != tc.config) {
+			t.Errorf("%s: %v\n%s\nconfig.yaml:\n%s", name, err, out, saved)
+		}
+	}
+}
+
+// pickSearXNGFallback is setup search as a person goes through it: the degoog
+// of config.yaml kept, then SearXNG as its fallback, at the address typed.
+func pickSearXNGFallback(t *testing.T, st loginState, typed string) setup.Services {
+	t.Helper()
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	keys := []tea.Msg{enter, enter, tea.KeyPressMsg{Code: tea.KeyDown}, enter}
+	for _, r := range typed {
+		keys = append(keys, tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+	var m tea.Model = setup.NewServices(serviceOptions(st, currentServices(st), sections{search: true}))
+	for _, k := range append(keys, enter) {
+		m, _ = m.Update(k)
+	}
+	s, ok := m.(setup.ServicesModel).Result()
+	if !ok || s.Engine != "degoog" || s.Fallback != "searxng" {
+		t.Fatalf("picked %+v, %v; screen:\n%s", s, ok, m.View().Content)
+	}
+	return s
+}
+
+// An auto typed or kept for the fallback passes setup's check, which took it
+// for the default of an unset address, and runs once saved.
+func TestPickedPublicSearXNGFallback(t *testing.T) {
+	for name, tc := range map[string]struct{ config, typed string }{
+		"typed, none set before": {"", "auto"},
+		"typed over off":         {"searxng_url: off\n", "auto"},
+		"kept":                   {"searxng_url: auto\n", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, _ := setupEnv(t)
+			t.Setenv("OPENAI_API_KEY", "sk-good")
+			writeSetupFile(t, dir, "config.yaml", "search_engine: degoog\ndegoog_url: http://dg.example:4444\n"+tc.config)
+			st, err := loadLoginState(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			d := setupDraft{services: pickSearXNGFallback(t, st, tc.typed), asked: sections{search: true}}
+			full, _ := settings(d.services)
+			draft, err := checkedConfig(st).WithSearch(full, nil, st.store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// New asks no engine: it refuses a fallback with no address.
+			if _, err := agent.New(draft.Config); err != nil {
+				t.Errorf("the draft: %v", err)
+			}
+			if err := saveSetup(io.Discard, st, d); err != nil {
+				t.Fatal(err)
+			}
+			saved, err := loadLoginState(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := agent.New(checkedConfig(saved).Config); err != nil {
+				t.Errorf("once saved: %v\n%s", err, readConfig(t, dir))
+			}
+		})
 	}
 }
