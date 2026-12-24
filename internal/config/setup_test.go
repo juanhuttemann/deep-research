@@ -18,6 +18,7 @@ func clearSearchEnv(t *testing.T) {
 	t.Helper()
 	clearProviderEnv(t)
 	for _, k := range []string{"SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY", "DEGOOG_URL", "DEGOOG_API_KEY", "DEEP_RESEARCH_DEGOOG_URL", "DEEP_RESEARCH_DEGOOG_API_KEY",
+		"OPENSERP_URL", "DEEP_RESEARCH_OPENSERP_URL", "DEEP_RESEARCH_OPENSERP_ENGINES",
 		"DEEP_RESEARCH_SEARCH_ENGINE", "DEEP_RESEARCH_SCRAPER", "DEEP_RESEARCH_SEARXNG_URL", "DEEP_RESEARCH_FIRECRAWL_URL",
 		"DEEP_RESEARCH_EXA_API_KEY", "DEEP_RESEARCH_TAVILY_API_KEY", "DEEP_RESEARCH_BRAVE_API_KEY", "DEEP_RESEARCH_FIRECRAWL_API_KEY"} {
 		t.Setenv(k, "")
@@ -392,5 +393,43 @@ func TestDegoogKeyStaysWithItsAddress(t *testing.T) {
 	t.Setenv("DEGOOG_URL", "http://localhost:4444")
 	if cfg := loginIn(t, nil, creds); cfg.DegoogAPIKey != "" {
 		t.Errorf("resolved for a scraper: %q", cfg.DegoogAPIKey)
+	}
+}
+
+// TestOpenSERPSettingsThroughEveryChannel: OpenSERP's address and engine
+// order come from config.yaml, the order as a string or a list, and from the
+// environment, which wins. OPENSERP_ENGINES is not one of drsh's names.
+func TestOpenSERPSettingsThroughEveryChannel(t *testing.T) {
+	clearSearchEnv(t)
+	dir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", dir)
+	want := func(url, engines string) {
+		t.Helper()
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.OpenSERPURL != url || cfg.OpenSERPEngines != engines {
+			t.Errorf("url %q, engines %q; want %q, %q", cfg.OpenSERPURL, cfg.OpenSERPEngines, url, engines)
+		}
+	}
+	t.Setenv("OPENSERP_ENGINES", "yandex")
+	want("", "")
+	writeFile(t, filepath.Join(dir, "config.yaml"), "openserp_url: http://file:7000\nopenserp_engines: [bing, google]\n")
+	want("http://file:7000", "bing,google")
+	writeFile(t, filepath.Join(dir, "config.yaml"), "openserp_url: http://file:7000\nopenserp_engines: google,bing\n")
+	want("http://file:7000", "google,bing")
+	t.Setenv("DEEP_RESEARCH_OPENSERP_URL", "http://prefixed:7000")
+	t.Setenv("DEEP_RESEARCH_OPENSERP_ENGINES", "ecosia")
+	want("http://prefixed:7000", "ecosia")
+	t.Setenv("OPENSERP_URL", "http://env:7000")
+	want("http://env:7000", "ecosia")
+	// Setup's check asks where a run would.
+	cfg, err := Config{}.WithSearch(SearchSettings{Engine: "openserp", OpenSERPURL: "http://chosen:7000"}, nil, auth.Empty())
+	if err != nil || cfg.OpenSERPURL != "http://env:7000" {
+		t.Errorf("checked at %q, %v", cfg.OpenSERPURL, err)
+	}
+	if o := SearchOverrides(SearchSettings{Engine: "openserp", OpenSERPURL: "http://chosen:7000"}); len(o) != 1 || o[0].Var != "OPENSERP_URL" {
+		t.Errorf("overrides = %+v", o)
 	}
 }

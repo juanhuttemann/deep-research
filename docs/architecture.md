@@ -261,7 +261,8 @@ not limited this way, since they go to many different sites.
   call is never killed for being silent.
 - **Only a real 429 (or 529) counts.** A daily cap, a 401 or a 5xx says
   nothing about concurrency. Neither does a SearXNG or a degoog that answers 200
-  with its engines refused.
+  with its engines refused, nor an OpenSERP that passes on a search site's
+  CAPTCHA, as a 429 or not.
 - **A silent local server is not a rate limit, but it ends parallel calls.**
   When a server on the user's machine or network sends nothing for a whole
   attempt, the run drops to one model call at a time and the call is retried

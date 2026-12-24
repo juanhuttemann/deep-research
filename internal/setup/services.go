@@ -15,9 +15,10 @@ import (
 // Services is what setup asks about web search: the engine and the page
 // scraper, in config.yaml's words, plus what config.yaml does not hold.
 type Services struct {
-	Engine     string // searxng, degoog, exa, tavily, brave or off
+	Engine     string // searxng, degoog, openserp, exa, tavily, brave or off
 	SearXNGURL string // "auto", or one or more URLs
-	DegoogURL  string // one URL
+	// DegoogURL and OpenSERPURL are one URL each.
+	DegoogURL, OpenSERPURL string
 	// Docker is a local SearXNG that setup writes the Docker files for.
 	Docker       bool
 	Scraper      string // direct, none, firecrawl, exa or tavily; "" when nothing chose one
@@ -52,6 +53,7 @@ const (
 	svcEngine svcStep = iota
 	svcSearXNGURL
 	svcDegoogURL
+	svcOpenSERPURL
 	svcScraper
 	svcFirecrawlURL
 	svcKey
@@ -152,6 +154,8 @@ func (m ServicesModel) engineItems() []item {
 		{id: "own", title: "my own SearXNG", detail: "one address, or several separated by commas"},
 		{id: "degoog", title: "my own degoog",
 			detail: "self-hosted, free; asks several engines at once; to set up: docs/services.md"},
+		{id: "openserp", title: "my own OpenSERP",
+			detail: "self-hosted, free; searches in a real browser; to set up: docs/services.md"},
 		{id: "exa", title: "Exa", mark: m.opts.KeyMark("exa", m.opts.ExaURL),
 			detail: "hosted, about $0.007 a search, page text included; needs a key"},
 		{id: "tavily", title: "Tavily", mark: m.opts.KeyMark("tavily", m.opts.TavilyURL),
@@ -197,6 +201,8 @@ func (m ServicesModel) engineChosen(id string) (tea.Model, tea.Cmd) {
 		// Its key is asked only once it refuses a search (RunDegoogKey): most
 		// have none.
 		return m.ask(svcDegoogURL, "address: ", "http://localhost:4444", false, m.s.DegoogURL)
+	case "openserp":
+		return m.ask(svcOpenSERPURL, "address: ", "http://localhost:7000", false, m.s.OpenSERPURL)
 	case "off":
 		m.s.Engine, m.s.Docker = "off", false
 		return m.finish()
@@ -380,7 +386,7 @@ func (m ServicesModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.engineChosen(it.id)
 		}
 		return m.scraperChosen(it.id)
-	case svcSearXNGURL, svcDegoogURL, svcFirecrawlURL, svcKey:
+	case svcSearXNGURL, svcDegoogURL, svcOpenSERPURL, svcFirecrawlURL, svcKey:
 		if !enter(msg) {
 			var cmd tea.Cmd
 			m.input, cmd = m.input.Update(msg)
@@ -400,12 +406,18 @@ func (m ServicesModel) entered(v string) (tea.Model, tea.Cmd) {
 		}
 		m.s.Engine, m.s.SearXNGURL, m.s.Docker = "searxng", v, false
 		return m.afterEngine()
-	case svcDegoogURL:
+	case svcDegoogURL, svcOpenSERPURL:
 		if err := checkOneURL(v); err != nil {
 			m.err = err
 			return m, nil
 		}
-		m.s.Engine, m.s.DegoogURL, m.s.Docker = "degoog", strings.TrimRight(v, "/"), false
+		v = strings.TrimRight(v, "/")
+		m.s.Docker = false
+		if m.step == svcDegoogURL {
+			m.s.Engine, m.s.DegoogURL = "degoog", v
+		} else {
+			m.s.Engine, m.s.OpenSERPURL = "openserp", v
+		}
 		return m.afterEngine()
 	case svcFirecrawlURL:
 		if err := checkOneURL(v); err != nil {
@@ -502,6 +514,8 @@ func (m ServicesModel) heading() (title, about string) {
 		return "your SearXNG", "Its JSON API should be on; an instance without it is read through its result page."
 	case svcDegoogURL:
 		return "your degoog", "It needs at least one web engine, installed from its own store."
+	case svcOpenSERPURL:
+		return "your OpenSERP", "It asks DuckDuckGo, then Google; openserp_engines in config.yaml changes that."
 	case svcFirecrawlURL:
 		return "your Firecrawl", ""
 	}

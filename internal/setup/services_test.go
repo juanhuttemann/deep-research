@@ -379,3 +379,23 @@ func TestRefusedDegoogKeyIsAskedAgain(t *testing.T) {
 		t.Error("quitting would have lost the draft's key")
 	}
 }
+
+// TestOpenSERPAsksOnlyItsAddress: it has no key, and the degoog address set
+// before is left as it was.
+func TestOpenSERPAsksOnlyItsAddress(t *testing.T) {
+	m := driveSvc(t, moveTo(t, NewServices(svcOpts(Services{Engine: "degoog", DegoogURL: "http://dg:4444", SearXNGURL: "auto", Scraper: "direct"}, true, false)), "openserp"), enterKey)
+	m = driveSvc(t, m, append(typed("http://a:1,http://b:2"), enterKey)...)
+	if m.err == nil {
+		t.Error("two addresses were taken")
+	}
+	m.input.SetValue("http://box:7000/")
+	m = driveSvc(t, m, enterKey)
+	s, ok := m.Result()
+	if !ok || s.Engine != "openserp" || s.OpenSERPURL != "http://box:7000" || s.DegoogURL != "http://dg:4444" || len(s.Keys) != 0 {
+		t.Errorf("%+v, %v", s, ok)
+	}
+	again := NewServices(svcOpts(s, true, false))
+	if it, _ := again.list.selected(); it.id != "openserp" {
+		t.Errorf("rerun starts on %q", it.id)
+	}
+}

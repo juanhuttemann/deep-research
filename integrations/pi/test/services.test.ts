@@ -111,6 +111,18 @@ test("a degoog that fails is not offered a SearXNG in its place", () => {
 	assert.equal(searchProblem("! search   degoog at http://localhost:4444 answered (0 results)"), undefined);
 });
 
+test("an OpenSERP that fails is not offered a SearXNG in its place", () => {
+	for (const detail of [
+		"unreachable: cannot reach OpenSERP at http://localhost:7000 (connection refused)",
+		"unavailable: OpenSERP at http://localhost:7000: no results, and its engines did not answer: duckduckgo (captcha detected)",
+		"unavailable: OpenSERP request failed: context deadline exceeded",
+		"unavailable: decode OpenSERP response: unexpected EOF",
+		"search setting: search_engine openserp: set OPENSERP_URL",
+		"search setting: openserp_url: want one http:// or https:// address",
+	]) assert.equal(searchProblem(`✗ search   ${detail}`), undefined, detail);
+	assert.match(searchProblem("✗ search   unreachable: cannot reach SearXNG at http://openserp:7000 (host not found)") ?? "", /search does not work/);
+});
+
 // A degoog's SearXNG-compatible API is a SearXNG to drsh, and is offered one
 // when it is down: the host's name is not the engine's.
 test("a SearXNG at an address named degoog is still offered the setup", () => {

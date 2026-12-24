@@ -59,7 +59,7 @@ export function parseSearchSource(json: string): string | undefined {
 // choice and a query would spend its credit; an invalid setting is not a
 // SearXNG to set up (the run says what is wrong with it). A configured
 // SearXNG may be stopped: that one is checked (probeSearch). A degoog
-// (configured_degoog) may be too, but the offer sets up a SearXNG, which would
+// (configured_degoog) or an OpenSERP (configured_openserp) may be too, but the offer sets up a SearXNG, which would
 // replace the engine the user chose: the run says what is wrong with it.
 export function sourceProblem(source: string): string | undefined {
 	if (source === "off") return "search is off, so the model names pages from memory";
@@ -94,17 +94,17 @@ export function refusedNotice(engines: string): string {
 	return `${refusedText(engines)}\nWait a few minutes and try again, enable more engines in SearXNG's settings.yml, or choose another engine: drsh setup search`;
 }
 
-// degoogLine is a search line about a degoog, by where drsh's messages name
+// ownEngineLine is a search line about a degoog or an OpenSERP, by where drsh's messages name
 // the service: after the status, or as the setting that is wrong. The word
 // anywhere in the line is not enough: a SearXNG's address can hold it
 // (http://degoog:4444).
-const degoogLine = /^(?:[a-z -]+: )?(?:cannot reach degoog at |degoog (?:at|request) |(?:create|decode) degoog |search_engine degoog:|degoog_url:)/;
+const ownEngineLine = /^(?:[a-z -]+: )?(?:cannot reach (?:degoog|OpenSERP) at |(?:degoog|OpenSERP) (?:at|request) |(?:create|decode) (?:degoog|OpenSERP) |search_engine (?:degoog|openserp):|(?:degoog|openserp)_url:)/;
 
 // searchProblem is why search has nothing of its own, read from drsh
 // doctor's search line, or undefined where it has: a SearXNG or a hosted
 // service (Exa, Tavily, Brave, with its key) that answered. No search line (a
-// doctor that did not get that far) offers nothing, nor does a degoog that
-// failed (see sourceProblem): the line names it, with its own fix.
+// doctor that did not get that far) offers nothing, nor does a degoog
+// or an OpenSERP that failed (see sourceProblem): the line names it, with its own fix.
 export function searchProblem(doctor: string): string | undefined {
 	const m = doctor.match(/^([✓✗!]) search[ \t]*(.*)$/m);
 	if (!m) return undefined;
@@ -112,7 +112,7 @@ export function searchProblem(doctor: string): string | undefined {
 	if (mark === "✓" && detail.startsWith("off")) return "search is off, so the model names pages from memory";
 	if (mark === "✓") return undefined;
 	if (mark === "!" && /public instance/.test(detail)) return "it uses public SearXNG instances, which often refuse a run's searches";
-	if (degoogLine.test(detail)) return undefined;
+	if (ownEngineLine.test(detail)) return undefined;
 	return `search does not work (${detail})`;
 }
 

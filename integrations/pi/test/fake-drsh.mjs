@@ -20,10 +20,10 @@ const reports = flag("reports") ?? ".";
 
 // FAKE_SEARCH picks where searches go (settings' search_source) and
 // doctor's search line: public instances, off, a configured SearXNG that
-// fails, has its engines refused or answers, a degoog, a hosted engine, an invalid setting; by default the
+// fails, has its engines refused or answers, a degoog, an OpenSERP, a hosted engine, an invalid setting; by default the
 // fixture's, a hosted engine, which is neither checked nor offered.
 // FAKE_SOURCE=none is a drsh too old to print search_source.
-const sources = { public: "public_searxng", off: "off", broken: "configured_searxng", refused: "configured_searxng", ok: "configured_searxng", degoog: "configured_degoog", hosted: "hosted", invalid: "invalid" };
+const sources = { public: "public_searxng", off: "off", broken: "configured_searxng", refused: "configured_searxng", ok: "configured_searxng", degoog: "configured_degoog", openserp: "configured_openserp", hosted: "hosted", invalid: "invalid" };
 // FAKE_VERSION is what --version prints after "drsh version ", 0.42.0 by
 // default; FAKE_VERSION=fail exits non-zero, as a drsh that cannot say,
 // hang waits for SIGINT, and stuck ignores it.

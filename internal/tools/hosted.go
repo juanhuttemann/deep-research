@@ -41,8 +41,9 @@ const (
 	tavilyKeyLimit  = 433
 )
 
-// hostedClient is what Exa, Tavily, Brave and a self-hosted degoog share: a request with a key,
-// whose failures are classified the same way as SearXNG's and Firecrawl's.
+// hostedClient is what Exa, Tavily, Brave and a self-hosted degoog or
+// OpenSERP share: a request, with a key where there is one, whose failures
+// are classified the same way as SearXNG's and Firecrawl's.
 type hostedClient struct {
 	service    string
 	BaseURL    string
@@ -54,6 +55,11 @@ type hostedClient struct {
 	// answers both its per-second limit and its monthly quota with 429).
 	// Nil keeps the status.
 	status func(code int, body string) int
+	// refusal reads a failed answer's body for what its status does not say,
+	// and is nil when there is nothing more (OpenSERP names the search
+	// engines that failed). Such an answer is no 429 to the search limit,
+	// whatever its status. Nil reads none.
+	refusal func(body []byte) error
 	// answer reports whether a 2xx body is a search's answer, which the
 	// run's search limit counts as a success. Nil is hasResults, the
 	// top-level results list Exa and Tavily answer with.
@@ -118,7 +124,7 @@ func (c *hostedClient) send(req *http.Request, out any) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		if c.status == nil {
+		if c.status == nil && c.refusal == nil {
 			// The status says it all: a 429's pause starts now, before a
 			// slow error body holds back the searches it should stop.
 			sawResponse(ctx, resp)
@@ -129,7 +135,8 @@ func (c *hostedClient) send(req *http.Request, out any) error {
 		// The limit sees the status the body says, not the one sent: Brave's
 		// spent monthly quota comes as a 429, and taken as one it cut the
 		// run's searches and saved that cut for a day, when fewer searches
-		// at once would not bring the quota back.
+		// at once would not bring the quota back. OpenSERP sends a search
+		// site's CAPTCHA as one too.
 		seen := *resp
 		seen.StatusCode = code
 		sawResponse(ctx, &seen)
@@ -159,10 +166,18 @@ func (c *hostedClient) send(req *http.Request, out any) error {
 // It returns the status drsh reads the answer as, with the error.
 func (c *hostedClient) failed(resp *http.Response) (int, error) {
 	read := int64(512)
-	if c.status != nil {
+	switch {
+	case c.refusal != nil:
+		read = openserpErrorBody
+	case c.status != nil:
 		read = 4096
 	}
 	msg, _ := io.ReadAll(io.LimitReader(resp.Body, read))
+	if c.refusal != nil {
+		if err := c.refusal(msg); err != nil {
+			return http.StatusBadGateway, fmt.Errorf("%s: %w", c.service, err)
+		}
+	}
 	body := strings.TrimSpace(string(msg))
 	code := resp.StatusCode
 	if c.status != nil {

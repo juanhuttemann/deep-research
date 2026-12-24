@@ -25,20 +25,23 @@ const (
 	ServiceBrave     = "brave"
 	ServiceDegoog    = "degoog"
 	ServiceFirecrawl = "firecrawl"
+
+	// EngineOpenSERP is an engine with no key, so no entry in auth.json.
+	EngineOpenSERP = "openserp"
 )
 
 // SearchSettings are the config.yaml keys `drsh setup` writes. Engine is
-// searxng, degoog, exa, tavily, brave or off; SearXNGURL "auto" or one or more
-// URLs; DegoogURL one URL;
+// searxng, degoog, openserp, exa, tavily, brave or off; SearXNGURL "auto" or
+// one or more URLs; DegoogURL and OpenSERPURL one URL;
 // Scraper direct, none, firecrawl, exa or tavily, or "" when nothing chose one.
 type SearchSettings struct {
-	Engine, SearXNGURL, DegoogURL, Scraper, FirecrawlURL string
+	Engine, SearXNGURL, DegoogURL, OpenSERPURL, Scraper, FirecrawlURL string
 }
 
 // Search is the search a run on c uses, in the words setup writes. An empty
 // scraper with a Firecrawl address is Firecrawl, as the run reads it.
 func (c Config) Search() SearchSettings {
-	s := SearchSettings{Engine: strings.ToLower(c.SearchEngine), SearXNGURL: c.SearXNGURL, DegoogURL: c.DegoogURL,
+	s := SearchSettings{Engine: strings.ToLower(c.SearchEngine), SearXNGURL: c.SearXNGURL, DegoogURL: c.DegoogURL, OpenSERPURL: c.OpenSERPURL,
 		Scraper: strings.ToLower(c.Scraper), FirecrawlURL: c.FirecrawlURL}
 	if s.Engine == "" {
 		s.Engine = "searxng"
@@ -71,6 +74,8 @@ var searchSettings = []searchSetting{
 		func(s SearchSettings) bool { return s.Engine == "searxng" }},
 	{"degoog_url", []string{"DEGOOG_URL"}, func(s SearchSettings) string { return s.DegoogURL },
 		func(s SearchSettings) bool { return s.Engine == ServiceDegoog }},
+	{"openserp_url", []string{"OPENSERP_URL"}, func(s SearchSettings) string { return s.OpenSERPURL },
+		func(s SearchSettings) bool { return s.Engine == EngineOpenSERP }},
 	{"scraper", nil, func(s SearchSettings) string { return s.Scraper },
 		func(s SearchSettings) bool { return s.Engine != "off" }},
 	{"firecrawl_url", []string{"FIRECRAWL_URL"}, func(s SearchSettings) string { return s.FirecrawlURL },
@@ -213,7 +218,7 @@ func firstOf(vars map[string]string, names []string) string {
 // InEffect is s as a run in this environment uses it once saved: a setting a
 // variable sets has that value, as in WithSearch.
 func (s SearchSettings) InEffect() SearchSettings {
-	dst := map[string]*string{"search_engine": &s.Engine, "searxng_url": &s.SearXNGURL, "degoog_url": &s.DegoogURL,
+	dst := map[string]*string{"search_engine": &s.Engine, "searxng_url": &s.SearXNGURL, "degoog_url": &s.DegoogURL, "openserp_url": &s.OpenSERPURL,
 		"scraper": &s.Scraper, "firecrawl_url": &s.FirecrawlURL}
 	for _, st := range searchSettings {
 		if _, v, ok := firstSet(st.key, st.env...); ok {
@@ -249,6 +254,8 @@ func (c Config) WithSearch(s SearchSettings, keys map[string]auth.Credential, st
 			c.SearXNGURL = v
 		case "degoog_url":
 			c.DegoogURL = v
+		case "openserp_url":
+			c.OpenSERPURL = v
 		case "scraper":
 			c.Scraper = v
 		case "firecrawl_url":

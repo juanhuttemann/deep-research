@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/anthropics/anthropic-sdk-go"
@@ -386,5 +387,69 @@ func TestDiagnoseDegoog(t *testing.T) {
 	sv.Close()
 	if c := checkSearch(context.Background(), cfg); c.OK || !strings.Contains(c.Detail, "cannot reach degoog at "+sv.URL) || !strings.Contains(c.Fix, "degoog is running") {
 		t.Errorf("unreachable: %+v", c)
+	}
+}
+
+// Doctor names the OpenSERP that answered, and gives each failure its own
+// way out.
+func TestDiagnoseOpenSERP(t *testing.T) {
+	status, body := http.StatusOK, ""
+	sv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		fmt.Fprint(w, body)
+	}))
+	cfg := Config{SearchEngine: "openserp", OpenSERPURL: sv.URL, OpenSERPEngines: "duckduckgo", SearXNGURL: "auto", ModelCallTimeout: time.Second}
+	for _, tc := range []struct {
+		status      int
+		body        string
+		detail, fix string
+		ok          bool
+	}{
+		{200, `{"meta":{"engines_responded":["duckduckgo"]},"results":[{"type":"organic","url":"https://a.example","title":"a"}]}`, "OpenSERP at " + sv.URL + " answered (1 result)", "", true},
+		{502, `{"error":"all_engines_failed","meta":{"engine_errors":[{"engine":"duckduckgo","error":"captcha_detected"}]}}`, "OpenSERP at " + sv.URL + ": no results, and its engines did not answer: duckduckgo (captcha detected)", "wait a few minutes", false},
+		{400, `{"error":"bad_request","reason":"NO_ENGINES"}`, "none of the engines in openserp_engines: duckduckgo", "set openserp_engines", false},
+		{200, `{}`, "not an OpenSERP's", "OPENSERP_URL", false},
+		{200, `<!doctype html><html><body>Welcome</body></html>`, "OpenSERP at " + sv.URL + ": the answer is not an OpenSERP's (not JSON)", "OPENSERP_URL", false},
+	} {
+		status, body = tc.status, tc.body
+		c := checkSearch(context.Background(), cfg)
+		if c.OK != tc.ok || c.Warn || c.NeedsKey || !strings.Contains(c.Detail, tc.detail) || !strings.Contains(c.Fix, tc.fix) || tc.ok && c.Fix != "" {
+			t.Errorf("%d %s: %+v", tc.status, tc.body, c)
+		}
+	}
+	sv.Close()
+	if c := checkSearch(context.Background(), cfg); c.OK || !strings.Contains(c.Detail, "cannot reach OpenSERP at "+sv.URL) || !strings.Contains(c.Fix, "OpenSERP is running") {
+		t.Errorf("unreachable: %+v", c)
+	}
+}
+
+// slowEngine answers after wait, or fails when its context ends first.
+type slowEngine struct {
+	name string
+	wait time.Duration
+}
+
+func (e slowEngine) Name() string { return e.name }
+
+func (e slowEngine) Search(ctx context.Context, _ string) ([]tools.SearchResult, error) {
+	select {
+	case <-time.After(e.wait):
+		return []tools.SearchResult{{URL: "https://a.example"}}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// An OpenSERP whose first engines are slow takes several requests, each with
+// the client's own limit. Doctor's and setup's check (CheckSearch) held them
+// all to one request's, and failed a search that a run completes.
+func TestSearchCheckLetsOpenSERPFallBack(t *testing.T) {
+	for name, wantOK := range map[string]bool{"openserp": true, "degoog": false} {
+		synctest.Test(t, func(t *testing.T) {
+			c := checkEngine(t.Context(), Config{SearchEngine: name}, slowEngine{name, 2 * 90 * time.Second})
+			if c.OK != wantOK {
+				t.Errorf("%s: %+v", name, c)
+			}
+		})
 	}
 }

@@ -11,7 +11,8 @@ Firecrawl renders such pages and handles complex layouts:
 | SearXNG | searches the web, returns result URLs and snippets | `http://localhost:8888` | none |
 | Firecrawl | fetches each result page and returns Markdown | `http://localhost:3002` | none when self-hosted |
 
-[degoog](#using-degoog-instead-of-searxng) can take SearXNG's place.
+[degoog](#using-degoog-instead-of-searxng) or
+[OpenSERP](#using-openserp-instead-of-searxng) can take SearXNG's place.
 
 Point `drsh setup search` at your SearXNG, and `drsh setup scraper` at your
 Firecrawl to scrape the pages (or set `SEARXNG_URL` and `FIRECRAWL_URL`). SearXNG alone is enough for web search. Without an extraction service the
@@ -417,6 +418,77 @@ logout degoog`, which removes a stored degoog key too and lets these keys go
 to the degoog in use. A key stored for the old one stays until you enter
 another.
 
+## Using OpenSERP instead of SearXNG
+
+[OpenSERP](https://github.com/karust/openserp) is a self-hosted server that
+loads search engines' result pages in a real browser. It has its engines built
+in, so it searches as soon as it runs. It returns snippets, so the page reader
+or Firecrawl reads the pages as behind SearXNG.
+
+### Start the container
+
+```sh
+docker run -d --init --name openserp --restart unless-stopped \
+    -p 127.0.0.1:7000:7000 \
+    karust/openserp serve -a 0.0.0.0 -p 7000
+```
+
+Publish it on `127.0.0.1` as shown: it asks for no key, so anyone who can
+reach it can search through it. The image takes about 700 MB of disk.
+
+### Check it works
+
+```sh
+curl -s 'http://localhost:7000/mega/search?text=test&mode=any&engines=duckduckgo,google' | head -c 300
+```
+
+Expect JSON with `"engines_responded":["duckduckgo"]` or `["google"]`.
+`all_engines_failed` means both refused your address; see
+[When its engines refuse](#when-its-engines-refuse).
+
+### Point deep-research at it
+
+```sh
+drsh setup search --engine openserp --url http://localhost:7000
+drsh doctor --only search
+```
+
+`drsh setup search` with no flags has it as "my own OpenSERP". Or set it in
+`config.yaml` (`search_engine: openserp`, `openserp_url`), or put these lines
+in `~/.config/deep-research/.env` (in a shell, `export` each one):
+
+```sh
+DEEP_RESEARCH_SEARCH_ENGINE=openserp
+OPENSERP_URL=http://localhost:7000
+```
+
+### Choose the engines
+
+drsh has it ask DuckDuckGo, then Google only if DuckDuckGo refuses or finds
+nothing. To change the order, set `openserp_engines` in `config.yaml`, or
+`DEEP_RESEARCH_OPENSERP_ENGINES`:
+
+```yaml
+openserp_engines: duckduckgo,google,bing
+```
+
+The names are `duckduckgo`, `google`, `bing`, `yandex`, `baidu` and `ecosia`.
+A name your OpenSERP does not have is passed over. Bing is not in the default order
+because its results were often unrelated to the query when tried.
+
+### When its engines refuse
+
+A browser does not end CAPTCHAs: a burst of searches, or `site:` searches such
+as `--domains` makes, can still get your address refused for a while. The search
+then goes to the next engine. When every one refuses, the error names them and
+why. Wait a few minutes, name more engines, or send OpenSERP through a proxy:
+add `--proxy http://user:pass@host:8080` (or `socks5://…`) to the end of the
+`docker run` command.
+
+Google hides many results behind `google.com/goto` links, which only a browser
+can follow. OpenSERP resolves some; drsh drops the rest, and the ads, so Google
+often adds only a few pages.
+
 ## Using Exa, Tavily or Brave instead
 
 Both are hosted search APIs that return each result's page text with the
@@ -645,6 +717,9 @@ What it does and does not do:
 | `degoog at …: no results, and its engines did not answer` | The engines named refused your address. Wait a few minutes, or install more engines |
 | `degoog at …: status 401` | It protects its search routes. Enter its key in `drsh setup search` |
 | `degoog at …: status 429` | Its own rate limit (Settings, Server, Rate limit) refused the search: raise it or turn it off |
+| `cannot reach OpenSERP at …` | Nothing is listening at `openserp_url`. Start it (`docker start openserp`) or fix the address |
+| `OpenSERP at …: no results, and its engines did not answer` | The engines named refused your address: [When its engines refuse](#when-its-engines-refuse) |
+| `OpenSERP at …: it has none of the engines in openserp_engines` | Correct the names: [Choose the engines](#choose-the-engines) |
 | Every source is `snippet only` | Search works, scraping does not. Check Firecrawl with the curl in section 3; if hosted, check `FIRECRAWL_API_KEY` |
 | Sources reported as `blocked` | The page's name resolved to a private or loopback address, or the page redirected to one, and the reader refused it. A proxy or DNS blocker that answers with such addresses does this to public sites. See [the trust boundary](configuration.md#scraping-trust-boundary) |
-| Settings in `.env` appear to be ignored | Variables already exported in your shell take precedence: `.env` does not overwrite them. Run `env \| cut -d= -f1 \| grep -E 'OPENAI\|SEARXNG\|DEGOOG\|FIRECRAWL'`, which prints their names and not the keys in them, and unset what you do not want |
+| Settings in `.env` appear to be ignored | Variables already exported in your shell take precedence: `.env` does not overwrite them. Run `env \| cut -d= -f1 \| grep -E 'OPENAI\|SEARXNG\|DEGOOG\|OPENSERP\|FIRECRAWL'`, which prints their names and not the keys in them, and unset what you do not want |

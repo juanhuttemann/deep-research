@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -466,8 +465,20 @@ func checkSearch(ctx context.Context, cfg Config) Check {
 		c.Detail = err.Error()
 		return c
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*diagnoseTimeout)
-	defer cancel()
+	return checkEngine(ctx, cfg, engine)
+}
+
+// checkEngine is checkSearch's query on engine. An OpenSERP has its client's
+// limit on each request and none here on them all, as in a run: it asks the
+// next search engine when one is refused or finds nothing, and a limit on the
+// whole search cut that short after a slow first one.
+func checkEngine(ctx context.Context, cfg Config, engine tools.Searcher) Check {
+	c := Check{Name: "search"}
+	if engine.Name() != tools.EngineOpenSERP {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 2*diagnoseTimeout)
+		defer cancel()
+	}
 	res, err := engine.Search(ctx, "open source metasearch engine")
 	if err != nil {
 		c.Detail = fmt.Sprintf("%s: %v", tools.SearchStatus(err), err)
@@ -502,7 +513,7 @@ func checkSearch(ctx context.Context, cfg Config) Check {
 // searchFix is the next step after a failed search check, by how it failed.
 // It matches the advice a run gives after the same failure.
 func searchFix(err error) string {
-	if fix := cmp.Or(tools.DegoogFix(err), tools.EnginesDownFix(err)); fix != "" {
+	if fix := tools.EngineFix(err); fix != "" {
 		return fix
 	}
 	switch status := tools.SearchStatus(err); {
@@ -519,13 +530,15 @@ func searchFix(err error) string {
 	return ""
 }
 
-// searchEndpoint names who answered: the SearXNG or degoog instance, or the hosted API.
+// searchEndpoint names who answered: the SearXNG, degoog or OpenSERP instance, or the hosted API.
 func searchEndpoint(e tools.Searcher) string {
 	switch e := e.(type) {
 	case *tools.SearXNGClient:
 		return e.Preferred()
 	case *tools.DegoogClient:
 		return "degoog at " + e.Address()
+	case *tools.OpenSERPClient:
+		return "OpenSERP at " + e.Address()
 	case *tools.ExaClient:
 		return e.BaseURL
 	case *tools.TavilyClient:

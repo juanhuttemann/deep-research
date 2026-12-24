@@ -1385,6 +1385,7 @@ test("the offer is decided from drsh's configuration: no doctor for off, public,
 		[{ FAKE_SEARCH: "off" }, true],
 		[{ FAKE_SEARCH: "hosted" }, false],
 		[{ FAKE_SEARCH: "degoog" }, false],
+		[{ FAKE_SEARCH: "openserp" }, false],
 		[{ FAKE_SEARCH: "invalid" }, false],
 		[{ FAKE_SEARCH: "public", FAKE_SOURCE: "none" }, false],
 	] as const) {

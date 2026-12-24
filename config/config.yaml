@@ -168,6 +168,15 @@ max_cost_usd: 0
 # degoog_url: http://localhost:4444
 # degoog_api_key:
 
+# OpenSERP instead of SearXNG: it loads search engines' result pages in a real
+# browser (search_engine: openserp, below). openserp_url is its one address,
+# and OPENSERP_URL overrides it. openserp_engines is the order its engines are
+# asked in: the next one is asked when the one before is refused or finds
+# nothing. It has duckduckgo, google, bing, yandex, baidu and ecosia.
+# docs/services.md has how to run it.
+# openserp_url: http://localhost:7000
+# openserp_engines: duckduckgo,google
+
 # Hosted search instead of SearXNG: exa, tavily or brave. Exa and Tavily
 # return the pages' text too, so no scraper is needed; Brave returns snippets,
 # and the scraper reads the pages as it does for SearXNG (scraper: none keeps

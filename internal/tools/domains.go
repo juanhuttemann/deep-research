@@ -104,15 +104,15 @@ func InDomains(rawURL string, domains []string) bool {
 
 // DomainSearcher is an engine that restricts a search to a set of sites
 // itself (Exa, Tavily), or builds its own site: queries (Brave, whose query
-// length is capped). Any other engine is scoped through the query text.
+// length is capped, and OpenSERP, which asks its engines in turn). Any other engine is scoped through the query text.
 type DomainSearcher interface {
 	SearchIn(ctx context.Context, query string, domains []string) ([]SearchResult, error)
 }
 
 // searchIn runs query on e, restricted to domains when there are any.
-// SearXNG and degoog have no parameter for it, so the restriction goes in the query as
-// site: operators: Google, Bing, DuckDuckGo and Brave honour them, others
-// ignore them, and the results are filtered either way (see Search).
+// SearXNG and degoog have no parameter for it, so the restriction goes in the
+// query as site: operators. Google, Bing, DuckDuckGo and Brave honour them,
+// others ignore them, and the results are filtered either way (see Search).
 func searchIn(ctx context.Context, e Searcher, query string, domains []string) ([]SearchResult, error) {
 	if len(domains) == 0 {
 		return e.Search(ctx, query)
@@ -283,13 +283,14 @@ func (s *SearchTools) disambiguateEnginesDown(ctx context.Context, out []DomainC
 // while the others refused (403, 429, challenge, timeout) holds an
 // enginesDownError too, but most of it never searched the site: called
 // unindexed on that, a good site was dropped from the list, where "could not
-// check" was the truth.
+// check" was the truth. The same goes for an engine that says every one of its
+// own refused (unsearched).
 func enginesDownOnly(err error) bool {
 	if pe, ok := errors.AsType[*poolError](err); ok {
 		return pe.onlyEnginesDown()
 	}
-	_, ok := errors.AsType[*enginesDownError](err)
-	return ok
+	ed, ok := errors.AsType[*enginesDownError](err)
+	return ok && !ed.unsearched
 }
 
 // searchCanaryOK runs one site: probe against a known-indexed domain not

@@ -8418,3 +8418,21 @@ func TestNoSearchSaysWhatToDoWhenTheEnginesRefuse(t *testing.T) {
 		t.Errorf("failure = %+v", f)
 	}
 }
+
+// A run stopped on an OpenSERP says that engine's next step, not a hosted
+// engine's or a SearXNG's.
+func TestNoSearchOnOpenSERPSaysItsOwnFix(t *testing.T) {
+	sv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		fmt.Fprint(w, `{"error":"all_engines_failed","meta":{"engine_errors":[{"engine":"google","error":"captcha_detected"}]}}`)
+	}))
+	c := tools.NewOpenSERPClient(sv.URL, "", 0)
+	_, refused := c.Search(context.Background(), "q")
+	sv.Close()
+	_, dead := c.Search(context.Background(), "q")
+	for want, err := range map[string]error{"name more engines in openserp_engines": refused, "Check that OpenSERP is running": dead} {
+		if got := noSearch("no search answered", err).Error(); !strings.Contains(got, want) {
+			t.Errorf("%q lacks %q", got, want)
+		}
+	}
+}

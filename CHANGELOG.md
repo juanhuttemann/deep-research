@@ -5,6 +5,19 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Web search can go through your own [OpenSERP](https://github.com/karust/openserp),
+  a self-hosted server that loads search engines' pages in a real browser:
+  choose "my own OpenSERP" in `drsh setup search`, or run
+  `drsh setup search --engine openserp --url http://localhost:7000`. The
+  settings are `search_engine: openserp`, `openserp_url` (`OPENSERP_URL`) and
+  `openserp_engines`, the order its engines are asked in (`duckduckgo,google`
+  by default). When one is refused or finds nothing, the next is asked.
+  `drsh doctor` says what to do when it is down or its engines refuse.
+  [How to run it](docs/services.md#using-openserp-instead-of-searxng).
+- `search_source` in `drsh settings` can be `configured_openserp`.
+
 ### Changed
 
 - A model server on your own machine or network that sends nothing within

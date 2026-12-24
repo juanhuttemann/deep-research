@@ -123,6 +123,9 @@ const EnvTemplate = `# Environment overrides for deep-research, for CI and one-o
 # DEEP_RESEARCH_SEARCH_ENGINE=degoog
 # DEGOOG_URL=http://localhost:4444
 # DEGOOG_API_KEY=
+# OpenSERP, another one, which loads result pages in a browser:
+# DEEP_RESEARCH_SEARCH_ENGINE=openserp
+# OPENSERP_URL=http://localhost:7000
 # Hosted search instead of SearXNG (page text comes with each result):
 # DEEP_RESEARCH_SEARCH_ENGINE=exa
 # EXA_API_KEY=
@@ -400,6 +403,10 @@ func applyEnvDefaults(cfg *Config, v *viper.Viper, sel auth.Selection) {
 	cfg.BraveAPIKey = pick("brave_api_key", "", "", "BRAVE_API_KEY")
 	cfg.DegoogURL = pick("degoog_url", "", "", "DEGOOG_URL")
 	cfg.DegoogAPIKey = pick("degoog_api_key", "", "", "DEGOOG_API_KEY")
+	cfg.OpenSERPURL = pick("openserp_url", "", "", "OPENSERP_URL")
+	// No OPENSERP_ENGINES: that prefix is OpenSERP's own. A YAML list reads as
+	// no string, and was dropped for the default without a word.
+	cfg.OpenSERPEngines = pick("openserp_engines", "", strings.Join(v.GetStringSlice("openserp_engines"), ","))
 	cfg.LiteParsePath = pick("liteparse_path", "", "", "LITEPARSE_PATH")
 	cfg.BrowserPath = pick("browser_path", "", "")
 }
@@ -1224,7 +1231,7 @@ func Fingerprint() string {
 // holding it is the project's.
 var strayKeys = []string{
 	"DEEP_RESEARCH_", "SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY",
-	"DEGOOG_URL", "DEGOOG_API_KEY", "degoog_url",
+	"DEGOOG_URL", "DEGOOG_API_KEY", "degoog_url", "OPENSERP_URL", "openserp_url", "openserp_engines",
 	"sources_per_topic", "searxng_url", "firecrawl_url", "model_call_timeout", "search_engine",
 }
 

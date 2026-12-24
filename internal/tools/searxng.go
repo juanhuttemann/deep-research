@@ -453,10 +453,10 @@ func PublicSearchRefused(err error) bool {
 // installing a SearXNG does not help there: one is running. The status does
 // not tell the case apart, as it is "rate-limited" for some refusals and
 // "unavailable" for others, such as a CAPTCHA. Doctor and a stopped run both
-// give it. A degoog fails with the same enginesDownError and has its own next
-// step (DegoogFix): it has no settings.yml.
+// give it (EngineFix). A degoog and an OpenSERP fail with the same
+// enginesDownError and have their own next steps: they have no settings.yml.
 func EnginesDownFix(err error) string {
-	if _, degoog := errors.AsType[*degoogError](err); degoog {
+	if DegoogFix(err) != "" || OpenSERPFix(err) != "" {
 		return ""
 	}
 	if pe, ok := errors.AsType[*poolError](err); ok {
@@ -468,6 +468,12 @@ func EnginesDownFix(err error) string {
 	}
 	return "wait a few minutes and try again, enable more engines in SearXNG's settings.yml," +
 		" or choose another engine: drsh setup search"
+}
+
+// EngineFix is the next step after a failed search that the engine in use has
+// one of its own for, or "". Doctor and a stopped run both give it.
+func EngineFix(err error) string {
+	return cmp.Or(DegoogFix(err), OpenSERPFix(err), EnginesDownFix(err))
 }
 
 // candidates is the instance list in the order to try, discovering it first
@@ -727,9 +733,13 @@ type enginesDownError struct {
 	engines []string // "google cse (Suspended: too many requests)"
 	limited bool     // one of them was rate-limited or suspended
 	// silent are engines that said they answered and gave no result, where
-	// that can be a refusal too (degoog's, see degoogEmpty).
+	// that can be a refusal too (see degoogEmpty and OpenSERPClient.Search).
 	silent []string
-	public bool // the instance is a public one, not the reader's own
+	// unsearched is set when the engines are known to have told nothing of
+	// whether the pages asked for exist: OpenSERP says which of them refused,
+	// and here none gave an empty answer, or one had links it could not read.
+	unsearched bool
+	public     bool // the instance is a public one, not the reader's own
 }
 
 func newEnginesDown(unresponsive [][]string) *enginesDownError {
@@ -949,8 +959,8 @@ func (e *unreachableError) Error() string {
 func (e *unreachableError) Unwrap() error { return e.err }
 
 // UnreachableService names the service err could not reach — "SearXNG",
-// "degoog", "Exa", "Tavily" or "Brave" — or "" when err is not a failure to reach one. The hint
-// that follows a failed run depends on it: SEARXNG_URL is no help when the
+// "degoog", "OpenSERP", "Exa", "Tavily" or "Brave" — or "" when err is not a
+// failure to reach one. The hint that follows a failed run depends on it: SEARXNG_URL is no help when the
 // service nothing answered at was Exa.
 func UnreachableService(err error) string {
 	if ue, ok := errors.AsType[*unreachableError](err); ok {

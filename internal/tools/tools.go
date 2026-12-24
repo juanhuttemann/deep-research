@@ -353,7 +353,7 @@ type SearchResult struct {
 	instance string
 }
 
-// Searcher is a web search engine: SearXNG, degoog, Exa, Tavily or Brave.
+// Searcher is a web search engine: SearXNG, degoog, OpenSERP, Exa, Tavily or Brave.
 type Searcher interface {
 	Search(ctx context.Context, query string) ([]SearchResult, error)
 	// Name is the engine as search_engine spells it.

@@ -25,6 +25,7 @@ func setupEnv(t *testing.T) (dir, searxng string) {
 	t.Helper()
 	dir, _ = loginEnv(t, "sk-good")
 	for _, k := range []string{"SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY", "DEGOOG_URL", "DEGOOG_API_KEY", "DEEP_RESEARCH_DEGOOG_URL", "DEEP_RESEARCH_DEGOOG_API_KEY",
+		"OPENSERP_URL", "DEEP_RESEARCH_OPENSERP_URL", "DEEP_RESEARCH_OPENSERP_ENGINES",
 		"DEEP_RESEARCH_SEARCH_ENGINE", "DEEP_RESEARCH_SCRAPER", "DEEP_RESEARCH_SEARXNG_URL", "DEEP_RESEARCH_FIRECRAWL_URL",
 		"DEEP_RESEARCH_EXA_API_KEY", "DEEP_RESEARCH_TAVILY_API_KEY", "DEEP_RESEARCH_BRAVE_API_KEY", "DEEP_RESEARCH_FIRECRAWL_API_KEY"} {
 		t.Setenv(k, "")
@@ -921,5 +922,61 @@ func TestDegoogURLOverrideIsNotAskedForAKey(t *testing.T) {
 	d.services.DegoogURL = inEnv
 	if ok, needsKey := checkServices(t.Context(), io.Discard, st, d); ok || !needsKey {
 		t.Errorf("ok %v, needsKey %v for the instance that answered", ok, needsKey)
+	}
+}
+
+// TestScriptedOpenSERPSearch: an OpenSERP needs its address alone, and a
+// failed check saves nothing.
+func TestScriptedOpenSERPSearch(t *testing.T) {
+	dir, _ := setupEnv(t)
+	status, body := http.StatusOK, `{"meta":{"engines_responded":["duckduckgo"]},"results":[{"type":"organic","url":"https://a.example/x","title":"Metasearch","engine":"duckduckgo"}]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	setupTo := func(args ...string) (string, error) {
+		return runLoginCLI(t, "k", append([]string{"setup", "search", "--engine", "openserp"}, args...)...)
+	}
+	if _, err := setupTo(); err == nil || !strings.Contains(err.Error(), "needs --url") {
+		t.Fatalf("no address: %v", err)
+	}
+	if _, err := setupTo("--url", srv.URL, "--key-stdin"); err == nil || !strings.Contains(err.Error(), "takes no key") {
+		t.Errorf("a key: %v", err)
+	}
+	status, body = http.StatusBadGateway, `{"error":"all_engines_failed","meta":{"engine_errors":[{"engine":"duckduckgo","error":"captcha_detected"}]}}`
+	out, err := setupTo("--url", srv.URL)
+	if err == nil || !strings.Contains(out, "duckduckgo (captcha detected)") || strings.Contains(readConfig(t, dir), "\nsearch_engine:") {
+		t.Errorf("engines refused: %v\n%s", err, out)
+	}
+	status, body = http.StatusOK, `{"meta":{"engines_responded":["duckduckgo"]},"results":[{"type":"organic","url":"https://a.example/x","title":"Metasearch","engine":"duckduckgo"}]}`
+	if out, err = setupTo("--url", srv.URL+"/"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	cfg := readConfig(t, dir)
+	if !strings.Contains(cfg, "search_engine: \"openserp\"") || !strings.Contains(cfg, "openserp_url: \""+srv.URL+"\"") {
+		t.Errorf("config.yaml:\n%s", cfg)
+	}
+	if !strings.Contains(out, "OpenSERP at "+srv.URL+" answered") || strings.Contains(out, "public instance") {
+		t.Errorf("check:\n%s", out)
+	}
+}
+
+// TestSetupChecksOpenSERPsNextEngine: the check goes on to the next engine as
+// a run does, when the first is refused.
+func TestSetupChecksOpenSERPsNextEngine(t *testing.T) {
+	setupEnv(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("engines") != "google" {
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write([]byte(`{"error":"all_engines_failed","meta":{"engine_errors":[{"engine":"duckduckgo","error":"captcha_detected"}]}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"meta":{"engines_responded":["google"]},"results":[{"type":"organic","url":"https://a.example/x","title":"Metasearch","engine":"google"}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	out, err := runLoginCLI(t, "", "setup", "search", "--engine", "openserp", "--url", srv.URL)
+	if err != nil || !strings.Contains(out, "OpenSERP at "+srv.URL+" answered (1 result)") {
+		t.Errorf("%v\n%s", err, out)
 	}
 }

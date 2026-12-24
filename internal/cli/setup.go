@@ -72,8 +72,8 @@ func setupSearchCmd() *cobra.Command {
 			return runSetup(cmd, sections{search: true})
 		},
 	}
-	cmd.Flags().String("engine", "", "for a script: searxng, degoog, exa, tavily, brave or off")
-	cmd.Flags().String("url", "", "with --engine searxng: your instance(s), comma-separated (default: public instances); with --engine degoog: its address")
+	cmd.Flags().String("engine", "", "for a script: searxng, degoog, openserp, exa, tavily, brave or off")
+	cmd.Flags().String("url", "", "with --engine searxng: your instance(s), comma-separated (default: public instances); with --engine degoog or openserp: its address")
 	scriptFlags(cmd)
 	return cmd
 }
@@ -244,7 +244,7 @@ func currentServices(st loginState) setup.Services {
 	}
 	s := st.env.Search()
 	_, err := os.Stat(filepath.Join(st.dir, "docker-compose.yml"))
-	return setup.Services{Engine: s.Engine, SearXNGURL: s.SearXNGURL, DegoogURL: s.DegoogURL, Scraper: s.Scraper, FirecrawlURL: s.FirecrawlURL,
+	return setup.Services{Engine: s.Engine, SearXNGURL: s.SearXNGURL, DegoogURL: s.DegoogURL, OpenSERPURL: s.OpenSERPURL, Scraper: s.Scraper, FirecrawlURL: s.FirecrawlURL,
 		Docker: s.Engine == "searxng" && auth.SameEndpoint(s.SearXNGURL, config.LocalSearXNG) && err == nil}
 }
 
@@ -271,7 +271,7 @@ func keyMark(st loginState, service, base string) string {
 // settings is the draft's search in config.yaml's words: full, as a run
 // would see it, and only what was asked, as setup writes it.
 func settings(s setup.Services) (full, write config.SearchSettings) {
-	full = config.SearchSettings{Engine: s.Engine, SearXNGURL: s.SearXNGURL, DegoogURL: s.DegoogURL, Scraper: s.Scraper, FirecrawlURL: s.FirecrawlURL}
+	full = config.SearchSettings{Engine: s.Engine, SearXNGURL: s.SearXNGURL, DegoogURL: s.DegoogURL, OpenSERPURL: s.OpenSERPURL, Scraper: s.Scraper, FirecrawlURL: s.FirecrawlURL}
 	if s.SearchAsked {
 		write.Engine = s.Engine
 		if s.Engine == "searxng" {
@@ -279,6 +279,9 @@ func settings(s setup.Services) (full, write config.SearchSettings) {
 		}
 		if s.Engine == config.ServiceDegoog {
 			write.DegoogURL = s.DegoogURL
+		}
+		if s.Engine == config.EngineOpenSERP {
+			write.OpenSERPURL = s.OpenSERPURL
 		}
 	}
 	if s.ScraperAsked {
@@ -470,6 +473,8 @@ func engineLine(s setup.Services) string {
 		return "no web search (model suggests URLs)"
 	case s.Engine == config.ServiceDegoog:
 		return "degoog at " + shownURL(s.DegoogURL)
+	case s.Engine == config.EngineOpenSERP:
+		return "OpenSERP at " + shownURL(s.OpenSERPURL)
 	case s.Engine != "searxng":
 		return serviceTitle(s.Engine)
 	case s.Docker:
@@ -777,9 +782,17 @@ func scriptedSearch(cmd *cobra.Command) error {
 		if s.DegoogURL = strings.TrimRight(cmp.Or(strings.TrimSpace(addr), s.DegoogURL), "/"); s.DegoogURL == "" {
 			return errors.New("--engine degoog needs --url, e.g. http://localhost:4444")
 		}
+	case config.EngineOpenSERP:
+		if s.OpenSERPURL = strings.TrimRight(cmp.Or(strings.TrimSpace(addr), s.OpenSERPURL), "/"); s.OpenSERPURL == "" {
+			return errors.New("--engine openserp needs --url, e.g. http://localhost:7000")
+		}
+		if fromStdin, _ := cmd.Flags().GetBool("key-stdin"); fromStdin {
+			return errors.New("--engine openserp takes no key: leave out --key-stdin")
+		}
+		return scriptedSave(cmd, st, s)
 	case config.ServiceExa, config.ServiceTavily, config.ServiceBrave, "off":
 	default:
-		return fmt.Errorf("--engine %q: want searxng, degoog, exa, tavily, brave or off", engine)
+		return fmt.Errorf("--engine %q: want searxng, degoog, openserp, exa, tavily, brave or off", engine)
 	}
 	if s.Engine != "searxng" && s.Engine != "off" {
 		if s, err = scriptedServiceKey(cmd, st, s, s.Engine); err != nil {

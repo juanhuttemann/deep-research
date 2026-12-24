@@ -9,7 +9,7 @@ directory:
 | ---- | ----- | ---------- |
 | `auth.json` | API keys: the model provider's, Exa's, Tavily's, Brave's, a protected degoog's and hosted Firecrawl's | `setup`, `login` |
 | `model.json` | provider, endpoint and model; no secrets | `setup`, `setup model`, `login`, `model` |
-| `config.yaml` | everything else; setup changes only `search_engine`, `searxng_url`, `degoog_url`, `scraper` and `firecrawl_url` | `setup search`, `setup scraper`, `init` (`init --docker` writes local SearXNG here), you |
+| `config.yaml` | everything else; setup changes only `search_engine`, `searxng_url`, `degoog_url`, `openserp_url`, `scraper` and `firecrawl_url` | `setup search`, `setup scraper`, `init` (`init --docker` writes local SearXNG here), you |
 | `.env` | environment variables, read at start; `serve` rereads it for each run and question | you (`init` writes a template) |
 
 ## Precedence
@@ -87,9 +87,11 @@ setup choices.
 | `SEARXNG_URL` | one URL, a comma-separated list, `auto` (public instances) or `off` | `auto` |
 | `DEGOOG_URL` | the address of your [degoog](services.md#using-degoog-instead-of-searxng), used with `search_engine: degoog` | — |
 | `DEGOOG_API_KEY` | its API key, only when it protects its search routes and none is stored | — |
+| `OPENSERP_URL` | the address of your [OpenSERP](services.md#using-openserp-instead-of-searxng), used with `search_engine: openserp` | — |
+| `DEEP_RESEARCH_OPENSERP_ENGINES` | the order its engines are asked in, comma-separated; there is no `OPENSERP_ENGINES` | `duckduckgo,google` |
 | `FIRECRAWL_URL` | Firecrawl instance; a trailing slash is ignored | — (built-in reader) |
 | `FIRECRAWL_API_KEY` | hosted Firecrawl token when none is stored | — |
-| `DEEP_RESEARCH_SEARCH_ENGINE` | `searxng`, `degoog`, `exa`, `tavily`, `brave` or `off` | `searxng` |
+| `DEEP_RESEARCH_SEARCH_ENGINE` | `searxng`, `degoog`, `openserp`, `exa`, `tavily`, `brave` or `off` | `searxng` |
 | `DEEP_RESEARCH_SCRAPER` | `direct`, `firecrawl`, `exa`, `tavily` or `none` | `firecrawl` with `FIRECRAWL_URL`; none on Exa and Tavily; else `direct` |
 | `EXA_API_KEY` | [Exa](https://exa.ai) key | — |
 | `TAVILY_API_KEY` | [Tavily](https://tavily.com) key | — |
@@ -99,10 +101,11 @@ Each also works in `config.yaml` as the lower-case key (`openai_base_url`,
 `openai_model`, `harness`, `searxng_url`, `firecrawl_url`,
 `firecrawl_api_key`, `search_engine`, `scraper`, `exa_api_key`,
 `tavily_api_key`, `brave_api_key`, `degoog_url`, `degoog_api_key`,
+`openserp_url`, `openserp_engines`,
 `liteparse_path`); keep keys in
 `auth.json` or `.env` instead. The legacy `OPENROUTER_API_KEY`,
 `OPENROUTER_BASE_URL` and `OPENROUTER_MODEL` are still read as a fallback.
-Self-hosting SearXNG, degoog and Firecrawl: [services.md](services.md).
+Self-hosting SearXNG, degoog, OpenSERP and Firecrawl: [services.md](services.md).
 
 ### Built-in page extraction
 
@@ -205,6 +208,19 @@ the pages; there is no `scraper: degoog`. `degoog_api_key` is sent as a
 fails a search only when no other engine found anything, and does not lower
 how many searches drsh makes at once; a `429` from degoog itself does.
 How to run it: [services.md](services.md#using-degoog-instead-of-searxng).
+
+### OpenSERP
+
+`search_engine: openserp` searches through your own
+[OpenSERP](https://github.com/karust/openserp) at `openserp_url`, one address.
+It returns snippets, so the scraper reads the pages; there is no
+`scraper: openserp`, and it takes no key. `openserp_engines` is the order its
+engines are asked in, `duckduckgo,google` by default. The next one is asked
+when the one before is refused or finds nothing, or finds only what is dropped:
+ads, `google.com/goto` links and, with `--domains`, pages on other sites. When none has a result the search
+fails, naming each engine. A CAPTCHA or a block does not lower how many
+searches drsh makes at once. One request may take 95 seconds.
+How to run it: [services.md](services.md#using-openserp-instead-of-searxng).
 
 ### The default model
 
@@ -364,7 +380,7 @@ unedited one, or it hides newer prompts.
 ## Research modes
 
 - **Web search** (`searxng_url`, `auto` by default, or `search_engine` set
-  to `degoog`, `exa`, `tavily` or `brave`). Result pages are read by `scraper`, else
+  to `degoog`, `openserp`, `exa`, `tavily` or `brave`). Result pages are read by `scraper`, else
   Firecrawl when `firecrawl_url` is set, else nothing on Exa and Tavily,
   else the built-in reader. Firecrawl gets 60 seconds a page. Sources are
   labelled `✓ fetched`, `! snippet only` (with `noservice`, `empty` or the
