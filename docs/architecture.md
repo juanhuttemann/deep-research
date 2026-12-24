@@ -262,6 +262,14 @@ not limited this way, since they go to many different sites.
 - **Only a real 429 (or 529) counts.** A daily cap, a 401 or a 5xx says
   nothing about concurrency. Neither does a SearXNG or a degoog that answers 200
   with its engines refused.
+- **A silent local server is not a rate limit, but it ends parallel calls.**
+  When a server on the user's machine or network sends nothing for a whole
+  attempt, the run drops to one model call at a time and the call is retried
+  once (never with `model_call_retries: 0`). If the retry fails, later calls get
+  one attempt each until the server answers (`internal/agent/localserver.go`).
+  Nothing is saved for the next run. A silent call beside a streaming one of its
+  phase may only be queued (`SiblingTracker`): it is not given up on while that
+  one streams, unless it reaches the stream ceiling.
 - **One burst is one lesson.** Calls already in flight when the first 429
   arrives cannot each lower the limit again.
 - **Limits are remembered.** One run makes too few calls to learn its limit,

@@ -26,7 +26,7 @@ server's documentation if yours differs.
 | ------ | -------- | -------- |
 | llama.cpp | `llama-server -m model.gguf -c 32768 --jinja --port 8080` | `http://localhost:8080/v1` |
 | vLLM | `vllm serve <model>` | `http://localhost:8000/v1` |
-| LM Studio | `lms load <model> --context-length 32768`, then `lms server start --port 1234` | `http://localhost:1234/v1` |
+| LM Studio | `lms load <model> --context-length 32768`, then `lms server start --port 1234`. Set [`concurrency: 1`](#slow-models) in drsh | `http://localhost:1234/v1` |
 | Ollama | `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` | `http://localhost:11434/v1` |
 
 The Ollama command is for Linux and macOS. In PowerShell:
@@ -160,6 +160,27 @@ part of the sources. Check the context size as above. If it is large enough, try
 a larger model.
 
 **Calls time out.** Raise `model_call_timeout` as above.
+
+**A call sits on "waiting for the model to start" for minutes, then `Engine
+protocol predict request failed`.** LM Studio can stop answering after drsh's
+parallel calls. Reload the model, then make one call at a time: add
+`--concurrency 1` to the run, or set `concurrency: 1` in `config.yaml`. The
+likely reason is that parallel calls share one context: finished calls keep
+their prompts in it, and a new one waits for room that never comes.
+
+When a local server sends nothing for `model_call_timeout`, drsh asks once more
+with double the wait, after its other model calls have ended, and makes one
+call at a time for the rest of the run. If that gets nothing either, the call
+fails with `the local model server stopped answering`, and later calls are tried
+once each until the server answers. With `model_call_retries: 0`, the call fails
+without being asked again. If the model is only slow to start, raise
+`model_call_timeout`.
+
+A silent call may wait longer while another call of the same step is receiving
+its answer, since the server may be taking them in turn. drsh checks again every
+`model_call_timeout`, and gives up on the silent call when no other is still
+receiving, or after five times `model_call_timeout` in all. The retry above
+follows in either case.
 
 **`ask` or follow-up questions fail with a tool error.** These need tool
 calls; research runs do not. Use a model that supports them. For vLLM, start

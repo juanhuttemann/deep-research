@@ -705,6 +705,7 @@ func New(cfg Config) (Assistant, error) {
 	// callback (WithSearchStatus) instead of the global status row.
 	newRun := func(a *agent.Agent, effort *string, label string, unit progressUnit, early bool) runFunc {
 		return func(ctx context.Context, prompt string) (string, error) {
+			ctx = withAttempts(ctx, impl.retries+1)
 			return impl.callStreaming(ctx, a, prompt, *effort, impl.streamProgress(ctx, label, unit, early))
 		}
 	}
@@ -917,6 +918,8 @@ type impl struct {
 	mapEffort func(string) string
 	// effort is each phase's configured effort, for the line naming the call.
 	effort Effort
+	// server is what the run learned of a local model server.
+	server localServer
 	// refused are the efforts the endpoint refused (effortFallback).
 	refused refusedEfforts
 	// noEffortFlag is set once claude -p refused --effort as an unknown
@@ -1090,7 +1093,7 @@ func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, ope
 				return "", fmt.Errorf("agent %s call failed: %w", ag.Name(), err)
 			}
 		}
-		out, callErr := a.admittedAttempt(ctx, ag, prompt, budget, open, opts, t.n)
+		out, callErr := a.admittedAttempt(ctx, ag, prompt, budget, open, opts, &t)
 		// A stream that runs as long again, or loops again, would only
 		// double the wait for the same failure; a cap reached stays reached.
 		if errors.Is(callErr, errStillStreaming) || errors.Is(callErr, ErrBudgetExceeded) {
@@ -1100,6 +1103,11 @@ func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, ope
 			return a.answered(ctx, ag, out)
 		}
 		err = endpointError(a.baseURL, callErr)
+		// A local server that stopped answering had its one retry, and says
+		// more than finalError's "cannot reach" when its process is gone.
+		if _, stopped := errors.AsType[*serverStopped](callErr); stopped {
+			return "", fmt.Errorf("agent %s call failed: %w", ag.Name(), err)
+		}
 		if final := a.finalError(err); final != nil {
 			return "", final
 		}
@@ -1150,6 +1158,11 @@ const maxRateLimited = 8
 type tries struct {
 	n, failed, limited int
 	limitedLast        bool
+	// silent is how long the last attempt waited on a local server that sent
+	// nothing, 0 when it sent something; cause is the last attempt's error,
+	// kept for a local server only. See localOutcome.
+	silent time.Duration
+	cause  error
 }
 
 // next records err, an attempt's failure, and reports whether another is due.
@@ -1171,13 +1184,13 @@ func (a *impl) clockNow() time.Time {
 	return time.Now()
 }
 
-// admittedAttempt is attempt n of a call, once the model limit admits it:
+// admittedAttempt is attempt t.n of a call, once the model limit admits it:
 // every attempt waits its turn, a retry included, so a retry after a 429
 // waits under the lowered limit and its cooldown instead of rejoining the
 // burst. The attempt's timers start only once it is admitted. What the
 // attempt cost goes to its stage (WithStage), and its outcome to the limit.
 func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt string, budget time.Duration,
-	open openAttempt, opts []agent.Option, n int) (*agent.Response, error) {
+	open openAttempt, opts []agent.Option, t *tries) (*agent.Response, error) {
 	asked := a.clockNow()
 	slot, err := a.acquireModel(ctx)
 	if err != nil {
@@ -1186,14 +1199,12 @@ func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt stri
 		stageOf(ctx).queuedOnly(a.clockNow().Sub(asked))
 		return nil, err
 	}
-	// Checked again once admitted: calls queued for the limit all passed
-	// callWith's check before the one ahead of them crossed the cap.
-	if capped := a.overBudget(); capped != nil {
+	if refused := a.refuseAdmitted(t); refused != nil {
 		slot.Done(limit.Unsent, 0)
 		stageOf(ctx).queuedOnly(a.clockNow().Sub(asked))
-		return nil, capped
+		return nil, refused
 	}
-	rec := attemptRecord{first: n == 0}
+	rec := attemptRecord{first: t.n == 0}
 	if slot != nil {
 		rec.queued = slot.Queued
 	}
@@ -1202,7 +1213,8 @@ func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt stri
 	// the subscription after another moved the run to the API key is still
 	// the plan's.
 	actx, viaAPI := withTransport(ctx)
-	out, callErr := a.attempt(actx, ag, prompt, budget, open, opts)
+	var heard atomic.Bool
+	out, callErr := a.attempt(actx, ag, prompt, budget, open, opts, &heard)
 	// Timed before the slot is released: Done may save the limit and send
 	// its event, which are not the model's time.
 	rec.took = time.Since(began)
@@ -1211,6 +1223,7 @@ func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt stri
 		// to see; a failed attempt's tokens are billed all the same.
 		rec.costUSD = a.addUsage(out, viaAPI.Load())
 	}
+	callErr = a.localOutcome(ctx, t, out, heard.Load(), callErr)
 	o, wait := outcome(callErr)
 	slot.Done(o, wait)
 	if slot != nil {
@@ -1249,7 +1262,15 @@ func (a *impl) beforeRetry(ctx context.Context, call string, streamed bool, t tr
 		// limit's queue, lost its place in it, and the wait went unrecorded.
 		wait, n, of = 0, t.limited+1, maxRateLimited
 	}
-	a.log(retryNotice(call, wait, budget, streamed, n, of, t.limitedLast, err))
+	if t.silent > 0 {
+		of = n // a local server that sent nothing is asked once more
+		setAttempts(ctx, of)
+	}
+	notice := retryNotice(call, wait, budget, streamed, n, of, t.limitedLast, err)
+	if t.silent > 0 && a.wentAlone() {
+		notice += "; it waits for the run's other model calls to end, and the run makes one at a time from here"
+	}
+	a.log(notice)
 	a.callState(ctx, CallState{State: CallRetrying, Attempt: attempt + 1})
 	if streamed && wait >= time.Second {
 		a.retryStatus(ctx, call, n, of, wait)
@@ -1301,24 +1322,23 @@ func retryNotice(call string, wait, budget time.Duration, streamed bool, n, of i
 
 // attempt is one try at a call. An unstreamed one has budget for the whole
 // call. A streamed one has budget of silence: every update and every piece of
-// reasoning restarts the clock. A fixed deadline cut off models that were
+// reasoning restarts the clock; on a local server, once some of the model's
+// output has arrived (localServer). A fixed deadline cut off models that were
 // visibly working — a fact-check sending its reasoning five seconds before
 // its two minutes ran out was killed and started over, and the second
 // attempt took as long again, a quarter of that run's time spent twice.
-// streamCeiling still bounds the attempt as a whole.
+// streamCeiling still bounds the attempt as a whole. heard is set once it
+// receives any of the model's output, for an unstreamed one its whole answer.
 func (a *impl) attempt(ctx context.Context, ag *agent.Agent, prompt string, budget time.Duration,
-	open openAttempt, opts []agent.Option) (*agent.Response, error) {
+	open openAttempt, opts []agent.Option, heard *atomic.Bool) (*agent.Response, error) {
 	if open == nil {
-		callCtx, cancel := context.WithTimeout(ctx, budget)
-		defer cancel()
-		if data, ok := ctx.Value(visionInputKey{}).(*message.DataContent); ok {
-			m := message.New(&message.TextContent{Text: prompt}, data)
-			return collectResponse(ag.Run(callCtx, []*message.Message{m}, opts...), nil)
-		}
-		return collectResponse(ag.RunText(callCtx, prompt, opts...), nil)
+		return a.attemptWhole(ctx, ag, prompt, budget, opts, heard)
 	}
 	ctx, progress, stop := open(ctx)
 	defer stop()
+	local := localEndpoint(a.contextEndpoint)
+	hear := func() { a.hear(ctx, heard) }
+	ctx = withHearing(ctx, hear)
 	callCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	tracker := siblingTrackerOf(ctx)
@@ -1328,16 +1348,29 @@ func (a *impl) attempt(ctx context.Context, ag *agent.Agent, prompt string, budg
 		defer tracker.Leave(callID)
 	}
 	var silence *time.Timer
+	set := make(chan struct{}) // orders the callback's use of silence after its assignment
 	silence = time.AfterFunc(budget, func() {
+		<-set
 		if tracker != nil && tracker.SiblingActiveWithin(callID, budget) {
 			silence.Reset(budget)
 			return
 		}
+		if !heard.Load() {
+			cancel(&unanswered{wait: budget})
+			return
+		}
 		cancel(fmt.Errorf("%w for %s", errSilent, roundDuration(budget)))
 	})
+	close(set)
 	defer silence.Stop()
 	ceiling := streamCeiling * a.timeout
 	whole := time.AfterFunc(ceiling, func() {
+		if local && !heard.Load() {
+			// Held this long by siblings that streamed (SiblingTracker), it
+			// never started: it was not still streaming.
+			cancel(&unanswered{wait: ceiling})
+			return
+		}
 		cancel(fmt.Errorf("%w after %s, the most one attempt is given (%d × model_call_timeout)",
 			errStillStreaming, ceiling, streamCeiling))
 	})
@@ -1345,10 +1378,15 @@ func (a *impl) attempt(ctx context.Context, ag *agent.Agent, prompt string, budg
 	// Every provider path yields an update per streamed event, reasoning
 	// included even where it carries no text, so the stream alone says
 	// when the model was last heard from.
-	out, err := collectResponse(ag.RunText(callCtx, prompt, opts...), func(p string) {
-		silence.Reset(budget)
-		if tracker != nil {
-			tracker.NoteDelta(callID)
+	out, err := collectResponse(hearOutput(ag.RunText(callCtx, prompt, opts...), hear), func(p string) {
+		// A local server is waited on for its first output: a role-only
+		// chunk or blank text neither restarts that wait nor makes this
+		// call one its siblings wait behind.
+		if heard.Load() || !local {
+			silence.Reset(budget)
+			if tracker != nil {
+				tracker.NoteDelta(callID)
+			}
 		}
 		progress(p)
 	})
@@ -1356,6 +1394,25 @@ func (a *impl) attempt(ctx context.Context, ag *agent.Agent, prompt string, budg
 	// which timer cancelled it is the part worth reporting.
 	if cause := context.Cause(callCtx); err != nil && (errors.Is(cause, errSilent) || errors.Is(cause, errStillStreaming)) {
 		return out, cause
+	}
+	return out, err
+}
+
+// attemptWhole is attempt for an unstreamed call.
+func (a *impl) attemptWhole(ctx context.Context, ag *agent.Agent, prompt string, budget time.Duration,
+	opts []agent.Option, heard *atomic.Bool) (*agent.Response, error) {
+	callCtx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	var stream agent.ResponseStream
+	if data, ok := ctx.Value(visionInputKey{}).(*message.DataContent); ok {
+		m := message.New(&message.TextContent{Text: prompt}, data)
+		stream = ag.Run(callCtx, []*message.Message{m}, opts...)
+	} else {
+		stream = ag.RunText(callCtx, prompt, opts...)
+	}
+	out, err := collectResponse(stream, nil)
+	if err == nil {
+		a.hear(ctx, heard)
 	}
 	return out, err
 }
@@ -1378,7 +1435,8 @@ func (streamDeadline) Unwrap() error   { return context.DeadlineExceeded }
 
 // errSilent is a streamed attempt that received nothing for its budget: a
 // stalled stream, or a model that took longer to start than the budget.
-// Either may clear on a retry with a longer one.
+// Either may clear on a retry with a longer one. An attempt that received
+// none of the model's output is an *unanswered.
 var errSilent error = streamDeadline("the model sent nothing")
 
 // errStillStreaming is a streamed attempt stopped at streamCeiling.
@@ -2119,6 +2177,7 @@ func (a *impl) sniffServedModel(req *http.Request, next option.MiddlewareNext) (
 	resp, err := next(req)
 	if err == nil && resp != nil && resp.StatusCode == http.StatusOK && resp.Body != nil {
 		resp.Body = &modelSniffer{ReadCloser: resp.Body, record: a.addServed}
+		hearWholeAnswer(req.Context(), resp)
 		if think, ok := req.Context().Value(reasoningKey{}).(func(string)); ok {
 			resp.Body = &reasoningSniffer{ReadCloser: resp.Body, think: think}
 		}

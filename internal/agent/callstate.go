@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -51,13 +52,36 @@ func askedOf(ctx context.Context) int {
 	return n
 }
 
+// attemptsKey carries how many attempts a call has, which a local server that
+// sends nothing lowers midway (beforeRetry).
+type attemptsKey struct{}
+
+func withAttempts(ctx context.Context, n int) context.Context {
+	v := new(atomic.Int64)
+	v.Store(int64(n))
+	return context.WithValue(ctx, attemptsKey{}, v)
+}
+
+func setAttempts(ctx context.Context, n int) {
+	if v, ok := ctx.Value(attemptsKey{}).(*atomic.Int64); ok {
+		v.Store(int64(n))
+	}
+}
+
+func attemptsOf(ctx context.Context, fallback int) int {
+	if v, ok := ctx.Value(attemptsKey{}).(*atomic.Int64); ok {
+		return int(v.Load())
+	}
+	return fallback
+}
+
 // callState reports s for ctx's call, when it is one that is tracked.
 func (a *impl) callState(ctx context.Context, s CallState) {
 	asked := askedOf(ctx)
 	if asked == 0 || a.callf == nil {
 		return
 	}
-	s.Asked, s.Attempts = asked, a.retries+1
+	s.Asked, s.Attempts = asked, attemptsOf(ctx, a.retries+1)
 	a.callf(partOf(ctx), s)
 }
 

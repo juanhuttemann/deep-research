@@ -268,8 +268,8 @@ wins over the file. If the file seems ignored, check
 | Key | Default | Meaning |
 | --- | ------- | ------- |
 | `data_file` | `~/.deep-research/research.jsonl` | append-only run history |
-| `model_call_timeout` | `120s` | how long a streaming model call may send nothing; an attempt stops at five times this and is not retried |
-| `model_call_retries` | `2` | extra attempts for a failed call, each with double the timeout; not for 401s, and 429s don't count ([Rate limits](#rate-limits)) |
+| `model_call_timeout` | `120s` | how long a streaming model call may send nothing; an attempt stops at five times this and is not retried, unless it is a call to a local server that never started ([Local models](local-models.md#common-problems)) |
+| `model_call_retries` | `2` | extra attempts for a failed call, each with double the timeout; not for 401s, and 429s don't count ([Rate limits](#rate-limits)). A local server that sends nothing at all is asked only once more, or not at all with `0` ([Local models](local-models.md#common-problems)) |
 | `run_timeout` | `30m` | the whole run. Durations need a unit (`1800s`); a bare number is refused |
 | `sources_per_topic` | `0` | sources per sub-agent; `0` lets `--mode` decide. Old name `max_depth` (`DEEP_RESEARCH_MAX_DEPTH`) still works |
 | `sub_topics` | `0` | sub-topics per plan: `0` lets the planner choose up to the tier's count (3, 4, 6); 1–8 fixes it |

@@ -5,8 +5,23 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- A model server on your own machine or network that sends nothing within
+  `model_call_timeout` is asked once more, with double the wait, instead of
+  twice. A model that needs longer than that to start needs a higher
+  `model_call_timeout`.
+
 ### Fixed
 
+- When a local model server such as LM Studio stops answering, drsh no longer
+  piles new requests onto it. The retry waits until no other model call is
+  running, and the rest of the run makes one call at a time. If the server
+  still sends nothing, the error says that it stopped answering and what to do:
+  reload the model and use `--concurrency 1`. Later calls are then tried once
+  each until it answers.
+- The [local model guide](docs/local-models.md#common-problems) advises
+  `concurrency: 1` for LM Studio and explains this failure.
 - The [Ollama](docs/ollama.md) and [local model](docs/local-models.md) guides
   can be followed on Windows: how to raise the context of an Ollama that already
   runs from the taskbar, and PowerShell and cmd forms of the commands that
