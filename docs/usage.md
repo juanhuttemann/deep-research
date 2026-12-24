@@ -629,6 +629,31 @@ are refused, and once the run ends its report is served from its folder as
 `live/<id>/<file>`, without asking, editing, reshaping, comparing or
 deleting. A run that ends with no `done` line is shown as failed.
 
+## `view`
+
+```bash
+drsh view reports/<run>/<run>.json
+drsh view reports/<run>/<run>.json | less
+```
+
+Prints a finished run's report from its saved files, with no config, key or
+network. It shows what `/resume` does: the
+[saved edit](#editing-the-report) when one is in effect, marked as a
+revision, with the run's confidence, its fact-check counts and notes on its
+PDF and images. The questions asked about the run are not printed; for those
+use `drsh ask <run.json> --history`.
+
+On a terminal the report is formatted. Through a pipe, or under `NO_COLOR` or
+`TERM=dumb`, it is plain Markdown.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--no-color` | `false` | plain Markdown, without colour or formatting |
+
+If the saved edits can't be read, it prints the original report and a warning
+on stderr. A run with no report is an error, which names
+[`drsh reshape`](#reshape) when that can write one.
+
 ## `ask`
 
 ```bash
@@ -748,8 +773,8 @@ drsh list --json
 Lists past runs from `data_file`, newest first, with title, confidence,
 blocked count, sources, tokens, estimated cost (`Cost: ~$0.14`, left out when
 no price was known), model, tier, duration and the `.json` path
-(`Report: <path>`, for [`drsh ask`](#ask)). Runs whose `.json` is gone are
-hidden unless `--all`.
+(`Report: <path>`, for [`drsh view`](#view) and [`drsh ask`](#ask)). Runs
+whose `.json` is gone are hidden unless `--all`.
 
 | Flag | Default | Meaning |
 | ---- | ------- | ------- |

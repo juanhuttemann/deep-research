@@ -5,6 +5,13 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `drsh view <run.json>` prints a finished run's report in the terminal,
+  offline and without a key: the saved edit when one is in effect, with the
+  run's confidence and fact-check counts. Through a pipe or with `--no-color`
+  it is plain Markdown. [How it works](docs/usage.md#view).
+
 ## [0.74.0] - 2026-12-24
 
 ### Added

@@ -187,6 +187,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 		modelCmd(),
 		logoutCmd(),
 		serveCmd(live),
+		viewCmd(),
 		askCmd(load),
 		reshapeCmd(load),
 		exportCmd(),

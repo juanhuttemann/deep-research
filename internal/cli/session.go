@@ -525,36 +525,9 @@ func (s *session) reopen(path string) {
 	ui.LeaveFullscreen()
 	turns := h.turns(m, s.cmd.ErrOrStderr())
 	out := s.cmd.OutOrStdout()
-	diskImages := ui.LoadReportImages(nil, path, m.Images)
 	// The report in effect is the one shown: a saved edit, said to be one.
-	activeBody, edited := m.Report, false
-	var rev *ui.Revision
-	if e, err := ui.LoadEdits(path, m); err == nil {
-		if r := e.Active(); r != nil {
-			activeBody, rev, edited = r.Report, r, true
-		}
-	}
-	shownImages := ui.ActiveReportImages(activeBody, diskImages)
-	report := ui.WithReportImages(activeBody, shownImages)
-	if rev != nil {
-		covers := "; the fact-check covers the original"
-		if ui.FactCheckCounts(m.Analysis) == "" {
-			covers = "" // an instant run had none
-		}
-		report = fmt.Sprintf("_Revision %d, edited in conversation on %s%s._\n\n%s",
-			rev.N, rev.Time.Format("2006-01-02"), covers, report)
-	}
-	if line := ui.FactCheckLine(m.Analysis, edited); line != "" {
-		report = strings.TrimSpace(report) + "\n\n" + line
-	}
-	// The run's own PDF: a revision's is laid out again, and counted by no one.
-	if note := ui.MetaPagesNote(m); note != "" && !edited {
-		report = strings.TrimSpace(report) + "\n\n**PDF:** " + note + "\n\n"
-	}
-	if note := ui.ImageStatusNote(shownImages); note != "" {
-		report = strings.TrimSpace(report) + "\n\n**Images:** " + note + "\n\n"
-	}
-	fmt.Fprintf(out, "\n%s\n", ui.FormatMarkdown(out, ui.WithReading(ui.TitleMarkdown(m.Title, m.Question)+ui.ConfidenceMarkdown(m.Confidence, edited)+report, m.Clarifications), s.noColor()))
+	rev, _ := activeRevision(path, m)
+	fmt.Fprintf(out, "\n%s\n", ui.FormatMarkdown(out, savedReport(path, m, rev), s.noColor()))
 	s.open(h, m, turns)
 }
 

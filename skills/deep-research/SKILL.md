@@ -374,6 +374,8 @@ as `cancelled` with its checkpoint kept.
 - `drsh list`: past runs, their findings and tokens.
 - `drsh serve`: a local page to launch runs and audit claims, for a
   user who wants to look at the evidence themselves.
+- `drsh view reports/<run>/<run>.json`: prints the run's report, offline, with its
+  saved edit when one is in effect.
 - `drsh reshape reports/<run>/<run>.json --format brief`: the same run's report in
   another shape (`--format`, `--words`, `--pages`, `--tables`), from its saved findings
   in one model call. Use it, not a new run, when the user wants a finished

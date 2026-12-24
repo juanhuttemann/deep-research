@@ -228,6 +228,7 @@ drsh -p "question" --silent             # just the report
 drsh -p "question" --jsonl              # machine-readable events
 drsh serve                               # launch and audit runs in the browser
 drsh --resume reports/<run>.partial.json # continue an interrupted run
+drsh view reports/<run>/<run>.json       # its report, printed in the terminal, offline
 drsh reshape reports/<run>/<run>.json --format brief  # its report in another shape, in one model call
 drsh export reports/<run>/<run>.json     # its Markdown and PDF made again, offline
 drsh audit reports/<run>/<run>.json      # its fact-check claim by claim, offline
