@@ -29,8 +29,17 @@ server's documentation if yours differs.
 | LM Studio | `lms load <model> --context-length 32768`, then `lms server start --port 1234` | `http://localhost:1234/v1` |
 | Ollama | `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` | `http://localhost:11434/v1` |
 
-If Ollama is already running, see
-[Raise the context window](ollama.md#2-raise-the-context-window).
+The Ollama command is for Linux and macOS. In PowerShell:
+
+```powershell
+$env:OLLAMA_CONTEXT_LENGTH='32768'; ollama serve
+```
+
+`$env:` lasts for the whole PowerShell session, not one command. In cmd, run
+`set OLLAMA_CONTEXT_LENGTH=32768`, then `ollama serve`.
+
+If Ollama is already running, as it usually is on Windows, `ollama serve` fails:
+see [Raise the context window](ollama.md#2-raise-the-context-window).
 
 ## Point drsh at it
 
@@ -55,6 +64,9 @@ echo "" | drsh login --provider custom --base-url http://localhost:8080/v1 --mod
 # then
 drsh doctor
 ```
+
+These work in PowerShell too. In cmd, leave out the `#` lines and replace
+`echo "" |` with `echo. |`: cmd would send the quotes as the key.
 
 `drsh doctor` should show `✓ model … via localhost answers`. With Ollama,
 llama.cpp, or a model loaded in LM Studio, a [`context` line](usage.md#the-context-line)
@@ -106,8 +118,33 @@ that takes no key):
 OPENAI_BASE_URL=http://localhost:8000/v1 OPENAI_MODEL=<model> OPENAI_API_KEY=none drsh -p "question"
 ```
 
-**Context window errors, or answers that ignore the sources.** Raise the
-server's context size: `OLLAMA_CONTEXT_LENGTH` or `num_ctx` for Ollama,
+In PowerShell:
+
+```powershell
+$env:OPENAI_BASE_URL='http://localhost:8000/v1'
+$env:OPENAI_MODEL='<model>'
+$env:OPENAI_API_KEY='none'
+drsh -p "question"
+```
+
+`$env:` lasts for the whole PowerShell session, so later runs use this server
+too. Close the window, or clear the variables:
+
+```powershell
+Remove-Item Env:OPENAI_BASE_URL, Env:OPENAI_MODEL, Env:OPENAI_API_KEY
+```
+
+In cmd, use `set "OPENAI_BASE_URL=http://localhost:8000/v1"` and so on, one per
+line. These also last until you close the window.
+
+**Context window errors.** Current Ollama refuses a prompt that does not fit:
+
+```
+the prompt is longer than the context length currently available to the model; shorten the prompt, adjust the context length in settings, or use a model with a longer context length
+```
+
+Raise the server's context size: `OLLAMA_CONTEXT_LENGTH` or `num_ctx` for Ollama
+([how, on each system](ollama.md#2-raise-the-context-window)),
 `lms load --context-length` for LM Studio, `-c` for llama.cpp
 ([Start a server](#start-a-server)). `drsh doctor` shows the size in use for
 all three. When the server refuses a prompt as too
@@ -115,8 +152,12 @@ long, drsh asks once more with a smaller output limit or none, and stops if
 that is refused too. A refusal sent inside a stream stops at once. The error
 gives the context size if the server names it. After raising it, continue with
 the `drsh --resume` command the error shows; if it shows none, as when the
-plan itself was refused, run the question again. Some servers cut a long
-prompt short without an error.
+plan itself was refused, run the question again.
+
+**Answers that ignore the sources.** Older versions of Ollama, and some other
+servers, may cut a long prompt short without an error, so the model never sees
+part of the sources. Check the context size as above. If it is large enough, try
+a larger model.
 
 **Calls time out.** Raise `model_call_timeout` as above.
 

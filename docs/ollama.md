@@ -49,8 +49,17 @@ model should do better if your machine can run it, but we have not tested one.
 ## 2. Raise the context window
 
 drsh sends the model long excerpts of web pages. Ollama's default context can
-be as small as 4,096 tokens, and a prompt that does not fit is cut short
-or refused, so start the server with more:
+be as small as 4,096 tokens. Current Ollama refuses a prompt that does not fit,
+and the run stops, quoting Ollama's error:
+
+```
+the prompt is longer than the context length currently available to the model; shorten the prompt, adjust the context length in settings, or use a model with a longer context length
+```
+
+Older versions may cut the prompt short instead, without an error. Give Ollama
+a larger context in one of these ways.
+
+### On Linux or macOS
 
 ```sh
 OLLAMA_CONTEXT_LENGTH=32768 ollama serve
@@ -60,8 +69,61 @@ If Ollama already runs in the background, a second server cannot start on the
 same port. Set `OLLAMA_CONTEXT_LENGTH` for the running one and restart it
 ([Ollama's FAQ](https://docs.ollama.com/faq) says how on each system).
 
-`drsh doctor` ([step 5](#5-check-the-setup)) shows the size in use and warns when
-it is too small. So does `ollama ps`, under `CONTEXT`, once the model is loaded.
+### On Windows
+
+Ollama usually runs already, from its icon in the taskbar, so `ollama serve`
+fails. Open the Ollama app's **Settings** and move **Context length** to `32k`.
+The app restarts its server by itself.
+
+Or from PowerShell, with an environment variable:
+
+```powershell
+[Environment]::SetEnvironmentVariable('OLLAMA_CONTEXT_LENGTH','32768','User')
+```
+
+In cmd, use `setx OLLAMA_CONTEXT_LENGTH 32768`. Then quit Ollama from its
+taskbar icon and start it again from the Start menu.
+
+Once you have moved the slider in the app, its value wins over the variable.
+
+### For one model only
+
+This works on every system, needs no restart and leaves other models as they
+are. Put this in a file named `Modelfile`:
+
+```
+FROM qwen3.5:4b
+PARAMETER num_ctx 32768
+```
+
+Then, in the same folder:
+
+```sh
+ollama create qwen3.5:4b-32k -f Modelfile
+```
+
+Use `qwen3.5:4b-32k` instead of `qwen3.5:4b` from here on: the original keeps
+its smaller context. The new model's `num_ctx` wins over the app's setting and
+the variable.
+
+### Check it
+
+Load the model once, then look under `CONTEXT`, which should read `32768`:
+
+```sh
+ollama run qwen3.5:4b "hi"
+ollama ps
+```
+
+If you made a model with a `Modelfile`, load that one instead:
+
+```sh
+ollama run qwen3.5:4b-32k "hi"
+ollama ps
+```
+
+`drsh doctor` ([step 5](#5-check-the-setup)) shows the size in use too, and
+warns when it is too small.
 
 ## 3. Point drsh at Ollama
 
@@ -70,7 +132,8 @@ drsh setup model
 ```
 
 1. Choose **Ollama**. Typing `ollama` finds it. It needs no key.
-2. Pick `qwen3.5:4b` from the list of models you have pulled.
+2. Pick `qwen3.5:4b` from the list of models you have pulled, or
+   `qwen3.5:4b-32k` if you made it in step 2.
 3. On the review screen, press Enter to check and save. Nothing is saved before
    this.
 
@@ -80,6 +143,12 @@ Or do the same in one command:
 
 ```sh
 drsh login --provider ollama --model qwen3.5:4b
+```
+
+With the model made in step 2:
+
+```sh
+drsh login --provider ollama --model qwen3.5:4b-32k
 ```
 
 If Ollama listens on another host or port, add
@@ -205,9 +274,9 @@ and choose Ollama again.
 **Setup says `no models installed in Ollama`.** Pull one
 ([step 1](#1-pull-a-model)), then choose Ollama again.
 
-**`ollama serve` says the address is already in use.** Ollama is already
-running. Restart that one with the larger context
-([step 2](#2-raise-the-context-window)).
+**`ollama serve` says the address is already in use**, or on Windows `Only one
+usage of each socket address`. Ollama is already running. Restart that one with
+the larger context ([step 2](#2-raise-the-context-window)).
 
 **A step sits on "thinking" for minutes.** Add `--effort none`. Without it,
 a model that thinks can spend many minutes on one step without a GPU.
@@ -220,12 +289,15 @@ confidence says, and use another model.
 **Searches are refused.** Public search servers often refuse automated queries.
 [Use your own](#4-choose-a-search).
 
-**The run stops with "the server's context is too small for this call".** Raise
-it ([step 2](#2-raise-the-context-window)), then continue with the
+**The run stops with "the server's context is too small for this call"**, or
+"the prompt is longer than the context length currently available to the
+model". Raise it ([step 2](#2-raise-the-context-window)), then continue with the
 `drsh --resume` command the error shows. If it shows none, run the question
 again.
 
-**The answer ignores the sources.** The context may be too small. Check
+**The answer ignores the sources.** With current Ollama this is not the context:
+a prompt that does not fit is refused with the error above. Try a larger model.
+An older Ollama may cut the prompt short without an error: update it, or check
 `CONTEXT` in `ollama ps`.
 
 Timeouts, follow-up questions and settings that override `setup` are covered in

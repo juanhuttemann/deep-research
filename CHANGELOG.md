@@ -5,6 +5,16 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- The [Ollama](docs/ollama.md) and [local model](docs/local-models.md) guides
+  can be followed on Windows: how to raise the context of an Ollama that already
+  runs from the taskbar, and PowerShell and cmd forms of the commands that
+  differ. The Ollama guide also has a way to raise it for one model, on any
+  system.
+- Both guides say that current Ollama refuses a prompt that does not fit its
+  context, and quote the error. They said it was cut short.
+
 ## [0.73.0] - 2026-12-23
 
 ### Added
