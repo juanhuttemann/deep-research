@@ -22,6 +22,7 @@ func TestCommandsWithoutArgumentsRefuseOne(t *testing.T) {
 	}{
 		{[]string{"serve", "old-runs", "--no-open", "--addr", "127.0.0.1:0"}, "--reports"},
 		{[]string{"doctor", "x"}, `unknown command "x" for "drsh doctor"`},
+		{[]string{"config", "x"}, `unknown command "x" for "drsh config"`},
 		{[]string{"init", "x"}, `unknown command "x" for "drsh init"`},
 		{[]string{"update", "x"}, `unknown command "x" for "drsh update"`},
 	} {

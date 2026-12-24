@@ -3,7 +3,7 @@
 `drsh -p "question"` runs a research; a bare `drsh` on a terminal asks for
 the question ([below](#a-bare-drsh)). `setup`, `serve`, `ask`, `reshape`,
 `export`, `audit`, `list`, `kb`, `init`, `login`, `model`, `logout`, `settings`,
-`doctor` and `update` are subcommands of the same binary (`make build`).
+`config`, `doctor` and `update` are subcommands of the same binary (`make build`).
 `drsh --version` prints the build's version (`dev` for a plain `go build`);
 `--help` prints any command's usage.
 
@@ -994,6 +994,44 @@ drsh settings        # the run settings, their choices and flags, as JSON
 
 The settings a run would take now, for programs ([Events](#events)). No key
 needed.
+
+## `config`
+
+```bash
+drsh config          # the configuration in effect and where it comes from
+drsh config --json   # the same as one JSON object
+```
+
+Shows what a run would use, without the network and without a key: for a setup
+choice that seems ignored, or to check a CI environment. It prints
+
+- the config directory, which of its files are there, and any
+  `config/config.yaml` or `.env` in the working directory that holds
+  deep-research settings but is not read;
+- the model, its endpoint and provider, the search and page reading settings,
+  the run defaults, limits and caps, and each phase's reasoning effort;
+- where the model's key, and the key of each search service in use, comes from:
+  `auth.json`, a variable and where it was set, `config.yaml` or `none`;
+- every environment or `.env` variable that sets a `config.yaml` key, with the
+  resulting value and the different value it replaces in `model.json` or
+  `config.yaml`. An API key's variable is listed by name, with `not used` when
+  a run would not send it.
+
+With `provider: claude` and no API chosen over the subscription, a run tries
+Claude Code first: the output says so and marks the endpoint and key as the
+fallback (`model.claude_code_first` in the JSON), without checking whether
+Claude Code is signed in.
+
+Keys are never printed, and addresses lose their credentials. A stored
+[`!command` key](configuration.md#stored-keys-drsh-login) is not run: it shows
+as `auth.json (command, not run)`. A missing key is not an error here; a
+configuration that does not load is, with nothing on stdout and an error that
+names the setting but not its value. Whether the
+services answer is for [`drsh doctor`](#doctor).
+
+In the JSON, `search`, `run`, `limits`, `app` and `reasoning_effort` hold the
+`config.yaml` keys with their values, `model.key` and `service_keys` say where
+keys come from, and `environment` lists the variables.
 
 ## `doctor`
 

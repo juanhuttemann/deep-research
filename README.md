@@ -238,6 +238,7 @@ drsh kb search "words"                   # sources saved runs kept (also: kb che
 drsh setup                               # set up the model, search and page extraction
 drsh setup search                        # change only the search (or: model, scraper)
 drsh doctor                              # check model, key, search
+drsh config                              # the settings in effect and where they come from, offline
 drsh update                              # install the latest release
 ```
 

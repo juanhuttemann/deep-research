@@ -14,6 +14,21 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - `drsh serve <run.json>` opens the page on that finished run and serves the
   folder it was saved in, wherever that is. With `--reports`, the run must be
   in that folder. [How it works](docs/usage.md#serve).
+- `drsh config` prints the configuration in effect, offline and without a key:
+  the files found, the model, search and run settings, where each key comes
+  from (never the key), and every environment or `.env` variable that sets
+  something, with the `model.json` or `config.yaml` value it replaces.
+  `--json` prints it for programs. [How it works](docs/usage.md#config).
+
+### Fixed
+
+- An error about a `config.yaml` that does not parse no longer quotes the
+  file's text, which could be part of a key. It still names the line when the
+  parser gives one.
+- On Windows, a warning about a variable that overrides a setting names the
+  right place when the shell or the `.env` spells its name in another case.
+- A command run in the config directory no longer warns that the `.env` it has
+  just read is not read, and neither does `drsh doctor`.
 
 ## [0.74.0] - 2026-12-24
 

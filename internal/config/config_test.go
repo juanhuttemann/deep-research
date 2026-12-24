@@ -427,6 +427,24 @@ func TestSettingsComeOnlyFromTheConfigDir(t *testing.T) {
 	}
 }
 
+// Run in the config directory, or in the one above a config directory called
+// config, a command was told that the file it had just read is not read.
+func TestAFileTheLoadReadsIsNotStray(t *testing.T) {
+	for file, dir := range map[string]string{".env": ".", filepath.Join("config", "config.yaml"): "config"} {
+		root := t.TempDir()
+		t.Chdir(root)
+		t.Setenv("DEEP_RESEARCH_CONFIG_DIR", filepath.Join(root, dir))
+		writeFile(t, file, "DEEP_RESEARCH_MAX_TOKENS=5000\n")
+		if got := StrayFiles(); len(got) != 0 {
+			t.Errorf("%s: StrayFiles() = %v, want none", file, got)
+		}
+		t.Setenv("DEEP_RESEARCH_CONFIG_DIR", t.TempDir())
+		if got := StrayFiles(); len(got) != 1 {
+			t.Errorf("%s, another config directory: StrayFiles() = %v, want it", file, got)
+		}
+	}
+}
+
 // A project's own .env (an API key, a database URL) is the project's, and
 // must not be reported as misplaced deep-research settings.
 func TestAProjectsOwnEnvIsNotStray(t *testing.T) {

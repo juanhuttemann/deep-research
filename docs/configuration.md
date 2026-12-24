@@ -17,6 +17,8 @@ directory:
 Highest first: environment variables, then `model.json` (what `drsh login`
 picked), then `config.yaml`, then built-in defaults. `setup` and
 `init --docker` warn when an environment variable overrides a choice.
+[`drsh config`](usage.md#config) prints what all of this comes to, and which
+variables override what.
 
 API keys differ: a key stored by `setup` or `login` wins, then the
 environment (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `EXA_API_KEY`,
@@ -26,7 +28,7 @@ The config directory is `$DEEP_RESEARCH_CONFIG_DIR`, else
 `~/.config/deep-research/` (`%AppData%\deep-research` on Windows,
 `~/Library/Application Support/deep-research` on macOS). `config.yaml` and
 `.env` are read only from there; the `.env` cannot name another directory.
-A `config/config.yaml` or `.env` in the working directory is never read:
+Any other `config/config.yaml` or `.env` in the working directory is never read:
 when one holds deep-research settings, runs warn and `doctor` names it. New
 `.env` files are created `0600` on Unix.
 
@@ -279,8 +281,8 @@ adaptive thinking automatically.
 
 Every key can also be set as `DEEP_RESEARCH_<KEY>`
 (`DEEP_RESEARCH_SOURCES_PER_TOPIC=9`, `DEEP_RESEARCH_CONCURRENCY=6`), which
-wins over the file. If the file seems ignored, check
-`env | grep DEEP_RESEARCH`.
+wins over the file. If the file seems ignored, `drsh config` lists the
+variables that replace its values.
 
 | Key | Default | Meaning |
 | --- | ------- | ------- |

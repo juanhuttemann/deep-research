@@ -158,6 +158,9 @@ func (c Config) SearchOptions() tools.Options {
 	}
 }
 
+// DefaultModelCallTimeout is a model call's when Config.ModelCallTimeout is 0.
+const DefaultModelCallTimeout = 60 * time.Second
+
 // Key sources for Config.KeySource.
 const (
 	KeyFromLogin  = "auth.json"
@@ -800,7 +803,7 @@ type newAgentFunc func(name, instructions string, tools []tool.Tool) *agent.Agen
 func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 	timeout := cfg.ModelCallTimeout
 	if timeout <= 0 {
-		timeout = 60 * time.Second
+		timeout = DefaultModelCallTimeout
 	}
 	impl := &impl{timeout: timeout, retries: max(cfg.ModelCallRetries, 0), keySource: cfg.KeySource, effort: cfg.Effort,
 		pricing: cfg.Pricing}

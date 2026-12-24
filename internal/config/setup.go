@@ -449,25 +449,33 @@ func normalSetting(v string) string {
 // startEnv is the non-empty environment the process started with, before a
 // .env was loaded into it. Once loaded, a .env's variables look like the
 // shell's, and setup has to say which file to edit.
-var startEnv = func() map[string]string {
+var startEnv = nonEmptyEnv(os.Environ())
+
+func nonEmptyEnv(environ []string) map[string]string {
 	m := map[string]string{}
-	for _, kv := range os.Environ() {
+	for _, kv := range environ {
 		if k, v, ok := strings.Cut(kv, "="); ok && strings.TrimSpace(v) != "" {
-			m[k] = v
+			m[envName(k)] = v
 		}
 	}
 	return m
-}()
+}
 
-// envSource says where the variable name was set.
+// envSource says where the variable name was set. A .env is named only for a
+// variable the load took from it: one that also has a line there can have
+// been set elsewhere, which wins.
 func envSource(name string) string {
-	if v, ok := startEnv[name]; ok && v == os.Getenv(name) {
+	if v, ok := startEnv[envName(name)]; ok && v == os.Getenv(name) {
 		return "your shell"
 	}
-	for _, d := range Dirs() {
-		p := filepath.Join(d, ".env")
-		if vars, err := godotenv.Read(p); err == nil && vars[name] != "" {
-			return p
+	dotEnv.mu.Lock()
+	ours := dotEnv.set(envName(name))
+	dotEnv.mu.Unlock()
+	if ours {
+		for _, d := range Dirs() {
+			if vars, err := readDotEnv([]string{d}); err == nil && vars[envName(name)] != "" {
+				return filepath.Join(d, ".env")
+			}
 		}
 	}
 	return "the environment"

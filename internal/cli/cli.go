@@ -183,6 +183,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 		initCmd,
 		doctorCmd(load),
 		settingsCmd(load),
+		configCmd(),
 		loginCmd(),
 		modelCmd(),
 		logoutCmd(),
@@ -1073,7 +1074,7 @@ func runDeadline(d Deps) time.Duration {
 	if d.Config.RunTimeout > 0 {
 		return d.Config.RunTimeout
 	}
-	return 30 * time.Minute
+	return config.DefaultRunTimeout
 }
 
 // research loads the config and runs the question. It is split from RunE so

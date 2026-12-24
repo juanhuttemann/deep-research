@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -154,6 +155,9 @@ const DefaultClaudeModel = "claude-opus-5-5"
 // EnvPrefix is the prefix for the per-key environment overrides: any
 // config.yaml key resolves from DEEP_RESEARCH_<KEY> when that variable is set.
 const EnvPrefix = "DEEP_RESEARCH"
+
+// DefaultRunTimeout is a run's deadline when run_timeout is 0.
+const DefaultRunTimeout = 30 * time.Minute
 
 // defaultConcurrency is how many sub-agents search concurrently when nothing
 // says otherwise. Three keeps a plan moving without flooding a search backend
@@ -460,22 +464,28 @@ func applyKeys(cfg *Config, store *auth.Store, sel auth.Selection) error {
 	cfg.KeySource = source
 	if cfg.Provider == "claude" {
 		cfg.AnthropicAPIKey = key
-		// The API was picked over the subscription: a run must not go
-		// through Claude Code and bill the plan instead. The choice decides
-		// it, not the endpoint: an ANTHROPIC_BASE_URL overriding it for a run
-		// (a proxy) is still the API, and claude -p would ignore that URL.
-		// An endpoint other than Anthropic's is the choice too, when nothing
-		// else was chosen or when it has a key: set up from the environment,
-		// a Kimi or MiniMax URL and key were dropped for claude -p, which
-		// billed the subscription and sent their model's name to Anthropic.
-		// A subscription with no key for such a URL keeps the subscription.
-		picked := sel.Transport == "claude"
-		elsewhere := !anthropicHost(base) && (!picked || key != "")
-		cfg.ClaudeAPIOnly = picked && sel.Provider != catalogClaudeSubscription || elsewhere
+		cfg.ClaudeAPIOnly = claudeAPIOnly(sel, base, key != "")
 		return nil
 	}
 	cfg.OpenAIAPIKey = key
 	return nil
+}
+
+// claudeAPIOnly reports whether a run on provider claude stays off the Claude
+// Code sign-in, with base as the endpoint and hasKey a key for it.
+//
+// The API was picked over the subscription: a run must not go through Claude
+// Code and bill the plan instead. The choice decides it, not the endpoint: an
+// ANTHROPIC_BASE_URL overriding it for a run (a proxy) is still the API, and
+// claude -p would ignore that URL. An endpoint other than Anthropic's is the
+// choice too, when nothing else was chosen or when it has a key: set up from
+// the environment, a Kimi or MiniMax URL and key were dropped for claude -p,
+// which billed the subscription and sent their model's name to Anthropic.
+// A subscription with no key for such a URL keeps the subscription.
+func claudeAPIOnly(sel auth.Selection, base string, hasKey bool) bool {
+	picked := sel.Transport == "claude"
+	elsewhere := !anthropicHost(base) && (!picked || hasKey)
+	return picked && sel.Provider != catalogClaudeSubscription || elsewhere
 }
 
 // anthropicHost reports whether base is Anthropic's own API.
@@ -606,9 +616,38 @@ func readConfigYAML(dirs []string) (*viper.Viper, error) {
 	v := viper.New()
 	v.SetConfigType("yaml")
 	if err := v.ReadConfig(strings.NewReader(cfgYAML)); err != nil {
-		return nil, fmt.Errorf("read config.yaml: %w", err)
+		return nil, fmt.Errorf("read config.yaml: %w", quotelessError(err))
 	}
 	return v, nil
+}
+
+// rejectedValue is a load stopped by a setting's value. Its text quotes the
+// value, for a typo to be seen; safe is the same without it, for drsh config,
+// whose output is made to be shared and where a URL under the wrong key would
+// bring its password.
+type rejectedValue struct {
+	error
+	safe string
+}
+
+func (e rejectedValue) Unwrap() error { return e.error }
+
+// withoutValue is err without a value it rejects.
+func withoutValue(err error) error {
+	if r, ok := errors.AsType[rejectedValue](err); ok {
+		return errors.New(r.safe)
+	}
+	return err
+}
+
+// fileQuote is text of the file a YAML error quotes.
+var fileQuote = regexp.MustCompile("(?s)`.*`|\".{2,}\"|'.{2,}'")
+
+// quotelessError is a config.yaml parse error without what it quotes of the
+// file, which can be a key: serve shows a failed load in the browser, and
+// drsh config's output is pasted into issues. The line number stays.
+func quotelessError(err error) error {
+	return errors.New(fileQuote.ReplaceAllString(err.Error(), "…"))
 }
 
 func load(keys storedKeys) (Config, error) {
@@ -683,7 +722,8 @@ func load(keys storedKeys) (Config, error) {
 		return Config{}, err
 	}
 	if cfg.Provider != "openai" && cfg.Provider != "claude" {
-		return Config{}, fmt.Errorf("provider %q: want openai or claude (provider in config.yaml, or DEEP_RESEARCH_PROVIDER)", cfg.Provider)
+		const want = "want openai or claude (provider in config.yaml, or DEEP_RESEARCH_PROVIDER)"
+		return Config{}, rejectedValue{fmt.Errorf("provider %q: %s", cfg.Provider, want), "provider: " + want}
 	}
 
 	agentPath, agentYAML, err := readFile(dirs, "agent.yaml", embeddedConfig("agent.yaml"))
@@ -693,7 +733,7 @@ func load(keys storedKeys) (Config, error) {
 	a := viper.New()
 	a.SetConfigType("yaml")
 	if err := a.ReadConfig(strings.NewReader(agentYAML)); err != nil {
-		return Config{}, fmt.Errorf("read agent.yaml: %w", err)
+		return Config{}, rejectedValue{fmt.Errorf("read agent.yaml: %w", err), "read agent.yaml: " + quotelessError(err).Error()}
 	}
 	if err := loadAgentConfig(&cfg, a, agentPath); err != nil {
 		return Config{}, err
@@ -744,12 +784,14 @@ func pdfFonts(v *viper.Viper) ([]string, error) {
 		for _, item := range val {
 			s, ok := item.(string)
 			if !ok {
-				return nil, fmt.Errorf("config: pdf_font: %v is not a path (pdf_font in config.yaml, or %s_PDF_FONT)", item, EnvPrefix)
+				return nil, rejectedValue{fmt.Errorf("config: pdf_font: %v is not a path (pdf_font in config.yaml, or %s_PDF_FONT)", item, EnvPrefix),
+					"config: pdf_font: an item is not a path (pdf_font in config.yaml, or " + EnvPrefix + "_PDF_FONT)"}
 			}
 			raw = append(raw, s)
 		}
 	default:
-		return nil, fmt.Errorf("config: pdf_font: want a path or a list of paths, not %v (pdf_font in config.yaml, or %s_PDF_FONT)", val, EnvPrefix)
+		return nil, rejectedValue{fmt.Errorf("config: pdf_font: want a path or a list of paths, not %v (pdf_font in config.yaml, or %s_PDF_FONT)", val, EnvPrefix),
+			"config: pdf_font: want a path or a list of paths (pdf_font in config.yaml, or " + EnvPrefix + "_PDF_FONT)"}
 	}
 	var out []string
 	for _, p := range raw {
@@ -813,15 +855,28 @@ func runKeys(v *viper.Viper) (Config, error) {
 			return Config{}, fmt.Errorf("config: report_words and report_pages are both set: a report takes one length; set" +
 				" one to 0 (in config.yaml, or DEEP_RESEARCH_REPORT_WORDS / DEEP_RESEARCH_REPORT_PAGES)")
 		}
-		return Config{}, fmt.Errorf("config: %w", err)
+		return Config{}, rejectedValue{fmt.Errorf("config: %w", err), reportProblem(v)}
 	}
 	switch c := strings.ToLower(strings.TrimSpace(v.GetString("clarify"))); c {
 	case "auto", "off":
 		cfg.NoClarify = c == "off"
 	default:
-		return Config{}, fmt.Errorf("config: clarify %q: want auto or off (clarify in config.yaml, or DEEP_RESEARCH_CLARIFY)", c)
+		const want = "want auto or off (clarify in config.yaml, or DEEP_RESEARCH_CLARIFY)"
+		return Config{}, rejectedValue{fmt.Errorf("config: clarify %q: %s", c, want), "config: clarify: " + want}
 	}
 	return cfg, nil
+}
+
+// reportProblem says which report setting ReportSpec.Normalized refuses, and
+// what it takes, without the value.
+func reportProblem(v *viper.Viper) string {
+	if _, err := (agent.ReportSpec{Format: v.GetString("report_format")}).Normalized(); err != nil {
+		return "config: report_format: want one of " + strings.Join(agent.ReportFormats, ", ")
+	}
+	if _, err := (agent.ReportSpec{Tables: v.GetString("report_tables")}).Normalized(); err != nil {
+		return "config: report_tables: want one of " + strings.Join(agent.ReportTables, ", ")
+	}
+	return fmt.Sprintf("config: want report_words from 0 to %d and report_pages from 0 to %d", agent.MaxReportWords, agent.MaxReportPages)
 }
 
 // duration reads a duration key, refusing text that is not one. A bare
@@ -831,8 +886,7 @@ func runKeys(v *viper.Viper) (Config, error) {
 func duration(v *viper.Viper, key string) (time.Duration, error) {
 	raw := strings.TrimSpace(v.GetString(key))
 	if _, err := strconv.ParseFloat(raw, 64); err == nil && raw != "0" {
-		return 0, fmt.Errorf("config: %s %s: give a unit, as in 30m or 300s (%s in config.yaml, or %s_%s)",
-			key, raw, key, EnvPrefix, strings.ToUpper(key))
+		return 0, rejectedKey(key, raw, "give a unit, as in 30m or 300s")
 	}
 	if raw == "" {
 		return 0, nil
@@ -842,10 +896,15 @@ func duration(v *viper.Viper, key string) (time.Duration, error) {
 	// deadline the reader set was ignored without a word.
 	d, err := time.ParseDuration(raw)
 	if err != nil {
-		return 0, fmt.Errorf("config: %s %q: not a duration; give one as in 30m or 300s (%s in config.yaml, or %s_%s)",
-			key, raw, key, EnvPrefix, strings.ToUpper(key))
+		return 0, rejectedKey(key, strconv.Quote(raw), "not a duration; give one as in 30m or 300s")
 	}
 	return d, nil
+}
+
+// rejectedKey refuses key's value, as shown, for the reason why.
+func rejectedKey(key, shown, why string) error {
+	why = fmt.Sprintf("%s (%s in config.yaml, or %s_%s)", why, key, EnvPrefix, strings.ToUpper(key))
+	return rejectedValue{fmt.Errorf("config: %s %s: %s", key, shown, why), "config: " + key + ": " + why}
 }
 
 // sourcesPerTopic reads sources_per_topic, or its older max_depth spelling.
@@ -931,8 +990,7 @@ func budgetKey(v *viper.Viper, key string, parse func(string) (float64, error)) 
 	n, err := parse(raw)
 	// "inf" parses, and as a cap would stop every run at its first call.
 	if err != nil || n < 0 || math.IsNaN(n) || math.IsInf(n, 0) {
-		return 0, fmt.Errorf("config: %s %q: want a number, 0 for no cap (%s in config.yaml, or %s_%s)",
-			key, raw, key, EnvPrefix, strings.ToUpper(key))
+		return 0, rejectedKey(key, strconv.Quote(raw), "want a number, 0 for no cap")
 	}
 	return n, nil
 }
@@ -978,10 +1036,11 @@ func loadEffort(v *viper.Viper) (agent.Effort, error) {
 	case nil, map[string]any:
 	case string:
 		if root != "" {
-			return e, fmt.Errorf("reasoning_effort %q: give a level per phase (reasoning_effort.analyze: medium, or DEEP_RESEARCH_REASONING_EFFORT_ANALYZE)", root)
+			const want = "give a level per phase (reasoning_effort.analyze: medium, or DEEP_RESEARCH_REASONING_EFFORT_ANALYZE)"
+			return e, rejectedValue{fmt.Errorf("reasoning_effort %q: %s", root, want), "reasoning_effort: " + want}
 		}
 	default:
-		return e, fmt.Errorf("reasoning_effort: want a level per phase, got %v", root)
+		return e, rejectedValue{fmt.Errorf("reasoning_effort: want a level per phase, got %v", root), "reasoning_effort: want a level per phase"}
 	}
 	known := map[string]bool{}
 	for _, p := range effortPhases {
@@ -990,13 +1049,15 @@ func loadEffort(v *viper.Viper) (agent.Effort, error) {
 		v.SetDefault(key, p.def)
 		level, err := effortLevel(v.Get(key))
 		if err != nil {
-			return e, fmt.Errorf("%s (DEEP_RESEARCH_%s): %w", key, strings.ToUpper(strings.ReplaceAll(key, ".", "_")), err)
+			where := fmt.Sprintf("%s (DEEP_RESEARCH_%s): ", key, strings.ToUpper(strings.ReplaceAll(key, ".", "_")))
+			return e, rejectedValue{fmt.Errorf("%s%w", where, err), where + "want default, " + strings.Join(agent.EffortLevels, ", ")}
 		}
 		*p.field(&e) = level
 	}
 	for k := range v.GetStringMap("reasoning_effort") {
 		if !known[k] {
-			return e, fmt.Errorf("reasoning_effort.%s: no such phase (want plan, clarify, search, follow_up, analyze, fact_check, summarize, answer, vision or chat)", k)
+			const want = "no such phase (want plan, clarify, search, follow_up, analyze, fact_check, summarize, answer, vision or chat)"
+			return e, rejectedValue{fmt.Errorf("reasoning_effort.%s: %s", k, want), "reasoning_effort: " + want}
 		}
 	}
 	return e, nil
@@ -1126,11 +1187,14 @@ func readDotEnv(dirs []string) (map[string]string, error) {
 	return vars, nil
 }
 
+// envIgnoresCase is a variable for the tests alone.
+var envIgnoresCase = runtime.GOOS == "windows"
+
 // envName is the one spelling a variable is kept under. Windows ignores case
 // in names, and one written in lower case was set there but not known for
 // the .env's when asked for by the name drsh uses.
 func envName(k string) string {
-	if runtime.GOOS == "windows" {
+	if envIgnoresCase {
 		return strings.ToUpper(k)
 	}
 	return k
@@ -1247,9 +1311,15 @@ var strayKeys = []string{
 // they hold deep-research settings. Both were read before settings moved to
 // the config directory alone; dropping them without a word would leave a
 // setup that "stopped working" with nothing to say why.
+//
+// A file the load reads is none, for a command run in the config directory or
+// in the one above it.
 func StrayFiles() []string {
 	var out []string
 	for _, p := range []string{filepath.Join("config", "config.yaml"), ".env"} {
+		if isRead(p) {
+			continue
+		}
 		b, err := os.ReadFile(p)
 		// The repo's own config/config.yaml is the embedded defaults'
 		// source, not settings anyone wrote.
@@ -1271,6 +1341,15 @@ func StrayFiles() []string {
 		}
 	}
 	return out
+}
+
+// isRead reports whether p is the config directory's file of that name.
+func isRead(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && slices.ContainsFunc(Dirs(), func(dir string) bool {
+		read, err := os.Stat(filepath.Join(dir, filepath.Base(p)))
+		return err == nil && os.SameFile(info, read)
+	})
 }
 
 // LocalSearXNG is the address init --docker's SearXNG answers at.

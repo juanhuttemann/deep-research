@@ -1,0 +1,670 @@
+package config
+
+import (
+	"cmp"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/spf13/viper"
+
+	"github.com/juanhuttemann/deep-research/internal/agent"
+	"github.com/juanhuttemann/deep-research/internal/auth"
+	"github.com/juanhuttemann/deep-research/internal/tools"
+)
+
+// Inspection is the configuration a run started now would take, and where it
+// comes from, for `drsh config`. It holds no secret: a key is only its source,
+// and an address has lost its credentials (safeAddress).
+type Inspection struct {
+	Dir   string
+	Files []ConfigFile
+	// Unread are the working directory's files that hold deep-research
+	// settings no run reads (StrayFiles).
+	Unread []string
+
+	Provider, Endpoint, Model, Harness string
+	Key                                KeyOrigin
+	// ClaudeCodeFirst says a run tries Claude Code's sign-in before Endpoint
+	// and Key, which are then the fallback. Whether it is signed in is not
+	// looked at.
+	ClaudeCodeFirst bool
+	// ServiceKeys are the search services a run uses that take a key.
+	ServiceKeys []ServiceKey
+
+	// Settings is every other setting, each in its Group.
+	Settings []ResolvedSetting
+	// Environment is each variable that sets a config.yaml key.
+	Environment []EnvironmentSetting
+}
+
+// ConfigFile is one file of the config directory.
+type ConfigFile struct {
+	Name  string
+	Found bool
+}
+
+// KeyNone is a KeyOrigin with no key.
+const KeyNone = "none"
+
+// KeyOrigin is where a key comes from, never the key.
+type KeyOrigin struct {
+	// Source is auth.json, config.yaml, KeyNone, or for a variable where it
+	// was set: "your shell" or the .env's path.
+	Source string `json:"source"`
+	// Variable is the environment variable that holds the key.
+	Variable string `json:"variable,omitempty"`
+	// Command says the key is what a stored "!command" prints. It is not run.
+	Command bool `json:"command,omitempty"`
+}
+
+// ServiceKey is the key of the service called Name.
+type ServiceKey struct {
+	Name string
+	KeyOrigin
+}
+
+// The groups of Inspection.Settings, in the order they are shown.
+const (
+	GroupSearch = "search"
+	GroupRun    = "run"
+	GroupLimits = "limits"
+	GroupApp    = "app"
+	GroupEffort = "reasoning_effort"
+)
+
+// ResolvedSetting is a setting with the value a run takes: a string, bool,
+// int, int64, float64 or []string.
+type ResolvedSetting struct {
+	Key, Group string
+	Value      any
+}
+
+// EnvironmentSetting is a variable that sets a config.yaml key.
+type EnvironmentSetting struct {
+	Setting  string `json:"setting"`
+	Variable string `json:"variable"`
+	// Source is where the variable was set, as in Override.
+	Source string `json:"source"`
+	// Value is what the setting came to; nil for a key.
+	Value any `json:"value,omitempty"`
+	// KeyUsed is set for a key only: whether a run sends it. A key stored by
+	// setup or login wins over it, and it goes to no other endpoint.
+	KeyUsed *bool `json:"key_used,omitempty"`
+	// Fallback is set for a key used only after Claude Code's sign-in.
+	Fallback bool `json:"fallback,omitempty"`
+	// Replaces is the different value it wins over, if a file has one.
+	Replaces *Replaced `json:"replaces,omitempty"`
+}
+
+// Replaced is a file's value that a variable wins over; no Value for a key.
+type Replaced struct {
+	File  string `json:"file"`
+	Value string `json:"value,omitempty"`
+}
+
+// valueKind is how a setting's text is compared and shown.
+type valueKind int
+
+const (
+	kindText  valueKind = iota // a name the load reads in any case
+	kindExact                  // a command or a model, used as written
+	kindList
+	kindAddress
+	kindAddresses // comma-separated
+	kindPaths     // joined as pdfFonts reads them
+	kindEffort
+	kindSecret
+)
+
+// configKey is one config.yaml key: what sets it, and what it came to.
+type configKey struct {
+	key, group string // no group: shown elsewhere, or a key
+	kind       valueKind
+	env        []string // its variables besides DEEP_RESEARCH_<KEY>
+	old        string   // its former name, still read
+	value      func(Config) any
+	saved      func(auth.Selection) string // model.json's value
+	// same compares two values where kind alone cannot.
+	same func(c Config, a, b string) bool
+	// read is what a run takes from config.yaml's value, for a key whose text
+	// the load converts. That is compared with what the run did take: "true "
+	// is false to the load and "6 " no number, which the text does not show.
+	read func(file *viper.Viper, name string) any
+	// firstOnly: the load reads the first variable that is not empty and no
+	// other (degoogKeys).
+	firstOnly bool
+}
+
+// configKeys is every config.yaml key Load reads.
+// TestInspectKnowsEveryConfigKey fails on one config.yaml has and this lacks.
+func configKeys() []configKey {
+	openai := func(sel auth.Selection) auth.Selection { return savedFor(sel, "openai") }
+	claude := func(sel auth.Selection) auth.Selection { return savedFor(sel, "claude") }
+	keys := []configKey{
+		{key: "provider", value: func(c Config) any { return c.Provider }, saved: func(s auth.Selection) string { return s.Transport }},
+		{key: "openai_base_url", kind: kindAddress, env: []string{"OPENAI_BASE_URL", "OPENROUTER_BASE_URL"},
+			value: func(c Config) any { return safeAddress(c.OpenAIBaseURL) }, saved: func(s auth.Selection) string { return openai(s).BaseURL }},
+		{key: "openai_model", kind: kindExact, env: []string{"OPENAI_MODEL", "OPENROUTER_MODEL"},
+			value: func(c Config) any { return c.OpenAIModel }, saved: func(s auth.Selection) string { return openai(s).Model }},
+		{key: "openai_api_key", kind: kindSecret, env: []string{"OPENAI_API_KEY", "OPENROUTER_API_KEY"}},
+		{key: "anthropic_base_url", kind: kindAddress, env: []string{"ANTHROPIC_BASE_URL"},
+			value: func(c Config) any { return safeAddress(c.AnthropicBaseURL) }, saved: func(s auth.Selection) string { return claude(s).BaseURL }},
+		{key: "claude_model", kind: kindExact, value: func(c Config) any { return c.ClaudeModel }, saved: func(s auth.Selection) string { return claude(s).Model }},
+		{key: "anthropic_api_key", kind: kindSecret, env: []string{"ANTHROPIC_API_KEY"}},
+		{key: "harness", kind: kindExact, value: func(c Config) any { return c.Harness }},
+		{key: "upstream_endpoint", kind: kindAddress, value: func(c Config) any { return safeAddress(c.UpstreamEndpoint) }},
+		{key: "upstream_transport", kind: kindExact, value: func(c Config) any { return c.UpstreamTransport }},
+
+		{key: "search_engine", group: GroupSearch, value: func(c Config) any { return c.Search().Engine }},
+		{key: "search_fallback", group: GroupSearch, kind: kindList, value: func(c Config) any { return nonNil(c.Fallbacks()) }, same: sameFallbacks},
+		{key: "searxng_url", group: GroupSearch, kind: kindAddresses, env: []string{"SEARXNG_URL"},
+			value: func(c Config) any { return cmp.Or(safeAddresses(c.SearXNGURL), "off") }},
+		{key: "degoog_url", group: GroupSearch, kind: kindAddress, env: []string{"DEGOOG_URL"},
+			value: func(c Config) any { return safeAddress(c.DegoogURL) }},
+		{key: "openserp_url", group: GroupSearch, kind: kindAddress, env: []string{"OPENSERP_URL"},
+			value: func(c Config) any { return safeAddress(c.OpenSERPURL) }},
+		{key: "openserp_engines", group: GroupSearch, kind: kindList,
+			value: func(c Config) any { return splitList(cmp.Or(c.OpenSERPEngines, tools.DefaultOpenSERPEngines), ",") }},
+		{key: "scraper", group: GroupSearch, value: func(c Config) any { return effectiveScraper(c) }},
+		{key: "firecrawl_url", group: GroupSearch, kind: kindAddress, env: []string{"FIRECRAWL_URL"},
+			value: func(c Config) any { return safeAddress(c.FirecrawlURL) }},
+		{key: "exa_api_key", kind: kindSecret, env: []string{"EXA_API_KEY"}},
+		{key: "tavily_api_key", kind: kindSecret, env: []string{"TAVILY_API_KEY"}},
+		{key: "brave_api_key", kind: kindSecret, env: []string{"BRAVE_API_KEY"}},
+		{key: "degoog_api_key", kind: kindSecret, firstOnly: true, env: []string{"DEGOOG_API_KEY"}},
+		{key: "firecrawl_api_key", kind: kindSecret, env: []string{"FIRECRAWL_API_KEY"}},
+		{key: "liteparse_path", kind: kindExact, group: GroupSearch, env: []string{"LITEPARSE_PATH"}, value: func(c Config) any { return c.LiteParsePath }},
+		{key: "liteparse_max_pages", group: GroupSearch,
+			read:  readInt(func(n int) int { return cmp.Or(max(n, 0), tools.DefaultLiteParseMaxPages) }),
+			value: func(c Config) any { return cmp.Or(c.LiteParseMaxPages, tools.DefaultLiteParseMaxPages) }},
+		{key: "liteparse_timeout", group: GroupSearch, read: readDuration(tools.DefaultLiteParseTimeout),
+			value: func(c Config) any { return positive(c.LiteParseTimeout, tools.DefaultLiteParseTimeout).String() }},
+		{key: "browser_path", kind: kindExact, group: GroupSearch, value: func(c Config) any { return c.BrowserPath }},
+
+		{key: "sub_topics", group: GroupRun, read: readInt(atLeastZero), value: func(c Config) any { return c.SubTopics }},
+		{key: "sources_per_topic", old: "max_depth", group: GroupRun, read: readInt(asWritten), value: func(c Config) any { return c.SourcesPerTopic }},
+		{key: "follow_ups", group: GroupRun, read: readBool, value: func(c Config) any { return !c.NoFollowUps }},
+		{key: "clarify", group: GroupRun, value: func(c Config) any { return onOff(!c.NoClarify, "auto") }},
+		{key: "concurrency", old: "parallelism", group: GroupRun, read: readInt(someConcurrency),
+			value: func(c Config) any { return c.Concurrency }},
+		{key: "report_format", group: GroupRun, value: func(c Config) any { return cmp.Or(c.Report.Format, "standard") }},
+		{key: "report_words", group: GroupRun, read: readInt(asWritten), value: func(c Config) any { return c.Report.Words }},
+		{key: "report_pages", group: GroupRun, read: readInt(asWritten), value: func(c Config) any { return c.Report.Pages }},
+		{key: "report_tables", group: GroupRun, value: func(c Config) any { return cmp.Or(c.Report.Tables, "auto") }},
+		{key: "report_images", group: GroupRun, value: func(c Config) any { return onOff(c.Report.Images, "on") }},
+
+		{key: "run_timeout", group: GroupLimits, read: readDuration(DefaultRunTimeout),
+			value: func(c Config) any { return positive(c.RunTimeout, DefaultRunTimeout).String() }},
+		{key: "model_call_timeout", group: GroupLimits, read: readDuration(agent.DefaultModelCallTimeout),
+			value: func(c Config) any { return positive(c.ModelCallTimeout, agent.DefaultModelCallTimeout).String() }},
+		{key: "model_call_retries", group: GroupLimits, read: readInt(atLeastZero), value: func(c Config) any { return max(c.ModelCallRetries, 0) }},
+		{key: "max_tokens", group: GroupLimits,
+			read:  readCap(func(s string) (int64, error) { return strconv.ParseInt(s, 10, 64) }),
+			value: func(c Config) any { return c.Budget.MaxTokens }},
+		{key: "max_cost_usd", group: GroupLimits,
+			read:  readCap(func(s string) (float64, error) { return strconv.ParseFloat(strings.TrimPrefix(s, "$"), 64) }),
+			value: func(c Config) any { return c.Budget.MaxCostUSD }},
+
+		{key: "data_file", group: GroupApp, read: readPath, value: func(c Config) any { return c.DataFile }},
+		{key: "pdf_font", group: GroupApp, kind: kindPaths, value: func(c Config) any { return nonNil(c.PDFFonts) }},
+		{key: "live_runs", group: GroupApp, read: readBool, value: func(c Config) any { return c.LiveRuns }},
+		{key: "fullscreen", group: GroupApp, read: readBool, value: func(c Config) any { return !c.Inline }},
+		{key: "update_check", group: GroupApp, read: readBool, value: func(c Config) any { return !c.NoUpdateCheck }},
+	}
+	for _, p := range effortPhases {
+		keys = append(keys, configKey{key: "reasoning_effort." + p.key, group: GroupEffort, kind: kindEffort,
+			value: func(c Config) any { return cmp.Or(*p.field(&c.Effort), "default") }})
+	}
+	return keys
+}
+
+func readBool(file *viper.Viper, name string) any { return file.GetBool(name) }
+
+// readInt is a number with the bounds the load puts on it.
+func readInt(bounded func(int) int) func(*viper.Viper, string) any {
+	return func(file *viper.Viper, name string) any { return bounded(file.GetInt(name)) }
+}
+
+func asWritten(n int) int { return n }
+
+func atLeastZero(n int) int { return max(n, 0) }
+
+func someConcurrency(n int) int {
+	if n <= 0 {
+		return defaultConcurrency
+	}
+	return n
+}
+
+// readDuration is a duration, def for none. Text that is not one is nil,
+// which no run takes.
+func readDuration(def time.Duration) func(*viper.Viper, string) any {
+	return func(file *viper.Viper, name string) any {
+		d, err := duration(file, name)
+		if err != nil {
+			return nil
+		}
+		return positive(d, def).String()
+	}
+}
+
+// readCap is a spending cap, nil for text that is not one.
+func readCap[T int64 | float64](parse func(string) (T, error)) func(*viper.Viper, string) any {
+	return func(file *viper.Viper, name string) any {
+		n, err := parse(strings.TrimSpace(file.GetString(name)))
+		if err != nil {
+			return nil
+		}
+		return n
+	}
+}
+
+func readPath(file *viper.Viper, name string) any {
+	p, err := expandHome(file.GetString(name))
+	if err != nil {
+		return nil
+	}
+	return p
+}
+
+// Inspect resolves the configuration as a run would, without running a stored
+// key's command or asking anything of the network.
+func Inspect() (Inspection, error) {
+	cfg, err := LoadSettings()
+	if err != nil {
+		return Inspection{}, withoutValue(err)
+	}
+	in := Inspection{Unread: nonNil(StrayFiles()), Harness: safeText(cfg.Harness), Provider: cfg.Provider,
+		Endpoint: safeAddress(cfg.OpenAIBaseURL), Model: safeText(cfg.OpenAIModel)}
+	if cfg.Provider == "claude" {
+		in.Endpoint, in.Model = safeAddress(cfg.AnthropicBaseURL), safeText(cfg.ClaudeModel)
+	}
+	store, sel, file := auth.Empty(), auth.Selection{}, viper.New()
+	for _, dir := range Dirs() {
+		in.Dir = dir
+		for _, name := range []string{"config.yaml", "agent.yaml", ".env", auth.ModelFile, auth.AuthFile} {
+			_, err := os.Stat(filepath.Join(dir, name))
+			in.Files = append(in.Files, ConfigFile{Name: name, Found: err == nil})
+		}
+		// The load above warned about who can read it.
+		if store, err = auth.Load(dir, nil); err != nil {
+			return Inspection{}, err
+		}
+		if sel, _, err = auth.LoadSelection(dir); err != nil {
+			return Inspection{}, err
+		}
+		// The built-in config.yaml is no file whose value could be replaced.
+		if in.Files[0].Found {
+			if file, err = readConfigYAML([]string{dir}); err != nil {
+				return Inspection{}, err
+			}
+		}
+	}
+	in.Key = cfg.modelKeyOrigin(store, sel)
+	in.ClaudeCodeFirst = cfg.Provider == "claude" && !claudeAPIOnly(sel, cfg.AnthropicBaseURL, in.Key.Source != KeyNone)
+	in.ServiceKeys = cfg.serviceKeyOrigins(store)
+	for _, k := range configKeys() {
+		if k.group != "" {
+			in.Settings = append(in.Settings, ResolvedSetting{Key: k.key, Group: k.group, Value: safeValue(k.value(cfg))})
+		}
+		if e, ok := k.environment(cfg, file, sel); ok {
+			if k.kind == kindSecret {
+				in.markKey(&e)
+			}
+			in.Environment = append(in.Environment, e)
+		}
+	}
+	return in, nil
+}
+
+// markKey says whether a run sends the key e holds, and when.
+func (in Inspection) markKey(e *EnvironmentSetting) {
+	model := in.Key.Variable == e.Variable
+	used := model || slices.ContainsFunc(in.ServiceKeys, func(s ServiceKey) bool { return s.Variable == e.Variable })
+	e.KeyUsed, e.Fallback = &used, model && in.ClaudeCodeFirst
+}
+
+// modelKeyOrigin is where applyKeys takes the model's key from.
+func (c Config) modelKeyOrigin(store *auth.Store, sel auth.Selection) KeyOrigin {
+	base, transport, name := c.OpenAIBaseURL, "openai", "openai_api_key"
+	if c.Provider == "claude" {
+		base, transport, name = c.AnthropicBaseURL, "claude", "anthropic_api_key"
+	}
+	if cred, _, ok := store.CredentialFor(base, sel.Provider); ok && strings.TrimSpace(cred.Key) != "" {
+		return storedOrigin(cred)
+	}
+	fb := c.fallback[transport]
+	if fb.key == "" || !auth.SameEndpoint(fb.baseURL, base) {
+		return KeyOrigin{Source: KeyNone}
+	}
+	return outsideOrigin(name)
+}
+
+// serviceKeyOrigins is where applyServiceKeys takes each used service's key
+// from.
+func (c Config) serviceKeyOrigins(store *auth.Store) []ServiceKey {
+	var out []ServiceKey
+	for _, s := range c.serviceSlots() {
+		// With search off the scraper still reads the pages the model names,
+		// with the key outside auth.json: applyServiceKeys then resolves no
+		// stored one.
+		searches := c.usesService(s.name)
+		reads := effectiveScraper(c) == s.name && s.name != ServiceBrave && s.name != ServiceDegoog
+		if !searches && (c.SearchEnabled() || !reads) {
+			continue
+		}
+		o := KeyOrigin{Source: KeyNone}
+		cred, ok := store.Service(s.name)
+		switch {
+		case searches && ok && strings.TrimSpace(cred.Key) != "" && auth.SameEndpoint(cred.BaseURL, s.baseURL):
+			o = storedOrigin(cred)
+		case s.name == ServiceDegoog && *s.dst != "":
+			// The environment's goes to one address, config.yaml's to another.
+			o = KeyOrigin{Source: agent.KeyFromConfig}
+			if c.degoog.Env.goesTo(s.baseURL) {
+				o = outsideOrigin("degoog_api_key")
+			}
+		case *s.dst != "":
+			o = outsideOrigin(s.name + "_api_key")
+		}
+		out = append(out, ServiceKey{Name: s.name, KeyOrigin: o})
+	}
+	return out
+}
+
+func storedOrigin(c auth.Credential) KeyOrigin {
+	return KeyOrigin{Source: agent.KeyFromLogin, Command: strings.HasPrefix(strings.TrimSpace(c.Key), "!")}
+}
+
+// outsideOrigin is a key's origin outside auth.json: the environment, else
+// config.yaml.
+func outsideOrigin(key string) KeyOrigin {
+	all := configKeys()
+	if i := slices.IndexFunc(all, func(k configKey) bool { return k.key == key }); i >= 0 {
+		if name, ok := all[i].variable(""); ok {
+			return KeyOrigin{Source: envSource(name), Variable: name}
+		}
+	}
+	return KeyOrigin{Source: agent.KeyFromConfig}
+}
+
+// variable is the environment variable the load takes k from, if any, with
+// saved as model.json's value.
+//
+// The load stops at the first variable that is not empty (firstEnv). One of
+// spaces alone sets nothing and hides those after it: model.json's value is
+// next, then viper's, which is DEEP_RESEARCH_<KEY> again before config.yaml.
+func (k configKey) variable(saved string) (string, bool) {
+	name := envVar(k.key)
+	for _, n := range append(slices.Clone(k.env), name) {
+		if v := os.Getenv(n); strings.TrimSpace(v) != "" {
+			return n, true
+		} else if v != "" {
+			break
+		}
+	}
+	if k.firstOnly {
+		return "", false
+	}
+	val, set := os.LookupEnv(name)
+	if val != "" && saved == "" {
+		return name, true
+	}
+	// As sourcesPerTopic and concurrency read a former name.
+	if k.old != "" && !set {
+		if _, err := strconv.Atoi(strings.TrimSpace(os.Getenv(envVar(k.old)))); err == nil {
+			return envVar(k.old), true
+		}
+	}
+	return "", false
+}
+
+func envVar(key string) string {
+	return EnvPrefix + "_" + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
+}
+
+// environment is the variable that sets k, with the value of model.json or
+// config.yaml it replaces.
+func (k configKey) environment(cfg Config, file *viper.Viper, sel auth.Selection) (EnvironmentSetting, bool) {
+	from, old := auth.ModelFile, ""
+	if k.saved != nil {
+		old = strings.TrimSpace(k.saved(sel))
+	}
+	name, ok := k.variable(old)
+	if !ok {
+		return EnvironmentSetting{}, false
+	}
+	e := EnvironmentSetting{Setting: k.key, Variable: name, Source: envSource(name)}
+	if k.value != nil {
+		e.Value = safeValue(k.value(cfg))
+	}
+	if old == "" {
+		from, old = agent.KeyFromConfig, k.inFile(file)
+	}
+	if old != "" && !k.unchanged(cfg, file, os.Getenv(name), old) {
+		e.Replaces = &Replaced{File: from, Value: k.kind.shown(old)}
+	}
+	return e, true
+}
+
+// unchanged reports whether a run that takes set from a variable goes as one
+// with old, the value of model.json or config.yaml, would.
+func (k configKey) unchanged(cfg Config, file *viper.Viper, set, old string) bool {
+	switch {
+	case k.read != nil:
+		return k.read(file, k.fileName(file)) == k.value(cfg)
+	case k.same != nil:
+		return k.same(cfg, set, old)
+	}
+	return k.kind.same(set, old)
+}
+
+// fileName is the name config.yaml has k's value under.
+func (k configKey) fileName(file *viper.Viper) string {
+	// max_depth is an alias, whose value the load moves over the new name's;
+	// parallelism is read only when the new name is not there.
+	if k.old != "" && file.IsSet(k.old) && (k.old == "max_depth" || !file.IsSet(k.key)) {
+		return k.old
+	}
+	return k.key
+}
+
+// inFile is k's value in config.yaml as text, "" when it has none.
+func (k configKey) inFile(file *viper.Viper) string {
+	name := k.fileName(file)
+	if _, ok := file.Get(name).([]any); !ok {
+		return strings.TrimSpace(file.GetString(name))
+	}
+	sep := ","
+	if k.kind == kindPaths {
+		sep = string(filepath.ListSeparator)
+	}
+	return strings.Join(file.GetStringSlice(name), sep)
+}
+
+// sameFallbacks reports whether a run on c asks the same engines with a as
+// its search_fallback as with b.
+func sameFallbacks(c Config, a, b string) bool {
+	chain := func(list string) []string {
+		c.SearchFallback = list
+		return c.Fallbacks()
+	}
+	return slices.Equal(chain(a), chain(b))
+}
+
+// same reports whether a run reads a and b as one value.
+func (k valueKind) same(a, b string) bool {
+	switch k {
+	case kindSecret, kindExact:
+		return strings.TrimSpace(a) == strings.TrimSpace(b)
+	case kindAddress:
+		return normalAddress(a) == normalAddress(b)
+	case kindAddresses:
+		return slices.EqualFunc(splitList(a, ","), splitList(b, ","), func(x, y string) bool { return normalAddress(x) == normalAddress(y) })
+	case kindEffort:
+		x, _ := agent.ParseEffort(a)
+		y, _ := agent.ParseEffort(b)
+		return x == y
+	case kindPaths:
+		return slices.Equal(homePaths(a), homePaths(b))
+	case kindList:
+		return slices.EqualFunc(splitList(a, ","), splitList(b, ","), func(x, y string) bool {
+			return strings.EqualFold(normalSetting(x), normalSetting(y))
+		})
+	}
+	return strings.EqualFold(normalSetting(a), normalSetting(b))
+}
+
+// shown is a file's value as it may be printed.
+func (k valueKind) shown(v string) string {
+	switch k {
+	case kindSecret:
+		return ""
+	case kindAddress:
+		return safeAddress(v)
+	case kindAddresses:
+		return safeAddresses(v)
+	}
+	return safeText(v)
+}
+
+// normalAddress is an address with what does not change where it goes taken
+// out: the case of its scheme and host, and a trailing slash.
+func normalAddress(v string) string {
+	v = normalSetting(v)
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" {
+		return strings.ToLower(v) // auto, off
+	}
+	u.Host = strings.ToLower(u.Host)
+	return u.String()
+}
+
+// safeText is a setting that is not an address. A URL put there by mistake
+// brings its credentials.
+func safeText(v string) string {
+	if strings.Contains(v, "://") {
+		return safeAddresses(v)
+	}
+	return v
+}
+
+// safeValue is safeText for a resolved value.
+func safeValue(v any) any {
+	switch v := v.(type) {
+	case string:
+		return safeText(v)
+	case []string:
+		// A URL here was cut at each separator, its password with it.
+		for _, sep := range []string{",", string(filepath.ListSeparator)} {
+			if whole := strings.Join(v, sep); strings.Contains(whole, "://") {
+				return []string{safeText(whole)}
+			}
+		}
+	}
+	return v
+}
+
+func homePaths(list string) []string {
+	var out []string
+	for _, p := range filepath.SplitList(list) {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		if full, err := expandHome(p); err == nil {
+			p = full
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func splitList(list, sep string) []string {
+	out := []string{}
+	for p := range strings.SplitSeq(list, sep) {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// effectiveScraper is the page reader tools.NewScraper picks.
+func effectiveScraper(c Config) string {
+	switch s := c.Search().Scraper; {
+	case s == "off":
+		return "none"
+	case s != "":
+		return s
+	case tools.AllInlineText(c.SearchOptions()):
+		return "none"
+	}
+	return tools.ScraperDirect
+}
+
+func onOff(on bool, name string) string {
+	if on {
+		return name
+	}
+	return "off"
+}
+
+func positive(d, def time.Duration) time.Duration {
+	if d > 0 {
+		return d
+	}
+	return def
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// badAddress stands for an address whose credentials cannot be told apart.
+const badAddress = "[invalid endpoint URL]"
+
+// safeAddress is one address without credentials. agent.SafeEndpoint reads a
+// comma as the end of an address and needs a scheme to find the userinfo:
+// a password with a comma, or user:password@host, came through it whole.
+func safeAddress(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	full, bare := raw, !strings.Contains(raw, "://")
+	if bare {
+		full = "http://" + raw
+	}
+	out := agent.SafeEndpoint(strings.ReplaceAll(full, ",", "%2C"))
+	// An @ left over is a userinfo that was not read as one.
+	if strings.Contains(out, "@") {
+		return badAddress
+	}
+	if bare {
+		out = strings.TrimPrefix(out, "http://")
+	}
+	return out
+}
+
+// safeAddresses is safeAddress for a comma-separated list. A comma can also
+// be part of a password or a query: unless every part is an address of its
+// own, a list with either is read as one address.
+func safeAddresses(raw string) string {
+	parts := splitList(raw, ",")
+	bare := slices.ContainsFunc(parts, func(p string) bool { return !strings.Contains(p, "://") })
+	if bare && strings.ContainsAny(raw, "@?") {
+		return safeAddress(raw)
+	}
+	for i, p := range parts {
+		parts[i] = safeAddress(p)
+	}
+	return strings.Join(parts, ",")
+}
