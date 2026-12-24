@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-24
+
 ### Added
 
 - With drsh searching through your own OpenSERP, Pi does not offer to set up a
