@@ -116,17 +116,64 @@ func TestKBListSaysWhyItIsEmpty(t *testing.T) {
 	check("no saved runs in " + root + ", but 1 file(s) could not be read")
 	writeJSON(t, filepath.Join(root, "a.json"), sidecar())
 	check("no failed runs in "+root+" (1 in other states), but 1 file(s) could not be read", "--state", "failed")
+	check("no matching runs in "+root+" (only --state complete, --query basalt, --mode deep, --confidence low, --blocked; 1 saved), but 1 file(s) could not be read",
+		"--state", "complete", "-q", " basalt ", "--mode", "deep", "--confidence", "low", "--blocked")
 }
 
-// A usage error prints no JSON, and an unset shell variable as the state is
-// one: ignored, it would list every run as if it matched.
+// A usage error prints no JSON, and an unset shell variable as the state,
+// tier or confidence is one: ignored, it would list every run as if it matched.
 func TestKBListRefusesBadFlags(t *testing.T) {
 	for _, args := range [][]string{
-		{"--state", "done"}, {"--state", ""}, {"--limit", "0"}, {"--limit", "101"}, {"a question"},
+		{"--state", "done"}, {"--state", ""}, {"--mode", "fast"}, {"--mode", ""},
+		{"--confidence", "certain"}, {"--confidence", ""}, {"--limit", "0"}, {"--limit", "101"}, {"a question"},
 	} {
 		out, _, err := kbRun(t, append([]string{"list", "--json", "--reports", t.TempDir()}, args...)...)
 		if err == nil || strings.Contains(out, `"kb"`) {
 			t.Errorf("kb list %q = %q (%v), want a usage error", args, out, err)
+		}
+	}
+}
+
+// kb list took only --state: in a folder of more runs than --limit allows,
+// those on a topic, of a tier or with blocked claims could not be found.
+func TestKBListFilters(t *testing.T) {
+	root := t.TempDir()
+	m := judged()
+	m.Depth, m.Confidence = "deep", "low"
+	writeJSON(t, filepath.Join(root, "old.json"), m)
+	m = sidecar()
+	m.Timestamp, m.Depth, m.Confidence = m.Timestamp.AddDate(0, 0, 1), "standard", "high"
+	writeJSON(t, filepath.Join(root, "new.json"), m)
+	m = sidecar()
+	m.Question, m.Title, m.Depth, m.Confidence = "What is basalt?", "Cooled lava", "instant", ui.ConfidenceUnchecked
+	m.Timestamp, m.Analysis, m.FactCheck = m.Timestamp.AddDate(0, 0, 2), nil, nil
+	writeJSON(t, filepath.Join(root, "instant.json"), m)
+	writeJSON(t, filepath.Join(root, "s.abc1.partial.json"),
+		map[string]any{"version": 1, "question": "What is slate?", "plan": []any{map[string]any{"title": "x"}}})
+	for _, tc := range []struct {
+		args  []string
+		want  string
+		total int
+	}{
+		{[]string{"-q", "GLACIAL carve"}, "new.json old.json", 2},
+		{[]string{"--query", "glaciers", "--limit", "1"}, "new.json", 2},
+		{[]string{"--query", ""}, "s.abc1.partial.json instant.json new.json old.json", 4},
+		{[]string{"--mode", "Deep"}, "old.json", 1},
+		{[]string{"--mode", "instant"}, "instant.json", 1},
+		{[]string{"--confidence", "unchecked"}, "instant.json", 1},
+		{[]string{"--confidence", "unknown"}, "s.abc1.partial.json", 1},
+		{[]string{"--blocked"}, "old.json", 1},
+		{[]string{"--state", "stopped", "-q", "slate"}, "s.abc1.partial.json", 1},
+		{[]string{"--state", "complete", "-q", "fjords", "--mode", "deep", "--confidence", "low", "--blocked"}, "old.json", 1},
+		{[]string{"--state", "failed", "--blocked"}, "", 0},
+	} {
+		res, raw := kbListJSON(t, append([]string{"--reports", root}, tc.args...)...)
+		var got []string
+		for _, r := range res.Runs {
+			got = append(got, r.Path)
+		}
+		if strings.Join(got, " ") != tc.want || res.Total != tc.total || len(raw) != 7 || string(raw["runs"]) == "null" {
+			t.Errorf("kb list %q = %q of %d, want %q of %d", tc.args, got, res.Total, tc.want, tc.total)
 		}
 	}
 }

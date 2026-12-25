@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
+	"github.com/juanhuttemann/deep-research/internal/kb"
 	"github.com/juanhuttemann/deep-research/internal/store"
 	"github.com/juanhuttemann/deep-research/internal/ui"
 )
@@ -39,7 +40,7 @@ func (o listOptions) filtered() bool {
 }
 
 // unknownConfidence is what a run that recorded no confidence is listed with.
-const unknownConfidence = "unknown"
+const unknownConfidence = kb.UnknownConfidence
 
 // listConfidences are the levels --confidence takes.
 var listConfidences = []string{"high", "medium", "low", ui.ConfidenceUnchecked, unknownConfidence}

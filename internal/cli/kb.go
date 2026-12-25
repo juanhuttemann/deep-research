@@ -76,6 +76,10 @@ func kbCmd() *cobra.Command {
 	}
 	list.Flags().Int("limit", kbListLimit, fmt.Sprintf("most runs to list (1-%d)", kbMaxLimit))
 	list.Flags().String("state", "", "only runs in this state: "+strings.Join(kb.States, " | "))
+	list.Flags().StringP("query", "q", "", "only runs with all these words in the title or question (case-insensitive)")
+	list.Flags().String("mode", "", "only runs of this depth tier: "+strings.Join(depthTiers(), " | "))
+	list.Flags().String("confidence", "", "only runs with this confidence: "+strings.Join(listConfidences, " | "))
+	list.Flags().Bool("blocked", false, "only runs with conclusions or recommendations the fact-check did not approve")
 	cmd.AddCommand(search, show, check, list)
 	return cmd
 }
@@ -198,24 +202,57 @@ func runKBList(cmd *cobra.Command, _ []string) error {
 	if limit < 1 || limit > kbMaxLimit {
 		return fmt.Errorf("--limit must be between 1 and %d", kbMaxLimit)
 	}
-	state, err := choiceFlag(cmd, "state", kb.States)
+	filter, err := kbListFilter(cmd)
 	if err != nil {
 		return err
 	}
 	a, asJSON := kbOf(cmd)
-	res, err := a.List(cmd.Context(), state, limit)
+	res, err := a.List(cmd.Context(), filter, limit)
 	if res == nil {
 		return err
 	}
-	return kbOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printRuns(w, res, state) })
+	return kbOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printRuns(w, res, filter) })
 }
 
-func printRuns(w io.Writer, res *kb.ListResult, state string) {
+// kbListFilter is the list's filter flags, read as `drsh list` reads its own.
+func kbListFilter(cmd *cobra.Command) (kb.ListFilter, error) {
+	var f kb.ListFilter
+	query, _ := cmd.Flags().GetString("query")
+	f.Query = strings.TrimSpace(query)
+	f.Blocked, _ = cmd.Flags().GetBool("blocked")
+	var err error
+	if f.State, err = choiceFlag(cmd, "state", kb.States); err != nil {
+		return f, err
+	}
+	if f.Depth, err = choiceFlag(cmd, "mode", depthTiers()); err != nil {
+		return f, err
+	}
+	f.Confidence, err = choiceFlag(cmd, "confidence", listConfidences)
+	return f, err
+}
+
+// listFilterNote names the filters in use, "--mode deep, --blocked".
+func listFilterNote(f kb.ListFilter) string {
+	var on []string
+	for _, v := range []struct{ flag, value string }{
+		{"--state", f.State}, {"--query", ui.OneLine(f.Query)}, {"--mode", f.Depth}, {"--confidence", f.Confidence},
+	} {
+		if v.value != "" {
+			on = append(on, v.flag+" "+v.value)
+		}
+	}
+	if f.Blocked {
+		on = append(on, "--blocked")
+	}
+	return strings.Join(on, ", ")
+}
+
+func printRuns(w io.Writer, res *kb.ListResult, filter kb.ListFilter) {
 	for _, s := range res.Skipped {
 		fmt.Fprintf(w, "skipped %s: %s\n", s.Path, s.Reason)
 	}
 	if res.Total == 0 {
-		fmt.Fprintln(w, noRuns(res, state))
+		fmt.Fprintln(w, noRuns(res, filter))
 		return
 	}
 	for _, r := range res.Runs {
@@ -227,12 +264,16 @@ func printRuns(w io.Writer, res *kb.ListResult, state string) {
 	}
 }
 
-// noRuns says why a list is empty: nothing saved, nothing in the state asked
-// for, or files that may be runs but could not be read.
-func noRuns(res *kb.ListResult, state string) string {
+// noRuns says why a list is empty: nothing saved, nothing that passes the
+// filter, or files that may be runs but could not be read.
+func noRuns(res *kb.ListResult, filter kb.ListFilter) string {
 	msg := "no saved runs in " + res.Root
-	if res.Saved > 0 {
-		msg = fmt.Sprintf("no %s runs in %s (%d in other states)", state, res.Root, res.Saved)
+	switch {
+	case res.Saved == 0:
+	case filter == kb.ListFilter{State: filter.State}:
+		msg = fmt.Sprintf("no %s runs in %s (%d in other states)", filter.State, res.Root, res.Saved)
+	default:
+		msg = fmt.Sprintf("no matching runs in %s (only %s; %d saved)", res.Root, listFilterNote(filter), res.Saved)
 	}
 	if res.Unread > 0 {
 		msg += fmt.Sprintf(", but %d file(s) could not be read", res.Unread)

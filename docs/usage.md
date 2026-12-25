@@ -894,6 +894,7 @@ drsh kb search "attention mechanism" [--domains arxiv.org,github.com] [--cited] 
 drsh kb show <capture-id> [--reports DIR] [--json]
 drsh kb check "<question>" [--limit 10] [--reports DIR] [--json]
 drsh kb list [--state complete|failed|stopped] [--limit 20] [--reports DIR] [--json]
+drsh kb list [-q "words"] [--mode TIER] [--confidence LEVEL] [--blocked]
 ```
 
 Searches the pages saved runs kept, and lists the runs, in the reports
@@ -921,11 +922,19 @@ network.
   `stopped`), plus `related` ones, with tier, confidence and blocked count.
 - `list`: every run saved there, newest first, with date, state, path, title
   (the question when it has none), tier, confidence and blocked count.
-  `--state` keeps one state: `complete`, `failed` or `stopped`. `--limit` is
-  1–100. A report reshaped from a finished run is not listed, and several
-  reshaped from one failed run count once. It reads the folder, so it finds
-  runs from Pi, a skill or another machine; [`drsh list`](#list) reads this
-  machine's history instead.
+  `--limit` is 1–100. A report reshaped from a finished run is not listed, and
+  several reshaped from one failed run count once. It reads the folder, so it
+  finds runs from Pi, a skill or another machine; [`drsh list`](#list) reads
+  this machine's history instead. A run is listed when it matches every filter
+  given:
+  - `--state STATE`: `complete`, `failed` or `stopped`.
+  - `--query`, `-q TEXT`: every word appears in the title or question,
+    ignoring case.
+  - `--mode TIER`: `quick`, `standard`, `deep` or `instant`. Runs that
+    recorded no tier, stopped ones included, are left out.
+  - `--confidence LEVEL`: `high`, `medium`, `low`, `unchecked` (instant runs)
+    or `unknown` (none recorded, as in stopped runs).
+  - `--blocked`: a conclusion or recommendation the fact-check did not approve.
 
 The index lives in the user cache directory (`~/.cache/deep-research/kb/`,
 honouring `$XDG_CACHE_HOME`; `~/Library/Caches/deep-research/kb/` on macOS;
@@ -974,9 +983,9 @@ One document on stdout; arrays are always present, unknowns `null`.
 
 `list` prints `{"kb": 1, "root": "reports", "runs": […], "total": 1,
 "skipped": […], "unread": 0, "error": null}`, its `runs` with the same fields
-as `check`'s. `total` counts the runs in the state asked for, before
-`--limit`; `skipped` and `unread` cover the whole folder, whatever `--state`
-says.
+as `check`'s. `total` counts the runs that match the filters, before
+`--limit`; `skipped` and `unread` cover the whole folder, whatever the
+filters.
 
 `text_kind` is `page_text`, `search_snippet`, `unknown` or `null`.
 `error.code` is `root_unreadable`, `not_found`, `stale_capture`,
