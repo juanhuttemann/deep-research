@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-25
+
 ### Fixed
 
 - A result whose PDF missed its page target because of images says so: `images take part of the pages asked`, or `room was kept for 3 images, 1 used`.

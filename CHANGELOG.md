@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.78.1] - 2026-12-25
+
 ### Fixed
 
 - With `--images on`, `--pages N` counts the images: the explanation leaves room for them and a short target allows fewer than four. The finished run says when images put the PDF over its target or fewer were used than planned. [How it works](docs/usage.md#report-length-in-pages).
