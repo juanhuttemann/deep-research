@@ -1,0 +1,6 @@
+{"type":"info","time":"2026-12-25T19:46:25Z","phase":"Plan","detail":"asking testprov/test-model for sub-topics (up to 2m)"}
+{"type":"info","time":"2026-12-25T19:46:25Z","phase":"Plan","detail":"planning — waiting for the model to start (0s)","transient":true}
+{"type":"info","time":"2026-12-25T19:46:25Z","phase":"Plan","detail":"planning — 0 sub-topics so far · 0:00","transient":true}
+{"type":"token","time":"2026-12-25T19:46:25Z","phase":"Plan","tokens":120}
+{"type":"plan","time":"2026-12-25T19:46:25Z","plan":{"question":"Is Go faster than Rust?","depth":{"key":"standard","label":"Standard","max_sources":4,"sub_topics":4},"max_sources":8,"sub_topics":[{"id":"1","name":"Benchmarks","query":"go rust benchmarks","terms":["benchmark"]},{"id":"2","name":"Memory Use","query":"go rust memory use","terms":["memory"]}],"report":{"pages":10},"cost":{"name":"Plan","wall_ms":9,"model_calls":1,"attempts":1,"retries":0,"rate_limited":0,"queued_ms":0,"call_ms":9,"input_tokens":100,"output_tokens":20,"wasted_tokens":0,"searches":0,"search_rate_limited":0,"search_queued_ms":0,"limit_min":8,"limit_max":8}}}
+{"type":"done","time":"2026-12-25T19:46:25Z","status":"complete"}

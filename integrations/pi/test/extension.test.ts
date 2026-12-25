@@ -3062,6 +3062,46 @@ test("Refine in the plan review asks what to change and reviews the changed plan
 	}
 });
 
+// The review showed the pages each sub-topic reads and not the PDF length
+// asked for with --pages, so a plan was confirmed without it. The plan is
+// one drsh made with --pages=10.
+test("the plan review keeps the PDF page target through an edit and a refinement, in the terminal and as plain text", async () => {
+	// Pi's own editor component reads its global theme.
+	initTheme(undefined, false);
+	for (const mode of ["rpc", "tui"]) {
+		await asking("always", { FAKE_PLAN: "plan-pages.jsonl" }, async (f) => {
+			const { ctx, seen } = uiCtx(f, () => undefined);
+			ctx.mode = mode;
+			const setWidget = ctx.ui.setWidget;
+			ctx.ui.setWidget = (key: string, lines?: unknown) => setWidget(key, typeof lines === "function" ? lines(undefined, plain).render(60) : lines);
+			ctx.ui.input = async () => "Startup time";
+			// The review's three turns; the start screen is always started.
+			const turns = ["Edit sub-topics", "Refine", "▶ Run"];
+			ctx.ui.select = async (title: string, options: string[]) => {
+				const want = title === "Review the plan" ? turns.shift()! : "▶ Start";
+				return options.find((o) => o.startsWith(want));
+			};
+			ctx.ui.editor = async (_title: string, text: string) => `${text} and CPU`;
+			// In the terminal the same turns, by keys: the start screen, Edit
+			// (two down), the editor, Refine (one down), Run.
+			const down = "\x1b[B";
+			const keys = [["\r"], [down, down, "\r"], [" and CPU", "\r"], [down, "\r"], ["\r"]];
+			const tui = { requestRender: () => {}, terminal: { rows: 40, columns: 80 } };
+			ctx.ui.custom = <T>(factory: (tui: unknown, theme: Theme, kb: unknown, done: (r: T) => void) => { handleInput(d: string): void }) =>
+				new Promise<T>((resolve) => {
+					const shown = factory(tui, plain, getKeybindings(), resolve);
+					for (const k of keys.shift() ?? ["\x1b"]) shown.handleInput(k);
+				});
+			const r = await f.tools.get("deep_research")!.execute("1", { question: "Is Go faster than Rust?", mode: "standard" }, undefined, undefined, ctx);
+			assert.equal(r.details.outcome.status, "complete", `${mode}: ${r.content[0].text.slice(0, 300)}`);
+			assert.equal(seen.plan.length, 3, `${mode}: ${seen.plan.join("\n--\n")}`);
+			assert.match(seen.plan[1], /2\. Memory Use and CPU/, `${mode}: not edited`);
+			assert.match(seen.plan[2], /3\. Startup time/, `${mode}: not refined`);
+			for (const shown of seen.plan) assert.match(shown, /^ +pdf about 10 pages *$/m, `${mode}: ${shown}`);
+		});
+	}
+});
+
 // asking runs a test with the /research-confirm setting saved as ask
 // (none: the default) in a config folder of its own, dir/config.
 async function asking(ask: string | undefined, env: Record<string, string>, run: (f: Awaited<ReturnType<typeof load>>, log: string, dir: string) => Promise<void>) {

@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { checkAnswers, maxAnswerChars, maxAnswers, type Answer } from "../src/args.ts";
 import { startBridge } from "../src/bridge.ts";
 import { kbArgs, listText, parseList, parseSearch, readKB, type ListResult, type SearchResult } from "../src/kb.ts";
+import { planLines } from "../src/plan.ts";
 import { savedReports } from "../src/reshape.ts";
 import type { Setting } from "../src/settings.ts";
 import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
@@ -388,6 +389,35 @@ test("a client that stops reading holds the stream back instead of filling memor
 		assert.ok(produced < total / 2, `the provider was read ${produced} of ${total} events ahead of a client that stopped reading`);
 		req.destroy();
 		res.destroy();
+	} finally {
+		await b.close();
+	}
+});
+
+// Pi's review showed a plan's budgets and not the PDF length asked for.
+// drsh itself has to say where the target is on its plan, and that a
+// refined plan keeps it. fixtures/plan-pages.jsonl is this plan's output.
+drshTest("drsh's plan carries the PDF page target to the review, and so does the plan it refines", async () => {
+	const b = await startBridge({
+		model,
+		stream: fakeStream(() => ({ text: JSON.stringify({ subtopics: [{ name: "Benchmarks", query: "go rust benchmarks", terms: ["benchmark"] }, { name: "Memory use", query: "go rust memory use", terms: ["memory"] }] }) })),
+	});
+	try {
+		const reports = tempDir("drsh-reports-");
+		const env = { ...isolated(), ...b.env };
+		const planOf = async (...args: string[]) => {
+			const out = await exec(drsh, ["--jsonl", `--reports=${reports}`, ...args], env);
+			return out.split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((e) => e.type === "plan").plan;
+		};
+		const asked = ["--prompt=Is Go faster than Rust?", "--clarify=off", "--plan-only"];
+		const plan = await planOf(...asked, "--pages=10");
+		assert.ok(planLines(plan).includes("  pdf about 10 pages"), planLines(plan).join("\n"));
+		const file = join(reports, "plan.json");
+		writeFileSync(file, JSON.stringify(plan));
+		const refined = await planOf(`--plan=${file}`, "--refine=cover startup time too");
+		assert.ok(planLines(refined).includes("  pdf about 10 pages"), planLines(refined).join("\n"));
+		const none = await planOf(...asked);
+		assert.ok(!planLines(none).some((l) => l.includes("pdf")), planLines(none).join("\n"));
 	} finally {
 		await b.close();
 	}

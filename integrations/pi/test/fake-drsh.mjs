@@ -302,6 +302,11 @@ if (args.includes("--plan-only") && process.env.FAKE_HANG_PLAN) {
 		process.exit(0);
 	});
 	setInterval(() => {}, 1000);
+} else if (args.includes("--plan-only") && process.env.FAKE_PLAN) {
+	// FAKE_PLAN is a recorded --plan-only run to replay in place of the plan
+	// made below: plan-pages.jsonl was asked for with --pages=10.
+	replay(process.env.FAKE_PLAN);
+	process.exit(0);
 } else if (args.includes("--plan-only")) {
 	// FAKE_INSTANT plans as drsh does at the instant depth: the plan says so.
 	// The pages to revisit go on the plan, as drsh puts them there.

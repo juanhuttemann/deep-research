@@ -8,6 +8,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Fixed
+
+- The plan review shows the PDF length asked for with `--pages` (`pdf about 10 pages`), on its own line under the budgets.
+
 ## [0.27.0] - 2026-12-25
 
 ### Added

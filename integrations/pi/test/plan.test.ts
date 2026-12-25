@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { planLines, planRows, planView, subTopicNames, tooMany, withSubTopics, type Plan } from "../src/plan.ts";
+import { events } from "./helpers.ts";
 
 const plan: Plan = {
 	question: "What is the meaning of life?",
@@ -138,3 +139,22 @@ test("a row with too little room beside its label wraps at the full width", () =
 	assert.ok(lines.every((l) => l.length <= 28), lines.join("\n"));
 });
 
+
+// The budget line counts the pages each sub-topic reads; the PDF length
+// asked for with --pages was nowhere in the review. The plan is one drsh
+// made with --pages=10.
+test("the review shows the PDF page target on a line of its own, and nothing for a plan with none", () => {
+	const t = { fg: (_c: string, s: string) => s, bold: (s: string) => s } as unknown as Theme;
+	const made = events("plan-pages.jsonl").find((e) => e.type === "plan")?.plan as Plan;
+	const lines = planLines(made);
+	assert.match(lines[1], /pages per topic/);
+	assert.equal(lines[2], "  pdf about 10 pages");
+	for (const width of [28, 40, 80, 120]) {
+		const drawn = planView(planRows(made), [], t).render(width).map((l) => l.trim());
+		assert.equal(drawn.filter((l) => l === "pdf about 10 pages").length, 1, `at ${width}:\n${drawn.join("\n")}`);
+	}
+	assert.equal(planLines({ ...made, report: { pages: 1 } })[2], "  pdf about 1 page");
+	const without = lines.filter((l) => !l.includes("pdf"));
+	assert.deepEqual(planLines({ ...made, report: { pages: 0 } }), without);
+	assert.deepEqual(planLines({ ...made, report: undefined }), without);
+});
