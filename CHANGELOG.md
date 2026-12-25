@@ -5,6 +5,14 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `drsh delete <run.json>` deletes a finished run with its report, PDF, edits,
+  charts and images, and `drsh delete <checkpoint.partial.json>` a stopped
+  run's checkpoint, offline and without a key. It asks first; `--yes` skips
+  the question, and scripts need it. A run or checkpoint in use is refused.
+  [How it works](docs/usage.md#delete).
+
 ### Fixed
 
 - In `drsh serve` on a narrow phone, the start screen's settings stay inside

@@ -196,6 +196,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 		kbCmd(),
 		updateCmd(),
 		listCmd(load),
+		deleteCmd(),
 	)
 	return root
 }

@@ -16,7 +16,7 @@ import (
 )
 
 // Finished-run and checkpoint schema rules below mirror internal/ui/ask.go
-// (sessionQuestion/finishedRunQuestion/checkpointHeadQuestion) and isRunMeta
+// (sessionQuestion/finishedRunQuestion/CheckpointQuestion) and isRunMeta
 // in static/js/run.js; web stays decoupled from ui, so keep all three in sync.
 //
 // maxHeadBytes bounds how much of a .json file directory listing reads when

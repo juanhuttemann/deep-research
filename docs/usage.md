@@ -2,8 +2,8 @@
 
 `drsh -p "question"` runs a research; a bare `drsh` on a terminal asks for
 the question ([below](#a-bare-drsh)). `setup`, `serve`, `ask`, `reshape`,
-`export`, `audit`, `list`, `kb`, `init`, `login`, `model`, `logout`, `settings`,
-`config`, `doctor` and `update` are subcommands of the same binary (`make build`).
+`export`, `audit`, `list`, `delete`, `kb`, `init`, `login`, `model`, `logout`,
+`settings`, `config`, `doctor` and `update` are subcommands of the same binary (`make build`).
 `drsh --version` prints the build's version (`dev` for a plain `go build`);
 `--help` prints any command's usage.
 
@@ -816,6 +816,31 @@ Each `--json` entry has `timestamp`, `question`, `confidence`, `findings`,
 `depth`, `cost_usd`, `duration_ms`, `json_path`, `blocked`, `deleted` and
 `error`. History records keep 4000 characters of each page; the full text is
 in the run's `.json`.
+
+## `delete`
+
+```bash
+drsh delete reports/<run>/<run>.json                 # a finished run, after asking
+drsh delete reports/<name>.<id>.partial.json --yes   # a stopped run's checkpoint, without asking
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--yes`, `-y` | off | delete without asking; needed when stdin is not a terminal |
+
+Deletes one saved run, with no config, key or network. A finished run goes
+with every file drsh saved for it: report, PDF, trace, questions, edits,
+images, and the charts no other run uses. Its folder goes too, unless you
+added files of your own, which stay. Its [knowledge base](#kb) pages go with
+it; the history keeps a record, which [`drsh list --all`](#list) shows as
+`[deleted]`. A [replay](#replaying-a-run) is deleted the same way. Without its
+[checkpoint](#resuming-an-interrupted-run), a stopped run can't be resumed.
+
+It shows the run's question and path and deletes only on `y` or `yes`, then
+prints `deleted <path>`. Any other answer deletes nothing and exits 0. It
+refuses, with a non-zero exit, a checkpoint whose run is still active, a run
+being asked about or edited in another session, a trace on its own, a plan, a
+link, and any other file that is not a run.
 
 ## `kb`
 

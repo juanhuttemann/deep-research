@@ -558,7 +558,7 @@ func (r *Recorder) Discard() error {
 	// as resumable, then unlink the companion lock while still holding the OS
 	// lock before releasing it (via os.Root.Remove, which uses POSIX delete
 	// semantics on Windows too).
-	return lk.discard()
+	return lk.Discard()
 }
 
 // save writes the checkpoint once there is a plan to resume.

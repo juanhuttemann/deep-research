@@ -828,7 +828,7 @@ func sessionQuestion(path string, interrupted bool) (string, bool) {
 	defer func() { _ = f.Close() }()
 	r := bufio.NewReader(io.LimitReader(f, maxHeadBytes))
 	if interrupted {
-		return checkpointHeadQuestion(r)
+		return CheckpointQuestion(r)
 	}
 	return finishedRunQuestion(r)
 }
@@ -925,9 +925,10 @@ func (st *runHeadState) applyReport(raw json.RawMessage) bool {
 	return true
 }
 
-// checkpointHeadQuestion checks that a .partial.json head matches a replay.Trace
-// checkpoint (non-empty question and non-empty plan array of objects).
-func checkpointHeadQuestion(r io.Reader) (string, bool) {
+// CheckpointQuestion is the question of the .partial.json r reads, false when
+// its head does not match a replay.Trace checkpoint (non-empty question and
+// non-empty plan array of objects).
+func CheckpointQuestion(r io.Reader) (string, bool) {
 	dec := json.NewDecoder(r)
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
 		return "", false

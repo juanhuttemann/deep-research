@@ -151,7 +151,9 @@ func createTempInRoot(root *os.Root, prefix string, perm os.FileMode) (*os.File,
 	return nil, "", errors.New("could not create temporary file in root")
 }
 
-func (l *CheckpointLock) discard() error {
+// Discard deletes the checkpoint and its companion lock file, and lets the
+// lock go: whether or not the delete worked, l is done with.
+func (l *CheckpointLock) Discard() error {
 	root, name, owns := l.root, l.name, l.ownsRoot
 	// Keep root open until after the companion lock file is removed.
 	l.ownsRoot = false

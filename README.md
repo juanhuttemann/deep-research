@@ -235,6 +235,7 @@ drsh reshape reports/<run>/<run>.json --format brief  # its report in another sh
 drsh export reports/<run>/<run>.json     # its Markdown and PDF made again, offline
 drsh audit reports/<run>/<run>.json      # its fact-check claim by claim, offline
 drsh list                                # past runs
+drsh delete reports/<run>/<run>.json     # delete a run and its files, or a stopped run's checkpoint
 drsh kb search "words"                   # sources saved runs kept (also: kb check, kb list, kb show)
 drsh setup                               # set up the model, search and page extraction
 drsh setup search                        # change only the search (or: model, scraper)

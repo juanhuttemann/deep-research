@@ -174,9 +174,12 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
   directory's own, which discards the plan and opens the run. A stopped run
   gets no button there, since its list of interrupted runs resumes it.
 - **Deleting a finished run.** The page deletes one from Recent runs or from
-  its report, after asking in place (`deleteControl`). The terminal has no
-  command for it, as it has none to discard a checkpoint: there the files are
-  at hand. `delete.spec.js` tests the page's.
+  its report, after asking in place (`deleteControl`), and discards a stopped
+  run's checkpoint. In the terminal both are a command, `drsh delete <file>`,
+  which asks on a line of its own; the session and its `/resume` list have no
+  control for it. The command also deletes a replay, which the page only
+  reads: there the user names the exact file. `delete.spec.js` tests the
+  page's.
 - **Run search keys.** In the terminal the arrows pick the run Enter opens,
   and Esc leaves the picker. The page has no highlighted row: Enter opens
   the top match, Esc clears the search and, with it already empty, leaves
