@@ -173,15 +173,28 @@ func (w *auditWriter) sources() {
 		if title == "" {
 			title = c.URL
 		}
-		// Padded by columns: the marks are one column and three bytes.
-		pad := strings.Repeat(" ", max(sourceTagWidth-dispWidth(tag[1]), 1))
-		w.raw(2, w.tone(tag[0], tag[1])+pad+OneLine(title))
+		w.source(tag, OneLine(title))
 		addr := c.URL
 		if !c.Cited {
 			addr += " · not cited in the report"
 		}
 		w.raw(4, w.t.dim(addr))
 	}
+}
+
+// source writes a source's tag and its title beside it. Only the title is
+// wrapped, under itself: wrapping the whole row lost the tag's column and
+// its colour.
+func (w *auditWriter) source(tag [2]string, title string) {
+	const indent = 2
+	lines := []string{title}
+	if w.width > 0 {
+		lines = wrapWords(title, max(w.width-indent-sourceTagWidth-1, 1))
+	}
+	// Padded by columns: the marks are one column and three bytes.
+	pad := strings.Repeat(" ", max(sourceTagWidth-dispWidth(tag[1]), 1))
+	hang := "\n" + strings.Repeat(" ", indent+sourceTagWidth)
+	w.sb.WriteString(strings.Repeat(" ", indent) + w.tone(tag[0], tag[1]) + pad + strings.Join(lines, hang) + "\n")
 }
 
 // revisitTags are the page's REVISIT marks: how a page chosen from an

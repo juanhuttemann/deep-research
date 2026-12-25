@@ -14,6 +14,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   one state, `--limit` sets how many to list, and `--json` prints them for
   programs. [How it works](docs/usage.md#kb).
 
+### Fixed
+
+- In the terminal audit (`/audit`, `drsh audit`), a source with a long title
+  keeps its column and its status's colour: the title wraps under itself.
+
 ## [0.75.0] - 2026-12-24
 
 ### Added

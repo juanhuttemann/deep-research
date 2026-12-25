@@ -162,6 +162,46 @@ func TestAuditWrapsAndColours(t *testing.T) {
 	}
 }
 
+// A source whose title was too long for the terminal lost the column its
+// title starts in and its status's colour: the title now wraps under itself.
+func TestAuditWrapsASourceTitleUnderItself(t *testing.T) {
+	long := "How Long Kettles Take to Boil: What a Year of Timing Them Means for the Kitchen - Kettle Weekly"
+	unbroken := "https://c.example/" + strings.Repeat("kettle", 15)
+	m := &Meta{Question: "Which kettle boils fastest?", Citations: []MetaCitation{
+		{Title: "Kettle A review", URL: "https://a.example", Status: "ok", Cited: true},
+		{Title: long, URL: "https://b.example", Status: "degraded", Cited: true},
+		{Title: unbroken, URL: "https://c.example", Status: "ok", Cited: true},
+	}}
+	sources := func(o AuditOptions) string {
+		_, s, _ := strings.Cut(AuditText(m, o), "SOURCES (3)")
+		return s
+	}
+	got := sources(AuditOptions{Width: 80, Color: true})
+	for _, l := range strings.Split(stripANSI(got), "\n") {
+		if dispWidth(l) >= 80 {
+			t.Errorf("line of %d columns in a terminal of 80: %q", dispWidth(l), l)
+		}
+	}
+	hang := "\n" + strings.Repeat(" ", 22)
+	for _, want := range []string{
+		"\n  ✓ Fetched           Kettle A review\n",
+		"\n  ~ Snippet only      How Long Kettles Take to Boil: What a Year of Timing Them" +
+			hang + "Means for the Kitchen - Kettle Weekly\n",
+		"\n  ✓ Fetched           " + unbroken[:57] + hang + unbroken[57:] + "\n",
+	} {
+		if !strings.Contains(stripANSI(got), want) {
+			t.Errorf("sources lack %q:\n%s", want, stripANSI(got))
+		}
+	}
+	if tag := (Theme{Enabled: true}).yellow("~ Snippet only"); !strings.Contains(got, tag) {
+		t.Errorf("a wrapped row's status lost its colour:\n%q", got)
+	}
+	// Without a width, as through a pipe, a title stays on one line.
+	if piped := sources(AuditOptions{}); !strings.Contains(piped, "  ~ Snippet only      "+long+"\n") {
+		t.Errorf("a piped audit wrapped a title:\n%s", piped)
+	}
+}
+
 // The completion card gives the run's confidence, which only the report's
 // files had.
 func TestCompletionCardShowsConfidence(t *testing.T) {
