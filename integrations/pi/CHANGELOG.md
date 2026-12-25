@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-25
+
 ### Added
 
 - `/research-kb list` (`--state`, `--limit`) and Pi's `research_kb` list the saved

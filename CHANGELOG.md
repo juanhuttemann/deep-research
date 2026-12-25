@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.78.0] - 2026-12-25
+
 ### Added
 
 - `drsh kb list` can filter a folder's runs by words in the title or question (`--query`, `-q`), tier (`--mode`), confidence (`--confidence`) and blocked claims (`--blocked`), alone or with `--state`. [How it works](docs/usage.md#kb).
