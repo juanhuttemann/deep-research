@@ -1751,7 +1751,7 @@ func idRuns(parts []string, words []int, linked bool) []idRun {
 		left := run.first == 0 || run.before >= 0 && link(run.before)
 		right := run.next == len(words) || link(run.next) || isLabel(parts, words, run)
 		if linked && left && right || run.bracketed {
-			runs = append(runs, pointed(parts, words, opened(parts, words, run)))
+			runs = append(runs, opened(parts, words, run))
 		} else if linked {
 			runs = append(runs, bracketedRuns(parts, words, run)...)
 		}
@@ -1764,21 +1764,6 @@ func idRuns(parts []string, words []int, linked bool) []idRun {
 func opened(parts []string, words []int, run idRun) idRun {
 	if run.before < 0 && run.next < len(words) {
 		run.next = afterIDs(parts, words, run)
-	}
-	return run
-}
-
-// pointed is a run with the conjunctions after it taken in, when a pointing
-// word stands right before it, "see [c2] and steam": the ID was what "see"
-// pointed at, and "and" joined it to "steam", so "see steam" is left, not "see
-// and steam". After any other word the ID cites it, "ice [c1] and steam", and
-// "and" joins that word to what follows.
-func pointed(parts []string, words []int, run idRun) idRun {
-	if run.before < 0 || run.before != run.first-1 || !pointing(parts, words, run.before) {
-		return run
-	}
-	if n := conjunctions(parts, words, run.last+1); n > run.last+1 && n <= run.next {
-		run.last = n - 1
 	}
 	return run
 }
@@ -1805,7 +1790,7 @@ func bracketedRuns(parts []string, words []int, merged idRun) []idRun {
 		run := runAt(parts, words, i, false)
 		i = run.last
 		if run.bracketed {
-			runs = append(runs, pointed(parts, words, opened(parts, words, run)))
+			runs = append(runs, opened(parts, words, run))
 		}
 	}
 	return runs

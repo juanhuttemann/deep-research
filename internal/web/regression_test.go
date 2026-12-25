@@ -196,6 +196,28 @@ func TestReportDropsTheConjunctionAfterAPointedClaimID(t *testing.T) {
 	}
 }
 
+// That conjunction went after any "see", "per" or "cf.", a verb's too: "As we see
+// [c2] and steam rises" read "As we see steam rises", and "What we see [c2] and
+// see ice" "What we see see ice", with citations and without.
+func TestReportKeepsTheConjunctionAfterAVerbsClaimID(t *testing.T) {
+	data, err := json.Marshal(map[string]string{"version": "1", "question": "Q?", "timestamp": "2026-01-01T00:00:00Z",
+		"report": "As we see [c2] and steam rises. What we see [c2] and see ice. Water melts (see [c2] and steam) ([Ice](https://ice.example))."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(New(context.Background(), fstest.MapFS{"r.json": {Data: data}}, nil).Handler())
+	defer srv.Close()
+
+	for query, want := range map[string]string{
+		"":             "<p>As we see and steam rises. What we see and see ice. Water melts (see steam).</p>\n",
+		"?citations=1": "<p>As we see and steam rises. What we see and see ice. Water melts (see steam) (<a href=\"https://ice.example\">Ice</a>).</p>\n",
+	} {
+		if _, got := getReport(t, srv.URL, "r.json"+query); got != want {
+			t.Errorf("report%s = %q, want %q", query, got, want)
+		}
+	}
+}
+
 // With a comma before that conjunction, "see [c2], and steam", only the ID went:
 // "see, and steam", in brackets and in a sentence, with citations and without.
 // The comma after any other word, "ice [c1], steam", stays, and so does one

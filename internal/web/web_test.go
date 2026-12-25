@@ -820,6 +820,14 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 			"<p>x (see ice) (<em>see</em> ice) (see ice) (see CF ice).</p>\n<ul>\n<li>See ice</li>\n<li></li>\n</ul>"},
 		{"What we see [c2], and see ice. `(see [c2] and see ice)`",
 			`<p>What we see, and see ice. <code>(see [c2] and see ice)</code></p>`},
+		// With other text before it in its phrase the word may be a verb, whose
+		// conjunction stays with no comma too. After a comma, or opening a list
+		// item or a sentence within brackets, it points.
+		{"As we see [c2] and steam rises. What we see [c2] and see ice. Smith et al. see [c2] and [c3] or steam. x (as we see [c2] and [Ice](https://ice.example)).",
+			`<p>As we see and steam rises. What we see and see ice. Smith et al. see or steam. x (as we see and <a href="https://ice.example">Ice</a>).</p>`},
+		{"Ice, see [c2] and steam. [c1] See **[c2]** and/or steam. x (ice; per [c2] and [c3] and steam) (ice. See [c2] and steam) (see [c2] and c3 and steam).",
+			`<p>Ice, see steam. See steam. x (ice; per steam) (ice. See steam) (see c3 and steam).</p>`},
+		{"- see [c2] and steam\n- we see [c2] and steam\n- See [c2]  \nand steam", "<ul>\n<li>see steam</li>\n<li>we see and steam</li>\n<li>See<br>\nsteam</li>\n</ul>"},
 		// With a comma alone it goes too where the word opens brackets or follows
 		// text; where it opens a sentence or list item, the comma is the
 		// sentence's and the word goes with it, the text after taking a capital.

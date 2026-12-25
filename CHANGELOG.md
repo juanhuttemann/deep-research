@@ -5,6 +5,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- In `drsh serve`, a report that uses "see" as a verb before a claim ID, "As we see [c2] and steam rises", keeps its "and" and reads "As we see and steam rises" instead of "As we see steam rises".
+
 ## [0.78.0] - 2026-12-25
 
 ### Added

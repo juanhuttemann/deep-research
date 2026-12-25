@@ -12,8 +12,15 @@ import (
 // reads "x." and "Ice melts. See [c3]." "Ice melts.". The passes after it took
 // the ID alone and left "x (see)." and "See.". The word has to open its
 // brackets, sentence or list item: after other text it may be the verb, "What
-// we see [c2].", and stays.
+// we see [c2].", and stays. One that points at text too keeps that, without the
+// conjunction between (dropPointedJoins).
 func dropPointers(rendered string) string {
+	return dropPointedJoins(inProse(rendered, dropBlockPointers))
+}
+
+// inProse is rendered without the parts that mark marks in drop, called for each
+// block, parts[from:to], that is not code.
+func inProse(rendered string, mark func(parts []string, pair []int, drop []bool, from, to int)) string {
 	parts := groupPart.FindAllString(rendered, -1)
 	pair := pairBrackets(parts)
 	drop := make([]bool, len(parts))
@@ -26,11 +33,54 @@ func dropPointers(rendered string) string {
 		if !slices.ContainsFunc(parts[from:i], func(part string) bool {
 			return strings.HasPrefix(part, "<code") && !strings.HasSuffix(part, "</code>")
 		}) {
-			dropBlockPointers(parts, pair, drop, from, i)
+			mark(parts, pair, drop, from, i)
 		}
 		from = i + 1
 	}
 	return without(parts, drop)
+}
+
+// dropPointedJoins drops the conjunctions after the claim IDs a pointing word
+// points at, "see [c2] and steam": "and" joined the ID to "steam", so "see
+// steam" is left, not "see and steam". Where the word is no pointer
+// (pointerAt), "As we see [c2] and steam rises", the conjunction joins what is
+// around the ID, and stays, as it does after any other word, "ice [c1] and
+// steam". It goes over what the pointers' own pass left, which may have brought
+// the word to other IDs: "(see [c2], [c3] and steam)" is "(see [c3] and steam)"
+// by then.
+func dropPointedJoins(rendered string) string {
+	return inProse(rendered, func(parts []string, pair []int, drop []bool, from, to int) {
+		for open := from; open < to; open++ {
+			if pair[open] > 0 {
+				markPointedJoins(parts, pair, drop, open+1, pair[open])
+			}
+		}
+		markPointedJoins(parts, pair, drop, from, to)
+	})
+}
+
+// markPointedJoins is dropPointedJoins for parts[from:to], a block or the inside
+// of brackets.
+func markPointedJoins(parts []string, pair []int, drop []bool, from, to int) {
+	for start := from; start < to; {
+		stop := sentenceStop(parts, pair, start, to)
+		for i, p := range phrases(parts, pair, start, stop) {
+			words := phraseWords(parts, p.parts)
+			_, last := pointerAt(parts, words, i > 0 || start == from)
+			if last < 0 {
+				continue
+			}
+			for n := last + 1; n < len(words) && (isBracketedID(parts[words[n]]) || joinPart.MatchString(parts[words[n]])); n++ {
+				if isBracketedID(parts[words[n]]) {
+					last = n
+				}
+			}
+			if n := conjunctions(parts, words, last+1); n > last+1 && n < len(words) {
+				markBetween(parts, drop, words[last]+1, words[n])
+			}
+		}
+		start = stop + 1
+	}
 }
 
 // dropBlockPointers is dropPointers for one block, parts[from:to]: each pair of
@@ -257,7 +307,7 @@ func pointers(parts []string, pair []int, drop []bool, list []phrase, opens, sen
 // markJoined marks what is between a pointing word and the text it points at
 // besides its claim IDs, "see [c2], and steam", where list is the word's
 // phrases and then that text's: the IDs, the comma and the conjunctions, so
-// that "see steam" is left, as with no comma (pointed), not "see, and steam".
+// that "see steam" is left, as with no comma (dropPointedJoins), not "see, and steam".
 // With no conjunction the comma goes too, "(see [c2], steam)" "(see steam)",
 // unless the word opens a sentence (opens): there the comma is the sentence's,
 // "Per [c2], steam rises", and "Per steam rises" would say something else, so
@@ -279,8 +329,13 @@ func markJoined(parts []string, drop []bool, list []phrase, opens bool) {
 	if strings.EqualFold(parts[words[word]], "cf") {
 		word++
 	}
-	// One space stays between the two, a hard line break before any other.
-	from, to, space := words[word]+1, rest[n], -1
+	markBetween(parts, drop, words[word]+1, rest[n])
+}
+
+// markBetween marks parts[from:to], what is between two words, but for one
+// space, a hard line break before any other.
+func markBetween(parts []string, drop []bool, from, to int) {
+	space := -1
 	for i := from; i < to; i++ {
 		if isSpace(parts[i]) && (space < 0 || strings.Contains(parts[i], "<br>") && !strings.Contains(parts[space], "<br>")) {
 			space = i
