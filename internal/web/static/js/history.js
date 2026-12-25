@@ -19,28 +19,72 @@ function ago(iso) {
   if (s < 172800) return "yesterday";
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
+// The filters beside the search: two menus, by the parameter each sets, and
+// two switches.
+const RUN_MENUS = { mode: "run-mode", confidence: "run-confidence" };
+const RUN_SWITCHES = { blocked: "run-blocked", incomplete: "run-incomplete" };
+// runQuery is the search and filters as /api/runs takes them, "" for the
+// full list.
+function runQuery() {
+  const p = new URLSearchParams(), q = $("run-search").value.trim();
+  if (q) p.set("q", q);
+  for (const [key, id] of Object.entries(RUN_MENUS)) if ($(id).value) p.set(key, $(id).value);
+  for (const [key, id] of Object.entries(RUN_SWITCHES)) if ($(id).getAttribute("aria-pressed") === "true") p.set(key, "true");
+  return p.toString();
+}
+function clearRunQuery() {
+  $("run-search").value = "";
+  for (const id of Object.values(RUN_MENUS)) $(id).value = "";
+  for (const id of Object.values(RUN_SWITCHES)) $(id).setAttribute("aria-pressed", "false");
+}
+// loadRunFilters fills the menus with the values the server filters by, once:
+// one it could not get is asked for again on the next return home.
+let runFiltersLoaded = false;
+async function loadRunFilters() {
+  if (runFiltersLoaded) return;
+  try {
+    const r = await fetch("/api/run-filters");
+    if (!r.ok) return;
+    const f = await r.json();
+    if (runFiltersLoaded) return;
+    runFiltersLoaded = true;
+    for (const [id, values] of [["run-mode", f.modes], ["run-confidence", f.confidences]]) {
+      for (const v of values || []) { const o = el("option", "", v); o.value = v; $(id).append(o); }
+    }
+  } catch {}
+}
+// noRuns is what an empty list says: what was asked for, or that there is
+// nothing yet.
+function noRuns(query) {
+  if (!query) return "No runs yet. Your reports will appear here.";
+  const p = new URLSearchParams(query), q = p.get("q");
+  p.delete("q");
+  if (!q) return "No runs match these filters.";
+  return "No runs match \u201c" + q + "\u201d" + (p.size ? " with these filters." : ".");
+}
 // runsSeq numbers the list's loads, and a key typed in the search counts as
 // one: an answer for anything but the latest is dropped, so the list never
-// shows a search the box no longer says. runsShown is the search the list
+// shows a search the box no longer says. runsShown is the runQuery the list
 // shows, null before the first answer. fullSeq numbers the loads without a
-// search alone: the Interrupted runs list is drawn from the latest of them
-// even when a search started before it was answered.
+// search or filter alone: the Interrupted runs list is drawn from the latest
+// of them even when a search started before it was answered.
 let runsSeq = 0, runsShown = null, fullSeq = 0;
 // loadRuns lists the past runs, or those holding every word in the search
-// box. The server searches the whole reports directory before it cuts the
-// list to 50, as a filter here could not; it leaves interrupted runs out of
-// a search, so their list is drawn only from the full one.
+// box and passing the filters. The server goes over the whole reports
+// directory before it cuts the list to 50, as a filter here could not; it
+// leaves interrupted runs out of both, so their list is drawn only from the
+// full one.
 async function loadRuns() {
-  const ul = $("runs"), q = $("run-search").value.trim(), seq = ++runsSeq, full = q ? 0 : ++fullSeq;
+  const ul = $("runs"), query = runQuery(), seq = ++runsSeq, full = query ? 0 : ++fullSeq;
   try {
-    const all = await (await fetch("/api/runs" + (q ? "?q=" + encodeURIComponent(q) : ""))).json();
+    const all = await (await fetch("/api/runs" + (query ? "?" + query : ""))).json();
     if (full && full === fullSeq) drawFull(all);
     if (seq !== runsSeq) return;
     const runs = all.filter(r => !r.interrupted);
-    runsShown = q;
+    runsShown = query;
     keepRun = null; // its row goes with the list
     ul.replaceChildren();
-    if (!runs.length) { ul.append(el("li", "empty", q ? "No runs match \u201c" + q + "\u201d." : "No runs yet. Your reports will appear here.")); return; }
+    if (!runs.length) { ul.append(el("li", "empty", noRuns(query))); return; }
     for (const r of runs) {
       const a = el("a"); a.href = "/?run=" + encodeURIComponent(r.name);
       // The run's headline when it has one; the file name read back otherwise.
@@ -53,9 +97,9 @@ async function loadRuns() {
       // A replay served from its own directory is listed as a run, and kept.
       if (!r.replay) li.append(deleteControl(r.title || runTitle(r.name), async () => {
         $("msg").textContent = await deleteRun(r.name, "written", r.written);
-        // As for a checkpoint's discard: a search leaves the full list's
-        // parts alone, the box to search with among them.
-        if ($("run-search").value.trim()) loadStopped();
+        // As for a checkpoint's discard: a search or filter leaves the full
+        // list's parts alone, the box to search with among them.
+        if (runQuery()) loadStopped();
         loadRuns();
       }));
       ul.append(li);
@@ -124,9 +168,9 @@ async function deleteRun(name, which, value) {
 // with finished ones only a search reaches.
 function drawFull(all) {
   stoppedRuns(all.filter(r => r.interrupted));
-  $("run-search").hidden = !all.length;
+  $("run-search").hidden = $("run-filters").hidden = !all.length;
   // A search hidden with its box would go on filtering out of sight.
-  if (!all.length && $("run-search").value) { $("run-search").value = ""; loadRuns(); }
+  if (!all.length && ($("run-search").value || runQuery())) { clearRunQuery(); loadRuns(); }
 }
 // loadStopped redraws the interrupted runs from a full list while a search
 // holds the runs list.
@@ -141,6 +185,13 @@ async function loadStopped() {
 // fast asks the server once.
 let runsTimer = 0;
 $("run-search").addEventListener("input", () => { runsSeq++; clearTimeout(runsTimer); runsTimer = setTimeout(loadRuns, 150); });
+// A filter asks at once, taking along a search still waiting on its last key.
+function filterRuns() { clearTimeout(runsTimer); loadRuns(); }
+for (const id of Object.values(RUN_MENUS)) $(id).onchange = filterRuns;
+for (const id of Object.values(RUN_SWITCHES)) $(id).onclick = () => {
+  $(id).setAttribute("aria-pressed", String($(id).getAttribute("aria-pressed") !== "true"));
+  filterRuns();
+};
 // Enter opens the top match of what the box says, waiting for that search
 // when the list still shows an earlier one; Esc clears the search, and
 // leaves the box when it is already empty.
@@ -148,8 +199,8 @@ $("run-search").addEventListener("keydown", async ev => {
   if (ev.isComposing) return;
   if (ev.key === "Enter") {
     ev.preventDefault();
-    const q = $("run-search").value.trim();
-    if (runsShown !== q) {
+    const query = runQuery();
+    if (runsShown !== query) {
       clearTimeout(runsTimer);
       const load = loadRuns(), mine = runsSeq;
       await load;
@@ -158,7 +209,7 @@ $("run-search").addEventListener("keydown", async ev => {
       // Nor once the start screen is gone, as when a resumed run took it.
       if (runsSeq !== mine || $("home").hidden) return;
     }
-    const a = runsShown === q && $("runs").querySelector("a");
+    const a = runsShown === query && $("runs").querySelector("a");
     if (a) location.href = a.href;
   } else if (ev.key === "Escape") {
     ev.preventDefault();
@@ -196,8 +247,9 @@ function stoppedRuns(list) {
       if (!res.ok) $("msg").textContent = (await res.text()).trim();
       // A full list asked after the delete: one asked before it, answered
       // after, may still hold the checkpoint, and is older, so not drawn. A
-      // search's answer leaves this list alone, so it gets one of its own.
-      if ($("run-search").value.trim()) loadStopped(); else loadRuns();
+      // search's or filter's answer leaves this list alone, so it gets one
+      // of its own.
+      if (runQuery()) loadStopped(); else loadRuns();
     };
     li.append(el("span", "t", runTitle(r.name)), el("span", "when", "stopped " + ago(r.modified)), resume, drop);
     return li;

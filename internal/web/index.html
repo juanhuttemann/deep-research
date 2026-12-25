@@ -112,6 +112,12 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
     <div class="section-title runs-head">
       <h2 class="heading">Recent runs</h2>
       <input type="search" id="run-search" placeholder="search  /" aria-label="Search runs" autocomplete="off" spellcheck="false" data-feature="run-search" hidden>
+      <span id="run-filters" class="run-filters" role="group" aria-label="Filter runs" hidden>
+        <select id="run-mode" aria-label="Depth" autocomplete="off"><option value="">any depth</option></select>
+        <select id="run-confidence" aria-label="Confidence" autocomplete="off"><option value="">any confidence</option></select>
+        <button id="run-blocked" class="btn sm ghost" type="button" aria-pressed="false" title="Only runs with a conclusion or recommendation the fact-check blocked">blocked</button>
+        <button id="run-incomplete" class="btn sm ghost" type="button" aria-pressed="false" title="Only runs that ended with an error">incomplete</button>
+      </span>
     </div>
     <ul id="runs" class="runs" data-feature="run-numbers run-validation run-quality"><li class="empty">loading…</li></ul>
   </section>

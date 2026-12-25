@@ -206,7 +206,10 @@ main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
 .runs .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .runs .when { color: var(--dim); white-space: nowrap; }
 .empty { padding: 8px 1ch; color: var(--dim); list-style: none; }
-.runs-head { display: flex; align-items: baseline; gap: 2ch; }
+.runs-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 2ch; }
+.run-filters { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 1ch; }
+.run-filters[hidden] { display: none; }
+.run-filters select { padding: 1px 1ch; }
 .runs-head h2 { flex: 1; }
 .runs-head input { width: 24ch; max-width: 50%; background: transparent; border: 1px solid var(--rule); border-radius: 0; padding: 1px 1ch; color: var(--fg); font: inherit; }
 .runs-head input:focus { outline: none; border-color: var(--cyan); }

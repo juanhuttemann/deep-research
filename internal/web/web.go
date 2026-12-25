@@ -269,18 +269,20 @@ type Hooks struct {
 	Ask       AskFunc
 	Chat      ChatFunc
 	LastAsked LastAskedFunc
-	RunID     RunIDFunc
-	Info      InfoFunc
-	Plan      PlanFunc
-	Vision    func(context.Context) error
-	Edit      EditFunc
-	Active    ActiveFunc
-	Delete    DeleteFunc
-	KBSearch  KBSearchFunc
-	KBShow    KBShowFunc
-	KBCheck   KBCheckFunc
-	Models    ModelsFunc
-	SetModel  SetModelFunc
+	// RunFilters are the depth tiers and confidence levels runs filter by.
+	RunFilters RunFilters
+	RunID      RunIDFunc
+	Info       InfoFunc
+	Plan       PlanFunc
+	Vision     func(context.Context) error
+	Edit       EditFunc
+	Active     ActiveFunc
+	Delete     DeleteFunc
+	KBSearch   KBSearchFunc
+	KBShow     KBShowFunc
+	KBCheck    KBCheckFunc
+	Models     ModelsFunc
+	SetModel   SetModelFunc
 	// Pin returns a run's context with the configuration it will use in it.
 	// It is called before the run is announced, and may take its time: from
 	// then on the page says that a change is for the next run. A run cancelled
@@ -387,6 +389,9 @@ type Server struct {
 	Chat ChatFunc
 	// LastAsked dates a run in the list; nil leaves it its file's time.
 	LastAsked LastAskedFunc
+	// RunFilters are the values GET /api/runs filters by; one it does not
+	// name is refused.
+	RunFilters RunFilters
 	// RunID goes with each .json served; nil leaves it out.
 	RunID RunIDFunc
 	// Info describes the configured setup; nil serves an empty object.
@@ -482,6 +487,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /static/", staticFiles())
 	mux.HandleFunc("GET /api/events", s.events)
 	mux.HandleFunc("GET /api/runs", s.runs)
+	mux.HandleFunc("GET /api/run-filters", s.runFilters)
 	mux.HandleFunc("GET /api/info", s.info)
 	mux.HandleFunc("GET /api/models", s.models)
 	mux.HandleFunc("POST /api/model", s.setModel)
@@ -524,7 +530,7 @@ func NewDir(ctx context.Context, reports string, run RunFunc, h Hooks) (*Server,
 	s.root = root
 	s.reportsDir = reports
 	s.remove = root.Remove
-	s.RunID = h.RunID
+	s.RunID, s.RunFilters = h.RunID, h.RunFilters
 	s.Ask, s.Chat, s.LastAsked, s.Info, s.Plan, s.Vision, s.Edit, s.Active = h.Ask, h.Chat, h.LastAsked, h.Info, h.Plan, h.Vision, h.Edit, h.Active
 	s.Delete = h.Delete
 	s.KBSearch, s.KBShow, s.KBCheck = h.KBSearch, h.KBShow, h.KBCheck
@@ -687,6 +693,8 @@ type run struct {
 	Blocked    *int   `json:"blocked,omitempty"`
 	// question is what the run was asked, for a search; not sent.
 	question string
+	// quality is what rate read of the run, nil before; not sent.
+	quality *quality
 }
 
 // slugRun matches a run's .json as ui's claimStem names it: the slug,
@@ -721,8 +729,14 @@ func numberRuns(out []run) {
 // reports are the run history the page can open, so it keeps none of its own.
 // With q it lists only the finished runs holding every word of q, as
 // /resume's picker keeps them, searched over the whole directory before the
-// cut to 50: a filter in the page would never see a run past the cut.
+// cut to 50: a filter in the page would never see a run past the cut. mode,
+// confidence, blocked and incomplete filter the same way (runFilter).
 func (s *Server) runs(w http.ResponseWriter, r *http.Request) {
+	filter, err := parseRunFilter(r.URL.Query(), s.RunFilters)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	out, err := s.listRuns()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -731,15 +745,16 @@ func (s *Server) runs(w http.ResponseWriter, r *http.Request) {
 	if words := strings.Fields(strings.ToLower(r.URL.Query().Get("q"))); len(words) > 0 {
 		out = s.searchRuns(out, words)
 	}
+	// Only when asked, and of those sent below: it takes reading each one's
+	// report.
+	if filter != (runFilter{}) {
+		out = s.filterRuns(out, filter)
+	}
 	w.Header().Set("Content-Type", "application/json")
-	// Only of those sent: it takes reading each one's report.
 	out = out[:min(len(out), 50)]
 	for i := range out {
 		out[i].Replay = !out[i].Interrupted && s.replays(out[i].Name)
-		if !out[i].Interrupted {
-			q := s.runQuality(out[i].Name)
-			out[i].Confidence, out[i].Blocked = q.confidence, q.blocked
-		}
+		s.rate(&out[i])
 	}
 	_ = json.NewEncoder(w).Encode(out)
 }

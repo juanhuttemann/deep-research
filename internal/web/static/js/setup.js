@@ -12,8 +12,8 @@ function show(view) {
   drawState();
   drawCostNote();
   // The start screen opens on the whole list: the Interrupted runs list is
-  // drawn only from it, so a search kept from before would leave it stale.
-  if (view === "home") { watching = ""; drawWatching(); $("run-search").value = ""; loadRuns(); loadLive(); loadSetup(); $("q").focus(); }
+  // drawn only from it, so a search or filter kept from before would leave it stale.
+  if (view === "home") { watching = ""; drawWatching(); clearRunQuery(); loadRunFilters(); loadRuns(); loadLive(); loadSetup(); $("q").focus(); }
   checkShownScreen();
 }
 // watching is the live spool id of the run shown when it is one serve

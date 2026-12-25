@@ -604,6 +604,11 @@ in that folder. A file that is not a finished run is an error.
 - **Recent runs**: the 50 newest; the search box covers all
   (`GET /api/runs?q=…`); `/?run=<name>/<name>.json` opens one
   (`/?run=<name>.json` for an older run saved straight in the directory).
+  The filters beside it cover all runs too, and combine with the search and
+  each other: depth, confidence, **blocked** and **incomplete**
+  (`mode=`, `confidence=`, `blocked=true`, `incomplete=true`), with the values
+  and meaning of [`drsh list`](#list)'s flags. Interrupted runs keep their own
+  list, which neither changes.
   **delete** removes a run's folder (files you added by hand stay) and its
   [knowledge base](#kb) pages after asking; the history keeps a `[deleted]`
   record (`DELETE /api/runs/<name>%2F<name>.json`).

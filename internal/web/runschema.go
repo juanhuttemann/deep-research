@@ -367,14 +367,18 @@ func isNonEmptyObjectArray(raw json.RawMessage) bool {
 
 // quality is a finished run's confidence and how many of its conclusions
 // and recommendations the fact-check blocked, mirroring ui.QualityIn (web
-// stays decoupled from ui). blocked is nil without an analysis to count.
+// stays decoupled from ui), with its depth tier and whether it ended with an
+// error, for a filter. blocked is nil without an analysis to count.
 type quality struct {
 	confidence string
 	blocked    *int
+	depth      string
+	incomplete bool
 }
 
-// runQuality reads name's quality. It is read only for the runs sent, as
-// it reads past the report, and a value it cannot read is left out.
+// runQuality reads name's quality. It is read only for the runs sent, or for
+// all when a filter asks, as it reads past the report, and a value it cannot
+// read is left out.
 func (s *Server) runQuality(name string) quality {
 	f, err := s.reports.Open(name)
 	if err != nil {
@@ -403,17 +407,34 @@ func readQuality(r io.Reader) quality {
 		if dec.Decode(&raw) != nil {
 			return q
 		}
-		switch key {
-		case "confidence":
-			c, _ := decodeJSONString(raw)
-			if c = strings.Join(strings.Fields(c), " "); len([]rune(c)) <= 20 {
-				q.confidence = c
-			}
-		case "analysis":
-			q.blocked = blockedIn(raw)
-		}
+		q.apply(key, raw)
 	}
 	return q
+}
+
+func (q *quality) apply(key string, raw json.RawMessage) {
+	switch key {
+	case "confidence":
+		c, _ := decodeJSONString(raw)
+		if c = strings.Join(strings.Fields(c), " "); len([]rune(c)) <= 20 {
+			q.confidence = c
+		}
+	case "depth":
+		if d, _ := decodeJSONString(raw); d != "" {
+			q.depth = strings.TrimSpace(d)
+		}
+	case "instant":
+		// An instant run that names no tier is of the instant one, as
+		// `drsh list` has it. The key comes after depth.
+		if q.depth == "" && string(raw) == "true" {
+			q.depth = "instant"
+		}
+	case "error":
+		e, _ := decodeJSONString(raw)
+		q.incomplete = e != ""
+	case "analysis":
+		q.blocked = blockedIn(raw)
+	}
 }
 
 // blockedIn counts the blocked units of a saved analysis, as the run page's

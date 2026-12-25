@@ -160,6 +160,11 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
   search matches the headline the list shows, the question and the file
   name, and leaves the interrupted runs' list as it is, as its runs are not
   part of Recent runs.
+- **Filtering the past runs.** The page has filters beside its run search:
+  depth, confidence, blocked and incomplete (`runQuery`, the server's
+  `filterRuns` behind `/api/runs`). `/resume` has none: typing there already
+  matches the confidence and blocked count each row says, and `drsh list` has
+  all four as flags. `filters.spec.js` tests the page's.
 - **Opening the earlier run the plan's review names.** The terminal says how
   after the hint: in the session "Esc, then /resume to open it" (or "to
   continue it" for a stopped run), and from `drsh -p` the `drsh ask` or

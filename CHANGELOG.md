@@ -13,6 +13,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   Pi's or a skill's runs, or runs copied from another machine. `--state` keeps
   one state, `--limit` sets how many to list, and `--json` prints them for
   programs. [How it works](docs/usage.md#kb).
+- `drsh serve` filters Recent runs by depth, confidence, blocked claims and
+  incomplete runs, alone or with the search, over every saved run and not only
+  the 50 listed. `GET /api/runs` takes them as `mode`, `confidence`, `blocked`
+  and `incomplete`. [How it works](docs/usage.md#serve).
 
 ### Fixed
 

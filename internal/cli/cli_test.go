@@ -753,15 +753,16 @@ func startServeWithDone(t *testing.T, reports string, load func() (Deps, error),
 	ctx, cancel := context.WithCancel(context.Background())
 	talks := newWebTalks(load, reports, io.Discard)
 	s, closeRoot, err := web.NewDir(ctx, reports, wrapped, web.Hooks{
-		Ask:       talks.ask,
-		Chat:      talks.turns,
-		LastAsked: ui.LastAsked,
-		RunID:     webRunID,
-		Edit:      talks.edit,
-		Active:    talks.active,
-		Delete:    talks.delete,
-		Locked:    webCheckpointLocked,
-		Lock:      webCheckpointLock,
+		Ask:        talks.ask,
+		Chat:       talks.turns,
+		LastAsked:  ui.LastAsked,
+		RunFilters: web.RunFilters{Modes: depthTiers(), Confidences: listConfidences},
+		RunID:      webRunID,
+		Edit:       talks.edit,
+		Active:     talks.active,
+		Delete:     talks.delete,
+		Locked:     webCheckpointLocked,
+		Lock:       webCheckpointLock,
 	})
 	if err != nil {
 		cancel()
