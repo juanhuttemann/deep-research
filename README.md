@@ -98,7 +98,7 @@ Something off? `drsh doctor` checks the model, search, and what reads pages and 
 
 ## What a run looks like
 
-![drsh's start screen set to quick depth, then the brief sizing a question about mixture-of-experts LLMs to two sub-topics, a change asked for in words (compare with quantization too) that brings it to five, the research with its follow-up searches, the fact-check with a row for each of its calls, the report's answer, with its sources, and a table comparing routing with quantization, and drsh kb search finding the run's sources](demo.gif)
+![drsh's start screen set to quick depth, then the brief sizing a question about mixture-of-experts LLMs to two sub-topics, a change asked for in words (compare with quantization too) that brings it to three, the research with its follow-up searches, the fact-check with a row for each of its calls, the report's answer, with its sources, and a table comparing routing, serving optimizations and quantization, and drsh kb search finding the run's sources](demo.gif)
 
 In the terminal:
 

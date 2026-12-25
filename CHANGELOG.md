@@ -5,6 +5,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- The README's demo is recorded again on today's terminal screens.
+
 ## [0.78.1] - 2026-12-25
 
 ### Fixed
