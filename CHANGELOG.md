@@ -5,6 +5,15 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `drsh kb list` lists every run saved in a folder, offline and without a key:
+  finished, failed and stopped ones, newest first, with their title, tier,
+  confidence and blocked count. With `--reports` it reads any folder, such as
+  Pi's or a skill's runs, or runs copied from another machine. `--state` keeps
+  one state, `--limit` sets how many to list, and `--json` prints them for
+  programs. [How it works](docs/usage.md#kb).
+
 ## [0.75.0] - 2026-12-24
 
 ### Added

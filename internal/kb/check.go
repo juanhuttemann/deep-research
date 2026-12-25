@@ -70,7 +70,7 @@ type CheckResult struct {
 	Error  *Error `json:"error"`
 }
 
-// Asked is one earlier run of the question.
+// Asked is one saved run, as a check or a list shows it.
 type Asked struct {
 	Path     string     `json:"path"`
 	Question string     `json:"question"`
@@ -109,22 +109,46 @@ func SameQuestion(a, b string) bool {
 // It reads only each file's head, never the index. A missing root has none.
 func (a Base) Check(ctx context.Context, question string, limit int) (*CheckResult, error) {
 	res := &CheckResult{KB: Version, Question: question, Root: a.Root, Runs: []Asked{}, Related: []Asked{}, Skipped: []Skip{}}
+	qTerms := foldTokens(question)
+	var all []Asked
+	var related []relatedRun
+	skips, err := a.eachHead(ctx, func(rel string, h Head) {
+		if SameQuestion(h.Question, question) {
+			all = append(all, asked(rel, h))
+			return
+		}
+		if score := relatedScore(qTerms, h); score >= minCoverage {
+			related = append(related, relatedRun{run: asked(rel, h), score: score})
+		}
+	})
+	if err != nil {
+		return failedHeads(res, err)
+	}
+	res.Skipped = append(res.Skipped, skips...)
+	sortNewest(all)
+	res.Total = len(all)
+	res.Unread = unread(res.Skipped)
+	res.Runs = append(res.Runs, all[:min(limit, len(all))]...)
+	res.Related = topRelated(related, limit)
+	return res, nil
+}
+
+// eachHead calls each with every run under the root, in file order, one of
+// each Origin, and returns the files it passed over. A missing root has
+// none. An unreadable root is an *Error; any other error is ctx's.
+func (a Base) eachHead(ctx context.Context, each func(rel string, h Head)) ([]Skip, error) {
 	root, err := os.OpenRoot(a.Root)
 	if errors.Is(err, fs.ErrNotExist) {
-		return res, nil
+		return nil, nil
 	}
 	if err != nil {
-		return res, errorf(CodeRootUnreadable, "cannot open %s: %v", a.Root, err)
+		return nil, errorf(CodeRootUnreadable, "cannot open %s: %v", a.Root, err)
 	}
 	defer func() { _ = root.Close() }()
 	files, skips, err := listFiles(root, checkFile)
 	if err != nil {
-		return res, errorf(CodeRootUnreadable, "cannot list %s: %v", a.Root, err)
+		return nil, errorf(CodeRootUnreadable, "cannot list %s: %v", a.Root, err)
 	}
-	res.Skipped = append(res.Skipped, skips...)
-	qTerms := foldTokens(question)
-	var all []Asked
-	var related []relatedRun
 	origins := map[string]bool{}
 	for _, rel := range files {
 		if err := ctx.Err(); err != nil {
@@ -135,29 +159,33 @@ func (a Base) Check(ctx context.Context, question string, limit int) (*CheckResu
 			continue
 		}
 		if err != nil {
-			res.Skipped = append(res.Skipped, Skip{Path: rel, Reason: headSkip(err)})
+			skips = append(skips, Skip{Path: rel, Reason: headSkip(err)})
 			continue
 		}
 		if h.Origin != "" && origins[h.Origin] {
 			continue
 		}
 		origins[h.Origin] = true
-		if SameQuestion(h.Question, question) {
-			all = append(all, asked(rel, h))
-			continue
-		}
-		if score := relatedScore(qTerms, h); score >= minCoverage {
-			related = append(related, relatedRun{run: asked(rel, h), score: score})
-		}
+		each(rel, h)
 	}
-	slices.SortFunc(all, func(x, y Asked) int {
+	return skips, nil
+}
+
+// failedHeads is the answer when eachHead failed: res, to carry the error in
+// its envelope, or none when the caller cancelled.
+func failedHeads[T any](res *T, err error) (*T, error) {
+	var e *Error
+	if errors.As(err, &e) {
+		return res, err
+	}
+	return nil, err
+}
+
+// sortNewest orders runs newest first, the undated last, then by path.
+func sortNewest(runs []Asked) {
+	slices.SortFunc(runs, func(x, y Asked) int {
 		return cmp.Or(newerFirst(deref(x.RunDate), deref(y.RunDate)), strings.Compare(x.Path, y.Path))
 	})
-	res.Total = len(all)
-	res.Unread = unread(res.Skipped)
-	res.Runs = append(res.Runs, all[:min(limit, len(all))]...)
-	res.Related = topRelated(related, limit)
-	return res, nil
 }
 
 type relatedRun struct {

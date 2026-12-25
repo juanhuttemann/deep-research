@@ -28,6 +28,7 @@ import (
 // captures, so a hundred is already more than a reader or a model can use.
 const (
 	kbDefaultLimit = 10
+	kbListLimit    = 20
 	kbMaxLimit     = 100
 )
 
@@ -36,9 +37,9 @@ const (
 func kbCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "kb",
-		Short: "the knowledge base of your saved research: search it offline",
+		Short: "the knowledge base of your saved research: search and list it offline",
 		Long: "Search the pages and citations saved runs kept, show one with the fact-check's quotes and verdicts,\n" +
-			"and check whether a question was researched before.\n" +
+			"check whether a question was researched before, and list the runs themselves.\n" +
 			"Reads the reports directory and its immediate subdirectories; needs no key, search engine or network.",
 	}
 	cmd.PersistentFlags().String("reports", "reports", "directory the runs were saved to")
@@ -67,7 +68,15 @@ func kbCmd() *cobra.Command {
 		RunE:  runKBCheck,
 	}
 	check.Flags().Int("limit", kbDefaultLimit, fmt.Sprintf("most runs to list (1-%d)", kbMaxLimit))
-	cmd.AddCommand(search, show, check)
+	list := &cobra.Command{
+		Use:   "list",
+		Short: "list the saved runs in the reports directory, newest first",
+		Args:  cobra.NoArgs,
+		RunE:  runKBList,
+	}
+	list.Flags().Int("limit", kbListLimit, fmt.Sprintf("most runs to list (1-%d)", kbMaxLimit))
+	list.Flags().String("state", "", "only runs in this state: "+strings.Join(kb.States, " | "))
+	cmd.AddCommand(search, show, check, list)
 	return cmd
 }
 
@@ -182,6 +191,53 @@ func printCheck(w io.Writer, res *kb.CheckResult) {
 	if n := res.Total - len(res.Runs); n > 0 {
 		fmt.Fprintf(w, "  and %d older\n", n)
 	}
+}
+
+func runKBList(cmd *cobra.Command, _ []string) error {
+	limit, _ := cmd.Flags().GetInt("limit")
+	if limit < 1 || limit > kbMaxLimit {
+		return fmt.Errorf("--limit must be between 1 and %d", kbMaxLimit)
+	}
+	state, err := choiceFlag(cmd, "state", kb.States)
+	if err != nil {
+		return err
+	}
+	a, asJSON := kbOf(cmd)
+	res, err := a.List(cmd.Context(), state, limit)
+	if res == nil {
+		return err
+	}
+	return kbOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printRuns(w, res, state) })
+}
+
+func printRuns(w io.Writer, res *kb.ListResult, state string) {
+	for _, s := range res.Skipped {
+		fmt.Fprintf(w, "skipped %s: %s\n", s.Path, s.Reason)
+	}
+	if res.Total == 0 {
+		fmt.Fprintln(w, noRuns(res, state))
+		return
+	}
+	for _, r := range res.Runs {
+		title := cmpStr(ui.OneLine(cmpPtr(r.Title, "")), ui.OneLine(r.Question))
+		fmt.Fprintf(w, "%s  %-8s  %s  %s%s\n", runDate(r.RunDate), r.State, r.Path, title, checkQuality(r))
+	}
+	if n := res.Total - len(res.Runs); n > 0 {
+		fmt.Fprintf(w, "and %d older\n", n)
+	}
+}
+
+// noRuns says why a list is empty: nothing saved, nothing in the state asked
+// for, or files that may be runs but could not be read.
+func noRuns(res *kb.ListResult, state string) string {
+	msg := "no saved runs in " + res.Root
+	if res.Saved > 0 {
+		msg = fmt.Sprintf("no %s runs in %s (%d in other states)", state, res.Root, res.Saved)
+	}
+	if res.Unread > 0 {
+		msg += fmt.Sprintf(", but %d file(s) could not be read", res.Unread)
+	}
+	return msg
 }
 
 // checkQuality is what a check line says of a run's tier and quality,

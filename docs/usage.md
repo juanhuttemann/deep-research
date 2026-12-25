@@ -815,11 +815,13 @@ drsh kb search "attention mechanism" [--limit 10] [--full-ids] [--reports DIR] [
 drsh kb search "attention mechanism" [--domains arxiv.org,github.com] [--cited] [--full-text]
 drsh kb show <capture-id> [--reports DIR] [--json]
 drsh kb check "<question>" [--limit 10] [--reports DIR] [--json]
+drsh kb list [--state complete|failed|stopped] [--limit 20] [--reports DIR] [--json]
 ```
 
-Searches the pages saved runs kept, in the reports directory, its immediate
-subdirectories (each run's folder, or a Pi or skill run's), and a run's
-folder one level below those. Files only: no key or network.
+Searches the pages saved runs kept, and lists the runs, in the reports
+directory, its immediate subdirectories (each run's folder, or a Pi or skill
+run's), and a run's folder one level below those. Files only: no key or
+network.
 
 - `search`: full-text search (SQLite FTS5) over titles, URLs and saved
   text, ignoring case and accents; words of four or more characters match
@@ -839,6 +841,13 @@ folder one level below those. Files only: no key or network.
 - `show`: one capture's run, saved text and fact-check quotes.
 - `check`: earlier runs of the same question (`complete`, `failed` or
   `stopped`), plus `related` ones, with tier, confidence and blocked count.
+- `list`: every run saved there, newest first, with date, state, path, title
+  (the question when it has none), tier, confidence and blocked count.
+  `--state` keeps one state: `complete`, `failed` or `stopped`. `--limit` is
+  1–100. A report reshaped from a finished run is not listed, and several
+  reshaped from one failed run count once. It reads the folder, so it finds
+  runs from Pi, a skill or another machine; [`drsh list`](#list) reads this
+  machine's history instead.
 
 The index lives in the user cache directory (`~/.cache/deep-research/kb/`,
 honouring `$XDG_CACHE_HOME`; `~/Library/Caches/deep-research/kb/` on macOS;
@@ -884,6 +893,12 @@ One document on stdout; arrays are always present, unknowns `null`.
 [{"path": "…", "question": "…", "title": "…", "run_date": "…", "state":
 "complete", "depth": "standard", "confidence": "high", "blocked": 2}],
 "total": 1, "related": […], "skipped": […], "unread": 0, "error": null}`.
+
+`list` prints `{"kb": 1, "root": "reports", "runs": […], "total": 1,
+"skipped": […], "unread": 0, "error": null}`, its `runs` with the same fields
+as `check`'s. `total` counts the runs in the state asked for, before
+`--limit`; `skipped` and `unread` cover the whole folder, whatever `--state`
+says.
 
 `text_kind` is `page_text`, `search_snippet`, `unknown` or `null`.
 `error.code` is `root_unreadable`, `not_found`, `stale_capture`,
