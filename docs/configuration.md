@@ -234,11 +234,15 @@ the model's first segment, plus `harness`) and `served_by`, the models that
 answered.
 
 Free models are capped: 20 requests a minute and 50 a day, or 1000 after
-buying 10 credits (OpenRouter's docs, September 2026). A run with search
-takes 4–14 requests, up to seven at once in the fact-check; worst cases are
-quick 26, standard 28, deep 32 before retries. `drsh doctor` shows these and
-an OpenRouter key's usage and free requests left. A per-minute 429 waits
-for `Retry-After`; the daily cap (`free-models-per-day`) fails at once.
+buying 10 credits (OpenRouter's docs, September 2026). The planned steps of a
+run with web search, including one repair pass, take at most 15 requests, up
+to 8 at once in the fact-check. Without web search they take at most 27 in
+quick, 29 in standard and 33 in deep. A run can go over that: failed searches
+(the model then suggests pages), a second look for a quote, retries and
+[report images](usage.md#report-images) each add requests. `drsh doctor`
+shows the figure for your setup and an OpenRouter key's usage and free
+requests left. A per-minute 429 waits for `Retry-After`; the daily cap
+(`free-models-per-day`) fails at once.
 Error messages leave out URL userinfo.
 
 ### Claude
