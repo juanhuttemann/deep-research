@@ -37,7 +37,7 @@ starts for a quick lookup skips steps 1 and 2: see
 1. **Settings.** Confirm the question, the depth and the model. Choices the
    agent made are marked `· agent`. Esc stops here, with nothing spent.
 
-   ![The settings screen: a Start button, then the question in bold, then depth, sub-topics, pages per topic, follow-ups, format, words, pages, tables, images, clarify, concurrency, effort and the model, with the help for depth under the list](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-settings.png)
+   ![The settings screen: a Start button, then the question in bold, then depth, sub-topics, pages per topic, follow-ups, format, words, pages, tables, images, clarify, concurrency, effort, max tokens, max cost and the model, with the help for depth under the list](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-settings.png)
 
 2. **Questions and plan.** Answer the clarifying questions, if any, then
    run, refine (say in words what to change), edit or cancel the plan. It lists earlier runs of the same question.

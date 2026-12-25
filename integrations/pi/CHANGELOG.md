@@ -26,6 +26,7 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 - `/research-kb` reads a first word starting with `--` as an option. To search
   for such a word, put `--` before it: `/research-kb -- --race`.
+- The README's settings screenshot shows the max tokens and max cost rows.
 
 ## [0.25.0] - 2026-12-24
 
