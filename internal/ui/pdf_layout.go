@@ -718,11 +718,7 @@ func (l *pdfLayout) paragraph(b pdfBlock, left float64) {
 		l.room(lead)
 		base := l.y - lead + 0.25*size
 		if i == 0 && b.marker != "" {
-			x := left - 4 - pdfWidth(b.marker, fontRegular, size)
-			if box.alignRight {
-				x = box.right + 4
-			}
-			l.page.text(x, base, fontRegular, size, pdfInk, b.marker)
+			l.marker(b.marker, box, base, size)
 		}
 		l.drawLine(line, box, base, size, pdfInk)
 		l.y -= lead
@@ -734,6 +730,23 @@ func (l *pdfLayout) paragraph(b pdfBlock, left float64) {
 	} else {
 		l.space(7)
 	}
+}
+
+// marker draws a list item's bullet or number in the indent beside box: on
+// its left, or on its right when the item is set flush right. There the
+// text starts to the marker's left, a step back for a reader, which adds no
+// space for the gap as it does rightwards: the marker's last glyph copies
+// out with one instead (withSpaceAfter).
+func (l *pdfLayout) marker(s string, box pdfBox, base, size float64) {
+	refs := pdfResolveText(s, fontRegular)
+	x := box.left - 4 - pdfRefsWidth(refs, size)
+	if box.alignRight {
+		x = box.right + 4
+		if spaced, ok := withSpaceAfter(refs, fontRegular); ok {
+			refs = spaced
+		}
+	}
+	l.page.glyphs(x, base, fontRegular, size, pdfInk, refs)
 }
 
 // pdfBox is the room a line is set in, and its direction.

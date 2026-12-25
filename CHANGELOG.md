@@ -44,6 +44,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   report's. Conjuncts, anusvara and other signs used to break lines and move
   spaces in the copy, and a letter before a zero-width joiner or non-joiner
   could be missing from it. The page looks the same.
+- A Hebrew or Arabic list item copied from the PDF keeps the space after its
+  bullet or number, which used to be joined to the first word.
 
 ## [0.76.0] - 2026-12-24
 

@@ -8124,6 +8124,37 @@ func TestPDFCarriedSpaceKeepsMeasuredWidth(t *testing.T) {
 	}
 }
 
+// A right-to-left list item copied out joined to its bullet or number
+// ("•פריט", "1.שלב"): the marker is a string of its own on the right, the
+// text starts to its left, and no reader adds a space for a step back. The
+// marker's last glyph now copies out with the space, at the same width. A
+// left-to-right item's marker stays as it was: readers add that space
+// themselves, and would copy two.
+func TestPDFRightToLeftListMarkerCopiesWithSpace(t *testing.T) {
+	withFallbackFonts(t, nil, nil)
+	src := "- פריט ראשון\n  - פריט פנימי\n- 2026: שנה\n- English item\n\n1. שלב א\n2. Step two\n\n9) אחד\n10) שניים\n"
+	pdf := buildReportPDF(src, "", nil)
+	for reader, got := range map[string]string{
+		"MuPDF":  pdfReaderText(t, pdf),
+		"pdf.js": strings.ReplaceAll(pdfjsText(t, pdf), string(zeroWidthSpace), ""),
+	} {
+		for _, want := range []string{"• פריט ראשון", "– פריט פנימי", "• 2026: שנה", "•English item", "1. שלב א", "2.Step two", "9) אחד", "10) שניים"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s text lacks %q:\n%q", reader, want, got)
+			}
+		}
+	}
+	for _, marker := range []string{"•", "–", "1.", "10)"} {
+		refs := pdfResolveText(marker, fontRegular)
+		spaced, ok := withSpaceAfter(refs, fontRegular)
+		if !ok {
+			t.Errorf("marker %q carries no space", marker)
+		} else if got, want := pdfRefsWidth(spaced, 10), pdfRefsWidth(refs, 10); got != want {
+			t.Errorf("marker %q is %v wide, want %v", marker, got, want)
+		}
+	}
+}
+
 // cjkFaces is a stand-in for Noto Sans CJK's collection: one face per
 // region, the Japanese first, all with the same Han characters, kana and
 // Hangul.

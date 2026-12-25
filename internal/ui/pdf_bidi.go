@@ -27,7 +27,8 @@ import (
 // (/ActualText) was tried: pdf.js ignores it, and MuPDF dropped or
 // reversed the text it covered. A space where the direction changes is
 // carried by the number or Latin word before it (carrySpaces) or drawn so
-// that pdf.js keeps it (edgeSpace).
+// that pdf.js keeps it (edgeSpace); a list marker carries the one after it
+// (pdfLayout.marker).
 
 // pdfSeg is a stretch of a line drawn in one style.
 type pdfSeg struct {
