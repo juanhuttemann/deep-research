@@ -688,17 +688,45 @@ for (const r of document.querySelectorAll("input[name=kb-mode]")) {
     kbMode = r.value;
     $("kb-q").placeholder = kbMode === "check" ? "check a question against past runs…" : "search saved sources…";
     $("kb-go").textContent = kbMode === "check" ? "check" : "search";
-    $("kb-preview").hidden = true;
-    $("kb-body").classList.remove("split");
+    $("kb-filters").hidden = kbMode === "check";
     if (kbMode === "check" && !$("kb-q").value.trim() && $("q").value.trim()) $("kb-q").value = $("q").value.trim();
-    if ($("kb-q").value.trim()) runKBQuery();
-    else {
-      setKBStatus("");
-      $("kb-results").replaceChildren(el("li", "empty", kbMode === "check"
-        ? "Check whether a question (or a related one) was researched before."
-        : "Search saved sources offline, inspect fact-check verdicts, and stage pages to revisit in your next run."));
-    }
+    refreshKB();
   };
+}
+// refreshKB asks again after the mode or a filter changed. With nothing to
+// ask, the list goes back to its hint: what it held answered something else.
+function refreshKB() {
+  if ($("kb-q").value.trim()) { runKBQuery(); return; }
+  kbSeq++; // an answer still on its way is of the old mode or filters
+  setKBStatus("");
+  $("kb-preview").hidden = true;
+  $("kb-body").classList.remove("split");
+  $("kb-results").replaceChildren(el("li", "empty", kbMode === "check"
+    ? "Check whether a question (or a related one) was researched before."
+    : "Search saved sources offline, inspect fact-check verdicts, and stage pages to revisit in your next run."));
+}
+const KB_SWITCHES = { cited: "kb-cited", full_text: "kb-full-text" };
+for (const id of Object.values(KB_SWITCHES)) $(id).onclick = () => {
+  $(id).setAttribute("aria-pressed", String($(id).getAttribute("aria-pressed") !== "true"));
+  refreshKB();
+};
+// On change (Enter, or leaving the box) and not as it is typed: half a site's
+// name is refused.
+$("kb-domains").onchange = refreshKB;
+// kbFilters is the filters in use as /api/kb/search takes them.
+function kbFilters() {
+  const p = new URLSearchParams(), sites = $("kb-domains").value.trim();
+  if (sites) p.set("domains", sites);
+  for (const [key, id] of Object.entries(KB_SWITCHES)) if ($(id).getAttribute("aria-pressed") === "true") p.set(key, "true");
+  return p;
+}
+// kbFilterNote names filters, " (only ice.example, cited)", "" for none:
+// without it an empty answer reads as nothing saved.
+function kbFilterNote(filters) {
+  const on = [];
+  if (filters.has("domains")) on.push(filters.get("domains").split(/[\s,]+/).filter(Boolean).join(", "));
+  for (const [key, id] of Object.entries(KB_SWITCHES)) if (filters.has(key)) on.push($(id).textContent);
+  return on.length ? " (only " + on.join(", ") + ")" : "";
 }
 $("kb-form").onsubmit = ev => { ev.preventDefault(); runKBQuery(); };
 
@@ -723,26 +751,27 @@ async function runKBQuery() {
   $("kb-preview").hidden = true;
   $("kb-body").classList.remove("split");
   try {
-    const endpoint = kbMode === "check" ? "/api/kb/check?limit=20&q=" : "/api/kb/search?limit=20&q=";
-    const r = await fetch(endpoint + encodeURIComponent(q));
+    const filters = kbMode === "check" ? new URLSearchParams() : kbFilters();
+    const params = new URLSearchParams({ limit: "20", q, ...Object.fromEntries(filters) });
+    const r = await fetch((kbMode === "check" ? "/api/kb/check?" : "/api/kb/search?") + params);
     if (seq !== kbSeq) return;
     if (!r.ok) { setKBStatus((await r.text()).trim() || "status " + r.status, true); $("kb-results").replaceChildren(); return; }
     const data = await r.json();
     if (seq !== kbSeq) return;
     if (kbMode === "check") renderKBCheck(data);
-    else renderKBSearch(data);
+    else renderKBSearch(data, filters);
   } catch (err) {
     if (seq === kbSeq) setKBStatus(String(err.message || err), true);
   }
 }
 
-function renderKBSearch(data) {
+function renderKBSearch(data, filters) {
   const results = data.results || [];
   const list = $("kb-results");
   list.replaceChildren();
   if (!results.length) {
     setKBStatus("");
-    list.append(el("li", "empty", "No saved sources match \u201c" + (data.query || "") + "\u201d."));
+    list.append(el("li", "empty", "No saved sources match \u201c" + (data.query || "") + "\u201d" + kbFilterNote(filters) + "."));
     return;
   }
   setKBStatus(results.length + (results.length === 1 ? " saved source" : " saved sources") +

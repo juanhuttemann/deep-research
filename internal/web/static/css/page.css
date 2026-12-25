@@ -168,8 +168,10 @@ main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
 .kb-panel[hidden] { display: none; }
 .kb-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 2ch; padding: 10px 1.5ch; border-bottom: 1px solid var(--rule); }
 .kb-form { display: flex; flex: 1 1 32ch; align-items: center; gap: 1ch; min-width: 0; }
-.kb-form input { flex: 1; min-width: 0; background: transparent; border: 1px solid var(--rule); border-radius: 0; padding: 3px 1ch; color: var(--fg); }
-.kb-form input:focus { outline: none; border-color: var(--cyan); }
+.kb-form input, .kb-filters input { flex: 1; min-width: 0; background: transparent; border: 1px solid var(--rule); border-radius: 0; padding: 3px 1ch; color: var(--fg); }
+.kb-form input:focus, .kb-filters input:focus { outline: none; border-color: var(--cyan); }
+.kb-filters { display: flex; flex: 1 1 32ch; align-items: center; gap: 1ch; min-width: 0; }
+.kb-filters[hidden] { display: none; }
 .kb-status { color: var(--dim); padding: 6px 1.5ch 0; margin: 0; }
 .kb-status:empty { display: none; }
 .kb-status.err { color: var(--red); }

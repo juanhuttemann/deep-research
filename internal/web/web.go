@@ -303,8 +303,18 @@ type Hooks struct {
 	LiveDir string
 }
 
-// KBSearchFunc searches saved captures in the reports directory.
-type KBSearchFunc func(ctx context.Context, query string, limit int) (any, error)
+// KBFilter narrows a knowledge base search as `drsh kb search`'s flags do.
+type KBFilter struct {
+	// Domains are the sites as asked for, not yet parsed; nil when the
+	// request names none, not nil but blank when it gives an empty list.
+	Domains  []string
+	Cited    bool
+	FullText bool
+}
+
+// KBSearchFunc searches the saved captures in the reports directory that pass
+// filter.
+type KBSearchFunc func(ctx context.Context, query string, limit int, filter KBFilter) (any, error)
 
 // KBShowFunc resolves one saved capture by full or short ID.
 type KBShowFunc func(ctx context.Context, id string) (any, error)
@@ -2259,6 +2269,17 @@ func parseKBLimit(raw string) (int, error) {
 	return n, nil
 }
 
+// parseKBFilter reads a search's filters. The hook parses the sites.
+func parseKBFilter(q url.Values) (KBFilter, error) {
+	f := KBFilter{Domains: q["domains"]}
+	var err error
+	if f.Cited, err = boolParam(q, "cited"); err != nil {
+		return f, err
+	}
+	f.FullText, err = boolParam(q, "full_text")
+	return f, err
+}
+
 func writeResult(w http.ResponseWriter, got any, err error) {
 	if err != nil {
 		var se *StatusError
@@ -2292,7 +2313,12 @@ func (s *Server) kbSearch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	got, err := s.KBSearch(r.Context(), q, limit)
+	filter, err := parseKBFilter(r.URL.Query())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	got, err := s.KBSearch(r.Context(), q, limit, filter)
 	writeResult(w, got, err)
 }
 

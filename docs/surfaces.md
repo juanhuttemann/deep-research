@@ -216,6 +216,10 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
   check is `drsh kb check`, and the brief names an earlier run of the
   question already (`prior-run`). `/kb` is for staging pages to read again,
   which the check does not do.
+- **Filtering saved sources.** The page's Knowledge Base drawer narrows its
+  sources by site, cited and full text (`kbFilters`). The terminal's `/kb`
+  has only its picker's filter over the pages found; there the filters are
+  `drsh kb search`'s flags. `kb.spec.js` tests the page's.
 - **Update notice.** A newer release is named on the terminal's start
   screen (`ui.UpdateNote`) and in `drsh serve`'s banner, never on the page.
   The terminal that launched serve already says it, and the page is about

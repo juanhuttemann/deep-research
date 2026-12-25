@@ -582,7 +582,10 @@ in that folder. A file that is not a finished run is an error.
 
 - **Launch**: the question, depth and the start screen's settings, "Only
   these sites" (`--domains`), and a knowledge base of saved pages and prior
-  runs (`GET /api/kb/search`, `/api/kb/show`, `/api/kb/check`). Checked runs
+  runs (`GET /api/kb/search`, `/api/kb/show`, `/api/kb/check`). Its saved
+  sources can be narrowed to some sites, to **cited** ones and to those with
+  their **full text** (`domains=`, `cited=true`, `full_text=true`), with the
+  meaning of [`drsh kb search`](#kb)'s flags. Checked runs
   ask the clarifying questions, then open the plan for review like the
   brief: edit sub-topics and their queries, depth, follow-ups, format, or
   refine in words.

@@ -965,13 +965,31 @@ func webKBBase(reports string) kb.Base {
 // name kb's types: they hand the result back as any and kb's errors as HTTP
 // statuses (kbWebError).
 func webKBSearch(base kb.Base) web.KBSearchFunc {
-	return func(ctx context.Context, query string, limit int) (any, error) {
-		res, err := base.Search(ctx, query, limit)
+	return func(ctx context.Context, query string, limit int, asked web.KBFilter) (any, error) {
+		filter, err := webKBFilter(asked)
+		if err != nil {
+			return nil, &web.StatusError{Code: http.StatusBadRequest, Err: err}
+		}
+		res, err := base.SearchFiltered(ctx, query, limit, filter)
 		if err != nil {
 			return nil, kbWebError(err)
 		}
 		return res, nil
 	}
+}
+
+// webKBFilter is kbFilter for the page's request: sites given but naming none
+// are refused here too.
+func webKBFilter(asked web.KBFilter) (kb.Filter, error) {
+	f := kb.Filter{Cited: asked.Cited, FullText: asked.FullText}
+	var err error
+	if f.Domains, err = agent.ParseDomains(asked.Domains); err != nil {
+		return f, err
+	}
+	if asked.Domains != nil && len(f.Domains) == 0 {
+		return f, errors.New("domains names no site")
+	}
+	return f, nil
 }
 
 func webKBShow(base kb.Base) web.KBShowFunc {

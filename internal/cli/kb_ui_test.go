@@ -169,6 +169,51 @@ func TestWebKBHooksIntegration(t *testing.T) {
 	}
 }
 
+// The page's filters find what `drsh kb search`'s flags do, and the limit
+// counts only what passes them.
+func TestWebKBSearchFilters(t *testing.T) {
+	const fjord, moraine, snow = "https://ice.example/fjord", "https://docs.ice.example/moraine", "https://snow.example/x"
+	root := t.TempDir()
+	m := sidecar()
+	m.Citations = append(m.Citations, ui.MetaCitation{URL: moraine, Title: "Moraines", Status: "ok"})
+	m.Pages[moraine] = "A glacier leaves a moraine."
+	writeJSON(t, filepath.Join(root, "a.json"), m)
+	s, closeRoot, err := web.NewDir(context.Background(), root, nil, web.Hooks{KBSearch: webKBSearch(webKBBase(root))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeRoot() }()
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+
+	const search = "/api/kb/search?q=glacier"
+	for query, want := range map[string][]string{
+		"":                     {moraine, fjord, snow},
+		"&domains=ice.example": {moraine, fjord},
+		"&domains=docs.ice.example%2C+snow.example": {moraine, snow},
+		"&cited=true":  {fjord},
+		"&full_text=1": {moraine, fjord},
+		"&domains=ice.example&cited=1&full_text=true": {fjord},
+		"&domains=snow.example&limit=1":               {snow},
+		"&domains=none.example":                       nil,
+	} {
+		var res kb.SearchResult
+		getJSON(t, srv.URL+search+query, &res)
+		var got []string
+		for _, g := range res.Results {
+			got = append(got, deref(g.Best.URL))
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%q: got %q, want %q", query, got, want)
+		}
+	}
+	for _, query := range []string{"&domains=", "&domains=%2C+%2C", "&domains=localhost", "&domains=ice.example,http%3A%2F%2F"} {
+		assertHTTPStatus(t, srv.URL+search+query, http.StatusBadRequest)
+	}
+}
+
 func stageFirstKBResult(t *testing.T, s *session, query string) string {
 	t.Helper()
 	step := 0

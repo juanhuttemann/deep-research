@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
@@ -2101,8 +2102,9 @@ func TestKBEndpoints(t *testing.T) {
 
 	var gotQuery string
 	var gotLimit int
-	s.KBSearch = func(_ context.Context, q string, limit int) (any, error) {
-		gotQuery, gotLimit = q, limit
+	var gotFilter KBFilter
+	s.KBSearch = func(_ context.Context, q string, limit int, f KBFilter) (any, error) {
+		gotQuery, gotLimit, gotFilter = q, limit, f
 		if q == "bad" {
 			return nil, &StatusError{Code: http.StatusBadRequest, Err: errors.New("bad query")}
 		}
@@ -2140,6 +2142,8 @@ func TestKBEndpoints(t *testing.T) {
 		{"/api/kb/check", http.StatusBadRequest},
 		{"/api/kb/check?q=ok&limit=abc", http.StatusBadRequest},
 		{"/api/kb/search?q=bad", http.StatusBadRequest},
+		{"/api/kb/search?q=ok&cited=maybe", http.StatusBadRequest},
+		{"/api/kb/search?q=ok&full_text=maybe", http.StatusBadRequest},
 		{"/api/kb/show?id=missing", http.StatusNotFound},
 		{"/api/kb/show?id=stale", http.StatusConflict},
 		{"/api/kb/show?id=abcd1234", http.StatusOK},
@@ -2155,6 +2159,19 @@ func TestKBEndpoints(t *testing.T) {
 	assertGETStatus(t, srv.URL+"/api/kb/search?q=fjords&limit=15", http.StatusOK)
 	if gotQuery != "fjords" || gotLimit != 15 {
 		t.Errorf("search got (%q, %d), want (fjords, 15)", gotQuery, gotLimit)
+	}
+	for query, want := range map[string]KBFilter{
+		"":                           {},
+		"&cited=true":                {Cited: true},
+		"&full_text=1":               {FullText: true},
+		"&cited=false&full_text=0":   {},
+		"&domains=":                  {Domains: []string{""}},
+		"&domains=a.example&cited=1": {Domains: []string{"a.example"}, Cited: true},
+	} {
+		assertGETStatus(t, srv.URL+"/api/kb/search?q=fjords"+query, http.StatusOK)
+		if !reflect.DeepEqual(gotFilter, want) {
+			t.Errorf("%q: filter = %#v, want %#v", query, gotFilter, want)
+		}
 	}
 }
 

@@ -25,6 +25,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - `drsh audit` takes `--claims unconfirmed` or `supported`, and `--sources
   cited` or `unread` (not read in full), to list only those, as the filters in
   `drsh serve`'s Audit do. [The flags](docs/usage.md#audit).
+- In `drsh serve`, the knowledge base's saved sources can be narrowed to some
+  sites, to **cited** ones and to those saved with their **full text**, as
+  `drsh kb search`'s flags do. `GET /api/kb/search` takes them as `domains`,
+  `cited` and `full_text`. [How it works](docs/usage.md#serve).
 
 ### Fixed
 

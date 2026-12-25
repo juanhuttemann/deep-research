@@ -93,6 +93,11 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
           <input id="kb-q" type="search" placeholder="search saved sources…" aria-label="Search knowledge base" autocomplete="off" spellcheck="false">
           <button id="kb-go" class="btn sm" type="submit">search</button>
         </form>
+        <span id="kb-filters" class="kb-filters" role="group" aria-label="Filter saved sources">
+          <input id="kb-domains" type="text" placeholder="any site" title="Only sources on these sites or their subdomains, comma-separated" aria-label="Only these sites" autocomplete="off" spellcheck="false">
+          <button id="kb-cited" class="btn sm ghost" type="button" aria-pressed="false" title="Only sources their run's report cites">cited</button>
+          <button id="kb-full-text" class="btn sm ghost" type="button" aria-pressed="false" title="Only sources saved with the page's text, not a search snippet">full text</button>
+        </span>
       </div>
       <p id="kb-status" class="kb-status" role="status"></p>
       <div id="kb-body" class="kb-body">
