@@ -255,6 +255,10 @@ or budgets; the plan's review shows the target beside the budgets (`pdf
 about 10 pages`). Choices on the start screen and serve page are auto, 5,
 10, 15 and 20; any integer 1–20 works.
 
+On both, choosing a length in pages or words puts the other at auto, and it
+stays there when the first goes back to auto: with `report_words: 1500`,
+`/pages 10` then `/pages 0` leaves both at auto for the session.
+
 The finished run shows the PDF's actual page count beside the target (`pdf
 8 pages, about 10 asked`) on the terminal card, the serve page and the Pi
 extension's result, and saves `pdf_pages`, `report_spec.pages` and

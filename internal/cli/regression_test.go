@@ -3299,3 +3299,43 @@ func checkMovedArtifacts(t *testing.T, dir string, names []string) {
 		}
 	}
 }
+
+// A length from config.yaml that the start screen's other one replaced was
+// only masked: /pages 10 then /pages 0 over report_words: 1500 brought the
+// 1500 words back, after saying words were at auto.
+func TestStartScreenLengthBackAtAutoLeavesTheConfiguredOneOut(t *testing.T) {
+	words, pages := agent.ReportSpec{Words: 1500}, agent.ReportSpec{Pages: 10}
+	for _, tc := range []struct {
+		name  string
+		conf  agent.ReportSpec
+		flags []string
+		lines []string
+		want  ui.ReportSpec
+	}{
+		{"configured words", words, nil, []string{"/pages 10", "/pages 0"}, ui.ReportSpec{}},
+		{"configured pages", pages, nil, []string{"/words 800", "/words 0"}, ui.ReportSpec{}},
+		{"by label", words, nil, []string{"/pages 10", "/pages auto"}, ui.ReportSpec{}},
+		{"over a length given as a flag", words, []string{"--pages=5"}, []string{"/pages 10", "/pages 0"}, ui.ReportSpec{}},
+		{"through instant", words, nil, []string{"/pages 10", "/mode instant", "/mode standard", "/pages 0"}, ui.ReportSpec{}},
+		{"the replaced one chosen again", words, nil, []string{"/pages 10", "/pages 0", "/words 600"}, ui.ReportSpec{Words: 600}},
+		{"auto over nothing", words, nil, []string{"/pages 0"}, ui.ReportSpec{Words: 1500}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := New(func() (Deps, error) { return Deps{}, nil })
+			if err := cmd.ParseFlags(tc.flags); err != nil {
+				t.Fatal(err)
+			}
+			d := Deps{Config: config.Config{Report: tc.conf}}
+			s := &session{cmd: cmd, d: d, home: true}
+			for _, line := range tc.lines {
+				s.chooseSetting(line)
+			}
+			if got, err := reportSpec(cmd, d.Config.Report); err != nil || got != tc.want {
+				t.Errorf("the next run's report after %v = %+v, %v; want %+v", tc.lines, got, err, tc.want)
+			}
+			if got := runSettings(cmd, d).Report; got != tc.want {
+				t.Errorf("the start screen's report after %v = %+v, want %+v", tc.lines, got, tc.want)
+			}
+		})
+	}
+}

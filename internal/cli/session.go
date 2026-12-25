@@ -383,12 +383,12 @@ func (s *session) exclude(before []ui.Setting, set ui.Setting, value string) {
 	if n, err := strconv.Atoi(value); set.Excludes == "" || err != nil || n <= 0 {
 		return
 	}
+	// Its flag is set even when its value came from config.yaml: masked only
+	// by this choice, the configured length came back at /pages 0.
+	_ = setSetting(s.cmd, s.d.Config, set.Excludes, "0")
 	other, _ := ui.SettingFor(before, set.Excludes)
 	if other.Value == "0" || other.Value == "" {
 		return
-	}
-	if f := s.cmd.Flags().Lookup(flagOf(set.Excludes)); f != nil && f.Value.String() != "0" {
-		_ = setSetting(s.cmd, s.d.Config, set.Excludes, "0")
 	}
 	s.say(fmt.Sprintf("%s set to auto: a report takes one length, in words or in pages", other.Label))
 }
