@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-12-25
+
 ### Added
 
 - `drsh delete <run.json>` removes a finished run's files and `drsh delete <checkpoint.partial.json>` removes a stopped checkpoint, offline and without a key. It asks first unless `--yes` is passed, and refuses runs or checkpoints in use. [How it works](docs/usage.md#delete).

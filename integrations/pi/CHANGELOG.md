@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-25
+
 ### Added
 
 - Rewrite finished reports in another format, length, or table amount in one call via chat or `/research-reshape` (`--format`, `--words`, `--pages`, `--tables`, `--effort`). The new report is saved beside the run for follow-ups; requires drsh 0.56.0+ (0.66.0+ for `--pages`).
