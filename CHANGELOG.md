@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-24
+
 ### Added
 
 - `drsh kb list` lists every run saved in a folder, offline and without a key:

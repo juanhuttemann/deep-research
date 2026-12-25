@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-24
+
 ### Added
 
 - A run's spending caps can be seen and set from Pi: "max tokens" and "max
