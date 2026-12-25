@@ -120,7 +120,7 @@ async function loadAudit(name) {
   // is said in the report's place, not passed off as that.
   if (rev) renderReport(rev.html || "", rev.cited);
   else renderReport("", "", "Could not load the report" + (revision.status ? " (" + revision.status + ")" : "") + ". Audit still shows what the fact-check decided.");
-  renderAudit();
+  renderAudit(isWatched(name));
   // The run's own events name neither its headline nor its question.
   if (reshaping) { showTitle(meta.title, meta.question); showRunReading(meta.clarifications); }
   // A watched run's report is read here, never changed: its folder is the
@@ -198,14 +198,17 @@ $("reshape").onsubmit = ev => {
   }, text => { $("reshape-msg").textContent = text; });
 };
 
-// "run again" starts nothing: it fills the start screen in. A saved run's own
-// page follows no events, so it hands the run to the main page.
-$("again-btn").onclick = () => {
-  const run = { question: meta.question, domains: meta.domains || [] };
+// askAgain fills the start screen in with question and the open run's sites,
+// and starts nothing: "run again" with the run's own question, a further
+// search in the Audit with itself. A saved run's own page follows no events,
+// so it hands them to the main page.
+function askAgain(question) {
+  const run = { question, domains: meta.domains || [] };
   if (!permalink) { show("home"); fillAgain(run); return; }
   try { sessionStorage.setItem("run-again", JSON.stringify(run)); } catch {}
   location.href = "/";
-};
+}
+$("again-btn").onclick = () => askAgain(meta.question);
 
 function reportURL(name) { return "/reports/" + name.split("/").map(encodeURIComponent).join("/"); }
 function compareLabel(r) { return (r.replay ? "replay" : "report") + (r.number ? " " + r.number : "") + " · " + ago(r.modified); }

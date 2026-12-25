@@ -890,7 +890,7 @@ $("domains").addEventListener("keydown", ev => {
   if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $("launch").requestSubmit(); }
 });
 showScope();
-// again is what "run again" filled in: the question and the sites (null for a
+// again is what askAgain filled in: the question and the sites (null for a
 // run of the whole web) as the boxes hold them, and own, the list the sites
 // took the place of. null when nothing was.
 let again = null;
@@ -899,7 +899,7 @@ function pickScope(sites) {
   $(sites ? "s-sites" : "s-web").checked = true;
   showScope(); showChanged();
 }
-// fillAgain puts run's question and sites in the start form. The other
+// fillAgain puts the question and sites askAgain took in the start form. The other
 // settings stay as they are there.
 function fillAgain(run) {
   if (sitesFilled()) $("domains").value = again.own;

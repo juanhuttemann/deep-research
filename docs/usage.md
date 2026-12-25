@@ -599,6 +599,8 @@ in that folder. A file that is not a finished run is an error.
   run's price was known) and time; **run again** puts the run's question, and
   its sites if it was limited to some, back on the start screen to launch or
   edit. Depth and the other settings stay as the start screen has them.
+  **research →** beside one of Audit's **Further searches** does the same
+  with that search as the question.
 - **Recent runs**: the 50 newest; the search box covers all
   (`GET /api/runs?q=…`); `/?run=<name>/<name>.json` opens one
   (`/?run=<name>.json` for an older run saved straight in the directory).

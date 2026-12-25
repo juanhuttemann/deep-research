@@ -19,6 +19,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   from (never the key), and every environment or `.env` variable that sets
   something, with the `model.json` or `config.yaml` value it replaces.
   `--json` prints it for programs. [How it works](docs/usage.md#config).
+- In `drsh serve`, each of the Audit's **Further searches** has a
+  **research →** button. It puts that search, and the run's sites if it was
+  limited to some, on the start screen to edit or launch.
 
 ### Fixed
 

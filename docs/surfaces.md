@@ -191,7 +191,10 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
 - **Running a question again.** The page's "run again", on a finished run,
   fills the start screen with that run's question and sites. The terminal has
   question recall instead: Up and Down at `research ▸` bring back the earlier
-  questions. `again.spec.js` tests the page's.
+  questions. "research →" beside each of the Audit's further searches does
+  the same with that search as the question; `/audit` in the terminal prints
+  them as text to copy. A run being watched has neither button.
+  `again.spec.js` tests the page's.
 - **Checking a question against past runs.** The page's Knowledge Base
   drawer has a "prior runs" mode (`/api/kb/check`) beside its saved-sources
   search. The terminal's `/kb` searches saved sources only: there the

@@ -99,7 +99,8 @@ function resetFilter(list) {
   filterAudit(list);
 }
 for (const list of Object.keys(AUDIT_FILTERS)) $(list + "-filter").onchange = () => filterAudit(list);
-function renderAudit() {
+// watched is that the run is a harness's, shown read-only.
+function renderAudit(watched) {
   const a = meta.analysis || {};
   $("audit").hidden = false;
   $("interpretation").textContent = a.interpretation || "";
@@ -152,7 +153,7 @@ function renderAudit() {
   resetFilter("srcs");
   auditRevisits(meta.revisits);
   auditFigures(a);
-  auditSearches(a);
+  auditSearches(a, watched);
   auditStages(meta.stages);
 
   const supported = (a.claims || []).filter(c => c.status === "supported").length;
@@ -244,15 +245,25 @@ function auditFigures(a) {
   $("figs-wrap").hidden = !cs.length && !gone.length;
 }
 // auditSearches are the analysis's follow-up queries, which the report no
-// longer lists: they were never run.
-function auditSearches(a) {
+// longer lists: they were never run. Each can be the next run's question,
+// its name first: that says what the search is to settle, the query only
+// what to type for it.
+function auditSearches(a, watched) {
   const qs = (a.follow_up || []).filter(q => q && q.trim()), names = a.follow_up_names || {};
   $("next").replaceChildren(...qs.map(q => {
     const li = el("li", "row static"), txt = el("span", "txt");
     txt.append(names[q] || q, ...(names[q] ? [el("span", "sub", q)] : []));
     li.append(txt);
+    if (watched) return li;
+    const question = names[q] ? names[q] + ": " + q : q, b = el("button", "btn sm ghost", "research →");
+    b.type = "button";
+    b.title = "Put this search and the run's sites on the start screen";
+    b.setAttribute("aria-label", "research " + question);
+    b.onclick = () => askAgain(question);
+    li.append(b);
     return li;
   }));
+  drawState();
   $("c-next").textContent = qs.length;
   $("next-wrap").hidden = !qs.length;
 }

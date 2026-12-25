@@ -7,6 +7,10 @@ import { pageHTML, staticFile } from "./page.js";
 
 const plain = { question: "How do tide pools recover?", timestamp: "2026-01-01T00:00:00Z", citations: [], report: "Slowly." };
 const scoped = { ...plain, question: "How do kelp forests spread?", domains: ["kelp.example", "tides.example"] };
+// Each run left two searches to make, one with a name and one without.
+const analysis = { follow_up: ["kelp spore drift distance", "urchin barrens recovery"], follow_up_names: { "kelp spore drift distance": "How far spores travel" } };
+const searches = ["How far spores travel: kelp spore drift distance", "urchin barrens recovery"];
+Object.assign(plain, { analysis }); Object.assign(scoped, { analysis });
 const saved = { "plain.json": plain, "scoped.json": scoped };
 const idle = "retry: 86400000\n\n";
 const stream = events => idle + events.map((e, i) => `id: ${i}\ndata: ${JSON.stringify({ time: new Date().toISOString(), ...e })}\n\n`).join("");
@@ -157,4 +161,49 @@ test("run again waits for a launch on its way", async ({ page }) => {
   await expect(page.locator("#again-btn")).toBeDisabled();
   await page.evaluate(() => { launching = null; drawState(); });
   await expect(page.locator("#again-btn")).toBeEnabled();
+});
+
+// The Audit's further searches, each a question for the start screen.
+async function research(page, i) {
+  await expect(page.locator("#report")).toContainText("Slowly.");
+  await page.locator("label[for=v-audit]").click();
+  await page.getByRole("button", { name: "research " + searches[i], exact: true }).click();
+  await expect(page.locator("#home")).toBeVisible();
+}
+for (const name of ["plain.json", "scoped.json"]) {
+  for (const i of [0, 1]) {
+    const want = { ...saved[name], question: searches[i] };
+    test("further search " + (i + 1) + " on a saved run's page fills the start screen in: " + name, async ({ page }) => {
+      const sent = await serve(page, "/?run=" + name);
+      await research(page, i);
+      expect(page.url()).toBe("http://drsh.test/");
+      await filled(page, want);
+      expect(sent).toEqual([]);
+      await page.locator("#q").press("Enter");
+      await expect.poll(() => sent.length).toBe(1);
+      expect(sent[0]).toMatchObject({ question: want.question, domains: want.domains || [] });
+    });
+    test("further search " + (i + 1) + " of a run that just ended fills it in: " + name, async ({ page }) => {
+      await serve(page, "/", () => ended(name));
+      await expect(page.locator("#report")).toContainText("Slowly.");
+      // Sites chosen before are not the run's.
+      if (!want.domains) await page.evaluate(() => { document.getElementById("domains").value = "mine.example"; pickScope(true); });
+      await research(page, i);
+      await filled(page, want);
+    });
+  }
+}
+
+test("further searches wait for a launch on its way", async ({ page }) => {
+  await serve(page, "/?run=plain.json");
+  await page.locator("label[for=v-audit]").click();
+  const buttons = page.locator("#next button");
+  await expect(buttons).toHaveCount(2);
+  await page.evaluate(() => { launching = { id: "x" }; drawState(); });
+  for (const b of await buttons.all()) await expect(b).toBeDisabled();
+  // Drawn while the launch is on its way, they wait too.
+  await page.evaluate(() => renderAudit(false));
+  for (const b of await buttons.all()) await expect(b).toBeDisabled();
+  await page.evaluate(() => { launching = null; drawState(); });
+  for (const b of await buttons.all()) await expect(b).toBeEnabled();
 });

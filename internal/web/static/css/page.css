@@ -525,6 +525,8 @@ button.step:hover, button.step.open { text-decoration: underline; text-underline
 /* A source's address wraps: cut at the end, two long URLs that differ only
    there read as the same page. */
 .row .sub.addr { overflow: visible; white-space: normal; }
+/* A further search wraps too: its button takes the whole of it. */
+#next .sub { overflow: visible; white-space: normal; }
 .inspector .addr { display: block; color: var(--dim); overflow-wrap: anywhere; }
 
 .inspector { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; padding: 14px 2ch; }

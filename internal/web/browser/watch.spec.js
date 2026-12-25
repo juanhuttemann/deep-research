@@ -6,7 +6,8 @@ import { test, expect } from "@playwright/test";
 import { pageHTML, staticFile } from "./page.js";
 
 const id = "0123456789abcdef0123456789abcdef";
-const saved = { question: "How do tides work?", title: "Tides", timestamp: "2026-01-01T00:00:00Z", citations: [], report: "The moon." };
+const saved = { question: "How do tides work?", title: "Tides", timestamp: "2026-01-01T00:00:00Z", citations: [], report: "The moon.",
+  analysis: { follow_up: ["spring tide height"] } };
 
 // stream is a watched run's events as serve writes them: its start line,
 // one phase and the done line with status.
@@ -79,6 +80,9 @@ test("a finished watched run opens from its own folder, read-only", async ({ pag
   await expect(md).toHaveAttribute("download", "tides.md");
   await expect(page.locator("#ask-card")).toBeHidden();
   for (const tool of ["#again-btn", "#reshape-btn", "#compare-btn", "#delete-run"]) await expect(page.locator(tool)).toBeHidden();
+  await page.locator("label[for=v-audit]").click();
+  await expect(page.locator("#next li")).toHaveText(["spring tide height"]);
+  await expect(page.locator("#next button")).toHaveCount(0);
   expect(st.asked.filter(p => p.startsWith("/api/chat/") || p.startsWith("/api/compare/"))).toEqual([]);
 });
 
