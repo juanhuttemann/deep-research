@@ -1105,6 +1105,7 @@ drsh doctor --only search                 # the search check alone
 drsh doctor --images                      # also check that the model can see images
 drsh doctor --only vision                 # that image check alone
 drsh doctor --pdf https://example.com/report.pdf   # read one PDF, nothing else
+drsh doctor --json                        # one JSON document, for scripts
 ```
 
 Checks each dependency without spending model tokens, except that with
@@ -1183,6 +1184,47 @@ the page as in a run. It takes `http` and `https` URLs, not local files.
 - `✗`: not read, and why; exits non-zero. A URL that serves something other
   than a PDF is "not a PDF" when drsh downloads it itself; an external scraper
   does not say what kind of file it read.
+
+### JSON output
+
+`--json` prints one JSON document on stdout instead of the lines, with any of
+the flags above, and draws no progress:
+
+```json
+{
+  "config": {
+    "source": "/home/me/.config/deep-research/config.yaml",
+    "warnings": []
+  },
+  "checks": [
+    {
+      "name": "search",
+      "ok": true,
+      "warn": true,
+      "detail": "what the check found",
+      "fix": "what to do about it"
+    }
+  ],
+  "problems": 0,
+  "warnings": 1,
+  "ready": true,
+  "budget": "model requests per run: …"
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `checks` | one entry per line: `ok` false is `✗`, `warn` true is `!`; `fix` is empty when there is nothing to do |
+| `problems`, `warnings` | how many failed, and how many warned, `config`'s included |
+| `ready` | no problem among the checks made: with `--only` or `--pdf` it says nothing of the others |
+| `config` | the `config.yaml` read (or that the embedded defaults are), and a warning (`detail`, `fix`) for each settings file that is not; not with `--only` or `--pdf` |
+| `budget` | the request budget, as text; not with `--only` or `--pdf` |
+| `preview` | with `--pdf`, the first lines of the text read |
+| `error` | why the configuration did not load; it counts as one problem, and the checks that need it are missing |
+
+It exits non-zero when `problems` is not 0. Flags that do not go together
+are an error on stderr, with no document. `detail`, `fix` and `budget` are
+written for people and their wording changes; test the other fields.
 
 ## `update`
 

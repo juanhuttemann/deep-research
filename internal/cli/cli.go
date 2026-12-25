@@ -394,6 +394,7 @@ func doctorCmd(load func() (Deps, error)) *cobra.Command {
 	cmd.Flags().String("only", "", "run one check alone: search | vision (vision is one small model request, two after a misread, unless a pass is cached)")
 	cmd.Flags().Bool("images", false, "also check that the model can see images, with report_images off too (one small model request, two after a misread, unless a pass is cached)")
 	cmd.Flags().String("pdf", "", "only read the PDF at this URL as a run would, and show what was read (no model request)")
+	cmd.Flags().Bool("json", false, "print one JSON document (see docs/usage.md)")
 	return cmd
 }
 
@@ -2089,17 +2090,13 @@ func printResult(cmd *cobra.Command, result *agent.ResearchResult, printed bool)
 // With domains, it also runs the source-list preflight a run would; with
 // images, the vision probe even while report_images is off.
 func runDoctor(cmd *cobra.Command, d Deps, domains []string, images bool) error {
-	out := cmd.OutOrStdout()
-	fmt.Fprintf(out, "  config   %s\n", configSource())
-	warnings := 0
-	if dirs := config.Dirs(); len(dirs) > 0 {
-		for _, f := range config.StrayFiles() {
-			warnings++
-			fmt.Fprintf(out, "! config   %s is not read: settings come only from %s\n", f, dirs[0])
-			fmt.Fprintf(out, "  %-8s → move its deep-research settings to %s\n", "", filepath.Join(dirs[0], filepath.Base(f)))
-		}
+	out, asJSON := cmd.OutOrStdout(), doctorJSON(cmd)
+	conf := &doctorConfig{Source: configSource(), Warnings: strayWarnings()}
+	if !asJSON {
+		// Before the checks, which can take a while.
+		printDoctorConfig(out, conf)
 	}
-	progress, stop := doctorSpinner(cmd.ErrOrStderr())
+	progress, stop := doctorProgress(cmd)
 	cfg := d.Config.Config
 	cfg.DoctorConcurrency = configuredConcurrency(d)
 	checks := agent.Diagnose(cmd.Context(), cfg, progress)
@@ -2114,32 +2111,45 @@ func runDoctor(cmd *cobra.Command, d Deps, domains []string, images bool) error 
 	}
 	// Stopped before printing results so no spinner frame collides with stdout.
 	stop()
-	problems, w := printChecks(out, checks)
-	warnings += w
-	fmt.Fprintf(out, "  budget   %s\n", callBudget(d.Config.SearchEnabled()))
-	if problems > 0 {
-		return fmt.Errorf("doctor found %d problem(s)", problems)
+	r := newDoctorReport(checks)
+	r.Config, r.Budget = conf, callBudget(d.Config.SearchEnabled())
+	r.Warnings += len(conf.Warnings)
+	if asJSON {
+		if err := printDoctorJSON(out, r); err != nil {
+			return err
+		}
+		return problemsError(r.Problems)
 	}
-	if warnings > 0 {
-		fmt.Fprintf(out, "ready to run, with %d warning(s) above\n", warnings)
+	printChecks(out, checks)
+	fmt.Fprintf(out, "  budget   %s\n", r.Budget)
+	if err := problemsError(r.Problems); err != nil {
+		return err
+	}
+	if r.Warnings > 0 {
+		fmt.Fprintf(out, "ready to run, with %d warning(s) above\n", r.Warnings)
 		return nil
 	}
 	fmt.Fprintln(out, "ready to run")
 	return nil
 }
 
+func printDoctorConfig(out io.Writer, conf *doctorConfig) {
+	fmt.Fprintf(out, "  config   %s\n", conf.Source)
+	for _, w := range conf.Warnings {
+		fmt.Fprintf(out, "! config   %s\n", w.Detail)
+		fmt.Fprintf(out, "  %-8s → %s\n", "", w.Fix)
+	}
+}
+
 // runSearchDoctor is doctor's search line alone (doctor --only search), with
 // a line for each fallback,
 // failing as doctor does when search is broken.
 func runSearchDoctor(cmd *cobra.Command, d Deps) error {
-	progress, stop := doctorSpinner(cmd.ErrOrStderr())
+	progress, stop := doctorProgress(cmd)
 	progress("checking search")
 	checks := agent.CheckSearch(cmd.Context(), d.Config.Config)
 	stop()
-	if problems, _ := printChecks(cmd.OutOrStdout(), checks); problems > 0 {
-		return fmt.Errorf("doctor found %d problem(s)", problems)
-	}
-	return nil
+	return finishChecks(cmd, checks)
 }
 
 // doctorLoadError is how doctor ends on a configuration that does not load.
@@ -2147,10 +2157,21 @@ func runSearchDoctor(cmd *cobra.Command, d Deps) error {
 // no model to ask, unless what stopped the load was a search service's key.
 func doctorLoadError(cmd *cobra.Command, err error, images bool) error {
 	var serviceKey config.ServiceKeyError
-	if !images || errors.As(err, &serviceKey) {
+	var checks []agent.Check
+	if images && !errors.As(err, &serviceKey) {
+		checks = []agent.Check{{Name: "vision", Detail: err.Error()}}
+	}
+	if doctorJSON(cmd) {
+		if e := printDoctorJSON(cmd.OutOrStdout(), unloadedReport(err, checks...)); e != nil {
+			return e
+		}
+	}
+	if len(checks) == 0 {
 		return err
 	}
-	printChecks(cmd.OutOrStdout(), []agent.Check{{Name: "vision", Detail: err.Error()}})
+	if !doctorJSON(cmd) {
+		printChecks(cmd.OutOrStdout(), checks)
+	}
 	return errors.New("the configuration does not load, so doctor's other checks did not run")
 }
 
@@ -2162,18 +2183,19 @@ func doctorLoadError(cmd *cobra.Command, err error, images bool) error {
 func runVisionDoctor(cmd *cobra.Command) error {
 	check := agent.Check{Name: "vision"}
 	// Loaded before the spinner draws: a key command may prompt.
-	if d, err := loadVisionDeps(); err != nil {
+	d, err := loadVisionDeps()
+	if err != nil {
 		check.Detail = err.Error()
-	} else {
-		progress, stop := doctorSpinner(cmd.ErrOrStderr())
-		progress("checking vision")
-		check = visionDoctor(cmd.Context(), d, true)
-		stop()
+		if doctorJSON(cmd) {
+			return cmp.Or(printDoctorJSON(cmd.OutOrStdout(), unloadedReport(err, check)), problemsError(1))
+		}
+		return finishChecks(cmd, []agent.Check{check})
 	}
-	if problems, _ := printChecks(cmd.OutOrStdout(), []agent.Check{check}); problems > 0 {
-		return fmt.Errorf("doctor found %d problem(s)", problems)
-	}
-	return nil
+	progress, stop := doctorProgress(cmd)
+	progress("checking vision")
+	check = visionDoctor(cmd.Context(), d, true)
+	stop()
+	return finishChecks(cmd, []agent.Check{check})
 }
 
 // The start of the text doctor --pdf shows: enough to see whether the words
@@ -2186,18 +2208,27 @@ const (
 // runPDFDoctor is doctor --pdf: one PDF read as a run would read it, then the
 // start of its text. It fails when the PDF could not be read.
 func runPDFDoctor(cmd *cobra.Command, d Deps, url string) error {
-	progress, stop := doctorSpinner(cmd.ErrOrStderr())
+	progress, stop := doctorProgress(cmd)
 	progress("reading the PDF")
 	check, text := agent.CheckPDF(cmd.Context(), d.Config.Config, url)
 	stop()
 	// A reader's error can quote the page.
 	check.Detail = printableLine(check.Detail)
-	out := cmd.OutOrStdout()
-	if problems, _ := printChecks(out, []agent.Check{check}); problems > 0 {
-		return errors.New("the PDF could not be read")
+	out, checks, preview := cmd.OutOrStdout(), []agent.Check{check}, pdfPreview(text)
+	if doctorJSON(cmd) {
+		r := newDoctorReport(checks)
+		r.Preview = preview
+		if err := printDoctorJSON(out, r); err != nil {
+			return err
+		}
+	} else {
+		printChecks(out, checks)
+		for _, line := range preview {
+			fmt.Fprintf(out, "  %s\n", line)
+		}
 	}
-	for _, line := range pdfPreview(text) {
-		fmt.Fprintf(out, "  %s\n", line)
+	if !check.OK {
+		return errors.New("the PDF could not be read")
 	}
 	return nil
 }
@@ -2248,22 +2279,21 @@ func doctorSpinner(w io.Writer) (progress func(string), stop func()) {
 }
 
 // printChecks prints doctor's lines, each with its next step when it failed
-// or warned, and counts the failures and warnings.
-func printChecks(out io.Writer, checks []agent.Check) (problems, warnings int) {
+// or warned.
+func printChecks(out io.Writer, checks []agent.Check) {
 	for _, c := range checks {
 		mark := "✓"
 		switch {
 		case !c.OK:
-			mark, problems = "✗", problems+1
+			mark = "✗"
 		case c.Warn:
-			mark, warnings = "!", warnings+1
+			mark = "!"
 		}
 		fmt.Fprintf(out, "%s %-8s %s\n", mark, c.Name, c.Detail)
 		if c.Fix != "" && (!c.OK || c.Warn) {
 			fmt.Fprintf(out, "  %-8s → %s\n", "", c.Fix)
 		}
 	}
-	return problems, warnings
 }
 
 // configSource names the config.yaml a run reads, or the embedded defaults

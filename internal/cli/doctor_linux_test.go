@@ -99,6 +99,25 @@ func TestDoctorSpinnerOnPTYAndSuppression(t *testing.T) {
 		}
 	})
 
+	t.Run("silent with --json", func(t *testing.T) {
+		t.Setenv("TERM", "xterm-256color")
+		t.Setenv("NO_COLOR", "")
+		master, slave := openDoctorPTY(t)
+		cmd := New(func() (Deps, error) {
+			return Deps{Config: config.Config{Config: agent.Config{SearchEngine: "off"}}}, nil
+		})
+		cmd.SetOut(io.Discard)
+		cmd.SetErr(slave)
+		cmd.SetArgs([]string{"doctor", "--only", "search", "--json"})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		_ = slave.Close()
+		if got, _ := io.ReadAll(master); len(got) != 0 {
+			t.Errorf("--json drew on stderr: %q", got)
+		}
+	})
+
 	for _, tc := range []struct {
 		name    string
 		term    string

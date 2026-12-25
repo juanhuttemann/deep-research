@@ -12,6 +12,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   run's checkpoint, offline and without a key. It asks first; `--yes` skips
   the question, and scripts need it. A run or checkpoint in use is refused.
   [How it works](docs/usage.md#delete).
+- `drsh doctor --json` prints the checks as one JSON document for scripts:
+  each check's result, detail and fix, the problem and warning counts, and
+  whether drsh is ready. It works with `--only`, `--images`, `--domains` and
+  `--pdf`, and still exits non-zero on a problem.
+  [The fields](docs/usage.md#json-output).
 
 ### Fixed
 
