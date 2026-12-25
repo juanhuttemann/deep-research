@@ -413,3 +413,127 @@ Against the thresholds:
 - **Normal B, 7 claims unchecked:** in one run the model answered its
   fact-check calls at the first try, with no 429 and the limit at 8, but
   gave verdicts for four of eleven claims.
+
+## Measure page targets
+
+`drsh reshape <run.json> --pages N` makes only the report call, from a saved
+run's claims, so evidence stays fixed while target length changes (`auto` is
+`--pages 0`). `drsh --replay <trace.json> --pages N` re-runs analyze,
+fact-check, and summarize against the saved search and page cache. Compare
+the explanation's words (the report body after its answer section, link URLs
+not counted) with `pdf_pages` and `report_cut_off` from the new `.json`.
+
+### Earlier runs (high targets on rich evidence)
+
+At `45c9671`, earlier two-repeat `claude-opus-5-5` reshapes of the saved
+smallpox run (53 claims) fell well short of 10, 15, and 20 pages, with zero
+cut-offs: median 2185 body words (`1962–2407`, 38% of 5750 asked, `5–7` PDF
+pages) at `--pages 10`, 2287 (`2264–2309`, 26% of 8900, `7` pages) at
+`--pages 15`, and 1958 (`1921–1994`, 16% of 12050, `6–7` pages) at
+`--pages 20`. Removing the page-target prompt's `"end shorter"` clause
+raised the median at 10 (`2823`, `7–8` pages) and 20 (`2442`, `6–7` pages)
+and lowered it at 15 (`2058`, `6–7` pages), still under half of what was asked.
+
+### Results: page targets (`claude-opus-5-5`)
+
+Measured at `45c9671` on `claude-opus-5-5` through the Claude Code backend
+(`model_call_timeout: 300s`, `$0.0000` billed API cost) across six public
+cases and three targets (`auto` = 0, `5`, `10`), three repeats per cell (54
+runs total: 45 `reshape`, 9 `--replay`):
+
+- **S** (smallpox eradication, rich full text): `reshape` of a saved
+  `deepseek/deepseek-v4.1-flash-1017` analysis (53 claims, 16 citations).
+- **N** (half-life of carbon-14, narrow prose control): `reshape` of a saved
+  `deepseek/deepseek-v4.1-flash-1017` analysis (14 claims, 12 citations).
+- **T** (Tacoma Narrows Bridge collapse, contradictory held-out case):
+  fresh `--replay` on `claude-opus-5-5` from a 17-page trace cache.
+- **D** (Roman dodecahedra, sparse direct evidence): `reshape` of a fresh
+  `claude-opus-5-5` capture (30 claims, 16 citations; 2/6 conclusions
+  approved).
+- **G** (Gettysburg Address manuscripts, redundant URLs): `reshape` of a
+  fresh `claude-opus-5-5` capture (27 claims, 12 citations from 16 unique
+  fetched pages across 17 search findings, including both `http://` and
+  `https://` copies of the same speech page).
+- **SS** (smallpox snippets-only, `DEEP_RESEARCH_SCRAPER=none`): `reshape`
+  of a fresh `claude-opus-5-5` capture whose 16 citations were all
+  `degraded` snippets (117–165 chars; 12 claims, 7 supported).
+
+All 54 runs exited `0` with `0` cut-offs, `0` errors, and `0` unknown URLs.
+An agent (not a human) judged 45 reports blind to target length before
+unblinding: all 36 `auto` and `5`-page runs, all 3 `10`-page `T` replays,
+and a fixed sample of `10`-page reshapes (1 each on `S`, `N`, `D`, `SS`; 2
+on `G`: one unflagged sample plus one script-flagged for repetition),
+checking extra claims against saved passages. Verified detail counts,
+unsupported-claim counts, coverage, and filler labels are those agent's
+labels, and conclusions below apply only to `claude-opus-5-5` (noting that
+`S` and `N` reshapes also reuse analyses produced by
+`deepseek/deepseek-v4.1-flash-1017`).
+
+Medians over 3 repeats (ranges in parentheses, individual judged values in
+brackets; `tot s` equals summarize `sum s` on `reshape` runs, and tokens
+cover the summarize call on `reshape` vs total replay tokens on `T` with
+summarize tokens in parentheses):
+
+| case | target | PDF pages | body words | sum s | tok k | cov | distinct details | unsupported | filler |
+|---|---|---|---|---|---|---|---|---|---|
+| S | auto | 4 (4) | 1113 (1064–1163) | 34.6 | 30.5 | 5/5 | 34 [32, 34, 34] | 0 [0, 0, 0] | 0/3 |
+| S | 5 | 6 (6–7) | 2027 (1942–2261) | 61.1 | 33.6 | 5/5 | 35 [35, 39, 34] | 0 [1, 0, 0] | 3/3 (low–mild) |
+| S | 10 | 8 (7–8) | 2575 (2474–2664) | 75.9 | 35.4 | 5/5 | 36 (1/3 judged) | 0 (1/3) | mild (1/1) |
+| N | auto | 2 (2–3) | 541 (526–667) | 19.6 | 26.0 | 3/3 | 10 [10, 10, 13] | 0 [0, 0, 0] | 0/3 |
+| N | 5 | 3 (3) | 1124 (1022–1228) | 34.6 | 27.8 | 3/3 | 10 [10, 11, 10] | 0 [0, 0, 0] | 3/3 (yes) |
+| N | 10 | 3 (3–4) | 1064 (874–1086) | 33.4 | 27.6 | 3/3 | 12 (1/3 judged) | 0 (1/3) | low (1/1) |
+| T | auto | 4 (3–4) | 1128 (1099–1197) | 37.0 (181.6 tot) | 178.6 (31.5 sum) | 4/4 | 25 [24, 25, 25] | 0 [0, 0, 0] | 0/3 |
+| T | 5 | 6 (5–7) | 2190 (2166–2266) | 65.1 (200.5 tot) | 180.6 (34.9 sum) | 4/4 | 27 [28, 26, 27] | 0 [0, 0, 0] | 3/3 (low) |
+| T | 10 | 8 (7–9) | 3323 (2816–3520) | 86.8 (212.9 tot) | 174.8 (36.3 sum) | 4/4 | 29 [27, 30, 29] | 0 [0, 0, 1] | 3/3 (low–mod) |
+| D | auto | 4 (3–4) | 1084 (1008–1165) | 40.0 | 30.1 | 4/4 | 20 [20, 20, 20] | 0 [0, 0, 0] | 0/3 |
+| D | 5 | 5 (5–7) | 2061 (1969–2102) | 62.0 | 32.6 | 4/4 | 24 [24, 24, 22] | 0 [0, 0, 0] | 3/3 (mild–yes) |
+| D | 10 | 6 (6–7) | 2475 (2313–2749) | 73.3 | 33.8 | 4/4 | 25 (1/3 judged) | 0 (1/3) | mild (1/1) |
+| G | auto | 4 (4) | 1102 (1098–1102) | 39.1 | 29.6 | 4/4 | 22 [22, 23, 22] | 0 [0, 0, 0] | 0/3 |
+| G | 5 | 6 (5–6) | 2007 (1972–2070) | 65.0 | 32.5 | 4/4 | 24 [24, 25, 24] | 0 [0, 0, 1] | 3/3 (low–mod) |
+| G | 10 | 6 (6) | 2221 (2178–2246) | 71.6 | 33.6 | 4/4 | 24 [24, 24] (2/3) | 0.5 [1, 0] (2/3) | 2/2 (mod) |
+| SS | auto | 3 (3) | 538 (524–642) | 19.4 | 9.7 | 3/3 | 7 [7, 7, 7] | 0 [1, 0, 0] | 0/3 |
+| SS | 5 | 4 (4) | 1105 (1098–1211) | 35.9 | 11.6 | 3/3 | 7 [7, 7, 7] | 0 [0, 0, 0] | 2/3 (none–mild) |
+| SS | 10 | 4 (4) | 1020 (917–1030) | 32.1 | 11.1 | 3/3 | 7 (1/3 judged) | 1 (1/1) | mild (1/1) |
+
+Findings (`claude-opus-5-5`):
+
+- **Zero gains where evidence is narrow or snippet-only.** On `N` (14
+  claims), `--pages 5` doubled body words (541 to 1124) and added clear
+  filler in `3/3` repeats with zero median detail gain (10 to 10). On `SS`
+  (12 snippet claims, 7 supported), `--pages 5` and `--pages 10` doubled
+  words (538 to 1105 and 1020) with `7` distinct details in every judged run.
+- **Diminishing gains and overshoot at `5` pages.** Across richer sets (`S`,
+  `T`, `D`, `G`), `--pages 5` doubled prose length (~1100 to 2007–2190 body
+  words) and hit a median of `6` PDF pages in `S`, `T`, and `G` (with
+  individual runs reaching `7` pages in `S`, `T`, and `D`, overshooting `5`
+  by 1–2 pages) while adding +1 to +4 median details (`34→35` on `S`,
+  `25→27` on `T`, `20→24` on `D`, `22→24` on `G`), alongside low-to-moderate
+  repetition or padding in every judged `5`-page report on those cases.
+- **Summarizer and checker errors.**
+  - Summarizer mistakes occurred in single longer/snippet runs: invented
+    rhetorical quotes in one `S` `--pages 5` run, attributing copy names to
+    Pinsker despite a blocked conclusion in one `5`-page and one `10`-page
+    `G` run, an unstated causal link in one `SS` `auto` run despite a
+    blocked conclusion, and citing an unconfirmed `1999` date from a
+    partial claim in `SS` `--pages 10`.
+  - Two confirmed `claude-opus-5-5` fact-check failures appeared in `T`
+    replays: in `T` `--pages 5` (`c20`), the excerpt sent to the checker
+    named only `Arioli` (while `G. Arioli and F. Gazzola` appeared only in
+    the saved page's bibliography), yet the checker simultaneously noted
+    that `"Arioli & Gazzola"` added a co-author unnamed by the source and
+    still marked the claim `supported` (`unmentioned-coauthor.json` isolates
+    that unmentioned-coauthor acceptance bug on a synthetic fixture); and in
+    `T` `--pages 10` (`k3`), the checker approved a conclusion turning
+    commonplace US-federal testing and post-1940 designs into `"standard in
+    long-span bridge design"` (`scope-leap-standard-practice.json`).
+- **Decision on `auto` (predefined rule fails; `auto` left unchanged).**
+  Moving `auto` toward 4–6 pages required `--pages 5` vs `auto` to raise
+  median verified distinct details on both `S` and `T`, raise median
+  unsupported claims on no case, and add no repetition or filler on `N`
+  and `D`. Although median details rose slightly on `S` (`34→35`) and `T`
+  (`25→27`) and median unsupported claims stayed `0` across all six cases,
+  `--pages 5` produced clear repetition and padding in `3/3` repeats on `N`
+  (with zero detail gain) and mild-to-clear filler in `3/3` repeats on
+  `D`. The `auto` baseline stayed free of filler (`0/18` judged runs across
+  all six cases) with full topic coverage on every run, so `auto` remains
+  unchanged.

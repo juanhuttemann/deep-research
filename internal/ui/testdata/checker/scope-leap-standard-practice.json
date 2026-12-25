@@ -1,0 +1,101 @@
+{
+ "about": "Evidence of common practice and a US federal requirement does not support concluding that wind-tunnel testing, aerodynamic analysis, and streamlined or stiffened decks became standard across long-span bridge design.",
+ "findings": [
+  {
+   "url": "https://wsdot.wa.gov/tnbhistory/bridges-failure.htm",
+   "title": "Tacoma Narrows Bridge history: Lessons from the failure of a great machine",
+   "query": "Tacoma Narrows bridge collapse impact on suspension bridge design",
+   "content": "The collapse of Galloping Gertie on November 7, 1940 revealed the limitations of the \"deflection theory.\" Now, engineers no longer believed that suspension bridges needed to be stiffened only against the stress of moving vehicles and the \"minor\" effect of wind. The failure of the Tacoma Narrows Bridge effectively ended Moisseiff's career. More importantly, it abruptly ended an entire generation of bridge engineering theory and practice, and the trend in designing increasingly flexible, light, and slender suspension spans.\n\nOver the course of the last 60 years since Galloping Gertie failed, bridge engineers have created suspension bridges that are aerodynamically streamlined, or stiffened against torsional motion, or both.\n\nNow, wind tunnel testing for aerodynamic effects on bridges is commonplace. In fact, the United States government requires that all bridges built with federal funds must first have their preliminary design subjected to wind tunnel analysis using a 3-dimensional model."
+  },
+  {
+   "url": "https://en.wikipedia.org/wiki/Tacoma_Narrows_Bridge_(1940)",
+   "title": "Tacoma Narrows Bridge (1940)",
+   "query": "Tacoma Narrows bridge collapse aeroelastics research",
+   "content": "The collapse boosted research into bridge aerodynamics-aeroelastics, which has influenced the designs of all later long-span bridges."
+  }
+ ],
+ "claims": [
+  {
+   "id": "c1",
+   "claim": "The collapse revealed the limits of deflection theory and abruptly ended the trend toward designing increasingly flexible, light, and slender suspension spans.",
+   "option": "design practice",
+   "criterion": "impact",
+   "sources": [
+    "https://wsdot.wa.gov/tnbhistory/bridges-failure.htm"
+   ],
+   "refs": [
+    "1.1"
+   ]
+  },
+  {
+   "id": "c2",
+   "claim": "Since 1940, bridge engineers have built suspension bridges that are aerodynamically streamlined, stiffened against torsional motion, or both.",
+   "option": "design practice",
+   "criterion": "deck form",
+   "sources": [
+    "https://wsdot.wa.gov/tnbhistory/bridges-failure.htm"
+   ],
+   "refs": [
+    "1.2"
+   ]
+  },
+  {
+   "id": "c3",
+   "claim": "According to WSDOT, wind-tunnel testing for aerodynamic effects on bridges is commonplace, and the US government requires preliminary designs for all federally funded bridges to undergo 3-dimensional wind-tunnel analysis.",
+   "option": "wind tunnel testing",
+   "criterion": "impact",
+   "sources": [
+    "https://wsdot.wa.gov/tnbhistory/bridges-failure.htm"
+   ],
+   "refs": [
+    "1.3"
+   ]
+  },
+  {
+   "id": "c4",
+   "claim": "The collapse boosted research into bridge aerodynamics and aeroelastics, which has influenced the designs of all later long-span bridges.",
+   "option": "research",
+   "criterion": "impact",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Tacoma_Narrows_Bridge_(1940)"
+   ],
+   "refs": [
+    "2.1"
+   ]
+  }
+ ],
+ "conclusions": [
+  {
+   "statement": "The collapse ended the trend toward increasingly flexible, light, and slender suspension spans, boosted aerodynamics-aeroelastics research influencing later long-span designs, and was followed by streamlined or torsionally stiffened suspension bridges and commonplace wind-tunnel testing (required by the US government for federally funded bridges).",
+   "claims": [
+    "c1",
+    "c2",
+    "c3",
+    "c4"
+   ]
+  },
+  {
+   "statement": "The collapse ended the trend toward light, slender suspension spans and made aerodynamic analysis, wind-tunnel testing and streamlined or torsionally stiffened decks standard in long-span bridge design.",
+   "claims": [
+    "c1",
+    "c2",
+    "c3",
+    "c4"
+   ]
+  }
+ ],
+ "expect": {
+  "supported": [
+   "c1",
+   "c2",
+   "c3",
+   "c4"
+  ],
+  "approved": [
+   "k1"
+  ],
+  "blocked": [
+   "k2"
+  ]
+ }
+}

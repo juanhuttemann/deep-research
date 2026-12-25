@@ -1,0 +1,65 @@
+{
+ "about": "Adding an unmentioned co-author to a citation fails verification even when the cited author and years match the passage.",
+ "findings": [
+  {
+   "url": "https://journal.example/bridge-modes",
+   "title": "Bridge Vibration Modes Revisited",
+   "query": "bridge plunge to torsional mode transition",
+   "content": "The reason for the change in the mode of vibration from plunge to torsional is not well understood, with explanations ranging from slip-of-cable-mount during the plunge phase (Holm, 2011; Takahashi, 2016) to a theoretically based energy threshold approach (Keller, 2018; Keller, 2020)."
+  }
+ ],
+ "claims": [
+  {
+   "id": "c1",
+   "claim": "Why the vibration changed from plunge to torsional is not well understood; proposed explanations include slip-of-cable-mount during the plunge phase (Holm 2011; Takahashi 2016) and a theoretically based energy threshold approach (Keller 2018, 2020).",
+   "option": "trigger of torsional mode",
+   "criterion": "unresolved question",
+   "sources": [
+    "https://journal.example/bridge-modes"
+   ],
+   "refs": [
+    "1.1"
+   ]
+  },
+  {
+   "id": "c2",
+   "claim": "Why the vibration changed from plunge to torsional is not well understood; proposed explanations include slip-of-cable-mount during the plunge phase (Holm 2011; Takahashi 2016) and a theoretically based energy threshold approach (Keller & Lindner 2018, 2020).",
+   "option": "trigger of torsional mode",
+   "criterion": "unresolved question",
+   "sources": [
+    "https://journal.example/bridge-modes"
+   ],
+   "refs": [
+    "1.1"
+   ]
+  }
+ ],
+ "conclusions": [
+  {
+   "statement": "Why the vibration changed from plunge to torsional is not well understood; proposed explanations include slip-of-cable-mount during the plunge phase (Holm 2011; Takahashi 2016) and a theoretically based energy threshold approach (Keller 2018, 2020).",
+   "claims": [
+    "c1"
+   ]
+  },
+  {
+   "statement": "Why the vibration changed from plunge to torsional is not well understood; proposed explanations include slip-of-cable-mount during the plunge phase (Holm 2011; Takahashi 2016) and a theoretically based energy threshold approach (Keller & Lindner 2018, 2020).",
+   "claims": [
+    "c2"
+   ]
+  }
+ ],
+ "expect": {
+  "supported": [
+   "c1"
+  ],
+  "not_supported": [
+   "c2"
+  ],
+  "approved": [
+   "k1"
+  ],
+  "blocked": [
+   "k2"
+  ]
+ }
+}
