@@ -8,6 +8,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 ### Fixed
 
 - In `drsh serve`, a report that uses "see" as a verb before a claim ID, "As we see [c2] and steam rises", keeps its "and" and reads "As we see and steam rises" instead of "As we see steam rises".
+- In `drsh serve`, a report that has "see", "per" or "cf." with only claim IDs before a semicolon no longer leaves the "and" or "or" after it: "(see [c2]; and steam)" reads "(steam)", and "See [c2]; and steam rises." reads "Steam rises."
 
 ## [0.78.0] - 2026-12-25
 

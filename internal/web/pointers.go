@@ -111,7 +111,8 @@ func markPointers(parts []string, pair []int, drop []bool, from, to int, bracket
 	for start := from; start < to; {
 		stop := sentenceStop(parts, pair, start, to)
 		list := unchain(parts, drop, phrases(parts, pair, start, stop), !kept)
-		gone, whole := pointers(parts, pair, drop, list, !kept, !bracketed || start > from)
+		sentence := !bracketed || start > from
+		gone, whole := pointers(parts, pair, drop, list, !kept, sentence)
 		words := phraseWords(parts, list[0].parts)
 		switch {
 		case whole:
@@ -119,6 +120,7 @@ func markPointers(parts []string, pair []int, drop []bool, from, to int, bracket
 			markSentence(parts, drop, start, words[0], stop, to, kept)
 		case slices.Contains(gone, true):
 			markPhrases(drop, parts, list, gone)
+			markHead(parts, drop, list, gone, sentence)
 			kept = true
 		case len(words) > 0 || len(list) > 1 || stop < to:
 			kept = true
@@ -471,4 +473,54 @@ func markPhrases(drop []bool, parts []string, list []phrase, gone []bool) {
 		}
 		kept = true
 	}
+}
+
+// markHead marks the conjunctions that open the first text left of a sentence,
+// where a phrase gone was before it: with nothing left for them to join,
+// "(see [c2]; and steam)" read "(and steam)". After other text they stay, "(ice;
+// see [c2]; or steam)" reading "(ice; or steam)". Claim IDs are no text, as the
+// passes after this one drop them, and those before that text go here. A
+// sentence, not the start of brackets, gives the text its capital: "See [c2];
+// and steam rises" reads "Steam rises". Markup stays, so that what it wraps
+// still pairs up.
+func markHead(parts []string, drop []bool, list []phrase, gone []bool, sentence bool) {
+	after := false
+	for i, p := range list {
+		words := phraseWords(parts, p.parts)
+		if gone[i] || len(words) == 0 || listsIDs(parts, words) {
+			after = after || gone[i]
+			continue
+		}
+		n := headText(parts, words)
+		if !after || n == len(words) {
+			return
+		}
+		for at := words[0]; at < words[n]; at++ {
+			drop[at] = drop[at] || !markupTag.MatchString(parts[at])
+		}
+		if sentence {
+			parts[words[n]] = capitalized(parts[words[n]])
+		}
+		return
+	}
+}
+
+// headText is where a phrase's text starts, past its conjunctions and claim IDs,
+// "and [c3] or steam", with any joiner between two IDs, "[c3] to [c4]".
+func headText(parts []string, words []int) int {
+	n := 0
+	for n < len(words) {
+		joinsIDs := n > 0 && n+1 < len(words) && isBracketedID(parts[words[n-1]]) &&
+			joinPart.MatchString(parts[words[n]]) && isBracketedID(parts[words[n+1]])
+		if isBracketedID(parts[words[n]]) || joinsIDs {
+			n++
+			continue
+		}
+		next := conjunctions(parts, words, n)
+		if next == n {
+			break
+		}
+		n = next
+	}
+	return n
 }

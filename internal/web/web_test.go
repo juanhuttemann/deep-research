@@ -828,6 +828,21 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 		{"Ice, see [c2] and steam. [c1] See **[c2]** and/or steam. x (ice; per [c2] and [c3] and steam) (ice. See [c2] and steam) (see [c2] and c3 and steam).",
 			`<p>Ice, see steam. See steam. x (ice; per steam) (ice. See steam) (see c3 and steam).</p>`},
 		{"- see [c2] and steam\n- we see [c2] and steam\n- See [c2]  \nand steam", "<ul>\n<li>see steam</li>\n<li>we see and steam</li>\n<li>See<br>\nsteam</li>\n</ul>"},
+		// Gone before a semicolon, the word leaves the text after it nothing to be
+		// joined to, so its conjunctions go too, unless other text is before.
+		{"x (see [c2]; and steam) (see [c2]; cf. [c3]; and/or steam) (see [c2] and [c3]; & steam; or ice) ([c1]; see [c2]; or steam) (see [c2]; and [c3]; and steam).",
+			`<p>x (steam) (steam) (steam; or ice) (steam) (steam).</p>`},
+		{"x (ice; see [c2]; or steam) (ice; see [c2]; and steam) (see [c2]; and). Ice, see [c2]; and steam. As we see [c2]; and steam rises. `(see [c2]; and steam)`",
+			`<p>x (ice; or steam) (ice; and steam) (and). Ice; and steam. As we see; and steam rises. <code>(see [c2]; and steam)</code></p>`},
+		{"x (see [c2]; **and** steam) (see [c2]; **and steam**) (**see [c2]; and steam**) (see [c2];  \nand steam) (see [c2]; and [Ice](https://ice.example)).",
+			`<p>x (steam) (<strong>steam</strong>) (<strong>steam</strong>) (steam) (<a href="https://ice.example">Ice</a>).</p>`},
+		// A sentence or list item gives that text its capital, with a conjunction
+		// or not, and so does a later sentence within brackets.
+		{"See [c2]; and steam rises. See [c2]; steam rises. [c1] See [c2]; or **steam** rises. See [c2]; and `x` melts. x (ice. See [c2]; and steam).",
+			`<p>Steam rises. Steam rises. <strong>Steam</strong> rises. <code>x</code> melts. x (ice. Steam).</p>`},
+		{"See [c2]; [c3] and steam rises. See [c2]; and [c3] steam rises. See [c2]; [c3] to [c4] steam rises. See [c2]; and [c3](https://www.ice.example/a) melts.",
+			`<p>Steam rises. Steam rises. Steam rises. <a href="https://www.ice.example/a">ice.example</a> melts.</p>`},
+		{"- See [c2]; or steam\n- see [c2]; steam", "<ul>\n<li>Steam</li>\n<li>Steam</li>\n</ul>"},
 		// With a comma alone it goes too where the word opens brackets or follows
 		// text; where it opens a sentence or list item, the comma is the
 		// sentence's and the word goes with it, the text after taking a capital.
