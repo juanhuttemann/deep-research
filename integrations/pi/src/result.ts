@@ -342,6 +342,9 @@ export interface Outcome {
 	// that ended before it saved how they went; undefined when not known
 	// (a resumed run's are its checkpoint's).
 	approved?: number;
+	// reshaped is the .json of the finished run whose report was written
+	// again: the findings are that run's, and only the report is new.
+	reshaped?: string;
 }
 
 // maxReport bounds the report sent to the model; the whole of it is on disk.
@@ -365,7 +368,7 @@ export function closingOffer(d?: Digest): string {
 	return `For a broader look, I can run a deep research (\`/research --mode deep\`), which plans more sub-topics and reads more pages; ${followUps}`;
 }
 
-function rules(d?: Digest): string[] {
+function rules(o: Outcome): string[] {
 	return [
 		"Answer from this report and keep its citations.",
 		"Say the confidence it gives.",
@@ -382,7 +385,8 @@ function rules(d?: Digest): string[] {
 		// The paths share a long directory and name: listed in full, the
 		// three of them took three wrapped lines of the answer.
 		"Give the user the folder the run's files are in, once, then the file names (the .md report first), not each full path.",
-		`End with this sentence, as written: "${closingOffer(d)}"`,
+		// Not for a reshape: the user asked for a file, not an answer.
+		...(o.reshaped ? [] : [`End with this sentence, as written: "${closingOffer(o.digest)}"`]),
 	];
 }
 
@@ -462,6 +466,10 @@ function reportText(o: Outcome): string[] {
 }
 
 function recovery(o: Outcome): string[] {
+	// A reshape is one call: it has no checkpoint, and nothing was lost.
+	if (o.reshaped) {
+		return o.report ? [] : [`No new report was written. The run it was asked of is unchanged: ${o.reshaped}`];
+	}
 	if (!o.checkpoint) {
 		// No checkpoint is either a run stopped before its plan, or one whose
 		// checkpoint could not be saved or read back: which, drsh does not say.
@@ -478,7 +486,10 @@ function recovery(o: Outcome): string[] {
 
 // content is the tool result's text: what the model reads.
 export function content(o: Outcome): string {
-	const head = [`deep-research run ${o.status}${o.model ? ` on ${o.model}` : ""}.`];
+	const head = [`${o.reshaped ? "Report reshape" : "deep-research run"} ${o.status}${o.model ? ` on ${o.model}` : ""}.`];
+	if (o.reshaped && o.report) {
+		head.push(`The report of ${o.reshaped} was written again in one model call and saved as new files; that run is unchanged. Nothing was searched or fact-checked again: the verdicts, sources and confidence below are that run's.`);
+	}
 	if (o.detail) {
 		head.push(`Detail: ${o.detail}`);
 	}
@@ -495,7 +506,7 @@ export function content(o: Outcome): string {
 		lines.push(`Artifacts: ${o.artifacts.join(", ")}`);
 	}
 	if (o.report) {
-		lines.push("", "How to report it:", ...rules(o.digest).map((r) => `- ${r}`));
+		lines.push("", "How to report it:", ...rules(o).map((r) => `- ${r}`));
 	}
 	lines.push(...reportText(o));
 	return lines.join("\n");

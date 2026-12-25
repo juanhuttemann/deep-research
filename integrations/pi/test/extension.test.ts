@@ -3715,3 +3715,186 @@ test("a resumed run keeps the caps it was started with, and takes none of its ow
 		assert.deepEqual(capFlags(stepsIn(log).at(-1)!), []);
 	});
 });
+
+// reshapeable is a finished run in dir, with what a reshape needs.
+function reshapeable(dir: string, spec: object = {}): string {
+	mkdirSync(join(dir, "ice"), { recursive: true });
+	const file = join(dir, "ice", "ice.json");
+	const run = JSON.parse(readFileSync(fixture("run.json"), "utf8"));
+	writeFileSync(file, JSON.stringify({ ...run, report_spec: spec, pages: { "https://ice.example/": "text" } }));
+	return file;
+}
+
+// reshapes runs f in a folder of its own, with the calls drsh got.
+async function reshapes(f: (o: { dir: string; calls: () => string[][]; x: Awaited<ReturnType<typeof load>>; sent: { m: any; o: any }[] }) => Promise<void>, env: Record<string, string> = {}) {
+	const dir = tempDir("pi-dr-reshape-");
+	const log = join(dir, "args.log");
+	await withEnv({ DEEP_RESEARCH_PI_RUNS: dir, FAKE_LOG: log, ...env }, async () => {
+		const x = await load(fakeDrsh);
+		const sent: { m: any; o: any }[] = [];
+		x.pi.sendMessage = (m: unknown, o?: unknown) => void sent.push({ m, o });
+		await f({ dir, calls: () => logged(log).filter((a) => a[0] === "reshape"), x, sent });
+	});
+}
+
+const until = async (ok: () => boolean) => {
+	for (let i = 0; i < 500 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
+	assert.ok(ok(), "timed out");
+};
+
+test("research_reshape writes the last report again, and the new one is the last", async () => {
+	await reshapes(async ({ calls, x }) => {
+		const tool = x.tools.get("research_reshape")!;
+		assert.deepEqual(Object.keys(tool.parameters.properties), ["run", "format", "words", "pages", "tables", "effort", "model"]);
+		await assert.rejects(tool.execute("0", {}, undefined, undefined, x.ctx), /no research run in this session has written a report yet/);
+		const done = await x.tools.get("deep_research")!.execute("1", { question: "Is Go faster?", answers: [] }, undefined, undefined, x.ctx);
+		const first = done.details.outcome.artifacts.find((p: string) => p.endsWith("run.json"));
+		await assert.rejects(tool.execute("2", { words: 300, pages: 5 }, undefined, undefined, x.ctx), /one length asked two ways/);
+		assert.equal(calls().length, 0);
+
+		const r = await tool.execute("3", { format: "brief", tables: "none" }, undefined, undefined, x.ctx);
+		assert.deepEqual(calls(), [["reshape", "--jsonl", "--format=brief", "--tables=none", "--", first]]);
+		assert.equal(r.isError, false);
+		const text: string = r.content[0].text;
+		assert.match(text, /^Report reshape complete/);
+		assert.match(text, /Nothing was searched or fact-checked again/);
+		assert.match(text, /Artifacts: .*run-2\.md, .*run-2\.pdf, .*run-2\.json/);
+		assert.doesNotMatch(text, /End with this sentence/);
+		assert.deepEqual(r.details.usage, { tokens: 1200, cost: 0.0036 }, "on drsh's own model, what drsh counted");
+		const second = r.details.outcome.artifacts.find((p: string) => p.endsWith(".json"));
+		const asked = async () => (await x.tools.get("research_ask")!.execute("4", { question: "q" }, undefined, undefined, x.ctx)).details.run;
+		assert.equal(await asked(), second);
+		// And after a restart, from the session's entries.
+		await x.handlers.get("session_start")?.({}, x.ctx);
+		assert.equal(await asked(), second);
+	});
+});
+
+test("a reshape that fails or is stopped leaves the last report, and says why", async () => {
+	await reshapes(async ({ x }) => {
+		const done = await x.tools.get("deep_research")!.execute("1", { question: "Is Go faster?", answers: [] }, undefined, undefined, x.ctx);
+		const first = done.details.outcome.artifacts.find((p: string) => p.endsWith("run.json"));
+		const reshape = (mode: string, signal?: AbortSignal) =>
+			withEnv({ FAKE_RESHAPE: mode }, () => x.tools.get("research_reshape")!.execute("2", { format: "brief" }, signal, undefined, x.ctx));
+		const refused = await reshape("refused");
+		assert.equal(refused.isError, true);
+		assert.match(refused.content[0].text, /an instant run has no checked findings/);
+		assert.match(refused.content[0].text, /No new report was written/);
+		const old = await reshape("old");
+		assert.equal(old.isError, true);
+		assert.match(old.content[0].text, /run `drsh update`/);
+		const stop = new AbortController();
+		setTimeout(() => stop.abort(), 300);
+		const stopped = await reshape("hang", stop.signal);
+		assert.equal(stopped.details.outcome.status, "cancelled");
+		assert.equal(stopped.isError, false);
+		assert.doesNotMatch(stopped.content[0].text, /checkpoint/);
+		const r = await x.tools.get("research_ask")!.execute("3", { question: "q" }, undefined, undefined, x.ctx);
+		assert.equal(r.details.run, first);
+		// An incomplete run's report was still written.
+		const part = await reshape("incomplete");
+		assert.equal(part.isError, false);
+		assert.match(part.content[0].text, /The report is incomplete/);
+	});
+});
+
+for (const reopened of [false, true]) test(`a stopped run is still resumed after an earlier one is reshaped${reopened ? ", in the session reopened" : ""}`, async () => {
+	await reshapes(async ({ dir, x }) => {
+		const stop = new AbortController();
+		setTimeout(() => stop.abort(), 300);
+		const stopped = await withEnv({ FAKE_HANG: "1" }, () => x.tools.get("deep_research")!.execute("1", { question: "Is Rust faster?", answers: [] }, stop.signal, undefined, x.ctx));
+		const checkpoint = stopped.details.outcome.checkpoint;
+		assert.ok(checkpoint);
+		await x.tools.get("research_reshape")!.execute("2", { run: reshapeable(dir) }, undefined, undefined, x.ctx);
+		if (reopened) await x.handlers.get("session_start")?.({}, x.ctx);
+		const resumed = () => logged(join(dir, "args.log")).filter((a) => a.includes(`--resume=${checkpoint}`)).length;
+		const { ctx } = uiCtx(x, () => undefined);
+		await x.commands.get("research-resume")!.handler("", ctx);
+		await until(() => resumed() === 1);
+	});
+});
+
+test("with the UI, research_reshape asks only about a model that is not the user's", async () => {
+	await reshapes(async ({ dir, calls, x }) => {
+		const run = reshapeable(dir);
+		let answer = 1;
+		const { ctx, seen } = uiCtx(x, (_t, options) => options[answer]);
+		ctx.modelRegistry = { find: () => model, hasConfiguredAuth: () => true, streamSimple: fakeStream(() => ({ text: "x" })) };
+		const reshape = (p: object) => x.tools.get("research_reshape")!.execute("1", { run, ...p }, undefined, undefined, ctx);
+		const no = await reshape({ model: "testprov/test-model" });
+		assert.match(seen.titles[0], /on testprov\/test-model, not your research model \(drsh's configured model\)/);
+		assert.equal(no.details.outcome.status, "cancelled");
+		assert.equal(calls().length, 0);
+		answer = 0;
+		const yes = await reshape({ model: "testprov/test-model" });
+		assert.equal(yes.details.model, "testprov/test-model");
+		assert.ok(yes.usage, "Pi counts a call on its own model");
+		await reshape({});
+		assert.equal(seen.titles.length, 2, "the user's own model is not asked about");
+		assert.equal(calls().length, 2);
+	});
+});
+
+test("/research-reshape takes flags, holds the slot, and ends on a card with no agent turn", async () => {
+	await reshapes(async ({ dir, calls, x, sent }) => {
+		const run = reshapeable(dir);
+		const { ctx, seen } = uiCtx(x, () => undefined);
+		const command = (args: string) => x.commands.get("research-reshape")!.handler(args, ctx);
+		await command("");
+		assert.match(x.notes.at(-1)!, /has written a report yet/);
+		await command("--mode deep");
+		assert.match(x.notes.at(-1)!, /unknown option --mode/);
+		assert.equal(calls().length, 0);
+
+		await command(`${run} --format table --effort low`);
+		await until(() => sent.length === 1);
+		assert.deepEqual(calls(), [["reshape", "--jsonl", "--format=table", "--effort=low", "--", run]]);
+		assert.equal(seen.titles.length, 0, "flags are the user's choice: nothing is asked");
+		assert.equal(sent[0].m.customType, "deep-research");
+		assert.equal(sent[0].m.details.outcome.status, "complete");
+		assert.deepEqual(sent[0].o, { triggerTurn: false });
+		const asked = await x.tools.get("research_ask")!.execute("1", { question: "q" }, undefined, undefined, ctx);
+		assert.ok(asked.details.run.endsWith("ice-2.json"), asked.details.run);
+
+		await withEnv({ FAKE_RESHAPE: "hang" }, async () => {
+			await command("--format brief");
+			const busy = await x.tools.get("research_reshape")!.execute("2", {}, undefined, undefined, ctx);
+			assert.match(busy.content[0].text, /already going/);
+			await until(() => calls().length === 2);
+			await until(() => /Summarize/.test(seen.widget));
+			await x.commands.get("research-stop")!.handler("", ctx);
+			await until(() => sent.length === 2);
+		});
+		assert.equal(sent[1].m.details.outcome.status, "cancelled");
+		assert.equal(seen.widget, "", "the live view is cleared");
+	});
+});
+
+test("/research-reshape with no flags picks each part, starting on the run's own", async () => {
+	await reshapes(async ({ dir, calls, x, sent }) => {
+		const run = reshapeable(dir, { format: "detailed", words: 450 });
+		const picks: Record<string, string> = { pages: "10" };
+		const { ctx, seen } = uiCtx(x, (title, options) => {
+			const key = /· (\w+):/.exec(title)![1];
+			return options.find((o) => o.split(" ")[0] === picks[key]) ?? options.find((o) => o.endsWith(" · now"));
+		});
+		const command = () => x.commands.get("research-reshape")!.handler(run, ctx);
+		await command();
+		await until(() => sent.length === 1);
+		assert.deepEqual(seen.titles.map((t) => /· (\w+):/.exec(t)![1]), ["format", "words", "pages", "tables"]);
+		assert.ok([...seen.options.values()][1][0].includes("450 · now"), "a length not among the choices is shown");
+		assert.deepEqual(calls()[0], ["reshape", "--jsonl", "--words=0", "--pages=10", "--", run]);
+		// Closed, nothing runs.
+		ctx.ui.select = async () => undefined;
+		await command();
+		assert.equal(calls().length, 1);
+		// A run drsh refuses is not asked about: drsh says why.
+		writeFileSync(run, JSON.stringify({ question: "q", depth: "instant", instant: true }));
+		ctx.ui.select = async () => assert.fail("asked for a shape");
+		await withEnv({ FAKE_RESHAPE: "refused" }, async () => {
+			await command();
+			await until(() => sent.length === 2);
+		});
+		assert.match(sent[1].m.details.outcome.detail, /instant run/);
+	});
+});

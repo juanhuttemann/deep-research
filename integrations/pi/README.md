@@ -25,7 +25,8 @@ iex (irm https://drsh.app/install.ps1)
 ```
 
 It needs drsh 0.30.0 or newer, 0.44.0 to search earlier runs or read their
-pages again, 0.46.0 to refine a plan, and 0.63.0 to cap a run's spending.
+pages again, 0.46.0 to refine a plan, 0.56.0 to reshape a report (0.66.0 by
+PDF pages), and 0.63.0 to cap a run's spending.
 
 ## Use
 
@@ -76,6 +77,7 @@ fact-checked. The depth's help says what a run does at each depth.
 | `/research [flags] question` | Runs a research. |
 | `/research-stop` | Stops the run. |
 | `/research-resume [checkpoint]` | Continues a stopped, failed or incomplete run: the session's last one, or one you pick from a list ([below](#resuming-a-stopped-run)). |
+| `/research-reshape [flags] [run.json]` | Writes a finished report again in another format or length ([below](#reshaping-a-report)). |
 | `/research-model` | Picks the model runs use: Pi's current one (the default), another of Pi's, or drsh's own. |
 | `/research-confirm` | Picks when a run the agent starts asks you first. |
 | `/research-kb [flags] query` | Searches what earlier runs saved ([filters](#earlier-research)). Also `show <id>` and `check <question>`. |
@@ -113,6 +115,24 @@ resumes on your default research model.
 The list can include a run still going in another Pi session; picking it
 fails with "checkpoint is in use by an active run" and leaves that run alone.
 `/research-resume <checkpoint>` resumes a checkpoint by its path.
+
+## Reshaping a report
+
+A finished report can be written again in another format, length or table
+amount, in one model call. Nothing is searched or fact-checked again: the
+verdicts, sources and confidence stay the run's.
+
+- Ask Pi: "make that report brief", "as a 10-page PDF", "with no tables".
+- `/research-reshape` picks each part from a list, starting on the report's
+  own. Flags skip the lists: `/research-reshape --format brief --tables none`.
+  They are `--format`, `--words` or `--pages` (not both), `--tables` and
+  `--effort`.
+
+It reshapes the session's last report, or the run whose `.json` path you give.
+The new `.md`, `.pdf` and `.json` are saved beside the run, which is not
+changed, and follow-up questions then go to the new report. `/research-stop`
+stops it. It is written on your `/research-model` choice; if the agent names
+another model, Pi asks you first. Instant runs cannot be reshaped.
 
 ## When the agent asks first
 

@@ -184,8 +184,9 @@ export function fromParams(settings: Setting[], params: Record<string, unknown>)
 }
 
 // describe is a setting's parameter description: its help, then each choice
-// with its note, so instant's "not fact-checked" reaches the model.
-export function describe(s: Setting): string {
+// with its note, so instant's "not fact-checked" reaches the model. unset is
+// what leaving it out means: the configured default, but for a reshape.
+export function describe(s: Setting, unset = `Default here: ${s.value}.`): string {
 	const choices = s.choices
 		.map((o) => {
 			const label = o.label !== o.value ? ` (${o.label})` : "";
@@ -196,7 +197,7 @@ export function describe(s: Setting): string {
 	const range = s.count
 		? ` Any whole number from ${least}${s.max ? ` to ${s.max}` : ""}${least === 0 ? "; 0 is auto" : ""}.`
 		: "";
-	return `${s.help} Choices: ${choices}.${range} Default here: ${s.value}.`;
+	return `${s.help} Choices: ${choices}.${range} ${unset}`;
 }
 
 export interface CommandArgs {
@@ -293,8 +294,9 @@ export interface Completion {
 	description?: string;
 }
 
-// completions offers the option names, then a named option's choices.
-export function completions(settings: Setting[], prefix: string): Completion[] {
+// completions offers the option names, then a named option's choices. A run's
+// sites and caps are offered too, unless forRun is false (a reshape).
+export function completions(settings: Setting[], prefix: string, forRun = true): Completion[] {
 	const words = prefix.split(/\s+/);
 	const last = words[words.length - 1] ?? "";
 	const before = words.slice(0, -1).join(" ");
@@ -314,8 +316,8 @@ export function completions(settings: Setting[], prefix: string): Completion[] {
 	}
 	if (last.startsWith("-") || last === "") {
 		const opts = settings.map((s) => ({ value: `${head}--${s.key} `, label: `--${s.key}`, description: s.label }));
-		opts.push({ value: `${head}--domains `, label: "--domains", description: "research only these sites (comma-separated)" });
-		opts.push(...capList.map((c) => ({ value: `${head}--${c.flag} `, label: `--${c.flag}`, description: `${c.label}: ${c.want}` })));
+		if (forRun) opts.push({ value: `${head}--domains `, label: "--domains", description: "research only these sites (comma-separated)" });
+		if (forRun) opts.push(...capList.map((c) => ({ value: `${head}--${c.flag} `, label: `--${c.flag}`, description: `${c.label}: ${c.want}` })));
 		return opts.filter((o) => o.label.startsWith(last || "--"));
 	}
 	return [];

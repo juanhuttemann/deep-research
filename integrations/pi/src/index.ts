@@ -1,5 +1,6 @@
 // deep-research in Pi: the deep_research, research_confirm, research_ask,
-// research_kb and research_doctor tools, and the /research, /research-kb, /research-model,
+// research_reshape, research_kb and research_doctor tools, and the /research,
+// /research-reshape, /research-kb, /research-model,
 // /research-confirm, /research-doctor and /research-stop commands.
 // drsh does the research; Pi's model answers its model calls through a local
 // bridge (bridge.ts), so a run needs no model setup in drsh and its usage is
@@ -24,6 +25,7 @@ import type { Question } from "./events.ts";
 import { perTopic, planLines, planRows, planView, subTopicNames, tooMany, withSubTopics, type Plan } from "./plan.ts";
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
 import { declined, ownUsage, research, settingUpSearch, stoppedRows, stoppedRuns, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
+import { checkShape, parseReshapeArgs, reshape, reshapeSettings, reshapeUsage, runShape, shapeChanges, withShape } from "./reshape.ts";
 import { runPlain } from "./runner.ts";
 import { accept, changeEngine, configuredSearxng, doctorText, hasHosted, hasSearchOnly, neverAgain, offerText, parseSearchFallback, parseSearchSource, parseVersion, publicSearxng, refusedEngines, refusedNotice, refusedQuestion, runAnyway, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
 import {
@@ -807,7 +809,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	function remember(rec: RunRecord | undefined): void {
 		if (!rec) return;
 		if (rec.json) lastReport = rec;
-		lastRun = rec;
+		if (!rec.reshaped) lastRun = rec;
 		pi.appendEntry(runEntry, rec);
 	}
 
@@ -1044,15 +1046,21 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				description: `Stop the run's model calls once its estimated cost reaches this many US dollars, and deliver what it gathered. It cannot stop a run on one of Pi's models, whose price drsh does not know: offer max_tokens there. ${capped}`,
 			}),
 		);
+		return Type.Object({ ...props, ...settingParams(s, describe) });
+	}
+
+	// settingParams is a tool parameter for each setting, described by say.
+	function settingParams(s: Setting[], say: (x: Setting) => string): Record<string, TSchema> {
+		const props: Record<string, TSchema> = {};
 		for (const x of s) {
-			const description = describe(x);
+			const description = say(x);
 			props[paramName(x.key)] = Type.Optional(
 				x.count
 					? Type.Integer({ minimum: x.min ?? 0, ...(x.max ? { maximum: x.max } : {}), description })
 					: StringEnum(x.choices.map((o) => o.value), { description }),
 			);
 		}
-		return Type.Object(props);
+		return props;
 	}
 
 	function requestOf(s: Setting[], p: Record<string, unknown>): Request {
@@ -1407,15 +1415,18 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		};
 	}
 
+	// givenLabels is each setting a call gave, as s names it.
+	function givenLabels(s: Setting[], a: Record<string, unknown>): string[] {
+		return s.filter((x) => a[paramName(x.key)] !== undefined).map((x) => `${x.label} ${valueLabel(x, String(a[paramName(x.key)]))}`);
+	}
+
 	// renderResearchCall is a deep_research call's row: the question and the
 	// settings the agent gave, labelled as s names them.
 	function renderResearchCall(s: Setting[], args: unknown, theme: Theme) {
 		const a = args as Record<string, unknown>;
 		const title = theme.fg("toolTitle", theme.bold("deep research "));
 		if (a.resume) return new Text(title + theme.fg("muted", `resume ${a.resume}`), 0, 0);
-		const given = s
-			.filter((x) => a[paramName(x.key)] !== undefined)
-			.map((x) => `${x.label} ${valueLabel(x, String(a[paramName(x.key)]))}`);
+		const given = givenLabels(s, a);
 		if (Array.isArray(a.domains) && a.domains.length) given.push(`on ${a.domains.join(", ")}`);
 		// Drawn from the arguments as they stream in, before any check.
 		for (const c of capList) {
@@ -1492,6 +1503,187 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				};
 			},
 		});
+
+		registerReshape(s);
+	}
+
+	// registerReshape is research_reshape, with the settings of s that shape
+	// a report. It takes no confirmation: one call, on a run that is done.
+	function registerReshape(s: Setting[]): void {
+		const shape = reshapeSettings(s);
+		pi.registerTool({
+			name: "research_reshape",
+			label: "Reshape a research report",
+			description:
+				"Write a finished deep_research run's report again in another format, length or table amount, in one model call, from its checked findings: nothing is searched or fact-checked again. Saves a new .md, .pdf and .json beside the run, which is not changed, and returns their paths. Not for an instant run.",
+			promptSnippet: "A finished research report written again in another format, length or table amount (one model call)",
+			promptGuidelines: [
+				"When the user wants a finished report shorter, longer, as tables or in a number of PDF pages, use research_reshape: do not start a new deep_research run for it or rewrite the report's files yourself. Pass only the settings the user asked to change.",
+			],
+			parameters: Type.Object({
+				run: Type.Optional(Type.String({ description: "The run's .json artifact path. Default: the last report in this session." })),
+				...settingParams(shape, (x) => describe(x, x.key === "effort" ? "Unset: auto." : "Unset: the run's own.")),
+				model: Type.Optional(
+					Type.String({ description: "provider/id of a Pi model to write it with. Leave unset: the user's /research-model choice, else the current model. Another one asks the user first." }),
+				),
+			}),
+			async execute(id, params, signal, onUpdate, ctx) {
+				const p = params as Record<string, unknown>;
+				const values = checkShape(fromParams(shape, p));
+				const run = (typeof p.run === "string" && p.run) || lastReport?.json;
+				if (!run) {
+					throw new Error("no research run in this session has written a report yet: pass run with a run's .json path, or run deep_research first");
+				}
+				const named = typeof p.model === "string" && p.model ? p.model : undefined;
+				if (named) resolveModel(ctx, named);
+				const { result, bridge } = await reshapeTool(ctx, { shape, run, values, named, nested: nestedCalls.has(id) }, signal, toRow(onUpdate));
+				return { content: [{ type: "text" as const, text: result.text }], details: result.details, isError: result.isError, usage: bridge?.usage };
+			},
+			renderCall: (args, theme) => {
+				const a = args as Record<string, unknown>;
+				const given = givenLabels(shape, a);
+				return new Text(theme.fg("toolTitle", theme.bold("reshape report ")) + theme.fg("accent", String(a.run ?? "")) + (given.length ? theme.fg("muted", ` [${given.join(", ")}]`) : ""), 0, 0);
+			},
+			renderResult: (result, { expanded }, theme) => {
+				const first = result.content[0];
+				return renderDetails(result.details as ResearchDetails | undefined, expanded, theme, first?.type === "text" ? first.text : "");
+			},
+		});
+	}
+
+	// Reshaping is one report to write again: the run's .json, the shape
+	// asked for, and the model named for it, if any.
+	type Reshaping = { shape: Setting[]; run: string; values: Record<string, string>; named?: string };
+
+	// reshapeRun writes the report again and makes it the session's last. It
+	// is not the last run: one stopped before it can still be resumed.
+	async function reshapeRun(ctx: ExtensionContext, r: Reshaping, signal: AbortSignal | undefined, update: (d: ResearchDetails) => void): Promise<{ result: Result; bridge?: Bridge }> {
+		const started = session;
+		const { model, label } = resolveModel(ctx, r.named);
+		const { value, bridge } = await withEndpoint(ctx, model, signal, (env) =>
+			reshape({ bin: bin(), settings: r.shape, env, signal, run: r.run, values: r.values, model: label, update }),
+		);
+		if (!bridge) value.details.usage = ownUsage(value.details);
+		if (started === session) remember(value.record);
+		return { result: value, bridge };
+	}
+
+	// reshapeTool is a research_reshape call: with a UI it holds the
+	// session's slot, as a deep_research call does (see toolWithUI), and a
+	// model that is not the user's choice is theirs to accept first.
+	async function reshapeTool(
+		ctx: ExtensionContext,
+		r: Reshaping & { nested: boolean },
+		signal: AbortSignal | undefined,
+		also: ((d: ResearchDetails) => void) | undefined,
+	): Promise<{ result: Result; bridge?: Bridge }> {
+		const go = async (s: AbortSignal | undefined) => {
+			const view = liveView(ctx, also, ctx.mode === "tui" && !r.nested);
+			try {
+				return await reshapeRun(ctx, r, s, (d) => view.update(d));
+			} finally {
+				view.close();
+			}
+		};
+		if (!ctx.hasUI) return go(signal);
+		const slot = await claim();
+		const what = `reshape ${r.run}`;
+		if (!slot) return { result: notReshaped(what, "a research run is already going in this session; tell the user, who can wait for it or end it with /research-stop") };
+		const stop = () => slot.abort.abort();
+		if (signal?.aborted) stop();
+		signal?.addEventListener("abort", stop, { once: true });
+		const going = (async () => {
+			if (r.named && r.named !== defaultModelLabel(ctx)) {
+				const yes = `Write it on ${r.named}`;
+				const pick = await ctx.ui.select(`The agent asks to write the report again on ${r.named}, not your research model (${defaultModelLabel(ctx)})`, [yes, "Don't write it"], { signal: slot.abort.signal });
+				if (pick !== yes || slot.abort.signal.aborted) return { result: notReshaped(what, `the user did not accept ${r.named} for it`) };
+			}
+			return go(slot.abort.signal);
+		})();
+		holdUntil(slot, going);
+		try {
+			return await going;
+		} finally {
+			signal?.removeEventListener("abort", stop);
+		}
+	}
+
+	// notReshaped is a reshape that made no call.
+	function notReshaped(question: string, why: string): Result {
+		return {
+			text: `The report was not written again: ${why}. Nothing was spent. Do not call research_reshape again unless the user asks.`,
+			details: { question, stage: "done", outcome: { status: "cancelled", detail: `${why}; nothing was spent`, artifacts: [] } },
+			isError: false,
+		};
+	}
+
+	pi.registerCommand("research-reshape", {
+		description: "Write a finished report again in another format, length or table amount, in one model call",
+		getArgumentCompletions: (prefix) => (settings.length ? completions(reshapeSettings(settings), prefix, false) : null),
+		handler: (args, ctx) => claimForCommand(ctx, (abort) => reshapeCommand(args, ctx, abort)),
+	});
+
+	// reshapeCommand is /research-reshape once it holds the slot: the shape
+	// typed or picked, then the call, handed back unawaited as a run's is.
+	async function reshapeCommand(args: string, ctx: ExtensionContext, abort: AbortController): Promise<{ running: Promise<void> } | undefined> {
+		if (!ctx.hasUI) {
+			ctx.ui.notify("/research-reshape needs the interactive UI; ask the agent to use research_reshape instead", "error");
+			return;
+		}
+		let shape: Setting[];
+		let parsed;
+		try {
+			shape = reshapeSettings(await ensureDrsh(ctx, abort.signal));
+			parsed = parseReshapeArgs(shape, args);
+		} catch (err) {
+			ctx.ui.notify((err as Error).message, "error");
+			return;
+		}
+		const run = parsed.run || lastReport?.json;
+		if (!run) {
+			ctx.ui.notify(`No research run in this session has written a report yet. ${reshapeUsage}`, "info");
+			return;
+		}
+		let values: Record<string, string> | undefined = parsed.values;
+		if (!Object.keys(values).length) values = await pickShape(ctx, shape, run, abort.signal);
+		if (!values || abort.signal.aborted) return;
+		return { running: backgroundReshape(ctx, abort, { shape, run, values }) };
+	}
+
+	// pickShape asks for each part of the shape, opening on the run's own, as
+	// drsh's /reshape does; undefined when it was closed. A run drsh refuses
+	// is not asked about: it goes to drsh as it is, which says why.
+	async function pickShape(ctx: ExtensionContext, shape: Setting[], run: string, signal: AbortSignal): Promise<Record<string, string> | undefined> {
+		const own = await runShape(shape, run);
+		if (!own) return {};
+		let now = own;
+		for (const x of shape) {
+			if (now[x.key] === undefined) continue;
+			const choices = x.choices.some((c) => c.value === now[x.key]) ? x.choices : [...x.choices, { value: now[x.key], label: now[x.key] }];
+			const rows = choices.map((c) => `${c.label}${c.note ? ` — ${c.note}` : ""}${c.value === now[x.key] ? " · now" : ""}`);
+			const at = choices.findIndex((c) => c.value === now[x.key]);
+			const pick = await pickWithNotice(ctx, `Reshape the report · ${x.label}: ${x.help}`, rows, { signal, selected: at });
+			const chosen = pick === undefined ? undefined : choices[rows.indexOf(pick)];
+			if (!chosen || signal.aborted) return undefined;
+			now = withShape(now, x, chosen.value);
+		}
+		return shapeChanges(own, now);
+	}
+
+	// backgroundReshape ends on the card a /research run does, with no agent
+	// turn: the user asked for a file, not an answer. It never rejects.
+	async function backgroundReshape(ctx: ExtensionContext, abort: AbortController, r: Reshaping): Promise<void> {
+		const view = liveView(ctx);
+		try {
+			const { result, bridge } = await reshapeRun(ctx, r, abort.signal, (d) => view.update(d));
+			cardUsage(result, bridge);
+			view.close();
+			pi.sendMessage({ customType: "deep-research", content: result.text, display: true, details: result.details }, { triggerTurn: false });
+		} catch (err) {
+			ctx.ui.notify(`reshape failed: ${(err as Error).message}`, "error");
+		} finally {
+			view.close();
+		}
 	}
 
 	// The tools are registered once drsh has said what its settings are; until
@@ -1535,7 +1727,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			if (e.type !== "custom") continue;
 			if (e.customType === refsEntry) refs.restore(e.data);
 			if (e.customType === modelEntry && e.data) choice = e.data as ModelChoice;
-			if (e.customType === runEntry && e.data) lastRun = e.data as RunRecord;
+			if (e.customType === runEntry && e.data && !(e.data as RunRecord).reshaped) lastRun = e.data as RunRecord;
 			if (e.customType === runEntry && (e.data as RunRecord | undefined)?.json) lastReport = e.data as RunRecord;
 		}
 	}
@@ -1555,11 +1747,11 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		return box;
 	});
 
-	// nestedCalls are the deep_research calls another tool made, by id, from
+	// nestedCalls are the deep_research and research_reshape calls another tool made, by id, from
 	// the tool_call event Pi sends before running one: Pi draws no row for
 	// them (see toolWithUI).
 	pi.on("tool_call", (event) => {
-		if (event.parentToolCallId && event.toolName === "deep_research") nestedCalls.add(event.toolCallId);
+		if (event.parentToolCallId && (event.toolName === "deep_research" || event.toolName === "research_reshape")) nestedCalls.add(event.toolCallId);
 	});
 	// Every call ends here, one that never ran (blocked, or failed before
 	// runResearch) too: its id goes with it.
@@ -2289,17 +2481,20 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		}
 	}
 
+	// cardUsage puts what the bridge counted on the run's card: a notice of
+	// it passed in a moment, apart from the run it was for.
+	function cardUsage(result: Result, bridge: Bridge | undefined): void {
+		if (!bridge?.usage.totalTokens) return;
+		result.details.usage = { tokens: bridge.usage.totalTokens, cost: bridge.usage.cost.total };
+	}
+
 	// backgroundRun is a /research run once its settings are confirmed (or
 	// a resumed one); every failure ends in a notice, so the promise never
 	// rejects.
 	async function backgroundRun(ctx: ExtensionContext, abort: AbortController, req: Request, model?: string): Promise<void> {
 		try {
 			const { result, bridge } = await runWithUI(ctx, req, model, abort.signal);
-			// The usage goes on the run's card: a notice of it passed in a
-			// moment, apart from the run it was for.
-			if (bridge?.usage.totalTokens) {
-				result.details.usage = { tokens: bridge.usage.totalTokens, cost: bridge.usage.cost.total };
-			}
+			cardUsage(result, bridge);
 			pi.sendMessage(
 				{ customType: "deep-research", content: result.text, display: true, details: result.details },
 				{ triggerTurn: result.details.outcome !== undefined && result.details.outcome.status !== "cancelled" },

@@ -444,3 +444,96 @@ drshTest("drsh narrows a saved-source search by the filters the extension passes
 	assert.deepEqual(await search("--full-text glacier"), ["docs.ice.example.com", "ice.example.com"]);
 	assert.deepEqual(await search("--domains ice.example.com --cited --full-text glacier"), ["ice.example.com"]);
 });
+
+// checkedRun is a finished run saved as drsh saves one, for a reshape.
+function checkedRun(over: Record<string, unknown> = {}): string {
+	const dir = join(tempDir("drsh-reshape-"), "ice");
+	mkdirSync(dir);
+	const file = join(dir, "ice.json");
+	const url = "https://ice.example/fjord";
+	writeFileSync(
+		file,
+		JSON.stringify({
+			version: "1",
+			question: "How do glaciers carve fjords?",
+			timestamp: "2026-03-01T10:00:00Z",
+			depth: "quick",
+			confidence: "medium",
+			replay: false,
+			report_spec: { format: "detailed", words: 900 },
+			report: "Glaciers carve fjords.",
+			citations: [{ title: "Fjords", url, status: "ok", cited: true }],
+			pages: { [url]: "A glacier carves a fjord." },
+			analysis: {
+				answer: "By erosion.",
+				claims: [{ id: "c1", claim: "A glacier carves a fjord.", status: "supported", sources: [url] }],
+				conclusions: [{ statement: "Glaciers carve fjords.", claims: ["c1"] }],
+			},
+			fact_check: { verdicts: [{ id: "c1", claim: "A glacier carves a fjord.", status: "supported" }] },
+			...over,
+		}),
+	);
+	return file;
+}
+
+// The whole of research_reshape on a real drsh: the flags it passes are ones
+// drsh reads, the files it names are there, and Pi's model wrote them.
+drshTest("research_reshape writes a run's report again on the bridge, in one call", async () => {
+	const { default: extension } = await import("../src/index.ts?reshape" as string);
+	const tools = new Map<string, any>();
+	const handlers = new Map<string, any>();
+	const nothing = () => {};
+	const env = { ...isolated(), DRSH_BIN: drsh };
+	const was = { ...process.env };
+	Object.assign(process.env, env);
+	try {
+		extension({
+			registerTool: (t: any) => tools.set(t.name, t),
+			on: (name: string, h: any) => handlers.set(name, h),
+			registerCommand: nothing, registerMessageRenderer: nothing, appendEntry: nothing, sendMessage: nothing,
+		});
+		const calls: Call[] = [];
+		const ctx = {
+			hasUI: false,
+			model,
+			ui: { notify: nothing, setStatus: nothing, setWidget: nothing },
+			sessionManager: { getBranch: () => [] },
+			modelRegistry: { hasConfiguredAuth: () => true, streamSimple: fakeStream(() => ({ text: "Glaciers carve fjords by erosion [1](https://ice.example/fjord)." }), calls) },
+		};
+		await handlers.get("session_start")({}, ctx);
+		const reshape = (p: object) => tools.get("research_reshape").execute("1", p, undefined, undefined, ctx);
+
+		const run = checkedRun();
+		const before = readFileSync(run, "utf8");
+		const r = await reshape({ run, format: "brief", pages: 2, tables: "none", effort: "low" });
+		assert.equal(r.isError, false, r.content[0].text);
+		assert.equal(calls.length, 1, "one model call");
+		assert.equal(r.usage.totalTokens, 120, "Pi counts it");
+		const artifacts: string[] = r.details.outcome.artifacts;
+		assert.deepEqual(artifacts.map((p) => p.split(".").at(-1)).sort(), ["json", "md", "pdf"]);
+		for (const p of artifacts) assert.ok(existsSync(p) && p !== run, p);
+		const saved = JSON.parse(readFileSync(artifacts.find((p) => p.endsWith(".json"))!, "utf8"));
+		assert.deepEqual(saved.report_spec, { format: "brief", tables: "none", pages: 2 }, "pages replaced the run's words");
+		assert.equal(saved.reshaped_from.run, "ice/ice.json");
+		assert.equal(readFileSync(run, "utf8"), before, "the run is unchanged");
+		assert.match(r.content[0].text, /by erosion/);
+
+		// Nothing given keeps the run's own shape. Its report is now the last.
+		const again = await reshape({ words: 300 });
+		const last = JSON.parse(readFileSync(again.details.outcome.artifacts.find((p: string) => p.endsWith(".json")), "utf8"));
+		assert.deepEqual(last.report_spec, { format: "brief", tables: "none", words: 300 });
+
+		// drsh's reason, with no call made.
+		calls.length = 0;
+		for (const [over, why] of [[{ depth: "instant", instant: true }, /an instant run has no checked findings/], [{ analysis: null }, /this run has no analysis/]] as const) {
+			const no = await reshape({ run: checkedRun(over) });
+			assert.equal(no.isError, true, no.content[0].text);
+			assert.match(no.content[0].text, why);
+			assert.equal(no.details.outcome.status, "failed");
+		}
+		assert.equal(calls.length, 0);
+	} finally {
+		for (const k of Object.keys(env)) if (!(k in was)) delete process.env[k];
+		Object.assign(process.env, was);
+	}
+});

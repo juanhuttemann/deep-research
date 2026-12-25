@@ -155,7 +155,7 @@ export async function pick(
 	ctx: ExtensionContext,
 	title: string,
 	options: string[],
-	o: { notice?: string; signal?: AbortSignal; primary?: number } = {},
+	o: { notice?: string; signal?: AbortSignal; primary?: number; selected?: number } = {},
 ): Promise<string | undefined> {
 	if (ctx.mode !== "tui") {
 		if (o.notice) ctx.ui.notify(o.notice, "warning");
@@ -166,7 +166,7 @@ export async function pick(
 	const line = await ctx.ui.custom<number | undefined>((_tui, theme, kb, done) => {
 		onAbort = () => done(undefined);
 		o.signal?.addEventListener("abort", onAbort, { once: true });
-		return new Menu(theme, kb, { title, lines: () => options, notice: o.notice, primary: o.primary }, done);
+		return new Menu(theme, kb, { title, lines: () => options, notice: o.notice, primary: o.primary, selected: o.selected }, done);
 	});
 	o.signal?.removeEventListener("abort", onAbort);
 	return line === undefined ? undefined : options[line];

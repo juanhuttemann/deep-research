@@ -8,7 +8,7 @@ import { lstat, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Caps } from "./caps.ts";
 import { newRunArgs, planRunArgs, refineArgs, resumeArgs, type Answer, type NewRun } from "./args.ts";
-import { initialState, reduce, type Question } from "./events.ts";
+import { initialState, reduce, type DrshEvent, type Question } from "./events.ts";
 import type { ResearchDetails } from "./render.ts";
 import { content, digest, type Digest, type Outcome } from "./result.ts";
 import { runJsonl, type JsonlResult } from "./runner.ts";
@@ -69,6 +69,9 @@ export interface RunRecord {
 	// checkpointFile is checkpoint through any symlink, as it was when the
 	// run ended: what a resume's checkpoint is matched to.
 	checkpointFile?: string;
+	// reshaped marks a finished run's report written again: the last report,
+	// but not the last run, so a run stopped before it can still be resumed.
+	reshaped?: boolean;
 }
 
 export interface Result {
@@ -273,7 +276,7 @@ async function withPlan(c: Call, run: NewRun, plan: unknown): Promise<string[]> 
 	return planRunArgs(file, c.reports, run.trace, run.caps);
 }
 
-async function readJSON(path: string | undefined): Promise<unknown> {
+export async function readJSON(path: string | undefined): Promise<unknown> {
 	if (!path || !existsSync(path)) return undefined;
 	try {
 		return JSON.parse(await readFile(path, "utf8"));
@@ -375,18 +378,22 @@ async function outcome(c: Call, r: JsonlResult): Promise<{ o: Outcome; isError: 
 		const checkpoint = await checkpointLeft(c);
 		return { o: { status, detail, artifacts: [], model, checkpoint, approved }, isError: !r.aborted };
 	}
-	const artifacts = r.done.artifacts ?? [];
+	return written(r, r.done, { model, approved });
+}
+
+// written reads the files a done line names.
+export async function written(r: JsonlResult, done: DrshEvent, about: Pick<Outcome, "model" | "approved" | "reshaped">): Promise<{ o: Outcome; isError: boolean }> {
+	const artifacts = done.artifacts ?? [];
 	const md = artifacts.find((p) => p.endsWith(".md"));
 	const json = artifacts.find((p) => p.endsWith(".json") && !p.endsWith(".trace.json"));
 	const o: Outcome = {
-		status: r.done.status ?? "failed",
-		detail: r.done.detail,
-		model,
+		status: done.status ?? "failed",
+		detail: done.detail,
 		artifacts,
-		checkpoint: r.done.checkpoint,
+		checkpoint: done.checkpoint,
 		reportPath: md,
 		jsonPath: json,
-		approved,
+		...about,
 	};
 	if (md && existsSync(md)) o.report = await readFile(md, "utf8");
 	const raw = await readJSON(json);
@@ -401,7 +408,7 @@ async function outcome(c: Call, r: JsonlResult): Promise<{ o: Outcome; isError: 
 	return { o, isError: o.status === "failed" };
 }
 
-function finish(details: ResearchDetails, o: Outcome, question: string): Pick<Result, "details" | "record"> {
+export function finish(details: ResearchDetails, o: Outcome, question: string): Pick<Result, "details" | "record"> {
 	details.stage = "done";
 	const d: Digest | undefined = o.digest;
 	details.outcome = { status: o.status, detail: o.detail, artifacts: o.artifacts, checkpoint: o.checkpoint, digest: d };

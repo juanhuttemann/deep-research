@@ -9,7 +9,7 @@
 // SIGINT without a word. FAKE_HANG=torn leaves a checkpoint cut off
 // mid-write, FAKE_HANG=empty one with no plan.
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
@@ -157,6 +157,41 @@ if (args[0] === "doctor") {
 if (args[0] === "ask") {
 	process.stdout.write(`answer to ${args[3]} from ${args[1]}\n`);
 	process.exit(0);
+}
+
+// reshape writes <run>-2 beside the run and says so, as drsh does.
+// FAKE_RESHAPE=refused is a run drsh will not reshape, old a drsh without the
+// command, incomplete the report of a run that ended early, and hang a call
+// that waits for SIGINT and ends as a cancellation.
+if (args[0] === "reshape") {
+	const mode = process.env.FAKE_RESHAPE;
+	const done = (e) => process.stdout.write(JSON.stringify({ type: "done", ...e }) + "\n");
+	if (mode === "old") {
+		process.stderr.write('Error: unknown command "reshape" for "drsh"\n');
+		process.exit(1);
+	}
+	if (mode === "refused") {
+		done({ status: "failed", detail: "an instant run has no checked findings to write a report from; run the question at another depth" });
+		process.exit(1);
+	}
+	process.stdout.write(JSON.stringify({ type: "phase", phase: "Summarize", detail: "Writing report" }) + "\n");
+	if (mode === "hang") {
+		process.on("SIGINT", () => {
+			done({ status: "cancelled" });
+			process.exit(0);
+		});
+		setInterval(() => {}, 1000);
+		await new Promise(() => {});
+	}
+	const run = args[args.length - 1];
+	const stem = `${basename(run, ".json")}-2`;
+	const folder = join(dirname(dirname(run)), stem);
+	mkdirSync(folder, { recursive: true });
+	writeFileSync(join(folder, `${stem}.md`), "# Report\n\nReshaped [1].\n");
+	writeFileSync(join(folder, `${stem}.json`), readFileSync(run));
+	const artifacts = [".md", ".pdf", ".json"].map((x) => join(folder, stem + x));
+	done(mode === "incomplete" ? { status: "incomplete", detail: "research incomplete", artifacts } : { status: "complete", artifacts });
+	process.exit(mode === "incomplete" ? 1 : 0);
 }
 
 // FAKE_UNPRICED is a model drsh knows no price for: no cost_usd anywhere.
