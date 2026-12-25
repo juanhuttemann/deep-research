@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { Refs, checkText, earlierLines, kbArgs, maxModelChars, parseSearch, readKB, rereadPositions, rereadTargets, searchText, shownPages, showText, type CheckResult, type SearchResult, type ShowResult } from "../src/kb.ts";
+import { Refs, checkText, earlierLines, kbArgs, listText, maxModelChars, parseList, parseSearch, readKB, rereadPositions, rereadTargets, searchText, shownPages, showText, type CheckResult, type ListResult, type SearchResult, type ShowResult } from "../src/kb.ts";
 import { fixture } from "./helpers.ts";
 
 // The fixtures are drsh kb's own output, written by its Go test
@@ -321,4 +321,56 @@ test("names survive a restore, and a search too long shows whole results only", 
 	const huge = new Refs();
 	assert.match(searchText({ ...many, query: "x".repeat(13_000) }, (id) => huge.ref(id)), /too long to show/);
 	assert.equal(huge.take().length, 0);
+});
+
+const listJSON = () => readFileSync(fixture("kb-list.json"), "utf8").replaceAll('"REPORTS"', '"/runs"');
+
+test("a list names its limit always, so a drsh without it fails rather than print help", () => {
+	assert.deepEqual(kbArgs({ action: "list" }, "/runs"), ["kb", "list", "--reports=/runs", "--json", "--limit=20"]);
+	assert.deepEqual(kbArgs({ action: "list", state: "failed", limit: 3 }, "/runs"), ["kb", "list", "--reports=/runs", "--json", "--state=failed", "--limit=3"]);
+	for (const stderr of ["Error: unknown flag: --limit\n", "Error: unknown flag: --state\n", 'Error: unknown command "kb" for "drsh"\n']) {
+		assert.throws(() => readKB({ stdout: "", stderr, code: 1, aborted: false }, "list"), /cannot list saved runs: run `drsh update` \(drsh 0\.76\.0 or newer\)/);
+	}
+});
+
+test("list alone or before options lists runs; before other words it is searched", () => {
+	assert.deepEqual(parseList(" list "), { action: "list" });
+	assert.deepEqual(parseList("list --state failed --limit=5"), { action: "list", state: "failed", limit: 5 });
+	for (const search of ["-- list", "list comprehensions", "listing", "--cited list", "glacier list"]) assert.equal(parseList(search), undefined, search);
+	assert.deepEqual(parseSearch("-- list"), { action: "search", query: "list" });
+	for (const [input, want] of [
+		["list --state done", /--state needs one of complete, failed, stopped/],
+		["list --state --limit 3", /--state needs one of/],
+		["list --state", /--state needs one of/],
+		["list --limit 0", /--limit needs a number from 1 to 100/],
+		["list --limit 101", /--limit needs a number/],
+		["list --limit 1e1", /--limit needs a number/],
+		["list --limit", /--limit needs a number/],
+		["list --cited", /list does not take --cited; the options are --state and --limit/],
+		["list --limit 3 fjord", /list does not take fjord/],
+	] as const) {
+		assert.throws(() => parseList(input), want, input);
+	}
+});
+
+test("a list reads as each run with its date, state, depth, quality and full path", () => {
+	const res = readKB<ListResult>(ok(listJSON()), "list");
+	assert.match(listText(res), /^Saved runs under \/runs, newest first \(1 of 1\):\n\n- .+\n  2026-03-01 · complete.*\n  \S*[\\/]runs[\\/]run-1[\\/]How-do-glaciers\.json$/);
+	const rated = { ...res.runs[0], title: "Fjords", depth: "deep", confidence: "medium", blocked: 2 };
+	const text = listText({ ...res, total: 7, unread: 1, runs: [rated, { ...rated, title: null, question: "Why\nice?", state: "stopped", run_date: null, depth: null, confidence: null, blocked: null }] });
+	assert.match(text, /- Fjords\n  2026-03-01 · complete · deep · medium confidence · 2 blocked\n/);
+	assert.match(text, /- Why ice\?\n  date unknown · stopped, can be resumed\n/);
+	assert.match(text, /5 older not shown\.\n\n1 saved file could not be read/);
+	assert.equal(listText({ ...res, runs: [], total: 0 }), "No saved run under /runs.");
+	assert.match(listText({ ...res, runs: [], total: 0, unread: 2 }, "failed"), /^No saved failed run under \/runs\. But 2 saved files could not be read/);
+});
+
+test("a list too long for the model shows whole runs only, and counts the rest", () => {
+	const res = readKB<ListResult>(ok(listJSON()), "list");
+	const runs = Array.from({ length: 100 }, (_, i) => ({ ...res.runs[0], title: "x".repeat(1000), path: `run-${i}/r.json` }));
+	const text = listText({ ...res, runs, total: 120, unread: 1 });
+	assert.ok(text.length <= maxModelChars, `${text.length} characters`);
+	const shown = text.match(/run-\d+[\\/]r\.json$/gm)!.length;
+	assert.ok(shown > 10 && shown < 100, `${shown} shown`);
+	assert.match(text, new RegExp(`\\(${shown} of 120\\)[\\s\\S]*${120 - shown} older not shown[\\s\\S]*could not be read`));
 });

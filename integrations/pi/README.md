@@ -26,8 +26,8 @@ iex (irm https://drsh.app/install.ps1)
 
 It needs drsh 0.30.0 or newer, 0.44.0 to search earlier runs or read their
 pages again, 0.46.0 to refine a plan, 0.56.0 to reshape a report (0.66.0 by
-PDF pages), 0.63.0 to cap a run's spending, 0.76.0 to pick a saved report to
-reshape, and 0.77.0 to watch a run in the
+PDF pages), 0.63.0 to cap a run's spending, 0.76.0 to list saved runs or pick
+one to reshape, and 0.77.0 to watch a run in the
 browser.
 
 ## Use
@@ -83,7 +83,7 @@ fact-checked. The depth's help says what a run does at each depth.
 | `/research-reshape [flags] [run.json]` | Writes a finished report again in another format or length: the session's last one, or one you pick from a list ([below](#reshaping-a-report)). |
 | `/research-model` | Picks the model runs use: Pi's current one (the default), another of Pi's, or drsh's own. |
 | `/research-confirm` | Picks when a run the agent starts asks you first. |
-| `/research-kb [flags] query` | Searches what earlier runs saved ([filters](#earlier-research)). Also `show <id>` and `check <question>`. |
+| `/research-kb [flags] query` | Searches what earlier runs saved ([filters](#earlier-research)). Also `show <id>`, `check <question>` and [`list`](#earlier-research). |
 | `/research-doctor` | Checks the model, search and the scraper. |
 
 ## Watching in the browser
@@ -206,6 +206,11 @@ prompts for a single run.
   saved with the page's text: ask Pi for it, or put the flags before the
   words, as in `/research-kb --domains go.dev,github.com --cited --full-text
   generics`. A source must pass every filter given. Needs drsh 0.75.0 or newer.
+- **List the runs themselves** ("what have I researched lately?"), from any
+  session, with their dates, states and files, to ask about, reshape or resume
+  one. `/research-kb list` shows them too, narrowed by `--state
+  complete|failed|stopped` and `--limit N`; to search for the word, type
+  `/research-kb -- list`. Needs drsh 0.76.0 or newer.
 - **Ask a follow-up**, and Pi answers from the pages a run read. These
   answers are not fact-checked.
 - **Read pages again**: "research X again, revisit r1 and r3". You approve

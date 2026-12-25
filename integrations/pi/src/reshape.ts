@@ -5,7 +5,7 @@
 import { isAbsolute, join, sep } from "node:path";
 import { initialState, reduce } from "./events.ts";
 import type { ResearchDetails } from "./render.ts";
-import { completeArgs, listNeeds, noList, qualityNote, readKB, unreadNote, type Asked, type ListResult } from "./kb.ts";
+import { kbArgs, listLimit, listNeeds, noList, qualityNote, readKB, unreadNote, type Asked, type ListResult } from "./kb.ts";
 import { datedRows, finish, readJSON, written, type Result } from "./research.ts";
 import { content, type Outcome } from "./result.ts";
 import { runJsonl, runPlain, type JsonlResult } from "./runner.ts";
@@ -79,7 +79,7 @@ export interface SavedReports {
 // each run's file is read.
 export async function savedReports(bin: string, root: string, signal: AbortSignal): Promise<SavedReports> {
 	const none = (note: string): SavedReports => ({ paths: [], rows: [], note });
-	const r = await runPlain(bin, completeArgs(root), { signal });
+	const r = await runPlain(bin, kbArgs({ action: "list", state: "complete", limit: listLimit }, root), { signal });
 	if (r.aborted || signal.aborted) return none("");
 	if (noList(r)) return none(`picking a saved report needs \`drsh update\` (${listNeeds} or newer)`);
 	const res = readKB<ListResult>(r, "list");

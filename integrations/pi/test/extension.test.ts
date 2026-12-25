@@ -2228,6 +2228,53 @@ test("/research-kb shows a search, a capture, and a failure as a notice", async 
 	assert.ok(f.notes.some((n) => /^Usage: \/research-kb/.test(n)), f.notes.join("\n"));
 });
 
+test("research_kb and /research-kb list the saved runs of any session", async () => {
+	const root = tempDir("kb-list-");
+	const other = tempDir("kb-list-other-");
+	const save = (dir: string, name: string, run: object) => {
+		mkdirSync(join(dir, name));
+		writeFileSync(join(dir, name, run && "plan" in run ? "r.partial.json" : "r.json"), JSON.stringify(run));
+	};
+	save(root, "a", { question: "How do fjords form?", title: "Fjords", timestamp: "2026-03-01T10:00:00Z", report: "x", depth: "deep", confidence: "high" });
+	save(root, "b", { question: "Why is ice blue?", timestamp: "2026-03-02T10:00:00Z", report: "x", error: "the fact-check failed" });
+	save(root, "c", { question: "What is firn?", timestamp: "2026-03-03T10:00:00Z", plan: [] });
+	save(other, "d", { question: "What is a moraine?", timestamp: "2026-03-04T10:00:00Z", report: "x" });
+	const log = join(tempDir("kb-list-log-"), "log");
+	const f = await load(fakeDrsh);
+	const sent = captureSent(f);
+	const tool = f.tools.get("research_kb")!;
+	const list = async (more: object = {}) => (await tool.execute("1", { action: "list", ...more }, undefined, undefined, f.ctx)).content[0].text;
+	const run = f.commands.get("research-kb")!.handler;
+	await withEnv({ DEEP_RESEARCH_PI_RUNS: root, FAKE_LOG: log }, async () => {
+		const all = await list();
+		assert.ok(all.indexOf("What is firn?") < all.indexOf("Why is ice blue?") && all.indexOf("Why is ice blue?") < all.indexOf("Fjords"), all);
+		assert.ok(all.includes(`- Fjords\n  2026-03-01 · complete · deep · high confidence\n  ${join(root, "a", "r.json")}`), all);
+		assert.ok(all.includes(join(root, "c", "r.partial.json")), all);
+		assert.match(await list({ limit: 1 }), /\(1 of 3\)[\s\S]*2 older not shown/);
+		const failed = await list({ state: "failed" });
+		assert.ok(failed.includes("Why is ice blue?") && !failed.includes("Fjords"), failed);
+		const elsewhere = await list({ reports: other });
+		assert.ok(elsewhere.includes(join(other, "d", "r.json")) && !elsewhere.includes("Fjords"), elsewhere);
+
+		await run("list", f.ctx);
+		assert.equal(sent[0], all);
+		await run("list --state stopped --limit 5", f.ctx);
+		assert.ok(sent[1].includes("What is firn?") && !sent[1].includes("Fjords"), sent[1]);
+		await run("-- list", f.ctx);
+		assert.deepEqual(logged(log).filter((a) => a[0] === "kb").at(-1), ["kb", "search", `--reports=${root}`, "--json", "--", "list"]);
+		await run("list --state done", f.ctx);
+		assert.match(f.notes.at(-1) ?? "", /--state needs one of/);
+		assert.equal(sent.length, 3);
+		for (const mode of ["old", "nolist"]) {
+			await withEnv({ FAKE_KB: mode }, async () => {
+				await assert.rejects(list(), /drsh update.*0\.76\.0/);
+				await run("list", f.ctx);
+				assert.match(f.notes.at(-1) ?? "", /drsh update.*0\.76\.0/);
+			});
+		}
+	});
+});
+
 test("research_kb and /research-kb narrow a search with drsh's filters", async () => {
 	const log = join(tempDir("kb-filter-"), "log");
 	const f = await load(fakeDrsh);

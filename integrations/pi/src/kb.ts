@@ -1,8 +1,9 @@
-// The knowledge base of saved runs: `drsh kb search|show|check --json`, read offline.
+// The knowledge base of saved runs: `drsh kb search|show|check|list --json`, read offline.
 // It needs a drsh new enough to have the command, and nothing else: no
 // model, no bridge, no search service. Its results are what earlier runs
 // saved, kept apart from a live run's (result.ts).
 
+import { resolve } from "node:path";
 import type { PlainResult } from "./runner.ts";
 import { parseBool } from "./settings.ts";
 
@@ -16,13 +17,25 @@ export type KBFilter = { domains?: string[]; cited?: boolean; full_text?: boolea
 
 export type KBSearch = { action: "search"; query: string; limit?: number } & KBFilter;
 
-export type KBRequest = KBSearch | { action: "show"; id: string } | { action: "check"; question: string };
+// runStates are the states drsh saves a run in: finished, saved with an
+// error, or stopped before its report (a checkpoint, resumable).
+export const runStates = ["complete", "failed", "stopped"] as const;
+export type RunState = (typeof runStates)[number];
+
+export type KBList = { action: "list"; state?: RunState; limit?: number };
+
+export type KBRequest = KBSearch | KBList | { action: "show"; id: string } | { action: "check"; question: string };
 
 // kbArgs is the drsh command line for r against the runs under root.
 export function kbArgs(r: KBRequest, root: string): string[] {
 	// The value goes after "--": a query starting with "-" is not a flag.
 	if (r.action === "show") return ["kb", "show", `--reports=${root}`, "--json", "--", r.id];
 	if (r.action === "check") return ["kb", "check", `--reports=${root}`, "--json", "--", r.question];
+	if (r.action === "list") {
+		// The limit is always named: without a flag of its own, a drsh before
+		// `kb list` prints kb's help and succeeds, and noList could not tell.
+		return ["kb", "list", `--reports=${root}`, "--json", ...(r.state ? [`--state=${r.state}`] : []), `--limit=${r.limit ?? listDefault}`];
+	}
 	const args = ["kb", "search", `--reports=${root}`, "--json"];
 	if (r.limit !== undefined) args.push(`--limit=${r.limit}`);
 	// Only what is set is named: a drsh without the filters still searches.
@@ -32,21 +45,18 @@ export function kbArgs(r: KBRequest, root: string): string[] {
 	return [...args, "--", r.query];
 }
 
-// listLimit is the most runs drsh lists in one answer.
-const listLimit = 100;
+// listLimit is the most runs drsh lists in one answer, listDefault how many
+// it lists unasked.
+export const listLimit = 100;
+const listDefault = 20;
 
 // listNeeds is the first drsh with `kb list`.
 export const listNeeds = "0.76.0";
 
-// completeArgs lists the finished runs under root, newest first.
-export function completeArgs(root: string): string[] {
-	return ["kb", "list", `--reports=${root}`, "--json", "--state=complete", `--limit=${listLimit}`];
-}
-
 // noList says that drsh has no `kb list`: 0.44 to 0.75 stop at
 // its flag, older ones do not know kb.
 export function noList(r: PlainResult): boolean {
-	return r.code !== 0 && r.stdout.trim() === "" && /unknown flag: --state\b|unknown command "(kb|list)"/.test(r.stderr);
+	return r.code !== 0 && r.stdout.trim() === "" && /unknown flag: --(state|limit)\b|unknown command "(kb|list)"/.test(r.stderr);
 }
 
 const searchOptions = "the options are --domains, --cited and --full-text, before the query (-- ends them)";
@@ -85,6 +95,32 @@ export function parseSearch(input: string): KBSearch {
 	}
 	if (!rest) throw new Error("the search needs words to look for, after its options");
 	r.query = rest;
+	return r;
+}
+
+const listOptions = "the options are --state and --limit (to search for the word, /research-kb -- list)";
+
+// parseList reads `/research-kb list --state failed --limit 5`; undefined
+// when the text is no list: "list" followed by another word is a search.
+export function parseList(input: string): KBList | undefined {
+	const [head, ...words] = input.trim().split(/\s+/);
+	if (head !== "list" || (words.length && !words[0].startsWith("--"))) return undefined;
+	const r: KBList = { action: "list" };
+	while (words.length) {
+		const [, name, joined] = /^([^=]*)(?:=(.*))?$/.exec(words.shift()!)!;
+		if (name !== "--state" && name !== "--limit") throw new Error(`list does not take ${name}; ${listOptions}`);
+		// An option after it is not its value.
+		const value = joined ?? (words[0]?.startsWith("--") ? "" : (words.shift() ?? ""));
+		if (name === "--state") {
+			const state = runStates.find((s) => s === value);
+			if (!state) throw new Error(`--state needs one of ${runStates.join(", ")}`);
+			r.state = state;
+		} else {
+			const n = /^\d+$/.test(value) ? Number(value) : 0;
+			if (n < 1 || n > listLimit) throw new Error(`--limit needs a number from 1 to ${listLimit}`);
+			r.limit = n;
+		}
+	}
 	return r;
 }
 
@@ -156,7 +192,7 @@ export type Asked = {
 	question: string;
 	title: string | null;
 	run_date: string | null;
-	state: "complete" | "failed" | "stopped";
+	state: RunState;
 	depth?: string | null;
 	confidence?: string | null;
 	blocked?: number | null;
@@ -173,11 +209,14 @@ type Answer = SearchResult | ShowResult | CheckResult | ListResult;
 type KBError = { code: string; message: string };
 
 // readKB is drsh's answer, or the reason there is none, in the order
-// that tells them apart: a stop, a drsh without the command or without
+// that tells them apart: a stop, a drsh without the command, its list or
 // the search filters, a usage error (no JSON on stdout), the envelope's
 // own error, then an envelope this extension does not know.
-export function readKB<T extends Answer>(r: PlainResult, action: KBRequest["action"] | "list"): T {
+export function readKB<T extends Answer>(r: PlainResult, action: KBRequest["action"]): T {
 	if (r.aborted) throw new Error("research_kb was cancelled");
+	if (action === "list" && noList(r)) {
+		throw new Error(`this drsh cannot list saved runs: run \`drsh update\` (drsh ${listNeeds} or newer).`);
+	}
 	const stdout = r.stdout.trim();
 	if (r.code !== 0 && /unknown command "kb"/.test(r.stderr)) {
 		throw new Error("this drsh has no kb command: run `drsh update` (drsh 0.44.0 or newer).");
@@ -209,7 +248,7 @@ export function readKB<T extends Answer>(r: PlainResult, action: KBRequest["acti
 	return out;
 }
 
-function isWhole(out: Answer, action: KBRequest["action"] | "list"): boolean {
+function isWhole(out: Answer, action: KBRequest["action"]): boolean {
 	if (action === "search") return wholeSearch(out as SearchResult);
 	if (action === "check") return wholeCheck(out as CheckResult);
 	if (action === "list") return wholeRuns(out as ListResult);
@@ -230,7 +269,7 @@ function wholeSearch(s: SearchResult): boolean {
 	);
 }
 
-const states = new Set(["complete", "failed", "stopped"]);
+const states = new Set<string>(runStates);
 const optional = (v: unknown, ok: (v: unknown) => boolean) => v === undefined || v === null || ok(v);
 const isString = (v: unknown) => typeof v === "string";
 const wholeAsked = (r: unknown) =>
@@ -460,6 +499,31 @@ export function checkText(res: CheckResult): string {
 	if (res.total > res.runs.length) lines.push(`- and ${res.total - res.runs.length} older`);
 	if (note) lines.push(`(${note}.)`);
 	return cap(lines.join("\n"));
+}
+
+// listText is the saved runs as the model reads them, newest first, each with
+// the full path the tools that take a run need. Only whole runs that fit the
+// cap are shown: a path cut short is no path.
+export function listText(res: ListResult, state?: RunState): string {
+	const note = unreadNote(res);
+	const kind = state ? `${state} run` : "run";
+	if (res.total === 0) return `No saved ${kind} under ${res.root}.${note ? ` But ${note}.` : ""}`;
+	let n = res.runs.length;
+	while (n > 0 && listLines(res, n, kind, note).length > maxModelChars) n--;
+	return n > 0 ? listLines(res, n, kind, note) : `The saved runs under ${res.root} are too long to show: ${res.total} found.`;
+}
+
+function listLines(res: ListResult, n: number, kind: string, note: string | undefined): string {
+	const lines = [`Saved ${kind}s under ${res.root}, newest first (${n} of ${res.total}):`];
+	for (const r of res.runs.slice(0, n)) {
+		const about = [date(r.run_date), stateLabel[r.state], r.depth, qualityNote(r)].filter(Boolean).join(" · ");
+		// A question can be a page long; its start tells the run.
+		const name = (r.title?.trim() || r.question).replace(/\s+/g, " ").trim();
+		lines.push("", `- ${name.length > 300 ? `${name.slice(0, 300)}…` : name}`, `  ${about}`, `  ${resolve(res.root, r.path)}`);
+	}
+	if (res.total > n) lines.push("", `${res.total - n} older not shown.`);
+	if (note) lines.push("", `${note}.`);
+	return lines.join("\n");
 }
 
 // earlierLines is a check as the plan review shows it, under the plan:

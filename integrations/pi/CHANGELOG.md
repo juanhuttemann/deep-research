@@ -10,6 +10,9 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ### Added
 
+- `/research-kb list` (`--state`, `--limit`) and Pi's `research_kb` list the saved
+  runs of every session, with each one's file to ask about, reshape or resume.
+  Needs drsh 0.76.0 or newer.
 - `/research-reshape` without a path lists the finished reports of earlier
   sessions to pick from when the session has none of its own. Needs drsh 0.76.0
   or newer.

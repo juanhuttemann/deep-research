@@ -248,8 +248,12 @@ func TestKBPiFixturesMatchTheOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	list, _, err := kbRun(t, "list", "--reports", root, "--json", "--limit=20")
+	if err != nil {
+		t.Fatal(err)
+	}
 	quoted, _ := json.Marshal(root)
-	for name, out := range map[string]string{"kb-search.json": search, "kb-show.json": show, "kb-check.json": check} {
+	for name, out := range map[string]string{"kb-search.json": search, "kb-show.json": show, "kb-check.json": check, "kb-list.json": list} {
 		got := strings.ReplaceAll(out, string(quoted), `"REPORTS"`)
 		path := filepath.Join("..", "..", "integrations", "pi", "test", "fixtures", name)
 		if os.Getenv("UPDATE_PI_FIXTURES") == "1" {

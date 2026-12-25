@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { checkAnswers, maxAnswerChars, maxAnswers, type Answer } from "../src/args.ts";
 import { startBridge } from "../src/bridge.ts";
-import { kbArgs, parseSearch, readKB, type SearchResult } from "../src/kb.ts";
+import { kbArgs, listText, parseList, parseSearch, readKB, type ListResult, type SearchResult } from "../src/kb.ts";
 import { savedReports } from "../src/reshape.ts";
 import type { Setting } from "../src/settings.ts";
 import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
@@ -444,6 +444,31 @@ drshTest("drsh narrows a saved-source search by the filters the extension passes
 	assert.deepEqual(await search("--cited glacier"), ["ice.example.com", "snow.example.org"]);
 	assert.deepEqual(await search("--full-text glacier"), ["docs.ice.example.com", "ice.example.com"]);
 	assert.deepEqual(await search("--domains ice.example.com --cited --full-text glacier"), ["ice.example.com"]);
+});
+
+drshTest("drsh lists saved runs by the state and limit the extension passes, at paths that open", async () => {
+	const reports = tempDir("drsh-reports-");
+	const save = (dir: string, name: string, run: object) => {
+		mkdirSync(join(reports, dir));
+		writeFileSync(join(reports, dir, name), JSON.stringify(run));
+	};
+	const done = { version: "1", report: "Glaciers carve fjords.", citations: [] };
+	save("run-1", "a.json", { ...done, question: "How do glaciers carve fjords?", timestamp: "2026-03-01T10:00:00Z" });
+	save("run-2", "b.json", { ...done, question: "Why is ice blue?", timestamp: "2026-03-02T10:00:00Z", error: "the fact-check failed" });
+	save("run-3", "c.abc1.partial.json", { version: 1, question: "What is firn?", plan: [{ title: "Snow" }] });
+	const env = isolated();
+	const list = async (typed: string) => {
+		const stdout = await exec(drsh, kbArgs(parseList(typed)!, reports), env);
+		return listText(readKB<ListResult>({ stdout, stderr: "", code: 0, aborted: false }, "list"));
+	};
+	const paths = (text: string) => text.split("\n").map((l) => l.trim()).filter((l) => l.endsWith(".json"));
+	const all = paths(await list("list"));
+	assert.deepEqual([...all].sort(), [join(reports, "run-1", "a.json"), join(reports, "run-2", "b.json"), join(reports, "run-3", "c.abc1.partial.json")]);
+	assert.ok(all.every((p) => existsSync(p)));
+	assert.deepEqual(paths(await list("list --state complete")), [join(reports, "run-1", "a.json")]);
+	assert.deepEqual(paths(await list("list --state failed")), [join(reports, "run-2", "b.json")]);
+	assert.deepEqual(paths(await list("list --state=stopped")), [join(reports, "run-3", "c.abc1.partial.json")]);
+	assert.match(await list("list --limit 1"), /\(1 of 3\)[\s\S]*2 older not shown/);
 });
 
 // checkedRun is a finished run saved as drsh saves one, for a reshape.
