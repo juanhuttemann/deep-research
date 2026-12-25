@@ -5,6 +5,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- In `drsh serve` on a narrow phone, the start screen's settings stay inside
+  their panel and the page no longer scrolls sideways: each setting's label
+  goes over its choices.
+
 ## [0.76.0] - 2026-12-24
 
 ### Added

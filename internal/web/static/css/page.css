@@ -149,6 +149,12 @@ main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
 .caps input { justify-self: start; width: 16ch; max-width: 100%; font: inherit; background: transparent; color: var(--fg);
   border: 1px solid var(--rule); border-radius: 0; padding: 3px 1ch; }
 .caps input:focus { outline: none; border-color: var(--cyan); }
+/* On a phone the longest choices do not fit beside the label column: each
+   label goes over its choices. */
+@media (max-width: 389px) {
+  .more-panel .more-settings { grid-template-columns: minmax(0, 1fr); }
+  .more-panel .group, .more-panel .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
 .more-panel .scope { border-top: 1px dashed var(--rule); }
 .changed { color: var(--dim); }
 .changed b { color: var(--fg); font-weight: 400; }

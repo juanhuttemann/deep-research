@@ -1195,3 +1195,35 @@ test("a check the server does not answer leaves the plan, images off", async ({ 
   await expect(page.locator("#b-images-off")).toBeChecked();
   expect(await page.evaluate(() => brief.report.images)).toBe(false);
 });
+
+// The label column left the longest choices no room on a phone: they ran past
+// the panel's border and the page scrolled sideways. From 390px they fit
+// beside it, and stay there.
+test.describe("the settings panel on a phone", () => {
+  const choice = (value, note) => ({ value, label: value, note });
+  const settings = [depth,
+    { key: "sources", label: "pages per topic", start: true, value: "0", default: "0", choices: ["0", "2", "3", "4", "5"].map(v => choice(v)) },
+    { key: "format", label: "format", start: true, value: "standard", default: "standard",
+      choices: [choice("standard"), choice("brief", "≈300 words"), choice("detailed", "≈1500 words"), choice("table", "tables first")] },
+    { key: "tables", label: "tables", start: true, value: "auto", default: "auto", choices: ["auto", "none", "some", "many"].map(v => choice(v)) }];
+  // isMobile, as a phone: the page widens to what overflows it.
+  test.use({ isMobile: true });
+  for (const [width, stacked] of [[320, true], [360, true], [389, true], [390, false]]) {
+    test("keeps every choice inside it at " + width + "px", async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await serve(page, { model: "model-x", line: "model-x", settings });
+      await page.locator("#more").click();
+      const panel = await page.locator("#more-panel").boundingBox();
+      const controls = page.locator("#more-panel").locator(".segmented label, select, #caps input");
+      expect(await controls.count()).toBe(13);
+      for (const c of await controls.all()) {
+        const box = await c.boundingBox();
+        expect(box.x + box.width, await c.textContent()).toBeLessThanOrEqual(panel.x + panel.width);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      const label = await page.locator("#more-settings .k").first().boundingBox();
+      const first = await page.locator("#more-settings .segmented").first().boundingBox();
+      expect(first.y >= label.y + label.height).toBe(stacked);
+    });
+  }
+});
