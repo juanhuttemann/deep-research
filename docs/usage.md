@@ -75,14 +75,14 @@ each lists its choices:
 | Command | Sets |
 | ------- | ---- |
 | `/mode` | depth (`/mode deep`); `/mode instant` locks what [instant](#instant-answers) sets until another depth |
-| `/topics`, `/sources`, `/follow-ups`, `/format`, `/words`, `/pages`, `/tables`, `/clarify` | as the flag of the same name (`/topics 2`, `/follow-ups off`) |
+| `/topics`, `/sources`, `/follow-ups`, `/format`, `/words`, `/pages`, `/tables`, `/images`, `/clarify` | as the flag of the same name (`/topics 2`, `/follow-ups off`) |
 | `/concurrency` | 1 up to the configured `concurrency` |
 | `/effort` | `auto`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |
 
 Flags given with a bare `drsh` (`--mode`, `--topics`, `--sources`,
-`--no-follow-ups`, `--format`, `--words`, `--pages`, `--tables`, `--effort`,
-`--domains`, `--max-tokens`, `--max-cost-usd`, `--reports`, `-o`,
-`--trace`) apply to every run it starts.
+`--no-follow-ups`, `--format`, `--words`, `--pages`, `--tables`, `--images`,
+`--clarify`, `--concurrency`, `--effort`, `--domains`, `--max-tokens`,
+`--max-cost-usd`, `--reports`, `-o`, `--trace`) apply to every run it starts.
 Typing `/` opens a menu of commands. The others:
 
 - `/resume` lists the runs in `--reports`, filtered by what you type, with
@@ -160,11 +160,12 @@ prompts. Commands with an inline value work there (`/mode deep`,
 | `--depth N` | — | **deprecated** alias for `--sources`; refused beside it |
 
 A plan carries its settings, so `--plan` refuses `-p`, `--mode`,
-`--sources`, `--topics`, `--no-follow-ups`, `--format`, `--words`, `--pages`,
-`--tables`, `--clarify`, `--clarify-only` and `--answers`. `--clarify-only`
-refuses `--plan-only`, `--answers` and `--replay`. Under `--jsonl`, the
-`--clarify-only`, `--plan-only` and `--refine` results are the `clarify` or
-`plan` event.
+`--sources` (and `--depth`), `--topics`, `--no-follow-ups`, `--format`,
+`--words`, `--pages`, `--tables`, `--images`, `--domains`, `--revisit`,
+`--clarify`, `--clarify-only`, `--answers`, `--plan-only`, `--replay` and
+`--resume`. `--clarify-only` refuses `--plan-only`, `--answers` and
+`--replay`. Under `--jsonl`, the `--clarify-only`, `--plan-only` and
+`--refine` results are the `clarify` or `plan` event.
 
 ### Spending caps
 
@@ -465,9 +466,11 @@ resume with: drsh --resume reports/<name>.<id>.partial.json (completed web searc
 
 A resume reuses the plan and finished searches, searches the rest live, and
 reruns every model phase with a fresh `run_timeout`. It refuses `-p`,
-`--plan`, `--replay`, `--mode`, `--sources`, `--topics`, `--no-follow-ups`,
-`--format`, `--words`, `--pages` and `--tables`; `--concurrency` and `--effort` override
-the checkpoint's. A running run locks its checkpoint
+`--mode`, `--sources` (and `--depth`), `--topics`, `--no-follow-ups`,
+`--format`, `--words`, `--pages`, `--tables`, `--images`, `--domains`,
+`--revisit`, `--clarify`, `--clarify-only`, `--answers`, `--plan`,
+`--plan-only`, `--refine` and `--replay`; `--concurrency` and `--effort`
+override the checkpoint's. A running run locks its checkpoint
 (`.<name>.<id>.partial.json.lock`). After rate limits, wait a few minutes
 before resuming.
 
@@ -1346,6 +1349,7 @@ In the brief (keys pressed before the plan appears are discarded):
 | `d` | cycle depth: quick → standard → deep → instant |
 | `f` | turn the follow-up round on or off |
 | `t` | cycle the format: standard → brief → detailed → table |
+| `i` | turn [report images](#report-images) on or off |
 | `c` | answer the clarifying questions again and replan |
 | `q` / `Esc` / `Ctrl-C` | cancel |
 
@@ -1428,7 +1432,7 @@ It holds `title`, `model`, `provider`, `harness`, `served_by`, the full
 - `passages`: each fact-check quote with `verdict`, `page` and `located`.
 - `source_clusters`: how many distinct sites or owners back each claim.
 - `stages`: per stage (`Plan`, `Revisits`, `Research`, `Follow-ups`,
-  `Analyze`, `Fact-Check`, `Revise`, `Summarize`, `Answer`): `wall_ms`,
+  `Analyze`, `Fact-Check`, `Revise`, `Summarize`, `Images`, `Answer`): `wall_ms`,
   `model_calls`, `attempts`, `retries`, `rate_limited`, `queued_ms`,
   `call_ms`, `input_tokens`, `output_tokens`, `reasoning_tokens`,
   `cached_tokens`, `wasted_tokens`, `searches`, `search_rate_limited`,
