@@ -160,6 +160,55 @@ func TestPDFIndicCopiesAsWritten(t *testing.T) {
 	}
 }
 
+// pdf.js gives a glyph no width when its text has a nonspacing mark
+// anywhere in it, and skips one whose text ends in a joiner. So a glyph
+// that takes width copies out as neither, and the blank one after it as the
+// rest of the syllable, in the order written.
+func TestPDFIndicMarksCopyApart(t *testing.T) {
+	useDevaFont(t)
+	for text, want := range map[string][]string{
+		devaKssa:          {"क", "्ष"},
+		devaTra:           {"त", "्र"},
+		devaKi:            {"कि"}, // a spacing vowel sign, drawn first
+		devaKssi:          {"क", "्षि"},
+		devaKam:           {"क", "ं"},
+		devaJoined:        {"क", "्\u200d", "ष"},
+		"क\u200c":         {"क", "\u200c"},
+		devaKi + "\u0902": {"कि", "ं"},
+	} {
+		whole := pdfResolveText(text, fontRegular)
+		var got []string
+		var page pdfPage
+		page.glyphs(0, 0, fontRegular, 10, "0 0 0", whole)
+		split := splitIndicText(whole)
+		for _, g := range split {
+			copied := g.copyText()
+			got = append(got, copied)
+			bad := strings.ContainsFunc(copied, isMark) || strings.HasSuffix(copied, "\u200c") || strings.HasSuffix(copied, "\u200d")
+			if bad && (g.width() != 0 || len(drawnParts(g)) != 0) {
+				t.Errorf("%q: glyph copying as %q draws %v, %d wide", text, copied, drawnParts(g), g.width())
+			}
+			if used := page.used[pdfFace{g.tt, 0}][g.gid]; used != copied {
+				t.Errorf("%q: the page has glyph %d copy as %q, want %q", text, g.gid, used, copied)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q copies as %q, want %q", text, got, want)
+		}
+		if pdfRefsWidth(split, 10) != pdfRefsWidth(whole, 10) || !slices.Equal(drawnParts(split[0]), drawnParts(whole[0])) {
+			t.Errorf("%q is drawn differently once split", text)
+		}
+	}
+}
+
+// A mark with no letter before it keeps its glyph and its text.
+func TestPDFIndicLoneMarkCopies(t *testing.T) {
+	useDevaFont(t)
+	if got := pdfCopiedText(t, buildReportPDF("a \u0902 b", "", nil)); !strings.Contains(got, "\u0902") {
+		t.Errorf("copied text %q", got)
+	}
+}
+
 // The joiner is kept only where it shapes a conjunct: it still goes with
 // the emoji it composes.
 func TestPDFDisplayKeepsIndicJoiners(t *testing.T) {

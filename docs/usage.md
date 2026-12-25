@@ -1353,11 +1353,11 @@ Arabic are set right to left with joined Arabic letters and placed marks.
 Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada,
 Malayalam and Sinhala are shaped from the font's tables (conjuncts, reordered
 vowel signs). Khmer, Myanmar, Tibetan and similar scripts are drawn one
-glyph per character. Copied text is the report's, though PDF viewers differ
-on right-to-left text: pdf.js may add a zero-width space or move a
-word-final vowel. A character no font has becomes `?`, with a warning on
-stderr; use the `.md` or `.json`, or add a font in `pdf_font` and make the
-PDF again with [`drsh export`](#export).
+glyph per character. Copied text is the report's, conjuncts and vowel signs
+included, though PDF viewers differ on right-to-left text: pdf.js may add a
+zero-width space or move a word-final vowel. A character no font has becomes
+`?`, with a warning on stderr; use the `.md` or `.json`, or add a font in
+`pdf_font` and make the PDF again with [`drsh export`](#export).
 
 ### Key figures and charts
 

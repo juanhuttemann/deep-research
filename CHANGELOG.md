@@ -39,6 +39,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - In `drsh serve` on a narrow phone, the start screen's settings stay inside
   their panel and the page no longer scrolls sideways: each setting's label
   goes over its choices.
+- Text copied or searched in pdf.js (Firefox and others) from a PDF in
+  Devanagari, Bengali, Tamil and the other Indic scripts typeset is the
+  report's. Conjuncts, anusvara and other signs used to break lines and move
+  spaces in the copy, and a letter before a zero-width joiner or non-joiner
+  could be missing from it. The page looks the same.
 
 ## [0.76.0] - 2026-12-24
 

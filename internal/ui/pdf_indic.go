@@ -24,9 +24,10 @@ import (
 // A shaped syllable's glyphs stand neither in the order nor in the number
 // of its characters, and a reader copies text out glyph by glyph. So each
 // syllable is embedded as one glyph, composed of the shaper's (pdf_made.go),
-// whose /ToUnicode is the syllable as written: every viewer copies and
-// finds the report's text, and nothing that measures or draws glyphs needs
-// to know of marks and offsets.
+// that stands for the syllable as written, and nothing that measures or
+// draws glyphs needs to know of marks and offsets. Only where the page
+// writes it is its text shared with a blank glyph (splitIndicText), so that
+// every viewer copies and finds the report's text.
 
 // indicScripts are the scripts shaped. Others that need it (Khmer, Myanmar,
 // Tibetan) are drawn one glyph per character.
@@ -276,6 +277,35 @@ func (f *ttFont) syllable(info []harfbuzz.GlyphInfo, pos []harfbuzz.GlyphPositio
 	g := pdfGlyphRef{tt: f, gid: gid, r: runes[0], tail: string(runes[1:]), ok: true}
 	g.adj = pen*1000/f.unitsPerEm - g.width()
 	return g, true
+}
+
+// splitIndicText has each Indic syllable of refs copy out from two glyphs:
+// the one that draws it as its text before the first nonspacing mark or
+// joiner, and a blank one after it, of no advance, as the rest. pdf.js
+// counts a glyph whose text has a nonspacing mark anywhere in it as having
+// no width, which put the rest of the line out of place, and skips one
+// whose text ends in a joiner. The text is cut, never reordered, so a vowel
+// sign drawn before its consonant still copies out after it. A syllable
+// that opens with a mark, one with no letter to stand on, stays as it is:
+// it has no text to give the glyph that takes the width.
+func splitIndicText(refs []pdfGlyphRef) []pdfGlyphRef {
+	out := make([]pdfGlyphRef, 0, len(refs))
+	for _, g := range refs {
+		cut := strings.IndexFunc(g.tail, func(r rune) bool { return isMark(r) || isJoiner(r) })
+		if g.tt == nil || cut < 0 || isMark(g.r) || !hasIndic(g.copyText()) {
+			out = append(out, g)
+			continue
+		}
+		rest := []rune(g.tail[cut:])
+		gid, ok := g.tt.blank(string(rest))
+		if !ok {
+			out = append(out, g)
+			continue
+		}
+		g.tail = g.tail[:cut]
+		out = append(out, g, pdfGlyphRef{font: g.font, tt: g.tt, gid: gid, r: rest[0], tail: string(rest[1:]), ok: true})
+	}
+	return out
 }
 
 // pdfUnbroken cuts s, styled f, into the pieces a line may be broken

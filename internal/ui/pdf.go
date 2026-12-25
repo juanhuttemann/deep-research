@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -275,7 +274,7 @@ func (p *pdfPage) text(x, y float64, f pdfFont, size float64, rgb, s string) {
 // layout measured it (pdfWidth measures each rune in the font it is drawn
 // in).
 func (p *pdfPage) glyphs(x, y float64, f pdfFont, size float64, rgb string, refs []pdfGlyphRef) float64 {
-	refs = withVariants(slices.Clone(refs))
+	refs = withVariants(splitIndicText(refs))
 	for len(refs) > 0 {
 		n := 1
 		for n < len(refs) && refs[n].same(refs[0]) {
