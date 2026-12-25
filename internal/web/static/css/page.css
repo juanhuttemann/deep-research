@@ -566,6 +566,7 @@ blockquote { margin: 10px 0 4px; padding: 6px 2ch; border-left: 2px solid var(--
 .evidence-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 2ch; }
 .back { display: block; margin-bottom: 8px; }
 .page-note { color: var(--dim); margin: 8px 0; }
+.page-note:empty { display: none; }
 pre.page { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.65; background: var(--bg-2); padding: 10px 2ch; margin: 10px 0 0; }
 mark { background: var(--yellow); color: var(--bg); }
 

@@ -203,6 +203,11 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
   the same with that search as the question; `/audit` in the terminal prints
   them as text to copy. A run being watched has neither button.
   `again.spec.js` tests the page's.
+- **Staging an audited source to revisit.** A source open in the page's
+  Audit inspector has "revisit in next run" (`offerRevisit`), which stages
+  its saved capture as the Knowledge Base drawer does. The terminal's audit
+  is text with no inspector; there `/kb` finds and stages the page. A run
+  being watched has no button. `revisit.spec.js` tests the page's.
 - **Checking a question against past runs.** The page's Knowledge Base
   drawer has a "prior runs" mode (`/api/kb/check`) beside its saved-sources
   search. The terminal's `/kb` searches saved sources only: there the

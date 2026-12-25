@@ -605,6 +605,14 @@ in that folder. A file that is not a finished run is an error.
   edit. Depth and the other settings stay as the start screen has them.
   **research →** beside one of Audit's **Further searches** does the same
   with that search as the question.
+  A source opened in Audit has **revisit in next run**: it stages the page for
+  [`--revisit`](#revisiting-pages-from-earlier-runs), up to ten, and a second
+  click takes it back. Staged pages show on the start screen, and stay while
+  you move between runs in the same tab until a reviewed plan is started or
+  you clear them, so **run again** launches with them. The button is
+  missing on a source the [knowledge base](#kb) does not have, such as a
+  replay's or one with no web address
+  (`GET /api/kb/capture?run=<name>/<name>.json&url=…`).
 - **Recent runs**: the 50 newest; the search box covers all
   (`GET /api/runs?q=…`); `/?run=<name>/<name>.json` opens one
   (`/?run=<name>.json` for an older run saved straight in the directory).

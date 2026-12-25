@@ -960,7 +960,7 @@ func webKBBase(reports string) kb.Base {
 	return kb.Base{Root: reports, Decode: decodeRun, Head: readHead}
 }
 
-// webKBSearch, webKBShow and webKBCheck adapt the knowledge base to the
+// webKBSearch, webKBShow, webKBCheck and webKBCapture adapt the knowledge base to the
 // serve page's handlers. web imports nothing of this module, so it cannot
 // name kb's types: they hand the result back as any and kb's errors as HTTP
 // statuses (kbWebError).
@@ -991,6 +991,16 @@ func webKBCheck(base kb.Base) web.KBCheckFunc {
 			return nil, kbWebError(err)
 		}
 		return res, nil
+	}
+}
+
+func webKBCapture(base kb.Base) web.KBCaptureFunc {
+	return func(_ context.Context, run, url string) (any, error) {
+		ref, err := base.Find(run, url)
+		if err != nil {
+			return nil, kbWebError(err)
+		}
+		return ref, nil
 	}
 }
 

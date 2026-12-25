@@ -116,6 +116,9 @@ func TestWebKBHooksIntegration(t *testing.T) {
 		KBSearch: webKBSearch(base),
 		KBShow:   webKBShow(base),
 		KBCheck:  webKBCheck(base),
+
+		KBCapture: webKBCapture(base),
+		RunID:     webRunID,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -147,6 +150,14 @@ func TestWebKBHooksIntegration(t *testing.T) {
 	if showRes.Capture == nil || showRes.Capture.ID != fullID || !strings.Contains(deref(showRes.Capture.Text), "glacier") {
 		t.Fatalf("unexpected capture: %+v", showRes.Capture)
 	}
+
+	var ref kb.CaptureRef
+	const capture = "/api/kb/capture?run=run-1%2Ffjords.json&url="
+	getJSON(t, srv.URL+capture+"https%3A%2F%2Fice.example%2Ffjord", &ref)
+	if ref.ID != fullID || ref.ShortID != shortID {
+		t.Fatalf("capture = %+v, want %s (%s)", ref, fullID, shortID)
+	}
+	assertHTTPStatus(t, srv.URL+capture+"https%3A%2F%2Fice.example%2Fnone", http.StatusNotFound)
 
 	assertHTTPStatus(t, srv.URL+"/api/kb/show?id=not-an-id", http.StatusBadRequest)
 	assertHTTPStatus(t, srv.URL+"/api/kb/show?id=deadbeef1234", http.StatusNotFound)

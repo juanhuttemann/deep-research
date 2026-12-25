@@ -281,6 +281,7 @@ type Hooks struct {
 	KBSearch   KBSearchFunc
 	KBShow     KBShowFunc
 	KBCheck    KBCheckFunc
+	KBCapture  KBCaptureFunc
 	Models     ModelsFunc
 	SetModel   SetModelFunc
 	// Pin returns a run's context with the configuration it will use in it.
@@ -310,6 +311,10 @@ type KBShowFunc func(ctx context.Context, id string) (any, error)
 
 // KBCheckFunc lists exact and related earlier runs for a question.
 type KBCheckFunc func(ctx context.Context, question string, limit int) (any, error)
+
+// KBCaptureFunc names the saved capture of the source url in the finished run
+// whose .json is run, a path in the reports directory.
+type KBCaptureFunc func(ctx context.Context, run, url string) (any, error)
 
 // StatusError attaches an HTTP status code to a hook error so handlers can
 // map domain errors without web importing kb.
@@ -406,10 +411,11 @@ type Server struct {
 	Active ActiveFunc
 	// Delete deletes a finished run; nil refuses.
 	Delete DeleteFunc
-	// KBSearch, KBShow and KBCheck back /api/kb/*; nil refuses each.
-	KBSearch KBSearchFunc
-	KBShow   KBShowFunc
-	KBCheck  KBCheckFunc
+	// KBSearch, KBShow, KBCheck and KBCapture back /api/kb/*; nil refuses each.
+	KBSearch  KBSearchFunc
+	KBShow    KBShowFunc
+	KBCheck   KBCheckFunc
+	KBCapture KBCaptureFunc
 	// Models and SetModel back the model menu; nil refuses each.
 	Models   ModelsFunc
 	SetModel SetModelFunc
@@ -505,6 +511,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/kb/search", s.kbSearch)
 	mux.HandleFunc("GET /api/kb/show", s.kbShow)
 	mux.HandleFunc("GET /api/kb/check", s.kbCheck)
+	mux.HandleFunc("GET /api/kb/capture", s.kbCapture)
 	mux.HandleFunc("GET /reports/{name}", s.onLive((*Server).runFile))
 	mux.HandleFunc("GET /api/live", s.liveRuns)
 	mux.HandleFunc("POST /api/watch", s.watch)
@@ -533,7 +540,7 @@ func NewDir(ctx context.Context, reports string, run RunFunc, h Hooks) (*Server,
 	s.RunID, s.RunFilters = h.RunID, h.RunFilters
 	s.Ask, s.Chat, s.LastAsked, s.Info, s.Plan, s.Vision, s.Edit, s.Active = h.Ask, h.Chat, h.LastAsked, h.Info, h.Plan, h.Vision, h.Edit, h.Active
 	s.Delete = h.Delete
-	s.KBSearch, s.KBShow, s.KBCheck = h.KBSearch, h.KBShow, h.KBCheck
+	s.KBSearch, s.KBShow, s.KBCheck, s.KBCapture = h.KBSearch, h.KBShow, h.KBCheck, h.KBCapture
 	s.Models, s.SetModel = h.Models, h.SetModel
 	s.Pin, s.Locked, s.Lock = h.Pin, h.Locked, h.Lock
 	s.liveDir = h.LiveDir
@@ -2327,6 +2334,31 @@ func (s *Server) kbCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	got, err := s.KBCheck(r.Context(), q, limit)
+	writeResult(w, got, err)
+}
+
+// kbCapture names the capture of one source of the run the page shows. The
+// response says which run that is, as the page's may have been written over.
+func (s *Server) kbCapture(w http.ResponseWriter, r *http.Request) {
+	if s.KBCapture == nil {
+		http.Error(w, "knowledge base capture is not available", http.StatusNotImplemented)
+		return
+	}
+	if !s.sameServedDir() {
+		http.Error(w, "reports directory was moved or replaced; restart drsh serve", http.StatusConflict)
+		return
+	}
+	run, url := r.URL.Query().Get("run"), r.URL.Query().Get("url")
+	if run == "" || url == "" {
+		http.Error(w, "run and url are required", http.StatusBadRequest)
+		return
+	}
+	got, err := s.KBCapture(r.Context(), run, url)
+	if err == nil && s.RunID != nil {
+		if data, err := fs.ReadFile(s.reports, run); err == nil {
+			sayRun(w, s.RunID(data))
+		}
+	}
 	writeResult(w, got, err)
 }
 

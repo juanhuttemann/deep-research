@@ -265,7 +265,7 @@ async function askSetup(ask, stopped) {
     }
     if (s.max_revisits > 0) maxRevisits = s.max_revisits;
     takeSettings((s.settings || []).filter(st => st.start));
-    renderRevisitChips();
+    drawRevisits();
     served = s;
     drawCaps();
     if (!s.model) return true;
@@ -573,7 +573,15 @@ async function launchQuestion() {
 
 // ---- knowledge base & revisit staging ------------------------------------
 
-let stagedRevisits = [], kbMode = "sources", kbSeq = 0, kbShowSeq = 0;
+// The staged pages are kept for this tab: a saved run's own page, whose Audit
+// stages them too, and the start screen are separate loads.
+function keptRevisits() {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem("staged-revisits"));
+    return Array.isArray(kept) ? kept.filter(r => r && typeof r.id === "string" && r.id) : [];
+  } catch { return []; }
+}
+let stagedRevisits = keptRevisits(), kbMode = "sources", kbSeq = 0, kbShowSeq = 0;
 
 function isStaged(id) { return !!id && stagedRevisits.some(r => r.id === id); }
 function stageRevisit(item) {
@@ -583,20 +591,30 @@ function stageRevisit(item) {
     return false;
   }
   stagedRevisits.push({ id: item.id, shortId: item.shortId || item.id, url: item.url || "", title: item.title || item.url || item.shortId || item.id });
-  renderRevisitChips();
-  syncKBStageButtons();
+  revisitsChanged();
   return true;
 }
-function unstageRevisit(id) {
-  stagedRevisits = stagedRevisits.filter(r => r.id !== id);
+// revisitsChanged keeps the staged pages and redraws all that shows them.
+function revisitsChanged() {
+  try { sessionStorage.setItem("staged-revisits", JSON.stringify(stagedRevisits)); } catch {}
+  drawRevisits();
+}
+function drawRevisits() {
   renderRevisitChips();
   syncKBStageButtons();
+  syncAuditRevisit();
+}
+// A page the browser kept whole and shows again on Back has the list from
+// before it was left.
+addEventListener("pageshow", ev => { if (ev.persisted) { stagedRevisits = keptRevisits(); drawRevisits(); } });
+function unstageRevisit(id) {
+  stagedRevisits = stagedRevisits.filter(r => r.id !== id);
+  revisitsChanged();
 }
 function clearRevisits() {
   if (!stagedRevisits.length) return;
   stagedRevisits = [];
-  renderRevisitChips();
-  syncKBStageButtons();
+  revisitsChanged();
 }
 function renderRevisitChips() {
   const box = $("revisit-chips");
@@ -637,6 +655,21 @@ function syncKBStageButtons() {
     btn.disabled = !on && full;
   }
 }
+// syncAuditRevisit shows whether the source open in the Audit's inspector is
+// staged (offerRevisit), and why it cannot be when the list is full.
+function syncAuditRevisit() {
+  const box = $("inspector").querySelector("[data-revisit-id]");
+  if (!box) return;
+  const btn = box.querySelector("button"), on = isStaged(box.dataset.revisitId);
+  const full = !on && stagedRevisits.length >= maxRevisits;
+  btn.textContent = "revisit in next run" + (on ? " ✓" : "");
+  btn.className = "btn sm" + (on ? " primary" : "");
+  btn.setAttribute("aria-pressed", String(on));
+  btn.disabled = full;
+  box.querySelector(".page-note").textContent = full
+    ? "At most " + maxRevisits + " pages can be staged to revisit; unstage another first."
+    : on ? "Staged on the start screen: the next run reads this page again." : "";
+}
 function setKBStatus(text, err) {
   $("kb-status").textContent = text || "";
   $("kb-status").className = "kb-status" + (err ? " err" : "");
@@ -647,6 +680,7 @@ function showKB(open) {
   renderRevisitChips();
   if (open) $("kb-q").focus();
 }
+renderRevisitChips();
 $("kb-btn").onclick = () => showKB($("kb-panel").hidden);
 
 for (const r of document.querySelectorAll("input[name=kb-mode]")) {

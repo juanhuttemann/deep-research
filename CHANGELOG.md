@@ -17,6 +17,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   whether drsh is ready. It works with `--only`, `--images`, `--domains` and
   `--pdf`, and still exits non-zero on a problem.
   [The fields](docs/usage.md#json-output).
+- In `drsh serve`, a source opened in a finished run's Audit has **revisit in
+  next run**, which stages its page for `--revisit` without a search in the
+  knowledge base. With **run again**, the same question runs with those pages
+  read again. Staged pages now stay while you move between runs and the start
+  screen in one tab. [How it works](docs/usage.md#serve).
 
 ### Fixed
 

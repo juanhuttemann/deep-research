@@ -441,6 +441,36 @@ function showClaim(id, origin = document.activeElement) {
     }
   }
 }
+// offerRevisit fills box with the toggle that stages the source url of the
+// open run for the next one (--revisit), once the server has named its saved
+// capture. A source the knowledge base does not have gets none, nor does a
+// watched run's.
+async function offerRevisit(box, url, title) {
+  const run = askRun;
+  if (!run || isWatched(run.name)) return;
+  const r = await get("/api/kb/capture?run=" + encodeURIComponent(run.name) + "&url=" + encodeURIComponent(url));
+  // Another source, or another run, was opened meanwhile.
+  if (!box.isConnected || run !== askRun || r.status === 404 || r.status === 501) return;
+  const note = el("p", "page-note");
+  let ref = null;
+  try { ref = JSON.parse(r.body); } catch {}
+  if (!ref || !ref.id || ofAnother([r], run.loaded)) {
+    note.textContent = !ref || !ref.id ? "This source could not be looked up in the knowledge base, to revisit it in the next run."
+      : "The run " + ofAnother([r], run.loaded) + "; reload the page to revisit its sources.";
+    box.append(note);
+    return;
+  }
+  const btn = el("button", "btn sm");
+  btn.type = "button";
+  btn.title = "Read this page again, live, in the next run";
+  btn.onclick = () => {
+    if (isStaged(ref.id)) unstageRevisit(ref.id);
+    else stageRevisit({ id: ref.id, shortId: ref.short_id, url, title });
+  };
+  box.dataset.revisitId = ref.id;
+  box.append(btn, note);
+  syncAuditRevisit();
+}
 function showPage(url, quote, located, origin = document.activeElement) {
   highlight("page", url);
   const v = inspector(origin);
@@ -451,6 +481,9 @@ function showPage(url, quote, located, origin = document.activeElement) {
   }
   const c = citation(url);
   v.append(el("p", "lead", c.title || domain(url)), sourceLine(url), el("p", "page-note", provenanceInfo(c.status)[2]));
+  const again = el("div");
+  v.append(again);
+  offerRevisit(again, url, c.title);
   const text = (meta.pages || {})[url];
   if (text == null) { v.append(el("p", "page-note", "No source text was saved for this URL.")); return; }
   v.append(el("h3", "", c.status === "degraded" ? "Saved search snippet" : "Saved page text"));

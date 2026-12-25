@@ -2095,7 +2095,7 @@ func TestKBEndpoints(t *testing.T) {
 	defer srv.Close()
 
 	// Unconfigured hooks return 501.
-	for _, u := range []string{"/api/kb/search?q=glacier", "/api/kb/show?id=abc12345", "/api/kb/check?q=glacier"} {
+	for _, u := range []string{"/api/kb/search?q=glacier", "/api/kb/show?id=abc12345", "/api/kb/check?q=glacier", "/api/kb/capture?run=a.json&url=u"} {
 		assertGETStatus(t, srv.URL+u, http.StatusNotImplemented)
 	}
 
@@ -2121,6 +2121,13 @@ func TestKBEndpoints(t *testing.T) {
 		return map[string]any{"question": q, "limit": limit}, nil
 	}
 
+	s.KBCapture = func(_ context.Context, run, url string) (any, error) {
+		if url == "missing" {
+			return nil, &StatusError{Code: http.StatusNotFound, Err: errors.New("not found")}
+		}
+		return map[string]string{"id": run + " " + url}, nil
+	}
+
 	// Missing parameters, bad limits, StatusError mappings, and happy paths.
 	for _, tc := range []struct {
 		url  string
@@ -2137,6 +2144,10 @@ func TestKBEndpoints(t *testing.T) {
 		{"/api/kb/show?id=stale", http.StatusConflict},
 		{"/api/kb/show?id=abcd1234", http.StatusOK},
 		{"/api/kb/check?q=how+do+glaciers+move", http.StatusOK},
+		{"/api/kb/capture?run=a.json", http.StatusBadRequest},
+		{"/api/kb/capture?url=u", http.StatusBadRequest},
+		{"/api/kb/capture?run=a.json&url=missing", http.StatusNotFound},
+		{"/api/kb/capture?run=a.json&url=u", http.StatusOK},
 	} {
 		assertGETStatus(t, srv.URL+tc.url, tc.want)
 	}
@@ -2144,6 +2155,24 @@ func TestKBEndpoints(t *testing.T) {
 	assertGETStatus(t, srv.URL+"/api/kb/search?q=fjords&limit=15", http.StatusOK)
 	if gotQuery != "fjords" || gotLimit != 15 {
 		t.Errorf("search got (%q, %d), want (fjords, 15)", gotQuery, gotLimit)
+	}
+}
+
+// The page drops a capture of a run written over the one it shows, which it
+// tells by the run the response names.
+func TestKBCaptureSaysWhichRunItIsOf(t *testing.T) {
+	s := New(context.Background(), fstest.MapFS{"a/a.json": {Data: []byte("run one")}}, nil)
+	s.RunID = func(data []byte) string { return "id of " + string(data) }
+	s.KBCapture = func(context.Context, string, string) (any, error) { return map[string]string{"id": "x"}, nil }
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	resp, err := http.Get(srv.URL + "/api/kb/capture?run=a%2Fa.json&url=u")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if got := resp.Header.Get("X-Drsh-Run"); got != "id of run one" {
+		t.Errorf("X-Drsh-Run = %q", got)
 	}
 }
 

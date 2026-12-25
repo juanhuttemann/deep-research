@@ -195,6 +195,47 @@ func (a Base) showFromRoot(ctx context.Context, root *os.Root, id string, p pars
 	return res, nil
 }
 
+// CaptureRef is the IDs of one source of one saved run.
+type CaptureRef struct {
+	ID      string `json:"id"`
+	ShortID string `json:"short_id"`
+}
+
+// Find is the capture of the source url, as the run saved it, in the run at
+// path: the ID a search of the runs as they are now gives it. It reads that
+// one file and no index. A path no search covers, a file that is not a usable
+// run and a source without a web address have no capture: CodeNotFound.
+func (a Base) Find(path, url string) (*CaptureRef, error) {
+	none := errorf(CodeNotFound, "the knowledge base has no source %s in %s", url, path)
+	if !validPath(path) || !webURL(url) {
+		return nil, none
+	}
+	root, err := os.OpenRoot(a.Root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, none
+	}
+	if err != nil {
+		return nil, errorf(CodeRootUnreadable, "cannot open %s: %v", a.Root, err)
+	}
+	defer func() { _ = root.Close() }()
+	data, err := readPath(root, path)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errWrongType) || errors.Is(err, errTooLarge) {
+		return nil, none
+	}
+	if err != nil {
+		return nil, errorf(CodeCaptureUnreadable, "cannot read %s: %v", path, err)
+	}
+	rec, err := a.Decode(data)
+	if err != nil {
+		return nil, none
+	}
+	if _, ok := findCitation(&rec, url); !ok {
+		return nil, none
+	}
+	id := captureID(path, digest(data), url)
+	return &CaptureRef{ID: id, ShortID: shortID(id)}, nil
+}
+
 // findCitation is the first citation of url, as search keeps it.
 func findCitation(rec *Record, url string) (Citation, bool) {
 	for _, c := range rec.Citations {

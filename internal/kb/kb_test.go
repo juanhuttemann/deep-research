@@ -292,6 +292,51 @@ func TestShowResolvesAndInvalidatesIDs(t *testing.T) {
 	}
 }
 
+// Find names the very capture a search of the same runs does, so a page
+// staged from a run's audit and from the search is one page.
+func TestFindNamesTheCaptureSearchDoes(t *testing.T) {
+	root := t.TempDir()
+	const url = "https://a.example/slate"
+	writeRun(t, filepath.Join(root, "a", "a.json"), run("q", day(1), "slate page", url, "slate handbook"))
+	writeRun(t, filepath.Join(root, "replay", "a.json"), run("q", day(1), "slate page", url))
+	writeRun(t, filepath.Join(root, "other.json"), run("q2", day(2), "granite page", "https://a.example/granite"))
+	if err := os.WriteFile(filepath.Join(root, "notes.json"), []byte(`{"n":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	base := Base{Root: root, Decode: testDecode}
+	got, err := base.Find("a/a.json", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var best Hit
+	for _, g := range search(t, root, "slate", 10).Results {
+		if g.Best.URL != nil && *g.Best.URL == url {
+			best = g.Best
+		}
+	}
+	if best.ID == nil || got.ID != *best.ID || got.ShortID != *best.ShortID {
+		t.Fatalf("found %+v, search has %+v", got, best)
+	}
+	if res, err := showID(t, root, got.ID); err != nil || res.Capture.URL != url {
+		t.Errorf("show of the found ID: %+v, %v", res, err)
+	}
+	for name, at := range map[string][2]string{
+		"another run's source": {"other.json", url},
+		"no web address":       {"a/a.json", "slate handbook"},
+		"a replay":             {"replay/a.json", url},
+		"outside the root":     {"../a.json", url},
+		"no such run":          {"gone.json", url},
+		"not a run":            {"notes.json", url},
+	} {
+		if ref, err := base.Find(at[0], at[1]); code(err) != CodeNotFound {
+			t.Errorf("%s: %+v, %v, want not_found", name, ref, err)
+		}
+	}
+	if _, err := (Base{Root: filepath.Join(root, "none"), Decode: testDecode}).Find("a.json", url); code(err) != CodeNotFound {
+		t.Errorf("no root: %v, want not_found", err)
+	}
+}
+
 func TestShowRejectsMalformedAndOutOfScopeIDs(t *testing.T) {
 	root := t.TempDir()
 	sum := strings.Repeat("a", 64)
