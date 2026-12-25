@@ -812,6 +812,7 @@ in the run's `.json`.
 
 ```bash
 drsh kb search "attention mechanism" [--limit 10] [--full-ids] [--reports DIR] [--json]
+drsh kb search "attention mechanism" [--domains arxiv.org,github.com] [--cited] [--full-text]
 drsh kb show <capture-id> [--reports DIR] [--json]
 drsh kb check "<question>" [--limit 10] [--reports DIR] [--json]
 ```
@@ -823,7 +824,18 @@ folder one level below those. Files only: no key or network.
 - `search`: full-text search (SQLite FTS5) over titles, URLs and saved
   text, ignoring case and accents; words of four or more characters match
   longer words too. A page matches when it holds half the query's words.
-  Results are grouped by page. `--limit` is 1–100.
+  Results are grouped by page. `--limit` is 1–100. Three filters narrow it,
+  and a source must pass every one given:
+  - `--domains LIST`: on these sites or their subdomains (`go.dev` also finds
+    `pkg.go.dev`). Hosts or URLs, comma-separated or repeated, up to 20
+    public sites. A source without a web URL is on no site.
+  - `--cited`: cited in its run's report. Older runs did not record this, so
+    their sources are left out.
+  - `--full-text`: saved with the page's text, not a search snippet or nothing.
+
+  `--limit` counts only pages with a source that passes. The filters choose a
+  page's `best` capture; its other captures are listed and counted whether
+  they pass or not.
 - `show`: one capture's run, saved text and fact-check quotes.
 - `check`: earlier runs of the same question (`complete`, `failed` or
   `stopped`), plus `related` ones, with tier, confidence and blocked count.

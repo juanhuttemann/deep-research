@@ -51,6 +51,9 @@ func kbCmd() *cobra.Command {
 	}
 	search.Flags().Int("limit", kbDefaultLimit, fmt.Sprintf("most pages to list (1-%d)", kbMaxLimit))
 	search.Flags().Bool("full-ids", false, "print full a1.* capture IDs instead of short IDs in text output")
+	search.Flags().StringSlice("domains", nil, "only sources on these sites or their subdomains (comma-separated)")
+	search.Flags().Bool("cited", false, "only sources their run's report cites")
+	search.Flags().Bool("full-text", false, "only sources saved with the page's text, not a search snippet")
 	show := &cobra.Command{
 		Use:   "show <capture-id>",
 		Short: "show one saved source with its quotes and verdicts",
@@ -85,16 +88,56 @@ func runKBSearch(cmd *cobra.Command, args []string) error {
 	if _, err := kb.ParseQuery(cmd.Context(), query); err != nil {
 		return err
 	}
+	filter, err := kbFilter(cmd)
+	if err != nil {
+		return err
+	}
 	fullIDs, _ := cmd.Flags().GetBool("full-ids")
 	a, asJSON := kbOf(cmd)
-	res, err := a.Search(cmd.Context(), query, limit)
+	res, err := a.SearchFiltered(cmd.Context(), query, limit, filter)
 	if res == nil {
 		return err // cancelled, or the index could not be built
 	}
 	if res.Notice != "" {
 		fmt.Fprintln(cmd.ErrOrStderr(), "note:", res.Notice)
 	}
-	return kbOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printSearch(w, res, fullIDs) })
+	return kbOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printSearch(w, res, filter, fullIDs) })
+}
+
+// kbFilter is the search's filter flags. A --domains that names no site is
+// refused: ignored, as from an unset shell variable, it would search them all.
+func kbFilter(cmd *cobra.Command) (kb.Filter, error) {
+	var f kb.Filter
+	f.Cited, _ = cmd.Flags().GetBool("cited")
+	f.FullText, _ = cmd.Flags().GetBool("full-text")
+	raw, _ := cmd.Flags().GetStringSlice("domains")
+	var err error
+	if f.Domains, err = agent.ParseDomains(raw); err != nil {
+		return f, err
+	}
+	if cmd.Flags().Changed("domains") && len(f.Domains) == 0 {
+		return f, errors.New("--domains names no site")
+	}
+	return f, nil
+}
+
+// filterNote names the filters in use, " (only --cited, --full-text)", "" for
+// none: without it, an empty answer reads as nothing saved.
+func filterNote(f kb.Filter) string {
+	var on []string
+	if len(f.Domains) > 0 {
+		on = append(on, "--domains "+strings.Join(f.Domains, ","))
+	}
+	if f.Cited {
+		on = append(on, "--cited")
+	}
+	if f.FullText {
+		on = append(on, "--full-text")
+	}
+	if len(on) == 0 {
+		return ""
+	}
+	return " (only " + strings.Join(on, ", ") + ")"
 }
 
 func runKBCheck(cmd *cobra.Command, args []string) error {
@@ -201,12 +244,12 @@ func kbOutput(cmd *cobra.Command, asJSON bool, res any, field **kb.Error, err er
 	return nil
 }
 
-func printSearch(w io.Writer, res *kb.SearchResult, fullIDs bool) {
+func printSearch(w io.Writer, res *kb.SearchResult, filter kb.Filter, fullIDs bool) {
 	for _, s := range res.Skipped {
 		fmt.Fprintf(w, "skipped %s: %s\n", s.Path, s.Reason)
 	}
 	if len(res.Results) == 0 {
-		fmt.Fprintf(w, "no saved source in %s mentions %q\n", res.Root, res.Query)
+		fmt.Fprintf(w, "no saved source in %s mentions %q%s\n", res.Root, res.Query, filterNote(filter))
 		return
 	}
 	for i, g := range res.Results {

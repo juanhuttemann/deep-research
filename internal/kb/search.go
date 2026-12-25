@@ -112,6 +112,12 @@ const minCoverage = 0.5
 // Search finds query in the saved runs, at most limit pages. A missing root
 // is an empty knowledge base. A query that cannot be searched is a *QueryError.
 func (a Base) Search(ctx context.Context, query string, limit int) (*SearchResult, error) {
+	return a.SearchFiltered(ctx, query, limit, Filter{})
+}
+
+// SearchFiltered is Search over the captures that pass filter, so limit counts
+// only their pages. A page's other captures are listed whether they pass or not.
+func (a Base) SearchFiltered(ctx context.Context, query string, limit int, filter Filter) (*SearchResult, error) {
 	res := &SearchResult{KB: Version, Query: query, Root: a.Root, Results: []Group{}, Skipped: []Skip{}}
 	terms, err := ParseQuery(ctx, query)
 	if err != nil {
@@ -136,7 +142,7 @@ func (a Base) Search(ctx context.Context, query string, limit int) (*SearchResul
 	var skips []Skip
 	notice, err := a.withIndex(ctx, root, canonical, "searched", func(ctx context.Context, tx *sql.Tx, s []Skip) error {
 		var err error
-		groups, err = find(ctx, tx, terms, limit)
+		groups, err = find(ctx, tx, terms, limit, filter)
 		skips = s
 		return err
 	})
@@ -373,12 +379,12 @@ func newerFirst(a, b time.Time) int {
 
 // find ranks the eligible sources, groups them by page, cuts to limit
 // pages and builds each page's result.
-func find(ctx context.Context, db querier, terms []string, limit int) ([]Group, error) {
+func find(ctx context.Context, db querier, terms []string, limit int, filter Filter) ([]Group, error) {
 	counts, err := eligibility(ctx, db, terms)
 	if err != nil {
 		return nil, err
 	}
-	cands, err := candidates(ctx, db, terms, counts)
+	cands, err := candidates(ctx, db, terms, counts, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -404,14 +410,16 @@ func find(ctx context.Context, db querier, terms []string, limit int) ([]Group, 
 	return out, nil
 }
 
-// candidates are the eligible sources with their weighted bm25: one query
+// candidates are the eligible sources that pass filter, with their weighted
+// bm25, which still weighs the terms over every source: one query
 // for any term anywhere, filtered here, as a list of rowids could pass
 // SQLite's limit on bound parameters.
-func candidates(ctx context.Context, db querier, terms []string, counts map[int64]*matched) ([]candidate, error) {
+func candidates(ctx context.Context, db querier, terms []string, counts map[int64]*matched, filter Filter) ([]candidate, error) {
+	where, args := filter.where()
 	var out []candidate
 	err := eachRow(ctx, db, `SELECT f.rowid, bm25(sources_fts, `+rankWeights+`), s.canonical, a.run_date, s.path, s.position
 		FROM sources_fts f JOIN sources s ON s.id = f.rowid JOIN artifacts a ON a.path = s.path
-		WHERE sources_fts MATCH ?`,
+		WHERE sources_fts MATCH ?`+where,
 		func(rows *sql.Rows) error {
 			var c candidate
 			var canonical, date sql.NullString
@@ -428,7 +436,7 @@ func candidates(ctx context.Context, db querier, terms []string, counts map[int6
 			c.runDate = parseDate(date)
 			out = append(out, c)
 			return nil
-		}, anyTerm(terms, ""))
+		}, append([]any{anyTerm(terms, "")}, args...)...)
 	return out, err
 }
 

@@ -22,6 +22,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - In `drsh serve`, each of the Audit's **Further searches** has a
   **research →** button. It puts that search, and the run's sites if it was
   limited to some, on the start screen to edit or launch.
+- `drsh kb search` can keep only sources on some sites (`--domains
+  go.dev,arxiv.org`, subdomains included), sources their report cites
+  (`--cited`) or sources saved with the page's text (`--full-text`). `--limit`
+  counts only what passes. [How it works](docs/usage.md#kb).
 
 ### Fixed
 

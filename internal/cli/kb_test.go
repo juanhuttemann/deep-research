@@ -197,6 +197,10 @@ func TestKBUsageErrorsPrintNoJSON(t *testing.T) {
 		{"search", "?!", "--json"},
 		{"search", strings.Repeat("granite ", 200), "--json"},
 		{"search", "x", "--limit", "0", "--json"},
+		{"search", "x", "--domains", "localhost", "--json"},
+		{"search", "x", "--domains", "ice.example,192.168.0.1", "--json"},
+		{"search", "x", "--domains", "", "--json"},
+		{"search", "x", "--domains", ",", "--json"},
 		{"search", "--json"},
 		{"check", "--json"},
 		{"check", "  ", "--json"},
@@ -781,5 +785,79 @@ func TestKBCheckRelatedWithExactMatchAndJSON(t *testing.T) {
 	}
 	if !strings.Contains(noneJSON, `"related": []`) {
 		t.Errorf("expected empty related array in JSON:\n%s", noneJSON)
+	}
+}
+
+// kbURLs runs a search in both outputs and returns the JSON's URLs, checking
+// that the text lists the same pages.
+func kbURLs(t *testing.T, args ...string) []string {
+	t.Helper()
+	out, _, err := kbRun(t, append(args, "--json")...)
+	if err != nil {
+		t.Fatalf("%v: %v", args, err)
+	}
+	var res kb.SearchResult
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("%v: stdout is not JSON: %v\n%s", args, err, out)
+	}
+	urls, listed := []string{}, []string{}
+	for _, g := range res.Results {
+		urls = append(urls, *g.Best.URL)
+	}
+	text, _, err := kbRun(t, args...)
+	if err != nil {
+		t.Fatalf("%v: %v", args, err)
+	}
+	for l := range strings.Lines(text) {
+		if l = strings.TrimSpace(l); strings.HasPrefix(l, "https://") {
+			listed = append(listed, l)
+		}
+	}
+	if !slices.Equal(urls, listed) {
+		t.Errorf("%v: JSON lists %q, text %q", args, urls, listed)
+	}
+	return urls
+}
+
+func TestKBSearchFilters(t *testing.T) {
+	const fjord, moraine, snow = "https://ice.example/fjord", "https://docs.ice.example/moraine", "https://snow.example/x"
+	root := t.TempDir()
+	m := sidecar()
+	m.Citations = append(m.Citations, ui.MetaCitation{URL: moraine, Title: "Moraines", Status: "ok"})
+	m.Pages[moraine] = "A glacier leaves a moraine."
+	writeJSON(t, filepath.Join(root, "a.json"), m)
+	for _, c := range []struct {
+		flags []string
+		want  []string
+	}{
+		{nil, []string{fjord, moraine, snow}},
+		{[]string{"--domains", "ice.example"}, []string{fjord, moraine}},
+		{[]string{"--domains", "https://www.docs.ice.example/any,snow.example"}, []string{moraine, snow}},
+		{[]string{"--domains", "docs.ice.example", "--domains", "snow.example"}, []string{moraine, snow}},
+		{[]string{"--cited"}, []string{fjord}},
+		{[]string{"--full-text"}, []string{fjord, moraine}},
+		{[]string{"--domains", "ice.example", "--cited", "--full-text"}, []string{fjord}},
+		{[]string{"--domains", "snow.example", "--limit", "1"}, []string{snow}},
+	} {
+		got := kbURLs(t, append([]string{"search", "glacier", "--reports", root}, c.flags...)...)
+		slices.Sort(got)
+		slices.Sort(c.want)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%v: got %q, want %q", c.flags, got, c.want)
+		}
+	}
+}
+
+func TestKBSearchNamesTheFiltersWhenNothingPasses(t *testing.T) {
+	root := t.TempDir()
+	writeJSON(t, filepath.Join(root, "a.json"), sidecar())
+	for want, flags := range map[string][]string{
+		`mentions "glacier" (only --domains snow.example, --cited, --full-text)`: {"glacier", "--domains", "www.snow.example", "--cited", "--full-text"},
+		"mentions \"basalt\"\n": {"basalt"},
+	} {
+		out, _, err := kbRun(t, append([]string{"search", "--reports", root}, flags...)...)
+		if err != nil || !strings.Contains(out, want) {
+			t.Errorf("%v: err %v, output %q, want %q in it", flags, err, out, want)
+		}
 	}
 }
