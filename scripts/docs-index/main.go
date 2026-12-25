@@ -4,6 +4,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"html"
 	"os"
 	"regexp"
 	"strings"
@@ -20,11 +21,8 @@ type entry struct {
 
 var (
 	heading  = regexp.MustCompile(`(?m)^#{2,4} (.+)$`)
-	fence    = regexp.MustCompile("(?s)```[^\n]*\n(.*?)```")
 	image    = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
-	link     = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
 	tag      = regexp.MustCompile(`<[^>]+>`)
-	markup   = regexp.MustCompile("[*`>|#]")
 	notSlug  = regexp.MustCompile(`[^\p{L}\p{N}_\- ]`)
 	fenceAny = regexp.MustCompile("(?s)```.*?```")
 )
@@ -64,23 +62,17 @@ func sections(md, path, name string) []entry {
 		if body == "" {
 			continue
 		}
-		if r := []rune(body); len(r) > 1200 {
-			body = string(r[:1200])
-		}
 		out = append(out, entry{name, strings.TrimSpace(title), path + "#" + slug(title), body})
 	}
 	return out
 }
 
 // plain keeps a section's words: code blocks' contents stay (flags and
-// commands are what people search for), markup goes.
+// commands are what people search for), markup goes. It reads the rendered
+// page, where a < in the text ("<$0.01", a heredoc) is escaped: in the
+// Markdown it would pass for a tag and hide all up to the next >.
 func plain(md string) string {
-	md = fence.ReplaceAllString(md, " $1 ")
-	md = image.ReplaceAllString(md, " ")
-	md = link.ReplaceAllString(md, "$1")
-	md = tag.ReplaceAllString(md, " ")
-	md = markup.ReplaceAllString(md, "")
-	return strings.Join(strings.Fields(md), " ")
+	return strings.Join(strings.Fields(html.UnescapeString(tag.ReplaceAllString(render(md), ""))), " ")
 }
 
 // slug is GitHub's heading anchor: lowercase, punctuation but - and _ dropped,

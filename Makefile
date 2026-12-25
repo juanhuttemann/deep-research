@@ -163,8 +163,8 @@ pi:
 
 # The serve page's browser tests (internal/web/browser): its live frame
 # driven through a run's events, one test per feature it shares with the
-# terminal UI (docs/surfaces.md). Without Node, npm or Playwright's Chromium
-# it is reported and skipped, as the Pi extension is; WEB_REQUIRED=1 (CI)
+# terminal UI (docs/surfaces.md), and the public site's docs search.
+# Without Node, npm or Playwright's Chromium it is reported and skipped, as the Pi extension is; WEB_REQUIRED=1 (CI)
 # fails instead, or the parity check could vanish from the gate unseen.
 WEB_DIR = internal/web/browser
 web:

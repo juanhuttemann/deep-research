@@ -1,7 +1,7 @@
 {
   "name": "drsh-web-browser-tests",
   "private": true,
-  "description": "Browser tests of the serve page (internal/web/index.html and internal/web/static): the live frame's parity with the terminal UI, docs/surfaces.md.",
+  "description": "Browser tests of the serve page (internal/web/index.html and internal/web/static): the live frame's parity with the terminal UI, docs/surfaces.md; and of the public site's docs search.",
   "type": "module",
   "scripts": {
     "test": "playwright test"

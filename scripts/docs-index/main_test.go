@@ -34,8 +34,24 @@ func TestSectionsSkipCodeComments(t *testing.T) {
 	if got[0].Title != "Setup" || got[0].URL != "/docs/x/#setup" {
 		t.Errorf("first section = %+v", got[0])
 	}
-	if want := "Run it: not a heading drsh setup --engine searxng"; got[0].Text != want {
+	if want := "Run it: ## not a heading drsh setup --engine searxng"; got[0].Text != want {
 		t.Errorf("text = %q, want %q", got[0].Text, want)
+	}
+}
+
+// TestSectionsKeepAllTheirText pins that a word is searchable however far into
+// its section it is, and past a < that opens no tag: both once hid the rest.
+func TestSectionsKeepAllTheirText(t *testing.T) {
+	md := "## Keys\n\nUnder a cent it shows `<$0.01`.\n\n```sh\ncat <<YAML > a.yml\nport: 1\nYAML\n```\n\n" +
+		strings.Repeat("filler ", 1000) + "\n\n| Key | Meaning |\n|---|---|\n| `last_key` | set `LAST_<KEY>`, see [more](x.md) |\n"
+	got := sections(md, "/docs/x/", "X")
+	if len(got) != 1 {
+		t.Fatalf("got %d sections, want 1", len(got))
+	}
+	for _, want := range []string{"shows <$0.01.", "cat <<YAML > a.yml port: 1 YAML", "last_key set LAST_<KEY>, see more"} {
+		if !strings.Contains(got[0].Text, want) {
+			t.Errorf("missing %q in the indexed text", want)
+		}
 	}
 }
 
