@@ -29,6 +29,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   sites, to **cited** ones and to those saved with their **full text**, as
   `drsh kb search`'s flags do. `GET /api/kb/search` takes them as `domains`,
   `cited` and `full_text`. [How it works](docs/usage.md#serve).
+- In the Pi extension, `research_kb` and `/research-kb` take the same three
+  filters as `drsh kb search`.
 
 ### Fixed
 

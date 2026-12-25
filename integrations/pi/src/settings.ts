@@ -281,7 +281,7 @@ function flagValue(s: Setting, v: string | undefined, next: string | undefined):
 }
 
 // parseBool reads a bool as drsh's flags do (Go's strconv.ParseBool).
-function parseBool(v: string): string | undefined {
+export function parseBool(v: string): string | undefined {
 	if (["1", "t", "T", "true", "TRUE", "True"].includes(v)) return "true";
 	if (["0", "f", "F", "false", "FALSE", "False"].includes(v)) return "false";
 	return undefined;

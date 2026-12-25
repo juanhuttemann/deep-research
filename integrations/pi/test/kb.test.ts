@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { Refs, checkText, earlierLines, kbArgs, maxModelChars, readKB, rereadPositions, rereadTargets, searchText, shownPages, showText, type CheckResult, type SearchResult, type ShowResult } from "../src/kb.ts";
+import { Refs, checkText, earlierLines, kbArgs, maxModelChars, parseSearch, readKB, rereadPositions, rereadTargets, searchText, shownPages, showText, type CheckResult, type SearchResult, type ShowResult } from "../src/kb.ts";
 import { fixture } from "./helpers.ts";
 
 // The fixtures are drsh kb's own output, written by its Go test
@@ -45,6 +45,63 @@ test("kb arguments carry the root and the limit", () => {
 	]);
 	assert.deepEqual(kbArgs({ action: "show", id: "a1.x" }, "/runs"), ["kb", "show", "--reports=/runs", "--json", "--", "a1.x"]);
 	assert.deepEqual(kbArgs({ action: "check", question: "-Why?" }, "/runs"), ["kb", "check", "--reports=/runs", "--json", "--", "-Why?"]);
+});
+
+test("a search passes the filters that are set, and only those", () => {
+	const plain = ["kb", "search", "--reports=/runs", "--json", "--", "fjord"];
+	// A drsh before 0.75.0 refuses the flags: unset, none may be named.
+	assert.deepEqual(kbArgs({ action: "search", query: "fjord" }, "/runs"), plain);
+	assert.deepEqual(kbArgs({ action: "search", query: "fjord", domains: [], cited: false, full_text: false }, "/runs"), plain);
+	assert.deepEqual(kbArgs({ action: "search", query: "--cited", limit: 3, domains: ["ice.example", "sea.example"], cited: true, full_text: true }, "/runs"), [
+		"kb",
+		"search",
+		"--reports=/runs",
+		"--json",
+		"--limit=3",
+		"--domains=ice.example,sea.example",
+		"--cited",
+		"--full-text",
+		"--",
+		"--cited",
+	]);
+});
+
+test("the command's search takes its options before the query", () => {
+	const search = (more: object) => ({ action: "search", ...more });
+	assert.deepEqual(parseSearch("  glacier  valley "), search({ query: "glacier  valley" }));
+	assert.deepEqual(parseSearch("-glacier --cited"), search({ query: "-glacier --cited" }));
+	assert.deepEqual(parseSearch("--cited --domains a.example,b.example --domains=c.example --full-text glacier valley"), search({ query: "glacier valley", domains: ["a.example", "b.example", "c.example"], cited: true, full_text: true }));
+	assert.deepEqual(parseSearch("--cited=false --full-text=true fjord"), search({ query: "fjord", cited: false, full_text: true }));
+	assert.deepEqual(parseSearch("--cited -- --full-text flag"), search({ query: "--full-text flag", cited: true }));
+	for (const [input, want] of [
+		["--citd fjord", /unknown option --citd; the options are --domains, --cited and --full-text/],
+		["--cited=maybe fjord", /--cited: "maybe" is not true or false/],
+		["--domains --cited fjord", /--domains needs one or more sites/],
+		["--domains= fjord", /--domains needs one or more sites/],
+		["--domains , fjord", /--domains needs one or more sites/],
+		["--domains", /--domains needs one or more sites/],
+		["--domains ice.example", /needs words to look for/],
+		["--cited --", /needs words to look for/],
+	] as const) {
+		assert.throws(() => parseSearch(input), want, input);
+	}
+});
+
+test("an empty filtered search names its filters", () => {
+	const empty = JSON.stringify({ kb: 1, query: "x", root: "/runs", results: [], skipped: [], error: null });
+	const res = readKB<SearchResult>(ok(empty), "search");
+	assert.match(
+		searchText(res, undefined, { domains: ["ice.example"], cited: true, full_text: true }),
+		/mentioning "x" that is on ice\.example, cited in its run's report, saved with the page's text\. A search without the filters may find others\. Only runs saved/,
+	);
+	assert.doesNotMatch(searchText(res, undefined, { domains: [], cited: false }), /filters/);
+});
+
+test("a drsh without the search filters asks for drsh update", () => {
+	for (const flag of ["--domains", "--cited", "--full-text"]) {
+		assert.throws(() => readKB({ stdout: "", stderr: `Error: unknown flag: ${flag}\n`, code: 1, aborted: false }, "search"), /drsh update.*0\.75\.0/);
+	}
+	assert.throws(() => readKB({ stdout: "", stderr: "Error: unknown flag: --json", code: 1, aborted: false }, "search"), /drsh kb: unknown flag: --json/);
 });
 
 test("readKB tells a stop, an old drsh, a usage error and an envelope error apart", () => {

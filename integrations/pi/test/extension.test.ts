@@ -11,7 +11,7 @@ import { capList } from "../src/caps.ts";
 import type { SettingsMenu } from "../src/menu.ts";
 import { outcomeLines, type ResearchDetails } from "../src/render.ts";
 import { implied, step, valueLabel } from "../src/settings.ts";
-import { events, fakeDrsh, fakeStream, fixture, here, model, plain, serve, settings, type Call } from "./helpers.ts";
+import { events, fakeDrsh, fakeStream, fixture, here, model, plain, serve, settings, type Call, tempDir } from "./helpers.ts";
 
 // The extension's state across calls, through a stand-in for Pi's API: the
 // tools and commands it registers, the session entries it appends, and a
@@ -2226,6 +2226,43 @@ test("/research-kb shows a search, a capture, and a failure as a notice", async 
 	assert.ok(f.notes.some((n) => /stale_capture.*Search again/.test(n)), f.notes.join("\n"));
 	assert.equal(f.notes.filter((n) => /incomplete answer/.test(n)).length, 2, f.notes.join("\n"));
 	assert.ok(f.notes.some((n) => /^Usage: \/research-kb/.test(n)), f.notes.join("\n"));
+});
+
+test("research_kb and /research-kb narrow a search with drsh's filters", async () => {
+	const log = join(tempDir("kb-filter-"), "log");
+	const f = await load(fakeDrsh);
+	const sent = captureSent(f);
+	const tool = f.tools.get("research_kb")!;
+	const props = (tool.parameters as unknown as { properties: Record<string, { type: string }>; required: string[] });
+	assert.deepEqual([props.properties.domains.type, props.properties.cited.type, props.properties.full_text.type], ["array", "boolean", "boolean"]);
+	assert.deepEqual(props.required, ["action"]);
+	const run = f.commands.get("research-kb")!.handler;
+	const search = (more: object) => tool.execute("1", { action: "search", query: "glacier", reports: "/saved", ...more }, undefined, undefined, f.ctx);
+	await withEnv({ FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: "/saved" }, async () => {
+		await search({ domains: ["ice.example"], cited: true, full_text: true });
+		await search({});
+		await run("--cited --domains ice.example glacier", f.ctx);
+		assert.deepEqual(logged(log).filter((a) => a[0] === "kb"), [
+			["kb", "search", "--reports=/saved", "--json", "--domains=ice.example", "--cited", "--full-text", "--", "glacier"],
+			["kb", "search", "--reports=/saved", "--json", "--", "glacier"],
+			["kb", "search", "--reports=/saved", "--json", "--domains=ice.example", "--cited", "--", "glacier"],
+		]);
+		assert.equal(sent.length, 1);
+		// A bad option is a notice, and nothing is searched.
+		await run("--citd glacier", f.ctx);
+		assert.match(f.notes.at(-1) ?? "", /unknown option --citd/);
+		assert.equal(logged(log).filter((a) => a[0] === "kb").length, 3);
+	});
+	await withEnv({ FAKE_KB: "none" }, async () => {
+		assert.match((await search({ cited: true })).content[0].text, /that is cited in its run's report\. A search without the filters/);
+	});
+	await withEnv({ FAKE_KB: "unfiltered" }, async () => {
+		await assert.rejects(search({ full_text: true }), /drsh update.*0\.75\.0/);
+		await run("--cited glacier", f.ctx);
+		assert.match(f.notes.at(-1) ?? "", /drsh update.*0\.75\.0/);
+		assert.match((await search({})).content[0].text, /Fjord formation/, "an older drsh still searches without filters");
+	});
+	assert.equal(sent.length, 1);
 });
 
 // Nothing told the agent to look at the saved runs, so it started a run on

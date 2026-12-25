@@ -78,7 +78,7 @@ fact-checked. The depth's help says what a run does at each depth.
 | `/research-resume [checkpoint]` | Continues a stopped, failed or incomplete run: the session's last one, or one you pick from a list ([below](#resuming-a-stopped-run)). |
 | `/research-model` | Picks the model runs use: Pi's current one (the default), another of Pi's, or drsh's own. |
 | `/research-confirm` | Picks when a run the agent starts asks you first. |
-| `/research-kb query` | Searches what earlier runs saved. Also `show <id>` and `check <question>`. |
+| `/research-kb [flags] query` | Searches what earlier runs saved ([filters](#earlier-research)). Also `show <id>` and `check <question>`. |
 | `/research-doctor` | Checks the model, search and the scraper. |
 
 ## Spending caps
@@ -170,6 +170,10 @@ one run.
   the question, and to ask whether to use it or research afresh.
 - **Ask about saved research** ("what did I find about X?"). Pi searches the
   saved runs offline; results are named `r1`, `r2`, …
+- **Narrow that search** to some sites, to sources a report cites, or to those
+  saved with the page's text: ask Pi for it, or put the flags before the
+  words, as in `/research-kb --domains go.dev,github.com --cited --full-text
+  generics`. A source must pass every filter given. Needs drsh 0.75.0 or newer.
 - **Ask a follow-up**, and Pi answers from the pages a run read. These
   answers are not fact-checked.
 - **Read pages again**: "research X again, revisit r1 and r3". You approve

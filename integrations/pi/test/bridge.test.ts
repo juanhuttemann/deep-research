@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { checkAnswers, maxAnswerChars, maxAnswers, type Answer } from "../src/args.ts";
 import { startBridge } from "../src/bridge.ts";
+import { kbArgs, parseSearch, readKB, type SearchResult } from "../src/kb.ts";
 import type { Setting } from "../src/settings.ts";
 import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
 import { fakeStream, here, model, tempDir, usage, type Call } from "./helpers.ts";
@@ -410,4 +411,36 @@ drshTest("an image-enabled plan probes pixels through the Pi bridge before it pl
 	} finally {
 		await b.close();
 	}
+});
+
+// The stand-in takes any flag: only drsh itself shows that the ones the
+// extension writes are the ones it reads, and mean what the tool says.
+drshTest("drsh narrows a saved-source search by the filters the extension passes", async () => {
+	const reports = tempDir("drsh-reports-");
+	mkdirSync(join(reports, "run-1"));
+	const page = (host: string, status: string, cited: boolean) => ({ url: `https://${host}/fjord`, title: `Fjords at ${host}`, status, cited });
+	const citations = [page("ice.example.com", "ok", true), page("docs.ice.example.com", "ok", false), page("snow.example.org", "degraded", true)];
+	writeFileSync(
+		join(reports, "run-1", "How-do-glaciers.json"),
+		JSON.stringify({
+			version: "1",
+			question: "How do glaciers carve fjords?",
+			timestamp: "2026-03-01T10:00:00Z",
+			report: "Glaciers carve fjords.",
+			citations,
+			pages: Object.fromEntries(citations.map((c) => [c.url, "A glacier carves a fjord."])),
+		}),
+	);
+	const env = isolated();
+	const search = async (typed: string) => {
+		const stdout = await exec(drsh, kbArgs(parseSearch(typed), reports), env);
+		const found = readKB<SearchResult>({ stdout, stderr: "", code: 0, aborted: false }, "search");
+		return found.results.map((g) => new URL(g.best.url!).host).sort();
+	};
+	assert.deepEqual(await search("glacier"), ["docs.ice.example.com", "ice.example.com", "snow.example.org"]);
+	assert.deepEqual(await search("--domains ice.example.com glacier"), ["docs.ice.example.com", "ice.example.com"]);
+	assert.deepEqual(await search("--domains docs.ice.example.com,snow.example.org glacier"), ["docs.ice.example.com", "snow.example.org"]);
+	assert.deepEqual(await search("--cited glacier"), ["ice.example.com", "snow.example.org"]);
+	assert.deepEqual(await search("--full-text glacier"), ["docs.ice.example.com", "ice.example.com"]);
+	assert.deepEqual(await search("--domains ice.example.com --cited --full-text glacier"), ["ice.example.com"]);
 });

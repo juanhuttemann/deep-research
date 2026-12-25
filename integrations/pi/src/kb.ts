@@ -4,13 +4,19 @@
 // saved, kept apart from a live run's (result.ts).
 
 import type { PlainResult } from "./runner.ts";
+import { parseBool } from "./settings.ts";
 
 // maxModelChars bounds what one kb call hands the model, on top of the
 // CLI's own bounds: runPlain buffers all of stdout, and a show carries a
 // page's whole saved text (up to 40000 bytes).
 export const maxModelChars = 12_000;
 
-export type KBRequest = { action: "search"; query: string; limit?: number } | { action: "show"; id: string } | { action: "check"; question: string };
+// KBFilter narrows a search to the sources that pass every filter set.
+export type KBFilter = { domains?: string[]; cited?: boolean; full_text?: boolean };
+
+export type KBSearch = { action: "search"; query: string; limit?: number } & KBFilter;
+
+export type KBRequest = KBSearch | { action: "show"; id: string } | { action: "check"; question: string };
 
 // kbArgs is the drsh command line for r against the runs under root.
 export function kbArgs(r: KBRequest, root: string): string[] {
@@ -19,7 +25,59 @@ export function kbArgs(r: KBRequest, root: string): string[] {
 	if (r.action === "check") return ["kb", "check", `--reports=${root}`, "--json", "--", r.question];
 	const args = ["kb", "search", `--reports=${root}`, "--json"];
 	if (r.limit !== undefined) args.push(`--limit=${r.limit}`);
+	// Only what is set is named: a drsh without the filters still searches.
+	if (r.domains?.length) args.push(`--domains=${r.domains.join(",")}`);
+	if (r.cited) args.push("--cited");
+	if (r.full_text) args.push("--full-text");
 	return [...args, "--", r.query];
+}
+
+const searchOptions = "the options are --domains, --cited and --full-text, before the query (-- ends them)";
+
+// parseSearch reads `/research-kb --domains a,b --cited --full-text words`.
+// Options come first; from the first other word, or past a "--", the text
+// is the query as typed.
+export function parseSearch(input: string): KBSearch {
+	const r: KBSearch = { action: "search", query: "" };
+	let rest = input.trim();
+	// next takes the first word off what is left.
+	const next = () => {
+		const w = /^\S*/.exec(rest)![0];
+		rest = rest.slice(w.length).trimStart();
+		return w;
+	};
+	while (rest.startsWith("--")) {
+		const w = next();
+		if (w === "--") break;
+		const eq = w.indexOf("=");
+		const name = eq < 0 ? w : w.slice(0, eq);
+		const value = eq < 0 ? undefined : w.slice(eq + 1);
+		if (name === "--domains") {
+			// An option after it is not its value.
+			const list = value ?? (rest.startsWith("--") ? "" : next());
+			const sites = list.split(",").map((d) => d.trim()).filter(Boolean);
+			if (!sites.length) throw new Error("--domains needs one or more sites, comma-separated: --domains go.dev,github.com");
+			r.domains = [...(r.domains ?? []), ...sites];
+		} else if (name === "--cited" || name === "--full-text") {
+			const on = value === undefined ? "true" : parseBool(value);
+			if (!on) throw new Error(`${name}: ${JSON.stringify(value)} is not true or false`);
+			r[name === "--cited" ? "cited" : "full_text"] = on === "true";
+		} else {
+			throw new Error(`unknown option ${name}; ${searchOptions}`);
+		}
+	}
+	if (!rest) throw new Error("the search needs words to look for, after its options");
+	r.query = rest;
+	return r;
+}
+
+// filterNote names the filters a search used, "" for none.
+function filterNote(f: KBFilter): string {
+	const on: string[] = [];
+	if (f.domains?.length) on.push(`on ${f.domains.join(", ")}`);
+	if (f.cited) on.push("cited in its run's report");
+	if (f.full_text) on.push("saved with the page's text");
+	return on.join(", ");
 }
 
 // Skip is a file drsh passed over, and why.
@@ -94,14 +152,17 @@ type Answer = SearchResult | ShowResult | CheckResult;
 type KBError = { code: string; message: string };
 
 // readKB is drsh's answer, or the reason there is none, in the order
-// that tells them apart: a stop, a drsh without the command, a usage error
-// (no JSON on stdout), the envelope's own error, then an envelope this
-// extension does not know.
+// that tells them apart: a stop, a drsh without the command or without
+// the search filters, a usage error (no JSON on stdout), the envelope's
+// own error, then an envelope this extension does not know.
 export function readKB<T extends Answer>(r: PlainResult, action: KBRequest["action"]): T {
 	if (r.aborted) throw new Error("research_kb was cancelled");
 	const stdout = r.stdout.trim();
 	if (r.code !== 0 && /unknown command "kb"/.test(r.stderr)) {
 		throw new Error("this drsh has no kb command: run `drsh update` (drsh 0.44.0 or newer).");
+	}
+	if (r.code !== 0 && stdout === "" && /unknown flag: --(domains|cited|full-text)\b/.test(r.stderr)) {
+		throw new Error("this drsh cannot filter saved sources by site, cited or full text: run `drsh update` (drsh 0.75.0 or newer), or search without the filters.");
 	}
 	if (stdout === "") {
 		throw new Error(`drsh kb: ${r.stderr.trim().replace(/^Error: /, "") || `exit ${r.code}`}`);
@@ -211,11 +272,13 @@ function citedLabel(c: boolean | null): string {
 // its run and date, what was saved, and the ID to show it by, as ref names
 // it. Only whole results that fit the cap are shown, and only theirs are
 // named: cut to size afterwards, a name could lose its last digit and be
-// another capture's, and one past the cut was given and never seen.
-export function searchText(res: SearchResult, ref: (id: string) => string = identity): string {
+// another capture's, and one past the cut was given and never seen. An
+// empty answer names the filters: without them it reads as nothing saved.
+export function searchText(res: SearchResult, ref: (id: string) => string = identity, filter: KBFilter = {}): string {
 	if (res.results.length === 0) {
 		const note = unreadNote(res);
-		return `No saved run under ${res.root} has a source mentioning "${res.query}". Only runs saved under that folder are searched.${note ? ` But ${note}.` : ""}`;
+		const only = filterNote(filter);
+		return `No saved run under ${res.root} has a source mentioning "${res.query}"${only ? ` that is ${only}. A search without the filters may find others` : ""}. Only runs saved under that folder are searched.${note ? ` But ${note}.` : ""}`;
 	}
 	const n = shownCount(res, ref !== identity);
 	// Each result's own capture is named first, in order, so the results

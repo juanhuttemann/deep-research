@@ -8,6 +8,19 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- A search of the saved runs can be narrowed to some sites, to sources a report
+  cites and to those saved with the page's text: `--domains`, `--cited` and
+  `--full-text` before the words of `/research-kb`, or ask Pi for it
+  (`research_kb` takes `domains`, `cited` and `full_text`). The filters need
+  drsh 0.75.0 or newer.
+
+### Changed
+
+- `/research-kb` reads a first word starting with `--` as an option. To search
+  for such a word, put `--` before it: `/research-kb -- --race`.
+
 ## [0.25.0] - 2026-12-24
 
 ### Added

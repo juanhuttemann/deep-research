@@ -14,7 +14,7 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { type AgentToolResult, type ExtensionAPI, type ExtensionContext, ExtensionEditorComponent, type Theme } from "@earendil-works/pi-coding-agent";
 import { Box, CancellableLoader, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type, type TSchema } from "typebox";
-import { Refs, kbArgs, readKB, rereadPositions, rereadTargets, shownPages, searchText, showText, type KBRequest, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
+import { Refs, kbArgs, parseSearch, readKB, rereadPositions, rereadTargets, shownPages, searchText, showText, type KBRequest, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
 import { askChoices, askDefault, askExceptions, askHelp, askLabels, footerLabels, readAskFirst, requestsConfirmationChange, skips, startScreen, stepAskFirst, writeAskFirst, type AskFirst } from "./confirm.ts";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, maxRevisits, type Answer, type NewRun } from "./args.ts";
 import { capList, capsFromParams, capValue, capWords, parseCaps, raisesCap, readCap, setCaps, unpricedCap, type Caps } from "./caps.ts";
@@ -2413,7 +2413,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				lastListTurn = userTurn;
 			}
 			if (gen === offerGen && pages.length && r.action === "search") offer = { query: r.query, pages, turn };
-			const text = searchText(found, (id) => names.ref(id));
+			const text = searchText(found, (id) => names.ref(id), r);
 			const given = names.take();
 			if (given.length) pi.appendEntry(refsEntry, given);
 			return text;
@@ -2436,6 +2436,11 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			query: Type.Optional(Type.String({ description: "For search: the words to look for. For check: the question, as it would be asked." })),
 			id: Type.Optional(Type.String({ description: "For show: a capture's id as a search gave it (r1, r2, …)." })),
 			limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100, description: "For search: most pages to list (default 10)." })),
+			domains: Type.Optional(
+				Type.Array(Type.String(), { description: "For search: only sources on these sites or their subdomains, e.g. [\"go.dev\"] (up to 20)." }),
+			),
+			cited: Type.Optional(Type.Boolean({ description: "For search: true for only sources their run's report cites. Runs too old to have recorded that are left out." })),
+			full_text: Type.Optional(Type.Boolean({ description: "For search: true for only sources saved with the page's text, not just a search snippet." })),
 			reports: Type.Optional(Type.String({ description: "Folder the runs were saved under. Default: this extension's runs (DEEP_RESEARCH_PI_RUNS)." })),
 		}),
 		async execute(_id, params, signal) {
@@ -2448,7 +2453,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				r = { action: "check", question: params.query };
 			} else {
 				if (!params.query) throw new Error("search needs a query");
-				r = { action: "search", query: params.query, limit: params.limit };
+				r = { action: "search", query: params.query, limit: params.limit, domains: params.domains, cited: params.cited, full_text: params.full_text };
 			}
 			const text = await kb(r, params.reports, signal);
 			return { content: [{ type: "text", text }], details: { action: r.action, reports: params.reports || reportsRoot() } };
@@ -2456,18 +2461,18 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	});
 
 	pi.registerCommand("research-kb", {
-		description: "Search the sources earlier runs saved: /research-kb <query>, /research-kb show <id>, or /research-kb check <question>",
+		description: "Search the sources earlier runs saved: /research-kb [--domains LIST] [--cited] [--full-text] <query>, /research-kb show <id>, or /research-kb check <question>",
 		handler: async (args, ctx) => {
 			const text = args.trim();
 			if (!text) {
-				ctx.ui.notify("Usage: /research-kb <query>, /research-kb show <id>, or /research-kb check <question>", "info");
+				ctx.ui.notify("Usage: /research-kb [--domains LIST] [--cited] [--full-text] <query>, /research-kb show <id>, or /research-kb check <question>", "info");
 				return;
 			}
 			const show = /^show\s+(\S+)$/.exec(text);
 			const check = /^check\s+([\s\S]+)$/.exec(text);
 			let r: KBRequest;
 			try {
-				r = show ? { action: "show", id: refs.resolve(show[1]) } : check ? { action: "check", question: check[1] } : { action: "search", query: text };
+				r = show ? { action: "show", id: refs.resolve(show[1]) } : check ? { action: "check", question: check[1] } : parseSearch(text);
 			} catch (err) {
 				ctx.ui.notify((err as Error).message, "error");
 				return;

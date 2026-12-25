@@ -42,7 +42,8 @@ if (args[0] === "--version") {
 // kb prints the fixtures drsh's own test writes from its output.
 // FAKE_KB=old is a drsh without the command, usage a usage error (no
 // stdout), stale an envelope with an error, hang a scan that waits,
-// partial and mistyped answers drsh would never give.
+// partial and mistyped answers drsh would never give, unfiltered a drsh
+// before 0.75.0, whose search has no filters, none a search that finds nothing.
 if (args[0] === "kb") {
 	const mode = process.env.FAKE_KB;
 	if (mode === "old") {
@@ -52,6 +53,15 @@ if (args[0] === "kb") {
 	if (mode === "usage") {
 		process.stderr.write('Error: "?!" has no words to search for\n');
 		process.exit(1);
+	}
+	const filter = args.slice(0, args.indexOf("--")).find((a) => /^--(domains|cited|full-text)\b/.test(a));
+	if (mode === "unfiltered" && filter) {
+		process.stderr.write(`Error: unknown flag: ${filter.split("=")[0]}\n`);
+		process.exit(1);
+	}
+	if (mode === "none") {
+		process.stdout.write(JSON.stringify({ kb: 1, query: args[args.length - 1], root: reports, results: [], skipped: [], unread: 0, error: null }) + "\n");
+		process.exit(0);
 	}
 	if (mode === "hang") {
 		setInterval(() => {}, 1000);
