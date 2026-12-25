@@ -12,9 +12,10 @@ const reef = source("reef", "https://sea.example/reef", false, "page_text");
 const dune = source("dune", "https://sand.example/dune", true, "search_snippet");
 
 // serve answers as the server does; st.asked are the searches' parameters,
-// st.hold keeps back the answer to the one it names until the test lets it go.
+// st.hold keeps back the answer to the one it names until the test lets it go,
+// st.run is the run an opened source comes from.
 async function serve(page) {
-  const st = { asked: [], checks: [], hold: null };
+  const st = { asked: [], checks: [], hold: null, run: null };
   await page.route("**/*", async route => {
     const u = new URL(route.request().url()), p = u.searchParams;
     if (u.host !== "drsh.test") return route.abort();
@@ -25,6 +26,7 @@ async function serve(page) {
     case "/api/runs": return route.fulfill({ json: [] });
     case "/api/events": return route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body: "retry: 86400000\n\n" });
     case "/api/kb/check": st.checks.push(p.toString()); return route.fulfill({ json: { question: p.get("q"), runs: [], related: [] } });
+    case "/api/kb/show": return route.fulfill({ json: { capture: { ...kelp.best, run: st.run } } });
     case "/api/kb/search": {
       const { q, limit, ...filters } = Object.fromEntries(p);
       st.asked.push(filters);
@@ -117,6 +119,46 @@ test("a filter set with no query asks nothing and drops the old answers", async 
   await page.evaluate(() => new Promise(r => setTimeout(r, 50)));
   await expect(titles(page)).toHaveCount(0);
   await expect(page.locator("#kb-results")).toContainText("Search saved sources offline");
+});
+
+test("an opened source links to the run it comes from", async ({ page }) => {
+  const st = await serve(page);
+  await search(page, "life");
+  const line = page.locator("#kb-preview .kb-meta", { hasText: "Run: " });
+  const open = async run => {
+    st.run = run;
+    const shown = page.waitForResponse(/kb\/show/);
+    await page.locator("#kb-results .kb-hit").first().click();
+    await shown;
+    await expect(page.locator("#kb-preview")).toContainText("No text was saved");
+  };
+  const question = "What lives in a kelp forest?";
+  // A run with a title, one with only its question, one with neither.
+  for (const [run, name, text] of [
+    [{ path: "kelp & co/kelp & co.json", question, title: "Kelp Forests" }, "Kelp Forests", "Run: Kelp Forests (kelp & co/kelp & co.json)"],
+    [{ path: "kelp.json", question, title: null }, question, "Run: " + question + " (kelp.json)"],
+    [{ path: "bare.json", question: "", title: null }, "bare.json", "Run: bare.json"],
+  ]) {
+    await open(run);
+    await expect(line).toHaveText(text);
+    await expect(line.getByRole("link", { name, exact: true })).toHaveAttribute("href", "/?run=" + encodeURIComponent(run.path));
+  }
+  // One in a harness's folder of runs, which the server does not open, and
+  // one with no path are named without a link.
+  for (const [run, text] of [
+    [{ path: "harness/kelp/kelp.json", question, title: "Kelp Forests" }, "Run: " + question + " (harness/kelp/kelp.json)"],
+    [{ question }, "Run: " + question],
+  ]) {
+    await open(run);
+    await expect(line).toHaveText(text);
+    await expect(line.getByRole("link")).toHaveCount(0);
+  }
+  await open(null);
+  await expect(line).toHaveCount(0);
+
+  await open({ path: "kelp/kelp.json", question, title: "Kelp Forests" });
+  await line.getByRole("link").click();
+  await expect(page).toHaveURL("http://drsh.test/?run=kelp%2Fkelp.json");
 });
 
 test("the filters fit a narrow phone", async ({ page }) => {

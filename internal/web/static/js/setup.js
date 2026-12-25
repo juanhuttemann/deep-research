@@ -893,7 +893,16 @@ function renderKBPreview(c, others) {
     kbDate(c.run && c.run.run_date),
     kbSourceSummary(c),
   ].filter(Boolean).join(" · ")));
-  if (c.run && c.run.question) box.append(el("div", "kb-meta", "Run: " + c.run.question + (c.run.path ? " (" + c.run.path + ")" : "")));
+  const run = c.run || {};
+  // Sources are saved from finished runs only, so the path alone says whether
+  // the page opens this one.
+  if (openableRun(run.path)) {
+    const line = el("div", "kb-meta", "Run: "), label = run.title || run.question || run.path;
+    const a = el("a", "", label);
+    a.href = "/?run=" + encodeURIComponent(run.path);
+    line.append(a, label === run.path ? "" : " (" + run.path + ")");
+    box.append(line);
+  } else if (run.question) box.append(el("div", "kb-meta", "Run: " + run.question + (run.path ? " (" + run.path + ")" : "")));
 
   box.append(el("div", "kb-section-lbl", "Fact-check quotes & verdicts"));
   if (!c.passages_available) {
