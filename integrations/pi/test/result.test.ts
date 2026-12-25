@@ -311,6 +311,18 @@ test("the digest says the PDF's pages, the target, and a cut-off report", () => 
 	assert.equal(digest(old).pdf, undefined);
 });
 
+test("the digest says when images moved the PDF off its page target", () => {
+	const image = { file: "a.png", caption: "Ice", artist: "Example author", license: "CC0" };
+	const pdf = (pages: number, used: number, planned?: number) =>
+		digest({ ...load("run.json"), pdf_pages: pages, report_spec: { pages: 5 }, images: { approved: Array(used).fill(image), planned } }).pdf;
+	assert.equal(pdf(6, 3, 3), "6 pages, about 5 asked · images take part of the pages asked");
+	assert.equal(pdf(6, 1), "6 pages, about 5 asked · images take part of the pages asked");
+	assert.equal(pdf(3, 1, 3), "3 pages, about 5 asked · room was kept for 3 images, 1 used");
+	assert.equal(pdf(3, 0, 1), "3 pages, about 5 asked · room was kept for 1 image, 0 used");
+	assert.equal(pdf(4, 3, 3), "4 pages, about 5 asked");
+	assert.equal(pdf(5, 1, 3), "5 pages, about 5 asked");
+});
+
 test("an instant run says its PDF's pages too, and a cut-off answer", () => {
 	const d = digest({ ...load("run-instant.json"), report_cut_off: true });
 	assert.equal(d.pdf, "1 page · the report was cut off at the model's output limit");

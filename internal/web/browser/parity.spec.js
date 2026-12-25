@@ -658,6 +658,15 @@ test("[pdf-pages] a report the provider cut off says so, the one reason it knows
   await expect(page.locator("#pdf-pages")).toHaveText("pdf: 1 page · the report was cut off at the model's output limit");
 });
 
+test("[pdf-pages] images that moved the PDF off its target are named, whichever way", async ({ page }) => {
+  const image = { file: "ice.assets/a.png", caption: "Ice", artist: "Example author", license: "CC0" };
+  await openSaved(page, { pdf_pages: 6, report_spec: { pages: 5 }, images: { approved: [image], planned: 1 } });
+  await expect(page.locator("#pdf-pages")).toHaveText("pdf: 6 pages, about 5 asked · images take part of the pages asked");
+  await page.unrouteAll();
+  await openSaved(page, { pdf_pages: 3, report_spec: { pages: 5 }, images: { approved: [image], planned: 3 } });
+  await expect(page.locator("#pdf-pages")).toHaveText("pdf: 3 pages, about 5 asked · room was kept for 3 images, 1 used");
+});
+
 test("[pdf-pages] a run saved before the count was kept, and an edited report, show none", async ({ page }) => {
   await openSaved(page, {});
   await expect(page.locator("#pdf-pages")).toBeHidden();

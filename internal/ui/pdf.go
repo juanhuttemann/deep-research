@@ -383,9 +383,9 @@ func reportPDF(markdown, sub string, charts map[string]compute.Chart, rasters ..
 // reportExtent is how many pages the report would fill, the last by its
 // share used (pdfLayout.extent): what a page target is measured with
 // before the report is written.
-func reportExtent(markdown, sub string, charts map[string]compute.Chart) float64 {
+func reportExtent(markdown, sub string, charts map[string]compute.Chart, rasters ...map[string]pdfRaster) float64 {
 	var n float64
-	withRegion(markdown, sub, func() { n = layOut(subtitled(parsePDFBlocks(markdown, charts), sub != "")).extent() })
+	withRegion(markdown, sub, func() { n = layOut(subtitled(parsePDFBlocks(markdown, charts, rasters...), sub != "")).extent() })
 	return n
 }
 

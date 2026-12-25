@@ -49,7 +49,7 @@ func checkImageLifecycle(t *testing.T, dir, md, meta, ref, hash string, m *Meta)
 	if len(loaded.Approved) != 1 || imageHash(loaded.Approved[0].Data) != hash {
 		t.Fatal("failed to load captured asset")
 	}
-	if len(matchingImages("Different paragraph", loaded).Approved) != 0 {
+	if len(matchingImages("Different paragraph", loaded, maxReportImages).Approved) != 0 {
 		t.Fatal("stale anchor retained")
 	}
 	if err := os.WriteFile(filepath.Join(filepath.Dir(md), ref), []byte("changed"), 0600); err != nil {

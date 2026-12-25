@@ -20,4 +20,7 @@ type ImageSelection struct {
 	Approved []ReportImage  `json:"approved,omitempty"`
 	Rejected map[string]int `json:"rejected,omitempty"`
 	Reason   string         `json:"reason,omitempty"`
+	// Planned is how many images the report's page target kept room for; 0
+	// for a report with no target, or with no image to expect.
+	Planned int `json:"planned,omitempty"`
 }

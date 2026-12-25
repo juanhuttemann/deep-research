@@ -205,7 +205,8 @@ quotation marks (`ui/quotes.go`).
 
 A report format changes only this explanation. A length in pages becomes a
 word budget by measuring the PDF layout (`ui/pages.go`), since a model cannot
-count pages.
+count pages. Images are chosen after the report is written, so the budget sets
+aside their space first and limits how many there can be (`ui/pages_images.go`).
 
 `confidence` is the analyzer's own rating of how well the evidence answers the
 question, not a probability that the report is true. The program lowers it to

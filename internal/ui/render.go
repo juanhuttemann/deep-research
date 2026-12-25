@@ -1642,7 +1642,7 @@ func (r *Renderer) reportLines() []string {
 		out = append(out, "  "+r.T.dim(label)+"  "+l)
 	}
 	if s := r.result.Summary; s != nil {
-		if note := PDFPagesNote(r.result.PDFPages, s.PagesAsked, s.CutOff); note != "" {
+		if note := PDFPagesNote(r.result.PDFPages, s.PagesAsked, s.CutOff, r.result.Images); note != "" {
 			out = append(out, "  "+r.T.dim("pdf")+"  "+clip(note, r.width-9))
 		}
 	}

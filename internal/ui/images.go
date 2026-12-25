@@ -76,19 +76,29 @@ func commonsTitles(findings []agent.Finding) []string {
 	return titles
 }
 
-func (d *Driver) selectImages(ctx context.Context, plan *Plan, summary *agent.Summary, findings []agent.Finding, checkErr error) (sel *agent.ImageSelection) {
+// noImages is why a run can have no images whatever its report says, ""
+// when it can: known before the report is written, so that a page target
+// keeps no room for them.
+func (d *Driver) noImages(plan *Plan, findings []agent.Finding, checkErr error) string {
+	switch {
+	case checkErr != nil || countFetched(findings) == 0:
+		return "checked source evidence unavailable"
+	case !d.noCheckpoint && len(plan.Domains) > 0 && !tools.InDomains("https://commons.wikimedia.org", plan.Domains):
+		return "Commons is outside the selected source scope"
+	}
+	return ""
+}
+
+// selectImages picks the finished report's images, at most limit.
+func (d *Driver) selectImages(ctx context.Context, plan *Plan, summary *agent.Summary, findings []agent.Finding, checkErr error, limit int) (sel *agent.ImageSelection) {
 	sel = &agent.ImageSelection{Rejected: map[string]int{}}
 	defer func() { d.emit(Event{Type: Info, Phase: "Summarize", Detail: imageStatus(sel)}) }()
-	if checkErr != nil || countFetched(findings) == 0 {
-		sel.Reason = "checked source evidence unavailable"
+	if why := d.noImages(plan, findings, checkErr); why != "" {
+		sel.Reason = why
 		return sel
 	}
 	if d.noCheckpoint {
-		return matchingImages(summary.Report, d.capturedImages)
-	}
-	if len(plan.Domains) > 0 && !tools.InDomains("https://commons.wikimedia.org", plan.Domains) {
-		sel.Reason = "Commons is outside the selected source scope"
-		return sel
+		return matchingImages(summary.Report, d.capturedImages, limit)
 	}
 	paragraphs := imageParagraphs(summary.Report)
 	if len(paragraphs) == 0 {
@@ -100,7 +110,7 @@ func (d *Driver) selectImages(ctx context.Context, plan *Plan, summary *agent.Su
 		client = tools.NewCommonsClient()
 	}
 	candidates := discoverImages(ctx, client, plan, findings, sel)
-	d.judgeImages(d.stage(ctx, "Images"), client, candidates, paragraphs, sel)
+	d.judgeImages(d.stage(ctx, "Images"), client, candidates, paragraphs, sel, limit)
 	if sel.Rejected["vision unavailable"] > 0 {
 		sel.Reason = "some image verification calls failed"
 	}
@@ -187,11 +197,11 @@ func commonsFallbackQueries(question string) []string {
 	return out
 }
 
-func (d *Driver) judgeImages(ctx context.Context, client imageSource, candidates []tools.CommonsImage, paragraphs []string, sel *agent.ImageSelection) {
+func (d *Driver) judgeImages(ctx context.Context, client imageSource, candidates []tools.CommonsImage, paragraphs []string, sel *agent.ImageSelection, limit int) {
 	hashes := map[string]bool{}
 	calls := 0
 	for _, im := range candidates {
-		if ctx.Err() != nil || len(sel.Approved) >= maxReportImages || calls >= maxVisionVerdicts {
+		if ctx.Err() != nil || len(sel.Approved) >= limit || calls >= maxVisionVerdicts {
 			break
 		}
 		dl, err := client.Download(ctx, im)
@@ -277,27 +287,33 @@ func WithReportImages(body string, sel *agent.ImageSelection) string {
 		if im.Verdict != "approved" || !ValidImageFile(im.File, im.Hash) || !slices.Contains(imageParagraphs(body), im.Anchor) {
 			continue
 		}
-		credit := escapeInline(im.Artist)
-		if credit != "" {
-			credit = " — " + credit
-		}
-		title := im.Title
-		if title == "" {
-			title = "Source"
-		}
-		placement := fmt.Sprintf("%s\n\n![%s](%s)\n\n%s%s. [%s](<%s>) · [%s](<%s>)", im.Anchor, escapeInline(im.Alt), escapeImageDest(im.File), escapeInline(im.Caption), credit, escapeInline(im.License), im.LicenseURL, escapeInline(title), im.Source)
-		if im.Credit != "" && im.Credit != im.Artist {
-			placement += " · " + escapeInline(im.Credit)
-		}
-		if len(im.Modifications) > 0 {
-			placement += " · Modified: " + escapeInline(strings.Join(im.Modifications, "; "))
-		}
-		if notice := imageLicenseNotice(im.CommonsImage); notice != "" {
-			placement += " · " + escapeInline(notice)
-		}
-		body = strings.Replace(body, im.Anchor, placement, 1)
+		body = strings.Replace(body, im.Anchor, im.Anchor+"\n\n"+imagePlacement(im), 1)
 	}
 	return body
+}
+
+// imagePlacement is what an image adds below its paragraph: the image, then
+// its caption with the credit and license.
+func imagePlacement(im agent.ReportImage) string {
+	credit := escapeInline(im.Artist)
+	if credit != "" {
+		credit = " — " + credit
+	}
+	title := im.Title
+	if title == "" {
+		title = "Source"
+	}
+	placement := fmt.Sprintf("![%s](%s)\n\n%s%s. [%s](<%s>) · [%s](<%s>)", escapeInline(im.Alt), escapeImageDest(im.File), escapeInline(im.Caption), credit, escapeInline(im.License), im.LicenseURL, escapeInline(title), im.Source)
+	if im.Credit != "" && im.Credit != im.Artist {
+		placement += " · " + escapeInline(im.Credit)
+	}
+	if len(im.Modifications) > 0 {
+		placement += " · Modified: " + escapeInline(strings.Join(im.Modifications, "; "))
+	}
+	if notice := imageLicenseNotice(im.CommonsImage); notice != "" {
+		placement += " · " + escapeInline(notice)
+	}
+	return placement
 }
 
 func imageLicenseNotice(im tools.CommonsImage) string {
@@ -468,14 +484,18 @@ func (o Options) verifyVision(ctx context.Context) error {
 }
 
 // matchingImages reuses a captured image only where its exact checked
-// paragraph still appears in the newly written report.
-func matchingImages(body string, sel *agent.ImageSelection) *agent.ImageSelection {
+// paragraph still appears in the newly written report, and at most limit.
+func matchingImages(body string, sel *agent.ImageSelection, limit int) *agent.ImageSelection {
 	if sel == nil {
 		return &agent.ImageSelection{Reason: "no captured images"}
 	}
 	out := ActiveReportImages(body, sel)
 	if len(out.Approved) == 0 && out.Reason == "" {
 		out.Reason = "no captured images match the report"
+	}
+	if len(out.Approved) > limit {
+		out.Approved = out.Approved[:limit]
+		out.Reason = fmt.Sprintf("the page target has room for %d", limit)
 	}
 	return out
 }

@@ -246,6 +246,15 @@ told to use that room for detail the checked claims support and to end
 shorter rather than pad; a narrow question or thin run can come back well
 under the target.
 
+With `--images on`, the target covers the images too. They are chosen after
+the report is written, so drsh keeps room for them beforehand, each as tall as
+the PDF draws an image. The target allows as many as fit in half the pages the
+report's own sections leave, from one to four: about one at 3 pages, three at
+5 and four at 10. One is always allowed, so a target of a page or two can go
+over. When fewer images are approved, the PDF comes out shorter.
+[`reshape`](#reshape) and `--replay` keep room only for the images the run
+saved, at their sizes.
+
 `--pages` and `--words` are alternatives: either given for one run puts the
 other's configured value at auto, both positive at once is refused, and so
 are `report_pages` and `report_words` both set in `config.yaml`. A `brief`
@@ -261,8 +270,10 @@ stays there when the first goes back to auto: with `report_words: 1500`,
 
 The finished run shows the PDF's actual page count beside the target (`pdf
 8 pages, about 10 asked`) on the terminal card, the serve page and the Pi
-extension's result, and saves `pdf_pages`, `report_spec.pages` and
-`report_cut_off` in the `.json`.
+extension's result, with the reason when images moved it: `images take part of
+the pages asked`, or `room was kept for 3 images, 1 used`. The `.json` saves
+`pdf_pages`, `report_spec.pages`, `report_cut_off` and `images.planned` (how
+many images room was kept for).
 
 ### Instant answers
 
@@ -1457,7 +1468,8 @@ failure is not, so each new try is another request. A run whose model has no
 cached pass probes for itself and counts it. A probe is one request (two
 after a misread), and a run may make up to twelve visual verdict calls, plus
 ordinary retry and image download time. The run can finish with zero
-approved images.
+approved images. A report has at most four, or fewer with a short
+[page target](#report-length-in-pages).
 
 The probe shows the model eight coloured squares and asks for their letters.
 When it fails, the error says which way:

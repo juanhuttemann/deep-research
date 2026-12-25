@@ -589,7 +589,8 @@ func (d *Driver) run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 	d.rescueQuotes(fcCtx, analysis, fc, checkErr, findings, pages)
 	d.repairAndRedraw(fcCtx, question, analysis, fc, findings, pages)
 
-	summary, err := d.writeReport(ctx, plan, analysis, fc, findings, pages)
+	budget := pageBudgetFor(plan, analysis, fc, findings, d.expectedImages(plan, findings, checkErr))
+	summary, err := d.writeReport(ctx, plan, analysis, fc, findings, pages, budget)
 	if err != nil {
 		return d.partial(ctx, plan, findings, analysis, fc, checkErr, reportFailed, err)
 	}
@@ -599,13 +600,14 @@ func (d *Driver) run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 	if summary.Confidence == "" || checkedDown(analysis, fc, checkErr) {
 		summary.Confidence = runConfidence(analysis, fc, checkErr)
 	}
-	return d.finishChecked(ctx, plan, summary, analysis, fc, findings, checkErr), nil
+	return d.finishChecked(ctx, plan, summary, analysis, fc, findings, checkErr, budget), nil
 }
 
-func (d *Driver) finishChecked(ctx context.Context, plan *Plan, summary *agent.Summary, analysis *agent.Analysis, fc *agent.FactCheckResult, findings []agent.Finding, checkErr error) *agent.ResearchResult {
+func (d *Driver) finishChecked(ctx context.Context, plan *Plan, summary *agent.Summary, analysis *agent.Analysis, fc *agent.FactCheckResult, findings []agent.Finding, checkErr error, budget pageBudget) *agent.ResearchResult {
 	var images *agent.ImageSelection
 	if plan.Report.Images {
-		images = d.selectImages(ctx, plan, summary, findings, checkErr)
+		images = d.selectImages(ctx, plan, summary, findings, checkErr, budget.imageLimit(plan.Report))
+		images.Planned = budget.images
 	}
 	return d.finish(&agent.ResearchResult{
 		Images:   images,
@@ -616,17 +618,14 @@ func (d *Driver) finishChecked(ctx context.Context, plan *Plan, summary *agent.S
 
 // writeReport is the Summarize phase: the report call on the checked
 // analysis, in the plan's shape, with the program's own sections put in.
-// Reshape runs it alone on a saved run.
+// Reshape runs it alone on a saved run. budget is what a page target
+// leaves the explanation, zero without one.
 func (d *Driver) writeReport(ctx context.Context, plan *Plan, analysis *agent.Analysis, fc *agent.FactCheckResult,
-	findings []agent.Finding, pages map[string]*pageText) (*agent.Summary, error) {
+	findings []agent.Finding, pages map[string]*pageText, budget pageBudget) (*agent.Summary, error) {
 	d.emit(Event{Type: Phase, Phase: "Summarize", Detail: "Writing the report"})
 	// The shape goes after either input, checked or prose, and is nothing
 	// for the standard report, whose input stays as it was.
-	budget := 0
-	if plan.Report.Pages > 0 {
-		budget = targetWords(plan.Report.Pages, plan, analysis, fc, findings)
-	}
-	prompt := summarizePrompt(statedQuestion(plan), analysis, fc, findings, sourcesRetrieved(findings)) + reportShape(plan.Report, budget)
+	prompt := summarizePrompt(statedQuestion(plan), analysis, fc, findings, sourcesRetrieved(findings)) + reportShape(plan.Report, budget.words)
 	summary, err := d.Agent.Summarize(d.stage(ctx, "Summarize"), prompt)
 	if err != nil {
 		return nil, err

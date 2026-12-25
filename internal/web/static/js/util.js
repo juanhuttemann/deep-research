@@ -154,13 +154,22 @@ function factCheckCounts(m) {
 }
 // pdfPagesNote is a saved run's PDF length, in drsh's own words
 // (PDFPagesNote, internal/ui/pages.go): "8 pages, about 10 asked", and why
-// it is short when that is known; "" for a run with no count.
+// it misses the target when that is known; "" for a run with no count.
 function pdfPagesNote(m) {
   const n = m && m.pdf_pages;
   if (!n) return "";
   const asked = (m.report_spec || {}).pages;
   return n + (n === 1 ? " page" : " pages") + (asked ? ", about " + asked + " asked" : "") +
-    (m.report_cut_off ? " · the report was cut off at the model's output limit" : "");
+    (m.report_cut_off ? " · the report was cut off at the model's output limit" : "") + imagePagesNote(n, asked, m.images);
+}
+// imagePagesNote is how the run's images moved its PDF off the page target
+// (imagePagesNote, internal/ui/pages.go), "" when they did not.
+function imagePagesNote(pages, asked, images) {
+  if (!asked || !images) return "";
+  const used = (images.approved || []).length, planned = images.planned || 0;
+  if (pages > asked && used > 0) return " · images take part of the pages asked";
+  if (pages < asked && used < planned) return " · room was kept for " + planned + (planned === 1 ? " image, " : " images, ") + used + " used";
+  return "";
 }
 // showPages shows the run's own PDF length; a revision's PDF, laid out
 // again, is not the one counted. activeImages overrides with the active

@@ -18,7 +18,8 @@ mostly `pages` and `timeline`; read the fields you need (for example with
 | `error` | set when a late phase failed and the report is incomplete |
 | `report_spec` | the shape the report was asked for (`format`, `words`, `pages`, `tables`); absent for the standard one |
 | `pdf_pages` | how many pages the run's `.pdf` has; absent from older runs |
-| `report_cut_off` | the provider cut the report off at its output limit: the one known reason a report is shorter than its `report_spec.pages` |
+| `report_cut_off` | the provider cut the report off at its output limit, a known reason a report is shorter than its `report_spec.pages` |
+| `images` | the report's images: `approved` (each with `file`, `caption`, `artist`, `license`), `reason` when some or all are missing, and `planned`, how many a page target kept room for: fewer approved is a known reason for a short PDF; absent with images off |
 | `analysis` | the analysis, below |
 | `fact_check` | the verification pass, below |
 | `citations` | every source: `title`, `url`, `domain`, `query`, `status` (`ok` fetched, `degraded` snippet only, `unverified` never fetched), `cited` (whether the report body references it), `reader` (what read the page: `firecrawl`, `liteparse`, `direct/3` for the built-in reader…; absent for a snippet and in older runs) |

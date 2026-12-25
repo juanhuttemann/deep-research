@@ -7,6 +7,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Fixed
 
+- With `--images on`, `--pages N` counts the images: the explanation leaves room for them and a short target allows fewer than four. The finished run says when images put the PDF over its target or fewer were used than planned. [How it works](docs/usage.md#report-length-in-pages).
 - On the terminal start screen, `/pages 10` followed by `/pages 0` leaves the report length at auto instead of bringing back `report_words` from `config.yaml`; `/words` over `report_pages` does the same.
 - Searching the docs on drsh.app finds words anywhere in a section. Text far into a long section, such as `DEEP_RESEARCH_PDF_FONT` in the configuration keys, gave no results.
 - In `drsh serve`, a report that uses "see" as a verb before a claim ID, "As we see [c2] and steam rises", keeps its "and" and reads "As we see and steam rises" instead of "As we see steam rises".

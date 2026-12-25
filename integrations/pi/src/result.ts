@@ -72,7 +72,7 @@ export interface Digest {
 	// it knows no price for the model.
 	tokens?: number;
 	cost?: number;
-	images?: { approved?: { file: string; caption: string; artist: string; license: string }[]; reason?: string };
+	images?: { approved?: { file: string; caption: string; artist: string; license: string }[]; reason?: string; planned?: number };
 }
 
 export interface OneCluster {
@@ -150,13 +150,25 @@ interface Rec {
 }
 
 // pdfNote is the PDF's length as drsh says it (PDFPagesNote,
-// internal/ui/pages.go), with the known reason a report is short of its
+// internal/ui/pages.go), with the known reasons a report misses its
 // target; undefined for a run with no count.
 function pdfNote(j: RunJSON): string | undefined {
 	const n = j.pdf_pages;
 	if (!n) return undefined;
 	const asked = j.report_spec?.pages;
-	return `${n} ${n === 1 ? "page" : "pages"}${asked ? `, about ${asked} asked` : ""}${j.report_cut_off ? " · the report was cut off at the model's output limit" : ""}`;
+	return `${n} ${n === 1 ? "page" : "pages"}${asked ? `, about ${asked} asked` : ""}${j.report_cut_off ? " · the report was cut off at the model's output limit" : ""}${imagePagesNote(n, asked, j.images)}`;
+}
+
+// imagePagesNote is how the run's images moved its PDF off the page target
+// (imagePagesNote, internal/ui/pages.go), "" when they did not. planned is
+// how many the target kept room for, absent in older runs.
+function imagePagesNote(pages: number, asked: number | undefined, images: Digest["images"]): string {
+	if (!asked || !images) return "";
+	const used = images.approved?.length ?? 0;
+	const planned = images.planned ?? 0;
+	if (pages > asked && used > 0) return " · images take part of the pages asked";
+	if (pages < asked && used < planned) return ` · room was kept for ${planned} ${planned === 1 ? "image" : "images"}, ${used} used`;
+	return "";
 }
 
 function recText(r: Rec): string {

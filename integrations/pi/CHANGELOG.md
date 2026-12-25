@@ -10,6 +10,7 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ### Fixed
 
+- A result whose PDF missed its page target because of images says so: `images take part of the pages asked`, or `room was kept for 3 images, 1 used`.
 - The plan review shows the PDF length asked for with `--pages` (`pdf about 10 pages`), on its own line under the budgets.
 
 ## [0.27.0] - 2026-12-25

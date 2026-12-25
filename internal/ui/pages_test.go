@@ -33,7 +33,11 @@ func TestPageTargetBudgetsWordsFromTheLayout(t *testing.T) {
 	plan := &Plan{Question: "How do tide pools recover after storms?"}
 	a := &agent.Analysis{Answer: "They recover within two seasons."}
 	few, many := manyFindings(3), manyFindings(50)
-	five, ten := targetWords(5, plan, a, nil, few), targetWords(10, plan, a, nil, few)
+	words := func(pages int, findings []agent.Finding) int {
+		n, _ := targetWords(pages, plan, a, nil, findings, nil)
+		return n
+	}
+	five, ten := words(5, few), words(10, few)
 	if five <= 0 || ten <= five {
 		t.Errorf("5 pages = %d words, 10 pages = %d: want more words for more pages", five, ten)
 	}
@@ -41,12 +45,12 @@ func TestPageTargetBudgetsWordsFromTheLayout(t *testing.T) {
 	if per := float64(ten-five) / 5; per < wordsPerPage()*0.8 || per > wordsPerPage()*1.2 {
 		t.Errorf("five more pages added %.0f words a page, the layout holds %.0f", per, wordsPerPage())
 	}
-	if crowded := targetWords(10, plan, a, nil, many); crowded >= ten {
+	if crowded := words(10, many); crowded >= ten {
 		t.Errorf("50 citations left %d words of 10 pages, 3 left %d: the citations take no room", crowded, ten)
 	}
 	// A target the program's sections already fill still asks for a short
 	// explanation, never none or a negative count.
-	if got := targetWords(1, plan, a, nil, manyFindings(50)); got != minPageWords {
+	if got := words(1, manyFindings(50)); got != minPageWords {
 		t.Errorf("1 page of 50 citations = %d words, want the floor %d", got, minPageWords)
 	}
 }
@@ -123,9 +127,36 @@ func TestPDFPagesNote(t *testing.T) {
 		{8, 10, false, "8 pages, about 10 asked"},
 		{4, 10, true, "4 pages, about 10 asked · the report was cut off at the model's output limit"},
 	} {
-		if got := PDFPagesNote(tc.pages, tc.asked, tc.cut); got != tc.want {
+		if got := PDFPagesNote(tc.pages, tc.asked, tc.cut, nil); got != tc.want {
 			t.Errorf("PDFPagesNote(%d, %d, %v) = %q, want %q", tc.pages, tc.asked, tc.cut, got, tc.want)
 		}
+	}
+}
+
+// Images that move the PDF off its target are named, whichever way; those
+// that do not, and a run with no target, say nothing of them.
+func TestPDFPagesNoteNamesTheImages(t *testing.T) {
+	for _, tc := range []struct {
+		pages, asked, used, planned int
+		want                        string
+	}{
+		{4, 3, 1, 1, "4 pages, about 3 asked · images take part of the pages asked"},
+		{6, 5, 1, 0, "6 pages, about 5 asked · images take part of the pages asked"},
+		{6, 5, 0, 3, "6 pages, about 5 asked"},
+		{3, 5, 1, 3, "3 pages, about 5 asked · room was kept for 3 images, 1 used"},
+		{2, 3, 0, 1, "2 pages, about 3 asked · room was kept for 1 image, 0 used"},
+		{4, 5, 3, 3, "4 pages, about 5 asked"},
+		{5, 5, 1, 3, "5 pages, about 5 asked"},
+		{6, 0, 4, 0, "6 pages"},
+	} {
+		sel := &agent.ImageSelection{Approved: make([]agent.ReportImage, tc.used), Planned: tc.planned}
+		if got := PDFPagesNote(tc.pages, tc.asked, false, sel); got != tc.want {
+			t.Errorf("%+v: note %q", tc, got)
+		}
+	}
+	cut := PDFPagesNote(3, 5, true, &agent.ImageSelection{Planned: 3})
+	if want := "3 pages, about 5 asked · the report was cut off at the model's output limit · room was kept for 3 images, 0 used"; cut != want {
+		t.Errorf("cut-off note %q, want %q", cut, want)
 	}
 }
 
@@ -138,6 +169,12 @@ func TestCardShowsThePDFPages(t *testing.T) {
 	r.RenderCard(res, 4, 100, res.Timestamp)
 	if !strings.Contains(buf.String(), "pdf  8 pages, about 10 asked · the report was cut off") {
 		t.Errorf("card lacks the pages:\n%s", buf.String())
+	}
+	buf.Reset()
+	res.PDFPages, res.Summary.CutOff, res.Images = 7, false, &agent.ImageSelection{Planned: 4}
+	r.RenderCard(res, 4, 100, res.Timestamp)
+	if !strings.Contains(buf.String(), "pdf  7 pages, about 10 asked · room was kept for 4 images, 0 used") {
+		t.Errorf("card lacks the images' reason:\n%s", buf.String())
 	}
 }
 

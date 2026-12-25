@@ -61,13 +61,18 @@ func (d *Driver) Reshape(ctx context.Context, m *Meta, spec ReportSpec) (*agent.
 	analysis.Question = statedQuestion(plan)
 	findings := m.savedFindings()
 	d.startTime, d.sources, d.domains = d.now(), m.Sources, m.Domains
-	summary, err := d.writeReport(ctx, plan, &analysis, m.FactCheck, findings, fetchedPages(findings))
+	budget := pageBudgetFor(plan, &analysis, m.FactCheck, findings, savedImageSpaces(spec, d.capturedImages))
+	summary, err := d.writeReport(ctx, plan, &analysis, m.FactCheck, findings, fetchedPages(findings), budget)
 	if err != nil {
 		return nil, err
 	}
 	summary.Confidence = cmp.Or(m.Confidence, runConfidence(&analysis, m.FactCheck, nil))
 	result := &agent.ResearchResult{Question: m.Question, Title: m.Title, Findings: findings, Analysis: &analysis,
 		FactCheck: m.FactCheck, Summary: summary, Clarifications: m.Clarifications}
+	if spec.Images {
+		result.Images = matchingImages(summary.Report, d.capturedImages, budget.imageLimit(spec))
+		result.Images.Planned = budget.images
+	}
 	// A failed report call is mended by this one; evidence too thin is not.
 	if _, why, thin := strings.Cut(m.Error, incompletePrefix); thin {
 		markIncomplete(result, why)
@@ -90,6 +95,9 @@ func Reshape(ctx context.Context, opts Options, path string, m *Meta) (RunResult
 	sink := o.buildSink(renderer, false)
 	driver := NewDriver(o.Assistant, sink, nil, 1)
 	driver.now = o.Now
+	if o.Report.Images {
+		driver.capturedImages = reshapeImages(o, path, m.Images)
+	}
 	stop := func() {}
 	switch {
 	case o.JSONL:
@@ -101,10 +109,6 @@ func Reshape(ctx context.Context, opts Options, path string, m *Meta) (RunResult
 	stop()
 	if err != nil {
 		return ended(ctx, RunResult{}, err)
-	}
-	if o.Report.Images {
-		result.Images = matchingImages(result.Summary.Report, reshapeImages(o, path, m.Images))
-		result.PDFPages = reportPages(result)
 	}
 	out := BuildMeta(result, sink.TimelineSnapshot(), m.Depth, driver.tokens, driver.sources)
 	out.ReportSpec, out.Clarifications = o.Report, m.Clarifications
