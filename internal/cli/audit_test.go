@@ -62,6 +62,81 @@ func TestAuditCommandPrintsTheRunsAudit(t *testing.T) {
 	}
 }
 
+// runAudit is drsh audit's output and error for args.
+func runAudit(args ...string) (string, error) {
+	cmd := New(func() (Deps, error) { return Deps{}, nil })
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs(append([]string{"audit"}, args...))
+	err := cmd.Execute()
+	return out.String(), err
+}
+
+// --claims and --sources reach their own section, and all is the default.
+func TestAuditCommandFilters(t *testing.T) {
+	path, m := writeAuditRun(t)
+	m.Citations = []ui.MetaCitation{
+		{Title: "Tea times", URL: "https://a.example", Status: "ok", Cited: true},
+		{Title: "Tea forum", URL: "https://b.example", Status: "degraded"},
+		{Title: "Tea shop", URL: "https://c.example", Status: "unverified"},
+	}
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const green, black = "Green tea steeps in 2 minutes.", "Black tea steeps in 1 minute."
+	for _, tc := range []struct {
+		args      []string
+		has, lack []string
+	}{
+		{nil, []string{"CLAIMS (2)", green, black, "SOURCES (3)", "Tea times", "Tea forum", "Tea shop"}, nil},
+		{[]string{"--claims", "all", "--sources", "all"}, []string{"CLAIMS (2)", green, black, "SOURCES (3)"}, nil},
+		{[]string{"--claims", "unconfirmed"}, []string{"CLAIMS (1 of 2)", black, "SOURCES (3)"}, []string{green}},
+		{[]string{"--claims", "supported"}, []string{"CLAIMS (1 of 2)", green, "SOURCES (3)"}, []string{black}},
+		{[]string{"--sources", "cited"}, []string{"CLAIMS (2)", "SOURCES (1 of 3)", "Tea times"}, []string{"Tea forum", "Tea shop"}},
+		{[]string{"--sources", "unread"}, []string{"CLAIMS (2)", "SOURCES (2 of 3)", "Tea forum", "Tea shop"}, []string{"Tea times"}},
+	} {
+		got, err := runAudit(append([]string{path}, tc.args...)...)
+		if err != nil {
+			t.Fatalf("%v: %v", tc.args, err)
+		}
+		for _, want := range tc.has {
+			if !strings.Contains(got, want) {
+				t.Errorf("%v: audit lacks %q:\n%s", tc.args, want, got)
+			}
+		}
+		for _, not := range tc.lack {
+			if strings.Contains(got, not) {
+				t.Errorf("%v: audit has %q:\n%s", tc.args, not, got)
+			}
+		}
+	}
+}
+
+// An unknown choice, or an empty one from a script's unset variable, is an
+// error that names the choices, not the whole audit.
+func TestAuditCommandRefusesAnUnknownFilter(t *testing.T) {
+	path, _ := writeAuditRun(t)
+	for _, tc := range []struct{ flag, value, want string }{
+		{"--claims", "cited", `unknown claims "cited" (want all | unconfirmed | supported)`},
+		{"--claims", "", `unknown claims "" (want all | unconfirmed | supported)`},
+		{"--sources", "supported", `unknown sources "supported" (want all | cited | unread)`},
+		{"--sources", "", `unknown sources "" (want all | cited | unread)`},
+	} {
+		out, err := runAudit(path, tc.flag, tc.value)
+		if err == nil || err.Error() != tc.want {
+			t.Errorf("%s %q: error %v, want %q", tc.flag, tc.value, err, tc.want)
+		}
+		if out != "" {
+			t.Errorf("%s %q printed an audit:\n%s", tc.flag, tc.value, out)
+		}
+	}
+}
+
 // A file that is not a run is an error, not an empty audit.
 func TestAuditCommandRefusesAMissingRun(t *testing.T) {
 	cmd := New(func() (Deps, error) { return Deps{}, nil })

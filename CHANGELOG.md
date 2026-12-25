@@ -22,6 +22,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   knowledge base. With **run again**, the same question runs with those pages
   read again. Staged pages now stay while you move between runs and the start
   screen in one tab. [How it works](docs/usage.md#serve).
+- `drsh audit` takes `--claims unconfirmed` or `supported`, and `--sources
+  cited` or `unread` (not read in full), to list only those, as the filters in
+  `drsh serve`'s Audit do. [The flags](docs/usage.md#audit).
 
 ### Fixed
 

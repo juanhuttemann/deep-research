@@ -13,11 +13,14 @@ import (
 // AuditOptions are how AuditText lays out a run's audit. Width is the
 // terminal's, 0 for none: lines are then not wrapped, so a pipe gets one
 // line per item to grep. Edited says the report on show is a saved edit,
-// which no fact-check read.
+// which no fact-check read. Claims and Sources are what to list of each, one
+// of AuditClaims and AuditSources; empty is all.
 type AuditOptions struct {
-	Width  int
-	Color  bool
-	Edited bool
+	Width   int
+	Color   bool
+	Edited  bool
+	Claims  string
+	Sources string
 }
 
 // AuditText is the serve page's Audit (renderAudit, web/static/js/audit.js) as terminal
@@ -52,10 +55,12 @@ type auditWriter struct {
 	t      Theme
 	width  int
 	edited bool
-	m      *Meta
-	a      *agent.Analysis
-	claim  map[string]int
-	stmts  []auditUnit
+	// show holds the choice for each filtered section.
+	show  AuditOptions
+	m     *Meta
+	a     *agent.Analysis
+	claim map[string]int
+	stmts []auditUnit
 }
 
 func newAuditWriter(m *Meta, o AuditOptions) *auditWriter {
@@ -63,7 +68,7 @@ func newAuditWriter(m *Meta, o AuditOptions) *auditWriter {
 	if a == nil {
 		a = &agent.Analysis{}
 	}
-	w := &auditWriter{t: Theme{Enabled: o.Color}, width: o.Width, edited: o.Edited, m: m, a: a, claim: map[string]int{}}
+	w := &auditWriter{t: Theme{Enabled: o.Color}, width: o.Width, edited: o.Edited, show: o, m: m, a: a, claim: map[string]int{}}
 	for i, c := range a.Claims {
 		if _, dup := w.claim[c.ID]; !dup {
 			w.claim[c.ID] = i + 1
@@ -106,7 +111,11 @@ func (w *auditWriter) raw(indent int, s string) {
 }
 
 func (w *auditWriter) heading(title string, n int, note string) {
-	h := w.t.bold(fmt.Sprintf("%s (%d)", title, n))
+	w.headingOf(title, strconv.Itoa(n), note)
+}
+
+func (w *auditWriter) headingOf(title, count, note string) {
+	h := w.t.bold(fmt.Sprintf("%s (%s)", title, count))
 	if note != "" {
 		h += w.t.dim(" · " + note)
 	}

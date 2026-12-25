@@ -772,6 +772,8 @@ write the report, without that image. The `.json` never changes, so its
 
 ```bash
 drsh audit reports/<run>/<run>.json
+drsh audit reports/<run>/<run>.json --claims unconfirmed
+drsh audit reports/<run>/<run>.json --sources unread
 drsh audit reports/<run>/<run>.json | grep -A3 "Contradicted"
 ```
 
@@ -781,8 +783,15 @@ verdicts and quotes, the **Sources**, the **Revisited pages** when the run
 had any ([how each went](#revisiting-pages-from-earlier-runs)), and **Further
 searches**. It is plain text, one item per line, through a pipe.
 
+`--claims` and `--sources` narrow those two sections, as the filters in
+`drsh serve`'s Audit do. The heading then says how many are listed
+(`CLAIMS (2 of 9)`), and claims keep their numbers. The counts at the top and
+the other sections stay those of the whole run.
+
 | Flag | Default | Meaning |
 |---|---|---|
+| `--claims` | `all` | `unconfirmed` lists every claim that is not supported, `supported` only those that are |
+| `--sources` | `all` | `cited` lists the sources the report cites, `unread` those not read in full (a search snippet only, or never fetched) |
 | `--no-color` | `false` | no ANSI colour |
 
 ## `list`

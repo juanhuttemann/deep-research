@@ -11,12 +11,16 @@ import (
 // verdicts and reasons, and each quote with whether it was found in the text
 // the run saved: the page's evidence inspector, for all claims at once.
 func (w *auditWriter) claims() {
-	w.heading("CLAIMS", len(w.a.Claims), "")
+	keep := claimFilters[w.show.Claims]
+	filteredHeading(w, "CLAIMS", w.a.Claims, keep)
 	if len(w.a.Claims) == 0 {
 		w.line(2, w.noClaims(), w.t.dim)
 	}
 	for i, c := range w.a.Claims {
-		w.claimBlock(i+1, c)
+		if keep.keeps(c) {
+			// Numbered in the whole list: the statements name claims by it.
+			w.claimBlock(i+1, c)
+		}
 	}
 }
 
@@ -159,8 +163,12 @@ const sourceTagWidth = 20
 // sources writes each citation with how its text was obtained and whether
 // the report cites it.
 func (w *auditWriter) sources() {
-	w.heading("SOURCES", len(w.m.Citations), "")
+	keep := sourceFilters[w.show.Sources]
+	filteredHeading(w, "SOURCES", w.m.Citations, keep)
 	for _, c := range w.m.Citations {
+		if !keep.keeps(c) {
+			continue
+		}
 		status := c.Status
 		if status == "" {
 			status = "unverified"

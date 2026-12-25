@@ -130,8 +130,10 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
   the quote marked in it, is the terminal's Claims section, every claim at
   once with each quote and whether it was found, but not the page text. The
   page filters its Claims and its Sources (`filterAudit`: unconfirmed or
-  supported, cited or not read in full); `drsh audit` has no flag for it, as
-  its text can be piped through `grep`. The
+  supported, cited or not read in full), and `drsh audit` does the same with
+  `--claims` and `--sources` (`claimFilters` and `sourceFilters`,
+  `audit_filter.go`). `/audit` takes no filter: it always prints the whole
+  audit, and `drsh audit` is the one to narrow. The
   page's Figures (how each key figure was worked out) are not in the
   terminal's audit, nor is its Time and tokens (`auditStages`, what each
   stage took and cost, its estimated dollars included, from the `.json`'s
