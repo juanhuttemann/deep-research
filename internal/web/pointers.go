@@ -81,11 +81,13 @@ func markPointers(parts []string, pair []int, drop []bool, from, to int, bracket
 // unchain drops a pointing word and its claim IDs where a conjunction joins them
 // to another pointing word, with a comma or not, "see [c2] and see ice" or "see
 // [c2], [c3], and cf. ice": with the IDs alone gone it read "see see ice", or
-// "see, and see ice". What joins the two goes too, and the second word takes
-// the first's place and its capital, "See [c2] and see ice." reading "See
-// ice.". Markup stays, so that what it wraps still pairs up. The phrases it
-// spans become one, which pointers then judges as if it were written so: "see
-// [c2], and see [c3]" is "see [c3]", and goes whole. opens is as for pointers.
+// "see, and see ice". A comma alone joins it to the same word again, "see [c2],
+// see ice", but not to another, which may be prose, "see [c2], per capita".
+// What joins the two goes too, and the second word takes the first's place and
+// its capital, "See [c2] and see ice." reading "See ice.". Markup stays, so
+// that what it wraps still pairs up. The phrases it spans become one, which
+// pointers then judges as if it were written so: "see [c2], and see [c3]" is
+// "see [c3]", and goes whole. opens is as for pointers.
 func unchain(parts []string, drop []bool, list []phrase, opens bool) []phrase {
 	for i := 0; i < len(list); {
 		last, word, next := chained(parts, list, i, i > 0 || opens)
@@ -110,9 +112,10 @@ func unchain(parts []string, drop []bool, list []phrase, opens bool) []phrase {
 }
 
 // chained is where the pointing word of phrase i, word, is joined by a
-// conjunction to another, next, both as indexes of parts, and the phrase that
-// one is in, last; word is -1 where there is none. Between the two are only
-// the first word's claim IDs, what joins them and, across phrases, commas.
+// conjunction to another, or by a comma to the same one, next, both as indexes
+// of parts, and the phrase that one is in, last; word is -1 where there is
+// none. Between the two are only the first word's claim IDs, what joins them
+// and, across phrases, commas.
 func chained(parts []string, list []phrase, i int, opens bool) (last, word, next int) {
 	words := phraseWords(parts, list[i].parts)
 	at, ids := pointerAt(parts, words, opens)
@@ -130,7 +133,8 @@ func chained(parts []string, list []phrase, i int, opens bool) (last, word, next
 		if listsIDs(parts, rest) {
 			continue
 		}
-		if n := conjunctions(parts, rest, 0); n > 0 && n < len(rest) && pointsOn(parts[rest[n]]) {
+		if n := conjunctions(parts, rest, 0); n < len(rest) && pointsOn(parts[rest[n]]) &&
+			(n > 0 || strings.EqualFold(parts[rest[n]], parts[words[at]])) {
 			return last, words[at], rest[n]
 		}
 		// The list may end in the phrase that joins it on, "see [c2], [c3] and
@@ -258,9 +262,9 @@ func pointers(parts []string, pair []int, drop []bool, list []phrase, opens, sen
 // unless the word opens a sentence (opens): there the comma is the sentence's,
 // "Per [c2], steam rises", and "Per steam rises" would say something else, so
 // the word goes with its IDs (markOpening). Another pointing word after a
-// conjunction, "see [c2], and see ice", takes the first's place before this
-// (unchain); before the same word with none, "see [c2], see ice", all of it
-// stays, and before any other the word may be prose, "(see [c2], per capita)".
+// conjunction, "see [c2], and see ice", or the same one after the comma, takes
+// the first's place before this (unchain); any other after the comma may be
+// prose, "(see [c2], per capita)", and is text as any.
 func markJoined(parts []string, drop []bool, list []phrase, opens bool) {
 	words, rest := phraseWords(parts, list[0].parts), phraseWords(parts, list[len(list)-1].parts)
 	word := slices.IndexFunc(words, func(i int) bool { return !isBracketedID(parts[i]) })
@@ -270,9 +274,6 @@ func markJoined(parts []string, drop []bool, list []phrase, opens bool) {
 	}
 	if n == 0 && opens {
 		markOpening(parts, drop, list[0].parts, rest[0])
-		return
-	}
-	if n == 0 && strings.EqualFold(parts[rest[0]], parts[words[word]]) {
 		return
 	}
 	if strings.EqualFold(parts[words[word]], "cf") {

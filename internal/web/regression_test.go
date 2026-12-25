@@ -267,6 +267,29 @@ func TestReportDropsAPointingWordJoinedToAnother(t *testing.T) {
 	}
 }
 
+// The same pointing word again after a comma, "(see [c2], see ice)", kept the
+// comma when the claim ID went and read "(see, see ice)", with citations and
+// without. The first goes with its ID and the comma, the second taking its
+// place and capital; another pointing word there may be prose and stays.
+func TestReportDropsAPointingWordRepeatedAfterAComma(t *testing.T) {
+	data, err := json.Marshal(map[string]string{"version": "1", "question": "Q?", "timestamp": "2026-01-01T00:00:00Z",
+		"report": "Water melts (see [c2], see ice) (Per [c2], per ice) (see [c2], per capita) ([Ice](https://ice.example)). Ice, cf. [c2], [c3], cf. steam."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(New(context.Background(), fstest.MapFS{"r.json": {Data: data}}, nil).Handler())
+	defer srv.Close()
+
+	for query, want := range map[string]string{
+		"":             "<p>Water melts (see ice) (Per ice) (see per capita). Ice, cf. steam.</p>\n",
+		"?citations=1": "<p>Water melts (see ice) (Per ice) (see per capita) (<a href=\"https://ice.example\">Ice</a>). Ice, cf. steam.</p>\n",
+	} {
+		if _, got := getReport(t, srv.URL, "r.json"+query); got != want {
+			t.Errorf("report%s = %q, want %q", query, got, want)
+		}
+	}
+}
+
 // A pointing word whose only object was a claim ID in brackets stayed alone when
 // the ID went, "x (see)." and a sentence "See.", with citations and without. It
 // goes with the ID, but not where text before it may have it for a verb.

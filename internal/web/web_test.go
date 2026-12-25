@@ -832,9 +832,13 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 		{"- See [c2], steam rises\n- Per [c2],  \nsteam rises", "<ul>\n<li>Steam rises</li>\n<li>Steam rises</li>\n</ul>"},
 		// A link labelled only with a claim ID keeps its label for its site's
 		// name. Another pointing word after the comma may be prose and stays with
-		// the first; only the same word again keeps the comma.
+		// the first; the same word again takes the first's place and capital.
 		{"Per [c2], [c3](https://www.ice.example/a) melts. x (see [c2], per capita) (see [c2], cf. ice) (see [c2], see ice) (Per [c2], per ice).",
-			`<p><a href="https://www.ice.example/a">ice.example</a> melts. x (see per capita) (see cf. ice) (see, see ice) (Per, per ice).</p>`},
+			`<p><a href="https://www.ice.example/a">ice.example</a> melts. x (see per capita) (see cf. ice) (see ice) (Per ice).</p>`},
+		{"x (cf. [c2], cf. ice) (see [c2], [c3], see ice) (see [c2] and [c3], see ice) (see [c2], see [c3], see ice) (ice, see [c2], see steam) (see [c2], see [c3]) (cf. [c2], CF ice). Ice, see [c2], see steam.",
+			`<p>x (cf. ice) (see ice) (see ice) (see ice) (ice, see steam) (cf. CF ice). Ice, see steam.</p>`},
+		{"See [c2], see ice. x (**see [c2]**, see ice) (see **[c2]**, *see* ice) (see [c2],  \nsee ice) (see [c2], see [Ice](https://ice.example)). As we see [c2], see ice. `(see [c2], see ice)`",
+			`<p>See ice. x (see ice) (<em>see</em> ice) (see ice) (see <a href="https://ice.example">Ice</a>). As we see, see ice. <code>(see [c2], see ice)</code></p>`},
 		// Not with other text before it, which may have it for a verb; and prose
 		// and code with no ID stay.
 		{"What we see [c2]. Smith et al. see [c2]. x (see also [c2]) (see c2) (see below).",

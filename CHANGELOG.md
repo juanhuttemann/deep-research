@@ -10,6 +10,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - `drsh kb list` can filter a folder's runs by words in the title or question (`--query`, `-q`), tier (`--mode`), confidence (`--confidence`) and blocked claims (`--blocked`), alone or with `--state`. [How it works](docs/usage.md#kb).
 - In `drsh serve`'s knowledge base, an opened source links to the run it was saved in. [How it works](docs/usage.md#serve).
 
+### Fixed
+
+- In `drsh serve`, a report that repeats "see", "per" or "cf." after a claim ID and a comma, "(see [c2], see ice)", reads "(see ice)" instead of "(see, see ice)".
+
 ## [0.77.0] - 2026-12-25
 
 ### Added
