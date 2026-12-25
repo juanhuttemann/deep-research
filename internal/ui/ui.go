@@ -132,10 +132,22 @@ type RunResult struct {
 	// terminal: what is typed at it next goes to that reader, not to a
 	// prompt opened after the run.
 	KeysHeld bool
+	// outDir and outRoot are the output directory's path and, when drsh serve
+	// holds it open, its handle, which the files were written through.
+	outDir  string
+	outRoot *os.Root
+}
+
+// Moved reports whether the files were written through a directory held open
+// whose path no longer names it: it was moved or replaced meanwhile, so the
+// result's paths point where the files are not.
+func (r RunResult) Moved() bool {
+	return r.outRoot != nil && !namesRoot(r.outDir, r.outRoot)
 }
 
 // Paths lists the artifacts that were actually written; a failed write left
-// its path empty.
+// its path empty. Once the directory Moved, they are named relative to it:
+// that is still true of them, and the serve page opens the report by it.
 func (r RunResult) Paths() []string {
 	var paths []string
 	for _, p := range append([]string{r.MDPath, r.PDFPath, r.JSONPath}, append(r.ChartPaths, r.TracePath)...) {
@@ -148,7 +160,22 @@ func (r RunResult) Paths() []string {
 			paths = append(paths, filepath.Join(filepath.Dir(r.JSONPath), im.File))
 		}
 	}
+	if len(paths) > 0 && r.Moved() {
+		return relativeTo(r.outDir, paths)
+	}
 	return paths
+}
+
+// relativeTo names each of paths, files under dir, relative to it.
+func relativeTo(dir string, paths []string) []string {
+	names := make([]string, len(paths))
+	for i, p := range paths {
+		names[i] = p
+		if rel, err := filepath.Rel(dir, p); err == nil {
+			names[i] = filepath.ToSlash(rel)
+		}
+	}
+	return names
 }
 
 // Run executes the full interactive (or headless) research experience.
@@ -198,7 +225,7 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	if plan, err = o.readyWithVision(agent.WithStage(ctx, planStage), plan, planStage, sink); err != nil {
 		return RunResult{}, err
 	}
-	res := RunResult{Plan: plan}
+	res := RunResult{Plan: plan, outDir: o.OutDir, outRoot: o.OutRoot}
 	if o.PlanOnly {
 		return res, nil
 	}

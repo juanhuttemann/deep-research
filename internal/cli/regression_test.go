@@ -36,6 +36,7 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/config"
 	"github.com/juanhuttemann/deep-research/internal/replay"
 	"github.com/juanhuttemann/deep-research/internal/setup"
+	"github.com/juanhuttemann/deep-research/internal/store"
 	"github.com/juanhuttemann/deep-research/internal/tools"
 	"github.com/juanhuttemann/deep-research/internal/ui"
 	"github.com/juanhuttemann/deep-research/internal/web"
@@ -3151,4 +3152,150 @@ type seeingStub struct {
 func (s seeingStub) VerifyVision(ctx context.Context) error { return agent.VerifyVision(ctx, s.real) }
 func (s seeingStub) InspectImage(ctx context.Context, prompt string, data []byte, mime string) (string, error) {
 	return agent.InspectImage(ctx, s.real, prompt, data, mime)
+}
+
+// movingRun is a fresh run whose reports directory moves, and is replaced,
+// at one of its steps. At the report call it notes the checkpoints then in
+// the served directory, and ends the run as its case says.
+type movingRun struct {
+	stub
+	at       string // the step that moves it: "plan" or "search"
+	move     func()
+	atReport func(ctx context.Context) error
+}
+
+func (m movingRun) Plan(ctx context.Context, q string, b agent.Breadth, a []agent.Clarification) (agent.Outline, error) {
+	if m.at == "plan" {
+		m.move()
+	}
+	return m.stub.Plan(ctx, q, b, a)
+}
+
+func (m movingRun) ResearchDetail(ctx context.Context, q string, terms []string) (*agent.ResearchDetail, error) {
+	if m.at == "search" {
+		m.move()
+	}
+	return m.stub.ResearchDetail(ctx, q, terms)
+}
+
+func (m movingRun) Summarize(ctx context.Context, prompt string) (*agent.Summary, error) {
+	if err := m.atReport(ctx); err != nil {
+		return nil, err
+	}
+	return m.stub.Summarize(ctx, prompt)
+}
+
+// A fresh run from the serve page kept its checkpoint and its report by the
+// reports path, where a resume used the directory drsh serve had opened: one
+// moved in under that path meanwhile got both, and the page could not open
+// the report. They stay in the opened directory, the replacement gets
+// nothing, and neither the done event nor the history names a path in it.
+func TestAFreshPageRunStaysInTheServedDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a directory held open cannot be renamed on Windows")
+	}
+	for _, at := range []string{"plan", "search"} {
+		for _, status := range []string{"complete", "incomplete", "cancelled"} {
+			t.Run(status+" after a move during the "+at, func(t *testing.T) { freshRunMoved(t, at, status) })
+		}
+	}
+}
+
+func freshRunMoved(t *testing.T, at, status string) {
+	base := t.TempDir()
+	reports, moved := filepath.Join(base, "reports"), filepath.Join(base, "reports.moved")
+	if err := os.Mkdir(reports, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var baseURL string
+	var once sync.Once
+	a := movingRun{at: at, move: func() {
+		once.Do(func() {
+			if err := errors.Join(os.Rename(reports, moved), os.Mkdir(reports, 0o755)); err != nil {
+				t.Error(err)
+			}
+		})
+	}, atReport: func(ctx context.Context) error {
+		if got := checkpointsIn(moved); len(got) != 1 || !replay.CheckpointLocked(got[0]) {
+			t.Errorf("checkpoints in the opened directory during the run = %v, want one, locked", got)
+		}
+		return endReportCall(ctx, baseURL, status)
+	}}
+	cfg := config.Config{DataFile: filepath.Join(base, "r.jsonl"), Config: agent.Config{ModelCallTimeout: 5 * time.Second}}
+	load := func() (Deps, error) { return Deps{Assistant: always(a), Config: cfg}, nil }
+	baseURL, waitDone := startServeWithDone(t, reports, load, webRun(load, reports, io.Discard))
+	assertPostStatus(t, baseURL, `{"question":"How do tide pools recover after storms?"}`, http.StatusAccepted)
+	done := lastDone(t, waitDone())
+
+	if done.Status != status || done.Checkpoint != "" || strings.Contains(done.Detail, reports) {
+		t.Errorf("done = %s, checkpoint %q, detail %q; want %s and no path into the replacement", done.Status, done.Checkpoint, done.Detail, status)
+	}
+	if left, err := os.ReadDir(reports); err != nil || len(left) != 0 {
+		t.Errorf("the replacement directory holds %v, %v; want nothing", left, err)
+	}
+	if kept := len(checkpointsIn(moved)) == 1; kept != (status != "complete") {
+		t.Errorf("checkpoint kept = %v after a run that ended %s", kept, status)
+	}
+	if status == "cancelled" {
+		if len(done.Artifacts) != 0 {
+			t.Errorf("artifacts = %v, want none", done.Artifacts)
+		}
+		return
+	}
+	checkMovedArtifacts(t, moved, done.Artifacts)
+	checkHistoryNamesNoReport(t, cfg.DataFile)
+	if status == "complete" {
+		assertReportServed(t, baseURL, done.Artifacts[2], "stub report")
+	}
+}
+
+func checkpointsIn(dir string) []string {
+	found, _ := filepath.Glob(filepath.Join(dir, "*.partial.json"))
+	return found
+}
+
+// endReportCall is what the report call returns for the run to end with
+// status, cancelled from the page at baseURL when that is what it is.
+func endReportCall(ctx context.Context, baseURL, status string) error {
+	switch status {
+	case "incomplete":
+		return errors.New("report call failed")
+	case "cancelled":
+		resp, err := http.Post(baseURL+"/api/cancel", "application/json", nil)
+		if err != nil {
+			return err
+		}
+		_ = resp.Body.Close()
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return nil
+}
+
+// checkHistoryNamesNoReport fails t unless the history at path holds one run,
+// with no report path.
+func checkHistoryNamesNoReport(t *testing.T, path string) {
+	t.Helper()
+	var named []string
+	_, _ = store.Open(path).Each(func(r store.ResearchResult) { named = append(named, r.JSONPath) })
+	if len(named) != 1 || named[0] != "" {
+		t.Errorf("report paths in the history = %q, want one run with none", named)
+	}
+}
+
+// checkMovedArtifacts fails t unless names are a run's report, PDF and
+// record, relative to dir, where they are.
+func checkMovedArtifacts(t *testing.T, dir string, names []string) {
+	t.Helper()
+	if len(names) != 3 {
+		t.Fatalf("artifacts = %v, want the report, the PDF and the record", names)
+	}
+	for i, ext := range []string{".md", ".pdf", ".json"} {
+		if filepath.IsAbs(names[i]) || filepath.Ext(names[i]) != ext {
+			t.Errorf("artifact %q, want a %s named relative to the served directory", names[i], ext)
+		}
+		if _, err := os.Stat(filepath.Join(dir, names[i])); err != nil {
+			t.Errorf("artifact is not in the served directory: %v", err)
+		}
+	}
 }

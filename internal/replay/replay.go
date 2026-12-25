@@ -196,9 +196,12 @@ type Recorder struct {
 	// save at a time: sub-agents record searches in parallel.
 	checkpoint string
 	lock       *CheckpointLock
-	saveMu     sync.Mutex
-	warn       func(error)
-	warned     bool
+	// root, when set, is the open directory a new checkpoint is kept in
+	// (CheckpointInRoot), whatever its path names by the time of a save.
+	root   *os.Root
+	saveMu sync.Mutex
+	warn   func(error)
+	warned bool
 	// finished are the queries already recorded whole, so a search a resume
 	// serves again from them is not recorded twice.
 	finished map[string]bool
@@ -454,7 +457,19 @@ func (r *Recorder) SetDomains(domains []string) {
 func (r *Recorder) Checkpoint(path string, warn func(error)) {
 	r.saveMu.Lock()
 	r.lock.Release()
-	r.checkpoint, r.lock, r.warn = path, nil, warn
+	r.checkpoint, r.lock, r.root, r.warn = path, nil, nil, warn
+	r.saveMu.Unlock()
+}
+
+// CheckpointInRoot is Checkpoint for a new checkpoint kept in root, a
+// directory the caller holds open and closes (drsh serve's reports
+// directory): it stays there when path's directory is moved or replaced
+// during the run. As with Checkpoint, the first save takes the lock, so a
+// run stopped before its plan leaves no lock file.
+func (r *Recorder) CheckpointInRoot(path string, root *os.Root, warn func(error)) {
+	r.saveMu.Lock()
+	r.lock.Release()
+	r.checkpoint, r.lock, r.root, r.warn = path, nil, root, warn
 	r.saveMu.Unlock()
 }
 
@@ -463,7 +478,7 @@ func (r *Recorder) Checkpoint(path string, warn func(error)) {
 func (r *Recorder) CheckpointWithLock(path string, lk *CheckpointLock, warn func(error)) {
 	r.saveMu.Lock()
 	r.lock.Release()
-	r.checkpoint, r.lock, r.warn = path, lk, warn
+	r.checkpoint, r.lock, r.root, r.warn = path, lk, nil, warn
 	r.saveMu.Unlock()
 }
 
@@ -491,6 +506,9 @@ func (r *Recorder) CheckpointExists() bool {
 	if r.lock.RootBound() {
 		return r.lock.exists()
 	}
+	if r.root != nil {
+		return false // no save took the lock, so none was written
+	}
 	_, err := os.Stat(r.checkpoint)
 	return err == nil
 }
@@ -510,15 +528,18 @@ func (r *Recorder) CheckpointPathMatches() bool {
 	return lk.pathMatches(path)
 }
 
-// ServedRoot returns the externally-owned os.Root bound to the recorder's
-// checkpoint lock (e.g. drsh serve's open reports root), or nil otherwise.
+// ServedRoot returns the externally-owned os.Root the recorder's checkpoint is
+// kept in (e.g. drsh serve's open reports root), or nil otherwise.
 func (r *Recorder) ServedRoot() *os.Root {
 	if r == nil {
 		return nil
 	}
 	r.saveMu.Lock()
-	lk := r.lock
+	lk, root := r.lock, r.root
 	r.saveMu.Unlock()
+	if root != nil {
+		return root
+	}
 	return lk.ServedRoot()
 }
 
@@ -572,7 +593,7 @@ func (r *Recorder) save() {
 		return
 	}
 	if r.lock == nil {
-		lk, err := LockCheckpoint(r.checkpoint)
+		lk, err := r.lockNew()
 		if err != nil {
 			r.warnOnce(err)
 			return
@@ -586,6 +607,14 @@ func (r *Recorder) save() {
 	if err != nil {
 		r.warnOnce(err)
 	}
+}
+
+// lockNew takes the lock of a checkpoint not yet written.
+func (r *Recorder) lockNew() (*CheckpointLock, error) {
+	if r.root != nil {
+		return LockCheckpointInRoot(r.root, filepath.Base(r.checkpoint))
+	}
+	return LockCheckpoint(r.checkpoint)
 }
 
 func (r *Recorder) warnOnce(err error) {

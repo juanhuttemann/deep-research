@@ -1097,9 +1097,10 @@ func (s *Server) claim(req Request) (runCtx context.Context, release func(), cod
 		runCtx = context.WithValue(ctx, checkpointLockKey{}, held)
 	}
 	// Every launch but a resume, whose checkpoint lock holds the directory
-	// already: a reshape saves there, and a planning launch saves the
-	// reader's answers there when the plan fails. Held by path, those could
-	// land in a directory moved in under the reports path meanwhile.
+	// already: a run keeps its checkpoint and its report there, a reshape
+	// saves there, and a planning launch saves the reader's answers there
+	// when the plan fails. Held by path, those could land in a directory
+	// moved in under the reports path meanwhile.
 	if req.Resume == "" && s.root != nil {
 		runCtx = context.WithValue(runCtx, servedRootKey{}, s.root)
 	}

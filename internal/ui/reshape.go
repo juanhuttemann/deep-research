@@ -113,7 +113,8 @@ func Reshape(ctx context.Context, opts Options, path string, m *Meta) (RunResult
 	// findings, whose order the .json does not keep.
 	out.Pages, out.Passages = m.Pages, m.Passages
 	out.ReshapedFrom = &ReshapeSource{Run: RunName(path), ID: RunID(m), Failed: strings.HasPrefix(m.Error, reportFailed)}
-	res := RunResult{Report: result, Plan: &Plan{Question: m.Question, Title: m.Title, Depth: DepthMode{Key: m.Depth}, Report: o.Report}}
+	res := RunResult{Report: result, Plan: &Plan{Question: m.Question, Title: m.Title, Depth: DepthMode{Key: m.Depth}, Report: o.Report},
+		outDir: o.OutDir, outRoot: o.OutRoot}
 	res.MDPath, res.PDFPath, res.JSONPath, res.ChartPaths = o.writeArtifacts(result, out)
 	if !o.JSONL && !o.Quiet {
 		renderer.RenderCard(result, driver.sources, driver.tokens, driver.startTime)

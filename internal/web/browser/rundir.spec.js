@@ -74,9 +74,10 @@ test("a saved edit of a run in its folder offers the edit's files from that fold
   expect(await downloads(links)).toEqual([stem + ".r1.md", stem + ".r1.pdf", null]);
 });
 
-test("a run that just finished is opened by its name in its folder, from the paths its done line gives", async ({ page }) => {
+// Relative once the reports directory was moved: its path names no such file.
+for (const [paths, reports] of [["paths", "/home/someone/reports/"], ["names relative to a moved reports directory", ""]]) test("a run that just finished is opened by its name in its folder, from the " + paths + " its done line gives", async ({ page }) => {
   const asked = await serve(page);
-  const at = new Date(Date.now() + 5000).toISOString(), dir = "/home/someone/reports/" + stem + "/";
+  const at = new Date(Date.now() + 5000).toISOString(), dir = reports + stem + "/";
   await page.evaluate(([t, d, s]) => {
     handle({ type: "start", time: t, question: "How do tide pools recover?" });
     handle({ type: "done", time: t, status: "complete", artifacts: [d + s + ".md", d + s + ".pdf", d + s + ".json"] });

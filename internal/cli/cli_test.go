@@ -932,7 +932,9 @@ func TestServeLockFollowsOpenRootAfterDirReplacement(t *testing.T) {
 	// the replacement dir's checkpoint/lock stay untouched, and the same server
 	// serves the completed report.
 	assertPostStatus(t, baseURL, `{"resume":"`+name+`"}`, http.StatusAccepted)
-	jsonName := doneArtifactJSON(t, waitDone())
+	out := waitDone()
+	jsonName := doneArtifactJSON(t, out)
+	checkMovedArtifacts(t, moved, lastDone(t, out).Artifacts)
 
 	origCP := filepath.Join(moved, name)
 	assertNotExist(t, origCP, checkpointLockPath(origCP))

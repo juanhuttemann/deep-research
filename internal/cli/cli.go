@@ -1454,8 +1454,8 @@ func saveUnplanned(cmd *cobra.Command, rec *replay.Recorder, question string, re
 }
 
 // servedRoot is the reports directory drsh serve opened for this run: the
-// resumed checkpoint's, or the one its launch carries. A launch that is not
-// a resume holds no checkpoint lock, and its answers were saved by a path
+// one its checkpoint is kept in, or the one its launch carries. A step that
+// stops at the plan keeps no checkpoint, and its answers were saved by a path
 // that can come to name another directory while the planner is called.
 func servedRoot(cmd *cobra.Command, rec *replay.Recorder) *os.Root {
 	if root := rec.ServedRoot(); root != nil {
@@ -1643,7 +1643,13 @@ func deliver(cmd *cobra.Command, d Deps, res ui.RunResult, save, printed bool) e
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: research produced no findings; the search agent returned nothing usable\n")
 	}
 	if save {
-		if err := saveRun(d, result, absPath(res.JSONPath), runDepth(res)); err != nil {
+		// A path into the directory that replaced the served one is another
+		// run's or no file at all: the history then names none.
+		path := absPath(res.JSONPath)
+		if res.Moved() {
+			path = ""
+		}
+		if err := saveRun(d, result, path, runDepth(res)); err != nil {
 			fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not save result: %v\n", err)
 		}
 	}
@@ -1889,6 +1895,8 @@ func instrument(cmd *cobra.Command, a agent.Assistant, st *start, planOnly bool,
 			lk := st.lock
 			st.lock = nil
 			rec.CheckpointWithLock(path, lk, warn)
+		} else if root := web.ServedRoot(cmd.Context()); root != nil {
+			rec.CheckpointInRoot(path, root, warn)
 		} else {
 			rec.Checkpoint(path, warn)
 		}
@@ -1904,8 +1912,12 @@ func checkpointPath(cmd *cobra.Command, st start) string {
 		return st.resume
 	}
 	reports, _ := cmd.Flags().GetString("reports")
-	if err := os.MkdirAll(reports, 0o755); err != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %v\n", err)
+	// drsh serve holds its directory open: making one at a path it was moved
+	// from would only leave an empty directory there.
+	if web.ServedRoot(cmd.Context()) == nil {
+		if err := os.MkdirAll(reports, 0o755); err != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %v\n", err)
+		}
 	}
 	id, _, _ := strings.Cut(store.NewID(), "-")
 	return filepath.Join(reports, ui.Stem(st.question)+"."+id+".partial.json")

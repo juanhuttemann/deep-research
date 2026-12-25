@@ -504,6 +504,10 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
   `--resume` file, if any; `answers` is the saved clarifying answers' file
   when the plan step failed. Validation errors end on it too; an unknown
   flag may not.
+- For a run started on `serve`'s page whose reports directory was moved or
+  replaced meanwhile, `artifacts` lists the files relative to the directory
+  the server opened (`<name>/<name>.json`), where they are saved, and
+  `checkpoint` is empty: resume it from the page.
 - The exit status is non-zero for `incomplete` and `failed`.
 - SIGINT or SIGTERM cancels, writes `done`, then exits by that signal; a
   second signal ends it at once.

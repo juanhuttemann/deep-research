@@ -46,6 +46,13 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   could be missing from it. The page looks the same.
 - A Hebrew or Arabic list item copied from the PDF keeps the space after its
   bullet or number, which used to be joined to the first word.
+- A new run started in `drsh serve` keeps its checkpoint and report in the
+  reports directory the server opened. If that directory was moved or replaced
+  during the run, they used to go into whatever directory now had its name,
+  and the page could not open the report. For new, resumed and reshaped runs
+  alike, the `done` event's `artifacts` then names the files relative to the
+  opened directory, and `drsh list` shows the run without a report path,
+  instead of both giving a path where the files are not.
 
 ## [0.76.0] - 2026-12-24
 

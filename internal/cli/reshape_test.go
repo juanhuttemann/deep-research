@@ -427,8 +427,10 @@ func TestWebReshapeStaysInTheServedDirectory(t *testing.T) {
 	load := func() (Deps, error) { return deps, nil }
 	baseURL, waitDone := startServeWithDone(t, reports, load, webRun(load, reports, io.Discard))
 	assertPostStatus(t, baseURL, `{"reshape":"`+filepath.Base(path)+`"}`, http.StatusAccepted)
-	name := doneArtifactJSON(t, waitDone())
+	out := waitDone()
+	name := doneArtifactJSON(t, out)
 	assertReportServed(t, baseURL, name, "Rewritten in place.")
+	checkMovedArtifacts(t, moved, lastDone(t, out).Artifacts)
 	if files, err := os.ReadDir(reports); err != nil || len(files) != 0 {
 		t.Errorf("the new directory holds %v, %v; want nothing", files, err)
 	}
