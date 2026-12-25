@@ -1048,6 +1048,30 @@ func TestSettingsCommandArgsSetTheirValue(t *testing.T) {
 	}
 }
 
+// The Pi extension shows the caps a run takes, and asks before an agent's cap
+// above them: `drsh settings` named neither, set or not.
+func TestSettingsCommandPrintsTheConfiguredCaps(t *testing.T) {
+	for _, b := range []agent.Budget{{}, {MaxTokens: 40000, MaxCostUSD: 0.5}} {
+		cmd := New(func() (Deps, error) { return Deps{Config: config.Config{Config: agent.Config{Budget: b}}}, nil })
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetArgs([]string{"settings"})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		var got struct {
+			MaxTokens  *int64   `json:"max_tokens"`
+			MaxCostUSD *float64 `json:"max_cost_usd"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.MaxTokens == nil || got.MaxCostUSD == nil || *got.MaxTokens != b.MaxTokens || *got.MaxCostUSD != b.MaxCostUSD {
+			t.Errorf("caps %+v printed as %s", b, out.String()[max(0, out.Len()-120):])
+		}
+	}
+}
+
 // blockAt is a stub that stops at the plan call (before a checkpoint can
 // exist) or at the first search (after it), until the run is cancelled.
 type blockAt struct {

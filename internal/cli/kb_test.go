@@ -477,6 +477,7 @@ func TestHelperSchemasIgnoredInDecodeAndHead(t *testing.T) {
 		"empty answers":               `{"answers":[]}`,
 		"instruction answer":          `{"answers":[{"answer":"focus on alpine valleys"}]}`,
 		"drsh settings":               string(settingsJSON),
+		"drsh settings with caps":     strings.TrimSuffix(string(settingsJSON), "}") + `,"max_tokens":40000,"max_cost_usd":0.5}`,
 	}
 	for name, data := range ignored {
 		if _, err := decodeRun([]byte(data)); !errors.Is(err, kb.ErrIgnored) {
@@ -499,6 +500,8 @@ func TestHelperSchemasIgnoredInDecodeAndHead(t *testing.T) {
 		"cost only":                  `{"cost":{"name":"Clarify"}}`,
 		"empty settings":             `{"settings":[],"search_source":"searxng"}`,
 		"settings unknown key":       `{"settings":[{"foo":"bar"}],"search_source":"searxng"}`,
+		"settings cap not a number":  strings.TrimSuffix(string(settingsJSON), "}") + `,"max_tokens":"many"}`,
+		"settings null cap":          strings.TrimSuffix(string(settingsJSON), "}") + `,"max_cost_usd":null}`,
 		"empty object":               `{}`,
 	}
 	for name, data := range notIgnored {

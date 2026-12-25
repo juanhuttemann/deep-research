@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clip, maxAnswerChars, newRunArgs, planRunArgs, resumeArgs } from "../src/args.ts";
+import { clip, maxAnswerChars, newRunArgs, planRunArgs, refineArgs, resumeArgs } from "../src/args.ts";
 import { settings } from "./helpers.ts";
 
 const s = settings();
@@ -20,6 +20,22 @@ test("each stage's command line", () => {
 test("a plan or a checkpoint carries its own settings", () => {
 	assert.deepEqual(planRunArgs("/r/plan.json", "/r"), ["--jsonl", "--reports=/r", "--plan=/r/plan.json"]);
 	assert.deepEqual(resumeArgs("/r/x.partial.json", "/r"), ["--jsonl", "--reports=/r", "--resume=/r/x.partial.json"]);
+});
+
+// drsh keeps a cap on no plan and no checkpoint: a step not given it ran
+// uncapped.
+test("the spending caps go to every step", () => {
+	const caps = { max_tokens: 40000, max_cost_usd: 0.5 };
+	const want = ["--max-tokens=40000", "--max-cost-usd=0.5"];
+	const given = (args: string[]) => args.filter((a) => a.startsWith("--max-"));
+	for (const stage of ["clarify", "plan", "run"] as const) {
+		assert.deepEqual(given(newRunArgs(s, { ...run, caps }, "/r", stage)), want, stage);
+	}
+	assert.deepEqual(given(planRunArgs("/r/plan.json", "/r", false, caps)), want);
+	assert.deepEqual(given(refineArgs("/r/plan.json", "/r", "more", caps)), want);
+	assert.deepEqual(given(resumeArgs("/r/x.partial.json", "/r", caps)), want);
+	// 0 keeps the configured cap, as no flag does.
+	assert.deepEqual(given(newRunArgs(s, { ...run, caps: { max_tokens: 0 } }, "/r", "run")), []);
 });
 
 test("a setting drsh does not know is refused, not dropped", () => {

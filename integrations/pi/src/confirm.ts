@@ -36,7 +36,7 @@ export function requestsConfirmationChange(text: string): boolean {
 
 // askExceptions goes under the picker's title: what startScreen asks about
 // at every value, "Don't ask me" too.
-export const askExceptions = "Whatever you pick, it asks before reading earlier runs' pages again, using a model you didn't choose, or going deeper than your default depth.";
+export const askExceptions = "Whatever you pick, it asks before reading earlier runs' pages again, using a model you didn't choose, going deeper than your default depth, or raising a spending cap you configured.";
 
 // askHelp is each value's line in the picker, after its label.
 export const askHelp: Record<AskFirst, string> = {
@@ -109,6 +109,9 @@ export interface Call {
 	revisit: boolean;
 	// otherModel: the agent named a model other than the user's choice.
 	otherModel: boolean;
+	// raisesCap: the agent gave a spending cap above the user's configured
+	// one, or one drsh could not say.
+	raisesCap: boolean;
 	// confirm is the call's confirm_settings; false is the user asking to
 	// skip the start screen.
 	confirm: boolean;
@@ -123,12 +126,14 @@ export interface Screens {
 
 // startScreen decides whether a call shows the start screen. Whatever the
 // setting, it shows for what the user has not approved: pages to read
-// again, a model they did not choose, a depth above their default.
+// again, a model they did not choose, a depth above their default, a
+// spending cap above their configured one.
 export function startScreen(c: Call): Screens {
 	const reasons: string[] = [];
 	if (c.revisit) reasons.push("pages to read again");
 	if (c.otherModel) reasons.push("a model other than the user's");
 	if (heavier(c.depth, c.configured)) reasons.push(`a depth above the user's default (${c.configured})`);
+	if (c.raisesCap) reasons.push("a spending cap above the user's configured one");
 	const wouldSkip = skips(c.setting, c.depth) || !c.confirm;
 	return { start: !wouldSkip || reasons.length > 0, reasons: wouldSkip ? reasons : [] };
 }

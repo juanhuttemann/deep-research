@@ -8,6 +8,18 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- A run's spending caps can be seen and set from Pi: "max tokens" and "max
+  cost" on the settings screen, `--max-tokens` and `--max-cost-usd` on
+  `/research`, and `max_tokens` and `max_cost_usd` when you ask the agent for a
+  cap. They cover the questions, the plan and the run, and a run resumed in the
+  same session keeps them. An agent's cap above the one you configured shows the
+  settings screen first.
+- Pi says when a dollar cap cannot stop a run: drsh does not know the price of
+  Pi's models, so only max tokens can stop a run on one. The settings screen, the
+  run's view and the agent's result say so.
+
 ## [0.24.0] - 2026-12-24
 
 ### Added

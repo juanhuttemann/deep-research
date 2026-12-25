@@ -17,6 +17,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
   incomplete runs, alone or with the search, over every saved run and not only
   the 50 listed. `GET /api/runs` takes them as `mode`, `confidence`, `blocked`
   and `incomplete`. [How it works](docs/usage.md#serve).
+- `drsh settings` prints the configured spending caps as `max_tokens` and
+  `max_cost_usd`, `0` for none.
 
 ### Fixed
 

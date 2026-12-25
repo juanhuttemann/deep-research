@@ -134,6 +134,9 @@ export interface RunState {
 	// by resource: what the run sends at once now. A lowered limit slows the
 	// run, and unsaid it read as one that had stalled.
 	throttles?: Record<string, string>;
+	// capNote is drsh's word that the run's dollar cap may not stop it (the
+	// "unpriced-cap" event, sent before any model call).
+	capNote?: string;
 }
 
 export function initialState(): RunState {
@@ -263,7 +266,8 @@ export function reduce(s: RunState, e: DrshEvent): RunState {
 			spent(s, e);
 			break;
 		case "info":
-			if (e.transient && e.detail) s.status = e.detail.split("\n")[0];
+			if (e.code === "unpriced-cap") s.capNote = e.detail;
+			else if (e.transient && e.detail) s.status = e.detail.split("\n")[0];
 			else if (e.phase === "Fact-Check" && e.detail && !agentLog.test(e.detail)) s.checked = note(s.checked, e.detail.split("\n")[0]);
 			break;
 		case "error": {

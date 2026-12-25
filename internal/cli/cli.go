@@ -427,6 +427,7 @@ func validateDoctorFlags(cmd *cobra.Command, only, pdf string, domains bool) err
 // tiers, counts or the instant bundle to drift. search_source is where
 // searches go (agent.Config.SearchSource), read from the configuration: the
 // extension decides its local-search offer from it without a query.
+// max_tokens and max_cost_usd are the configured spending caps, 0 for none.
 func settingsCmd(load func() (Deps, error)) *cobra.Command {
 	return &cobra.Command{
 		Use:   "settings",
@@ -444,7 +445,10 @@ func settingsCmd(load func() (Deps, error)) *cobra.Command {
 				SearchSource string       `json:"search_source"`
 				// The engines asked when that one fails (search_fallback).
 				SearchFallback []string `json:"search_fallback,omitempty"`
-			}{ui.Settings(defaultSettings(d.Config)), d.Config.SearchSource(), d.Config.Fallbacks()})
+				MaxTokens      int64    `json:"max_tokens"`
+				MaxCostUSD     float64  `json:"max_cost_usd"`
+			}{ui.Settings(defaultSettings(d.Config)), d.Config.SearchSource(), d.Config.Fallbacks(),
+				d.Config.Budget.MaxTokens, d.Config.Budget.MaxCostUSD})
 		},
 	}
 }

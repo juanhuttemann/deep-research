@@ -239,6 +239,7 @@ export function progressLines(d: ResearchDetails, t: Theme, now = Date.now(), o:
 	for (const e of s.errors.slice(-2)) {
 		lines.push(t.fg("error", `! ${oneLine(e, 110)}`));
 	}
+	if (s.capNote) lines.push(t.fg("warning", `! ${s.capNote}`));
 	// Model calls first, as drsh's terminal and page show them.
 	for (const r of ["model", "search"]) {
 		const line = s.throttles?.[r];

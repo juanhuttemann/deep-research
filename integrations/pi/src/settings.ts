@@ -4,6 +4,8 @@
 // a setting added there shows up in Pi as a tool parameter, a /research
 // flag and a row on the settings screen without a change to this package.
 
+import { capList, readCap, type Caps } from "./caps.ts";
+
 export interface SettingOption {
 	value: string;
 	label: string;
@@ -200,15 +202,16 @@ export function describe(s: Setting): string {
 export interface CommandArgs {
 	values: Record<string, string>;
 	domains: string[];
+	caps: Caps;
 	question: string;
 }
 
 // parseCommandArgs reads `/research --topics 3 --follow-ups off --domains a,b
-// question words`. A flag is a setting key or its CLI flag; the rest is the
-// question.
+// --max-tokens 40000 question words`. A flag is a setting key or its CLI
+// flag, the sites or a spending cap; the rest is the question.
 export function parseCommandArgs(settings: Setting[], input: string): CommandArgs {
 	const words = input.trim().split(/\s+/).filter(Boolean);
-	const out: CommandArgs = { values: {}, domains: [], question: "" };
+	const out: CommandArgs = { values: {}, domains: [], caps: {}, question: "" };
 	const rest: string[] = [];
 	for (let i = 0; i < words.length; i++) {
 		const w = words[i];
@@ -235,9 +238,18 @@ export function parseCommandArgs(settings: Setting[], input: string): CommandArg
 			out.domains.push(...v.split(",").map((d) => d.trim()).filter(Boolean));
 			continue;
 		}
+		const cap = capList.find((c) => c.flag === name);
+		if (cap) {
+			try {
+				out.caps[cap.key] = readCap(cap, v);
+			} catch (err) {
+				throw new Error(`--${name}: ${(err as Error).message}`);
+			}
+			continue;
+		}
 		const s = settings.find((x) => x.key === name || x.flag === name);
 		if (!s) {
-			throw new Error(`unknown option --${name}; the options are ${settings.map((x) => `--${x.key}`).join(", ")}, --domains`);
+			throw new Error(`unknown option --${name}; the options are ${settings.map((x) => `--${x.key}`).join(", ")}, --domains, ${capList.map((c) => `--${c.flag}`).join(", ")}`);
 		}
 		const value = s.choices.find((o) => o.label === v && o.value !== v)?.value ?? v;
 		if (!accepts(s, value)) {
@@ -289,6 +301,8 @@ export function completions(settings: Setting[], prefix: string): Completion[] {
 	const head = before ? `${before} ` : "";
 	const prev = words[words.length - 2] ?? "";
 	if (prev.startsWith("--")) {
+		// A cap is an amount to type: no choices, and no flag in its place.
+		if (capList.some((c) => c.flag === prev.slice(2))) return [];
 		// Named by its flag, a setting takes no value to complete: its choices
 		// there would read inverted (see flagValue).
 		const s = settings.find((x) => x.key === prev.slice(2));
@@ -301,6 +315,7 @@ export function completions(settings: Setting[], prefix: string): Completion[] {
 	if (last.startsWith("-") || last === "") {
 		const opts = settings.map((s) => ({ value: `${head}--${s.key} `, label: `--${s.key}`, description: s.label }));
 		opts.push({ value: `${head}--domains `, label: "--domains", description: "research only these sites (comma-separated)" });
+		opts.push(...capList.map((c) => ({ value: `${head}--${c.flag} `, label: `--${c.flag}`, description: `${c.label}: ${c.want}` })));
 		return opts.filter((o) => o.label.startsWith(last || "--"));
 	}
 	return [];

@@ -461,5 +461,7 @@
       "flag": "effort"
     }
   ],
-  "search_source": "hosted"
+  "search_source": "hosted",
+  "max_tokens": 0,
+  "max_cost_usd": 0
 }

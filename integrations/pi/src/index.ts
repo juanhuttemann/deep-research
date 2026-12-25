@@ -17,6 +17,7 @@ import { Type, type TSchema } from "typebox";
 import { Refs, kbArgs, readKB, rereadPositions, rereadTargets, shownPages, searchText, showText, type KBRequest, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
 import { askChoices, askDefault, askExceptions, askHelp, askLabels, footerLabels, readAskFirst, requestsConfirmationChange, skips, startScreen, stepAskFirst, writeAskFirst, type AskFirst } from "./confirm.ts";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, maxRevisits, type Answer, type NewRun } from "./args.ts";
+import { capList, capsFromParams, capValue, capWords, parseCaps, raisesCap, readCap, setCaps, unpricedCap, type Caps } from "./caps.ts";
 import { startBridge, type Bridge } from "./bridge.ts";
 import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, runInstaller } from "./install.ts";
 import type { Question } from "./events.ts";
@@ -243,6 +244,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		throw Object.assign(new Error("drsh was not found"), { code: "ENOENT" });
 	};
 	let settings: Setting[] = [];
+	// configuredCaps are the spending caps drsh is configured with, read with
+	// its settings; empty from a drsh too old to say them.
+	let configuredCaps: Caps = {};
 	let loadError = "";
 	// missing is set while drsh could not be found at all, the case its
 	// installer is offered for; a drsh that fails is not reinstalled.
@@ -353,6 +357,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				throw new Error(old ? `drsh is too old for this extension: run \`drsh update\`. (${r.stderr.trim()})` : r.stderr.trim() || `drsh settings exited ${r.code}`);
 			}
 			settings = parseSettings(r.stdout);
+			configuredCaps = parseCaps(r.stdout);
 			loadError = "";
 			missing = false;
 			// Wherever drsh first answers (the session's start, /research,
@@ -365,6 +370,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			// stand-in, ensureDrsh and the rest would take them for a drsh
 			// that works.
 			settings = [];
+			configuredCaps = {};
 			missing = e.code === "ENOENT";
 			loadError = missing ? `drsh was not found${binOverride ? ` (${binOverride})` : ""}.\n${installHelp}` : e.message;
 			throw new Error(loadError);
@@ -445,7 +451,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		// Stopped while it ran: nothing is handed over, and the run that
 		// waited ends as stopped.
 		if (signal?.aborted) return undefined;
-		const piModel = o.named !== undefined || choice.kind !== "drsh";
+		const piModel = onPiModel(o.named);
 		handOff(ctx, setupPrompt(bin(), { version, searchOnly: hasSearchOnly(version), piModel }, then));
 		return "setup";
 	}
@@ -682,6 +688,12 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			);
 		}
 		return { model, label };
+	}
+
+	// onPiModel says whether a run, on named or else the user's choice, is
+	// answered by one of Pi's models, whose price drsh does not know.
+	function onPiModel(named: string | undefined): boolean {
+		return named !== undefined || choice.kind !== "drsh";
 	}
 
 	// defaultModelLabel is the model a run gets with none named: the
@@ -956,9 +968,17 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			throw new Error("The selected research model does not accept image input. Choose a vision model or turn images off.");
 		}
 		const reports = await newReportsDir(req.kind === "new" ? req.run.question : "resume");
+		// A checkpoint carries no caps: a resumed run keeps those of the run
+		// that saved it, where this session has it.
+		const caps = setCaps(req.kind === "new" ? req.run.caps : savedRun(ctx, req.checkpoint)?.caps);
+		const capped: Request = req.kind === "resume" ? { ...req, caps } : req;
 		const { value, bridge } = await withEndpoint(ctx, model, signal, (env) =>
-			research({ bin: bin(), settings: s, env, signal, reports, model: label, req, hooks }),
+			research({ bin: bin(), settings: s, env, signal, reports, model: label, req: capped, hooks }),
 		);
+		if (value.record && Object.keys(caps).length) value.record.caps = caps;
+		// The run did not have the limit the user may think it had.
+		const note = value.details.state?.capNote;
+		if (note) value.text = `Tell the user about their spending cap: ${note}.\n\n${value.text}`;
 		if (!bridge) value.details.usage = ownUsage(value.details);
 		if (value.record && modelName) value.record.model = modelName;
 		// A resume drsh reported nothing of (stopped before it launched, or
@@ -1001,7 +1021,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			confirm_settings: Type.Optional(
 				Type.Boolean({
 					description:
-						"With Pi's UI the user confirms the question and settings on a start screen, unless their setting lets this run start without asking. Set false only when the user asks to skip that screen. Pages to revisit, a model other than the user's, or a depth above their default still show it. No effect without a UI.",
+						"With Pi's UI the user confirms the question and settings on a start screen, unless their setting lets this run start without asking. Set false only when the user asks to skip that screen. Pages to revisit, a model other than the user's, a depth above their default, or a spending cap above their configured one still show it. No effect without a UI.",
 				}),
 			),
 			trace: Type.Optional(Type.Boolean({ description: "Also write a trace of every search result and model phase, for comparing models later." })),
@@ -1016,6 +1036,14 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				Type.String({ description: "provider/id of a Pi model to research with. Leave unset: the user's /research-model choice, else the current model." }),
 			),
 		};
+		const capped = "Set it only when the user asks for a cap. 0 or unset keeps the user's configured cap.";
+		props.max_tokens = Type.Optional(Type.Integer({ minimum: 0, description: `Stop the run's model calls once it has used this many tokens, and deliver what it gathered. ${capped}` }));
+		props.max_cost_usd = Type.Optional(
+			Type.Number({
+				minimum: 0,
+				description: `Stop the run's model calls once its estimated cost reaches this many US dollars, and deliver what it gathered. It cannot stop a run on one of Pi's models, whose price drsh does not know: offer max_tokens there. ${capped}`,
+			}),
+		);
 		for (const x of s) {
 			const description = describe(x);
 			props[paramName(x.key)] = Type.Optional(
@@ -1033,6 +1061,10 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		// changed the file and not the link. The model is looked up by the
 		// file (canonical).
 		if (typeof p.resume === "string" && p.resume) {
+			// Not dropped in silence: the caller would take the run for capped.
+			if (Object.keys(capsFromParams(p)).length) {
+				throw new Error("resume takes no other parameter: leave max_tokens and max_cost_usd unset, and the run keeps the caps it was started with in this session, else the configured ones");
+			}
 			return { kind: "resume", checkpoint: p.resume };
 		}
 		const question = typeof p.question === "string" ? p.question.trim() : "";
@@ -1042,6 +1074,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const answers = Array.isArray(p.answers) ? (p.answers as Answer[]) : undefined;
 		if (answers) checkAnswers(answers);
 		// The short names research_kb search gave stand for their capture IDs.
+		const caps = capsFromParams(p);
 		const revisit = Array.isArray(p.revisit)
 			? (p.revisit as unknown[]).filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => refs.resolve(x))
 			: [];
@@ -1054,6 +1087,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				domains: Array.isArray(p.domains) ? (p.domains as string[]) : undefined,
 				answers: answers ? { questions: [], answers } : undefined,
 				trace: p.trace === true,
+				...(Object.keys(caps).length ? { caps } : {}),
 				...(revisit.length ? { revisit, kb: reportsRoot() } : {}),
 			},
 			// Reviewed unless the user asked to skip it, as /research always
@@ -1203,6 +1237,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			configured: s.find((x) => x.key === "mode")?.value ?? "",
 			revisit: (run.revisit?.length ?? 0) > 0 || o.reread.requested.length > 0 || o.reread.asked,
 			otherModel: model !== undefined && model !== defaultModelLabel(ctx),
+			raisesCap: raisesCap(run.caps, configuredCaps),
 			confirm: o.confirm,
 		});
 		return { start: screens.start, setting, bySetting: skips(setting, depth), skipsAt: (d: string) => skips(setting, d) };
@@ -1216,7 +1251,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const mode = s.find((x) => x.key === "mode");
 		const depth = depthOf(s, run.values);
 		const on = [`${mode ? valueLabel(mode, depth) : depth} depth`, `on ${result.details.model ?? "the user's default model"}`];
-		const used = [...planBudget(u.plan), ...givenSettings(s, run, u.plan !== undefined)];
+		const used = [...planBudget(u.plan), ...givenSettings(s, run, u.plan !== undefined), ...capWords(run.caps)];
 		if (run.domains?.length) used.push(`only ${run.domains.join(", ")}`);
 		const why = u.bySetting ? `the user's setting "${askLabels[u.setting]}"` : "the user asked to skip the start screen";
 		return `This run started without asking the user first (${why}): ${on.join(", ")}${used.length ? `, with ${used.join(", ")}` : ""}. Tell the user it ran without asking and that they can change when research asks first with /research-confirm or by asking you to open the confirmation picker.\n\n`;
@@ -1382,6 +1417,11 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			.filter((x) => a[paramName(x.key)] !== undefined)
 			.map((x) => `${x.label} ${valueLabel(x, String(a[paramName(x.key)]))}`);
 		if (Array.isArray(a.domains) && a.domains.length) given.push(`on ${a.domains.join(", ")}`);
+		// Drawn from the arguments as they stream in, before any check.
+		for (const c of capList) {
+			const n = a[c.key];
+			if (typeof n === "number" && n > 0) given.push(`${c.label} ${c.show(n)}`);
+		}
 		return new Text(title + theme.fg("accent", String(a.question ?? "")) + (given.length ? theme.fg("muted", ` [${given.join(", ")}]`) : ""), 0, 0);
 	}
 
@@ -1674,7 +1714,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			else if (!offeredPages.some((p) => p.id === id)) offeredPages.push(page);
 		}
 		const chosen = await settingsScreen(ctx, s, {
-			question: run.question, values: run.values, domains: run.domains ?? [], suggested, model, signal,
+			question: run.question, values: run.values, domains: run.domains ?? [], caps: run.caps ?? {}, suggested, model, signal,
 			revisit: selected, offeredPages, query: found?.query, requested, wantsReread, agentRun,
 		});
 		if (!chosen) return undefined;
@@ -1687,7 +1727,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		// questions for a subject the user had just changed.
 		const answers = chosen.question === run.question ? run.answers : undefined;
 		return {
-			run: { ...run, question: chosen.question, values: chosen.values, domains: chosen.domains.length ? chosen.domains : undefined, answers, ...revisit },
+			run: { ...run, question: chosen.question, values: chosen.values, domains: chosen.domains.length ? chosen.domains : undefined, caps: Object.keys(chosen.caps).length ? chosen.caps : undefined, answers, ...revisit },
 			model: chosen.model,
 			added: chosen.revisit.filter((p) => !run.revisit?.includes(p.id)),
 		};
@@ -1698,7 +1738,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// may be the wrong project's too), then the settings, then the model
 	// that answers the run: the agent can name one, and a run on a model the
 	// user never saw failed, or spent on it, with nothing on the screen to
-	// say which. Last, so the settings keep their rows.
+	// say which. After the settings, so they keep their rows, with the
+	// spending caps between.
 	// ←/→ step a setting through its choices in place; Enter opens its full
 	// option list (the question's, an editor), and the cursor comes back to
 	// that row. A row the depth holds (instant) is not changed under it, as
@@ -1712,6 +1753,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			question: string;
 			values: Record<string, string>;
 			domains: string[];
+			caps: Caps;
 			suggested: Record<string, string>;
 			model: string | undefined;
 			signal: AbortSignal;
@@ -1722,8 +1764,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			wantsReread: boolean;
 			agentRun: boolean;
 		},
-	): Promise<{ question: string; values: Record<string, string>; domains: string[]; model: string | undefined; revisit: Page[] } | undefined> {
-		let { question, values, domains, model, revisit } = o;
+	): Promise<{ question: string; values: Record<string, string>; domains: string[]; caps: Caps; model: string | undefined; revisit: Page[] } | undefined> {
+		let { question, values, domains, caps, model, revisit } = o;
+		const capsTouched = new Set<string>();
 		let revisitTouched = false;
 		// The pages the user can tick: the agent's, then the last search's.
 		const candidates = [...o.revisit, ...o.offeredPages.filter((p) => !o.revisit.some((q) => q.id === p.id))];
@@ -1742,7 +1785,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const sitesRow = o.domains.length ? 1 : -1;
 		const revisitRow = candidates.length ? (sitesRow > 0 ? 2 : 1) : -1;
 		const head = 1 + (sitesRow > 0 ? 1 : 0) + (revisitRow > 0 ? 1 : 0);
-		const modelRow = head + s.length;
+		const capsRow = head + s.length;
+		const modelRow = capsRow + capList.length;
 		const askRow = o.agentRun ? modelRow + 1 : -1;
 		const revisitText = () => {
 			const n = revisit.length;
@@ -1763,15 +1807,23 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			// is the row's, the agent's beside it.
 			return eff[x.key] === asked ? `${row} · agent` : `${row} · agent asked ${valueLabel(x, asked)}`;
 		};
+		// unenforced is a dollar cap in force that cannot stop the run: said on
+		// its row, which is on the screen wherever the cursor is.
+		const unenforced = () => ((caps.max_cost_usd || configuredCaps.max_cost_usd) ?? 0) > 0 && onPiModel(model);
+		const capRow = (c: (typeof capList)[number]) => {
+			const agent = o.agentRun && o.caps[c.key] && !capsTouched.has(c.key) ? " · agent" : "";
+			return `${c.label}: ${capValue(c, caps, configuredCaps)}${agent}${c.key === "max_cost_usd" && unenforced() ? " · cannot stop a run on this model" : ""}`;
+		};
 		const rows = () => {
 			const eff = effective(s, values);
 			// The row on one line; the question goes to drsh as typed.
 			const top = [`question: ${question.replace(/\s+/g, " ")}`];
 			if (sitesRow > 0) top.push(`sites: ${domains.join(", ") || "any (restriction removed)"}`);
 			if (revisitRow > 0) top.push(revisitText());
-			return [...top, ...s.map((x) => settingRow(x, eff)), modelText(), ...(o.agentRun ? [`ask before running: ${askLabels[askFirst()]}`] : [])];
+			return [...top, ...s.map((x) => settingRow(x, eff)), ...capList.map(capRow), modelText(), ...(o.agentRun ? [`ask before running: ${askLabels[askFirst()]}`] : [])];
 		};
-		const setting = (row: number) => (row >= head && row < modelRow ? s[row - head] : undefined);
+		const setting = (row: number) => (row >= head && row < capsRow ? s[row - head] : undefined);
+		const cap = (row: number) => (row >= capsRow && row < modelRow ? capList[row - capsRow] : undefined);
 		// heldWhy is why x cannot change now, or undefined when it can.
 		const heldWhy = (x: Setting) => {
 			if (implied(s, values)[x.key] === undefined) return undefined;
@@ -1787,6 +1839,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			if (row === askRow) return "Applies to future agent research in every session: changes save immediately";
 			if (row === modelRow) return "The model that answers the run's calls, through Pi: Enter to pick another for this run";
 			if (row === revisitRow) return "Pages from earlier runs the run reads again, live, before searching: Enter to choose which. Start approves the ones ticked";
+			const c = cap(row);
+			if (c) return `${c.help}: Enter to change it${c.key === "max_cost_usd" && unenforced() ? `. ${unpricedCap}` : ""}`;
 			if (!x) return "The only sites the run reads: Enter to change them, one per line, or empty them for any site";
 			const v = effective(s, values)[x.key];
 			const note = x.choices.find((c) => c.value === v)?.note;
@@ -1860,7 +1914,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 					ctx.ui.notify(bad, "warning");
 					continue;
 				}
-				return { question, values, domains, model, revisit };
+				return { question, values, domains, caps: setCaps(caps), model, revisit };
 			}
 			if (pick.row === askRow && o.agentRun) {
 				await pickAskFirst(ctx, false, o.signal);
@@ -1889,6 +1943,15 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				if (text !== undefined) domains = text.split(/[\s,]+/).filter(Boolean);
 				continue;
 			}
+			const c = cap(pick.row);
+			if (c) {
+				const n = await editCap(ctx, c, caps[c.key], o.signal);
+				if (n !== undefined) {
+					caps = { ...caps, [c.key]: n };
+					capsTouched.add(c.key);
+				}
+				continue;
+			}
 			// A select answered with something not on it (an RPC client).
 			const x = setting(pick.row);
 			if (!x) continue;
@@ -1902,6 +1965,21 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			const opts = x.choices.map((c) => `${c.label}${c.note ? ` — ${c.note}` : ""}`);
 			const v = await ctx.ui.select(`${x.label}: ${x.help}`, opts, { signal: o.signal });
 			if (v !== undefined) choose(x, x.choices[opts.indexOf(v)].value);
+		}
+	}
+
+	// editCap is the cap the user typed, 0 for the configured one; undefined
+	// when the editor was closed or the amount is none drsh takes.
+	async function editCap(ctx: ExtensionContext, c: (typeof capList)[number], now: number | undefined, signal: AbortSignal): Promise<number | undefined> {
+		const was = configuredCaps[c.key];
+		const back = was === undefined ? "the configured cap" : was > 0 ? `the configured ${c.show(was)}` : "no cap";
+		const text = await editText(ctx, `${c.label}: ${c.want} (empty or 0: ${back})`, now ? String(now) : "", signal);
+		if (text === undefined) return undefined;
+		try {
+			return text.trim() ? readCap(c, text) : 0;
+		} catch (err) {
+			ctx.ui.notify(`${c.label}: ${(err as Error).message}; nothing was changed`, "warning");
+			return undefined;
 		}
 	}
 
@@ -2109,13 +2187,13 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		// started now, it would search with what was just found wanting.
 		// The options typed with it go too: the run made then is the one asked.
 		// Called off while the search engines refuse, it ends here.
-		if (await offerLocalSearch(ctx, abort.signal, `Then call deep_research with these arguments: ${JSON.stringify({ question, ...toParams(s, parsed.values), ...(parsed.domains.length ? { domains: parsed.domains } : {}) })}`)) return;
+		if (await offerLocalSearch(ctx, abort.signal, `Then call deep_research with these arguments: ${JSON.stringify({ question, ...toParams(s, parsed.values), ...(parsed.domains.length ? { domains: parsed.domains } : {}), ...setCaps(parsed.caps) })}`)) return;
 		if (abort.signal.aborted) return;
-		let run: NewRun = { question, values: parsed.values, domains: parsed.domains };
+		let run: NewRun = { question, values: parsed.values, domains: parsed.domains, caps: parsed.caps };
 		let model: string | undefined;
 		// Flags typed with the command are the user's own choice: no screen
 		// to confirm them.
-		if (Object.keys(parsed.values).length === 0 && parsed.domains.length === 0) {
+		if (Object.keys(parsed.values).length === 0 && parsed.domains.length === 0 && Object.keys(parsed.caps).length === 0) {
 			const confirmed = await confirmRun(ctx, s, run, {}, undefined, abort.signal);
 			if (!confirmed) return;
 			({ run, model } = confirmed);

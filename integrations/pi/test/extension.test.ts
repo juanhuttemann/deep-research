@@ -7,6 +7,7 @@ import { Agent, type AgentTool } from "@earendil-works/pi-agent-core";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import { getKeybindings, visibleWidth } from "@earendil-works/pi-tui";
 import { initTheme, type Theme } from "@earendil-works/pi-coding-agent";
+import { capList } from "../src/caps.ts";
 import type { SettingsMenu } from "../src/menu.ts";
 import { outcomeLines, type ResearchDetails } from "../src/render.ts";
 import { implied, step, valueLabel } from "../src/settings.ts";
@@ -2993,7 +2994,7 @@ async function asking(ask: string | undefined, env: Record<string, string>, run:
 	}
 }
 
-const askExceptions = "Whatever you pick, it asks before reading earlier runs' pages again, using a model you didn't choose, or going deeper than your default depth.";
+const askExceptions = "Whatever you pick, it asks before reading earlier runs' pages again, using a model you didn't choose, going deeper than your default depth, or raising a spending cap you configured.";
 const firstAskTitle = `When Pi's agent researches something, when should it ask you first?\n${askExceptions}`;
 const askTitle = `When the agent's research asks you first\n${askExceptions}`;
 const askFile = (dir: string) => join(dir, "config", "deep-research-pi", "ask-first.json");
@@ -3071,7 +3072,7 @@ test("arrows change the agent confirmation row on the terminal settings screen",
 		ctx.mode = "tui";
 		ctx.ui.custom = async (factory: any) => new Promise((resolve) => {
 			const menu = factory(undefined, plain, getKeybindings(), resolve) as SettingsMenu;
-			for (let i = 0; i < settings().length + 3; i++) menu.handleInput("\x1b[B");
+			for (let i = 0; i < settings().length + capList.length + 3; i++) menu.handleInput("\x1b[B");
 			assert.match(menu.render(110).join("\n"), /ask before running: Always ask me/);
 			assert.match(menu.render(110).join("\n"), /Applies to future agent research in every session/);
 			menu.handleInput("\x1b[C");
@@ -3350,13 +3351,13 @@ test("a clarification finishing after a branch change leaves no pending cost the
 
 // make pi supplies a binary built from the tree, as for the bridge tests.
 const capDrsh = process.env.DRSH_BIN || resolve(here, "../../../drsh");
-test("answered Pi research stops when clarification and planning together reach the token cap", { skip: !existsSync(capDrsh) }, async () => {
+for (const from of ["config", "call"] as const) test(`answered Pi research stops when clarification and planning together reach the ${from}'s token cap`, { skip: !existsSync(capDrsh) }, async () => {
 	const dir = mkdtempSync(join(tmpdir(), "pi-dr-clarify-cap-"));
 	try {
 		await withEnv({
 			DEEP_RESEARCH_CONFIG_DIR: join(dir, "config"), DEEP_RESEARCH_DATA_FILE: join(dir, "history.jsonl"),
 			DEEP_RESEARCH_PI_RUNS: join(dir, "runs"), XDG_CACHE_HOME: join(dir, "cache"),
-			DEEP_RESEARCH_SEARCH_ENGINE: "off", SEARXNG_URL: "off", DEEP_RESEARCH_MAX_TOKENS: "150", DEEP_RESEARCH_MAX_COST_USD: "0",
+			DEEP_RESEARCH_SEARCH_ENGINE: "off", SEARXNG_URL: "off", DEEP_RESEARCH_MAX_TOKENS: from === "config" ? "150" : "0", DEEP_RESEARCH_MAX_COST_USD: "0",
 		}, async () => {
 			const f = await load(capDrsh);
 			const calls: Call[] = [];
@@ -3366,13 +3367,15 @@ test("answered Pi research stops when clarification and planning together reach 
 					? { text: JSON.stringify({ questions: [{ text: "Which workload?", options: ["HTTP requests", "WebSocket connections"] }] }) }
 					: { text: JSON.stringify({ sub_topics: [{ name: "Benchmarks", query: "workload benchmarks" }] }) }, calls),
 			} };
-			const params = { question: "How do web servers compare?", model: `${model.provider}/${model.id}`, mode: "quick", clarify: "auto" };
+			const params = { question: "How do web servers compare?", model: `${model.provider}/${model.id}`, mode: "quick", clarify: "auto", ...(from === "call" ? { max_tokens: 150, max_cost_usd: 0.5 } : {}) };
 			const asked = await research(f, ctx, params);
 			assert.match(asked.content[0].text, /Which workload\?/);
 			assert.equal(calls.length, 1);
 			const result = await research(f, ctx, { ...params, answers: [{ question: "Which workload?", answer: "HTTP requests" }] });
 			assert.equal(result.details.outcome.status, "failed");
 			assert.match(result.content[0].text, /240 tokens used, max_tokens is 150/);
+			// The real drsh's word for the bridge: no price for a Pi model.
+			assert.equal(/only max_tokens can stop the run/.test(result.content[0].text), from === "call");
 			assert.equal(calls.length, 2, "only clarification and planning may call the model");
 		});
 	} finally {
@@ -3528,5 +3531,150 @@ test("a run on a Pi model never takes drsh's count beside the bridge's", async (
 		assert.equal(r.details.outcome.status, "complete");
 		assert.equal(r.details.usage, undefined);
 		assert.equal(r.usage.totalTokens, 0, "the bridge's own count");
+	});
+});
+
+// stepsIn is the command lines a run gave drsh, without the lookups.
+function stepsIn(log: string): string[][] {
+	return readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]).filter((a) => a[0] === "--jsonl");
+}
+const capFlags = (a: string[]) => a.filter((x) => x.startsWith("--max-"));
+
+// capsRun loads the extension on a fresh log and hands f both.
+async function capsRun(env: Record<string, string>, f: (x: Awaited<ReturnType<typeof load>>, log: string) => Promise<void>): Promise<void> {
+	const dir = mkdtempSync(join(tmpdir(), "pi-dr-caps-"));
+	const log = join(dir, "args.log");
+	writeFileSync(log, "");
+	try {
+		await withEnv({ DEEP_RESEARCH_PI_RUNS: join(dir, "runs"), FAKE_LOG: log, FAKE_QUESTIONS: "none", ...env }, async () => f(await load(fakeDrsh), log));
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+// screenCtx answers the settings screen from picks, one a screen, then
+// Start; the caps' editor from typed. screens are the rows of each.
+function screenCtx(base: object, picks: string[], typed: string[] = []) {
+	const screens: string[][] = [];
+	const titles: string[] = [];
+	const ctx = {
+		...base,
+		hasUI: true,
+		mode: "rpc",
+		ui: {
+			...(base as { ui: object }).ui,
+			theme: plain,
+			input: async () => "a question",
+			editor: async (title: string) => {
+				titles.push(title);
+				return typed.shift();
+			},
+			select: async (title: string, options: string[]) => {
+				if (title !== "deep-research settings") return "▶ Run this plan";
+				screens.push(options);
+				const want = picks.shift();
+				return want === undefined ? "▶ Start" : options.find((o) => o.startsWith(want));
+			},
+		},
+	};
+	return { ctx, screens, titles };
+}
+const capRows = (screen: string[]) => screen.filter((r) => r.startsWith("max "));
+
+test("deep_research passes its caps to every step, and says a dollar cap cannot stop the run", async () => {
+	await capsRun({}, async (f, log) => {
+		const tool = f.tools.get("deep_research")!;
+		assert.ok("max_tokens" in tool.parameters.properties && "max_cost_usd" in tool.parameters.properties);
+		const { ctx, screens } = screenCtx(f.ctx, []);
+		const r = await tool.execute("1", { question: "q", max_tokens: 40000, max_cost_usd: 0.5 }, undefined, undefined, ctx);
+		assert.equal(r.details.outcome.status, "complete");
+		assert.deepEqual(capRows(screens[0]), ["max tokens: 40000 · agent", "max cost: $0.50 · agent"]);
+		const steps = stepsIn(log);
+		assert.equal(steps.length, 3, "clarify, plan, run");
+		for (const a of steps) assert.deepEqual(capFlags(a), ["--max-tokens=40000", "--max-cost-usd=0.5"], a.join(" "));
+		assert.match(r.content[0].text, /^Tell the user about their spending cap: max_cost_usd is set, but .*only max_tokens can stop the run/);
+	});
+});
+
+test("the settings screen shows the configured caps, and sets, refuses and clears one", async () => {
+	await capsRun({ FAKE_MAX_TOKENS: "90000" }, async (f, log) => {
+		const { ctx, screens, titles } = screenCtx(f.ctx, ["max tokens", "max tokens", "max tokens", "max cost"], ["40000", "lots", "", "$0.50"]);
+		await f.tools.get("deep_research")!.execute("1", { question: "q" }, undefined, undefined, ctx);
+		assert.deepEqual(screens.map((x) => capRows(x)[0]), [
+			"max tokens: 90000 (configured)",
+			"max tokens: 40000",
+			"max tokens: 40000",
+			"max tokens: 90000 (configured)",
+			"max tokens: 90000 (configured)",
+		]);
+		assert.match(titles[0], /empty or 0: the configured 90000/);
+		assert.ok(f.notes.some((n) => /"lots" is not a whole number of tokens.*nothing was changed/.test(n)), f.notes.join("\n"));
+		assert.equal(capRows(screens[4])[1], "max cost: $0.50");
+		for (const a of stepsIn(log)) assert.deepEqual(capFlags(a), ["--max-cost-usd=0.5"]);
+	});
+});
+
+test("a drsh that does not print its caps has them shown as configured", async () => {
+	await capsRun({ FAKE_CAPS: "none" }, async (f) => {
+		const { ctx, screens } = screenCtx(f.ctx, []);
+		await f.tools.get("deep_research")!.execute("1", { question: "q" }, undefined, undefined, ctx);
+		assert.deepEqual(capRows(screens[0]), ["max tokens: as configured", "max cost: as configured"]);
+	});
+});
+
+test("the settings screen says a dollar cap cannot stop a run on a Pi model", async () => {
+	await capsRun({ FAKE_MAX_COST: "2" }, async (f) => {
+		const { ctx, screens } = screenCtx(f.ctx, []);
+		const reg = { find: () => model, hasConfiguredAuth: () => true, streamSimple: fakeStream(() => ({ text: "x" })) };
+		await f.tools.get("deep_research")!.execute("1", { question: "q", model: "testprov/test-model" }, undefined, undefined, { ...ctx, modelRegistry: reg });
+		assert.equal(capRows(screens[0])[1], "max cost: $2.00 (configured) · cannot stop a run on this model");
+	});
+});
+
+test("caps typed with /research skip the settings screen and reach every step", async () => {
+	await capsRun({}, async (f, log) => {
+		const { ctx, screens } = screenCtx(f.ctx, []);
+		const sent = new Promise<void>((r) => (f.pi.sendMessage = () => r()));
+		await f.commands.get("research")!.handler("--max-tokens 40000 --max-cost-usd 0.50 why do tides differ?", ctx);
+		await sent;
+		assert.equal(screens.length, 0);
+		const steps = stepsIn(log);
+		assert.equal(steps.length, 3);
+		for (const a of steps) assert.deepEqual(capFlags(a), ["--max-tokens=40000", "--max-cost-usd=0.5"]);
+	});
+});
+
+// The agent could spend past a limit the user had set, unasked.
+test("an agent's cap above the configured one opens the settings screen, confirm_settings false or not", async () => {
+	await capsRun({ FAKE_MAX_TOKENS: "50000" }, async (f) => {
+		const tool = f.tools.get("deep_research")!;
+		const above = screenCtx(f.ctx, []);
+		await tool.execute("1", { question: "q", mode: "quick", max_tokens: 60000, confirm_settings: false }, undefined, undefined, above.ctx);
+		assert.equal(above.screens.length, 1, "above it: asked");
+		const under = screenCtx(f.ctx, []);
+		const r = await tool.execute("2", { question: "q", mode: "quick", max_tokens: 40000 }, undefined, undefined, under.ctx);
+		assert.equal(under.screens.length, 0, "under it: started");
+		assert.match(r.content[0].text, /started without asking[^\n]*max tokens 40000/);
+	});
+});
+
+// A checkpoint carries no caps: resumed without them, a capped run went on
+// with none.
+test("a resumed run keeps the caps it was started with, and takes none of its own", async () => {
+	await capsRun({}, async (f, log) => {
+		const tool = f.tools.get("deep_research")!;
+		const abort = new AbortController();
+		const onUpdate = (u: { details: ResearchDetails }) => {
+			if (u.details.state?.phase === "Research") abort.abort();
+		};
+		const stopped = await withEnv({ FAKE_HANG: "1" }, () => tool.execute("1", { question: "q", answers: [], max_tokens: 40000 }, abort.signal, onUpdate, f.ctx));
+		const { checkpoint } = stopped.details.outcome;
+		assert.ok(checkpoint, JSON.stringify(stopped.details.outcome));
+		await assert.rejects(tool.execute("2", { resume: checkpoint, max_tokens: 5 }, undefined, undefined, f.ctx), /leave max_tokens and max_cost_usd unset/);
+		await tool.execute("3", { resume: checkpoint }, undefined, undefined, f.ctx);
+		assert.deepEqual(capFlags(stepsIn(log).at(-1)!), ["--max-tokens=40000"]);
+		// One this session did not run has only the configured caps.
+		await tool.execute("4", { resume: "/elsewhere/x.partial.json" }, undefined, undefined, f.ctx);
+		assert.deepEqual(capFlags(stepsIn(log).at(-1)!), []);
 	});
 });

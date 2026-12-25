@@ -234,6 +234,9 @@ stderr. `/api/info` carries it as `cost_note`, and what a dollar
 cap would be warned with, set or not, as `cost_cap_note`; the page shows it as
 soon as one is typed.
 
+The [Pi extension](../integrations/pi/README.md#spending-caps) sets the caps for
+its runs too.
+
 ### Report length in pages
 
 `--pages N` asks for a PDF of about N pages, citations included. Before the
@@ -540,7 +543,8 @@ Searches and scraping send no heartbeat; silence alone doesn't mean a hang.
 `max` and `min`. `search_source` is `off`, `public_searxng`,
 `configured_searxng`, `configured_degoog`, `configured_openserp`, `hosted` or
 `invalid`; with a `search_fallback` it is the first engine's, and
-`search_fallback` lists the others in order. Programs should offer settings from
+`search_fallback` lists the others in order. `max_tokens` and `max_cost_usd`
+are the configured [spending caps](#spending-caps), `0` for none. Programs should offer settings from
 this list, not a copy.
 
 [`integrations/pi`](../integrations/pi/README.md) is a [Pi](https://pi.dev)

@@ -25,7 +25,7 @@ iex (irm https://drsh.app/install.ps1)
 ```
 
 It needs drsh 0.30.0 or newer, 0.44.0 to search earlier runs or read their
-pages again, and 0.46.0 to refine a plan.
+pages again, 0.46.0 to refine a plan, and 0.63.0 to cap a run's spending.
 
 ## Use
 
@@ -80,6 +80,26 @@ fact-checked. The depth's help says what a run does at each depth.
 | `/research-confirm` | Picks when a run the agent starts asks you first. |
 | `/research-kb query` | Searches what earlier runs saved. Also `show <id>` and `check <question>`. |
 | `/research-doctor` | Checks the model, search and the scraper. |
+
+## Spending caps
+
+A cap stops a run's model calls once it is reached, and the run delivers what
+it gathered, marked incomplete. Set one for a run in any of these ways:
+
+- the **max tokens** and **max cost** rows of the settings screen. Enter
+  changes one; empty or `0` goes back to the cap in drsh's `config.yaml`,
+  which the row shows;
+- `/research --max-tokens 40000 --max-cost-usd 0.50 question`;
+- asking Pi for it: "research X with at most 40000 tokens".
+
+A cap covers the clarifying questions, the plan, changes to it and the run. A
+run resumed in the session that started it keeps its caps; one from another
+session goes by your configured caps.
+
+**The dollar cap cannot stop a run on one of Pi's models**, the default: drsh
+does not know their price. Use max tokens there. The settings screen, the run's
+view and Pi's answer say so. On drsh's own model (`/research-model`) it works
+when drsh knows the model's price.
 
 ## Resuming a stopped run
 
@@ -136,7 +156,9 @@ The settings screen still comes first, whatever you picked, when the run:
 
 - reads pages from earlier runs again (you approve each one there);
 - uses a model the agent named that is not your `/research-model` choice;
-- goes deeper than your default depth.
+- goes deeper than your default depth;
+- has a spending cap the agent set above the one you configured (or your drsh
+  is too old to say what you configured).
 
 `/research` always shows the settings screen. If you ask the agent to skip
 the settings screen or the plan review for a run, it can do that for that

@@ -782,6 +782,7 @@ var helperKeys = map[string]bool{
 	"question": true, "sub_topics": true, "depth": true, "report": true,
 	"questions": true, "answers": true, "cost": true,
 	"settings": true, "search_source": true, "search_fallback": true,
+	"max_tokens": true, "max_cost_usd": true,
 }
 
 // isHelperObject reports whether a JSON object matches a known drsh helper
@@ -834,7 +835,8 @@ func isHelperClarified(seen map[string]bool, raw map[string]json.RawMessage) boo
 }
 
 func isHelperSettings(seen map[string]bool, raw map[string]json.RawMessage) bool {
-	if !seen["settings"] || !seen["search_source"] || !onlyKeys(seen, "settings", "search_source", "search_fallback") {
+	if !seen["settings"] || !seen["search_source"] || !onlyKeys(seen, "settings", "search_source", "search_fallback", "max_tokens", "max_cost_usd") ||
+		!numbersOrAbsent(raw, "max_tokens", "max_cost_usd") {
 		return false
 	}
 	var fallback []string
@@ -851,6 +853,17 @@ func isHelperSettings(seen map[string]bool, raw map[string]json.RawMessage) bool
 	}
 	for _, s := range list {
 		if strings.TrimSpace(s.Key) == "" {
+			return false
+		}
+	}
+	return true
+}
+
+// numbersOrAbsent reports whether each of keys that raw has is a number.
+func numbersOrAbsent(raw map[string]json.RawMessage, keys ...string) bool {
+	for _, k := range keys {
+		var n *float64
+		if v, ok := raw[k]; ok && (json.Unmarshal(v, &n) != nil || n == nil) {
 			return false
 		}
 	}

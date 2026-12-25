@@ -69,11 +69,12 @@ test("depths are weighed instant, quick, standard, deep, not in drsh's menu orde
 });
 
 test("the start screen comes back for what the user has not approved, whatever the setting", () => {
-	const base: Call = { setting: "never", depth: "quick", configured: "standard", revisit: false, otherModel: false, confirm: true };
+	const base: Call = { setting: "never", depth: "quick", configured: "standard", revisit: false, otherModel: false, raisesCap: false, confirm: true };
 	assert.deepEqual(startScreen(base), { start: false, reasons: [] });
 	assert.equal(startScreen({ ...base, revisit: true }).start, true);
 	assert.equal(startScreen({ ...base, otherModel: true }).start, true);
 	assert.equal(startScreen({ ...base, depth: "deep" }).start, true);
+	assert.equal(startScreen({ ...base, raisesCap: true, confirm: false }).start, true);
 	assert.match(startScreen({ ...base, depth: "deep" }).reasons.join(), /depth above the user's default \(standard\)/);
 	// confirm_settings false skips it on "Always ask me", but not past those.
 	assert.equal(startScreen({ ...base, setting: "always", confirm: false }).start, false);

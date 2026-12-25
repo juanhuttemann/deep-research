@@ -2,6 +2,7 @@
 // CLI's (internal/cli/cli.go): --resume and --plan carry their own question
 // and settings, so they take none of the others.
 
+import { capArgs, type Caps } from "./caps.ts";
 import { settingArg, type Setting } from "./settings.ts";
 import type { Question } from "./events.ts";
 
@@ -52,6 +53,8 @@ export interface NewRun {
 	question: string;
 	values: Record<string, string>;
 	domains?: string[];
+	// caps are the run's spending caps, given to each of its steps.
+	caps?: Caps;
 	answers?: Clarified;
 	trace?: boolean;
 	// revisit are the capture IDs (drsh kb search) of pages from earlier
@@ -94,6 +97,7 @@ export function newRunArgs(settings: Setting[], r: NewRun, reports: string, stag
 	if (r.domains?.length) {
 		args.push(`--domains=${r.domains.join(",")}`);
 	}
+	args.push(...capArgs(r.caps));
 	if (stage === "clarify") {
 		args.push("--clarify-only");
 		return args;
@@ -115,17 +119,18 @@ export function newRunArgs(settings: Setting[], r: NewRun, reports: string, stag
 	return args;
 }
 
-// planRunArgs runs a plan written by --plan-only, edited or not.
-export function planRunArgs(planFile: string, reports: string, trace?: boolean): string[] {
-	return [...common(reports), `--plan=${planFile}`, ...(trace ? ["--trace"] : [])];
+// planRunArgs runs a plan written by --plan-only, edited or not. A plan
+// carries what it cost, not the caps it was made under.
+export function planRunArgs(planFile: string, reports: string, trace?: boolean, caps?: Caps): string[] {
+	return [...common(reports), `--plan=${planFile}`, ...capArgs(caps), ...(trace ? ["--trace"] : [])];
 }
 
 // refineArgs change a plan as asked, in words, and stop at the new plan.
-export function refineArgs(planFile: string, reports: string, text: string): string[] {
-	return [...common(reports), `--plan=${planFile}`, `--refine=${text}`];
+export function refineArgs(planFile: string, reports: string, text: string, caps?: Caps): string[] {
+	return [...common(reports), `--plan=${planFile}`, `--refine=${text}`, ...capArgs(caps)];
 }
 
-// resumeArgs continues a run from its checkpoint.
-export function resumeArgs(checkpoint: string, reports: string): string[] {
-	return [...common(reports), `--resume=${checkpoint}`];
+// resumeArgs continues a run from its checkpoint, which carries no caps.
+export function resumeArgs(checkpoint: string, reports: string, caps?: Caps): string[] {
+	return [...common(reports), `--resume=${checkpoint}`, ...capArgs(caps)];
 }

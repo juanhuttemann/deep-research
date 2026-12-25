@@ -6,6 +6,7 @@
 import { existsSync } from "node:fs";
 import { lstat, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { Caps } from "./caps.ts";
 import { newRunArgs, planRunArgs, refineArgs, resumeArgs, type Answer, type NewRun } from "./args.ts";
 import { initialState, reduce, type Question } from "./events.ts";
 import type { ResearchDetails } from "./render.ts";
@@ -13,7 +14,7 @@ import { content, digest, type Digest, type Outcome } from "./result.ts";
 import { runJsonl, type JsonlResult } from "./runner.ts";
 import type { Setting } from "./settings.ts";
 
-export type Request = { kind: "new"; run: NewRun; review: boolean } | { kind: "resume"; checkpoint: string };
+export type Request = { kind: "new"; run: NewRun; review: boolean } | { kind: "resume"; checkpoint: string; caps?: Caps };
 
 export interface Hooks {
 	update(d: ResearchDetails): void;
@@ -62,6 +63,9 @@ export interface RunRecord {
 	// resume goes on it, not on the default, another provider or price tier
 	// than the user confirmed.
 	model?: string;
+	// caps are the spending caps the run was given: its checkpoint has none,
+	// and resumed without them it ran uncapped.
+	caps?: Caps;
 	// checkpointFile is checkpoint through any symlink, as it was when the
 	// run ended: what a resume's checkpoint is matched to.
 	checkpointFile?: string;
@@ -248,7 +252,7 @@ async function refine(c: Call, details: ResearchDetails, plan: unknown, text: st
 		await writeFile(file, JSON.stringify(plan, null, 2));
 		enter(details, "plan");
 		c.hooks.update(details);
-		const r = await stage(c, details, refineArgs(file, c.reports, text));
+		const r = await stage(c, details, refineArgs(file, c.reports, text, c.req.kind === "new" ? c.req.run.caps : undefined));
 		if (r.done?.status === "complete" && r.plan) return { plan: r.plan };
 		// The change's calls were billed though it made no plan.
 		const kept = r.cost === undefined ? {} : { kept: { ...(plan as object), cost: r.cost } };
@@ -266,7 +270,7 @@ async function refine(c: Call, details: ResearchDetails, plan: unknown, text: st
 async function withPlan(c: Call, run: NewRun, plan: unknown): Promise<string[]> {
 	const file = join(c.reports, "plan.json");
 	await writeFile(file, JSON.stringify(plan, null, 2));
-	return planRunArgs(file, c.reports, run.trace);
+	return planRunArgs(file, c.reports, run.trace, run.caps);
 }
 
 async function readJSON(path: string | undefined): Promise<unknown> {
@@ -430,7 +434,7 @@ export async function research(c: Call): Promise<Result> {
 	const details: ResearchDetails = { question: await questionOf(c.req), model: c.model, stage: "run" };
 	let args: string[];
 	if (c.req.kind === "resume") {
-		args = resumeArgs(c.req.checkpoint, c.reports);
+		args = resumeArgs(c.req.checkpoint, c.reports, c.req.caps);
 	} else {
 		const asked = await clarify(c, c.req.run, details);
 		if (asked) return beforeRun(asked, c.req.run);

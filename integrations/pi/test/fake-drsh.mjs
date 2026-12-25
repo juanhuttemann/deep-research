@@ -113,6 +113,14 @@ if (args[0] === "settings") {
 	if (sources[process.env.FAKE_SEARCH]) settings.search_source = sources[process.env.FAKE_SEARCH];
 	if (process.env.FAKE_FALLBACK) settings.search_fallback = process.env.FAKE_FALLBACK.split(",");
 	if (process.env.FAKE_SOURCE === "none") delete settings.search_source;
+	// FAKE_MAX_TOKENS and FAKE_MAX_COST are the configured spending caps;
+	// FAKE_CAPS=none is a drsh too old to print them.
+	settings.max_tokens = Number(process.env.FAKE_MAX_TOKENS ?? 0);
+	settings.max_cost_usd = Number(process.env.FAKE_MAX_COST ?? 0);
+	if (process.env.FAKE_CAPS === "none") {
+		delete settings.max_tokens;
+		delete settings.max_cost_usd;
+	}
 	process.stdout.write(JSON.stringify(settings));
 	process.exit(0);
 }
@@ -151,6 +159,12 @@ function replay(name, stem = "run") {
 		.replaceAll("REPORTS/run.", `REPORTS/${stem}.`)
 		.replaceAll("REPORTS", reports);
 	process.stdout.write(text);
+}
+
+// Given a dollar cap, it says first what drsh says on Pi's bridge.
+if (flag("max-cost-usd")) {
+	const detail = "max_cost_usd is set, but this model's price is unknown: only max_tokens can stop the run";
+	process.stdout.write(JSON.stringify({ type: "info", phase: "Plan", code: "unpriced-cap", detail }) + "\n");
 }
 
 if (args.includes("--clarify-only")) {
