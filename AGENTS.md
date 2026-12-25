@@ -215,6 +215,9 @@ invariants:
   `docs/configuration.md`, package or layering changes in
   `docs/architecture.md`, and an entry under `## [Unreleased]` in
   `CHANGELOG.md`.
+- Keep each entry in `CHANGELOG.md` and `integrations/pi/CHANGELOG.md` to one or
+  two sentences saying what changed for the user. Omit rationale, failure
+  history, and internals.
 
 ## Git
 

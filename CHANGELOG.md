@@ -7,52 +7,20 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Added
 
-- `drsh delete <run.json>` deletes a finished run with its report, PDF, edits,
-  charts and images, and `drsh delete <checkpoint.partial.json>` a stopped
-  run's checkpoint, offline and without a key. It asks first; `--yes` skips
-  the question, and scripts need it. A run or checkpoint in use is refused.
-  [How it works](docs/usage.md#delete).
-- `drsh doctor --json` prints the checks as one JSON document for scripts:
-  each check's result, detail and fix, the problem and warning counts, and
-  whether drsh is ready. It works with `--only`, `--images`, `--domains` and
-  `--pdf`, and still exits non-zero on a problem.
-  [The fields](docs/usage.md#json-output).
-- In `drsh serve`, a source opened in a finished run's Audit has **revisit in
-  next run**, which stages its page for `--revisit` without a search in the
-  knowledge base. With **run again**, the same question runs with those pages
-  read again. Staged pages now stay while you move between runs and the start
-  screen in one tab. [How it works](docs/usage.md#serve).
-- `drsh audit` takes `--claims unconfirmed` or `supported`, and `--sources
-  cited` or `unread` (not read in full), to list only those, as the filters in
-  `drsh serve`'s Audit do. [The flags](docs/usage.md#audit).
-- In `drsh serve`, the knowledge base's saved sources can be narrowed to some
-  sites, to **cited** ones and to those saved with their **full text**, as
-  `drsh kb search`'s flags do. `GET /api/kb/search` takes them as `domains`,
-  `cited` and `full_text`. [How it works](docs/usage.md#serve).
-- In the Pi extension, `research_kb` and `/research-kb` take the same three
-  filters as `drsh kb search`.
-- The Pi extension writes a finished report again in another format, length or
-  table amount, as `drsh reshape` does: ask Pi, or run `/research-reshape`.
+- `drsh delete <run.json>` removes a finished run's files and `drsh delete <checkpoint.partial.json>` removes a stopped checkpoint, offline and without a key. It asks first unless `--yes` is passed, and refuses runs or checkpoints in use. [How it works](docs/usage.md#delete).
+- `drsh doctor --json` outputs check results, fixes, problem/warning counts, and readiness as JSON while keeping `--only`, `--images`, `--domains`, `--pdf`, and non-zero exit codes. [The fields](docs/usage.md#json-output).
+- In `drsh serve`, a source opened in Audit has **revisit in next run** to stage it for `--revisit` and **run again** to rerun the question with those pages; staged pages stay across navigation in the same tab. [How it works](docs/usage.md#serve).
+- `drsh audit` accepts `--claims unconfirmed|supported` and `--sources cited|unread` to match the Audit filters in `drsh serve`. [The flags](docs/usage.md#audit).
+- `drsh serve` and `GET /api/kb/search` can filter saved knowledge-base sources by site (`domains`), **cited** status (`cited`), and saved **full text** (`full_text`). [How it works](docs/usage.md#serve).
+- In the Pi extension, `research_kb` and `/research-kb` accept the same three filters as `drsh kb search`.
+- The Pi extension can rewrite a finished report in another format, length, or table amount via chat or `/research-reshape`.
 
 ### Fixed
 
-- In `drsh serve` on a narrow phone, the start screen's settings stay inside
-  their panel and the page no longer scrolls sideways: each setting's label
-  goes over its choices.
-- Text copied or searched in pdf.js (Firefox and others) from a PDF in
-  Devanagari, Bengali, Tamil and the other Indic scripts typeset is the
-  report's. Conjuncts, anusvara and other signs used to break lines and move
-  spaces in the copy, and a letter before a zero-width joiner or non-joiner
-  could be missing from it. The page looks the same.
-- A Hebrew or Arabic list item copied from the PDF keeps the space after its
-  bullet or number, which used to be joined to the first word.
-- A new run started in `drsh serve` keeps its checkpoint and report in the
-  reports directory the server opened. If that directory was moved or replaced
-  during the run, they used to go into whatever directory now had its name,
-  and the page could not open the report. For new, resumed and reshaped runs
-  alike, the `done` event's `artifacts` then names the files relative to the
-  opened directory, and `drsh list` shows the run without a report path,
-  instead of both giving a path where the files are not.
+- In `drsh serve` on narrow phone screens, start-screen settings stack their labels above their choices so the panel no longer overflows sideways.
+- Copying or searching text in pdf.js from PDFs in Devanagari, Bengali, Tamil, and other Indic scripts preserves the report's text, conjuncts, signs, and letters before zero-width joiners or non-joiners.
+- Hebrew and Arabic list items copied from PDFs keep the space between the bullet or number and the first word.
+- New runs in `drsh serve` keep writing checkpoints and reports to the directory opened at startup even if that directory is moved or replaced. When it is moved or replaced, `done` `artifacts` names files relative to the opened directory and `drsh list` omits the missing report path for new, resumed, and reshaped runs alike.
 
 ## [0.76.0] - 2026-12-24
 

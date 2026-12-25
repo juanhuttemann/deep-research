@@ -10,22 +10,12 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ### Added
 
-- A finished report can be written again in another format, length or table
-  amount, in one model call, without searching or fact-checking again: ask Pi
-  ("make that report brief"), or run `/research-reshape`, which lets you pick
-  the shape or takes `--format`, `--words`, `--pages`, `--tables` and
-  `--effort`. The new report is saved beside the run, and follow-up questions
-  go to it. Needs drsh 0.56.0 or newer, and 0.66.0 for `--pages`.
-- A search of the saved runs can be narrowed to some sites, to sources a report
-  cites and to those saved with the page's text: `--domains`, `--cited` and
-  `--full-text` before the words of `/research-kb`, or ask Pi for it
-  (`research_kb` takes `domains`, `cited` and `full_text`). The filters need
-  drsh 0.75.0 or newer.
+- Rewrite finished reports in another format, length, or table amount in one call via chat or `/research-reshape` (`--format`, `--words`, `--pages`, `--tables`, `--effort`). The new report is saved beside the run for follow-ups; requires drsh 0.56.0+ (0.66.0+ for `--pages`).
+- Filter saved-run searches by domain, cited status, and saved full text using `--domains`, `--cited`, and `--full-text` in `/research-kb` or `research_kb`. Requires drsh 0.75.0+.
 
 ### Changed
 
-- `/research-kb` reads a first word starting with `--` as an option. To search
-  for such a word, put `--` before it: `/research-kb -- --race`.
+- `/research-kb` treats leading `--` arguments as flags; prefix literal `--` search terms with `--` (for example, `/research-kb -- --race`).
 - The README's settings screenshot shows the max tokens and max cost rows.
 
 ## [0.25.0] - 2026-12-24

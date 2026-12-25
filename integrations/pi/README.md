@@ -136,53 +136,37 @@ another model, Pi asks you first. Instant runs cannot be reshaped.
 
 ## When the agent asks first
 
-On its first research call in an interactive session, Pi's agent asks
-when you want to see the settings screen and the plan review first:
+On the first research call in an interactive session, Pi asks when you want to
+review settings and the plan before starting:
 
-- **Always ask me:** before every run (the plan review is skipped at
-  instant, as always).
-- **Only ask for big research** (the default): instant and quick runs just
-  start; standard and deep runs ask first.
-- **Don't ask me:** runs just start, subject to the exceptions below.
+- **Always ask me:** show prompts before every run (instant runs still skip the
+  plan review).
+- **Only ask for big research** (default): start instant and quick runs
+  automatically; prompt for standard and deep runs.
+- **Don't ask me:** start runs automatically unless an exception below applies.
 
-Your choice is saved immediately and holds for every session. Closing the
-first picker cancels that run. Change it any time with the **ask before
-running** row below the model on an agent's settings screen, using the
-arrows or Enter. Changes there save immediately for future agent runs.
-Pi's footer says what the agent's research does now (`always asks first`,
-`asks if standard/deep` or `starts without asking`) and the command that
-changes it, `/research-confirm`. The exceptions below apply to all three
-choices, and the picker lists them.
-You can also ask Pi in chat with an explicit request such as “Open the
-research confirmation picker” or “Change my research approval preference”.
-The `research_confirm` tool opens the picker once for that request, and
-only your selection changes the setting. For other or ambiguous wording,
-use `/research-confirm` directly. Print and JSON sessions never show the
-picker or change the preference.
+Your choice saves immediately across sessions, and closing the initial picker
+cancels that run. Change it anytime with `/research-confirm`, the **ask before
+running** row on an agent's settings screen, or by explicitly asking Pi to open
+the confirmation picker (print and JSON modes never prompt). Pi's footer shows
+the active mode (`always asks first`, `asks if standard/deep`, or `starts
+without asking`).
 
-A run that starts without asking shows its plan above the editor as it
-starts. Esc or `/research-stop` stops it, as any run. Its clarifying
-scope questions go to the agent, which answers them from the conversation
-or asks you there. The agent continues research with those answers, or
-an empty answers list if suitable. The approval picker only opens for an
-explicit request to change the preference (or when setting it up for the
-first time). When the agent continues the same question with answers, the
-clarifier's spending counts toward the run's totals and spending caps,
-including in print and JSON sessions. The agent is told the run started
-without asking, and at which depth and settings. The plan and the agent's
-result tell you how to change confirmation with `/research-confirm`.
+Runs that start automatically show their plan above the editor; stop them with
+`Esc` or `/research-stop`. Any clarifying questions go to the agent, which
+answers from context or asks you in chat, and clarifier tokens count toward the
+run's totals and spending caps.
 
-The settings screen still comes first, whatever you picked, when the run:
+The settings screen still opens first when a run:
 
-- reads pages from earlier runs again (you approve each one there);
-- uses a model the agent named that is not your `/research-model` choice;
-- goes deeper than your default depth;
-- has a spending cap the agent set above the one you configured (or your drsh
-  is too old to say what you configured).
+- revisits pages from earlier runs (each page requires approval);
+- uses a model other than your `/research-model` choice;
+- runs deeper than your default depth;
+- sets a spending cap above your configured limit (or your `drsh` is too old to
+  report it).
 
-`/research` always shows the settings screen. If you ask the agent to skip
-the settings screen or the plan review for a run, it can do that for that
-one run.
+`/research` always opens the settings screen, and you can ask the agent to skip
+prompts for a single run.
 
 ## Earlier research
 
