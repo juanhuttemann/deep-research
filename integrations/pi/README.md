@@ -26,7 +26,8 @@ iex (irm https://drsh.app/install.ps1)
 
 It needs drsh 0.30.0 or newer, 0.44.0 to search earlier runs or read their
 pages again, 0.46.0 to refine a plan, 0.56.0 to reshape a report (0.66.0 by
-PDF pages), and 0.63.0 to cap a run's spending.
+PDF pages), 0.63.0 to cap a run's spending, and 0.77.0 to watch a run in the
+browser.
 
 ## Use
 
@@ -76,12 +77,34 @@ fact-checked. The depth's help says what a run does at each depth.
 | --- | --- |
 | `/research [flags] question` | Runs a research. |
 | `/research-stop` | Stops the run. |
+| `/research-watch` | Opens the run in the browser ([below](#watching-in-the-browser)). `/research-watch stop` closes its server. |
 | `/research-resume [checkpoint]` | Continues a stopped, failed or incomplete run: the session's last one, or one you pick from a list ([below](#resuming-a-stopped-run)). |
 | `/research-reshape [flags] [run.json]` | Writes a finished report again in another format or length ([below](#reshaping-a-report)). |
 | `/research-model` | Picks the model runs use: Pi's current one (the default), another of Pi's, or drsh's own. |
 | `/research-confirm` | Picks when a run the agent starts asks you first. |
 | `/research-kb [flags] query` | Searches what earlier runs saved ([filters](#earlier-research)). Also `show <id>` and `check <question>`. |
 | `/research-doctor` | Checks the model, search and the scraper. |
+
+## Watching in the browser
+
+Once a run's search has started, `/research-watch` opens it in your browser:
+the whole run so far, then live, and its report, audit and downloads when it
+ends. It works while Pi's agent waits on the run too. The run's view in Pi
+shows the command, and the page's address once it is open. After a run,
+`/research-watch` opens the session's last one, stopped and failed ones
+included, for a day after it ended.
+
+The page is served from this machine only, by a `drsh serve` the extension
+starts on a free port. It stays up after the run, for you to read the report,
+until `/research-watch stop` or the end of the Pi session (`/new`, `/resume`,
+`/fork` and `/reload` end it too). Where no browser can be opened, as over
+SSH, Pi shows the address; forward its port to open it from your computer.
+
+For this, drsh copies each run's question and progress events to
+`~/.deep-research/live`, readable by you only, and a later run deletes those
+that ended over a day ago. To turn the copy and the command off, start Pi with
+`DEEP_RESEARCH_LIVE_RUNS=false` in its environment; `live_runs: false` in
+drsh's `config.yaml` does not. Needs drsh 0.77.0 or newer.
 
 ## Spending caps
 

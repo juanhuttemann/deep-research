@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"io"
@@ -254,4 +255,160 @@ func watchRun(t *testing.T, url, body string) int {
 	}
 	_ = resp.Body.Close()
 	return resp.StatusCode
+}
+
+// ownStream reads the events of a stream, ended by its done line or by the server.
+func ownStream(t *testing.T, url string) (int, []string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return resp.StatusCode, nil
+	}
+	var out []string
+	in := bufio.NewScanner(resp.Body)
+	in.Buffer(nil, 1<<20)
+	for in.Scan() {
+		data, ok := strings.CutPrefix(in.Text(), "data: ")
+		if !ok || data == "{}" {
+			continue
+		}
+		out = append(out, data)
+		if isDone([]byte(data)) {
+			return resp.StatusCode, out
+		}
+	}
+	t.Fatalf("the stream ended with no done line: %q", out)
+	return 0, nil
+}
+
+// A page of one run gets that run from its first event, and only that run,
+// with another one live and with the run slot taken by it; one that ended is
+// played again the same way, and neither takes the slot.
+func TestWatchPageStreamsItsOwnRun(t *testing.T) {
+	s, srv, spool := watchServer(t)
+	mine, _ := harnessRun(t, spool, "how do tides work")
+	_, _ = mine.Write([]byte(`{"type":"phase","phase":"Research"}` + "\n"))
+	other, _ := harnessRun(t, spool, "why is the sky blue")
+	if code, msg := s.attach(other.ID(), false); code != 0 {
+		t.Fatal(msg)
+	}
+	url := srv.URL + "/api/events?watch=" + mine.ID()
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		_, _ = mine.Write([]byte(`{"type":"done","status":"complete"}` + "\n"))
+		_ = mine.Close()
+	}()
+	for _, when := range []string{"live", "ended"} {
+		_, lines := ownStream(t, url)
+		if len(lines) != 3 || !strings.Contains(lines[0], `"watch":"`+mine.ID()+`"`) || !strings.Contains(lines[0], "how do tides work") ||
+			!strings.Contains(lines[1], "Research") || !strings.Contains(lines[2], "complete") {
+			t.Errorf("%s: stream = %q; want the start line and the run's two events", when, lines)
+		}
+	}
+	s.mu.Lock()
+	watching := s.watching
+	s.mu.Unlock()
+	if watching != other.ID() {
+		t.Errorf("the slot watches %q, want the other run still", watching)
+	}
+	for _, id := range []string{strings.Repeat("0", 32), "../x"} {
+		if code, _ := ownStream(t, srv.URL+"/api/events?watch="+id); code != http.StatusNotFound {
+			t.Errorf("watch=%s = %d, want 404", id, code)
+		}
+	}
+}
+
+// The buffer of a run serve shows keeps its last events; a page of one run,
+// opened late, gets a long run whole.
+func TestWatchPageReplaysALongRunWhole(t *testing.T) {
+	_, srv, spool := watchServer(t)
+	sp, _ := harnessRun(t, spool, "q")
+	_, _ = sp.Write([]byte(strings.Repeat(`{"type":"thinking"}`+"\n", maxLines+5) + `{"type":"done","status":"complete"}` + "\n"))
+	_ = sp.Close()
+	if _, lines := ownStream(t, srv.URL+"/api/events?watch="+sp.ID()); len(lines) != maxLines+7 {
+		t.Errorf("got %d events, want %d", len(lines), maxLines+7)
+	}
+}
+
+// "Stop watching" on a run's page opens the start screen, where the
+// automatic attach showed the run just left.
+func TestAutoAttachLeavesARunWithItsOwnPage(t *testing.T) {
+	s, srv, spool := watchServer(t)
+	sp, _ := harnessRun(t, spool, "q")
+	ctx, cancel := context.WithCancel(context.Background())
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api/events?watch="+sp.ID(), nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	_ = resp.Body.Close()
+	s.autoAttach()
+	idle(t, s)
+	if lines, _, _, _, _ := s.since(-1); len(lines) != 0 {
+		t.Errorf("serve attached to it: %q", lines)
+	}
+}
+
+// POST /api/open finds a run by its reports folder, among others and once
+// ended, and opens its page; a machine with no browser gets the URL.
+func TestOpenRunByItsReportsFolder(t *testing.T) {
+	s, srv, spool := watchServer(t)
+	sp, reports := harnessRun(t, spool, "how do tides work")
+	_ = sp.Close()
+	harnessRun(t, spool, "why is the sky blue")
+	link := filepath.Join(t.TempDir(), "link")
+	folders := []string{reports, reports + "/"}
+	if os.Symlink(reports, link) == nil {
+		folders = append(folders, link)
+	}
+	post := func(kind, body string) (int, string) {
+		resp, err := http.Post(srv.URL+"/api/open", kind, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	ask := func(dir string) string { b, _ := json.Marshal(map[string]string{"reports": dir}); return string(b) }
+	want := srv.URL + "/?watch=" + sp.ID()
+	for _, has := range []bool{true, false} {
+		var opened string
+		s.Open = func(url string) (bool, error) { opened = url; return has, nil }
+		for _, dir := range folders {
+			code, body := post("application/json", ask(dir))
+			var got struct {
+				URL    string
+				Opened bool
+			}
+			if code != http.StatusOK || json.Unmarshal([]byte(body), &got) != nil || got.URL != want || opened != want || got.Opened != has {
+				t.Errorf("open %s = %d %s, opened %q; want %s, opened %v", dir, code, body, opened, want, has)
+			}
+		}
+	}
+	s.Open = func(url string) (bool, error) { t.Errorf("opened %s", url); return true, nil }
+	for name, tc := range map[string]struct {
+		kind, body string
+		want       int
+	}{
+		"another folder": {"application/json", ask(t.TempDir()), http.StatusNotFound},
+		"relative":       {"application/json", ask("reports"), http.StatusBadRequest},
+		"no JSON type":   {"text/plain", ask(reports), http.StatusUnsupportedMediaType},
+	} {
+		if code, body := post(tc.kind, tc.body); code != tc.want {
+			t.Errorf("%s = %d %s, want %d", name, code, body, tc.want)
+		}
+	}
+	s.liveDir = ""
+	if code, _ := post("application/json", ask(reports)); code != http.StatusNotImplemented {
+		t.Errorf("with live_runs off = %d, want 501", code)
+	}
 }

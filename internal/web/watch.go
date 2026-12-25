@@ -7,10 +7,13 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"math"
 	"mime"
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,6 +37,9 @@ const (
 	spoolEvery = 2 * time.Second
 	tailEvery  = 250 * time.Millisecond
 )
+
+// watchingOff answers a request to watch with live_runs off.
+const watchingOff = "watching runs is off: set live_runs to true"
 
 // watchedLaunch is the launch id a watched run is shown under, which the
 // page's Stop watching sends back as a cancel names its launch.
@@ -175,6 +181,100 @@ func (s *Server) watch(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
+// watchEvents streams run id of the spool to one page, /?watch=<id>, from
+// its first event to its done line, whether the run is still going or ended.
+// It takes no run slot: serve's own runs, its automatic attach and other
+// watched runs cannot replace what that page shows, nor it theirs. Every
+// connection reads the spool from the start, so a page that reconnects gets
+// the whole run again behind a new start line.
+func (s *Server) watchEvents(w http.ResponseWriter, r *http.Request, id string) {
+	r = r.Clone(r.Context())
+	r.Header.Del("Last-Event-ID")
+	own := New(r.Context(), s.reports, nil)
+	own.liveDir = s.liveDir
+	// The spool has every event, and a page opened late is to get them all.
+	own.max = math.MaxInt
+	if code, msg := own.attach(id, false); code != 0 {
+		http.Error(w, msg, code)
+		return
+	}
+	s.leaveToPage(id)
+	own.stream(w, r)
+}
+
+// leaveToPage keeps the automatic attach off run id, which has a page of its
+// own: "stop watching" there opens the start screen, and that would have
+// shown the same run again.
+func (s *Server) leaveToPage(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.seen == nil {
+		s.seen = map[string]bool{}
+	}
+	s.seen[id] = true
+}
+
+// openRun opens the page of the spooled run whose files go to the reports
+// folder named, for a program that started the run and knows it by that
+// folder (the Pi extension). It answers with the page's URL and whether a
+// browser was opened on it: a machine with none (SSH) is no error, the
+// caller shows the URL.
+func (s *Server) openRun(w http.ResponseWriter, r *http.Request) {
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
+		http.Error(w, "open takes application/json", http.StatusUnsupportedMediaType)
+		return
+	}
+	var req struct {
+		Reports string `json:"reports"`
+	}
+	if err := decodeBody(w, r, 16<<10, &req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if !filepath.IsAbs(req.Reports) {
+		http.Error(w, "reports takes an absolute path", http.StatusBadRequest)
+		return
+	}
+	if s.liveDir == "" {
+		http.Error(w, watchingOff, http.StatusNotImplemented)
+		return
+	}
+	entries, err := s.spool()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	// Newest first: a folder that took several runs is asked for its last.
+	i := slices.IndexFunc(entries, func(e live.Entry) bool { return sameFolder(e.Reports, req.Reports) })
+	if i < 0 {
+		http.Error(w, "no run of that folder in the live spool", http.StatusNotFound)
+		return
+	}
+	s.leaveToPage(entries[i].ID)
+	var out struct {
+		URL    string `json:"url"`
+		Opened bool   `json:"opened"`
+	}
+	// localOnly let the request in, so its Host is this machine's.
+	out.URL = "http://" + r.Host + "/?watch=" + entries[i].ID
+	if s.Open != nil {
+		// Why a browser did not open changes nothing for the caller.
+		out.Opened, _ = s.Open(out.URL)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+// sameFolder reports whether a and b name one folder, through a link too.
+func sameFolder(a, b string) bool {
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	fa, errA := os.Stat(a)
+	fb, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(fa, fb)
+}
+
 // attach shows run id from the spool in the run slot: a start line of its
 // own, then the run's events from its first, read as they are written. auto
 // is the idle serve's own attach, which leaves alone a run already watched
@@ -182,7 +282,7 @@ func (s *Server) watch(w http.ResponseWriter, r *http.Request) {
 // stops watching; launches are refused meanwhile, as during a run.
 func (s *Server) attach(id string, auto bool) (int, string) {
 	if s.liveDir == "" {
-		return http.StatusNotImplemented, "watching runs is off: set live_runs to true"
+		return http.StatusNotImplemented, watchingOff
 	}
 	e, err := live.Find(s.liveDir, id)
 	if err != nil {

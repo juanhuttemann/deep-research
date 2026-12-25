@@ -430,6 +430,8 @@ func validateDoctorFlags(cmd *cobra.Command, only, pdf string, domains bool) err
 // searches go (agent.Config.SearchSource), read from the configuration: the
 // extension decides its local-search offer from it without a query.
 // max_tokens and max_cost_usd are the configured spending caps, 0 for none.
+// run_pages says that serve can open a page on one run for the program that
+// started it: a build of the tree has no version to tell that by.
 func settingsCmd(load func() (Deps, error)) *cobra.Command {
 	return &cobra.Command{
 		Use:   "settings",
@@ -449,8 +451,10 @@ func settingsCmd(load func() (Deps, error)) *cobra.Command {
 				SearchFallback []string `json:"search_fallback,omitempty"`
 				MaxTokens      int64    `json:"max_tokens"`
 				MaxCostUSD     float64  `json:"max_cost_usd"`
+				// Whether this drsh has serve --managed and POST /api/open.
+				RunPages bool `json:"run_pages"`
 			}{ui.Settings(defaultSettings(d.Config)), d.Config.SearchSource(), d.Config.Fallbacks(),
-				d.Config.Budget.MaxTokens, d.Config.Budget.MaxCostUSD})
+				d.Config.Budget.MaxTokens, d.Config.Budget.MaxCostUSD, true})
 		},
 	}
 }
@@ -483,7 +487,14 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 			noOpen, _ := cmd.Flags().GetBool("no-open")
 			log := cmd.ErrOrStderr()
 			notice := serveNotice(cmd, d.Config)
+			ctx := cmd.Context()
+			if managed, _ := cmd.Flags().GetBool("managed"); managed {
+				var stop context.CancelFunc
+				ctx, stop = untilClosed(ctx, cmd.InOrStdin())
+				defer stop()
+			}
 			ready := func(url string) {
+				sayReady(cmd, url)
 				url += page
 				serveBanner(log, url, reports, d.Config.Describe(), notice.line(), wantsColor(log, false))
 				if !noOpen {
@@ -498,7 +509,7 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 			shown := loadOnChange(config.Fingerprint, load)
 			models := &webModels{load: shown}
 			kbBase := webKBBase(reports)
-			return web.Serve(cmd.Context(), addr, reports, webRun(load, reports, log),
+			return web.Serve(ctx, addr, reports, webRun(load, reports, log),
 				web.Hooks{
 					Ask:        talks.ask,
 					Chat:       talks.turns,
@@ -521,6 +532,7 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 					Locked:     webCheckpointLocked,
 					Lock:       webCheckpointLock,
 					LiveDir:    webLiveDir(d.Config, log),
+					Open:       func(url string) (bool, error) { return openBrowser(url) },
 				},
 				ready)
 		},
@@ -529,7 +541,29 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 	cmd.Flags().String("reports", "reports", "directory for the .md / .pdf / .json artifacts, which the page lists and can delete; with a run.json, the one it was saved in")
 	cmd.Flags().Bool("no-open", false, "do not open the page in the default browser")
 	addServeBudgetFlags(cmd)
+	cmd.Flags().Bool("managed", false, "for a program that runs serve: print the page's address as JSON on stdout, and stop when stdin closes")
+	_ = cmd.Flags().MarkHidden("managed")
 	return cmd
+}
+
+// untilClosed is ctx, ended once in is closed: a serve --managed lives as
+// long as the pipe the program that started it holds, so that program being
+// killed leaves no server behind, on Windows too.
+func untilClosed(ctx context.Context, in io.Reader) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ctx)
+	go func() {
+		_, _ = io.Copy(io.Discard, in)
+		cancel()
+	}()
+	return ctx, cancel
+}
+
+// sayReady gives the program running serve --managed the server's address on
+// stdout, one JSON line: the banner is for people, and changes.
+func sayReady(cmd *cobra.Command, url string) {
+	if managed, _ := cmd.Flags().GetBool("managed"); managed {
+		_ = json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]string{"url": url})
+	}
 }
 
 // openPage opens the page in the browser. Failing to is not serve failing:

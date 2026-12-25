@@ -12,11 +12,21 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 - Rewrite finished reports in another format, length, or table amount in one call via chat or `/research-reshape` (`--format`, `--words`, `--pages`, `--tables`, `--effort`). The new report is saved beside the run for follow-ups; requires drsh 0.56.0+ (0.66.0+ for `--pages`).
 - Filter saved-run searches by domain, cited status, and saved full text using `--domains`, `--cited`, and `--full-text` in `/research-kb` or `research_kb`. Requires drsh 0.75.0+.
+- `/research-watch` opens the research run in the browser: its live progress,
+  then its report and audit. It works at any moment of a run once its search
+  has started, and on the session's last run for a day after it ended. The
+  run's view in Pi names the command, then the page's address. The page stays
+  up until the Pi session ends or `/research-watch stop`. Needs drsh 0.77.0 or
+  newer.
 
 ### Changed
 
 - `/research-kb` treats leading `--` arguments as flags; prefix literal `--` search terms with `--` (for example, `/research-kb -- --race`).
 - The README's settings screenshot shows the max tokens and max cost rows.
+- Each run's question and progress events are now also kept in
+  `~/.deep-research/live`, for `/research-watch`, until a later run deletes
+  those that ended over a day ago. Start Pi with `DEEP_RESEARCH_LIVE_RUNS=false`
+  to turn that and the command off.
 
 ## [0.25.0] - 2026-12-24
 

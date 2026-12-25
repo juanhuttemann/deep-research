@@ -2,14 +2,17 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/config"
@@ -302,3 +305,39 @@ func TestServeOpensTheRunsPage(t *testing.T) {
 }
 
 var errServed = errors.New("served")
+
+// A serve another program runs gives its address as JSON on stdout, opens no
+// page by itself, and ends when that program's end of stdin closes: a Pi
+// that was killed left its server running for good.
+func TestManagedServeEndsWithItsStdin(t *testing.T) {
+	saved := openBrowser
+	t.Cleanup(func() { openBrowser = saved })
+	openBrowser = func(url string) (bool, error) { t.Errorf("opened %s", url); return true, nil }
+	in, hold := io.Pipe()
+	out, stdout := io.Pipe()
+	cmd := serveCmd(func() (Deps, error) { return Deps{Config: config.Config{}}, nil })
+	cmd.SetArgs([]string{"--managed", "--no-open", "--addr", "127.0.0.1:0", "--reports", t.TempDir()})
+	cmd.SetIn(in)
+	cmd.SetOut(stdout)
+	cmd.SetErr(io.Discard)
+	ended := make(chan error, 1)
+	go func() { ended <- cmd.ExecuteContext(t.Context()) }()
+	var at struct{ URL string }
+	if err := json.NewDecoder(out).Decode(&at); err != nil || !strings.HasPrefix(at.URL, "http://localhost:") {
+		t.Fatalf("stdout = %+v, %v; want the address", at, err)
+	}
+	resp, err := http.Get(at.URL + "/api/live")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	_ = hold.Close()
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Errorf("serve ended with %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("serve outlived its stdin")
+	}
+}

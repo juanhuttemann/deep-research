@@ -28,6 +28,9 @@ export interface ResearchDetails {
 	// beside the spinner counts from it. Unset, nothing is working (the
 	// user is answering or reviewing): no spinner and no clock.
 	started?: number;
+	// watch is how to see the run in the browser, on its live view only: the
+	// command that opens it, then the page's address.
+	watch?: string;
 	state?: RunState;
 	outcome?: OutcomeDetails;
 	// usage is what a run spent, shown on its card, when Pi does not count it
@@ -259,6 +262,7 @@ export function progressLines(d: ResearchDetails, t: Theme, now = Date.now(), o:
 	for (const c of s.checked ?? []) {
 		lines.push(t.fg("muted", `fact-check: ${oneLine(c, 110)}`));
 	}
+	if (d.watch) lines.push(t.fg("dim", `Watch in browser: ${d.watch}`));
 	return lines;
 }
 

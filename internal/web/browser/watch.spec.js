@@ -10,9 +10,9 @@ const saved = { question: "How do tides work?", title: "Tides", timestamp: "2026
   analysis: { follow_up: ["spring tide height"] } };
 
 // stream is a watched run's events as serve writes them: its start line,
-// one phase and the done line with status.
-function stream(status) {
-  const now = () => new Date().toISOString();
+// one phase and the done line with status, all at the time given or now.
+function stream(status, at) {
+  const now = () => at || new Date().toISOString();
   const lines = [
     { type: "start", time: now(), launch: "watch-" + id, question: "How do tides work?", watch: id },
     { type: "phase", time: now(), phase: "Research", detail: "Searching" },
@@ -91,4 +91,67 @@ test("stopping watching goes back to the start screen", async ({ page }) => {
   await expect(page.locator("#home")).toBeVisible();
   await expect(page.locator("#watching")).toBeHidden();
   await expect(page.locator("#setup")).toBeVisible();
+});
+
+// A page of one run (/?watch=<id>), which drsh opens for a harness.
+// serveOwn answers it: status is the run's end, "" while it goes, and
+// refused a run no longer in the spool.
+async function serveOwn(page, status, refused) {
+  const st = { streams: [], cancels: 0, asked: [] };
+  await page.route("**/*", route => {
+    const u = new URL(route.request().url()), p = decodeURIComponent(u.pathname);
+    if (u.host !== "drsh.test") return route.abort();
+    if (p.startsWith("/static/")) return route.fulfill(staticFile(p));
+    st.asked.push(p);
+    if (p === "/") return route.fulfill({ contentType: "text/html", body: pageHTML });
+    if (p === "/api/info") return route.fulfill({ json: { model: "serve-model", line: "serve-model", search: "searxng", settings: [] } });
+    if (p === "/api/runs" || p === "/api/live") return route.fulfill({ json: [] });
+    if (p === "/api/cancel") { st.cancels++; return route.fulfill({ status: 202, body: "" }); }
+    if (p === "/api/events") {
+      st.streams.push(u.search);
+      if (refused) return route.fulfill({ status: 404, body: "no such run in the live spool" });
+      // A run that ended before the page opened, and a short retry: a page
+      // that did not close the stream would ask for it again.
+      const body = u.search ? stream(status, "2026-01-01T00:00:00Z").replace("86400000", "50") : "retry: 86400000\n\n";
+      return route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body });
+    }
+    const headers = { "X-Drsh-Run": "ab12" };
+    if (p.startsWith("/api/revision/")) return route.fulfill({ headers, json: { html: "<p>The moon pulls the sea.</p>" } });
+    if (p.startsWith("/reports/") && p.endsWith(".json")) return route.fulfill({ headers, json: saved });
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("http://drsh.test/?watch=" + id);
+  return st;
+}
+
+test("a run's own page shows it though it ended long before, and leaves the report up", async ({ page }) => {
+  const st = await serveOwn(page, "complete");
+  await expect(page.locator("#report")).toContainText("The moon pulls the sea.");
+  await expect(page.locator("#home")).toBeHidden();
+  await page.waitForTimeout(400);
+  expect(st.streams).toEqual(["?watch=" + id]);
+  await expect(page.locator("#report")).toContainText("The moon pulls the sea.");
+  await page.locator("#new").click();
+  await expect(page).toHaveURL("http://drsh.test/");
+});
+
+test("a stopped run's own page says how it ended", async ({ page }) => {
+  await serveOwn(page, "cancelled");
+  await expect(page.locator("#outcome")).toBeVisible();
+  await expect(page.locator("#run-title")).toHaveText("Research cancelled");
+});
+
+test("stop watching on a run's own page leaves that tab only", async ({ page }) => {
+  const st = await serveOwn(page, "");
+  await expect(page.locator("#cancel")).toHaveText("stop watching");
+  await page.locator("#cancel").click();
+  await expect(page).toHaveURL("http://drsh.test/");
+  await expect(page.locator("#home")).toBeVisible();
+  expect(st.cancels).toBe(0);
+});
+
+test("a run no longer kept says so on its own page", async ({ page }) => {
+  await serveOwn(page, "", true);
+  await expect(page.locator("#note")).toContainText("no longer kept");
+  await expect(page.locator("#cancel")).toBeHidden();
 });

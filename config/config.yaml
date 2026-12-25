@@ -102,7 +102,8 @@ fullscreen: true
 # true has every research run started with --jsonl (the Claude Code skill,
 # the Pi extension, a script) also copy its events to ~/.deep-research/live,
 # where `drsh serve` finds it and shows it, watch-only. Plan, clarify and
-# refine steps and serve's own runs are not copied.
+# refine steps and serve's own runs are not copied. The Pi extension turns this
+# on for its own runs; DEEP_RESEARCH_LIVE_RUNS=false in Pi's environment stops it.
 live_runs: false
 # Font files the PDF export draws the characters its bundled fonts (Latin,
 # Greek, Cyrillic, Hebrew) lack from, tried in order before the system's

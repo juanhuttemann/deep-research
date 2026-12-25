@@ -14,6 +14,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - `drsh serve` and `GET /api/kb/search` can filter saved knowledge-base sources by site (`domains`), **cited** status (`cited`), and saved **full text** (`full_text`). [How it works](docs/usage.md#serve).
 - In the Pi extension, `research_kb` and `/research-kb` accept the same three filters as `drsh kb search`.
 - The Pi extension can rewrite a finished report in another format, length, or table amount via chat or `/research-reshape`.
+- In the Pi extension, `/research-watch` opens the research run in the browser,
+  while it goes or after it ended, with nothing to set up first.
+- `drsh serve` has a page for one watched run, `/?watch=<id>`, which other runs
+  don't replace and which shows an ended run again, and `POST /api/open`, by
+  which a program opens it for a run it started.
+  [How it works](docs/usage.md#a-page-for-one-run).
 
 ### Fixed
 

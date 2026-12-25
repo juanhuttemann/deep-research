@@ -89,7 +89,8 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
   its own start line and the same live frame and finished view. It is
   read-only: "stop watching" in Cancel's place, no questions, edits,
   reshape, compare or delete, and a "watching" tag in the setup line's
-  place. The terminal shows only the runs it starts, so these controls have
+  place. `/?watch=<id>` is a page of one such run, on its own event stream.
+  The terminal shows only the runs it starts, so these controls have
   no counterpart and no `data-feature` marker; `watch.spec.js` tests them.
 
 - **Keys and clicks.** The terminal opens a topic with its digit and a phase

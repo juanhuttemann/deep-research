@@ -31,6 +31,8 @@ document.addEventListener("click", ev => { if (!$("cancel").contains(ev.target))
 $("cancel").onclick = async () => {
   if (!confirmCancel()) return;
   disarmCancel();
+  // Only this tab watches by this stream: nothing to stop on the server.
+  if (watchPage) { watchStream.close(); location.href = "/"; return; }
   $("cancel").disabled = true;
   const r = await fetch(cancelURL(runAsked && runAsked.launch), { method: "POST" });
   $("cancel").disabled = false;
@@ -38,13 +40,18 @@ $("cancel").onclick = async () => {
 };
 $("cancel-start").onclick = cancelLaunch;
 $("new").onclick = () => {
-  if (permalink) { location.href = "/"; return; }
+  if (permalink || watchPage) { location.href = "/"; return; }
   clearAgain();
   show("home");
 };
 
 // permalink is the saved run this page was opened on, null on the main page.
 let permalink = new URLSearchParams(location.search).get("run");
+// watchPage is the live spool id of the one run this page is of
+// (/?watch=<id>), "" on the others: its events are its own stream, which the
+// server's other runs never touch.
+const watchPage = permalink ? "" : new URLSearchParams(location.search).get("watch") || "";
+let watchStream = null;
 if (permalink) {
   show("run");
   loadSetup();
@@ -64,10 +71,37 @@ if (permalink) {
     $("mode-label").textContent = meta.instant ? "instant" : (meta.depth || "standard") + " mode";
     if (meta.timestamp) $("elapsed").textContent = new Date(meta.timestamp).toLocaleString();
   });
+} else if (watchPage) {
+  show("run");
+  followWatched();
 } else {
   show("home");
   takeAgain();
   followEvents();
+}
+// followWatched shows the run this page is of, from its first event. The
+// stream is closed at its end, or the browser would connect again and draw
+// the run over the report being read.
+function followWatched() {
+  const es = watchStream = new EventSource("/api/events?watch=" + encodeURIComponent(watchPage));
+  es.onmessage = m => {
+    const e = JSON.parse(m.data);
+    handle(e);
+    if (e.type === "done") es.close();
+  };
+  es.onopen = () => { offline = false; drawState(); };
+  es.onerror = () => {
+    // Refused, not cut off: the browser does not try again.
+    if (es.readyState === EventSource.CLOSED) {
+      setRunning(false);
+      $("run-title").textContent = "Nothing to watch";
+      $("note").hidden = false;
+      $("note").textContent = "This run cannot be shown: it ended more than a day ago and is no longer kept, or drsh serve was started without live_runs.";
+      return;
+    }
+    offline = true;
+    drawState();
+  };
 }
 // followEvents shows the runs as the server says they go.
 function followEvents() {

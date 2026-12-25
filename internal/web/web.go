@@ -301,6 +301,9 @@ type Hooks struct {
 	// LiveDir is the live spool (package live) whose runs the page can
 	// watch, "" when live_runs is off.
 	LiveDir string
+	// Open shows a page of this server in the user's browser, for
+	// POST /api/open, and reports whether there was one to open.
+	Open func(url string) (bool, error)
 }
 
 // KBFilter narrows a knowledge base search as `drsh kb search`'s flags do.
@@ -435,6 +438,8 @@ type Server struct {
 	Locked func(root *os.Root, name string) bool
 	// Lock acquires a checkpoint's OS lock in root for resume or discard.
 	Lock func(root *os.Root, name string) (held any, release func(removeLock bool), busy bool, err error)
+	// Open is Hooks.Open; nil opens nothing.
+	Open func(url string) (bool, error)
 	// remove deletes a file in the reports directory: a discarded
 	// checkpoint. Nil refuses every discard.
 	remove func(name string) error
@@ -525,6 +530,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /reports/{name}", s.onLive((*Server).runFile))
 	mux.HandleFunc("GET /api/live", s.liveRuns)
 	mux.HandleFunc("POST /api/watch", s.watch)
+	mux.HandleFunc("POST /api/open", s.openRun)
 	mux.Handle("GET /reports/", s.reportFiles())
 	// Cross-origin protection refuses another site's POST (a cancel is a
 	// simple request); the Host check refuses a page that rebound its own
@@ -553,7 +559,7 @@ func NewDir(ctx context.Context, reports string, run RunFunc, h Hooks) (*Server,
 	s.KBSearch, s.KBShow, s.KBCheck, s.KBCapture = h.KBSearch, h.KBShow, h.KBCheck, h.KBCapture
 	s.Models, s.SetModel = h.Models, h.SetModel
 	s.Pin, s.Locked, s.Lock = h.Pin, h.Locked, h.Lock
-	s.liveDir = h.LiveDir
+	s.liveDir, s.Open = h.LiveDir, h.Open
 	return s, root.Close, nil
 }
 
@@ -582,10 +588,15 @@ func Serve(ctx context.Context, addr, reports string, run RunFunc, h Hooks, read
 	// are read under a deadline of their own (decodeBody), the stream writes
 	// under one per write (events), and an idle keep-alive is closed.
 	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	// Only a serve another program runs has a ctx that ends (--managed).
+	defer context.AfterFunc(ctx, func() { _ = srv.Close() })()
 	if ready != nil {
 		ready(url)
 	}
-	return srv.Serve(ln)
+	if err := srv.Serve(ln); ctx.Err() == nil {
+		return err
+	}
+	return nil
 }
 
 // bodyTimeout bounds reading a request's body: a client that sent its
@@ -2624,7 +2635,19 @@ func (s *Server) since(cursor int64) (lines [][]byte, from int64, gap bool, prep
 // A cursor whose lines were already dropped gets an explicit gap event, never
 // a stream that silently starts in the middle: the page cannot rebuild the
 // frame from a partial history and says so.
+//
+// With ?watch=<id> it streams that run of the live spool instead
+// (watchEvents).
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	if id := r.URL.Query().Get("watch"); id != "" {
+		s.watchEvents(w, r, id)
+		return
+	}
+	s.stream(w, r)
+}
+
+// stream writes the buffer to w as it grows, until r ends.
+func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	rc := http.NewResponseController(w)

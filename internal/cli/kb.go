@@ -781,7 +781,7 @@ func decodeHeadField(key string, value json.RawMessage, fields map[string]any, c
 var helperKeys = map[string]bool{
 	"question": true, "sub_topics": true, "depth": true, "report": true,
 	"questions": true, "answers": true, "cost": true,
-	"settings": true, "search_source": true, "search_fallback": true,
+	"settings": true, "search_source": true, "search_fallback": true, "run_pages": true,
 	"max_tokens": true, "max_cost_usd": true,
 }
 
@@ -835,7 +835,7 @@ func isHelperClarified(seen map[string]bool, raw map[string]json.RawMessage) boo
 }
 
 func isHelperSettings(seen map[string]bool, raw map[string]json.RawMessage) bool {
-	if !seen["settings"] || !seen["search_source"] || !onlyKeys(seen, "settings", "search_source", "search_fallback", "max_tokens", "max_cost_usd") ||
+	if !seen["settings"] || !seen["search_source"] || !onlyKeys(seen, "settings", "search_source", "search_fallback", "max_tokens", "max_cost_usd", "run_pages") ||
 		!numbersOrAbsent(raw, "max_tokens", "max_cost_usd") {
 		return false
 	}

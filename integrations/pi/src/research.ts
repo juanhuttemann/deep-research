@@ -53,6 +53,9 @@ export interface RunRecord {
 	json?: string;
 	md?: string;
 	checkpoint?: string;
+	// reports is the folder of a run that got to its research, which
+	// /research-watch opens it by.
+	reports?: string;
 	status: string;
 	// request is a run that ended before drsh's first checkpoint, which it
 	// writes once the plan is taken: nothing was searched, so resuming it is

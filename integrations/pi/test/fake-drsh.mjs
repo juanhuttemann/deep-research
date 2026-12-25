@@ -118,6 +118,36 @@ if (args[0] === "kb") {
 	process.stdout.write(readFileSync(join(fixtures, name), "utf8").replaceAll('"REPORTS"', JSON.stringify(reports)));
 	process.exit(0);
 }
+// serve is serve --managed: its address on stdout, then /api/open, until its
+// stdin closes. It logs its start and end with its pid, and each folder asked
+// for. FAKE_OPEN is what it answers: gone (no such run), late (none the first
+// time), headless (no browser), and by default the page, opened. FAKE_SERVE=
+// broken ends before it serves.
+if (args[0] === "serve") {
+	const log = (...what) => process.env.FAKE_LOG && appendFileSync(process.env.FAKE_LOG, JSON.stringify(what) + "\n");
+	if (process.env.FAKE_SERVE === "broken") {
+		process.stderr.write("Error: config.yaml does not load\n");
+		process.exit(1);
+	}
+	let asked = 0;
+	const { createServer } = await import("node:http");
+	const server = createServer(async (req, res) => {
+		let body = "";
+		for await (const c of req) body += c;
+		log("open", req.method, req.url, req.headers["content-type"], JSON.parse(body).reports);
+		const mode = process.env.FAKE_OPEN;
+		if (mode === "gone" || (mode === "late" && !asked++)) return res.writeHead(404).end("no run of that folder in the live spool\n");
+		res.end(JSON.stringify({ url: `http://${req.headers.host}/?watch=${"ab".repeat(16)}`, opened: mode !== "headless" }));
+	});
+	await new Promise((r) => server.listen(0, "127.0.0.1", r));
+	log("serving", process.pid, process.env.DEEP_RESEARCH_LIVE_RUNS);
+	process.stderr.write("\n  deep-research · serve\n");
+	process.stdout.write(JSON.stringify({ url: `http://localhost:${server.address().port}` }) + "\n");
+	process.stdin.resume();
+	await new Promise((r) => process.stdin.on("end", r));
+	log("stopped");
+	process.exit(0);
+}
 if (args[0] === "settings") {
 	const settings = JSON.parse(readFileSync(join(fixtures, "settings.json"), "utf8"));
 	if (sources[process.env.FAKE_SEARCH]) settings.search_source = sources[process.env.FAKE_SEARCH];
@@ -131,6 +161,8 @@ if (args[0] === "settings") {
 		delete settings.max_tokens;
 		delete settings.max_cost_usd;
 	}
+	// FAKE_RUN_PAGES=none is a drsh with no page for one run to watch.
+	if (process.env.FAKE_RUN_PAGES === "none") delete settings.run_pages;
 	process.stdout.write(JSON.stringify(settings));
 	process.exit(0);
 }
@@ -237,6 +269,9 @@ if (flag("refine") !== undefined) {
 	process.stdout.write(JSON.stringify({ type: "done", status: "complete" }) + "\n");
 	process.exit(0);
 }
+// FAKE_LIVE_LOG gets whether a run, past the steps before its research, is
+// copied for watching.
+if (process.env.FAKE_LIVE_LOG && !args.includes("--plan-only")) appendFileSync(process.env.FAKE_LIVE_LOG, JSON.stringify(["live_runs", process.env.DEEP_RESEARCH_LIVE_RUNS ?? ""]) + "\n");
 // FAKE_HANG_PLAN makes planning wait for SIGINT and end as a cancellation
 // with no checkpoint, as drsh does before a plan exists.
 if (args.includes("--plan-only") && process.env.FAKE_HANG_PLAN) {

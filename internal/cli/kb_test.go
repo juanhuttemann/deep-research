@@ -478,6 +478,7 @@ func TestHelperSchemasIgnoredInDecodeAndHead(t *testing.T) {
 		"instruction answer":          `{"answers":[{"answer":"focus on alpine valleys"}]}`,
 		"drsh settings":               string(settingsJSON),
 		"drsh settings with caps":     strings.TrimSuffix(string(settingsJSON), "}") + `,"max_tokens":40000,"max_cost_usd":0.5}`,
+		"drsh settings as printed":    printedSettings(t),
 	}
 	for name, data := range ignored {
 		if _, err := decodeRun([]byte(data)); !errors.Is(err, kb.ErrIgnored) {
@@ -512,6 +513,20 @@ func TestHelperSchemasIgnoredInDecodeAndHead(t *testing.T) {
 			t.Errorf("readHead(%s) = %v, want rejection (not ignored)", name, err)
 		}
 	}
+}
+
+// printedSettings is what drsh settings prints now, whichever fields it has:
+// saved among the runs, it is not a run that could not be read.
+func printedSettings(t *testing.T) string {
+	t.Helper()
+	cmd := New(func() (Deps, error) { return Deps{}, nil })
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"settings"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
 }
 
 // kbRunWithCache runs drsh kb using the given cache root so consecutive calls

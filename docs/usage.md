@@ -548,7 +548,8 @@ Searches and scraping send no heartbeat; silence alone doesn't mean a hang.
 `configured_searxng`, `configured_degoog`, `configured_openserp`, `hosted` or
 `invalid`; with a `search_fallback` it is the first engine's, and
 `search_fallback` lists the others in order. `max_tokens` and `max_cost_usd`
-are the configured [spending caps](#spending-caps), `0` for none. Programs should offer settings from
+are the configured [spending caps](#spending-caps), `0` for none. `run_pages`
+is `true` when `drsh serve` has [a page for one run](#a-page-for-one-run). Programs should offer settings from
 this list, not a copy.
 
 [`integrations/pi`](../integrations/pi/README.md) is a [Pi](https://pi.dev)
@@ -661,6 +662,25 @@ run's), Cancel becomes "stop watching" and leaves the run going, launches
 are refused, and once the run ends its report is served from its folder as
 `live/<id>/<file>`, without asking, editing, reshaping, comparing or
 deleting. A run that ends with no `done` line is shown as failed.
+
+The Pi extension turns `live_runs` on for the runs it starts and opens them
+with `/research-watch`
+([how](../integrations/pi/README.md#watching-in-the-browser)).
+
+#### A page for one run
+
+`/?watch=<id>` shows one run of the live folder, going or ended, from its
+first event. It has an event stream of its own
+(`GET /api/events?watch=<id>`), so several runs can be watched at once, each
+in its tab, and runs launched from the page or shown by `drsh serve` itself
+don't replace it. "Stop watching" leaves that tab only. A run deleted from
+the live folder is a 404, and the page says so.
+
+`POST /api/open` with `{"reports": "<absolute folder>"}` opens that page in the
+browser for the newest run writing to that folder, and answers
+`{"url": "…", "opened": true}`; `opened` is `false` where there is no browser
+to open. It opens it under `--no-open` too, which is about the start of
+`drsh serve`. A folder with no run in the live folder is a 404.
 
 ## `view`
 

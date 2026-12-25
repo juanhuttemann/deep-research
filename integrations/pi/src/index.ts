@@ -1,7 +1,8 @@
 // deep-research in Pi: the deep_research, research_confirm, research_ask,
 // research_reshape, research_kb and research_doctor tools, and the /research,
 // /research-reshape, /research-kb, /research-model,
-// /research-confirm, /research-doctor and /research-stop commands.
+// /research-confirm, /research-watch, /research-doctor and /research-stop
+// commands.
 // drsh does the research; Pi's model answers its model calls through a local
 // bridge (bridge.ts), so a run needs no model setup in drsh and its usage is
 // counted in the session.
@@ -20,6 +21,7 @@ import { askChoices, askDefault, askExceptions, askHelp, askLabels, footerLabels
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, maxRevisits, type Answer, type NewRun } from "./args.ts";
 import { capList, capsFromParams, capValue, capWords, parseCaps, raisesCap, readCap, setCaps, unpricedCap, type Caps } from "./caps.ts";
 import { startBridge, type Bridge } from "./bridge.ts";
+import { optedOut, parseRunPages, RunPages, watchCommand, watchEnv, watchNeeds } from "./watch.ts";
 import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, runInstaller } from "./install.ts";
 import type { Question } from "./events.ts";
 import { perTopic, planLines, planRows, planView, subTopicNames, tooMany, withSubTopics, type Plan } from "./plan.ts";
@@ -249,6 +251,14 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// configuredCaps are the spending caps drsh is configured with, read with
 	// its settings; empty from a drsh too old to say them.
 	let configuredCaps: Caps = {};
+	// runPages is whether this drsh has a page for one run to watch.
+	let runPages = false;
+	// pages is the drsh serve behind /research-watch, and watched the run
+	// going with the UI: searching is whether it got past its questions and
+	// plan, before which drsh shows nothing of it.
+	const pages = new RunPages();
+	let watched: { reports: string; searching: boolean } | undefined;
+	const canWatch = () => runPages && !optedOut();
 	let loadError = "";
 	// missing is set while drsh could not be found at all, the case its
 	// installer is offered for; a drsh that fails is not reinstalled.
@@ -360,6 +370,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			}
 			settings = parseSettings(r.stdout);
 			configuredCaps = parseCaps(r.stdout);
+			runPages = parseRunPages(r.stdout);
 			loadError = "";
 			missing = false;
 			// Wherever drsh first answers (the session's start, /research,
@@ -373,6 +384,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			// that works.
 			settings = [];
 			configuredCaps = {};
+			runPages = false;
 			missing = e.code === "ENOENT";
 			loadError = missing ? `drsh was not found${binOverride ? ` (${binOverride})` : ""}.\n${installHelp}` : e.message;
 			throw new Error(loadError);
@@ -974,9 +986,18 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		// that saved it, where this session has it.
 		const caps = setCaps(req.kind === "new" ? req.run.caps : savedRun(ctx, req.checkpoint)?.caps);
 		const capped: Request = req.kind === "resume" ? { ...req, caps } : req;
+		const watch = { reports, searching: false };
+		if (ctx.hasUI) watched = watch;
+		const update = (d: ResearchDetails) => {
+			if (d.stage === "run") watch.searching = true;
+			hooks.update(d);
+		};
 		const { value, bridge } = await withEndpoint(ctx, model, signal, (env) =>
-			research({ bin: bin(), settings: s, env, signal, reports, model: label, req: capped, hooks }),
-		);
+			research({ bin: bin(), settings: s, env: canWatch() ? { ...watchEnv, ...env } : env, signal, reports, model: label, req: capped, hooks: { ...hooks, update } }),
+		).finally(() => {
+			if (watched === watch) watched = undefined;
+		});
+		if (value.record && watch.searching) value.record.reports = reports;
 		if (value.record && Object.keys(caps).length) value.record.caps = caps;
 		// The run did not have the limit the user may think it had.
 		const note = value.details.state?.capNote;
@@ -1801,7 +1822,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		closing = true;
 		const op = installing;
 		op?.stop.abort();
-		await op?.done.catch(() => undefined);
+		await Promise.all([op?.done.catch(() => undefined), pages.stop()]);
 	});
 
 	// lookUp is the page a capture ID stands for, as drsh resolves it now,
@@ -2408,18 +2429,23 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	function liveView(ctx: ExtensionContext, also?: (d: ResearchDetails) => void, inRow = false): { update(d: ResearchDetails): void; close(): void } {
 		let latest: ResearchDetails | undefined;
 		let working: string | undefined;
+		// Added to what is drawn, not to the run's details: they are saved
+		// with its result, and the page's address dies with the session.
+		const withWatch = (d: ResearchDetails): ResearchDetails =>
+			watched?.searching && canWatch() ? { ...d, watch: pages.urlOf(watched.reports) ?? watchCommand } : d;
 		const tick = ticker(() => {
 			if (!latest) return;
+			const shown = withWatch(latest);
 			if (inRow) {
 				const message = `Researching · ${statusLabel(latest)}`;
 				// Only on a change: the loader redraws itself.
 				if (message !== working) ctx.ui.setWorkingMessage?.(message);
 				working = message;
 			} else if (ctx.hasUI) {
-				showLines(ctx, "deep-research", progressLines(latest, ctx.ui.theme), { cut: true });
+				showLines(ctx, "deep-research", progressLines(shown, ctx.ui.theme), { cut: true });
 				ctx.ui.setStatus("deep-research", `research: ${statusLabel(latest)}`);
 			}
-			also?.(latest);
+			also?.(shown);
 		}, tickMs, () => latest?.started !== undefined);
 		return {
 			update(d) {
@@ -2515,6 +2541,79 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			activeRun.abort();
 		},
 	});
+
+	pi.registerCommand("research-watch", {
+		description: "Watch the research run in the browser, or open the last one; stop closes its server",
+		getArgumentCompletions: (prefix) => ("stop".startsWith(prefix) ? [{ value: "stop", label: "stop", description: "Stop the server behind the page" }] : null),
+		handler: async (args, ctx) => {
+			const arg = args.trim();
+			if (arg === "stop") {
+				ctx.ui.notify((await pages.stop()) ? "Stopped the browser page's server" : "No browser page is being served", "info");
+				return;
+			}
+			if (arg) {
+				ctx.ui.notify(`Unknown: ${arg}. Use ${watchCommand}, or ${watchCommand} stop`, "error");
+				return;
+			}
+			try {
+				await watchRun(ctx);
+			} catch (err) {
+				// A session that ended meanwhile stopped the server itself.
+				if (!closing) ctx.ui.notify(`Could not open the run in the browser: ${(err as Error).message}`, "error");
+			}
+		},
+	});
+
+	// watchRun opens the page of the run going, or of the session's last one.
+	async function watchRun(ctx: ExtensionContext): Promise<void> {
+		if (optedOut()) {
+			ctx.ui.notify("Watching runs is off: DEEP_RESEARCH_LIVE_RUNS turns it off in the environment Pi was started in", "info");
+			return;
+		}
+		await ensureSettings();
+		// Read again: drsh may have been updated since.
+		if (!runPages) await loadSettings();
+		if (!runPages) {
+			ctx.ui.notify(`Watching a run in the browser needs drsh ${watchNeeds} or newer: run \`drsh update\``, "warning");
+			return;
+		}
+		const going = watched;
+		if (going && !going.searching) {
+			ctx.ui.notify(`The run can be watched once its search starts: run ${watchCommand} again then`, "info");
+			return;
+		}
+		const reports = going?.reports ?? lastRun?.reports;
+		if (!reports && !lastRun) {
+			ctx.ui.notify("No research run in this session yet", "info");
+			return;
+		}
+		const page = reports && !closing ? await openPage(reports, going) : undefined;
+		if (closing) return;
+		if (!page) {
+			ctx.ui.notify(
+				going && going === watched
+					? "drsh has nothing to show of this run yet; try again in a moment"
+					: "The last research run can't be opened in the browser: drsh keeps a run for that for a day after it ends, and only one that started its search",
+				"info",
+			);
+			return;
+		}
+		ctx.ui.notify(page.opened ? `Opened in the browser: ${page.url}` : `No browser could be opened here. Open ${page.url}`, "info");
+	}
+
+	// openPage is the run's page. drsh registers a run a moment after its
+	// process starts, so one just started is asked for again until it has.
+	async function openPage(reports: string, going: typeof watched) {
+		const until = Date.now() + 5_000;
+		for (;;) {
+			const page = await pages.open(bin(), reportsRoot(), reports);
+			if (page || closing || !going || going !== watched || Date.now() > until) return page;
+			await new Promise((r) => setTimeout(r, 200));
+			// Stopped meanwhile, by the user or the session's end: asked
+			// again, it would start another.
+			if (closing || !pages.running) return undefined;
+		}
+	}
 
 	pi.registerCommand("research-model", {
 		description: "Choose the model research runs use",

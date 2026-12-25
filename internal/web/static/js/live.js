@@ -748,8 +748,9 @@ function done(e) {
     show("home"); return;
   }
   // A run that ended before this page opened is history: it is in Recent
-  // runs, and the page opens on the start screen rather than on it.
-  if (endedAt < loadedAt) { show("home"); return; }
+  // runs, and the page opens on the start screen rather than on it. A page of
+  // one watched run is there to show it, ended or not.
+  if (endedAt < loadedAt && !watchPage) { show("home"); return; }
   stepper(); status(""); drawCalls(); touch("");
   $("run-title").textContent = (reshaping ? "Reshape " : "Research ") + (e.status || "ended");
   $("outcome").hidden = false;
