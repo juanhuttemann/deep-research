@@ -27,7 +27,7 @@ import type { Question } from "./events.ts";
 import { perTopic, planLines, planRows, planView, subTopicNames, tooMany, withSubTopics, type Plan } from "./plan.ts";
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
 import { declined, ownUsage, research, settingUpSearch, stoppedRows, stoppedRuns, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
-import { checkShape, parseReshapeArgs, reshape, reshapeSettings, reshapeUsage, runShape, shapeChanges, withShape } from "./reshape.ts";
+import { checkShape, parseReshapeArgs, reshape, reshapeSettings, reshapeUsage, runShape, savedReports, shapeChanges, withShape } from "./reshape.ts";
 import { runPlain } from "./runner.ts";
 import { accept, changeEngine, configuredSearxng, doctorText, hasHosted, hasSearchOnly, neverAgain, offerText, parseSearchFallback, parseSearchSource, parseVersion, publicSearxng, refusedEngines, refusedNotice, refusedQuestion, runAnyway, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
 import {
@@ -1660,15 +1660,33 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			ctx.ui.notify((err as Error).message, "error");
 			return;
 		}
-		const run = parsed.run || lastReport?.json;
-		if (!run) {
-			ctx.ui.notify(`No research run in this session has written a report yet. ${reshapeUsage}`, "info");
-			return;
-		}
+		const run = parsed.run || lastReport?.json || (await pickReport(ctx, abort.signal));
+		if (!run) return;
 		let values: Record<string, string> | undefined = parsed.values;
 		if (!Object.keys(values).length) values = await pickShape(ctx, shape, run, abort.signal);
 		if (!values || abort.signal.aborted) return;
 		return { running: backgroundReshape(ctx, abort, { shape, run, values }) };
+	}
+
+	// pickReport is the finished run the user picks among those in the runs
+	// folder, whichever session ran them; undefined when they closed the list,
+	// or there is none to pick, which a notice says.
+	async function pickReport(ctx: ExtensionContext, signal: AbortSignal): Promise<string | undefined> {
+		const none = "No research run in this session has written a report yet";
+		let saved;
+		try {
+			saved = await savedReports(bin(), reportsRoot(), signal);
+		} catch (err) {
+			ctx.ui.notify(`${none}, and the saved ones could not be listed: ${(err as Error).message} ${reshapeUsage}`, "warning");
+			return undefined;
+		}
+		if (signal.aborted) return undefined;
+		if (!saved.rows.length) {
+			ctx.ui.notify(`${none}; ${saved.note}. ${reshapeUsage}`, "info");
+			return undefined;
+		}
+		const pick = await pickFiltered(ctx, `Finished research reports${saved.note ? ` (${saved.note})` : ""}`, saved.rows, signal);
+		return pick === undefined || signal.aborted ? undefined : saved.paths[saved.rows.indexOf(pick)];
 	}
 
 	// pickShape asks for each part of the shape, opening on the run's own, as

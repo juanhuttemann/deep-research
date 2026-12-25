@@ -8,7 +8,7 @@
 // saves to the checkpoint it resumed), then reports its phase, and exits on
 // SIGINT without a word. FAKE_HANG=torn leaves a checkpoint cut off
 // mid-write, FAKE_HANG=empty one with no plan.
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -89,6 +89,25 @@ if (args[0] === "kb") {
 	}
 	if (mode === "partial") {
 		process.stdout.write(JSON.stringify({ kb: 1, error: null }) + "\n");
+		process.exit(0);
+	}
+	// list is the finished runs saved one folder deep, by their files.
+	// FAKE_KB=nolist is a drsh before 0.76.0, FAKE_KB_OLDER how many more runs
+	// there are than it lists, FAKE_KB_UNREAD how many files it could not read.
+	if (args[1] === "list") {
+		if (mode === "nolist") {
+			process.stderr.write("Error: unknown flag: --state\n");
+			process.exit(1);
+		}
+		const runs = readdirSync(reports, { withFileTypes: true })
+			.filter((d) => d.isDirectory())
+			.flatMap((d) => readdirSync(join(reports, d.name)).filter((n) => n.endsWith(".json")).map((n) => `${d.name}/${n}`))
+			.map((path) => ({ path, run: JSON.parse(readFileSync(join(reports, path), "utf8")) }))
+			.filter(({ run }) => run.report && !run.error)
+			.map(({ path, run }) => ({ path, question: run.question, title: run.title ?? null, run_date: run.timestamp ?? null, state: "complete", depth: run.depth ?? null, confidence: run.confidence ?? null, blocked: null }))
+			.sort((a, b) => String(b.run_date).localeCompare(String(a.run_date)));
+		const total = runs.length + Number(process.env.FAKE_KB_OLDER ?? 0);
+		process.stdout.write(JSON.stringify({ kb: 1, root: reports, runs, total, skipped: [], unread: Number(process.env.FAKE_KB_UNREAD ?? 0), error: null }) + "\n");
 		process.exit(0);
 	}
 	if (args[1] === "check") {

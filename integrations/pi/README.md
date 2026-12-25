@@ -26,7 +26,8 @@ iex (irm https://drsh.app/install.ps1)
 
 It needs drsh 0.30.0 or newer, 0.44.0 to search earlier runs or read their
 pages again, 0.46.0 to refine a plan, 0.56.0 to reshape a report (0.66.0 by
-PDF pages), 0.63.0 to cap a run's spending, and 0.77.0 to watch a run in the
+PDF pages), 0.63.0 to cap a run's spending, 0.76.0 to pick a saved report to
+reshape, and 0.77.0 to watch a run in the
 browser.
 
 ## Use
@@ -79,7 +80,7 @@ fact-checked. The depth's help says what a run does at each depth.
 | `/research-stop` | Stops the run. |
 | `/research-watch` | Opens the run in the browser ([below](#watching-in-the-browser)). `/research-watch stop` closes its server. |
 | `/research-resume [checkpoint]` | Continues a stopped, failed or incomplete run: the session's last one, or one you pick from a list ([below](#resuming-a-stopped-run)). |
-| `/research-reshape [flags] [run.json]` | Writes a finished report again in another format or length ([below](#reshaping-a-report)). |
+| `/research-reshape [flags] [run.json]` | Writes a finished report again in another format or length: the session's last one, or one you pick from a list ([below](#reshaping-a-report)). |
 | `/research-model` | Picks the model runs use: Pi's current one (the default), another of Pi's, or drsh's own. |
 | `/research-confirm` | Picks when a run the agent starts asks you first. |
 | `/research-kb [flags] query` | Searches what earlier runs saved ([filters](#earlier-research)). Also `show <id>` and `check <question>`. |
@@ -152,6 +153,10 @@ verdicts, sources and confidence stay the run's.
   `--effort`.
 
 It reshapes the session's last report, or the run whose `.json` path you give.
+With neither, `/research-reshape` lists the finished reports of earlier
+sessions, newest first, to pick one from: type to filter, Esc to cancel. Runs
+that cannot be reshaped are left out, and only the newest 100 are checked. The
+list needs drsh 0.76.0 or newer.
 The new `.md`, `.pdf` and `.json` are saved beside the run, which is not
 changed, and follow-up questions then go to the new report. `/research-stop`
 stops it. It is written on your `/research-model` choice; if the agent names

@@ -32,6 +32,23 @@ export function kbArgs(r: KBRequest, root: string): string[] {
 	return [...args, "--", r.query];
 }
 
+// listLimit is the most runs drsh lists in one answer.
+const listLimit = 100;
+
+// listNeeds is the first drsh with `kb list`.
+export const listNeeds = "0.76.0";
+
+// completeArgs lists the finished runs under root, newest first.
+export function completeArgs(root: string): string[] {
+	return ["kb", "list", `--reports=${root}`, "--json", "--state=complete", `--limit=${listLimit}`];
+}
+
+// noList says that drsh has no `kb list`: 0.44 to 0.75 stop at
+// its flag, older ones do not know kb.
+export function noList(r: PlainResult): boolean {
+	return r.code !== 0 && r.stdout.trim() === "" && /unknown flag: --state\b|unknown command "(kb|list)"/.test(r.stderr);
+}
+
 const searchOptions = "the options are --domains, --cited and --full-text, before the query (-- ends them)";
 
 // parseSearch reads `/research-kb --domains a,b --cited --full-text words`.
@@ -134,7 +151,7 @@ export type ShowResult = { kb: 1; capture: Capture | null; error: KBError | null
 // depth, confidence and blocked (the conclusions and recommendations the
 // fact-check did not approve) are null where the run's file does not say,
 // and absent from a drsh older than them.
-type Asked = {
+export type Asked = {
 	path: string;
 	question: string;
 	title: string | null;
@@ -147,7 +164,11 @@ type Asked = {
 
 export type CheckResult = { kb: 1; question: string; root: string; runs: Asked[]; total: number; related?: Asked[]; skipped: Skip[]; unread?: number; error: KBError | null };
 
-type Answer = SearchResult | ShowResult | CheckResult;
+// ListResult is the saved runs in the state asked for: total counts them
+// all, runs holds the newest.
+export type ListResult = { kb: 1; root: string; runs: Asked[]; total: number; skipped: Skip[]; unread?: number; error: KBError | null };
+
+type Answer = SearchResult | ShowResult | CheckResult | ListResult;
 
 type KBError = { code: string; message: string };
 
@@ -155,7 +176,7 @@ type KBError = { code: string; message: string };
 // that tells them apart: a stop, a drsh without the command or without
 // the search filters, a usage error (no JSON on stdout), the envelope's
 // own error, then an envelope this extension does not know.
-export function readKB<T extends Answer>(r: PlainResult, action: KBRequest["action"]): T {
+export function readKB<T extends Answer>(r: PlainResult, action: KBRequest["action"] | "list"): T {
 	if (r.aborted) throw new Error("research_kb was cancelled");
 	const stdout = r.stdout.trim();
 	if (r.code !== 0 && /unknown command "kb"/.test(r.stderr)) {
@@ -181,11 +202,18 @@ export function readKB<T extends Answer>(r: PlainResult, action: KBRequest["acti
 		throw new Error(`drsh kb: ${out.error.message} (${out.error.code}).${again}`);
 	}
 	// An answer must be whole: the formatters read every field below.
-	const whole = action === "search" ? wholeSearch(out as SearchResult) : action === "check" ? wholeCheck(out as CheckResult) : wholeCapture((out as ShowResult).capture);
+	const whole = isWhole(out, action);
 	if (r.code !== 0 || !whole) {
 		throw new Error(`drsh kb gave an incomplete answer (exit ${r.code}): ${stdout.slice(0, 200)}`);
 	}
 	return out;
+}
+
+function isWhole(out: Answer, action: KBRequest["action"] | "list"): boolean {
+	if (action === "search") return wholeSearch(out as SearchResult);
+	if (action === "check") return wholeCheck(out as CheckResult);
+	if (action === "list") return wholeRuns(out as ListResult);
+	return wholeCapture((out as ShowResult).capture);
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
@@ -216,9 +244,15 @@ const wholeAsked = (r: unknown) =>
 function wholeCheck(c: CheckResult): boolean {
 	return (
 		typeof c.question === "string" &&
+		(c.related === undefined || (Array.isArray(c.related) && c.related.every(wholeAsked))) &&
+		wholeRuns(c)
+	);
+}
+
+function wholeRuns(c: CheckResult | ListResult): boolean {
+	return (
 		typeof c.root === "string" &&
 		Array.isArray(c.runs) &&
-		(c.related === undefined || (Array.isArray(c.related) && c.related.every(wholeAsked))) &&
 		Array.isArray(c.skipped) &&
 		wholeCount(c.unread) &&
 		Number.isInteger(c.total) &&
@@ -230,11 +264,11 @@ function wholeCheck(c: CheckResult): boolean {
 // unread counts the files that may be runs and could not be read: drsh's
 // own count, or every skipped file from a drsh that gives none (0.44.0,
 // whose not_a_run held runs of another version too).
-const unread = (res: SearchResult | CheckResult) => res.unread ?? res.skipped.length;
+const unread = (res: SearchResult | CheckResult | ListResult) => res.unread ?? res.skipped.length;
 
 // unreadNote says that beside an answer: a run among those files may be
 // missed, so "none" is not certain.
-function unreadNote(res: SearchResult | CheckResult): string | undefined {
+export function unreadNote(res: SearchResult | CheckResult | ListResult): string | undefined {
 	const n = unread(res);
 	return n ? `${n} saved file${n === 1 ? "" : "s"} could not be read, so a run among them may be missed` : undefined;
 }
@@ -388,7 +422,7 @@ const stateLabel = { complete: "complete", failed: "failed, report incomplete", 
 // how many of its conclusions and recommendations, in drsh's words
 // (ui.QualityNote): "medium confidence · 2 blocked", "" where its file
 // says neither. Depth is left out, as the serve page leaves it out.
-function qualityNote(r: Asked): string {
+export function qualityNote(r: Asked): string {
 	const parts: string[] = [];
 	if (r.confidence) parts.push(`${r.confidence} confidence`);
 	if (r.blocked) parts.push(`${r.blocked} blocked`);

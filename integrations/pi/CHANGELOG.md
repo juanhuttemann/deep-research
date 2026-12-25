@@ -8,6 +8,12 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- `/research-reshape` without a path lists the finished reports of earlier
+  sessions to pick from when the session has none of its own. Needs drsh 0.76.0
+  or newer.
+
 ## [0.26.0] - 2026-12-25
 
 ### Added

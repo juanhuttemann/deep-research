@@ -353,19 +353,24 @@ export async function stoppedRuns(root: string, signal?: AbortSignal): Promise<S
 	return out.sort((a, b) => b.saved - a.saved);
 }
 
-// stoppedRows is a line for each run: when it was saved, in local time, and
-// its question on one line. The list gives back the line picked, so a line
-// already used is numbered.
+// stoppedRows is a line for each run: when it was saved, and its question.
 export function stoppedRows(runs: StoppedRun[]): string[] {
+	return datedRows(runs.map((r) => ({ at: r.saved, text: r.question })));
+}
+
+// datedRows is a line for each run: when, in local time, and its text on one
+// line. The list gives back the line picked, so a line already used is
+// numbered.
+export function datedRows(runs: { at: number | undefined; text: string }[]): string[] {
 	const two = (n: number) => String(n).padStart(2, "0");
 	const used = new Map<string, number>();
 	return runs.map((r) => {
-		const d = new Date(r.saved);
-		const when = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
-		const question = r.question.replace(/[\s\p{Cc}]+/gu, " ").trim();
-		const n = (used.get(when + question) ?? 0) + 1;
-		used.set(when + question, n);
-		return `${when}${n > 1 ? ` (${n})` : ""}  ${question}`;
+		const d = new Date(r.at ?? NaN);
+		const when = Number.isNaN(d.getTime()) ? "date unknown" : `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+		const text = r.text.replace(/[\s\p{Cc}]+/gu, " ").trim();
+		const n = (used.get(when + text) ?? 0) + 1;
+		used.set(when + text, n);
+		return `${when}${n > 1 ? ` (${n})` : ""}  ${text}`;
 	});
 }
 

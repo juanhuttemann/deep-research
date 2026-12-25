@@ -3721,7 +3721,7 @@ function reshapeable(dir: string, spec: object = {}): string {
 	mkdirSync(join(dir, "ice"), { recursive: true });
 	const file = join(dir, "ice", "ice.json");
 	const run = JSON.parse(readFileSync(fixture("run.json"), "utf8"));
-	writeFileSync(file, JSON.stringify({ ...run, report_spec: spec, pages: { "https://ice.example/": "text" } }));
+	writeFileSync(file, JSON.stringify({ ...run, report: "text", report_spec: spec, pages: { "https://ice.example/": "text" } }));
 	return file;
 }
 
@@ -3840,8 +3840,6 @@ test("/research-reshape takes flags, holds the slot, and ends on a card with no 
 		const run = reshapeable(dir);
 		const { ctx, seen } = uiCtx(x, () => undefined);
 		const command = (args: string) => x.commands.get("research-reshape")!.handler(args, ctx);
-		await command("");
-		assert.match(x.notes.at(-1)!, /has written a report yet/);
 		await command("--mode deep");
 		assert.match(x.notes.at(-1)!, /unknown option --mode/);
 		assert.equal(calls().length, 0);
@@ -3867,6 +3865,80 @@ test("/research-reshape takes flags, holds the slot, and ends on a card with no 
 		});
 		assert.equal(sent[1].m.details.outcome.status, "cancelled");
 		assert.equal(seen.widget, "", "the live view is cleared");
+	});
+});
+
+// A new session had no report of its own, and left the user to find an
+// earlier run's .json outside Pi.
+test("/research-reshape lists the finished reports of earlier sessions when the session has none", async () => {
+	await reshapes(async ({ dir, calls, x, sent }) => {
+		const list = "Finished research reports";
+		const save = (name: string, o: object) => {
+			mkdirSync(join(dir, name));
+			const file = join(dir, name, "run.json");
+			writeFileSync(file, JSON.stringify({ question: name, report: "text", analysis: {}, pages: { u: "t" }, ...o }));
+			return file;
+		};
+		let choose: (options: string[]) => string | undefined = () => undefined;
+		const { ctx, seen } = uiCtx(x, (title, options) => (title.startsWith(list) ? choose(options) : options.find((o) => o.endsWith(" · now"))));
+		const command = (args: string) => x.commands.get("research-reshape")!.handler(args, ctx);
+
+		save("instant", { instant: true, depth: "instant" });
+		save("unanalyzed", { analysis: null });
+		save("pageless", { pages: {} });
+		save("failed", { error: "no report" });
+		await command("");
+		assert.deepEqual(seen.titles, [], "an empty list was shown");
+		assert.ok(x.notes.at(-1)!.includes(`No research run in this session has written a report yet; no saved report that can be reshaped was found in ${dir}. Usage: /research-reshape`), x.notes.at(-1));
+		await withEnv({ FAKE_KB_UNREAD: "2" }, () => command(""));
+		assert.match(x.notes.at(-1)!, /2 saved files could not be read/);
+
+		const old = save("old", { title: "Go and Rust", timestamp: "2026-03-01T10:00:00Z", depth: "quick", confidence: "medium" });
+		save("new", { timestamp: "2026-03-02T10:00:00Z" });
+		await command("--format brief");
+		assert.deepEqual(seen.options.get(list)?.[0].map((o) => o.replace(/^\S+ \S+ {2}/, "")), ["new", "Go and Rust — quick · medium confidence"]);
+		assert.equal(calls().length, 0, "closing the list still reshaped");
+		await withEnv({ FAKE_KB_OLDER: "5" }, () => command(""));
+		assert.match(seen.titles.at(-1)!, /^Finished research reports \(only the newest \d+ were checked, older ones need a path\)$/);
+
+		// With flags the report picked is reshaped with them, nothing else asked.
+		choose = (options) => options[1];
+		const asked = seen.titles.length;
+		await command("--format brief");
+		await until(() => sent.length === 1);
+		assert.deepEqual(calls(), [["reshape", "--jsonl", "--format=brief", "--", old]]);
+		assert.equal(seen.titles.length, asked + 1);
+
+		// The session has a report now: it is the one reshaped, with no list.
+		await command("--format table");
+		await until(() => sent.length === 2);
+		assert.match(calls()[1].at(-1)!, /run-2\.json$/);
+		assert.equal(seen.titles.length, asked + 1);
+	});
+});
+
+test("/research-reshape asks for the shape of the saved report picked", async () => {
+	await reshapes(async ({ dir, calls, x, sent }) => {
+		const run = reshapeable(dir);
+		const { ctx, seen } = uiCtx(x, (title, options) => (title.startsWith("Finished") ? options[0] : (options.find((o) => /^brief\b/.test(o)) ?? options.find((o) => o.endsWith(" · now")))));
+		await x.commands.get("research-reshape")!.handler("", ctx);
+		await until(() => sent.length === 1);
+		assert.equal(seen.titles.length, 5, "the list, then the four parts");
+		assert.deepEqual(calls(), [["reshape", "--jsonl", "--format=brief", "--", run]]);
+	});
+});
+
+test("/research-reshape on a drsh that cannot list reports asks for drsh update", async () => {
+	await reshapes(async ({ dir, calls, x }) => {
+		reshapeable(dir);
+		const { ctx, seen } = uiCtx(x, () => undefined);
+		for (const mode of ["nolist", "old"]) {
+			await withEnv({ FAKE_KB: mode }, () => x.commands.get("research-reshape")!.handler("", ctx));
+			assert.match(x.notes.at(-1)!, /has written a report yet; picking a saved report needs `drsh update` \(0\.76\.0 or newer\)\. Usage:/);
+		}
+		await withEnv({ FAKE_KB: "stale" }, () => x.commands.get("research-reshape")!.handler("", ctx));
+		assert.match(x.notes.at(-1)!, /could not be listed: .*Usage:/);
+		assert.deepEqual([seen.titles.length, calls().length], [0, 0]);
 	});
 });
 

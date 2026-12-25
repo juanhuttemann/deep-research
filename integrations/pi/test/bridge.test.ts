@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { checkAnswers, maxAnswerChars, maxAnswers, type Answer } from "../src/args.ts";
 import { startBridge } from "../src/bridge.ts";
 import { kbArgs, parseSearch, readKB, type SearchResult } from "../src/kb.ts";
+import { savedReports } from "../src/reshape.ts";
 import type { Setting } from "../src/settings.ts";
 import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
 import { fakeStream, here, model, tempDir, usage, type Call } from "./helpers.ts";
@@ -475,6 +476,33 @@ function checkedRun(over: Record<string, unknown> = {}): string {
 	);
 	return file;
 }
+
+drshTest("drsh lists the finished runs a report can be reshaped from, newest first", async () => {
+	const root = tempDir("drsh-reports-");
+	const save = (name: string, over: Record<string, unknown>) => {
+		mkdirSync(join(root, name));
+		const file = join(root, name, "run.json");
+		writeFileSync(file, readFileSync(checkedRun(over)));
+		return file;
+	};
+	const old = save("a", { title: "Glacial fjords" });
+	const late = save("b", { timestamp: "2026-03-02T10:00:00Z" });
+	save("c", { depth: "instant", instant: true });
+	save("d", { error: "the report call failed" });
+	const env = isolated();
+	const was = { ...process.env };
+	Object.assign(process.env, env);
+	try {
+		const found = await savedReports(drsh, root, new AbortController().signal);
+		assert.deepEqual(found.paths, [late, old]);
+		assert.deepEqual(found.rows.map((r) => r.replace(/^\S+ \S+ {2}/, "")), ["How do glaciers carve fjords? — quick · medium confidence", "Glacial fjords — quick · medium confidence"]);
+		assert.equal(found.note, "");
+		assert.match((await savedReports(drsh, join(root, "missing"), new AbortController().signal)).note, /no saved report/);
+	} finally {
+		for (const k of Object.keys(env)) if (!(k in was)) delete process.env[k];
+		Object.assign(process.env, was);
+	}
+});
 
 // The whole of research_reshape on a real drsh: the flags it passes are ones
 // drsh reads, the files it names are there, and Pi's model wrote them.
