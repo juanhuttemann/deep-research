@@ -18,6 +18,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 - In the terminal audit (`/audit`, `drsh audit`), a source with a long title
   keeps its column and its status's colour: the title wraps under itself.
+- A negative `--topics`, `--sources` or `--depth` is refused before the run
+  starts, with the values the flag takes. It ran as if the flag were `0`.
+- A negative `--concurrency` is refused with the range it takes, instead of
+  advice to raise the configured concurrency.
 
 ## [0.75.0] - 2026-12-24
 

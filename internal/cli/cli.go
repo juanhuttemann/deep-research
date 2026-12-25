@@ -925,7 +925,7 @@ func sourceBudget(cmd *cobra.Command, d Deps) int {
 func subTopics(cmd *cobra.Command, d Deps) int {
 	if cmd.Flags().Changed("topics") {
 		n, _ := cmd.Flags().GetInt("topics")
-		return max(n, 0)
+		return max(n, 0) // the start screen shows it before checkCounts refuses it
 	}
 	return d.Config.SubTopics
 }
@@ -1109,6 +1109,23 @@ func doneEvent(res ui.RunResult, err error) ui.Event {
 	return e
 }
 
+// checkCounts refuses a negative --topics, --sources or --depth, which ran
+// as 0, at a size nobody asked for. Checked before a trace is read: runStart
+// puts the trace's budget in --sources, and one recorded from a negative
+// count must still resume and replay.
+func checkCounts(cmd *cobra.Command) error {
+	for _, f := range []struct{ name, want string }{
+		{"topics", fmt.Sprintf("1 to %d, or 0 for the planner's choice", ui.MaxSubTopics)},
+		{"sources", "1 or more, or 0 for the --mode tier's"},
+		{"depth", "1 or more, or 0 for the --mode tier's"},
+	} {
+		if n, _ := cmd.Flags().GetInt(f.name); n < 0 && cmd.Flags().Changed(f.name) {
+			return fmt.Errorf("--%s %d: want %s", f.name, n, f.want)
+		}
+	}
+	return nil
+}
+
 // checkRun refuses a question or a setting the run cannot take. A misspelt
 // tier used to fall through to standard without a word, so "--mode deeep"
 // ran a study the reader never asked for.
@@ -1137,12 +1154,16 @@ func checkRun(cmd *cobra.Command, d Deps, question string) error {
 
 // checkConcurrency refuses a concurrency above the configured one, from the
 // flag or a plan handed in, before any model call or search: the configured
-// value is a ceiling a run, or an agent driving one, may only stay under.
+// value is a ceiling a run, or an agent driving one, may only stay under. A
+// negative one is told its range: raising the ceiling would not allow it.
 func checkConcurrency(cmd *cobra.Command, d Deps, st start) error {
 	ceiling := configuredConcurrency(d)
 	fix := fmt.Sprintf("at most %d, the configured concurrency; raise concurrency in config.yaml or DEEP_RESEARCH_CONCURRENCY to allow more", ceiling)
 	p, _ := cmd.Flags().GetInt("concurrency")
-	if p < 0 || p > ceiling {
+	if p < 0 {
+		return fmt.Errorf("--concurrency %d: want at least 1 and at most %d, or 0 for the configured concurrency", p, ceiling)
+	}
+	if p > ceiling {
 		return fmt.Errorf("--concurrency %d: %s", p, fix)
 	}
 	// A flag given beside the plan replaces its value, so only an unreplaced
@@ -1673,6 +1694,9 @@ func (s *start) lockResume(ctx context.Context) error {
 // itself it would overwrite the report it is meant to be compared against.
 func runStart(cmd *cobra.Command, d Deps, question string) (st start, err error) {
 	st = start{question: question}
+	if err := checkCounts(cmd); err != nil {
+		return st, err
+	}
 	defer func() {
 		if err != nil {
 			st.release()
