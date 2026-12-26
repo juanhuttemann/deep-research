@@ -603,6 +603,12 @@ elsewhere (by the Claude Code skill or the Pi extension) opens too, and runs
 launched from the page are saved there. With `--reports DIR`, the run must be
 in that folder. A file that is not a finished run is an error.
 
+For programs starting `drsh serve --managed`, stdout carries one JSON line
+and closing stdin stops the server. Without a run the line contains only
+`url`, the server's base address. With a finished `run.json`, `url` is the
+full report address and `opened` says whether the browser opened it.
+`opened` is false with `--no-open`, no display or a failed browser launch.
+
 - **Launch**: the question, depth and the start screen's settings, "Only
   these sites" (`--domains`), and a knowledge base of saved pages and prior
   runs (`GET /api/kb/search`, `/api/kb/show`, `/api/kb/check`). Its saved

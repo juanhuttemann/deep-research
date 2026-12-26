@@ -10,6 +10,7 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ### Added
 
+- Open a finished report with `/research-watch run.json` or pick one in a fresh session. When live events expire, `/research-watch` opens the session's saved report.
 - Filter saved runs by title or question, mode, confidence and blocked conclusions or recommendations in `research_kb` and `/research-kb list` with drsh 0.78.0 or newer.
 
 ## [0.27.3] - 2026-12-26

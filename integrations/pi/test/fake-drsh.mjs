@@ -168,7 +168,12 @@ if (args[0] === "serve") {
 	await new Promise((r) => server.listen(0, "127.0.0.1", r));
 	log("serving", process.pid, process.env.DEEP_RESEARCH_LIVE_RUNS);
 	process.stderr.write("\n  deep-research · serve\n");
-	process.stdout.write(JSON.stringify({ url: `http://localhost:${server.address().port}` }) + "\n");
+	const ready = { url: `http://localhost:${server.address().port}` };
+	if (args.includes("--") && process.env.FAKE_SERVE !== "old") {
+		ready.url += "/?run=" + encodeURIComponent(basename(args.at(-1)));
+		ready.opened = process.env.FAKE_OPEN !== "headless";
+	}
+	process.stdout.write(JSON.stringify(ready) + "\n");
 	process.stdin.resume();
 	await new Promise((r) => process.stdin.on("end", r));
 	log("stopped");

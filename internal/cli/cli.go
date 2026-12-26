@@ -494,11 +494,18 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 				defer stop()
 			}
 			ready := func(url string) {
-				sayReady(cmd, url)
+				// A live server gives its base address before any /api/open.
+				if page == "" {
+					sayReady(cmd, map[string]string{"url": url})
+				}
 				url += page
 				serveBanner(log, url, reports, d.Config.Describe(), notice.line(), wantsColor(log, false))
+				opened := false
 				if !noOpen {
-					openPage(url, log)
+					opened = openPage(url, log)
+				}
+				if page != "" {
+					sayReady(cmd, map[string]any{"url": url, "opened": opened})
 				}
 			}
 			talks := newWebTalks(load, reports, log)
@@ -558,23 +565,26 @@ func untilClosed(ctx context.Context, in io.Reader) (context.Context, context.Ca
 	return ctx, cancel
 }
 
-// sayReady gives the program running serve --managed the server's address on
+// sayReady gives the program running serve --managed the page's address on
 // stdout, one JSON line: the banner is for people, and changes.
-func sayReady(cmd *cobra.Command, url string) {
+func sayReady(cmd *cobra.Command, ready any) {
 	if managed, _ := cmd.Flags().GetBool("managed"); managed {
-		_ = json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]string{"url": url})
+		_ = json.NewEncoder(cmd.OutOrStdout()).Encode(ready)
 	}
 }
 
 // openPage opens the page in the browser. Failing to is not serve failing:
 // the URL is named again, for the reader to open by hand: the banner may
 // have scrolled off, or gone to a log the reader is not looking at.
-func openPage(url string, log io.Writer) {
+func openPage(url string, log io.Writer) bool {
 	if opened, err := openBrowser(url); err != nil {
 		_, _ = fmt.Fprintf(log, "  could not open a browser (%v); open %s\n", err, url)
 	} else if !opened {
 		_, _ = fmt.Fprintf(log, "  no display to open a browser on; open %s\n", url)
+	} else {
+		return true
 	}
+	return false
 }
 
 // heldLock hands a checkpoint lock acquired synchronously by drsh serve's

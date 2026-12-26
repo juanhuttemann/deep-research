@@ -257,6 +257,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// going with the UI: searching is whether it got past its questions and
 	// plan, before which drsh shows nothing of it.
 	const pages = new RunPages();
+	let watchRequests = new AbortController();
 	let watched: { reports: string; searching: boolean } | undefined;
 	const canWatch = () => runPages && !optedOut();
 	let loadError = "";
@@ -1672,18 +1673,19 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// pickReport is the finished run the user picks among those in the runs
 	// folder, whichever session ran them; undefined when they closed the list,
 	// or there is none to pick, which a notice says.
-	async function pickReport(ctx: ExtensionContext, signal: AbortSignal): Promise<string | undefined> {
-		const none = "No research run in this session has written a report yet";
+	async function pickReport(ctx: ExtensionContext, signal: AbortSignal, purpose: "reshape" | "watch" = "reshape"): Promise<string | undefined> {
+		const none = purpose === "watch" ? "No research run in this session yet" : "No research run in this session has written a report yet";
+		const usage = purpose === "watch" ? `Usage: ${watchCommand} [run.json | stop]` : reshapeUsage;
 		let saved;
 		try {
-			saved = await savedReports(bin(), reportsRoot(), signal);
+			saved = await savedReports(bin(), reportsRoot(), signal, purpose);
 		} catch (err) {
-			ctx.ui.notify(`${none}, and the saved ones could not be listed: ${(err as Error).message} ${reshapeUsage}`, "warning");
+			if (!signal.aborted) ctx.ui.notify(`${none}, and the saved ones could not be listed: ${(err as Error).message} ${usage}`, "warning");
 			return undefined;
 		}
 		if (signal.aborted) return undefined;
 		if (!saved.rows.length) {
-			ctx.ui.notify(`${none}; ${saved.note}. ${reshapeUsage}`, "info");
+			ctx.ui.notify(`${none}; ${saved.note}. ${usage}`, "info");
 			return undefined;
 		}
 		const pick = await pickFiltered(ctx, `Finished research reports${saved.note ? ` (${saved.note})` : ""}`, saved.rows, signal);
@@ -1801,6 +1803,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 
 	pi.on("session_start", async (_event, ctx) => {
 		session++;
+		watchRequests = new AbortController();
 		searchOffered = false;
 		closing = false;
 		restoreBranch(ctx);
@@ -1839,6 +1842,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		// its own, which Pi's exit does not end: it is stopped, and waited
 		// for, the runner killing it if it does not stop.
 		closing = true;
+		watchRequests.abort();
 		const op = installing;
 		op?.stop.abort();
 		await Promise.all([op?.done.catch(() => undefined), pages.stop()]);
@@ -2562,29 +2566,31 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	});
 
 	pi.registerCommand("research-watch", {
-		description: "Watch the research run in the browser, or open the last one; stop closes its server",
+		description: "Watch a run or open a saved report [run.json] in the browser; stop closes the servers",
 		getArgumentCompletions: (prefix) => ("stop".startsWith(prefix) ? [{ value: "stop", label: "stop", description: "Stop the server behind the page" }] : null),
 		handler: async (args, ctx) => {
 			const arg = args.trim();
 			if (arg === "stop") {
+				watchRequests.abort();
+				watchRequests = new AbortController();
 				ctx.ui.notify((await pages.stop()) ? "Stopped the browser page's server" : "No browser page is being served", "info");
 				return;
 			}
-			if (arg) {
-				ctx.ui.notify(`Unknown: ${arg}. Use ${watchCommand}, or ${watchCommand} stop`, "error");
+			const run = arg.replace(/^(["'])(.*)\1$/, "$2");
+			if (arg && !run.endsWith(".json")) {
+				ctx.ui.notify(`Usage: ${watchCommand} [run.json | stop]`, "error");
 				return;
 			}
+			const { signal } = watchRequests;
 			try {
-				await watchRun(ctx);
+				await watchRun(ctx, run, signal);
 			} catch (err) {
-				// A session that ended meanwhile stopped the server itself.
-				if (!closing) ctx.ui.notify(`Could not open the run in the browser: ${(err as Error).message}`, "error");
+				if (!signal.aborted) ctx.ui.notify(`Could not open the run in the browser: ${(err as Error).message}`, "error");
 			}
 		},
 	});
 
-	// watchRun opens the page of the run going, or of the session's last one.
-	async function watchRun(ctx: ExtensionContext): Promise<void> {
+	async function watchRun(ctx: ExtensionContext, run: string, signal: AbortSignal): Promise<void> {
 		if (optedOut()) {
 			ctx.ui.notify("Watching runs is off: DEEP_RESEARCH_LIVE_RUNS turns it off in the environment Pi was started in", "info");
 			return;
@@ -2592,45 +2598,45 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		await ensureSettings();
 		// Read again: drsh may have been updated since.
 		if (!runPages) await loadSettings();
+		if (signal.aborted || closing) return;
 		if (!runPages) {
 			ctx.ui.notify(`Watching a run in the browser needs drsh ${watchNeeds} or newer: run \`drsh update\``, "warning");
 			return;
 		}
+		const page = run ? await pages.openSaved(bin(), run) : await watchLatest(ctx, signal);
+		if (!page || signal.aborted) return;
+		ctx.ui.notify(page.opened ? `Opened in the browser: ${page.url}` : `No browser could be opened here. Open ${page.url}`, "info");
+	}
+
+	async function watchLatest(ctx: ExtensionContext, signal: AbortSignal) {
 		const going = watched;
 		if (going && !going.searching) {
 			ctx.ui.notify(`The run can be watched once its search starts: run ${watchCommand} again then`, "info");
 			return;
 		}
 		const reports = going?.reports ?? lastRun?.reports;
-		if (!reports && !lastRun) {
-			ctx.ui.notify("No research run in this session yet", "info");
+		const page = reports ? await openPage(reports, going, signal) : undefined;
+		if (page || signal.aborted) return page;
+		if (watched) {
+			ctx.ui.notify("drsh has nothing to show of this run yet; try again in a moment", "info");
 			return;
 		}
-		const page = reports && !closing ? await openPage(reports, going) : undefined;
-		if (closing) return;
-		if (!page) {
-			ctx.ui.notify(
-				going && going === watched
-					? "drsh has nothing to show of this run yet; try again in a moment"
-					: "The last research run can't be opened in the browser: drsh keeps a run for that for a day after it ends, and only one that started its search",
-				"info",
-			);
-			return;
-		}
-		ctx.ui.notify(page.opened ? `Opened in the browser: ${page.url}` : `No browser could be opened here. Open ${page.url}`, "info");
+		const last = lastReport?.json;
+		const saved = last && existsSync(last) ? last : await pickReport(ctx, signal, "watch");
+		if (saved && !signal.aborted) return pages.openSaved(bin(), saved);
 	}
 
 	// openPage is the run's page. drsh registers a run a moment after its
 	// process starts, so one just started is asked for again until it has.
-	async function openPage(reports: string, going: typeof watched) {
+	async function openPage(reports: string, going: typeof watched, signal: AbortSignal) {
 		const until = Date.now() + 5_000;
 		for (;;) {
 			const page = await pages.open(bin(), reportsRoot(), reports);
-			if (page || closing || !going || going !== watched || Date.now() > until) return page;
+			if (page || signal.aborted || !going || going !== watched || Date.now() > until) return page;
 			await new Promise((r) => setTimeout(r, 200));
 			// Stopped meanwhile, by the user or the session's end: asked
 			// again, it would start another.
-			if (closing || !pages.running) return undefined;
+			if (signal.aborted || !pages.running) return undefined;
 		}
 	}
 

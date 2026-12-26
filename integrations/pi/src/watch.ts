@@ -1,6 +1,6 @@
-// Watching a run in the browser: a drsh serve of the extension's own, started
-// when the user first asks to watch (/research-watch) and kept for the
-// session, and the page it opens on one run. drsh copies a run's events to
+// Watching a run in the browser: one drsh serve for the live spool and a
+// separate server for each saved report, which may live outside Pi's runs
+// folder. drsh copies a run's events to
 // its live spool when live_runs is on; serve reads them there. What is in the
 // spool, and which run is which, is drsh's to know: this names a run by its
 // reports folder, which is its own.
@@ -42,7 +42,7 @@ export interface Opened {
 
 interface Serving {
 	child: ChildProcess;
-	url: Promise<string>;
+	ready: Promise<{ url: string; opened?: boolean }>;
 	exited: Promise<void>;
 }
 
@@ -52,6 +52,7 @@ const stopMs = 2_000;
 
 export class RunPages {
 	#serving: Serving | undefined;
+	#saved = new Set<Serving>();
 	#shown: { reports: string; url: string } | undefined;
 
 	get running(): boolean {
@@ -67,8 +68,10 @@ export class RunPages {
 	// open shows the run of that reports folder in the browser, starting the
 	// server when there is none; undefined when drsh has no such run to show.
 	async open(bin: string, root: string, reports: string): Promise<Opened | undefined> {
-		const serving = (this.#serving ??= this.#start(bin, root));
-		const r = await post(new URL("/api/open", await serving.url), { reports });
+		mkdirSync(root, { recursive: true });
+		const serving = (this.#serving ??= this.#start(bin, ["--no-open", `--reports=${root}`]));
+		const { url } = await serving.ready;
+		const r = await post(new URL("/api/open", url), { reports });
 		if (r.status === 404) return undefined;
 		if (r.status !== 200) throw new Error(r.body.trim() || `drsh serve answered ${r.status}`);
 		const page = JSON.parse(r.body) as Opened;
@@ -77,30 +80,45 @@ export class RunPages {
 		return page;
 	}
 
-	// stop ends the server, and says whether there was one. It is asked to by
-	// closing its stdin, as Pi's own end would, and killed if it does not.
+	// Let drsh resolve the report's directory and name, including replays and
+	// links. Older versions return only the start screen's address.
+	async openSaved(bin: string, run: string): Promise<Opened> {
+		const serving = this.#start(bin, ["--", run]);
+		this.#saved.add(serving);
+		const { url, opened } = await serving.ready;
+		if (typeof opened !== "boolean") {
+			await this.#stop(serving);
+			throw new Error("Opening saved reports needs a newer drsh: run `drsh update`");
+		}
+		return { url, opened };
+	}
+
+	// Close every server's stdin, as Pi's own end would, and kill any that
+	// do not exit.
 	async stop(): Promise<boolean> {
-		const s = this.#serving;
-		if (!s) return false;
+		const servers = [...this.#saved];
+		if (this.#serving) servers.push(this.#serving);
+		await Promise.all(servers.map((s) => this.#stop(s)));
+		return servers.length > 0;
+	}
+
+	async #stop(s: Serving): Promise<void> {
 		this.#forget(s);
 		s.child.stdin?.end();
 		const killer = setTimeout(() => s.child.kill("SIGKILL"), stopMs);
 		await s.exited;
 		clearTimeout(killer);
-		return true;
 	}
 
 	#forget(s: Serving): void {
+		this.#saved.delete(s);
 		if (this.#serving !== s) return;
 		this.#serving = undefined;
 		this.#shown = undefined;
 	}
 
-	#start(bin: string, root: string): Serving {
-		// The reports folder is drsh serve's to list and launch into: its
-		// default, ./reports, would be made in the user's project.
-		mkdirSync(root, { recursive: true });
-		const child = spawn(bin, ["serve", "--managed", "--no-open", "--addr=127.0.0.1:0", `--reports=${root}`], {
+	#start(bin: string, args: string[]): Serving {
+		const child = spawn(bin, ["serve", "--managed", "--addr=127.0.0.1:0", ...args], {
 			env: { ...process.env, ...watchEnv, NO_COLOR: "1" },
 			stdio: ["pipe", "pipe", "pipe"],
 			windowsHide: true,
@@ -120,15 +138,15 @@ export class RunPages {
 			});
 			child.once("close", () => resolve());
 		});
-		const url = new Promise<string>((resolve, reject) => {
+		const ready = new Promise<{ url: string; opened?: boolean }>((resolve, reject) => {
 			const late = setTimeout(() => {
 				failed = "it did not start in time";
 				child.kill("SIGKILL");
 			}, startMs);
 			createInterface({ input: child.stdout }).on("line", (line) => {
 				try {
-					const at = (JSON.parse(line) as { url?: unknown }).url;
-					if (typeof at !== "string") return;
+					const at = JSON.parse(line);
+					if (typeof at.url !== "string") return;
 					clearTimeout(late);
 					resolve(at);
 				} catch {
@@ -142,8 +160,8 @@ export class RunPages {
 		});
 		// Whoever waits on it hears of a failure; with nobody waiting it is
 		// not an unhandled rejection.
-		url.catch(() => {});
-		const s = { child, url, exited };
+		ready.catch(() => {});
+		const s = { child, ready, exited };
 		void exited.then(() => this.#forget(s));
 		return s;
 	}

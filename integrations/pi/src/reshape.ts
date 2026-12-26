@@ -65,7 +65,7 @@ export async function runShape(shape: Setting[], path: string): Promise<Record<s
 	return out;
 }
 
-// SavedReports are the finished runs a user can pick to reshape, by path and
+// SavedReports are the finished runs a user can pick, by path and
 // by the row that shows each. note says what the list leaves out, or why it
 // is empty; "" for nothing.
 export interface SavedReports {
@@ -74,10 +74,8 @@ export interface SavedReports {
 	note: string;
 }
 
-// savedReports lists the finished runs under root, newest first, without
-// those drsh would refuse to reshape. Its list does not tell them apart, so
-// each run's file is read.
-export async function savedReports(bin: string, root: string, signal: AbortSignal): Promise<SavedReports> {
+// Only reshape needs to read each file to check whether drsh can reshape it.
+export async function savedReports(bin: string, root: string, signal: AbortSignal, purpose: "reshape" | "watch" = "reshape"): Promise<SavedReports> {
 	const none = (note: string): SavedReports => ({ paths: [], rows: [], note });
 	const r = await runPlain(bin, kbArgs({ action: "list", state: "complete", limit: listLimit }, root), { signal });
 	if (r.aborted || signal.aborted) return none("");
@@ -86,12 +84,13 @@ export async function savedReports(bin: string, root: string, signal: AbortSigna
 	const found: { path: string; run: Asked }[] = [];
 	for (const run of res.runs) {
 		const path = join(root, run.path);
-		if (await runShape([], path)) found.push({ path, run });
+		if (purpose === "watch" || (await runShape([], path))) found.push({ path, run });
 		if (signal.aborted) return none("");
 	}
 	const older = res.total > res.runs.length ? `only the newest ${res.runs.length} were checked, older ones need a path` : "";
 	if (!found.length) {
-		return none([`no saved report that can be reshaped was found in ${root}`, older, unreadNote(res)].filter(Boolean).join("; "));
+		const report = purpose === "watch" ? "saved report" : "saved report that can be reshaped";
+		return none([`no ${report} was found in ${root}`, older, unreadNote(res)].filter(Boolean).join("; "));
 	}
 	return { paths: found.map((f) => f.path), rows: datedRows(found.map((f) => ({ at: ranAt(f.run), text: savedText(f.run) }))), note: older };
 }

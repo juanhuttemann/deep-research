@@ -322,8 +322,11 @@ func TestManagedServeEndsWithItsStdin(t *testing.T) {
 	cmd.SetErr(io.Discard)
 	ended := make(chan error, 1)
 	go func() { ended <- cmd.ExecuteContext(t.Context()) }()
-	var at struct{ URL string }
-	if err := json.NewDecoder(out).Decode(&at); err != nil || !strings.HasPrefix(at.URL, "http://localhost:") {
+	var at struct {
+		URL    string
+		Opened *bool
+	}
+	if err := json.NewDecoder(out).Decode(&at); err != nil || !strings.HasPrefix(at.URL, "http://localhost:") || at.Opened != nil {
 		t.Fatalf("stdout = %+v, %v; want the address", at, err)
 	}
 	resp, err := http.Get(at.URL + "/api/live")
@@ -339,5 +342,61 @@ func TestManagedServeEndsWithItsStdin(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("serve outlived its stdin")
+	}
+}
+
+func TestManagedServeReportsSavedRunsPageAndBrowserStatus(t *testing.T) {
+	saved := openBrowser
+	t.Cleanup(func() { openBrowser = saved })
+	run := putRun(t, t.TempDir(), "otters/otters.json")
+	for _, tc := range []struct {
+		name   string
+		args   []string
+		opened bool
+		err    error
+	}{
+		{"opened", nil, true, nil},
+		{"headless", nil, false, nil},
+		{"failed", nil, false, errors.New("browser unavailable")},
+		{"suppressed", []string{"--no-open"}, false, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var target string
+			openBrowser = func(url string) (bool, error) {
+				target = url
+				return tc.opened, tc.err
+			}
+			cmd := serveCmd(func() (Deps, error) { return Deps{Config: config.Config{}}, nil })
+			cmd.SetArgs(append([]string{"--managed", "--addr=127.0.0.1:0", run}, tc.args...))
+			in, hold := io.Pipe()
+			defer hold.Close()
+			out, stdout := io.Pipe()
+			defer out.Close()
+			cmd.SetIn(in)
+			cmd.SetOut(stdout)
+			cmd.SetErr(io.Discard)
+			ended := make(chan error, 1)
+			go func() {
+				ended <- cmd.ExecuteContext(t.Context())
+				_ = stdout.Close()
+			}()
+			var ready struct {
+				URL    string
+				Opened *bool
+			}
+			if err := json.NewDecoder(out).Decode(&ready); err != nil {
+				t.Fatal(err)
+			}
+			_ = hold.Close()
+			if err := <-ended; err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasSuffix(ready.URL, "/?run=otters%2Fotters.json") || ready.Opened == nil || *ready.Opened != tc.opened {
+				t.Errorf("ready = %+v, want the report URL and opened=%v", ready, tc.opened)
+			}
+			if len(tc.args) == 0 && target != ready.URL || len(tc.args) > 0 && target != "" {
+				t.Errorf("browser target = %q, ready URL = %q", target, ready.URL)
+			}
+		})
 	}
 }

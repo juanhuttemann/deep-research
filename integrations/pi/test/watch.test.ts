@@ -65,7 +65,7 @@ async function session(env: Record<string, string> = {}) {
 			setWidget: (k: string, lines?: string[]) => {
 				if (k === "deep-research" && lines) view.lines = lines;
 			},
-			select: async (title: string, options: string[]) => (title === "Review the plan" ? options[0] : "▶ Start"),
+			select: async (title: string, options: string[]): Promise<string | undefined> => (title === "Review the plan" ? options[0] : "▶ Start"),
 		},
 	};
 	await handlers.get("session_start")({}, ctx);
@@ -106,17 +106,21 @@ test("a run going is opened on one server, which outlives it and ends with the s
 		const [, pid, live] = s.logged("serving")[0];
 		assert.equal(live, "true");
 
+		await s.run("research-watch", '"older report.json"');
+		assert.match(s.last().text, /Opened in the browser: .*\?run=older%20report.json$/);
+		assert.equal(s.hint(), `Watch in browser: ${url}`);
 		await s.run("research-stop");
 		await until("the run's end", () => s.sent.length);
 		await s.run("research-watch");
 		assert.match(s.last().text, /^Opened in the browser/);
 		assert.equal(s.logged("open")[1][4], reports, "the stopped run, the last one");
-		assert.equal(s.logged("serving").length, 1, "the same server");
+		assert.equal(s.logged("serving").length, 2, "the live server and the saved report");
 		assert.ok(alive(pid));
 		assert.ok(!JSON.stringify(s.entries).includes("?watch="), "the address is not saved with the run");
 
 		await s.handlers.get("session_shutdown")({}, s.ctx);
-		assert.equal(s.logged("stopped").length, 1);
+		assert.equal(s.logged("stopped").length, 2);
+		assert.equal(alive(s.logged("serving")[1][1]), false);
 		assert.equal(alive(pid), false);
 	} finally {
 		await s.end();
@@ -183,21 +187,68 @@ test("while the plan is made there is nothing to watch, not even the run before"
 	}
 });
 
-test("a last run drsh no longer keeps, and a server that does not start, are said", async () => {
+test("an expired live entry opens the session's saved report, and stop ends both servers", async () => {
 	const s = await session({ FAKE_OPEN: "gone" });
 	try {
 		await s.run("research", "--mode quick Is Go faster?");
 		await until("the run's end", () => s.sent.length);
 		await s.run("research-watch");
 		assert.equal(s.last().level, "info");
-		assert.match(s.last().text, /can't be opened in the browser: drsh keeps a run for that for a day/);
+		assert.match(s.last().text, /^Opened in the browser: .*\?run=run.json$/);
+		assert.equal(s.logged("open").length, 1);
+		const saved = s.entries.find((e) => e.customType === "deep-research-run").data.json;
+		assert.deepEqual(s.logged("serve")[1].slice(-2), ["--", saved]);
 		await s.run("research-watch", "stop");
+		assert.equal(s.logged("stopped").length, 2);
+		for (const [, pid] of s.logged("serving")) assert.equal(alive(pid), false);
 		process.env.FAKE_SERVE = "broken";
 		await s.run("research-watch");
 		assert.equal(s.last().level, "error");
 		assert.match(s.last().text, /config\.yaml does not load/);
 	} finally {
 		delete process.env.FAKE_SERVE;
+		await s.end();
+	}
+});
+
+test("the picker includes finished reports that cannot be reshaped, and closing it starts no server", async () => {
+	const s = await session({ FAKE_OPEN: "headless" });
+	try {
+		const dir = join(process.env.DEEP_RESEARCH_PI_RUNS!, "earlier");
+		mkdirSync(dir, { recursive: true });
+		const file = join(dir, "earlier.json");
+		writeFileSync(file, JSON.stringify({ question: "How do tides work?", report: "Gravity.", instant: true }));
+		writeFileSync(join(dir, "stopped.partial.json"), JSON.stringify({ question: "Stopped" }));
+		s.ctx.ui.select = async (title, rows) => {
+			assert.match(title, /Finished research reports/);
+			assert.equal(rows.length, 1);
+			assert.match(rows[0], /How do tides work/);
+			return rows[0];
+		};
+		await s.run("research-watch");
+		assert.match(s.last().text, /^No browser could be opened here\. Open .*\?run=earlier.json$/);
+		assert.deepEqual(s.logged("serve")[0].slice(-2), ["--", file]);
+		await s.run("research-watch", "stop");
+		s.ctx.ui.select = async () => undefined;
+		await s.run("research-watch");
+		assert.equal(s.logged("serving").length, 1);
+		s.entries.push({ type: "custom", customType: "deep-research-run", data: { json: join(dir, "deleted.json") } });
+		await s.handlers.get("session_tree")({}, s.ctx);
+		s.ctx.ui.select = async (_, rows) => rows[0];
+		await s.run("research-watch");
+		assert.deepEqual(s.logged("serve")[1].slice(-2), ["--", file]);
+	} finally {
+		await s.end();
+	}
+});
+
+test("an older drsh's start screen is not reported as a saved report", async () => {
+	const s = await session({ FAKE_SERVE: "old" });
+	try {
+		await s.run("research-watch", "earlier.json");
+		assert.match(s.last().text, /drsh update/);
+		assert.equal(s.logged("stopped").length, 1);
+	} finally {
 		await s.end();
 	}
 });
@@ -214,6 +265,8 @@ for (const [name, env, said] of [
 			assert.equal(s.hint(), undefined);
 			assert.notEqual(s.logged("live_runs")[0][1], "true");
 			await s.run("research-watch");
+			assert.match(s.last().text, said);
+			await s.run("research-watch", "earlier.json");
 			assert.match(s.last().text, said);
 			assert.equal(s.logged("serving").length, 0);
 		} finally {
@@ -251,6 +304,38 @@ test("DEEP_RESEARCH_LIVE_RUNS opts out as drsh reads it", () => {
 
 const drsh = process.env.DRSH_BIN || resolve(here, "../../../drsh");
 const real = existsSync(drsh) && process.platform !== "win32" && spawnSync(drsh, ["settings"], { encoding: "utf8" }).stdout?.includes('"run_pages"');
+
+test("Pi opens a saved report outside its runs folder on a real drsh, without a live entry", { skip: !real }, async () => {
+	const home = tempDir("pi-dr-saved-");
+	const browser = join(home, "browser.sh");
+	const opened = join(home, "opened");
+	writeFileSync(browser, `#!/bin/sh\necho "$1" > ${JSON.stringify(opened)}\n`);
+	chmodSync(browser, 0o755);
+	const s = await session({
+		DRSH_BIN: drsh, HOME: home, XDG_CACHE_HOME: join(home, "cache"), DEEP_RESEARCH_CONFIG_DIR: join(home, "cfg"),
+		DEEP_RESEARCH_UPDATE_CHECK: "false", BROWSER: browser,
+	});
+	try {
+		const folder = join(home, "ice & water");
+		mkdirSync(folder);
+		const run = join(folder, "ice & water.json");
+		writeFileSync(run, JSON.stringify({ question: "Why does ice float?", report: "Ice is less dense than water." }));
+		await s.run("research-watch", `"${run}"`);
+		const url = s.last().text.replace("Opened in the browser: ", "");
+		assert.match(url, /\/\?run=ice\+%26\+water%2Fice\+%26\+water\.json$/);
+		await until("the browser", () => existsSync(opened) && readFileSync(opened, "utf8").trim() === url);
+		const name = new URL(url).searchParams.get("run")!;
+		const report = new URL("/reports/" + encodeURIComponent(name), url);
+		const saved = await (await fetch(report)).json();
+		assert.deepEqual(saved, { question: "Why does ice float?", report: "Ice is less dense than water." });
+		await s.run("research-watch", "stop");
+		await assert.rejects(fetch(report));
+		await s.run("research-watch", join(home, "missing.json"));
+		assert.match(s.last().text, /there is no run at/);
+	} finally {
+		await s.end();
+	}
+});
 
 // stream reads a run's page's events to its done line.
 function stream(url: string): Promise<any[]> {

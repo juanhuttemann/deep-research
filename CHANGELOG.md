@@ -5,8 +5,13 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- With a saved run, `drsh serve --managed` now returns the report URL and whether the browser opened it.
+
 ### Pi extension
 
+- `/research-watch` opens finished reports by path, after live events expire or from a picker in a fresh session.
 - With drsh 0.78.0 or newer, `research_kb` and `/research-kb list` can filter saved runs by query, mode, confidence and blocked conclusions or recommendations.
 
 ## [0.79.0] - 2026-12-26
