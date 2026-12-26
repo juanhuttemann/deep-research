@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.27.3] - 2026-12-26
+
 ### Fixed
 
 - Research at `default` effort now uses the session's thinking level, or `medium` if session thinking is off, adjusted to the research model's supported levels. Explicit `none` still turns thinking off.

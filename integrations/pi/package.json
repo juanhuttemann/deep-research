@@ -1,6 +1,6 @@
 {
   "name": "@juanhuttemann/pi-deep-research",
-  "version": "0.27.2",
+  "version": "0.27.3",
   "description": "Free, open-source deep research CLI that checks claims against the pages it read and saves a cited report. This extension runs it inside Pi.",
   "keywords": [
     "pi-package",
