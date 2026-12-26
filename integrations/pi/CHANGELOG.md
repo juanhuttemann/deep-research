@@ -8,6 +8,12 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.27.2] - 2026-12-26
+
+### Changed
+
+- Package releases now publish with npm provenance attestations via GitHub Actions trusted publishing.
+
 ## [0.27.1] - 2026-12-25
 
 ### Fixed
