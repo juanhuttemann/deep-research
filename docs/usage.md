@@ -194,8 +194,9 @@ run that gathered nothing fails and keeps its checkpoint. A run made in
 steps counts as one: what `--clarify-only`, `--plan-only` or the serve
 page's review spent, handed on with the answers or plan, is where its
 tokens, cost and caps start (sent as a `token` event before the first
-call). That includes the review's vision probe when images are turned on:
-it runs under the run's caps from what the plan already spent (none
+call). That includes the review's vision probe when images are turned on.
+The probe and its retry use the plan's effort cap and count toward the
+run's spending caps from what the plan already spent (none
 starts past a cap), and what it spends, failed or not, goes into the
 plan's cost. A resumed run starts from what its plan cost.
 

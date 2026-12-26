@@ -341,7 +341,8 @@ reasons as at `high`, Claude Opus 5.5 at `medium`). Override one phase with
 `FOLLOW_UP`, `ANALYZE`, `FACT_CHECK`, `SUMMARIZE`, `ANSWER`, `VISION`, `CHAT`), as in
 `DEEP_RESEARCH_REASONING_EFFORT_FACT_CHECK=medium drsh -p "…"`. `--effort`
 caps all phases for one run (lighter ones stay lighter; `chat` is never
-capped). The `analyze  <model> · effort …` lines show what was sent.
+capped). In `serve`, the reviewed plan's effort cap applies to the vision
+probe and its retry. The `analyze  <model> · effort …` lines show what was sent.
 
 With a Pi model, the bridge uses the session's thinking level for
 `default`. If session thinking is off, it starts from Pi's `medium` level.

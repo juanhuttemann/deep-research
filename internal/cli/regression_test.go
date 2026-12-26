@@ -2740,6 +2740,8 @@ type visionProvider struct {
 	url      string
 	requests atomic.Int64
 	wrong    atomic.Bool
+	mu       sync.Mutex
+	efforts  []string
 	// misread answers with the squares' letters, the first one wrong.
 	misread atomic.Bool
 	// hold, when set, keeps each request until the test receives from it.
@@ -2754,6 +2756,15 @@ func newVisionProvider(t *testing.T) *visionProvider {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p.requests.Add(1)
 		body, _ := io.ReadAll(r.Body)
+		var request struct {
+			Effort string `json:"reasoning_effort"`
+		}
+		if err := json.Unmarshal(body, &request); err != nil {
+			t.Error(err)
+		}
+		p.mu.Lock()
+		p.efforts = append(p.efforts, request.Effort)
+		p.mu.Unlock()
 		if p.hold != nil {
 			select {
 			case p.hold <- struct{}{}:
@@ -2850,6 +2861,67 @@ func reviewedCost(t *testing.T, got any) (json.RawMessage, *agent.StageStats) {
 		t.Fatal(err)
 	}
 	return b, p.Cost
+}
+
+// The review built a fresh assistant for the image check and lost the plan's
+// effort cap. Check the actual requests, including a retry after a misread.
+func TestServedReviewCapsVisionEffort(t *testing.T) {
+	for _, tc := range []struct {
+		name, configured, plan string
+		want                   []string
+		status                 int
+	}{
+		{"low", "high", "low", []string{"low"}, http.StatusOK},
+		{"none", "high", "none", []string{"none"}, http.StatusOK},
+		{"auto", "high", "auto", []string{"high"}, http.StatusOK},
+		{"lighter", "minimal", "low", []string{"minimal"}, http.StatusOK},
+		{"misread", "high", "low", []string{"low", "low"}, http.StatusUnprocessableEntity},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newVisionProvider(t)
+			p.misread.Store(tc.status == http.StatusUnprocessableEntity)
+			cfg := agent.Config{
+				OpenAIAPIKey: "k", OpenAIBaseURL: p.url, OpenAIModel: "m",
+				ModelCallTimeout: 5 * time.Second, VisionCacheDir: t.TempDir(),
+				Effort:  agent.Effort{Vision: tc.configured},
+				Pricing: agent.Pricing{InPer1M: 1_000_000, OutPer1M: 1_000_000},
+				Budget:  agent.Budget{MaxTokens: 276, MaxCostUSD: 36},
+			}
+			load := func() (Deps, error) {
+				return Deps{Config: config.Config{Config: cfg}, Assistant: func() (agent.Assistant, error) {
+					return agent.New(cfg)
+				}}, nil
+			}
+			post, stamp, _ := serveReview(t, webPlanHook(load), t.TempDir())
+			plan := strings.Replace(planningSoFar, `"cost":`, `"effort":"`+tc.plan+`","cost":`, 1)
+			body := `{"plan":` + plan + `,"key":"images","value":"on","run":"` + stamp + `"}`
+			got := <-post("/api/plan", body)
+			if got.status != tc.status {
+				t.Fatalf("review answered %d %s, want %d", got.status, got.body, tc.status)
+			}
+			p.mu.Lock()
+			efforts := slices.Clone(p.efforts)
+			p.mu.Unlock()
+			if !slices.Equal(efforts, tc.want) {
+				t.Errorf("reasoning_effort = %v, want %v", efforts, tc.want)
+			}
+			var result struct {
+				Cost agent.StageStats
+				Plan struct{ Cost agent.StageStats }
+			}
+			if err := json.Unmarshal([]byte(got.body), &result); err != nil {
+				t.Fatal(err)
+			}
+			cost := result.Cost
+			if got.status == http.StatusUnprocessableEntity {
+				cost = result.Plan.Cost
+			}
+			n := int64(len(tc.want))
+			if cost.ModelCalls != 2+n || cost.InputTokens != 200+10*n || cost.OutputTokens != 40+8*n || cost.CostUSD != float64(18*n) {
+				t.Errorf("review cost after %d probes = %+v", n, cost)
+			}
+		})
+	}
 }
 
 // The serve page's review checked a model's vision when images were turned

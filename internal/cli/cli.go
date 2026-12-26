@@ -703,8 +703,8 @@ func reviewedPlan(p *ui.Plan) any {
 	}{p, p.PerTopic(), ui.ReviewSettings(p)}
 }
 
-// checkWebVision is the review's image check, under the caps a run launched
-// from the page takes, load's (see webPlanHook), counted in the plan's cost.
+// checkWebVision checks images under the plan's effort cap and the page's
+// spending caps, counting the check in the plan's cost.
 func checkWebVision(ctx context.Context, load func() (Deps, error), p *ui.Plan) (*ui.Plan, bool, error) {
 	if load == nil {
 		return p, false, nil
@@ -718,6 +718,7 @@ func checkWebVision(ctx context.Context, load func() (Deps, error), p *ui.Plan) 
 		return p, false, err
 	}
 	applyBudget(a, d.Config.Budget)
+	applyEffort(a, p.Effort)
 	return ui.CheckVision(ctx, a, p)
 }
 
