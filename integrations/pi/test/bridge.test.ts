@@ -514,14 +514,17 @@ drshTest("drsh narrows a saved-source search by the filters the extension passes
 	assert.deepEqual(await search("--domains ice.example.com --cited --full-text glacier"), ["ice.example.com"]);
 });
 
-drshTest("drsh lists saved runs by the state and limit the extension passes, at paths that open", async () => {
+drshTest("drsh lists saved runs by the filters and limit the extension passes, at paths that open", async () => {
 	const reports = tempDir("drsh-reports-");
 	const save = (dir: string, name: string, run: object) => {
 		mkdirSync(join(reports, dir));
 		writeFileSync(join(reports, dir, name), JSON.stringify(run));
 	};
 	const done = { version: "1", report: "Glaciers carve fjords.", citations: [] };
-	save("run-1", "a.json", { ...done, question: "How do glaciers carve fjords?", timestamp: "2026-03-01T10:00:00Z" });
+	save("run-1", "a.json", {
+		...done, question: "How do glaciers carve fjords?", timestamp: "2026-03-01T10:00:00Z",
+		depth: "deep", confidence: "low", analysis: { conclusions: [{ statement: "All fjords are recent", blocked: "unsupported" }] },
+	});
 	save("run-2", "b.json", { ...done, question: "Why is ice blue?", timestamp: "2026-03-02T10:00:00Z", error: "the fact-check failed" });
 	save("run-3", "c.abc1.partial.json", { version: 1, question: "What is firn?", plan: [{ title: "Snow" }] });
 	const env = isolated();
@@ -536,6 +539,9 @@ drshTest("drsh lists saved runs by the state and limit the extension passes, at 
 	assert.deepEqual(paths(await list("list --state complete")), [join(reports, "run-1", "a.json")]);
 	assert.deepEqual(paths(await list("list --state failed")), [join(reports, "run-2", "b.json")]);
 	assert.deepEqual(paths(await list("list --state=stopped")), [join(reports, "run-3", "c.abc1.partial.json")]);
+	assert.deepEqual(paths(await list('list -q "fjords glaciers" --mode deep --confidence low --blocked')), [join(reports, "run-1", "a.json")]);
+	assert.deepEqual(paths(await list("list --query glaciers --confidence high")), []);
+	assert.deepEqual(paths(await list("list --confidence unknown --state stopped")), [join(reports, "run-3", "c.abc1.partial.json")]);
 	assert.match(await list("list --limit 1"), /\(1 of 3\)[\s\S]*2 older not shown/);
 });
 

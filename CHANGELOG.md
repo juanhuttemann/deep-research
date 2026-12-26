@@ -5,6 +5,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Pi extension
+
+- With drsh 0.78.0 or newer, `research_kb` and `/research-kb list` can filter saved runs by query, mode, confidence and blocked conclusions or recommendations.
+
 ## [0.79.0] - 2026-12-26
 
 ### Fixed

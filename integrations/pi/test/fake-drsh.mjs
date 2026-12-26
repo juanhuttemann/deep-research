@@ -96,6 +96,11 @@ if (args[0] === "kb") {
 	// FAKE_KB=nolist is a drsh before 0.76.0, FAKE_KB_OLDER how many more runs
 	// there are than it lists, FAKE_KB_UNREAD how many files it could not read.
 	if (args[1] === "list") {
+		const listFilter = args.find((a) => /^--(query|mode|confidence|blocked)\b/.test(a));
+		if (mode === "oldlist" && listFilter) {
+			process.stderr.write(`Error: unknown flag: ${listFilter.split("=")[0]}\n`);
+			process.exit(1);
+		}
 		if (mode === "nolist") {
 			process.stderr.write(`Error: unknown flag: ${args.find((a) => /^--(state|limit)=/.test(a)).split("=")[0]}\n`);
 			process.exit(1);

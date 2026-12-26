@@ -333,6 +333,20 @@ test("a list names its limit always, so a drsh without it fails rather than prin
 	}
 });
 
+test("list filters travel together, and omitted filters need no new drsh flags", () => {
+	const filters = { action: "list", query: "ice blue", mode: "deep", confidence: "low", blocked: true } as const;
+	assert.deepEqual(parseList('list -q "ice blue" --mode DEEP --confidence=low --blocked'), filters);
+	assert.deepEqual(parseList('list --query "ice --blue"'), { action: "list", query: "ice --blue" });
+	assert.throws(() => parseList('list -q "ice blue'), /closing quote/);
+	assert.deepEqual(parseList("list --blocked --query=ice blue --mode=deep --confidence low"), filters);
+	assert.deepEqual(kbArgs(filters, "/runs"), ["kb", "list", "--reports=/runs", "--json", "--query=ice blue", "--mode=deep", "--confidence=low", "--blocked", "--limit=20"]);
+	assert.deepEqual(kbArgs(parseList("list --blocked=false")!, "/runs"), kbArgs({ action: "list" }, "/runs"));
+	for (const flag of ["query", "mode", "confidence", "blocked"]) {
+		const error = { stdout: "", stderr: `Error: unknown flag: --${flag}`, code: 1, aborted: false };
+		assert.throws(() => readKB(error, "list"), /drsh update.*0\.78\.0/);
+	}
+});
+
 test("list alone or before options lists runs; before other words it is searched", () => {
 	assert.deepEqual(parseList(" list "), { action: "list" });
 	assert.deepEqual(parseList("list --state failed --limit=5"), { action: "list", state: "failed", limit: 5 });
@@ -346,7 +360,7 @@ test("list alone or before options lists runs; before other words it is searched
 		["list --limit 101", /--limit needs a number/],
 		["list --limit 1e1", /--limit needs a number/],
 		["list --limit", /--limit needs a number/],
-		["list --cited", /list does not take --cited; the options are --state and --limit/],
+		["list --cited", /list does not take --cited; the options are --state, --limit, --query/],
 		["list --limit 3 fjord", /list does not take fjord/],
 	] as const) {
 		assert.throws(() => parseList(input), want, input);

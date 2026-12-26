@@ -208,9 +208,22 @@ prompts for a single run.
   generics`. A source must pass every filter given. Needs drsh 0.75.0 or newer.
 - **List the runs themselves** ("what have I researched lately?"), from any
   session, with their dates, states and files, to ask about, reshape or resume
-  one. `/research-kb list` shows them too, narrowed by `--state
-  complete|failed|stopped` and `--limit N`; to search for the word, type
-  `/research-kb -- list`. Needs drsh 0.76.0 or newer.
+  one. `/research-kb list` takes `--state complete|failed|stopped` and
+  `--limit N` (1–100, default 20) with drsh 0.76.0 or newer. To search for
+  the word, type `/research-kb -- list`.
+  With drsh 0.78.0 or newer, the list also accepts these filters together.
+  `research_kb` with `action: "list"` takes the same options as parameters.
+  - `--query TEXT` or `-q TEXT` matches every word in the title or question,
+    ignoring case.
+  - `--mode` selects `quick`, `standard`, `deep` or `instant`.
+  - `--confidence` selects `high`, `medium`, `low`, `unchecked` (instant)
+    or `unknown` (no confidence recorded).
+  - `--blocked` selects runs with a conclusion or recommendation the
+    fact-check did not approve. In the tool, set `blocked` to `true`.
+
+  For example, `/research-kb list -q "ice blue" --mode deep --confidence low --blocked`
+  lists deep runs that match both words, have low confidence and have a
+  blocked conclusion or recommendation.
 - **Ask a follow-up**, and Pi answers from the pages a run read. These
   answers are not fact-checked.
 - **Read pages again**: "research X again, revisit r1 and r3". You approve

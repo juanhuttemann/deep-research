@@ -22,7 +22,18 @@ export type KBSearch = { action: "search"; query: string; limit?: number } & KBF
 export const runStates = ["complete", "failed", "stopped"] as const;
 export type RunState = (typeof runStates)[number];
 
-export type KBList = { action: "list"; state?: RunState; limit?: number };
+export const runModes = ["quick", "standard", "deep", "instant"] as const;
+export const runConfidences = ["high", "medium", "low", "unchecked", "unknown"] as const;
+
+export type KBList = {
+	action: "list";
+	state?: RunState;
+	limit?: number;
+	query?: string;
+	mode?: (typeof runModes)[number];
+	confidence?: (typeof runConfidences)[number];
+	blocked?: boolean;
+};
 
 export type KBRequest = KBSearch | KBList | { action: "show"; id: string } | { action: "check"; question: string };
 
@@ -34,7 +45,13 @@ export function kbArgs(r: KBRequest, root: string): string[] {
 	if (r.action === "list") {
 		// The limit is always named: without a flag of its own, a drsh before
 		// `kb list` prints kb's help and succeeds, and noList could not tell.
-		return ["kb", "list", `--reports=${root}`, "--json", ...(r.state ? [`--state=${r.state}`] : []), `--limit=${r.limit ?? listDefault}`];
+		const args = ["kb", "list", `--reports=${root}`, "--json"];
+		if (r.state) args.push(`--state=${r.state}`);
+		if (r.query?.trim()) args.push(`--query=${r.query.trim()}`);
+		if (r.mode) args.push(`--mode=${r.mode}`);
+		if (r.confidence) args.push(`--confidence=${r.confidence}`);
+		if (r.blocked) args.push("--blocked");
+		return [...args, `--limit=${r.limit ?? listDefault}`];
 	}
 	const args = ["kb", "search", `--reports=${root}`, "--json"];
 	if (r.limit !== undefined) args.push(`--limit=${r.limit}`);
@@ -98,27 +115,48 @@ export function parseSearch(input: string): KBSearch {
 	return r;
 }
 
-const listOptions = "the options are --state and --limit (to search for the word, /research-kb -- list)";
+const listOptions = "the options are --state, --limit, --query (-q), --mode, --confidence and --blocked (to search for the word, /research-kb -- list)";
 
-// parseList reads `/research-kb list --state failed --limit 5`; undefined
-// when the text is no list: "list" followed by another word is a search.
+function listChoice<T extends string>(name: string, value: string, choices: readonly T[]): T {
+	const choice = choices.find((s) => s === value.toLowerCase());
+	if (!choice) throw new Error(`${name} needs one of ${choices.join(", ")}`);
+	return choice;
+}
+
+// "list" followed by another word is a search.
 export function parseList(input: string): KBList | undefined {
 	const [head, ...words] = input.trim().split(/\s+/);
-	if (head !== "list" || (words.length && !words[0].startsWith("--"))) return undefined;
+	const nextIsOption = () => words[0]?.startsWith("--") || /^-q(?:=|$)/.test(words[0] ?? "");
+	if (head !== "list" || (words.length && !nextIsOption())) return undefined;
 	const r: KBList = { action: "list" };
 	while (words.length) {
 		const [, name, joined] = /^([^=]*)(?:=(.*))?$/.exec(words.shift()!)!;
-		if (name !== "--state" && name !== "--limit") throw new Error(`list does not take ${name}; ${listOptions}`);
-		// An option after it is not its value.
-		const value = joined ?? (words[0]?.startsWith("--") ? "" : (words.shift() ?? ""));
-		if (name === "--state") {
-			const state = runStates.find((s) => s === value);
-			if (!state) throw new Error(`--state needs one of ${runStates.join(", ")}`);
-			r.state = state;
-		} else {
+		const value = joined ?? (nextIsOption() ? "" : (words.shift() ?? ""));
+		if (name === "--query" || name === "-q") {
+			// Pi passes the command as text. Keep the words up to the next option together.
+			const quote = /^["']/.exec(value)?.[0];
+			let query = quote ? value.slice(1) : value;
+			while (words.length && (quote ? !query.endsWith(quote) : !nextIsOption())) query += ` ${words.shift()}`;
+			if (quote && !query.endsWith(quote)) throw new Error(`${name} needs a closing quote`);
+			query = (quote ? query.slice(0, -1) : query).trim();
+			if (!query) throw new Error(`${name} needs words to look for`);
+			r.query = query;
+		} else if (name === "--blocked") {
+			const on = joined === undefined && !value ? "true" : parseBool(value);
+			if (!on) throw new Error("--blocked needs true or false");
+			r.blocked = on === "true";
+		} else if (name === "--state") {
+			r.state = listChoice(name, value, runStates);
+		} else if (name === "--mode") {
+			r.mode = listChoice(name, value, runModes);
+		} else if (name === "--confidence") {
+			r.confidence = listChoice(name, value, runConfidences);
+		} else if (name === "--limit") {
 			const n = /^\d+$/.test(value) ? Number(value) : 0;
 			if (n < 1 || n > listLimit) throw new Error(`--limit needs a number from 1 to ${listLimit}`);
 			r.limit = n;
+		} else {
+			throw new Error(`list does not take ${name}; ${listOptions}`);
 		}
 	}
 	return r;
@@ -218,6 +256,9 @@ export function readKB<T extends Answer>(r: PlainResult, action: KBRequest["acti
 		throw new Error(`this drsh cannot list saved runs: run \`drsh update\` (drsh ${listNeeds} or newer).`);
 	}
 	const stdout = r.stdout.trim();
+	if (action === "list" && r.code !== 0 && stdout === "" && /unknown flag: --(query|mode|confidence|blocked)\b/.test(r.stderr)) {
+		throw new Error("this drsh cannot filter saved runs by query, mode, confidence or blocked claims: run `drsh update` (drsh 0.78.0 or newer), or list without these filters.");
+	}
 	if (r.code !== 0 && /unknown command "kb"/.test(r.stderr)) {
 		throw new Error("this drsh has no kb command: run `drsh update` (drsh 0.44.0 or newer).");
 	}

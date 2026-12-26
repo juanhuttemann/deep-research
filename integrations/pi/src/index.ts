@@ -16,7 +16,7 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { type AgentToolResult, type ExtensionAPI, type ExtensionContext, ExtensionEditorComponent, type Theme } from "@earendil-works/pi-coding-agent";
 import { Box, CancellableLoader, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type, type TSchema } from "typebox";
-import { Refs, kbArgs, listLimit, listText, parseList, parseSearch, readKB, rereadPositions, rereadTargets, shownPages, searchText, showText, runStates, type KBRequest, type ListResult, type RunState, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
+import { Refs, kbArgs, listLimit, listText, parseList, parseSearch, readKB, rereadPositions, rereadTargets, shownPages, searchText, showText, runModes, runConfidences, runStates, type KBList, type KBRequest, type ListResult, type RunState, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
 import { askChoices, askDefault, askExceptions, askHelp, askLabels, footerLabels, readAskFirst, requestsConfirmationChange, skips, startScreen, stepAskFirst, writeAskFirst, type AskFirst } from "./confirm.ts";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, maxRevisits, type Answer, type NewRun } from "./args.ts";
 import { capList, capsFromParams, capValue, capWords, parseCaps, raisesCap, readCap, setCaps, unpricedCap, type Caps } from "./caps.ts";
@@ -2747,10 +2747,13 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			action: StringEnum(["search", "show", "check", "list"] as const, {
 				description: "search: find saved sources; show: one capture by id; check: earlier runs of this same question, or related runs worded differently when there are none; list: the saved runs, newest first, whatever they are about.",
 			}),
-			query: Type.Optional(Type.String({ description: "For search: the words to look for. For check: the question, as it would be asked." })),
+			query: Type.Optional(Type.String({ description: "For search: the words to look for. For check: the question, as it would be asked. For list: words that must all appear in the title or question." })),
 			id: Type.Optional(Type.String({ description: "For show: a capture's id as a search gave it (r1, r2, …)." })),
 			limit: Type.Optional(Type.Integer({ minimum: 1, maximum: listLimit, description: "For search: most pages to list (default 10). For list: most runs (default 20)." })),
 			state: Type.Optional(StringEnum(runStates, { description: "For list: only runs in this state. failed: saved with an error, its report incomplete; stopped: interrupted before its report." })),
+			mode: Type.Optional(StringEnum(runModes, { description: "For list: only runs of this depth." })),
+			confidence: Type.Optional(StringEnum(runConfidences, { description: "For list: only runs with this confidence. unchecked means instant, unknown means no confidence was recorded." })),
+			blocked: Type.Optional(Type.Boolean({ description: "For list: true for runs with a conclusion or recommendation the fact-check did not approve." })),
 			domains: Type.Optional(
 				Type.Array(Type.String(), { description: "For search: only sources on these sites or their subdomains, e.g. [\"go.dev\"] (up to 20)." }),
 			),
@@ -2767,7 +2770,11 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				if (!params.query?.trim()) throw new Error("check needs the question as query");
 				r = { action: "check", question: params.query };
 			} else if (params.action === "list") {
-				r = { action: "list", state: params.state as RunState | undefined, limit: params.limit };
+				r = {
+					action: "list", state: params.state as RunState | undefined, limit: params.limit,
+					query: params.query, blocked: params.blocked,
+					mode: params.mode as KBList["mode"], confidence: params.confidence as KBList["confidence"],
+				};
 			} else {
 				if (!params.query) throw new Error("search needs a query");
 				r = { action: "search", query: params.query, limit: params.limit, domains: params.domains, cited: params.cited, full_text: params.full_text };
@@ -2777,12 +2784,13 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		},
 	});
 
+	const kbUsage = "/research-kb [--domains LIST] [--cited] [--full-text] <query>, /research-kb show <id>, /research-kb check <question>, or /research-kb list [--state complete|failed|stopped] [--limit N] [--query TEXT or -q TEXT] [--mode TIER] [--confidence LEVEL] [--blocked]";
 	pi.registerCommand("research-kb", {
-		description: "Search the sources earlier runs saved: /research-kb [--domains LIST] [--cited] [--full-text] <query>, /research-kb show <id>, /research-kb check <question>, or /research-kb list [--state S] [--limit N]",
+		description: kbUsage,
 		handler: async (args, ctx) => {
 			const text = args.trim();
 			if (!text) {
-				ctx.ui.notify("Usage: /research-kb [--domains LIST] [--cited] [--full-text] <query>, /research-kb show <id>, /research-kb check <question>, or /research-kb list [--state complete|failed|stopped] [--limit N]", "info");
+				ctx.ui.notify(`Usage: ${kbUsage}`, "info");
 				return;
 			}
 			const show = /^show\s+(\S+)$/.exec(text);

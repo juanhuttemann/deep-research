@@ -2266,6 +2266,27 @@ test("research_kb and /research-kb list the saved runs of any session", async ()
 		await run("list --state done", f.ctx);
 		assert.match(f.notes.at(-1) ?? "", /--state needs one of/);
 		assert.equal(sent.length, 3);
+		const filters = { query: "ice blue", mode: "deep", confidence: "low", blocked: true };
+		for (const key of Object.keys(filters)) assert.ok(key in tool.parameters.properties);
+		const args = ["kb", "list", `--reports=${root}`, "--json", "--query=ice blue", "--mode=deep", "--confidence=low", "--blocked", "--limit=20"];
+		await list(filters);
+		assert.deepEqual(logged(log).at(-1), args);
+		await run("list -q ice blue --mode deep --confidence low --blocked", f.ctx);
+		assert.deepEqual(logged(log).at(-1), args);
+		const calls = logged(log).length;
+		for (const invalid of ["-q --blocked", '--query " "', "--mode slow", "--confidence unsure", "--blocked=maybe", "--blocked="]) {
+			await run(`list ${invalid}`, f.ctx);
+			assert.match(f.notes.at(-1) ?? "", /needs/);
+		}
+		assert.equal(logged(log).length, calls);
+		await withEnv({ FAKE_KB: "oldlist" }, async () => {
+			await assert.rejects(list(filters), /drsh update.*0\.78\.0/);
+			await run("list --blocked", f.ctx);
+			assert.match(f.notes.at(-1) ?? "", /drsh update.*0\.78\.0/);
+			assert.equal(await list(), all);
+			await run("list", f.ctx);
+			assert.equal(sent.at(-1), all);
+		});
 		for (const mode of ["old", "nolist"]) {
 			await withEnv({ FAKE_KB: mode }, async () => {
 				await assert.rejects(list(), /drsh update.*0\.76\.0/);
