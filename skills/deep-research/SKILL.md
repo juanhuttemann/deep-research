@@ -236,6 +236,12 @@ cmd /c "drsh -p ""QUESTION"" --jsonl --reports ""$dir"" > ""$dir\events.jsonl"""
   the other): the report reaches it only where the checked evidence has
   that much to say, so a narrow question comes back shorter. The answer,
   fact-check and citations are in every format.
+- `--images on|off` overrides the `report_images` setting (off by default).
+  Use `--images on` when the user wants illustrations in a checked report.
+  The research model must pass a vision check. drsh looks for licensed
+  Wikimedia Commons images and checks each against a report passage.
+  The report can finish with none. `--mode instant` rejects `--images on`.
+  Keep the `<basename>.assets/` folder beside the Markdown for its images.
 - `--domains go.dev,pkg.go.dev` confines the search to those sites. Each
   site is checked first; one that fails is dropped with a reason (a
   `source` event). `drsh doctor --domains LIST` checks a list
@@ -252,8 +258,11 @@ drsh --plan plan.json --jsonl --reports "$dir" > "$dir/events.jsonl"
 
 `--plan` carries its own question, tier, follow-up setting
 (`no_follow_ups`), report shape (`report`) and clarifications, so it takes
-no `-p`, `--mode`, `--sources`, `--topics`, `--no-follow-ups`, `--format`,
-`--words`, `--pages`, `--tables`, `--clarify`, `--clarify-only` or `--answers`.
+no `-p` (`--prompt`), `--replay`, `--mode`, `--sources`, `--depth`,
+`--plan-only`, `--topics`, `--no-follow-ups`, `--format`, `--words`,
+`--pages`, `--tables`, `--images`, `--clarify`, `--clarify-only` or `--answers`.
+To request images, pass `--images on` with `--plan-only` or set
+`report.images` to `true` in the plan.
 
 A `--jsonl` run asks no clarifying questions. When the question is
 ambiguous (which market, product, period or audience) and the user can

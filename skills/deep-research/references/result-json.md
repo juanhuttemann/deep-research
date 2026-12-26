@@ -16,10 +16,10 @@ mostly `pages` and `timeline`; read the fields you need (for example with
 | `confidence` | the report's overall confidence |
 | `executive_summary`, `report` | the report text, with inline citations |
 | `error` | set when a late phase failed and the report is incomplete |
-| `report_spec` | the shape the report was asked for (`format`, `words`, `pages`, `tables`); absent for the standard one |
+| `report_spec` | the requested report settings (`format`, `words`, `pages`, `tables`, `images`), omitted when all are at their defaults. `report_spec.images` is `true` when images were requested and omitted when off. See `images` for the outcome |
 | `pdf_pages` | how many pages the run's `.pdf` has; absent from older runs |
 | `report_cut_off` | the provider cut the report off at its output limit, a known reason a report is shorter than its `report_spec.pages` |
-| `images` | the report's images: `approved` (each with `file`, `caption`, `artist`, `license`), `reason` when some or all are missing, and `planned`, how many a page target kept room for: fewer approved is a known reason for a short PDF; absent with images off |
+| `images` | the image selection manifest, below. Absent when the run recorded no selection |
 | `analysis` | the analysis, below |
 | `fact_check` | the verification pass, below |
 | `citations` | every source: `title`, `url`, `domain`, `query`, `status` (`ok` fetched, `degraded` snippet only, `unverified` never fetched), `cited` (whether the report body references it), `reader` (what read the page: `firecrawl`, `liteparse`, `direct/3` for the built-in reader…; absent for a snippet and in older runs) |
@@ -28,6 +28,21 @@ mostly `pages` and `timeline`; read the fields you need (for example with
 | `passages` | every quote the fact-check gave, below |
 | `topics` | per-topic findings with their own confidence |
 | `sub_agent_notes`, `timeline` | how the run went; rarely needed for an answer |
+
+## `images`
+
+Each field is optional. A request can yield zero approved images.
+
+- `approved[]` lists the illustrations. Resolve each `file` relative to
+  the JSON directory. The manifest stores the `sha256` digest and metadata
+  in place of the image bytes. `anchor` identifies the illustrated paragraph.
+  Each entry includes `caption`, `alt`, `verdict` and, when supplied,
+  `verdict_reason`. For attribution and reuse, see `source_url`, `asset_url`,
+  `artist`, `license`, `license_url` and `permission_evidence`.
+- `rejected` maps reasons to counts. `reason` gives an overall explanation
+  when available, for example when no candidate passed the checks.
+- `planned` counts the images a page target kept room for. Fewer approvals
+  can leave the PDF shorter than `report_spec.pages`.
 
 ## `analysis`
 
