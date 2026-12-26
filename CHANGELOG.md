@@ -5,6 +5,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- With a Pi model, phases at `default` effort now use the session's thinking level or start from `medium` when session thinking is off. Explicit `none` still turns thinking off.
+
 ### Changed
 
 - The README's demo is recorded again on today's terminal screens.

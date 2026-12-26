@@ -31,6 +31,7 @@ function fakePi() {
 	// prompts: what the extension sent the agent as the user's message.
 	const prompts: { text: string; deliverAs?: string }[] = [];
 	const pi = {
+		getThinkingLevel: () => "high",
 		registerTool: (t: Tool) => tools.set(t.name, t),
 		registerCommand: (name: string, c: { handler: (args: string, ctx: unknown) => Promise<void> }) => commands.set(name, c),
 		on: (name: string, h: Handler) => handlers.set(name, h),

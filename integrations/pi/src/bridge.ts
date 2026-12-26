@@ -11,6 +11,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { clampThinkingLevel, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { Api, AssistantMessageEvent, Context, Model, SimpleStreamOptions, Usage } from "@earendil-works/pi-ai";
 import {
 	addUsage,
@@ -77,9 +78,13 @@ async function readBody(req: IncomingMessage): Promise<string> {
 	return Buffer.concat(parts).toString("utf8");
 }
 
-export async function startBridge(o: { model: Model<Api>; stream: StreamFn; signal?: AbortSignal }): Promise<Bridge> {
+export async function startBridge(o: { model: Model<Api>; stream: StreamFn; session?: ModelThinkingLevel; signal?: AbortSignal }): Promise<Bridge> {
 	const token = randomBytes(24).toString("hex");
 	const modelName = `${o.model.provider}/${o.model.id}`;
+	// Pi can send "none" when reasoning is absent. Only supply a default
+	// for an omitted effort, leaving explicit "none" off.
+	const level = clampThinkingLevel(o.model, o.session && o.session !== "off" ? o.session : "medium");
+	const defaultReasoning = level === "off" ? undefined : level;
 	const usage = zeroUsage();
 	const bridge = { token, modelName, usage, calls: 0 } as Bridge;
 
@@ -106,7 +111,7 @@ export async function startBridge(o: { model: Model<Api>; stream: StreamFn; sign
 		bridge.calls++;
 		const stream = o.stream(o.model, context, {
 			signal: abort.signal,
-			reasoning: options.reasoning,
+			reasoning: body.reasoning_effort === undefined ? defaultReasoning : options.reasoning,
 			toolChoice: options.toolChoice,
 			maxTokens: options.maxTokens,
 			temperature: options.temperature,

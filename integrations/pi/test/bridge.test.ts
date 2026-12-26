@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
 import { promisify } from "node:util";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -10,7 +11,8 @@ import { kbArgs, listText, parseList, parseSearch, readKB, type ListResult, type
 import { planLines } from "../src/plan.ts";
 import { savedReports } from "../src/reshape.ts";
 import type { Setting } from "../src/settings.ts";
-import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
+import { normalizeContext, type AssistantMessageEvent, type Model } from "@earendil-works/pi-ai";
+import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
 import { fakeStream, here, model, tempDir, usage, type Call } from "./helpers.ts";
 
 // drsh must run asynchronously: the bridge answering it is in this process,
@@ -105,6 +107,42 @@ function isolated(cache = tempDir("drsh-cache-")): NodeJS.ProcessEnv {
 }
 
 const drshTest = haveDrsh ? test : test.skip;
+
+drshTest("Pi sends the session level for default effort and off for explicit none", async (t) => {
+	const efforts: string[] = [];
+	const server = createServer(async (req, res) => {
+		let body = "";
+		for await (const part of req) body += part;
+		efforts.push(JSON.parse(body).reasoning_effort);
+		res.writeHead(200, { "content-type": "text/event-stream" });
+		const content = JSON.stringify({ subtopics: [{ name: "Freezing point", query: "water freezing point", terms: ["water"] }] });
+		const chunk = { choices: [{ index: 0, delta: { content }, finish_reason: "stop" }] };
+		res.end(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`);
+	});
+	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+	t.after(() => server.close());
+	const research = {
+		...model,
+		baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`,
+		thinkingLevelMap: { off: "none", high: "high" },
+	};
+	for (const session of ["high", "off", "max"] as const) {
+		const b = await startBridge({
+			model: research,
+			session,
+			stream: (m, c, o) => streamSimple(m as Model<"openai-completions">, normalizeContext(c), { ...o, apiKey: "test" }),
+		});
+		try {
+			const args = ["--jsonl", `--reports=${tempDir("drsh-reports-")}`, "--plan-only", "--clarify=off", "--prompt=When does water freeze?"];
+			const env = { ...isolated(), ...b.env, DEEP_RESEARCH_REASONING_EFFORT_PLAN: "default" };
+			await exec(drsh, args, env);
+			await exec(drsh, [...args, "--effort=none"], env);
+		} finally {
+			await b.close();
+		}
+	}
+	assert.deepEqual(efforts, ["high", "none", "medium", "none", "high", "none"]);
+});
 
 drshTest("drsh's clarify and plan calls run on the bridge", async () => {
 	const calls: Call[] = [];
@@ -571,6 +609,7 @@ drshTest("research_reshape writes a run's report again on the bridge, in one cal
 	Object.assign(process.env, env);
 	try {
 		extension({
+			getThinkingLevel: () => "high",
 			registerTool: (t: any) => tools.set(t.name, t),
 			on: (name: string, h: any) => handlers.set(name, h),
 			registerCommand: nothing, registerMessageRenderer: nothing, appendEntry: nothing, sendMessage: nothing,
@@ -591,6 +630,7 @@ drshTest("research_reshape writes a run's report again on the bridge, in one cal
 		const r = await reshape({ run, format: "brief", pages: 2, tables: "none", effort: "low" });
 		assert.equal(r.isError, false, r.content[0].text);
 		assert.equal(calls.length, 1, "one model call");
+		assert.equal(calls[0].options?.reasoning, "low", "explicit effort overrides the session");
 		assert.equal(r.usage.totalTokens, 120, "Pi counts it");
 		const artifacts: string[] = r.details.outcome.artifacts;
 		assert.deepEqual(artifacts.map((p) => p.split(".").at(-1)).sort(), ["json", "md", "pdf"]);
@@ -603,6 +643,7 @@ drshTest("research_reshape writes a run's report again on the bridge, in one cal
 
 		// Nothing given keeps the run's own shape. Its report is now the last.
 		const again = await reshape({ words: 300 });
+		assert.equal(calls[1].options?.reasoning, "high", "default effort inherits the Pi session");
 		const last = JSON.parse(readFileSync(again.details.outcome.artifacts.find((p: string) => p.endsWith(".json")), "utf8"));
 		assert.deepEqual(last.report_spec, { format: "brief", tables: "none", words: 300 });
 

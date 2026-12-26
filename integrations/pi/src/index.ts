@@ -731,6 +731,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		}
 		const bridge = await startBridge({
 			model,
+			session: pi.getThinkingLevel(),
 			signal,
 			stream: (m, c, o) => ctx.modelRegistry.streamSimple(m, c, o),
 		});

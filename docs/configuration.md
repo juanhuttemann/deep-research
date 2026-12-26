@@ -343,11 +343,16 @@ reasons as at `high`, Claude Opus 5.5 at `medium`). Override one phase with
 caps all phases for one run (lighter ones stay lighter; `chat` is never
 capped). The `analyze  <model> · effort …` lines show what was sent.
 
+With a Pi model, the bridge uses the session's thinking level for
+`default`. If session thinking is off, it starts from Pi's `medium` level.
+Pi adjusts that choice to the research model's supported levels. Explicit
+`none` keeps thinking off. The effort line describes the request from drsh
+to the bridge, so it can still show the provider's default.
+
 OpenAI-compatible endpoints get `reasoning_effort`; Claude gets
 `output_config.effort`, with `low` for `none` and `minimal`. Keep `vision` at
-`low` or above: with thinking off (`none`, `--effort none`, or `default`
-behind Pi, which reads no level as off) some models that can see misread the
-image check and the run stops. A level an
+`low` or above: with thinking off (`none` or `--effort none`) some models
+that can see misread the image check and the run stops. A level an
 endpoint refuses (as Gemini refuses `none`) is dropped for the run. Calls
 also send `max_completion_tokens` (64000 streamed, 16000 not); if refused (a
 context window too small, or OpenRouter's 402 `weight_exceeds_budget`),
