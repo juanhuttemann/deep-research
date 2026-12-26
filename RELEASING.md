@@ -30,10 +30,10 @@ workflow on `main` for the tagged commit, and fails without one.
 
 ```sh
 git tag -a vX.Y.Z -m "Release vX.Y.Z"
-git push --tags
+git push origin vX.Y.Z
 ```
 
-Pushing the tag runs the `release` job in `.github/workflows/ci.yml`, which
+Pushing the `v*` tag runs the `release` job in `.github/workflows/ci.yml`, which
 checks that `main`'s CI passed for the commit, builds the binaries with
 GoReleaser (`.goreleaser.yml`) and drafts a release with archives and
 `deep-research_checksums.txt` attached:
@@ -68,24 +68,54 @@ published.
 
 ## 5. Publish the Pi extension
 
-A version bump comes with a section for it at the top of
-`integrations/pi/CHANGELOG.md`, headed `## [X.Y.Z] - date`. Pi shows that
-file's sections newer than the version a user had in its "Extension
-Updates" notice. Without the section, Pi says nothing about the update, and
-`npm test` fails.
+`@juanhuttemann/pi-deep-research` publishes unattended from GitHub Actions
+(`.github/workflows/publish-pi.yml`) via npm Trusted Publishing (OIDC +
+automatic provenance; no `NPM_TOKEN` or 2FA prompt). Its tags use the `pi-v*`
+prefix so they stay separate from GoReleaser's `v*` tags. Being scoped, it
+would publish as private; `publishConfig.access` in
+`integrations/pi/package.json` makes it public.
 
-When its version was bumped, publish it to npm from a clean checkout of the
-tag. It is `@juanhuttemann/pi-deep-research`, so it needs the npm account
-`juanhuttemann` (`npm login`; `corepack npm@10` stands in for a missing
-npm). Being scoped, it would publish as private; `publishConfig.access` in
-its package.json makes it public:
+To release `@juanhuttemann/pi-deep-research` (standalone, or with the changelog
+and version bump already committed in steps 1–2):
+
+1. Update `integrations/pi/CHANGELOG.md` first so its newest version section is
+   `## [X.Y.Z] - YYYY-MM-DD`, with a fresh empty `## [Unreleased]` section
+   above it. Pi shows sections newer than the installed version in its
+   "Extension Updates" notice, and `integrations/pi/test/package.test.ts` fails
+   if the newest heading does not match `package.json`.
+2. Bump `integrations/pi/package.json` and `integrations/pi/package-lock.json`:
+
+```sh
+cd integrations/pi
+npm version patch --no-git-tag-version   # or minor for Added
+```
+
+3. Verify typecheck and tests (run `make pi` from the repo root to also build
+   `drsh` for the bridge tests):
 
 ```sh
 cd integrations/pi
 npm ci && npm run typecheck && npm test
-npm publish
 ```
 
-Publish only after the GitHub release. The extension tells users to run
-`drsh update` when their drsh lacks `drsh settings`, and that update has to
-find the release.
+4. Commit on `main`, create an annotated `pi-v<ver>` tag matching
+   `integrations/pi/package.json`, and push:
+
+```sh
+git add integrations/pi/CHANGELOG.md integrations/pi/package.json integrations/pi/package-lock.json
+git commit -m "Release pi-vX.Y.Z"
+git tag -a pi-vX.Y.Z -m "pi-vX.Y.Z"
+git push --follow-tags
+```
+
+When releasing alongside `drsh`, push `main` and publish the GitHub `v*`
+release first, then tag and push `pi-vX.Y.Z` (`git tag -a pi-vX.Y.Z -m
+"pi-vX.Y.Z" && git push origin pi-vX.Y.Z`). The extension tells users to run
+`drsh update` when their drsh lacks newer features, and that update has to find
+the published GitHub release.
+
+Pushing `pi-vX.Y.Z` triggers `.github/workflows/publish-pi.yml`, which verifies
+the tag matches `integrations/pi/package.json`, builds `drsh`, runs `npm ci`,
+`npm run typecheck`, and `npm test`, and runs `npm publish` over OIDC. Watch
+the workflow (`gh run list --workflow publish-pi.yml`) and check
+`npm view @juanhuttemann/pi-deep-research version` once it finishes.

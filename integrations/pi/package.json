@@ -32,7 +32,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --import jiti/register --test --test-reporter=spec \"test/*.test.ts\""
+    "test": "node --import jiti/register --test --test-reporter=spec \"test/*.test.ts\"",
+    "prepublishOnly": "npm run typecheck && npm test"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",

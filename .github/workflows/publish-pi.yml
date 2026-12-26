@@ -1,0 +1,54 @@
+name: Publish Pi Extension
+
+on:
+  push:
+    tags:
+      - 'pi-v*'
+
+permissions:
+  id-token: write
+  contents: read
+
+defaults:
+  run:
+    working-directory: integrations/pi
+
+jobs:
+  publish:
+    name: Publish @juanhuttemann/pi-deep-research
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+          cache: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Update npm for OIDC trusted publishing
+        run: npm install -g npm@latest
+      - name: Verify tag matches package.json version
+        run: |
+          ver=$(node -p 'require("./package.json").version')
+          expected="pi-v${ver}"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match integrations/pi/package.json version (${expected})"
+            exit 1
+          fi
+      - name: Build drsh for bridge tests
+        working-directory: .
+        run: |
+          go build -o "$RUNNER_TEMP/drsh" ./cmd/drsh
+          echo "DRSH_BIN=$RUNNER_TEMP/drsh" >> "$GITHUB_ENV"
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: Publish to npm
+        run: npm publish
