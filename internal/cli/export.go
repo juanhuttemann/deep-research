@@ -15,7 +15,7 @@ import (
 // stored keys, whose commands a locked vault would stop.
 func exportCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "export <run.json>",
+		Use:   "export <run.json | run-folder>",
 		Short: "make a finished run's Markdown and PDF again from its saved files, offline",
 		Long: "Makes a finished run's .md and .pdf again, over the ones it has, and those of its saved edit\n" +
 			"when one is in effect: after changing pdf_font, or with a newer drsh. With --md or --pdf only\n" +
@@ -33,12 +33,16 @@ func exportCmd() *cobra.Command {
 					return errors.New("--" + flag + " needs a file name")
 				}
 			}
+			path, err := runFile(args[0])
+			if err != nil {
+				return err
+			}
 			cfg, err := config.LoadSettings()
 			if err != nil {
 				return err
 			}
 			ui.SetPDFFonts(cfg.PDFFonts)
-			written, err := ui.ExportRun(args[0], o)
+			written, err := ui.ExportRun(path, o)
 			for _, path := range written {
 				fmt.Fprintln(cmd.OutOrStdout(), path)
 			}

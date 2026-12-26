@@ -16,7 +16,7 @@ import (
 // without a key.
 func auditCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "audit <run.json>",
+		Use:   "audit <run.json | run-folder>",
 		Short: "show a finished run's fact-check: each claim's verdict and quotes, what was blocked and why",
 		Long: "Prints the audit of a finished run from its saved .json, as the serve page's Audit shows it:\n" +
 			"the statements that passed the fact-check and those blocked, with the reason; every claim with\n" +
@@ -36,12 +36,16 @@ func auditCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			m, err := loadServed(web.ServedRoot(cmd.Context()), args[0])
+			path, err := runFile(args[0])
+			if err != nil {
+				return err
+			}
+			m, err := loadServed(web.ServedRoot(cmd.Context()), path)
 			if err != nil {
 				return err
 			}
 			noColor, _ := cmd.Flags().GetBool("no-color")
-			printAudit(cmd.OutOrStdout(), m, ui.AuditOptions{Edited: edited(args[0], m), Claims: claims, Sources: sources}, noColor)
+			printAudit(cmd.OutOrStdout(), m, ui.AuditOptions{Edited: edited(path, m), Claims: claims, Sources: sources}, noColor)
 			return nil
 		},
 	}

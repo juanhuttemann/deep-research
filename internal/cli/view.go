@@ -15,7 +15,7 @@ import (
 // without a key.
 func viewCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "view <run.json>",
+		Use:   "view <run.json | run-folder>",
 		Short: "print a finished run's report, with its saved edit when one is in effect",
 		Long: "Prints a finished run's report from its saved files, as /resume shows it: the saved edit when\n" +
 			"one is in effect, with the run's confidence, what its fact-check found and notes on its PDF and\n" +
@@ -24,8 +24,12 @@ func viewCmd() *cobra.Command {
 		Args:         cobra.ExactArgs(1),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			path, err := runFile(args[0])
+			if err != nil {
+				return err
+			}
 			noColor, _ := cmd.Flags().GetBool("no-color")
-			return viewRun(cmd, args[0], noColor)
+			return viewRun(cmd, path, noColor)
 		},
 	}
 	cmd.Flags().Bool("no-color", false, "print plain Markdown, without colour or formatting")

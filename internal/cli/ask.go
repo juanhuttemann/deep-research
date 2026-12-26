@@ -27,21 +27,25 @@ import (
 // otherwise one per line of input until an empty line or the input ends.
 func askCmd(load func() (Deps, error)) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "ask <run.json>",
+		Use:   "ask <run.json | run-folder>",
 		Short: "ask follow-up questions about a finished run, answered from its saved sources",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			path, err := runFile(args[0])
+			if err != nil {
+				return err
+			}
 			// Before the configuration is loaded: reading what was saved
 			// needs no key.
 			if history, _ := cmd.Flags().GetBool("history"); history {
-				return showHistory(cmd, args[0])
+				return showHistory(cmd, path)
 			}
 			d, err := load()
 			if err != nil {
 				return err
 			}
 			fresh, _ := cmd.Flags().GetBool("fresh")
-			chat, err := chatAbout(d, args[0], fresh, cmd.ErrOrStderr())
+			chat, err := chatAbout(d, path, fresh, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}

@@ -7,6 +7,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Changed
 
+- `drsh view`, `audit`, `ask`, `export`, `reshape` and `serve` now accept a finished run's folder as well as its `.json` file.
 - With a saved run, `drsh serve --managed` now returns the report URL and whether the browser opened it.
 
 ### Pi extension

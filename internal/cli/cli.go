@@ -462,10 +462,10 @@ func settingsCmd(load func() (Deps, error)) *cobra.Command {
 // serveCmd runs the browser UI on this machine.
 func serveCmd(load func() (Deps, error)) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "serve [run.json]",
+		Use:   "serve [run.json | run-folder]",
 		Short: "launch and audit runs from a page on localhost",
-		Long: "Serves a page to launch runs and audit them, and opens it in the browser. With a finished run's\n" +
-			".json it opens on that run, and serves the reports directory the run was saved in unless\n" +
+		Long: "Serves a page to launch runs and audit them, and opens it in the browser. With a finished\n" +
+			"run's folder or .json it opens on that run, and serves the reports directory the run was saved in unless\n" +
 			"--reports names one.",
 		Args: serveArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

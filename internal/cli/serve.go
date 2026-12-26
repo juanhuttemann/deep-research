@@ -37,7 +37,10 @@ func serveTarget(cmd *cobra.Command, args []string) (reports, page string, err e
 	if len(args) == 0 {
 		return reports, "", nil
 	}
-	path := args[0]
+	path, err := runFile(args[0])
+	if err != nil {
+		return "", "", fmt.Errorf("%w; %s", err, serveFolderHint)
+	}
 	asked, err := os.Stat(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):

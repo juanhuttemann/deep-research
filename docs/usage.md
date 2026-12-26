@@ -1387,6 +1387,12 @@ digits in any script, accents dropped from Latin, other characters as `-`
 (`Cafés in München` → `Cafes-in-Munchen-<hash>`), plus a hash. Asking again
 never overwrites: the new run is `<name>-2` and so on.
 
+For `drsh view`, `audit`, `ask`, `export`, `reshape` and `serve`, you can
+pass `reports/<name>` or `reports/<name>/` in place of
+`reports/<name>/<name>.json`. The folder must contain that regular file.
+To serve a collection of runs, use `drsh serve --reports DIR`.
+`drsh delete` requires the explicit `.json` or `.partial.json` file path.
+
 The report (and `--output FILE`) has the title and question, confidence and
 model, the answer, the explanation, key figures, a fact-check count line
 (`Fact-check: 18 supported · 2 partly supported · 1 contradicted by sources
