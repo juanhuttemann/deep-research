@@ -151,7 +151,7 @@ prompts. Commands with an inline value work there (`/mode deep`,
 | `--kb DIR` | `--reports` | where `--revisit` IDs are looked up |
 | `--resume CHECKPOINT` | — | continue an interrupted run ([below](#resuming-an-interrupted-run)) |
 | `--trace` | off | also write `<name>.trace.json` in the run's folder with the plan, every page and each prompt and output |
-| `--replay TRACE` | — | re-run the model phases on a trace ([below](#replaying-a-run)) |
+| `--replay TRACE_OR_FOLDER` | — | re-run the model phases from a trace file or its run folder ([below](#replaying-a-run)) |
 | `--reports DIR` | `reports` | where the `.md`, `.pdf` and `.json` go |
 | `--jsonl` | off | JSON events on stdout instead of the live UI |
 | `--silent`, `-s` | off | print only the report; not with `--jsonl` |
@@ -486,9 +486,12 @@ to compare prompts or models:
 
 ```bash
 drsh -p "question" --trace          # reports/<name>/<name>.trace.json
-drsh --replay reports/<name>/<name>.trace.json
+drsh --replay reports/<name>/
 OPENAI_MODEL=other/model drsh --replay reports/<name>/<name>.trace.json
 ```
+
+With or without a trailing slash, `--replay reports/<name>` reads
+`reports/<name>/<name>.trace.json`. The trace must be a regular file.
 
 A replay uses the trace's question, plan and recorded follow-ups, and fails
 any search that wasn't recorded. It writes to `<reports>/replay/` (`-2` for

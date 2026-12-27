@@ -123,7 +123,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	// unparseable, so the combination is rejected instead of guessed at.
 	root.MarkFlagsMutuallyExclusive("silent", "jsonl")
 	root.Flags().Bool("trace", false, "also write <report>.trace.json: the plan, every search result and each model phase's prompt and output")
-	root.Flags().String("replay", "", "re-run the model phases on a trace's recorded plan and search results, without searching")
+	root.Flags().String("replay", "", "re-run the model phases without searching, given a trace file or its run folder")
 	// A replay's question is the recorded one; a second question would be
 	// answered from evidence gathered for another.
 	root.MarkFlagsMutuallyExclusive("prompt", "replay")
@@ -1419,7 +1419,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 		SearchOff:       searchOff(d, st),
 		Report:          rs.Report,
 		Replay:          st.replay,
-		CapturedImages:  replayImages(cmd, st),
+		CapturedImages:  replayImages(st),
 		Concurrency:     effectiveConcurrency(cmd, d, st),
 		// A flag given with a plan already went on it; an instant run's
 		// implied 1 goes on with its plan.
@@ -1712,13 +1712,14 @@ func deliver(cmd *cobra.Command, d Deps, res ui.RunResult, save, printed bool) e
 // start is where a run comes from: a question, a --plan, a --replay trace
 // or a --resume checkpoint.
 type start struct {
-	question string
-	plan     *ui.Plan
-	trace    *replay.Trace
-	replay   bool                   // trace is replayed: its searches only, nothing live
-	resume   string                 // the checkpoint being resumed
-	lock     *replay.CheckpointLock // held for --resume until instrument takes ownership
-	answers  *ui.Clarified          // --answers, read once: from stdin a second read is empty
+	question   string
+	plan       *ui.Plan
+	trace      *replay.Trace
+	replay     bool                   // trace is replayed: its searches only, nothing live
+	replayPath string                 // resolved trace file, also locates the recorded images
+	resume     string                 // the checkpoint being resumed
+	lock       *replay.CheckpointLock // held for --resume until instrument takes ownership
+	answers    *ui.Clarified          // --answers, read once: from stdin a second read is empty
 }
 
 func (s *start) release() {
@@ -1774,8 +1775,8 @@ func runStart(cmd *cobra.Command, d Deps, question string) (st start, err error)
 			return st, err
 		}
 	}
-	if path := cmp.Or(replayPath, st.resume); path != "" {
-		t, err := loadStartTrace(st, path)
+	if replayPath != "" || st.resume != "" {
+		t, err := st.loadStartTrace(replayPath)
 		if err != nil {
 			return st, err
 		}
@@ -1801,10 +1802,18 @@ func runStart(cmd *cobra.Command, d Deps, question string) (st start, err error)
 
 // loadStartTrace reads the replay or resume trace, reading through st.lock's
 // bound os.Root when drsh serve acquired the checkpoint lock on an open root.
-func loadStartTrace(st start, path string) (*replay.Trace, error) {
+func (st *start) loadStartTrace(replayPath string) (*replay.Trace, error) {
 	if st.lock.RootBound() {
 		return st.lock.Load()
 	}
+	if replayPath == "" {
+		return replay.Load(st.resume)
+	}
+	path, err := fileInRun(replayPath, ".trace.json", "trace")
+	if err != nil {
+		return nil, err
+	}
+	st.replayPath = path
 	return replay.Load(path)
 }
 
@@ -2532,12 +2541,11 @@ func checkInstantImages(cmd *cobra.Command, d Deps, st start) error {
 	return nil
 }
 
-func replayImages(cmd *cobra.Command, st start) *agent.ImageSelection {
+func replayImages(st start) *agent.ImageSelection {
 	if !st.replay || st.trace == nil {
 		return nil
 	}
-	path, _ := cmd.Flags().GetString("replay")
-	return ui.LoadReportImages(nil, strings.TrimSuffix(path, ".trace.json")+".json", st.trace.Images)
+	return ui.LoadReportImages(nil, strings.TrimSuffix(st.replayPath, ".trace.json")+".json", st.trace.Images)
 }
 
 // visionFix is doctor's advice for a failed image check: another model only

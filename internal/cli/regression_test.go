@@ -1625,6 +1625,51 @@ func askedAndEditedRun(t *testing.T, dir string) (string, map[string][]byte) {
 
 // --resume read a finished run's .trace.json as its checkpoint, wrote the
 // run's progress over it and deleted it once the run completed.
+func TestReplayTakesTheTracedRunFolder(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := runCLI(t, dir, stub{}, "-p", "q", "--trace", "--mode", "quick", "--silent", "--reports", dir); err != nil {
+		t.Fatal(err)
+	}
+	traces, err := filepath.Glob(filepath.Join(dir, "*", "*.trace.json"))
+	if err != nil || len(traces) != 1 {
+		t.Fatalf("traces: %v, %v", traces, err)
+	}
+	folder := filepath.Dir(traces[0])
+	var searches int
+	for _, arg := range []string{folder, folder + "/"} {
+		if _, err := runCLI(t, dir, searchCounter{searches: &searches}, "--replay", arg, "--silent", "--reports", dir); err != nil {
+			t.Fatalf("replay %q: %v", arg, err)
+		}
+	}
+	reports, err := filepath.Glob(filepath.Join(dir, "replay", "*.json"))
+	if err != nil || len(reports) != 2 || searches != 0 {
+		t.Fatalf("replay reports: %v, %v, searches: %d", reports, err, searches)
+	}
+	_, err = runCLI(t, dir, stub{}, "--resume", folder, "--silent", "--reports", dir)
+	wantRefused(t, err, "checkpoint")
+}
+
+func TestReplayRefusesFoldersWithoutARegularMatchingTrace(t *testing.T) {
+	dir := t.TempDir()
+	folder := filepath.Join(dir, "run")
+	if err := os.Mkdir(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "other.trace.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	trace := filepath.Join(folder, "run.trace.json")
+	_, err := runCLI(t, dir, stub{}, "--replay", folder, "--silent", "--reports", dir)
+	wantRefused(t, err, "folder with no trace")
+	wantRefused(t, err, trace)
+	if err := os.Mkdir(trace, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err = runCLI(t, dir, stub{}, "--replay", folder, "--silent", "--reports", dir)
+	wantRefused(t, err, "not a regular file")
+	wantRefused(t, err, trace)
+}
+
 func TestResumeRefusesATrace(t *testing.T) {
 	dir := t.TempDir()
 	trace := filepath.Join(dir, "r.trace.json")

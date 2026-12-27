@@ -11,6 +11,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ### Changed
 
+- `drsh --replay` now accepts a finished run's folder as well as its `.trace.json` file.
 - `drsh serve` now compares reports across questions, with exact matches first and each question shown in the choices and above its report.
 
 ## [0.80.0] - 2026-12-26
