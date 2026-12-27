@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.84.0] - 2026-12-27
+
 - In `drsh serve`, returning to the start screen after a model change now uses the refreshed images setting to decide whether to check vision. A launch waits for any required check.
 
 - The deep-research skill’s JSONL reference now covers all event types, including clarification, reasoning, parallel calls and rate limits. It also explains how to read revisit outcomes, spending totals and saved answers.
