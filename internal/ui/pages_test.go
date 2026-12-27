@@ -236,15 +236,15 @@ func TestPageCountIncludesTheModelLine(t *testing.T) {
 func TestBriefShowsThePageTarget(t *testing.T) {
 	// 80 columns, a common terminal: the target sat at the end of the
 	// settings row, after the budgets, and the terminal clipped it there.
-	r := &Renderer{T: Theme{}, width: 80}
+	r := &Renderer{T: Theme{}, width: 80, rows: 24}
 	r.plan = PlanFor("q", depthMode("quick"), []SubTopic{{Name: "a"}}, 0)
-	for name, rows := range map[string][]string{"brief": r.briefHead(), "plan view": r.planView()} {
+	for name, rows := range map[string][]string{"brief": r.briefHead(r.rows), "plan view": r.planView()} {
 		if strings.Contains(strings.Join(rows, "\n"), "pdf") {
 			t.Errorf("%s of a plan with no target shows one: %q", name, rows)
 		}
 	}
 	r.plan.Report = ReportSpec{Pages: 10}
-	for name, rows := range map[string][]string{"brief": r.briefHead(), "plan view": r.planView()} {
+	for name, rows := range map[string][]string{"brief": r.briefHead(r.rows), "plan view": r.planView()} {
 		if !slices.Contains(rows, "  pdf  about 10 pages") {
 			t.Errorf("%s rows = %q, want the target on a row of its own", name, rows)
 		}

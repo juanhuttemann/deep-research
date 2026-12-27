@@ -3101,7 +3101,7 @@ func TestFixedQuestionTitlesTheRun(t *testing.T) {
 	}
 	r := NewRenderer(discard{}, Theme{})
 	r.plan = res.Plan
-	if head := strings.Join(r.briefHead(), "\n"); strings.Contains(head, "typed as") {
+	if head := strings.Join(r.briefHead(r.rows), "\n"); strings.Contains(head, "typed as") {
 		t.Errorf("brief repeats the question as typed:\n%s", head)
 	}
 }
@@ -3517,9 +3517,9 @@ func TestScopeIsShownAndKept(t *testing.T) {
 	if p.Scope != agent.ScopeNarrow {
 		t.Fatalf("ReadPlan dropped the scope: %q", p.Scope)
 	}
-	r := &Renderer{T: Theme{}, width: 120, plan: p}
-	if !strings.Contains(strings.Join(r.briefHead(), "\n"), "planned sub-topics · narrow question") {
-		t.Errorf("brief head lacks the scope:\n%s", strings.Join(r.briefHead(), "\n"))
+	r := &Renderer{T: Theme{}, width: 120, rows: 24, plan: p}
+	if !strings.Contains(strings.Join(r.briefHead(r.rows), "\n"), "planned sub-topics · narrow question") {
+		t.Errorf("brief head lacks the scope:\n%s", strings.Join(r.briefHead(r.rows), "\n"))
 	}
 }
 
@@ -8292,6 +8292,57 @@ func TestBriefRowsFitPaintedWidth(t *testing.T) {
 		r.view.phase = "Plan"
 		r.paintLocked(true)
 		check("Plan", settings, strings.Join(strings.Fields(r.viewHints()), " "))
+	}
+}
+
+// The brief clipped each part of the reading to one line and squeezed the
+// clarifying question to eight columns when its answer was long.
+func TestBriefShowsTheWholeReading(t *testing.T) {
+	plan := briefPlan(1)
+	plan.Question = "How do suspension bridges compare with cable-stayed bridges in coastal towns when the cost of replacing the deck and the time lost to closures are included?"
+	question := "Which costs count?"
+	answer := "Include the initial cost of building the bridge, the expense of inspections and repainting over a century, and the cost of detours during repairs."
+	change := "Leave out toll revenue, add a sub-topic on cable corrosion and compare the time needed for routine maintenance with the time needed to replace the deck."
+	plan.Clarifications = []Clarification{{Question: question, Answer: answer}, {Answer: change}}
+	for _, height := range []int{24, 12} {
+		var buf bytes.Buffer
+		r := liveRenderer(&buf, height, 80)
+		r.RenderBrief(plan)
+		lines := paintedRows(buf.String())
+		screen := stripANSI(strings.Join(lines, "\n"))
+		t.Logf("80 × %d\n%s", height, screen)
+		if len(lines) >= height {
+			t.Errorf("painted %d rows in a %d-row terminal", len(lines), height)
+		}
+		for _, want := range []string{"[enter] launch", "[q] cancel", "1. Sub-topic 1", question} {
+			if !strings.Contains(screen, want) {
+				t.Errorf("missing %q at height %d", want, height)
+			}
+		}
+		if height == 12 {
+			for _, start := range []string{"How do", "read as", "refined"} {
+				if !regexp.MustCompile("(?m)^  " + start + ".*…$").MatchString(screen) {
+					t.Errorf("missing marked cut for %q", start)
+				}
+			}
+			continue
+		}
+		for name, view := range map[string]string{"brief": screen, "Plan": stripANSI(strings.Join(r.planView(), "\n"))} {
+			whole := strings.Join(strings.Fields(view), " ")
+			for _, want := range []string{"read as " + question + " " + answer, "refined " + change} {
+				if !strings.Contains(whole, want) {
+					t.Errorf("%s lost %q:\n%s", name, want, view)
+				}
+			}
+		}
+		if !strings.Contains(strings.Join(strings.Fields(screen), " "), plan.Question) {
+			t.Error("brief lost part of the question")
+		}
+		for _, continuation := range []string{"  when the cost", strings.Repeat(" ", 30) + "the expense", "           compare the time"} {
+			if !strings.Contains(screen, "\n"+continuation) {
+				t.Errorf("missing aligned continuation %q", continuation)
+			}
+		}
 	}
 }
 

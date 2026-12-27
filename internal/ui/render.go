@@ -879,14 +879,12 @@ func (r *Renderer) briefLines() []string {
 	if r.plan == nil {
 		return nil
 	}
-	head, foot := r.briefHead(), r.briefFoot()
-	if !r.plain {
-		// Where even the rows above the sub-topics leave the footer too few,
-		// they are cut, less the row that counts the hidden sub-topics: the
-		// frame drops what runs past the screen's foot, the key hints first.
-		head = head[:min(len(head), max(r.rows-1-len(foot)-1, 0))]
-	}
+	foot := r.briefFoot()
+	room := r.rows - 1 - len(foot)
 	subs := r.plan.SubTopics
+	// When several topics cannot fit, the second row counts the hidden ones.
+	reserve := min(len(subs), 2)
+	head := r.briefHead(max(room-reserve, 0))
 
 	// Names are listed with their number, because the rename and delete keys
 	// ask for one; the column is sized to the numbered label so numbering
@@ -914,10 +912,10 @@ func (r *Renderer) briefLines() []string {
 	// hiding sub-topics.
 	perTopic, hidden := len(notes), 0
 	if !r.plain {
-		room := r.rows - 1 - len(head) - len(foot)
+		room -= len(head)
 		if perTopic = fitNoteLines(notes, room); perTopic == 0 {
 			perTopic = 1
-			keep := max(min(room-1, len(subs)), 0)
+			keep := min(max(room-1, 1), len(subs))
 			subs, notes, hidden = subs[:keep], notes[:keep], len(subs)-keep
 		}
 	}
@@ -940,7 +938,7 @@ func (r *Renderer) briefLines() []string {
 				r.T.dim(guide), strings.Repeat(" ", nameCol), r.T.dim(l)))
 		}
 	}
-	if hidden > 0 {
+	if hidden > 0 && room > len(subs) {
 		out = append(out, "  "+r.T.dim(fmt.Sprintf("└─ … %d more", hidden)))
 	}
 	return append(out, foot...)
@@ -953,40 +951,54 @@ func (r *Renderer) nameColCap() int {
 	return min(max(r.width*2/5, minNameCol), maxNameCol)
 }
 
-func (r *Renderer) briefHead() []string {
+func (r *Renderer) briefHead(room int) []string {
 	head := []string{
 		r.heading("RESEARCH BRIEF", ""),
 		r.rule(),
-		"  " + r.T.bold(OneLine(r.plan.Question)),
 	}
-	// The reading the plan was made for, which the question as shown does
-	// not say.
-	switch {
-	case len(r.plan.Questions) > 0 && len(answered(r.plan.Clarifications)) == 0:
-		head = append(head, "  "+r.T.dim("read as  the research's guess: no question answered"))
-		fallthrough
-	default:
-		head = append(head, r.readingRows(r.plan.Clarifications)...)
+	parts := [][]string{r.briefText("  ", r.plan.Question)}
+	if len(r.plan.Questions) > 0 && len(answered(r.plan.Clarifications)) == 0 {
+		parts = append(parts, []string{"  " + r.T.dim("read as  the research's guess: no question answered")})
 	}
+	parts = append(parts, r.readingParts(r.plan.Clarifications)...)
+	var details []string
 	if row := r.revisitRow(); row != "" {
-		head = append(head, row)
+		details = append(details, row)
 	}
-	// The question as typed is not shown under the planner's fix: the fix
-	// is nearly always a capital and a question mark, and a row repeating
-	// the question to say so was noise.
-	head = append(head,
-		"",
-		// The per-sub-agent figure is what the reader asked for with --sources
-		// and what each branch actually gets, so a run budget that reduced the
-		// request is visible in the brief instead of only in the run.
-
-	)
-	head = append(head, r.briefSettingsRows()...)
-	head = append(head, r.briefPagesRows()...)
-	return append(head,
+	details = append(details, "")
+	details = append(details, r.briefSettingsRows()...)
+	details = append(details, r.briefPagesRows()...)
+	details = append(details,
 		"",
 		"  "+r.T.dim("planned sub-topics")+r.scopeNote(),
 	)
+	reading := slices.Concat(parts...)
+	if r.plain || len(head)+len(reading)+len(details) <= room {
+		head = append(head, reading...)
+		return append(head, details...)
+	}
+	return r.fitBriefHead(head, parts, details, room)
+}
+
+func (r *Renderer) fitBriefHead(head []string, parts [][]string, details []string, room int) []string {
+	// Give each part a first line before spending rows on continuations.
+	// On the shortest screens even the heading gives way to the reading.
+	head = head[:min(len(head), max(room-len(parts), 0))]
+	room -= len(head)
+	hidden := len(parts) > room
+	parts = parts[:min(len(parts), room)]
+	details = slices.DeleteFunc(details, func(line string) bool { return line == "" })
+	details = details[:min(len(details), room-len(parts))]
+	room -= len(details)
+	for i, part := range parts {
+		n := min(len(part), room-len(parts)+i+1)
+		if n < len(part) || i == len(parts)-1 && hidden {
+			part[n-1] = clip(part[n-1]+"…", r.width-1)
+		}
+		head = append(head, part[:n]...)
+		room -= n
+	}
+	return append(head, details...)
 }
 
 // revisitRow names the pages the plan revisits before its searches, read
@@ -1014,21 +1026,51 @@ func (r *Renderer) revisitRow() string {
 // the answers alone, joined, said "US · 2020s" without saying to what. The
 // changes asked of the plan follow.
 func (r *Renderer) readingRows(cs []Clarification) []string {
-	var out []string
+	return slices.Concat(r.readingParts(cs)...)
+}
+
+// briefText measures the styled prefix in cells and leaves the last column
+// free for the painter. Continuations start where the bold text starts.
+func (r *Renderer) briefText(lead, text string) []string {
+	indent := dispWidth(lead)
+	lines := wrapWords(text, max(r.width-1-indent, 1))
+	if len(lines) == 0 {
+		return []string{lead}
+	}
+	for i, line := range lines {
+		lines[i] = lead + r.T.bold(line)
+		lead = strings.Repeat(" ", indent)
+	}
+	return lines
+}
+
+func (r *Renderer) readingParts(cs []Clarification) [][]string {
+	var out [][]string
 	for i, c := range answered(cs) {
 		lead := "  " + r.T.dim("read as  ")
 		if i > 0 {
 			lead = "           "
 		}
-		room := max(r.width-11-dispWidth(c.Answer)-1, 8)
-		out = append(out, lead+r.T.dim(clip(c.Question, room))+" "+r.T.bold(c.Answer))
+		// Leave space for the answer even when the question itself wraps.
+		width := max((r.width-1-dispWidth(lead))/2, 1)
+		var rows []string
+		prefix := lead
+		for i, line := range wrapWords(c.Question, width) {
+			if i > 0 {
+				rows = append(rows, prefix)
+			}
+			prefix = lead + r.T.dim(line)
+			lead = strings.Repeat(" ", dispWidth(lead))
+		}
+		rows = append(rows, r.briefText(prefix+" ", c.Answer)...)
+		out = append(out, rows)
 	}
 	for i, c := range refinements(cs) {
 		lead := "  " + r.T.dim("refined  ")
 		if i > 0 {
 			lead = "           "
 		}
-		out = append(out, lead+r.T.bold(clip(c.Answer, max(r.width-11, 8))))
+		out = append(out, r.briefText(lead, c.Answer))
 	}
 	return out
 }
@@ -1051,16 +1093,28 @@ func (r *Renderer) briefFoot() []string {
 		// down to one, as they do to a note.
 		keys := []string{"  " + r.T.hints("[enter] confirm   [esc] cancel"), ""}
 		label := r.promptLabel + " ▸ "
-		room := r.rows - 1 - len(r.briefHead()) - 1 - 1 - len(keys)
+		room := r.rows - 1 - len(r.briefHead(r.rows)) - 1 - 1 - len(keys)
 		out := append([]string{r.rule()}, r.typedRows(label, r.T.magenta(label), r.promptText, r.promptCursor, room)...)
 		return append(out, keys...)
 	}
+	keys := append(r.briefKeyRows(), "")
 	out := []string{r.rule()}
 	// Leave two columns for the indent and one for paintLocked.
-	for _, ln := range r.wrapNote(r.priorNote, r.width-3) {
+	prior := r.wrapNote(r.priorNote, r.width-3)
+	if !r.plain {
+		// Keep a row for a topic and one for any error below the prior run.
+		room := max(r.rows-2-len(out)-len(keys), 0)
+		if r.briefNote != "" {
+			room = max(room-1, 0)
+		}
+		if len(prior) > room && room > 0 {
+			prior[room-1] = clip(prior[room-1]+"…", r.width-3)
+		}
+		prior = prior[:min(room, len(prior))]
+	}
+	for _, ln := range prior {
 		out = append(out, "  "+r.T.cyan(ln))
 	}
-	keys := append(r.briefKeyRows(), "")
 	out = append(out, r.briefNoteRows(len(out)+len(keys))...)
 	return append(out, keys...)
 }
@@ -1073,8 +1127,8 @@ func (r *Renderer) briefNoteRows(footRows int) []string {
 	// paintLocked keeps rows out of the last column.
 	width := r.width - 3
 	lines := r.wrapNote(r.briefNote, width)
-	if !r.plain {
-		room := max(r.rows-1-len(r.briefHead())-1-footRows, 1)
+	if !r.plain && len(lines) > 0 {
+		room := max(r.rows-1-len(r.briefHead(r.rows))-1-footRows, 1)
 		if len(lines) > room {
 			lines = lines[:room]
 			lines[room-1] = clip(lines[room-1]+"…", width)
