@@ -520,7 +520,7 @@ export function qualityNote(r: Asked): string {
 }
 
 function askedLine(r: Asked): string {
-	const note = qualityNote(r);
+	const note = [r.model?.trim(), qualityNote(r)].filter(Boolean).join(" · ");
 	return `${date(r.run_date)} · ${stateLabel[r.state] ?? r.state}${note ? ` · ${note}` : ""} · ${r.path}`;
 }
 
@@ -567,7 +567,7 @@ export function listText(res: ListResult, state?: RunState): string {
 function listLines(res: ListResult, n: number, kind: string, note: string | undefined): string {
 	const lines = [`Saved ${kind}s under ${res.root}, newest first (${n} of ${res.total}):`];
 	for (const r of res.runs.slice(0, n)) {
-		const about = [date(r.run_date), stateLabel[r.state], r.depth, qualityNote(r)].filter(Boolean).join(" · ");
+		const about = [date(r.run_date), stateLabel[r.state], r.depth, r.model?.trim(), qualityNote(r)].filter(Boolean).join(" · ");
 		// A question can be a page long; its start tells the run.
 		const name = (r.title?.trim() || r.question).replace(/\s+/g, " ").trim();
 		lines.push("", `- ${name.length > 300 ? `${name.slice(0, 300)}…` : name}`, `  ${about}`, `  ${resolve(res.root, r.path)}`);

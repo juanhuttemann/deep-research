@@ -149,7 +149,7 @@ func TestKBListModel(t *testing.T) {
 		t.Fatalf("kb list model metadata = %s", raw["runs"])
 	}
 	out, _, err := kbRun(t, "list", "--reports", root, "--model", "TLAs")
-	if err != nil || !strings.Contains(out, "a.json") || strings.Contains(out, "b.json") || strings.Contains(out, "partial.json") {
+	if err != nil || !strings.Contains(out, "a.json  Glacial fjords  (vendor/Atlas-2)") || strings.Contains(out, "b.json") || strings.Contains(out, "partial.json") {
 		t.Fatalf("kb list --model TLAs = %q (%v)", out, err)
 	}
 }

@@ -959,9 +959,9 @@ network.
   they pass or not.
 - `show`: one capture's run, saved text and fact-check quotes.
 - `check`: earlier runs of the same question (`complete`, `failed` or
-  `stopped`), plus `related` ones, with tier, confidence and blocked count.
+  `stopped`), plus `related` ones, with tier, recorded model, confidence and blocked count.
 - `list`: every run saved there, newest first, with date, state, path, title
-  (the question when it has none), tier, confidence and blocked count.
+  (the question when it has none), tier, recorded model, confidence and blocked count.
   `--limit` is 1–100. A report reshaped from a finished run is not listed, and
   several reshaped from one failed run count once. It reads the folder, so it
   finds runs from Pi, a skill or another machine; [`drsh list`](#list) reads

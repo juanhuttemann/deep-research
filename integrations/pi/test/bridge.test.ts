@@ -586,7 +586,7 @@ drshTest("drsh lists the finished runs a report can be reshaped from, newest fir
 		return file;
 	};
 	const old = save("a", { title: "Glacial fjords" });
-	const late = save("b", { timestamp: "2026-03-02T10:00:00Z" });
+	const late = save("b", { timestamp: "2026-03-02T10:00:00Z", model: "vendor/Atlas-2" });
 	save("c", { depth: "instant", instant: true });
 	save("d", { error: "the report call failed" });
 	const env = isolated();
@@ -595,7 +595,13 @@ drshTest("drsh lists the finished runs a report can be reshaped from, newest fir
 	try {
 		const found = await savedReports(drsh, root, new AbortController().signal);
 		assert.deepEqual(found.paths, [late, old]);
-		assert.deepEqual(found.rows.map((r) => r.replace(/^\S+ \S+ {2}/, "")), ["How do glaciers carve fjords? — quick · medium confidence", "Glacial fjords — quick · medium confidence"]);
+		assert.deepEqual(found.rows.map((r) => r.replace(/^\S+ \S+ {2}/, "")), [
+			"How do glaciers carve fjords? — quick · vendor/Atlas-2 · medium confidence",
+			"Glacial fjords — quick · medium confidence",
+		]);
+		const watch = await savedReports(drsh, root, new AbortController().signal, "watch");
+		assert.ok(watch.rows.includes(found.rows[0]));
+		assert.ok(watch.rows.includes(found.rows[1]));
 		assert.equal(found.note, "");
 		assert.match((await savedReports(drsh, join(root, "missing"), new AbortController().signal)).note, /no saved report/);
 	} finally {

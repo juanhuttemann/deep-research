@@ -324,6 +324,19 @@ func TestKBCheckListsTheSameQuestionsRuns(t *testing.T) {
 	}
 }
 
+func TestKBCheckTextModel(t *testing.T) {
+	root := t.TempDir()
+	run := sidecar()
+	writeJSON(t, filepath.Join(root, "old.json"), run)
+	run.Model, run.Depth, run.Confidence = "vendor/Atlas-2", "deep", "high"
+	writeJSON(t, filepath.Join(root, "new.json"), run)
+	out, _, err := kbRun(t, "check", "--reports", root, "--", run.Question)
+	if err != nil || !strings.Contains(out, "new.json  (deep · vendor/Atlas-2 · high confidence)\n") ||
+		!strings.Contains(out, "old.json\n") {
+		t.Fatalf("check text = %q (%v)", out, err)
+	}
+}
+
 // --limit cuts the runs listed, not total; no match, and no reports
 // directory, are no runs, said as such.
 func TestKBCheckLimitAndNoMatch(t *testing.T) {
@@ -741,6 +754,7 @@ func TestKBCheckRelatedTextOutput(t *testing.T) {
 	multi := sidecar()
 	multi.Timestamp = time.Date(2026, 3, 2, 10, 0, 0, 0, time.UTC)
 	multi.Question = "Glacier carving\nof deep fjords"
+	multi.Model = "vendor/Atlas-2"
 	writeJSON(t, filepath.Join(root, "multi.json"), multi)
 
 	textOut, _, err := kbRun(t, "check", "--reports", root, "--", "How do glaciers form fjords?")
@@ -753,7 +767,7 @@ func TestKBCheckRelatedTextOutput(t *testing.T) {
 		"2026-03-09  complete  c.json  How do glaciers not carve fjords?",
 		"2026-03-03  failed    d.json  How do glaciers carve fjords?",
 		"e.abc1.partial.json  How do glaciers carve fjords?",
-		"2026-03-02  complete  multi.json  Glacier carving of deep fjords",
+		"2026-03-02  complete  multi.json  Glacier carving of deep fjords  (vendor/Atlas-2)",
 	} {
 		if !strings.Contains(textOut, want) {
 			t.Errorf("text output missing %q:\n%s", want, textOut)

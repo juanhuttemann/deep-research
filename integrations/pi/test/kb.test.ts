@@ -229,16 +229,16 @@ test("a check names each run's confidence and blocked count where its file has t
 	const res = readKB<CheckResult>(ok(checkJSON()), "check");
 	// The fixture's run has null confidence and 0 blocked: nothing extra.
 	assert.match(checkText(res), /2026-03-01 · complete · run-1\/How-do-glaciers\.json/);
-	const rated = { ...res.runs[0], depth: "standard", confidence: "medium", blocked: 2 };
-	const both: CheckResult = { ...res, runs: [rated, { ...rated, confidence: null, blocked: 1 }, { ...rated, blocked: 0 }] };
+	const rated = { ...res.runs[0], depth: "standard", model: "vendor/Atlas-2", confidence: "medium", blocked: 2 };
+	const both: CheckResult = { ...res, runs: [rated, { ...rated, model: null, confidence: null, blocked: 1 }, { ...rated, model: "", blocked: 0 }] };
 	const text = checkText(both);
-	assert.match(text, /- 2026-03-01 · complete · medium confidence · 2 blocked · run-1\/How-do-glaciers\.json/);
+	assert.match(text, /- 2026-03-01 · complete · vendor\/Atlas-2 · medium confidence · 2 blocked · run-1\/How-do-glaciers\.json/);
 	assert.match(text, /- 2026-03-01 · complete · 1 blocked · run-1/);
 	assert.match(text, /- 2026-03-01 · complete · medium confidence · run-1/);
 	assert.ok(!/standard/.test(text), "depth is not shown");
-	assert.equal(earlierLines(both)[2], "  2026-03-01 · complete · medium confidence · 2 blocked · run-1/How-do-glaciers.json");
+	assert.equal(earlierLines(both)[2], "  2026-03-01 · complete · vendor/Atlas-2 · medium confidence · 2 blocked · run-1/How-do-glaciers.json");
 	const related: CheckResult = { ...res, runs: [], total: 0, related: [{ ...rated, question: "Glacier carving of fjords", state: "stopped" }] };
-	assert.match(checkText(related), /- 2026-03-01 · stopped, can be resumed · medium confidence · 2 blocked · run-1\/How-do-glaciers\.json · "Glacier carving of fjords"/);
+	assert.match(checkText(related), /- 2026-03-01 · stopped, can be resumed · vendor\/Atlas-2 · medium confidence · 2 blocked · run-1\/How-do-glaciers\.json · "Glacier carving of fjords"/);
 
 	// An older drsh sends none of the fields.
 	const legacy = JSON.parse(checkJSON());
@@ -372,9 +372,9 @@ test("list alone or before options lists runs; before other words it is searched
 test("a list reads as each run with its date, state, depth, quality and full path", () => {
 	const res = readKB<ListResult>(ok(listJSON()), "list");
 	assert.match(listText(res), /^Saved runs under \/runs, newest first \(1 of 1\):\n\n- .+\n  2026-03-01 · complete.*\n  \S*[\\/]runs[\\/]run-1[\\/]How-do-glaciers\.json$/);
-	const rated = { ...res.runs[0], title: "Fjords", depth: "deep", confidence: "medium", blocked: 2 };
-	const text = listText({ ...res, total: 7, unread: 1, runs: [rated, { ...rated, title: null, question: "Why\nice?", state: "stopped", run_date: null, depth: null, confidence: null, blocked: null }] });
-	assert.match(text, /- Fjords\n  2026-03-01 · complete · deep · medium confidence · 2 blocked\n/);
+	const rated = { ...res.runs[0], title: "Fjords", depth: "deep", model: "vendor/Atlas-2", confidence: "medium", blocked: 2 };
+	const text = listText({ ...res, total: 7, unread: 1, runs: [rated, { ...rated, title: null, question: "Why\nice?", state: "stopped", run_date: null, depth: null, model: null, confidence: null, blocked: null }] });
+	assert.match(text, /- Fjords\n  2026-03-01 · complete · deep · vendor\/Atlas-2 · medium confidence · 2 blocked\n/);
 	assert.match(text, /- Why ice\?\n  date unknown · stopped, can be resumed\n/);
 	assert.match(text, /5 older not shown\.\n\n1 saved file could not be read/);
 	assert.equal(listText({ ...res, runs: [], total: 0 }), "No saved run under /runs.");

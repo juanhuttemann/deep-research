@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `drsh kb list` and `drsh kb check` show each run's recorded model in text output.
+
 ## [0.82.0] - 2026-12-27
 
 ### Added

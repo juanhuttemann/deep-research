@@ -284,12 +284,14 @@ func noRuns(res *kb.ListResult, filter kb.ListFilter) string {
 	return msg
 }
 
-// checkQuality is what a check line says of a run's tier and quality,
-// "  (standard · high confidence · 2 blocked)", "" when its file says none.
+// checkQuality lists the recorded tier, model and quality on check and list rows.
 func checkQuality(r kb.Asked) string {
 	var parts []string
 	if r.Depth != nil {
 		parts = append(parts, *r.Depth)
+	}
+	if model := ui.OneLine(cmpPtr(r.Model, "")); model != "" {
+		parts = append(parts, model)
 	}
 	if n := ui.QualityNote(askedQuality(r)); n != "" {
 		parts = append(parts, n)

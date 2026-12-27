@@ -98,7 +98,7 @@ export async function savedReports(bin: string, root: string, signal: AbortSigna
 const ranAt = (r: Asked) => (r.run_date ? Date.parse(r.run_date) : undefined);
 
 function savedText(r: Asked): string {
-	const about = [r.depth, qualityNote(r)].filter(Boolean).join(" · ");
+	const about = [r.depth, r.model?.trim(), qualityNote(r)].filter(Boolean).join(" · ");
 	return `${r.title?.trim() || r.question}${about ? ` — ${about}` : ""}`;
 }
 

@@ -220,6 +220,10 @@ prompts for a single run.
 
 ## Earlier research
 
+When a run records its model, Pi shows it in `research_kb` and `/research-kb`
+list and check results, the plan review's earlier runs and the report pickers
+for `/research-reshape` and `/research-watch`.
+
 - **Before a new run**, Pi is told to look for an earlier one that covers
   the question, and to ask whether to use it or research afresh.
 - **Ask about saved research** ("what did I find about X?"). Pi searches the
