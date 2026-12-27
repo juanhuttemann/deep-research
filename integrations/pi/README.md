@@ -38,6 +38,8 @@ starts for a quick lookup skips steps 1 and 2: see
 
 1. **Settings.** Confirm the question, the depth and the model. Choices the
    agent made are marked `· agent`. Esc stops here, with nothing spent.
+   The screenshot shows `/research`. When Pi starts the run, the settings
+   screen also shows **ask before running** below the model.
 
    ![The settings screen: a Start button, then the question in bold, then depth, sub-topics, pages per topic, follow-ups, format, words, pages, tables, images, clarify, concurrency, effort, max tokens, max cost and the model, with the help for depth under the list](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-settings.png)
 
@@ -64,6 +66,19 @@ starts for a quick lookup skips steps 1 and 2: see
    ![The result of a run: complete, confidence medium, 32 claims supported, 2 contradicted and 1 insufficient, with three supported claims previewed, then the three unconfirmed ones and a blocked recommendation, the PDF's page count and the tokens used](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-result.png)
 
 Flags skip the settings screen: `/research --mode quick --domains a.com question`.
+
+For a PDF of about 10 pages including citations, use `/research --pages 10 question`
+or set the `deep_research` tool's `pages` parameter to `10`. The report can
+be shorter if the checked evidence supports less. On the settings screen,
+choosing a page count sets **words** to **auto**. Choosing a word count
+sets **pages** to **auto**. Use only one length target per run.
+
+For optional report illustrations, use `/research --images on question` or
+set the `deep_research` tool's `images` parameter to `on`. Images are off by
+default. Choose a depth other than `instant` and a research model that
+accepts pixel input and passes drsh's vision probe. The PDF embeds approved
+licensed images. Keep the Markdown's adjacent asset folder when moving it.
+
 Use `/research --revisit r1,r2 --revisit r3 What changed?` to read saved pages
 again. Repeat the flag, separate IDs with commas, or combine both. You can
 mix session references from `/research-kb` with full or short capture IDs.
@@ -321,9 +336,3 @@ DRSH_BIN=/path/to/drsh npm test   # bridge tests run that drsh offline
 
 `make pi`, from the repo root, builds drsh and runs all three. To try a
 clone: `pi install ./integrations/pi`.
-
-Optional report illustrations are available with `/research --images on <question>`
-or the research tool's `images` setting. The selected research model must
-accept pixel input and pass drsh's vision probe. The PDF embeds approved
-licensed images; keep the Markdown's adjacent asset folder when moving it.
-Images are off by default.

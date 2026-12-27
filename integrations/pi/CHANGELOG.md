@@ -8,6 +8,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Changed
+
+- The README's Use section explains how to set a PDF page target, enable report images and find the confirmation setting for runs Pi starts.
+
 ## [0.31.0] - 2026-12-27
 
 - Pi shows each run's recorded model in knowledge base lists and checks, plan review and the `/research-reshape` and `/research-watch` report pickers.
