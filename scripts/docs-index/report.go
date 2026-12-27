@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -12,18 +13,23 @@ import (
 // example is one published run under /examples/. The words are written here;
 // every claim, quote and verdict on the page comes from the run's download.
 // note, when set, is what a reader should know before the blocked conclusions.
-type example struct{ slug, title, headTitle, description, summary, note string }
+// published and modified are the verified RFC3339 publish time and YYYY-MM-DD
+// modification date in git (stored explicitly so shallow CI checkouts match
+// full history, distinct from report.json's run timestamp). ogImage defaults to
+// og.png when empty.
+type example struct{ slug, title, headTitle, description, summary, note, published, modified, ogImage string }
 
 var examples = []example{
 	{"moe", "Mixture-of-experts vs. quantization for LLM inference",
 		"Sample drsh report: MoE vs. quantization",
 		"A cited drsh research report on mixture-of-experts and quantization for LLM inference, with every claim's verdict and evidence.",
-		"A research report with claim verdicts.", ""},
+		"A research report with claim verdicts.", "", "2026-12-22T01:52:29-03:00", "2026-12-22", ""},
 	{"gpt4-bar-exam", "A strict fact-check of GPT-4's bar exam score",
 		"Strict fact-checking example: GPT-4's bar exam score",
 		"A real drsh run where a strict fact-check blocked two conclusions, one of them a false alarm, and what that shows about its limits.",
 		"An example of strict checking: the fact-check blocked two conclusions, one of them a false alarm.",
-		"This run shows how strict the check is, and where it was too strict. The first block was a false alarm: the source says the estimate in dispute is the 90th-percentile one, and another claim gives the author's first name, but the check saw only the text of the claims the conclusion cited. The second conclusion left out claims it needed. Both rewrites dropped the 90th-percentile figure the question asks about. From the release after 0.69.0, the check also sees the source passage behind a claim when the analysis recorded one, and rewrites are asked to keep that figure. This page keeps the original run."},
+		"This run shows how strict the check is, and where it was too strict. The first block was a false alarm: the source says the estimate in dispute is the 90th-percentile one, and another claim gives the author's first name, but the check saw only the text of the claims the conclusion cited. The second conclusion left out claims it needed. Both rewrites dropped the 90th-percentile figure the question asks about. From the release after 0.69.0, the check also sees the source passage behind a claim when the analysis recorded one, and rewrites are asked to keep that figure. This page keeps the original run.",
+		"2026-12-22T02:21:26-03:00", "2026-12-22", ""},
 }
 
 func (e example) url() string    { return "/examples/" + e.slug + "/" }
@@ -153,6 +159,38 @@ func loadSample(e example) (sample, string, string, error) {
 	return s, "## Answer" + body, audit, nil
 }
 
+func articleJSONLD(e example) string {
+	pageURL := origin + e.url()
+	img := origin + "/" + strings.TrimPrefix(cmp.Or(e.ogImage, "og.png"), "/")
+	doc := map[string]any{
+		"@context":    "https://schema.org",
+		"@type":       "Article",
+		"headline":    e.title,
+		"description": e.description,
+		"url":         pageURL,
+		"mainEntityOfPage": map[string]string{
+			"@type": "WebPage",
+			"@id":   pageURL,
+		},
+		"author": map[string]string{
+			"@type": "Person",
+			"name":  "Juan Huttemann",
+			"url":   "https://github.com/juanhuttemann",
+		},
+		"image": img,
+	}
+	if e.published != "" {
+		doc["datePublished"] = e.published
+		pubDay, _, _ := strings.Cut(e.published, "T")
+		doc["dateModified"] = cmp.Or(e.modified, pubDay)
+	}
+	b, err := json.Marshal(doc)
+	if err != nil {
+		fail(err)
+	}
+	return `<script type="application/ld+json">` + string(b) + "</script>\n"
+}
+
 func buildReport(home string, e example) error {
 	s, body, audit, err := loadSample(e)
 	if err != nil {
@@ -173,8 +211,8 @@ func buildReport(home string, e example) error {
 %s<p>Report confidence · %s</p>
 <div class="links"><a href="report.pdf" download>PDF ↓</a><a href="report.md" download>Markdown ↓</a><a href="report.json" download>Report JSON ↓</a>%s<a href="#checks">Fact-check ↓</a></div>
 %s%s
-<h2 id="checks">Fact-check</h2><p>Open a claim to see the recorded verdict and evidence. The JSON download includes the report, citations, claims and verdicts. Raw pages and model traces are omitted.</p>
+<h2 id="checks">Fact-check</h2><p>Open a claim to see the recorded verdict and evidence. The JSON download includes the report, citations, claims and verdicts. Raw pages and model traces are omitted. <a href="/docs/fact-checking/">How drsh fact-checks AI research →</a></p>
 %s
 <h2>Run the question yourself</h2><p>A new run searches again, so its sources and verdicts can differ.</p><pre><code>drsh --mode %s -p "%s"</code></pre><a href="/docs/getting-started/">Install drsh →</a>`, s.Timestamp.Format(time.DateOnly), html.EscapeString(strings.ToUpper(s.Depth)), html.EscapeString(e.title), subtitle, html.EscapeString(s.Confidence), jump, caught, render(body), audit, html.EscapeString(s.Depth), question)
-	return page(home, e.url(), e.headTitle, e.description, content)
+	return pageWith(home, e.url(), e.headTitle, e.description, e.ogImage, articleJSONLD(e), content)
 }

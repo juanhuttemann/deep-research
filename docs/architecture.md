@@ -138,58 +138,25 @@ what the claim says is still the checker's judgement.
 ### Fact-check
 
 The fact-check is the longest phase, so the Driver splits it into at most
-eight calls that run at once (`ui/factcheck.go`):
+eight independent calls that run at once (`ui/factcheck.go`, `MaxCheckCalls`):
+up to four judging claims against cited excerpts, one cross-source
+contradiction sweep over uncited excerpts, and up to three judging whether
+each conclusion and recommendation follows from its cited claims (with
+clarifying passages from `refs` and first-name lookups in `ui/premises.go`).
 
-- up to four judge the claims against excerpts of the pages they cite;
-- one looks for contradictions on pages a claim does not cite;
-- up to three judge whether each conclusion and recommendation follows from
-  its claims. They see those claims and the page passages the analyzer cited
-  for them (`ui/premises.go`).
+Code then enforces rules the model cannot override (`govern` in
+`ui/decision.go`): missing or duplicate verdicts become `insufficient`,
+`supported` requires every quote to match the stored text of its fetched page
+(`quotesLocated`, with one retry call if only quotes fail), computed figures
+are settled by arithmetic (`settleFigures`), nothing passes with no fetched
+pages, and conclusions or recommendations pass only when every cited claim is
+`supported` and the check confirms they follow. When something is blocked and
+some claims passed, one repair call rewrites it from supported claims and one
+re-check judges the rewrite against located quotes.
 
-A passage may only settle what a claim refers to, such as which estimate "the
-estimates" means. It adds no finding. The passages come from the analyzer's
-`refs`, since no quote has been located while these calls run, and a claim
-without `refs` is judged on its text alone, as before. If a conclusion gives a first name
-that its claims and passages leave out, the program looks for it before the
-same surname: in the run's other passages, then on the fetched page cited by a
-claim that states it. It quotes what it finds to the checker. The rule that a passage adds no finding is
-an instruction to the checker. The program still blocks a number that neither
-a cited claim nor the question states.
-
-Each claim gets one verdict: `supported`, `partial`, `contradicted`,
-`disputed` or `insufficient`. The checker judges every claim except those that
-state a computed figure. Code then applies rules the model cannot override
-(`govern` in `ui/decision.go`):
-
-- A missing or duplicate verdict counts as `insufficient`.
-- `supported` needs at least one quote, and every quote given must be found in
-  the stored text of the page it names (`quotesLocated`). One invented quote
-  beside a real one fails the claim, since it may be the one that mattered. If
-  only the quotes fail, one extra call tries to find correct ones.
-- A claim that states a computed figure gets its verdict from the program, not
-  the checker (`settleFigures`). It is `supported` when it states the
-  program's result, `contradicted` when it states another figure or unit, and
-  `insufficient` when the result cannot be computed, for example because an
-  input claim did not pass.
-- With no fetched pages, nothing is supported.
-- A conclusion or recommendation is approved only when every claim it names is
-  supported and the checker says it follows from them. Otherwise it is
-  blocked and kept for the audit.
-- A check that did not run approves nothing.
-
-When something is blocked and some claims passed, one repair call rewrites it
-from the supported claims, and one more check judges the rewrite, with the
-quotes located for those claims as its passages. The rewrite is told to keep a
-figure the question asks about when a supported claim states it. An approved
-rewrite takes the original's place. The original stays in the `.json`,
-blocked.
-
-Know the limits. The check establishes that a fetched page states a claim, not
-that independent sources agree on it. `source_clusters` in the `.json` counts
-the distinct sites behind each claim, but no verdict depends on that count.
-Whether a passage supports a claim, and whether claims justify a conclusion,
-are a model's judgements and can be wrong. [Evaluation](evaluation.md) covers
-how to measure them.
+[How drsh fact-checks AI research](fact-checking.md) documents the steps,
+verdict meanings, audit inspection and known limits in full, and
+[Evaluation](evaluation.md) covers measuring checker accuracy.
 
 ### Report
 

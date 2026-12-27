@@ -39,3 +39,29 @@ for (const start of ["/", "/docs/"]) {
     });
   }
 }
+
+test("fact-checking guide, sample Article JSON-LD, links and mobile layout", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ["/", "/docs/", "/docs/fact-checking/", "/examples/moe/", "/examples/gpt4-bar-exam/"]) {
+    await page.goto(origin + path);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+    expect(overflow, `horizontal overflow on ${path}`).toBe(false);
+    await expect(page.locator('a[href="/docs/fact-checking/"]').first()).toBeAttached();
+  }
+  await page.goto(origin + "/docs/fact-checking/");
+  await expect(page.locator("h1")).toHaveText("How drsh fact-checks AI research");
+  const crumbs = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+  expect(crumbs["@type"]).toBe("BreadcrumbList");
+  const wantPublished = {
+    moe: "2026-12-22T01:52:29-03:00",
+    "gpt4-bar-exam": "2026-12-22T02:21:26-03:00",
+  };
+  for (const slug of ["moe", "gpt4-bar-exam"]) {
+    await page.goto(origin + `/examples/${slug}/`);
+    const article = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+    expect(article["@type"]).toBe("Article");
+    expect(article.author?.name).toBe("Juan Huttemann");
+    expect(article.datePublished).toBe(wantPublished[slug]);
+    expect(article.dateModified).toBe("2026-12-22");
+  }
+});

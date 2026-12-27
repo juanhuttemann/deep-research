@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSlugIsGitHubs(t *testing.T) {
@@ -216,5 +217,102 @@ func TestNotFoundPageWorksAtAnyDepth(t *testing.T) {
 	}
 	if strings.Contains(got, "canonical") {
 		t.Error("the 404 page has a canonical address")
+	}
+}
+
+// TestReportArticleJSONLD pins that every sample report carries valid Article
+// structured data with the project author and verified publication dates
+// distinct from the run timestamp.
+func TestReportArticleJSONLD(t *testing.T) {
+	t.Chdir("../..")
+	wantPublished := map[string]string{
+		"moe":           "2026-12-22T01:52:29-03:00",
+		"gpt4-bar-exam": "2026-12-22T02:21:26-03:00",
+	}
+	wantModified := map[string]string{
+		"moe":           "2026-12-22",
+		"gpt4-bar-exam": "2026-12-22",
+	}
+	for _, e := range examples {
+		s, _, _, err := loadSample(e)
+		if err != nil {
+			t.Fatalf("%s: %v", e.slug, err)
+		}
+		raw := strings.TrimSuffix(strings.TrimPrefix(articleJSONLD(e), `<script type="application/ld+json">`), "</script>\n")
+		var got struct {
+			Context       string `json:"@context"`
+			Type          string `json:"@type"`
+			Headline      string `json:"headline"`
+			URL           string `json:"url"`
+			DatePublished string `json:"datePublished"`
+			DateModified  string `json:"dateModified"`
+			Author        struct {
+				Type string `json:"@type"`
+				Name string `json:"name"`
+				URL  string `json:"url"`
+			} `json:"author"`
+		}
+		if err := json.Unmarshal([]byte(raw), &got); err != nil {
+			t.Fatalf("%s: %v in %s", e.slug, err, raw)
+		}
+		if got.Context != "https://schema.org" || got.Type != "Article" || got.Headline != e.title || got.URL != origin+e.url() {
+			t.Errorf("%s: unexpected metadata %+v", e.slug, got)
+		}
+		if got.Author.Type != "Person" || got.Author.Name != "Juan Huttemann" || got.Author.URL != "https://github.com/juanhuttemann" {
+			t.Errorf("%s: unexpected author %+v", e.slug, got.Author)
+		}
+		if got.DatePublished != wantPublished[e.slug] {
+			t.Errorf("%s: datePublished = %q, want %q", e.slug, got.DatePublished, wantPublished[e.slug])
+		}
+		if got.DatePublished == s.Timestamp.Format(time.RFC3339) {
+			t.Errorf("%s: datePublished %q matches run timestamp", e.slug, got.DatePublished)
+		}
+		if got.DateModified != wantModified[e.slug] {
+			t.Errorf("%s: dateModified = %q, want %q", e.slug, got.DateModified, wantModified[e.slug])
+		}
+	}
+}
+
+// TestReportArticleJSONLDIgnoresGitDepth pins that Article dates stay exact
+// outside a full git history, such as in shallow CI checkouts.
+func TestReportArticleJSONLDIgnoresGitDepth(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, e := range examples {
+		raw := strings.TrimSuffix(strings.TrimPrefix(articleJSONLD(e), `<script type="application/ld+json">`), "</script>\n")
+		var got struct {
+			DatePublished string `json:"datePublished"`
+			DateModified  string `json:"dateModified"`
+		}
+		if err := json.Unmarshal([]byte(raw), &got); err != nil {
+			t.Fatalf("%s: %v", e.slug, err)
+		}
+		if got.DatePublished != e.published || got.DateModified != e.modified {
+			t.Errorf("%s outside git: published=%q modified=%q", e.slug, got.DatePublished, got.DateModified)
+		}
+	}
+}
+
+// TestPageHeadSocialTags pins custom Open Graph and Twitter image tags and
+// the default fallback when no page-specific image is set.
+func TestPageHeadSocialTags(t *testing.T) {
+	def := pageHead("/docs/x/", "Title", "Desc", "", "")
+	for _, want := range []string{
+		`<meta property="og:image" content="https://drsh.app/og.png">`,
+		`<meta name="twitter:image" content="https://drsh.app/og.png">`,
+		`<meta property="og:image:width" content="1200">`,
+		`<meta property="og:image:height" content="632">`,
+	} {
+		if !strings.Contains(def, want) {
+			t.Errorf("default head missing %s", want)
+		}
+	}
+	custom := pageHead("/docs/claude-code/", "Title", "Desc", "og-claude-code.png", "")
+	for _, want := range []string{
+		`<meta property="og:image" content="https://drsh.app/og-claude-code.png">`,
+		`<meta name="twitter:image" content="https://drsh.app/og-claude-code.png">`,
+	} {
+		if !strings.Contains(custom, want) {
+			t.Errorf("custom head missing %s", want)
+		}
 	}
 }

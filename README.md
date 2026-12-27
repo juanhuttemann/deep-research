@@ -5,9 +5,10 @@ can check. Ask a question in your terminal, your browser or your coding agent.
 It plans the research, reads the web in parallel and saves a cited report as
 Markdown, PDF and JSON.
 
-What makes it different: before it writes the report, drsh checks the claims
-against the text of the pages it read. A conclusion that fails the check is
-kept out of the answer, and you can inspect every verdict and quote.
+What makes it different: before it writes the report, drsh [checks the
+claims](https://drsh.app/docs/fact-checking/) against the text of the pages it
+read. A conclusion that fails the check is kept out of the answer, and you can
+inspect every verdict and quote.
 
 ```sh
 curl -fsSL https://drsh.app/install.sh | bash   # Linux, macOS, WSL2, Termux
@@ -305,6 +306,7 @@ Timeouts, retries, spending caps, concurrency and every variable are in the
 - [Configuration: files, variables and defaults](https://drsh.app/docs/configuration/)
 - [Search and scraping: SearXNG, Firecrawl and hosted APIs](https://drsh.app/docs/services/)
 - [Architecture: how a run works](https://drsh.app/docs/architecture/)
+- [How drsh fact-checks AI research](https://drsh.app/docs/fact-checking/)
 
 ## Development
 

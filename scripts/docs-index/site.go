@@ -24,22 +24,24 @@ const description = "Free, open-source deep research CLI that checks claims agai
 
 // guide is one docs page. title is its navigation label, and its H1 when h1
 // is empty; headTitle and description are what search results and link
-// previews show.
-type guide struct{ source, url, title, h1, headTitle, description string }
+// previews show. ogImage is the path under site/ for Open Graph and Twitter
+// cards, defaulting to og.png when empty.
+type guide struct{ source, url, title, h1, headTitle, description, ogImage string }
 
 func (d guide) heading() string { return cmp.Or(d.h1, d.title) }
 
 var guides = []guide{
-	{"README.md", "/docs/getting-started/", "Getting started", "Install the drsh deep research CLI", "Install drsh: deep research CLI setup", "Install drsh on Linux, macOS or Windows, choose a free or paid model and run your first cited, fact-checked research question."},
-	{"docs/claude-code.md", "/docs/claude-code/", "Claude Code", "Deep research in Claude Code with drsh", "Use drsh with Claude Code: plugin and skill setup", "Install the drsh plugin so Claude Code can run web research and answer with a fact-checked, cited report."},
-	{"docs/local-models.md", "/docs/local-models/", "Local models", "Run deep research with local models", "Run drsh with local models: llama.cpp, vLLM, Ollama", "Point the drsh research CLI at llama.cpp, vLLM, LM Studio or Ollama, with context, timeout and troubleshooting advice."},
-	{"docs/ollama.md", "/docs/ollama/", "Ollama", "Run deep research locally with Ollama", "Run deep research locally with Ollama and drsh", "Set up Ollama with drsh step by step: pull a model, raise the context window, choose a search and run a first question."},
-	{"docs/usage.md", "/docs/usage/", "CLI usage", "", "drsh commands and flags: CLI reference", "Every drsh command and flag, with report formats, JSONL events, the web UI, the knowledge base and keyboard shortcuts."},
-	{"docs/configuration.md", "/docs/configuration/", "Configuration", "", "Configure drsh: config.yaml and environment variables", "Set drsh's model, API keys, reasoning effort, concurrency, spending caps and other defaults."},
-	{"docs/services.md", "/docs/services/", "Search and scraping", "", "Set up SearXNG and Firecrawl for drsh", "Self-host SearXNG, degoog, OpenSERP and Firecrawl for drsh with Docker, or use Exa, Tavily or Brave, and read PDFs and JavaScript pages."},
-	{"docs/architecture.md", "/docs/architecture/", "Architecture", "", "How drsh works: research and fact-check pipeline", "How drsh plans a question, searches in parallel, analyzes pages, fact-checks claims and writes the report."},
-	{"docs/evaluation.md", "/docs/evaluation/", "Evaluation", "", "Test drsh research quality and fact-checking", "Review a drsh run's evidence, label checker mistakes and replay research quality tests reproducibly."},
-	{"docs/surfaces.md", "/docs/surfaces/", "Terminal and web UI", "", "drsh terminal UI and web UI compared", "What the drsh terminal UI and browser interface each show of a research run, and where they differ on purpose."},
+	{"README.md", "/docs/getting-started/", "Getting started", "Install the drsh deep research CLI", "Install drsh: deep research CLI setup", "Install drsh on Linux, macOS or Windows, choose a free or paid model and run your first cited, fact-checked research question.", ""},
+	{"docs/claude-code.md", "/docs/claude-code/", "Claude Code", "Deep research in Claude Code with drsh", "Use drsh with Claude Code: plugin and skill setup", "Install the drsh plugin so Claude Code can run web research and answer with a fact-checked, cited report.", ""},
+	{"docs/local-models.md", "/docs/local-models/", "Local models", "Run deep research with local models", "Run drsh with local models: llama.cpp, vLLM, Ollama", "Point the drsh research CLI at llama.cpp, vLLM, LM Studio or Ollama, with context, timeout and troubleshooting advice.", ""},
+	{"docs/ollama.md", "/docs/ollama/", "Ollama", "Run deep research locally with Ollama", "Run deep research locally with Ollama and drsh", "Set up Ollama with drsh step by step: pull a model, raise the context window, choose a search and run a first question.", ""},
+	{"docs/usage.md", "/docs/usage/", "CLI usage", "", "drsh commands and flags: CLI reference", "Every drsh command and flag, with report formats, JSONL events, the web UI, the knowledge base and keyboard shortcuts.", ""},
+	{"docs/configuration.md", "/docs/configuration/", "Configuration", "", "Configure drsh: config.yaml and environment variables", "Set drsh's model, API keys, reasoning effort, concurrency, spending caps and other defaults.", ""},
+	{"docs/services.md", "/docs/services/", "Search and scraping", "", "Set up SearXNG and Firecrawl for drsh", "Self-host SearXNG, degoog, OpenSERP and Firecrawl for drsh with Docker, or use Exa, Tavily or Brave, and read PDFs and JavaScript pages.", ""},
+	{"docs/architecture.md", "/docs/architecture/", "Architecture", "", "How drsh works: research and fact-check pipeline", "How drsh plans a question, searches in parallel, analyzes pages, fact-checks claims and writes the report.", ""},
+	{"docs/fact-checking.md", "/docs/fact-checking/", "Fact-checking", "How drsh fact-checks AI research", "How drsh fact-checks AI research", "How drsh checks claims against fetched pages, what each verdict means, how to inspect the audit and where the check has limits.", ""},
+	{"docs/evaluation.md", "/docs/evaluation/", "Evaluation", "", "Test drsh research quality and fact-checking", "Review a drsh run's evidence, label checker mistakes and replay research quality tests reproducibly.", ""},
+	{"docs/surfaces.md", "/docs/surfaces/", "Terminal and web UI", "", "drsh terminal UI and web UI compared", "What the drsh terminal UI and browser interface each show of a research run, and where they differ on purpose.", ""},
 }
 
 func read(path string) string {
@@ -197,6 +199,15 @@ func breadcrumbs(url string) string {
 }
 
 func page(home, url, title, desc, body string) error {
+	return pageWith(home, url, title, desc, "", "", body)
+}
+
+func pageWith(home, url, title, desc, ogImage, extraHead, body string) error {
+	return write(url+"index.html", document(home, url, pageHead(url, title, desc, ogImage, extraHead), body))
+}
+
+func pageHead(url, title, desc, ogImage, extraHead string) string {
+	img := origin + "/" + strings.TrimPrefix(cmp.Or(ogImage, "og.png"), "/")
 	head := fmt.Sprintf(`<title>%[1]s</title>
 <meta name="description" content="%[2]s">
 <link rel="canonical" href="%[3]s">
@@ -204,15 +215,15 @@ func page(home, url, title, desc, body string) error {
 <meta property="og:url" content="%[3]s">
 <meta property="og:title" content="%[1]s">
 <meta property="og:description" content="%[2]s">
-<meta property="og:image" content="https://drsh.app/og.png">
+<meta property="og:image" content="%[4]s">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="632">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="%[1]s">
 <meta name="twitter:description" content="%[2]s">
-<meta name="twitter:image" content="https://drsh.app/og.png">
-`, html.EscapeString(title), html.EscapeString(desc), origin+url)
-	return write(url+"index.html", document(home, url, head+breadcrumbs(url), body))
+<meta name="twitter:image" content="%[4]s">
+`, html.EscapeString(title), html.EscapeString(desc), origin+url, html.EscapeString(img))
+	return head + breadcrumbs(url) + extraHead
 }
 
 // buildNotFound writes the page GitHub Pages serves for any missing address,
@@ -313,7 +324,7 @@ func buildGuides(home string) error {
 			md = "## Quick install" + image.ReplaceAllString(intro, "")
 		}
 		all = append(all, sections(md, d.url, d.title)...)
-		if err := page(home, d.url, d.headTitle, d.description, guideHTML(d.heading(), md)); err != nil {
+		if err := pageWith(home, d.url, d.headTitle, d.description, d.ogImage, "", guideHTML(d.heading(), md)); err != nil {
 			return err
 		}
 		fmt.Fprintf(&cards, `<a class="entry" href="%s">%s →<span>%s</span></a>`, d.url, d.title, d.description)
