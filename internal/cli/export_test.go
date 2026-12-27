@@ -44,7 +44,7 @@ func TestExportCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	stem := strings.TrimSuffix(path, ".json")
-	out, errOut, err := exportOn(t, path)
+	out, errOut, err := exportOn(t, "--latest", "--reports", filepath.Dir(path))
 	if err != nil || out != stem+".md\n"+stem+".pdf\n" {
 		t.Fatalf("stdout = %q, err = %v", out, err)
 	}

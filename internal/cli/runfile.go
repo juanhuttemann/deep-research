@@ -5,7 +5,50 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/spf13/cobra"
+
+	"github.com/juanhuttemann/deep-research/internal/ui"
 )
+
+func addRunFlags(cmd *cobra.Command) {
+	cmd.Flags().Bool("latest", false, "use the finished run most recently saved or asked about in --reports")
+	cmd.Flags().String("reports", "reports", "directory to search with --latest")
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		latest, _ := cmd.Flags().GetBool("latest")
+		if latest && len(args) > 0 {
+			return errors.New("use either --latest or a run path, not both")
+		}
+		if !latest && len(args) != 1 {
+			return errors.New("give one run.json or run folder, or use --latest")
+		}
+		return nil
+	}
+}
+
+// runArgument resolves the choice checked by addRunFlags before any command
+// loads settings or connects to a model.
+func runArgument(cmd *cobra.Command, args []string) (string, error) {
+	if len(args) == 1 {
+		return runFile(args[0])
+	}
+	dir, _ := cmd.Flags().GetString("reports")
+	runs, err := ui.Sessions(dir, nil)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("looking for the latest run: %w", err)
+	}
+	for _, run := range runs {
+		if run.Interrupted {
+			continue
+		}
+		// Sessions reads only the head. A truncated run can still look
+		// finished there, so check the whole file before selecting it.
+		if _, err := ui.LoadMeta(run.Path); err == nil {
+			return run.Path, nil
+		}
+	}
+	return "", fmt.Errorf("no finished runs in %q", dir)
+}
 
 // runFile leaves file arguments to the command's own reader. For a folder,
 // only the regular file named after it can be the run, as in web.runInFolder.

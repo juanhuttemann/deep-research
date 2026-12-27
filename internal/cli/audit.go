@@ -16,7 +16,7 @@ import (
 // without a key.
 func auditCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "audit <run.json | run-folder>",
+		Use:   "audit <run.json | run-folder | --latest>",
 		Short: "show a finished run's fact-check: each claim's verdict and quotes, what was blocked and why",
 		Long: "Prints the audit of a finished run from its saved .json, as the serve page's Audit shows it:\n" +
 			"the statements that passed the fact-check and those blocked, with the reason; every claim with\n" +
@@ -25,7 +25,6 @@ func auditCmd() *cobra.Command {
 			"not run. Nothing is searched or asked of a model.\n\n" +
 			"--claims and --sources list only some of the claims or sources; the other sections and the\n" +
 			"counts at the top stay those of the whole run.",
-		Args:         cobra.ExactArgs(1),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			claims, err := choiceFlag(cmd, "claims", ui.AuditClaims)
@@ -36,7 +35,7 @@ func auditCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			path, err := runFile(args[0])
+			path, err := runArgument(cmd, args)
 			if err != nil {
 				return err
 			}
@@ -49,6 +48,7 @@ func auditCmd() *cobra.Command {
 			return nil
 		},
 	}
+	addRunFlags(cmd)
 	cmd.Flags().String("claims", ui.AuditClaims[0], "claims to list: "+strings.Join(ui.AuditClaims, " | "))
 	cmd.Flags().String("sources", ui.AuditSources[0], "sources to list: "+strings.Join(ui.AuditSources, " | ")+" (not read in full)")
 	cmd.Flags().Bool("no-color", false, "disable ANSI colour")

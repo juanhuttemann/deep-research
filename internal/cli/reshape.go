@@ -22,16 +22,15 @@ import (
 // its .json: one model call, where a replay analyzes and checks again.
 func reshapeCmd(load func() (Deps, error)) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "reshape <run.json | run-folder>",
+		Use:   "reshape <run.json | run-folder | --latest>",
 		Short: "write a finished run's report again in another format, length or table amount, in one model call",
 		Long: "Writes a finished run's report again from its checked findings, in one model call: nothing is\n" +
 			"searched, analyzed or fact-checked again. A flag not given keeps the run's own value. The new\n" +
 			"report is saved beside the run under a name of its own; the run is not changed.",
-		Args:         cobra.ExactArgs(1),
 		SilenceUsage: true,
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		res, err := reshapeFile(cmd, load, args[0])
+		res, err := reshapeFile(cmd, load, args)
 		if res.Cancelled {
 			fmt.Fprintln(cmd.ErrOrStderr(), "cancelled")
 		}
@@ -40,6 +39,7 @@ func reshapeCmd(load func() (Deps, error)) *cobra.Command {
 		}
 		return err
 	}
+	addRunFlags(cmd)
 	cmd.Flags().String("format", "", "report format: "+strings.Join(agent.ReportFormats, " | ")+" (default: the run's)")
 	cmd.Flags().Int("words", 0, "the report's explanation in about this many words, 0 for the format's (default: the run's); sets --pages to auto")
 	cmd.Flags().Int("pages", 0, fmt.Sprintf("the PDF in about this many pages, citations included, 1-%d, 0 for auto (default: the run's); sets --words to auto", agent.MaxReportPages))
@@ -52,10 +52,10 @@ func reshapeCmd(load func() (Deps, error)) *cobra.Command {
 	return cmd
 }
 
-// reshapeFile is the command on the run at path. The run is read and its
+// reshapeFile is the command on the selected run. The run is read and its
 // shape checked before the configuration is loaded.
-func reshapeFile(cmd *cobra.Command, load func() (Deps, error), path string) (ui.RunResult, error) {
-	path, err := runFile(path)
+func reshapeFile(cmd *cobra.Command, load func() (Deps, error), args []string) (ui.RunResult, error) {
+	path, err := runArgument(cmd, args)
 	if err != nil {
 		return ui.RunResult{}, err
 	}

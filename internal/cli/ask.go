@@ -27,11 +27,10 @@ import (
 // otherwise one per line of input until an empty line or the input ends.
 func askCmd(load func() (Deps, error)) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "ask <run.json | run-folder>",
+		Use:   "ask <run.json | run-folder | --latest>",
 		Short: "ask follow-up questions about a finished run, answered from its saved sources",
-		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			path, err := runFile(args[0])
+			path, err := runArgument(cmd, args)
 			if err != nil {
 				return err
 			}
@@ -57,6 +56,7 @@ func askCmd(load func() (Deps, error)) *cobra.Command {
 			return converse(cmd, chat)
 		},
 	}
+	addRunFlags(cmd)
 	cmd.Flags().StringP("prompt", "p", "", "one question; without it, questions are read one per line")
 	cmd.Flags().Bool("fresh", false, "start without the run's earlier questions; they stay saved, and the new ones are saved after them")
 	cmd.Flags().Bool("history", false, "print the questions asked about the run so far, with their answers, and exit; asks no model and needs no key")

@@ -725,9 +725,19 @@ to open. It opens it under `--no-open` too, which is about the start of
 ## `view`
 
 ```bash
+drsh view --latest
+drsh view --latest --reports ~/research
 drsh view reports/<run>/<run>.json
 drsh view reports/<run>/<run>.json | less
 ```
+
+For `view`, `audit`, `ask`, `export` and `reshape`, give either a run's
+`.json` or [folder](#output-and-exports), or use `--latest` in its place.
+`--latest` picks the finished run most recently saved or asked about in
+`--reports DIR` (default `reports`). It checks files directly in DIR and
+`<name>/<name>.json` one level down, skipping checkpoints, traces, helper
+files and replays under `replay/`. An empty or missing directory gives an
+error before settings are read.
 
 Prints a finished run's report from its saved files, with no config, key or
 network. It shows what `/resume` does: the
@@ -750,6 +760,8 @@ on stderr. A run with no report is an error, which names
 ## `ask`
 
 ```bash
+drsh ask --latest -p "Which source gives the price?"
+drsh ask --latest --history
 drsh ask reports/<run>/<run>.json -p "Which source gives the price?"
 drsh ask reports/<run>/<run>.json        # one question per line; an empty line ends it
 drsh ask reports/<run>/<run>.json --fresh -p "Which source gives the price?"  # without the earlier questions
@@ -787,6 +799,7 @@ revision's exports (its text stays in `.edits`).
 ## `reshape`
 
 ```bash
+drsh reshape --latest --format brief
 drsh reshape reports/<run>/<run>.json --format brief
 drsh reshape reports/<run>/<run>.json --words 1200 --tables none
 drsh reshape reports/<run>/<run>.json --pages 10
@@ -809,6 +822,7 @@ Refused for instant runs, unanalyzed runs and runs with no page text.
 ## `export`
 
 ```bash
+drsh export --latest --reports ~/research
 drsh export reports/<run>/<run>.json                      # its .md and .pdf, made again
 drsh export reports/<run>/<run>.json --pdf ~/report.pdf   # only this file
 ```
@@ -838,6 +852,7 @@ write the report, without that image. The `.json` never changes, so its
 ## `audit`
 
 ```bash
+drsh audit --latest
 drsh audit reports/<run>/<run>.json
 drsh audit reports/<run>/<run>.json --claims unconfirmed
 drsh audit reports/<run>/<run>.json --sources unread

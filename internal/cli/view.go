@@ -15,16 +15,15 @@ import (
 // without a key.
 func viewCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "view <run.json | run-folder>",
+		Use:   "view <run.json | run-folder | --latest>",
 		Short: "print a finished run's report, with its saved edit when one is in effect",
 		Long: "Prints a finished run's report from its saved files, as /resume shows it: the saved edit when\n" +
 			"one is in effect, with the run's confidence, what its fact-check found and notes on its PDF and\n" +
 			"images. It is formatted on a terminal and plain Markdown through a pipe. Nothing is searched or\n" +
 			"asked of a model. The questions asked about the run are printed by drsh ask --history.",
-		Args:         cobra.ExactArgs(1),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			path, err := runFile(args[0])
+			path, err := runArgument(cmd, args)
 			if err != nil {
 				return err
 			}
@@ -32,6 +31,7 @@ func viewCmd() *cobra.Command {
 			return viewRun(cmd, path, noColor)
 		},
 	}
+	addRunFlags(cmd)
 	cmd.Flags().Bool("no-color", false, "print plain Markdown, without colour or formatting")
 	return cmd
 }
