@@ -5,6 +5,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- The default `config.yaml` now explains that PDF export embeds TrueType and CFF fonts and skips CFF2 variable fonts.
 - The spending and report image guides explain when configured caps stop a retry in doctor or on either start screen and how each check keeps its spending separate from the next run.
 - In `drsh serve`, Compare shows each run's date and how many conclusions and recommendations the fact-check blocked.
 - `drsh view`, `audit`, `ask`, `export` and `reshape` accept `--latest` in place of a run path. Use `--reports DIR` to pick the most recently saved or asked-about finished run in another directory.
