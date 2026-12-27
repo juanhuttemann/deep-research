@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-26
+
 ### Added
 
 - Open a finished report with `/research-watch run.json` or pick one in a fresh session. When live events expire, `/research-watch` opens the session's saved report.

@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.80.0] - 2026-12-26
+
 ### Changed
 
 - `drsh view`, `audit`, `ask`, `export`, `reshape` and `serve` now accept a finished run's folder as well as its `.json` file.
