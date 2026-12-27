@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-12-27
+
 - The default `config.yaml` now explains that PDF export embeds TrueType and CFF fonts and skips CFF2 variable fonts.
 - The spending and report image guides explain when configured caps stop a retry in doctor or on either start screen and how each check keeps its spending separate from the next run.
 - In `drsh serve`, Compare shows each run's date and how many conclusions and recommendations the fact-check blocked.
