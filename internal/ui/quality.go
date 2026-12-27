@@ -151,6 +151,7 @@ type PriorRun struct {
 	At      time.Time
 	// Stopped is a run interrupted before its report.
 	Stopped bool
+	Model   string
 	Quality Quality
 	// Runs is how many runs of the question there are, for an exact one.
 	Runs int
@@ -172,8 +173,13 @@ func PriorRunNote(p PriorRun, now time.Time) string {
 	parts := []string{head}
 	if p.Stopped {
 		parts = append(parts, "stopped")
-	} else if n := QualityNote(p.Quality); n != "" {
-		parts = append(parts, n)
+	} else {
+		if model := OneLine(p.Model); model != "" {
+			parts = append(parts, model)
+		}
+		if n := QualityNote(p.Quality); n != "" {
+			parts = append(parts, n)
+		}
 	}
 	note := strings.Join(parts, " · ")
 	if p.Open != "" {

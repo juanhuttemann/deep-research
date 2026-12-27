@@ -75,14 +75,14 @@ func TestPriorRunNote(t *testing.T) {
 		p    PriorRun
 		want string
 	}{
-		{PriorRun{At: now.Add(-30 * time.Hour), Runs: 1, Quality: Quality{Confidence: "medium", Blocked: intp(2)}, Open: "Esc, then /resume to open it"},
-			"Researched before, yesterday · medium confidence · 2 blocked — Esc, then /resume to open it"},
-		{PriorRun{At: now.Add(-3 * time.Hour), Runs: 3, Quality: Quality{Confidence: "high"}},
+		{PriorRun{At: now.Add(-30 * time.Hour), Runs: 1, Model: "vendor/Atlas-2", Quality: Quality{Confidence: "medium", Blocked: intp(2)}, Open: "Esc, then /resume to open it"},
+			"Researched before, yesterday · vendor/Atlas-2 · medium confidence · 2 blocked — Esc, then /resume to open it"},
+		{PriorRun{At: now.Add(-3 * time.Hour), Runs: 3, Model: "  ", Quality: Quality{Confidence: "high"}},
 			"Researched 3 times before, last 3h ago · high confidence"},
 		{PriorRun{Related: true, Title: "Why  glaciers\nmove", At: time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC), Quality: Quality{Blocked: intp(1)}},
 			"A related question was researched Nov 2: Why glaciers move · 1 blocked"},
 		// A stopped run has no report to judge.
-		{PriorRun{At: now.Add(-10 * time.Minute), Runs: 1, Stopped: true, Open: "Esc, then /resume to continue it"},
+		{PriorRun{At: now.Add(-10 * time.Minute), Runs: 1, Stopped: true, Model: "vendor/Atlas-2", Open: "Esc, then /resume to continue it"},
 			"Researched before, 10m ago · stopped — Esc, then /resume to continue it"},
 		{PriorRun{At: time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC), Runs: 1}, "Researched before, Mar 1 2025"},
 	}
@@ -130,7 +130,7 @@ func TestConfirmBriefNamesPriorRun(t *testing.T) {
 	var asked []string
 	prior := func(q string) (PriorRun, bool) {
 		asked = append(asked, q)
-		return PriorRun{At: time.Now().Add(-time.Hour), Runs: 1, Quality: Quality{Confidence: "high"}}, true
+		return PriorRun{At: time.Now().Add(-time.Hour), Runs: 1, Model: "vendor/Atlas-2", Quality: Quality{Confidence: "high"}}, true
 	}
 	plan := newTestPlan("standard", []agent.SubTopic{{ID: "1", Name: "S", Notes: "n"}})
 	plan.Question = "Why do glaciers move?"
@@ -140,11 +140,11 @@ func TestConfirmBriefNamesPriorRun(t *testing.T) {
 	if len(asked) != 1 || asked[0] != plan.Question {
 		t.Fatalf("asked %q, want the plan's question", asked)
 	}
-	if !strings.Contains(r.priorNote, "Researched before, 1h ago · high confidence") {
+	if !strings.Contains(r.priorNote, "Researched before, 1h ago · vendor/Atlas-2 · high confidence") {
 		t.Errorf("priorNote = %q", r.priorNote)
 	}
 	r.plan = plan
-	if foot := strings.Join(r.briefFoot(), "\n"); !strings.Contains(foot, "Researched before") {
+	if foot := strings.Join(r.briefFoot(), "\n"); !strings.Contains(foot, "vendor/Atlas-2") {
 		t.Errorf("brief foot lacks the hint:\n%s", foot)
 	}
 	asked = nil

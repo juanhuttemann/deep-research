@@ -832,7 +832,8 @@ function renderKBCheck(data) {
       a.href = "/?run=" + encodeURIComponent(r.path);
       li.append(a);
     } else li.append(el("span", "kb-title", label));
-    li.append(el("span", "kb-meta", [kbDate(r.run_date), r.state, r.depth, qualityNote(r), r.path].filter(Boolean).join(" · ")));
+    const meta = [kbDate(r.run_date), r.state, r.depth, r.model?.trim(), qualityNote(r), r.path];
+    li.append(el("span", "kb-meta", meta.filter(Boolean).join(" · ")));
     list.append(li);
   };
   if (runs.length) {

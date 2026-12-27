@@ -309,8 +309,10 @@ checked run is never resumed or replayed unchecked.
 
 The brief and the serve page name an earlier run of the same question in
 the reports directory, as `drsh kb check` finds it ("Researched before,
-yesterday · medium confidence · 2 blocked"), or the closest related one,
-and how to open it. Enter still launches the new plan.
+yesterday · vendor/Atlas-2 · medium confidence · 2 blocked"), or the closest
+related one, and how to open it. Both hints include the recorded model when
+available. For a stopped run they show "stopped" and omit the model.
+Enter still launches the new plan.
 
 ### Editing the plan
 
@@ -627,7 +629,9 @@ full report address and `opened` says whether the browser opened it.
 
 - **Launch**: the question, depth and the start screen's settings, "Only
   these sites" (`--domains`), and a knowledge base of saved pages and prior
-  runs (`GET /api/kb/search`, `/api/kb/show`, `/api/kb/check`). Its saved
+  runs (`GET /api/kb/search`, `/api/kb/show`, `/api/kb/check`). The prior runs
+  list shows the recorded model when available for each exact or related
+  match. Its saved
   sources can be narrowed to some sites, to **cited** ones and to those with
   their **full text** (`domains=`, `cited=true`, `full_text=true`), with the
   meaning of [`drsh kb search`](#kb)'s flags. An opened source links to the

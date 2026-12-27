@@ -84,7 +84,7 @@ func sameFile(a, b string) bool {
 
 func toPrior(ctx context.Context, reports string, r kb.Asked, related bool, runs int) ui.PriorRun {
 	p := ui.PriorRun{Related: related, Title: r.Question, Stopped: r.State == kb.StateStopped,
-		Quality: askedQuality(r), Runs: runs, Open: openHint(ctx, reports, r)}
+		Model: cmpPtr(r.Model, ""), Quality: askedQuality(r), Runs: runs, Open: openHint(ctx, reports, r)}
 	if r.Title != nil {
 		p.Title = cmp.Or(*r.Title, r.Question)
 	}

@@ -108,7 +108,9 @@ func TestListShowsBlockedCount(t *testing.T) {
 // closest related run; never the run's own checkpoint.
 func TestPriorRunForThePlansReview(t *testing.T) {
 	root := t.TempDir()
-	writeJSON(t, filepath.Join(root, "a.json"), judged())
+	exact := judged()
+	exact.Model = "vendor/Atlas-2"
+	writeJSON(t, filepath.Join(root, "a.json"), exact)
 	nested := sidecar()
 	nested.Timestamp = nested.Timestamp.Add(-time.Hour)
 	writeJSON(t, filepath.Join(root, "pi-run", "b.json"), nested)
@@ -124,7 +126,7 @@ func TestPriorRunForThePlansReview(t *testing.T) {
 
 	p, ok := priorRun(withSession(context.Background()), root, ownPath)(sidecar().Question)
 	if !ok || p.Related || p.Runs != 3 || p.Title != "Glacial fjords" || p.Open != "Esc, then /resume to open it" ||
-		ui.QualityNote(p.Quality) != "medium confidence · 2 blocked" {
+		p.Model != exact.Model || ui.QualityNote(p.Quality) != "medium confidence · 2 blocked" {
 		t.Errorf("session prior = %+v, ok %v", p, ok)
 	}
 	p, _ = priorRun(context.Background(), root, ownPath)(sidecar().Question)
@@ -132,7 +134,7 @@ func TestPriorRunForThePlansReview(t *testing.T) {
 		t.Errorf("-p open = %q, want %q", p.Open, want)
 	}
 	p, ok = priorRun(withSession(context.Background()), root, ownPath)("Why do fjords in Norway form from glaciers?")
-	if !ok || !p.Related || p.Title != "Norwegian fjords" {
+	if !ok || !p.Related || p.Title != "Norwegian fjords" || p.Model != "" {
 		t.Errorf("related prior = %+v, ok %v", p, ok)
 	}
 	if _, ok := priorRun(context.Background(), root, ownPath)("Why is the sea salty?"); ok {

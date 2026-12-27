@@ -92,7 +92,12 @@ function priorRunNote(run, related, total) {
   if (related) head = "A related question was researched " + when + ": " + (run.title || run.question || "").replace(/\s+/g, " ").trim();
   const parts = [head];
   if (run.state === "stopped") parts.push("stopped");
-  else { const q = qualityNote(run); if (q) parts.push(q); }
+  else {
+    const model = run.model?.trim();
+    if (model) parts.push(model);
+    const q = qualityNote(run);
+    if (q) parts.push(q);
+  }
   return parts.join(" · ");
 }
 // A corrected question shows each run of words the planner changed after

@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- The terminal brief and `drsh serve` plan review show the recorded model for an earlier finished run. The serve knowledge base also shows it for exact and related matches.
+
 - `drsh serve --latest` opens the finished run most recently saved or asked about in `reports`. Use `--reports DIR` to choose another directory.
 
 ## [0.83.0] - 2026-12-27

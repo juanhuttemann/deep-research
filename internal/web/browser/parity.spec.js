@@ -1397,20 +1397,24 @@ test("[prior-run] the plan's review names an earlier run of its question, as the
   // A run of the same question, in the reports directory: its quality, and
   // an open button.
   check = { total: 2, related: [], runs: [{ path: "energy.json", question: plan.question, title: "Energy mix", run_date: yesterday,
-    state: "complete", depth: "standard", confidence: "medium", blocked: 2 }] };
+    state: "complete", depth: "standard", model: "vendor/Atlas-2", confidence: "medium", blocked: 2 }] };
   await review(page, plan, {});
   const prior = page.locator("#brief-prior");
   await expect(prior).toBeVisible();
-  await expect(prior).toContainText("Researched 2 times before, last yesterday · medium confidence · 2 blocked");
+  await expect(prior).toContainText("Researched 2 times before, last yesterday · vendor/Atlas-2 · medium confidence · 2 blocked");
   await expect(prior.locator("button")).toHaveText("open");
 
   // With none of the question, the closest related run, by its title; one
   // below the reports directory has no button.
   check = { total: 0, runs: [], related: [{ path: "pi-run/b.json", question: "Something close?", title: "Close  match",
-    run_date: yesterday, state: "complete", depth: null, confidence: null, blocked: null }] };
+    run_date: yesterday, state: "complete", model: "vendor/Atlas-1", depth: null, confidence: null, blocked: null }] };
   await review(page, plan, {});
-  await expect(prior).toHaveText("A related question was researched yesterday: Close match");
+  await expect(prior).toHaveText("A related question was researched yesterday: Close match · vendor/Atlas-1");
   await expect(prior.locator("button")).toHaveCount(0);
+
+  check = { total: 1, related: [], runs: [{ state: "stopped", run_date: yesterday, model: "vendor/Atlas-2" }] };
+  await review(page, plan, {});
+  await expect(prior).toHaveText("Researched before, yesterday · stopped");
 
   // An instant plan has no brief in the terminal, and no hint here.
   const n = asked.length;
@@ -1521,8 +1525,9 @@ test("knowledge base drawer searches captures, inspects verdicts, checks prior r
     root: "reports",
     total: 1,
     runs: [{ path: "fjords.json", question: "How do fjords form?", title: "Fjord Formation", run_date: "2026-04-01T00:00:00Z", state: "complete",
-      depth: "standard", confidence: "high", blocked: 1 }],
-    related: [{ path: "glaciers/glaciers.json", question: "How fast do glaciers erode rock?", title: "Glacial Erosion", run_date: "2026-04-02T00:00:00Z", state: "complete" },
+      depth: "standard", model: "vendor/Atlas-2", confidence: "high", blocked: 1 }],
+    related: [{ path: "glaciers/glaciers.json", question: "How fast do glaciers erode rock?", title: "Glacial Erosion", run_date: "2026-04-02T00:00:00Z", state: "complete", model: "vendor/Atlas-1" },
+      { path: "older.json", question: "Where do glaciers form?", run_date: "2026-04-04T00:00:00Z", state: "complete", model: "  " },
       { path: "pi-run/x.json", question: "Where do icebergs drift?", title: "Icebergs", run_date: "2026-04-03T00:00:00Z", state: "complete" }],
     skipped: [],
     unread: 0,
@@ -1582,14 +1587,18 @@ test("knowledge base drawer searches captures, inspects verdicts, checks prior r
   // Switch to Prior runs mode and verify exact + related runs render.
   await page.locator('label[for="kb-mode-check"]').click();
   await expect(page.locator("#kb-results")).toContainText("Exact matches (1)");
-  await expect(page.locator("#kb-results")).toContainText("Related past runs (2)");
+  await expect(page.locator("#kb-results")).toContainText("Related past runs (3)");
+  await expect(page.locator("#kb-results .kb-run-row .kb-meta")).toHaveText([
+    "2026-04-01 · complete · standard · vendor/Atlas-2 · high confidence · 1 blocked · fjords.json",
+    "2026-04-02 · complete · vendor/Atlas-1 · glaciers/glaciers.json",
+    "2026-04-04 · complete · older.json",
+    "2026-04-03 · complete · pi-run/x.json",
+  ]);
   await expect(page.locator('#kb-results a[href="/?run=fjords.json"]')).toBeVisible();
   // A run in its own folder opens too; one in a harness's folder of runs,
   // which the server does not open, is named without a link.
   await expect(page.locator('#kb-results a[href="/?run=glaciers%2Fglaciers.json"]')).toBeVisible();
   await expect(page.locator("#kb-results .kb-run-row", { hasText: "Icebergs" }).locator("a")).toHaveCount(0);
-  // Each run says its tier, confidence and blocked count, as kb check does.
-  await expect(page.locator("#kb-results .kb-run-row").first().locator(".kb-meta")).toContainText("complete · standard · high confidence · 1 blocked · fjords.json");
 
   // Instant mode rejects launching while revisits are staged.
   await page.locator('label[for="m-mode-instant"]').click();
