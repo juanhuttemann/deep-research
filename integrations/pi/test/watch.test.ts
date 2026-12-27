@@ -142,6 +142,7 @@ test("/research-watch stop ends the server, and the next one starts another", as
 		await s.run("research-watch");
 		assert.equal(s.logged("serving").length, 2);
 		await s.run("research-watch", "now");
+		assert.match(s.last().text, /^Usage: \/research-watch/);
 		assert.equal(s.last().level, "error");
 	} finally {
 		await s.end();
@@ -320,16 +321,20 @@ test("Pi opens a saved report outside its runs folder on a real drsh, without a 
 		mkdirSync(folder);
 		const run = join(folder, "ice & water.json");
 		writeFileSync(run, JSON.stringify({ question: "Why does ice float?", report: "Ice is less dense than water." }));
-		await s.run("research-watch", `"${run}"`);
-		const url = s.last().text.replace("Opened in the browser: ", "");
-		assert.match(url, /\/\?run=ice\+%26\+water%2Fice\+%26\+water\.json$/);
-		await until("the browser", () => existsSync(opened) && readFileSync(opened, "utf8").trim() === url);
-		const name = new URL(url).searchParams.get("run")!;
-		const report = new URL("/reports/" + encodeURIComponent(name), url);
-		const saved = await (await fetch(report)).json();
-		assert.deepEqual(saved, { question: "Why does ice float?", report: "Ice is less dense than water." });
-		await s.run("research-watch", "stop");
-		await assert.rejects(fetch(report));
+		for (const path of [folder, folder + "/", run]) {
+			await s.run("research-watch", `"${path}"`);
+			const url = s.last().text.replace("Opened in the browser: ", "");
+			assert.match(url, /\/\?run=ice\+%26\+water%2Fice\+%26\+water\.json$/);
+			await until("the browser", () => existsSync(opened) && readFileSync(opened, "utf8").trim() === url);
+			const name = new URL(url).searchParams.get("run")!;
+			const report = new URL("/reports/" + encodeURIComponent(name), url);
+			const saved = await (await fetch(report)).json();
+			assert.deepEqual(saved, { question: "Why does ice float?", report: "Ice is less dense than water." });
+			await s.run("research-watch", "stop");
+			await assert.rejects(fetch(report));
+		}
+		await s.run("research-watch", home);
+		assert.match(s.last().text, /regular run file .*json/);
 		await s.run("research-watch", join(home, "missing.json"));
 		assert.match(s.last().text, /there is no run at/);
 	} finally {

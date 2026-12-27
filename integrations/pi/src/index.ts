@@ -26,7 +26,7 @@ import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, ru
 import type { Question } from "./events.ts";
 import { perTopic, planLines, planRows, planView, subTopicNames, tooMany, withSubTopics, type Plan } from "./plan.ts";
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
-import { declined, ownUsage, research, settingUpSearch, stoppedRows, stoppedRuns, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
+import { declined, ownUsage, research, runInFolder, settingUpSearch, stoppedRows, stoppedRuns, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
 import { checkShape, parseReshapeArgs, reshape, reshapeSettings, reshapeUsage, runShape, savedReports, shapeChanges, withShape } from "./reshape.ts";
 import { runPlain } from "./runner.ts";
 import { accept, changeEngine, configuredSearxng, doctorText, hasHosted, hasSearchOnly, neverAgain, offerText, parseSearchFallback, parseSearchSource, parseVersion, publicSearxng, refusedEngines, refusedNotice, refusedQuestion, runAnyway, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
@@ -47,6 +47,7 @@ import {
 } from "./settings.ts";
 import { type MenuResult, pick as pickWithNotice, pickFiltered, SettingsMenu, startLabel } from "./menu.ts";
 
+const watchUsage = `Usage: ${watchCommand} [run-folder | run.json | stop]`;
 const modelEntry = "deep-research-model";
 // searchCheckMs bounds the search check a configured SearXNG gets before
 // the offer (drsh doctor --only search): one instance, usually on this
@@ -1496,14 +1497,15 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			promptSnippet: "Follow-up question answered from an earlier research run's pages (not fact-checked)",
 			parameters: Type.Object({
 				question: Type.String({ description: "The follow-up question." }),
-				run: Type.Optional(Type.String({ description: "The run's .json artifact path. Default: the last run in this session." })),
+				run: Type.Optional(Type.String({ description: "The finished run folder or its .json artifact path. Default: the last run in this session." })),
 				model: Type.Optional(Type.String({ description: "provider/id of a Pi model to answer with; default as for deep_research." })),
 			}),
 			async execute(_id, params, signal, _onUpdate, ctx) {
-				const runFile = params.run || lastReport?.json;
-				if (!runFile) {
-					throw new Error("no research run in this session has written a report yet: pass run with a run's .json path, or run deep_research first");
+				const path = params.run || lastReport?.json;
+				if (!path) {
+					throw new Error("no research run in this session has written a report yet: pass run with a folder or .json path, or run deep_research first");
 				}
+				const runFile = (await runInFolder(path)) ?? path;
 				const { model, label } = resolveModel(ctx, params.model);
 				const { value: r, bridge } = await withEndpoint(ctx, model, signal, (env) =>
 					runPlain(bin(), ["ask", runFile, "-p", params.question], { env, signal }),
@@ -1544,7 +1546,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				"When the user wants a finished report shorter, longer, as tables or in a number of PDF pages, use research_reshape: do not start a new deep_research run for it or rewrite the report's files yourself. Pass only the settings the user asked to change.",
 			],
 			parameters: Type.Object({
-				run: Type.Optional(Type.String({ description: "The run's .json artifact path. Default: the last report in this session." })),
+				run: Type.Optional(Type.String({ description: "The finished run folder or its .json artifact path. Default: the last report in this session." })),
 				...settingParams(shape, (x) => describe(x, x.key === "effort" ? "Unset: auto." : "Unset: the run's own.")),
 				model: Type.Optional(
 					Type.String({ description: "provider/id of a Pi model to write it with. Leave unset: the user's /research-model choice, else the current model. Another one asks the user first." }),
@@ -1553,10 +1555,11 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			async execute(id, params, signal, onUpdate, ctx) {
 				const p = params as Record<string, unknown>;
 				const values = checkShape(fromParams(shape, p));
-				const run = (typeof p.run === "string" && p.run) || lastReport?.json;
-				if (!run) {
-					throw new Error("no research run in this session has written a report yet: pass run with a run's .json path, or run deep_research first");
+				const path = (typeof p.run === "string" && p.run) || lastReport?.json;
+				if (!path) {
+					throw new Error("no research run in this session has written a report yet: pass run with a folder or .json path, or run deep_research first");
 				}
+				const run = (await runInFolder(path)) ?? path;
 				const named = typeof p.model === "string" && p.model ? p.model : undefined;
 				if (named) resolveModel(ctx, named);
 				const { result, bridge } = await reshapeTool(ctx, { shape, run, values, named, nested: nestedCalls.has(id) }, signal, toRow(onUpdate));
@@ -1662,8 +1665,15 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			ctx.ui.notify((err as Error).message, "error");
 			return;
 		}
-		const run = parsed.run || lastReport?.json || (await pickReport(ctx, abort.signal));
-		if (!run) return;
+		const path = parsed.run || lastReport?.json || (await pickReport(ctx, abort.signal));
+		if (!path) return;
+		let run: string;
+		try {
+			run = (await runInFolder(path)) ?? path;
+		} catch (err) {
+			ctx.ui.notify((err as Error).message, "error");
+			return;
+		}
 		let values: Record<string, string> | undefined = parsed.values;
 		if (!Object.keys(values).length) values = await pickShape(ctx, shape, run, abort.signal);
 		if (!values || abort.signal.aborted) return;
@@ -1675,7 +1685,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// or there is none to pick, which a notice says.
 	async function pickReport(ctx: ExtensionContext, signal: AbortSignal, purpose: "reshape" | "watch" = "reshape"): Promise<string | undefined> {
 		const none = purpose === "watch" ? "No research run in this session yet" : "No research run in this session has written a report yet";
-		const usage = purpose === "watch" ? `Usage: ${watchCommand} [run.json | stop]` : reshapeUsage;
+		const usage = purpose === "watch" ? watchUsage : reshapeUsage;
 		let saved;
 		try {
 			saved = await savedReports(bin(), reportsRoot(), signal, purpose);
@@ -2585,7 +2595,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	});
 
 	pi.registerCommand("research-watch", {
-		description: "Watch a run or open a saved report [run.json] in the browser; stop closes the servers",
+		description: "Watch a run or open a saved report [run-folder | run.json] in the browser; stop closes the servers",
 		getArgumentCompletions: (prefix) => ("stop".startsWith(prefix) ? [{ value: "stop", label: "stop", description: "Stop the server behind the page" }] : null),
 		handler: async (args, ctx) => {
 			const arg = args.trim();
@@ -2595,13 +2605,14 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				ctx.ui.notify((await pages.stop()) ? "Stopped the browser page's server" : "No browser page is being served", "info");
 				return;
 			}
-			const run = arg.replace(/^(["'])(.*)\1$/, "$2");
-			if (arg && !run.endsWith(".json")) {
-				ctx.ui.notify(`Usage: ${watchCommand} [run.json | stop]`, "error");
-				return;
-			}
+			const path = arg.replace(/^(["'])(.*)\1$/, "$2");
 			const { signal } = watchRequests;
 			try {
+				const run = (await runInFolder(path)) ?? path;
+				if (arg && run === path && !path.endsWith(".json")) {
+					ctx.ui.notify(watchUsage, "error");
+					return;
+				}
 				await watchRun(ctx, run, signal);
 			} catch (err) {
 				if (!signal.aborted) ctx.ui.notify(`Could not open the run in the browser: ${(err as Error).message}`, "error");

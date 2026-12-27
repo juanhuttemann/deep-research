@@ -8,6 +8,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- In Pi, `/research-watch`, `/research-reshape`, `research_reshape` and `research_ask` now accept a finished run folder as well as its `.json` path.
+
 ## [0.29.0] - 2026-12-26
 
 ### Added

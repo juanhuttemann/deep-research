@@ -84,9 +84,9 @@ fact-checked. The depth's help says what a run does at each depth.
 | --- | --- |
 | `/research [flags] question` | Runs a research. |
 | `/research-stop` | Stops the run. |
-| `/research-watch [run.json]` | Opens a live run or a saved report in the browser ([below](#watching-in-the-browser)). `/research-watch stop` closes the servers. |
+| `/research-watch [run-folder | run.json]` | Opens a live run or a saved report in the browser ([below](#watching-in-the-browser)). `/research-watch stop` closes the servers. |
 | `/research-resume [checkpoint]` | Continues a stopped, failed or incomplete run: the session's last one, or one you pick from a list ([below](#resuming-a-stopped-run)). |
-| `/research-reshape [flags] [run.json]` | Writes a finished report again in another format or length: the session's last one, or one you pick from a list ([below](#reshaping-a-report)). |
+| `/research-reshape [flags] [run-folder | run.json]` | Writes a finished report again in another format or length: the session's last one, or one you pick from a list ([below](#reshaping-a-report)). |
 | `/research-model` | Picks the model runs use: Pi's current one (the default), another of Pi's, or drsh's own. |
 | `/research-confirm` | Picks when a run the agent starts asks you first. |
 | `/research-kb [flags] query` | Searches what earlier runs saved ([filters](#earlier-research)). Also `show <id>`, `check <question>` and [`list`](#earlier-research). |
@@ -104,8 +104,9 @@ the session's last saved report. With neither, pick from the newest 100
 finished runs in Pi's runs folder. Type to filter in the terminal. The list
 includes reports that can't be reshaped.
 
-To open a specific report, use `/research-watch path/to/run.json`, even
-while another run is going. Quote paths with spaces. The page opens on that
+To open a specific report, use `/research-watch path/to/run/` or give its
+`.json` path, even while another run is going. Quote paths with spaces.
+The page opens on that
 report with its reading and audit views. For older runs, copy the path from
 `/research-kb list`.
 
@@ -169,7 +170,11 @@ verdicts, sources and confidence stay the run's.
   They are `--format`, `--words` or `--pages` (not both), `--tables` and
   `--effort`.
 
-It reshapes the session's last report, or the run whose `.json` path you give.
+Give a finished run folder or its `.json` path to `/research-reshape`, or as
+`run` to `research_reshape` or `research_ask`. These and `/research-watch`
+accept `reports/ice` and `reports/ice/` for
+`reports/ice/ice.json`. The folder must contain that regular file.
+Without a path, reshape uses the session's last report.
 With neither, `/research-reshape` lists the finished reports of earlier
 sessions, newest first, to pick one from: type to filter, Esc to cancel. Runs
 that cannot be reshaped are left out, and only the newest 100 are checked. The

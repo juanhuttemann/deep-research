@@ -3907,6 +3907,46 @@ const until = async (ok: () => boolean) => {
 	assert.ok(ok(), "timed out");
 };
 
+test("finished run folders supply the saved question and shape to reshape and the artifact to ask", async () => {
+	await reshapes(async ({ dir, calls, x, sent }) => {
+		const file = reshapeable(dir, { words: 450 });
+		const question = JSON.parse(readFileSync(file, "utf8")).question;
+		const folder = dirname(file);
+		for (const run of [folder, folder + "/"]) {
+			const { ctx, seen } = uiCtx(x, (_title, options) => options.find((o) => o.endsWith(" · now")));
+			const count = sent.length;
+			await x.commands.get("research-reshape")!.handler(run, ctx);
+			await until(() => sent.length > count);
+			assert.ok([...seen.options.values()][1][0].includes("450 · now"));
+			assert.equal(sent.at(-1)!.m.details.question, question);
+			assert.equal(calls().at(-1)!.at(-1), file);
+
+			const reshaped = await x.tools.get("research_reshape")!.execute("1", { run, format: "brief" }, undefined, undefined, x.ctx);
+			assert.equal(reshaped.details.question, question);
+			assert.equal(calls().at(-1)!.at(-1), file);
+			const asked = await x.tools.get("research_ask")!.execute("2", { run, question: "Why?" }, undefined, undefined, x.ctx);
+			assert.ok(asked.content[0].text.includes(`answer to Why? from ${file}`));
+		}
+	});
+});
+
+test("reshape and ask require the folder's own regular JSON file", async () => {
+	await reshapes(async ({ dir, calls, x }) => {
+		const run = join(dir, "missing");
+		mkdirSync(run);
+		const { ctx } = uiCtx(x, () => assert.fail("unexpected picker"));
+		for (const missing of [true, false]) {
+			if (!missing) mkdirSync(join(run, "missing.json"));
+			await x.commands.get("research-reshape")!.handler(run, ctx);
+			assert.match(x.notes.at(-1)!, /regular run file .*missing.json/);
+			for (const tool of ["research_reshape", "research_ask"]) {
+				await assert.rejects(x.tools.get(tool)!.execute("1", { run, question: "Why?" }, undefined, undefined, x.ctx), /regular run file .*missing.json/);
+			}
+		}
+		assert.equal(calls().length, 0);
+	});
+});
+
 test("research_reshape writes the last report again, and the new one is the last", async () => {
 	await reshapes(async ({ calls, x }) => {
 		const tool = x.tools.get("research_reshape")!;

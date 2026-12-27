@@ -9,6 +9,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 - In `drsh serve`, Compare shows recorded models in the picker and both selectors. Filter the picker by question, title, model or label.
 - Recent runs in `drsh serve` shows each recorded model and lets you filter by model name. `GET /api/runs` includes the model when present and accepts `model=` for case-insensitive substring matching.
+- In Pi, `/research-watch`, `/research-reshape`, `research_reshape` and `research_ask` now accept a finished run folder as well as its `.json` path.
 
 ### Fixed
 

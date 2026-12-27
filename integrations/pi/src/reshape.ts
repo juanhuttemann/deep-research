@@ -17,7 +17,7 @@ import { excludedBy, fromParams, settingArg, type Setting } from "./settings.ts"
 const shapeKeys = ["format", "words", "pages", "tables"];
 const reshapeKeys = [...shapeKeys, "effort"];
 
-export const reshapeUsage = "Usage: /research-reshape [--format F] [--words N | --pages N] [--tables T] [--effort E] [run.json]";
+export const reshapeUsage = "Usage: /research-reshape [--format F] [--words N | --pages N] [--tables T] [--effort E] [run-folder | run.json]";
 
 // reshapeSettings are those of drsh's settings a reshape takes: a drsh
 // without one (pages, before 0.66) does not offer it here either.

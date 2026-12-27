@@ -4,8 +4,8 @@
 // to ask (clarify off, instant), so this knows no setting by name.
 
 import { existsSync } from "node:fs";
-import { lstat, readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { basename, join, normalize } from "node:path";
 import type { Caps } from "./caps.ts";
 import { newRunArgs, planRunArgs, refineArgs, resumeArgs, type Answer, type NewRun } from "./args.ts";
 import { initialState, reduce, type DrshEvent, type Question } from "./events.ts";
@@ -277,6 +277,19 @@ async function withPlan(c: Call, run: NewRun, plan: unknown): Promise<string[]> 
 	const file = join(c.reports, "plan.json");
 	await writeFile(file, JSON.stringify(plan, null, 2));
 	return planRunArgs(file, c.reports, run.trace, run.caps);
+}
+
+// Match drsh's runFile: only a folder's own regular JSON file counts.
+// Resolve dot segments before joining so a ".." after a link stays meaningful.
+export async function runInFolder(path: string): Promise<string | undefined> {
+	const info = await stat(path).catch(() => undefined);
+	if (!info?.isDirectory()) return undefined;
+	const name = basename(path);
+	const dir = normalize(path) !== path || name === ".." || name === "." ? await realpath(path) : path;
+	const file = join(dir, basename(dir) + ".json");
+	const artifact = await lstat(file).catch(() => undefined);
+	if (!artifact?.isFile()) throw new Error(`Expected a regular run file at ${file}`);
+	return file;
 }
 
 export async function readJSON(path: string | undefined): Promise<unknown> {
