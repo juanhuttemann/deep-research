@@ -16,20 +16,32 @@ import (
 // published and modified are the verified RFC3339 publish time and YYYY-MM-DD
 // modification date in git (stored explicitly so shallow CI checkouts match
 // full history, distinct from report.json's run timestamp). ogImage defaults to
-// og.png when empty.
-type example struct{ slug, title, headTitle, description, summary, note, published, modified, ogImage string }
+// og.png when empty. omitted says what the JSON download leaves out of the
+// run's saved file. entered is what was typed into drsh, from the run's terminal
+// recording; empty when nobody recorded it.
+type example struct {
+	slug, title, headTitle, description, summary, note, published, modified, ogImage, omitted string
+	entered                                                                                   []input
+}
+
+// input is one thing typed into drsh, and what it was for.
+type input struct{ text, where string }
 
 var examples = []example{
 	{"moe", "Mixture-of-experts vs. quantization for LLM inference",
 		"Sample drsh report: MoE vs. quantization",
 		"A cited drsh research report on mixture-of-experts and quantization for LLM inference, with every claim's verdict and evidence.",
-		"A research report with claim verdicts.", "", "2026-12-22T01:52:29-03:00", "2026-12-22", ""},
+		"A research report with its run details and claim verdicts.", "", "2026-12-22T01:52:29-03:00", "2026-12-27", "",
+		"The JSON download leaves out two fields of the run's saved file: pages (the text of each page it fetched) and timeline (its event log). Everything else is as saved. The Markdown and PDF downloads are exact copies of the files drsh saved.",
+		[]input{{"drsh", "in the shell"}, {"/mode quick", "on the start screen"}, {"How do mixture-of-experts LLMs cut inference cost?", "the question"}, {"compare with quantization too", "as a change to the plan"}}},
 	{"gpt4-bar-exam", "A strict fact-check of GPT-4's bar exam score",
 		"Strict fact-checking example: GPT-4's bar exam score",
 		"A real drsh run where a strict fact-check blocked two conclusions, one of them a false alarm, and what that shows about its limits.",
 		"An example of strict checking: the fact-check blocked two conclusions, one of them a false alarm.",
 		"This run shows how strict the check is, and where it was too strict. The first block was a false alarm: the source says the estimate in dispute is the 90th-percentile one, and another claim gives the author's first name, but the check saw only the text of the claims the conclusion cited. The second conclusion left out claims it needed. Both rewrites dropped the 90th-percentile figure the question asks about. From the release after 0.69.0, the check also sees the source passage behind a claim when the analysis recorded one, and rewrites are asked to keep that figure. This page keeps the original run.",
-		"2026-12-22T02:21:26-03:00", "2026-12-22", ""},
+		"2026-12-22T02:21:26-03:00", "2026-12-27", "",
+		"The JSON download is a shortened copy. It has the question, date, depth, model, confidence, source count, report, citations, claims, conclusions and fact-check, and no page texts, event log or stage times. The run's original file is no longer available, so what else was left out, and whether the report is unedited, can't be fully confirmed.",
+		nil},
 }
 
 func (e example) url() string    { return "/examples/" + e.slug + "/" }
@@ -38,9 +50,13 @@ func (e example) source() string { return "site/examples/" + e.slug }
 // The public download omits the run's raw pages and traces. Generate the
 // audit from that same download so readers can check every displayed verdict.
 type sample struct {
-	Question, Depth, Confidence string
-	Timestamp                   time.Time
-	Analysis                    struct {
+	Question, Depth, Confidence, Model string
+	ServedBy                           []string `json:"served_by"`
+	Timestamp                          time.Time
+	Stages                             []struct {
+		WallMS int64 `json:"wall_ms"`
+	}
+	Analysis struct {
 		Claims      []struct{ ID, Claim string }
 		Conclusions []conclusion
 	}
@@ -118,6 +134,68 @@ func (s sample) caught(note string) string {
 		note = "<p><strong>Known limitation:</strong> " + esc(note) + "</p>"
 	}
 	return `<h2 id="caught">What the fact-check blocked</h2>` + note + `<p>The checked claims passed against their sources. The fact-check also asks whether each conclusion follows from its claims, and it judged that these did not.</p>` + b.String()
+}
+
+const notRecorded = "not recorded"
+
+// runTime is the run's stages added up, which leaves out the time it waited
+// for the reader.
+func (s sample) runTime() string {
+	var ms int64
+	for _, st := range s.Stages {
+		ms += st.WallMS
+	}
+	if ms == 0 {
+		return notRecorded
+	}
+	d := (time.Duration(ms) * time.Millisecond).Round(time.Second)
+	return fmt.Sprintf("%d min %d s, without the time spent waiting for input", int(d.Minutes()), int(d.Seconds())%60)
+}
+
+// details is how the run was made. No saved run says which drsh version made
+// it, so that row is fixed until one does.
+func (s sample) details(e example) string {
+	esc := html.EscapeString
+	entered := notRecorded
+	if len(e.entered) > 0 {
+		var lines []string
+		for _, l := range e.entered {
+			lines = append(lines, "<code>"+esc(l.text)+"</code> "+esc(l.where))
+		}
+		entered = strings.Join(lines, "<br>")
+	}
+	var b strings.Builder
+	b.WriteString(`<h2 id="run">Run details</h2><table><tbody>`)
+	for _, row := range [][2]string{
+		{"Question", esc(s.Question)},
+		{"Entered", entered},
+		{"Model requested", esc(cmp.Or(s.Model, notRecorded))},
+		{"Models that answered", esc(cmp.Or(strings.Join(s.ServedBy, ", "), notRecorded))},
+		{"Date", s.Timestamp.Format(time.DateOnly)},
+		{"Run time", s.runTime()},
+		{"drsh version", notRecorded},
+	} {
+		fmt.Fprintf(&b, "<tr><th>%s</th><td>%s</td></tr>", row[0], row[1])
+	}
+	b.WriteString("</tbody></table>")
+	return b.String()
+}
+
+// clean says that a run rejected and blocked nothing, so its page does not
+// pass for an example of the fact-check catching something. It is empty for a
+// run that did.
+func (s sample) clean() string {
+	for _, v := range s.Check.Verdicts {
+		if v.Status != "supported" {
+			return ""
+		}
+	}
+	for _, c := range s.Analysis.Conclusions {
+		if c.Blocked != "" {
+			return ""
+		}
+	}
+	return fmt.Sprintf("<p>The fact-check rejected no claim and blocked no conclusion in this run: all %d claims were marked supported. It is not an example of drsh catching an error.</p>", len(s.Check.Verdicts))
 }
 
 func (s sample) audit() (string, error) {
@@ -209,10 +287,11 @@ func buildReport(home string, e example) error {
 	content := fmt.Sprintf(`<div class="tag">SAMPLE REPORT · %s · %s</div>
 <h1>%s</h1>
 %s<p>Report confidence · %s</p>
-<div class="links"><a href="report.pdf" download>PDF ↓</a><a href="report.md" download>Markdown ↓</a><a href="report.json" download>Report JSON ↓</a>%s<a href="#checks">Fact-check ↓</a></div>
+<div class="links"><a href="#run">Run details ↓</a><a href="report.pdf" download>PDF ↓</a><a href="report.md" download>Markdown ↓</a><a href="report.json" download>Report JSON ↓</a>%s<a href="#checks">Fact-check ↓</a></div>
 %s%s
-<h2 id="checks">Fact-check</h2><p>Open a claim to see the recorded verdict and evidence. The JSON download includes the report, citations, claims and verdicts. Raw pages and model traces are omitted. <a href="/docs/fact-checking/">How drsh fact-checks AI research →</a></p>
+%s<h3>What the downloads leave out</h3><p>%s</p>
+<h2 id="checks">Fact-check</h2>%s<p>Open a claim to see the recorded verdict and evidence. <a href="/docs/fact-checking/">How drsh fact-checks AI research →</a></p>
 %s
-<h2>Run the question yourself</h2><p>A new run searches again, so its sources and verdicts can differ.</p><pre><code>drsh --mode %s -p "%s"</code></pre><a href="/docs/getting-started/">Install drsh →</a>`, s.Timestamp.Format(time.DateOnly), html.EscapeString(strings.ToUpper(s.Depth)), html.EscapeString(e.title), subtitle, html.EscapeString(s.Confidence), jump, caught, render(body), audit, html.EscapeString(s.Depth), question)
+<h2>Ask a similar question yourself</h2><p>This is not the command that was run. A new run searches again, so its sources and verdicts can differ.</p><pre><code>drsh --mode %s -p "%s"</code></pre><a href="/docs/getting-started/">Install drsh →</a>`, s.Timestamp.Format(time.DateOnly), html.EscapeString(strings.ToUpper(s.Depth)), html.EscapeString(e.title), subtitle, html.EscapeString(s.Confidence), jump, caught, render(body), s.details(e), html.EscapeString(e.omitted), s.clean(), audit, html.EscapeString(s.Depth), question)
 	return pageWith(home, e.url(), e.headTitle, e.description, e.ogImage, articleJSONLD(e), content)
 }

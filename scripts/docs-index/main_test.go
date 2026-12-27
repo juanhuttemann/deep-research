@@ -1,10 +1,14 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -220,6 +224,87 @@ func TestNotFoundPageWorksAtAnyDepth(t *testing.T) {
 	}
 }
 
+// TestExampleDownloadsAgree pins that a sample's Markdown holds the JSON's
+// report byte for byte, that the main sample's files are the ones drsh saved,
+// and that its JSON lacks exactly the fields its page says it does.
+func TestExampleDownloadsAgree(t *testing.T) {
+	t.Chdir("../..")
+	fields := map[string]map[string]json.RawMessage{}
+	for _, e := range examples {
+		got := map[string]json.RawMessage{}
+		if err := json.Unmarshal([]byte(read(e.source()+"/report.json")), &got); err != nil {
+			t.Fatal(err)
+		}
+		fields[e.slug] = got
+		var report string
+		if err := json.Unmarshal(got["report"], &report); err != nil {
+			t.Fatal(err)
+		}
+		if report == "" || !strings.Contains(read(e.source()+"/report.md"), report) {
+			t.Errorf("%s: report.md does not hold the JSON's report", e.slug)
+		}
+	}
+	for file, want := range map[string]string{
+		"report.md":  "9ced9b895c4f087aeae9815872a3366bde0d496fd6ff5a395959e0550e03f841",
+		"report.pdf": "697c25577240ef1798a4d9768eede07ad9dc35da64cd004941ea5b14e7aafdf1",
+	} {
+		if got := fmt.Sprintf("%x", sha256.Sum256([]byte(read("site/examples/moe/"+file)))); got != want {
+			t.Errorf("moe %s is not the file drsh saved: %s", file, got)
+		}
+	}
+	// The fields of the run's saved file, less pages and timeline.
+	want := strings.Fields("analysis citations clarifications confidence cost_usd depth executive_summary fact_check model passages pdf_pages provider question replay report served_by source_clusters sources stages sub_agent_notes timestamp title tokens version")
+	if got := slices.Sorted(maps.Keys(fields["moe"])); !slices.Equal(got, want) {
+		t.Errorf("moe fields = %v, want %v", got, want)
+	}
+}
+
+// TestRunDetailsComeFromTheRun pins what each sample page says of its run, and
+// that a value the run lacks is said to be missing.
+func TestRunDetailsComeFromTheRun(t *testing.T) {
+	t.Chdir("../..")
+	missing := map[string]int{"moe": 1, "gpt4-bar-exam": 4}
+	for _, e := range examples {
+		s, _, _, err := loadSample(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := s.details(e)
+		if n := strings.Count(got, "<td>"+notRecorded+"</td>"); n != missing[e.slug] {
+			t.Errorf("%s: %d values not recorded, want %d: %s", e.slug, n, missing[e.slug], got)
+		}
+		if clean := s.clean() != ""; clean != (e.slug == "moe") {
+			t.Errorf("%s: says nothing was rejected or blocked = %v", e.slug, clean)
+		}
+		if e.slug != "moe" {
+			continue
+		}
+		for _, want := range []string{
+			"<td>4 min 33 s, ",
+			// The question as saved, then as typed.
+			"<td>How Do Mixture-of-Experts LLMs Cut Inference Cost?</td>",
+			"<code>How do mixture-of-experts LLMs cut inference cost?</code> the question",
+			"<code>compare with quantization too</code> as a change to the plan",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("moe details miss %q: %s", want, got)
+			}
+		}
+	}
+}
+
+// TestCleanNeedsEveryClaimSupported pins that a page never says nothing was
+// rejected when a claim did not pass.
+func TestCleanNeedsEveryClaimSupported(t *testing.T) {
+	var s sample
+	if err := json.Unmarshal([]byte(`{"fact_check":{"verdicts":[{"id":"a","status":"supported"},{"id":"b","status":"contradicted"}]}}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.clean(); got != "" {
+		t.Errorf("clean() = %q", got)
+	}
+}
+
 // TestReportArticleJSONLD pins that every sample report carries valid Article
 // structured data with the project author and verified publication dates
 // distinct from the run timestamp.
@@ -230,8 +315,8 @@ func TestReportArticleJSONLD(t *testing.T) {
 		"gpt4-bar-exam": "2026-12-22T02:21:26-03:00",
 	}
 	wantModified := map[string]string{
-		"moe":           "2026-12-22",
-		"gpt4-bar-exam": "2026-12-22",
+		"moe":           "2026-12-27",
+		"gpt4-bar-exam": "2026-12-27",
 	}
 	for _, e := range examples {
 		s, _, _, err := loadSample(e)

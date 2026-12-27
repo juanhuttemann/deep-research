@@ -1,1 +1,3 @@
 site/examples/**/*.pdf binary
+# Byte-for-byte copies of what drsh saved, which ends in a blank line.
+site/examples/**/report.md whitespace=-blank-at-eof

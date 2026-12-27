@@ -29,7 +29,7 @@ On Windows, use the [PowerShell installer](#quick-install).
 
 </div>
 
-[Website](https://drsh.app/) · [Install](#quick-install) · [See a run](#what-a-run-looks-like) · [Use it from an agent](#use-it-from-an-agent) · [Documentation](#documentation)
+[Website](https://drsh.app/) · [Install](#quick-install) · [See a run](#what-a-run-looks-like) · [Example report](https://drsh.app/examples/moe/) · [Use it from an agent](#use-it-from-an-agent) · [Documentation](#documentation)
 
 ![How a run works: the question is planned into sub-topics, which you can refine, each a thread of pages read in parallel, with optional follow-up searches; the pages become claims, the fact-check marks each supported, partial or contradicted, and only what passed reaches the cited report. Saved runs form a knowledge base: drsh kb check and kb search look through them, and --revisit has a new run try the pages you pick again, live](docs/images/pipeline.svg)
 
@@ -120,6 +120,9 @@ In the terminal:
 The report opens with the answer. Below it are the reasoning with linked
 sources, the limits that could change the answer, a count of what the
 fact-check decided, and the sources, each marked if it was not read in full.
+
+Read a [complete example report](https://drsh.app/examples/moe/), with how it
+was run and every claim's verdict and evidence.
 
 A run that fails late still saves what it gathered, marked incomplete. If most
 searches came back empty, the report says so at the top.

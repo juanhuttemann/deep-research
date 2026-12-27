@@ -62,6 +62,6 @@ test("fact-checking guide, sample Article JSON-LD, links and mobile layout", asy
     expect(article["@type"]).toBe("Article");
     expect(article.author?.name).toBe("Juan Huttemann");
     expect(article.datePublished).toBe(wantPublished[slug]);
-    expect(article.dateModified).toBe("2026-12-22");
+    expect(article.dateModified).toBe("2026-12-27");
   }
 });
