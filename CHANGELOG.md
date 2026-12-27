@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-12-26
+
 ### Added
 
 - Pi's `/research` now accepts `--revisit` with session references and capture IDs and shows each page's outcome on the expanded result card.
