@@ -1,19 +1,26 @@
 # How drsh fact-checks AI research
 
 On every research run (`quick`, `standard` or `deep`), drsh runs a fact-check
-before writing the report. When the run retrieved pages—either full scraped
-pages or retained search snippets (`snippet only` when a scrape failed)—the
-model receives bounded excerpts of long entries and code verifies exact quotes
-on `supported` verdicts against the stored page or snippet text. Only when
-neither pages nor snippets were retrieved (for example when search is off or
-every search/scrape fails, leaving only unretrieved model-suggested fallback
-marked `never fetched`) is the stored page set empty: the check still examines
-that fallback material for conflicts or gaps, but no claim can pass as
-`supported` and checked claims end as `insufficient`. When the analyzer
-returns conclusions or recommendations, drsh blocks any statement that fails
-either check and writes the `Answer` section in code from what passed. Instant
-runs (`--mode instant`) skip the fact-check and are marked `unchecked`. Every
-run's full audit stays in its `.json` file.
+before writing the report. The same configured model writes the analysis, checks
+the claims, and writes the report in separate calls with their own
+instructions; there is no separate checker model setting. With the default
+`openrouter/free`, OpenRouter picks a free model per request, so calls in one
+run can be answered by different models. When the run retrieved pages—either
+full scraped pages or retained search snippets (`snippet only` when a scrape
+failed)—the model receives bounded excerpts of long entries and code verifies
+exact quotes on `supported` verdicts against the stored page or snippet text.
+When search is off, the model suggests URLs and drsh fetches them: `404` and
+`410` pages are dropped, while other fetch failures keep the model's own
+description marked `unverified` (`never fetched`). Only when neither pages nor
+snippets were retrieved (for example when search is off or every search/scrape
+fails, leaving only unretrieved model-suggested fallback marked `never fetched`)
+is the stored page set empty: the check still examines that fallback material
+for conflicts or gaps, but no claim can pass as `supported` and checked claims
+end as `insufficient`. When the analyzer returns conclusions or recommendations,
+drsh blocks any statement that fails either check and writes the `Answer`
+section in code from what passed. Instant runs (`--mode instant`) skip the
+fact-check and are marked `unchecked`. Every run's full audit stays in its
+`.json` file.
 
 What this looks like in practice shows up in the
 [GPT-4 bar exam run](https://drsh.app/examples/gpt4-bar-exam/). That run is
@@ -206,5 +213,6 @@ drsh audit "$RUN_JSON"
   drsh retains that snippet as retrieved evidence: a claim can pass as
   `supported` if its quote matches the stored snippet, even though the full
   page was not read. By contrast, `never fetched` entries (where neither a
-  page nor a snippet was retrieved, such as unretrieved model-suggested
-  fallback URLs) never enter the stored page set and cannot support a claim.
+  page nor a snippet was retrieved, such as model-suggested fallback URLs with
+  search off whose fetch failed for reasons other than `404` or `410`—those are
+  dropped) never enter the stored page set and cannot support a claim.

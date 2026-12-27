@@ -8,7 +8,7 @@ Markdown, PDF and JSON.
 What makes it different: before it writes the report, drsh [checks the
 claims](https://drsh.app/docs/fact-checking/) against the text of the pages it
 read. A conclusion that fails the check is kept out of the answer, and you can
-inspect every verdict and quote.
+inspect recorded outcomes and quotes.
 
 ```sh
 curl -fsSL https://drsh.app/install.sh | bash   # Linux, macOS, WSL2, Termux
@@ -143,6 +143,36 @@ statements passed or were blocked, every claim's verdict, and the quote and
 page behind it:
 
 ![The audit view: 3 statements passed and 1 blocked, 23 of 25 claims supported, the question as the analysis read it, a conclusion with the two claims it is based on, and the inspector showing a supported claim about when public text will be used up, with its source, the checker's assessment and the quote found in the page](docs/images/web-audit.jpg)
+
+## How the fact-check works
+
+- **Same model, separate calls.** The same configured model writes, checks, and
+  summarizes in separate calls with separate instructions (no separate checker
+  model); `openrouter/free` picks a free model per request.
+- **Bounded excerpts.** For structured claims, it reads excerpts of cited pages
+  plus an uncited sweep when applicable; prose-only runs check findings once.
+- **Code confirms quotes.** On non-computed `supported` verdicts, the model
+  copies quotes and code verifies each in the stored page text (ignoring
+  markup and whitespace), retrying missed quotes at most once; computed claims
+  are settled in code.
+- **Claims stay; conclusions get blocked.** Claims are never rewritten
+  (`supported`, `partial`, `contradicted`, `disputed`, `insufficient`, or
+  `unsourced`). Only `supported` claims can back the `Answer`; blocked
+  conclusions or recommendations may be rewritten once from `supported` claims.
+  Recorded outcomes stay in `.json` and `drsh audit`. Other claims go to the
+  report writer as limits (or disagreements if `disputed`), with an unenforced
+  instruction never to state them as fact.
+- **Unread pages, search off, instant mode.** Unread search results keep
+  `snippet only` (can back quotes). Search off drops `404`/`410` pages and
+  marks other failures `unverified` (cannot back quotes). With no retrieved
+  pages or snippets, checked claims end `insufficient`. `--mode instant` skips
+  checking (`unchecked`).
+
+Where it fails: a real quote not supporting the claim, misjudged support or
+inference, evidence outside excerpts, `snippet only` evidence, a wrong source, a
+sound conclusion blocked, and prose only instructed—not forced—to omit failed
+claims. Details:
+[How drsh fact-checks AI research](https://drsh.app/docs/fact-checking/).
 
 ## Knowledge base
 
