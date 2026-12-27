@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-12-27
+
 - Added the `/docs/fact-checking/` guide on `drsh.app` explaining how the fact-check works, what each verdict means, how to inspect the audit and its known limits, and shortened the architecture doc section to a summary and link.
 - Sample report pages on `drsh.app` now include `Article` JSON-LD metadata and link to the fact-checking guide.
 - When the server fails to answer a setting change in the `drsh serve` plan review, the page explains that the change was not applied and restores the settings the run will use.

@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-27
+
 - Use `/research-delete` to pick a finished run or stopped checkpoint, or give its path. Pi asks you to confirm before deleting it.
 
 ## [0.31.1] - 2026-12-27
