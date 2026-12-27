@@ -363,7 +363,13 @@ $("setup-model").onclick = async () => {
     else { $("model-panel").replaceChildren(); modelsFailed((await r.text()).trim()); }
   } catch { $("model-panel").replaceChildren(); modelsFailed("The server did not answer."); }
 };
-async function pickModel(id) {
+// A review can launch before the save and refresh have queued the check.
+// Publish the wait at the click, including when the server refuses the pick.
+let modelPick = null;
+function pickModel(id) {
+  return modelPick = saveModel(id);
+}
+async function saveModel(id) {
   const rows = [...$("model-panel").querySelectorAll(".model-row:not(:disabled)")];
   for (const b of rows) b.disabled = true;
   try {

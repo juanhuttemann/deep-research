@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- In `drsh serve`, starting or refining a reviewed plan now waits for a pending model change and its image check. If the check fails, the plan stays open with images off and the reason shown.
+
 - Use `drsh --resume-latest` to continue the newest readable checkpoint in `--reports` that another run hasn't locked.
 
 ## [0.84.0] - 2026-12-27

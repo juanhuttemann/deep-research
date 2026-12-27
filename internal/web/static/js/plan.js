@@ -224,6 +224,7 @@ function checkAnswersImages(c) {
 // stops the launch: images went off without the reader seeing why.
 async function editsApplied() {
   imagesRefused = "";
+  if (modelPick) await unlessCancelled(modelPick);
   await unlessCancelled(planEdits);
   if (imagesRefused) throw new Error(imagesRefused);
 }

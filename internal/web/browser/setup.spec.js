@@ -1055,6 +1055,87 @@ for (const blind of [false, true]) {
   });
 }
 
+// Stop a pick before it can queue the review's check. Hold that answer
+// separately to see which requests the launch makes at each step.
+async function pendingPick(page, endpoint, blind = []) {
+  let answer, intercept;
+  const checks = await serveChecks(page, "on", blind, new Promise(r => answer = r));
+  const runs = await launches(page);
+  await review(page, true);
+  const held = new Promise(r => intercept = r);
+  await page.route("**/api/" + endpoint, route => { intercept(route); }, { times: 1 });
+  await page.locator("#setup-model").click();
+  await page.locator(".model-row:not(:disabled)").click();
+  const route = await held;
+  return { checks, runs, route, answer };
+}
+
+for (const endpoint of ["model", "info"]) {
+  for (const blind of [false, true]) {
+    test(`start research during /api/${endpoint} waits for a ${blind ? "failed" : "successful"} check`, async ({ page }) => {
+      const { checks, runs, route, answer } = await pendingPick(page, endpoint, blind ? ["model-b"] : []);
+      await page.locator("#start").click();
+      await expect(page.locator("#cancel-start")).toBeVisible();
+      expect(runs).toEqual([]);
+      await route.fallback();
+      await expect.poll(() => checks).toEqual(["review model-b"]);
+      expect(runs).toEqual([]);
+      answer();
+      if (blind) {
+        await expect(page.locator("#brief-msg")).toHaveText(BLIND);
+        await expect(page.locator("#brief")).toBeVisible();
+        await expect(page.locator("#b-images-off")).toBeChecked();
+        await expect(page.locator("#start")).toBeEnabled();
+        expect(runs).toEqual([]);
+      } else {
+        await expect.poll(() => runs.length).toBe(1);
+        expect(runs[0].plan.report.images).toBe(true);
+        expect(runs[0].plan.cost.model_calls).toBe(3);
+      }
+    });
+  }
+}
+
+test("a refused pick releases start research on the previous model", async ({ page }) => {
+  const { checks, runs, route } = await pendingPick(page, "model");
+  await page.locator("#start").click();
+  await expect(page.locator("#cancel-start")).toBeVisible();
+  await route.fulfill({ status: 400, body: "pick refused" });
+  await expect(page.locator("#model-panel .err")).toHaveText("pick refused");
+  await expect.poll(() => runs.length).toBe(1);
+  expect(checks).toEqual([]);
+  expect(runs[0].plan.report.images).toBe(true);
+});
+
+test("cancelling start research during a pick leaves the check to finish", async ({ page }) => {
+  const { checks, runs, route, answer } = await pendingPick(page, "info");
+  await page.locator("#start").click();
+  await page.locator("#cancel-start").click();
+  await expect(page.locator("#start")).toBeEnabled();
+  await route.fallback();
+  await expect.poll(() => checks).toEqual(["review model-b"]);
+  answer();
+  await expect.poll(() => page.evaluate(() => brief.cost.model_calls)).toBe(3);
+  expect(runs).toEqual([]);
+  await page.locator("#start").click();
+  await expect.poll(() => runs.length).toBe(1);
+});
+
+test("refining during a pick waits for its check before changing the plan", async ({ page }) => {
+  const { checks, runs, route, answer } = await pendingPick(page, "model", ["model-b"]);
+  await page.locator("#refine-text").fill("add surges");
+  await page.locator("#refine-go").click();
+  await expect(page.locator("#cancel-start")).toBeVisible();
+  expect(checks).toEqual([]);
+  await route.fallback();
+  await expect.poll(() => checks).toEqual(["review model-b"]);
+  answer();
+  await expect(page.locator("#brief-msg")).toHaveText(BLIND);
+  await expect(page.locator("#refine-go")).toBeEnabled();
+  await expect(page.locator("#b-images-off")).toBeChecked();
+  expect(runs).toEqual([]);
+});
+
 // New answers launch a plan of their own, whose image check failed the run:
 // the plan under review and the answers were lost with it.
 const IMAGES_OFF = BLIND + ". Images are now off for this plan: make it without them, or turn them on again in its review.";
