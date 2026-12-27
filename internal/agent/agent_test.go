@@ -375,6 +375,9 @@ func TestParseFactCheckTreatsNonJSONAsUnverified(t *testing.T) {
 	if len(fc.Unverified) != 1 || !strings.Contains(fc.Unverified[0], "could not verify") {
 		t.Errorf("expected the raw output recorded as unverified, got %+v", fc.Unverified)
 	}
+	if !fc.Raw {
+		t.Error("expected Raw=true for unparseable prose output")
+	}
 }
 
 // The prompt asks for unverified entries as {"claim":...,"reason":...} objects,
@@ -390,6 +393,9 @@ func TestParseFactCheckReadsUnverifiedObjects(t *testing.T) {
 	}
 	if fc.Unverified[1] != "c2" {
 		t.Errorf("string entry mangled: %q", fc.Unverified[1])
+	}
+	if fc.Raw {
+		t.Error("expected Raw=false for parsed legacy unverified JSON")
 	}
 }
 

@@ -1183,12 +1183,41 @@ func TestWriteArtifactsReportsFailures(t *testing.T) {
 	}
 }
 
+type verifiedAssistant struct{ *fakeAssistant }
+
+func (v *verifiedAssistant) ResearchDetail(ctx context.Context, query string, _ []string) (*agent.ResearchDetail, error) {
+	u := "https://example.com/x?q=" + url.QueryEscape(query)
+	return &agent.ResearchDetail{
+		Findings: []agent.Finding{{Query: query, Title: "Finding", Content: "Solid-state cells reach 400 Wh/kg.", URL: u, Status: "ok"}},
+		Signals:  []agent.SourceSignal{{URL: u, Domain: "example.com", Status: "ok"}},
+	}, nil
+}
+
+func (v *verifiedAssistant) Analyze(context.Context, string) (*agent.Analysis, error) {
+	return &agent.Analysis{
+		Answer:      "synthesized answer",
+		Confidence:  "high",
+		Claims:      []agent.Claim{{ID: "c1", Text: "Solid-state cells reach 400 Wh/kg.", Sources: []string{"1"}}},
+		Conclusions: []agent.Recommendation{{Statement: "Solid-state cells reach 400 Wh/kg.", Claims: []string{"c1"}}},
+	}, nil
+}
+
+func (v *verifiedAssistant) FactCheck(_ context.Context, claims string) (*agent.FactCheckResult, error) {
+	if strings.Contains(claims, "Recommendations and conclusions") {
+		return &agent.FactCheckResult{Inferences: follows("k1")}, nil
+	}
+	if strings.Contains(claims, "Cross-source contradiction") {
+		return &agent.FactCheckResult{}, nil
+	}
+	return &agent.FactCheckResult{Verdicts: []agent.Verdict{verdict("c1", "supported", "1", "Solid-state cells reach 400 Wh/kg.")}}, nil
+}
+
 // TestDriverFillsSummaryConfidence: the summarizer writes prose, not JSON, so
 // it reports no confidence of its own. Left empty the .md printed a bare
 // "**Confidence:**" line and the .json/history carried "". The analyzer's
 // confidence is the run's, so it is what carries through.
 func TestDriverFillsSummaryConfidence(t *testing.T) {
-	d := NewDriver(&fakeAssistant{}, &MultiSink{}, NewByteReader(nil), 1)
+	d := NewDriver(&verifiedAssistant{&fakeAssistant{}}, &MultiSink{}, NewByteReader(nil), 1)
 	res, err := d.Run(context.Background(), newTestPlan("quick", []agent.SubTopic{{ID: "1", Name: "Alpha"}}))
 	if err != nil {
 		t.Fatalf("Run: %v", err)

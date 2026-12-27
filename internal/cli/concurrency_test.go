@@ -1313,14 +1313,15 @@ const goodAnalysis = `{"answer":"Heat pumps cut bills.","confidence":"medium","c
 // billed and counted as used.
 func TestDiscardedAnalysisIsWaste(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		answers []string // the analyzer's, in order: 30+3 billed, then 40+4
-		calls   int64
-		wasted  int64
+		name           string
+		answers        []string // the analyzer's, in order: 30+3 billed, then 40+4
+		calls          int64
+		wasted         int64
+		wantIncomplete bool
 	}{
-		{"a malformed analysis replaced", []string{`{"answer":""}`, goodAnalysis}, 2, 33},
-		{"a second malformed analysis dropped", []string{`{"answer":""}`, `{"answer":""}`}, 2, 44},
-		{"a well-formed analysis", []string{goodAnalysis}, 1, 0},
+		{"a malformed analysis replaced", []string{`{"answer":""}`, goodAnalysis}, 2, 33, false},
+		{"a second malformed analysis dropped", []string{`{"answer":""}`, `{"answer":""}`}, 2, 44, true},
+		{"a well-formed analysis", []string{goodAnalysis}, 1, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls atomic.Int64
@@ -1331,7 +1332,16 @@ func TestDiscardedAnalysisIsWaste(t *testing.T) {
 				n := calls.Add(1)
 				return tc.answers[min(int(n), len(tc.answers))-1], 30 + 10*int(n-1), 3 + int(n-1), http.StatusOK
 			})
-			run, trace := runWith(t, analyzeStub{sweepStub{real: srv}})
+			dir := t.TempDir()
+			_, err := runCLI(t, dir, analyzeStub{sweepStub{real: srv}}, "-p", "q", "--trace", "--silent", "--mode", "quick", "--reports", dir)
+			if tc.wantIncomplete {
+				if err == nil || !strings.Contains(err.Error(), "incomplete research:") {
+					t.Fatalf("err = %v, want incomplete research", err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			run, trace := stagesIn(t, dir)
 			if calls.Load() != tc.calls {
 				t.Fatalf("%d analyzer calls, want %d", calls.Load(), tc.calls)
 			}

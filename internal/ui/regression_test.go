@@ -8743,3 +8743,256 @@ func TestLimitLineNamesTheEngineAfterASwitch(t *testing.T) {
 		t.Errorf("no %q in:\n%s", line, frame)
 	}
 }
+
+// An analysis with zero claims and zero conclusions used to keep the model's
+// own confidence ("medium" or "high") and save a complete report without
+// saying nothing was checked.
+func TestZeroClaimAnalysisLowersConfidenceAndNotesUnchecked(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		analysis       *agent.Analysis
+		proseChecked   bool
+		wantIncomplete bool
+	}{
+		{
+			name:     "prose analysis without claims at medium confidence",
+			analysis: &agent.Analysis{Answer: "Sodium-ion cells operate down to -20 C.", Confidence: "medium"},
+		},
+		{
+			name:     "prose analysis without claims at high confidence",
+			analysis: &agent.Analysis{Answer: "Sodium-ion cells operate down to -20 C.", Confidence: "high"},
+		},
+		{
+			name:         "prose analysis with supported fallback prose verdict",
+			analysis:     &agent.Analysis{Answer: "Sodium-ion cells operate down to -20 C.", Confidence: "high"},
+			proseChecked: true,
+		},
+		{
+			name:           "empty malformed analysis at medium confidence",
+			analysis:       &agent.Analysis{Confidence: "medium"},
+			wantIncomplete: true,
+		},
+		{
+			name:           "raw JSON malformed analysis at high confidence",
+			analysis:       &agent.Analysis{Answer: `{"/": "placeholder"}`, Confidence: "high"},
+			wantIncomplete: true,
+		},
+		{
+			name:           "raw JSON malformed analysis with supported fallback prose verdict",
+			analysis:       &agent.Analysis{Answer: `{"text": "Sodium-ion cells operate down to -20 C."}`, Confidence: "high"},
+			proseChecked:   true,
+			wantIncomplete: true,
+		},
+		{
+			name: "conclusion without claims",
+			analysis: &agent.Analysis{
+				Confidence:  "high",
+				Conclusions: []agent.Recommendation{{Statement: "Sodium-ion cells operate down to -20 C."}},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assertZeroClaimRun(t, tc.analysis, tc.proseChecked, tc.wantIncomplete)
+			assertZeroClaimPartial(t, tc.analysis, tc.proseChecked, tc.wantIncomplete)
+		})
+	}
+}
+
+type zeroClaimAssistant struct {
+	*scriptedAnalyzer
+	proseChecked bool
+}
+
+func (z *zeroClaimAssistant) ResearchDetail(ctx context.Context, query string, _ []string) (*agent.ResearchDetail, error) {
+	u := "https://example.com/x?q=" + url.QueryEscape(query)
+	return &agent.ResearchDetail{
+		Findings: []agent.Finding{{Query: query, Title: "Finding", Content: "Sodium-ion cells operate down to -20 C.", URL: u, Status: "ok"}},
+		Signals:  []agent.SourceSignal{{URL: u, Domain: "example.com", Status: "ok"}},
+	}, nil
+}
+
+func (z *zeroClaimAssistant) FactCheck(context.Context, string) (*agent.FactCheckResult, error) {
+	if !z.proseChecked {
+		return &agent.FactCheckResult{}, nil
+	}
+	return &agent.FactCheckResult{Verdicts: []agent.Verdict{{
+		ID:       "p1",
+		Claim:    "Sodium-ion cells operate down to -20 C.",
+		Status:   statusSupported,
+		Reason:   "supported by finding 1",
+		Evidence: []agent.Evidence{{Source: "1", Quote: "Sodium-ion cells operate down to -20 C."}},
+	}}}, nil
+}
+
+func assertZeroClaimRun(t *testing.T, analysis *agent.Analysis, proseChecked, wantIncomplete bool) {
+	t.Helper()
+	sa := &scriptedAnalyzer{
+		fakeAssistant: &fakeAssistant{summary: "## Answer\n\nModel prose answer.\n\n## Details\n\nMore text."},
+		answers:       []*agent.Analysis{analysis},
+	}
+	res, err := NewDriver(&zeroClaimAssistant{scriptedAnalyzer: sa, proseChecked: proseChecked}, &MultiSink{}, nil, 1).
+		Run(context.Background(), newTestPlan("quick", []agent.SubTopic{{ID: "1", Name: "Sodium-ion cells"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Summary.Confidence != "low" {
+		t.Errorf("finished confidence = %q, want low", res.Summary.Confidence)
+	}
+	assertZeroClaimReportNotice(t, "finished", res.Summary.Report, proseChecked)
+	if proseChecked && (res.FactCheck == nil || len(res.FactCheck.Verified) != 1 || !res.FactCheck.Verified[0].Verified) {
+		t.Errorf("supported prose verdict was not retained: %+v", res.FactCheck)
+	}
+	if !wantIncomplete {
+		if res.Error != "" {
+			t.Errorf("run error = %q, want none", res.Error)
+		}
+		return
+	}
+	assertZeroClaimIncompleteError(t, res.Error, proseChecked)
+	if !strings.Contains(res.Summary.Report, englishLabels["no_conclusion"]) || strings.Contains(res.Summary.Report, "Model prose answer.") {
+		t.Errorf("malformed finished report did not replace Answer with no_conclusion:\n%s", res.Summary.Report)
+	}
+
+	// Headingless or subsection-only (###) summarizer prose on a malformed
+	// analysis must not sit inside the program-written ## Answer section.
+	for _, reply := range []string{
+		"Unchecked headingless summarizer prose.",
+		"### Details\n\nUnchecked subsection prose.",
+	} {
+		saPlain := &scriptedAnalyzer{
+			fakeAssistant: &fakeAssistant{summary: reply},
+			answers:       []*agent.Analysis{analysis},
+		}
+		plainRes, err := NewDriver(&zeroClaimAssistant{scriptedAnalyzer: saPlain, proseChecked: proseChecked}, &MultiSink{}, nil, 1).
+			Run(context.Background(), newTestPlan("quick", []agent.SubTopic{{ID: "1", Name: "Sodium-ion cells"}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(plainRes.Summary.Report, englishLabels["no_conclusion"]) || strings.Contains(plainRes.Summary.Report, "Unchecked") {
+			t.Errorf("malformed finished report kept unchecked prose (%q) under ## Answer:\n%s", reply, plainRes.Summary.Report)
+		}
+	}
+}
+
+func assertZeroClaimPartial(t *testing.T, analysis *agent.Analysis, proseChecked, wantIncomplete bool) {
+	t.Helper()
+	var fc *agent.FactCheckResult
+	if proseChecked {
+		fc = &agent.FactCheckResult{Verified: []agent.VerifiedClaim{{Claim: "Sodium-ion cells operate down to -20 C.", Verified: true}}}
+	} else {
+		fc = &agent.FactCheckResult{}
+	}
+	d := NewDriver(&fakeAssistant{}, &MultiSink{}, nil, 1)
+	part, err := d.partial(context.Background(), newTestPlan("quick", nil), nil, analysis, fc, nil, reportFailed, errors.New("500"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if part.Summary.Confidence != "low" {
+		t.Errorf("partial confidence = %q, want low", part.Summary.Confidence)
+	}
+	assertZeroClaimReportNotice(t, "partial", part.Summary.Report, proseChecked)
+	if wantIncomplete {
+		assertZeroClaimIncompleteError(t, part.Error, proseChecked)
+		if strings.Contains(part.Summary.Report, `{"/": "placeholder"}`) {
+			t.Errorf("partial report echoed raw JSON placeholder:\n%s", part.Summary.Report)
+		}
+		if !strings.Contains(part.Summary.Report, englishLabels["no_conclusion"]) {
+			t.Errorf("malformed partial report lacks no_conclusion answer:\n%s", part.Summary.Report)
+		}
+	}
+}
+
+func assertZeroClaimIncompleteError(t *testing.T, errMsg string, proseChecked bool) {
+	t.Helper()
+	wantSub := "nothing was fact-checked"
+	if proseChecked {
+		wantSub = "fallback prose verdicts ran"
+	}
+	if !strings.Contains(errMsg, incompletePrefix) || !strings.Contains(errMsg, wantSub) {
+		t.Errorf("error = %q, want %q and %q", errMsg, incompletePrefix, wantSub)
+	}
+}
+
+func assertZeroClaimReportNotice(t *testing.T, kind, report string, proseChecked bool) {
+	t.Helper()
+	if proseChecked {
+		if !strings.Contains(report, "fallback prose verdicts ran") || strings.Contains(strings.ToLower(report), "nothing was fact-checked") {
+			t.Errorf("%s report did not distinguish prose-checked fallback:\n%s", kind, report)
+		}
+		return
+	}
+	if !strings.Contains(strings.ToLower(report), "nothing was fact-checked") {
+		t.Errorf("%s report does not say nothing was checked:\n%s", kind, report)
+	}
+}
+
+type parsedFactCheckAssistant struct {
+	*scriptedAnalyzer
+	real agent.Assistant
+}
+
+func (p *parsedFactCheckAssistant) FactCheck(ctx context.Context, claims string) (*agent.FactCheckResult, error) {
+	return p.real.FactCheck(ctx, claims)
+}
+
+// Unparseable checker prose is stored in Unverified by parseFactCheck, so
+// finished and partial reports must distinguish it from parsed legacy verdicts
+// and say nothing was fact-checked.
+func TestUnparseableFactCheckProseSaysNothingChecked(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		checkerReply string
+		proseChecked bool
+	}{
+		{
+			name:         "unparseable prose reply via parser",
+			checkerReply: "I could not verify these claims in JSON.",
+			proseChecked: false,
+		},
+		{
+			name:         "parsed legacy unverified JSON via parser",
+			checkerReply: `{"verified":[],"unverified":["unverified prose claim"]}`,
+			proseChecked: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				b, _ := json.Marshal(tc.checkerReply)
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprintf(w, `{"id":"1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}]}`, b)
+			}))
+			defer srv.Close()
+			real, err := agent.New(agent.Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m", ModelCallTimeout: 5 * time.Second})
+			if err != nil {
+				t.Fatal(err)
+			}
+			analysis := &agent.Analysis{Answer: "Sodium-ion cells operate down to -20 C.", Confidence: "high"}
+			sa := &scriptedAnalyzer{
+				fakeAssistant: &fakeAssistant{summary: "Summary prose."},
+				answers:       []*agent.Analysis{analysis},
+			}
+			res, err := NewDriver(&parsedFactCheckAssistant{scriptedAnalyzer: sa, real: real}, &MultiSink{}, nil, 1).
+				Run(context.Background(), newTestPlan("quick", []agent.SubTopic{{ID: "1", Name: "Sodium-ion cells"}}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.FactCheck == nil || res.FactCheck.Raw == tc.proseChecked {
+				t.Fatalf("FactCheck.Raw = %v, want %v", res.FactCheck, !tc.proseChecked)
+			}
+			if res.Summary.Confidence != "low" {
+				t.Errorf("finished confidence = %q, want low", res.Summary.Confidence)
+			}
+			assertZeroClaimReportNotice(t, "finished", res.Summary.Report, tc.proseChecked)
+
+			d := NewDriver(&fakeAssistant{}, &MultiSink{}, nil, 1)
+			part, err := d.partial(context.Background(), newTestPlan("quick", nil), nil, analysis, res.FactCheck, nil, reportFailed, errors.New("500"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if part.Summary.Confidence != "low" {
+				t.Errorf("partial confidence = %q, want low", part.Summary.Confidence)
+			}
+			assertZeroClaimReportNotice(t, "partial", part.Summary.Report, tc.proseChecked)
+		})
+	}
+}

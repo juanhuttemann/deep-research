@@ -1621,13 +1621,15 @@ func label(a *agent.Analysis, key string) string {
 // it does not follow from its claims.
 const followPrefix = "it does not follow from its claims: "
 
-// decidedAnswer is the report's answer for an analysis that made claims: the
-// approved recommendations and conclusions, or why none stand. It is empty
-// only for an analysis with no claims and nothing to govern (a model that
-// skipped the structure), whose prose the summarizer is given instead: an
-// empty list of conclusions never brings the unchecked answer back.
+// decidedAnswer is the report's answer for an analysis that made claims or
+// stated recommendations or conclusions, or that came back malformed (empty or
+// raw JSON with nothing to govern): the approved recommendations and
+// conclusions, or why none stand. It is empty only for a non-malformed prose
+// analysis with no claims and nothing to govern (a model that skipped the
+// structure), whose prose the summarizer is given instead: an empty list of
+// conclusions never brings the unchecked answer back.
 func decidedAnswer(a *agent.Analysis) string {
-	if len(a.Claims) == 0 && len(units(a)) == 0 {
+	if len(a.Claims) == 0 && len(units(a)) == 0 && !malformed(a) {
 		return ""
 	}
 	return renderAnswer(a)
@@ -1644,9 +1646,30 @@ func withAnswer(sum *agent.Summary, a *agent.Analysis) *agent.Summary {
 		return sum
 	}
 	heading := "## " + label(a, "answer")
-	sum.Report = answer + "\n" + dropLeadingProse(dropAnswerSection(sum.Report, label(a, "answer")))
+	rest := dropLeadingProse(dropAnswerSection(sum.Report, label(a, "answer")))
+	if malformed(a) {
+		rest = fromSectionHeading(rest)
+	}
+	if rest != "" {
+		sum.Report = answer + "\n" + rest
+	} else {
+		sum.Report = answer
+	}
 	sum.Executive = strings.TrimSpace(strings.TrimPrefix(answer, heading))
 	return sum
+}
+
+// fromSectionHeading keeps s starting at its first heading at level <= 2,
+// which closes the program-written "## Answer" section, or returns "" when none
+// exists.
+func fromSectionHeading(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, ln := range lines {
+		if lvl := headingLevel(ln); lvl > 0 && lvl <= 2 {
+			return strings.Join(lines[i:], "\n")
+		}
+	}
+	return ""
 }
 
 // dropAnswerSection removes a leading "# title" line and an "Answer"

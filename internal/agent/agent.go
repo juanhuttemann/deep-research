@@ -433,6 +433,9 @@ type FactCheckResult struct {
 	// RepairNote records any syntax repair or salvage applied while parsing
 	// the model's fact-check reply.
 	RepairNote string `json:"-"`
+	// Raw marks an unparseable prose reply stored in Unverified rather than
+	// parsed verdicts.
+	Raw bool `json:"raw,omitempty"`
 }
 
 // Inference is whether a recommendation follows from the claims it names.
@@ -3612,7 +3615,7 @@ func parseFactCheck(out string) *FactCheckResult {
 		if text == "" {
 			return &FactCheckResult{}
 		}
-		return &FactCheckResult{Unverified: []string{text}}
+		return &FactCheckResult{Unverified: []string{text}, Raw: true}
 	}
 	return result
 }

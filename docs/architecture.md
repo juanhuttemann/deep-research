@@ -177,10 +177,12 @@ aside their space first and limits how many there can be (`ui/pages_images.go`).
 
 `confidence` is the analyzer's own rating of how well the evidence answers the
 question, not a probability that the report is true. The program lowers it to
-`low` in two cases (`checkedDown`): the analysis has claims and the check
-failed for some or all of them, or it states conclusions or recommendations and
-none was approved. An analysis with neither keeps the analyzer's rating even
-though nothing was checked, so read the claim count beside it.
+`low` in three cases (`checkedDown`): the analysis stated no claims (the report
+notes that no structured claims were checked when fallback prose verdicts ran,
+or that nothing was fact-checked when none did, and marks the run incomplete
+with a `no_conclusion` answer section when the analysis is also empty or
+malformed), the check failed for some or all of the claims, or it states
+conclusions or recommendations and none was approved.
 A run with too little evidence is also set to `low` when it is marked
 incomplete.
 

@@ -636,6 +636,9 @@ func (d *Driver) writeReport(ctx context.Context, plan *Plan, analysis *agent.An
 	summary = withFigures(withAnswer(summary, analysis), analysis)
 	summary.PagesAsked = plan.Report.Pages
 	d.checkQuotes(summary, plan.Question, pages, decidedAnswer(analysis))
+	if len(analysis.Claims) == 0 && !malformed(analysis) {
+		summary.Report = zeroClaimNotice(fc, nil) + summary.Report
+	}
 	return summary, nil
 }
 
@@ -718,12 +721,13 @@ func runConfidence(a *agent.Analysis, fc *agent.FactCheckResult, checkErr error)
 }
 
 // checkedDown reports whether the fact-check leaves the analyzer's
-// confidence standing on nothing: a check that did not run approved
-// nothing, whatever the analyzer thought of its own answer, one that left a
-// share of the claims unverified is not the answer it was confident in, and
-// one that approved none of the answer leaves no answer to be confident in.
+// confidence standing on nothing: an analysis with no claims gave the check
+// nothing to verify, a check that did not run approved nothing whatever the
+// analyzer thought of its own answer, one that left a share of the claims
+// unverified is not the answer it was confident in, and one that approved
+// none of the answer leaves no answer to be confident in.
 func checkedDown(a *agent.Analysis, fc *agent.FactCheckResult, checkErr error) bool {
-	return (fc == nil || checkErr != nil) && len(a.Claims) > 0 || nothingApproved(a)
+	return a == nil || len(a.Claims) == 0 || fc == nil || checkErr != nil || nothingApproved(a)
 }
 
 // nothingApproved reports whether the analysis stated an answer and the
@@ -1070,6 +1074,9 @@ func judgedNothing(fc *agent.FactCheckResult) bool {
 
 // malformed reports an analysis with no structure and no prose answer.
 func malformed(a *agent.Analysis) bool {
+	if a == nil {
+		return false
+	}
 	answer := strings.TrimSpace(a.Answer)
 	return len(a.Claims) == 0 && len(units(a)) == 0 && (answer == "" || strings.HasPrefix(answer, "{"))
 }
@@ -1146,8 +1153,7 @@ func sourceCount(n int) string {
 // finish stamps a result with the run's final counters and announces it.
 func (d *Driver) finish(result *agent.ResearchResult) *agent.ResearchResult {
 	sources, tokens := d.syncUsage()
-	if why := d.thinSearch(); why != "" {
-		why += ", so the report rests on " + sourceCount(len(result.Findings))
+	if why := d.incompleteReason(result); why != "" {
 		if result.Error == "" {
 			d.emit(Event{Type: Error, Detail: incompletePrefix + why})
 			markIncomplete(result, why)
@@ -1183,8 +1189,39 @@ func (d *Driver) finish(result *agent.ResearchResult) *agent.ResearchResult {
 const (
 	reportFailed = "report writing failed"
 	// web's compare reads this one too, to tell a report from a notice.
-	incompletePrefix = "incomplete research: "
+	incompletePrefix     = "incomplete research: "
+	emptyAnalysisWhy     = "the analysis stated no claims, so nothing was fact-checked"
+	emptyProseCheckedWhy = "the analysis was malformed with no structured claims; fallback prose verdicts ran"
+	noClaimsNote         = "_Nothing was fact-checked: the analysis stated no claims._\n\n"
+	proseCheckedNote     = "_No structured claims were checked; fallback prose verdicts ran._\n\n"
 )
+
+func hasProseVerdicts(fc *agent.FactCheckResult, checkErr error) bool {
+	return fc != nil && checkErr == nil && !fc.Raw &&
+		(len(fc.Verdicts) > 0 || len(fc.Verified) > 0 || len(fc.Unverified) > 0 || len(fc.Contradictions) > 0)
+}
+
+func zeroClaimNotice(fc *agent.FactCheckResult, checkErr error) string {
+	if hasProseVerdicts(fc, checkErr) {
+		return proseCheckedNote
+	}
+	return noClaimsNote
+}
+
+func (d *Driver) incompleteReason(result *agent.ResearchResult) string {
+	var parts []string
+	if why := d.thinSearch(); why != "" {
+		parts = append(parts, why+", so the report rests on "+sourceCount(len(result.Findings)))
+	}
+	if malformed(result.Analysis) {
+		if hasProseVerdicts(result.FactCheck, nil) {
+			parts = append(parts, emptyProseCheckedWhy)
+		} else {
+			parts = append(parts, emptyAnalysisWhy)
+		}
+	}
+	return strings.Join(parts, "; ")
+}
 
 // markIncomplete marks a report that rests on too little evidence, why
 // saying how little, so that it is not read as a finished one.
@@ -1218,6 +1255,9 @@ func (d *Driver) partial(ctx context.Context, plan *Plan, findings []agent.Findi
 	reason := what + ": " + err.Error()
 	d.emit(Event{Type: Error, Detail: reason + " — delivering what the run gathered"})
 	report := "_The report could not be written (" + reason + ")._\n\n"
+	if analysis != nil && len(analysis.Claims) == 0 {
+		report += zeroClaimNotice(fc, checkErr)
+	}
 	confidence := "unknown"
 	switch {
 	// An analysis that made claims is delivered as its checked decision: its
@@ -1229,9 +1269,12 @@ func (d *Driver) partial(ctx context.Context, plan *Plan, findings []agent.Findi
 			report += label(analysis, noApproval(analysis))
 		}
 		confidence = runConfidence(analysis, fc, checkErr)
-	case analysis != nil && strings.TrimSpace(analysis.Answer) != "":
+	case analysis != nil && malformed(analysis):
+		report += decidedAnswer(analysis) + "\nOnly the sources the run gathered remain; the saved report lists them under its citations."
+		confidence = runConfidence(analysis, fc, checkErr)
+	case analysis != nil:
 		report += "The analysis it would have been written from:\n\n" + analysis.Answer
-		confidence = analysis.Confidence
+		confidence = runConfidence(analysis, fc, checkErr)
 	default:
 		report += "Only the sources the run gathered remain; the saved report lists them under its citations."
 	}
