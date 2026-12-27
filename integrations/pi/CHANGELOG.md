@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.31.1] - 2026-12-27
+
 - `research_kb` and `/research-kb` now label partial matches with their coverage and list missing terms when provided by drsh.
 
 ### Changed
