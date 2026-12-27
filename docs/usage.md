@@ -1199,13 +1199,11 @@ drsh doctor --pdf https://example.com/report.pdf   # read one PDF, nothing else
 drsh doctor --json                        # one JSON document, for scripts
 ```
 
-Checks each dependency without spending model tokens, except that with
-`report_images` on, `--images` or `--only vision`, and no cached pass, it
-makes the [image check](#report-images), a small billed request: the `config.yaml`
-read, the model endpoint and key (and where the key came from; an
-OpenRouter key's usage; for `provider: claude`, subscription or key), the
-search backend, the scraper, what reads PDFs (running `lit --version` if
-`liteparse_path` is set), the browser if
+The full check covers the `config.yaml` read, the model endpoint and key
+(and where the key came from; an OpenRouter key's usage; for
+`provider: claude`, subscription or key), the
+model's `vision` status, the search backend, the scraper, what reads PDFs
+(running `lit --version` if `liteparse_path` is set), the browser if
 `browser_path` is set (does it start headless, and which version:
 [services.md](services.md#rendering-script-built-pages-with-a-local-browser-optional)),
 and each `--mode`'s request budget. A model on your own machine or network
@@ -1213,6 +1211,11 @@ also gets a [`context` line](#the-context-line). `--domains` checks sites too; `
 alone. Each engine in `search_fallback` gets a `fallback` line and one query,
 which a hosted engine charges for. One without its address or key is `✗`, as no
 run starts with it, and the others are still checked.
+
+Only the [vision probe](#report-images) spends model tokens. With
+`report_images` on, `--images` or `--only vision`, doctor sends a test
+image to the model unless it has a cached pass. The probe takes one request,
+with a second if the model misreads the image.
 
 `--images` and `--only vision` tell you whether the model can be used with
 `--images on` while `report_images` is off. `--images` adds the image check to
