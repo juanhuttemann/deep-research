@@ -1370,6 +1370,27 @@ test("a failed check turns images off while the plan's only sub-topic is blank",
   expect(runs[0].plan.report.images).toBe(false);
 });
 
+test("an unanswered depth change restores the depth that start research sends", async ({ page }) => {
+  await serve(page, { model: "model-x", line: "model-x", settings: [depth] });
+  const runs = await launches(page);
+  await page.route("**/api/plan", route => {
+    const { plan, key } = route.request().postDataJSON();
+    if (key === "mode") return route.abort();
+    return route.fulfill({ json: { ...plan, per_topic: 4, settings: [depth] } });
+  });
+  await review(page, false);
+  await expect(page.locator("#b-mode-standard")).toBeChecked();
+  await page.locator('label[for="b-mode-deep"]').click();
+  await page.evaluate(() => planEdits);
+  await expect(page.locator("#brief-msg")).toHaveText("The server did not answer. The change was not applied.");
+  await expect(page.locator("#b-mode-standard")).toBeChecked();
+  await expect(page.locator("#brief-budget")).toContainText("up to 4 sources each");
+  await page.unroute("**/api/plan");
+  await page.locator("#start").click();
+  await expect.poll(() => runs.length).toBe(1);
+  expect(runs[0].plan.depth.key).toBe("standard");
+});
+
 test("a check the server does not answer leaves the plan, images off", async ({ page }) => {
   await serveChecks(page, "on");
   await pickInAnswers(page, true);

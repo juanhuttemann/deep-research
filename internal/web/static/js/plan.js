@@ -135,8 +135,20 @@ function showQuestion(h, question, asked) {
 // on the plan before either, and the second undid the first. Start research
 // waits for them (planEdits).
 let planEdits = Promise.resolve(), lastPlanSettings = null;
+const unansweredEdit = "The server did not answer. The change was not applied.";
 function refreshPlan(key, value) {
-  planEdits = planEdits.then(() => applyPlanEdit(key, value));
+  planEdits = planEdits.then(async () => {
+    const was = brief;
+    const ok = await applyPlanEdit(key, value);
+    if (!key || brief !== was) return ok;
+    if (ok === null) {
+      showRefusal(unansweredEdit, false);
+      drawReviewSettings();
+    } else if (ok && $("brief-msg").textContent === unansweredEdit) {
+      $("brief-msg").textContent = "";
+    }
+    return ok;
+  });
   return planEdits;
 }
 // recheckBriefImages checks the plan's images against a model just picked,

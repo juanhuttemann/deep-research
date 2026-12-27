@@ -5,6 +5,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- When the server fails to answer a setting change in the `drsh serve` plan review, the page explains that the change was not applied and restores the settings the run will use.
 - `drsh kb search --run` lists or searches one finished run's captures by JSON path or run folder under `--reports`.
 - Partial matches in `drsh kb search` text output and the Knowledge Base drawer in `drsh serve` now show the percentage of query terms matched and which terms are missing.
 
