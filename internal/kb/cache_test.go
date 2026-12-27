@@ -643,7 +643,7 @@ func TestOneRunOfAnOriginIsRanked(t *testing.T) {
 	a := Base{Root: root, Decode: testDecode}
 	ranks := func() string {
 		var s strings.Builder
-		for _, g := range cachedSearch(t, a, "barnacles limpets").Results {
+		for _, g := range cachedSearch(t, a, "barnacles limpets rock").Results {
 			fmt.Fprintf(&s, "%s from %s x%d; ", *g.URL, g.Best.Run.Path, g.CapturesTotal)
 		}
 		checkConsistent(t, root)

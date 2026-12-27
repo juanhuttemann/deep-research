@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- Knowledge base search now requires both terms in two-word queries, checks for nearby terms in saved text and ignores link and image destinations there. Longer queries require a subject match when mixed with generic terms, and results rank by coverage before relevance.
+
 - The terminal brief wraps the question, clarifying answers and plan changes, and keeps the launch and cancel hints visible on short screens. The Plan view also wraps answers and changes.
 
 - In `drsh serve`, starting or refining a reviewed plan now waits for a pending model change and its image check. If the check fails, the plan stays open with images off and the reason shown.

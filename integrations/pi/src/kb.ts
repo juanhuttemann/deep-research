@@ -190,7 +190,7 @@ type Hit = {
 	status: string | null;
 	cited: boolean | null;
 	text_kind: string | null;
-	match: { metadata: boolean; page: boolean; coverage: number };
+	match: { metadata: boolean; page: boolean; coverage: number; missing?: string[] };
 	excerpt: string | null;
 	run: RunInfo;
 };
@@ -455,11 +455,15 @@ export function rereadPositions(target: string): number[] | undefined {
 
 function searchLines(res: SearchResult, n: number, ref: (id: string) => string): string {
 	const lines = [
-		`Saved sources mentioning "${res.query}" (from earlier runs under ${res.root}; text is what the page said at the run date, not now):`,
+		`Saved sources matching "${res.query}" (from earlier runs under ${res.root}; text is what the page said at the run date, not now):`,
 	];
 	res.results.slice(0, n).forEach((g, i) => {
 		const h = g.best;
 		lines.push("", `${i + 1}. ${h.title ?? h.url ?? "(untitled)"}${h.url ? ` — ${h.url}` : ""}`);
+		if (h.match.coverage < 1) {
+			const missing = h.match.missing?.length ? ` · missing: ${h.match.missing.join(", ")}` : "";
+			lines.push(`   partial match · ${Math.round(h.match.coverage * 100)}% of query terms${missing}`);
+		}
 		lines.push(`   run: ${h.run.question} · run date ${date(h.run.run_date)}${h.run.fact_checked ? "" : " · not fact-checked"}`);
 		lines.push(`   ${citedLabel(h.cited)} · ${textLabel(h.text_kind)}`);
 		if (h.excerpt) lines.push(`   excerpt (${excerptLabel(h.text_kind)}, not a verified quote): ${h.excerpt.replace(/\s+/g, " ").slice(0, 400)}`);

@@ -2853,8 +2853,7 @@ test("the start screen offers the last search's pages the agent left off", async
 	});
 });
 
-// A page drsh's search listed for holding half the query's words (two of
-// four, in another subject's capture) was offered on the start screen as
+// A page drsh's search listed for holding part of the query's words was offered on the start screen as
 // "found by" the search, on a question never researched before, after the
 // agent had judged the search unrelated. Only a page holding every word is.
 test("the start screen offers only the searched pages that hold every word of the search", async () => {
@@ -2882,7 +2881,7 @@ test("the start screen offers only the searched pages that hold every word of th
 		await research(f, ctx);
 		assert.match(revisitRows(seen)[0], new RegExp(`^revisit: 0 selected of ${whole.length} found by`));
 		for (const url of whole) assert.ok(picked.some((o) => o.includes(url)), `${url} was not offered: ${picked.join(" | ")}`);
-		for (const url of half) assert.ok(!picked.some((o) => o.includes(url)), `${url}, half the search's words, was offered`);
+		for (const url of half) assert.ok(!picked.some((o) => o.includes(url)), `${url}, part of the search's words, was offered`);
 	});
 });
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -452,7 +453,7 @@ func (w *writer) addSource(ctx context.Context, d decoded, position int, c Citat
 	// The excerpt marks matches with these two (see excerpt): kept in the
 	// text, one would pass for a match.
 	text = strings.NewReplacer("\x01", "", "\x02", "").Replace(text)
-	_, err = w.text.ExecContext(ctx, rowid, c.Title, c.URL, text)
+	_, err = w.text.ExecContext(ctx, rowid, c.Title, c.URL, searchableText(text))
 	return err
 }
 
@@ -471,4 +472,12 @@ func nullable(s string) any {
 		return nil
 	}
 	return s
+}
+
+// Keep visible link labels and image alt text. Destinations in the saved
+// Markdown are navigation, not evidence that the page discusses a subject.
+var destinations = regexp.MustCompile(`(?im)\]\(\s*(?:[^()\n]|\([^()\n]*\))*\)|^\s*\[[^]\n]+\]:[ \t]*[^\n]+|(?:https?://|www\.)[^\s<>]+`)
+
+func searchableText(text string) string {
+	return destinations.ReplaceAllString(text, " ")
 }

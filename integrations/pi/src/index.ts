@@ -1942,7 +1942,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		wantsReread = false,
 		agentRun = false,
 	): Promise<{ run: NewRun; model: string | undefined; added: Page[] } | undefined> {
-		// drsh's search lists a page holding half the query's words, for the
+		// drsh's search can list a partial match, for the
 		// agent to judge: offered here as "found by" the search, such a page
 		// (two words of four, in a capture of another subject's JSON) read
 		// as earlier research on a question never asked before, after the

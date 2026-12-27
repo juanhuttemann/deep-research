@@ -29,7 +29,7 @@ func sidecar() ui.Meta {
 		},
 		Pages: map[string]string{
 			"https://ice.example/fjord": "A fjord forms where a glacier erodes a valley below sea level.",
-			"https://snow.example/x":    "glacier snippet",
+			"https://snow.example/x":    "glacier erodes snippet",
 		},
 		FactCheck: &agent.FactCheckResult{Verdicts: []agent.Verdict{{ID: "c1", Status: "supported",
 			Evidence: []agent.Evidence{{Source: "#1", Quote: "a glacier erodes a valley"}}}}},
@@ -156,9 +156,8 @@ func TestKBSearchAndShowJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &res); err != nil {
 		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
 	}
-	// The snippet says one of the two words, enough at half coverage, and
-	// ranks below the page that says both.
-	if res.KB != kb.Version || len(res.Results) != 2 || res.Error != nil {
+	// The snippet says only one of the two words.
+	if res.KB != kb.Version || len(res.Results) != 1 || res.Error != nil {
 		t.Fatalf("search = %+v", res)
 	}
 	best := res.Results[0].Best
@@ -232,7 +231,7 @@ func TestKBTextShowsSnippetKind(t *testing.T) {
 func TestKBPiFixturesMatchTheOutput(t *testing.T) {
 	root := t.TempDir()
 	writeJSON(t, filepath.Join(root, "run-1", "How-do-glaciers.json"), sidecar())
-	search, _, err := kbRun(t, "search", "glacier", "valley", "--reports", root, "--json")
+	search, _, err := kbRun(t, "search", "glacier", "valley", "erodes", "--reports", root, "--json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -617,7 +616,7 @@ func TestKBSearchIgnoresRenamedHelperFiles(t *testing.T) {
 		if err != nil || json.Unmarshal([]byte(out), &res) != nil {
 			t.Fatalf("%s search --json: %v\n%s", pass, err, out)
 		}
-		if len(res.Results) != 2 || len(res.Skipped) != 0 || res.Unread != 0 {
+		if len(res.Results) != 1 || len(res.Skipped) != 0 || res.Unread != 0 {
 			t.Errorf("%s search --json: results=%d skipped=%+v unread=%d", pass, len(res.Results), res.Skipped, res.Unread)
 		}
 	}

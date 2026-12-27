@@ -985,7 +985,17 @@ network.
 
 - `search`: full-text search (SQLite FTS5) over titles, URLs and saved
   text, ignoring case and accents; words of four or more characters match
-  longer words too. A page matches when it holds half the query's words.
+  longer words too. Search drops common English words and counts repeats once.
+  A one-word query needs that word, a two-word query needs both, and longer
+  queries need at least half the words in the title and URL together or in
+  the saved text alone. When a query mixes subject words with generic terms
+  such as “longest” or “world”, the match must include a subject word.
+  For multi-word searches of saved text, two matching words must fit in a
+  32-token span, including a subject word for mixed queries. Search ignores
+  link and image destinations in saved text. Results rank by the share of
+  query words in the best qualifying group, then by BM25 relevance, with
+  titles weighted most. In JSON, a partial match lists the missing terms
+  from that group in `best.match.missing`.
   Results are grouped by page. `--limit` is 1–100. Three filters narrow it,
   and a source must pass every one given:
   - `--domains LIST`: on these sites or their subdomains (`go.dev` also finds

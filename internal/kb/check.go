@@ -120,7 +120,7 @@ func (a Base) Check(ctx context.Context, question string, limit int) (*CheckResu
 			all = append(all, asked(rel, h))
 			return
 		}
-		if score := relatedScore(qTerms, h); score >= minCoverage {
+		if score := relatedScore(qTerms, h); score >= 0.5 {
 			related = append(related, relatedRun{run: asked(rel, h), score: score})
 		}
 	})

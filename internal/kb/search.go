@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math/bits"
 	"os"
 	"slices"
 	"strconv"
@@ -73,12 +74,14 @@ type Hit struct {
 
 // Match says what of a capture matched the query.
 type Match struct {
-	// Metadata: the title and URL together hold at least half the terms.
+	// Metadata: the title and URL together qualify.
 	Metadata bool `json:"metadata"`
-	// Page: the saved text holds at least half the terms.
+	// Page: the saved text qualifies.
 	Page bool `json:"page"`
-	// Coverage is the larger of the two shares.
+	// Coverage is the largest qualifying share.
 	Coverage float64 `json:"coverage"`
+	// Missing lists the query terms absent from the best qualifying group.
+	Missing []string `json:"missing,omitempty"`
 }
 
 // Other is another capture of a group's URL, matching the query or not.
@@ -104,10 +107,6 @@ const (
 // rankWeights are bm25()'s column weights: title, URL, saved text. A title
 // that says the query is the strongest sign the page is about it.
 const rankWeights = "8.0, 4.0, 1.0"
-
-// minCoverage is the share of a query's terms a field group must hold to
-// count as a match: half, so one term of two and two of three.
-const minCoverage = 0.5
 
 // Search finds query in the saved runs, at most limit pages. A missing root
 // is an empty knowledge base. A query that cannot be searched is a *QueryError.
@@ -282,16 +281,16 @@ func rejectReason(err error) string {
 	return SkipNotARun
 }
 
-// matched is one capture's share of the terms per field group.
-type matched struct{ meta, body int }
+// A bit per distinct query term keeps the two field groups separate, even
+// when the same word appears in both the title and URL.
+type matched struct {
+	meta, body uint32
+	Match
+}
 
-// eligibility counts, per source, how many terms its title and URL hold
-// and how many its text holds: one column-filtered query per term and
-// group, each source counted once per term. A term in the title and one in
-// the text do not add up: a field group must hold half on its own.
 func eligibility(ctx context.Context, db querier, terms []string) (map[int64]*matched, error) {
 	counts := map[int64]*matched{}
-	for _, t := range terms {
+	for i, term := range terms {
 		for _, group := range []string{"{title url}", "body"} {
 			err := eachRow(ctx, db, `SELECT rowid FROM sources_fts WHERE sources_fts MATCH ?`,
 				func(rows *sql.Rows) error {
@@ -305,18 +304,100 @@ func eligibility(ctx context.Context, db querier, terms []string) (map[int64]*ma
 						counts[id] = m
 					}
 					if group == "body" {
-						m.body++
+						m.body |= 1 << i
 					} else {
-						m.meta++
+						m.meta |= 1 << i
 					}
 					return nil
-				}, anyTerm([]string{t}, group))
+				}, anyTerm([]string{term}, group))
 			if err != nil {
 				return nil, err
 			}
 		}
 	}
+	subjects := subjectMask(terms)
+	need := min(len(terms), max(2, (len(terms)+1)/2))
+	for _, m := range counts {
+		m.Metadata = bits.OnesCount32(m.meta) >= need && m.meta&subjects != 0
+		m.Page = len(terms) == 1 && m.body != 0
+	}
+	if len(terms) > 1 {
+		if err := nearby(ctx, db, counts, terms, subjects, need); err != nil {
+			return nil, err
+		}
+	}
+	for id, m := range counts {
+		if !m.Metadata && !m.Page {
+			delete(counts, id)
+			continue
+		}
+		m.score(terms)
+	}
 	return counts, nil
+}
+
+func subjectMask(terms []string) uint32 {
+	var mask uint32
+	for i, term := range terms {
+		switch term {
+		case "world", "best", "worst", "most", "least", "largest", "smallest", "biggest", "longest", "shortest",
+			"tallest", "highest", "lowest", "oldest", "newest", "latest", "fastest", "slowest", "greatest",
+			"strongest", "weakest", "richest", "poorest", "cheapest", "deepest", "widest", "heaviest",
+			"lightest", "hottest", "coldest", "busiest", "deadliest", "safest", "top":
+			continue
+		}
+		mask |= 1 << i
+	}
+	if mask == 0 {
+		return ^uint32(0)
+	}
+	return mask
+}
+
+// FTS5 NEAR counts intervening tokens. Two single-word phrases with at
+// most 30 between them fit in the same 32-token passage as an excerpt.
+func nearby(ctx context.Context, db querier, counts map[int64]*matched, terms []string, subjects uint32, need int) error {
+	var relevant uint32
+	for _, m := range counts {
+		if bits.OnesCount32(m.body) >= need && m.body&subjects != 0 {
+			relevant |= m.body
+		}
+	}
+	var pairs []string
+	for i, a := range terms {
+		for j, b := range terms[:i] {
+			pair := uint32(1<<i | 1<<j)
+			if relevant&pair == pair && subjects&pair != 0 {
+				pairs = append(pairs, "NEAR("+ftsTerm(a)+" "+ftsTerm(b)+", 30)")
+			}
+		}
+	}
+	if len(pairs) == 0 {
+		return nil
+	}
+	return eachRow(ctx, db, `SELECT rowid FROM sources_fts WHERE sources_fts MATCH ?`, func(rows *sql.Rows) error {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		m := counts[id]
+		m.Page = bits.OnesCount32(m.body) >= need
+		return nil
+	}, "body : ("+strings.Join(pairs, " OR ")+")")
+}
+
+func (m *matched) score(terms []string) {
+	// Prefer metadata on a tie, as in the BM25 weights.
+	mask := m.meta
+	if !m.Metadata || m.Page && bits.OnesCount32(m.body) > bits.OnesCount32(mask) {
+		mask = m.body
+	}
+	m.Coverage = float64(bits.OnesCount32(mask)) / float64(len(terms))
+	for i, term := range terms {
+		if mask&(1<<i) == 0 {
+			m.Missing = append(m.Missing, term)
+		}
+	}
 }
 
 func eachRow(ctx context.Context, db querier, query string, f func(*sql.Rows) error, args ...any) error {
@@ -333,19 +414,10 @@ func eachRow(ctx context.Context, db querier, query string, f func(*sql.Rows) er
 	return rows.Err()
 }
 
-func (m *matched) match(n int) Match {
-	meta, body := float64(m.meta)/float64(n), float64(m.body)/float64(n)
-	return Match{Metadata: meta >= minCoverage, Page: body >= minCoverage, Coverage: max(meta, body)}
-}
-
-func (m *matched) eligible(n int) bool {
-	x := m.match(n)
-	return x.Metadata || x.Page
-}
-
 // candidate is one eligible source while the search ranks it.
 type candidate struct {
 	id       int64
+	coverage float64
 	bm25     float64
 	group    string // canonical URL, or "#id" for a source without one
 	runDate  time.Time
@@ -353,11 +425,12 @@ type candidate struct {
 	position int
 }
 
-// rank orders candidates best first: the lower bm25 (SQLite's is negative,
+// rank orders candidates best first: higher coverage, then lower bm25 (SQLite's is negative,
 // lower is better), then the newer run with an undated one last, then path
 // and position, so the order never depends on insertion.
 func rank(a, b candidate) int {
 	return cmp.Or(
+		cmp.Compare(b.coverage, a.coverage),
 		cmp.Compare(a.bm25, b.bm25),
 		newerFirst(a.runDate, b.runDate),
 		strings.Compare(a.path, b.path),
@@ -426,9 +499,11 @@ func candidates(ctx context.Context, db querier, terms []string, counts map[int6
 			if err := rows.Scan(&c.id, &c.bm25, &canonical, &date, &c.path, &c.position); err != nil {
 				return err
 			}
-			if m := counts[c.id]; m == nil || !m.eligible(len(terms)) {
+			m := counts[c.id]
+			if m == nil {
 				return nil
 			}
+			c.coverage = m.Coverage
 			c.group = canonical.String
 			if !canonical.Valid {
 				c.group = "#" + strconv.FormatInt(c.id, 10)
@@ -456,7 +531,7 @@ func buildGroup(ctx context.Context, db querier, terms []string, counts map[int6
 		return Group{}, err
 	}
 	m := counts[w.id]
-	hit.Match = m.match(len(terms))
+	hit.Match = m.Match
 	if hit.Match.Page {
 		if hit.Excerpt, err = excerpt(ctx, db, terms, w.id); err != nil {
 			return Group{}, err
@@ -478,7 +553,7 @@ func buildGroup(ctx context.Context, db querier, terms []string, counts map[int6
 	for _, o := range others[:min(len(others), maxOthers)] {
 		om := counts[o.id]
 		g.Others = append(g.Others, Other{ID: o.captureID, ShortID: o.shortID, Path: o.path, RunDate: datePtr(o.runDate),
-			Matched: om != nil && om.eligible(len(terms))})
+			Matched: om != nil})
 	}
 	return g, nil
 }

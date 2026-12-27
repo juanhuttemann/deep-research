@@ -127,6 +127,8 @@ test("a search reads as pages with their run, date, what was saved and the id", 
 	assert.match(text, /cited in that run's report · page text saved/);
 	assert.match(text, /excerpt \(saved page text, not a verified quote\)/);
 	assert.match(text, /only a search snippet saved/);
+	assert.match(text, /partial match · 67% of query terms · missing: valley/);
+	assert.doesNotMatch(text, /Saved sources mentioning/);
 	assert.match(text, /id: a1\./);
 });
 

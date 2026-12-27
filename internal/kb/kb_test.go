@@ -190,8 +190,8 @@ func TestCoverageFloorRejectsOneWordOfThree(t *testing.T) {
 	if res := search(t, root, "granite quartz feldspar", 10); len(res.Results) != 0 {
 		t.Fatalf("results %+v, want none for one term of three", res.Results)
 	}
-	if res := search(t, root, "granite quartz", 10); len(res.Results) != 1 {
-		t.Fatalf("one term of two matches: got %d results", len(res.Results))
+	if res := search(t, root, "granite quartz", 10); len(res.Results) != 0 {
+		t.Fatalf("one term of two must not match: got %d results", len(res.Results))
 	}
 }
 
@@ -504,7 +504,7 @@ func TestShortTermExcerptInOneLongParagraph(t *testing.T) {
 func TestQuerySyntaxIsNotInterpreted(t *testing.T) {
 	root := t.TempDir()
 	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "near and title notes on schist", "https://a.example/"))
-	for _, q := range []string{`schist"`, `schist*`, `NEAR(schist`, `-schist`, `schist AND`, `title:schist`, `"schist" OR x`, `^schist`} {
+	for _, q := range []string{`schist"`, `schist*`, `NEAR(schist`, `-schist`, `schist AND`, `title:schist`, `"schist" OR near`, `^schist`} {
 		res, err := Base{Root: root, Decode: testDecode}.Search(context.Background(), q, 10)
 		if err != nil {
 			t.Errorf("%q: %v", q, err)
@@ -952,5 +952,40 @@ func TestRunFoldersAreRead(t *testing.T) {
 		if validPath(rel) != want {
 			t.Errorf("validPath(%q) = %v, want %v", rel, !want, want)
 		}
+	}
+}
+
+func TestSearchRejectsIncidentalMatches(t *testing.T) {
+	root := t.TempDir()
+	for i, body := range []string{
+		"The world's tallest buildings",
+		"Tallest [gallery](https://example.org/cedars) ![photo](images/cedars.jpg)",
+		"Tallest " + manyWords(31) + "cedars",
+		"cedars " + manyWords(100),
+	} {
+		r := run("q", day(i+1), body, "https://example.org/"+strconv.Itoa(i))
+		if i == 0 {
+			r.Citations[0].Title = "Tallest in the world"
+		}
+		writeRun(t, filepath.Join(root, strconv.Itoa(i)+".json"), r)
+	}
+	for _, query := range []string{"tallest cedars in the world", "tallest cedars"} {
+		if res := search(t, root, query, 10); len(res.Results) != 0 {
+			t.Errorf("%q: got %d unrelated pages", query, len(res.Results))
+		}
+	}
+}
+
+func TestSearchRanksCoverageBeforeBM25(t *testing.T) {
+	root := t.TempDir()
+	partial := run("q", day(2), "notes", "https://short.example/")
+	partial.Citations[0].Title = "Tallest cedars"
+	writeRun(t, filepath.Join(root, "partial.json"), partial)
+	full := run("q", day(1), "The world's tallest "+manyWords(30)+"cedars", "https://long.example/")
+	writeRun(t, filepath.Join(root, "full.json"), full)
+	res := search(t, root, "tallest cedar world", 10)
+	if len(res.Results) != 2 || res.Results[0].Best.Run.Path != "full.json" || res.Results[1].Best.Match.Coverage != 2.0/3 ||
+		!slices.Equal(res.Results[1].Best.Match.Missing, []string{"world"}) {
+		t.Fatalf("want full body match before partial title match, got %+v", res.Results)
 	}
 }

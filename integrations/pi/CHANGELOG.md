@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+- `research_kb` and `/research-kb` now label partial matches with their coverage and list missing terms when provided by drsh.
+
 ### Changed
 
 - The README's Use section explains how to set a PDF page target, enable report images and find the confirmation setting for runs Pi starts.
