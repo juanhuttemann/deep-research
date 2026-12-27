@@ -213,11 +213,14 @@ main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
 .runs a:hover::before { content: "▸"; color: var(--cyan); }
 .runs .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .runs .when { color: var(--dim); white-space: nowrap; }
+.runs .saved .when { max-width: 60%; white-space: normal; overflow-wrap: anywhere; }
+.runs .empty { overflow-wrap: anywhere; }
 .empty { padding: 8px 1ch; color: var(--dim); list-style: none; }
 .runs-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 2ch; }
 .run-filters { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 1ch; }
 .run-filters[hidden] { display: none; }
 .run-filters select { padding: 1px 1ch; }
+.runs-head .run-filters input { width: 16ch; max-width: 100%; }
 .runs-head h2 { flex: 1; }
 .runs-head input { width: 24ch; max-width: 50%; background: transparent; border: 1px solid var(--rule); border-radius: 0; padding: 1px 1ch; color: var(--fg); font: inherit; }
 .runs-head input:focus { outline: none; border-color: var(--cyan); }
@@ -241,6 +244,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
   .runs .stopped::before { align-self: start; }
   .runs .t { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; }
   .runs .when { grid-column: 2; white-space: normal; }
+  .runs .saved .when { max-width: none; }
 }
 
 /* ---- plan review ---- */

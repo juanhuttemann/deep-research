@@ -382,11 +382,12 @@ func isNonEmptyObjectArray(raw json.RawMessage) bool {
 	return true
 }
 
-// quality is a finished run's confidence and how many of its conclusions
+// quality is a finished run's model, confidence and how many of its conclusions
 // and recommendations the fact-check blocked, mirroring ui.QualityIn (web
 // stays decoupled from ui), with its depth tier and whether it ended with an
 // error, for a filter. blocked is nil without an analysis to count.
 type quality struct {
+	model      string
 	confidence string
 	blocked    *int
 	depth      string
@@ -431,6 +432,9 @@ func readQuality(r io.Reader) quality {
 
 func (q *quality) apply(key string, raw json.RawMessage) {
 	switch key {
+	case "model":
+		m, _ := decodeJSONString(raw)
+		q.model = strings.TrimSpace(m)
 	case "confidence":
 		c, _ := decodeJSONString(raw)
 		if c = strings.Join(strings.Fields(c), " "); len([]rune(c)) <= 20 {

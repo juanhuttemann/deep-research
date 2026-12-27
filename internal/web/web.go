@@ -714,6 +714,8 @@ type run struct {
 	// Replay marks a replay: one in the replay directory, which only compare
 	// lists, or one listed with the others, which the page does not delete.
 	Replay bool `json:"replay,omitempty"`
+	// Model is the model recorded by the finished run, if any.
+	Model string `json:"model,omitempty"`
 	// Confidence and Blocked are a finished run's confidence and the count
 	// of its conclusions and recommendations the fact-check blocked; absent
 	// where its .json does not say (instant runs, older runs, checkpoints).
@@ -757,7 +759,7 @@ func numberRuns(out []run) {
 // reports are the run history the page can open, so it keeps none of its own.
 // With q it lists only the finished runs holding every word of q, as
 // /resume's picker keeps them, searched over the whole directory before the
-// cut to 50: a filter in the page would never see a run past the cut. mode,
+// cut to 50: a filter in the page would never see a run past the cut. model, mode,
 // confidence, blocked and incomplete filter the same way (runFilter).
 func (s *Server) runs(w http.ResponseWriter, r *http.Request) {
 	filter, err := parseRunFilter(r.URL.Query(), s.RunFilters)

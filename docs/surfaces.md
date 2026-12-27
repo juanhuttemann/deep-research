@@ -164,10 +164,12 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
   name, and leaves the interrupted runs' list as it is, as its runs are not
   part of Recent runs.
 - **Filtering the past runs.** The page has filters beside its run search:
-  depth, confidence, blocked and incomplete (`runQuery`, the server's
-  `filterRuns` behind `/api/runs`). `/resume` has none: typing there already
-  matches the confidence and blocked count each row says, and `drsh list` has
-  all four as flags. `filters.spec.js` tests the page's.
+  model, depth, confidence, blocked and incomplete (`runQuery`, the server's
+  `filterRuns` behind `/api/runs`). Recent runs shows the recorded model
+  in each row when present. The model filter matches any part of that name
+  in any case. `/resume` has no filters. Typing there already matches the
+  confidence and blocked count each row says, and `drsh list` has all five
+  as flags. `filters.spec.js` tests the page.
 - **Opening the earlier run the plan's review names.** The terminal says how
   after the hint: in the session "Esc, then /resume to open it" (or "to
   continue it" for a stopped run), and from `drsh -p` the `drsh ask` or

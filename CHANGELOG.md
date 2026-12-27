@@ -8,6 +8,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 ### Added
 
 - In `drsh serve`, Compare shows recorded models in the picker and both selectors. Filter the picker by question, title, model or label.
+- Recent runs in `drsh serve` shows each recorded model and lets you filter by model name. `GET /api/runs` includes the model when present and accepts `model=` for case-insensitive substring matching.
 
 ### Fixed
 

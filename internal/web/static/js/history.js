@@ -19,21 +19,23 @@ function ago(iso) {
   if (s < 172800) return "yesterday";
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
-// The filters beside the search: two menus, by the parameter each sets, and
-// two switches.
+const RUN_TEXT = { q: "run-search", model: "run-model" };
 const RUN_MENUS = { mode: "run-mode", confidence: "run-confidence" };
 const RUN_SWITCHES = { blocked: "run-blocked", incomplete: "run-incomplete" };
 // runQuery is the search and filters as /api/runs takes them, "" for the
 // full list.
 function runQuery() {
-  const p = new URLSearchParams(), q = $("run-search").value.trim();
-  if (q) p.set("q", q);
+  const p = new URLSearchParams();
+  for (const [key, id] of Object.entries(RUN_TEXT)) {
+    const value = $(id).value.trim();
+    if (value) p.set(key, value);
+  }
   for (const [key, id] of Object.entries(RUN_MENUS)) if ($(id).value) p.set(key, $(id).value);
   for (const [key, id] of Object.entries(RUN_SWITCHES)) if ($(id).getAttribute("aria-pressed") === "true") p.set(key, "true");
   return p.toString();
 }
 function clearRunQuery() {
-  $("run-search").value = "";
+  for (const id of Object.values(RUN_TEXT)) $(id).value = "";
   for (const id of Object.values(RUN_MENUS)) $(id).value = "";
   for (const id of Object.values(RUN_SWITCHES)) $(id).setAttribute("aria-pressed", "false");
 }
@@ -57,8 +59,13 @@ async function loadRunFilters() {
 // nothing yet.
 function noRuns(query) {
   if (!query) return "No runs yet. Your reports will appear here.";
-  const p = new URLSearchParams(query), q = p.get("q");
+  const p = new URLSearchParams(query), q = p.get("q"), model = p.get("model");
   p.delete("q");
+  p.delete("model");
+  if (model) {
+    const search = q ? "match “" + q + "” and " : "";
+    return "No runs " + search + "use a model matching “" + model + "”" + (p.size ? " with these filters." : ".");
+  }
   if (!q) return "No runs match these filters.";
   return "No runs match \u201c" + q + "\u201d" + (p.size ? " with these filters." : ".");
 }
@@ -90,8 +97,12 @@ async function loadRuns() {
       // The run's headline when it has one; the file name read back otherwise.
       // The server numbers a question's several runs over the whole
       // directory, as /resume does; the list it sends is cut to 50.
+      const note = [ago(r.modified)];
+      if (r.number) note.push("run " + r.number);
+      if (r.model) note.push(r.model);
       const quality = qualityNote(r);
-      a.append(el("span", "t", r.title || runTitle(r.name)), el("span", "when", ago(r.modified) + (r.number ? " · run " + r.number : "") + (quality ? " · " + quality : "")));
+      if (quality) note.push(quality);
+      a.append(el("span", "t", r.title || runTitle(r.name)), el("span", "when", note.join(" · ")));
       const li = el("li", "saved");
       li.append(a);
       // A replay served from its own directory is listed as a run, and kept.
@@ -170,7 +181,7 @@ function drawFull(all) {
   stoppedRuns(all.filter(r => r.interrupted));
   $("run-search").hidden = $("run-filters").hidden = !all.length;
   // A search hidden with its box would go on filtering out of sight.
-  if (!all.length && ($("run-search").value || runQuery())) { clearRunQuery(); loadRuns(); }
+  if (!all.length && (Object.values(RUN_TEXT).some(id => $(id).value) || runQuery())) { clearRunQuery(); loadRuns(); }
 }
 // loadStopped redraws the interrupted runs from a full list while a search
 // holds the runs list.
@@ -184,7 +195,9 @@ async function loadStopped() {
 // The search runs as you type, a moment after the last key, so a word typed
 // fast asks the server once.
 let runsTimer = 0;
-$("run-search").addEventListener("input", () => { runsSeq++; clearTimeout(runsTimer); runsTimer = setTimeout(loadRuns, 150); });
+for (const id of Object.values(RUN_TEXT)) {
+  $(id).addEventListener("input", () => { runsSeq++; clearTimeout(runsTimer); runsTimer = setTimeout(loadRuns, 150); });
+}
 // A filter asks at once, taking along a search still waiting on its last key.
 function filterRuns() { clearTimeout(runsTimer); loadRuns(); }
 for (const id of Object.values(RUN_MENUS)) $(id).onchange = filterRuns;

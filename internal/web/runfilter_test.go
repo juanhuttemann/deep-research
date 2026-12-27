@@ -20,9 +20,9 @@ func newFilterServer(t *testing.T) string {
 	now := time.Now()
 	reports := fstest.MapFS{}
 	for i, r := range []struct{ name, fields string }{
-		{"deep-low", `"depth":"deep","confidence":"low","report":"r","analysis":{"conclusions":[{"statement":"a","blocked":"c1 contradicted"}]}`},
-		{"deep-high", `"depth":"deep","confidence":"high","report":"r","analysis":{"conclusions":[{"statement":"a"}]}`},
-		{"quick-failed", `"depth":"quick","confidence":"low","report":"r","error":"summarize: timed out"`},
+		{"deep-low", `"model":"Lab/Atlas-1","depth":"deep","confidence":"low","report":"r","analysis":{"conclusions":[{"statement":"a","blocked":"c1 contradicted"}]}`},
+		{"deep-high", `"model":"Lab/Atlas-2","depth":"deep","confidence":"high","report":"r","analysis":{"conclusions":[{"statement":"a"}]}`},
+		{"quick-failed", `"model":"Lab/Spruce","depth":"quick","confidence":"low","report":"r","error":"summarize: timed out"`},
 		{"instant", `"depth":"instant","confidence":"unchecked","report":"r","instant":true`},
 		{"instant-no-tier", `"depth":"","confidence":"unchecked","report":"r","instant":true`},
 		{"older", `"report":"r"`},
@@ -57,6 +57,12 @@ func TestRunsFilterFindsRunsPastTheCut(t *testing.T) {
 		query string
 		want  []string
 	}{
+		{"model=%20aTlAs%20", []string{"deep-low", "deep-high"}},
+		{"model=lab&mode=deep&confidence=low&blocked=true&q=deep", []string{"deep-low"}},
+		{"model=lab&incomplete=true", []string{"quick-failed"}},
+		{"model=atlas&incomplete=true", nil},
+		{"model=spruce&q=deep", nil},
+		{"model=atlas&confidence=unknown", nil},
 		{"mode=deep", []string{"deep-low", "deep-high"}},
 		{"mode=%20DEEP%20", []string{"deep-low", "deep-high"}},
 		{"mode=instant", []string{"instant", "instant-no-tier"}},
@@ -85,11 +91,11 @@ func TestRunsFilterFindsRunsPastTheCut(t *testing.T) {
 	}
 	// A filtered run still says its confidence and blocked count.
 	got := listRuns(t, url+"/api/runs?blocked=true")
-	if len(got) != 1 || got[0].Confidence != "low" || got[0].Blocked == nil || *got[0].Blocked != 1 {
-		t.Errorf("blocked run = %+v, want low confidence and 1 blocked", got)
+	if len(got) != 1 || got[0].Model != "Lab/Atlas-1" || got[0].Confidence != "low" || got[0].Blocked == nil || *got[0].Blocked != 1 {
+		t.Errorf("blocked run = %+v, want Lab/Atlas-1, low confidence and 1 blocked", got)
 	}
 	// Empty and false filters are none: the full list, its checkpoint too.
-	got = listRuns(t, url+"/api/runs?mode=&confidence=&blocked=&incomplete=false")
+	got = listRuns(t, url+"/api/runs?model=%20&mode=&confidence=&blocked=&incomplete=false")
 	if len(got) != 50 || !got[0].Interrupted {
 		t.Errorf("empty filters list %d runs, want the full list of 50", len(got))
 	}

@@ -26,14 +26,14 @@ const unknownConfidence = "unknown"
 
 // runFilter is what one listing asks for; the zero value keeps every run.
 type runFilter struct {
-	mode, confidence    string
-	blocked, incomplete bool
+	model, mode, confidence string
+	blocked, incomplete     bool
 }
 
 // parseRunFilter reads the filters of a listing. An unknown value is refused
 // rather than ignored: the whole list would read as if every run matched.
 func parseRunFilter(q url.Values, known RunFilters) (runFilter, error) {
-	var f runFilter
+	f := runFilter{model: strings.ToLower(strings.TrimSpace(q.Get("model")))}
 	var err error
 	if f.mode, err = choiceParam(q, "mode", known.Modes); err != nil {
 		return f, err
@@ -74,7 +74,8 @@ func boolParam(q url.Values, name string) (bool, error) {
 // that recorded no depth matches no mode: its tier is not guessed.
 func (f runFilter) keeps(q quality) bool {
 	switch {
-	case f.mode != "" && !strings.EqualFold(q.depth, f.mode),
+	case f.model != "" && !strings.Contains(strings.ToLower(q.model), f.model),
+		f.mode != "" && !strings.EqualFold(q.depth, f.mode),
 		f.confidence != "" && !strings.EqualFold(cmp.Or(q.confidence, unknownConfidence), f.confidence),
 		f.blocked && (q.blocked == nil || *q.blocked == 0),
 		f.incomplete && !q.incomplete:
@@ -99,13 +100,14 @@ func (s *Server) filterRuns(all []run, f runFilter) []run {
 	return out
 }
 
-// rate sets a finished run's confidence and blocked count from its .json,
+// rate sets a finished run's model, confidence and blocked count from its .json,
 // read once however often it is asked for.
 func (s *Server) rate(r *run) {
 	if r.Interrupted || r.quality != nil {
 		return
 	}
 	q := s.runQuality(r.Name)
+	r.Model = q.model
 	r.quality, r.Confidence, r.Blocked = &q, q.confidence, q.blocked
 }
 

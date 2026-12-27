@@ -1,4 +1,4 @@
-// Recent runs' filters: depth, confidence, blocked and incomplete, asked of
+// Recent runs' filters: model, depth, confidence, blocked and incomplete, asked of
 // the server, which filters every saved run. Hermetic: the page's requests
 // are answered here, with invented runs.
 import { test, expect } from "@playwright/test";
@@ -6,9 +6,9 @@ import { pageHTML, staticFile } from "./page.js";
 
 const now = new Date().toISOString();
 const values = { modes: ["quick", "standard", "deep", "instant"], confidences: ["high", "medium", "low", "unchecked", "unknown"] };
-const reef = { name: "reef.json", modified: now, title: "Reef growth", confidence: "low", blocked: 2, mode: "deep" };
+const reef = { name: "reef.json", modified: now, title: "Reef growth", model: "Lab/Atlas-1", number: 2, confidence: "low", blocked: 2, mode: "deep" };
 const dunes = { name: "dunes.json", modified: now, title: "Dune drift", confidence: "high", blocked: 0, mode: "deep" };
-const moss = { name: "moss.json", modified: now, title: "Moss on roofs", confidence: "low", mode: "quick", error: true };
+const moss = { name: "moss.json", modified: now, title: "Moss on roofs", model: "Lab/Spruce" + "x".repeat(80), confidence: "low", mode: "quick", error: true };
 const stopped = { name: "tides.ab12.partial.json", modified: now, interrupted: true };
 
 // serve answers as the server does; st.asked are the queries of the list,
@@ -35,6 +35,7 @@ async function serve(page) {
       if (st.hold && st.hold.query === p.toString()) await st.hold.until;
       if (!p.size) return route.fulfill({ json: [...st.stopped, ...st.runs] });
       return route.fulfill({ json: st.runs.filter(r => r.title.toLowerCase().includes(q) &&
+        (!p.get("model") || r.model?.toLowerCase().includes(p.get("model").toLowerCase())) &&
         (!p.get("mode") || r.mode === p.get("mode")) && (!p.get("confidence") || r.confidence === p.get("confidence")) &&
         (!p.get("blocked") || r.blocked > 0) && (!p.get("incomplete") || r.error)) });
     }
@@ -47,6 +48,7 @@ async function serve(page) {
   return st;
 }
 const titles = page => page.locator("#runs .saved .t");
+const model = page => page.locator("#run-model");
 const mode = page => page.getByRole("combobox", { name: "Depth" });
 const confidence = page => page.getByRole("combobox", { name: "Confidence" });
 const toggle = (page, name) => page.locator("#run-filters").getByRole("button", { name, exact: true });
@@ -74,6 +76,35 @@ test("each filter asks the server, alone, together and with the search", async (
   await expect(titles(page)).toHaveText(["Reef growth"]);
   // The interrupted runs' list is not filtered.
   await expect(page.locator("#stopped li")).toHaveCount(1);
+});
+
+test("the model is shown when recorded and filters with the search and switches", async ({ page }) => {
+  const st = await serve(page);
+  await expect(page.locator("#runs .when")).toHaveText([
+    "just now · run 2 · Lab/Atlas-1 · low confidence · 2 blocked",
+    "just now · high confidence",
+    "just now · " + moss.model + " · low confidence",
+  ]);
+  await model(page).fill(" LaB/ ");
+  await expect(titles(page)).toHaveText(["Reef growth", "Moss on roofs"]);
+  await model(page).fill("ATLAS");
+  await expect(titles(page)).toHaveText(["Reef growth"]);
+  await page.locator("#run-search").fill("reef");
+  await mode(page).selectOption("deep");
+  await confidence(page).selectOption("low");
+  await toggle(page, "blocked").click();
+  await expect.poll(() => st.asked.at(-1)).toBe("q=reef&model=ATLAS&mode=deep&confidence=low&blocked=true");
+  await expect(titles(page)).toHaveText(["Reef growth"]);
+  await toggle(page, "incomplete").click();
+  await expect(page.locator("#runs .empty")).toHaveText("No runs match “reef” and use a model matching “ATLAS” with these filters.");
+  await expect(page.locator("#stopped li")).toHaveCount(1);
+  await page.evaluate(() => show("home"));
+  await expect(model(page)).toHaveValue("");
+  await expect(titles(page)).toHaveCount(3);
+  await model(page).fill("missing");
+  await expect(page.locator("#runs .empty")).toHaveText("No runs use a model matching “missing”.");
+  await model(page).fill("");
+  await expect(titles(page)).toHaveCount(3);
 });
 
 test("an empty list says what was asked for", async ({ page }) => {
@@ -157,7 +188,10 @@ for (const width of [1280, 390]) {
   test(`the filters fit a ${width}px screen`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await serve(page);
-    for (const c of [mode(page), confidence(page), toggle(page, "blocked"), toggle(page, "incomplete")]) await expect(c).toBeVisible();
+    for (const c of [model(page), mode(page), confidence(page), toggle(page, "blocked"), toggle(page, "incomplete")]) await expect(c).toBeVisible();
+    for (const note of await page.locator("#runs .when").all()) {
+      expect(await note.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/filters-${width}.png`, fullPage: true });
   });
