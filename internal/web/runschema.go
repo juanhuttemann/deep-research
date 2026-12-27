@@ -26,7 +26,7 @@ const maxHeadBytes = 512 << 10
 
 // head is what a run's .json records ahead of its timestamp.
 type head struct {
-	title, question string
+	title, question, model string
 	// Compare needs the exact question and distinguishes a report from a failure notice.
 	rawQuestion, failure string
 	hasBody              bool
@@ -217,6 +217,8 @@ func (st *runHeadState) apply(key string, raw json.RawMessage) bool {
 		return st.applyQuestion(raw)
 	case "title":
 		return st.applyTitle(raw)
+	case "model":
+		st.model, _ = decodeJSONStringOrNull(raw)
 	case "timestamp":
 		return st.applyTimestamp(raw)
 	case "report":

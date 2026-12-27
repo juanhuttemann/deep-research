@@ -35,7 +35,36 @@ async function open(page, others, launched = [], reshape = formatOnly) {
   await page.goto("http://drsh.test/?run=tides.json");
   await expect(page.locator("#report")).toContainText("Barnacles first.");
 }
-const replay = { question: base.question, name: "replay/tides.json", modified: "2026-01-02T00:00:00Z", replay: true, number: 1 };
+const replay = { question: base.question, name: "replay/tides.json", modified: "2026-01-02T00:00:00Z", replay: true, number: 1, model: "maker/second" };
+
+test("Compare filters across fields and resets on reopening", async ({ page }) => {
+  const other = { name: "sand.json", question: "Where does sand move?", modified: replay.modified };
+  await open(page, [{ ...replay, title: "Rocky shores" }, other]);
+  const toggle = page.locator("#compare-btn"), filter = page.getByRole("searchbox", { name: "Filter reports" });
+  const choices = page.locator("#compare-list").getByRole("button");
+  await toggle.click();
+  await expect(choices).toHaveText([/^replay 1 · .+ · maker\/second · How do tide pools recover\?$/, /^report · .+ · Where does sand move\?$/]);
+  for (const id of ["#compare-left", "#compare-right"]) {
+    await expect(page.locator(id + " option")).toHaveText([/^this report · maker\/first · /, /^replay 1 · .+ · maker\/second · /, /^report · .+ · Where does sand move\?$/]);
+  }
+  await filter.fill("  ROCKY  tide  SECOND replay ");
+  await expect(choices).toHaveCount(1);
+  await expect(choices).toContainText("maker/second");
+  await filter.fill("sand second");
+  await expect(choices).toHaveCount(0);
+  await expect(page.locator("#compare-empty")).toBeVisible();
+  await toggle.click();
+  await toggle.click();
+  await expect(filter).toHaveValue("");
+  await expect(choices).toHaveCount(2);
+  await expect(page.locator("#compare-empty")).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await filter.fill("second");
+  await expect(choices).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await choices.click();
+  await expect(page.locator("#compare-right")).toHaveValue(replay.name);
+});
 
 test("two reports of a question are compared: their facts, then both side by side", async ({ page }) => {
   await open(page, [replay]);

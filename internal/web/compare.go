@@ -29,6 +29,7 @@ func IsReportName(name string) bool {
 type comparison struct {
 	run
 	Question string `json:"question"`
+	Model    string `json:"model,omitempty"`
 }
 
 // compare lists all other reports, newest first within each group of exact
@@ -111,7 +112,7 @@ func (s *Server) comparisons(dir, open string) ([]comparison, error) {
 	var out []comparison
 	for i, r := range runs {
 		if r.Name != open && heads[i].hasReport() {
-			out = append(out, comparison{run: r, Question: heads[i].rawQuestion})
+			out = append(out, comparison{run: r, Question: heads[i].rawQuestion, Model: heads[i].model})
 		}
 	}
 	return out, nil

@@ -636,9 +636,12 @@ full report address and `opened` says whether the browser opened it.
   ([`reshape`](#reshape)); **compare** with any other finished report with a
   body, including incomplete reports and replays (`drsh serve --reports <dir>/replay`
   for replays saved elsewhere). The picker lists exact question matches first,
-  then other questions, newest first within each group. Both selectors put the
-  open report first, followed by the same list. Each choice and each report
-  shows its question. The two reports appear side by side under a table of
+  then other questions, newest first within each group. Type in **Filter reports**
+  to narrow the picker. Each word must appear in the question, title, model
+  or label, ignoring case. Opening Compare clears the filter. Both selectors
+  put the open report first, followed by all candidates. The picker and both
+  selectors show each question and the model when recorded. The two reports
+  appear side by side with their questions under a table of
   each run's model, format,
   confidence, supported claims, sources, tokens, estimated cost (when either
   run's price was known) and time; **run again** puts the run's question, and

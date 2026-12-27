@@ -211,7 +211,9 @@ function askAgain(question) {
 $("again-btn").onclick = () => askAgain(meta.question);
 
 function reportURL(name) { return "/reports/" + name.split("/").map(encodeURIComponent).join("/"); }
-function compareLabel(r) { return (r.replay ? "replay" : "report") + (r.number ? " " + r.number : "") + " · " + ago(r.modified); }
+function compareLabel(r) {
+  return r.label + (r.model ? " · " + r.model : "");
+}
 // Both sides start with the open report, then follow the picker.
 let comparable = [];
 // The server orders exact matches first, including replays.
@@ -222,14 +224,17 @@ async function offerCompare(name, seq) {
   try { runs = JSON.parse(r.body) || []; } catch {}
   // Either side can be any of them: two replays are compared with each other
   // as well as with the report they came from.
-  comparable = [{ name, question: meta.question, label: "this report" }, ...runs.map(o => ({ ...o, label: compareLabel(o) }))];
+  comparable = [{ name, question: meta.question, model: meta.model, label: "this report" }, ...runs.map(o => ({
+    ...o, label: (o.replay ? "replay" : "report") + (o.number ? " " + o.number : "") + " · " + ago(o.modified)
+  }))];
   for (const id of ["compare-left", "compare-right"]) $(id).replaceChildren(...comparable.map(o => {
-    const op = el("option", "", o.question + " · " + o.label);
+    const op = el("option", "", compareLabel(o) + " · " + o.question);
     op.value = o.name;
     return op;
   }));
-  $("compare-list").replaceChildren(...runs.map(o => {
+  $("compare-list").replaceChildren(...comparable.slice(1).map(o => {
     const b = el("button"), li = el("li");
+    li.dataset.search = [o.question, o.title, o.model, o.label].join(" ").toLowerCase();
     b.type = "button";
     b.append(el("span", "t", compareLabel(o) + " · " + o.question));
     b.onclick = () => { $("compare-left").value = name; $("compare-right").value = o.name; showCompare(); };
@@ -238,7 +243,23 @@ async function offerCompare(name, seq) {
   }));
   $("compare-btn").hidden = !runs.length;
 }
-$("compare-btn").onclick = () => toggleTool("compare-btn", "compare-pick");
+function filterComparisons() {
+  const words = $("compare-search").value.toLowerCase().trim().split(/\s+/);
+  let matched = false;
+  for (const li of $("compare-list").children) {
+    li.hidden = !words.every(word => li.dataset.search.includes(word));
+    if (!li.hidden) matched = true;
+  }
+  $("compare-empty").hidden = matched;
+}
+$("compare-search").oninput = filterComparisons;
+$("compare-btn").onclick = () => {
+  toggleTool("compare-btn", "compare-pick");
+  if (!$("compare-pick").hidden) {
+    $("compare-search").value = "";
+    filterComparisons();
+  }
+};
 $("compare-left").onchange = $("compare-right").onchange = () => showCompare();
 $("compare-close").onclick = () => { $("compare").hidden = true; $("audit").hidden = false; };
 async function showCompare() {

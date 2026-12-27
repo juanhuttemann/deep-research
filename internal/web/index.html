@@ -240,6 +240,8 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
     </form>
     <div id="compare-pick" class="card report-tool" hidden>
       <p class="muted">Choose a report to compare with this one.</p>
+      <input type="search" id="compare-search" aria-label="Filter reports" placeholder="Filter reports" autocomplete="off" spellcheck="false">
+      <p id="compare-empty" class="muted" role="status" hidden>No reports match your filter.</p>
       <ul id="compare-list" class="runs"></ul>
     </div>
     <section id="compare" aria-label="Report comparison" hidden>

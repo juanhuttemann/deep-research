@@ -464,6 +464,8 @@ button.step:hover, button.step.open { text-decoration: underline; text-underline
 .report-tool { margin-top: 16px; }
 #compare .view-bar { gap: 8px 2ch; }
 #compare select { max-width: min(48ch, 80vw); }
+#compare-search { margin: 8px 1.5ch 0; width: calc(100% - 3ch); background: transparent; border: 1px solid var(--rule); border-radius: 0; padding: 3px 1ch; }
+#compare-search:focus { outline: none; border-color: var(--cyan); }
 #compare-list .t, .compare-question { white-space: pre-wrap; overflow-wrap: anywhere; }
 .report-tool > .muted { margin: 0; padding: 10px 1.5ch 0; }
 .report-tool .runs { padding: 4px 1.5ch 8px; }

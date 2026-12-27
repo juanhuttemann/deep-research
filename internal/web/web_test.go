@@ -2550,6 +2550,37 @@ func TestCompareAcrossQuestions(t *testing.T) {
 	}
 }
 
+func TestCompareRecordedModel(t *testing.T) {
+	fsys := fstest.MapFS{
+		"a.json":        {Data: []byte(`{"question":"Tides?","report":"One"}`)},
+		"b.json":        {Data: []byte(`{"question":"Tides?","report":"Two"}`)},
+		"replay/a.json": {Data: []byte(`{"question":"Tides?","timestamp":"2026-01-01T00:00:00Z","model":"maker/second","report":"Three"}`)},
+	}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "http://localhost/api/compare/a.json", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	New(context.Background(), fsys, nil).Handler().ServeHTTP(w, req)
+	var got []map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK || len(got) != 2 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	for _, candidate := range got {
+		model, present := candidate["model"]
+		switch candidate["name"] {
+		case "b.json":
+			if present {
+				t.Errorf("unexpected model for older report: %v", model)
+			}
+		case "replay/a.json":
+			if model != "maker/second" {
+				t.Errorf("replay model = %v", model)
+			}
+		default:
+			t.Errorf("unexpected candidate: %v", candidate)
+		}
+	}
+}
+
 func TestCompareRequiresBodyOnBothSides(t *testing.T) {
 	fsys := fstest.MapFS{}
 	for name, body := range map[string]string{"a.json": "Answer", "b.json": " ", "c.json": "", "d.json": "Answer"} {
