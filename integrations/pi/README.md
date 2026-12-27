@@ -56,8 +56,10 @@ starts for a quick lookup skips steps 1 and 2: see
 4. **Result.** The card shows confidence, then previews up to three supported
    claims followed by up to three unconfirmed claims. The card breaks down insufficient claims by cause, including
    unavailable checks and quotes missing from the cited page. Ctrl+O shows
-   every supported claim, followed by every unconfirmed claim with its saved reason. Pi answers from the report, with its
-   citations.
+   every supported claim, followed by every unconfirmed claim with its saved reason.
+   The card shows the PDF page count and, if you set `--pages`, the target.
+   When images are enabled, it shows how many were approved and lists their
+   captions, credits, licenses and files. Pi answers from the report, with its citations.
 
    ![The result of a run: complete, confidence medium, 32 claims supported, 2 contradicted and 1 insufficient, with three supported claims previewed, then the three unconfirmed ones and a blocked recommendation, the PDF's page count and the tokens used](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-result.png)
 

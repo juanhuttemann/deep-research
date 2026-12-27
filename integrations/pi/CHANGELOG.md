@@ -12,6 +12,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 - Use `/research --revisit` with repeated flags or comma-separated session references and capture IDs. Expand the result card to see how each page was read.
 
+### Changed
+
+- The README now explains the PDF page count and optional image summary on the result card.
+
 ## [0.28.0] - 2026-12-26
 
 ### Added
