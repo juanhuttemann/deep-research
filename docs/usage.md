@@ -145,11 +145,12 @@ prompts. Commands with an inline value work there (`/mode deep`,
 | `--answers JSON\|FILE\|-` | — | plan for these answers instead of asking (inline JSON, a file, or `-` for stdin) |
 | `--plan-only` | off | print the plan as JSON and stop ([Editing the plan](#editing-the-plan)) |
 | `--plan FILE` | — | run a saved plan; `-` reads stdin |
-| `--refine TEXT` | — | change the `--plan` plan as asked, print it and stop; not with `--resume`, `--replay` or `--trace` |
+| `--refine TEXT` | — | change the `--plan` plan as asked, print it and stop; not with `--resume`, `--resume-latest`, `--replay` or `--trace` |
 | `--domains LIST` | — | search only these sites ([below](#researching-only-your-own-sites)) |
 | `--revisit ID` | — | read again a page an earlier run saved, by [`drsh kb`](#kb) capture ID; up to 10 |
 | `--kb DIR` | `--reports` | where `--revisit` IDs are looked up |
 | `--resume CHECKPOINT` | — | continue an interrupted run ([below](#resuming-an-interrupted-run)) |
+| `--resume-latest` | off | continue the newest unlocked checkpoint in `--reports` ([below](#resuming-an-interrupted-run)) |
 | `--trace` | off | also write `<name>.trace.json` in the run's folder with the plan, every page and each prompt and output |
 | `--replay TRACE_OR_FOLDER` | — | re-run the model phases from a trace file or its run folder ([below](#replaying-a-run)) |
 | `--reports DIR` | `reports` | where the `.md`, `.pdf` and `.json` go |
@@ -163,7 +164,7 @@ A plan carries its settings, so `--plan` refuses `-p`, `--mode`,
 `--sources` (and `--depth`), `--topics`, `--no-follow-ups`, `--format`,
 `--words`, `--pages`, `--tables`, `--images`, `--domains`, `--revisit`,
 `--clarify`, `--clarify-only`, `--answers`, `--plan-only`, `--replay` and
-`--resume`. `--clarify-only` refuses `--plan-only`, `--answers` and
+`--resume` or `--resume-latest`. `--clarify-only` refuses `--plan-only`, `--answers` and
 `--replay`. Under `--jsonl`, the `--clarify-only`, `--plan-only` and
 `--refine` results are the `clarify` or `plan` event.
 
@@ -470,6 +471,11 @@ cancelled, failed or incomplete one keeps it and prints:
 checkpoint kept: reports/<name>.<id>.partial.json
 resume with: drsh --resume reports/<name>.<id>.partial.json (completed web searches are reused; the analysis and fact-check run again)
 ```
+
+To continue the most recently updated checkpoint in a directory, run
+`drsh --resume-latest --reports DIR` (default `reports`). It skips locked
+and unreadable checkpoints. If none qualify, it fails before loading
+configuration. Use either `--resume-latest` or `--resume CHECKPOINT`.
 
 A resume reuses the plan and finished searches, searches the rest live, and
 reruns every model phase with a fresh `run_timeout`. It refuses `-p`,

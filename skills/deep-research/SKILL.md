@@ -364,6 +364,10 @@ reports. Resume it; finished searches are not repeated:
 drsh --resume "$dir/<name>.<id>.partial.json" --jsonl --reports "$dir" > "$dir/events-resume.jsonl"
 ```
 
+To continue the newest readable, unlocked checkpoint in that directory,
+use `--resume-latest` in place of `--resume PATH`. Use the explicit path
+when resuming a specific run.
+
 An `incomplete` run whose `detail` names failed searches (`rate-limited`,
 `challenge`) also has a checkpoint. Search engines suspend a client for a
 few minutes, so a resume right away meets the same limits. Tell the user,

@@ -58,7 +58,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 
 	// A question is a flag on the root, not a subcommand: `drsh -p "..."`.
 	root.RunE = func(cmd *cobra.Command, _ []string) error {
-		if !slices.ContainsFunc([]string{"prompt", "replay", "plan", "plan-only", "clarify-only", "resume", "refine", "revisit", "kb"}, cmd.Flags().Changed) {
+		if !slices.ContainsFunc([]string{"prompt", "replay", "plan", "plan-only", "clarify-only", "resume", "resume-latest", "refine", "revisit", "kb"}, cmd.Flags().Changed) {
 			return bare(cmd, load)
 		}
 		// Closed after the done line, which the spool's copy needs too.
@@ -156,18 +156,21 @@ func New(load func() (Deps, error)) *cobra.Command {
 		root.MarkFlagsMutuallyExclusive("domains", other)
 	}
 	root.Flags().String("resume", "", "continue an interrupted run from its checkpoint (<reports>/*.partial.json), without searching again what it searched")
+	root.Flags().Bool("resume-latest", false, "resume the newest unlocked checkpoint in --reports")
+	root.MarkFlagsMutuallyExclusive("resume", "resume-latest")
 	// A checkpoint carries the question, the confirmed plan, its tier and
 	// budget, and the searches already made.
 	for _, other := range []string{"prompt", "replay", "plan", "plan-only", "mode", "sources", "depth", "domains",
 		"topics", "no-follow-ups", "format", "words", "pages", "tables", "images", "clarify", "clarify-only", "answers"} {
 		root.MarkFlagsMutuallyExclusive("resume", other)
+		root.MarkFlagsMutuallyExclusive("resume-latest", other)
 	}
 	refineFlag(root)
 	root.Flags().StringArray("revisit", nil, fmt.Sprintf("read again, live, a page an earlier run saved: a capture ID from drsh kb search (repeatable, up to %d)", ui.MaxRevisits))
 	root.Flags().String("kb", "", "folder the --revisit capture IDs are looked up in (default: --reports)")
 	// The pages are chosen for a new plan: one handed in, a checkpoint or
 	// a trace carries its own, and --clarify-only makes no plan.
-	for _, other := range []string{"plan", "resume", "replay", "clarify-only"} {
+	for _, other := range []string{"plan", "resume", "resume-latest", "replay", "clarify-only"} {
 		root.MarkFlagsMutuallyExclusive("revisit", other)
 	}
 
@@ -1135,6 +1138,16 @@ func runDeadline(d Deps) time.Duration {
 // every way a run can end, a config that does not load included, reaches the
 // done event.
 func research(cmd *cobra.Command, load func() (Deps, error)) (ui.RunResult, error) {
+	if latest, _ := cmd.Flags().GetBool("resume-latest"); latest {
+		dir, _ := cmd.Flags().GetString("reports")
+		path, err := latestCheckpoint(dir)
+		if err != nil {
+			return ui.RunResult{}, err
+		}
+		if err := cmd.Flags().Set("resume", path); err != nil {
+			return ui.RunResult{}, err
+		}
+	}
 	question, _ := cmd.Flags().GetString("prompt")
 	d, err := load()
 	if err != nil {
@@ -2439,7 +2452,7 @@ func checkStart(cmd *cobra.Command, d Deps, question string, st start) ([]ui.Rev
 func refineFlag(root *cobra.Command) {
 	root.Flags().String("refine", "", "change the --plan as asked, in words (\"cover quantized models too\"), print the new plan (as the plan event under --jsonl) and stop before the research")
 	// The change is to a plan not yet run: a trace's or a checkpoint's was.
-	for _, other := range []string{"replay", "resume", "trace"} {
+	for _, other := range []string{"replay", "resume", "resume-latest", "trace"} {
 		root.MarkFlagsMutuallyExclusive("refine", other)
 	}
 }

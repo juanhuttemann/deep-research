@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/juanhuttemann/deep-research/internal/replay"
 	"github.com/juanhuttemann/deep-research/internal/ui"
 )
 
@@ -57,6 +58,24 @@ func runArgument(cmd *cobra.Command, args []string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("no finished runs in %q", dir)
+}
+
+func latestCheckpoint(dir string) (string, error) {
+	runs, err := ui.Sessions(dir, replay.CheckpointLocked)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("looking for stopped runs in %q: %w", dir, err)
+	}
+	for _, run := range runs {
+		if !run.Interrupted {
+			continue
+		}
+		// A checkpoint can have a readable head and a truncated body.
+		// runStart reads it again under lock before using it.
+		if _, err := replay.Load(run.Path); err == nil {
+			return run.Path, nil
+		}
+	}
+	return "", fmt.Errorf("no stopped runs to resume in %q", dir)
 }
 
 // runFile leaves file arguments to the command's own reader. For a folder,

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
+	"github.com/juanhuttemann/deep-research/internal/replay"
 )
 
 func TestCommandsTakeRunFolder(t *testing.T) {
@@ -105,6 +107,84 @@ func TestLatestUsesFinishedSessionsInDefaultReports(t *testing.T) {
 	putFile(t, "reports", "helper.json", `{"question":"Plan?","plan":[]}`)
 	putFile(t, "reports", "broken.json", `{"question":"Broken?","timestamp":"2026-01-02T03:04:05Z",`)
 	checkLatest("Asked about last.", "/?run=older.json")
+}
+
+func TestResumeLatest(t *testing.T) {
+	for _, name := range []string{"newest", "newest locked"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			older := stopRunForCheckpoint(t, dir)
+			data, err := os.ReadFile(older)
+			if err != nil {
+				t.Fatal(err)
+			}
+			newer := putFile(t, dir, "newer.partial.json", string(data))
+			broken := putFile(t, dir, "broken.partial.json", `{"question":"Cut short?","plan":[{"name":"topic"}],`)
+			finished := putRun(t, dir, "finished.json")
+			for i, path := range []string{older, newer, broken, finished} {
+				at := time.Unix(1700000000, 0).Add(time.Duration(i) * time.Hour)
+				if err := os.Chtimes(path, at, at); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want, kept := newer, older
+			if name == "newest locked" {
+				lock, err := replay.LockExistingCheckpoint(newer)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer lock.Release()
+				want, kept = older, newer
+			}
+			out, err := runCLI(t, dir, stub{}, "--resume-latest", "--reports", dir, "--jsonl")
+			if err != nil || lastDone(t, out).Status != "complete" {
+				t.Fatalf("resume: %v, output %s", err, out)
+			}
+			if _, err := os.Stat(want); !os.IsNotExist(err) {
+				t.Errorf("resumed checkpoint %s should be gone, stat: %v", want, err)
+			}
+			wantKept(t, kept)
+			wantKept(t, broken)
+			wantKept(t, finished)
+		})
+	}
+}
+
+func TestResumeLatestFailsBeforeSettings(t *testing.T) {
+	dir := t.TempDir()
+	fail := func(want string, args ...string) {
+		t.Helper()
+		cmd := New(func() (Deps, error) { t.Fatal("loaded configuration"); return Deps{}, nil })
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(&bytes.Buffer{})
+		cmd.SetArgs(append([]string{"--resume-latest", "--jsonl"}, args...))
+		err := cmd.Execute()
+		wantRefused(t, err, want)
+		if done := lastDone(t, out.String()); done.Status != "failed" || done.Detail != err.Error() {
+			t.Errorf("done = %+v, want failed with %v", done, err)
+		}
+	}
+	for _, path := range []string{dir, filepath.Join(dir, "missing")} {
+		fail(fmt.Sprintf("no stopped runs to resume in %q", path), "--reports", path)
+	}
+	brokenDir := t.TempDir()
+	putFile(t, brokenDir, "broken.partial.json", `{"question":"Cut short?","plan":[{"name":"topic"}],`)
+	fail("no stopped runs to resume in", "--reports", brokenDir)
+	cp := stopRunForCheckpoint(t, dir)
+	lock, err := replay.LockExistingCheckpoint(cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Release()
+	fail("no stopped runs to resume in", "--reports", dir)
+	for _, flag := range []string{
+		"--resume=x.partial.json", "-p=q", "--plan=x", "--plan-only", "--replay=x", "--refine=x", "--revisit=x",
+		"--mode=deep", "--sources=1", "--depth=1", "--domains=example.org", "--topics=1", "--no-follow-ups",
+		"--format=brief", "--words=300", "--pages=1", "--tables=1", "--images=1", "--clarify=off", "--clarify-only", "--answers=x",
+	} {
+		fail("resume-latest", "--reports", dir, flag)
+	}
 }
 
 func TestRunSelectionFailsBeforeSettings(t *testing.T) {
