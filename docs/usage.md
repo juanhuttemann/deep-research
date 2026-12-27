@@ -1047,7 +1047,7 @@ One document on stdout; arrays are always present, unknowns `null`.
 `show` prints `{"kb": 1, "capture": {…}, "error": null}` with `id`,
 `short_id`, `path`, `artifact_sha256`, `url`, `canonical_url`, `title`,
 `search_query`, `status`, `cited`, `text_kind`, `text`, `text_sha256`,
-`reader` (`direct/3`, `direct-pdf/1`, `liteparse`, `firecrawl`,
+`reader` (`direct/3`, `direct-pdf/1`, `browser/1`, `liteparse`, `firecrawl`,
 `exa/search`, `exa/contents`, `tavily/search`, `tavily/extract` or `null`),
 `run`, `passages_available` and `passages` (`quote`, `located`, `verdict`,
 `claim`).
