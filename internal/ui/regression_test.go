@@ -8260,6 +8260,41 @@ func briefScreen(t *testing.T, width, rows int, note string) []string {
 	return lines
 }
 
+// A row that exactly filled the terminal lost its last character when
+// paintLocked reserved the last column. At 80 columns "[q] cancel" became
+// "[q] canc…", though frameLines alone still showed the whole hint.
+func TestBriefRowsFitPaintedWidth(t *testing.T) {
+	plan := PlanFor("Bridge mechanics", DepthModes[1], []SubTopic{
+		{Name: "Mechanics"}, {Name: "History"}, {Name: "Upkeep"},
+	}, 0)
+	note := PriorRunNote(PriorRun{Runs: 3, Stopped: true, Open: "Esc, then /resume to open it"}, time.Time{})
+	const settings = "depth standard follow-ups on format standard images off max sources 12 per sub-agent 4"
+	for width := 60; width <= 160; width++ {
+		var buf bytes.Buffer
+		r := liveRenderer(&buf, 24, width)
+		r.SetPriorNote(note)
+		r.RenderBrief(plan)
+		check := func(view string, want ...string) {
+			t.Helper()
+			screen := stripANSI(strings.Join(paintedRows(buf.String()), "\n"))
+			text := strings.Join(strings.Fields(screen), " ")
+			for _, part := range want {
+				if !strings.Contains(text, part) {
+					t.Errorf("%s at %d columns: missing %q in\n%s", view, width, part, screen)
+				}
+			}
+		}
+		check("brief", settings, note, "[enter] launch [p] refine (say what to change) [e] add [r] rename [x] delete [d] depth [f] follow-ups [t] format [i] images [q] cancel")
+
+		r.mode, r.clicks, r.showActivity = "tree", true, true
+		r.paintLocked(true)
+		check("live", "[a] hide activity [1-9] or click a topic to open it [click] a phase to see what it did [esc] cancel")
+		r.view.phase = "Plan"
+		r.paintLocked(true)
+		check("Plan", settings, strings.Join(strings.Fields(r.viewHints()), " "))
+	}
+}
+
 // The brief drew its note as one row, clipped at the screen's edge: a failed
 // image check never got to the part that says what to do about it.
 func TestBriefNoteWraps(t *testing.T) {
@@ -8269,7 +8304,7 @@ func TestBriefNoteWraps(t *testing.T) {
 		if !strings.Contains(screen, misreadNote) {
 			t.Errorf("%d columns: the note is not whole:\n%s", width, strings.Join(lines, "\n"))
 		}
-		if !strings.Contains(screen, "[enter] launch") || !strings.Contains(screen, "[q] canc") {
+		if !strings.Contains(screen, "[enter] launch") || !strings.Contains(screen, "[q] cancel") {
 			t.Errorf("%d columns: the key hints are gone:\n%s", width, strings.Join(lines, "\n"))
 		}
 	}
@@ -8287,7 +8322,7 @@ func TestBriefNoteLeavesRoomForKeys(t *testing.T) {
 	for note := 1; note <= whole+3; note++ {
 		lines := briefScreen(t, 80, bare+1+note+1, misreadNote)
 		screen := strings.Join(strings.Fields(strings.Join(lines, " ")), " ")
-		if !strings.Contains(screen, "[q] canc") {
+		if !strings.Contains(screen, "[q] cancel") {
 			t.Errorf("room for %d note rows: the key hints are gone:\n%s", note, strings.Join(lines, "\n"))
 		}
 		if got := strings.Contains(screen, misreadNote); got != (note >= whole) {

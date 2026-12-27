@@ -1056,8 +1056,8 @@ func (r *Renderer) briefFoot() []string {
 		return append(out, keys...)
 	}
 	out := []string{r.rule()}
-	// Wrapped, not clipped: its end says how to open the run.
-	for _, ln := range r.wrapNote(r.priorNote, r.width-2) {
+	// Leave two columns for the indent and one for paintLocked.
+	for _, ln := range r.wrapNote(r.priorNote, r.width-3) {
 		out = append(out, "  "+r.T.cyan(ln))
 	}
 	keys := append(r.briefKeyRows(), "")
@@ -1126,7 +1126,7 @@ func (r *Renderer) briefSettingsRows() []string {
 	var rows []string
 	row := ""
 	for _, group := range groups {
-		if row != "" && dispWidth(row+group) > r.width {
+		if row != "" && dispWidth(row+group) > r.width-1 {
 			rows = append(rows, row)
 			row = ""
 		}
@@ -1159,7 +1159,7 @@ func (r *Renderer) hintRows(s string) []string {
 	var rows []string
 	row := ""
 	for _, h := range strings.Split(s, "   ") {
-		if row != "" && r.width > 0 && dispWidth("  "+row+"   "+h) > r.width {
+		if row != "" && r.width > 0 && dispWidth("  "+row+"   "+h) > r.width-1 {
 			rows = append(rows, "  "+r.T.hints(row))
 			row = ""
 		}

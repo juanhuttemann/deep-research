@@ -9,6 +9,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 - In `drsh serve`, Compare shows recorded models in the picker and both selectors. Filter the picker by question, title, model or label.
 
+### Fixed
+
+- Terminal key hints, prior-run notes and plan settings now wrap before the last column, keeping `[q] cancel` complete at 80 columns.
+
 ## [0.81.0] - 2026-12-26
 
 ### Added
