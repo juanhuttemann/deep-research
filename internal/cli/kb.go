@@ -77,6 +77,7 @@ func kbCmd() *cobra.Command {
 	list.Flags().Int("limit", kbListLimit, fmt.Sprintf("most runs to list (1-%d)", kbMaxLimit))
 	list.Flags().String("state", "", "only runs in this state: "+strings.Join(kb.States, " | "))
 	list.Flags().StringP("query", "q", "", "only runs with all these words in the title or question (case-insensitive)")
+	list.Flags().String("model", "", "only runs with this substring in the model name (case-insensitive)")
 	list.Flags().String("mode", "", "only runs of this depth tier: "+strings.Join(depthTiers(), " | "))
 	list.Flags().String("confidence", "", "only runs with this confidence: "+strings.Join(listConfidences, " | "))
 	list.Flags().Bool("blocked", false, "only runs with conclusions or recommendations the fact-check did not approve")
@@ -219,6 +220,8 @@ func kbListFilter(cmd *cobra.Command) (kb.ListFilter, error) {
 	var f kb.ListFilter
 	query, _ := cmd.Flags().GetString("query")
 	f.Query = strings.TrimSpace(query)
+	model, _ := cmd.Flags().GetString("model")
+	f.Model = strings.TrimSpace(model)
 	f.Blocked, _ = cmd.Flags().GetBool("blocked")
 	var err error
 	if f.State, err = choiceFlag(cmd, "state", kb.States); err != nil {
@@ -235,7 +238,7 @@ func kbListFilter(cmd *cobra.Command) (kb.ListFilter, error) {
 func listFilterNote(f kb.ListFilter) string {
 	var on []string
 	for _, v := range []struct{ flag, value string }{
-		{"--state", f.State}, {"--query", ui.OneLine(f.Query)}, {"--mode", f.Depth}, {"--confidence", f.Confidence},
+		{"--state", f.State}, {"--query", ui.OneLine(f.Query)}, {"--model", ui.OneLine(f.Model)}, {"--mode", f.Depth}, {"--confidence", f.Confidence},
 	} {
 		if v.value != "" {
 			on = append(on, v.flag+" "+v.value)
@@ -689,7 +692,7 @@ type runHead struct {
 	ReshapedFrom                            *ui.ReshapeSource
 	// Read raw, so a value of another shape is left out, never a reason
 	// to skip the run: they are what a check shows of it, not what it is.
-	Depth, Confidence, Analysis json.RawMessage
+	Model, Depth, Confidence, Analysis json.RawMessage
 }
 
 type checkpointHead struct {
@@ -710,7 +713,7 @@ func readHead(r io.Reader, checkpoint bool) (kb.Head, error) {
 	var h runHead
 	fields := map[string]any{"question": &h.Question, "title": &h.Title, "report": &h.Report,
 		"error": &h.Error, "timestamp": &h.Timestamp, "version": &h.Version,
-		"reshaped_from": &h.ReshapedFrom, "depth": &h.Depth, "confidence": &h.Confidence, "analysis": &h.Analysis}
+		"reshaped_from": &h.ReshapedFrom, "model": &h.Model, "depth": &h.Depth, "confidence": &h.Confidence, "analysis": &h.Analysis}
 	capture := map[string]json.RawMessage{}
 	seen, mistyped, err := decodeHead(dec, metaOrder, fields, capture, "question", "report")
 	switch {
@@ -729,11 +732,19 @@ func readHead(r io.Reader, checkpoint bool) (kb.Head, error) {
 		return kb.Head{}, kb.Rejected(kb.SkipUnsupported, err)
 	}
 	out := kb.Head{Question: h.Question, Title: h.Title, RunDate: h.Timestamp, State: kb.StateComplete, Origin: originOf(h.ReshapedFrom),
-		Depth: depthIn(h.Depth), Confidence: ui.ConfidenceIn(h.Confidence), Blocked: ui.BlockedIn(h.Analysis)}
+		Model: modelIn(h.Model), Depth: depthIn(h.Depth), Confidence: ui.ConfidenceIn(h.Confidence), Blocked: ui.BlockedIn(h.Analysis)}
 	if h.Error != "" {
 		out.State = kb.StateFailed
 	}
 	return out, nil
+}
+
+func modelIn(raw json.RawMessage) string {
+	var model string
+	if json.Unmarshal(raw, &model) != nil {
+		return ""
+	}
+	return model
 }
 
 // depthIn is a run's saved depth tier, "" for one that is not a short

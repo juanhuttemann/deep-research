@@ -11,6 +11,7 @@ notice when a session starts. Versions before 0.3.0 are listed under
 ### Added
 
 - Use `/research --revisit` with repeated flags or comma-separated session references and capture IDs. Expand the result card to see how each page was read.
+- Filter saved runs by model name with `/research-kb list --model` or the `model` parameter of `research_kb` with `action: "list"`.
 
 ### Changed
 

@@ -18,6 +18,7 @@ type ListFilter struct {
 	// Query's words must each appear in the run's title or question,
 	// ignoring case.
 	Query string
+	Model string // case-insensitive substring of the recorded model name
 	// Depth is the run's tier. A run that recorded none matches no tier:
 	// it is not guessed.
 	Depth      string
@@ -34,6 +35,7 @@ func (f ListFilter) keeps(h Head, words []string) bool {
 	}
 	switch {
 	case f.State != "" && h.State != f.State,
+		f.Model != "" && !strings.Contains(strings.ToLower(h.Model), strings.ToLower(f.Model)),
 		f.Depth != "" && !strings.EqualFold(h.Depth, f.Depth),
 		f.Confidence != "" && !strings.EqualFold(confidence, f.Confidence),
 		f.Blocked && (h.Blocked == nil || *h.Blocked == 0):

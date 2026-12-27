@@ -238,6 +238,10 @@ prompts for a single run.
   - `--blocked` selects runs with a conclusion or recommendation the
     fact-check did not approve. In the tool, set `blocked` to `true`.
 
+  With an up-to-date drsh, `--model NAME` (tool parameter `model`) also
+  matches any part of the saved model name, ignoring case. It leaves out
+  runs without a recorded model. If drsh rejects the flag, run `drsh update`.
+
   For example, `/research-kb list -q "ice blue" --mode deep --confidence low --blocked`
   lists deep runs that match both words, have low confidence and have a
   blocked conclusion or recommendation.

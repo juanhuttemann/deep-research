@@ -116,8 +116,8 @@ func TestKBListSaysWhyItIsEmpty(t *testing.T) {
 	check("no saved runs in " + root + ", but 1 file(s) could not be read")
 	writeJSON(t, filepath.Join(root, "a.json"), sidecar())
 	check("no failed runs in "+root+" (1 in other states), but 1 file(s) could not be read", "--state", "failed")
-	check("no matching runs in "+root+" (only --state complete, --query basalt, --mode deep, --confidence low, --blocked; 1 saved), but 1 file(s) could not be read",
-		"--state", "complete", "-q", " basalt ", "--mode", "deep", "--confidence", "low", "--blocked")
+	check("no matching runs in "+root+" (only --state complete, --query basalt, --model Atlas, --mode deep, --confidence low, --blocked; 1 saved), but 1 file(s) could not be read",
+		"--state", "complete", "-q", " basalt ", "--model", " Atlas ", "--mode", "deep", "--confidence", "low", "--blocked")
 }
 
 // A usage error prints no JSON, and an unset shell variable as the state,
@@ -134,12 +134,32 @@ func TestKBListRefusesBadFlags(t *testing.T) {
 	}
 }
 
+func TestKBListModel(t *testing.T) {
+	root := t.TempDir()
+	m := sidecar()
+	m.Model = "vendor/Atlas-2"
+	writeJSON(t, filepath.Join(root, "a.json"), m)
+	writeJSON(t, filepath.Join(root, "b.json"), sidecar())
+	writeJSON(t, filepath.Join(root, "c.abc1.partial.json"),
+		map[string]any{"version": 1, "question": "What is slate?", "plan": []any{map[string]any{"title": "x"}}})
+
+	res, raw := kbListJSON(t, "--reports", root)
+	if res.Total != 3 || strings.Count(string(raw["runs"]), `"model":`) != 1 ||
+		res.Runs[1].Model == nil || *res.Runs[1].Model != m.Model {
+		t.Fatalf("kb list model metadata = %s", raw["runs"])
+	}
+	out, _, err := kbRun(t, "list", "--reports", root, "--model", "TLAs")
+	if err != nil || !strings.Contains(out, "a.json") || strings.Contains(out, "b.json") || strings.Contains(out, "partial.json") {
+		t.Fatalf("kb list --model TLAs = %q (%v)", out, err)
+	}
+}
+
 // kb list took only --state: in a folder of more runs than --limit allows,
 // those on a topic, of a tier or with blocked claims could not be found.
 func TestKBListFilters(t *testing.T) {
 	root := t.TempDir()
 	m := judged()
-	m.Depth, m.Confidence = "deep", "low"
+	m.Model, m.Depth, m.Confidence = "vendor/Atlas-2", "deep", "low"
 	writeJSON(t, filepath.Join(root, "old.json"), m)
 	m = sidecar()
 	m.Timestamp, m.Depth, m.Confidence = m.Timestamp.AddDate(0, 0, 1), "standard", "high"
@@ -158,13 +178,16 @@ func TestKBListFilters(t *testing.T) {
 		{[]string{"-q", "GLACIAL carve"}, "new.json old.json", 2},
 		{[]string{"--query", "glaciers", "--limit", "1"}, "new.json", 2},
 		{[]string{"--query", ""}, "s.abc1.partial.json instant.json new.json old.json", 4},
+		{[]string{"--model", " TLAs "}, "old.json", 1},
+		{[]string{"--model", "atlas", "--state", "stopped"}, "", 0},
+		{[]string{"--model", "atlas", "--confidence", "high"}, "", 0},
 		{[]string{"--mode", "Deep"}, "old.json", 1},
 		{[]string{"--mode", "instant"}, "instant.json", 1},
 		{[]string{"--confidence", "unchecked"}, "instant.json", 1},
 		{[]string{"--confidence", "unknown"}, "s.abc1.partial.json", 1},
 		{[]string{"--blocked"}, "old.json", 1},
 		{[]string{"--state", "stopped", "-q", "slate"}, "s.abc1.partial.json", 1},
-		{[]string{"--state", "complete", "-q", "fjords", "--mode", "deep", "--confidence", "low", "--blocked"}, "old.json", 1},
+		{[]string{"--state", "complete", "-q", "fjords", "--model", "atlas", "--mode", "deep", "--confidence", "low", "--blocked"}, "old.json", 1},
 		{[]string{"--state", "failed", "--blocked"}, "", 0},
 	} {
 		res, raw := kbListJSON(t, append([]string{"--reports", root}, tc.args...)...)

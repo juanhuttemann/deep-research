@@ -2776,6 +2776,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			id: Type.Optional(Type.String({ description: "For show: a capture's id as a search gave it (r1, r2, …)." })),
 			limit: Type.Optional(Type.Integer({ minimum: 1, maximum: listLimit, description: "For search: most pages to list (default 10). For list: most runs (default 20)." })),
 			state: Type.Optional(StringEnum(runStates, { description: "For list: only runs in this state. failed: saved with an error, its report incomplete; stopped: interrupted before its report." })),
+			model: Type.Optional(Type.String({ description: "For list: only runs whose saved model name contains this text, ignoring case." })),
 			mode: Type.Optional(StringEnum(runModes, { description: "For list: only runs of this depth." })),
 			confidence: Type.Optional(StringEnum(runConfidences, { description: "For list: only runs with this confidence. unchecked means instant, unknown means no confidence was recorded." })),
 			blocked: Type.Optional(Type.Boolean({ description: "For list: true for runs with a conclusion or recommendation the fact-check did not approve." })),
@@ -2797,7 +2798,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			} else if (params.action === "list") {
 				r = {
 					action: "list", state: params.state as RunState | undefined, limit: params.limit,
-					query: params.query, blocked: params.blocked,
+					query: params.query, model: params.model, blocked: params.blocked,
 					mode: params.mode as KBList["mode"], confidence: params.confidence as KBList["confidence"],
 				};
 			} else {
@@ -2809,7 +2810,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		},
 	});
 
-	const kbUsage = "/research-kb [--domains LIST] [--cited] [--full-text] <query>, /research-kb show <id>, /research-kb check <question>, or /research-kb list [--state complete|failed|stopped] [--limit N] [--query TEXT or -q TEXT] [--mode TIER] [--confidence LEVEL] [--blocked]";
+	const kbUsage = "/research-kb [--domains LIST] [--cited] [--full-text] <query>, /research-kb show <id>, /research-kb check <question>, or /research-kb list [--state complete|failed|stopped] [--limit N] [--query TEXT or -q TEXT] [--model NAME] [--mode TIER] [--confidence LEVEL] [--blocked]";
 	pi.registerCommand("research-kb", {
 		description: kbUsage,
 		handler: async (args, ctx) => {

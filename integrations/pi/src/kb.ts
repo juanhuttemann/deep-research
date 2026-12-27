@@ -30,6 +30,7 @@ export type KBList = {
 	state?: RunState;
 	limit?: number;
 	query?: string;
+	model?: string;
 	mode?: (typeof runModes)[number];
 	confidence?: (typeof runConfidences)[number];
 	blocked?: boolean;
@@ -48,6 +49,7 @@ export function kbArgs(r: KBRequest, root: string): string[] {
 		const args = ["kb", "list", `--reports=${root}`, "--json"];
 		if (r.state) args.push(`--state=${r.state}`);
 		if (r.query?.trim()) args.push(`--query=${r.query.trim()}`);
+		if (r.model?.trim()) args.push(`--model=${r.model.trim()}`);
 		if (r.mode) args.push(`--mode=${r.mode}`);
 		if (r.confidence) args.push(`--confidence=${r.confidence}`);
 		if (r.blocked) args.push("--blocked");
@@ -115,7 +117,7 @@ export function parseSearch(input: string): KBSearch {
 	return r;
 }
 
-const listOptions = "the options are --state, --limit, --query (-q), --mode, --confidence and --blocked (to search for the word, /research-kb -- list)";
+const listOptions = "the options are --state, --limit, --query (-q), --model, --mode, --confidence and --blocked (to search for the word, /research-kb -- list)";
 
 function listChoice<T extends string>(name: string, value: string, choices: readonly T[]): T {
 	const choice = choices.find((s) => s === value.toLowerCase());
@@ -141,6 +143,9 @@ export function parseList(input: string): KBList | undefined {
 			query = (quote ? query.slice(0, -1) : query).trim();
 			if (!query) throw new Error(`${name} needs words to look for`);
 			r.query = query;
+		} else if (name === "--model") {
+			if (!value.trim()) throw new Error("--model needs a model name or part of one");
+			r.model = value.trim();
 		} else if (name === "--blocked") {
 			const on = joined === undefined && !value ? "true" : parseBool(value);
 			if (!on) throw new Error("--blocked needs true or false");
@@ -231,6 +236,7 @@ export type Asked = {
 	title: string | null;
 	run_date: string | null;
 	state: RunState;
+	model?: string | null;
 	depth?: string | null;
 	confidence?: string | null;
 	blocked?: number | null;
@@ -256,6 +262,9 @@ export function readKB<T extends Answer>(r: PlainResult, action: KBRequest["acti
 		throw new Error(`this drsh cannot list saved runs: run \`drsh update\` (drsh ${listNeeds} or newer).`);
 	}
 	const stdout = r.stdout.trim();
+	if (action === "list" && r.code !== 0 && stdout === "" && /unknown flag: --model\b/.test(r.stderr)) {
+		throw new Error("this drsh cannot filter saved runs by model: run `drsh update`, or list without --model.");
+	}
 	if (action === "list" && r.code !== 0 && stdout === "" && /unknown flag: --(query|mode|confidence|blocked)\b/.test(r.stderr)) {
 		throw new Error("this drsh cannot filter saved runs by query, mode, confidence or blocked claims: run `drsh update` (drsh 0.78.0 or newer), or list without these filters.");
 	}
@@ -317,6 +326,7 @@ const wholeAsked = (r: unknown) =>
 	wholeRun(r) &&
 	states.has((r as Asked).state) &&
 	((r as Asked).run_date === null || typeof (r as Asked).run_date === "string") &&
+	optional((r as Asked).model, isString) &&
 	optional((r as Asked).depth, isString) &&
 	optional((r as Asked).confidence, isString) &&
 	optional((r as Asked).blocked, wholeCount);

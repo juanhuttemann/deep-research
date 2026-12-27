@@ -927,7 +927,7 @@ drsh kb search "attention mechanism" [--domains arxiv.org,github.com] [--cited] 
 drsh kb show <capture-id> [--reports DIR] [--json]
 drsh kb check "<question>" [--limit 10] [--reports DIR] [--json]
 drsh kb list [--state complete|failed|stopped] [--limit 20] [--reports DIR] [--json]
-drsh kb list [-q "words"] [--mode TIER] [--confidence LEVEL] [--blocked]
+drsh kb list [-q "words"] [--model NAME] [--mode TIER] [--confidence LEVEL] [--blocked]
 ```
 
 Searches the pages saved runs kept, and lists the runs, in the reports
@@ -963,6 +963,8 @@ network.
   - `--state STATE`: `complete`, `failed` or `stopped`.
   - `--query`, `-q TEXT`: every word appears in the title or question,
     ignoring case.
+  - `--model NAME`: the recorded model name contains NAME, ignoring case.
+    Runs without a recorded model, including checkpoints, are left out.
   - `--mode TIER`: `quick`, `standard`, `deep` or `instant`. Runs that
     recorded no tier, stopped ones included, are left out.
   - `--confidence LEVEL`: `high`, `medium`, `low`, `unchecked` (instant runs)
@@ -1011,12 +1013,12 @@ One document on stdout; arrays are always present, unknowns `null`.
 
 `check` prints `{"kb": 1, "question": "…", "root": "reports", "runs":
 [{"path": "…", "question": "…", "title": "…", "run_date": "…", "state":
-"complete", "depth": "standard", "confidence": "high", "blocked": 2}],
+"complete", "model": "vendor/atlas", "depth": "standard", "confidence": "high", "blocked": 2}],
 "total": 1, "related": […], "skipped": […], "unread": 0, "error": null}`.
 
 `list` prints `{"kb": 1, "root": "reports", "runs": […], "total": 1,
 "skipped": […], "unread": 0, "error": null}`, its `runs` with the same fields
-as `check`'s. `total` counts the runs that match the filters, before
+as `check`'s. Both omit `model` when the run recorded none. `total` counts the runs that match the filters, before
 `--limit`; `skipped` and `unread` cover the whole folder, whatever the
 filters.
 

@@ -8,6 +8,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 ### Added
 
 - Pi's `/research` now accepts `--revisit` with session references and capture IDs and shows each page's outcome on the expanded result card.
+- Filter saved runs by model name with `drsh kb list --model`. The JSON output of `kb list` and `kb check` includes the model when recorded.
 
 ### Changed
 

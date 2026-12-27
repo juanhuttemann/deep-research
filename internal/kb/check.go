@@ -36,6 +36,8 @@ type Head struct {
 	State   string
 	// Origin is Record's: one run of each is listed.
 	Origin string
+	// Model is the recorded model name, empty when absent.
+	Model string
 	// Depth, Confidence and Blocked are what the run's .json says of its
 	// tier, its confidence and how many of its conclusions and
 	// recommendations the fact-check blocked; ""/nil where it does not say
@@ -77,6 +79,7 @@ type Asked struct {
 	Title    *string    `json:"title"`
 	RunDate  *time.Time `json:"run_date"`
 	State    string     `json:"state"`
+	Model    *string    `json:"model,omitempty"`
 	// Depth and Confidence are null where the run's file does not say.
 	Depth      *string `json:"depth"`
 	Confidence *string `json:"confidence"`
@@ -318,7 +321,7 @@ func headSkip(err error) string {
 
 func asked(rel string, h Head) Asked {
 	out := Asked{Path: rel, Question: h.Question, Title: optional(h.Title), State: h.State,
-		Depth: optional(h.Depth), Confidence: optional(h.Confidence), Blocked: h.Blocked}
+		Model: optional(h.Model), Depth: optional(h.Depth), Confidence: optional(h.Confidence), Blocked: h.Blocked}
 	out.RunDate = datePtr(h.RunDate)
 	return out
 }

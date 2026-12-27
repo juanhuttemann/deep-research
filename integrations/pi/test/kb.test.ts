@@ -340,6 +340,8 @@ test("list filters travel together, and omitted filters need no new drsh flags",
 	assert.throws(() => parseList('list -q "ice blue'), /closing quote/);
 	assert.deepEqual(parseList("list --blocked --query=ice blue --mode=deep --confidence low"), filters);
 	assert.deepEqual(kbArgs(filters, "/runs"), ["kb", "list", "--reports=/runs", "--json", "--query=ice blue", "--mode=deep", "--confidence=low", "--blocked", "--limit=20"]);
+	assert.deepEqual(parseList("list --model=Atlas"), { action: "list", model: "Atlas" });
+	assert.deepEqual(kbArgs({ action: "list", model: "  " }, "/runs"), kbArgs({ action: "list" }, "/runs"));
 	assert.deepEqual(kbArgs(parseList("list --blocked=false")!, "/runs"), kbArgs({ action: "list" }, "/runs"));
 	for (const flag of ["query", "mode", "confidence", "blocked"]) {
 		const error = { stdout: "", stderr: `Error: unknown flag: --${flag}`, code: 1, aborted: false };
