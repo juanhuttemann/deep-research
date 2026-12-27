@@ -670,7 +670,9 @@ full report address and `opened` says whether the browser opened it.
   claims, sources, tokens, estimated cost (when either run's price was known)
   and time. **Blocked** counts conclusions and recommendations the fact-check
   blocked. Compare shows – for this count on instant runs or runs without an
-  analysis, and for the date when the run has no timestamp.
+  analysis, and for the date when the run has no timestamp. Use **citations** in
+  Compare to show or hide inline source links in both reports; the choice stays
+  synced with Reading view.
   **run again** puts the run's question, and
   its sites if it was limited to some, back on the start screen to launch or
   edit. Depth and the other settings stay as the start screen has them.

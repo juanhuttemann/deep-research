@@ -292,3 +292,119 @@ test("a report written to a page target is compared by it", async ({ page }) => 
     saved["replay/tides.json"] = before;
   }
 });
+
+test("opening Compare with citations on loads ?citations=1, toggles both sides in sync with Reading view, and drops stale responses", async ({ page }) => {
+  const asked = [];
+  let hold = false, release = null;
+  const rev = {
+    html: "<p>Barnacles first.</p>",
+    cited: "<p>Barnacles first<span class=\"source-group\"> (<a href=\"https://tides.example/barnacles\">Barnacles</a>)</span>.</p>",
+  };
+  const reports = {
+    "tides.json": {
+      plain: "<p>Barnacles first.</p>",
+      cited: "<p>Barnacles first (<a href=\"https://tides.example/barnacles\" onclick=\"window.pwned=1\">Barnacles</a>, <a href=\"javascript:window.pwned=1\">bad</a>).</p>",
+    },
+    "replay/tides.json": {
+      plain: "<p>Limpets first.</p>",
+      cited: "<p>Limpets first (<a href=\"https://tides.example/limpets\">Limpets</a>).</p>",
+    },
+  };
+  await page.addInitScript(() => localStorage.setItem("citations", "1"));
+  await page.route("**/*", async route => {
+    const u = new URL(route.request().url()), path = decodeURIComponent(u.pathname);
+    if (u.host !== "drsh.test") return route.abort();
+    if (u.pathname.startsWith("/static/")) return route.fulfill(staticFile(u.pathname));
+    if (path === "/") return route.fulfill({ contentType: "text/html", body: pageHTML });
+    if (path === "/api/info") return route.fulfill({ json: {} });
+    if (path === "/api/runs") return route.fulfill({ json: [] });
+    if (path === "/api/compare/tides.json") return route.fulfill({ json: [replay] });
+    if (path === "/api/revision/tides.json") return route.fulfill({ json: rev });
+    if (path.startsWith("/api/report/") && reports[path.slice(12)]) {
+      const name = path.slice(12), citations = u.searchParams.get("citations") === "1";
+      asked.push(name + u.search);
+      if (hold && !citations && name === "tides.json") await new Promise(r => { release = r; });
+      return route.fulfill({ contentType: "text/html", body: reports[name][citations ? "cited" : "plain"] });
+    }
+    if (path.startsWith("/reports/") && saved[path.slice(9)]) return route.fulfill({ json: saved[path.slice(9)] });
+    return route.fulfill({ status: 404, body: "" });
+  });
+
+  await page.goto("http://drsh.test/?run=tides.json");
+  await expect(page.locator("#report a")).toHaveCount(1);
+  await expect(page.locator("#cite")).toHaveAttribute("aria-pressed", "true");
+
+  await page.locator("#compare-btn").click();
+  await page.locator("#compare-list button").click();
+  const [left, right] = [page.locator("#compare-reports article").nth(0), page.locator("#compare-reports article").nth(1)];
+  const citeBtn = page.locator("#compare-cite");
+  await expect(citeBtn).toBeVisible();
+  await expect(citeBtn).toHaveAttribute("aria-pressed", "true");
+  expect(asked).toEqual(["tides.json?citations=1", "replay/tides.json?citations=1"]);
+  await expect(left.locator("a")).toHaveCount(1);
+  await expect(left.locator("a")).toHaveAttribute("href", "https://tides.example/barnacles");
+  await expect(left.locator("a")).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(left.locator("a")).toHaveAttribute("target", "_blank");
+  expect(await left.locator("a").getAttribute("onclick")).toBeNull();
+  await expect(left).toContainText("Barnacles first (Barnacles, bad).");
+  await expect(right.locator("a")).toHaveCount(1);
+  await expect(right.locator("a")).toHaveAttribute("href", "https://tides.example/limpets");
+  expect(await page.evaluate(() => window.pwned)).toBeUndefined();
+
+  // Rapidly toggling citations off then back on drops the stale uncited response.
+  asked.length = 0;
+  hold = true;
+  await citeBtn.click();
+  await expect.poll(() => !!release).toBe(true);
+  await expect(citeBtn).toHaveAttribute("aria-pressed", "false");
+  await citeBtn.click();
+  await expect(citeBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(left.locator("a")).toHaveCount(1);
+  await expect(right.locator("a")).toHaveCount(1);
+  release();
+  await expect(left.locator("a")).toHaveCount(1);
+  await expect(right.locator("a")).toHaveCount(1);
+  expect(asked).toEqual(["tides.json", "replay/tides.json", "tides.json?citations=1", "replay/tides.json?citations=1"]);
+
+  // Turning citations off in Compare updates both sides, localStorage, and Reading view.
+  hold = false;
+  asked.length = 0;
+  await citeBtn.click();
+  await expect(citeBtn).toHaveAttribute("aria-pressed", "false");
+  await expect(left).toContainText("Barnacles first.");
+  await expect(left.locator("a")).toHaveCount(0);
+  await expect(right).toContainText("Limpets first.");
+  await expect(right.locator("a")).toHaveCount(0);
+  expect(asked).toEqual(["tides.json", "replay/tides.json"]);
+  expect(await page.evaluate(() => localStorage.getItem("citations"))).toBe("0");
+
+  await page.locator("#compare-close").click();
+  await expect(page.locator("#cite")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#report a")).toHaveCount(0);
+
+  // Turning citations on in Reading view applies when Compare opens next.
+  await page.locator("#cite").click();
+  asked.length = 0;
+  await page.locator("#compare-btn").click();
+  await page.locator("#compare-list button").click();
+  await expect(citeBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(left.locator("a")).toHaveCount(1);
+  await expect(right.locator("a")).toHaveCount(1);
+  expect(asked).toEqual(["tides.json?citations=1", "replay/tides.json?citations=1"]);
+});
+
+test("Compare hides its citations button when neither side has a report body", async ({ page }) => {
+  const noReport = { ...replay, name: "replay/empty.json" };
+  saved[noReport.name] = { ...saved[replay.name], report: "" };
+  try {
+    await open(page, [noReport]);
+    await page.locator("#compare-btn").click();
+    await page.locator("#compare-list button").click();
+    await page.locator("#compare-left").selectOption(noReport.name);
+    await expect(page.locator("#compare-reports article")).toHaveCount(2);
+    await expect(page.locator("#compare-reports")).toContainText("This run has no report.");
+    await expect(page.locator("#compare-cite")).toBeHidden();
+  } finally {
+    delete saved[noReport.name];
+  }
+});

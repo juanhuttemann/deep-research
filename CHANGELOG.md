@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- In `drsh serve`, Compare now has a `citations` toggle to show or hide inline source links in both compared reports, synced with Reading view.
+
 ## [0.86.0] - 2026-12-27
 
 - Added the `/docs/fact-checking/` guide on `drsh.app` explaining how the fact-check works, what each verdict means, how to inspect the audit and its known limits, and shortened the architecture doc section to a summary and link.

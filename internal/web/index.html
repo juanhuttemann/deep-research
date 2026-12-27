@@ -249,6 +249,7 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
       <div class="view-bar">
         <label class="field">left <select id="compare-left"></select></label>
         <label class="field">right <select id="compare-right"></select></label>
+        <button id="compare-cite" class="btn sm ghost" type="button" aria-pressed="false" title="Show the reports' links to their sources in the text" hidden>citations</button>
         <button id="compare-close" class="btn sm" type="button">back to the report</button>
       </div>
       <p id="compare-msg" class="form-msg" role="alert"></p>

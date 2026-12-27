@@ -154,10 +154,10 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
   `audit.spec.js` tests the page's.
 - **Citations.** Neither surface gives a citation a row of its own. The
   read's green dot already says the page was kept.
-- **Source links in the report.** The page's reading view leaves them out
-  until its "citations" button shows them. The terminal has no such switch:
-  it prints the report once, as its Markdown has it, every link with its
-  address. `citations.spec.js` tests the page's.
+- **Source links in the report.** The page's reading view and Compare leave
+  them out until their "citations" button shows them. The terminal has no such
+  switch: it prints the report once, as its Markdown has it, every link with
+  its address. `citations.spec.js` and `compare.spec.js` test the page's.
 - **What a run search reads.** `/resume` matches each run's question and
   its time and number, and lists stopped runs among the rest. The page's
   search matches the headline the list shows, the question and the file
@@ -199,7 +199,8 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
   the terminal shows the spinner planning has. The page shows its run frame
   with the one phase, Summarize.
 - **Comparing reports.** The page's compare shows any two finished reports
-  side by side, each with its question. The terminal has no room for two columns of prose, and its
+  side by side, each with its question, and its "citations" button switches
+  inline source links in sync with the reading view. The terminal has no room for two columns of prose, and its
   scrollback keeps both reports; `compare.spec.js` tests the page's.
 - **Running a question again.** The page's "run again", on a finished run,
   fills the start screen with that run's question and sites. The terminal has

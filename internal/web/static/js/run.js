@@ -137,6 +137,7 @@ async function loadAudit(name) {
 // shape is the reshape form's choices by setting key.
 let shape = {};
 function closeReportTools() {
+  compareSeq = null;
   for (const id of ["again-btn", "reshape-btn", "compare-btn", "reshape", "compare-pick", "compare"]) $(id).hidden = true;
   for (const id of ["reshape-btn", "compare-btn"]) $(id).setAttribute("aria-expanded", "false");
   $("reshape-msg").textContent = $("delete-msg").textContent = "";
@@ -261,18 +262,21 @@ $("compare-btn").onclick = () => {
   }
 };
 $("compare-left").onchange = $("compare-right").onchange = () => showCompare();
-$("compare-close").onclick = () => { $("compare").hidden = true; $("audit").hidden = false; };
+$("compare-close").onclick = () => { compareSeq = null; $("compare").hidden = true; $("audit").hidden = false; };
+$("compare-cite").onclick = () => { toggleCitations(); showCompare(); };
 async function showCompare() {
   const seq = loadSeq, picked = ["compare-left", "compare-right"].map(id => comparable.find(o => o.name === $(id).value));
   $("compare-msg").textContent = "";
   $("compare-facts").replaceChildren(); $("compare-reports").replaceChildren();
+  if ($("compare").hidden) $("compare-cite").hidden = true;
+  $("compare-cite").setAttribute("aria-pressed", String(citing));
   $("compare-pick").hidden = $("reshape").hidden = $("audit").hidden = true;
   $("compare-btn").setAttribute("aria-expanded", "false"); $("reshape-btn").setAttribute("aria-expanded", "false");
   $("compare").hidden = false;
   const pick = compareSeq = {};
-  const sides = await Promise.all(picked.map(o => compareSide(o.name, o.label)));
+  const sides = await Promise.all(picked.map(o => compareSide(o.name, o.label, citing)));
   if (seq !== loadSeq || pick !== compareSeq) return;
-  if (sides.includes(null)) { $("compare-msg").textContent = "Could not load " + picked[sides.indexOf(null)].name + "."; return; }
+  if (sides.includes(null)) { $("compare-cite").hidden = true; $("compare-msg").textContent = "Could not load " + picked[sides.indexOf(null)].name + "."; return; }
   // As in the Audit, the estimated cost is a column only where a run was priced.
   const priced = sides.some(s => num(s.run.cost_usd));
   const cols = COMPARED.filter(([k]) => k !== "cost" || priced);
@@ -285,6 +289,7 @@ async function showCompare() {
     body.append(tr);
   }
   $("compare-facts").replaceChildren(thead, body);
+  $("compare-cite").hidden = !sides.some(s => s.html);
   $("compare-reports").replaceChildren(...sides.map(s => {
     const a = el("article", "card prose");
     a.append(el("p", "compare-name", s.label), el("p", "compare-question", s.run.question));
@@ -294,8 +299,9 @@ async function showCompare() {
 }
 // compareSeq is the comparison asked for last: an answer for another is dropped.
 let compareSeq = null;
-async function compareSide(name, label) {
-  const [saved, report] = await Promise.all([get(reportURL(name)), get("/api/report/" + encodeURIComponent(name))]);
+async function compareSide(name, label, citations = citing) {
+  const query = citations ? "?citations=1" : "";
+  const [saved, report] = await Promise.all([get(reportURL(name)), get("/api/report/" + encodeURIComponent(name) + query)]);
   let run = null;
   try { run = JSON.parse(saved.body); } catch {}
   // 404 is a run with no report; anything else is a report not loaded.
@@ -426,7 +432,7 @@ function drawnCharts(run) {
 // drawn from cited either way: the plain one can have claim IDs left in, and
 // source groups with a line break or emphasis. Both came with one revision, so
 // switching asks the server for nothing.
-let citing = false, shownReport = { html: "", cited: "", toggles: false };
+let citing = false, shownReport = { html: "", cited: "", toggles: false, error: "" };
 try { citing = localStorage.getItem("citations") === "1"; } catch {}
 // shownBody is the report to show, with its source links or without.
 function shownBody(links = citing) {
@@ -435,9 +441,16 @@ function shownBody(links = citing) {
 }
 function fillReport() {
   $("cite").setAttribute("aria-pressed", String(citing));
+  $("compare-cite").setAttribute("aria-pressed", String(citing));
   const body = shownBody();
   if (shownReport.toggles && !citing && !hasLabel(body)) body.append(el("p", "muted", "This report has only citations. Turn on citations to see them."));
+  if (shownReport.error) body.append(el("p", "muted", shownReport.error));
   $("report").replaceChildren(body);
+}
+function toggleCitations() {
+  citing = !citing;
+  try { localStorage.setItem("citations", citing ? "1" : "0"); } catch {}
+  fillReport();
 }
 // citedBody is the cited report without the source groups, marked by the
 // server: all of them, or with links those in which none opens, as inert() has
@@ -456,12 +469,11 @@ function linksShown(body) {
   return [...body.querySelectorAll("a")].filter(hasLabel).map(a => a.href + "\n" + a.textContent.trim()).join("\n");
 }
 function renderReport(html, cited, error) {
-  shownReport = { html, cited: cited || "", toggles: false };
+  shownReport = { html, cited: cited || "", toggles: false, error: error || "" };
   const toggles = shownReport.toggles = linksShown(shownBody(true)) !== linksShown(shownBody(false));
   // A report with nothing to read, nor links to show, leaves the audit alone.
   $("view-bar").hidden = !hasLabel(shownBody()) && !toggles && !error;
   fillReport();
-  if (error) $("report").append(el("p", "muted", error));
   showView();
 }
 function showView() {
@@ -474,8 +486,4 @@ function showView() {
 // ---- controls -------------------------------------------------------------
 
 for (const r of document.querySelectorAll("input[name=view]")) r.onchange = showView;
-$("cite").onclick = () => {
-  citing = !citing;
-  try { localStorage.setItem("citations", citing ? "1" : "0"); } catch {}
-  fillReport();
-};
+$("cite").onclick = toggleCitations;
