@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.87.0] - 2026-12-27
+
 - The README links to a complete [example report](https://drsh.app/examples/moe/), now from a newer run. Sample report pages show how the run was made, its models, date and run time, and what their downloads leave out.
 - Documented in the README and fact-checking guide which model checks claims, what excerpts and quote checks it uses, how claims and conclusions differ, and known failure cases, and updated the landing page summary to match.
 - An analysis with no claims no longer keeps `medium` or `high` confidence in finished or partial reports: confidence is lowered to `low`, the report notes whether fallback prose verdicts ran or nothing was fact-checked, and an empty or malformed analysis is marked incomplete with a `no_conclusion` answer section.
