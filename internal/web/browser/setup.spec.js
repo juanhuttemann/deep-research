@@ -855,6 +855,109 @@ test("a pick in a review without images waits for the start screen to be checked
   await expect.poll(() => checks).toEqual(["start model-b"]);
 });
 
+async function deferredPick(page, configured, choice, blind = []) {
+  const checks = await serveChecks(page, configured, blind);
+  if (choice) {
+    await page.locator("#more").click();
+    await page.locator(`label[for="m-images-${choice}"]`).click();
+    await page.evaluate(() => visionCheck);
+    checks.length = 0;
+  }
+  await review(page, false);
+  await pickOther(page);
+  expect(checks).toEqual([]);
+  return checks;
+}
+
+const infoWithImages = value => ({ json: { ...base, model: "model-b", settings: [images(value)] } });
+
+for (const [before, after, choice] of [
+  ["on", "off"], ["off", "on"], ["on", "on"],
+  ["on", "on", "off"], ["off", "off", "on"],
+]) {
+  test(`deferred pick with images ${before} to ${after}, choice ${choice || "default"}`, async ({ page }) => {
+    const checks = await deferredPick(page, before, choice);
+    const asked = [];
+    await page.route("**/api/info", route => { asked.push(route); });
+    await page.locator("#discard").click();
+    await expect.poll(() => asked.length).toBe(1);
+    await page.evaluate(() => visionCheck);
+    expect(checks).toEqual([]);
+    await asked[0].fulfill(infoWithImages(after));
+    await page.evaluate(async () => { await setupLatest; await visionCheck; });
+    const shown = choice || after;
+    await expect(page.locator("#m-images-" + shown)).toBeChecked();
+    expect(checks).toEqual(shown === "on" ? ["start model-b"] : []);
+  });
+}
+
+test("turning images on during a deferred refresh checks the pick once", async ({ page }) => {
+  const checks = await deferredPick(page, "off");
+  const asked = [];
+  await page.route("**/api/info", route => { asked.push(route); });
+  await page.locator("#discard").click();
+  await expect.poll(() => asked.length).toBe(1);
+  await page.locator("#more").click();
+  await page.locator('label[for="m-images-on"]').click();
+  await page.evaluate(() => visionCheck);
+  await asked[0].fulfill(infoWithImages("off"));
+  await page.evaluate(async () => { await setupLatest; await visionCheck; });
+  await expect(page.locator("#m-images-on")).toBeChecked();
+  expect(checks).toEqual(["start model-b"]);
+});
+
+test("a failed refresh leaves the deferred check for the next successful refresh", async ({ page }) => {
+  const checks = await deferredPick(page, "off", null, ["model-b"]);
+  await page.route("**/api/info", route => route.fulfill({ status: 500, body: "bad configuration" }), { times: 1 });
+  await page.locator("#discard").click();
+  await expect(page.locator("#msg")).toHaveText("bad configuration");
+  expect(checks).toEqual([]);
+  await page.route("**/api/info", route => route.fulfill(infoWithImages("on")));
+  await page.locator("#q").fill("Why do tides differ?");
+  const runs = await launches(page);
+  await page.locator("#go").click();
+  await expect(page.locator("#msg")).toHaveText(BLIND);
+  await expect(page.locator("#m-images-off")).toBeChecked();
+  expect(checks).toEqual(["start model-b"]);
+  expect(runs).toEqual([]);
+});
+
+test("an immediate launch supersedes the home refresh and waits for the deferred check", async ({ page }) => {
+  const checks = await deferredPick(page, "off");
+  const runs = await launches(page), asked = [], probes = [];
+  await page.route("**/api/info", route => { asked.push(route); });
+  await page.route("**/api/vision", route => { probes.push(route); });
+  await page.locator("#discard").click();
+  await expect.poll(() => asked.length).toBe(1);
+  await page.locator("#q").fill("Why do tides differ?");
+  await page.locator("#go").click();
+  await expect.poll(() => asked.length).toBe(2);
+  await asked[1].fulfill(infoWithImages("on"));
+  await expect.poll(() => probes.length).toBe(1);
+  expect(runs).toEqual([]);
+  await probes[0].fulfill({ status: 204 });
+  await expect.poll(() => runs.length).toBe(1);
+  expect(runs[0].settings.images).toBe("on");
+  expect(probes.length).toBe(1);
+  expect(checks).toEqual([]);
+});
+
+test("leaving home during refresh defers the check until home is shown again", async ({ page }) => {
+  const checks = await deferredPick(page, "off");
+  const asked = [];
+  await page.route("**/api/info", route => { asked.push(route); });
+  await page.locator("#discard").click();
+  await expect.poll(() => asked.length).toBe(1);
+  await page.evaluate(() => show("run"));
+  await asked[0].fulfill(infoWithImages("on"));
+  await page.evaluate(() => setupLatest);
+  expect(checks).toEqual([]);
+  await page.evaluate(() => show("home"));
+  await expect.poll(() => asked.length).toBe(2);
+  await asked[1].fulfill(infoWithImages("on"));
+  await expect.poll(() => checks).toEqual(["start model-b"]);
+});
+
 // The plan stays in the page after its run is launched.
 test("a pick on the start screen does not check a plan launched before", async ({ page }) => {
   const checks = await serveChecks(page, "off");

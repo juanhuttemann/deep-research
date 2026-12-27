@@ -14,7 +14,7 @@ function show(view) {
   // The start screen opens on the whole list: the Interrupted runs list is
   // drawn only from it, so a search or filter kept from before would leave it stale.
   if (view === "home") { watching = ""; drawWatching(); clearRunQuery(); loadRunFilters(); loadRuns(); loadLive(); loadSetup(); $("q").focus(); }
-  checkShownScreen();
+  checkReviewModel();
 }
 // watching is the live spool id of the run shown when it is one serve
 // watches rather than runs: one a harness started with live_runs on. It is
@@ -130,8 +130,14 @@ function setStart(k, v) {
   }
   showChanged();
   if (k === "images") {
-    if (v === "on") verifyStartVision();
-    else { visionSeq++; visionCheck = Promise.resolve(true); clearImageError("msg"); }
+    // A pending pick will check this choice when the refresh finishes.
+    if (v === "on") {
+      if (!uncheckedPick) verifyStartVision();
+    } else {
+      visionSeq++;
+      visionCheck = Promise.resolve(true);
+      clearImageError("msg");
+    }
   }
 }
 // imageErrors is the image check's last error in each message line it writes
@@ -163,22 +169,14 @@ function verifyStartVision() {
   visionCheck = p;
   return p;
 }
-// uncheckedPick is that a model just picked still needs its image check: the
-// one the screen showing needs, or none there, since one made where nothing
-// shows images on would count nowhere. It is kept for the next screen that
-// has them on, until a check is sent.
+// A pick outside the start screen or an images-on review waits for a screen
+// that can decide whether to check it and where to count the spending.
 let uncheckedPick = false;
-// checkShownScreen makes the check a pick still needs, by the screen showing
-// and its images setting: the plan's review counts it in the plan, the start
-// screen's is setup spending. The brief variable does not say a review is
-// showing: it outlives the plan's launch.
-async function checkShownScreen() {
-  if (!uncheckedPick) return;
-  if (!$("brief").hidden && brief && !brief.instant && brief.report?.images) {
-    await recheckBriefImages();
-  } else if (!$("home").hidden) {
-    uncheckedPick = false;
-    if (startSettings.images === "on") await verifyStartVision();
+// The brief outlives the plan's launch, so only the visible review can
+// charge the check to the plan.
+function checkReviewModel() {
+  if (uncheckedPick && !$("brief").hidden && brief && !brief.instant && brief.report?.images) {
+    return recheckBriefImages();
   }
 }
 let maxRevisits = 10;
@@ -268,6 +266,13 @@ async function askSetup(ask, stopped) {
     drawRevisits();
     served = s;
     drawCaps();
+    // Only the winning refresh knows what the start form shows. Publish
+    // visionCheck before resolving setup so even a launch that overtook
+    // the return home waits for the probe.
+    if (uncheckedPick && !$("home").hidden) {
+      uncheckedPick = false;
+      if (startSettings.images === "on") verifyStartVision();
+    }
     if (!s.model) return true;
     fillChip("setup-model", s.model, "Model " + (s.line || s.model));
     setup = s;
@@ -372,7 +377,8 @@ async function pickModel(id) {
     if (!list.note) showModels(false);
     $("setup-model").focus();
     await loadSetup();
-    await checkShownScreen();
+    await checkReviewModel();
+    if (!$("home").hidden) await visionCheck;
   } catch (e) {
     for (const b of rows) b.disabled = false;
     modelsFailed(e instanceof TypeError ? "The server did not answer." : e.message);
