@@ -2817,13 +2817,13 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			// Cleaned before links are followed, as drsh reads the path.
 			// Only this extension's runs: a capture elsewhere is not one a run
 			// can look up. A search with nothing to offer ends the last one's.
-			const shown = shownPages(found);
+			const shown = shownPages(found, r.action === "search" ? r : undefined);
 			const pages = !root || canonical(resolve(root)) === canonical(resolve(reportsRoot())) ? shown : [];
 			if (shown.length) {
 				previousListTurn = lastListTurn;
 				lastListTurn = userTurn;
 			}
-			if (gen === offerGen && pages.length && r.action === "search") offer = { query: r.query, pages, turn };
+			if (gen === offerGen && pages.length && r.action === "search") offer = { query: r.query ?? "", pages, turn };
 			const text = searchText(found, (id) => names.ref(id), r);
 			const given = names.take();
 			if (given.length) pi.appendEntry(refsEntry, given);
@@ -2838,15 +2838,16 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		name: "research_kb",
 		label: "Search saved research",
 		description:
-			"Search the sources earlier deep_research runs saved, offline (no new search, no model): which pages they read, what text they kept, and the fact-check's quotes and verdicts. action search finds pages by query; action show gives one capture by the id a search printed; action check says whether this same question was researched before, and lists those runs; when it was not, it lists past runs worded differently whose questions look related, for you to judge; action list lists the saved runs themselves, newest first, each with the .json path that research_ask and research_reshape take as run, or, for a stopped one, deep_research as resume. Saved text is what the page said at the run date: for current evidence, start a new deep_research run, with the ids of the pages the user picks as revisit to read them again.",
+			"Search the sources earlier deep_research runs saved, offline (no new search, no model): which pages they read, what text they kept, and the fact-check's quotes and verdicts. action search finds pages by query, or lists and searches one saved run when run is given; action show gives one capture by the id a search printed; action check says whether this same question was researched before, and lists those runs; when it was not, it lists past runs worded differently whose questions look related, for you to judge; action list lists the saved runs themselves, newest first, each with the .json path that research_ask, research_reshape, and action search (as run) take, or, for a stopped one, deep_research as resume. Saved text is what the page said at the run date: for current evidence, start a new deep_research run, with the ids of the pages the user picks as revisit to read them again.",
 		promptSnippet: "Look up what earlier research runs found (offline, saved sources and verdicts)",
 		parameters: Type.Object({
 			action: StringEnum(["search", "show", "check", "list"] as const, {
 				description: "search: find saved sources; show: one capture by id; check: earlier runs of this same question, or related runs worded differently when there are none; list: the saved runs, newest first, whatever they are about.",
 			}),
-			query: Type.Optional(Type.String({ description: "For search: the words to look for. For check: the question, as it would be asked. For list: words that must all appear in the title or question." })),
+			query: Type.Optional(Type.String({ description: "For search: the words to look for (optional when run is given). For check: the question, as it would be asked. For list: words that must all appear in the title or question." })),
+			run: Type.Optional(Type.String({ description: "For search: a finished run folder or its .json path under reports to list all its captures in citation order, or search only inside it." })),
 			id: Type.Optional(Type.String({ description: "For show: a capture's id as a search gave it (r1, r2, …)." })),
-			limit: Type.Optional(Type.Integer({ minimum: 1, maximum: listLimit, description: "For search: most pages to list (default 10). For list: most runs (default 20)." })),
+			limit: Type.Optional(Type.Integer({ minimum: 1, maximum: listLimit, description: "For search: most pages to list (default 10, or 100 when run is given without a query). For list: most runs (default 20)." })),
 			state: Type.Optional(StringEnum(runStates, { description: "For list: only runs in this state. failed: saved with an error, its report incomplete; stopped: interrupted before its report." })),
 			model: Type.Optional(Type.String({ description: "For list: only runs whose saved model name contains this text, ignoring case." })),
 			mode: Type.Optional(StringEnum(runModes, { description: "For list: only runs of this depth." })),
@@ -2874,15 +2875,17 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 					mode: params.mode as KBList["mode"], confidence: params.confidence as KBList["confidence"],
 				};
 			} else {
-				if (!params.query) throw new Error("search needs a query");
-				r = { action: "search", query: params.query, limit: params.limit, domains: params.domains, cited: params.cited, full_text: params.full_text };
+				const run = params.run?.trim();
+				if (params.run !== undefined && !run) throw new Error("search run needs a run folder or .json path");
+				if (!params.query?.trim() && !run) throw new Error("search needs a query or run");
+				r = { action: "search", query: params.query ?? "", run, limit: params.limit, domains: params.domains, cited: params.cited, full_text: params.full_text };
 			}
 			const text = await kb(r, params.reports, signal);
 			return { content: [{ type: "text", text }], details: { action: r.action, reports: params.reports || reportsRoot() } };
 		},
 	});
 
-	const kbUsage = "/research-kb [--domains LIST] [--cited] [--full-text] <query>, /research-kb show <id>, /research-kb check <question>, or /research-kb list [--state complete|failed|stopped] [--limit N] [--query TEXT or -q TEXT] [--model NAME] [--mode TIER] [--confidence LEVEL] [--blocked]";
+	const kbUsage = "/research-kb [--run PATH] [--domains LIST] [--cited] [--full-text] [query], /research-kb show <id>, /research-kb check <question>, or /research-kb list [--state complete|failed|stopped] [--limit N] [--query TEXT or -q TEXT] [--model NAME] [--mode TIER] [--confidence LEVEL] [--blocked]";
 	pi.registerCommand("research-kb", {
 		description: kbUsage,
 		handler: async (args, ctx) => {

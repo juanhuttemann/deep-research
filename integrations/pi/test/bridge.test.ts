@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { checkAnswers, maxAnswerChars, maxAnswers, type Answer } from "../src/args.ts";
 import { startBridge } from "../src/bridge.ts";
-import { kbArgs, listText, parseList, parseSearch, readKB, type ListResult, type SearchResult } from "../src/kb.ts";
+import { kbArgs, listText, parseList, parseSearch, readKB, searchText, type ListResult, type SearchResult } from "../src/kb.ts";
 import { planLines } from "../src/plan.ts";
 import { savedReports } from "../src/reshape.ts";
 import type { Setting } from "../src/settings.ts";
@@ -512,6 +512,94 @@ drshTest("drsh narrows a saved-source search by the filters the extension passes
 	assert.deepEqual(await search("--cited glacier"), ["ice.example.com", "snow.example.org"]);
 	assert.deepEqual(await search("--full-text glacier"), ["docs.ice.example.com", "ice.example.com"]);
 	assert.deepEqual(await search("--domains ice.example.com --cited --full-text glacier"), ["ice.example.com"]);
+});
+
+drshTest("drsh lists and searches a single saved run with --run", async () => {
+	const reports = tempDir("drsh-reports-");
+	const save = (dir: string, name: string, citations: object[], pages: Record<string, string>) => {
+		mkdirSync(join(reports, dir), { recursive: true });
+		writeFileSync(
+			join(reports, dir, name),
+			JSON.stringify({
+				version: "1",
+				question: "How do glaciers carve fjords?",
+				timestamp: "2026-03-01T10:00:00Z",
+				report: "Glaciers carve fjords [1].",
+				citations,
+				pages,
+			}),
+		);
+	};
+	const sharedURL = "https://ice.example.com/fjord";
+	// A newer run also captured sharedURL without citing it, so a global search
+	// could pick another capture; --run keeps the target run's own capture.
+	save(
+		"run-1",
+		"run-1.json",
+		[
+			{ url: sharedURL, title: "Fjord formation", status: "ok", cited: true },
+			{ url: "https://snow.example.org/firn", title: "Firn compaction", status: "ok", cited: false },
+		],
+		{
+			[sharedURL]: "Glaciers carve deep fjords.",
+			"https://snow.example.org/firn": "Firn is granular snow.",
+		},
+	);
+	save(
+		"my run",
+		"my run.json",
+		[{ url: sharedURL, title: "Other fjord capture", status: "ok", cited: false }],
+		{ [sharedURL]: "Unrelated note." },
+	);
+	const env = isolated();
+	const runSearch = async (typed: string) => {
+		const req = parseSearch(typed);
+		const stdout = await exec(drsh, kbArgs(req, reports), env);
+		const found = readKB<SearchResult>({ stdout, stderr: "", code: 0, aborted: false }, "search");
+		return { found, text: searchText(found, undefined, req) };
+	};
+	const listed = await runSearch(`--run ${join(reports, "run-1")}`);
+	assert.deepEqual(
+		listed.found.results.map((g) => g.best.url),
+		[sharedURL, "https://snow.example.org/firn"],
+	);
+	assert.match(listed.text, /^Saved sources from .*run-1 \(in citation order/);
+	assert.doesNotMatch(listed.text, /partial match/);
+	const cited = await runSearch(`--run ${join(reports, "run-1", "run-1.json")} --cited fjord`);
+	assert.deepEqual(
+		cited.found.results.map((g) => g.best.url),
+		[sharedURL],
+	);
+	assert.match(cited.text, /Saved sources matching "fjord" in .*run-1\.json/);
+	const quoted = await runSearch(`--run "${join(reports, "my run")}"`);
+	assert.deepEqual(
+		quoted.found.results.map((g) => g.best.title),
+		["Other fjord capture"],
+	);
+	const showOut = await exec(drsh, kbArgs({ action: "show", id: quoted.found.results[0].best.id! }, reports), env);
+	assert.match(showOut, /Other fjord capture/);
+
+	// A run with >10 captures returns every capture (up to the 100 ceiling) when no limit is given,
+	// and discloses truncation when an explicit limit cuts the listing.
+	const count = 13;
+	const manyCitations = Array.from({ length: count }, (_, i) => ({
+		url: `https://ice.example.com/p${i + 1}`,
+		title: `Glacier source ${i + 1}`,
+		status: "ok",
+		cited: true,
+	}));
+	const manyPages = Object.fromEntries(manyCitations.map((c, i) => [c.url, `Page ${i + 1} text.`]));
+	save("many-sources", "many-sources.json", manyCitations, manyPages);
+	const allThirteen = await runSearch(`--run ${join(reports, "many-sources")}`);
+	assert.equal(allThirteen.found.results.length, count);
+	assert.doesNotMatch(allThirteen.text, /limit/);
+	assert.match(allThirteen.text, /13\. Glacier source 13/);
+
+	const explicitReq = { action: "search" as const, run: join(reports, "many-sources"), limit: 5 };
+	const explicitOut = await exec(drsh, kbArgs(explicitReq, reports), env);
+	const explicitFound = readKB<SearchResult>({ stdout: explicitOut, stderr: "", code: 0, aborted: false }, "search");
+	assert.equal(explicitFound.results.length, 5);
+	assert.match(searchText(explicitFound, undefined, explicitReq), /Reached the 5-source limit; more captures may exist in this run/);
 });
 
 drshTest("drsh lists saved runs by the filters and limit the extension passes, at paths that open", async () => {

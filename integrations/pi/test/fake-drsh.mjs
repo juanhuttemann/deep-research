@@ -64,13 +64,19 @@ if (args[0] === "kb") {
 		process.stderr.write('Error: "?!" has no words to search for\n');
 		process.exit(1);
 	}
-	const filter = args.slice(0, args.indexOf("--")).find((a) => /^--(domains|cited|full-text)\b/.test(a));
+	const beforeDash = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
+	if (mode === "oldrun" && flag("run") !== undefined) {
+		process.stderr.write("Error: unknown flag: --run\n");
+		process.exit(1);
+	}
+	const filter = beforeDash.find((a) => /^--(domains|cited|full-text)\b/.test(a));
 	if (mode === "unfiltered" && filter) {
 		process.stderr.write(`Error: unknown flag: ${filter.split("=")[0]}\n`);
 		process.exit(1);
 	}
 	if (mode === "none") {
-		process.stdout.write(JSON.stringify({ kb: 1, query: args[args.length - 1], root: reports, results: [], skipped: [], unread: 0, error: null }) + "\n");
+		const query = args.includes("--") ? args[args.length - 1] : "";
+		process.stdout.write(JSON.stringify({ kb: 1, query, root: reports, results: [], skipped: [], unread: 0, error: null }) + "\n");
 		process.exit(0);
 	}
 	if (mode === "hang") {
@@ -150,8 +156,12 @@ if (args[0] === "kb") {
 	}
 	// FAKE_SLOW_KB is a search that takes that many ms.
 	if (process.env.FAKE_SLOW_KB) await new Promise((r) => setTimeout(r, Number(process.env.FAKE_SLOW_KB)));
-	const name = "kb-search.json";
-	process.stdout.write(readFileSync(join(fixtures, name), "utf8").replaceAll('"REPORTS"', JSON.stringify(reports)));
+	const search = JSON.parse(readFileSync(join(fixtures, "kb-search.json"), "utf8").replaceAll('"REPORTS"', JSON.stringify(reports)));
+	if (!args.includes("--")) {
+		search.query = "";
+		for (const g of search.results) g.best.match = { metadata: false, page: false, coverage: 0 };
+	}
+	process.stdout.write(JSON.stringify(search));
 	process.exit(0);
 }
 // serve is serve --managed: its address on stdout, then /api/open, until its

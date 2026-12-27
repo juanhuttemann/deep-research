@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+- List or search all captures from a single finished run in `research_kb` (`action: "search"`, `run`) and `/research-kb --run <run-folder | run.json> [query]` with drsh 0.86.0 or newer.
+
 ## [0.32.0] - 2026-12-27
 
 - Use `/research-delete` to pick a finished run or stopped checkpoint, or give its path. Pi asks you to confirm before deleting it.

@@ -15,7 +15,11 @@ export const maxModelChars = 12_000;
 // KBFilter narrows a search to the sources that pass every filter set.
 export type KBFilter = { domains?: string[]; cited?: boolean; full_text?: boolean };
 
-export type KBSearch = { action: "search"; query: string; limit?: number } & KBFilter;
+// searchDefault matches drsh kb search's default --limit, searchMaxLimit its ceiling.
+const searchDefault = 10;
+export const searchMaxLimit = 100;
+
+export type KBSearch = { action: "search"; query?: string; run?: string; limit?: number } & KBFilter;
 
 // runStates are the states drsh saves a run in: finished, saved with an
 // error, or stopped before its report (a checkpoint, resumable).
@@ -56,12 +60,14 @@ export function kbArgs(r: KBRequest, root: string): string[] {
 		return [...args, `--limit=${r.limit ?? listDefault}`];
 	}
 	const args = ["kb", "search", `--reports=${root}`, "--json"];
-	if (r.limit !== undefined) args.push(`--limit=${r.limit}`);
+	if (r.run?.trim()) args.push(`--run=${r.run.trim()}`);
+	const limit = r.limit ?? (r.run?.trim() && !r.query?.trim() ? searchMaxLimit : undefined);
+	if (limit !== undefined) args.push(`--limit=${limit}`);
 	// Only what is set is named: a drsh without the filters still searches.
 	if (r.domains?.length) args.push(`--domains=${r.domains.join(",")}`);
 	if (r.cited) args.push("--cited");
 	if (r.full_text) args.push("--full-text");
-	return [...args, "--", r.query];
+	return r.query?.trim() ? [...args, "--", r.query] : args;
 }
 
 // listLimit is the most runs drsh lists in one answer, listDefault how many
@@ -78,11 +84,11 @@ export function noList(r: PlainResult): boolean {
 	return r.code !== 0 && r.stdout.trim() === "" && /unknown flag: --(state|limit)\b|unknown command "(kb|list)"/.test(r.stderr);
 }
 
-const searchOptions = "the options are --domains, --cited and --full-text, before the query (-- ends them)";
+const searchOptions = "the options are --run, --domains, --cited and --full-text, before the query (-- ends them)";
 
-// parseSearch reads `/research-kb --domains a,b --cited --full-text words`.
+// parseSearch reads `/research-kb --run path --domains a,b --cited --full-text words`.
 // Options come first; from the first other word, or past a "--", the text
-// is the query as typed.
+// is the query as typed. Query may be omitted when --run is given.
 export function parseSearch(input: string): KBSearch {
 	const r: KBSearch = { action: "search", query: "" };
 	let rest = input.trim();
@@ -92,13 +98,36 @@ export function parseSearch(input: string): KBSearch {
 		rest = rest.slice(w.length).trimStart();
 		return w;
 	};
+	const takeRun = (raw: string, joined: boolean): string => {
+		if (!raw || /^\s/.test(raw) || (!joined && raw.startsWith("--"))) {
+			throw new Error("--run needs a run folder or .json path");
+		}
+		const q = raw[0];
+		if (q === '"' || q === "'") {
+			const end = raw.indexOf(q, 1);
+			if (end < 0) throw new Error("--run needs a closing quote");
+			if (end + 1 < raw.length && !/\s/.test(raw[end + 1])) {
+				throw new Error("--run needs whitespace after the closing quote");
+			}
+			const path = raw.slice(1, end).trim();
+			if (!path) throw new Error("--run needs a run folder or .json path");
+			rest = raw.slice(end + 1).trimStart();
+			return path;
+		}
+		const path = /^\S+/.exec(raw)![0];
+		rest = raw.slice(path.length).trimStart();
+		return path;
+	};
 	while (rest.startsWith("--")) {
+		const before = rest;
 		const w = next();
 		if (w === "--") break;
 		const eq = w.indexOf("=");
 		const name = eq < 0 ? w : w.slice(0, eq);
 		const value = eq < 0 ? undefined : w.slice(eq + 1);
-		if (name === "--domains") {
+		if (name === "--run") {
+			r.run = takeRun(eq < 0 ? rest : before.slice(eq + 1), eq >= 0);
+		} else if (name === "--domains") {
 			// An option after it is not its value.
 			const list = value ?? (rest.startsWith("--") ? "" : next());
 			const sites = list.split(",").map((d) => d.trim()).filter(Boolean);
@@ -112,7 +141,7 @@ export function parseSearch(input: string): KBSearch {
 			throw new Error(`unknown option ${name}; ${searchOptions}`);
 		}
 	}
-	if (!rest) throw new Error("the search needs words to look for, after its options");
+	if (!rest && !r.run) throw new Error("the search needs words to look for, after its options");
 	r.query = rest;
 	return r;
 }
@@ -271,6 +300,9 @@ export function readKB<T extends Answer>(r: PlainResult, action: KBRequest["acti
 	if (r.code !== 0 && /unknown command "kb"/.test(r.stderr)) {
 		throw new Error("this drsh has no kb command: run `drsh update` (drsh 0.44.0 or newer).");
 	}
+	if (r.code !== 0 && stdout === "" && /unknown flag: --run\b/.test(r.stderr)) {
+		throw new Error("this drsh cannot search or list a single run: run `drsh update` (drsh 0.86.0 or newer).");
+	}
 	if (r.code !== 0 && stdout === "" && /unknown flag: --(domains|cited|full-text)\b/.test(r.stderr)) {
 		throw new Error("this drsh cannot filter saved sources by site, cited or full text: run `drsh update` (drsh 0.75.0 or newer), or search without the filters.");
 	}
@@ -398,36 +430,49 @@ function citedLabel(c: boolean | null): string {
 // named: cut to size afterwards, a name could lose its last digit and be
 // another capture's, and one past the cut was given and never seen. An
 // empty answer names the filters: without them it reads as nothing saved.
-export function searchText(res: SearchResult, ref: (id: string) => string = identity, filter: KBFilter = {}): string {
+export type KBSearchScope = KBFilter & { run?: string; limit?: number };
+
+export function searchText(res: SearchResult, ref: (id: string) => string = identity, filter: KBSearchScope = {}): string {
 	if (res.results.length === 0) {
 		const note = unreadNote(res);
 		const only = filterNote(filter);
-		return `No saved run under ${res.root} has a source mentioning "${res.query}"${only ? ` that is ${only}. A search without the filters may find others` : ""}. Only runs saved under that folder are searched.${note ? ` But ${note}.` : ""}`;
+		const suffix = only ? ` that is ${only}. A search without the filters may find others` : "";
+		if (filter.run) {
+			const what = res.query ? ` mentions "${res.query}"` : "";
+			return `No saved source in ${filter.run}${what}${suffix}.${note ? ` But ${note}.` : ""}`;
+		}
+		if (!res.query) {
+			return `No saved source under ${res.root}${suffix}. Only runs saved under that folder are searched.${note ? ` But ${note}.` : ""}`;
+		}
+		return `No saved run under ${res.root} has a source mentioning "${res.query}"${suffix}. Only runs saved under that folder are searched.${note ? ` But ${note}.` : ""}`;
 	}
-	const n = shownCount(res, ref !== identity);
+	const n = shownCount(res, ref !== identity, filter);
 	// Each result's own capture is named first, in order, so the results
 	// read r1, r2, r3 and their other captures come after.
 	for (const g of res.results.slice(0, n)) if (g.best.id) ref(g.best.id);
 	// Not one fits: a page of no use to the model, said rather than cut.
-	return n > 0 ? searchLines(res, n, ref) : `The results for that query are too long to show: search for something narrower. ${res.results.length} page(s) matched.`;
+	if (n > 0) return searchLines(res, n, ref, filter);
+	return res.query
+		? `The results for that query are too long to show: search for something narrower. ${res.results.length} page(s) matched.`
+		: `The saved sources in that run are too long to show: search with a query or filter. ${res.results.length} page(s) matched.`;
 }
 
 const identity = (id: string) => id;
 
 // shownCount is how many of a search's results fit the cap, measured, when
 // they are named, with a name longer than any given.
-function shownCount(res: SearchResult, named: boolean): number {
+function shownCount(res: SearchResult, named: boolean, filter: KBSearchScope = {}): number {
 	let n = res.results.length;
-	while (n > 0 && searchLines(res, n, named ? () => "r999999" : identity).length > maxModelChars) n--;
+	while (n > 0 && searchLines(res, n, named ? () => "r999999" : identity, filter).length > maxModelChars) n--;
 	return n;
 }
 
 // shownPages are the pages a search showed the agent under names, each by
 // its result's own capture: what it could have been asked to revisit.
 // coverage is the share of the query's words the page held.
-export function shownPages(res: SearchResult): { id: string; url: string; position: number; coverage: number }[] {
-	return res.results.slice(0, shownCount(res, true)).flatMap((g, i) =>
-		g.best.id && g.best.url ? [{ id: g.best.id, url: g.best.url, position: i + 1, coverage: g.best.match?.coverage ?? 1 }] : [],
+export function shownPages(res: SearchResult, filter: KBSearchScope = {}): { id: string; url: string; position: number; coverage: number }[] {
+	return res.results.slice(0, shownCount(res, true, filter)).flatMap((g, i) =>
+		g.best.id && g.best.url ? [{ id: g.best.id, url: g.best.url, position: i + 1, coverage: res.query ? (g.best.match?.coverage ?? 1) : 1 }] : [],
 	);
 }
 
@@ -453,14 +498,18 @@ export function rereadPositions(target: string): number[] | undefined {
 	return subject.toLowerCase().split(/\s*,\s*(?:and\s+)?|\s+and\s+/).map((word) => ordinals.indexOf(word) + 1);
 }
 
-function searchLines(res: SearchResult, n: number, ref: (id: string) => string): string {
-	const lines = [
-		`Saved sources matching "${res.query}" (from earlier runs under ${res.root}; text is what the page said at the run date, not now):`,
-	];
+function searchLines(res: SearchResult, n: number, ref: (id: string) => string, filter: KBSearchScope = {}): string {
+	const run = filter.run;
+	const head = res.query
+		? run
+			? `Saved sources matching "${res.query}" in ${run} (text is what the page said at the run date, not now):`
+			: `Saved sources matching "${res.query}" (from earlier runs under ${res.root}; text is what the page said at the run date, not now):`
+		: `Saved sources from ${run ?? res.results[0]?.best.run.path ?? res.root} (in citation order; text is what the page said at the run date, not now):`;
+	const lines = [head];
 	res.results.slice(0, n).forEach((g, i) => {
 		const h = g.best;
 		lines.push("", `${i + 1}. ${h.title ?? h.url ?? "(untitled)"}${h.url ? ` — ${h.url}` : ""}`);
-		if (h.match.coverage < 1) {
+		if (res.query && h.match.coverage < 1) {
 			const missing = h.match.missing?.length ? ` · missing: ${h.match.missing.join(", ")}` : "";
 			lines.push(`   partial match · ${Math.round(h.match.coverage * 100)}% of query terms${missing}`);
 		}
@@ -471,7 +520,21 @@ function searchLines(res: SearchResult, n: number, ref: (id: string) => string):
 		if (g.captures_total > 1) lines.push(`   saved by ${g.captures_total} runs; others: ${g.other_captures.map((o) => `${date(o.run_date)} ${ref(o.id)}`).join(", ")}`);
 	});
 	const left = res.results.length - n;
-	if (left > 0) lines.push("", `${left} more page(s) matched and are not shown: search for something narrower.`);
+	const capLimit = filter.limit ?? (run ? (res.query ? searchDefault : searchMaxLimit) : undefined);
+	const hitLimit = capLimit !== undefined && res.results.length >= capLimit;
+	if (left > 0) {
+		const extra = hitLimit ? ` (plus any beyond the ${capLimit}-source limit)` : "";
+		lines.push(
+			"",
+			!res.query && run
+				? `${left} more page(s) in this run are not shown${extra}: search with a query or filter.`
+				: `${left} more page(s) matched and are not shown${extra}: search for something narrower.`,
+		);
+	} else if (hitLimit) {
+		const where = run ? "in this run " : "";
+		const hint = filter.limit !== undefined || res.query ? "raise limit, or search with a query or filter" : "search with a query or filter";
+		lines.push("", `Reached the ${capLimit}-source limit; more captures may exist ${where}(${hint}).`);
+	}
 	const note = unreadNote(res);
 	if (note) lines.push("", `${note}.`);
 	return lines.join("\n");

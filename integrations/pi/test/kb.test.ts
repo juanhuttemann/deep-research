@@ -64,6 +64,42 @@ test("a search passes the filters that are set, and only those", () => {
 		"--",
 		"--cited",
 	]);
+	assert.deepEqual(kbArgs({ action: "search", run: "/runs/ice" }, "/runs"), [
+		"kb",
+		"search",
+		"--reports=/runs",
+		"--json",
+		"--run=/runs/ice",
+		"--limit=100",
+	]);
+	assert.deepEqual(kbArgs({ action: "search", run: "/runs/ice/ice.json", query: "  ", domains: ["ice.example"], cited: true }, "/runs"), [
+		"kb",
+		"search",
+		"--reports=/runs",
+		"--json",
+		"--run=/runs/ice/ice.json",
+		"--limit=100",
+		"--domains=ice.example",
+		"--cited",
+	]);
+	assert.deepEqual(kbArgs({ action: "search", run: "/runs/ice/ice.json", limit: 5 }, "/runs"), [
+		"kb",
+		"search",
+		"--reports=/runs",
+		"--json",
+		"--run=/runs/ice/ice.json",
+		"--limit=5",
+	]);
+	assert.deepEqual(kbArgs({ action: "search", run: "/runs/ice/ice.json", query: "glacier", limit: 5 }, "/runs"), [
+		"kb",
+		"search",
+		"--reports=/runs",
+		"--json",
+		"--run=/runs/ice/ice.json",
+		"--limit=5",
+		"--",
+		"glacier",
+	]);
 });
 
 test("the command's search takes its options before the query", () => {
@@ -73,8 +109,13 @@ test("the command's search takes its options before the query", () => {
 	assert.deepEqual(parseSearch("--cited --domains a.example,b.example --domains=c.example --full-text glacier valley"), search({ query: "glacier valley", domains: ["a.example", "b.example", "c.example"], cited: true, full_text: true }));
 	assert.deepEqual(parseSearch("--cited=false --full-text=true fjord"), search({ query: "fjord", cited: false, full_text: true }));
 	assert.deepEqual(parseSearch("--cited -- --full-text flag"), search({ query: "--full-text flag", cited: true }));
+	assert.deepEqual(parseSearch("--run /runs/ice"), search({ query: "", run: "/runs/ice" }));
+	assert.deepEqual(parseSearch("--run=/runs/ice/ice.json"), search({ query: "", run: "/runs/ice/ice.json" }));
+	assert.deepEqual(parseSearch('--run "/runs/my run/ice.json" glacier valley'), search({ query: "glacier valley", run: "/runs/my run/ice.json" }));
+	assert.deepEqual(parseSearch("--cited --run='/runs/my run/ice.json' --full-text"), search({ query: "", run: "/runs/my run/ice.json", cited: true, full_text: true }));
+	assert.deepEqual(parseSearch("--run=/runs/ice -- --cited"), search({ query: "--cited", run: "/runs/ice" }));
 	for (const [input, want] of [
-		["--citd fjord", /unknown option --citd; the options are --domains, --cited and --full-text/],
+		["--citd fjord", /unknown option --citd; the options are --run, --domains, --cited and --full-text/],
 		["--cited=maybe fjord", /--cited: "maybe" is not true or false/],
 		["--domains --cited fjord", /--domains needs one or more sites/],
 		["--domains= fjord", /--domains needs one or more sites/],
@@ -82,6 +123,14 @@ test("the command's search takes its options before the query", () => {
 		["--domains", /--domains needs one or more sites/],
 		["--domains ice.example", /needs words to look for/],
 		["--cited --", /needs words to look for/],
+		["--run", /--run needs a run folder or \.json path/],
+		["--run=", /--run needs a run folder or \.json path/],
+		["--run= glacier", /--run needs a run folder or \.json path/],
+		['--run ""', /--run needs a run folder or \.json path/],
+		['--run="" glacier', /--run needs a run folder or \.json path/],
+		["--run --cited glacier", /--run needs a run folder or \.json path/],
+		['--run "unclosed path', /--run needs a closing quote/],
+		['--run="/runs/my run"extra', /whitespace after the closing quote/],
 	] as const) {
 		assert.throws(() => parseSearch(input), want, input);
 	}
@@ -97,10 +146,11 @@ test("an empty filtered search names its filters", () => {
 	assert.doesNotMatch(searchText(res, undefined, { domains: [], cited: false }), /filters/);
 });
 
-test("a drsh without the search filters asks for drsh update", () => {
+test("a drsh without the search filters or --run asks for drsh update", () => {
 	for (const flag of ["--domains", "--cited", "--full-text"]) {
 		assert.throws(() => readKB({ stdout: "", stderr: `Error: unknown flag: ${flag}\n`, code: 1, aborted: false }, "search"), /drsh update.*0\.75\.0/);
 	}
+	assert.throws(() => readKB({ stdout: "", stderr: "Error: unknown flag: --run\n", code: 1, aborted: false }, "search"), /drsh update.*0\.86\.0/);
 	assert.throws(() => readKB({ stdout: "", stderr: "Error: unknown flag: --json", code: 1, aborted: false }, "search"), /drsh kb: unknown flag: --json/);
 });
 
@@ -132,9 +182,48 @@ test("a search reads as pages with their run, date, what was saved and the id", 
 	assert.match(text, /id: a1\./);
 });
 
-test("an empty search says only that folder was searched", () => {
+test("an empty search says only that folder or run was searched", () => {
 	const empty = JSON.stringify({ kb: 1, query: "x", root: "/runs", results: [], skipped: [], error: null });
 	assert.match(searchText(readKB<SearchResult>(ok(empty), "search")), /No saved run under \/runs .* Only runs saved under that folder/);
+	const runEmpty = JSON.stringify({ kb: 1, query: "", root: "/runs", results: [], skipped: [], error: null });
+	const runRes = readKB<SearchResult>(ok(runEmpty), "search");
+	assert.equal(searchText(runRes, undefined, { run: "/runs/ice" }), "No saved source in /runs/ice.");
+	assert.match(
+		searchText(runRes, undefined, { run: "/runs/ice", cited: true }),
+		/No saved source in \/runs\/ice that is cited in its run's report\. A search without the filters may find others\./,
+	);
+	assert.equal(
+		searchText(readKB<SearchResult>(ok(empty), "search"), undefined, { run: "/runs/ice" }),
+		'No saved source in /runs/ice mentions "x".',
+	);
+});
+
+test("an empty-query --run listing formats cleanly without partial match and assigns full coverage", () => {
+	const raw = JSON.parse(searchJSON());
+	raw.query = "";
+	for (const g of raw.results) g.best.match = { metadata: false, page: false, coverage: 0 };
+	const res = readKB<SearchResult>(ok(JSON.stringify(raw)), "search");
+	const refs = new Refs();
+	const text = searchText(res, (id) => refs.ref(id), { run: "/runs/run-1" });
+	assert.match(text, /^Saved sources from \/runs\/run-1 \(in citation order; text is what the page said at the run date, not now\):/);
+	assert.doesNotMatch(text, /matching ""/);
+	assert.doesNotMatch(text, /partial match/);
+	assert.match(text, /id: r1\b/);
+	const pages = shownPages(res, { run: "/runs/run-1" });
+	assert.ok(pages.length > 0 && pages.every((p) => p.coverage === 1));
+	const many = { ...raw, results: Array.from({ length: 90 }, (_, i) => ({ ...raw.results[0], best: { ...raw.results[0].best, id: `a1.${i}` } })) } as SearchResult;
+	const clipped = searchText(many, (id) => refs.ref(id), { run: "/runs/run-1" });
+	assert.match(clipped, /more page\(s\) in this run are not shown: search with a query or filter/);
+	const atMax = { ...raw, results: Array.from({ length: 100 }, (_, i) => ({ ...raw.results[0], best: { ...raw.results[0].best, id: `a1.${i}` } })) } as SearchResult;
+	assert.match(searchText(atMax, (id) => refs.ref(id), { run: "/runs/run-1" }), /plus any beyond the 100-source limit/);
+	const compact = { ...raw.results[0], best: { ...raw.results[0].best, title: "a", url: "https://a.co/1", cited: null, text_kind: null, excerpt: null, run: { ...raw.results[0].best.run, question: "q" } } };
+	const exactMax = { ...raw, results: Array.from({ length: 100 }, (_, i) => ({ ...compact, best: { ...compact.best, id: `a1.${i}` } })) } as SearchResult;
+	assert.match(searchText(exactMax, (id) => new Refs().ref(id), { run: "/runs/run-1" }), /Reached the 100-source limit; more captures may exist in this run/);
+	const capped = { ...raw, results: Array.from({ length: 5 }, (_, i) => ({ ...compact, best: { ...compact.best, id: `a1.${i}` } })) } as SearchResult;
+	assert.match(searchText(capped, (id) => new Refs().ref(id), { run: "/runs/run-1", limit: 5 }), /Reached the 5-source limit; more captures may exist in this run \(raise limit/);
+	assert.doesNotMatch(searchText(capped, (id) => new Refs().ref(id), { run: "/runs/run-1" }), /limit/);
+	const huge = { ...raw, results: [{ ...raw.results[0], best: { ...raw.results[0].best, title: "x".repeat(13_000) } }] } as SearchResult;
+	assert.match(searchText(huge, (id) => refs.ref(id), { run: "/runs/run-1" }), /saved sources in that run are too long to show/);
 });
 
 test("a shown capture keeps the quote, the checker's verdict and the run's conclusion apart", () => {

@@ -2437,7 +2437,65 @@ test("research_kb and /research-kb narrow a search with drsh's filters", async (
 		assert.match(f.notes.at(-1) ?? "", /drsh update.*0\.75\.0/);
 		assert.match((await search({})).content[0].text, /Fjord formation/, "an older drsh still searches without filters");
 	});
+	await withEnv({ FAKE_KB: "oldrun" }, async () => {
+		await assert.rejects(tool.execute("1", { action: "search", run: "/saved/run-1" }, undefined, undefined, f.ctx), /drsh update.*0\.86\.0/);
+		await run("--run /saved/run-1", f.ctx);
+		assert.match(f.notes.at(-1) ?? "", /drsh update.*0\.86\.0/);
+	});
 	assert.equal(sent.length, 1);
+});
+
+test("research_kb and /research-kb list or search a single run with --run", async () => {
+	const dir = tempDir("kb-run-");
+	const log = join(dir, "log");
+	const f = await load(fakeDrsh);
+	const sent = captureSent(f);
+	const tool = f.tools.get("research_kb")!;
+	const props = (tool.parameters as unknown as { properties: Record<string, { type: string }> });
+	assert.equal(props.properties.run.type, "string");
+	const runCmd = f.commands.get("research-kb")!.handler;
+	await withEnv({ FAKE_LOG: log, FAKE_QUESTIONS: "none", DEEP_RESEARCH_PI_RUNS: dir }, async () => {
+		const listed = await tool.execute("1", { action: "search", run: `${dir}/run-1` }, undefined, undefined, f.ctx);
+		assert.match(listed.content[0].text, new RegExp(`^Saved sources from ${dir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/run-1 \\(in citation order`));
+		assert.doesNotMatch(listed.content[0].text, /partial match/);
+		assert.match(listed.content[0].text, /id: r1\b/);
+		// Refs from a --run listing work with show and deep_research revisit.
+		const shown = await tool.execute("2", { action: "show", id: "r1" }, undefined, undefined, f.ctx);
+		assert.match(shown.content[0].text, /checker's verdict on c1/);
+		const seenRows: string[][] = [];
+		const { ctx } = uiCtx(f, (title, options) => {
+			if (title === "deep-research settings") seenRows.push(options);
+			return title === "Review the plan" ? options[0] : "▶ Start";
+		});
+		const reread = await f.tools.get("deep_research")!.execute("2b", { question: "q", revisit: ["r1"] }, undefined, undefined, ctx);
+		assert.equal(reread.details.outcome.status, "complete");
+		const captureId = JSON.parse(readFileSync(fixture("kb-search.json"), "utf8")).results[0].best.id as string;
+		assert.ok(logged(log).some((a) => a.includes("--plan-only") && a.includes(`--revisit=${captureId}`)));
+		// Empty-query --run listing also offers its shown pages on the start screen (coverage 1).
+		await tool.execute("2c", { action: "search", run: `${dir}/run-1` }, undefined, undefined, f.ctx);
+		await f.tools.get("deep_research")!.execute("2d", { question: "q2" }, undefined, undefined, ctx);
+		assert.ok(seenRows.at(-1)?.some((o) => /^revisit: 0 selected of 2$/.test(o)), JSON.stringify(seenRows.at(-1)));
+		await tool.execute("3", { action: "search", run: `${dir}/run-1/How-do-glaciers.json`, query: "fjord", domains: ["ice.example"], cited: true, full_text: true, limit: 5 }, undefined, undefined, f.ctx);
+		await tool.execute("3b", { action: "search", run: `${dir}/run-1`, limit: 5 }, undefined, undefined, f.ctx);
+		await runCmd(`--run "${dir}/my run/How-do-glaciers.json"`, f.ctx);
+		await runCmd(`--run=${dir}/run-1 --cited glacier`, f.ctx);
+		assert.deepEqual(logged(log).filter((a) => a[0] === "kb" && a[1] === "search"), [
+			["kb", "search", `--reports=${dir}`, "--json", `--run=${dir}/run-1`, "--limit=100"],
+			["kb", "search", `--reports=${dir}`, "--json", `--run=${dir}/run-1`, "--limit=100"],
+			["kb", "search", `--reports=${dir}`, "--json", `--run=${dir}/run-1/How-do-glaciers.json`, "--limit=5", "--domains=ice.example", "--cited", "--full-text", "--", "fjord"],
+			["kb", "search", `--reports=${dir}`, "--json", `--run=${dir}/run-1`, "--limit=5"],
+			["kb", "search", `--reports=${dir}`, "--json", `--run=${dir}/my run/How-do-glaciers.json`, "--limit=100"],
+			["kb", "search", `--reports=${dir}`, "--json", `--run=${dir}/run-1`, "--cited", "--", "glacier"],
+		]);
+		assert.equal(sent.length, 2);
+		assert.match(sent[0], /^Saved sources from .*my run\/How-do-glaciers\.json/);
+		assert.match(sent[1], /^Saved sources matching "glacier valley erodes" in .*run-1/);
+		// Missing both query and run still fails cleanly on both surfaces.
+		await assert.rejects(tool.execute("4", { action: "search" }, undefined, undefined, f.ctx), /search needs a query or run/);
+		await assert.rejects(tool.execute("5", { action: "search", run: "   " }, undefined, undefined, f.ctx), /run needs a run folder or \.json path/);
+		await runCmd("--cited", f.ctx);
+		assert.match(f.notes.at(-1) ?? "", /needs words to look for/);
+	});
 });
 
 // Nothing told the agent to look at the saved runs, so it started a run on
