@@ -200,9 +200,15 @@ run's spending caps from what the plan already spent (none
 starts past a cap), and what it spends, failed or not, goes into the
 plan's cost. A resumed run starts from what its plan cost.
 
-The image check a start screen makes (serve's or the terminal's), when
-images are turned on or the model is changed with them on, is setup
-spending: no run has started, so no run's tokens, cost or caps include it.
+The terminal and serve start screens check vision when you turn images on
+or change the model with images on. Each of these checks and each
+`drsh doctor` image check starts with its own full allowance under the
+configured `max_tokens` and `max_cost_usd`. The provider bills the check,
+but its tokens and cost leave the next run's budget untouched. Caps set
+for a launch with flags or on a start screen apply to the run, including
+plan review. See [Report images](#report-images) for when a cap stops a
+retry.
+
 Changing the model while serve shows a plan for review is not: with the
 plan's images on, the new model's check is the review's, under the same
 caps and in the plan's cost; with them off, none is made. A model picked
@@ -214,8 +220,6 @@ the plan" from "change answers" makes the review's check first when the
 plan's images are on. If it fails, no plan is made: the answers stay on
 screen with the reason and images off, ready to be sent again, and "back to
 the plan" still has the reviewed plan.
-`drsh doctor`'s check is setup spending too. See [Report images](#report-images) for
-what it sends.
 
 On the start screens, a bare `drsh` sets the caps with `/max-tokens` and
 `/max-cost-usd`, and the serve page with the "max tokens" and "max cost"
@@ -1236,8 +1240,9 @@ run starts with it, and the others are still checked.
 
 Only the [vision probe](#report-images) spends model tokens. With
 `report_images` on, `--images` or `--only vision`, doctor sends a test
-image to the model unless it has a cached pass. The probe takes one request,
-with a second if the model misreads the image.
+image to the model unless it has a cached pass. If the model misreads the
+image, doctor tries once more only if the check is still below its
+[configured spending caps](#spending-caps).
 
 `--images` and `--only vision` tell you whether the model can be used with
 `--images on` while `report_images` is off. `--images` adds the image check to
@@ -1519,8 +1524,16 @@ images are turned on there, and counts that request in the plan's cost
 probes too, before any run: the provider bills that request, but no run
 counts it. A pass is cached, so the runs after it do not probe again; a
 failure is not, so each new try is another request. A run whose model has no
-cached pass probes for itself and counts it. A probe is one request (two
-after a misread), and a run may make up to twelve visual verdict calls, plus
+cached pass probes for itself and counts it.
+
+After a misread, drsh tries once more unless the first reply reaches or
+exceeds the token cap or, when the price is known, the dollar cap.
+For example, if the first reply uses 18 tokens with `max_tokens: 10`,
+doctor and both start screens stop after one request. Each setup check
+counts its own usage. During review or research, earlier spending on the
+plan or run counts too ([Spending caps](#spending-caps)).
+
+A run may make up to twelve visual verdict calls, plus
 ordinary retry and image download time. The run can finish with zero
 approved images. A report has at most four, or fewer with a short
 [page target](#report-length-in-pages).
@@ -1528,6 +1541,8 @@ approved images. A report has at most four, or fewer with a short
 The probe shows the model eight coloured squares and asks for their letters.
 When it fails, the error says which way:
 
+- **spending cap reached**: the check stopped before the next request.
+  Raise the indicated cap or leave images off.
 - **the model misread the test image** (`expected RGBY…, got RGYY…`): it
   answered with colours, twice, but the wrong ones. Too little reasoning does
   this to models that can see, so raise `reasoning_effort.vision` (`low` by
