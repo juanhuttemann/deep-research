@@ -463,7 +463,8 @@ button.step:hover, button.step.open { text-decoration: underline; text-underline
 /* ---- reshape and compare ---- */
 .report-tool { margin-top: 16px; }
 #compare .view-bar { gap: 8px 2ch; }
-#compare select { max-width: 28ch; }
+#compare select { max-width: min(48ch, 80vw); }
+#compare-list .t, .compare-question { white-space: pre-wrap; overflow-wrap: anywhere; }
 .report-tool > .muted { margin: 0; padding: 10px 1.5ch 0; }
 .report-tool .runs { padding: 4px 1.5ch 8px; }
 .report-tool .runs button { width: 100%; background: none; border: 0; text-align: left; cursor: pointer; }
@@ -474,7 +475,8 @@ button.step:hover, button.step.open { text-decoration: underline; text-underline
 .facts thead th { color: var(--dim); font-weight: 400; }
 .compare-reports { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2ch; align-items: start; }
 .compare-reports .prose { max-width: none; margin: 0; padding: 16px 2ch; }
-.compare-reports .compare-name { color: var(--dim); margin: 0 0 12px; }
+.compare-reports .compare-name { color: var(--dim); margin: 0; }
+.compare-reports .compare-question { margin: 4px 0 16px; font-weight: 600; }
 @media (max-width: 960px) { .compare-reports { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---- audit ---- */

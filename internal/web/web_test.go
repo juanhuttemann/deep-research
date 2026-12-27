@@ -2531,9 +2531,51 @@ func compared(t *testing.T, get func(string) (int, string), name string) []strin
 	return out
 }
 
-// A report is compared with the other finished runs of its question, the
-// replays' included, which no other list shows.
-func TestCompareListsTheRunsOfOneQuestion(t *testing.T) {
+// A newer question, even in replay/, follows all exact matches.
+func TestCompareAcrossQuestions(t *testing.T) {
+	get := compareGet(t, map[string][2]string{
+		"a.json": {"Tides?"}, "b/b.json": {"Tides?", "incomplete research: thin"},
+		"c.json": {"tides?"}, "replay/d.json": {"Tides? "}, "replay/e.json": {"Tides?"},
+	})
+	code, body := get("/api/compare/a.json")
+	var got []struct{ Name, Question string }
+	if err := json.Unmarshal([]byte(body), &got); err != nil || code != http.StatusOK {
+		t.Fatal(code, body)
+	}
+	want := []struct{ Name, Question string }{
+		{"replay/e.json", "Tides?"}, {"b/b.json", "Tides?"}, {"replay/d.json", "Tides? "}, {"c.json", "tides?"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestCompareRequiresBodyOnBothSides(t *testing.T) {
+	fsys := fstest.MapFS{}
+	for name, body := range map[string]string{"a.json": "Answer", "b.json": " ", "c.json": "", "d.json": "Answer"} {
+		data, err := json.Marshal(map[string]any{"question": "Tides?", "citations": []string{}, "report": body})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fsys[name] = &fstest.MapFile{Data: data}
+	}
+	srv := New(context.Background(), fsys, nil).Handler()
+	for name, want := range map[string]string{"a.json": "d.json", "b.json": "", "c.json": ""} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", "http://localhost/api/compare/"+name, nil)
+		req.RemoteAddr = "127.0.0.1:1234"
+		srv.ServeHTTP(w, req)
+		var got []run
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		if want == "" && len(got) != 0 || want != "" && (len(got) != 1 || got[0].Name != want) {
+			t.Errorf("%s: %s", name, w.Body.String())
+		}
+	}
+}
+
+func TestCompareListsExactQuestionsFirst(t *testing.T) {
 	q := "q" + compareHash
 	get := compareGet(t, map[string][2]string{
 		q + ".json": {"q"}, q + "-2.json": {"q"}, "other" + compareHash + ".json": {"other"},
@@ -2541,11 +2583,11 @@ func TestCompareListsTheRunsOfOneQuestion(t *testing.T) {
 	})
 	// Newest first: the runs' hours follow their names.
 	got := compared(t, get, q+".json")
-	want := []string{"replay/" + q + ".json 1 true", "replay/" + q + "-2.json 2 true", q + "-2.json 2 false"}
+	want := []string{"replay/" + q + ".json 1 true", "replay/" + q + "-2.json 2 true", q + "-2.json 2 false", "other" + compareHash + ".json 0 false"}
 	if !slices.Equal(got, want) {
 		t.Errorf("compared with %v, want %v", got, want)
 	}
-	if got := compared(t, get, "other"+compareHash+".json"); len(got) != 0 {
+	if got := compared(t, get, "other"+compareHash+".json"); len(got) != 4 {
 		t.Errorf("a question run once is compared with %v", got)
 	}
 	if _, body := get("/api/runs"); strings.Contains(body, "replay/") {
@@ -2576,8 +2618,8 @@ func TestCompareLeavesOutRunsWithNoReport(t *testing.T) {
 		thin + ".json": {"t", "incomplete research: 3 of 4 searches failed"}, thin + "-2.json": {"t", "analysis failed: timeout"}, thin + "-3.json": {"t"},
 	})
 	for name, want := range map[string][]string{
-		rescued + "-2.json": nil, rescued + ".json": nil,
-		thin + ".json": {thin + "-3.json 3 false"}, thin + "-3.json": {thin + ".json 1 false"},
+		rescued + "-2.json": {thin + ".json 1 false", thin + "-3.json 3 false"}, rescued + ".json": nil,
+		thin + ".json": {thin + "-3.json 3 false", rescued + "-2.json 2 false"}, thin + "-3.json": {thin + ".json 1 false", rescued + "-2.json 2 false"},
 	} {
 		if got := compared(t, get, name); !slices.Equal(got, want) {
 			t.Errorf("%s is compared with %v, want %v", name, got, want)

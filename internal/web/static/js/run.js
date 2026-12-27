@@ -212,10 +212,9 @@ $("again-btn").onclick = () => askAgain(meta.question);
 
 function reportURL(name) { return "/reports/" + name.split("/").map(encodeURIComponent).join("/"); }
 function compareLabel(r) { return (r.replay ? "replay" : "report") + (r.number ? " " + r.number : "") + " · " + ago(r.modified); }
-// comparable is the open report and the question's others, for either side.
+// Both sides start with the open report, then follow the picker.
 let comparable = [];
-// offerCompare lists the question's other reports, the replays too, which
-// no other list here shows.
+// The server orders exact matches first, including replays.
 async function offerCompare(name, seq) {
   const r = await get("/api/compare/" + encodeURIComponent(name));
   if (seq !== loadSeq) return;
@@ -223,16 +222,16 @@ async function offerCompare(name, seq) {
   try { runs = JSON.parse(r.body) || []; } catch {}
   // Either side can be any of them: two replays are compared with each other
   // as well as with the report they came from.
-  comparable = [{ name, label: "this report" }, ...runs.map(o => ({ name: o.name, label: compareLabel(o) }))];
+  comparable = [{ name, question: meta.question, label: "this report" }, ...runs.map(o => ({ ...o, label: compareLabel(o) }))];
   for (const id of ["compare-left", "compare-right"]) $(id).replaceChildren(...comparable.map(o => {
-    const op = el("option", "", o.label);
+    const op = el("option", "", o.question + " · " + o.label);
     op.value = o.name;
     return op;
   }));
   $("compare-list").replaceChildren(...runs.map(o => {
     const b = el("button"), li = el("li");
     b.type = "button";
-    b.append(el("span", "t", compareLabel(o)));
+    b.append(el("span", "t", compareLabel(o) + " · " + o.question));
     b.onclick = () => { $("compare-left").value = name; $("compare-right").value = o.name; showCompare(); };
     li.append(b);
     return li;
@@ -267,7 +266,7 @@ async function showCompare() {
   $("compare-facts").replaceChildren(thead, body);
   $("compare-reports").replaceChildren(...sides.map(s => {
     const a = el("article", "card prose");
-    a.append(el("p", "compare-name", s.label));
+    a.append(el("p", "compare-name", s.label), el("p", "compare-question", s.run.question));
     if (s.html) a.append(inert(s.html, s.run, s.dir)); else a.append(el("p", "muted", "This run has no report."));
     return a;
   }));

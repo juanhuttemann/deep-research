@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -24,37 +25,51 @@ func IsReportName(name string) bool {
 	return isRunName(name)
 }
 
-// compare lists the other finished runs of the named run's question, newest
-// first: its reruns and reshapes, and the replays of it. The page reads
-// each one's facts and report by name.
+// Only the comparison needs to send each question, including its original whitespace.
+type comparison struct {
+	run
+	Question string `json:"question"`
+}
+
+// compare lists all other reports, newest first within each group of exact
+// matches and other questions. Replays take their place by question and time.
 func (s *Server) compare(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if !IsReportName(name) {
 		http.Error(w, "compare takes a run's .json name from the reports directory", http.StatusBadRequest)
 		return
 	}
-	if code, msg := s.checkRun(name); code != 0 {
+	h, code, msg := s.checkedHead(name)
+	if code != 0 {
 		http.Error(w, msg, code)
 		return
 	}
-	h, _ := s.runHead(name)
-	out := []run{}
-	w.Header().Set("Content-Type", "application/json")
-	if !s.hasReport(name) {
-		_ = json.NewEncoder(w).Encode(out)
-		return
-	}
-	for _, dir := range []string{".", replayDir} {
-		runs, err := s.runsAsking(dir, h.question)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
+	out := []comparison{}
+	if h.hasReport() {
+		for _, dir := range []string{".", replayDir} {
+			runs, err := s.comparisons(dir, name)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			out = append(out, runs...)
 		}
-		out = append(out, runs...)
+		slices.SortStableFunc(out, func(a, b comparison) int {
+			if match := cmp.Compare(matchRank(a.Question, h.rawQuestion), matchRank(b.Question, h.rawQuestion)); match != 0 {
+				return match
+			}
+			return b.Modified.Compare(a.Modified)
+		})
 	}
-	out = slices.DeleteFunc(out, func(o run) bool { return o.Name == name })
-	slices.SortFunc(out, func(a, b run) int { return b.Modified.Compare(a.Modified) })
+	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+func matchRank(question, open string) int {
+	if question == open {
+		return 0
+	}
+	return 1
 }
 
 // incompletePrefix opens the error of a run whose report was written, though
@@ -62,21 +77,11 @@ func (s *Server) compare(w http.ResponseWriter, r *http.Request) {
 // that ended before its report, which holds a notice in its place.
 const incompletePrefix = "incomplete research: "
 
-// hasReport is whether the run's report was written.
-func (s *Server) hasReport(name string) bool {
-	raw, err := fs.ReadFile(s.reports, name)
-	if err != nil {
-		return false
-	}
-	var m struct {
-		Error string `json:"error"`
-	}
-	return json.Unmarshal(raw, &m) == nil && (m.Error == "" || strings.HasPrefix(m.Error, incompletePrefix))
+func (h head) hasReport() bool {
+	return h.hasBody && (h.failure == "" || strings.HasPrefix(h.failure, incompletePrefix))
 }
 
-// runsAsking is the finished runs of question in dir, numbered; none when
-// there is no such directory.
-func (s *Server) runsAsking(dir, question string) ([]run, error) {
+func (s *Server) comparisons(dir, open string) ([]comparison, error) {
 	entries, err := fs.ReadDir(s.reports, dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -84,31 +89,32 @@ func (s *Server) runsAsking(dir, question string) ([]run, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []run
+	var runs []run
+	var heads []head
 	for _, e := range entries {
-		base, info, ok := s.runEntry(dir, e)
+		name, info, ok := s.runEntry(dir, e)
 		if !ok {
 			continue
 		}
-		name := base
 		if dir != "." {
 			name = dir + "/" + name
 		}
-		h, ok := s.runHead(name)
-		if !ok || h.question != question {
+		h, code, _ := s.checkedHead(name)
+		if code != 0 {
 			continue
 		}
-		out = append(out, run{Name: base, Modified: info.ModTime(), Title: h.title})
+		runs = append(runs, run{Name: name, Modified: info.ModTime(), Title: h.title, Replay: dir == replayDir})
+		heads = append(heads, h)
 	}
-	// Numbered by the file's own name, as Recent runs numbers them, then
-	// named by where it is.
-	numberRuns(out)
-	if dir != "." {
-		for i := range out {
-			out[i].Name, out[i].Replay = dir+"/"+out[i].Name, true
+	// Count before filtering so even a failed first attempt keeps its number.
+	numberRuns(runs)
+	var out []comparison
+	for i, r := range runs {
+		if r.Name != open && heads[i].hasReport() {
+			out = append(out, comparison{run: r, Question: heads[i].rawQuestion})
 		}
 	}
-	return slices.DeleteFunc(out, func(o run) bool { return !s.hasReport(o.Name) }), nil
+	return out, nil
 }
 
 // runEntry is the finished run e is in dir, by its name there, and its
@@ -128,5 +134,5 @@ func (s *Server) runEntry(dir string, e fs.DirEntry) (string, fs.FileInfo, bool)
 		return name, info, err == nil
 	}
 	info, err := e.Info()
-	return name, info, err == nil && isRunName(name)
+	return name, info, err == nil && info.Mode().IsRegular() && isRunName(name)
 }

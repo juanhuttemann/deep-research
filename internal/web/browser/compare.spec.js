@@ -1,4 +1,4 @@
-// The serve page's comparison of two reports of one question, and the
+// The serve page's comparison of two reports, and the
 // launch of a reshape from a saved run's own page. Every request is answered
 // here: nothing reaches a network or a drsh.
 import { test, expect } from "@playwright/test";
@@ -35,7 +35,7 @@ async function open(page, others, launched = [], reshape = formatOnly) {
   await page.goto("http://drsh.test/?run=tides.json");
   await expect(page.locator("#report")).toContainText("Barnacles first.");
 }
-const replay = { name: "replay/tides.json", modified: "2026-01-02T00:00:00Z", replay: true, number: 1 };
+const replay = { question: base.question, name: "replay/tides.json", modified: "2026-01-02T00:00:00Z", replay: true, number: 1 };
 
 test("two reports of a question are compared: their facts, then both side by side", async ({ page }) => {
   await open(page, [replay]);
@@ -63,6 +63,35 @@ test("two reports of a question are compared: their facts, then both side by sid
   await page.locator("#compare-close").click();
   await expect(page.locator("#compare")).toBeHidden();
   await expect(page.locator("#report")).toBeVisible();
+});
+
+test("different questions are visible in the picker, both selectors and above the reports", async ({ page }) => {
+  const other = { name: "sand.json", question: "How does sand move <in winter>?", modified: "2026-01-03T00:00:00Z" };
+  saved[other.name] = { ...base, question: other.question, report: "Three", model: "maker/third" };
+  html[other.name] = "<p>Waves move sand.</p>";
+  await open(page, [other]);
+  await page.locator("#compare-btn").click();
+  await expect(page.locator("#compare-list button")).toContainText(other.question);
+  await page.locator("#compare-list button").click();
+  const questions = page.locator("#compare-reports .compare-question");
+  await expect(questions).toHaveText([base.question, other.question]);
+  await expect(page.locator("#compare-facts tbody td:nth-child(2)")).toHaveText(["maker/first", "maker/third"]);
+  await expect(page.locator("#compare-reports article").last()).toContainText("Waves move sand.");
+  await page.unrouteAll();
+  await open(page, [replay, other]);
+  await page.locator("#compare-btn").click();
+  await expect(page.locator("#compare-list button")).toContainText([base.question, other.question]);
+  await page.locator("#compare-list button").last().click();
+  for (const id of ["#compare-left", "#compare-right"]) {
+    const choices = page.locator(id + " option");
+    await expect(choices).toContainText([base.question, base.question, other.question]);
+    expect(await choices.evaluateAll(options => options.map(o => o.value))).toEqual(["tides.json", replay.name, other.name]);
+  }
+  await page.locator("#compare-left").selectOption(replay.name);
+  await expect(questions).toHaveText([base.question, other.question]);
+  await expect(page.locator("#compare-reports article").first()).toContainText("Limpets first.");
+  await page.locator("#compare-right").selectOption("tides.json");
+  await expect(questions).toHaveText([base.question, base.question]);
 });
 
 test("the comparison has a cost column only when a run compared was priced", async ({ page }) => {
@@ -136,7 +165,7 @@ test("two replays are compared with each other from the report they came from", 
   await expect(page.locator("#compare-facts tbody td:nth-child(2)")).toHaveText(["maker/second", "maker/third"]);
 });
 
-test("a question with one report offers no comparison, and one that cannot be read says so", async ({ page }) => {
+test("a lone report offers no comparison, and one that cannot be read says so", async ({ page }) => {
   await open(page, []);
   await expect(page.locator("#reshape-btn")).toBeVisible();
   await expect(page.locator("#compare-btn")).toBeHidden();

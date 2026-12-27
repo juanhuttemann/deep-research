@@ -196,8 +196,8 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
 - **A reshape while it is written.** It is one call with no tree or tail, so
   the terminal shows the spinner planning has. The page shows its run frame
   with the one phase, Summarize.
-- **Comparing reports.** The page's compare shows two reports of a question
-  side by side. The terminal has no room for two columns of prose, and its
+- **Comparing reports.** The page's compare shows any two finished reports
+  side by side, each with its question. The terminal has no room for two columns of prose, and its
   scrollback keeps both reports; `compare.spec.js` tests the page's.
 - **Running a question again.** The page's "run again", on a finished run,
   fills the start screen with that run's question and sites. The terminal has

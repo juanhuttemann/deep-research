@@ -25,7 +25,12 @@ import (
 const maxHeadBytes = 512 << 10
 
 // head is what a run's .json records ahead of its timestamp.
-type head struct{ title, question string }
+type head struct {
+	title, question string
+	// Compare needs the exact question and distinguishes a report from a failure notice.
+	rawQuestion, failure string
+	hasBody              bool
+}
 
 type runHeadState struct {
 	head
@@ -117,23 +122,29 @@ func (s *Server) validCheckpoint(name string) bool {
 // checkRun verifies that name exists in s.reports as a regular finished-run
 // .json file, returning an HTTP status code and message on failure.
 func (s *Server) checkRun(name string) (int, string) {
+	_, code, msg := s.checkedHead(name)
+	return code, msg
+}
+
+func (s *Server) checkedHead(name string) (head, int, string) {
 	f, err := s.reports.Open(name)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return http.StatusNotFound, err.Error()
+			return head{}, http.StatusNotFound, err.Error()
 		}
-		return http.StatusInternalServerError, err.Error()
+		return head{}, http.StatusInternalServerError, err.Error()
 	}
 	defer func() { _ = f.Close() }()
 	if info, err := f.Stat(); err != nil {
-		return http.StatusInternalServerError, err.Error()
+		return head{}, http.StatusInternalServerError, err.Error()
 	} else if info.IsDir() {
-		return http.StatusBadRequest, fmt.Sprintf("%s is not a finished research run", name)
+		return head{}, http.StatusBadRequest, fmt.Sprintf("%s is not a finished research run", name)
 	}
-	if _, ok := readRunHead(bufio.NewReader(f), false); !ok {
-		return http.StatusBadRequest, fmt.Sprintf("%s is not a finished research run", name)
+	h, ok := readRunHead(bufio.NewReader(f), false)
+	if !ok {
+		return head{}, http.StatusBadRequest, fmt.Sprintf("%s is not a finished research run", name)
 	}
-	return 0, ""
+	return h, 0, ""
 }
 
 // runErrorStatus maps a hook error after checkRun already validated the file.
@@ -210,6 +221,8 @@ func (st *runHeadState) apply(key string, raw json.RawMessage) bool {
 		return st.applyTimestamp(raw)
 	case "report":
 		return st.applyReport(raw)
+	case "error":
+		st.failure, _ = decodeJSONStringOrNull(raw)
 	case "citations":
 		if !isJSONNullOrArray(raw) {
 			return false
@@ -228,6 +241,7 @@ func (st *runHeadState) applyQuestion(raw json.RawMessage) bool {
 	if !ok {
 		return false
 	}
+	st.rawQuestion = s
 	st.question = strings.TrimSpace(s)
 	return true
 }
@@ -261,7 +275,8 @@ func (st *runHeadState) applyReport(raw json.RawMessage) bool {
 	if !ok {
 		return false
 	}
-	if strings.TrimSpace(s) != "" {
+	st.hasBody = strings.TrimSpace(s) != ""
+	if st.hasBody {
 		st.hasMarker = true
 	}
 	return true
