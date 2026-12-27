@@ -82,7 +82,7 @@ func TestLatestUsesFinishedSessionsInDefaultReports(t *testing.T) {
 		t.Fatal(err)
 	}
 	putRun(t, "reports", "new/new.json")
-	checkView := func(want string) {
+	checkLatest := func(want, page string) {
 		t.Helper()
 		cmd := New(func() (Deps, error) { t.Fatal("loaded configuration"); return Deps{}, nil })
 		var out bytes.Buffer
@@ -91,8 +91,11 @@ func TestLatestUsesFinishedSessionsInDefaultReports(t *testing.T) {
 		if err := cmd.Execute(); err != nil || !strings.Contains(out.String(), want) {
 			t.Fatalf("view --latest: %v, stdout %q, want %q", err, out.String(), want)
 		}
+		if dir, got, err := targetOf(t, "--latest"); err != nil || dir != "reports" || got != page {
+			t.Errorf("serve --latest: directory %q, page %q, error %v, want reports and %q", dir, got, err, page)
+		}
 	}
-	checkView("Do otters nap?")
+	checkLatest("Do otters nap?", "/?run=new%2Fnew.json")
 	if err := appendTurn(older, agent.Turn{Question: "Why?", Answer: "Because."}, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +104,7 @@ func TestLatestUsesFinishedSessionsInDefaultReports(t *testing.T) {
 	putRun(t, "reports", "replay/run.json")
 	putFile(t, "reports", "helper.json", `{"question":"Plan?","plan":[]}`)
 	putFile(t, "reports", "broken.json", `{"question":"Broken?","timestamp":"2026-01-02T03:04:05Z",`)
-	checkView("Asked about last.")
+	checkLatest("Asked about last.", "/?run=older.json")
 }
 
 func TestRunSelectionFailsBeforeSettings(t *testing.T) {

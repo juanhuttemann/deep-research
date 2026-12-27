@@ -462,11 +462,11 @@ func settingsCmd(load func() (Deps, error)) *cobra.Command {
 // serveCmd runs the browser UI on this machine.
 func serveCmd(load func() (Deps, error)) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "serve [run.json | run-folder]",
+		Use:   "serve [run.json | run-folder | --latest]",
 		Short: "launch and audit runs from a page on localhost",
 		Long: "Serves a page to launch runs and audit them, and opens it in the browser. With a finished\n" +
 			"run's folder or .json it opens on that run, and serves the reports directory the run was saved in unless\n" +
-			"--reports names one.",
+			"--reports names one. Use --latest to open the most recently saved or asked-about run in --reports.",
 		Args: serveArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := checkBudget(cmd, Deps{}); err != nil {
@@ -545,6 +545,7 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 		},
 	}
 	cmd.Flags().String("addr", "127.0.0.1:7777", "address to listen on")
+	addLatestFlag(cmd)
 	cmd.Flags().String("reports", "reports", "directory for the .md / .pdf / .json artifacts, which the page lists and can delete; with a run.json, the one it was saved in")
 	cmd.Flags().Bool("no-open", false, "do not open the page in the default browser")
 	addServeBudgetFlags(cmd)

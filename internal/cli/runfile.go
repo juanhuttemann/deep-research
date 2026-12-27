@@ -11,22 +11,31 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/ui"
 )
 
-func addRunFlags(cmd *cobra.Command) {
+func addLatestFlag(cmd *cobra.Command) {
 	cmd.Flags().Bool("latest", false, "use the finished run most recently saved or asked about in --reports")
+}
+
+func checkLatestArgs(cmd *cobra.Command, args []string) error {
+	latest, _ := cmd.Flags().GetBool("latest")
+	if latest && len(args) > 0 {
+		return errors.New("use either --latest or a run path, not both")
+	}
+	return nil
+}
+
+func addRunFlags(cmd *cobra.Command) {
+	addLatestFlag(cmd)
 	cmd.Flags().String("reports", "reports", "directory to search with --latest")
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		latest, _ := cmd.Flags().GetBool("latest")
-		if latest && len(args) > 0 {
-			return errors.New("use either --latest or a run path, not both")
-		}
 		if !latest && len(args) != 1 {
 			return errors.New("give one run.json or run folder, or use --latest")
 		}
-		return nil
+		return checkLatestArgs(cmd, args)
 	}
 }
 
-// runArgument resolves the choice checked by addRunFlags before any command
+// runArgument resolves a run path or --latest before any command
 // loads settings or connects to a model.
 func runArgument(cmd *cobra.Command, args []string) (string, error) {
 	if len(args) == 1 {

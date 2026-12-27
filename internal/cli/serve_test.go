@@ -219,6 +219,10 @@ func TestServeRefusesWhatIsNoRun(t *testing.T) {
 		"missing":           {[]string{filepath.Join(dir, "none.json")}, "there is no run"},
 		"a folder":          {[]string{dir}, "--reports DIR"},
 		"two runs":          {[]string{run, outside}, "at most one"},
+		"latest and file":   {[]string{"--latest", run}, "either --latest or a run path"},
+		"latest and folder": {[]string{"--latest", filepath.Dir(run)}, "either --latest or a run path"},
+		"latest empty":      {[]string{"--latest", "--reports", t.TempDir()}, "no finished runs in"},
+		"latest missing":    {[]string{"--latest", "--reports", filepath.Join(dir, "none")}, "no finished runs in"},
 		"a checkpoint":      {[]string{putRun(t, dir, "otters.1.partial.json")}, "not a finished run"},
 		"a trace":           {[]string{putRun(t, dir, "otters.trace.json")}, "not a finished run"},
 		"a report":          {[]string{putFile(t, dir, "otters/otters.md", "Yes.")}, "not a finished run"},
@@ -263,12 +267,14 @@ func TestServeRefusesWhatIsNoRun(t *testing.T) {
 func TestServeOpensTheRunsPage(t *testing.T) {
 	saved := openBrowser
 	t.Cleanup(func() { openBrowser = saved })
-	run := putRun(t, t.TempDir(), "otters/otters.json")
+	dir := t.TempDir()
+	run := putRun(t, dir, "otters/otters.json")
 	for _, tc := range []struct {
 		args []string
 		page string
 	}{
 		{[]string{run}, "/?run=otters%2Fotters.json"},
+		{[]string{"--latest", "--reports", dir}, "/?run=otters%2Fotters.json"},
 		{[]string{"--reports", t.TempDir()}, ""},
 	} {
 		opened := make(chan string, 1)
@@ -348,17 +354,20 @@ func TestManagedServeEndsWithItsStdin(t *testing.T) {
 func TestManagedServeReportsSavedRunsPageAndBrowserStatus(t *testing.T) {
 	saved := openBrowser
 	t.Cleanup(func() { openBrowser = saved })
-	run := putRun(t, t.TempDir(), "otters/otters.json")
+	dir := t.TempDir()
+	run := putRun(t, dir, "otters/otters.json")
 	for _, tc := range []struct {
 		name   string
 		args   []string
 		opened bool
 		err    error
 	}{
-		{"opened", nil, true, nil},
-		{"headless", nil, false, nil},
-		{"failed", nil, false, errors.New("browser unavailable")},
-		{"suppressed", []string{"--no-open"}, false, nil},
+		{"opened", []string{run}, true, nil},
+		{"headless", []string{run}, false, nil},
+		{"failed", []string{run}, false, errors.New("browser unavailable")},
+		{"suppressed", []string{run, "--no-open"}, false, nil},
+		{"latest", []string{"--latest", "--reports", dir}, true, nil},
+		{"latest suppressed", []string{"--latest", "--reports", dir, "--no-open"}, false, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var target string
@@ -367,7 +376,7 @@ func TestManagedServeReportsSavedRunsPageAndBrowserStatus(t *testing.T) {
 				return tc.opened, tc.err
 			}
 			cmd := serveCmd(func() (Deps, error) { return Deps{Config: config.Config{}}, nil })
-			cmd.SetArgs(append([]string{"--managed", "--addr=127.0.0.1:0", run}, tc.args...))
+			cmd.SetArgs(append([]string{"--managed", "--addr=127.0.0.1:0"}, tc.args...))
 			in, hold := io.Pipe()
 			defer hold.Close()
 			out, stdout := io.Pipe()
@@ -391,10 +400,14 @@ func TestManagedServeReportsSavedRunsPageAndBrowserStatus(t *testing.T) {
 			if err := <-ended; err != nil {
 				t.Fatal(err)
 			}
-			if !strings.HasSuffix(ready.URL, "/?run=otters%2Fotters.json") || ready.Opened == nil || *ready.Opened != tc.opened {
+			if !strings.HasPrefix(ready.URL, "http://localhost:") || !strings.HasSuffix(ready.URL, "/?run=otters%2Fotters.json") || ready.Opened == nil || *ready.Opened != tc.opened {
 				t.Errorf("ready = %+v, want the report URL and opened=%v", ready, tc.opened)
 			}
-			if len(tc.args) == 0 && target != ready.URL || len(tc.args) > 0 && target != "" {
+			wantTarget := ready.URL
+			if slices.Contains(tc.args, "--no-open") {
+				wantTarget = ""
+			}
+			if target != wantTarget {
 				t.Errorf("browser target = %q, ready URL = %q", target, ready.URL)
 			}
 		})

@@ -590,12 +590,15 @@ in Claude Code or `npx skills add juanhuttemann/deep-research` elsewhere.
 ```bash
 drsh serve                      # http://localhost:7777
 drsh serve --addr 127.0.0.1:0   # any free port
+drsh serve --latest
+drsh serve --latest --reports ~/research
 drsh serve reports/<run>/<run>.json   # open the page on this run
 ```
 
 | Flag | Default | Meaning |
 |---|---|---|
 | `--addr HOST:PORT` | `127.0.0.1:7777` | address to listen on |
+| `--latest` | off | open the finished run most recently saved or asked about in `--reports` |
 | `--reports DIR` | `reports`; with a `<run.json>`, the folder it was saved in | where runs are written; served at `/reports/` |
 | `--no-open` | off | don't open the browser |
 | `--max-tokens N` | `0` | cap for each run launched from the page, unless the page sets its own; `0` keeps `max_tokens` ([Spending caps](#spending-caps)) |
@@ -611,9 +614,14 @@ elsewhere (by the Claude Code skill or the Pi extension) opens too, and runs
 launched from the page are saved there. With `--reports DIR`, the run must be
 in that folder. A file that is not a finished run is an error.
 
+Use `--latest` in place of a run file or folder. It follows the same
+[selection rules as `drsh view`](#view) for flat files and run folders.
+If the directory is missing or has no finished runs, `serve` exits before
+reading settings or starting the server.
+
 For programs starting `drsh serve --managed`, stdout carries one JSON line
 and closing stdin stops the server. Without a run the line contains only
-`url`, the server's base address. With a finished `run.json`, `url` is the
+`url`, the server's base address. With a run path or `--latest`, `url` is the
 full report address and `opened` says whether the browser opened it.
 `opened` is false with `--no-open`, no display or a failed browser launch.
 

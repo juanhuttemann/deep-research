@@ -23,7 +23,10 @@ import (
 const serveFolderHint = "to serve a folder of runs, use --reports DIR"
 
 // serveArgs takes at most one run.
-func serveArgs(_ *cobra.Command, args []string) error {
+func serveArgs(cmd *cobra.Command, args []string) error {
+	if err := checkLatestArgs(cmd, args); err != nil {
+		return err
+	}
 	if len(args) > 1 {
 		return fmt.Errorf("drsh serve takes at most one run's .json, got %d arguments; %s", len(args), serveFolderHint)
 	}
@@ -31,14 +34,18 @@ func serveArgs(_ *cobra.Command, args []string) error {
 }
 
 // serveTarget is the reports directory drsh serve serves and the path of the
-// page it opens: with no run in args, --reports and "", the start screen.
+// page it opens. With neither a path nor --latest it opens the start screen.
 func serveTarget(cmd *cobra.Command, args []string) (reports, page string, err error) {
 	reports, _ = cmd.Flags().GetString("reports")
-	if len(args) == 0 {
+	latest, _ := cmd.Flags().GetBool("latest")
+	if len(args) == 0 && !latest {
 		return reports, "", nil
 	}
-	path, err := runFile(args[0])
+	path, err := runArgument(cmd, args)
 	if err != nil {
+		if latest {
+			return "", "", err
+		}
 		return "", "", fmt.Errorf("%w; %s", err, serveFolderHint)
 	}
 	asked, err := os.Stat(path)
@@ -58,7 +65,7 @@ func serveTarget(cmd *cobra.Command, args []string) (reports, page string, err e
 		return "", "", fmt.Errorf("%q is not a finished run's .json", path)
 	}
 	given := reports
-	reports, name, ok := servedAs(paths, given, cmd.Flags().Changed("reports"))
+	reports, name, ok := servedAs(paths, given, latest || cmd.Flags().Changed("reports"))
 	if !ok {
 		return "", "", fmt.Errorf("the run %q is not in the reports directory %q; leave --reports out to serve the one it was saved in", path, given)
 	}

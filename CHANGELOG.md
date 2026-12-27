@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `drsh serve --latest` opens the finished run most recently saved or asked about in `reports`. Use `--reports DIR` to choose another directory.
+
 ## [0.83.0] - 2026-12-27
 
 - The default `config.yaml` now explains that PDF export embeds TrueType and CFF fonts and skips CFF2 variable fonts.
