@@ -1,6 +1,6 @@
 // deep-research in Pi: the deep_research, research_confirm, research_ask,
 // research_reshape, research_kb and research_doctor tools, and the /research,
-// /research-reshape, /research-kb, /research-model,
+// /research-reshape, /research-delete, /research-kb, /research-model,
 // /research-confirm, /research-watch, /research-doctor and /research-stop
 // commands.
 // drsh does the research; Pi's model answers its model calls through a local
@@ -63,6 +63,7 @@ const versionCheckMs = 5_000;
 // review shows nothing until it answers.
 const checkWait = 3_000;
 const runEntry = "deep-research-run";
+const deletedEntry = "deep-research-deleted";
 // refsEntry is the short names a search gave capture IDs (see Refs).
 const refsEntry = "deep-research-refs";
 
@@ -1761,6 +1762,13 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		});
 	}
 
+	// Replay the deletion in order so a later run can reuse the same path.
+	function forgetDeleted(file: string): void {
+		const matches = (path?: string) => path !== undefined && canonical(path) === file;
+		if (matches(lastReport?.json)) lastReport = undefined;
+		if (matches(lastRun?.json) || matches(lastRun?.checkpoint) || lastRun?.checkpointFile === file) lastRun = undefined;
+	}
+
 	// restoreBranch reads the model chosen and the last run and report from
 	// the branch now in effect: entries on another branch are not this
 	// conversation's.
@@ -1778,6 +1786,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		for (const e of ctx.sessionManager.getBranch()) {
 			if (e.type !== "custom") continue;
 			if (e.customType === refsEntry) refs.restore(e.data);
+			if (e.customType === deletedEntry && typeof e.data === "string") forgetDeleted(e.data);
 			if (e.customType === modelEntry && e.data) choice = e.data as ModelChoice;
 			if (e.customType === runEntry && e.data && !(e.data as RunRecord).reshaped) lastRun = e.data as RunRecord;
 			if (e.customType === runEntry && (e.data as RunRecord | undefined)?.json) lastReport = e.data as RunRecord;
@@ -2307,6 +2316,58 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const pick = await pickFiltered(ctx, "Stopped research runs", rows, signal);
 		return pick === undefined || signal.aborted ? undefined : runs[rows.indexOf(pick)]?.path;
 	}
+
+	async function pickForDelete(ctx: ExtensionContext, signal: AbortSignal): Promise<string | undefined> {
+		const root = reportsRoot();
+		// As for watch, instant reports and reports without an analysis count too.
+		const [saved, stopped] = await Promise.all([savedReports(bin(), root, signal, "watch"), stoppedRuns(root, signal)]);
+		if (signal.aborted) return;
+		const rows = [...saved.rows.map((row) => `Report · ${row}`), ...stoppedRows(stopped).map((row) => `Checkpoint · ${row}`)];
+		if (!rows.length) {
+			ctx.ui.notify(`No stopped checkpoints in ${root}. ${saved.note}`, "info");
+			return;
+		}
+		const title = "Delete a research run" + (saved.note ? ` (${saved.note})` : "");
+		const pick = await pickFiltered(ctx, title, rows, signal);
+		if (pick === undefined || signal.aborted) return;
+		return [...saved.paths, ...stopped.map((run) => run.path)][rows.indexOf(pick)];
+	}
+
+	async function deleteCommand(args: string, ctx: ExtensionContext, signal: AbortSignal): Promise<undefined> {
+		if (!ctx.hasUI) {
+			ctx.ui.notify("/research-delete needs the interactive UI", "error");
+			return;
+		}
+		try {
+			const arg = args.trim();
+			const path = arg ? arg.replace(/^(["'])(.*)\1$/, "$2") : await pickForDelete(ctx, signal);
+			if (path === undefined || signal.aborted) return;
+			const report = await runInFolder(path);
+			const file = report ?? path;
+			const checkpoint = file.endsWith(".partial.json");
+			if (!file.endsWith(".json") || (report && checkpoint)) {
+				throw new Error("Usage: /research-delete [run-folder | run.json | checkpoint.partial.json]");
+			}
+			const target = canonical(file);
+			const title = checkpoint ? "Discard this checkpoint? You can no longer resume it." : "Delete this report and its run files?";
+			if (signal.aborted) return;
+			const confirmed = await ctx.ui.confirm(title, JSON.stringify(file), { signal });
+			if (!confirmed || signal.aborted) return;
+			// Once confirmed, wait for drsh's exit to know whether to clear the session.
+			const result = await runPlain(bin(), ["delete", "--yes", "--", file]);
+			if (result.code !== 0) throw new Error(result.stderr.trim() || result.stdout.trim() || "drsh delete failed");
+			forgetDeleted(target);
+			pi.appendEntry(deletedEntry, target);
+			ctx.ui.notify(result.stdout.trim(), "info");
+		} catch (err) {
+			if (!signal.aborted) ctx.ui.notify((err as Error).message, "error");
+		}
+	}
+
+	pi.registerCommand("research-delete", {
+		description: "Delete a finished run or discard a stopped checkpoint [run-folder | run.json | checkpoint.partial.json]",
+		handler: (args, ctx) => claimForCommand(ctx, (abort) => deleteCommand(args, ctx, abort.signal)),
+	});
 
 	pi.registerCommand("research-resume", {
 		description: "Resume the last stopped research run, one picked from earlier sessions, or the checkpoint given",

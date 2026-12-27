@@ -630,6 +630,109 @@ const readOnly = (a: string[]) => a[0] === "settings" || a[0] === "doctor" || a[
 
 const logged = (log: string) => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]) : []);
 
+async function deleting(run: (o: {
+	x: Awaited<ReturnType<typeof load>>;
+	folder: string;
+	report: string;
+	checkpoint: string;
+	calls: () => string[][];
+}) => Promise<void>) {
+	const root = tempDir("pi-delete-");
+	const log = join(root, "args.log");
+	const folder = join(root, "saved run");
+	const report = join(folder, "saved run.json");
+	const checkpoint = join(folder, "stopped.partial.json");
+	mkdirSync(folder);
+	writeFileSync(report, JSON.stringify({ question: "Tides", report: "text", instant: true, citations: [] }));
+	writeFileSync(checkpoint, JSON.stringify({ question: "Clouds", plan: [{ topic: "types" }] }));
+	await withEnv({ DEEP_RESEARCH_PI_RUNS: root, FAKE_LOG: log }, async () => {
+		const x = await load(fakeDrsh);
+		await run({ x, folder, report, checkpoint, calls: () => logged(log).filter((a) => a[0] === "delete") });
+	});
+}
+
+test("/research-delete filters both kinds of run and requires confirmation", async () => {
+	await deleting(async ({ x, report, checkpoint, calls }) => {
+		const { ctx } = uiCtx(x, () => undefined);
+		const command = x.commands.get("research-delete")!.handler;
+		let confirm = false;
+		ctx.ui.confirm = async (title: string, path: string) => {
+			assert.match(title, /checkpoint/);
+			assert.equal(JSON.parse(path), checkpoint);
+			return confirm;
+		};
+		await command("", ctx);
+		assert.deepEqual(calls(), []);
+		ctx.mode = "tui";
+		ctx.ui.custom = (factory: any) => new Promise((done) => {
+			const menu = factory(undefined, plain, getKeybindings(), done);
+			assert.match(menu.render(80).join("\n"), /Report .*Tides/);
+			assert.match(menu.render(80).join("\n"), /Checkpoint .*Clouds/);
+			for (const key of "clouds") menu.handleInput(key);
+			assert.doesNotMatch(menu.render(80).join("\n"), /Tides/);
+			menu.handleInput("\r");
+		});
+		await command("", ctx);
+		assert.deepEqual(calls(), []);
+		assert.ok(existsSync(checkpoint));
+		confirm = true;
+		await command("", ctx);
+		assert.deepEqual(calls(), [["delete", "--yes", "--", checkpoint]]);
+		assert.ok(!existsSync(checkpoint) && existsSync(report));
+	});
+});
+
+test("/research-delete resolves only a finished report by folder and forgets it on session restore", async () => {
+	await deleting(async ({ x, folder, report, checkpoint, calls }) => {
+		const { ctx } = uiCtx(x, () => undefined);
+		ctx.ui.confirm = async () => true;
+		const command = x.commands.get("research-delete")!.handler;
+		x.pi.appendEntry("deep-research-run", { json: report, reports: folder, status: "complete" });
+		await x.handlers.get("session_tree")!({}, ctx);
+		await command(`"${folder}"`, ctx);
+		assert.deepEqual(calls(), [["delete", "--yes", "--", report]]);
+		assert.ok(!existsSync(report) && existsSync(checkpoint));
+		await command(folder, ctx);
+		await command("wrong.txt", ctx);
+		await command(checkpoint, x.ctx);
+		assert.equal(calls().length, 1);
+		const ask = () => x.tools.get("research_ask")!.execute("1", { question: "Why?" }, undefined, undefined, ctx);
+		await assert.rejects(ask, /no research run in this session/);
+		await x.handlers.get("session_start")!({}, ctx);
+		await assert.rejects(ask, /no research run in this session/);
+		await x.commands.get("research-reshape")!.handler("", ctx);
+		assert.match(x.notes.at(-1)!, /no saved report/);
+	});
+});
+
+test("/research-delete preserves a locked checkpoint and clears only the matching pointer on success", async () => {
+	await deleting(async ({ x, report, checkpoint, calls }) => {
+		const { ctx } = uiCtx(x, () => undefined);
+		ctx.ui.confirm = async () => true;
+		const command = x.commands.get("research-delete")!.handler;
+		x.pi.appendEntry("deep-research-run", { json: report, status: "complete" });
+		x.pi.appendEntry("deep-research-run", { checkpoint, status: "cancelled" });
+		await x.handlers.get("session_tree")!({}, ctx);
+		const before = x.ctx.sessionManager.getBranch().length;
+		await withEnv({ FAKE_LOCKED: "1" }, () => command(checkpoint, ctx));
+		assert.match(x.notes.at(-1)!, /in use by an active run/);
+		assert.ok(existsSync(checkpoint));
+		assert.equal(x.ctx.sessionManager.getBranch().length, before);
+		await command(`'${checkpoint}'`, ctx);
+		assert.deepEqual(calls(), Array(2).fill(["delete", "--yes", "--", checkpoint]));
+		const resume = () => x.commands.get("research-resume")!.handler("", ctx);
+		await resume();
+		assert.match(x.notes.at(-1)!, /No research run in this session yet/);
+		await x.handlers.get("session_tree")!({}, ctx);
+		await resume();
+		assert.match(x.notes.at(-1)!, /No research run in this session yet/);
+		const asked = await x.tools.get("research_ask")!.execute("1", { question: "Why?" }, undefined, undefined, ctx);
+		assert.equal(asked.details.run, report);
+		await command(report, ctx);
+		assert.deepEqual(calls().at(-1), ["delete", "--yes", "--", report]);
+	});
+});
+
 // Asked in chat, a research ran on the agent's wording of the question,
 // with a guessed author added, and on settings the user never saw: the
 // planner went to the wrong project, and the run spent its requests before

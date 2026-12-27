@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+- Use `/research-delete` to pick a finished run or stopped checkpoint, or give its path. Pi asks you to confirm before deleting it.
+
 ## [0.31.1] - 2026-12-27
 
 - `research_kb` and `/research-kb` now label partial matches with their coverage and list missing terms when provided by drsh.

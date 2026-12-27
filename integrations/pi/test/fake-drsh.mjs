@@ -8,7 +8,7 @@
 // saves to the checkpoint it resumed), then reports its phase, and exits on
 // SIGINT without a word. FAKE_HANG=torn leaves a checkpoint cut off
 // mid-write, FAKE_HANG=empty one with no plan.
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,6 +17,16 @@ const args = process.argv.slice(2);
 if (process.env.FAKE_LOG) appendFileSync(process.env.FAKE_LOG, JSON.stringify(args) + "\n");
 const flag = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const reports = flag("reports") ?? ".";
+
+if (args[0] === "delete") {
+	if (process.env.FAKE_LOCKED) {
+		process.stderr.write("checkpoint is in use by an active run\n");
+		process.exit(1);
+	}
+	unlinkSync(args[3]);
+	process.stdout.write(`deleted ${args[3]}\n`);
+	process.exit(0);
+}
 
 // FAKE_SEARCH picks where searches go (settings' search_source) and
 // doctor's search line: public instances, off, a configured SearXNG that

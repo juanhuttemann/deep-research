@@ -101,11 +101,28 @@ fact-checked. The depth's help says what a run does at each depth.
 | `/research-stop` | Stops the run. |
 | `/research-watch [run-folder | run.json]` | Opens a live run or a saved report in the browser ([below](#watching-in-the-browser)). `/research-watch stop` closes the servers. |
 | `/research-resume [checkpoint]` | Continues a stopped, failed or incomplete run: the session's last one, or one you pick from a list ([below](#resuming-a-stopped-run)). |
+| `/research-delete [path]` | Deletes a finished run or discards a stopped checkpoint after you confirm ([below](#deleting-a-run)). |
 | `/research-reshape [flags] [run-folder | run.json]` | Writes a finished report again in another format or length: the session's last one, or one you pick from a list ([below](#reshaping-a-report)). |
 | `/research-model` | Picks the model runs use: Pi's current one (the default), another of Pi's, or drsh's own. |
 | `/research-confirm` | Picks when a run the agent starts asks you first. |
 | `/research-kb [flags] query` | Searches what earlier runs saved ([filters](#earlier-research)). Also `show <id>`, `check <question>` and [`list`](#earlier-research). |
 | `/research-doctor` | Checks the model, search and the scraper. |
+
+## Deleting a run
+
+With drsh 0.77.0 or newer, `/research-delete` opens a filterable list of the
+newest 100 finished runs and the stopped checkpoints in Pi's runs folder.
+Type to filter, select a row and check the path before confirming.
+
+You can also pass a run folder or its `.json` file. A folder selects only
+the finished report named after it. To discard a checkpoint by path, give
+its `.partial.json` file explicitly. Quote paths with spaces, as in
+`/research-delete "saved runs/clouds.partial.json"`.
+
+Deleting a finished run removes its report and associated files. Discarding
+a checkpoint ends the option to resume it. drsh refuses to delete a run
+or checkpoint in use. After deletion, Pi clears any matching last run or
+report in the session, including when you reopen it.
 
 ## Watching in the browser
 
