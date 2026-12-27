@@ -812,6 +812,10 @@ function renderKBSearch(data, filters) {
     const metaParts = [h.url ? domain(h.url) : "", kbDate(h.run && h.run.run_date), kbSourceSummary(h), shortId];
     if (g.captures_total > 1) metaParts.push("+" + (g.captures_total - 1) + " capture" + (g.captures_total === 2 ? "" : "s"));
     hit.append(el("span", "kb-title", title), el("span", "kb-meta", metaParts.filter(Boolean).join(" · ")));
+    if (h.match?.coverage < 1) {
+      const missing = h.match.missing?.length ? " · missing: " + h.match.missing.join(", ") : "";
+      hit.append(el("span", "kb-meta", "partial match · " + Math.round(h.match.coverage * 100) + "% of query terms" + missing));
+    }
     if (h.excerpt) hit.append(el("span", "kb-excerpt", h.excerpt.replace(/\s+/g, " ").trim()));
     hit.onclick = () => {
       if (!id) { setKBStatus("This source has no capture ID to inspect.", true); return; }

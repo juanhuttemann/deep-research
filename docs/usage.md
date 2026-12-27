@@ -641,7 +641,8 @@ full report address and `opened` says whether the browser opened it.
   match. Its saved
   sources can be narrowed to some sites, to **cited** ones and to those with
   their **full text** (`domains=`, `cited=true`, `full_text=true`), with the
-  meaning of [`drsh kb search`](#kb)'s flags. An opened source links to the
+  meaning of [`drsh kb search`](#kb)'s flags. Partial matches show the
+  percentage of query terms matched and the missing terms. An opened source links to the
   run it was saved in, when that run is one the page can open. Checked runs
   ask the clarifying questions, then open the plan for review like the
   brief: edit sub-topics and their queries, depth, follow-ups, format, or
@@ -994,8 +995,10 @@ network.
   32-token span, including a subject word for mixed queries. Search ignores
   link and image destinations in saved text. Results rank by the share of
   query words in the best qualifying group, then by BM25 relevance, with
-  titles weighted most. In JSON, a partial match lists the missing terms
-  from that group in `best.match.missing`.
+  titles weighted most. For partial matches, text output shows the rounded
+  percentage of query terms matched and the terms missing from that group.
+  JSON gives the fraction in `best.match.coverage` and the missing terms in
+  `best.match.missing`.
   Results are grouped by page. `--limit` is 1–100. Three filters narrow it,
   and a source must pass every one given:
   - `--domains LIST`: on these sites or their subdomains (`go.dev` also finds

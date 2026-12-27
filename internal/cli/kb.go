@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"reflect"
 	"slices"
@@ -359,6 +360,13 @@ func printSearch(w io.Writer, res *kb.SearchResult, filter kb.Filter, fullIDs bo
 		fmt.Fprintf(w, "\n%d. %s\n", i+1, cmpPtr(h.Title, cmpPtr(h.URL, "(untitled)")))
 		if h.URL != nil {
 			fmt.Fprintf(w, "   %s\n", *h.URL)
+		}
+		if h.Match.Coverage < 1 {
+			fmt.Fprintf(w, "   partial match · %.0f%% of query terms", math.Round(h.Match.Coverage*100))
+			if len(h.Match.Missing) > 0 {
+				fmt.Fprintf(w, " · missing: %s", strings.Join(h.Match.Missing, ", "))
+			}
+			fmt.Fprintln(w)
 		}
 		fmt.Fprintf(w, "   run: %s · %s · %s\n", ui.OneLine(h.Run.Question), runDate(h.Run.RunDate), h.Run.Path)
 		fmt.Fprintf(w, "   %s\n", sourceLine(h.Status, h.Cited, h.TextKind, h.Run))

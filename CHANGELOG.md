@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- Partial matches in `drsh kb search` text output and the Knowledge Base drawer in `drsh serve` now show the percentage of query terms matched and which terms are missing.
+
 ## [0.85.0] - 2026-12-27
 
 - Knowledge base search now requires both terms in two-word queries, checks for nearby terms in saved text and ignores link and image destinations there. Longer queries require a subject match when mixed with generic terms, and results rank by coverage before relevance.

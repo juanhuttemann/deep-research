@@ -145,6 +145,20 @@ func kbRun(t *testing.T, args ...string) (string, string, error) {
 	return out.String(), errOut.String(), err
 }
 
+func TestKBSearchTextPartialCoverage(t *testing.T) {
+	root := t.TempDir()
+	writeJSON(t, filepath.Join(root, "run.json"), sidecar())
+	out, _, err := kbRun(t, "search", "glacier", "erodes", "valley", "--reports", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, partial, found := strings.Cut(out, "\n2. Snow notes\n")
+	if !found || !strings.Contains(full, "1. Fjord formation") || strings.Contains(full, "partial match") ||
+		!strings.Contains(partial, "\n   partial match · 67% of query terms · missing: valley\n") {
+		t.Fatalf("search text: %s", out)
+	}
+}
+
 func TestKBSearchAndShowJSON(t *testing.T) {
 	root := t.TempDir()
 	writeJSON(t, filepath.Join(root, "run-1", "How-do-glaciers.json"), sidecar())

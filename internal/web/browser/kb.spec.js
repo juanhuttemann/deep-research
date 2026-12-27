@@ -32,6 +32,10 @@ async function serve(page) {
       st.asked.push(filters);
       if (st.hold && st.hold.asked === JSON.stringify(filters)) await st.hold.until;
       if (filters.domains === "localhost") return route.fulfill({ status: 400, body: 'domains: "localhost": not a public site' });
+      if (q === "kelp reef fish tides") return route.fulfill({ json: { query: q, results: [
+        { ...kelp, best: { ...kelp.best, match: { coverage: 1 } } },
+        { ...reef, best: { ...reef.best, match: { coverage: 0.5, missing: ["fish", "tides"] } } },
+      ] } });
       return route.fulfill({ json: { query: q, results: q !== "life" ? [] : [kelp, reef, dune].filter(({ best: b }) =>
         (!filters.domains || filters.domains.split(/[\s,]+/).includes(new URL(b.url).hostname)) &&
         (!filters.cited || b.cited) && (!filters.full_text || b.text_kind === "page_text")) } });
@@ -47,6 +51,15 @@ const search = async (page, q) => { await page.locator("#kb-q").fill(q); await p
 const titles = page => page.locator("#kb-results .kb-title");
 const sites = page => page.getByRole("textbox", { name: "Only these sites" });
 const toggle = (page, name) => page.locator("#kb-filters").getByRole("button", { name, exact: true });
+
+test("only partial sources show coverage and missing query terms", async ({ page }) => {
+  await serve(page);
+  await search(page, "kelp reef fish tides");
+  await expect(titles(page)).toHaveText(["kelp", "reef"]);
+  const hits = page.locator("#kb-results .kb-hit");
+  await expect(hits.first()).not.toContainText(/partial match|missing:|% of query terms/);
+  await expect(hits.last().getByText("partial match · 50% of query terms · missing: fish, tides", { exact: true })).toBeVisible();
+});
 
 test("each filter searches again, alone and together, and staged pages stay", async ({ page }) => {
   const st = await serve(page);
