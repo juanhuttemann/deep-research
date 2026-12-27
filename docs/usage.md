@@ -973,6 +973,7 @@ link, and any other file that is not a run.
 ```bash
 drsh kb search "attention mechanism" [--limit 10] [--full-ids] [--reports DIR] [--json]
 drsh kb search "attention mechanism" [--domains arxiv.org,github.com] [--cited] [--full-text]
+drsh kb search --run reports/ice [query] [--cited] [--full-text] [--domains LIST] [--limit 10] [--full-ids] [--json]
 drsh kb show <capture-id> [--reports DIR] [--json]
 drsh kb check "<question>" [--limit 10] [--reports DIR] [--json]
 drsh kb list [--state complete|failed|stopped] [--limit 20] [--reports DIR] [--json]
@@ -1008,7 +1009,14 @@ network.
     their sources are left out.
   - `--full-text`: saved with the page's text, not a search snippet or nothing.
 
-  `--limit` counts only pages with a source that passes. The filters choose a
+  Use `--run` with a finished run's JSON path or its folder under `--reports`
+  (for example, `reports/ice/ice.json` or `reports/ice`). Paths are relative
+  to the working directory or absolute. Omit the query to list captures in
+  citation order, or include it to search only that run. The same filters
+  apply. Each result contains one capture, and `--limit` counts captures.
+  Without a query, JSON has an empty `query` and zero match coverage.
+
+  Across runs, `--limit` counts only pages with a source that passes. The filters choose a
   page's `best` capture; its other captures are listed and counted whether
   they pass or not.
 - `show`: one capture's run, saved text and fact-check quotes.

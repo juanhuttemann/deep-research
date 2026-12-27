@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -46,11 +47,11 @@ func kbCmd() *cobra.Command {
 	cmd.PersistentFlags().String("reports", "reports", "directory the runs were saved to")
 	cmd.PersistentFlags().Bool("json", false, "print one JSON document (see docs/usage.md)")
 	search := &cobra.Command{
-		Use:   "search <query>",
-		Short: "find saved sources that mention query",
-		Args:  cobra.MinimumNArgs(1),
+		Use:   "search [query]",
+		Short: "search saved sources or list one run's captures with --run",
 		RunE:  runKBSearch,
 	}
+	search.Flags().String("run", "", "list or search captures in one finished run (JSON path or run folder under --reports)")
 	search.Flags().Int("limit", kbDefaultLimit, fmt.Sprintf("most pages to list (1-%d)", kbMaxLimit))
 	search.Flags().Bool("full-ids", false, "print full a1.* capture IDs instead of short IDs in text output")
 	search.Flags().StringSlice("domains", nil, "only sources on these sites or their subdomains (comma-separated)")
@@ -100,8 +101,15 @@ func runKBSearch(cmd *cobra.Command, args []string) error {
 	if limit < 1 || limit > kbMaxLimit {
 		return fmt.Errorf("--limit must be between 1 and %d", kbMaxLimit)
 	}
-	if _, err := kb.ParseQuery(cmd.Context(), query); err != nil {
-		return err
+	if !cmd.Flags().Changed("run") {
+		if err := cobra.MinimumNArgs(1)(cmd, args); err != nil {
+			return err
+		}
+	}
+	if len(args) > 0 {
+		if _, err := kb.ParseQuery(cmd.Context(), query); err != nil {
+			return err
+		}
 	}
 	filter, err := kbFilter(cmd)
 	if err != nil {
@@ -109,6 +117,17 @@ func runKBSearch(cmd *cobra.Command, args []string) error {
 	}
 	fullIDs, _ := cmd.Flags().GetBool("full-ids")
 	a, asJSON := kbOf(cmd)
+	if cmd.Flags().Changed("run") {
+		path, _ := cmd.Flags().GetString("run")
+		if path == "" {
+			return errors.New("--run requires a finished run JSON path or folder under --reports")
+		}
+		file, err := runFile(path)
+		if err != nil {
+			return fmt.Errorf("--run: %w", err)
+		}
+		filter.Run = file
+	}
 	res, err := a.SearchFiltered(cmd.Context(), query, limit, filter)
 	if res == nil {
 		return err // cancelled, or the index could not be built
@@ -352,7 +371,11 @@ func printSearch(w io.Writer, res *kb.SearchResult, filter kb.Filter, fullIDs bo
 		fmt.Fprintf(w, "skipped %s: %s\n", s.Path, s.Reason)
 	}
 	if len(res.Results) == 0 {
-		fmt.Fprintf(w, "no saved source in %s mentions %q%s\n", res.Root, res.Query, filterNote(filter))
+		if res.Query == "" {
+			fmt.Fprintf(w, "no saved sources in %s%s\n", filter.Run, filterNote(filter))
+		} else {
+			fmt.Fprintf(w, "no saved source in %s mentions %q%s\n", cmp.Or(filter.Run, res.Root), res.Query, filterNote(filter))
+		}
 		return
 	}
 	for i, g := range res.Results {
@@ -361,7 +384,7 @@ func printSearch(w io.Writer, res *kb.SearchResult, filter kb.Filter, fullIDs bo
 		if h.URL != nil {
 			fmt.Fprintf(w, "   %s\n", *h.URL)
 		}
-		if h.Match.Coverage < 1 {
+		if res.Query != "" && h.Match.Coverage < 1 {
 			fmt.Fprintf(w, "   partial match · %.0f%% of query terms", math.Round(h.Match.Coverage*100))
 			if len(h.Match.Missing) > 0 {
 				fmt.Fprintf(w, " · missing: %s", strings.Join(h.Match.Missing, ", "))

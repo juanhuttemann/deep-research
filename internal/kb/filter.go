@@ -12,6 +12,9 @@ import (
 // Filter narrows the captures a search ranks: one must pass every condition
 // set. The zero Filter passes them all.
 type Filter struct {
+	// Run selects one finished JSON file under Root. Only this search
+	// accepts an empty query, to list the run's captures in source order.
+	Run string
 	// Domains are hosts as tools.ParseDomains returns them; a capture is on
 	// one of them or a subdomain. A source without a web URL is on none.
 	Domains []string

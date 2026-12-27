@@ -145,6 +145,60 @@ func kbRun(t *testing.T, args ...string) (string, string, error) {
 	return out.String(), errOut.String(), err
 }
 
+func TestKBSearchRun(t *testing.T) {
+	root := t.TempDir()
+	folder := filepath.Join(root, "ice")
+	file := filepath.Join(folder, "ice.json")
+	writeJSON(t, file, sidecar())
+	writeJSON(t, filepath.Join(root, "other.json"), sidecar())
+	out, _, err := kbRun(t, "search", "--reports", root, "--run", folder, "--json")
+	var res kb.SearchResult
+	if err != nil || json.Unmarshal([]byte(out), &res) != nil || len(res.Results) != 2 || res.Query != "" {
+		t.Fatalf("listing: %v %s", err, out)
+	}
+	for _, g := range res.Results {
+		if g.Best.Run.Path != "ice/ice.json" || g.Best.ID == nil || g.Best.ShortID == nil || g.CapturesTotal != 1 {
+			t.Fatalf("unexpected capture: %+v", g)
+		}
+	}
+	hit := res.Results[0].Best
+	for _, id := range []string{*hit.ID, *hit.ShortID} {
+		if _, _, err := kbRun(t, "show", "--reports", root, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testKBSearchRunFilters(t, root, file, *hit.ID)
+}
+
+func testKBSearchRunFilters(t *testing.T, root, file, id string) {
+	t.Helper()
+	for _, flags := range [][]string{{"--cited"}, {"--full-text"}, {"--domains", "ice.example"}, {"--limit", "1"}, {"fjord"}} {
+		args := append([]string{"search", "--reports", root, "--run", file, "--full-ids"}, flags...)
+		out, _, err := kbRun(t, args...)
+		if err != nil || !strings.Contains(out, id) || strings.Contains(out, "Snow notes") || strings.Contains(out, "partial match") {
+			t.Errorf("%v: %v %s", flags, err, out)
+		}
+	}
+}
+
+func TestKBSearchRunRejectsBeforeIndexing(t *testing.T) {
+	root := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "outside.json")
+	writeJSON(t, outside, sidecar())
+	writeJSON(t, filepath.Join(root, "bad.json"), map[string]string{"question": "unfinished"})
+	writeJSON(t, filepath.Join(root, "run.partial.json"), sidecar())
+	cache := t.TempDir()
+	for _, path := range []string{"", outside, filepath.Join(root, "bad.json"), filepath.Join(root, "run.partial.json"), filepath.Join(root, "missing.json")} {
+		out, _, err := kbRunWithCache(t, cache, "search", "--reports", root, "--run", path, "--json", "fjord")
+		if err == nil || !strings.Contains(err.Error(), "--run") || out != "" {
+			t.Errorf("%q: %v %s", path, err, out)
+		}
+	}
+	if entries, err := os.ReadDir(cache); err != nil || len(entries) != 0 {
+		t.Fatalf("cache touched: %v %v", entries, err)
+	}
+}
+
 func TestKBSearchTextPartialCoverage(t *testing.T) {
 	root := t.TempDir()
 	writeJSON(t, filepath.Join(root, "run.json"), sidecar())

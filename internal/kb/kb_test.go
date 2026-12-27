@@ -922,6 +922,26 @@ func TestCheckRelatedTokenizationPrefixAndNonMatches(t *testing.T) {
 // each of its runs a reports directory (the Pi extension) puts that folder
 // one level down: both are read, and their IDs resolve. Any other folder two
 // levels down is not, nor a run's folder that is a link.
+func TestSearchRunKeepsOnlySelectedCaptures(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "first.json")
+	url := "https://example.org/ice"
+	writeRun(t, file, run("first", day(1), "glacier", url, url+"#top"))
+	writeRun(t, filepath.Join(root, "second.json"), run("second", day(2), "moraine", url))
+	base := Base{Root: root, Decode: testDecode}
+	for query, want := range map[string]int{"": 2, "glacier": 2, "moraine": 0} {
+		res, err := base.SearchFiltered(t.Context(), query, 10, Filter{Run: file, FullText: true})
+		if err != nil || len(res.Results) != want {
+			t.Fatalf("%q: %v %+v", query, err, res)
+		}
+		for _, g := range res.Results {
+			if g.Best.Run.Path != "first.json" || g.CapturesTotal != 1 || len(g.Others) != 0 {
+				t.Errorf("%q: %+v", query, g)
+			}
+		}
+	}
+}
+
 func TestRunFoldersAreRead(t *testing.T) {
 	root := t.TempDir()
 	text := "basalt columns cool slowly"

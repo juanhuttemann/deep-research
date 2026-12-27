@@ -118,9 +118,16 @@ func (a Base) Search(ctx context.Context, query string, limit int) (*SearchResul
 // only their pages. A page's other captures are listed whether they pass or not.
 func (a Base) SearchFiltered(ctx context.Context, query string, limit int, filter Filter) (*SearchResult, error) {
 	res := &SearchResult{KB: Version, Query: query, Root: a.Root, Results: []Group{}, Skipped: []Skip{}}
-	terms, err := ParseQuery(ctx, query)
-	if err != nil {
-		return nil, err
+	var terms []string
+	if query != "" || filter.Run == "" {
+		var err error
+		terms, err = ParseQuery(ctx, query)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if filter.Run != "" {
+		return a.searchRun(ctx, res, terms, limit, filter)
 	}
 	canonical, err := resolveRoot(a.Root)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -463,8 +470,13 @@ func find(ctx context.Context, db querier, terms []string, limit int, filter Fil
 	}
 	best := map[string]candidate{}
 	for _, c := range cands {
-		if b, ok := best[c.group]; !ok || rank(c, b) < 0 {
-			best[c.group] = c
+		key := c.group
+		if filter.Run != "" {
+			// Distinct URLs in one run can share a canonical URL.
+			key = strconv.FormatInt(c.id, 10)
+		}
+		if b, ok := best[key]; !ok || rank(c, b) < 0 {
+			best[key] = c
 		}
 	}
 	winners := make([]candidate, 0, len(best))
@@ -474,7 +486,7 @@ func find(ctx context.Context, db querier, terms []string, limit int, filter Fil
 	slices.SortFunc(winners, rank)
 	out := []Group{}
 	for _, w := range winners[:min(len(winners), limit)] {
-		g, err := buildGroup(ctx, db, terms, counts, w)
+		g, err := buildGroup(ctx, db, terms, counts, w, filter.Run != "")
 		if err != nil {
 			return nil, err
 		}
@@ -489,10 +501,16 @@ func find(ctx context.Context, db querier, terms []string, limit int, filter Fil
 // SQLite's limit on bound parameters.
 func candidates(ctx context.Context, db querier, terms []string, counts map[int64]*matched, filter Filter) ([]candidate, error) {
 	where, args := filter.where()
+	query := `SELECT s.id, 0, s.canonical, a.run_date, s.path, s.position
+		FROM sources s JOIN artifacts a ON a.path = s.path WHERE 1`
+	if len(terms) > 0 {
+		query = `SELECT f.rowid, bm25(sources_fts, ` + rankWeights + `), s.canonical, a.run_date, s.path, s.position
+			FROM sources_fts f JOIN sources s ON s.id = f.rowid JOIN artifacts a ON a.path = s.path
+			WHERE sources_fts MATCH ?`
+		args = append([]any{anyTerm(terms, "")}, args...)
+	}
 	var out []candidate
-	err := eachRow(ctx, db, `SELECT f.rowid, bm25(sources_fts, `+rankWeights+`), s.canonical, a.run_date, s.path, s.position
-		FROM sources_fts f JOIN sources s ON s.id = f.rowid JOIN artifacts a ON a.path = s.path
-		WHERE sources_fts MATCH ?`+where,
+	err := eachRow(ctx, db, query+where,
 		func(rows *sql.Rows) error {
 			var c candidate
 			var canonical, date sql.NullString
@@ -500,10 +518,12 @@ func candidates(ctx context.Context, db querier, terms []string, counts map[int6
 				return err
 			}
 			m := counts[c.id]
-			if m == nil {
+			if len(terms) > 0 && m == nil {
 				return nil
 			}
-			c.coverage = m.Coverage
+			if m != nil {
+				c.coverage = m.Coverage
+			}
 			c.group = canonical.String
 			if !canonical.Valid {
 				c.group = "#" + strconv.FormatInt(c.id, 10)
@@ -511,7 +531,7 @@ func candidates(ctx context.Context, db querier, terms []string, counts map[int6
 			c.runDate = parseDate(date)
 			out = append(out, c)
 			return nil
-		}, append([]any{anyTerm(terms, "")}, args...)...)
+		}, args...)
 	return out, err
 }
 
@@ -525,13 +545,14 @@ func parseDate(s sql.NullString) time.Time {
 
 // buildGroup is the result for w's page: w as the best capture, and every
 // other capture of the same canonical URL, matching the query or not.
-func buildGroup(ctx context.Context, db querier, terms []string, counts map[int64]*matched, w candidate) (Group, error) {
+func buildGroup(ctx context.Context, db querier, terms []string, counts map[int64]*matched, w candidate, single bool) (Group, error) {
 	hit, err := loadHit(ctx, db, w.id)
 	if err != nil {
 		return Group{}, err
 	}
-	m := counts[w.id]
-	hit.Match = m.Match
+	if m := counts[w.id]; m != nil {
+		hit.Match = m.Match
+	}
 	if hit.Match.Page {
 		if hit.Excerpt, err = excerpt(ctx, db, terms, w.id); err != nil {
 			return Group{}, err
@@ -542,6 +563,9 @@ func buildGroup(ctx context.Context, db querier, terms []string, counts map[int6
 		return g, nil
 	}
 	g.URL = &w.group
+	if single {
+		return g, nil
+	}
 	others, err := loadOthers(ctx, db, w.group, w.id)
 	if err != nil {
 		return Group{}, err

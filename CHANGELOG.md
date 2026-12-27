@@ -5,6 +5,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `drsh kb search --run` lists or searches one finished run's captures by JSON path or run folder under `--reports`.
 - Partial matches in `drsh kb search` text output and the Knowledge Base drawer in `drsh serve` now show the percentage of query terms matched and which terms are missing.
 
 ## [0.85.0] - 2026-12-27
