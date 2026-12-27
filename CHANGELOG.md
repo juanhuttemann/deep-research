@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.82.0] - 2026-12-27
+
 ### Added
 
 - In `drsh serve`, Compare shows recorded models in the picker and both selectors. Filter the picker by question, title, model or label.
