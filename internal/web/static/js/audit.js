@@ -6,8 +6,7 @@ function claimName(id) {
   const i = ((meta.analysis || {}).claims || []).findIndex(c => c.id === id);
   return i < 0 ? "Missing claim" : "Claim #" + (i + 1);
 }
-function auditUnits() {
-  const a = meta.analysis || {};
+function auditUnits(a = meta.analysis || {}) {
   return [...(a.conclusions || []).map((u, i) => ["k" + (i + 1), u, "Conclusion"]),
           ...(a.recommendations || []).map((u, i) => ["r" + (i + 1), u, "Recommendation"])];
 }

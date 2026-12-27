@@ -5,6 +5,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- In `drsh serve`, Compare shows each run's date and how many conclusions and recommendations the fact-check blocked.
 - `drsh view`, `audit`, `ask`, `export` and `reshape` accept `--latest` in place of a run path. Use `--reports DIR` to pick the most recently saved or asked-about finished run in another directory.
 - `drsh kb list` and `drsh kb check` show each run's recorded model in text output.
 

@@ -11,7 +11,9 @@ const saved = {
   "tides.json": { ...base, report: "One", model: "maker/first", confidence: "high", sources: 12, tokens: 88000,
     stages: [{ wall_ms: 60000 }, { wall_ms: 30000 }], analysis: claims("supported", "supported", "partial") },
   "replay/tides.json": { ...base, report: "Two", model: "maker/second", confidence: "low", sources: 12, tokens: 41000,
-    report_spec: { format: "brief", words: 300 }, stages: [{ wall_ms: 5000 }], analysis: claims("supported") },
+    timestamp: "2026-01-03T23:30:00-04:00", report_spec: { format: "brief", words: 300 }, stages: [{ wall_ms: 5000 }],
+    analysis: { ...claims("supported"), conclusions: [{ blocked: "Missing evidence" }, { blocked: "" }],
+      recommendations: [{ blocked: "Unconfirmed" }, { choose: "Wait" }] } },
 };
 const html = { "tides.json": "<p>Barnacles first.</p>", "replay/tides.json": `<p>Limpets first.</p><img src="${chart}"><img src="https://tracker.example/x.png"><script>window.pwned = 1</script>` };
 
@@ -73,8 +75,8 @@ test("two reports of a question are compared: their facts, then both side by sid
   await page.locator("#compare-list button").click();
   await expect(page.locator("#audit")).toBeHidden();
   const rows = page.locator("#compare-facts tbody tr");
-  await expect(rows.nth(0).locator("td")).toHaveText(["maker/first", "standard", "high", "2/3", "12", "88.0k", "1:30"]);
-  await expect(rows.nth(1).locator("td")).toHaveText(["maker/second", "brief, 300 words", "low", "1/1", "12", "41.0k", "0:05"]);
+  await expect(rows.nth(0).locator("td")).toHaveText(["maker/first", "2026-01-01", "standard", "high", "0", "2/3", "12", "88.0k", "1:30"]);
+  await expect(rows.nth(1).locator("td")).toHaveText(["maker/second", "2026-01-03", "brief, 300 words", "low", "2", "1/1", "12", "41.0k", "0:05"]);
   const [a, b] = [page.locator("#compare-reports article").nth(0), page.locator("#compare-reports article").nth(1)];
   await expect(a).toContainText("Barnacles first.");
   await expect(b).toContainText("Limpets first.");
@@ -123,10 +125,26 @@ test("different questions are visible in the picker, both selectors and above th
   await expect(questions).toHaveText([base.question, base.question]);
 });
 
+test("Compare shows dashes for unavailable blocked counts and dates independently", async ({ page }) => {
+  const before = { ...saved };
+  saved["tides.json"] = { ...before["tides.json"], instant: true };
+  saved[replay.name] = { ...before[replay.name], analysis: undefined, timestamp: undefined };
+  try {
+    await open(page, [replay]);
+    await page.locator("#compare-btn").click();
+    await page.locator("#compare-list button").click();
+    const rows = page.locator("#compare-facts tbody tr");
+    await expect(rows.locator("td:nth-child(3)")).toHaveText(["2026-01-01", "–"]);
+    await expect(rows.locator("td:nth-child(6)")).toHaveText(["–", "–"]);
+  } finally {
+    Object.assign(saved, before);
+  }
+});
+
 test("the comparison has a cost column only when a run compared was priced", async ({ page }) => {
   const before = { ...saved }, header = page.locator("#compare-facts thead th");
-  const facts = ["", "model", "format", "confidence", "claims supported", "sources", "tokens", "time"];
-  const priced = [...facts.slice(0, 7), "cost", "time"];
+  const facts = ["", "model", "date", "format", "confidence", "blocked", "claims supported", "sources", "tokens", "time"];
+  const priced = [...facts.slice(0, -1), "cost", "time"];
   const compare = async (left, right) => {
     saved["tides.json"] = { ...before["tides.json"], ...left };
     saved["replay/tides.json"] = { ...before["replay/tides.json"], ...right };
@@ -136,7 +154,7 @@ test("the comparison has a cost column only when a run compared was priced", asy
     await page.locator("#compare-list button").click();
     await expect(page.locator("#compare-facts tbody tr")).toHaveCount(2);
   };
-  const costs = page.locator("#compare-facts tbody td:nth-child(8)");
+  const costs = page.locator("#compare-facts tbody td:nth-last-child(2)");
   try {
     await compare({ cost_usd: 0.1372 }, { cost_usd: 0.004 });
     await expect(header).toHaveText(priced);
@@ -146,7 +164,7 @@ test("the comparison has a cost column only when a run compared was priced", asy
     await expect(costs).toHaveText(["–", "~$0.14"]);
     await compare({ cost_usd: 0 }, {});
     await expect(header).toHaveText(facts);
-    await expect(page.locator("#compare-facts tbody tr").first().locator("td")).toHaveCount(7);
+    await expect(page.locator("#compare-facts tbody tr").first().locator("td")).toHaveCount(9);
   } finally {
     Object.assign(saved, before);
   }
@@ -269,7 +287,7 @@ test("a report written to a page target is compared by it", async ({ page }) => 
     await open(page, [replay]);
     await page.locator("#compare-btn").click();
     await page.locator("#compare-list button").click();
-    await expect(page.locator("#compare-facts tbody tr").nth(1).locator("td").nth(1)).toHaveText("detailed, 10 pages");
+    await expect(page.locator("#compare-facts tbody tr").nth(1).locator("td").nth(2)).toHaveText("detailed, 10 pages");
   } finally {
     saved["replay/tides.json"] = before;
   }

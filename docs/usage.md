@@ -642,9 +642,12 @@ full report address and `opened` says whether the browser opened it.
   put the open report first, followed by all candidates. The picker and both
   selectors show each question and the model when recorded. The two reports
   appear side by side with their questions under a table of
-  each run's model, format,
-  confidence, supported claims, sources, tokens, estimated cost (when either
-  run's price was known) and time; **run again** puts the run's question, and
+  each run's model, date, format, confidence, blocked statements, supported
+  claims, sources, tokens, estimated cost (when either run's price was known)
+  and time. **Blocked** counts conclusions and recommendations the fact-check
+  blocked. Compare shows – for this count on instant runs or runs without an
+  analysis, and for the date when the run has no timestamp.
+  **run again** puts the run's question, and
   its sites if it was limited to some, back on the start screen to launch or
   edit. Depth and the other settings stay as the start screen has them.
   **research →** beside one of Audit's **Further searches** does the same

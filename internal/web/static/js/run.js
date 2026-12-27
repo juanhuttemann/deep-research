@@ -305,12 +305,14 @@ async function compareSide(name, label) {
 // COMPARED is what the comparison says of each run above its report.
 const COMPARED = [
   ["model", m => m.model || "–"],
+  ["date", m => m.timestamp ? kbDate(m.timestamp) : "–"],
   ["format", m => {
     if (m.instant) return "instant";
     const s = m.report_spec || {};
     return [s.format || "standard", s.words ? s.words + " words" : "", s.pages ? s.pages + (s.pages === 1 ? " page" : " pages") : "", s.tables ? "tables: " + s.tables : ""].filter(Boolean).join(", ");
   }],
   ["confidence", m => m.confidence || "–"],
+  ["blocked", m => m.instant || !m.analysis ? "–" : auditUnits(m.analysis).filter(([, u]) => u.blocked).length],
   ["claims supported", m => {
     const cs = (m.analysis || {}).claims || [];
     return cs.filter(c => c.status === "supported").length + "/" + cs.length;
