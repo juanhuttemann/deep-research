@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- The deep-research skill’s JSONL reference now covers all event types, including clarification, reasoning, parallel calls and rate limits. It also explains how to read revisit outcomes, spending totals and saved answers.
+
 - The terminal brief and `drsh serve` plan review show the recorded model for an earlier finished run. The serve knowledge base also shows it for exact and related matches.
 
 - `drsh serve --latest` opens the finished run most recently saved or asked about in `reports`. Use `--reports DIR` to choose another directory.
