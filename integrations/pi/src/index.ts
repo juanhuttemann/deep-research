@@ -2407,8 +2407,14 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			return;
 		}
 		let parsed;
+		let revisit: string[];
 		try {
 			parsed = parseCommandArgs(s, args);
+			if (parsed.revisit.length > maxRevisits) throw new Error(`--revisit: at most ${maxRevisits} pages`);
+			if (parsed.revisit.length && effective(s, parsed.values).mode === "instant") {
+				throw new Error("--revisit requires a depth other than instant");
+			}
+			revisit = parsed.revisit.map((id) => refs.resolve(id));
 		} catch (err) {
 			ctx.ui.notify((err as Error).message, "error");
 			return;
@@ -2418,18 +2424,31 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			return;
 		}
 		const question = parsed.question || (await ctx.ui.input("Research question", "what should the run find out?", { signal: abort.signal }))?.trim();
-		if (!question) return;
+		if (!question || abort.signal.aborted) return;
+		if (revisit.length) {
+			try {
+				if (!await revisitPages(revisit, abort.signal)) return;
+			} catch (err) {
+				if (!abort.signal.aborted) ctx.ui.notify(`--revisit: ${(err as Error).message}`, "error");
+				return;
+			}
+		}
 		// Accepted, the research is the agent's to run once search answers:
 		// started now, it would search with what was just found wanting.
 		// The options typed with it go too: the run made then is the one asked.
 		// Called off while the search engines refuse, it ends here.
-		if (await offerLocalSearch(ctx, abort.signal, `Then call deep_research with these arguments: ${JSON.stringify({ question, ...toParams(s, parsed.values), ...(parsed.domains.length ? { domains: parsed.domains } : {}), ...setCaps(parsed.caps) })}`)) return;
+		const options = {
+			...(parsed.domains.length ? { domains: parsed.domains } : {}),
+			...(revisit.length ? { revisit } : {}),
+		};
+		const params = { question, ...toParams(s, parsed.values), ...options, ...setCaps(parsed.caps) };
+		if (await offerLocalSearch(ctx, abort.signal, `Then call deep_research with these arguments: ${JSON.stringify(params)}`)) return;
 		if (abort.signal.aborted) return;
-		let run: NewRun = { question, values: parsed.values, domains: parsed.domains, caps: parsed.caps };
+		let run: NewRun = { question, values: parsed.values, ...options, caps: parsed.caps, ...(revisit.length ? { kb: reportsRoot() } : {}) };
 		let model: string | undefined;
 		// Flags typed with the command are the user's own choice: no screen
 		// to confirm them.
-		if (Object.keys(parsed.values).length === 0 && parsed.domains.length === 0 && Object.keys(parsed.caps).length === 0) {
+		if (Object.keys(parsed.values).length === 0 && parsed.domains.length === 0 && !revisit.length && Object.keys(parsed.caps).length === 0) {
 			const confirmed = await confirmRun(ctx, s, run, {}, undefined, abort.signal);
 			if (!confirmed) return;
 			({ run, model } = confirmed);

@@ -364,6 +364,14 @@ if (args.includes("--plan-only") && process.env.FAKE_HANG_PLAN) {
 	mkdirSync(folder, { recursive: true });
 	// FAKE_NO_REPORT finishes the run with its report not written.
 	if (!process.env.FAKE_NO_REPORT) writeFileSync(join(folder, `${stem}.md`), "# Report\n\nRust is faster [1].\n");
-	writeFileSync(join(folder, `${stem}.json`), priced(readFileSync(join(fixtures, process.env.FAKE_JSON ?? "run.json"), "utf8")));
+	let result = priced(readFileSync(join(fixtures, process.env.FAKE_JSON ?? "run.json"), "utf8"));
+	if (flag("plan")) {
+		const plan = JSON.parse(readFileSync(flag("plan"), "utf8"));
+		if (plan.revisit?.length) {
+			const revisits = plan.revisit.map(({ url }) => ({ url, outcome: "read" }));
+			result = JSON.stringify({ ...JSON.parse(result), revisits });
+		}
+	}
+	writeFileSync(join(folder, `${stem}.json`), result);
 	replay(fixture, stem);
 }

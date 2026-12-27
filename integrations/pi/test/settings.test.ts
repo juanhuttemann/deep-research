@@ -135,6 +135,18 @@ test("/research flags are the setting keys, labels as values, then the question"
 	assert.throws(() => parseCommandArgs(s, "--mode"), /needs a value/);
 });
 
+test("/research takes repeated and comma-separated revisit IDs before the question", () => {
+	const a = parseCommandArgs(s, "--revisit r1,a1.x --revisit=r2 --mode quick What does --revisit do?");
+	assert.deepEqual(a.revisit, ["r1", "a1.x", "r2"]);
+	assert.equal(a.question, "What does --revisit do?");
+	for (const input of ["--revisit", "--revisit= q", "--revisit r1,,r2 q", "--revisit --mode quick q"]) {
+		assert.throws(() => parseCommandArgs(s, input), /--revisit needs/);
+	}
+	assert.deepEqual(completions(s, "--rev").map((c) => c.value), ["--revisit "]);
+	assert.deepEqual(completions(s, "--revisit "), []);
+	assert.deepEqual(completions(s, "--rev", false), []);
+});
+
 test("completion offers the options, then a named option's choices", () => {
 	assert.ok(completions(s, "--to").some((c) => c.label === "--topics"));
 	const modes = completions(s, "--mode ").map((c) => c.label);

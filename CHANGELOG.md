@@ -5,6 +5,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Pi's `/research` now accepts `--revisit` with session references and capture IDs and shows each page's outcome on the expanded result card.
+
 ### Changed
 
 - `drsh serve` now compares reports across questions, with exact matches first and each question shown in the choices and above its report.

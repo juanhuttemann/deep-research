@@ -2760,6 +2760,59 @@ async function offering(env: Record<string, string>, run: (f: Awaited<ReturnType
 	}
 }
 const kbSearch = (f: Awaited<ReturnType<typeof load>>, more: object = {}) => f.tools.get("research_kb")!.execute("s", { action: "search", query: "glacier", ...more }, undefined, undefined, f.ctx);
+
+test("/research revisits pages from /research-kb and capture IDs through plan review and the result card", async () => {
+	await offering({}, async (f, log, dir) => {
+		await f.commands.get("research-kb")!.handler("glacier valley", f.ctx);
+		const hits = JSON.parse(readFileSync(fixture("kb-search.json"), "utf8")).results;
+		const ids = [hits[0].best.id, "a1.other", hits[1].best.id];
+		const { ctx, seen } = uiCtx(f, (_title, options) => options[0]);
+		const sent: unknown[] = [];
+		f.pi.sendMessage = (m) => void sent.push(m);
+		await f.commands.get("research")!.handler("--revisit r1,a1.other --revisit=r2 What changed?", ctx);
+		await until(() => sent.length > 0);
+		assert.ok(!seen.titles.includes("deep-research settings"));
+		assert.match(seen.plan.join("\n"), /revisits 3 pages first/);
+		const calls = logged(log);
+		const plan = calls.find((a) => a.includes("--plan-only"))!;
+		assert.deepEqual(plan.filter((a) => a.startsWith("--revisit=")), ids.map((id) => `--revisit=${id}`));
+		assert.ok(plan.includes(`--kb=${dir}`));
+		assert.deepEqual(calls.filter((a) => a[1] === "show").map((a) => a.at(-1)), ids);
+		assert.ok(calls.some((a) => a.some((x) => x.startsWith("--plan="))));
+		const render = f.renderers.get("deep-research")!;
+		const theme = { ...ctx.ui.theme, bg: (_c: string, t: string) => t };
+		const card = (expanded: boolean) => render(sent[0], { expanded, keyHint: () => "" }, theme)!.render(100).join("\n");
+		assert.match(card(false), /Revisit: 3 pages approved, 3 read/);
+		assert.match(card(true), /ice\.example\/fjord: read/);
+	});
+});
+
+test("/research rejects invalid revisits before any research step", async () => {
+	await offering({}, async (f, log) => {
+		const { ctx } = uiCtx(f, (_title, options) => options[0]);
+		for (const [args, error] of [
+			["--revisit r99 q", /r99.*session/],
+			["--revisit a1.one,bad q", /no capture bad/],
+			["--revisit a1.one --mode instant q", /--revisit.*instant/],
+			["--revisit a,b,c,d,e,f,g,h,i,j --revisit k q", /at most 10/],
+		] as const) {
+			await f.commands.get("research")!.handler(args, ctx);
+			assert.match(f.notes.at(-1)!, error);
+			assert.ok(logged(log).every(readOnly));
+		}
+	});
+});
+
+test("/research keeps resolved revisits when handing local search setup to the agent", async () => {
+	await offering({ FAKE_SEARCH: "public" }, async (f) => {
+		await kbSearch(f);
+		const { ctx } = uiCtx(f, (title) => title.startsWith("Web search has nothing") ? "Set up local search" : "▶ Start");
+		await f.commands.get("research")!.handler("--revisit r1 q", ctx);
+		const call = f.prompts[0].text.match(/Then call deep_research with these arguments: (.*)$/)?.[1];
+		const id = JSON.parse(readFileSync(fixture("kb-search.json"), "utf8")).results[0].best.id;
+		assert.deepEqual(JSON.parse(call!), { question: "q", revisit: [id] });
+	});
+});
 const userSays = (f: Awaited<ReturnType<typeof load>>, content = "") => f.handlers.get("message_start")!({ message: { role: "user", content } }, f.ctx);
 const research = (f: Awaited<ReturnType<typeof load>>, ctx: unknown, more: object = {}) => f.tools.get("deep_research")!.execute("r", { question: "q", ...more }, undefined, undefined, ctx);
 const revisitRows = (seen: { options: Map<string, string[][]> }) => (seen.options.get("deep-research settings") ?? []).flat().filter((o) => o.startsWith("revisit:"));

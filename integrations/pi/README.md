@@ -62,6 +62,10 @@ starts for a quick lookup skips steps 1 and 2: see
    ![The result of a run: complete, confidence medium, 32 claims supported, 2 contradicted and 1 insufficient, with three supported claims previewed, then the three unconfirmed ones and a blocked recommendation, the PDF's page count and the tokens used](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research-result.png)
 
 Flags skip the settings screen: `/research --mode quick --domains a.com question`.
+Use `/research --revisit r1,r2 --revisit r3 What changed?` to read saved pages
+again. Repeat the flag, separate IDs with commas, or combine both. You can
+mix session references from `/research-kb` with full or short capture IDs.
+Choose up to ten pages and a depth other than `instant`.
 The instant depth, for a fast lookup, skips the plan review and the
 fact-check. With no UI (print or JSON mode) a run the agent starts goes
 unattended.
@@ -237,7 +241,10 @@ prompts for a single run.
   blocked conclusion or recommendation.
 - **Ask a follow-up**, and Pi answers from the pages a run read. These
   answers are not fact-checked.
-- **Read pages again**: "research X again, revisit r1 and r3". You approve
+- **Read pages again** with `/research --revisit r1,r3 What changed?`.
+  Pi checks the IDs before starting. The plan lists the pages and the
+  expanded result card shows how each read went. You can also ask the
+  agent "research X again, revisit r1 and r3". You approve
   the pages on the settings screen (so not in print or JSON mode), and the
   result says how each went.
 

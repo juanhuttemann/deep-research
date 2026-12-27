@@ -203,16 +203,17 @@ export function describe(s: Setting, unset = `Default here: ${s.value}.`): strin
 export interface CommandArgs {
 	values: Record<string, string>;
 	domains: string[];
+	revisit: string[];
 	caps: Caps;
 	question: string;
 }
 
 // parseCommandArgs reads `/research --topics 3 --follow-ups off --domains a,b
 // --max-tokens 40000 question words`. A flag is a setting key or its CLI
-// flag, the sites or a spending cap; the rest is the question.
+// flag, the sites, pages to revisit or a spending cap; the rest is the question.
 export function parseCommandArgs(settings: Setting[], input: string): CommandArgs {
 	const words = input.trim().split(/\s+/).filter(Boolean);
-	const out: CommandArgs = { values: {}, domains: [], caps: {}, question: "" };
+	const out: CommandArgs = { values: {}, domains: [], revisit: [], caps: {}, question: "" };
 	const rest: string[] = [];
 	for (let i = 0; i < words.length; i++) {
 		const w = words[i];
@@ -235,6 +236,14 @@ export function parseCommandArgs(settings: Setting[], input: string): CommandArg
 				throw new Error(`--${name} needs a value`);
 			}
 		}
+		if (name === "revisit") {
+			const ids = v.split(",");
+			if (ids.some((id) => !id || id.startsWith("--"))) {
+				throw new Error("--revisit needs a page ID or a comma-separated list of IDs");
+			}
+			out.revisit.push(...ids);
+			continue;
+		}
 		if (name === "domains") {
 			out.domains.push(...v.split(",").map((d) => d.trim()).filter(Boolean));
 			continue;
@@ -250,7 +259,7 @@ export function parseCommandArgs(settings: Setting[], input: string): CommandArg
 		}
 		const s = settings.find((x) => x.key === name || x.flag === name);
 		if (!s) {
-			throw new Error(`unknown option --${name}; the options are ${settings.map((x) => `--${x.key}`).join(", ")}, --domains, ${capList.map((c) => `--${c.flag}`).join(", ")}`);
+			throw new Error(`unknown option --${name}; the options are ${settings.map((x) => `--${x.key}`).join(", ")}, --domains, --revisit, ${capList.map((c) => `--${c.flag}`).join(", ")}`);
 		}
 		const value = s.choices.find((o) => o.label === v && o.value !== v)?.value ?? v;
 		if (!accepts(s, value)) {
@@ -303,8 +312,8 @@ export function completions(settings: Setting[], prefix: string, forRun = true):
 	const head = before ? `${before} ` : "";
 	const prev = words[words.length - 2] ?? "";
 	if (prev.startsWith("--")) {
-		// A cap is an amount to type: no choices, and no flag in its place.
-		if (capList.some((c) => c.flag === prev.slice(2))) return [];
+		// An ID or amount is typed: no choices, and no flag in its place.
+		if (prev === "--revisit" || capList.some((c) => c.flag === prev.slice(2))) return [];
 		// Named by its flag, a setting takes no value to complete: its choices
 		// there would read inverted (see flagValue).
 		const s = settings.find((x) => x.key === prev.slice(2));
@@ -317,6 +326,7 @@ export function completions(settings: Setting[], prefix: string, forRun = true):
 	if (last.startsWith("-") || last === "") {
 		const opts = settings.map((s) => ({ value: `${head}--${s.key} `, label: `--${s.key}`, description: s.label }));
 		if (forRun) opts.push({ value: `${head}--domains `, label: "--domains", description: "research only these sites (comma-separated)" });
+		if (forRun) opts.push({ value: `${head}--revisit `, label: "--revisit", description: "read saved pages again by session reference or capture ID (repeat or separate with commas)" });
 		if (forRun) opts.push(...capList.map((c) => ({ value: `${head}--${c.flag} `, label: `--${c.flag}`, description: `${c.label}: ${c.want}` })));
 		return opts.filter((o) => o.label.startsWith(last || "--"));
 	}

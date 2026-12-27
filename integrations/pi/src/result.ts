@@ -462,7 +462,7 @@ function digestLines(d: Digest): string[] {
 	out.push(...imageLines(d));
 	if (d.revisits.length) {
 		out.push("Revisit outcomes, the pages from earlier runs the run tried to read again (say how each went; a text comparison is of what drsh extracted, never proof the page changed):");
-		for (const r of d.revisits) out.push(`- ${r.url}: ${revisitWords(r)}`);
+		out.push(...revisitLines(d.revisits));
 	}
 	return out;
 }
@@ -528,12 +528,16 @@ export function content(o: Outcome): string {
 // an agent that left the pages off its call said they had been passed. A
 // run that saved no outcomes says only what is known: nothing, for a
 // resumed run, whose pages are its checkpoint's.
-function revisitCount(o: Outcome): string[] {
+export function revisitCount(o: Outcome): string[] {
 	const all = o.digest?.revisits ?? [];
 	const pages = (n: number) => `${n} page${n === 1 ? "" : "s"} approved`;
 	if (all.length) return [`Revisit: ${pages(all.length)}, ${all.filter((r) => r.outcome === "read").length} read.`];
 	if (o.approved) return [`Revisit: ${pages(o.approved)}; the run saved no record of which were read.`];
 	return o.approved === 0 && o.digest ? ["Revisit: 0 pages approved, 0 read."] : [];
+}
+
+export function revisitLines(pages: Revisited[]): string[] {
+	return pages.map((r) => `- ${r.url}: ${revisitWords(r)}`);
 }
 
 // revisitWords is how a revisited page went, for the agent to pass on.
