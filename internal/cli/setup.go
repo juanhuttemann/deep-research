@@ -589,6 +589,7 @@ func checkServices(ctx context.Context, out io.Writer, st loginState, d setupDra
 		if c.Down && d.services.FallbackAsked {
 			c.OK = false
 		}
+		c = excuseUnstarted(c, d.services, cfg.Config)
 		needsKey = needsKey || c.NeedsKey
 		ok = ok && c.OK
 		printServiceCheck(out, c, w)
@@ -601,6 +602,22 @@ func checkServices(ctx context.Context, out io.Writer, st loginState, d setupDra
 	}
 	fmt.Fprintln(out)
 	return ok, needsKey
+}
+
+// excuseUnstarted makes a warning of the search check c when it found nothing
+// listening where the SearXNG this setup writes the Docker files for will be.
+// The command that starts it is printed after saving, so the first check
+// always failed, and the prompt that followed steered people away from the
+// one choice that writes the files. A server that answers there is checked
+// like any other, and so is another address a variable sends searches to.
+func excuseUnstarted(c agent.Check, s setup.Services, cfg agent.Config) agent.Check {
+	if c.Name != "search" || !c.Unreachable || !localDocker(s) || !auth.SameEndpoint(cfg.SearXNGURL, s.SearXNGURL) {
+		return c
+	}
+	c.OK, c.Warn = true, true
+	c.Detail = "SearXNG is not running yet at " + shownURL(s.SearXNGURL)
+	c.Fix = "start it after saving, with the command shown then"
+	return c
 }
 
 // printServiceCheck prints one check of setup's: detail and fix wrap under the
@@ -802,6 +819,7 @@ func setupDone(out io.Writer, st loginState, d setupDraft) {
 	if localDocker(d.services) {
 		fmt.Fprintln(out, "\nStart the local search; Docker restarts it from then on:")
 		fmt.Fprintf(out, "  docker compose -f %s up -d\n", filepath.Join(st.dir, "docker-compose.yml"))
+		fmt.Fprintln(out, "Then give it a few seconds and check that it answers: drsh doctor")
 	}
 	if noKey {
 		fmt.Fprintln(out, "\nNext: drsh setup, to pick a model and its key   (drsh doctor checks the whole setup)")

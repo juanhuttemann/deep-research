@@ -173,10 +173,9 @@ drsh setup search
 ```
 
 1. Choose **local SearXNG in Docker**.
-2. On the review screen, press Enter to check and save.
-3. The first time, the search check fails with `connection refused`, because
-   SearXNG is not running yet. Press `s` to save anyway.
-4. drsh prints a `docker compose … up -d` command. **Run it now**, before the
+2. On the review screen, press Enter to check and save. The first time, the
+   search line says SearXNG is not running yet, which is expected.
+3. drsh prints a `docker compose … up -d` command. **Run it now**, before the
    next step. It starts SearXNG, and Docker restarts it from then on.
 
 The page reader needs no setup: the built-in one is the default.

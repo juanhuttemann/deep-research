@@ -34,6 +34,10 @@ type Check struct {
 	// NeedsKey is set when a degoog refused the search for want of its key,
 	// or a wrong one: setup then asks for it, and only then.
 	NeedsKey bool
+	// Unreachable is set when nothing answered at the SearXNG searched, as
+	// opposed to one that refused or failed the search: setup expects it of a
+	// local one it has yet to say how to start.
+	Unreachable bool
 	// Down is a fallback engine that did not answer while an engine before or
 	// after it does: a warning for a run, which goes on without it, and a
 	// failure for setup, which was asked to add it.
@@ -589,6 +593,7 @@ func checkEngine(ctx context.Context, cfg Config, engine tools.Searcher, more bo
 		c.Detail = fmt.Sprintf("%s: %v", tools.SearchStatus(err), err)
 		c.Fix = searchFix(err)
 		c.NeedsKey = tools.DegoogNeedsKey(err)
+		c.Unreachable = tools.UnreachableService(err) == "SearXNG"
 		return c, err
 	}
 	c.OK = true

@@ -6,6 +6,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 ## [Unreleased]
 
 - Reports no longer chart parts of calendar dates, such as the day of the month of a release date, as if they were quantities.
+- Choosing "local SearXNG in Docker" in `drsh setup` for the first time no longer reports a failed check: setup saves the files, prints the command that starts SearXNG, and says to check it with `drsh doctor` afterwards.
 
 ## [0.89.0] - 2026-12-28
 

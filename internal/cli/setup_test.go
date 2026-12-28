@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/auth"
@@ -1132,5 +1133,111 @@ func TestPickedPublicSearXNGFallback(t *testing.T) {
 				t.Errorf("once saved: %v\n%s", err, readConfig(t, dir))
 			}
 		})
+	}
+}
+
+// dockerDraft is `drsh setup search` with "local SearXNG in Docker" chosen,
+// its container's address being url: the real one is a fixed port, which the
+// machine running the tests may use.
+func dockerDraft(t *testing.T, url string) (loginState, setupDraft) {
+	t.Helper()
+	st, err := loadLoginState(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := currentServices(st)
+	s.SearchAsked, s.Engine, s.SearXNGURL, s.Docker = true, "searxng", url, true
+	return st, setupDraft{services: s, asked: sections{search: true}}
+}
+
+// deadServer is an address nothing listens at.
+func deadServer(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close()
+	return srv.URL
+}
+
+// TestFirstDockerSetupIsNoFailure: the first setup of the local Docker SearXNG
+// failed its own check, since the command that starts it is printed after
+// saving, and only "save anyway" wrote the files.
+func TestFirstDockerSetupIsNoFailure(t *testing.T) {
+	dir, _ := setupEnv(t)
+	writeSetupFile(t, dir, "config.yaml", "scraper: none\n")
+	st, d := dockerDraft(t, deadServer(t))
+	var out bytes.Buffer
+	// Settled without a prompt: a failed check would ask on a terminal.
+	if got := checkUntilSettled(t.Context(), &out, st, &d); got != "save" {
+		t.Fatalf("settled as %q, want save:\n%s", got, out.String())
+	}
+	if text := out.String(); !strings.Contains(text, "not running yet") || strings.Contains(text, "✗") || strings.Contains(text, "unreachable") {
+		t.Errorf("the check reads as a failure:\n%s", text)
+	}
+	out.Reset()
+	if err := saveSetup(&out, st, d); err != nil {
+		t.Fatal(err)
+	}
+	compose := filepath.Join(dir, "docker-compose.yml")
+	if _, err := os.Stat(compose); err != nil {
+		t.Errorf("no compose file: %v", err)
+	}
+	for _, want := range []string{"docker compose -f " + compose + " up -d", "check that it answers: drsh doctor"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
+// TestDockerSetupStillFailsOtherChecks: only a local Docker SearXNG that is
+// not started yet is excused.
+func TestDockerSetupStillFailsOtherChecks(t *testing.T) {
+	refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "no", http.StatusForbidden)
+	}))
+	t.Cleanup(refusing.Close)
+	for _, tc := range []struct {
+		name string
+		url  string
+		edit func(t *testing.T, s *setup.Services)
+		want string // the line that fails
+	}{
+		{"a server that refuses the search", refusing.URL, func(*testing.T, *setup.Services) {}, "✗ search"},
+		{"the reader's own SearXNG", deadServer(t), func(_ *testing.T, s *setup.Services) { s.Docker = false }, "✗ search"},
+		{"another address set in the environment", deadServer(t), func(t *testing.T, _ *setup.Services) {
+			t.Setenv("SEARXNG_URL", deadServer(t))
+		}, "✗ search"},
+		{"another engine set in the environment", deadServer(t), func(t *testing.T, _ *setup.Services) {
+			t.Setenv("DEEP_RESEARCH_SEARCH_ENGINE", "degoog")
+			t.Setenv("DEGOOG_URL", deadServer(t))
+		}, "✗ search"},
+		{"the page reader", deadServer(t), func(t *testing.T, s *setup.Services) {
+			s.ScraperAsked, s.Scraper, s.FirecrawlURL = true, "firecrawl", deadServer(t)
+		}, "✗ scraper"},
+		{"the fallback", deadServer(t), func(t *testing.T, s *setup.Services) {
+			s.FallbackAsked, s.Fallback, s.DegoogURL = true, "degoog", deadServer(t)
+		}, "✗ fallback"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := setupEnv(t)
+			writeSetupFile(t, dir, "config.yaml", "scraper: none\n")
+			st, d := dockerDraft(t, tc.url)
+			tc.edit(t, &d.services)
+			var out bytes.Buffer
+			ok, _ := checkServices(t.Context(), &out, st, d)
+			if ok || !strings.Contains(ansi.Strip(out.String()), tc.want) {
+				t.Errorf("ok = %v, want a failed %q:\n%s", ok, tc.want, out.String())
+			}
+		})
+	}
+}
+
+// TestDockerSetupChecksARunningServer: one already up is asked a query.
+func TestDockerSetupChecksARunningServer(t *testing.T) {
+	dir, searxng := setupEnv(t)
+	writeSetupFile(t, dir, "config.yaml", "scraper: none\n")
+	st, d := dockerDraft(t, searxng)
+	var out bytes.Buffer
+	if ok, _ := checkServices(t.Context(), &out, st, d); !ok || !strings.Contains(ansi.Strip(out.String()), "✓ search") {
+		t.Errorf("ok = %v:\n%s", ok, out.String())
 	}
 }
