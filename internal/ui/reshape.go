@@ -48,6 +48,18 @@ func (m *Meta) savedFindings() []agent.Finding {
 	return out
 }
 
+// savedFactCheck is the run's fact-check as its report may be written from. A
+// run saved before the older reply shape was held to the quote check has
+// claims listed as verified that no quote backs (see unquotedVerified).
+func savedFactCheck(m *Meta) *agent.FactCheckResult {
+	if m.FactCheck == nil || len(m.Analysis.Claims) > 0 || len(m.FactCheck.Verdicts) > 0 {
+		return m.FactCheck
+	}
+	fc := *m.FactCheck
+	fc.Verified = unquotedVerified(fc.Verified)
+	return &fc
+}
+
 // Reshape writes a saved run's report again in the shape spec, with the one
 // report call. The analysis and its verdicts stand as they were saved, the
 // confidence with them: nothing is searched, analyzed or checked again.
@@ -59,16 +71,17 @@ func (d *Driver) Reshape(ctx context.Context, m *Meta, spec ReportSpec) (*agent.
 	analysis := *m.Analysis
 	analysis.Charts, analysis.Computations = redrawnCharts(m), leftOutFigures(m)
 	analysis.Question = statedQuestion(plan)
+	fc := savedFactCheck(m)
 	findings := m.savedFindings()
 	d.startTime, d.sources, d.domains = d.now(), m.Sources, m.Domains
-	budget := pageBudgetFor(plan, &analysis, m.FactCheck, findings, savedImageSpaces(spec, d.capturedImages))
-	summary, err := d.writeReport(ctx, plan, &analysis, m.FactCheck, findings, fetchedPages(findings), budget)
+	budget := pageBudgetFor(plan, &analysis, fc, findings, savedImageSpaces(spec, d.capturedImages))
+	summary, err := d.writeReport(ctx, plan, &analysis, fc, findings, fetchedPages(findings), budget)
 	if err != nil {
 		return nil, err
 	}
-	summary.Confidence = cmp.Or(m.Confidence, runConfidence(&analysis, m.FactCheck, nil))
+	summary.Confidence = cmp.Or(m.Confidence, runConfidence(&analysis, fc, nil))
 	result := &agent.ResearchResult{Question: m.Question, Title: m.Title, Findings: findings, Analysis: &analysis,
-		FactCheck: m.FactCheck, Summary: summary, Clarifications: m.Clarifications}
+		FactCheck: fc, Summary: summary, Clarifications: m.Clarifications}
 	if spec.Images {
 		result.Images = matchingImages(summary.Report, d.capturedImages, budget.imageLimit(spec))
 		result.Images.Planned = budget.images

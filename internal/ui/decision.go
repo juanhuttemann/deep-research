@@ -137,6 +137,8 @@ func govern(a *agent.Analysis, fc *agent.FactCheckResult, fcErr error, findings 
 		drawCharts(a, nil, findings, pages)
 		if fc != nil && len(fc.Verdicts) > 0 {
 			fillVerdictLists(fc, proseEntries(fc.Verdicts, findings, pages))
+		} else if fc != nil {
+			fc.Verified = unquotedVerified(fc.Verified)
 		}
 		return nil
 	}
@@ -679,6 +681,27 @@ func proseEntries(vs []agent.Verdict, findings []agent.Finding, pages map[string
 			status, note = statusInsufficient, "quote_not_located: "+v.Reason
 		}
 		out = append(out, verdictEntry{cmp.Or(strings.TrimSpace(v.Claim), v.ID), status, nameFindings(note, findings)})
+	}
+	return out
+}
+
+// unquotedVerified is the older reply shape's verified list with every
+// positive entry turned down: its evidence is free text ("source 1"), so
+// there is no quote to hold to a page. The entry stays, with what the checker
+// said of it, for whoever reads the run's .json. vs is not changed: it may be
+// a saved run's.
+func unquotedVerified(vs []agent.VerifiedClaim) []agent.VerifiedClaim {
+	out := slices.Clone(vs)
+	for i := range out {
+		if !out[i].Verified {
+			continue
+		}
+		out[i].Verified = false
+		note := "quote_not_located: the checker called it verified but quoted no passage"
+		if said := strings.TrimSpace(out[i].Evidence); said != "" {
+			note += "; its evidence: " + said
+		}
+		out[i].Evidence = note
 	}
 	return out
 }

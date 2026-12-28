@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- When an analysis states no claims, a prose claim the checker marks verified without a quote is now passed to the report writer as unverified. This also applies when a saved run's report is written again.
+
 ## [0.87.0] - 2026-12-27
 
 - The README links to a complete [example report](https://drsh.app/examples/moe/), now from a newer run. Sample report pages show how the run was made, its models, date and run time, and what their downloads leave out.

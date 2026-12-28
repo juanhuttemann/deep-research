@@ -109,7 +109,9 @@ the model cannot override:
    no claims (whether the analyzer wrote prose alone or statements with no
    claims), one fact-check call splits the prose into claims, quote validation
    filters its verdict lists, and the summarizer receives the analyzer's
-   prose, findings and fact-check results.
+   prose, findings and fact-check results. A checker reply in the older list
+   shape, which marks a claim verified without a quote to locate, counts as
+   unverified; the `.json` keeps the entry with the evidence the checker gave.
    Only when there are neither claims nor statements is `Answer` left to the
    summarizer. When the run fetched at least one page, code strips quotation
    marks from any linked quotation of six words or more that is not found in

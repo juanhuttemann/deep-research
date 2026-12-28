@@ -1104,7 +1104,9 @@ func TestProgressLinesRenderWithoutTheErrorGlyph(t *testing.T) {
 func TestRejectedClaimIsNotPresentedAsVerified(t *testing.T) {
 	fc := &agent.FactCheckResult{Verified: []agent.VerifiedClaim{
 		{Claim: "the moon is cheese", Verified: false, Evidence: "no source says so"},
-		{Claim: "water is wet", Verified: true, Evidence: "source 1"},
+		// Positive here means govern located its quote; the evidence is the
+		// checker's reason (see fillVerdictLists).
+		{Claim: "water is wet", Verified: true, Evidence: "finding 1 states it"},
 	}}
 	got := summarizePrompt("q", &agent.Analysis{Answer: "a"}, fc, nil, true)
 	if strings.Contains(got, "verified: the moon is cheese") && !strings.Contains(got, "unverified: the moon is cheese") {
@@ -1113,7 +1115,7 @@ func TestRejectedClaimIsNotPresentedAsVerified(t *testing.T) {
 	if !strings.Contains(got, "unverified: the moon is cheese (no source says so)") {
 		t.Errorf("the rejected claim and its evidence are missing:\n%s", got)
 	}
-	if !strings.Contains(got, "  - verified: water is wet (source 1)") {
+	if !strings.Contains(got, "  - verified: water is wet (finding 1 states it)") {
 		t.Errorf("a confirmed claim lost its verdict:\n%s", got)
 	}
 }
@@ -8935,6 +8937,23 @@ func (p *parsedFactCheckAssistant) FactCheck(ctx context.Context, claims string)
 	return p.real.FactCheck(ctx, claims)
 }
 
+// checkerReplying is the real assistant on a provider whose every answer is
+// reply, so a test's checker reply goes through the shipped parser.
+func checkerReplying(t *testing.T, reply string) agent.Assistant {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		b, _ := json.Marshal(reply)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"id":"1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}]}`, b)
+	}))
+	t.Cleanup(srv.Close)
+	real, err := agent.New(agent.Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m", ModelCallTimeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return real
+}
+
 // Unparseable checker prose is stored in Unverified by parseFactCheck, so
 // finished and partial reports must distinguish it from parsed legacy verdicts
 // and say nothing was fact-checked.
@@ -8956,16 +8975,7 @@ func TestUnparseableFactCheckProseSaysNothingChecked(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				b, _ := json.Marshal(tc.checkerReply)
-				w.Header().Set("Content-Type", "application/json")
-				fmt.Fprintf(w, `{"id":"1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}]}`, b)
-			}))
-			defer srv.Close()
-			real, err := agent.New(agent.Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m", ModelCallTimeout: 5 * time.Second})
-			if err != nil {
-				t.Fatal(err)
-			}
+			real := checkerReplying(t, tc.checkerReply)
 			analysis := &agent.Analysis{Answer: "Sodium-ion cells operate down to -20 C.", Confidence: "high"}
 			sa := &scriptedAnalyzer{
 				fakeAssistant: &fakeAssistant{summary: "Summary prose."},
@@ -8994,5 +9004,92 @@ func TestUnparseableFactCheckProseSaysNothingChecked(t *testing.T) {
 			}
 			assertZeroClaimReportNotice(t, "partial", part.Summary.Report, tc.proseChecked)
 		})
+	}
+}
+
+// proseCheckAssistant answers the research with one finding of the given
+// status, the analysis with prose and the fact-check through the real parser,
+// and records the report prompt.
+type proseCheckAssistant struct {
+	reportWriter
+	real   agent.Assistant
+	status string
+}
+
+func (p *proseCheckAssistant) ResearchDetail(_ context.Context, query string, _ []string) (*agent.ResearchDetail, error) {
+	const u = "https://example.com/ice"
+	return &agent.ResearchDetail{
+		Findings: []agent.Finding{{Query: query, Title: "Ice", Content: "Ice floats on liquid water.", URL: u, Status: p.status}},
+		Signals:  []agent.SourceSignal{{URL: u, Domain: "example.com", Status: p.status}},
+	}, nil
+}
+
+func (p *proseCheckAssistant) Analyze(context.Context, string) (*agent.Analysis, error) {
+	return &agent.Analysis{Answer: "Ice floats.", Confidence: "high"}, nil
+}
+
+func (p *proseCheckAssistant) FactCheck(ctx context.Context, claims string) (*agent.FactCheckResult, error) {
+	return p.real.FactCheck(ctx, claims)
+}
+
+// A checker that answered prose in the older list shape, a boolean and free
+// text, skipped the quote check: "source 1" was enough for the report writer
+// to be told the claim was verified, even in a run that fetched no page.
+func TestUnquotedProseVerdictIsNotVerifiedForTheReport(t *testing.T) {
+	const verified, unverified = "- verified: Ice floats", "- unverified: Ice floats"
+	for _, tc := range []struct {
+		name, reply, status, want string
+		// kept is what the run must still record of the checker's reply.
+		kept string
+	}{
+		{"source number only", `{"verified":[{"claim":"Ice floats","verified":true,"evidence":"source 1"}]}`, "ok", unverified, "called it verified but quoted no passage; its evidence: source 1"},
+		{"empty evidence", `{"verified":[{"claim":"Ice floats","verified":true,"evidence":""}]}`, "ok", unverified, "called it verified but quoted no passage"},
+		{"no page retrieved", `{"verified":[{"claim":"Ice floats","verified":true,"evidence":"source 1"}]}`, "unverified", unverified, "its evidence: source 1"},
+		{"older negative", `{"verified":[{"claim":"Ice floats","verified":false,"evidence":"no source says so"}]}`, "ok", unverified + " (no source says so)", "no source says so"},
+		{"structured with its quote", `{"verdicts":[{"id":"p1","claim":"Ice floats","status":"supported","reason":"stated","evidence":[{"source":"1","quote":"Ice floats on liquid water."}]}]}`, "ok", verified, "stated"},
+		{"structured with an invented quote", `{"verdicts":[{"id":"p1","claim":"Ice floats","status":"supported","reason":"stated","evidence":[{"source":"1","quote":"Ice never sinks."}]}]}`, "ok", unverified, "quote_not_located: stated"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &proseCheckAssistant{real: checkerReplying(t, tc.reply), status: tc.status}
+			res, err := NewDriver(p, &MultiSink{}, nil, 1).
+				Run(t.Context(), newTestPlan("quick", []agent.SubTopic{{ID: "1", Name: "Ice"}}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(p.prompt, tc.want) {
+				t.Errorf("report prompt lacks %q:\n%s", tc.want, p.prompt)
+			}
+			if tc.want != verified && strings.Contains(p.prompt, verified) {
+				t.Errorf("report prompt calls the claim verified:\n%s", p.prompt)
+			}
+			saved, err := json.Marshal(res.FactCheck)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(saved), tc.kept) {
+				t.Errorf("the run does not record %q: %s", tc.kept, saved)
+			}
+		})
+	}
+}
+
+// A run saved before that check has the claim listed as verified, and writing
+// its report again told the report writer so.
+func TestReshapeDoesNotVouchForUnquotedProseVerdicts(t *testing.T) {
+	path, m := reshapeRun(t, func(m *Meta) {
+		m.Analysis = &agent.Analysis{Answer: "Ice floats."}
+		m.FactCheck = &agent.FactCheckResult{Verified: []agent.VerifiedClaim{{Claim: "Ice floats", Verified: true, Evidence: "source 1"}}}
+		m.Passages = nil
+	})
+	w := &reportWriter{fakeAssistant: fakeAssistant{summary: "## Why\n\nIt floats."}}
+	got, _ := reshapeTo(t, w, path, m, ReportSpec{Format: "brief"})
+	if strings.Contains(w.prompt, "- verified: Ice floats") || !strings.Contains(w.prompt, "- unverified: Ice floats") {
+		t.Errorf("report prompt calls an unquoted claim verified:\n%s", w.prompt)
+	}
+	if v := got.FactCheck.Verified; len(v) != 1 || v[0].Verified || !strings.Contains(v[0].Evidence, "source 1") {
+		t.Errorf("new run records %+v, want the claim unverified with the checker's evidence", v)
+	}
+	if !m.FactCheck.Verified[0].Verified {
+		t.Error("the saved run's own fact-check was changed")
 	}
 }
