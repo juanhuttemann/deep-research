@@ -199,6 +199,62 @@ func TestKBSearchRunRejectsBeforeIndexing(t *testing.T) {
 	}
 }
 
+// putKBRun saves m under root, last modified the given hours into a fixed day.
+func putKBRun(t *testing.T, root, name string, hour int, m any) string {
+	t.Helper()
+	path := filepath.Join(root, name)
+	writeJSON(t, path, m)
+	at := time.Date(2026, 3, 2, hour, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(path, at, at); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestKBSearchLatest(t *testing.T) {
+	t.Chdir(t.TempDir())
+	root := "reports"
+	putKBRun(t, root, "old.json", 1, sidecar())
+	newest := putKBRun(t, root, "ice/ice.json", 2, sidecar())
+	// Newer files the search cannot read: a report reshaped from a finished
+	// run, a failed run, a checkpoint and a truncated run.
+	reshaped, failed := sidecar(), sidecar()
+	reshaped.ReshapedFrom = &ui.ReshapeSource{Run: "ice"}
+	failed.Error = "the report call failed"
+	putKBRun(t, root, "ice-2/ice-2.json", 3, reshaped)
+	putKBRun(t, root, "failed.json", 4, failed)
+	putFile(t, root, "cut.partial.json", `{"version":1,"question":"Cut short?","plan":[{"name":"topic"}]}`)
+	putFile(t, root, "broken.json", `{"question":"Broken?","timestamp":"2026-01-02T03:04:05Z",`)
+	for _, flags := range [][]string{
+		nil, {"--json"}, {"--reports", root}, {"--limit", "1"}, {"--cited", "--full-ids"}, {"--full-text"},
+		{"--domains", "snow.example"}, {"fjord"}, {"fjord", "--json"}, {"nothing"},
+	} {
+		want, _, err := kbRun(t, append([]string{"search", "--run", newest}, flags...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _, err := kbRun(t, append([]string{"search", "--latest"}, flags...)...)
+		if err != nil || got != want || !strings.Contains(got, "ice/ice.json") {
+			t.Errorf("%v: %v\n%s\nwant\n%s", flags, err, got, want)
+		}
+	}
+}
+
+func TestKBSearchLatestWithNothingToSearch(t *testing.T) {
+	unusable := t.TempDir()
+	reshaped := sidecar()
+	reshaped.ReshapedFrom = &ui.ReshapeSource{Run: "ice"}
+	writeJSON(t, filepath.Join(unusable, "ice-2.json"), reshaped)
+	putFile(t, unusable, "cut.partial.json", `{"version":1,"question":"Cut short?","plan":[{"name":"topic"}]}`)
+	empty := t.TempDir()
+	for _, root := range []string{empty, filepath.Join(empty, "missing"), unusable} {
+		out, _, err := kbRun(t, "search", "--latest", "--json", "--reports", root)
+		if err == nil || !strings.Contains(err.Error(), "no finished runs to search in") || out != "" {
+			t.Errorf("%s: %v %q", root, err, out)
+		}
+	}
+}
+
 func TestKBSearchTextPartialCoverage(t *testing.T) {
 	root := t.TempDir()
 	writeJSON(t, filepath.Join(root, "run.json"), sidecar())
@@ -269,6 +325,10 @@ func TestKBUsageErrorsPrintNoJSON(t *testing.T) {
 		{"search", "x", "--domains", "", "--json"},
 		{"search", "x", "--domains", ",", "--json"},
 		{"search", "--json"},
+		{"search", "--latest=false", "--json"},
+		{"search", "--latest", "--run", "ice.json", "--json"},
+		{"search", "fjord", "--latest", "--run", "", "--json"},
+		{"search", "--latest", "?!", "--json"},
 		{"check", "--json"},
 		{"check", "  ", "--json"},
 		{"check", "x", "--limit", "101", "--json"},

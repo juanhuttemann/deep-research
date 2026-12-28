@@ -980,6 +980,7 @@ link, and any other file that is not a run.
 drsh kb search "attention mechanism" [--limit 10] [--full-ids] [--reports DIR] [--json]
 drsh kb search "attention mechanism" [--domains arxiv.org,github.com] [--cited] [--full-text]
 drsh kb search --run reports/ice [query] [--cited] [--full-text] [--domains LIST] [--limit 10] [--full-ids] [--json]
+drsh kb search --latest [query] [--reports DIR]      # the newest finished run, with the same flags as --run
 drsh kb show <capture-id> [--reports DIR] [--json]
 drsh kb check "<question>" [--limit 10] [--reports DIR] [--json]
 drsh kb list [--state complete|failed|stopped] [--limit 20] [--reports DIR] [--json]
@@ -1021,6 +1022,14 @@ network.
   citation order, or include it to search only that run. The same filters
   apply. Each result contains one capture, and `--limit` counts captures.
   Without a query, JSON has an empty `query` and zero match coverage.
+
+  Use `--latest` in place of `--run` for the finished run most recently saved
+  or asked about in `--reports`. It looks where [`drsh view --latest`](#view)
+  does, but passes over runs this search cannot read: failed runs, and reports
+  reshaped from a finished run. So after a reshape it can pick another run,
+  if that one was saved or asked about later than the original; each result
+  names its run, and `--run` picks one. When none is left, or with `--run` as
+  well, it is an error and prints no JSON.
 
   Across runs, `--limit` counts only pages with a source that passes. The filters choose a
   page's `best` capture; its other captures are listed and counted whether

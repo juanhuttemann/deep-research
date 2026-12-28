@@ -39,6 +39,13 @@ func (a Base) searchRun(ctx context.Context, res *SearchResult, terms []string, 
 	return answer(res, err)
 }
 
+// CheckRun reports why a search scoped to file would refuse it, nil when it
+// would not.
+func (a Base) CheckRun(file string) error {
+	_, err := a.selectedRun(file)
+	return err
+}
+
 func (a Base) selectedRun(file string) (decoded, error) {
 	dir, err := filepath.Abs(a.Root)
 	if err != nil {

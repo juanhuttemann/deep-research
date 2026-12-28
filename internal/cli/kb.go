@@ -48,10 +48,11 @@ func kbCmd() *cobra.Command {
 	cmd.PersistentFlags().Bool("json", false, "print one JSON document (see docs/usage.md)")
 	search := &cobra.Command{
 		Use:   "search [query]",
-		Short: "search saved sources or list one run's captures with --run",
+		Short: "search saved sources or list one run's captures with --run or --latest",
 		RunE:  runKBSearch,
 	}
 	search.Flags().String("run", "", "list or search captures in one finished run (JSON path or run folder under --reports)")
+	search.Flags().Bool("latest", false, "list or search captures in the finished run most recently saved or asked about in --reports")
 	search.Flags().Int("limit", kbDefaultLimit, fmt.Sprintf("most pages to list (1-%d)", kbMaxLimit))
 	search.Flags().Bool("full-ids", false, "print full a1.* capture IDs instead of short IDs in text output")
 	search.Flags().StringSlice("domains", nil, "only sources on these sites or their subdomains (comma-separated)")
@@ -101,7 +102,11 @@ func runKBSearch(cmd *cobra.Command, args []string) error {
 	if limit < 1 || limit > kbMaxLimit {
 		return fmt.Errorf("--limit must be between 1 and %d", kbMaxLimit)
 	}
-	if !cmd.Flags().Changed("run") {
+	latest, _ := cmd.Flags().GetBool("latest")
+	if latest && cmd.Flags().Changed("run") {
+		return errors.New("use either --latest or --run, not both")
+	}
+	if !latest && !cmd.Flags().Changed("run") {
 		if err := cobra.MinimumNArgs(1)(cmd, args); err != nil {
 			return err
 		}
@@ -117,16 +122,8 @@ func runKBSearch(cmd *cobra.Command, args []string) error {
 	}
 	fullIDs, _ := cmd.Flags().GetBool("full-ids")
 	a, asJSON := kbOf(cmd)
-	if cmd.Flags().Changed("run") {
-		path, _ := cmd.Flags().GetString("run")
-		if path == "" {
-			return errors.New("--run requires a finished run JSON path or folder under --reports")
-		}
-		file, err := runFile(path)
-		if err != nil {
-			return fmt.Errorf("--run: %w", err)
-		}
-		filter.Run = file
+	if filter.Run, err = kbSearchRun(cmd, a); err != nil {
+		return err
 	}
 	res, err := a.SearchFiltered(cmd.Context(), query, limit, filter)
 	if res == nil {
@@ -136,6 +133,32 @@ func runKBSearch(cmd *cobra.Command, args []string) error {
 		fmt.Fprintln(cmd.ErrOrStderr(), "note:", res.Notice)
 	}
 	return kbOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printSearch(w, res, filter, fullIDs) })
+}
+
+// kbSearchRun is the .json of the run --run or --latest picks, "" with
+// neither.
+func kbSearchRun(cmd *cobra.Command, a kb.Base) (string, error) {
+	if latest, _ := cmd.Flags().GetBool("latest"); latest {
+		// Reshaped reports and failed runs are finished runs too, but the
+		// knowledge base refuses them: a reshape would leave --latest failing.
+		path, err := latestRun(a.Root, a.CheckRun)
+		if err == nil && path == "" {
+			err = fmt.Errorf("no finished runs to search in %q", a.Root)
+		}
+		return path, err
+	}
+	if !cmd.Flags().Changed("run") {
+		return "", nil
+	}
+	path, _ := cmd.Flags().GetString("run")
+	if path == "" {
+		return "", errors.New("--run requires a finished run JSON path or folder under --reports")
+	}
+	file, err := runFile(path)
+	if err != nil {
+		return "", fmt.Errorf("--run: %w", err)
+	}
+	return file, nil
 }
 
 // kbFilter is the search's filter flags. A --domains that names no site is

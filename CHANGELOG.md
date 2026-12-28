@@ -5,6 +5,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `drsh kb search --latest` lists the sources the newest finished run saved, or searches only them when given a query, without looking up the run's path for `--run`.
 - `drsh doctor --only model` checks the model alone, and the context of a local server, without a search, a page read or model tokens. Broken search settings or a locked search key do not stop it.
 
 ## [0.90.0] - 2026-12-28

@@ -43,6 +43,19 @@ func runArgument(cmd *cobra.Command, args []string) (string, error) {
 		return runFile(args[0])
 	}
 	dir, _ := cmd.Flags().GetString("reports")
+	path, err := latestRun(dir, func(path string) error {
+		_, err := ui.LoadMeta(path)
+		return err
+	})
+	if err == nil && path == "" {
+		return "", fmt.Errorf("no finished runs in %q", dir)
+	}
+	return path, err
+}
+
+// latestRun is the finished run in dir most recently saved or asked about
+// that check accepts, "" when there is none.
+func latestRun(dir string, check func(path string) error) (string, error) {
 	runs, err := ui.Sessions(dir, nil)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("looking for the latest run: %w", err)
@@ -53,11 +66,11 @@ func runArgument(cmd *cobra.Command, args []string) (string, error) {
 		}
 		// Sessions reads only the head. A truncated run can still look
 		// finished there, so check the whole file before selecting it.
-		if _, err := ui.LoadMeta(run.Path); err == nil {
+		if check(run.Path) == nil {
 			return run.Path, nil
 		}
 	}
-	return "", fmt.Errorf("no finished runs in %q", dir)
+	return "", nil
 }
 
 func latestCheckpoint(dir string) (string, error) {
