@@ -75,14 +75,7 @@ func Diagnose(ctx context.Context, cfg Config, progress func(step string)) []Che
 			progress(step)
 		}
 	}
-	report("checking model")
-	checks := []Check{checkModel(ctx, cfg)}
-	if checks[0].OK && asksContext(cfg) {
-		report("checking context")
-		if c, ok := checkContext(ctx, cfg); ok {
-			checks = append(checks, c)
-		}
-	}
+	checks := DiagnoseModel(ctx, cfg, report)
 	report("checking search")
 	search := CheckSearch(ctx, cfg)
 	report("checking scraper")
@@ -93,6 +86,21 @@ func Diagnose(ctx context.Context, cfg Config, progress func(step string)) []Che
 	if browser := tools.NewBrowser(cfg.SearchOptions()); browser != nil {
 		report("checking browser")
 		checks = append(checks, checkBrowser(ctx, cfg, browser))
+	}
+	return checks
+}
+
+// DiagnoseModel is the part of Diagnose about the model: its endpoint and
+// key, then the context when a local server has the model and says it. progress is
+// called with each step.
+func DiagnoseModel(ctx context.Context, cfg Config, progress func(step string)) []Check {
+	progress("checking model")
+	checks := []Check{checkModel(ctx, cfg)}
+	if checks[0].OK && asksContext(cfg) {
+		progress("checking context")
+		if c, ok := checkContext(ctx, cfg); ok {
+			checks = append(checks, c)
+		}
 	}
 	return checks
 }

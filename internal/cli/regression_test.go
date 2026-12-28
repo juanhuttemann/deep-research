@@ -1483,7 +1483,7 @@ func TestDoctorOnlySearchChecksSearchAlone(t *testing.T) {
 	if err := c.Execute(); err == nil || !strings.HasPrefix(out.String(), "✗ search") {
 		t.Errorf("a failing search: err = %v, printed:\n%s", err, out.String())
 	}
-	for _, args := range [][]string{{"doctor", "--only", "model"}, {"doctor", "--only", "search", "--domains", "go.dev"}} {
+	for _, args := range [][]string{{"doctor", "--only", "scraper"}, {"doctor", "--only", "search", "--domains", "go.dev"}} {
 		c := New(func() (Deps, error) { return deps, nil })
 		c.SetOut(io.Discard)
 		c.SetErr(io.Discard)

@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `drsh doctor --only model` checks the model alone, and the context of a local server, without a search, a page read or model tokens. Broken search settings or a locked search key do not stop it.
+
 ## [0.90.0] - 2026-12-28
 
 - `drsh setup`, `login`, `model` and `doctor` now fail the model check when a server on your machine or local network does not list the chosen model, and name the ones it has. Where a list does not settle it, as with hosted providers, the check passes and says that only the endpoint and key were checked.

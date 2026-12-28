@@ -203,10 +203,11 @@ the model.
 
 The `context` line loads the model, which can take up to a minute. If it starts
 with `!`, the context is too small for a fact-checked run: do what the line
-under it says, then run `drsh doctor` again. If there is no `context` line,
+under it says, then run `drsh doctor --only model`, which checks these first two
+lines alone. If there is no `context` line,
 Ollama did not load the model within a minute, did not say its context, or the
-model is one of Ollama's cloud models. After a slow load, running `drsh doctor`
-again can show it.
+model is one of Ollama's cloud models. After a slow load, running it again
+can show it.
 
 With your own SearXNG there is also `✓ search   http://localhost:8888
 answered`. If it says `unreachable`, SearXNG is not running: go back to step 4

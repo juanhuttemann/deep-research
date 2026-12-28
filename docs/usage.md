@@ -1264,6 +1264,7 @@ keys come from, and `environment` lists the variables.
 ```bash
 drsh doctor
 drsh doctor --domains go.dev,pkg.go.dev   # also check a site list
+drsh doctor --only model                  # the model check alone, with a local server's context
 drsh doctor --only search                 # the search check alone
 drsh doctor --images                      # also check that the model can see images
 drsh doctor --only vision                 # that image check alone
@@ -1284,6 +1285,13 @@ alone. Each engine in `search_fallback` gets a `fallback` line and one query,
 which a hosted engine charges for. One without its address or key is `✗`, as no
 run starts with it, and the others are still checked.
 
+`--only model` checks the model alone: its [`model` line](#the-model-line) and,
+for a server on your machine or network, its [`context` line](#the-context-line).
+Use it after changing the model, its key or a local server's context. It spends
+no model tokens, whatever `report_images` is, makes no search and reads no
+page, so broken search settings or a locked search key do not stop it. It
+refuses `--domains` and `--images`.
+
 Only the [vision probe](#report-images) spends model tokens. With
 `report_images` on, `--images` or `--only vision`, doctor sends a test
 image to the model unless it has a cached pass. If the model misreads the
@@ -1297,7 +1305,7 @@ scraper or running the commands that print their keys, and refuses
 `--domains`. Both report a cached pass without a new
 request, and exit non-zero with a fix when the check fails. `--images` is a
 switch, without the `on` or `off` a run takes, and does not go with
-`--only search`.
+`--only model` or `--only search`.
 
 Lines are `✓` (fine), `!` (works, at lower quality) or `✗` (broken), with an
 `→` fix. It warns about a search returning nothing, about no scraper behind

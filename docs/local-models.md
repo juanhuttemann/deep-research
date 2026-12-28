@@ -72,7 +72,9 @@ The login and `drsh doctor` both check that the server lists the model, without
 running it. `drsh doctor` should show `✓ model … via localhost answers`. With Ollama,
 llama.cpp, or a model loaded in LM Studio, a [`context` line](usage.md#the-context-line)
 shows the context in use, and warns below 16,384 tokens. With LM Studio it also
-warns when parallel calls may share that context: set `concurrency: 1`.
+warns when parallel calls may share that context: set `concurrency: 1`. After
+changing the model or the server's settings, `drsh doctor --only model` checks
+these two lines alone, without a search.
 
 ## Example
 
