@@ -5,6 +5,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `drsh demo` lets you inspect a bundled sample report offline with no configuration or API key, in the terminal, claim by claim (`--audit`), or in the browser (`--serve`).
+- `install.sh` now honours `DEEP_RESEARCH_BIN_DIR` when running as root or on Termux instead of overwriting it with `/usr/local/bin` or `$PREFIX/bin`.
+
 - `drsh kb search --latest` lists the sources the newest finished run saved, or searches only them when given a query, without looking up the run's path for `--run`.
 - `drsh doctor --only model` checks the model alone, and the context of a local server, without a search, a page read or model tokens. Broken search settings or a locked search key do not stop it.
 - A question typed without `-p`, such as `drsh "your question"`, still starts no run, but the error now says how to ask it: `drsh -p "your question"`.

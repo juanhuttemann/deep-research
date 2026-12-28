@@ -755,6 +755,33 @@ browser for the newest run writing to that folder, and answers
 to open. It opens it under `--no-open` too, which is about the start of
 `drsh serve`. A folder with no run in the live folder is a 404.
 
+## `demo`
+
+```bash
+drsh demo
+drsh demo --audit
+drsh demo --audit --claims supported --sources cited
+drsh demo --serve
+```
+
+Inspects a bundled sample run (Mixture-of-Experts inference cost and
+quantization) offline, without configuration, an API key or network access.
+Without flags it prints the report as [`drsh view`](#view) does; `--audit`
+prints its fact-check claim by claim as [`drsh audit`](#audit) does; `--serve`
+opens the sample in the browser as [`drsh serve`](#serve) does (read-only,
+from a temporary folder removed on exit). Full scraped page texts are omitted
+from the bundled sample.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--audit` | `false` | print the sample's fact-check audit instead of the report; not with `--serve` |
+| `--serve` | `false` | open the sample in the browser, offline; not with `--audit` |
+| `--claims` | `all` | with `--audit`: `all`, `unconfirmed` or `supported` |
+| `--sources` | `all` | with `--audit`: `all`, `cited` or `unread` |
+| `--addr` | `127.0.0.1:7777` | with `--serve`: address to listen on |
+| `--no-open` | `false` | with `--serve`: do not open the page in the default browser |
+| `--no-color` | `false` | plain Markdown or disable ANSI colour |
+
 ## `view`
 
 ```bash

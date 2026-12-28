@@ -45,9 +45,15 @@ esac
 # A trailing slash in $HOME would spell the default folder as $HOME//.local/bin,
 # and a PATH holding it as $HOME/.local/bin would not match.
 home=${HOME%/}
-bin_dir=${DEEP_RESEARCH_BIN_DIR:-$home/.local/bin}
-if [ "$(id -u)" = 0 ]; then bin_dir=/usr/local/bin; fi
-if [ -n "${TERMUX_VERSION:-}" ]; then bin_dir=${PREFIX:?}/bin; fi
+if [ -n "${DEEP_RESEARCH_BIN_DIR:-}" ]; then
+  bin_dir=$DEEP_RESEARCH_BIN_DIR
+elif [ -n "${TERMUX_VERSION:-}" ]; then
+  bin_dir=${PREFIX:?}/bin
+elif [ "$(id -u)" = 0 ]; then
+  bin_dir=/usr/local/bin
+else
+  bin_dir=$home/.local/bin
+fi
 
 asset="deep-research_${os}_${arch}.tar.gz"
 url="https://github.com/$repo/releases/latest/download/$asset"

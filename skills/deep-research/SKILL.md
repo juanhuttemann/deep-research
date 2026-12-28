@@ -8,9 +8,9 @@ compatibility: Requires the drsh binary on PATH, a model configured with drsh se
 # deep-research
 
 `drsh` plans sub-topics, searches them in parallel, analyzes the
-evidence, fact-checks every claim against the fetched page text, and writes a
-report. One run takes minutes and spends model requests; run it once per
-question, not as a quick lookup.
+evidence, fact-checks claims against the fetched page text (except in
+`--mode instant`), and writes a report. One run takes minutes and spends model
+requests; run it once per question, not as a quick lookup.
 
 ## Looking up earlier runs
 

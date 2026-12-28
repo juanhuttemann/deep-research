@@ -20,8 +20,10 @@ test("the offer shows drsh's install command for each platform", () => {
 test("installedBin follows the installer's directory rules", () => {
 	assert.equal(installedBin({ HOME: "/h" }, "linux", 1000), "/h/.local/bin/drsh");
 	assert.equal(installedBin({ HOME: "/h", DEEP_RESEARCH_BIN_DIR: "/opt/b" }, "darwin", 1000), "/opt/b/drsh");
-	assert.equal(installedBin({ HOME: "/h", DEEP_RESEARCH_BIN_DIR: "/opt/b" }, "linux", 0), "/usr/local/bin/drsh", "root overrides the dir");
+	assert.equal(installedBin({ HOME: "/h" }, "linux", 0), "/usr/local/bin/drsh", "root defaults to /usr/local/bin");
+	assert.equal(installedBin({ HOME: "/h", DEEP_RESEARCH_BIN_DIR: "/opt/b" }, "linux", 0), "/opt/b/drsh", "DEEP_RESEARCH_BIN_DIR wins as root");
 	assert.equal(installedBin({ TERMUX_VERSION: "1", PREFIX: "/data/usr" }, "linux", 0), "/data/usr/bin/drsh", "Termux overrides root");
+	assert.equal(installedBin({ TERMUX_VERSION: "1", DEEP_RESEARCH_BIN_DIR: "/opt/b" }, "linux", 0), "/opt/b/drsh", "DEEP_RESEARCH_BIN_DIR wins on Termux");
 	assert.equal(installedBin({ TERMUX_VERSION: "1" }, "linux", 1000), undefined, "install.sh fails there");
 	assert.ok(installedBin({ HOME: "/h", DEEP_RESEARCH_BIN_DIR: "rel" }, "linux", 1000)?.startsWith("/"), "always absolute");
 	assert.equal(installedBin({ LOCALAPPDATA: "C:\\Users\\u\\AppData\\Local" }, "win32"), "C:\\Users\\u\\AppData\\Local\\deep-research\\drsh.exe");
@@ -150,7 +152,8 @@ test("canAddToPath: unix, the installer's default folder off PATH, a shell it kn
 	assert.equal(canAddToPath({ ...env, DEEP_RESEARCH_BIN_DIR: "/h/.local/bin" }, "linux", 1000), true, "the default folder, named");
 	assert.equal(canAddToPath({ ...env, SHELL: undefined }, "linux", 1000), false);
 	assert.equal(canAddToPath({ ...env, DEEP_RESEARCH_BIN_DIR: "/opt/b" }, "linux", 1000), false, "only the default folder");
-	assert.equal(canAddToPath(env, "linux", 0), false, "root installs to /usr/local/bin");
+	assert.equal(canAddToPath(env, "linux", 0), false, "root defaults to /usr/local/bin");
+	assert.equal(canAddToPath({ ...env, DEEP_RESEARCH_BIN_DIR: "/h/.local/bin" }, "linux", 0), true, "explicit default dir as root");
 	assert.equal(canAddToPath({ ...env, TERMUX_VERSION: "1", PREFIX: "/p" }, "linux", 1000), false);
 	assert.equal(canAddToPath(env, "win32"), false, "install.ps1 adds it unasked");
 });
@@ -176,7 +179,7 @@ test("installerSaid keeps what was installed and what it said about PATH", () =>
 
 // installSh runs the repository's install.sh in home, offline: a curl on
 // PATH hands it a release made here, a drsh that prints its version.
-function installSh(home: string, env: Record<string, string>) {
+function installSh(home: string, env: Record<string, string>, opts: { fakeRoot?: boolean } = {}) {
 	const rel = mkdtempSync(join(tmpdir(), "pi-dr-rel-"));
 	try {
 		const os = process.platform === "darwin" ? "darwin" : "linux";
@@ -194,6 +197,10 @@ function installSh(home: string, env: Record<string, string>) {
 			`#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; http*) url=$1 ;; esac; shift; done\ncp "${rel}/\${url##*/}" "$out"\n`,
 		);
 		chmodSync(join(rel, "bin", "curl"), 0o755);
+		if (opts.fakeRoot) {
+			writeFileSync(join(rel, "bin", "id"), '#!/bin/sh\necho 0\n');
+			chmodSync(join(rel, "bin", "id"), 0o755);
+		}
 		const r = spawnSync("sh", [join(here, "..", "..", "..", "scripts", "install.sh")], {
 			env: { HOME: home, PATH: `${join(rel, "bin")}:/usr/bin:/bin`, ...env },
 			encoding: "utf8",
@@ -204,6 +211,21 @@ function installSh(home: string, env: Record<string, string>) {
 		rmSync(rel, { recursive: true, force: true });
 	}
 }
+
+test("install.sh respects DEEP_RESEARCH_BIN_DIR as root and on Termux", { skip: !unix }, () => {
+	const home = mkdtempSync(join(tmpdir(), "pi-dr-home-"));
+	try {
+		const rootDir = join(home, "custom-root-bin");
+		installSh(home, { DEEP_RESEARCH_BIN_DIR: rootDir }, { fakeRoot: true });
+		assert.equal(existsSync(join(rootDir, "drsh")), true);
+
+		const termuxDir = join(home, "custom-termux-bin");
+		installSh(home, { DEEP_RESEARCH_BIN_DIR: termuxDir, TERMUX_VERSION: "1" }, { fakeRoot: true });
+		assert.equal(existsSync(join(termuxDir, "drsh")), true);
+	} finally {
+		rmSync(home, { recursive: true, force: true });
+	}
+});
 
 // A fresh Ubuntu terminal did not find drsh in ~/.local/bin: ~/.profile
 // adds it only when it existed at login, and the installer only said how.

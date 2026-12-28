@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+- Locating `drsh` after installation now honours `DEEP_RESEARCH_BIN_DIR` when running as root or on Termux, matching `install.sh`.
+
 ## [0.34.0] - 2026-12-28
 
 ### Added

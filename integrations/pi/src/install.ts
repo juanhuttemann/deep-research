@@ -24,19 +24,20 @@ export function installCommand(platform: NodeJS.Platform = process.platform, bas
 }
 
 // installedBin is where drsh's installer puts drsh, by the installer's own
-// rules (scripts/install.sh, install.ps1): $DEEP_RESEARCH_BIN_DIR, else
-// ~/.local/bin; /usr/local/bin as root; $PREFIX/bin on Termux, where
-// install.sh fails without $PREFIX. %LOCALAPPDATA%\deep-research on
-// Windows, or $DEEP_RESEARCH_BIN_DIR.
+// rules (scripts/install.sh, install.ps1): $DEEP_RESEARCH_BIN_DIR when set;
+// otherwise $PREFIX/bin on Termux (where install.sh fails without $PREFIX),
+// /usr/local/bin as root, or ~/.local/bin. On Windows: $DEEP_RESEARCH_BIN_DIR,
+// else %LOCALAPPDATA%\deep-research.
 export function installedBin(env: Env = process.env, platform: NodeJS.Platform = process.platform, uid = process.getuid?.()): string | undefined {
 	const p = pathOf(platform);
 	if (platform === "win32") {
 		const dir = get(env, "DEEP_RESEARCH_BIN_DIR") || (get(env, "LOCALAPPDATA") && p.join(get(env, "LOCALAPPDATA")!, "deep-research"));
 		return dir ? p.resolve(dir, "drsh.exe") : undefined;
 	}
+	if (env.DEEP_RESEARCH_BIN_DIR) return p.resolve(env.DEEP_RESEARCH_BIN_DIR, "drsh");
 	if (env.TERMUX_VERSION) return env.PREFIX ? p.resolve(env.PREFIX, "bin", "drsh") : undefined;
 	if (uid === 0) return "/usr/local/bin/drsh";
-	return p.resolve(env.DEEP_RESEARCH_BIN_DIR || p.join(env.HOME || homedir(), ".local", "bin"), "drsh");
+	return p.resolve(p.join(env.HOME || homedir(), ".local", "bin"), "drsh");
 }
 
 // get reads a variable as Windows does, whatever its key's case.
@@ -93,11 +94,15 @@ export function findDrsh(env: Env = process.env, platform: NodeJS.Platform = pro
 // startup_files), and the folder not on PATH already. install.ps1 always
 // adds its folder, and is not asked.
 export function canAddToPath(env: Env = process.env, platform: NodeJS.Platform = process.platform, uid = process.getuid?.()): boolean {
-	if (platform === "win32" || env.TERMUX_VERSION || uid === 0) return false;
+	if (platform === "win32") return false;
 	if (!/\/(bash|zsh|fish)$/.test(env.SHELL ?? "")) return false;
 	// Spelt as install.sh spells it, which compares strings, not paths.
 	const dir = `${(env.HOME || homedir()).replace(/\/$/, "")}/.local/bin`;
-	if (env.DEEP_RESEARCH_BIN_DIR && env.DEEP_RESEARCH_BIN_DIR !== dir) return false;
+	if (env.DEEP_RESEARCH_BIN_DIR) {
+		if (env.DEEP_RESEARCH_BIN_DIR !== dir) return false;
+	} else if (env.TERMUX_VERSION || uid === 0) {
+		return false;
+	}
 	return !(env.PATH ?? "").split(":").includes(dir);
 }
 

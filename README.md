@@ -12,6 +12,7 @@ inspect recorded outcomes and quotes.
 
 ```sh
 curl -fsSL https://drsh.app/install.sh | bash   # Linux, macOS, WSL2, Termux
+drsh demo                                       # inspect a sample report, offline (no key)
 drsh setup                                      # choose a model and a search
 drsh -p "Can AI agents do real software engineering work yet?"
 ```
@@ -31,7 +32,7 @@ On Windows, use the [PowerShell installer](#quick-install).
 
 [Website](https://drsh.app/) · [Install](#quick-install) · [See a run](#what-a-run-looks-like) · [20-run fact-check test](https://drsh.app/examples/fact-check-test/) · [Example report](https://drsh.app/examples/moe/) · [Use it from an agent](#use-it-from-an-agent) · [Documentation](#documentation)
 
-![How a run works: the question is planned into sub-topics, which you can refine, each a thread of pages read in parallel, with optional follow-up searches; the pages become claims, the fact-check marks each supported, partial or contradicted, and only what passed reaches the cited report. Saved runs form a knowledge base: drsh kb check and kb search look through them, and --revisit has a new run try the pages you pick again, live](docs/images/pipeline.svg)
+![How a run works: the question is planned into sub-topics, which you can refine, each a thread of pages read in parallel, with optional follow-up searches; the pages become claims, the fact-check marks each supported, partial or contradicted, and only supported claims back the Answer section of the cited report. Saved runs form a knowledge base: drsh kb check and kb search look through them, and --revisit has a new run try the pages you pick again, live](docs/images/pipeline.svg)
 
 - **Free by default.** It uses OpenRouter's free models and public SearXNG
   search, so a free key is all it needs.
@@ -56,35 +57,27 @@ iex (irm https://drsh.app/install.ps1)
 ```
 
 Both fetch the latest [release](https://github.com/juanhuttemann/deep-research/releases)
-and verify its checksum. `drsh update` installs newer ones.
+and verify its checksum (`drsh update` installs newer ones). The Windows
+installer adds its folder to your user `PATH`; on Unix, `install.sh` leaves
+shell files alone unless you pass `DEEP_RESEARCH_MODIFY_PATH=1` (delete the
+`# Added by the drsh installer` block to undo).
 
-The Windows installer adds its folder to your user `PATH`. `install.sh` does
-not edit your shell's startup files: if `~/.local/bin` is not on `PATH`, it
-says how to add it. To have it add the line for bash, zsh or fish:
-
-```sh
-curl -fsSL https://drsh.app/install.sh | env DEEP_RESEARCH_MODIFY_PATH=1 bash
-```
-
-To undo that, delete the `# Added by the drsh installer` comment and the line
-under it.
-
-From source (Go 1.27+):
-
-```sh
-git clone https://github.com/juanhuttemann/deep-research.git
-cd deep-research
-make build
-```
-
-This puts a `drsh` binary in the repo root. Move it onto your `PATH`, or run
-it as `./drsh`.
-
-On Windows the live terminal UI needs Windows 10 or later, in Windows Terminal
-or a console window. In Git Bash's own window (mintty) a run prints one log line
-per event, then the report; `drsh serve` shows it live in your browser.
+From source (Go 1.27+): `git clone https://github.com/juanhuttemann/deep-research.git && cd deep-research && make build`
+(builds `./drsh`). On Windows, the live terminal UI needs Windows 10+ in
+Windows Terminal or a console window; in Git Bash (`mintty`), runs log one line
+per event and `drsh serve` shows live progress in the browser.
 
 ## Quick start
+
+Try a bundled sample report first, offline and with no API key:
+
+```bash
+drsh demo            # read the sample report in your terminal
+drsh demo --audit    # inspect its fact-check claim by claim
+drsh demo --serve    # open it in your browser
+```
+
+To run live questions:
 
 ```bash
 drsh setup
@@ -108,31 +101,20 @@ Something off? `drsh doctor` checks the model, search, and what reads pages and 
 
 In the terminal:
 
-1. **Start screen** (a bare `drsh`): type the question. Commands such as
-   `/mode deep`, `/topics 2`, `/format brief`, `/pages 10` or `/images on`
-   change the run's settings.
-2. **Clarifying questions**, only when the question leaves open what to
-   research. There are up to three, and you can skip any of them.
-3. **Research brief**: the planned sub-topics. Say in words what to change
-   (`p`), or edit them yourself. You can also change the depth (`d`),
-   follow-up searches (`f`), report format (`t`) and images (`i`), or answer
-   the questions again (`c`). Enter starts the research.
-4. **Live view**: each sub-topic, the sources as they are read, and the model
-   calls in progress.
-5. **Report**: shown in the terminal and saved to `reports/` as `.md`, `.pdf`
-   and `.json`.
+1. **Start screen** (bare `drsh`): enter a question; `/mode`, `/topics`,
+   `/format`, `/pages`, `/images` adjust settings.
+2. **Clarifying questions** (when ambiguous): up to three, all skippable.
+3. **Research brief**: review the planned sub-topics, edit them in plain words
+   (`p`) or directly, adjust depth (`d`), follow-ups (`f`), format (`t`) or
+   images (`i`), then press Enter to launch.
+4. **Live view** & **Report**: watch sub-topics, reads and model calls live;
+   finished reports are saved to `reports/` as `.md`, `.pdf` and `.json`, with
+   the answer, reasoning, limits, fact-check counts and source provenance.
 
-The report opens with the answer. Below it are the reasoning with linked
-sources, the limits that could change the answer, a count of what the
-fact-check decided, and the sources, each marked if it was not read in full.
+Read the [20-run fact-check test](https://drsh.app/examples/fact-check-test/) (20 public runs, 28 flagged items: 0 real catches, 7 minor catches, 4 unclear, 17 false alarms; AI-drafted labels approved by the author; full page text removed from published JSONs), [what the fact-check missed](https://drsh.app/examples/copilot-55-percent/) on GitHub Copilot's 55% claim, or a [sample report on MoE models](https://drsh.app/examples/moe/).
 
-Read the [20-run fact-check test](https://drsh.app/examples/fact-check-test/) (all 20 public runs and 28 flagged items: 0 real catches, 7 minor catches, 4 unclear, 17 false alarms; labels were drafted with AI help and approved by the author, and full page text was removed from the published run JSONs), [what the fact-check missed](https://drsh.app/examples/copilot-55-percent/) on GitHub Copilot's 55% claim, or a [sample report on MoE models](https://drsh.app/examples/moe/).
-
-A run that fails late still saves what it gathered, marked incomplete. If most
-searches came back empty, the report says so at the top.
-
-Every setting, key and command is in the
-[CLI usage reference](https://drsh.app/docs/usage/).
+Late failures still save partial findings marked incomplete; empty searches are
+flagged at the top. Full reference: [CLI usage](https://drsh.app/docs/usage/).
 
 ### In the browser
 
@@ -153,44 +135,25 @@ page behind it:
 
 ## How the fact-check works
 
-- **Same model, separate calls.** The same configured model writes, checks, and
-  summarizes in separate calls with separate instructions (no separate checker
-  model); `openrouter/free` picks a free model per request.
-- **Bounded excerpts.** For structured claims, it reads excerpts of cited pages
-  plus an uncited sweep when applicable; prose-only runs check findings once.
-- **Code confirms quotes.** On non-computed `supported` verdicts, the model
-  copies quotes and code verifies each in the stored page text (ignoring
-  markup and whitespace), retrying missed quotes at most once; computed claims
-  are settled in code.
-- **Claims stay; conclusions get blocked.** Claims are never rewritten
-  (`supported`, `partial`, `contradicted`, `disputed`, `insufficient`, or
-  `unsourced`). Only `supported` claims can back the `Answer`; blocked
-  conclusions or recommendations may be rewritten once from `supported` claims.
-  Recorded outcomes stay in `.json` and `drsh audit`. Other claims go to the
-  report writer as limits (or disagreements if `disputed`), with an unenforced
-  instruction never to state them as fact.
-- **Unread pages, search off, instant mode.** Unread search results keep
-  `snippet only` (can back quotes). Search off drops `404`/`410` pages and
-  marks other failures `unverified` (cannot back quotes). With no retrieved
-  pages or snippets, checked claims end `insufficient`. `--mode instant` skips
-  checking (`unchecked`).
+The same configured model writes the analysis, checks claims against bounded
+excerpts of the fetched pages, and writes the report in separate calls (with
+`openrouter/free`, OpenRouter picks a free model per request). For non-computed
+`supported` claims, code verifies each quoted passage in the stored page or
+snippet text; computed figures are checked in code. Only `supported` claims
+back the `Answer` section, blocked conclusions may be rewritten once, and all
+verdicts stay in `.json` and `drsh audit` (`--mode instant` skips checking).
 
-Where it fails: a real quote not supporting the claim, misjudged support or
-inference, evidence outside excerpts, `snippet only` evidence, a wrong source, a
-sound conclusion blocked, and prose only instructed—not forced—to omit failed
-claims. Details:
+Limits: a verbatim quote may not entail the claim, evidence can sit outside
+excerpts, and report prose outside `Answer` is instructed—not forced—to omit
+failed claims. Full details, verdict rules and failure modes are in
 [How drsh fact-checks AI research](https://drsh.app/docs/fact-checking/).
-
-On drsh's 30-case frozen checker replay (3 repeats on
-`deepseek/deepseek-v4.1-flash-1214`, commit `c7ac95b`), 0/51 unsupported claims
-were wrongly accepted (17 unsupported claims × 3 runs), 0/162 supported claims
-were wrongly rejected, 1/3 blocked conclusion revisions missed required
-premises, and 0 provider errors occurred
-([full table and raw JSON](https://drsh.app/docs/evaluation/#results-fact-checker-replay-30-frozen-cases)).
-This is a small development set, some of it built from past failures, and is not
-a measure of general accuracy. Live runs had false alarms the frozen test set
-did not show ([20-run fact-check test](https://drsh.app/examples/fact-check-test/)),
-and `openrouter/free` was not tested.
+On the 30-case frozen checker replay (`deepseek/deepseek-v4.1-flash-1214`,
+[results](https://drsh.app/docs/evaluation/#results-fact-checker-replay-30-frozen-cases)),
+0/51 unsupported claims were wrongly accepted and 0/162 supported claims were
+wrongly rejected, but that small dev set is not general accuracy: live runs had
+false alarms it did not show
+([20-run fact-check test](https://drsh.app/examples/fact-check-test/)), and
+`openrouter/free` was not tested.
 
 ## Knowledge base
 
@@ -210,42 +173,26 @@ page again as it is now. More in the
 
 ## Search
 
-`drsh setup search` picks the search:
+`drsh setup search` chooses the search backend (and `drsh setup scraper`
+chooses what extracts full page text — built-in HTML/PDF reader by default,
+optional [LiteParse](docs/services.md#reading-pdfs-with-liteparse-optional),
+[Firecrawl](docs/services.md#3-add-firecrawl-optional), Exa, Tavily or snippets
+only):
 
-- **Free, no setup:** public SearXNG, the default. Third parties see the
-  queries, and often refuse a run partway.
-- **Self-hosted, free:** a local SearXNG in Docker (**recommended**: private
-  and more reliable; setup writes the files, one `docker compose` command
-  starts it), your own SearXNG at one address or several, or your own
-  [degoog](docs/services.md#using-degoog-instead-of-searxng), which asks
-  several engines at once, or your own
-  [OpenSERP](docs/services.md#using-openserp-instead-of-searxng), which
-  searches in a real browser.
-- **Hosted API, paid per search, needs an API key:** [Exa](https://exa.ai)
-  and [Tavily](https://tavily.com) return each result's page text;
-  [Brave](https://brave.com/search/api/) searches its own index and returns
-  snippets only, so the page reader below reads the pages.
+- **Free, no setup:** public SearXNG (default). Third parties see the queries
+  and often refuse a run partway.
+- **Self-hosted, free (recommended):** local SearXNG in Docker (setup writes
+  the compose files), your own SearXNG,
+  [degoog](docs/services.md#using-degoog-instead-of-searxng), or
+  [OpenSERP](docs/services.md#using-openserp-instead-of-searxng).
+- **Hosted API (key required):** [Exa](https://exa.ai), [Tavily](https://tavily.com)
+  (both return page text), or [Brave](https://brave.com/search/api/) (snippets only).
 - **No search:** the model suggests URLs and drsh fetches them.
 
-Try the default first. For regular use, run the local SearXNG: the
-[search and scraping guide](https://drsh.app/docs/services/) has the steps.
-
-`drsh setup scraper` picks what reads each result's full page, so a claim is
-checked against the page and not just its snippet:
-
-- **Free, no setup:** the built-in reader, for HTML and text-based PDFs
-  ([LiteParse](docs/services.md#reading-pdfs-with-liteparse-optional),
-  optional, for PDFs with complex tables or columns).
-- **Self-hosted, free:** [Firecrawl](docs/services.md#3-add-firecrawl-optional).
-- **Hosted API, paid, needs an API key:** Firecrawl, Exa or Tavily.
-- **None:** claims are checked against search snippets only.
-
-### When a search fails
-
-If a search is refused or finds nothing on the subject, the model suggests up
-to three URLs and drsh keeps only the pages that load
-([details](docs/configuration.md#when-search-fails)). If a run is cut short,
-`--resume` runs only the searches that failed or never finished.
+If a search is refused or empty, the model suggests up to three URLs and drsh
+keeps the pages that load ([details](docs/configuration.md#when-search-fails));
+`--resume` retries only failed searches. Full setup:
+[search and scraping guide](https://drsh.app/docs/services/).
 
 ## Models
 
@@ -270,30 +217,21 @@ failed search adds one (the model then suggests pages), and retries,
 ## Common commands
 
 ```bash
-drsh                                     # ask on the start screen, one run after another
-drsh -p "question" --mode deep          # quick | standard | deep (all fact-checked)
-drsh -p "question" --mode instant       # one search, one answer, not fact-checked
-drsh -p "question" --topics 3           # exactly 3 sub-topics (default: the planner decides)
-drsh -p "question" --no-follow-ups      # skip the follow-up searches
-drsh -p "question" --format brief       # standard | brief | detailed | table
-drsh -p "question" --output report.md   # also save to a file
-drsh -p "question" --silent             # just the report
-drsh -p "question" --jsonl              # machine-readable events
-drsh serve                               # launch and audit runs in the browser
-drsh serve reports/<run>/<run>.json      # open a finished run in the browser
-drsh --resume reports/<run>.partial.json # continue an interrupted run
-drsh view reports/<run>/<run>.json       # its report, printed in the terminal, offline
-drsh reshape reports/<run>/<run>.json --format brief  # its report in another shape, in one model call
-drsh export reports/<run>/<run>.json     # its Markdown and PDF made again, offline
-drsh audit reports/<run>/<run>.json      # its fact-check claim by claim, offline
-drsh list                                # past runs
-drsh delete reports/<run>/<run>.json     # delete a run and its files, or a stopped run's checkpoint
-drsh kb search "words"                   # sources saved runs kept (also: kb check, kb list, kb show)
-drsh setup                               # set up the model, search and page extraction
-drsh setup search                        # change only the search (or: model, scraper)
-drsh doctor                              # check model, key, search
-drsh config                              # the settings in effect and where they come from, offline
-drsh update                              # install the latest release
+drsh demo                                 # inspect a bundled sample report, offline (also --audit, --serve)
+drsh                                      # interactive start screen
+drsh -p "question" --mode deep            # quick | standard | deep (checked) | instant (unchecked)
+drsh -p "question" --format brief         # standard | brief | detailed | table (--topics, --pages, --jsonl)
+drsh serve [reports/<run>/<run>.json]     # launch or audit runs in the browser
+drsh --resume reports/<run>.partial.json  # continue an interrupted run (or --resume-latest)
+drsh view reports/<run>/<run>.json        # print a saved report, offline (also --latest)
+drsh audit reports/<run>/<run>.json       # inspect fact-check claims and quotes, offline
+drsh reshape reports/<run>/<run>.json --format brief  # rewrite a saved report in one call
+drsh export reports/<run>/<run>.json      # regenerate Markdown and PDF, offline
+drsh kb search "words"                    # search saved sources offline (kb check, kb list, kb show)
+drsh list                                 # list past runs (drsh delete removes one)
+drsh setup                                # configure model, search and scraper (drsh doctor checks them)
+drsh config                               # show effective settings and sources, offline
+drsh update                               # install the latest release
 ```
 
 Every flag, key and export option is in the

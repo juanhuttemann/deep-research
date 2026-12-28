@@ -77,7 +77,7 @@ func drawRun() (string, error) {
 	c.runKey()
 	return c.svg("drsh-run", "How a deep-research run works",
 		"A question is split into sub-topics, each a thread of pages read in parallel; the threads become claims, "+
-			"the fact-check judges them against the pages, and only what it supports reaches the cited report. "+
+			"the fact-check judges them against the pages, and only supported claims back the Answer section of the cited report. "+
 			"Saved runs form a knowledge base whose pages a later run can read again.")
 }
 

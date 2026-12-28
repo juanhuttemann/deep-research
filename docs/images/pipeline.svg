@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 548" width="1000" height="548" role="img" aria-labelledby="drsh-run-title drsh-run-desc" font-family="&quot;JetBrains Mono&quot;,&quot;Cascadia Mono&quot;,&quot;SF Mono&quot;,Menlo,Consolas,&quot;DejaVu Sans Mono&quot;,&quot;Liberation Mono&quot;,monospace">
 <title id="drsh-run-title">How a deep-research run works</title>
-<desc id="drsh-run-desc">A question is split into sub-topics, each a thread of pages read in parallel; the threads become claims, the fact-check judges them against the pages, and only what it supports reaches the cited report. Saved runs form a knowledge base whose pages a later run can read again.</desc>
+<desc id="drsh-run-desc">A question is split into sub-topics, each a thread of pages read in parallel; the threads become claims, the fact-check judges them against the pages, and only supported claims back the Answer section of the cited report. Saved runs form a knowledge base whose pages a later run can read again.</desc>
 <rect width="1000" height="548" fill="#1f2228"/>
 <text x="32" y="38" fill="#6fc0ca" font-size="17" font-weight="700" text-anchor="start">DEEP RESEARCH</text>
 <text x="968" y="38" fill="#9ba2ad" font-size="12.5" font-weight="400" text-anchor="end">terminal · browser · Pi · agent skill</text>
