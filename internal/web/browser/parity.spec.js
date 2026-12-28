@@ -1383,7 +1383,9 @@ test("[prior-run] the plan's review names an earlier run of its question, as the
   const launched = [], yesterday = new Date(Date.now() - 30 * 3600 * 1000).toISOString();
   const asked = [];
   let check = { runs: [], related: [], total: 0 };
+  const firstCheck = page.waitForResponse(r => r.url().includes("/api/kb/check"));
   await serveReview(page, launched);
+  await firstCheck;
   await page.route("**/api/kb/check*", route => {
     asked.push(new URL(route.request().url()).searchParams.get("q"));
     return route.fulfill({ json: check });
@@ -1436,7 +1438,9 @@ test("[prior-run] an earlier run saved in its own folder opens from the hint; a 
   const launched = [], yesterday = new Date(Date.now() - 30 * 3600 * 1000).toISOString();
   let check = { total: 1, related: [], runs: [{ path: "energy-2/energy-2.json", question: plan.question, title: "Energy mix", run_date: yesterday,
     state: "complete", depth: null, confidence: "high", blocked: 0 }] };
+  const firstCheck = page.waitForResponse(r => r.url().includes("/api/kb/check"));
   await serveReview(page, launched);
+  await firstCheck;
   await page.route("**/api/kb/check*", route => route.fulfill({ json: check }));
   await review(page, plan, {});
   const prior = page.locator("#brief-prior");
