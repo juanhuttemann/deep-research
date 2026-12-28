@@ -1,0 +1,1809 @@
+{
+  "version": "1",
+  "question": "Is Python's GIL completely removed by default in Python 3.13 and 3.14?",
+  "title": "Python GIL Removal in 3.13 and 3.14",
+  "timestamp": "2026-12-27T22:57:49.103184622-03:00",
+  "depth": "standard",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "provider": "openrouter.ai",
+  "served_by": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "confidence": "high",
+  "tokens": 110474,
+  "cost_usd": 0.004723399999999999,
+  "sources": 7,
+  "executive_summary": "- No: Python 3.13 keeps the GIL in the default build; GIL-disabled free-threaded execution is only an experimental opt-in build.\n- No: Python 3.14 made free-threaded Python officially supported but still optional; making it the default was left to a future PEP.\n- Even in a free-threaded build, the GIL can be re-enabled at runtime or automatically by an incompatible C extension unless explicitly disabled.",
+  "report": "## Answer\n\n- No: Python 3.13 keeps the GIL in the default build; GIL-disabled free-threaded execution is only an experimental opt-in build.\n- No: Python 3.14 made free-threaded Python officially supported but still optional; making it the default was left to a future PEP.\n- Even in a free-threaded build, the GIL can be re-enabled at runtime or automatically by an incompatible C extension unless explicitly disabled.\n\n## How the free-threaded build relates to the default interpreter\n\nThe distinction that matters is between the interpreter a normal installation runs and a separate build configuration that removes the GIL. PEP 703, the proposal behind the change, states that the global interpreter lock “will remain the default for CPython builds and python.org downloads”; it adds a `--disable-gil` configure option so CPython can instead be built as a free-threaded interpreter ([PEP 703](https://peps.python.org/pep-0703/)). That free-threaded build can run threads in parallel on available CPU cores, but it is a separate binary and build target, not a change to what the ordinary default build does.\n\nPython 3.13 introduced that separate build. The 3.13.0 release announcement lists an “experimental free-threaded build mode, which disables the Global Interpreter Lock” and notes that the mode is available as an experimental feature in the Windows and macOS installers ([Python 3.13.0 release](https://www.python.org/downloads/release/python-3130/)). The 3.13 What’s New page is more explicit: CPython now has experimental support for running with the GIL disabled, but “This is an experimental feature and therefore is not enabled by default” ([Python 3.13 What’s New](https://docs.python.org/3/whatsnew/3.13.html)).\n\nGetting free-threaded execution in 3.13 therefore requires choosing it. The What’s New page says it needs a different executable, usually `python3.13t` or `python3.13t.exe`, a pre-built binary marked as free-threaded, or a CPython source build configured with `--disable-gil` ([Python 3.13 What’s New](https://docs.python.org/3/whatsnew/3.13.html)). To tell whether an interpreter is that build, `python -VV` and `sys.version` include “experimental free-threading build”, and `sys._is_gil_enabled()` reports whether the GIL is actually disabled in the running process. The 3.13 release also carried a clear warning about maturity: the mode was experimental, work was ongoing, and users should expect bugs and “a substantial single-threaded performance hit” ([Python 3.13 What’s New](https://docs.python.org/3/whatsnew/3.13.html)).\n\nIn 3.14 the change is one of support status, not of default status. PEP 779, accepted by the Steering Council, sets out the phases inherited from PEP 703: phase I made the free-threaded build available but explicitly experimental; phase II would make it officially supported but still optional; and phase III would make it the default ([PEP 779](https://peps.python.org/pep-0779/)). PEP 779 identified Python 3.14 as the right time frame for phase II, while stating that the separate decision to make free-threaded Python the default is “left for a future PEP” ([PEP 779](https://peps.python.org/pep-0779/)). The Python 3.14 release highlights reflect that milestone by listing PEP 779 as “Free-threaded Python is officially supported” ([Python 3.14 What’s New](https://docs.python.org/3/whatsnew/3.14.html)).\n\nThe 3.14 work also improved the free-threaded build itself. The 3.14 What’s New page says the implementation described in PEP 703 has been finished, including C API changes, and that the specializing adaptive interpreter is now enabled in free-threaded mode; it puts the single-threaded performance penalty at roughly 5–10%, depending on platform and C compiler ([Python 3.14 What’s New](https://docs.python.org/3/whatsnew/3.14.html)). Those improvements apply to the free-threaded build described in the same section, which the page says was “initially added in 3.13”.\n\nEven when that build is used, free-threaded execution is not an unconditional, forced-off GIL. The 3.13 What’s New page says free-threaded builds support optionally running with the GIL enabled at runtime through the `PYTHON_GIL` environment variable or the `-X gil=1` command-line option. It also says that importing C extensions that do not use the `Py_mod_gil` slot or `PyUnstable_Module_SetGIL()` causes the GIL to be enabled unless it was explicitly disabled with `PYTHON_GIL` or `-X gil=0` ([Python 3.13 What’s New](https://docs.python.org/3/whatsnew/3.13.html)). The current free-threading how-to repeats both behaviours: the GIL can be re-enabled at runtime with `PYTHON_GIL` or `-X gil`, and “The GIL may also automatically be enabled when importing a C-API extension module that is not explicitly marked as supporting free threading. A warning will be printed in this case” ([Python support for free threading](https://docs.python.org/3/howto/free-threading-python.html)).\n\nThis extension requirement explains why the free-threaded interpreter remains a distinct distribution target. C extensions need to be built specifically for the free-threaded build; its wheels, shared libraries and binaries carry a `t` suffix, and the free-threaded build does not currently support the Limited C API or the stable ABI, so separate wheels are needed ([C API extension support for free threading](https://docs.python.org/3/howto/free-threading-extensions.html)). Extension code can identify the build through the `Py_GIL_DISABLED` macro, and in 3.14 on Windows that macro must be specified by the build backend rather than being determined automatically by the compiler ([Python 3.14 What’s New](https://docs.python.org/3/whatsnew/3.14.html)). Meanwhile, the free-threaded build still has documented costs and differences, including higher memory use and deferred or delayed object deallocation compared with the default build ([Python support for free threading](https://docs.python.org/3/howto/free-threading-python.html)).\n\nWhat remains unsettled is whether or when the default build itself changes. PEP 779 deliberately leaves phase III to a future PEP and says that decision will depend on community support, willingness and demonstrated benefit; the performance and memory figures it gives were proposed as requirements for entering phase II, not as a schedule for becoming the default ([PEP 779](https://peps.python.org/pep-0779/)). It also leaves open whether the Stable ABI should be a strong requirement for “supported” status of the free-threaded build. The build-level facts can be checked directly on any interpreter with `python -VV` and `sysconfig.get_config_var(\"Py_GIL_DISABLED\")` ([Python support for free threading](https://docs.python.org/3/howto/free-threading-python.html)), but the timing and terms of a default switch would be settled only by a later PEP and Steering Council decision.",
+  "pdf_pages": 2,
+  "replay": false,
+  "analysis": {
+    "answer": "No. In Python 3.13, GIL-disabled free-threaded execution was experimental and required opting into a separate build or executable; the default build retained the GIL. In Python 3.14, free-threaded Python became officially supported under phase II of PEP 703, but it remained optional, and making it the default was left to a future PEP. Even in a free-threaded build, the GIL can be enabled at runtime or automatically by an incompatible C extension unless explicitly overridden.",
+    "topics": null,
+    "gaps": [],
+    "confidence": "high",
+    "follow_up": [
+      "Python 3.14 free-threaded build not default GIL official documentation"
+    ],
+    "follow_up_names": {
+      "Python 3.14 free-threaded build not default GIL official documentation": "Confirm 3.14 default build"
+    },
+    "interpretation": "Read 'completely removed by default' as whether the standard/default CPython build used without opting into a special build runs without the GIL. A separate reading asks whether a GIL-disabled build exists at all: such free-threaded builds exist in 3.13 and 3.14, but that does not make them the default.",
+    "claims": [
+      {
+        "id": "c1",
+        "claim": "Python 3.13 added experimental support in CPython for a free-threaded mode in which the global interpreter lock (GIL) is disabled.",
+        "option": "Python 3.13",
+        "criterion": "free-threaded support",
+        "scope": "CPython 3.13",
+        "sources": [
+          "https://docs.python.org/3/whatsnew/3.13.html",
+          "https://www.python.org/downloads/release/python-3130/"
+        ],
+        "refs": [
+          "1.25",
+          "1.93",
+          "3.9"
+        ],
+        "status": "supported",
+        "note": "The Python 3.13 documentation directly states that CPython 3.13 has experimental support for running with the GIL disabled."
+      },
+      {
+        "id": "c2",
+        "claim": "The free-threaded mode in Python 3.13 is experimental and is not enabled by default.",
+        "option": "Python 3.13",
+        "criterion": "default GIL status",
+        "scope": "CPython 3.13",
+        "sources": [
+          "https://docs.python.org/3/whatsnew/3.13.html"
+        ],
+        "refs": [
+          "1.94"
+        ],
+        "status": "supported",
+        "note": "The documentation identifies the free-threaded mode as experimental and expressly says it is not enabled by default."
+      },
+      {
+        "id": "c3",
+        "claim": "Using Python 3.13's free-threaded mode requires a different executable, usually python3.13t or python3.13t.exe, a pre-built free-threaded binary, or a CPython source build configured with --disable-gil.",
+        "option": "Python 3.13",
+        "criterion": "access to free-threaded build",
+        "scope": "CPython 3.13",
+        "sources": [
+          "https://docs.python.org/3/whatsnew/3.13.html"
+        ],
+        "refs": [
+          "1.94"
+        ],
+        "status": "supported",
+        "note": "The documentation states the separate executable names and describes the pre-built free-threaded binaries and the --disable-gil source-build option."
+      },
+      {
+        "id": "c4",
+        "claim": "Python 3.13's free-threaded mode is experimental, work is ongoing, and users should expect some bugs and a substantial single-threaded performance hit.",
+        "option": "Python 3.13",
+        "criterion": "maturity and performance",
+        "scope": "CPython 3.13 free-threaded mode",
+        "sources": [
+          "https://docs.python.org/3/whatsnew/3.13.html"
+        ],
+        "refs": [
+          "1.95"
+        ],
+        "status": "supported",
+        "note": "The documentation explicitly calls the mode experimental, says work is ongoing, and warns of bugs and a substantial single-threaded performance hit."
+      },
+      {
+        "id": "c5",
+        "claim": "Free-threaded builds of CPython support optionally running with the GIL enabled at runtime using the PYTHON_GIL environment variable or the -X gil=1 option.",
+        "option": "free-threaded CPython",
+        "criterion": "runtime GIL re-enablement",
+        "scope": "Python 3.13 free-threaded builds",
+        "sources": [
+          "https://docs.python.org/3/whatsnew/3.13.html"
+        ],
+        "refs": [
+          "1.95"
+        ],
+        "status": "supported",
+        "note": "The documentation directly states that free-threaded builds can re-enable the GIL using PYTHON_GIL or -X gil=1.",
+        "value": "1"
+      },
+      {
+        "id": "c6",
+        "claim": "In Python 3.13, importing C extensions that do not use the Py_mod_gil slot or PyUnstable_Module_SetGIL causes the GIL to be enabled, unless the GIL was explicitly disabled with PYTHON_GIL or -X gil=0.",
+        "option": "Python 3.13",
+        "criterion": "automatic GIL enabling by extensions",
+        "scope": "CPython 3.13 free-threaded builds",
+        "sources": [
+          "https://docs.python.org/3/whatsnew/3.13.html"
+        ],
+        "refs": [
+          "1.97"
+        ],
+        "status": "supported",
+        "note": "The documentation names Py_mod_gil and PyUnstable_Module_SetGIL as the relevant mechanisms and states that extensions not using them cause the GIL to be enabled unless explicitly disabled with PYTHON_GIL or -X gil=0.",
+        "value": "0"
+      },
+      {
+        "id": "c7",
+        "claim": "Under the PEP 703 phase plan summarized by PEP 779, phase II makes the free-threaded build officially supported but still optional, while phase III would make it the default.",
+        "option": "free-threaded CPython",
+        "criterion": "official-support and default phases",
+        "scope": "PEP 703 phase plan as summarized in PEP 779",
+        "sources": [
+          "https://peps.python.org/pep-0779/"
+        ],
+        "refs": [
+          "6.35"
+        ],
+        "status": "supported",
+        "note": "PEP 779's abstract directly states the phase II and phase III descriptions attributed to the PEP 703 plan."
+      },
+      {
+        "id": "c8",
+        "claim": "PEP 779, accepted by the Steering Council, identified Python 3.14 as the right time frame for phase II.",
+        "option": "Python 3.14",
+        "criterion": "phase II timing",
+        "scope": "PEP 779",
+        "sources": [
+          "https://peps.python.org/pep-0779/"
+        ],
+        "refs": [
+          "6.32",
+          "6.50"
+        ],
+        "status": "supported",
+        "note": "The page records Steering Council acceptance of PEP 779 and states that Python 3.14 is the right time frame for phase II."
+      },
+      {
+        "id": "c9",
+        "claim": "PEP 779 states that the separate decision to make free-threaded Python the default (phase III) is left for a future PEP.",
+        "option": "free-threaded CPython",
+        "criterion": "default switch timing",
+        "scope": "PEP 779",
+        "sources": [
+          "https://peps.python.org/pep-0779/"
+        ],
+        "refs": [
+          "6.51"
+        ],
+        "status": "supported",
+        "note": "The quote explicitly says the decision to make free-threaded Python the default in phase III is left for a future PEP."
+      },
+      {
+        "id": "c10",
+        "claim": "The Python 3.14 release highlights list PEP 779 with the description 'Free-threaded Python is officially supported'.",
+        "option": "Python 3.14",
+        "criterion": "official support status",
+        "scope": "Python 3.14",
+        "sources": [
+          "https://docs.python.org/3/whatsnew/3.14.html"
+        ],
+        "refs": [
+          "5.42"
+        ],
+        "status": "supported",
+        "note": "The Python 3.14 What’s New page’s release-highlights section lists PEP 779 with exactly that description.",
+        "value": "779"
+      },
+      {
+        "id": "c11",
+        "claim": "CPython's free-threading documentation states that the GIL may automatically be enabled when importing a C-API extension module that is not explicitly marked as supporting free threading, and that a warning will be printed.",
+        "option": "free-threaded CPython",
+        "criterion": "automatic GIL enabling",
+        "scope": "CPython free-threaded builds documented in the Python 3.15.3 documentation",
+        "sources": [
+          "https://docs.python.org/3/howto/free-threading-python.html"
+        ],
+        "refs": [
+          "7.27"
+        ],
+        "status": "supported",
+        "note": "The CPython free-threading documentation directly supports both the automatic GIL enablement condition and the printed warning."
+      },
+      {
+        "id": "c12",
+        "claim": "CPython documentation states that free-threaded builds support optionally running with the GIL enabled at runtime using PYTHON_GIL or the -X gil option.",
+        "option": "free-threaded CPython",
+        "criterion": "runtime GIL re-enablement",
+        "scope": "CPython free-threaded builds documented in the Python 3.15.3 documentation",
+        "sources": [
+          "https://docs.python.org/3/howto/free-threading-python.html"
+        ],
+        "refs": [
+          "7.26"
+        ],
+        "status": "supported",
+        "note": "The documentation directly states optional runtime GIL enablement using PYTHON_GIL or -X gil."
+      }
+    ],
+    "conclusions": [
+      {
+        "statement": "No: Python 3.13 keeps the GIL in the default build; GIL-disabled free-threaded execution is only an experimental opt-in build.",
+        "claims": [
+          "c1",
+          "c2",
+          "c3",
+          "c4"
+        ]
+      },
+      {
+        "statement": "No: Python 3.14 made free-threaded Python officially supported but still optional; making it the default was left to a future PEP.",
+        "claims": [
+          "c7",
+          "c8",
+          "c9",
+          "c10"
+        ]
+      },
+      {
+        "statement": "Even in a free-threaded build, the GIL can be re-enabled at runtime or automatically by an incompatible C extension unless explicitly disabled.",
+        "claims": [
+          "c5",
+          "c6",
+          "c11",
+          "c12"
+        ]
+      }
+    ],
+    "labels": {
+      "answer": "Answer",
+      "computed": "Key figures",
+      "contradicted": "contradicted",
+      "disputed": "disputed",
+      "does_not_follow": "does not follow from its claims",
+      "figure": "Figure",
+      "formula": "Formula",
+      "inputs": "Inputs",
+      "insufficient": "insufficient",
+      "limits_notice": "Some parts of the question remain unresolved; see the limits below.",
+      "no_approval_evidence": "The sources found do not support a firm answer.",
+      "no_approval_no_sources": "No sources could be found to answer this.",
+      "no_approval_unchecked": "These conclusions could not be checked against the sources.",
+      "no_conclusion": "No conclusion could be drawn from the sources.",
+      "not_established": "Not confirmed by the sources",
+      "not_shown": "Not shown, for want of a confirmed figure",
+      "partial": "partial",
+      "supported_facts": "What the sources do support",
+      "unsourced": "unsourced",
+      "value": "Value"
+    }
+  },
+  "fact_check": {
+    "verified": [
+      {
+        "claim": "Python 3.13 added experimental support in CPython for a free-threaded mode in which the global interpreter lock (GIL) is disabled.",
+        "verified": true,
+        "evidence": "The Python 3.13 documentation directly states that CPython 3.13 has experimental support for running with the GIL disabled."
+      },
+      {
+        "claim": "The free-threaded mode in Python 3.13 is experimental and is not enabled by default.",
+        "verified": true,
+        "evidence": "The documentation identifies the free-threaded mode as experimental and expressly says it is not enabled by default."
+      },
+      {
+        "claim": "Using Python 3.13's free-threaded mode requires a different executable, usually python3.13t or python3.13t.exe, a pre-built free-threaded binary, or a CPython source build configured with --disable-gil.",
+        "verified": true,
+        "evidence": "The documentation states the separate executable names and describes the pre-built free-threaded binaries and the --disable-gil source-build option."
+      },
+      {
+        "claim": "Python 3.13's free-threaded mode is experimental, work is ongoing, and users should expect some bugs and a substantial single-threaded performance hit.",
+        "verified": true,
+        "evidence": "The documentation explicitly calls the mode experimental, says work is ongoing, and warns of bugs and a substantial single-threaded performance hit."
+      },
+      {
+        "claim": "Free-threaded builds of CPython support optionally running with the GIL enabled at runtime using the PYTHON_GIL environment variable or the -X gil=1 option.",
+        "verified": true,
+        "evidence": "The documentation directly states that free-threaded builds can re-enable the GIL using PYTHON_GIL or -X gil=1."
+      },
+      {
+        "claim": "In Python 3.13, importing C extensions that do not use the Py_mod_gil slot or PyUnstable_Module_SetGIL causes the GIL to be enabled, unless the GIL was explicitly disabled with PYTHON_GIL or -X gil=0.",
+        "verified": true,
+        "evidence": "The documentation names Py_mod_gil and PyUnstable_Module_SetGIL as the relevant mechanisms and states that extensions not using them cause the GIL to be enabled unless explicitly disabled with PYTHON_GIL or -X gil=0."
+      },
+      {
+        "claim": "Under the PEP 703 phase plan summarized by PEP 779, phase II makes the free-threaded build officially supported but still optional, while phase III would make it the default.",
+        "verified": true,
+        "evidence": "PEP 779's abstract directly states the phase II and phase III descriptions attributed to the PEP 703 plan."
+      },
+      {
+        "claim": "PEP 779, accepted by the Steering Council, identified Python 3.14 as the right time frame for phase II.",
+        "verified": true,
+        "evidence": "The page records Steering Council acceptance of PEP 779 and states that Python 3.14 is the right time frame for phase II."
+      },
+      {
+        "claim": "PEP 779 states that the separate decision to make free-threaded Python the default (phase III) is left for a future PEP.",
+        "verified": true,
+        "evidence": "The quote explicitly says the decision to make free-threaded Python the default in phase III is left for a future PEP."
+      },
+      {
+        "claim": "The Python 3.14 release highlights list PEP 779 with the description 'Free-threaded Python is officially supported'.",
+        "verified": true,
+        "evidence": "The Python 3.14 What’s New page’s release-highlights section lists PEP 779 with exactly that description."
+      },
+      {
+        "claim": "CPython's free-threading documentation states that the GIL may automatically be enabled when importing a C-API extension module that is not explicitly marked as supporting free threading, and that a warning will be printed.",
+        "verified": true,
+        "evidence": "The CPython free-threading documentation directly supports both the automatic GIL enablement condition and the printed warning."
+      },
+      {
+        "claim": "CPython documentation states that free-threaded builds support optionally running with the GIL enabled at runtime using PYTHON_GIL or the -X gil option.",
+        "verified": true,
+        "evidence": "The documentation directly states optional runtime GIL enablement using PYTHON_GIL or -X gil."
+      }
+    ],
+    "unverified": null,
+    "contradictions": null,
+    "verdicts": [
+      {
+        "id": "c1",
+        "status": "supported",
+        "reason": "The Python 3.13 documentation directly states that CPython 3.13 has experimental support for running with the GIL disabled.",
+        "evidence": [
+          {
+            "source": "https://docs.python.org/3/whatsnew/3.13.html",
+            "quote": "CPython 3.13 has experimental support for running with the global interpreter lock disabled."
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "status": "supported",
+        "reason": "The documentation identifies the free-threaded mode as experimental and expressly says it is not enabled by default.",
+        "evidence": [
+          {
+            "source": "https://docs.python.org/3/whatsnew/3.13.html",
+            "quote": "CPython now has experimental support for running in a free-threaded mode, with the global interpreter lock (GIL) disabled."
+          },
+          {
+            "source": "https://docs.python.org/3/whatsnew/3.13.html",
+            "quote": "This is an experimental feature and therefore is not enabled by default."
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "status": "supported",
+        "reason": "The documentation states the separate executable names and describes the pre-built free-threaded binaries and the --disable-gil source-build option.",
+        "evidence": [
+          {
+            "source": "https://docs.python.org/3/whatsnew/3.13.html",
+            "quote": "The free-threaded mode requires a different executable, usually called python3.13t or python3.13t.exe."
+          },
+          {
+            "source": "https://docs.python.org/3/whatsnew/3.13.html",
+            "quote": "Pre-built binaries marked as free-threaded can be installed as part of the official Windows and macOS installers, or CPython can be built from source with the --disable-gil option."
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "status": "supported",
+        "reason": "The documentation explicitly calls the mode experimental, says work is ongoing, and warns of bugs and a substantial single-threaded performance hit.",
+        "evidence": [
+          {
+            "source": "https://docs.python.org/3/whatsnew/3.13.html",
+            "quote": "The free-threaded mode is experimental and work is ongoing to improve it: expect some bugs and a substantial single-threaded performance hit."
+          }
+        ]
+      },
+      {
+        "id": "c5",
+        "status": "supported",
+        "reason": "The documentation directly states that free-threaded builds can re-enable the GIL using PYTHON_GIL or -X gil=1.",
+        "evidence": [
+          {
+            "source": "https://docs.python.org/3/whatsnew/3.13.html",
+            "quote": "Free-threaded builds of CPython support optionally running with the GIL enabled at runtime using the environment variable PYTHON_GIL or the command-line option -X gil=1."
+          }
+        ]
+      },
+      {
+        "id": "c6",
+        "status": "supported",
+        "reason": "The documentation names Py_mod_gil and PyUnstable_Module_SetGIL as the relevant mechanisms and states that extensions not using them cause the GIL to be enabled unless explicitly disabled with PYTHON_GIL or -X gil=0.",
+        "evidence": [
+          {
+            "source": "https://docs.python.org/3/whatsnew/3.13.html",
+            "quote": "Extensions that support running with the GIL disabled should use the Py_mod_gil slot."
+          },
+          {
+            "source": "https://docs.python.org/3/whatsnew/3.13.html",
+            "quote": "Extensions using single-phase init should use PyUnstable_Module_SetGIL() to indicate whether they support running with the GIL disabled."
+          },
+          {
+            "source": "https://docs.python.org/3/whatsnew/3.13.html",
+            "quote": "Importing C extensions that don’t use these mechanisms will cause the GIL to be enabled, unless the GIL was explicitly disabled with the PYTHON_GIL environment variable or the -X gil=0 option."
+          }
+        ]
+      },
+      {
+        "id": "c7",
+        "status": "supported",
+        "reason": "PEP 779's abstract directly states the phase II and phase III descriptions attributed to the PEP 703 plan.",
+        "evidence": [
+          {
+            "source": "https://peps.python.org/pep-0779/",
+            "quote": "Phase II would make the free-threaded build officially supported but still optional, and phase III would make the free-threaded build the default."
+          }
+        ]
+      },
+      {
+        "id": "c8",
+        "status": "supported",
+        "reason": "The page records Steering Council acceptance of PEP 779 and states that Python 3.14 is the right time frame for phase II.",
+        "evidence": [
+          {
+            "source": "https://peps.python.org/pep-0779/",
+            "quote": "The Steering Council accepts PEP 779 with a non-exhaustive list of requirements to be addressed during phase II."
+          },
+          {
+            "source": "https://peps.python.org/pep-0779/",
+            "quote": "With these criteria satisfied, we believe Python 3.14 is the right time frame for phase II of PEP 703."
+          }
+        ]
+      },
+      {
+        "id": "c9",
+        "status": "supported",
+        "reason": "The quote explicitly says the decision to make free-threaded Python the default in phase III is left for a future PEP.",
+        "evidence": [
+          {
+            "source": "https://peps.python.org/pep-0779/",
+            "quote": "The decision to make free-threaded Python the default (phase III) is very different, and we expect it will revolve around community support, willingness, and showing clear benefit. That’s left for a future PEP."
+          }
+        ]
+      },
+      {
+        "id": "c11",
+        "status": "supported",
+        "reason": "The CPython free-threading documentation directly supports both the automatic GIL enablement condition and the printed warning.",
+        "evidence": [
+          {
+            "source": "https://docs.python.org/3/howto/free-threading-python.html",
+            "quote": "The GIL may also automatically be enabled when importing a C-API extension module that is not explicitly marked as supporting free threading. A warning will be printed in this case."
+          }
+        ]
+      },
+      {
+        "id": "c12",
+        "status": "supported",
+        "reason": "The documentation directly states optional runtime GIL enablement using PYTHON_GIL or -X gil.",
+        "evidence": [
+          {
+            "source": "https://docs.python.org/3/howto/free-threading-python.html",
+            "quote": "Free-threaded builds of CPython support optionally running with the GIL enabled at runtime using the environment variable PYTHON_GIL or the command-line option -X gil."
+          }
+        ]
+      },
+      {
+        "id": "c10",
+        "status": "supported",
+        "reason": "The Python 3.14 What’s New page’s release-highlights section lists PEP 779 with exactly that description.",
+        "evidence": [
+          {
+            "source": "https://docs.python.org/3/whatsnew/3.14.html",
+            "quote": "PEP 779: Free-threaded Python is officially supported"
+          }
+        ]
+      }
+    ],
+    "inferences": [
+      {
+        "id": "k1",
+        "follows": true,
+        "reason": "c1 establishes that Python 3.13's GIL-disabled mode is experimental; c2 states it is not enabled by default; c3 states it requires a separate executable, prebuilt free-threaded binary, or source build configured with --disable-gil. Together these support that the default Python 3.13 build keeps the GIL and that GIL-disabled execution is an experimental opt-in build. c4 is consistent with that characterization."
+      },
+      {
+        "id": "k2",
+        "follows": true,
+        "reason": "c7 defines phase II as making the free-threaded build officially supported but still optional, and phase III as making it the default. c8 places phase II in the Python 3.14 time frame, c10 states the Python 3.14 highlights describe free-threaded Python as officially supported, and c9 states that the phase III decision to make it the default is left for a future PEP. Thus Python 3.14 made free-threaded Python officially supported but optional, with default status left to a future PEP."
+      },
+      {
+        "id": "k3",
+        "follows": true,
+        "reason": "c5 and c12 state that free-threaded builds can optionally run with the GIL enabled at runtime via PYTHON_GIL or -X gil. c6 states that importing C extensions that do not use Py_mod_gil or PyUnstable_Module_SetGIL enables the GIL unless it was explicitly disabled with PYTHON_GIL or -X gil=0, and c11 confirms that the GIL may be automatically enabled on importing an unmarked C-API extension. These premises jointly support the conclusion."
+      }
+    ]
+  },
+  "citations": [
+    {
+      "query": "Python GIL Python 3.13 free-threaded build PEP 703",
+      "title": "C API extension support for free threading — Python 3.15.3 documentation",
+      "url": "https://docs.python.org/3/howto/free-threading-extensions.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "docs.python.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Python GIL Python 3.14 free-threaded PEP 703",
+      "title": "Python support for free threading — Python 3.15.3 documentation",
+      "url": "https://docs.python.org/3/howto/free-threading-python.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "docs.python.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Python 3.13 GIL removed by default free-threaded build",
+      "title": "What’s New In Python 3.13 — Python 3.15.3 documentation",
+      "url": "https://docs.python.org/3/whatsnew/3.13.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "docs.python.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Python 3.14 GIL removed by default free-threaded",
+      "title": "What’s new in Python 3.14 — Python 3.15.3 documentation",
+      "url": "https://docs.python.org/3/whatsnew/3.14.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "docs.python.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Python 3.13 GIL removed by default free-threaded build",
+      "title": "PEP 703 – Making the Global Interpreter Lock Optional in CPython | peps.python.org",
+      "url": "https://peps.python.org/pep-0703/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "peps.python.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Python 3.14 GIL removed by default free-threaded",
+      "title": "PEP 779 – Criteria for supported status for free-threaded Python | peps.python.org",
+      "url": "https://peps.python.org/pep-0779/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "peps.python.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Python 3.13 GIL removed by default free-threaded build",
+      "title": "Python Release Python 3.13.0 | Python.org",
+      "url": "https://www.python.org/downloads/release/python-3130/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.python.org",
+      "cited": true,
+      "reader": "firecrawl"
+    }
+  ],
+  "source_clusters": {
+    "claims": [
+      {
+        "id": "c1",
+        "count": 1,
+        "clusters": [
+          "python.org"
+        ]
+      },
+      {
+        "id": "c2",
+        "count": 1,
+        "clusters": [
+          "python.org"
+        ]
+      },
+      {
+        "id": "c3",
+        "count": 1,
+        "clusters": [
+          "python.org"
+        ]
+      },
+      {
+        "id": "c4",
+        "count": 1,
+        "clusters": [
+          "python.org"
+        ]
+      },
+      {
+        "id": "c5",
+        "count": 1,
+        "clusters": [
+          "python.org"
+        ]
+      },
+      {
+        "id": "c6",
+        "count": 1,
+        "clusters": [
+          "python.org"
+        ]
+      },
+      {
+        "id": "c7",
+        "count": 1,
+        "clusters": [
+          "python.org"
+        ]
+      },
+      {
+        "id": "c8",
+        "count": 1,
+        "clusters": [
+          "python.org"
+        ]
+      },
+      {
+        "id": "c9",
+        "count": 1,
+        "clusters": [
+          "python.org"
+        ]
+      },
+      {
+        "id": "c10",
+        "count": 1,
+        "clusters": [
+          "python.org"
+        ]
+      },
+      {
+        "id": "c11",
+        "count": 1,
+        "clusters": [
+          "python.org"
+        ]
+      },
+      {
+        "id": "c12",
+        "count": 1,
+        "clusters": [
+          "python.org"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "k1",
+        "count": 1,
+        "clusters": [
+          "python.org"
+        ]
+      },
+      {
+        "id": "k2",
+        "count": 1,
+        "clusters": [
+          "python.org"
+        ]
+      },
+      {
+        "id": "k3",
+        "count": 1,
+        "clusters": [
+          "python.org"
+        ]
+      }
+    ]
+  },
+  "passages": [
+    {
+      "verdict": 0,
+      "page": "https://docs.python.org/3/whatsnew/3.13.html",
+      "quote": "CPython 3.13 has experimental support for running with the global interpreter lock disabled.",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://docs.python.org/3/whatsnew/3.13.html",
+      "quote": "CPython now has experimental support for running in a free-threaded mode, with the global interpreter lock (GIL) disabled.",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://docs.python.org/3/whatsnew/3.13.html",
+      "quote": "This is an experimental feature and therefore is not enabled by default.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://docs.python.org/3/whatsnew/3.13.html",
+      "quote": "The free-threaded mode requires a different executable, usually called python3.13t or python3.13t.exe.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://docs.python.org/3/whatsnew/3.13.html",
+      "quote": "Pre-built binaries marked as free-threaded can be installed as part of the official Windows and macOS installers, or CPython can be built from source with the --disable-gil option.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://docs.python.org/3/whatsnew/3.13.html",
+      "quote": "The free-threaded mode is experimental and work is ongoing to improve it: expect some bugs and a substantial single-threaded performance hit.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://docs.python.org/3/whatsnew/3.13.html",
+      "quote": "Free-threaded builds of CPython support optionally running with the GIL enabled at runtime using the environment variable PYTHON_GIL or the command-line option -X gil=1.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://docs.python.org/3/whatsnew/3.13.html",
+      "quote": "Extensions that support running with the GIL disabled should use the Py_mod_gil slot.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://docs.python.org/3/whatsnew/3.13.html",
+      "quote": "Extensions using single-phase init should use PyUnstable_Module_SetGIL() to indicate whether they support running with the GIL disabled.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://docs.python.org/3/whatsnew/3.13.html",
+      "quote": "Importing C extensions that don’t use these mechanisms will cause the GIL to be enabled, unless the GIL was explicitly disabled with the PYTHON_GIL environment variable or the -X gil=0 option.",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://peps.python.org/pep-0779/",
+      "quote": "Phase II would make the free-threaded build officially supported but still optional, and phase III would make the free-threaded build the default.",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://peps.python.org/pep-0779/",
+      "quote": "The Steering Council accepts PEP 779 with a non-exhaustive list of requirements to be addressed during phase II.",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://peps.python.org/pep-0779/",
+      "quote": "With these criteria satisfied, we believe Python 3.14 is the right time frame for phase II of PEP 703.",
+      "located": true
+    },
+    {
+      "verdict": 8,
+      "page": "https://peps.python.org/pep-0779/",
+      "quote": "The decision to make free-threaded Python the default (phase III) is very different, and we expect it will revolve around community support, willingness, and showing clear benefit. That’s left for a future PEP.",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://docs.python.org/3/howto/free-threading-python.html",
+      "quote": "The GIL may also automatically be enabled when importing a C-API extension module that is not explicitly marked as supporting free threading. A warning will be printed in this case.",
+      "located": true
+    },
+    {
+      "verdict": 10,
+      "page": "https://docs.python.org/3/howto/free-threading-python.html",
+      "quote": "Free-threaded builds of CPython support optionally running with the GIL enabled at runtime using the environment variable PYTHON_GIL or the command-line option -X gil.",
+      "located": true
+    },
+    {
+      "verdict": 11,
+      "page": "https://docs.python.org/3/whatsnew/3.14.html",
+      "quote": "PEP 779: Free-threaded Python is officially supported",
+      "located": true
+    }
+  ],
+  "sub_agent_notes": [
+    {
+      "sub_id": "2",
+      "sub_name": "3.14 GIL Default Status",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "1",
+      "sub_name": "3.13 GIL Default Status",
+      "state": "done",
+      "sources": 3,
+      "progress": 100,
+      "last_line": "complete"
+    }
+  ],
+  "stages": [
+    {
+      "name": "Plan",
+      "wall_ms": 5615,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 5330,
+      "input_tokens": 807,
+      "output_tokens": 1109,
+      "reasoning_tokens": 891,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00012704,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Research",
+      "wall_ms": 10007,
+      "model_calls": 4,
+      "attempts": 4,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 12946,
+      "input_tokens": 1528,
+      "output_tokens": 3073,
+      "reasoning_tokens": 2049,
+      "cached_tokens": 512,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00033786000000000005,
+      "searches": 4,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Follow-ups",
+      "wall_ms": 4150,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 4142,
+      "input_tokens": 15192,
+      "output_tokens": 756,
+      "reasoning_tokens": 756,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00037944000000000004,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Analyze",
+      "wall_ms": 33796,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 33791,
+      "input_tokens": 16932,
+      "output_tokens": 9880,
+      "reasoning_tokens": 7649,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00132664,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Fact-Check",
+      "wall_ms": 24132,
+      "model_calls": 4,
+      "attempts": 4,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 41529,
+      "input_tokens": 30204,
+      "output_tokens": 12075,
+      "reasoning_tokens": 10122,
+      "cached_tokens": 3200,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0018115800000000001,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Summarize",
+      "wall_ms": 17516,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 17379,
+      "input_tokens": 14387,
+      "output_tokens": 4531,
+      "reasoning_tokens": 2983,
+      "cached_tokens": 768,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00074084,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    }
+  ],
+  "timeline": [
+    {
+      "type": "plan",
+      "time": "2026-12-27T22:56:19.500654435-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Plan",
+      "detail": "Planning research scope",
+      "time": "2026-12-27T22:56:19.500709339-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Running sub-agents",
+      "time": "2026-12-27T22:56:19.500710581-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:19.500763442-03:00",
+      "sub_id": "2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:19.500771397-03:00",
+      "sub_id": "2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:19.500785353-03:00",
+      "query": "Python 3.14 GIL removed by default free-threaded",
+      "terms": [
+        "Python GIL",
+        "Python 3.14",
+        "free-threaded",
+        "PEP 703"
+      ],
+      "sub_id": "2",
+      "line": "Searching: Python 3.14 GIL removed by default free-threaded"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:19.500849324-03:00",
+      "sub_id": "1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:19.500869012-03:00",
+      "sub_id": "1",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:19.500895211-03:00",
+      "query": "Python 3.13 GIL removed by default free-threaded build",
+      "terms": [
+        "Python GIL",
+        "Python 3.13",
+        "free-threaded build",
+        "PEP 703"
+      ],
+      "sub_id": "1",
+      "line": "Searching: Python 3.13 GIL removed by default free-threaded build"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T22:56:19.634666855-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:19.634734994-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T22:56:19.63580284-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:19.635853987-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:20.199052749-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-27T22:56:20.199054272-03:00",
+      "sub_id": "2",
+      "part": "3.14 GIL Default Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:20.228810074-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The user asks about Python 3.13 GIL",
+      "time": "2026-12-27T22:56:20.228811807-03:00",
+      "sub_id": "1",
+      "part": "3.13 GIL Default Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:21.234779299-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " removed by default free-threaded build. Need to return JSON findings with pages I'm confident exist. Relevant: Python docs \"What's New In Python 3.13\" page (docs.python.org/3/whatsnew/3.13.html) covers free-threaded CPython build, PEP 703. Also PEP 703 page (peps.python.org/pep-0703/). Also maybe Python docs \"Free-threaded CPython\" howto? There is docs.python.org/3/howto/free-threading-python.html perhaps. Actually there is \"Python support for free threading\" page. Let me recall: docs.python.org/3/howto/free-threading-extensions.html exists (\"C API Extension Support for Free Threading\"). And \"Free-threaded CPython\" maybe in 3.13 what's new.\n\nPEP 703 – Making the Global Interpreter Lock Optional in CPython: https://peps.python.org/pep-0703/\n\nWhat's New In Python 3.13: https://docs.python.org/3/whatsnew/3.13.html\n\nAlso Python 3.13 release page? https://www.python.org/downloads/release/python-3130/ exists. But content about free-threaded build.\n\nMaybe \"Python 3.13 free-threaded mode\" docs: https://docs.python.org/3/using/configure.html?",
+      "time": "2026-12-27T22:56:21.234781764-03:00",
+      "sub_id": "1",
+      "part": "3.13 GIL Default Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:21.2429348-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " user asks about Python 3.14 GIL removed by default free-threaded. Today's date 2026-12-27. My knowledge cutoff earlier. Python 3.14 was released October 2025. The free-threaded build is still optional (not default) as of 3.14. Actually PEP 779? Python 3.14 made free-threaded Python officially supported (PEP 779), but not default. There's a note about 3.14: free-threaded build is now officially supported, but GIL is not removed by default.\n\nI should find pages: Python docs \"What's New in Python 3.14\" (docs.python.org/3/whatsnew/3.14.html), PEP 779 \"Criteria for supported status for free-threaded Python\" (peps.python.org/pep-0779/), PEP 703 \"Making the Global Interpreter Lock Optional in CPython\" (peps.python.org/pep-0703/). Also maybe Python 3.14 free-threaded docs page.\n\nLet me produce JSON with up to 3 findings. URLs confident: https://docs.python.org/3/whatsnew/3.14.html, https://peps.python.org/pep-0779/, https://peps.python.org/pep-0703/.\n\nContent should describe relevance and note the G",
+      "time": "2026-12-27T22:56:21.242937345-03:00",
+      "sub_id": "2",
+      "part": "3.14 GIL Default Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:21.243040862-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — 0 URLs · 0:01"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:21.838034614-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — 0 URLs · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Not exactly.\n\nThe question: \"Python 3.13 GIL removed by default free-threaded build\" – likely querying about experimental free-threaded build. Need pages. Return up to three.\n\nFindings:\n1. What's New In Python 3.13 — covers free-threaded CPython experimental build, PEP 703, GIL disabled, no default.\n2. PEP 703 – Making the Global Interpreter Lock Optional in CPython — specification and rationale.\n3. Maybe \"Python 3.13.0 Release\" on python.org — announcement mentions free-threaded mode experimental.\n\nI'm confident URLs:\n- https://docs.python.org/3/whatsnew/3.13.html\n- https://peps.python.org/pep-0703/\n- https://www.python.org/downloads/release/python-3130/\n\nContent describe relevance. Ensure exact JSON only.",
+      "time": "2026-12-27T22:56:22.241081551-03:00",
+      "sub_id": "1",
+      "part": "3.13 GIL Default Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:22.296767331-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — 2 URLs (+2 in 1s) · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "IL is not removed by default. Avoid claiming quotations.",
+      "time": "2026-12-27T22:56:22.296769906-03:00",
+      "sub_id": "2",
+      "part": "3.14 GIL Default Status"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T22:56:22.403090056-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:22.403164847-03:00",
+      "url": "https://peps.python.org/pep-0703/",
+      "sub_id": "2",
+      "line": "read peps.python.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:22.403197766-03:00",
+      "url": "https://docs.python.org/3/whatsnew/3.14.html",
+      "sub_id": "2",
+      "line": "read docs.python.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:22.403223864-03:00",
+      "url": "https://peps.python.org/pep-0779/",
+      "sub_id": "2",
+      "line": "read peps.python.org"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T22:56:22.480784794-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:22.480830472-03:00",
+      "url": "https://docs.python.org/3/whatsnew/3.13.html",
+      "sub_id": "1",
+      "line": "read docs.python.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:22.48083542-03:00",
+      "url": "https://www.python.org/downloads/release/python-3130/",
+      "sub_id": "1",
+      "line": "read www.python.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:22.480840496-03:00",
+      "url": "https://peps.python.org/pep-0703/",
+      "sub_id": "1",
+      "line": "read peps.python.org"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.257847184-03:00",
+      "url": "https://docs.python.org/3/whatsnew/3.14.html",
+      "sub_id": "2",
+      "line": "✓ docs.python.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.257853075-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "What’s new in Python 3.14 — Python 3.15.3 documentation",
+      "time": "2026-12-27T22:56:24.257853436-03:00",
+      "url": "https://docs.python.org/3/whatsnew/3.14.html",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.257854027-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.257862403-03:00",
+      "url": "https://peps.python.org/pep-0779/",
+      "sub_id": "2",
+      "line": "✓ peps.python.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.257863165-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PEP 779 – Criteria for supported status for free-threaded Python | peps.python.org",
+      "time": "2026-12-27T22:56:24.257863255-03:00",
+      "url": "https://peps.python.org/pep-0779/",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.257863345-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.257864257-03:00",
+      "url": "https://peps.python.org/pep-0703/",
+      "sub_id": "2",
+      "line": "✓ peps.python.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.257865389-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PEP 703 – Making the Global Interpreter Lock Optional in CPython | peps.python.org",
+      "time": "2026-12-27T22:56:24.257865469-03:00",
+      "url": "https://peps.python.org/pep-0703/",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.257865549-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.257868405-03:00",
+      "query": "Python GIL Python 3.14 free-threaded PEP 703",
+      "terms": [
+        "Python GIL",
+        "Python 3.14",
+        "free-threaded",
+        "PEP 703"
+      ],
+      "sub_id": "2",
+      "line": "Searching: Python GIL Python 3.14 free-threaded PEP 703"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.260353779-03:00",
+      "url": "https://docs.python.org/3/whatsnew/3.13.html",
+      "sub_id": "1",
+      "line": "✓ docs.python.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.260356053-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "What’s New In Python 3.13 — Python 3.15.3 documentation",
+      "time": "2026-12-27T22:56:24.260356163-03:00",
+      "url": "https://docs.python.org/3/whatsnew/3.13.html",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.260356274-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.260356744-03:00",
+      "url": "https://peps.python.org/pep-0703/",
+      "sub_id": "1",
+      "line": "✓ peps.python.org 200 OK"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.260357917-03:00",
+      "url": "https://peps.python.org/pep-0703/",
+      "sub_id": "1",
+      "line": "= peps.python.org already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.260360331-03:00",
+      "url": "https://www.python.org/downloads/release/python-3130/",
+      "sub_id": "1",
+      "line": "✓ www.python.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.260361153-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Python Release Python 3.13.0 | Python.org",
+      "time": "2026-12-27T22:56:24.260361233-03:00",
+      "url": "https://www.python.org/downloads/release/python-3130/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.260361313-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.260363618-03:00",
+      "query": "Python GIL Python 3.13 free-threaded build PEP 703",
+      "terms": [
+        "Python GIL",
+        "Python 3.13",
+        "free-threaded build",
+        "PEP 703"
+      ],
+      "sub_id": "1",
+      "line": "Searching: Python GIL Python 3.13 free-threaded build PEP 703"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T22:56:24.392198787-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.392256276-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T22:56:24.39289583-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.392931678-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.82982483-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-27T22:56:24.829826884-03:00",
+      "sub_id": "2",
+      "part": "3.14 GIL Default Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:24.849865688-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-27T22:56:24.849867993-03:00",
+      "sub_id": "1",
+      "part": "3.13 GIL Default Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:25.868292009-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " user wants additional pages about Python 3.14 free-threaded, PEP 703, GIL. Already tried pages include whatsnew 3.14, PEP 779, PEP 703, whatsnew 3.13, release 3.13.0.\n\nNeed pages not in that list. Ideas:\n- PEP 741? No.\n- PEP 780? no.\n- Python 3.14 release notes (python.org/downloads/release/python-3140/) — likely exists as release page. Actually \"Python 3.14.0\" release page. Could name it.\n- PEP 734? no.\n- PEP 684? no.\n- Python docs \"Free-threaded Python\" how-to: https://docs.python.org/3/howto/free-threading-python.html — yes, there is a page \"Free-threaded Python\" in howto. Also https://docs.python.org/3/howto/free-threading-extensions.html — \"Free-threaded C API\" / \"Extending Python in free-threaded builds\". Actually docs have \"Free-threaded Python\" and \"Free-threaded C API\" howto? Let me recall: docs.python.org/3/howto/free-threading-python.html and free-threading-extensions.html.",
+      "time": "2026-12-27T22:56:25.868294063-03:00",
+      "sub_id": "2",
+      "part": "3.14 GIL Default Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:25.893397189-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " user asks about Python GIL, Python 3.13 free-threaded build, PEP 703. Already tried pages: 3.14 whatsnew, PEP 779, PEP 703, 3.13 whatsnew, 3.13.0 release.\n\nNeed new pages not in list. Candidates:\n- PEP 741? no. PEP 684? no.\n- Python docs \"Free-threaded CPython\" howto: https://docs.python.org/3/howto/free-threading-python.html — exists in 3.13 docs? Yes, \"Free-threaded CPython\" HOWTO: https://docs.python.org/3/howto/free-threading-python.html\n- \"Python support for free threading\" C API doc: https://docs.python.org/3/c-api/free-threading.html\n- PEP 734? no.\n- Python 3.13.1 release? https://www.python.org/downloads/release/python-3131/ maybe mentions free-threaded.\n- PEP 778? no (supporting free-threading in C extensions? Actually PEP 778 is",
+      "time": "2026-12-27T22:56:25.893402209-03:00",
+      "sub_id": "1",
+      "part": "3.13 GIL Default Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:26.790224291-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — 0 URLs · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Yes those exist.\n- PEP 779 is \"Criteria for supported status for free-threaded Python\" — already.\n- Python 3.14 release page: https://www.python.org/downloads/release/python-3140/ — likely exists since 3.14 released Oct 2025. Today's date 2026, so 3.14.0 exists.\n- Maybe \"Python 3.14 release notes\" at docs.python.org/3/whatsnew/3.14.html already.\n- Maybe blog post from Python Software Foundation? \"Python 3.14 is now available\" news.\n- Could use docs.python.org/3/library/threading.html? Not specific.\n- Maybe the free-threaded build page docs: https://docs.python.org/3/using/configure.html#free-threaded-builds? Hmm.\n- The howto pages are the best.\n\nI'll give up to three: howto/free-threading-python.html, howto/free-threading-extensions.html, and python.org release page 3.14.0. Need exact URL. python.org/downloads/release/python-3140/. Yes.\n\nWrite JSON.",
+      "time": "2026-12-27T22:56:26.893336942-03:00",
+      "sub_id": "2",
+      "part": "3.14 GIL Default Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:26.89338961-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " \"Supporting free-threading in C extensions\"? Hmm not sure). PEP 789? \"Preventing shared object destruction\"? Not confident.\n- PEP 779 is \"Criteria for supported status for free-threaded Python\" — tried.\n- PEP 757? no.\n- PEP 775? no.\n- Python Developer's Guide free-threading? \n- \"Free-threaded Python\" docs: https://docs.python.org/3/howto/free-threading-extensions.html — yes, \"Free-threaded CPython extensions\" how-to in 3.14? There is https://docs.python.org/3/howto/free-threading-extensions.html.\n- PEP 736? no.\n\nI'll name two or three confident pages:\n1. https://docs.python.org/3/howto/free-threading-python.html — \"Free-threaded CPython\" HOWTO.\n2. https://docs.python.org/3/howto/free-threading-extensions.html — \"Free-threaded CPython extensions\" maybe exists in 3.14 docs (3.14 whatsnew already read). In 3.13 docs? I think in Python 3.13 docs there is howto/free-threading-python.html. The extensions howto might exist in 3.14.\n3. https://docs.python.org/3/c-api/free-threading.html — \"Free-threaded CPython\" C API docs listing APIs.\n\nAlso Python 3.13.1 release page: https://www.python.org/downloads/release/python-3131/ — likely mentions free-threaded build. Good.\n\nI'll return three: howto free-threading-python, c-api free-threading, and",
+      "time": "2026-12-27T22:56:26.975941099-03:00",
+      "sub_id": "1",
+      "part": "3.13 GIL Default Status"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T22:56:27.544477854-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:27.544529742-03:00",
+      "url": "https://www.python.org/downloads/release/python-3140/",
+      "sub_id": "2",
+      "line": "read www.python.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:27.544556563-03:00",
+      "url": "https://docs.python.org/3/howto/free-threading-python.html",
+      "sub_id": "2",
+      "line": "read docs.python.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:27.544582314-03:00",
+      "url": "https://docs.python.org/3/howto/free-threading-extensions.html",
+      "sub_id": "2",
+      "line": "read docs.python.org"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:27.551203238-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — 0 URLs · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " maybe release 3.13.2? Hmm. Better to use docs pages.\n\nLet me be careful about URL accuracy. I recall docs.python.org/3/howto/free-threading-python.html indeed exists (title \"Free-threaded CPython\"). Also docs.python.org/3/howto/free-threading-extensions.html exists (title \"Free-threaded CPython extensions\"). The C API: docs.python.org/3/c-api/free-threading.html (\"Free-threaded CPython\"). I think these are right.\n\nReturn JSON.",
+      "time": "2026-12-27T22:56:28.103316078-03:00",
+      "sub_id": "1",
+      "part": "3.13 GIL Default Status"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:28.416401002-03:00",
+      "url": "https://docs.python.org/3/howto/free-threading-python.html",
+      "sub_id": "2",
+      "line": "✓ docs.python.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:28.416403957-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Python support for free threading — Python 3.15.3 documentation",
+      "time": "2026-12-27T22:56:28.416404118-03:00",
+      "url": "https://docs.python.org/3/howto/free-threading-python.html",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:28.416404278-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:28.416406312-03:00",
+      "url": "https://docs.python.org/3/howto/free-threading-extensions.html",
+      "sub_id": "2",
+      "line": "✓ docs.python.org 200 OK · not used: budget full"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:28.416406973-03:00",
+      "url": "https://www.python.org/downloads/release/python-3140/",
+      "sub_id": "2",
+      "line": "✓ www.python.org 200 OK · not used: budget full"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:28.416408035-03:00",
+      "sub_id": "2",
+      "line": "complete"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:28.571814797-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — 3 URLs (+3 in 1s) · 0:04"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 2 URLs",
+      "time": "2026-12-27T22:56:28.575621304-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:28.575659997-03:00",
+      "url": "https://docs.python.org/3/howto/free-threading-extensions.html",
+      "sub_id": "1",
+      "line": "read docs.python.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:28.575705747-03:00",
+      "url": "https://docs.python.org/3/c-api/free-threading.html",
+      "sub_id": "1",
+      "line": "read docs.python.org"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:29.505273122-03:00",
+      "url": "https://docs.python.org/3/howto/free-threading-python.html",
+      "sub_id": "1",
+      "line": "= docs.python.org already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:29.505285005-03:00",
+      "url": "https://docs.python.org/3/c-api/free-threading.html",
+      "sub_id": "1",
+      "line": "✗ 404 dropped"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:29.505285977-03:00",
+      "url": "https://docs.python.org/3/howto/free-threading-extensions.html",
+      "sub_id": "1",
+      "line": "✓ docs.python.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:29.505288852-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "C API extension support for free threading — Python 3.15.3 documentation",
+      "time": "2026-12-27T22:56:29.505288962-03:00",
+      "url": "https://docs.python.org/3/howto/free-threading-extensions.html",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:29.505289093-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:56:29.505291187-03:00",
+      "sub_id": "1",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Finding what the evidence leaves open",
+      "time": "2026-12-27T22:56:29.507997274-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Analyze",
+      "detail": "Synthesizing findings into an answer",
+      "time": "2026-12-27T22:56:33.658160154-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "12 claims, 0 recommendations, 3 conclusions, confidence high",
+      "time": "2026-12-27T22:57:07.454724225-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Verifying claims against sources",
+      "time": "2026-12-27T22:57:07.45472696-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "checking 12 claims and 3 recommendations and conclusions in 4 calls at once",
+      "time": "2026-12-27T22:57:07.491083527-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:57:07.491084729-03:00",
+      "part": "claims c1-c6",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 6
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:57:07.4910852-03:00",
+      "part": "claims c7-c10",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 6
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:57:07.4910854-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 12
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:57:07.491085551-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:57:11.754436463-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "done",
+        "judged": 3,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:57:13.417507291-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "done",
+        "asked": 12
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:57:14.770843478-03:00",
+      "part": "claims c7-c10",
+      "call": {
+        "state": "done",
+        "judged": 6,
+        "asked": 6
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:57:31.553138581-03:00",
+      "part": "claims c1-c6",
+      "call": {
+        "state": "done",
+        "judged": 6,
+        "asked": 6
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "12 of 12 claims supported (0 with no located quote); 3 of 3 recommendations and conclusions approved",
+      "time": "2026-12-27T22:57:31.582998623-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Summarize",
+      "detail": "Writing the report",
+      "time": "2026-12-27T22:57:31.583003993-03:00"
+    },
+    {
+      "type": "report",
+      "phase": "Report",
+      "detail": "Research complete",
+      "time": "2026-12-27T22:57:49.10564543-03:00"
+    }
+  ]
+}

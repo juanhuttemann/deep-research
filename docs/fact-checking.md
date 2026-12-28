@@ -186,6 +186,16 @@ drsh audit "$RUN_JSON"
   verdict. Code also skips the report-prose quotation check when no pages or
   snippets were retrieved. `source_clusters` records how many distinct sites
   back each claim, without changing verdicts.
+- **A claim can match its source while the report still misses the point.**
+  Because checking verifies claims against the pages drsh fetched, a report can
+  pass every claim check and still miss a key fact if it relied on a summary
+  page rather than the primary source. In the
+  [GitHub Copilot run](https://drsh.app/examples/copilot-55-percent/), claims
+  matched the fetched pages and the report gave `high` confidence, yet it
+  concluded the 4,867-developer field study could not be tied to GitHub Copilot
+  even though the
+  [full primary paper](https://demirermert.github.io/Papers/Demirer_AI_productivity.pdf)
+  explicitly states it tested Copilot.
 - **Model judgment can still misfire.** Whether a passage supports a claim or
   whether premises justify a conclusion is a model judgment. Strict premise
   checks can produce false alarms when a cited claim leaves out a label or
@@ -193,11 +203,15 @@ drsh audit "$RUN_JSON"
   [GPT-4 bar exam run](https://drsh.app/examples/gpt4-bar-exam/), and subtle
   errors can still slip past. On the 30-case frozen checker replay (3 repeats on
   `deepseek/deepseek-v4.1-flash-1214`, commit `c7ac95b`), 0/51 unsupported
-  claims were wrongly accepted, 0/162 supported claims were wrongly rejected,
-  1/3 blocked-conclusion revisions missed required premises, and 0 provider
-  errors occurred ([full results and raw JSON](evaluation.md#results-fact-checker-replay-30-frozen-cases)).
+  claims were wrongly accepted (17 unsupported claims × 3 runs), 0/162 supported
+  claims were wrongly rejected, 1/3 blocked-conclusion revisions missed required
+  premises, and 0 provider errors occurred
+  ([full results and raw JSON](evaluation.md#results-fact-checker-replay-30-frozen-cases)).
   This is a small development set, some of it built from past failures, and is
-  not a measure of general accuracy.
+  not a measure of general accuracy. Live runs had false alarms the frozen test
+  set did not show
+  ([20-run fact-check test](https://drsh.app/examples/fact-check-test/)), and
+  `openrouter/free` was not tested.
 - **Passage context depends on analyzer references.** In the first inference
   check, clarifying passages come from the analyzer's `refs`; claims without
   `refs` are judged on their claim text alone, except for first-name lookup on

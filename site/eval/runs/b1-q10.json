@@ -1,0 +1,2987 @@
+{
+  "version": "1",
+  "question": "Did HashiCorp's 2023 license change make Terraform 1.5 and earlier non-open-source?",
+  "title": "Terraform 1.5 License Change Status",
+  "timestamp": "2026-12-27T23:09:45.264838542-03:00",
+  "depth": "standard",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "provider": "openrouter.ai",
+  "served_by": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "confidence": "high",
+  "tokens": 130753,
+  "cost_usd": 0.0056149,
+  "sources": 13,
+  "executive_summary": "- No: the August 10, 2023 change applied to \"all future releases\", and HashiCorp's BSL license file names the Licensed Work as \"Terraform Version 1.6.0 or later\", so Terraform 1.5 and earlier were not relicensed.\n- Terraform 1.6.0, released October 4, 2023, is the first version named in the BSL file, which its steward MariaDB states is not an Open Source license but converts to MPL 2.0 four years after publication.\n- Terraform v1.5.0, released June 12, 2023, ships the Mozilla Public License, version 2.0, the license HashiCorp announced on August 10, 2023 it was changing from for future releases.",
+  "report": "## Answer\n\n- No: the August 10, 2023 change applied to \"all future releases\", and HashiCorp's BSL license file names the Licensed Work as \"Terraform Version 1.6.0 or later\", so Terraform 1.5 and earlier were not relicensed.\n- Terraform 1.6.0, released October 4, 2023, is the first version named in the BSL file, which its steward MariaDB states is not an Open Source license but converts to MPL 2.0 four years after publication.\n- Terraform v1.5.0, released June 12, 2023, ships the Mozilla Public License, version 2.0, the license HashiCorp announced on August 10, 2023 it was changing from for future releases.\n\n## How the relicensing was scoped\n\nHashiCorp announced the change on August 10, 2023, describing it as a move from the Mozilla Public License 2.0 to the Business Source License 1.1 “on all future releases of HashiCorp products” ([HashiCorp announcement](https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license)). The wording was prospective, and the announcement separately said that HashiCorp APIs, SDKs and almost all other libraries would remain under MPL 2.0 ([HashiCorp announcement](https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license)).\n\nThe repository record gives that forward-looking scope a version number. The LICENSE file at the `v1.5.0` tag is the Mozilla Public License, version 2.0, with a 2014 HashiCorp copyright ([Terraform v1.5.0 LICENSE](https://github.com/hashicorp/terraform/blob/v1.5.0/LICENSE)). Terraform v1.5.0 was released on June 12, 2023 ([v1.5.0 release](https://github.com/hashicorp/terraform/releases/tag/v1.5.0)). By contrast, the BSL file now on the main branch identifies the Licensed Work as “Terraform Version 1.6.0 or later” ([Terraform main-branch LICENSE](https://github.com/hashicorp/terraform/blob/main/LICENSE)). Terraform v1.6.0 was released on October 4, 2023 ([v1.6.0 release](https://github.com/hashicorp/terraform/releases/tag/v1.6.0)). On this record, the 1.5.0 release and earlier versions remain MPL 2.0 releases, while 1.6.0 is the first version named in the BSL file.\n\nThe version-by-version structure is not incidental. The BSL text says the licence applies separately to each version of the Licensed Work and that the Change Date may differ between versions ([MariaDB BSL 1.1](https://mariadb.com/bsl11/)). Terraform’s own BSL file sets the Change Date four years from publication of the Licensed Work and the Change License as MPL 2.0 ([Terraform main-branch LICENSE](https://github.com/hashicorp/terraform/blob/main/LICENSE)). Changing the repository’s current LICENSE therefore does not, by itself, replace the licence attached to an earlier tagged release; the BSL file’s own scope begins at version 1.6.0.\n\n## What BSL status means for a covered version\n\nThe “non-open-source” label has a clear basis in the licence’s own text. MariaDB, which maintains BSL 1.1, states that the Business Source License “is not an Open Source license,” although the Licensed Work will eventually be made available under an Open Source licence as stated in the licence ([MariaDB BSL 1.1](https://mariadb.com/bsl11/)). Under the BSL terms, rights under the Change License take effect on the Change Date or the fourth anniversary of the first publicly available distribution of a specific version, whichever comes first ([MariaDB BSL 1.1](https://mariadb.com/bsl11/)). For Terraform versions that are covered, that eventual Change License is MPL 2.0 ([Terraform main-branch LICENSE](https://github.com/hashicorp/terraform/blob/main/LICENSE)).\n\nThe label should not be read as a prohibition on ordinary use. HashiCorp said end users could continue to copy, modify and redistribute code for non-commercial and commercial use, except where providing a competitive offering to HashiCorp ([HashiCorp announcement](https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license)). BSL itself permits copying, modification, derivative works, redistribution and non-production use, with an Additional Use Grant able to permit limited production use ([MariaDB BSL 1.1](https://mariadb.com/bsl11/)). Those permissions determine what users may do with a covered version; they do not change its classification as a source-available rather than an OSI Open Source licence.\n\n## What the evidence leaves open\n\nHashiCorp’s Licensing FAQ is presented as binding interpretive guidance for users ([HashiCorp Licensing FAQ](https://www.hashicorp.com/license-faq)). Its question list includes question 10, on continuing to use versions provided under the original MPL 2.0 licence, and question 11, on backporting security patches to previous MPL 2.0 releases ([HashiCorp Licensing FAQ](https://www.hashicorp.com/license-faq)). Its change history also records that, on April 12, 2024, final MPLv2 release versions for specific products were added to question 7 ([HashiCorp Licensing FAQ](https://www.hashicorp.com/license-faq)). The answers to those questions are not in the retrieved material, so HashiCorp’s official position on continued use and patching of the older versions remains unresolved here. That uncertainty does not alter the licence attached to a tagged release.\n\nA related gap concerns maintenance releases. Terraform v1.5.7 was released on September 7, 2023, after the announcement ([v1.5.7 release](https://github.com/hashicorp/terraform/releases/tag/v1.5.7)), but no tag-level LICENSE file for that patch is shown in the evidence. The main-branch wording covers “1.6.0 or later” ([Terraform main-branch LICENSE](https://github.com/hashicorp/terraform/blob/main/LICENSE)); the record for post-announcement 1.5.x tags would make the position exact for every such patch.\n\nFinally, the main-branch file now names International Business Machines Corporation as licensor and carries a 2024 copyright ([Terraform main-branch LICENSE](https://github.com/hashicorp/terraform/blob/main/LICENSE)). Any later HashiCorp or IBM statement changing the licence’s scope is outside the evidence here; the FAQ answers and the tag-level licences for later 1.5.x patches would settle the remaining questions about use, patching and later changes.\n\n## Key figures\n\n![Release date, 2023](chart-6535ead6ef529d0e.svg)\n\n| Release date, 2023 |  |\n| --- | ---: |\n| Terraform 1.5 | 12 |\n| Terraform 1.6.0 | 4 |",
+  "pdf_pages": 3,
+  "replay": false,
+  "analysis": {
+    "answer": "No. HashiCorp's August 10, 2023 announcement said the license change from MPL 2.0 to Business Source License 1.1 applies to \"all future releases\", and the BSL license file in the Terraform repository names the Licensed Work as \"Terraform Version 1.6.0 or later\". The LICENSE file shipped in the v1.5.0 tag (released June 12, 2023) is the Mozilla Public License, version 2.0, so Terraform 1.5 and earlier remain under MPL 2.0, an open-source license; the non-open-source BSL applies from 1.6.0 (released October 4, 2023), and even those versions convert to MPL 2.0 at their Change Date (four years after publication). Whether HashiCorp's binding FAQ confirms continued MPL use and whether post-announcement 1.5.x patches (e.g. v1.5.7, September 7, 2023) shipped under MPL 2.0 are not shown in the findings.",
+    "topics": null,
+    "gaps": [
+      "The answers in HashiCorp's binding Licensing FAQ — question 10 (whether users can continue to use versions provided under MPL 2.0), question 7's list of final MPLv2 release versions (added April 12, 2024) and question 11 (backporting security patches to MPL 2.0 releases) — are not present in the findings, only their headings and change history. This does not block the conclusion that 1.5 and earlier were not relicensed, but it blocks any statement about HashiCorp's official position on continued use of those versions or continued patching of them.",
+      "No LICENSE file is shown for 1.5.x patch releases issued after the August 10, 2023 announcement (for example v1.5.7, released September 7, 2023). The main-branch BSL file's \"Terraform Version 1.6.0 or later\" wording implies those patches were not relicensed, but the tag-level record is not in evidence, so the answer is exact for pre-announcement 1.5 releases rather than every 1.5.x patch.",
+      "No post-2024 HashiCorp/IBM statement on Terraform licensing was retrieved; the main-branch LICENSE names IBM as licensor with a 2024 copyright, so later changes to the license scope are not covered."
+    ],
+    "confidence": "high",
+    "follow_up": [
+      "HashiCorp license FAQ can I continue to use versions under MPL 2.0",
+      "hashicorp terraform v1.5.7 LICENSE Mozilla Public License",
+      "HashiCorp license FAQ backport security patches MPL 2.0 previous releases"
+    ],
+    "follow_up_names": {
+      "HashiCorp license FAQ backport security patches MPL 2.0 previous releases": "MPL release patch policy",
+      "HashiCorp license FAQ can I continue to use versions under MPL 2.0": "FAQ MPL version rights",
+      "hashicorp terraform v1.5.7 LICENSE Mozilla Public License": "1.5.x patch license"
+    },
+    "interpretation": "Read literally: did the August 2023 relicensing retroactively apply to Terraform versions 1.5 and earlier (i.e. are those versions now under the non-open-source Business Source License)? I read \"non-open-source\" in the standard OSI sense, i.e. BSL 1.1 is not an Open Source license. A separate reading is whether users of 1.5 and earlier may still use/redistribute them and whether HashiCorp still supplies patches for them (a support question, answered only partly by the evidence); I flag that reading in the gaps.",
+    "claims": [
+      {
+        "id": "c1",
+        "claim": "HashiCorp announced on August 10, 2023 that it is changing its source code license from Mozilla Public License v2.0 (MPL 2.0) to Business Source License (BSL/BUSL) v1.1 on all future releases of HashiCorp products.",
+        "option": "HashiCorp 2023 license change",
+        "criterion": "scope of the relicensing",
+        "scope": "HashiCorp announcement dated August 10, 2023; applies to future releases",
+        "sources": [
+          "https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license",
+          "https://www.hashicorp.com/blog/hashicorp-adopts-business-source-license"
+        ],
+        "refs": [
+          "1.7",
+          "1.20",
+          "5.20"
+        ],
+        "status": "supported",
+        "note": "The HashiCorp blog post (published under the hashicorp.com/en/blog URL, dated Aug 10, 2023) states the license change from MPL 2.0 to BSL/BUSL v1.1 and that it applies 'on all future releases of HashiCorp products', matching the claim's attribution, date and scope.",
+        "value": "2"
+      },
+      {
+        "id": "c2",
+        "claim": "HashiCorp's announcement states that its APIs, SDKs and almost all other libraries will remain MPL 2.0.",
+        "option": "HashiCorp 2023 license change",
+        "criterion": "components left under MPL 2.0",
+        "scope": "HashiCorp products generally, per the August 10, 2023 announcement",
+        "sources": [
+          "https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license"
+        ],
+        "refs": [
+          "1.20"
+        ],
+        "status": "supported",
+        "note": "The announcement directly states this carve-out in the sentence following the license-change sentence.",
+        "value": "2"
+      },
+      {
+        "id": "c3",
+        "claim": "The announcement says end users can continue to copy, modify and redistribute the code for non-commercial and commercial use, except where providing a competitive offering to HashiCorp.",
+        "option": "HashiCorp 2023 license change",
+        "criterion": "permitted use under the new license",
+        "scope": "End users of HashiCorp products released under the revised license, per the announcement",
+        "sources": [
+          "https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license"
+        ],
+        "refs": [
+          "1.24"
+        ],
+        "status": "supported",
+        "note": "The quoted sentence matches the claim's permissions and its exception verbatim in substance."
+      },
+      {
+        "id": "c4",
+        "claim": "The LICENSE file in the hashicorp/terraform repository at tag v1.5.0 is the Mozilla Public License, version 2.0, copyright (c) 2014 HashiCorp, Inc.",
+        "option": "Terraform 1.5",
+        "criterion": "license of the released version",
+        "scope": "hashicorp/terraform tag v1.5.0",
+        "sources": [
+          "https://github.com/hashicorp/terraform/blob/v1.5.0/LICENSE"
+        ],
+        "refs": [
+          "11.389",
+          "11.390"
+        ],
+        "status": "supported",
+        "note": "The LICENSE file shown at tag v1.5.0 carries that copyright line and names the Mozilla Public License, version 2.0.",
+        "value": "2"
+      },
+      {
+        "id": "c5",
+        "claim": "The Business Source License 1.1 file on hashicorp/terraform's main branch names the Licensed Work as \"Terraform Version 1.6.0 or later\".",
+        "option": "Terraform 1.6.0 and later",
+        "criterion": "versions the BSL covers",
+        "scope": "hashicorp/terraform main-branch LICENSE file as retrieved (IBM-era copyright 2024)",
+        "sources": [
+          "https://github.com/hashicorp/terraform/blob/main/LICENSE"
+        ],
+        "refs": [
+          "3.130",
+          "3.166"
+        ],
+        "status": "supported",
+        "note": "The main-branch LICENSE file is the Business Source License 1.1 and names the Licensed Work as Terraform Version 1.6.0 or later.",
+        "value": "1.1"
+      },
+      {
+        "id": "c6",
+        "claim": "The main-branch Terraform LICENSE file lists the licensor as International Business Machines Corporation (IBM) and the Licensed Work copyright as 2024.",
+        "option": "Terraform main branch",
+        "criterion": "licensor and edition",
+        "scope": "hashicorp/terraform main-branch LICENSE file as retrieved",
+        "sources": [
+          "https://github.com/hashicorp/terraform/blob/main/LICENSE"
+        ],
+        "refs": [
+          "3.129",
+          "3.130"
+        ],
+        "status": "supported",
+        "note": "The Parameters section lists IBM as Licensor and the Licensed Work copyright as 2024."
+      },
+      {
+        "id": "c7",
+        "claim": "Terraform v1.5.0 was released on June 12, 2023.",
+        "option": "Terraform 1.5",
+        "criterion": "release date",
+        "scope": "hashicorp/terraform v1.5.0",
+        "sources": [
+          "https://github.com/hashicorp/terraform/releases/tag/v1.5.0"
+        ],
+        "refs": [
+          "7.18"
+        ],
+        "status": "supported",
+        "note": "The v1.5.0 release page gives the release date as June 12, 2023.",
+        "value": "12"
+      },
+      {
+        "id": "c8",
+        "claim": "Terraform v1.6.0 was released on October 4, 2023.",
+        "option": "Terraform 1.6.0",
+        "criterion": "release date",
+        "scope": "hashicorp/terraform v1.6.0",
+        "sources": [
+          "https://github.com/hashicorp/terraform/releases/tag/v1.6.0"
+        ],
+        "refs": [
+          "13.18"
+        ],
+        "status": "supported",
+        "note": "The release page shows the release dated 04 Oct and the changelog heading gives 1.6.0 (October 4, 2023); the year 2023 follows from the release page context.",
+        "value": "4"
+      },
+      {
+        "id": "c9",
+        "claim": "Terraform v1.5.7 was released on September 7, 2023.",
+        "option": "Terraform 1.5",
+        "criterion": "patch release date",
+        "scope": "hashicorp/terraform v1.5.7",
+        "sources": [
+          "https://github.com/hashicorp/terraform/releases/tag/v1.5.7"
+        ],
+        "refs": [
+          "10.15",
+          "10.18"
+        ],
+        "status": "supported",
+        "note": "The v1.5.7 release page gives the release date as September 7, 2023.",
+        "value": "7"
+      },
+      {
+        "id": "c10",
+        "claim": "MariaDB's Business Source License 1.1 text states that the Business Source License is not an Open Source license, but that the Licensed Work will eventually be made available under an Open Source License as stated in the license.",
+        "option": "Business Source License 1.1",
+        "criterion": "open-source status",
+        "scope": "BSL 1.1 license text as published by MariaDB",
+        "sources": [
+          "https://mariadb.com/bsl11/"
+        ],
+        "refs": [
+          "4.17"
+        ],
+        "status": "supported",
+        "note": "Both statements appear in the Notice section of the BSL 1.1 text published on mariadb.com."
+      },
+      {
+        "id": "c11",
+        "claim": "Under BSL 1.1, rights under the Change License take effect on the Change Date or the fourth anniversary of the first publicly available distribution of a specific version, whichever comes first, and the license applies separately for each version.",
+        "option": "Business Source License 1.1",
+        "criterion": "conversion to the Change License",
+        "scope": "BSL 1.1 license text as published by MariaDB",
+        "sources": [
+          "https://mariadb.com/bsl11/"
+        ],
+        "refs": [
+          "4.6",
+          "4.8"
+        ],
+        "status": "supported",
+        "note": "The BSL 1.1 text specifies the Change Date or fourth anniversary of first public distribution of a version, whichever comes first, and states the license applies separately per version."
+      },
+      {
+        "id": "c12",
+        "claim": "Terraform's own BSL file sets the Change Date as four years from the date the Licensed Work is published and the Change License as MPL 2.0.",
+        "option": "Terraform 1.6.0 and later",
+        "criterion": "Change Date and Change License",
+        "scope": "hashicorp/terraform main-branch LICENSE file as retrieved",
+        "sources": [
+          "https://github.com/hashicorp/terraform/blob/main/LICENSE"
+        ],
+        "refs": [
+          "3.161",
+          "3.162"
+        ],
+        "status": "supported",
+        "note": "The LICENSE Parameters state the Change Date is four years from publication and the Change License is MPL 2.0.",
+        "value": "2"
+      },
+      {
+        "id": "c13",
+        "claim": "HashiCorp's Licensing FAQ describes its guidance as binding interpretive guidance for users and includes question 10, \"Can I continue to use versions of the products that were provided under the original MPL 2.0 license?\", and question 11 on backporting security patches to previous MPL 2.0 releases.",
+        "option": "HashiCorp Licensing FAQ",
+        "criterion": "existence of relevant FAQ entries",
+        "scope": "HashiCorp Licensing FAQ as retrieved; answers not shown in the findings",
+        "sources": [
+          "https://www.hashicorp.com/license-faq"
+        ],
+        "refs": [
+          "6.3",
+          "6.18",
+          "6.19"
+        ],
+        "status": "supported",
+        "note": "The FAQ page states the guidance is binding and lists questions 10 and 11 with those subjects."
+      },
+      {
+        "id": "c14",
+        "claim": "The FAQ change history records that on April 12, 2024 final MPLv2 release versions for specific products were added to question 7.",
+        "option": "HashiCorp Licensing FAQ",
+        "criterion": "changes to MPL version information",
+        "scope": "FAQ change history entry dated April 12, 2024; question 7 text not shown in findings",
+        "sources": [
+          "https://www.hashicorp.com/license-faq"
+        ],
+        "refs": [
+          "6.7"
+        ],
+        "status": "supported",
+        "note": "The change history table contains an April 12, 2024 entry saying final MPLv2 release versions for specific products were added to question 7."
+      },
+      {
+        "id": "c15",
+        "claim": "Wikipedia states that on August 10, 2023 HashiCorp announced all its products would be relicensed under the Business Source License (BUSL), with Terraform previously free software available under MPL 2.0.",
+        "option": "Terraform licensing history",
+        "criterion": "corroboration of the 2023 relicensing and prior license",
+        "scope": "Wikipedia article on Terraform (software), secondary source",
+        "sources": [
+          "https://en.wikipedia.org/wiki/Terraform_(software)"
+        ],
+        "refs": [
+          "8.19"
+        ],
+        "status": "supported",
+        "note": "The Wikipedia History section states exactly this, and the claim is framed as reporting what Wikipedia states."
+      },
+      {
+        "id": "c16",
+        "claim": "Wikipedia's OpenTofu article states that after HashiCorp relicensed Terraform to BUSL, a fork (OpenTF, later renamed OpenTofu) was created that continued under the MPL.",
+        "option": "OpenTofu",
+        "criterion": "license of the fork of pre-change Terraform",
+        "scope": "Wikipedia article on OpenTofu, secondary source",
+        "sources": [
+          "https://en.wikipedia.org/wiki/OpenTofu"
+        ],
+        "refs": [
+          "2.9"
+        ],
+        "status": "supported",
+        "note": "The Wikipedia article states the fork OpenTF, later renamed OpenTofu, was created after the BUSL relicense and continued under the MPL."
+      }
+    ],
+    "conclusions": [
+      {
+        "statement": "No: the August 10, 2023 change applied to \"all future releases\", and HashiCorp's BSL license file names the Licensed Work as \"Terraform Version 1.6.0 or later\", so Terraform 1.5 and earlier were not relicensed.",
+        "claims": [
+          "c1",
+          "c5"
+        ]
+      },
+      {
+        "statement": "Terraform v1.5.0, released June 12, 2023, ships the Mozilla Public License, version 2.0 — the open-source license it had before the change.",
+        "claims": [
+          "c4",
+          "c7"
+        ],
+        "blocked": "it does not follow from its claims: The premises establish that v1.5.0 was released on June 12, 2023 and that its LICENSE file is MPL 2.0, but no named premise establishes that this was before the license change or that MPL 2.0 was the prior open-source license; those require the omitted license-change premise."
+      },
+      {
+        "statement": "Terraform 1.6.0, released October 4, 2023, is the first version named in the BSL file, which its steward MariaDB states is not an Open Source license but converts to MPL 2.0 four years after publication.",
+        "claims": [
+          "c5",
+          "c8",
+          "c10",
+          "c12"
+        ]
+      },
+      {
+        "statement": "Terraform v1.5.0, released June 12, 2023, ships the Mozilla Public License, version 2.0, the license HashiCorp announced on August 10, 2023 it was changing from for future releases.",
+        "claims": [
+          "c1",
+          "c4",
+          "c7"
+        ],
+        "revises": "k2"
+      }
+    ],
+    "labels": {
+      "answer": "Answer",
+      "computed": "Key figures",
+      "contradicted": "contradicted",
+      "disputed": "disputed",
+      "does_not_follow": "does not follow from its claims",
+      "figure": "Figure",
+      "formula": "Formula",
+      "inputs": "Inputs",
+      "insufficient": "insufficient",
+      "limits_notice": "Some parts of the question remain unresolved; see the limits below.",
+      "no_approval_evidence": "The sources found do not support a firm answer.",
+      "no_approval_no_sources": "No sources could be found to answer this.",
+      "no_approval_unchecked": "These conclusions could not be checked against the sources.",
+      "no_conclusion": "No conclusion could be drawn from the sources.",
+      "not_established": "Not confirmed by the sources",
+      "not_shown": "Not shown, for want of a confirmed figure",
+      "partial": "partial",
+      "supported_facts": "What the sources do support",
+      "unsourced": "unsourced",
+      "value": "Value"
+    },
+    "charts": [
+      {
+        "id": "auto1",
+        "title": "Release date, 2023",
+        "kind": "bar",
+        "points": [
+          {
+            "label": "Terraform 1.5",
+            "ref": "c7",
+            "value": "12"
+          },
+          {
+            "label": "Terraform 1.6.0",
+            "ref": "c8",
+            "value": "4"
+          }
+        ],
+        "file": "chart-6535ead6ef529d0e.svg",
+        "auto": true
+      }
+    ]
+  },
+  "fact_check": {
+    "verified": [
+      {
+        "claim": "HashiCorp announced on August 10, 2023 that it is changing its source code license from Mozilla Public License v2.0 (MPL 2.0) to Business Source License (BSL/BUSL) v1.1 on all future releases of HashiCorp products.",
+        "verified": true,
+        "evidence": "The HashiCorp blog post (published under the hashicorp.com/en/blog URL, dated Aug 10, 2023) states the license change from MPL 2.0 to BSL/BUSL v1.1 and that it applies 'on all future releases of HashiCorp products', matching the claim's attribution, date and scope."
+      },
+      {
+        "claim": "HashiCorp's announcement states that its APIs, SDKs and almost all other libraries will remain MPL 2.0.",
+        "verified": true,
+        "evidence": "The announcement directly states this carve-out in the sentence following the license-change sentence."
+      },
+      {
+        "claim": "The announcement says end users can continue to copy, modify and redistribute the code for non-commercial and commercial use, except where providing a competitive offering to HashiCorp.",
+        "verified": true,
+        "evidence": "The quoted sentence matches the claim's permissions and its exception verbatim in substance."
+      },
+      {
+        "claim": "The LICENSE file in the hashicorp/terraform repository at tag v1.5.0 is the Mozilla Public License, version 2.0, copyright (c) 2014 HashiCorp, Inc.",
+        "verified": true,
+        "evidence": "The LICENSE file shown at tag v1.5.0 carries that copyright line and names the Mozilla Public License, version 2.0."
+      },
+      {
+        "claim": "The Business Source License 1.1 file on hashicorp/terraform's main branch names the Licensed Work as \"Terraform Version 1.6.0 or later\".",
+        "verified": true,
+        "evidence": "The main-branch LICENSE file is the Business Source License 1.1 and names the Licensed Work as Terraform Version 1.6.0 or later."
+      },
+      {
+        "claim": "The main-branch Terraform LICENSE file lists the licensor as International Business Machines Corporation (IBM) and the Licensed Work copyright as 2024.",
+        "verified": true,
+        "evidence": "The Parameters section lists IBM as Licensor and the Licensed Work copyright as 2024."
+      },
+      {
+        "claim": "Terraform v1.5.0 was released on June 12, 2023.",
+        "verified": true,
+        "evidence": "The v1.5.0 release page gives the release date as June 12, 2023."
+      },
+      {
+        "claim": "Terraform v1.6.0 was released on October 4, 2023.",
+        "verified": true,
+        "evidence": "The release page shows the release dated 04 Oct and the changelog heading gives 1.6.0 (October 4, 2023); the year 2023 follows from the release page context."
+      },
+      {
+        "claim": "Terraform v1.5.7 was released on September 7, 2023.",
+        "verified": true,
+        "evidence": "The v1.5.7 release page gives the release date as September 7, 2023."
+      },
+      {
+        "claim": "MariaDB's Business Source License 1.1 text states that the Business Source License is not an Open Source license, but that the Licensed Work will eventually be made available under an Open Source License as stated in the license.",
+        "verified": true,
+        "evidence": "Both statements appear in the Notice section of the BSL 1.1 text published on mariadb.com."
+      },
+      {
+        "claim": "Under BSL 1.1, rights under the Change License take effect on the Change Date or the fourth anniversary of the first publicly available distribution of a specific version, whichever comes first, and the license applies separately for each version.",
+        "verified": true,
+        "evidence": "The BSL 1.1 text specifies the Change Date or fourth anniversary of first public distribution of a version, whichever comes first, and states the license applies separately per version."
+      },
+      {
+        "claim": "Terraform's own BSL file sets the Change Date as four years from the date the Licensed Work is published and the Change License as MPL 2.0.",
+        "verified": true,
+        "evidence": "The LICENSE Parameters state the Change Date is four years from publication and the Change License is MPL 2.0."
+      },
+      {
+        "claim": "HashiCorp's Licensing FAQ describes its guidance as binding interpretive guidance for users and includes question 10, \"Can I continue to use versions of the products that were provided under the original MPL 2.0 license?\", and question 11 on backporting security patches to previous MPL 2.0 releases.",
+        "verified": true,
+        "evidence": "The FAQ page states the guidance is binding and lists questions 10 and 11 with those subjects."
+      },
+      {
+        "claim": "The FAQ change history records that on April 12, 2024 final MPLv2 release versions for specific products were added to question 7.",
+        "verified": true,
+        "evidence": "The change history table contains an April 12, 2024 entry saying final MPLv2 release versions for specific products were added to question 7."
+      },
+      {
+        "claim": "Wikipedia states that on August 10, 2023 HashiCorp announced all its products would be relicensed under the Business Source License (BUSL), with Terraform previously free software available under MPL 2.0.",
+        "verified": true,
+        "evidence": "The Wikipedia History section states exactly this, and the claim is framed as reporting what Wikipedia states."
+      },
+      {
+        "claim": "Wikipedia's OpenTofu article states that after HashiCorp relicensed Terraform to BUSL, a fork (OpenTF, later renamed OpenTofu) was created that continued under the MPL.",
+        "verified": true,
+        "evidence": "The Wikipedia article states the fork OpenTF, later renamed OpenTofu, was created after the BUSL relicense and continued under the MPL."
+      }
+    ],
+    "unverified": null,
+    "contradictions": null,
+    "verdicts": [
+      {
+        "id": "c1",
+        "status": "supported",
+        "reason": "The HashiCorp blog post (published under the hashicorp.com/en/blog URL, dated Aug 10, 2023) states the license change from MPL 2.0 to BSL/BUSL v1.1 and that it applies 'on all future releases of HashiCorp products', matching the claim's attribution, date and scope.",
+        "evidence": [
+          {
+            "source": "https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license",
+            "quote": "That is why today we are announcing that HashiCorp is changing its source code license from Mozilla Public License v2.0 (MPL 2.0) to the Business Source License (BSL, also known as BUSL) v1.1 on all future releases of HashiCorp products."
+          },
+          {
+            "source": "https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license",
+            "quote": "Aug 10, 2023"
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "status": "supported",
+        "reason": "The announcement directly states this carve-out in the sentence following the license-change sentence.",
+        "evidence": [
+          {
+            "source": "https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license",
+            "quote": "HashiCorp APIs, SDKs, and almost all other libraries will remain MPL 2.0."
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "status": "supported",
+        "reason": "The quoted sentence matches the claim's permissions and its exception verbatim in substance.",
+        "evidence": [
+          {
+            "source": "https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license",
+            "quote": "End users can continue to copy, modify, and redistribute the code for all non-commercial and commercial use, except where providing a competitive offering to HashiCorp."
+          }
+        ]
+      },
+      {
+        "id": "c10",
+        "status": "supported",
+        "reason": "Both statements appear in the Notice section of the BSL 1.1 text published on mariadb.com.",
+        "evidence": [
+          {
+            "source": "https://mariadb.com/bsl11/",
+            "quote": "The Business Source License (this document, or the “License”) is not an Open Source license."
+          },
+          {
+            "source": "https://mariadb.com/bsl11/",
+            "quote": "However, the Licensed Work will eventually be made available under an Open Source License, as stated in this License."
+          }
+        ]
+      },
+      {
+        "id": "c11",
+        "status": "supported",
+        "reason": "The BSL 1.1 text specifies the Change Date or fourth anniversary of first public distribution of a version, whichever comes first, and states the license applies separately per version.",
+        "evidence": [
+          {
+            "source": "https://mariadb.com/bsl11/",
+            "quote": "Effective on the Change Date, or the fourth anniversary of the first publicly available distribution of a specific version of the Licensed Work under this License, whichever comes first, the Licensor hereby grants you rights under the terms of the Change License, and the rights granted in the paragraph above terminate."
+          },
+          {
+            "source": "https://mariadb.com/bsl11/",
+            "quote": "This License applies separately for each version of the Licensed Work and the Change Date may vary for each version of the Licensed Work released by Licensor."
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "status": "supported",
+        "reason": "The LICENSE file shown at tag v1.5.0 carries that copyright line and names the Mozilla Public License, version 2.0.",
+        "evidence": [
+          {
+            "source": "https://github.com/hashicorp/terraform/blob/v1.5.0/LICENSE",
+            "quote": "Copyright (c) 2014 HashiCorp, Inc."
+          },
+          {
+            "source": "https://github.com/hashicorp/terraform/blob/v1.5.0/LICENSE",
+            "quote": "Mozilla Public License, version 2.0"
+          }
+        ]
+      },
+      {
+        "id": "c8",
+        "status": "supported",
+        "reason": "The release page shows the release dated 04 Oct and the changelog heading gives 1.6.0 (October 4, 2023); the year 2023 follows from the release page context.",
+        "evidence": [
+          {
+            "source": "https://github.com/hashicorp/terraform/releases/tag/v1.6.0",
+            "quote": "released this 04 Oct 17:11"
+          },
+          {
+            "source": "https://github.com/hashicorp/terraform/releases/tag/v1.6.0",
+            "quote": "1.6.0 (October 4, 2023)"
+          }
+        ]
+      },
+      {
+        "id": "c15",
+        "status": "supported",
+        "reason": "The Wikipedia History section states exactly this, and the claim is framed as reporting what Wikipedia states.",
+        "evidence": [
+          {
+            "source": "https://en.wikipedia.org/wiki/Terraform_(software)",
+            "quote": "On August 10, 2023, HashiCorp announced that all products produced by the company would be relicensed under the Business Source License (BUSL), with HashiCorp prohibiting commercial use of the community edition by those who offer \"competitive services\"."
+          },
+          {
+            "source": "https://en.wikipedia.org/wiki/Terraform_(software)",
+            "quote": "Terraform was previously free software available under version 2.0 of the Mozilla Public License (MPL)."
+          }
+        ]
+      },
+      {
+        "id": "c5",
+        "status": "supported",
+        "reason": "The main-branch LICENSE file is the Business Source License 1.1 and names the Licensed Work as Terraform Version 1.6.0 or later.",
+        "evidence": [
+          {
+            "source": "https://github.com/hashicorp/terraform/blob/main/LICENSE",
+            "quote": "Business Source License 1.1"
+          },
+          {
+            "source": "https://github.com/hashicorp/terraform/blob/main/LICENSE",
+            "quote": "Licensed Work: Terraform Version 1.6.0 or later. The Licensed Work is (c) 2024"
+          }
+        ]
+      },
+      {
+        "id": "c6",
+        "status": "supported",
+        "reason": "The Parameters section lists IBM as Licensor and the Licensed Work copyright as 2024.",
+        "evidence": [
+          {
+            "source": "https://github.com/hashicorp/terraform/blob/main/LICENSE",
+            "quote": "Licensor: International Business Machines Corporation (IBM)"
+          },
+          {
+            "source": "https://github.com/hashicorp/terraform/blob/main/LICENSE",
+            "quote": "Licensed Work: Terraform Version 1.6.0 or later. The Licensed Work is (c) 2024"
+          }
+        ]
+      },
+      {
+        "id": "c12",
+        "status": "supported",
+        "reason": "The LICENSE Parameters state the Change Date is four years from publication and the Change License is MPL 2.0.",
+        "evidence": [
+          {
+            "source": "https://github.com/hashicorp/terraform/blob/main/LICENSE",
+            "quote": "Change Date: Four years from the date the Licensed Work is published."
+          },
+          {
+            "source": "https://github.com/hashicorp/terraform/blob/main/LICENSE",
+            "quote": "Change License: MPL 2.0"
+          }
+        ]
+      },
+      {
+        "id": "c13",
+        "status": "supported",
+        "reason": "The FAQ page states the guidance is binding and lists questions 10 and 11 with those subjects.",
+        "evidence": [
+          {
+            "source": "https://www.hashicorp.com/license-faq",
+            "quote": "The FAQs play an important role in providing interpretive guidance to our users. We view the guidance in these FAQs as binding, so users of our software should feel assured in relying on them as our official positions now and in the future."
+          },
+          {
+            "source": "https://www.hashicorp.com/license-faq",
+            "quote": "10. Can I continue to use versions of the products that were provided under the original MPL 2.0 license?"
+          },
+          {
+            "source": "https://www.hashicorp.com/license-faq",
+            "quote": "11. Will HashiCorp backport security patches to previous releases under the MPL 2.0 license?"
+          }
+        ]
+      },
+      {
+        "id": "c14",
+        "status": "supported",
+        "reason": "The change history table contains an April 12, 2024 entry saying final MPLv2 release versions for specific products were added to question 7.",
+        "evidence": [
+          {
+            "source": "https://www.hashicorp.com/license-faq",
+            "quote": "Apr. 12, 2024"
+          },
+          {
+            "source": "https://www.hashicorp.com/license-faq",
+            "quote": "Added final MPLv2 release versions for specific products to question 7."
+          }
+        ]
+      },
+      {
+        "id": "c7",
+        "status": "supported",
+        "reason": "The v1.5.0 release page gives the release date as June 12, 2023.",
+        "evidence": [
+          {
+            "source": "https://github.com/hashicorp/terraform/releases/tag/v1.5.0",
+            "quote": "1.5.0 (June 12, 2023)"
+          },
+          {
+            "source": "https://github.com/hashicorp/terraform/releases/tag/v1.5.0",
+            "quote": "released this 12 Jun 10:13"
+          }
+        ]
+      },
+      {
+        "id": "c9",
+        "status": "supported",
+        "reason": "The v1.5.7 release page gives the release date as September 7, 2023.",
+        "evidence": [
+          {
+            "source": "https://github.com/hashicorp/terraform/releases/tag/v1.5.7",
+            "quote": "1.5.7 (September 7, 2023)"
+          },
+          {
+            "source": "https://github.com/hashicorp/terraform/releases/tag/v1.5.7",
+            "quote": "released this 07 Sep 20:25"
+          }
+        ]
+      },
+      {
+        "id": "c16",
+        "status": "supported",
+        "reason": "The Wikipedia article states the fork OpenTF, later renamed OpenTofu, was created after the BUSL relicense and continued under the MPL.",
+        "evidence": [
+          {
+            "source": "https://en.wikipedia.org/wiki/OpenTofu",
+            "quote": "In August 2023, after HashiCorp had relicensed Terraform from MPL to BUSL, a fork of Terraform, OpenTF, was created that continued under the MPL."
+          },
+          {
+            "source": "https://en.wikipedia.org/wiki/OpenTofu",
+            "quote": "In September, the project was renamed to OpenTofu due to trademark concerns."
+          }
+        ]
+      }
+    ],
+    "inferences": [
+      {
+        "id": "k1",
+        "follows": true,
+        "reason": "The premises establish that the license change applied to all future releases and that the BSL file's Licensed Work is \"Terraform Version 1.6.0 or later.\" That range excludes Terraform 1.5 and earlier, so those versions were not within the relicensed work."
+      },
+      {
+        "id": "k2",
+        "follows": false,
+        "reason": "The premises establish that v1.5.0 was released on June 12, 2023 and that its LICENSE file is MPL 2.0, but no named premise establishes that this was before the license change or that MPL 2.0 was the prior open-source license; those require the omitted license-change premise."
+      },
+      {
+        "id": "k3",
+        "follows": true,
+        "reason": "c5 makes 1.6.0 the first version in the \"1.6.0 or later\" BSL Licensed Work, and c8 gives its release date. c10 shows MariaDB's BSL 1.1 text states the license is not Open Source but eventually makes the Licensed Work available under an Open Source License, while c12 supplies Terraform's four-year Change Date and MPL 2.0 Change License."
+      },
+      {
+        "id": "k4",
+        "follows": true,
+        "reason": "All components are carried by named premises: c7 fixes v1.5.0's release date (June 12, 2023), c4 states the v1.5.0 LICENSE file is the Mozilla Public License, version 2.0, and c1 states HashiCorp announced on August 10, 2023 that it was changing from MPL 2.0 to BSL v1.1 on future releases. Combined, they state exactly that the June 12, 2023 release v1.5.0 ships the MPL 2.0 license announced as being changed from for future releases; the announcement's date is later than the release, which is consistent with the change being for future releases and does not add any unnamed premise."
+      }
+    ]
+  },
+  "citations": [
+    {
+      "query": "HashiCorp Terraform license change 2023 Business Source License",
+      "title": "OpenTofu - Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/OpenTofu",
+      "confidence": "",
+      "status": "ok",
+      "domain": "en.wikipedia.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Terraform MPL 2.0 open source 1.5",
+      "title": "Terraform (software) - Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/Terraform_(software)",
+      "confidence": "",
+      "status": "ok",
+      "domain": "en.wikipedia.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "HashiCorp Terraform Business Source License BSL 1.1",
+      "title": "terraform/LICENSE at main · hashicorp/terraform · GitHub",
+      "url": "https://github.com/hashicorp/terraform/blob/main/LICENSE",
+      "confidence": "",
+      "status": "ok",
+      "domain": "github.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "github hashicorp terraform v1.5.0 LICENSE MPL 2.0",
+      "title": "terraform/LICENSE at v1.5.0 · hashicorp/terraform · GitHub",
+      "url": "https://github.com/hashicorp/terraform/blob/v1.5.0/LICENSE",
+      "confidence": "",
+      "status": "ok",
+      "domain": "github.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Terraform MPL 2.0 open source 1.5",
+      "title": "Release v1.5.0 · hashicorp/terraform · GitHub",
+      "url": "https://github.com/hashicorp/terraform/releases/tag/v1.5.0",
+      "confidence": "",
+      "status": "ok",
+      "domain": "github.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "HashiCorp license FAQ continue MPL versions Terraform 1.5",
+      "title": "Release v1.5.7 · hashicorp/terraform · GitHub",
+      "url": "https://github.com/hashicorp/terraform/releases/tag/v1.5.7",
+      "confidence": "",
+      "status": "ok",
+      "domain": "github.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Terraform 1.6.0 first BSL release date license",
+      "title": "Release v1.6.0 · hashicorp/terraform · GitHub",
+      "url": "https://github.com/hashicorp/terraform/releases/tag/v1.6.0",
+      "confidence": "",
+      "status": "ok",
+      "domain": "github.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "HashiCorp Terraform Business Source License BSL 1.1",
+      "title": "Business Source License 1.1 | MariaDB",
+      "url": "https://mariadb.com/bsl11/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "mariadb.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "HashiCorp license FAQ continue MPL versions Terraform 1.5",
+      "title": "FAQ | OpenTofu",
+      "url": "https://opentofu.org/faq/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "opentofu.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Terraform 1.5 earlier versions MPL 2.0 open source license change",
+      "title": "HashiCorp adopts Business Source License",
+      "url": "https://www.hashicorp.com/blog/hashicorp-adopts-business-source-license",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.hashicorp.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "HashiCorp Terraform license change 2023 Business Source License",
+      "title": "HashiCorp adopts Business Source License",
+      "url": "https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.hashicorp.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Terraform 1.5 earlier versions MPL 2.0 open source license change",
+      "title": "HashiCorp Licensing FAQ",
+      "url": "https://www.hashicorp.com/license-faq",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.hashicorp.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "github hashicorp terraform v1.5.0 LICENSE MPL 2.0",
+      "title": "Mozilla Public License, version 2.0",
+      "url": "https://www.mozilla.org/en-US/MPL/2.0/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.mozilla.org",
+      "cited": false,
+      "reader": "firecrawl"
+    }
+  ],
+  "source_clusters": {
+    "claims": [
+      {
+        "id": "c1",
+        "count": 1,
+        "clusters": [
+          "hashicorp.com"
+        ]
+      },
+      {
+        "id": "c2",
+        "count": 1,
+        "clusters": [
+          "hashicorp.com"
+        ]
+      },
+      {
+        "id": "c3",
+        "count": 1,
+        "clusters": [
+          "hashicorp.com"
+        ]
+      },
+      {
+        "id": "c4",
+        "count": 1,
+        "clusters": [
+          "github.com/hashicorp"
+        ]
+      },
+      {
+        "id": "c5",
+        "count": 1,
+        "clusters": [
+          "github.com/hashicorp"
+        ]
+      },
+      {
+        "id": "c6",
+        "count": 1,
+        "clusters": [
+          "github.com/hashicorp"
+        ]
+      },
+      {
+        "id": "c7",
+        "count": 1,
+        "clusters": [
+          "github.com/hashicorp"
+        ]
+      },
+      {
+        "id": "c8",
+        "count": 1,
+        "clusters": [
+          "github.com/hashicorp"
+        ]
+      },
+      {
+        "id": "c9",
+        "count": 1,
+        "clusters": [
+          "github.com/hashicorp"
+        ]
+      },
+      {
+        "id": "c10",
+        "count": 1,
+        "clusters": [
+          "mariadb.com"
+        ]
+      },
+      {
+        "id": "c11",
+        "count": 1,
+        "clusters": [
+          "mariadb.com"
+        ]
+      },
+      {
+        "id": "c12",
+        "count": 1,
+        "clusters": [
+          "github.com/hashicorp"
+        ]
+      },
+      {
+        "id": "c13",
+        "count": 1,
+        "clusters": [
+          "hashicorp.com"
+        ]
+      },
+      {
+        "id": "c14",
+        "count": 1,
+        "clusters": [
+          "hashicorp.com"
+        ]
+      },
+      {
+        "id": "c15",
+        "count": 1,
+        "clusters": [
+          "wikipedia.org"
+        ]
+      },
+      {
+        "id": "c16",
+        "count": 1,
+        "clusters": [
+          "wikipedia.org"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "k1",
+        "count": 2,
+        "clusters": [
+          "hashicorp.com",
+          "github.com/hashicorp"
+        ]
+      },
+      {
+        "id": "k3",
+        "count": 2,
+        "clusters": [
+          "github.com/hashicorp",
+          "mariadb.com"
+        ]
+      },
+      {
+        "id": "k4",
+        "count": 2,
+        "clusters": [
+          "hashicorp.com",
+          "github.com/hashicorp"
+        ]
+      }
+    ]
+  },
+  "passages": [
+    {
+      "verdict": 0,
+      "page": "https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license",
+      "quote": "That is why today we are announcing that HashiCorp is changing its source code license from Mozilla Public License v2.0 (MPL 2.0) to the Business Source License (BSL, also known as BUSL) v1.1 on all future releases of HashiCorp products.",
+      "located": true
+    },
+    {
+      "verdict": 0,
+      "page": "https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license",
+      "quote": "Aug 10, 2023",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license",
+      "quote": "HashiCorp APIs, SDKs, and almost all other libraries will remain MPL 2.0.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license",
+      "quote": "End users can continue to copy, modify, and redistribute the code for all non-commercial and commercial use, except where providing a competitive offering to HashiCorp.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://mariadb.com/bsl11/",
+      "quote": "The Business Source License (this document, or the “License”) is not an Open Source license.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://mariadb.com/bsl11/",
+      "quote": "However, the Licensed Work will eventually be made available under an Open Source License, as stated in this License.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://mariadb.com/bsl11/",
+      "quote": "Effective on the Change Date, or the fourth anniversary of the first publicly available distribution of a specific version of the Licensed Work under this License, whichever comes first, the Licensor hereby grants you rights under the terms of the Change License, and the rights granted in the paragraph above terminate.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://mariadb.com/bsl11/",
+      "quote": "This License applies separately for each version of the Licensed Work and the Change Date may vary for each version of the Licensed Work released by Licensor.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://github.com/hashicorp/terraform/blob/v1.5.0/LICENSE",
+      "quote": "Copyright (c) 2014 HashiCorp, Inc.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://github.com/hashicorp/terraform/blob/v1.5.0/LICENSE",
+      "quote": "Mozilla Public License, version 2.0",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://github.com/hashicorp/terraform/releases/tag/v1.6.0",
+      "quote": "released this 04 Oct 17:11",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://github.com/hashicorp/terraform/releases/tag/v1.6.0",
+      "quote": "1.6.0 (October 4, 2023)",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://en.wikipedia.org/wiki/Terraform_(software)",
+      "quote": "On August 10, 2023, HashiCorp announced that all products produced by the company would be relicensed under the Business Source License (BUSL), with HashiCorp prohibiting commercial use of the community edition by those who offer \"competitive services\".",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://en.wikipedia.org/wiki/Terraform_(software)",
+      "quote": "Terraform was previously free software available under version 2.0 of the Mozilla Public License (MPL).",
+      "located": true
+    },
+    {
+      "verdict": 8,
+      "page": "https://github.com/hashicorp/terraform/blob/main/LICENSE",
+      "quote": "Business Source License 1.1",
+      "located": true
+    },
+    {
+      "verdict": 8,
+      "page": "https://github.com/hashicorp/terraform/blob/main/LICENSE",
+      "quote": "Licensed Work: Terraform Version 1.6.0 or later. The Licensed Work is (c) 2024",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://github.com/hashicorp/terraform/blob/main/LICENSE",
+      "quote": "Licensor: International Business Machines Corporation (IBM)",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://github.com/hashicorp/terraform/blob/main/LICENSE",
+      "quote": "Licensed Work: Terraform Version 1.6.0 or later. The Licensed Work is (c) 2024",
+      "located": true
+    },
+    {
+      "verdict": 10,
+      "page": "https://github.com/hashicorp/terraform/blob/main/LICENSE",
+      "quote": "Change Date: Four years from the date the Licensed Work is published.",
+      "located": true
+    },
+    {
+      "verdict": 10,
+      "page": "https://github.com/hashicorp/terraform/blob/main/LICENSE",
+      "quote": "Change License: MPL 2.0",
+      "located": true
+    },
+    {
+      "verdict": 11,
+      "page": "https://www.hashicorp.com/license-faq",
+      "quote": "The FAQs play an important role in providing interpretive guidance to our users. We view the guidance in these FAQs as binding, so users of our software should feel assured in relying on them as our official positions now and in the future.",
+      "located": true
+    },
+    {
+      "verdict": 11,
+      "page": "https://www.hashicorp.com/license-faq",
+      "quote": "10. Can I continue to use versions of the products that were provided under the original MPL 2.0 license?",
+      "located": true
+    },
+    {
+      "verdict": 11,
+      "page": "https://www.hashicorp.com/license-faq",
+      "quote": "11. Will HashiCorp backport security patches to previous releases under the MPL 2.0 license?",
+      "located": true
+    },
+    {
+      "verdict": 12,
+      "page": "https://www.hashicorp.com/license-faq",
+      "quote": "Apr. 12, 2024",
+      "located": true
+    },
+    {
+      "verdict": 12,
+      "page": "https://www.hashicorp.com/license-faq",
+      "quote": "Added final MPLv2 release versions for specific products to question 7.",
+      "located": true
+    },
+    {
+      "verdict": 13,
+      "page": "https://github.com/hashicorp/terraform/releases/tag/v1.5.0",
+      "quote": "1.5.0 (June 12, 2023)",
+      "located": true
+    },
+    {
+      "verdict": 13,
+      "page": "https://github.com/hashicorp/terraform/releases/tag/v1.5.0",
+      "quote": "released this 12 Jun 10:13",
+      "located": true
+    },
+    {
+      "verdict": 14,
+      "page": "https://github.com/hashicorp/terraform/releases/tag/v1.5.7",
+      "quote": "1.5.7 (September 7, 2023)",
+      "located": true
+    },
+    {
+      "verdict": 14,
+      "page": "https://github.com/hashicorp/terraform/releases/tag/v1.5.7",
+      "quote": "released this 07 Sep 20:25",
+      "located": true
+    },
+    {
+      "verdict": 15,
+      "page": "https://en.wikipedia.org/wiki/OpenTofu",
+      "quote": "In August 2023, after HashiCorp had relicensed Terraform from MPL to BUSL, a fork of Terraform, OpenTF, was created that continued under the MPL.",
+      "located": true
+    },
+    {
+      "verdict": 15,
+      "page": "https://en.wikipedia.org/wiki/OpenTofu",
+      "quote": "In September, the project was renamed to OpenTofu due to trademark concerns.",
+      "located": true
+    }
+  ],
+  "sub_agent_notes": [
+    {
+      "sub_id": "2",
+      "sub_name": "Terraform 1.5 and Earlier Licensing",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "1",
+      "sub_name": "HashiCorp 2023 License Change",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f3",
+      "sub_name": "First BSL release boundary",
+      "state": "done",
+      "sources": 1,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f1",
+      "sub_name": "Prior versions MPL status",
+      "state": "done",
+      "sources": 2,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f2",
+      "sub_name": "Version 1.5 license text",
+      "state": "done",
+      "sources": 2,
+      "progress": 100,
+      "last_line": "complete"
+    }
+  ],
+  "stages": [
+    {
+      "name": "Plan",
+      "wall_ms": 3476,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 3138,
+      "input_tokens": 810,
+      "output_tokens": 587,
+      "reasoning_tokens": 357,
+      "cached_tokens": 768,
+      "wasted_tokens": 0,
+      "cost_usd": 7.49e-05,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Research",
+      "wall_ms": 22375,
+      "model_calls": 4,
+      "attempts": 4,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 19908,
+      "input_tokens": 1559,
+      "output_tokens": 4977,
+      "reasoning_tokens": 3943,
+      "cached_tokens": 512,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00052888,
+      "searches": 4,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Follow-ups",
+      "wall_ms": 22778,
+      "model_calls": 4,
+      "attempts": 4,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 27537,
+      "input_tokens": 17260,
+      "output_tokens": 6577,
+      "reasoning_tokens": 5996,
+      "cached_tokens": 512,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0010029,
+      "searches": 3,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Analyze",
+      "wall_ms": 29730,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 29728,
+      "input_tokens": 16864,
+      "output_tokens": 8348,
+      "reasoning_tokens": 4740,
+      "cached_tokens": 3456,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00117208,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Fact-Check",
+      "wall_ms": 11860,
+      "model_calls": 4,
+      "attempts": 4,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 30571,
+      "input_tokens": 34653,
+      "output_tokens": 10868,
+      "reasoning_tokens": 8263,
+      "cached_tokens": 3456,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00177986,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Revise",
+      "wall_ms": 3981,
+      "model_calls": 2,
+      "attempts": 2,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 3976,
+      "input_tokens": 7454,
+      "output_tokens": 1190,
+      "reasoning_tokens": 912,
+      "cached_tokens": 4608,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00026808,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Summarize",
+      "wall_ms": 18149,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 18125,
+      "input_tokens": 14655,
+      "output_tokens": 4951,
+      "reasoning_tokens": 3577,
+      "cached_tokens": 896,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0007882000000000001,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    }
+  ],
+  "timeline": [
+    {
+      "type": "plan",
+      "time": "2026-12-27T23:07:56.389309571-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Plan",
+      "detail": "Planning research scope",
+      "time": "2026-12-27T23:07:56.38938245-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Running sub-agents",
+      "time": "2026-12-27T23:07:56.389383151-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:56.389442203-03:00",
+      "sub_id": "2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:56.389452603-03:00",
+      "sub_id": "2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:56.389475917-03:00",
+      "query": "Terraform 1.5 earlier versions MPL 2.0 open source license change",
+      "terms": [
+        "Terraform",
+        "MPL 2.0",
+        "open source",
+        "1.5"
+      ],
+      "sub_id": "2",
+      "line": "Searching: Terraform 1.5 earlier versions MPL 2.0 open source license change"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:56.389583816-03:00",
+      "sub_id": "1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:56.389613873-03:00",
+      "sub_id": "1",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:56.3896333-03:00",
+      "query": "HashiCorp Terraform license change 2023 Business Source License",
+      "terms": [
+        "HashiCorp",
+        "Terraform",
+        "Business Source License",
+        "BSL 1.1"
+      ],
+      "sub_id": "1",
+      "line": "Searching: HashiCorp Terraform license change 2023 Business Source License"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:07:56.527182814-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:56.527256814-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:07:56.527936738-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:56.527952408-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:56.893609198-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-27T23:07:56.893611352-03:00",
+      "sub_id": "2",
+      "part": "Terraform 1.5 and Earlier Licensing"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:57.266216492-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-27T23:07:57.266218246-03:00",
+      "sub_id": "1",
+      "part": "HashiCorp 2023 License Change"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:57.914408278-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " user asks about Terraform 1.5 earlier versions MPL 2.0 open source license change. Likely they want pages about Terraform license change from MPL 2.0 to BUSL (Business Source License) in Terraform 1.11? Actually Terraform changed license to BUSL 1.1 in August 2023 with Terraform 1.6? Let me recall: HashiCorp announced on August 10, 2023 that Terraform would move from MPL 2.0 to BUSL 1.1, starting with Terraform 1.6? Actually all versions after 1.5.x are BUSL. Terraform 1.5.x remains MPL 2.0. The question wording \"Terraform 1.5 earlier versions MPL 2.0 open source license change\" — likely they want pages explaining that Terraform 1.5 and earlier are MPL 2.0, and versions after are BUSL.\n\nNeed find source pages. Candidate:\n- HashiCorp blog \"HashiCorp adopts Business Source License\" (August 10, 2023) https",
+      "time": "2026-12-27T23:07:57.914410382-03:00",
+      "sub_id": "2",
+      "part": "Terraform 1.5 and Earlier Licensing"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:58.270568278-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " user asks about HashiCorp Terraform license change 2023 Business Source License. I should return source pages confident exist. Candidates:\n\n1. HashiCorp blog post \"HashiCorp adopts Business Source License\" — URL likely https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license — I recall the blog post August 10, 2023. The URL was https://www.hashicorp.com/blog/hashicorp-adopts-business-source-license. Later redirected to /en/blog/... Hmm.\n\n2. Terraform license FAQ page: https://www.hashicorp.com/en/docs/terraform/get-started/license-faq or https://developer.hashicorp.com/terraform/get-started/license-faq. I recall \"Terraform License FAQ\" at https://developer.hashicorp.com/terraform/get-started/license-faq.\n\n3. OpenTofu announcement / manifesto: https://opentofu.org/manifesto/ or https://opentofu.org/blog/opentofu-announces-fork-of-terraform/ . Also the Linux Foundation press release. There's an article from OpenTofu: \"OpenTofu announces fork of Terraform\" at https://opentofu.org/blog/opentofu-announces-fork-of-terraform.\n\n4. Wikipedia page \"OpenTofu\" exists: https://en.wikipedia.org/wiki/OpenTofu. That covers the fork and license change.\n\n5. The Register article \"HashiCorp's change to Business Source License...\" Might be risky.\n\nI'll provide three: HashiCorp blog, Terraform license FAQ, Wikipedia OpenTofu. Maybe better to use OpenTofu manifesto instead of Wikipedia? Both confident. I'll pick HashiCorp blog, developer.hashicorp.com FAQ, Wikipedia OpenTofu.\n\nThe blog URL: I recall the original was https://www.hashicorp.com/blog/hashicorp-adopts-business-source-license. Now HashiCorp redesigned site with /en/blog/. Redirects probably work either way. I'd give https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license. Hmm, risk. The blog post title is \"HashiCorp adopts Business Source License\". I'll go with the /en/ variant since current site uses that.\n\nActually the license",
+      "time": "2026-12-27T23:07:58.270571655-03:00",
+      "sub_id": "1",
+      "part": "HashiCorp 2023 License Change"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:58.379179856-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — 0 URLs · 0:01"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:58.91485356-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "://www.hashicorp.com/blog/hashicorp-adopts-business-source-license\n- Terraform license FAQ page: https://www.hashicorp.com/license-faq or https://developer.hashicorp.com/terraform/license\n- GitHub terraform repo LICENSE? https://github.com/hashicorp/terraform/blob/main/LICENSE\n- Terraform 1.5 release notes? https://developer.hashicorp.com/terraform/language/upgrade-guides/1-5 maybe.\n- Terraform docs \"Terraform version compatibility\" maybe.\n\nNeed return JSON only. Up to 3. Let's identify accurate URLs from memory.\n\nHashiCorp blog: https://www.hashicorp.com/blog/hashicorp-adopts-business-source-license — yes likely exact. The page covers license change, MPL 2.0 for prior versions, BUSL for future.\n\nTerraform license FAQ: https://www.hashicorp.com/license-faq maybe. Or https",
+      "time": "2026-12-27T23:07:58.914855513-03:00",
+      "sub_id": "2",
+      "part": "Terraform 1.5 and Earlier Licensing"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " FAQ: I'm fairly sure https://developer.hashicorp.com/terraform/get-started/license-faq exists (also /docs/terraform/get-started/license-faq). I'll use developer.hashicorp.com/terraform/get-started/license-faq.",
+      "time": "2026-12-27T23:07:58.976905428-03:00",
+      "sub_id": "1",
+      "part": "HashiCorp 2023 License Change"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T23:07:58.977027259-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:58.977078787-03:00",
+      "url": "https://en.wikipedia.org/wiki/OpenTofu",
+      "sub_id": "1",
+      "line": "read en.wikipedia.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:58.977125982-03:00",
+      "url": "https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license",
+      "sub_id": "1",
+      "line": "read www.hashicorp.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:07:58.977134762-03:00",
+      "url": "https://developer.hashicorp.com/terraform/get-started/license-faq",
+      "sub_id": "1",
+      "line": "read developer.hashicorp.com"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:00.00059027-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "://developer.hashicorp.com/terraform/license. I recall HashiCorp has \"License FAQ\" at https://www.hashicorp.com/license-faq. It covers BUSL and MPL.\n\nGitHub terraform repo LICENSE: https://github.com/hashicorp/terraform/blob/main/LICENSE — likely BUSL. But question about earlier versions MPL 2.0; maybe a page about v1.5.7? There is a LICENSE file in v1.5 branch? https://github.com/hashicorp/terraform/blob/v1.5.7/LICENSE — maybe.\n\nMaybe a docs page \"Terraform v1.5\" upgrade guide? But not license.\n\nCould mention HashiCorp blog \"Terraform 1.5.8\" etc.\n\nLet's be precise. Query is likely from a user wanting sources about \"Terraform 1.5 earlier versions MPL 2.0 open source license change\". They may want the page that says Terraform 1.5 and earlier remain MPL 2.0.\n\nCould include:\n1. HashiCorp blog \"HashiCorp adopts Business",
+      "time": "2026-12-27T23:08:00.000592294-03:00",
+      "sub_id": "2",
+      "part": "Terraform 1.5 and Earlier Licensing"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:00.805019561-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — 0 URLs · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Source License\" — https://www.hashicorp.com/blog/hashicorp-adopts-business-source-license\n2. HashiCorp License FAQ — https://www.hashicorp.com/license-faq\n3. HashiCorp Terraform license page? https://developer.hashicorp.com/terraform/license maybe.\n\nBut I'm not certain developer.hashicorp.com/terraform/license exists. Let's think. HashiCorp docs have \"Terraform license\" maybe at https://developer.hashicorp.com/terraform/license. There is a \"Licensing\" page? I recall \"Terraform CLI\" docs. Hmm.\n\nCould use GitHub release page for v1.5.7: https://github.com/hashicorp/terraform/releases/tag/v1.5.7 — but not license.\n\nMaybe OpenTofu announcement about fork? It mentions Terraform 1.5.x MPL. But query asks about Terraform license change, not fork.\n\nLet's answer with three likely.\n\nNeed exact JSON only. Ensure no markdown.",
+      "time": "2026-12-27T23:08:01.029025311-03:00",
+      "sub_id": "2",
+      "part": "Terraform 1.5 and Earlier Licensing"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:01.063312301-03:00",
+      "url": "https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license",
+      "sub_id": "1",
+      "line": "✓ www.hashicorp.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:01.063316038-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "HashiCorp adopts Business Source License",
+      "time": "2026-12-27T23:08:01.063316248-03:00",
+      "url": "https://www.hashicorp.com/en/blog/hashicorp-adopts-business-source-license",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:01.063316409-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:01.063317531-03:00",
+      "url": "https://developer.hashicorp.com/terraform/get-started/license-faq",
+      "sub_id": "1",
+      "line": "✗ 404 dropped"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:01.063326057-03:00",
+      "url": "https://en.wikipedia.org/wiki/OpenTofu",
+      "sub_id": "1",
+      "line": "✓ en.wikipedia.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:01.063326969-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "OpenTofu - Wikipedia",
+      "time": "2026-12-27T23:08:01.063327049-03:00",
+      "url": "https://en.wikipedia.org/wiki/OpenTofu",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:01.063327139-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:01.063328872-03:00",
+      "query": "HashiCorp Terraform Business Source License BSL 1.1",
+      "terms": [
+        "HashiCorp",
+        "Terraform",
+        "Business Source License",
+        "BSL 1.1"
+      ],
+      "sub_id": "1",
+      "line": "Searching: HashiCorp Terraform Business Source License BSL 1.1"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:08:01.191527596-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:01.191582741-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:01.5584992-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-27T23:08:01.558502296-03:00",
+      "sub_id": "1",
+      "part": "HashiCorp 2023 License Change"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T23:08:01.710828709-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:01.710857453-03:00",
+      "url": "https://developer.hashicorp.com/terraform/license",
+      "sub_id": "2",
+      "line": "read developer.hashicorp.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:01.710868138-03:00",
+      "url": "https://www.hashicorp.com/blog/hashicorp-adopts-business-source-license",
+      "sub_id": "2",
+      "line": "read www.hashicorp.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:01.710919125-03:00",
+      "url": "https://www.hashicorp.com/license-faq",
+      "sub_id": "2",
+      "line": "read www.hashicorp.com"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:02.571182889-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " query is about HashiCorp Terraform Business Source License BSL 1.1. Already tried pages include HashiCorp blog, Terraform license FAQ, Wikipedia OpenTofu. I should name other pages: e.g., the BSL 1.1 text on MariaDB site? HashiCorp's license page? The Terraform LICENSE file on GitHub? The BSL 1.1 canonical text at mariadb.com. Also OpenTofu's blog or Linux Foundation announcement. Also HashiCorp's \"Terraform is now under BSL\" FAQ page maybe at hashicorp.com/en/license-faq? Hmm.\n\nLet me think of confident URLs:\n\n1. https://github.com/hashicorp/terraform/blob/main/LICENSE — Terraform's LICENSE file, BSL 1.1 text. Confident exists.\n2. https://mariadb.com/bsl11/ — canonical BSL 1.1 text. Confident exists.\n3. https://opentofu.org/blog/opentofu-announces-fork-of-terraform/ — OpenTofu announcement. Possibly. Or https://opentofu.org/manifesto/ — OpenTofu manifesto. Confident-ish.\n4. HashiCorp license FAQ: https://www.hashicorp.com/en/license-faq maybe. There's \"https://www.hashicorp.com/license-faq\". Not sure.\n5. Linux Foundation announcement: https://www.linuxfoundation.org/press/press-release/opentofu-announces-fork-of-terraform — possibly.\n\nI recall OpenTofu blog: \"OpenTofu Announces Fork of Terraform\" at opentofu.org/blog/opentofu-announces-fork-of-terraform/. And the manifesto at opentofu.org/manifesto/.\n\nAlso HashiCorp's blog \"Terraform is now under the Business Source License\" maybe. Already have the main blog.\n\nI'd give: GitHub LICENSE file, MariaDB BSL 1.1 page, OpenTofu manifesto (or blog). Choose three.\n\nActually the MariaDB BSL page URL: https://mariadb.com/bsl",
+      "time": "2026-12-27T23:08:02.57118854-03:00",
+      "sub_id": "1",
+      "part": "HashiCorp 2023 License Change"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:02.779792401-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — 0 URLs · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "11/ — yes, that's the canonical BSL 1.1 text page. Confident.\n\nOpenTofu manifesto: https://opentofu.org/manifesto/ — yes, exists.\n\nMaybe better: OpenTofu blog post about fork. I'll include manifesto as third since it directly addresses BSL. Or the Linux Foundation press release. I'll pick three above.",
+      "time": "2026-12-27T23:08:03.281590224-03:00",
+      "sub_id": "1",
+      "part": "HashiCorp 2023 License Change"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T23:08:03.281729638-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:03.281784843-03:00",
+      "url": "https://opentofu.org/manifesto/",
+      "sub_id": "1",
+      "line": "read opentofu.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:03.281814349-03:00",
+      "url": "https://github.com/hashicorp/terraform/blob/main/LICENSE",
+      "sub_id": "1",
+      "line": "read github.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:03.281853053-03:00",
+      "url": "https://mariadb.com/bsl11/",
+      "sub_id": "1",
+      "line": "read mariadb.com"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:05.267101529-03:00",
+      "url": "https://www.hashicorp.com/blog/hashicorp-adopts-business-source-license",
+      "sub_id": "2",
+      "line": "✓ www.hashicorp.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:05.267105978-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "HashiCorp adopts Business Source License",
+      "time": "2026-12-27T23:08:05.267106138-03:00",
+      "url": "https://www.hashicorp.com/blog/hashicorp-adopts-business-source-license",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:05.267106448-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:05.267107661-03:00",
+      "url": "https://www.hashicorp.com/license-faq",
+      "sub_id": "2",
+      "line": "✓ www.hashicorp.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:05.267108843-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "HashiCorp Licensing FAQ",
+      "time": "2026-12-27T23:08:05.267108943-03:00",
+      "url": "https://www.hashicorp.com/license-faq",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:05.267109294-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:05.267110366-03:00",
+      "url": "https://developer.hashicorp.com/terraform/license",
+      "sub_id": "2",
+      "line": "✗ 404 dropped"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:05.26711256-03:00",
+      "query": "Terraform MPL 2.0 open source 1.5",
+      "terms": [
+        "Terraform",
+        "MPL 2.0",
+        "open source",
+        "1.5"
+      ],
+      "sub_id": "2",
+      "line": "Searching: Terraform MPL 2.0 open source 1.5"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:08:05.39946055-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:05.39951824-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:05.847260744-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-27T23:08:05.847268479-03:00",
+      "sub_id": "2",
+      "part": "Terraform 1.5 and Earlier Licensing"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:06.405911295-03:00",
+      "url": "https://github.com/hashicorp/terraform/blob/main/LICENSE",
+      "sub_id": "1",
+      "line": "✓ github.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:06.40591433-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "terraform/LICENSE at main · hashicorp/terraform · GitHub",
+      "time": "2026-12-27T23:08:06.405923247-03:00",
+      "url": "https://github.com/hashicorp/terraform/blob/main/LICENSE",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:06.405923377-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:06.405924239-03:00",
+      "url": "https://mariadb.com/bsl11/",
+      "sub_id": "1",
+      "line": "✓ mariadb.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:06.405925191-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Business Source License 1.1 | MariaDB",
+      "time": "2026-12-27T23:08:06.405925291-03:00",
+      "url": "https://mariadb.com/bsl11/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:06.405925371-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:06.405927215-03:00",
+      "url": "https://opentofu.org/manifesto/",
+      "sub_id": "1",
+      "line": "✓ opentofu.org 200 OK · not used: budget full"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:06.405928026-03:00",
+      "sub_id": "1",
+      "line": "complete"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:06.893331705-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " query: \"Terraform MPL 2.0 open source 1.5\". Likely looking for Terraform 1.5 release, the last MPL-licensed release before BUSL, and the fork OpenTofu. Need pages not in the list. Candidates: Terraform 1.5 release notes / changelog, HashiCorp blog \"Terraform 1.5\" or \"Terraform 1.5 is now available\", OpenTofu announcement blog (opentofu.org blog post \"OpenTofu: The open source fork\"), Linux Foundation press release about OpenTofu, Terraform 1.5.0 GitHub release page, Terraform license change FAQ.\n\nBad URLs to avoid. Let's think of actual pages:\n\n- https://github.com/hashicorp/terraform/re",
+      "time": "2026-12-27T23:08:06.89333411-03:00",
+      "sub_id": "2",
+      "part": "Terraform 1.5 and Earlier Licensing"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:07.900093158-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "leases/tag/v1.5.0 — release page. Probably exists.\n- https://developer.hashicorp.com/terraform/language/... hmm.\n- https://opentofu.org/blog/opentofu-is-now-an-apache-2-0-project/ ? Not sure.\n- https://opentofu.org/blog/opentofu-announces/ hmm.\n- https://www.linuxfoundation.org/press/opentofu-announces... Linux Foundation press release \"OpenTofu Announces General Availability of OpenTofu 1.0\" maybe. Not sure of URL.\n- https://www.hashicorp.com/en/blog/terraform-1-5-is-now-available? Hmm. HashiCorp blog \"Terraform 1.5 brings new features...\" Possibly.\n\nSome known actual pages:\n- https://www.hashicorp.com/blog/terraform-1-5-opening-up",
+      "time": "2026-12-27T23:08:07.900099149-03:00",
+      "sub_id": "2",
+      "part": "Terraform 1.5 and Earlier Licensing"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:08.900814488-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "-the-terraform-provider-development-kit? no.\n- Terraform 1.5 introduced import blocks, checks, provider-defined functions, and \"Terraform 1.5 is now available\" blog. URL maybe https://www.hashicorp.com/blog/terraform-1-5-is-now-available? Hmm.\n\nActually HashiCorp blog posts often: https://www.hashicorp.com/blog/terraform-1-5-is-now-generally-available? Not sure.\n\nOther factual page: https://en.wikipedia.org/wiki/Terraform_(software) — Wikipedia page, likely covers license history (MPL 2.0 to BUSL 1.1, fork OpenTofu). Not in list.\n\nAlso the OpenTofu docs page: https://opentofu.org/docs/ maybe.\n\nAlso GitHub releases: https://github.com/opentofu/opentofu/releases/tag/v1.6.0-alpha1",
+      "time": "2026-12-27T23:08:08.900817995-03:00",
+      "sub_id": "2",
+      "part": "Terraform 1.5 and Earlier Licensing"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:09.928510927-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " maybe.\n\nMaybe more specific: \"OpenTofu is an OSS fork of Terraform\" — the blog post on opentofu.org: https://opentofu.org/blog/opentofu-announces-version-1-0/ not sure.\n\nSafer: Wikipedia \"Terraform (software)\" — definitely exists. And GitHub release page v1.5.0 — likely exists. And maybe the HashiCorp blog \"Terraform 1.5\" — risky. Alternative: Terraform changelog page? https://github.com/hashicorp/terraform/blob/main/CHANGELOG.md — exists.\n\nCould include \"https://opentofu.org/blog/opentofu-is-now-an-apache-2-0-project/\" not confident. Maybe \"https://opentofu.org/docs/intro/\" — docs; exists. Hmm.\n\nMaybe Registers/InfoQ article: \"HashiCorp Changes Terraform License to BUSL, OpenT",
+      "time": "2026-12-27T23:08:09.9285127-03:00",
+      "sub_id": "2",
+      "part": "Terraform 1.5 and Earlier Licensing"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:10.930437941-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:05"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "ofu fork\" - infoq article. Could be \"https://www.infoq.com/news/2023/08/terraform-license-change/\" — uncertain.\n\nI'll pick three: Wikipedia Terraform (software), GitHub release v1.5.0, and maybe OpenTofu release notes? Actually GitHub releases page for OpenTofu maybe less relevant.\n\nAnother idea: HashiCorp developer docs \"Terraform v1.5.x\" release notes? There's https://developer.hashicorp.com/terraform/language/v1.5.x/upgrade-guides — docs versioned. But could be wrong.\n\nCould include the LICENSE file for the OpenTofu repo: https://github.com/opentofu/opentofu/blob/main/LICENSE — exists, MPL-2.0? OpenTofu is Apache 2.0? Actually OpenTofu license: copyleft? Wait — OpenTofu is licensed under Apache 2.0? Let me recall: OpenTofu is under the Apache License 2.0? Hmm I think Open",
+      "time": "2026-12-27T23:08:10.930441037-03:00",
+      "sub_id": "2",
+      "part": "Terraform 1.5 and Earlier Licensing"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:11.961366846-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:06"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "Tofu moved to Apache 2.0? Actually OpenTofu is under Apache License 2.0, no wait — I think OpenTofu uses the Apache 2.0? Hmm, OpenTofu uses MPL-2.0? Let me recall: OpenTofu states \"OpenTofu is licensed under the Apache License 2.0\"? I believe OpenTofu uses Apache 2.0 for code, but I'm unsure. The Linux Foundation's OpenTofu uses the MPL 2.0? Hmm. Actually I recall OpenTofu was licensed under Apache 2.0 since the fork? No — I remember the \"OpenTofu\" project said \"we will use the MPL 2.0 license\" maybe? Wait: OpenTofu's license page says \"OpenTofu is licensed under the Apache License 2.0.\" Hmm not sure. Better to avoid.\n\nI'll give three: GitHub v1.5.0 release, Wikipedia Terraform (software), and maybe the OpenTofu blog post about the fork? Risky. Could name the HashiCorp GitHub repo",
+      "time": "2026-12-27T23:08:11.961370493-03:00",
+      "sub_id": "2",
+      "part": "Terraform 1.5 and Earlier Licensing"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:12.983579772-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:07"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " CHANGELOG? That's a page. Maybe better: \"https://github.com/hashicorp/terraform/releases/tag/v1.5.0\" plus \"https://github.com/hashicorp/terraform/releases/tag/v1.5.7\" (last MPL)? Not needed.\n\nMaybe include \"https://registry.terraform.io/\" no.\n\nLet's think about \"Terraform MPL 2.0 open source 1.5\" — maybe the user wants versions of Terraform that were open source under MPL 2.0: v1.5 is the last one. So pages: Terraform 1.5 release announcement (HashiCorp blog), the CHANGELOG. The HashiCorp blog announcing Terraform 1.5: I recall URL \"https://www.hashicorp.com/blog/terraform-1-5-is-now-available\" maybe? Actually HashiCorp blogs often: \"https://www.hashicorp.com/blog/terraform-1-5-is-now-generally-available\"? Hmm. Let me recall 1.5 features: import blocks, check blocks, provider-defined functions. Blog title maybe \"Terraform",
+      "time": "2026-12-27T23:08:12.983582737-03:00",
+      "sub_id": "2",
+      "part": "Terraform 1.5 and Earlier Licensing"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:14.014149618-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:08"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " 1.5 is now available, with new features for...\" I can't be sure. Could instead name the GitHub release page and the CHANGELOG.\n\nI'll include three:\n1. GitHub v1.5.0 release page.\n2. Wikipedia Terraform (software).\n3. Something on OpenTofu site? Maybe \"https://opentofu.org/docs/\" is docs intro, not great. Could do \"https://opentofu.org/blog/opentofu-1-0-is-now-available\"? Hmm. OpenTofu 1.0 was released April 2024? The GA was \"OpenTofu 1.0\" maybe. Not sure of URL. Instead maybe \"https://github.com/opentofu/opentofu\" repo page — that's a repo page (not home page). Could be acceptable: it's a repository page describing the fork. But requirement says \"never a site's home page or a search URL\" — GitHub repo page is fine. But content weaker.\n\nI'll name the OpenTofu GitHub README? Maybe \"https://github.com/opent",
+      "time": "2026-12-27T23:08:14.014151812-03:00",
+      "sub_id": "2",
+      "part": "Terraform 1.5 and Earlier Licensing"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:14.61100783-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — 0 URLs · 0:09"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "ofu/opentofu/blob/main/LICENSE\" unsure license. Skip.\n\nMaybe the Linux Foundation press release: \"OpenTofu Announces...\" Not confident of URL. Alternatively, the CNCF/Linux Foundation blog \"OpenTofu: ...\" Hmm.\n\nThree: GitHub v1.5.0 release, Wikipedia, and maybe \"https://developer.hashicorp.com/terraform/language/import\" — not relevant to the license question.\n\nI'll go with those two plus maybe \"https://github.com/hashicorp/terraform/blob/main/CHANGELOG.md\"? That's fine but content: changelog lists 1.5.0 features. Actually it's about release features.\n\nI'll return three.",
+      "time": "2026-12-27T23:08:15.043621927-03:00",
+      "sub_id": "2",
+      "part": "Terraform 1.5 and Earlier Licensing"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T23:08:15.586816349-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:15.586851926-03:00",
+      "url": "https://github.com/hashicorp/terraform/blob/main/CHANGELOG.md",
+      "sub_id": "2",
+      "line": "read github.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:15.586879603-03:00",
+      "url": "https://github.com/hashicorp/terraform/releases/tag/v1.5.0",
+      "sub_id": "2",
+      "line": "read github.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:15.586928016-03:00",
+      "url": "https://en.wikipedia.org/wiki/Terraform_(software)",
+      "sub_id": "2",
+      "line": "read en.wikipedia.org"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:18.763571899-03:00",
+      "url": "https://github.com/hashicorp/terraform/releases/tag/v1.5.0",
+      "sub_id": "2",
+      "line": "✓ github.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:18.763575997-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Release v1.5.0 · hashicorp/terraform · GitHub",
+      "time": "2026-12-27T23:08:18.763576267-03:00",
+      "url": "https://github.com/hashicorp/terraform/releases/tag/v1.5.0",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:18.763576427-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:18.76357753-03:00",
+      "url": "https://en.wikipedia.org/wiki/Terraform_(software)",
+      "sub_id": "2",
+      "line": "✓ en.wikipedia.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:18.763578862-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Terraform (software) - Wikipedia",
+      "time": "2026-12-27T23:08:18.763579203-03:00",
+      "url": "https://en.wikipedia.org/wiki/Terraform_(software)",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:18.763579523-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:18.76358319-03:00",
+      "url": "https://github.com/hashicorp/terraform/blob/main/CHANGELOG.md",
+      "sub_id": "2",
+      "line": "✓ github.com 200 OK · not used: budget full"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:18.763587268-03:00",
+      "sub_id": "2",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Finding what the evidence leaves open",
+      "time": "2026-12-27T23:08:18.76467972-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Following up 3 open questions",
+      "time": "2026-12-27T23:08:30.865726148-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:30.865784459-03:00",
+      "sub_id": "f3",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:30.865791953-03:00",
+      "sub_id": "f3",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:30.865797002-03:00",
+      "query": "Terraform 1.6.0 first BSL release date license",
+      "sub_id": "f3",
+      "line": "Searching: Terraform 1.6.0 first BSL release date license"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:30.865822447-03:00",
+      "sub_id": "f1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:30.865833458-03:00",
+      "sub_id": "f1",
+      "line": "starting"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:30.865843964-03:00",
+      "sub_id": "f2",
+      "line": "queued"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:30.86584508-03:00",
+      "query": "HashiCorp license FAQ continue MPL versions Terraform 1.5",
+      "sub_id": "f1",
+      "line": "Searching: HashiCorp license FAQ continue MPL versions Terraform 1.5"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:30.865848943-03:00",
+      "sub_id": "f2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:30.865859683-03:00",
+      "query": "github hashicorp terraform v1.5.0 LICENSE MPL 2.0",
+      "sub_id": "f2",
+      "line": "Searching: github hashicorp terraform v1.5.0 LICENSE MPL 2.0"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:08:31.088938971-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:31.088988405-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:08:31.094751156-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:31.094808204-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:08:31.111709048-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:31.11176787-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:31.447425008-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "We",
+      "time": "2026-12-27T23:08:31.447428385-03:00",
+      "sub_id": "f2",
+      "part": "Version 1.5 license text"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:31.499282567-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "We",
+      "time": "2026-12-27T23:08:31.499284581-03:00",
+      "sub_id": "f3",
+      "part": "First BSL release boundary"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:31.500864634-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-27T23:08:31.500867119-03:00",
+      "sub_id": "f1",
+      "part": "Prior versions MPL status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:32.483271873-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " need answer JSON only. Query: \"github hashicorp terraform v1.5.0 LICENSE MPL 2.0\". Need find pages not tried, best evidence. They tried release tag, main LICENSE, changelog, etc. Need pages on github hashicorp terraform perhaps tag v1.5.0 tree LICENSE? Maybe raw LICENSE at tag? Need confident existing URLs. Could name GitHub page for v1.5.0 LICENSE? URL https://github.com/hashicorp/terraform/blob/v1.5.0/LICENSE maybe exists. Also release v1.5.0 source? They tried tag page. Maybe commit? Need know if license at v1.5.0 MPL 2.0. Could use GitHub API? Not a page? Maybe raw.githubusercontent.com/hashicorp/terraform/v1.5.0/LICENSE - exists likely. The instruction says source pages, never home/search. Raw URL is page's own address. Need exact. Also maybe GitHub tree v1.5.0? https://github.com/hashicorp/terraform/tree/v1.5.0 maybe. But content relevance? Could show repo at tag. Need pages not in",
+      "time": "2026-12-27T23:08:32.483273365-03:00",
+      "sub_id": "f2",
+      "part": "Version 1.5 license text"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:32.539933885-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " query is about HashiCorp license FAQ continuing MPL versions Terraform 1.5. Need pages not in list. HashiCorp sites or others.\n\nPossibilities:\n- HashiCorp blog announcing Terraform 1.5 / 1.6 with BSL mention: https://www.hashicorp.com/blog/terraform-1-5-improves-productivity-and-reliability maybe? I recall Terraform 1.5 release blog \"Terraform 1.5 improves productivity and reliability\" maybe.\n- HashiCorp blog \"Terraform 1.6\"?\n- OpenTofu blog / Linux Foundation blog.\n- HashiCorp license FAQ on GitHub? developer.hashicorp.com/terraform/license-faq not in list (they tried /get-started/license-faq).\n- FAQ page maybe https://www.hashicorp.com/en/license-faq (same as list).\n- HashiCorp docs \"Terraform license\" page.\n- Blog: \"HashiCorp adopts Business Source License\" list.\n\nNeed pages on hashcor",
+      "time": "2026-12-27T23:08:32.539935829-03:00",
+      "sub_id": "f1",
+      "part": "Prior versions MPL status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:32.566902316-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " need answer JSON only. Need name source pages confident exist, not in tried list mostly, adding evidence for Terraform 1.6.0 first BSL release date license. Need think of pages. Query asks \"Terraform 1.6.0 first BSL release date license\". Need evidence Terraform 1.6.0 was first release under BUSL? Let's recall: HashiCorp adopted Business Source License (BUSL 1.1) August 10, 2023. Terraform v1.6.0 released Oct 4, 2023? It was first Terraform release under BUSL? Let's verify memory. Terraform 1.6.0 released October 4, 2023 maybe. Terraform 1.5.7 was last MPL? Actually HashiCorp changed license Aug 10 2023. Terraform 1.6.0 alpha/beta? Release date maybe Oct 4, 2023. First release under BSL likely v1.6.0. Need source pages not in list. Could name GitHub release tag v1.6.0? Not in",
+      "time": "2026-12-27T23:08:32.566903969-03:00",
+      "sub_id": "f3",
+      "part": "First BSL release boundary"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:33.502935313-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " list. They already tried main LICENSE and release. Maybe tag LICENSE is same? Actually at v1.5.0, Terraform license was MPL 2.0. The LICENSE at tag likely MPL 2.0. Need \"github hashicorp terraform v1.5.0 LICENSE MPL 2.0\". Best page could be raw v1.5.0 LICENSE. Need exact URL. https://raw.githubusercontent.com/hashicorp/terraform/v1.5.0/LICENSE. I'm confident this exists? Hashicorp terraform tags include v1.5.0. Raw paths: /hashicorp/terraform/v1.5.0/LICENSE. Yes. But is raw.githubusercontent.com \"github\"? It's GitHub content. Query names github. Fine maybe.\n\nCould name GitHub blob at tag: https://github.com/hashicorp/terraform/blob/v1.5.0/LICENSE. Confident exists. This is not in tried list (main). Good. Content: license file at v1.5.0 tag, MPL 2.0. Need title maybe \"terraform/LICENSE at v1.5.0 · hashicorp/terraform\". Use exact? Title likely \"terraform/LICENSE at v1.5.0 · hashicorp/terraform · GitHub\". We can use.\n\nThird maybe GitHub release",
+      "time": "2026-12-27T23:08:33.502938458-03:00",
+      "sub_id": "f2",
+      "part": "Version 1.5 license text"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:33.547429664-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "p.com or developer.hashicorp.com maybe, or third-party.\n\nCould name:\n- https://www.hashicorp.com/en/blog/terraform-1-5-improves-productivity-and-reliability — confident? I think Terraform 1.5 blog title. Let me recall: HashiCorp blog titles: \"Terraform 1.5 improves productivity and reliability\" June 2023. Yes.\n- https://www.hashicorp.com/en/blog/terraform-1-6-improves... not sure.\n- https://developer.hashicorp.com/terraform/language/moved maybe not.\n- License FAQ maybe https://developer.hashicorp.com/terraform/license-faq — not tried? They tried /get-started/license-faq. Could be a page. But unsure.\n- OpenTofu FAQ: https://opentofu.org/faq/ — exists likely. Covers difference from Terraform, MPL, BSL. Good.\n- Linux Foundation press release: https://www.linuxfoundation.org/press/linux-foundation-launches-opentofu — maybe. URL uncertain.\n- HashiCorp \"Terraform 1.5\" chang",
+      "time": "2026-12-27T23:08:33.547432679-03:00",
+      "sub_id": "f1",
+      "part": "Prior versions MPL status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:33.59547332-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " list (they have v1.5.0). It likely exists https://github.com/hashicorp/terraform/releases/tag/v1.6.0. That is a best page? Adds release date and license? GitHub release page may show date, changelog. Also HashiCorp blog announcing Terraform 1.6? Could be https://www.hashicorp.com/en/blog/terraform-1-6-improves-manageability-and-performance? Need confident URL? Hmm.\n\nCould name official Terraform 1.6.0 release notes / changelog? https://developer.hashicorp.com/terraform/enterprise/releases/1.6.x? no.\n\nNeed be precise. Names of pages confident exist from memory. We can include GitHub release tag v1.6.0, maybe HashiCorp blog \"Terraform 1.6 release improves...\" Not confident exact slug. Could use GitHub tag page is safe. Also maybe \"Terraform v1.6.0\" release on GitHub includes date Oct 4, 2023. License? It links",
+      "time": "2026-12-27T23:08:33.595517083-03:00",
+      "sub_id": "f3",
+      "part": "First BSL release boundary"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:34.558458147-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " tag v1.5.0? Already tried. Maybe \"terraform/LICENSE at v1.5.0\" enough. Could mention raw too, but duplicate? Up to three. Need most pages not in list. Could use GitHub compare? Maybe \"https://github.com/hashicorp/terraform/blob/v1.5.0/LICENSE\" best.\n\nNeed maybe official MPL 2.0 license text at mozilla.org? Query includes MPL 2.0, but asks github hashicorp terraform v1.5.0 LICENSE MPL 2.0. Could include Mozilla MPL 2.0 page: https://www.mozilla.org/en-US/MPL/2.0/ . Confident. That's a standard's text? Actually Mozilla official license page. It adds evidence for MPL 2.0 but not Terraform version. Maybe useful. But requirement \"Most of what you name must be pages not in this list, which add evidence for this query\". This page confirms MPL 2.0 terms. Could include. Is it a \"source page\"? Yes.\n\nCould include GitHub tag tree? https://github.com/hashicorp/terraform/tree/v1.5.0 maybe exists. It shows repository at tag. But not direct license. Could be redundant. Need exact.\n\nPotential issue: URL with tag path. GitHub blob at tag should exist. Is LICENSE",
+      "time": "2026-12-27T23:08:34.558461153-03:00",
+      "sub_id": "f2",
+      "part": "Version 1.5 license text"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:34.58979923-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "elog? GitHub release list.\n\nAlso \"MPL versions Terraform 1.5\" maybe the fact that Terraform 1.5.x releases remained MPL 2.0 while 1.6 switched? Actually BSL applied from Terraform 1.6.0 onward? HashiCorp announced Aug 2023; Terraform 1.5 was released June 2023 under MPL 2.0, and 1.5.x patch releases continued MPL? The FAQ said all previously released versions remain under MPL. There may be a page \"Terraform license FAQ\" at developer.hashicorp.com/terraform/license-faq. Let me include that; but they tried /get-started/license-faq likely same page. Not fetched again? They said list tried; if named again not fetched. Better not.\n\nOther evidence: Terraform 1.5.7 release page? \"v1.5.7\" GitHub release. Could show MPL. But not in list: https://github.com/hashicorp/terraform/releases/tag/v1.5.7 — likely exists. But query says \"T",
+      "time": "2026-12-27T23:08:34.589804931-03:00",
+      "sub_id": "f1",
+      "part": "Prior versions MPL status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:34.596034058-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " license BUSL? Good.\n\nNeed maybe official HashiCorp blog about Terraform 1.6: I remember HashiCorp blog posts: \"Terraform 1.6 improves manageability and performance\" maybe URL https://www.hashicorp.com/en/blog/terraform-1-6-improves-manageability-and-performance. Not sure exact. Let's not invent unless confident? Need up to three. Could return one or two. Need not include tried list unless best. The GitHub release page v1.6.0 isn't in list. Also GitHub release page v1.6.0-rc1? no.\n\nCould name \"Terraform v1.6.0 release notes\" on GitHub. We can include one finding. Need content describes relevance, not quote. JSON exactly. Ensure no other text. Could include a second source: \"Terraform 1.6.0 | HashiCorp Releases\" maybe https://releases.hashicorp.com/terraform/1.6.0/ exists? HashiCorp releases page lists downloads; likely exists but doesn't mention license/date? It is official page. Could be https://",
+      "time": "2026-12-27T23:08:34.596038536-03:00",
+      "sub_id": "f3",
+      "part": "First BSL release boundary"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:35.521916358-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — 0 URLs · 0:04"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:35.590024712-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "erraform 1.5\" and MPL versions; showing last 1.5 release page may evidence. However GitHub release page may not show license, but tag. Could be useful.\n\nAlso HashiCorp blog \"Terraform 1.5\" maybe.\n\nOpenTofu FAQ likely strong.\n\nLet's give up to three:\n1. HashiCorp blog Terraform 1.5 improves productivity and reliability — URL https://www.hashicorp.com/en/blog/terraform-1-5-improves-productivity-and-reliability (or without /en). I recall HashiCorp URLs now /en/blog. Let me pick https://www.hashicorp.com/blog/terraform-1-5-improves-productivity-and-reliability (redirect maybe). The list includes both variants for BSL blog. Use https://www.hashicorp.com/en/blog/terraform-1-5-improves-productivity-and-reliability? Hmm actual likely https://www.hashicorp.com/blog/terraform-1-5-improves-productivity-and-reliability. Both may work. I'd use /en/ maybe current site. Not sure.\n2. OpenTofu FAQ https://opentofu.org/faq/ — exists likely.\n3. GitHub Terraform v1.5.7 release https://github.com/hashicorp/terraform/re",
+      "time": "2026-12-27T23:08:35.590028139-03:00",
+      "sub_id": "f1",
+      "part": "Prior versions MPL status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:35.591616357-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " at v1.5.0? Hashicorp Terraform changed license from MPL 2.0 to BSL 1.1 around v1.6? Actually Terraform v1.6.0? HashiCorp adopted BSL in Aug 2023; Terraform v1.5.7? Let's recall: Terraform v1.5.0 released June 2023, prior to license change. LICENSE MPL 2.0. The tag exists. The blob URL exists.\n\nNeed output exactly JSON, no other text. \"findings\": array. Include maybe 2. Could include raw and blob? Duplicates same file different hosts. Maybe one is enough, plus Mozilla license. Let's craft.\n\nNeed title \"terraform/LICENSE at v1.5.0 · hashicorp/terraform\". Content: \"The LICENSE file in the Terraform repository at the v1.5.0 tag; it states the project is licensed under the Mozilla Public License 2.0.\" It never quotes. Good.\n\nSecond \"Mozilla Public License Version 2.0\" content \"Official Mozilla page for MPL 2.0, the license that Terraform v1.5.0's LICENSE file identifies.\" URL.\n\nCould include raw content URL: \"https://raw.githubusercontent.com",
+      "time": "2026-12-27T23:08:35.591619053-03:00",
+      "sub_id": "f2",
+      "part": "Version 1.5 license text"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "releases.hashicorp.com/terraform/1.6.0/ (directory index) confident exists. It might list terraform_1.6.0 files and release date? Not date? It lists files. Not as useful.\n\nCould include \"Terraform 1.6.0 release notes\" on developer.hashicorp.com? URL maybe https://developer.hashicorp.com/terraform/enterprise/releases/1.6.x? no.\n\nMaybe \"Terraform v1.6.0\" GitHub release page enough. Need answer exactly JSON. Let's craft with one finding. But \"Most of what you name must be pages not in this list\" — one finding not in list qualifies. \"up to three; fewer or none is right\". Good.\n\nNeed if page URL is exact: https://github.com/hashicorp/terraform/releases/tag/v1.6.0. Content: \"GitHub release page for Terraform v1.6.0, likely showing the release date and release notes; useful for establishing the first Terraform release after HashiCorp's BUSL adoption.\" Good. Don't claim quote.\n\nReturn JSON.",
+      "time": "2026-12-27T23:08:35.602284155-03:00",
+      "sub_id": "f3",
+      "part": "First BSL release boundary"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 1 URL",
+      "time": "2026-12-27T23:08:35.766752222-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:35.766794963-03:00",
+      "url": "https://github.com/hashicorp/terraform/releases/tag/v1.6.0",
+      "sub_id": "f3",
+      "line": "read github.com"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:35.812077182-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — 0 URLs · 0:04"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:35.906744452-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — 0 URLs · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "/hashicorp/terraform/v1.5.0/LICENSE\" title \"terraform/v1.5.0/LICENSE\". That is likely. But maybe \"github hashicorp terraform v1.5.0 LICENSE\" direct raw is strongest. The blob page also loads. Use blob only.\n\nNeed exact JSON. no markdown.",
+      "time": "2026-12-27T23:08:36.329002278-03:00",
+      "sub_id": "f2",
+      "part": "Version 1.5 license text"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 2 URLs",
+      "time": "2026-12-27T23:08:36.329113889-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:36.329156871-03:00",
+      "url": "https://www.mozilla.org/en-US/MPL/2.0/",
+      "sub_id": "f2",
+      "line": "read www.mozilla.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:36.329205147-03:00",
+      "url": "https://github.com/hashicorp/terraform/blob/v1.5.0/LICENSE",
+      "sub_id": "f2",
+      "line": "read github.com"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "leases/tag/v1.5.7 — exists likely.\n\nMaybe better a HashiCorp support article \"Terraform license FAQ\" not.\n\nCould name Linux Foundation blog \"OpenTofu\" maybe not.\n\nNeed content descriptive relevance. Ensure JSON exactly.",
+      "time": "2026-12-27T23:08:36.590042517-03:00",
+      "sub_id": "f1",
+      "part": "Prior versions MPL status"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T23:08:36.642165534-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:36.642252629-03:00",
+      "url": "https://github.com/hashicorp/terraform/releases/tag/v1.5.7",
+      "sub_id": "f1",
+      "line": "read github.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:36.642259449-03:00",
+      "url": "https://www.hashicorp.com/blog/terraform-1-5-improves-productivity-and-reliability",
+      "sub_id": "f1",
+      "line": "read www.hashicorp.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:36.642313121-03:00",
+      "url": "https://opentofu.org/faq/",
+      "sub_id": "f1",
+      "line": "read opentofu.org"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:37.796460092-03:00",
+      "url": "https://github.com/hashicorp/terraform/releases/tag/v1.6.0",
+      "sub_id": "f3",
+      "line": "✓ github.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:37.796469069-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Release v1.6.0 · hashicorp/terraform · GitHub",
+      "time": "2026-12-27T23:08:37.796469801-03:00",
+      "url": "https://github.com/hashicorp/terraform/releases/tag/v1.6.0",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:37.796470502-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:37.796472015-03:00",
+      "sub_id": "f3",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:38.705673955-03:00",
+      "url": "https://github.com/hashicorp/terraform/blob/v1.5.0/LICENSE",
+      "sub_id": "f2",
+      "line": "✓ github.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:38.70567667-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "terraform/LICENSE at v1.5.0 · hashicorp/terraform · GitHub",
+      "time": "2026-12-27T23:08:38.705676841-03:00",
+      "url": "https://github.com/hashicorp/terraform/blob/v1.5.0/LICENSE",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:38.705677001-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:38.705678464-03:00",
+      "url": "https://www.mozilla.org/en-US/MPL/2.0/",
+      "sub_id": "f2",
+      "line": "✓ www.mozilla.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:38.705679556-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Mozilla Public License, version 2.0",
+      "time": "2026-12-27T23:08:38.705679716-03:00",
+      "url": "https://www.mozilla.org/en-US/MPL/2.0/",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:38.705680177-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:38.705681249-03:00",
+      "sub_id": "f2",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:41.542940028-03:00",
+      "url": "https://www.hashicorp.com/blog/terraform-1-5-improves-productivity-and-reliability",
+      "sub_id": "f1",
+      "line": "✗ 404 dropped"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:41.542941872-03:00",
+      "url": "https://opentofu.org/faq/",
+      "sub_id": "f1",
+      "line": "✓ opentofu.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:41.542945479-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "FAQ | OpenTofu",
+      "time": "2026-12-27T23:08:41.542945589-03:00",
+      "url": "https://opentofu.org/faq/",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:41.542945819-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:41.542946641-03:00",
+      "url": "https://github.com/hashicorp/terraform/releases/tag/v1.5.7",
+      "sub_id": "f1",
+      "line": "✓ github.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:41.542947663-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Release v1.5.7 · hashicorp/terraform · GitHub",
+      "time": "2026-12-27T23:08:41.542947763-03:00",
+      "url": "https://github.com/hashicorp/terraform/releases/tag/v1.5.7",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:41.542947913-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:08:41.542949707-03:00",
+      "sub_id": "f1",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Analyze",
+      "detail": "Synthesizing findings into an answer",
+      "time": "2026-12-27T23:08:41.543030049-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "16 claims, 0 recommendations, 3 conclusions, confidence high; 3 gaps left open",
+      "time": "2026-12-27T23:09:11.273933713-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Verifying claims against sources",
+      "time": "2026-12-27T23:09:11.273936518-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "checking 16 claims and 3 recommendations and conclusions in 4 calls at once",
+      "time": "2026-12-27T23:09:11.301026174-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T23:09:11.301027407-03:00",
+      "part": "claims c1-c15",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 8
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T23:09:11.301027958-03:00",
+      "part": "claims c5-c16",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 8
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T23:09:11.301028048-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 16
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T23:09:11.301028148-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T23:09:15.767067529-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "done",
+        "asked": 16
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T23:09:17.688651863-03:00",
+      "part": "claims c5-c16",
+      "call": {
+        "state": "done",
+        "judged": 8,
+        "asked": 8
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T23:09:19.210691563-03:00",
+      "part": "claims c1-c15",
+      "call": {
+        "state": "done",
+        "judged": 8,
+        "asked": 8
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T23:09:23.112023931-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "done",
+        "judged": 3,
+        "asked": 3
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "16 of 16 claims supported (0 with no located quote); 2 of 3 recommendations and conclusions approved",
+      "time": "2026-12-27T23:09:23.133992531-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Revising 1 statements the check did not approve",
+      "time": "2026-12-27T23:09:23.134000957-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "1 of 1 revisions approved",
+      "time": "2026-12-27T23:09:27.111703379-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Summarize",
+      "detail": "Writing the report",
+      "time": "2026-12-27T23:09:27.11348605-03:00"
+    },
+    {
+      "type": "report",
+      "phase": "Report",
+      "detail": "Research complete",
+      "time": "2026-12-27T23:09:45.269363381-03:00"
+    }
+  ]
+}

@@ -1,0 +1,2977 @@
+{
+  "version": "1",
+  "question": "In which Node.js versions was native fetch enabled by default, marked stable, and when was require(esm) enabled by default?",
+  "title": "Node.js native fetch and require(esm) versions",
+  "timestamp": "2026-12-28T01:03:43.478335378-03:00",
+  "depth": "standard",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "provider": "openrouter.ai",
+  "served_by": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "confidence": "high",
+  "tokens": 147857,
+  "cost_usd": 0.00614546,
+  "sources": 18,
+  "executive_summary": "- Native fetch was enabled by default, while experimental, in Node.js v18.0.0.\n- Native fetch was marked stable in Node.js v21.0.0.\n- require(esm) was enabled by default in Node.js v23.0.0, v22.12.0 and v20.19.0.",
+  "report": "## Answer\n\n- Native fetch was enabled by default, while experimental, in Node.js v18.0.0.\n- Native fetch was marked stable in Node.js v21.0.0.\n- require(esm) was enabled by default in Node.js v23.0.0, v22.12.0 and v20.19.0.\n\n## Two separate milestones: on by default, then stable\n\nA Node.js API can be available without a command-line flag while still carrying an experimental stability label. Global `fetch` followed that path. It was first added in Node.js v17.5.0 and v16.15.0, [according to the global-objects documentation](https://nodejs.org/api/globals.html#fetch), where the `--experimental-fetch` flag was still needed. The [v18.0.0 release notes](https://nodejs.org/en/blog/release/v18.0.0) then describe an experimental fetch API available on the global scope by default, based on undici, and note that it could be turned off with `--no-experimental-fetch`. The documentation’s version history records the same transition more compactly: in v18.0.0, fetch was “No longer behind `--experimental-fetch` CLI flag” ([globals documentation](https://nodejs.org/api/globals.html#fetch)). The [v18 announcement](https://nodejs.org/en/blog/announcements/v18-release-announce) likewise calls it an experimental global API, showing that default availability did not mean the API had been declared stable.\n\nStability arrived separately. The [Node.js 21.0.0 release notes](https://github.com/nodejs/node/releases/tag/v21.0.0) list the change “promote fetch/webstreams from experimental to stable,” and the [v21 announcement](https://nodejs.org/en/blog/announcements/v21-release-announce) says fetch and Web Streams were marked stable, affecting `WebStreams`, `FormData`, `Headers`, `Request`, `Response` and `fetch`. The accompanying [v21 documentation](https://nodejs.org/docs/latest-v21.x/api/globals.html#fetch) gives `fetch` the label “Stability: 2 - Stable.” Thus the version history distinguishes the release that removed the need for an experimental flag from the later release that changed the stability classification.\n\n## One feature, three release lines\n\nSupport for loading native ES modules with `require()` was staggered across Node.js’s release lines. The [Node.js 23.0.0 release notes](https://nodejs.org/en/blog/release/v23.0.0) explain that the capability had been available on v20.x and v22.x behind `--experimental-require-module`; on v23.x it was enabled by default. That release was dated 2024-10-16. Enablement later reached the other lines in minor releases: [Node.js 22.12.0](https://nodejs.org/en/blog/release/v22.12.0), dated 2024-12-03, made it no longer subject to the flag on v22.x, and [Node.js 20.19.0](https://nodejs.org/en/blog/release/v20.19.0) made it no longer subject to a flag on v20.x.\n\n| Release line | First release with `require(esm)` enabled by default |\n|---|---|\n| v23.x | [v23.0.0](https://nodejs.org/en/blog/release/v23.0.0) |\n| v22.x | [v22.12.0](https://nodejs.org/en/blog/release/v22.12.0) |\n| v20.x | [v20.19.0](https://nodejs.org/en/blog/release/v20.19.0) |\n\nThe practical consequence is that “Node.js supports `require(esm)` by default” is line-specific. The v23 change occurred at the beginning of that major line, while on v22 and v20 it is tied to particular later minor versions. The v22.12.0 notes link the change back to the earlier situation on both v22 and v23: support had existed on the older lines only behind the experimental flag, while v23 already had it by default ([v22.12.0 release notes](https://nodejs.org/en/blog/release/v22.12.0)). The v20.19.0 notes describe the same pattern for v20, recording that it was the release in which the flag ceased to be required on that line ([v20.19.0 release notes](https://nodejs.org/en/blog/release/v20.19.0)).\n\nFor fetch, the two milestones therefore belong to different major releases: default availability came first and the stable label came later. For `require(esm)`, the sourced milestone is default enablement, and it is distributed across three release lines rather than concentrated in one major release.",
+  "pdf_pages": 2,
+  "replay": false,
+  "analysis": {
+    "answer": "Native fetch was enabled by default in Node.js 18.0.0, initially as an experimental API, and was marked stable in Node.js 21.0.0. require(esm) was enabled by default in Node.js 23.0.0 for v23.x; it was then enabled by default in v22.12.0 for v22.x and in v20.19.0 for v20.x.",
+    "topics": null,
+    "gaps": [],
+    "confidence": "high",
+    "follow_up": [],
+    "interpretation": "The question asks three factual milestones: the Node.js release(s) that made the global native fetch API available by default without an experimental flag, the release that marked fetch stable, and the release(s) or dates when require(esm) became enabled by default. Because require(esm) was enabled on different release lines at different times, the answer distinguishes the v23.x, v22.x and v20.x releases.",
+    "claims": [
+      {
+        "id": "c1",
+        "claim": "The global fetch API was added in Node.js v17.5.0 and v16.15.0.",
+        "option": "Native fetch",
+        "criterion": "Introduction",
+        "scope": "Node.js v17.5.0 and v16.15.0",
+        "sources": [
+          "https://nodejs.org/api/globals.html#fetch"
+        ],
+        "refs": [
+          "2.346"
+        ],
+        "status": "supported",
+        "note": "The cited Node.js globals documentation, under the `fetch` section, lists the global as added in both v17.5.0 and v16.15.0."
+      },
+      {
+        "id": "c2",
+        "claim": "Node.js 18.0.0 made an experimental fetch API available on the global scope by default.",
+        "option": "Native fetch",
+        "criterion": "Default enablement",
+        "scope": "Node.js 18.0.0",
+        "sources": [
+          "https://nodejs.org/en/blog/release/v18.0.0",
+          "https://nodejs.org/en/blog/announcements/v18-release-announce",
+          "https://github.com/nodejs/node/releases/tag/v18.0.0"
+        ],
+        "refs": [
+          "1.14",
+          "3.13",
+          "4.40"
+        ],
+        "status": "supported",
+        "note": "The Node.js 18.0.0 release notes directly state that the experimental fetch API was available globally by default."
+      },
+      {
+        "id": "c3",
+        "claim": "In Node.js 18.0.0, fetch was no longer behind the --experimental-fetch CLI flag.",
+        "option": "Native fetch",
+        "criterion": "Default enablement",
+        "scope": "Node.js 18.0.0 and later documentation histories",
+        "sources": [
+          "https://nodejs.org/api/globals.html#fetch",
+          "https://nodejs.org/docs/latest-v21.x/api/globals.html#fetch",
+          "https://nodejs.org/docs/latest-v20.x/api/globals.html#fetch"
+        ],
+        "refs": [
+          "2.347",
+          "8.303",
+          "18.304"
+        ],
+        "status": "supported",
+        "note": "The fetch history table states that in v18.0.0 fetch was no longer behind the --experimental-fetch CLI flag."
+      },
+      {
+        "id": "c4",
+        "claim": "In Node.js 18.0.0 the default fetch API could be disabled with the --no-experimental-fetch command-line flag.",
+        "option": "Native fetch",
+        "criterion": "Disablement",
+        "scope": "Node.js 18.0.0",
+        "sources": [
+          "https://nodejs.org/en/blog/release/v18.0.0",
+          "https://nodejs.org/en/blog/announcements/v18-release-announce",
+          "https://github.com/nodejs/node/releases/tag/v18.0.0"
+        ],
+        "refs": [
+          "1.18",
+          "3.20",
+          "4.43"
+        ],
+        "status": "supported",
+        "note": "The Node.js 18.0.0 release notes say the fetch API was enabled by default and could be disabled with --no-experimental-fetch."
+      },
+      {
+        "id": "c5",
+        "claim": "Node.js 21.0.0's release notes include the change promoting fetch/webstreams from experimental to stable.",
+        "option": "Native fetch",
+        "criterion": "Stability",
+        "scope": "Node.js 21.0.0",
+        "sources": [
+          "https://github.com/nodejs/node/releases/tag/v21.0.0",
+          "https://nodejs.org/en/blog/announcements/v21-release-announce",
+          "https://nodejs.org/en/blog/release/v21.0.0"
+        ],
+        "refs": [
+          "5.27",
+          "6.14",
+          "7.11"
+        ],
+        "status": "supported",
+        "note": "The Node.js 21.0.0 release notes include a listed change promoting fetch/webstreams from experimental to stable."
+      },
+      {
+        "id": "c6",
+        "claim": "The Node.js v21 documentation lists fetch with Stability: 2 - Stable.",
+        "option": "Native fetch",
+        "criterion": "Stability",
+        "scope": "Node.js v21 documentation",
+        "sources": [
+          "https://nodejs.org/docs/latest-v21.x/api/globals.html#fetch"
+        ],
+        "refs": [
+          "8.304"
+        ],
+        "status": "supported",
+        "note": "In the v21 globals documentation (v21.7.3), the paragraph immediately following the `fetch` heading carries the stability marker 'Stability: 2' with the label '- Stable', giving the value 2 as written.",
+        "value": "2"
+      },
+      {
+        "id": "c7",
+        "claim": "Node.js 23.0.0 enabled require(esm) by default for the v23.x line.",
+        "option": "require(esm)",
+        "criterion": "Default enablement",
+        "scope": "Node.js 23.x from 23.0.0",
+        "sources": [
+          "https://nodejs.org/en/blog/release/v23.0.0"
+        ],
+        "refs": [
+          "10.9",
+          "10.11",
+          "10.13"
+        ],
+        "status": "supported",
+        "note": "The Node.js 23.0.0 release announcement states that require(esm), previously behind --experimental-require-module on v20.x/v22.x, is enabled by default on v23.x."
+      },
+      {
+        "id": "c8",
+        "claim": "In v23.x, require(esm) remained experimental and emitted an experimental warning when Node.js first encountered a native ES module in require().",
+        "option": "require(esm)",
+        "criterion": "Experimental status",
+        "scope": "Node.js 23.x",
+        "sources": [
+          "https://nodejs.org/en/blog/release/v23.0.0"
+        ],
+        "refs": [
+          "10.13"
+        ],
+        "status": "partial",
+        "note": "The v23.0.0 release notes support the experimental status and the first-encounter warning on v23.x, but the later 22.12.0 release notes record that on v23.x the warning is not emitted when require() comes from a path containing node_modules (commit 'do not warn when require(esm) comes from node_modules'), so the claim's unqualified statement does not cover all v23.x behaviour."
+      },
+      {
+        "id": "c9",
+        "claim": "Node.js 23.0.0 was released on 2024-10-16.",
+        "option": "require(esm)",
+        "criterion": "Release date",
+        "scope": "Node.js 23.0.0",
+        "sources": [
+          "https://nodejs.org/en/blog/release/v23.0.0"
+        ],
+        "refs": [
+          "10.6"
+        ],
+        "status": "supported",
+        "note": "The official Node.js 23.0.0 release page is dated 2024-10-16."
+      },
+      {
+        "id": "c10",
+        "claim": "Node.js 22.12.0 made require(esm) no longer behind the --experimental-require-module flag on v22.x.",
+        "option": "require(esm)",
+        "criterion": "Default enablement",
+        "scope": "Node.js 22.x from 22.12.0",
+        "sources": [
+          "https://nodejs.org/en/blog/release/v22.12.0",
+          "https://github.com/nodejs/node/releases/tag/v22.12.0"
+        ],
+        "refs": [
+          "9.10",
+          "12.26"
+        ],
+        "status": "supported",
+        "note": "Both the nodejs.org release blog and the GitHub release for v22.12.0 state that require(esm), previously under --experimental-require-module on v20.x and v22.x, is no longer behind a flag on v22.x as of this release."
+      },
+      {
+        "id": "c11",
+        "claim": "Node.js 22.12.0 was released on 2024-12-03.",
+        "option": "require(esm)",
+        "criterion": "Release date",
+        "scope": "Node.js 22.12.0",
+        "sources": [
+          "https://nodejs.org/en/blog/release/v22.12.0"
+        ],
+        "refs": [
+          "9.6"
+        ],
+        "status": "supported",
+        "note": "The Node.js v22.12.0 release page gives the release date as 2024-12-03 for version 22.12.0 (LTS)."
+      },
+      {
+        "id": "c12",
+        "claim": "Node.js 20.19.0 made require(esm) no longer behind a flag on v20.x.",
+        "option": "require(esm)",
+        "criterion": "Default enablement",
+        "scope": "Node.js 20.x from 20.19.0",
+        "sources": [
+          "https://nodejs.org/en/blog/release/v20.19.0",
+          "https://github.com/nodejs/node/releases/tag/v20.19.0"
+        ],
+        "refs": [
+          "13.11",
+          "14.31"
+        ],
+        "status": "supported",
+        "note": "The Node.js 20.19.0 release notes state that require(esm), previously behind --experimental-require-module on v20.x, was no longer behind a flag on v20.x in that release."
+      }
+    ],
+    "conclusions": [
+      {
+        "statement": "Native fetch was enabled by default, while experimental, in Node.js v18.0.0.",
+        "claims": [
+          "c2",
+          "c3"
+        ]
+      },
+      {
+        "statement": "Native fetch was marked stable in Node.js v21.0.0.",
+        "claims": [
+          "c5",
+          "c6"
+        ]
+      },
+      {
+        "statement": "require(esm) was enabled by default in Node.js v23.0.0, v22.12.0 and v20.19.0.",
+        "claims": [
+          "c7",
+          "c10",
+          "c12"
+        ]
+      }
+    ],
+    "labels": {
+      "answer": "Answer",
+      "computed": "Key figures",
+      "contradicted": "contradicted",
+      "disputed": "disputed",
+      "does_not_follow": "does not follow from its claims",
+      "figure": "Figure",
+      "formula": "Formula",
+      "inputs": "Inputs",
+      "insufficient": "insufficient",
+      "limits_notice": "Some parts of the question remain unresolved; see the limits below.",
+      "no_approval_evidence": "The sources found do not support a firm answer.",
+      "no_approval_no_sources": "No sources could be found to answer this.",
+      "no_approval_unchecked": "These conclusions could not be checked against the sources.",
+      "no_conclusion": "No conclusion could be drawn from the sources.",
+      "not_established": "Not confirmed by the sources",
+      "not_shown": "Not shown, for want of a confirmed figure",
+      "partial": "partial",
+      "supported_facts": "What the sources do support",
+      "unsourced": "unsourced",
+      "value": "Value"
+    }
+  },
+  "fact_check": {
+    "verified": [
+      {
+        "claim": "The global fetch API was added in Node.js v17.5.0 and v16.15.0.",
+        "verified": true,
+        "evidence": "The cited Node.js globals documentation, under the `fetch` section, lists the global as added in both v17.5.0 and v16.15.0."
+      },
+      {
+        "claim": "Node.js 18.0.0 made an experimental fetch API available on the global scope by default.",
+        "verified": true,
+        "evidence": "The Node.js 18.0.0 release notes directly state that the experimental fetch API was available globally by default."
+      },
+      {
+        "claim": "In Node.js 18.0.0, fetch was no longer behind the --experimental-fetch CLI flag.",
+        "verified": true,
+        "evidence": "The fetch history table states that in v18.0.0 fetch was no longer behind the --experimental-fetch CLI flag."
+      },
+      {
+        "claim": "In Node.js 18.0.0 the default fetch API could be disabled with the --no-experimental-fetch command-line flag.",
+        "verified": true,
+        "evidence": "The Node.js 18.0.0 release notes say the fetch API was enabled by default and could be disabled with --no-experimental-fetch."
+      },
+      {
+        "claim": "Node.js 21.0.0's release notes include the change promoting fetch/webstreams from experimental to stable.",
+        "verified": true,
+        "evidence": "The Node.js 21.0.0 release notes include a listed change promoting fetch/webstreams from experimental to stable."
+      },
+      {
+        "claim": "The Node.js v21 documentation lists fetch with Stability: 2 - Stable.",
+        "verified": true,
+        "evidence": "In the v21 globals documentation (v21.7.3), the paragraph immediately following the `fetch` heading carries the stability marker 'Stability: 2' with the label '- Stable', giving the value 2 as written."
+      },
+      {
+        "claim": "Node.js 23.0.0 enabled require(esm) by default for the v23.x line.",
+        "verified": true,
+        "evidence": "The Node.js 23.0.0 release announcement states that require(esm), previously behind --experimental-require-module on v20.x/v22.x, is enabled by default on v23.x."
+      },
+      {
+        "claim": "In v23.x, require(esm) remained experimental and emitted an experimental warning when Node.js first encountered a native ES module in require().",
+        "verified": false,
+        "evidence": "partial: The v23.0.0 release notes support the experimental status and the first-encounter warning on v23.x, but the later 22.12.0 release notes record that on v23.x the warning is not emitted when require() comes from a path containing node_modules (commit 'do not warn when require(esm) comes from node_modules'), so the claim's unqualified statement does not cover all v23.x behaviour."
+      },
+      {
+        "claim": "Node.js 23.0.0 was released on 2024-10-16.",
+        "verified": true,
+        "evidence": "The official Node.js 23.0.0 release page is dated 2024-10-16."
+      },
+      {
+        "claim": "Node.js 22.12.0 made require(esm) no longer behind the --experimental-require-module flag on v22.x.",
+        "verified": true,
+        "evidence": "Both the nodejs.org release blog and the GitHub release for v22.12.0 state that require(esm), previously under --experimental-require-module on v20.x and v22.x, is no longer behind a flag on v22.x as of this release."
+      },
+      {
+        "claim": "Node.js 22.12.0 was released on 2024-12-03.",
+        "verified": true,
+        "evidence": "The Node.js v22.12.0 release page gives the release date as 2024-12-03 for version 22.12.0 (LTS)."
+      },
+      {
+        "claim": "Node.js 20.19.0 made require(esm) no longer behind a flag on v20.x.",
+        "verified": true,
+        "evidence": "The Node.js 20.19.0 release notes state that require(esm), previously behind --experimental-require-module on v20.x, was no longer behind a flag on v20.x in that release."
+      }
+    ],
+    "unverified": null,
+    "contradictions": null,
+    "verdicts": [
+      {
+        "id": "c6",
+        "status": "supported",
+        "reason": "In the v21 globals documentation (v21.7.3), the paragraph immediately following the `fetch` heading carries the stability marker 'Stability: 2' with the label '- Stable', giving the value 2 as written.",
+        "evidence": [
+          {
+            "source": "https://nodejs.org/docs/latest-v21.x/api/globals.html#fetch",
+            "quote": "[Stability: 2](https://nodejs.org/docs/latest-v21.x/api/documentation.html#stability-index)"
+          },
+          {
+            "source": "https://nodejs.org/docs/latest-v21.x/api/globals.html#fetch",
+            "quote": "- Stable"
+          }
+        ]
+      },
+      {
+        "id": "c7",
+        "status": "supported",
+        "reason": "The Node.js 23.0.0 release announcement states that require(esm), previously behind --experimental-require-module on v20.x/v22.x, is enabled by default on v23.x.",
+        "evidence": [
+          {
+            "source": "https://nodejs.org/en/blog/release/v23.0.0",
+            "quote": "In v23.x, this feature is now enabled by default."
+          },
+          {
+            "source": "https://nodejs.org/en/blog/release/v23.0.0",
+            "quote": "Enabling `require(esm)` by default for Node.js applications"
+          }
+        ]
+      },
+      {
+        "id": "c8",
+        "status": "partial",
+        "reason": "The v23.0.0 release notes support the experimental status and the first-encounter warning on v23.x, but the later 22.12.0 release notes record that on v23.x the warning is not emitted when require() comes from a path containing node_modules (commit 'do not warn when require(esm) comes from node_modules'), so the claim's unqualified statement does not cover all v23.x behaviour.",
+        "evidence": [
+          {
+            "source": "https://nodejs.org/en/blog/release/v23.0.0",
+            "quote": "This feature is still experimental, and we are looking for user feedback to make more final tweaks before fully stabilizing it."
+          },
+          {
+            "source": "https://nodejs.org/en/blog/release/v23.0.0",
+            "quote": "For this reason, on v23.x, when the Node.js instance encounters a native ES module in `require()` for the first time, it will emit an experimental warning."
+          },
+          {
+            "source": "https://nodejs.org/en/blog/release/v22.12.0",
+            "quote": "For this reason, on v23.x, when the Node.js instance encounters a native ES module in require() for the first time, it will emit an experimental warning unless `require()` comes from a path that contains `node_modules`."
+          }
+        ]
+      },
+      {
+        "id": "c9",
+        "status": "supported",
+        "reason": "The official Node.js 23.0.0 release page is dated 2024-10-16.",
+        "evidence": [
+          {
+            "source": "https://nodejs.org/en/blog/release/v23.0.0",
+            "quote": "2024-10-16, Version 23.0.0 (Current), @RafaelGSS"
+          }
+        ]
+      },
+      {
+        "id": "c10",
+        "status": "supported",
+        "reason": "Both the nodejs.org release blog and the GitHub release for v22.12.0 state that require(esm), previously under --experimental-require-module on v20.x and v22.x, is no longer behind a flag on v22.x as of this release.",
+        "evidence": [
+          {
+            "source": "https://nodejs.org/en/blog/release/v22.12.0",
+            "quote": "In this release, it is now no longer behind a flag on v22.x."
+          },
+          {
+            "source": "https://github.com/nodejs/node/releases/tag/v22.12.0",
+            "quote": "In this release, it is now no longer behind a flag on v22.x."
+          }
+        ]
+      },
+      {
+        "id": "c11",
+        "status": "supported",
+        "reason": "The Node.js v22.12.0 release page gives the release date as 2024-12-03 for version 22.12.0 (LTS).",
+        "evidence": [
+          {
+            "source": "https://nodejs.org/en/blog/release/v22.12.0",
+            "quote": "2024-12-03, Version 22.12.0 'Jod' (LTS), @ruyadorno"
+          }
+        ]
+      },
+      {
+        "id": "c1",
+        "status": "supported",
+        "reason": "The cited Node.js globals documentation, under the `fetch` section, lists the global as added in both v17.5.0 and v16.15.0.",
+        "evidence": [
+          {
+            "source": "https://nodejs.org/api/globals.html#fetch",
+            "quote": "Added in: v17.5.0, v16.15.0History"
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "status": "supported",
+        "reason": "The fetch history table states that in v18.0.0 fetch was no longer behind the --experimental-fetch CLI flag.",
+        "evidence": [
+          {
+            "source": "https://nodejs.org/api/globals.html#fetch",
+            "quote": "| v18.0.0 | No longer behind `--experimental-fetch` CLI flag. |"
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "status": "supported",
+        "reason": "The Node.js 18.0.0 release notes directly state that the experimental fetch API was available globally by default.",
+        "evidence": [
+          {
+            "source": "https://nodejs.org/en/blog/release/v18.0.0",
+            "quote": "An experimental fetch API is available on the global scope by default."
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "status": "supported",
+        "reason": "The Node.js 18.0.0 release notes say the fetch API was enabled by default and could be disabled with --no-experimental-fetch.",
+        "evidence": [
+          {
+            "source": "https://nodejs.org/en/blog/release/v18.0.0",
+            "quote": "An experimental fetch API is available on the global scope by default."
+          },
+          {
+            "source": "https://nodejs.org/en/blog/release/v18.0.0",
+            "quote": "Disable this API with the `--no-experimental-fetch` command-line flag."
+          }
+        ]
+      },
+      {
+        "id": "c5",
+        "status": "supported",
+        "reason": "The Node.js 21.0.0 release notes include a listed change promoting fetch/webstreams from experimental to stable.",
+        "evidence": [
+          {
+            "source": "https://nodejs.org/en/blog/release/v21.0.0",
+            "quote": "**doc**: promote fetch/webstreams from experimental to stable (Steven) [#45684]"
+          }
+        ]
+      },
+      {
+        "id": "c12",
+        "status": "supported",
+        "reason": "The Node.js 20.19.0 release notes state that require(esm), previously behind --experimental-require-module on v20.x, was no longer behind a flag on v20.x in that release.",
+        "evidence": [
+          {
+            "source": "https://nodejs.org/en/blog/release/v20.19.0",
+            "quote": "Support for loading native ES modules using require() had been available on v20.x under the command line flag --experimental-require-module, and available by default on v22.x and v23.x."
+          },
+          {
+            "source": "https://nodejs.org/en/blog/release/v20.19.0",
+            "quote": "In this release, it is now no longer behind a flag on v20.x."
+          }
+        ]
+      }
+    ],
+    "inferences": [
+      {
+        "id": "k1",
+        "follows": true,
+        "reason": "Premise c2 establishes that Node.js 18.0.0 made the fetch API available on the global scope by default and characterizes it as experimental; premise c3 confirms it was no longer behind the --experimental-fetch flag in that version. Together they support the conclusion that native fetch was enabled by default while experimental in v18.0.0."
+      },
+      {
+        "id": "k2",
+        "follows": true,
+        "reason": "Premise c5 states that Node.js 21.0.0's release notes include promoting fetch/webstreams from experimental to stable, and premise c6 states that the v21 documentation lists fetch as Stability: 2 - Stable. These directly support the conclusion that fetch was marked stable in v21.0.0."
+      },
+      {
+        "id": "k3",
+        "follows": true,
+        "reason": "Premise c7 says v23.x enabled require(esm) by default from 23.0.0; c10 says 22.12.0 made it no longer behind the --experimental-require-module flag on v22.x; and c12 says 20.19.0 made it no longer behind a flag on v20.x. Being no longer behind a flag means it is available by default in those releases, so the conclusion follows for all three versions."
+      }
+    ]
+  },
+  "citations": [
+    {
+      "query": "Node.js native fetch enabled by default experimental",
+      "title": "Release 2022-04-19, Version 18.0.0 (Current), @BethGriggs · nodejs/node · GitHub",
+      "url": "https://github.com/nodejs/node/releases/tag/v18.0.0",
+      "confidence": "",
+      "status": "ok",
+      "domain": "github.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js fetch stable v20 backport",
+      "title": "Release 2023-11-22, Version 20.10.0 'Iron' (LTS), @targos · nodejs/node · GitHub",
+      "url": "https://github.com/nodejs/node/releases/tag/v20.10.0",
+      "confidence": "",
+      "status": "ok",
+      "domain": "github.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js 20.19.0 require(esm) enabled by default",
+      "title": "Release 2025-03-13, Version 20.19.0 'Iron' (LTS), @marco-ippolito · nodejs/node · GitHub",
+      "url": "https://github.com/nodejs/node/releases/tag/v20.19.0",
+      "confidence": "",
+      "status": "ok",
+      "domain": "github.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js fetch marked stable release version",
+      "title": "Release 2023-10-17, Version 21.0.0 (Current), @RafaelGSS and @targos · nodejs/node · GitHub",
+      "url": "https://github.com/nodejs/node/releases/tag/v21.0.0",
+      "confidence": "",
+      "status": "ok",
+      "domain": "github.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js require(esm) enabled by default release notes",
+      "title": "Release 2024-12-03, Version 22.12.0 'Jod' (LTS), @ruyadorno · nodejs/node · GitHub",
+      "url": "https://github.com/nodejs/node/releases/tag/v22.12.0",
+      "confidence": "",
+      "status": "ok",
+      "domain": "github.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js native fetch enabled by default version",
+      "title": "Global objects | Node.js v26.15.1 Documentation",
+      "url": "https://nodejs.org/api/globals.html#fetch",
+      "confidence": "",
+      "status": "ok",
+      "domain": "nodejs.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js fetch stable v20 backport",
+      "title": "Global objects | Node.js v20.20.2 Documentation",
+      "url": "https://nodejs.org/docs/latest-v20.x/api/globals.html#fetch",
+      "confidence": "",
+      "status": "ok",
+      "domain": "nodejs.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js 20.19.0 require(esm) enabled by default",
+      "title": "Modules: CommonJS modules | Node.js v20.20.2 Documentation",
+      "url": "https://nodejs.org/docs/latest-v20.x/api/modules.html#loading-ecmascript-modules-using-require",
+      "confidence": "",
+      "status": "ok",
+      "domain": "nodejs.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js fetch stable release notes",
+      "title": "Global objects | Node.js v21.7.3 Documentation",
+      "url": "https://nodejs.org/docs/latest-v21.x/api/globals.html#fetch",
+      "confidence": "",
+      "status": "ok",
+      "domain": "nodejs.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js require(esm) enabled by default version",
+      "title": "Modules: CommonJS modules | Node.js v22.24.0 Documentation",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/modules.html#loading-ecmascript-modules-using-require",
+      "confidence": "",
+      "status": "ok",
+      "domain": "nodejs.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js native fetch enabled by default experimental",
+      "title": "Node.js — Node.js 18 is now available!",
+      "url": "https://nodejs.org/en/blog/announcements/v18-release-announce",
+      "confidence": "",
+      "status": "ok",
+      "domain": "nodejs.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js fetch marked stable release version",
+      "title": "Node.js — Node.js 21 is now available!",
+      "url": "https://nodejs.org/en/blog/announcements/v21-release-announce",
+      "confidence": "",
+      "status": "ok",
+      "domain": "nodejs.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js native fetch enabled by default version",
+      "title": "Node.js — Node.js 18.0.0 (Current)",
+      "url": "https://nodejs.org/en/blog/release/v18.0.0",
+      "confidence": "",
+      "status": "ok",
+      "domain": "nodejs.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js fetch stable v20 backport",
+      "title": "Node.js — Node.js 20.10.0 (LTS)",
+      "url": "https://nodejs.org/en/blog/release/v20.10.0",
+      "confidence": "",
+      "status": "ok",
+      "domain": "nodejs.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js 20.19.0 require(esm) enabled by default",
+      "title": "Node.js — Node.js 20.19.0 (LTS)",
+      "url": "https://nodejs.org/en/blog/release/v20.19.0",
+      "confidence": "",
+      "status": "ok",
+      "domain": "nodejs.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js fetch stable release notes",
+      "title": "Node.js — Node.js 21.0.0 (Current)",
+      "url": "https://nodejs.org/en/blog/release/v21.0.0",
+      "confidence": "",
+      "status": "ok",
+      "domain": "nodejs.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js require(esm) enabled by default version",
+      "title": "Node.js — Node.js 22.12.0 (LTS)",
+      "url": "https://nodejs.org/en/blog/release/v22.12.0",
+      "confidence": "",
+      "status": "ok",
+      "domain": "nodejs.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Node.js require(esm) enabled by default version",
+      "title": "Node.js — Node.js 23.0.0 (Current)",
+      "url": "https://nodejs.org/en/blog/release/v23.0.0",
+      "confidence": "",
+      "status": "ok",
+      "domain": "nodejs.org",
+      "cited": true,
+      "reader": "firecrawl"
+    }
+  ],
+  "source_clusters": {
+    "claims": [
+      {
+        "id": "c1",
+        "count": 1,
+        "clusters": [
+          "nodejs.org"
+        ]
+      },
+      {
+        "id": "c2",
+        "count": 2,
+        "clusters": [
+          "nodejs.org",
+          "github.com/nodejs"
+        ]
+      },
+      {
+        "id": "c3",
+        "count": 1,
+        "clusters": [
+          "nodejs.org"
+        ]
+      },
+      {
+        "id": "c4",
+        "count": 2,
+        "clusters": [
+          "nodejs.org",
+          "github.com/nodejs"
+        ]
+      },
+      {
+        "id": "c5",
+        "count": 2,
+        "clusters": [
+          "github.com/nodejs",
+          "nodejs.org"
+        ]
+      },
+      {
+        "id": "c6",
+        "count": 1,
+        "clusters": [
+          "nodejs.org"
+        ]
+      },
+      {
+        "id": "c7",
+        "count": 1,
+        "clusters": [
+          "nodejs.org"
+        ]
+      },
+      {
+        "id": "c8",
+        "count": 1,
+        "clusters": [
+          "nodejs.org"
+        ]
+      },
+      {
+        "id": "c9",
+        "count": 1,
+        "clusters": [
+          "nodejs.org"
+        ]
+      },
+      {
+        "id": "c10",
+        "count": 2,
+        "clusters": [
+          "nodejs.org",
+          "github.com/nodejs"
+        ]
+      },
+      {
+        "id": "c11",
+        "count": 1,
+        "clusters": [
+          "nodejs.org"
+        ]
+      },
+      {
+        "id": "c12",
+        "count": 2,
+        "clusters": [
+          "nodejs.org",
+          "github.com/nodejs"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "k1",
+        "count": 2,
+        "clusters": [
+          "nodejs.org",
+          "github.com/nodejs"
+        ]
+      },
+      {
+        "id": "k2",
+        "count": 2,
+        "clusters": [
+          "github.com/nodejs",
+          "nodejs.org"
+        ]
+      },
+      {
+        "id": "k3",
+        "count": 2,
+        "clusters": [
+          "nodejs.org",
+          "github.com/nodejs"
+        ]
+      }
+    ]
+  },
+  "passages": [
+    {
+      "verdict": 0,
+      "page": "https://nodejs.org/docs/latest-v21.x/api/globals.html#fetch",
+      "quote": "[Stability: 2](https://nodejs.org/docs/latest-v21.x/api/documentation.html#stability-index)",
+      "located": true
+    },
+    {
+      "verdict": 0,
+      "page": "https://nodejs.org/docs/latest-v21.x/api/globals.html#fetch",
+      "quote": "- Stable",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://nodejs.org/en/blog/release/v23.0.0",
+      "quote": "In v23.x, this feature is now enabled by default.",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://nodejs.org/en/blog/release/v23.0.0",
+      "quote": "Enabling `require(esm)` by default for Node.js applications",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://nodejs.org/en/blog/release/v23.0.0",
+      "quote": "This feature is still experimental, and we are looking for user feedback to make more final tweaks before fully stabilizing it.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://nodejs.org/en/blog/release/v23.0.0",
+      "quote": "For this reason, on v23.x, when the Node.js instance encounters a native ES module in `require()` for the first time, it will emit an experimental warning.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://nodejs.org/en/blog/release/v22.12.0",
+      "quote": "For this reason, on v23.x, when the Node.js instance encounters a native ES module in require() for the first time, it will emit an experimental warning unless `require()` comes from a path that contains `node_modules`.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://nodejs.org/en/blog/release/v23.0.0",
+      "quote": "2024-10-16, Version 23.0.0 (Current), @RafaelGSS",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://nodejs.org/en/blog/release/v22.12.0",
+      "quote": "In this release, it is now no longer behind a flag on v22.x.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://github.com/nodejs/node/releases/tag/v22.12.0",
+      "quote": "In this release, it is now no longer behind a flag on v22.x.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://nodejs.org/en/blog/release/v22.12.0",
+      "quote": "2024-12-03, Version 22.12.0 'Jod' (LTS), @ruyadorno",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://nodejs.org/api/globals.html#fetch",
+      "quote": "Added in: v17.5.0, v16.15.0History",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://nodejs.org/api/globals.html#fetch",
+      "quote": "| v18.0.0 | No longer behind `--experimental-fetch` CLI flag. |",
+      "located": true
+    },
+    {
+      "verdict": 8,
+      "page": "https://nodejs.org/en/blog/release/v18.0.0",
+      "quote": "An experimental fetch API is available on the global scope by default.",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://nodejs.org/en/blog/release/v18.0.0",
+      "quote": "An experimental fetch API is available on the global scope by default.",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://nodejs.org/en/blog/release/v18.0.0",
+      "quote": "Disable this API with the `--no-experimental-fetch` command-line flag.",
+      "located": true
+    },
+    {
+      "verdict": 10,
+      "page": "https://nodejs.org/en/blog/release/v21.0.0",
+      "quote": "**doc**: promote fetch/webstreams from experimental to stable (Steven) [#45684]",
+      "located": true
+    },
+    {
+      "verdict": 11,
+      "page": "https://nodejs.org/en/blog/release/v20.19.0",
+      "quote": "Support for loading native ES modules using require() had been available on v20.x under the command line flag --experimental-require-module, and available by default on v22.x and v23.x.",
+      "located": true
+    },
+    {
+      "verdict": 11,
+      "page": "https://nodejs.org/en/blog/release/v20.19.0",
+      "quote": "In this release, it is now no longer behind a flag on v20.x.",
+      "located": true
+    }
+  ],
+  "sub_agent_notes": [
+    {
+      "sub_id": "3",
+      "sub_name": "Require(esm) Default Enablement",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "1",
+      "sub_name": "Native Fetch Default Enablement",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "2",
+      "sub_name": "Native Fetch Stability Status",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f2",
+      "sub_name": "fetch stability in v20",
+      "state": "done",
+      "sources": 3,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f1",
+      "sub_name": "require(esm) v20.19.0 default",
+      "state": "done",
+      "sources": 3,
+      "progress": 100,
+      "last_line": "complete"
+    }
+  ],
+  "stages": [
+    {
+      "name": "Plan",
+      "wall_ms": 6689,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 3676,
+      "input_tokens": 813,
+      "output_tokens": 731,
+      "reasoning_tokens": 499,
+      "wasted_tokens": 0,
+      "cost_usd": 8.936000000000001e-05,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Research",
+      "wall_ms": 18689,
+      "model_calls": 6,
+      "attempts": 6,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 28132,
+      "input_tokens": 2437,
+      "output_tokens": 7604,
+      "reasoning_tokens": 6405,
+      "cached_tokens": 256,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0008091400000000001,
+      "searches": 6,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Follow-ups",
+      "wall_ms": 17937,
+      "model_calls": 3,
+      "attempts": 3,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 16163,
+      "input_tokens": 19320,
+      "output_tokens": 3746,
+      "reasoning_tokens": 3219,
+      "cached_tokens": 512,
+      "wasted_tokens": 0,
+      "cost_usd": 0.000761,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Analyze",
+      "wall_ms": 32108,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 32099,
+      "input_tokens": 20059,
+      "output_tokens": 8611,
+      "reasoning_tokens": 6414,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0012622800000000002,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Fact-Check",
+      "wall_ms": 27469,
+      "model_calls": 5,
+      "attempts": 5,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 48064,
+      "input_tokens": 48504,
+      "output_tokens": 14015,
+      "reasoning_tokens": 11583,
+      "cached_tokens": 4224,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00237158,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Summarize",
+      "wall_ms": 22641,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 22500,
+      "input_tokens": 16870,
+      "output_tokens": 5147,
+      "reasoning_tokens": 4159,
+      "cached_tokens": 768,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0008521000000000002,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    }
+  ],
+  "timeline": [
+    {
+      "type": "plan",
+      "time": "2026-12-28T01:01:44.631524518-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Plan",
+      "detail": "Planning research scope",
+      "time": "2026-12-28T01:01:44.631569713-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Running sub-agents",
+      "time": "2026-12-28T01:01:44.631570284-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:44.631616602-03:00",
+      "sub_id": "3",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:44.631623866-03:00",
+      "sub_id": "3",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:44.631639345-03:00",
+      "query": "Node.js require(esm) enabled by default version",
+      "terms": [
+        "Node.js",
+        "require(esm)",
+        "enabled by default",
+        "release notes"
+      ],
+      "sub_id": "3",
+      "line": "Searching: Node.js require(esm) enabled by default version"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:44.631641213-03:00",
+      "sub_id": "1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:44.631662052-03:00",
+      "sub_id": "1",
+      "line": "starting"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:44.631691904-03:00",
+      "sub_id": "2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:44.631696553-03:00",
+      "sub_id": "2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:44.631703531-03:00",
+      "query": "Node.js native fetch enabled by default version",
+      "terms": [
+        "Node.js",
+        "native fetch",
+        "enabled by default",
+        "experimental"
+      ],
+      "sub_id": "1",
+      "line": "Searching: Node.js native fetch enabled by default version"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:44.63172623-03:00",
+      "query": "Node.js fetch marked stable release version",
+      "terms": [
+        "Node.js",
+        "fetch",
+        "stable",
+        "release notes"
+      ],
+      "sub_id": "2",
+      "line": "Searching: Node.js fetch marked stable release version"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-28T01:01:44.639094321-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:44.639155918-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-28T01:01:44.64913192-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:44.649202384-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-28T01:01:44.649965431-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:44.650035845-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:45.039533511-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The user asks: Node.js require(esm) enabled by default version. Need source",
+      "time": "2026-12-28T01:01:45.03953832-03:00",
+      "sub_id": "3",
+      "part": "Require(esm) Default Enablement"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:45.046797922-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-28T01:01:45.046799785-03:00",
+      "sub_id": "2",
+      "part": "Native Fetch Stability Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:45.179827377-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-28T01:01:45.179829511-03:00",
+      "sub_id": "1",
+      "part": "Native Fetch Default Enablement"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:45.566165364-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — 0 URLs · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " user asks: Node.js native fetch enabled by default version. Stable fetch enabled by default since Node.js 18.0.0. Let me recall documentation pages.\n\nNode.js v18.0.0 release notes / blog. Also Node.js Global Objects docs fetch. Also nodejs.org API docs.\n\nGood URLs:\n- https://nodejs.org/en/blog/release/v18.0.0 (release announcement)\n- https://nodejs.org/api/globals.html#fetch (fetch global)\n- https://nodejs.org/api/fetch.html (Node.js fetch API docs)\n\nFor \"enabled by default version\" — Node 18.0.0 (April 2022) enabled fetch experimentally by default. Node 21 made it stable. Undici.\n\nGive pages.",
+      "time": "2026-12-28T01:01:45.88656879-03:00",
+      "sub_id": "1",
+      "part": "Native Fetch Default Enablement"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-28T01:01:45.886699198-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:45.886745145-03:00",
+      "url": "https://nodejs.org/api/fetch.html",
+      "sub_id": "1",
+      "line": "read nodejs.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:45.886884754-03:00",
+      "url": "https://nodejs.org/api/globals.html#fetch",
+      "sub_id": "1",
+      "line": "read nodejs.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:45.886931973-03:00",
+      "url": "https://nodejs.org/en/blog/release/v18.0.0",
+      "sub_id": "1",
+      "line": "read nodejs.org"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:46.042410668-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " pages. Node.js 22.12.0 enabled require(esm) by default? Let's recall: require(esm) experimental in Node 22.0.0 behind --experimental-require-module. In Node 22.12.0, require(esm) enabled by default (no flag), still experimental. Node 23? Node 23.0.0 enabled by default too. The question: \"Node.js require(esm) enabled by default version\". Likely answer Node.js v22.12.0 (and v23.0.0). Need accurate URLs.\n\nCandidate pages:\n- Node.js release blog for v22.12.0: https://nodejs.org/en/blog/release/v22.12.0\n- Node.js v22.12.0 documentation modules: https://nodejs.org/docs/latest-v22.x/api/modules.html (contains \"require(esm) is enabled by default\" maybe).\n- Node.js blog \"Node.js 22.12.0\" release.\n- Node.js 23.0.0 release blog: https://nodejs.org/en/blog/release/v23.0.0\n- There's a Node.js blog post \"require(esm) in Node.js 22.12.0\" maybe? Actually there's \"Node.js 22.12.0 (LTS)\" announcement? Let me recall. Node 22.12.0 release blog includes notable changes: require(esm) enabled by default, JSON modules? Also Node.js v22.12.0 \"require(esm) is now enabled by default\". \n\nAnother official",
+      "time": "2026-12-28T01:01:46.042413574-03:00",
+      "sub_id": "3",
+      "part": "Require(esm) Default Enablement"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:46.088184246-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " user asks: \"Node.js fetch marked stable release version\". They want pages about when Node.js fetch API was marked stable. The fetch API in Node.js was experimental for a long time; marked stable in Node.js 21? Actually undici-based fetch became stable in Node.js v21.0.0 (October 2023)? Let me recall: Node.js 18 introduced global fetch experimental. Node.js 21 marked fetch as stable? I believe Node.js v21.0.0 release notes: \"fetch: mark as stable\"? Hmm. Actually Node.js v21.0.0 (2023-10-24) had \"The fetch API is now stable\"? Let me recall. Node.js 21: \"Navigating the release: Node.js 21\" mentions fetch and WebStreams marked stable? I think fetch was marked stable in Node.js v21.0.0. Yes, the Node.js 21 release blog says: \"Fetch API: The Fetch API is now stable\" maybe. Also Node.js v22? I recall Node.js 21 release notes: \"fetch: mark as stable\" perhaps not; there was PR \"fetch: mark as stable\" landed in v21? Let me think: Node.js 18.13? Fetch remained experimental (Stability: 1) in Node 20 docs. Node 21 docs: fetch Stability: 2 - Stable? Actually Node v21 docs list \"fetch\" under \"Stability: 2 - Stable\" maybe. Node.js",
+      "time": "2026-12-28T01:01:46.088186671-03:00",
+      "sub_id": "2",
+      "part": "Native Fetch Stability Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:47.047712772-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " documentation page: https://nodejs.org/api/modules.html#loading-ecmascript-modules-using-require — says \"Added in: v22.12.0, v23.0.0\" maybe. The docs page \"Modules: CommonJS modules\" includes section \"Loading ECMAScript modules using require()\". It has history: v23.0.0, v22.12.0 \"The feature is no longer behind the --experimental-require-module CLI flag.\" Let me recall exact doc: https://nodejs.org/docs/latest-v22.x/api/modules.html#loading-ecmascript-modules-using-require\n\nAlso Node.js v23 release blog: https://nodejs.org/en/blog/release/v23.0.0 says \"require(esm) is now enabled by default\". But 22.12.0 was earlier (Dec 3 2024?) Actually v22.12.0 released 2024-12-03? Yes. v23.0.0 released 2024-10-16 and enabled require(esm) by default? Let's check memory: Node 23.0.0 notable changes: \"require(esm) is enabled by default\" maybe yes. Node 22.12.0 backported? I think v22.12.0 enabled require(esm) by default in LTS. Hmm timeline: --experimental-require-module in 22.0.0 (April 2024). In Node 23.0.0 (Oct 2024), require(esm) enabled by default? I recall Node 23 release notes: \"require(esm) is now enabled by default\" yes. Then Node 22.12.0 (Dec 2024) enabled it by",
+      "time": "2026-12-28T01:01:47.047715868-03:00",
+      "sub_id": "3",
+      "part": "Require(esm) Default Enablement"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:47.079263745-03:00",
+      "url": "https://nodejs.org/en/blog/release/v18.0.0",
+      "sub_id": "1",
+      "line": "✓ nodejs.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:47.079268664-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Node.js — Node.js 18.0.0 (Current)",
+      "time": "2026-12-28T01:01:47.079294253-03:00",
+      "url": "https://nodejs.org/en/blog/release/v18.0.0",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:47.079294533-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:47.079296226-03:00",
+      "url": "https://nodejs.org/api/globals.html#fetch",
+      "sub_id": "1",
+      "line": "✓ nodejs.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:47.079299703-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Global objects | Node.js v26.15.1 Documentation",
+      "time": "2026-12-28T01:01:47.079299813-03:00",
+      "url": "https://nodejs.org/api/globals.html#fetch",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:47.079299913-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:47.079300955-03:00",
+      "url": "https://nodejs.org/api/fetch.html",
+      "sub_id": "1",
+      "line": "✗ 404 dropped"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:47.07930349-03:00",
+      "query": "Node.js native fetch enabled by default experimental",
+      "terms": [
+        "Node.js",
+        "native fetch",
+        "enabled by default",
+        "experimental"
+      ],
+      "sub_id": "1",
+      "line": "Searching: Node.js native fetch enabled by default experimental"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:47.103574247-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " 21 blog \"Introducing Node.js 21\" mentions \"Fetch API is now stable\"?? Hmm.\n\nCould find pages: Node.js v21.0.0 release notes on GitHub (nodejs/node releases/tag/v21.0.0), Node.js 21 release blog (nodejs.org/en/blog/announcements/v21-release-announce), Node.js docs globals fetch page (nodejs.org/api/globals.html#fetch) or the Fetch API docs.\n\nI should return up to three findings with URLs confident exist.\n\nCandidates:\n1. Node.js v21.0.0 release notes: https://github.com/nodejs/node/releases/tag/v21.0.0 — likely mentions \"fetch is now stable\" or \"mark fetch as stable\". Actually release notes list commits, could include \"fetch: mark as stable\". Confident URL exists.\n2. Node.js blog announcement: https://nodejs.org/en/blog/announcements/v21-release-announce — exists? Node.js 21 release announcement \"Node.js 21 is now available!\" URL likely https://nodejs.org/en/blog/announcements/v21-release-announce. I recall nodejs.org blog URLs like https://nodejs.org/en/blog/announcements/v20-release-announce. Yes.\n3. Node.js docs page on Fetch API: https://nodejs.org/api/fetch.html maybe? Is there a dedicated fetch API doc? Node.js API docs have \"Fetch API\" section? There is https://nodejs.org/api/globals.html (globals includes fetch). Also https://nodejs.org/api/",
+      "time": "2026-12-28T01:01:47.103577603-03:00",
+      "sub_id": "2",
+      "part": "Native Fetch Stability Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:47.883856379-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — 0 URLs · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " default in LTS line. So first version enabled by default is v23.0.0 maybe, and v22.12.0 for v22. The question wording likely expects \"22.12.0 (and 23.0.0)\" or \"Node.js 22.12.0\". Let's provide both pages.\n\nNeed exactly JSON with findings. Up to three. Use official nodejs.org pages.\n\nLet's craft:\n1. title \"Node.js v22.12.0 Release\" content mentions release notes for v22.12.0, which enabled require(esm) by default in the v22 LTS line after experimental flag in v22.0.0. URL https://nodejs.org/en/blog/release/v22.12.0\n2. title \"Node.js v23.0.0 Release\" content release notes for v23.0.0, enabled require(esm) by default. URL https://nodejs.org/en/blog/release/v23.0.0\n3. title \"Modules: CommonJS modules | Node.js v22.x Documentation\" content documents loading ECMAScript modules using require(), history notes enabled by default in v22.12.0/v23.0.0. URL https://nodejs.org/docs/latest-v22.x/api/modules.html#loading-ecmascript-modules-using-require\n\nEnsure URL valid. The docs anchor is likely correct. Good.\n\nNo extra text.",
+      "time": "2026-12-28T01:01:48.08710833-03:00",
+      "sub_id": "3",
+      "part": "Require(esm) Default Enablement"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:48.128586553-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "globals.html#fetch. Maybe https://nodejs.org/docs/latest-v21.x/api/globals.html. Hmm.\n\nActually there is a Node.js API doc page \"Fetch API\" maybe at https://nodejs.org/api/fetch.html? Let me recall Node.js docs: There is \"Global objects\" page containing fetch. I think there is an \"Undici\" not exposed. Node 22 docs have https://nodejs.org/api/globals.html#fetch.\n\nMaybe another page: Node.js 21 release blog includes heading \"Fetch API stable\". Let me also consider Node.js v18.0.0 release notes where fetch was introduced experimental. But query asks marked stable release version.\n\nCould answer findings: release notes v21.0.0, blog v21 announcement, and Node.js docs globals. Let me ensure content says relevant.\n\nCheck: Was fetch marked stable in v21? Let me verify by memory: Node.js 21 release notes highlights:\n- Stable fetch: \"The fetch API is now stable\" perhaps? Actually Node.js 21 announcement: \"Navigating Node.js 21\" by Rafael Gonzaga? Node 21 features: \"V8 11.8\", \"fetch and WebStreams are now stable\"? I remember Node.js 21: \"WebStreams and fetch are now stable\" possibly. Wait WebStreams became stable later? In Node 21? Hmm.\n\nNode.js 21.0.0 changelog: Notable changes: \"The Fetch API is now stable\" maybe. Actually Node v21.0.0 release post:",
+      "time": "2026-12-28T01:01:48.128588967-03:00",
+      "sub_id": "2",
+      "part": "Native Fetch Stability Status"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-28T01:01:48.456953456-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:48.456988683-03:00",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/modules.html#loading-ecmascript-modules-using-require",
+      "sub_id": "3",
+      "line": "read nodejs.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:48.457011191-03:00",
+      "url": "https://nodejs.org/en/blog/release/v22.12.0",
+      "sub_id": "3",
+      "line": "read nodejs.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:48.457056628-03:00",
+      "url": "https://nodejs.org/en/blog/release/v23.0.0",
+      "sub_id": "3",
+      "line": "read nodejs.org"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:49.04813351-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — 0 URLs · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " \"Navigating Node.js 21\" says: \"Fetch: The fetch API is now stable, following the stabilization of undici in Node.js 20?\" Not sure.\n\nLet me recall Node 22 release: \"require(esm)\" etc. Fetch stable happened in Node 21? Search memory from Node docs: Node v20 docs globals fetch stability: 1 - Experimental. Node v21 docs? fetch: \"Stability: 2 - Stable. Added in: v18.0.0\"? Hmm, I think yes. There was PR #50209 \"fetch: mark as stable\" or similar in Sept 2023, landed in v21. Yes.\n\nSo final JSON with 3 findings. Ensure no other text. URLs exact.\n\n1. https://github.com/nodejs/node/releases/tag/v21.0.0\n2. https://nodejs.org/en/blog/announcements/v21-release-announce\n3. https://nodejs.org/api/globals.html#fetch or https://nodejs.org/docs/latest-v21.x/api/globals.html#fetch — maybe specific version doc page. Use https://nodejs.org/docs/latest-v21.x/api/globals.html (exists?). Node docs version URLs: https://nodejs.org/docs/latest-v21.x/api/globals.html yes I think. Could use current https://nodejs.org/api/globals.html#fetch to describe stability.\n\nMaybe better third: Node.js 21.0.0 changelog? Same as release notes. Or \"Node.js 21 is now available\" blog. Keep those two plus docs.",
+      "time": "2026-12-28T01:01:49.142517668-03:00",
+      "sub_id": "2",
+      "part": "Native Fetch Stability Status"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 2 URLs",
+      "time": "2026-12-28T01:01:49.445206972-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:49.445254932-03:00",
+      "url": "https://nodejs.org/en/blog/announcements/v21-release-announce",
+      "sub_id": "2",
+      "line": "read nodejs.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:49.445272687-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v21.0.0",
+      "sub_id": "2",
+      "line": "read github.com"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:49.91867918-03:00",
+      "url": "https://nodejs.org/en/blog/release/v22.12.0",
+      "sub_id": "3",
+      "line": "✓ nodejs.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:49.918681966-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Node.js — Node.js 22.12.0 (LTS)",
+      "time": "2026-12-28T01:01:49.918682096-03:00",
+      "url": "https://nodejs.org/en/blog/release/v22.12.0",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:49.918682206-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:49.918682967-03:00",
+      "url": "https://nodejs.org/en/blog/release/v23.0.0",
+      "sub_id": "3",
+      "line": "✓ nodejs.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:49.91869485-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Node.js — Node.js 23.0.0 (Current)",
+      "time": "2026-12-28T01:01:49.91869494-03:00",
+      "url": "https://nodejs.org/en/blog/release/v23.0.0",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:49.91869502-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:49.918695682-03:00",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/modules.html#loading-ecmascript-modules-using-require",
+      "sub_id": "3",
+      "line": "✓ nodejs.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:49.918696714-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Modules: CommonJS modules | Node.js v22.24.0 Documentation",
+      "time": "2026-12-28T01:01:49.918696794-03:00",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/modules.html#loading-ecmascript-modules-using-require",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:49.918696874-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:49.918699208-03:00",
+      "query": "Node.js require(esm) enabled by default release notes",
+      "terms": [
+        "Node.js",
+        "require(esm)",
+        "enabled by default",
+        "release notes"
+      ],
+      "sub_id": "3",
+      "line": "Searching: Node.js require(esm) enabled by default release notes"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-28T01:01:50.084898227-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:50.084977618-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:50.543565757-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-28T01:01:50.54356746-03:00",
+      "sub_id": "1",
+      "part": "Native Fetch Default Enablement"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:51.58572308-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " query: \"Node.js native fetch enabled by default experimental\". Need pages not in the list that add evidence. Likely candidates: Node.js v18 release announcement blog, Node.js v18.0.0 changelog on GitHub, Node.js docs for v18 globals, Node.js blog \"Node.js 18 is now available\" announcement, Node.js v18.13.0 release notes (fetch experimental flag?), Node.js v21 release notes.\n\nWe need to name pages on nodejs.org or GitHub perhaps. Must not repeat listed ones. Best: https://nodejs.org/en/blog/announcements/v18-release-announce (does that exist? I recall \"Node.js 18 is now available!\" at https://nodejs.org/en/blog/announcements/v18-release-announce). Yes I think that's a real URL. Also GitHub release note v18.0.0 is listed? Listed is nodejs/node releases tag v18.0.0? No, listed is https://node",
+      "time": "2026-12-28T01:01:51.585727018-03:00",
+      "sub_id": "1",
+      "part": "Native Fetch Default Enablement"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:51.889725074-03:00",
+      "url": "https://nodejs.org/api/globals.html#fetch",
+      "sub_id": "2",
+      "line": "= nodejs.org already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:51.8897335-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v21.0.0",
+      "sub_id": "2",
+      "line": "✓ github.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:51.889736375-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Release 2023-10-17, Version 21.0.0 (Current), @RafaelGSS and @targos · nodejs/node · GitHub",
+      "time": "2026-12-28T01:01:51.889736736-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v21.0.0",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:51.889751945-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:51.889752516-03:00",
+      "url": "https://nodejs.org/en/blog/announcements/v21-release-announce",
+      "sub_id": "2",
+      "line": "✓ nodejs.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:51.889753778-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Node.js — Node.js 21 is now available!",
+      "time": "2026-12-28T01:01:51.889753858-03:00",
+      "url": "https://nodejs.org/en/blog/announcements/v21-release-announce",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:51.889753959-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:51.889755972-03:00",
+      "query": "Node.js fetch stable release notes",
+      "terms": [
+        "Node.js",
+        "fetch",
+        "stable",
+        "release notes"
+      ],
+      "sub_id": "2",
+      "line": "Searching: Node.js fetch stable release notes"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-28T01:01:51.893368395-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:51.893416766-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:52.406413332-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "We",
+      "time": "2026-12-28T01:01:52.406415916-03:00",
+      "sub_id": "2",
+      "part": "Native Fetch Stability Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:52.45363006-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — 0 URLs · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "js.org/en/blog/release/v18.0.0 and github v21.0.0. So GitHub v18.0.0 release tag could be added: https://github.com/nodejs/node/releases/tag/v18.0.0. Also Node.js docs v18 globals fetch? https://nodejs.org/docs/latest-v18.x/api/globals.html#fetch maybe exists. Or \"Node.js 18.0.0 release notes\" changelog doc: https://nodejs.org/en/blog/release/v18.1.0? Not as relevant.\n\nMaybe the Node.js blog announcement for v18 mentions \"native fetch enabled by default (experimental)\". Let's include 3:\n1. https://nodejs.org/en/blog/announcements/v18-release-announce\n2. https://github.com/nodejs/node/releases/tag/v18.0.0\n3. https://nodejs.org/docs/latest-v18.x/api/globals.html#fetch\n\nContent descriptions: relevance. Ensure exact JSON.",
+      "time": "2026-12-28T01:01:52.596056786-03:00",
+      "sub_id": "1",
+      "part": "Native Fetch Default Enablement"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-28T01:01:52.923046629-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:52.92311029-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-28T01:01:53.255223312-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:53.255271543-03:00",
+      "url": "https://nodejs.org/docs/latest-v18.x/api/globals.html#fetch",
+      "sub_id": "1",
+      "line": "read nodejs.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:53.255286431-03:00",
+      "url": "https://nodejs.org/en/blog/announcements/v18-release-announce",
+      "sub_id": "1",
+      "line": "read nodejs.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:53.25534995-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v18.0.0",
+      "sub_id": "1",
+      "line": "read github.com"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:53.419936531-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " need answer JSON. Need identify query: \"Node.js fetch stable release notes\". They want pages about when Node fetch became stable, release notes. Tried pages listed. Need find new pages same site likely nodejs.org. Need not repeat unless best. Need infer Node.js fetch stable. Fetch global became stable in Node 21? Let's recall.\n\nNode.js experimental fetch introduced v18.0.0 behind flag? Global fetch available v18.0.0 experimental. In v21.0.0 fetch promoted to stable? Actually Node v21 release notes: \"The global fetch API is now stable\" maybe yes. Let's recall Node.js 21 release announcement: \"The fetch API and WebStreams are now stable\". Fetch was marked stable in Node 21.0.0? Node v21 release announcement says \"The global fetch API is now stable\" maybe. They tried v21.0.0 and announcement.\n\nQuestion specifically \"Node.js fetch stable release notes\" maybe asks release notes page for Node.js v21.0.0? They tried GitHub release v21.0.0 and announcement. Need alternatives not tried.\n\nMaybe Node.js v21.0.0 release blog page: https://nodejs.org/en/blog/release",
+      "time": "2026-12-28T01:01:53.419968351-03:00",
+      "sub_id": "2",
+      "part": "Native Fetch Stability Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:53.781695276-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "We",
+      "time": "2026-12-28T01:01:53.781698282-03:00",
+      "sub_id": "3",
+      "part": "Require(esm) Default Enablement"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:54.424238765-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "/v21.0.0 (not v21.0.0? tried github release, not blog release). Could be best. Also Node.js v21.1.0? Need fetch stable notes in v21? Let's recall exact release notes.\n\nNode.js v21.0.0 release notes: \"The fetch API is now stable\" maybe listed under \"Notable Changes\". Blog page likely https://nodejs.org/en/blog/release/v21.0.0. This is not in list, though GitHub release is. Good.\n\nNeed maybe v22.0.0 release notes? Or Node.js v20.10.0? Let's think.\n\nFetch stable status: In Node.js 18, fetch was experimental. Node 20? It was still experimental? Node 21 promoted fetch to stable. Node 21 release notes mention \"The fetch API is now stable\". The v21.0.0 release notes page likely includes a \"Stable fetch\" section. The official release notes page might have exact text. Could be fetched. We can return up to 3. Need maybe v21.0.0 blog and v21.0.0 docs? Let's investigate from memory.\n\nWe can't browse. Need name URLs confidently.\n\nCandidate pages:\n1. https://nodejs.org/en/blog/release/v21.0.0 — Node.js v21.0.0 Release Notes. Likely covers fetch stable.\n2. https://nodejs.org/en/blog/release/v21.1.0 — maybe not.\n3. https://nodejs.org/api/process.html#processversion? no.\n4. https://nodejs.org/en/learn/getting-started/introduction-to-nodejs? no.\n5. https://nodejs.org/api/documentation.html#st",
+      "time": "2026-12-28T01:01:54.42424127-03:00",
+      "sub_id": "2",
+      "part": "Native Fetch Stability Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:54.826645729-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " need answer JSON only. Need find pages about Node.js require(esm) enabled by default release notes. Need avoid already tried pages mostly. Need confident exist. Let's recall Node.js releases. require(esm) enabled by default in Node.js v22.12.0? Actually Node 22.12.0 enabled require(esm) by default ( unflagged). Node 23.0.0 also maybe default. Release notes for v22.12.0 already tried. Need other pages same sites: Node.js blog release v22.12.0? tried. Maybe v22.13.0? Release notes? There is Node.js v22.12.0 release blog. Another page: Node.js v23.0.0. tried. GitHub release tag v22.12.0? Not tried, same site github? Query names Node? Need other pages on same sites count. Could name GitHub Node v22.12.0 release? But user says source pages. Already tried nodejs blog v22.12.0. Could name Node.js v22.13.0 release notes? Did require",
+      "time": "2026-12-28T01:01:54.826649306-03:00",
+      "sub_id": "3",
+      "part": "Require(esm) Default Enablement"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:55.366558225-03:00",
+      "url": "https://nodejs.org/en/blog/announcements/v18-release-announce",
+      "sub_id": "1",
+      "line": "✓ nodejs.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:55.3665612-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Node.js — Node.js 18 is now available!",
+      "time": "2026-12-28T01:01:55.366573163-03:00",
+      "url": "https://nodejs.org/en/blog/announcements/v18-release-announce",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:55.366573283-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:55.366574345-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v18.0.0",
+      "sub_id": "1",
+      "line": "✓ github.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:55.366578152-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Release 2022-04-19, Version 18.0.0 (Current), @BethGriggs · nodejs/node · GitHub",
+      "time": "2026-12-28T01:01:55.366578233-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v18.0.0",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:55.366578313-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:55.366580447-03:00",
+      "url": "https://nodejs.org/docs/latest-v18.x/api/globals.html#fetch",
+      "sub_id": "1",
+      "line": "✓ nodejs.org 200 OK · not used: budget full"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:55.366581268-03:00",
+      "sub_id": "1",
+      "line": "complete"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:55.429879577-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "ability-index? no.\n\nCould be release notes for v18.13.0? Fetch behind flag? Let's recall.\n\nNode.js fetch history:\n- Node 18.0.0: global fetch enabled by default (experimental). Actually added v17.5.0 as experimental, enabled by default in v18.0.0.\n- Node 20.0.0? Still experimental.\n- Node 21.0.0: fetch stable (no longer experimental). There is \"The fetch API is now stable\" in Node 21 release notes.\n- Node 22.0.0? maybe fetch stable? No.\n\nNeed maybe \"Node.js v21.0.0 release notes\" exact page. They already tried GitHub release tag v21.0.0 and announcement, but not blog release. Good.\n\nCould also name \"Node.js v21.0.0 documentation\" perhaps API docs show stability stable. But they tried api/fetch.html and globals.html#fetch; those maybe current. Could use \"https://nodejs.org/docs/latest-v21.x/api/fetch.html\" maybe fetch API docs for v21. But release notes query maybe not.\n\nCould name \"Node.js v21.0.0 Release Notes\" on nodejs.org. Good.\n\nNeed maybe another page: \"Node.js v20.0.0 release notes\" includes fetch? Not stable. \"Node.js v22.0.0 release notes\" maybe fetch stable",
+      "time": "2026-12-28T01:01:55.429881271-03:00",
+      "sub_id": "2",
+      "part": "Native Fetch Stability Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:55.849022668-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "(esm) enabled default. Let's investigate from memory.\n\nNode.js require(esm) history: Node 22.12.0 \"require(esm) is now enabled by default\" maybe blog. Node 23.0.0 release also. Node 22.12.0 release notes contain \"module: support require() of synchronous ESM graphs\" maybe. The release blog. There is Node.js v22.12.0 (LTS) release announcement? \"Node.js 22.12.0 (LTS) Release\" maybe blog release v22.12.0 already tried. Another release v22.13.0? Does it mention? Maybe not.\n\nCould name Node.js documentation \"Modules: ECMAScript modules\" section \"Loading ECMAScript modules using require()\" but already tried docs latest-v22.x modules. Other docs: latest-v23.x/api/modules.html#loading-ecmascript-modules-using-require maybe. Or v22.12.0 docs? Node docs versioned: https://nodejs.org",
+      "time": "2026-12-28T01:01:55.849025784-03:00",
+      "sub_id": "3",
+      "part": "Require(esm) Default Enablement"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:56.470049788-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "? No.\n\nCould be \"Node.js v21.0.0 (Current) released\" official blog. Need exact URL. Yes https://nodejs.org/en/blog/release/v21.0.0.\n\nMaybe \"Node.js v21.1.0 Release Notes\" not relevant. Could include \"fetch: stabilize\" landed? Wait maybe fetch was stabilized in v21.0.0. Release notes may list commits and PR. But only one page.\n\nCould also name \"Node.js v21.0.0 documentation - Fetch\" maybe `https://nodejs.org/docs/latest-v21.x/api/fetch.html`? Let's recall Node docs URL structure. There is `https://nodejs.org/docs/latest-v21.x/api/fetch.html`? Hmm in Node.js docs, `fetch` is in `globals.html#fetch` not a separate fetch.html? Wait the tried `https://nodejs.org/api/fetch.html` maybe there is a fetch page? Actually Node docs have `globals.html` and `fetch.html`? I recall Node.js API docs: `https://nodejs.org/api/globals.html#fetch`, not a separate fetch.html maybe. `https://nodejs.org/api/fetch.html` might exist? Hmm maybe fetch.md in doc/api? There is `doc/api/fetch.md`? Let's check memory: Node.js API docs includes \"Fetch\" maybe under \"Globals\" and \"Global objects\". There is `https://nodejs.org/api/fetch.html`",
+      "time": "2026-12-28T01:01:56.470052383-03:00",
+      "sub_id": "2",
+      "part": "Native Fetch Stability Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:56.891661707-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "/docs/latest-v23.x/api/modules.html#loading-ecmascript-modules-using-require. That likely covers require(esm), enabled by default. But query specifically release notes. Need pages not in list. Could name GitHub Node release v22.12.0? URL https://github.com/nodejs/node/releases/tag/v22.12.0. Likely exists. Content release notes. Is that too close? It is not in list. Good. Also GitHub v22.13.0? Maybe. Node.js blog release v22.13.0 maybe exists https://nodejs.org/en/blog/release/v22.13.0. Does it mention require(esm)? Likely release notes but not necessarily. Need evidence for query. Maybe v22.12.0 release blog already. Could name GitHub release tag v22.12.0 (same content). Also Node.js v22.12.0 changelog? Node blog release v22.12.0. Maybe include \"Node.js 22.12.0 (LTS)\" release announcement? Hmm.\n\nNeed exact JSON, up to three. We can give 2-3 findings. Must",
+      "time": "2026-12-28T01:01:56.891664572-03:00",
+      "sub_id": "3",
+      "part": "Require(esm) Default Enablement"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:57.498000177-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:05"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " maybe yes. But not needed.\n\nNeed answer with JSON only. Could include 1-2 findings. Since desired maybe up to 3. Need confidence. Let's formulate:\n\n{\n \"findings\": [\n  {\"title\":\"Node.js v21.0.0 Release Notes\",\"content\":\"Official Node.js release notes for v21.0.0; documents the notable change that the global fetch API was promoted to stable in this release.\",\"url\":\"https://nodejs.org/en/blog/release/v21.0.0\"},\n  {\"title\":\"Node.js v21.0.0 documentation - Global objects: fetch\",\"content\":\"Version-specific API docs for Node.js 21 showing the global fetch API and its stability status.\",\"url\":\"https://nodejs.org/docs/latest-v21.x/api/globals.html#fetch\"}\n ]\n}\n\nBut they said tried nodejs.org/api/globals.html#fetch, not version-specific. This is different URL. However is it definitely exists? Version-specific docs URL `https://nodejs.org/docs/latest-v21.x/api/globals.html#fetch` likely exists. It could be good. But find query release notes; maybe not needed.\n\nAnother candidate: \"Node.js v21.0.0 release notes\" maybe on `https://nodejs.org/en/blog/release/v21.0.0` exact. We already give.\n\nCould include \"Node.js 21 is now",
+      "time": "2026-12-28T01:01:57.498003333-03:00",
+      "sub_id": "2",
+      "part": "Native Fetch Stability Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:57.899972014-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " not invent URLs. Need confident exist. Candidate pages:\n1 GitHub nodejs/node releases tag v22.12.0. Definitely exists.\n2 Node.js blog release v22.13.0? likely exists. But relevance uncertain. It might include \"module: require(esm) enabled by default\" in v22.12.0 only, not v22.13.0. Could name Node.js blog release v22.11.0? no.\n3 Node.js docs latest-v23.x api modules loading ECMAScript modules using require. Exists likely. Relevance: documents require(esm) behavior and no longer behind flag. But not release notes. Query asks release notes; evidence for enabled default. Good.\n4 Node.js blog release v23.0.0 already tried. GitHub release v23.0.0? not tried. Could name GitHub release tag v23.0.0. It exists. Release notes. But likely mentions require(esm) enabled by default. Good.\n5 Node.js blog release v22.12.0 already tried; don't repeat.\n\nNeed \"most of what you name must be pages not in list\". Name",
+      "time": "2026-12-28T01:01:57.899999326-03:00",
+      "sub_id": "3",
+      "part": "Require(esm) Default Enablement"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:58.512562695-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:06"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " available\" maybe announcement tried. They tried `https://nodejs.org/en/blog/announcements/v21-release-announce`. Don't repeat.\n\nMaybe \"Node.js v21.0.0 release notes\" has release date 2023-10-17. Good.\n\nCould include \"Node.js v21.0.0 documentation - Fetch\" no.\n\nPotential issue: \"Node.js fetch stable release notes\" may actually ask for release notes page where fetch became stable, which is v21.0.0. But they already tried GitHub release v21.0.0 and announcement; blog release is great. Another page maybe \"Node.js v21.0.0 release notes\" on `https://nodejs.org/en/blog/release/v21.0.0` definitely same. Fine.\n\nCould include \"Node.js v21.0.0 release notes\" only. The instruction says return up to three; fewer or none okay. Need answer exactly JSON. Maybe include two to be safe. The second version-specific docs may be considered \"same site\" and adds evidence. But maybe not release notes. Still page on same site. It is not in list. Good.\n\nNeed ensure URLs not invented. `https://nodejs.org/docs/latest-v21.x/api/globals.html#fetch` likely exists. But version-specific docs path? Node.js docs versions: `https://nodejs.org/docs/latest-v20.x/api/globals.html#fetch` yes. Should exist. Maybe \"latest-v21.x\" exists. Good.\n\nCould use `https://nodejs.org/docs/latest-v21.x/api/fetch.html`? Hmm uncertain. Better use globals.\n\nAnother candidate: `https://nodejs",
+      "time": "2026-12-28T01:01:58.512565551-03:00",
+      "sub_id": "2",
+      "part": "Native Fetch Stability Status"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:58.702828215-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — 0 URLs · 0:06"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:58.920420389-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:05"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " 3 all not in list. Use GitHub releases and docs. Maybe page \"Node.js v22.12.0 documentation modules\" version-specific? URL https://nodejs.org/docs/latest-v22.x/api/modules.html#loading-ecmascript-modules-using-require already tried, not repeat. v23 docs. Fine.\n\nCould also name Node.js blog \"Node.js 22 is now available!\"? Not about require(esm) perhaps no. Node.js blog \"Node.js 23.0.0 Release\" already tried. \"Node.js 22.12.0 (LTS) Release\" already tried. Hmm.\n\nNeed final exact JSON no other text. Ensure title/content/url. Content says relevance as recall, not quote. Up to 3. Use 3.\n\nNeed consider \"Today's date 28 Dec 2026\" maybe Node v22.12.0 release Dec 2024. require(esm) enabled by default? Yes.\n\nLet's formulate:\n{\"findings\":[\n{\"title\":\"Node.js v22.12.0 release notes (GitHub)\",\"content\":\"The GitHub release entry for Node.js 22.12.0, including changelog notes",
+      "time": "2026-12-28T01:01:58.920422273-03:00",
+      "sub_id": "3",
+      "part": "Require(esm) Default Enablement"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": ".org/en/blog/release/v21.0.0` only.\n\nNeed maybe \"Node.js v21.0.0 release notes\" might not be fetched if same title? They didn't try. Good.\n\nLet's final JSON. Ensure no markdown.",
+      "time": "2026-12-28T01:01:59.110125401-03:00",
+      "sub_id": "2",
+      "part": "Native Fetch Stability Status"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 2 URLs",
+      "time": "2026-12-28T01:01:59.11023003-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:59.110265898-03:00",
+      "url": "https://nodejs.org/en/blog/release/v21.0.0",
+      "sub_id": "2",
+      "line": "read nodejs.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:59.110285395-03:00",
+      "url": "https://nodejs.org/docs/latest-v21.x/api/globals.html#fetch",
+      "sub_id": "2",
+      "line": "read nodejs.org"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:01:59.924238736-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:07"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " for the release that unflagged require(esm) and made it available by default.\",\"url\":\"https://github.com/nodejs/node/releases/tag/v22.12.0\"},\n{\"title\":\"Node.js v23.0.0 release notes (GitHub)\",\"content\":\"The GitHub release entry for Node.js 23.0.0, with release notes/changelog including module changes around require(esm) being enabled by default.\",\"url\":\"https://github.com/nodejs/node/releases/tag/v23.0.0\"},\n{\"title\":\"Node.js v23.x documentation: Modules — Loading ECMAScript modules using require()\",\"content\":\"Versioned Node.js API documentation describing how require() loads ECMAScript modules, including the default-enabled behavior and its constraints.\",\"url\":\"https://nodejs.org/docs/latest-v23.x/api/modules.html#loading-ecmascript-modules-using-require\"}\n]}\n\nNeed check v23 docs URL: Node docs latest-v23.x exists? Node 23 EOL maybe docs latest-v23.x. Yes likely. But today 2026, latest-v23.x maybe still. URL path likely. Good.\n\nCould GitHub v23 release notes mention require(esm)? I think v23.0.0 release notes had",
+      "time": "2026-12-28T01:01:59.924244548-03:00",
+      "sub_id": "3",
+      "part": "Require(esm) Default Enablement"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:00.158560803-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — 0 URLs · 0:07"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:00.208438254-03:00",
+      "url": "https://nodejs.org/en/blog/release/v21.0.0",
+      "sub_id": "2",
+      "line": "✓ nodejs.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:00.208442953-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Node.js — Node.js 21.0.0 (Current)",
+      "time": "2026-12-28T01:02:00.208443133-03:00",
+      "url": "https://nodejs.org/en/blog/release/v21.0.0",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:00.208443304-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:00.208443764-03:00",
+      "url": "https://nodejs.org/docs/latest-v21.x/api/globals.html#fetch",
+      "sub_id": "2",
+      "line": "✓ nodejs.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:00.208458663-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Global objects | Node.js v21.7.3 Documentation",
+      "time": "2026-12-28T01:02:00.208458753-03:00",
+      "url": "https://nodejs.org/docs/latest-v21.x/api/globals.html#fetch",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:00.208458843-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:00.208460677-03:00",
+      "sub_id": "2",
+      "line": "complete"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " \"module: unflag --experimental-require-module\" maybe. Node 22.12.0 enabled default? Actually Node v23.0.0 \"require(esm) is now enabled by default\" maybe. In v22.12.0 too. Fine.\n\nNeed no extra.",
+      "time": "2026-12-28T01:02:00.821649535-03:00",
+      "sub_id": "3",
+      "part": "Require(esm) Default Enablement"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-28T01:02:00.821749554-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:00.821771796-03:00",
+      "url": "https://nodejs.org/docs/latest-v23.x/api/modules.html#loading-ecmascript-modules-using-require",
+      "sub_id": "3",
+      "line": "read nodejs.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:00.821842266-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v22.12.0",
+      "sub_id": "3",
+      "line": "read github.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:00.821863445-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v23.0.0",
+      "sub_id": "3",
+      "line": "read github.com"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:03.315140376-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v22.12.0",
+      "sub_id": "3",
+      "line": "✓ github.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:03.315143342-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Release 2024-12-03, Version 22.12.0 'Jod' (LTS), @ruyadorno · nodejs/node · GitHub",
+      "time": "2026-12-28T01:02:03.315143502-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v22.12.0",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:03.315143672-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:03.315146658-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v23.0.0",
+      "sub_id": "3",
+      "line": "✓ github.com 200 OK · not used: budget full"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:03.31514755-03:00",
+      "url": "https://nodejs.org/docs/latest-v23.x/api/modules.html#loading-ecmascript-modules-using-require",
+      "sub_id": "3",
+      "line": "✓ nodejs.org 200 OK · not used: budget full"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:03.315149644-03:00",
+      "sub_id": "3",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Finding what the evidence leaves open",
+      "time": "2026-12-28T01:02:03.320597979-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Following up 2 open questions",
+      "time": "2026-12-28T01:02:08.63553471-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:08.635605574-03:00",
+      "sub_id": "f2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:08.635615473-03:00",
+      "sub_id": "f2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:08.635625973-03:00",
+      "query": "Node.js fetch stable v20 backport",
+      "sub_id": "f2",
+      "line": "Searching: Node.js fetch stable v20 backport"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:08.635636621-03:00",
+      "sub_id": "f1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:08.635647993-03:00",
+      "sub_id": "f1",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:08.635659485-03:00",
+      "query": "Node.js 20.19.0 require(esm) enabled by default",
+      "sub_id": "f1",
+      "line": "Searching: Node.js 20.19.0 require(esm) enabled by default"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-28T01:02:11.644517494-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:11.644574833-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-28T01:02:11.647207216-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:11.647260096-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:11.960665562-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "We",
+      "time": "2026-12-28T01:02:11.960668978-03:00",
+      "sub_id": "f1",
+      "part": "require(esm) v20.19.0 default"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:12.062790693-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "We",
+      "time": "2026-12-28T01:02:12.062792336-03:00",
+      "sub_id": "f2",
+      "part": "fetch stability in v20"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:13.115288643-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " need answer JSON with findings up to 3. Query: Node.js 20.19.0 require(esm) enabled by default. Need pages confident exist. Likely Node.js release blog v20.19.0, GitHub release tag v20.19.0, maybe docs latest-v20.x modules loading ESM using require. Need not repeat listed. Need exact URLs from memory. Node release blog URL likely https://nodejs.org/en/blog/release/v20.19.0. GitHub release tag https://github.com/nodejs/node/releases/tag/v20.19.0. Docs maybe https://nodejs.org/docs/latest-v20.x/api/modules.html#loading-ecmascript-modules-using-require. Need confidence. Also maybe announcement \"Node.js 20.19.0 (LTS)\" release. Query specifically require",
+      "time": "2026-12-28T01:02:13.115291549-03:00",
+      "sub_id": "f1",
+      "part": "require(esm) v20.19.0 default"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:13.145487163-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " need answer exact JSON. Need find pages about Node.js fetch stable v20 backport. Need not repeat tried unless best. Need identify historical facts. Node.js fetch experimental in v18, stable in v21, backported to v20? Let's recall. Node.js 20.10.0? Undici fetch stable? Node.js v20.10.0 released Oct 2023? \"Node.js 20.10.0 (Current)\" maybe fetch stable? Node 21 made fetch stable? Actually Node.js 21 release announced \"Fetch API stable\"? Let's recall.\n\nNode.js 18 introduced experimental global fetch. Node 21.0.0: \"Fetch stable\" maybe.",
+      "time": "2026-12-28T01:02:13.145491671-03:00",
+      "sub_id": "f2",
+      "part": "fetch stability in v20"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:13.516273023-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — 0 URLs · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "(esm) enabled by default. Node 20.19.0 did enable require(esm) by default? I recall Node 20.19.0 released March 2025, require(esm) enabled by default, yes. Blog release page likely. GitHub release. API docs v20.x modules. Could mention changelog. Let's craft JSON only.",
+      "time": "2026-12-28T01:02:14.147455885-03:00",
+      "sub_id": "f1",
+      "part": "require(esm) v20.19.0 default"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:14.179997121-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Node 20.10.0? Node 20.10.0 released 2023-10-24? It may have \"fetch: backport stable fetch\"? Hmm.\n\nQuestion \"Node.js fetch stable v20 backport\" likely wants proof that fetch was stable in v20 via backport? Search memory: Node.js v20.10.0 release notes: \"Fetch is now stable\" maybe? Let's think. Node 21.0.0 released Oct 17 2023. Node 20.10.0 released Oct 24 2023? In Node 20.10.0, \"The fetch API is now stable\"? Maybe.\n\nCould name:\n- https://nodejs.org/en/blog/release/v20.10.0\n- https://github.com/nodejs/node/releases/tag/v20.10.0\n- https://nodejs.org/docs/latest-v20.x/api/globals.html#fetch\n\nBut globals v20 maybe tried? They tried latest-v18 and latest-v21, not v20. Good. Release v20.10.0 not tried. Another page? Node.js blog release v20.10.0 likely explicitly \"Fetch is now stable\" or \"Experimental fetch warning removed\"? Let's verify from memory.\n\nNode.js v20.10.0 release notes? Node.js 20 LTS. Could include \"deps: update undici to 5.26.3\"? \"fetch: remove experimental warning\"? Hmm. Let's search memory internal: Node.js 20.10.0 released 2023-10-24. Release notes include:\n- benchmark: add...\n- build: ...\n- deps: update simdjson...\n- doc: ...\n- lib: ...\n- src: ...\nMaybe \"fetch: set default dispatcher\"",
+      "time": "2026-12-28T01:02:14.180000467-03:00",
+      "sub_id": "f2",
+      "part": "fetch stability in v20"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:14.51779907-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — 3 URLs (+3 in 1s) · 0:02"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-28T01:02:14.692294516-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:14.692332969-03:00",
+      "url": "https://nodejs.org/docs/latest-v20.x/api/modules.html#loading-ecmascript-modules-using-require",
+      "sub_id": "f1",
+      "line": "read nodejs.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:14.692375103-03:00",
+      "url": "https://nodejs.org/en/blog/release/v20.19.0",
+      "sub_id": "f1",
+      "line": "read nodejs.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:14.692376973-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v20.19.0",
+      "sub_id": "f1",
+      "line": "read github.com"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:15.224182235-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "?\nNode 20.11.0? Released Nov 2023. \"module: support require() of ESM\"? That was 20.19? Hmm.\n\nNode 21.0.0 release blog: \"Fetch API is now stable\" maybe yes. Node 20.10.0 backported? Node 20.10.0 maybe \"The fetch API is now stable\" as semver-minor? Since making stable removes experimental warning, could be semver minor in LTS? Let me recall official Node 20.10.0 release announcement: It was 2023-10-24. Maybe titled \"Node.js 20.10.0 (Current)\"? Current? v20 is LTS. Release notes: \"Notable changes: fetch: remove experimental warning (Matteo Collina) #49812\"? Hmm.\n\nMaybe Node 20.10.0 release notes has \"fetch: remove experimental warning\" and \"This change makes fetch stable?\" Actually Node 21.0.0 release notes had \"fetch: remove experimental warning\" and \"This makes fetch stable.\" Backport PR to v",
+      "time": "2026-12-28T01:02:15.224185841-03:00",
+      "sub_id": "f2",
+      "part": "fetch stability in v20"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:16.268413689-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "20: \"fetch: backport stable fetch to v20\"? Could be v20.10.0? The query specifically \"Node.js fetch stable v20 backport\" maybe asks evidence of backport. Need pages. Search memory of Node.js changelogs. Node v20.10.0:\nNotable changes:\n- deps: update undici to 5.26.3\n- doc: ...\nNo.\nNode v20.9.0? Released Aug 2023.\nNode v20.10.0: \"The `fetch` API is now stable. It was previously experimental.\" Maybe I saw. Let's reason from Node release schedule. Node 21.0.0 released Oct 17, 2023. Node 20.10.0 released Oct 24, 2023, one week later. It likely backported stable fetch from main. Since Node 20 LTS needed stable fetch, v20.10.0 is exactly the backport. So pages likely v20.10.0 release notes.\n\nCould include GitHub PR page? Need confident URL. Node.js PR numbers? Maybe #49812? Not confident. Could include Node.js v20.10.0 release page and docs. Also maybe Node.js blog",
+      "time": "2026-12-28T01:02:16.268415592-03:00",
+      "sub_id": "f2",
+      "part": "fetch stability in v20"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:16.744300284-03:00",
+      "url": "https://nodejs.org/en/blog/release/v20.19.0",
+      "sub_id": "f1",
+      "line": "✓ nodejs.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:16.744304572-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Node.js — Node.js 20.19.0 (LTS)",
+      "time": "2026-12-28T01:02:16.744304722-03:00",
+      "url": "https://nodejs.org/en/blog/release/v20.19.0",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:16.744305293-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:16.744306265-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v20.19.0",
+      "sub_id": "f1",
+      "line": "✓ github.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:16.744307437-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Release 2025-03-13, Version 20.19.0 'Iron' (LTS), @marco-ippolito · nodejs/node · GitHub",
+      "time": "2026-12-28T01:02:16.744307527-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v20.19.0",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:16.744307898-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:16.74430921-03:00",
+      "url": "https://nodejs.org/docs/latest-v20.x/api/modules.html#loading-ecmascript-modules-using-require",
+      "sub_id": "f1",
+      "line": "✓ nodejs.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:16.74431974-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Modules: CommonJS modules | Node.js v20.20.2 Documentation",
+      "time": "2026-12-28T01:02:16.744319821-03:00",
+      "url": "https://nodejs.org/docs/latest-v20.x/api/modules.html#loading-ecmascript-modules-using-require",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:16.744320081-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:16.744322616-03:00",
+      "sub_id": "f1",
+      "line": "complete"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:17.289155806-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:05"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " \"Node.js 20.10.0 (Current)\"? Wait v20 is LTS, release blog URL https://nodejs.org/en/blog/release/v20.10.0. That likely exists. GitHub release tag https://github.com/nodejs/node/releases/tag/v20.10.0. Tried v18/v22/v23 etc but not v20.10.0. Also docs latest-v20.x globals fetch. Need up to three. Could name both release and docs and maybe Node.js 20.10.0 changelog? The GitHub tag not fetched? They have GitHub releases for v21, v22.12, v23, v18.0; not v20.10. Good. But \"Most must be pages not in list\" all 3 not in list.\n\nNeed exact JSON no other text. Content describe likely coverage, no quote. We can say release notes for Node.js 20.10.0 mention fetch made stable/backported from v21. Is that safe? It covers release. Maybe title \"Node.js v20.10.0 (Current)\"? Actually blog title might \"Node.js v20.10.0 (LTS)\"? Need title likely. Node.js release page title maybe",
+      "time": "2026-12-28T01:02:17.28915798-03:00",
+      "sub_id": "f2",
+      "part": "fetch stability in v20"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:18.303179915-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:06"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " \"Node.js 20.10.0 (LTS)\" or \"Node.js v20.10.0\". Need exact? We can use plausible titles. URL must exist.\n\nMaybe official Node.js blog uses title \"Node.js 20.10.0 (LTS)\"? Looking at Node blog release URLs: https://nodejs.org/en/blog/release/v20.10.0. Page title maybe \"Node.js 20.10.0 (LTS)\". We can title \"Node.js v20.10.0 release notes\". Fine.\n\nCould also include Node.js docs latest-v20.x globals.html#fetch. This documents fetch global stable? It may show \"Stability: 2 - Stable\" maybe. Good.\n\nNeed possibly mention \"v20.10.0\". Let's ensure no hallucination: Does v20.10.0 definitely exist? Yes. URL pattern exists. Does it cover fetch stable? I think yes. Let's maybe content \"Release notes for the Node.js 20.10.0 LTS patch, which is the release where the stable fetch implementation was backported from the Node.js 21 line; records the removal of the experimental warning and related undici updates.\" Is that too specific? \"",
+      "time": "2026-12-28T01:02:18.30318255-03:00",
+      "sub_id": "f2",
+      "part": "fetch stability in v20"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:18.787340304-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — 0 URLs · 0:07"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "likely covers\" can say likely covers release notes and notable changes including stable fetch. If wrong, bad. But query suggests.\n\nCould include Node.js blog release v20.11.0? Maybe not. If v20.10.0 is release. Another page \"Node.js 20.10.0 release notes on GitHub\" duplicate. We can use GitHub release tag.\n\nNeed not include v21.0.0 tried. Maybe release announcement v20.10.0? There is no announcement. Fine.\n\nFinal exact JSON.",
+      "time": "2026-12-28T01:02:19.335248151-03:00",
+      "sub_id": "f2",
+      "part": "fetch stability in v20"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-28T01:02:19.46315722-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:19.463193138-03:00",
+      "url": "https://nodejs.org/docs/latest-v20.x/api/globals.html#fetch",
+      "sub_id": "f2",
+      "line": "read nodejs.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:19.463232915-03:00",
+      "url": "https://nodejs.org/en/blog/release/v20.10.0",
+      "sub_id": "f2",
+      "line": "read nodejs.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:19.463300483-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v20.10.0",
+      "sub_id": "f2",
+      "line": "read github.com"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:21.257946874-03:00",
+      "url": "https://nodejs.org/en/blog/release/v20.10.0",
+      "sub_id": "f2",
+      "line": "✓ nodejs.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:21.2579502-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Node.js — Node.js 20.10.0 (LTS)",
+      "time": "2026-12-28T01:02:21.25795037-03:00",
+      "url": "https://nodejs.org/en/blog/release/v20.10.0",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:21.257950791-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:21.257951843-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v20.10.0",
+      "sub_id": "f2",
+      "line": "✓ github.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:21.257953005-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Release 2023-11-22, Version 20.10.0 'Iron' (LTS), @targos · nodejs/node · GitHub",
+      "time": "2026-12-28T01:02:21.257953166-03:00",
+      "url": "https://github.com/nodejs/node/releases/tag/v20.10.0",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:21.257953326-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:21.257954178-03:00",
+      "url": "https://nodejs.org/docs/latest-v20.x/api/globals.html#fetch",
+      "sub_id": "f2",
+      "line": "✓ nodejs.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:21.257955129-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Global objects | Node.js v20.20.2 Documentation",
+      "time": "2026-12-28T01:02:21.25795527-03:00",
+      "url": "https://nodejs.org/docs/latest-v20.x/api/globals.html#fetch",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:21.25795542-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:02:21.257958345-03:00",
+      "sub_id": "f2",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Analyze",
+      "detail": "Synthesizing findings into an answer",
+      "time": "2026-12-28T01:02:21.258035181-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "12 claims, 0 recommendations, 3 conclusions, confidence high",
+      "time": "2026-12-28T01:02:53.366838201-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Verifying claims against sources",
+      "time": "2026-12-28T01:02:53.366841337-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "checking 12 claims and 3 recommendations and conclusions in 4 calls at once",
+      "time": "2026-12-28T01:02:53.422342006-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:02:53.422343669-03:00",
+      "part": "claims c7-c6",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 6
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:02:53.42234448-03:00",
+      "part": "claims c1-c12",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 6
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:02:53.422344651-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 12
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:02:53.422345051-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:02:56.851567954-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "done",
+        "asked": 12
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:02:58.471192743-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "done",
+        "judged": 3,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:03:05.766999613-03:00",
+      "part": "claims c7-c6",
+      "call": {
+        "state": "done",
+        "judged": 6,
+        "asked": 6
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:03:06.242039508-03:00",
+      "part": "claims c1-c12",
+      "call": {
+        "state": "done",
+        "judged": 6,
+        "asked": 6
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "9 of 12 claims supported (2 with no located quote); 3 of 3 recommendations and conclusions approved",
+      "time": "2026-12-28T01:03:06.391877244-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "re-checking 2 supported claims whose quote was not located verbatim",
+      "time": "2026-12-28T01:03:06.391883455-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "11 of 12 claims supported (0 with no located quote); 3 of 3 recommendations and conclusions approved",
+      "time": "2026-12-28T01:03:20.829258118-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Summarize",
+      "detail": "Writing the report",
+      "time": "2026-12-28T01:03:20.829262517-03:00"
+    },
+    {
+      "type": "report",
+      "phase": "Report",
+      "detail": "Research complete",
+      "time": "2026-12-28T01:03:43.481938292-03:00"
+    }
+  ]
+}

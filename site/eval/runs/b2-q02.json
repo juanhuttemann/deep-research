@@ -1,0 +1,2625 @@
+{
+  "version": "1",
+  "question": "What did the 2018 Lancet GBD study conclude about a safe level of alcohol consumption, and how did the 2022 Lancet GBD study revise it?",
+  "title": "Alcohol Safe Level in GBD Studies",
+  "timestamp": "2026-12-28T00:56:08.522207417-03:00",
+  "depth": "standard",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "provider": "openrouter.ai",
+  "served_by": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "confidence": "medium",
+  "tokens": 135939,
+  "cost_usd": 0.00943758,
+  "sources": 16,
+  "executive_summary": "- The 2022 GBD 2020 study revised this by estimating the theoretical minimum risk exposure level separately by region, age, sex and year, ranging for ages 15–39 in 2020 from 0 to 0·603 standard drinks.\n- The 2018 GBD 2016 alcohol study derived its estimate of the level minimising alcohol-related health loss from weighted relative risk curves for each associated health outcome; the retrieved text is truncated before stating that level.\n- GBD 2020 set relative risk 1 for abstainers and below-TMREL drinkers, counting attributable fractions only above it; a WHO official said no safe level can be talked about and evidence cannot indicate a carcinogenic threshold.",
+  "report": "## Answer\n\n- The 2022 GBD 2020 study revised this by estimating the theoretical minimum risk exposure level separately by region, age, sex and year, ranging for ages 15–39 in 2020 from 0 to 0·603 standard drinks.\n- The 2018 GBD 2016 alcohol study derived its estimate of the level minimising alcohol-related health loss from weighted relative risk curves for each associated health outcome; the retrieved text is truncated before stating that level.\n- GBD 2020 set relative risk 1 for abstainers and below-TMREL drinkers, counting attributable fractions only above it; a WHO official said no safe level can be talked about and evidence cannot indicate a carcinogenic threshold.\n\n## How a population minimum is derived from cause-specific curves\n\nThe 2018 GBD 2016 analysis derived the level of consumption that minimises health loss due to alcohol from weighted relative risk curves for each health outcome associated with alcohol use ([GBD 2016 analysis](https://www.thelancet.com/article/S0140-6736(18)31310-2/fulltext)). That construction matters: the result is an all-cause population minimum built from cause-specific dose–response evidence, not a threshold for one disease or a clinical limit for an individual. A Lancet item on the study emphasised the substantial, and larger than previously estimated, contribution of alcohol to death ([Lancet item](https://www.thelancet.com/article/S0140-6736(18)31571-X/pdf)). The exact numerical minimum reached in 2018, and its uncertainty, remain unresolved in the verified material; the full analysis would settle both.\n\n## What GBD 2020 changed in the definition\n\nBefore GBD 2020, the risk factor was simply “Alcohol use” and quantified the burden of consumption over the entire exposure range ([GBD 2020 methods appendix](https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf)). In GBD 2020 it became “High alcohol use”: consumption in excess of the theoretical minimum risk exposure level, defined as the level at which all-cause risk is minimised ([GBD 2020 methods appendix](https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf)).\n\nThat is more than a label change. It makes the minimising level the reference point that separates the exposure above which attributable burden is calculated from exposure below it.\n\n## Why the minimising level became region- and age-specific\n\nPreviously, one global estimate of the alcohol minimum was calculated. GBD 2020 estimated it individually for each region, age, sex and year, on the reasoning that the contributions of different causes to overall health loss vary across those domains ([GBD 2020 methods appendix](https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf)). For each such group it weighted every relative risk curve by that cause’s share of overall DALYs and took the minimum of the resulting overall-risk curve ([GBD 2020 methods appendix](https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf)).\n\nThe result is not a replacement of one global figure by another global figure, but a distribution of minima. Among people aged 15–39 in 2020, the verified range runs from 0 (95% uncertainty interval 0–0) to 0·603 (0·400–1·00) standard drinks ([GBD 2020 analysis](https://www.thelancet.com/article/S0140-6736(22)00847-9/full)). Zero therefore remains one end of the range, while other age–sex–region groups have a minimum above zero. That verified range applies to ages 15–39 in 2020; the corresponding range for older adults is not established by the verified findings.\n\n## The risk curves feeding the minimum were also revised\n\nBecause the minimum is read from weighted relative-risk curves, the shape of those curves is a direct input. GBD 2020 updated them for six high-burden risk–outcome pairs—ischaemic heart disease, ischaemic stroke, intracerebral haemorrhage, diabetes mellitus type II, lower respiratory infection and tuberculosis—using MR-BRT from a review of studies published between 1970 and 2019, replacing DisMod ODE for those pairs ([GBD 2020 methods appendix](https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf)). The remaining outcomes were to be modelled in later GBD rounds.\n\nThe revised approach accounts for the risk of bias in relative-risk estimation and incorporates unexplained between-study heterogeneity into the uncertainty of the estimates. It also flags risk–outcome pairs judged to be at significant risk of publication bias, without correcting for that bias ([GBD 2020 methods appendix](https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf)).\n\n## What the new reference level does to attributable burden\n\nOnce the minimum is set, GBD 2020 calculated population attributable fractions by assigning a relative risk of 1 to abstainers and to drinkers consuming below the minimum, and calculating attributable fractions only for drinkers above it ([GBD 2020 methods appendix](https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf)). That is how the redefinition operates in the burden calculation: exposure at or below the reference carries no excess relative risk in the attributable-fraction model.\n\nIt is a modelling convention for population burden, not a finding that low consumption is harmless. A WHO position reported on 4 January 2023 states that currently available evidence cannot indicate the existence of a threshold at which the carcinogenic effects of alcohol “switch on” and manifest in the body ([WHO Europe](https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health)). The same report says there are no studies demonstrating that potential beneficial effects of light and moderate drinking on cardiovascular diseases and type 2 diabetes outweigh the cancer risk at those same levels for individual consumers ([WHO Europe](https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health)).\n\nWHO Regional Office for Europe official Dr Carina Ferreira-Borges is quoted that “we cannot talk about a so-called safe level of alcohol use” and that the risk to the drinker’s health starts from the first drop of any alcoholic beverage ([WHO Europe](https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health)). WHO adviser Dr Jürgen Rehm is quoted that potential protective effects suggested by some studies are tightly connected with the comparison groups chosen and the statistical methods used, and may not consider other relevant factors ([WHO Europe](https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health)). These are WHO statements about whether a threshold exists for carcinogenic effects and about the net effect for individual drinkers; GBD’s minimum is an all-cause population burden reference.\n\nWhat remains unresolved is material to the comparison: the 2018 numerical minimum and its uncertainty require the full analysis text; the 2022 range for people aged 40 and older, and the ages at which risks begin to outweigh potential benefits, require the 2022 analysis and its appendix; and the time basis attached to “standard drinks” in the quoted range requires the full text. The WHO position is described here through WHO Europe’s report of the statement in The Lancet Public Health; that statement would establish its exact wording and scope.",
+  "pdf_pages": 3,
+  "replay": false,
+  "analysis": {
+    "answer": "The 2018 Lancet analysis (GBD 2016, 195 countries and territories, 1990–2016), presented under the accompanying Lancet headline 'No level of alcohol consumption improves health', estimated the consumption level that minimises health loss from weighted relative risk curves for each outcome over the whole exposure range — i.e. no level was found to improve health. The 2022 Lancet analysis (GBD 2020) replaced that single global estimate with a theoretical minimum risk exposure level (TMREL) estimated separately for each region, age, sex and year, and redefined the risk factor as 'high alcohol use' (consumption above the TMREL); for people aged 15–39 in 2020 the TMREL varied between 0 and 0·603 standard drinks, so the minimising level is no longer one global zero but varies by age, sex, place and year and is above zero for some groups. Uncertainty: the retrieved text of both Lancet papers was truncated snippets — the 2018 study's exact zero estimate and uncertainty interval, and the 2022 TMREL range for ages 40 and over, are not in the material read. The WHO (statement reported 4 January 2023) still states that no safe level and no carcinogenic threshold can be identified.",
+    "topics": null,
+    "gaps": [
+      "The retrieved text of the 2018 GBD 2016 study [9.1] is truncated before the estimated level; the exact zero figure and its 95% uncertainty interval are not in the findings, so conclusion 1 rests on the Lancet headline title and the method description, not on the study's stated numeric estimate.",
+      "The 2022 study's TMREL range for individuals aged 40 and older, and the ages at which risks begin to outweigh potential benefits, are not in the retrieved snippets; conclusion 2 therefore states only the 15–39 range and cannot say how far the revision raised the level for older adults.",
+      "The 2022 paper's own summary conclusion on which age, sex and geography groups carry the largest alcohol-attributable burden is not in the findings.",
+      "Only search snippets were available for both Lancet papers (full-text pages were not read; PMC links returned cookie notices), so figures beyond the quoted fragments could not be verified.",
+      "The WHO statement is cited only through the WHO Europe news item; the underlying Lancet Public Health article text was not read, so the threshold claim rests on the news item's quotation.",
+      "No retrieved finding states the 2018 study's stated uncertainty around its zero estimate, which the question's 'stated uncertainty' element asks for."
+    ],
+    "confidence": "medium",
+    "follow_up": [
+      "GBD 2016 alcohol level of consumption minimising health loss zero 95% UI",
+      "Lancet 2022 GBD 2020 alcohol TMREL age 40-64 65+ standard drinks per day",
+      "GBD 2020 alcohol risk burden men aged 15-39 2020 largest share Lancet",
+      "WHO Lancet Public Health 2022 low level alcohol consumption cancer risk threshold",
+      "IHME GBD 2020 alcohol TMREL figure region age sex 2020 appendix"
+    ],
+    "follow_up_names": {
+      "GBD 2016 alcohol level of consumption minimising health loss zero 95% UI": "2018 zero estimate and uncertainty",
+      "GBD 2020 alcohol risk burden men aged 15-39 2020 largest share Lancet": "2022 burden conclusions",
+      "IHME GBD 2020 alcohol TMREL figure region age sex 2020 appendix": "GBD 2020 TMREL by region figure",
+      "Lancet 2022 GBD 2020 alcohol TMREL age 40-64 65+ standard drinks per day": "2022 TMREL for older adults",
+      "WHO Lancet Public Health 2022 low level alcohol consumption cancer risk threshold": "WHO primary statement text"
+    },
+    "interpretation": "The question asks two things about two specific Lancet papers: the GBD 2016 Alcohol Collaborators' analysis (published 2018) on the level of alcohol consumption that minimises health harm, and the GBD 2020 Alcohol Collaborators' analysis (published 2022) and how it changed that conclusion. 'Safe level' is read as the study's theoretical minimum risk exposure level (TMREL) / 'level of consumption that minimises health loss' — a population-level all-cause burden metric — not as an individual clinical threshold; the WHO statement to the same effect is used only as attributed context, not as the GBD conclusion. Both Lancet papers were available only as search snippets, so their quoted figures are limited to what the snippets contain.",
+    "claims": [
+      {
+        "id": "c1",
+        "claim": "The 2018 Lancet analysis is the GBD 2016 Alcohol Collaborators' systematic analysis 'Alcohol use and burden for 195 countries and territories, 1990–2016', covering 195 countries and territories for 1990–2016.",
+        "option": "2018 GBD 2016 alcohol study",
+        "criterion": "study identity and scope",
+        "scope": "195 countries and territories, 1990–2016; retrieved as snippet only",
+        "sources": [
+          "https://www.thelancet.com/article/S0140-6736(18)31310-2/fulltext",
+          "https://www.thelancet.com/article/S0140-6736(18)31571-X/fulltext"
+        ],
+        "refs": [
+          "9.1",
+          "1.1"
+        ],
+        "status": "partial",
+        "note": "The body snippets support a 2018 Lancet publication by the GBD 2016 Alcohol Collaborators that is the systematic analysis for 195 countries and territories over the stated period, but the exact article title appears only in page-title metadata, not in the retrieved body text."
+      },
+      {
+        "id": "c2",
+        "claim": "The Lancet item accompanying the GBD 2016 alcohol analysis carried the title 'No level of alcohol consumption improves health'.",
+        "option": "2018 GBD 2016 alcohol study",
+        "criterion": "headline conclusion as presented by The Lancet",
+        "scope": "Lancet item S0140-6736(18)31571-X; snippet only",
+        "sources": [
+          "https://www.thelancet.com/article/S0140-6736(18)31571-X/fulltext",
+          "https://www.thelancet.com/article/S0140-6736(18)31571-X/pdf"
+        ],
+        "refs": [
+          "1.1",
+          "2.1"
+        ],
+        "status": "partial",
+        "note": "The page-title metadata carries the claimed title, but the retrieved body snippets only show that the Lancet item concerns the GBD 2016 Alcohol Collaborators analysis; the title itself is not repeated in the body text."
+      },
+      {
+        "id": "c3",
+        "claim": "The Lancet item states that the GBD 2016 Alcohol Collaborators 'clearly demonstrate the substantial, and larger than previously estimated, contribution of alcohol to death'.",
+        "option": "2018 GBD 2016 alcohol study",
+        "criterion": "attributed burden of alcohol",
+        "scope": "Lancet item S0140-6736(18)31571-X; snippet only",
+        "sources": [
+          "https://www.thelancet.com/article/S0140-6736(18)31571-X/pdf"
+        ],
+        "refs": [
+          "2.1"
+        ],
+        "status": "supported",
+        "note": "The provided Lancet page snippet contains the attributed statement that the GBD 2016 Alcohol Collaborators clearly demonstrate the substantial and larger-than-previously-estimated contribution of alcohol to death."
+      },
+      {
+        "id": "c4",
+        "claim": "The GBD 2016 alcohol study derived its estimate of the level of consumption that minimises health loss due to alcohol from weighted relative risk curves for each health outcome associated with alcohol use; the retrieved text is truncated before that level is stated.",
+        "option": "2018 GBD 2016 alcohol study",
+        "criterion": "safe-level conclusion and its derivation",
+        "scope": "GBD 2016 alcohol analysis, snippet truncated before the value",
+        "sources": [
+          "https://www.thelancet.com/article/S0140-6736(18)31310-2/fulltext"
+        ],
+        "refs": [
+          "9.1"
+        ],
+        "status": "supported",
+        "note": "The body snippet states that the level was based on weighted relative risk curves for each health outcome associated with alcohol use, and the excerpt stops there without stating the level."
+      },
+      {
+        "id": "c5",
+        "claim": "Before GBD 2020, the risk factor was simply 'Alcohol use' and quantified the burden of alcohol consumption over the entire exposure range.",
+        "option": "GBD alcohol risk factor (pre-GBD 2020)",
+        "criterion": "definition of the risk factor",
+        "scope": "GBD rounds prior to GBD 2020",
+        "sources": [
+          "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf"
+        ],
+        "refs": [
+          "14.31",
+          "14.33"
+        ],
+        "status": "supported",
+        "note": "The source directly states the pre-GBD 2020 name and the quantification over the entire exposure range."
+      },
+      {
+        "id": "c6",
+        "claim": "In GBD 2020 the risk factor was defined as 'High alcohol use': alcohol consumption in excess of the theoretical minimum risk exposure level (TMREL), the level of alcohol consumption at which all-cause risk is minimised.",
+        "option": "GBD 2020 high alcohol use",
+        "criterion": "definition of the risk factor",
+        "scope": "GBD 2020",
+        "sources": [
+          "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf"
+        ],
+        "refs": [
+          "14.31",
+          "14.32"
+        ],
+        "status": "supported",
+        "note": "The source gives the exact GBD 2020 definition and defines the TMREL as the level at which all-cause risk is minimised."
+      },
+      {
+        "id": "c7",
+        "claim": "Previously one global estimate of the alcohol TMREL was calculated; in GBD 2020 the TMREL was estimated individually for each region, age, sex and year.",
+        "option": "GBD 2020 TMREL",
+        "criterion": "granularity of the minimising level",
+        "scope": "GBD 2020 methods appendix, Figure 1 (TMREL by region, age and sex, 2020)",
+        "sources": [
+          "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf"
+        ],
+        "refs": [
+          "14.108",
+          "14.109",
+          "14.121"
+        ],
+        "status": "supported",
+        "note": "The source contrasts the previous single global TMREL estimate with the GBD 2020 individual estimates by region, age, sex and year."
+      },
+      {
+        "id": "c8",
+        "claim": "For each region, age, sex and year, GBD 2020 computed the TMREL by weighting each relative risk curve by the share of overall DALYs for a given cause and taking the minimum of the resulting overall-risk curve.",
+        "option": "GBD 2020 TMREL",
+        "criterion": "computation method",
+        "scope": "GBD 2020 methods appendix",
+        "sources": [
+          "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf"
+        ],
+        "refs": [
+          "14.109"
+        ],
+        "status": "supported",
+        "note": "The source describes the same weighting by cause-specific shares of overall DALYs and taking the minimum of the overall-risk curve."
+      },
+      {
+        "id": "c9",
+        "claim": "GBD 2020 updated the relative risk curves using MR-BRT for six high-burden risk-outcome pairs (ischaemic heart disease, ischaemic stroke, intracerebral haemorrhage, diabetes mellitus type II, lower respiratory infection, tuberculosis), from a review of studies published 01/01/1970 to 12/31/2019, replacing DisMod ODE for those pairs.",
+        "option": "GBD 2020 relative risk modelling",
+        "criterion": "revision of dose-response evidence",
+        "scope": "GBD 2020; six updated risk-outcome pairs; remaining outcomes to follow in later rounds",
+        "sources": [
+          "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf"
+        ],
+        "refs": [
+          "14.49",
+          "14.51",
+          "14.124"
+        ],
+        "status": "supported",
+        "note": "The source identifies the six pairs, the 1970-2019 review period and the switch from DisMod ODE to MR-BRT for those GBD 2020 pairs."
+      },
+      {
+        "id": "c10",
+        "claim": "The GBD 2020 MR-BRT relative risk approach accounts for the risk of bias in relative risk estimation and incorporates unexplained between-study heterogeneity into the uncertainty of the estimates, and flags risk-outcome pairs at significant risk of publication bias without correcting for it.",
+        "option": "GBD 2020 relative risk modelling",
+        "criterion": "treatment of uncertainty and bias",
+        "scope": "GBD 2020 methods appendix; publication bias flagged, not corrected",
+        "sources": [
+          "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf"
+        ],
+        "refs": [
+          "14.124",
+          "14.126"
+        ],
+        "status": "supported",
+        "note": "The source confirms bias handling, incorporation of unexplained between-study heterogeneity, and flagging of significant publication-bias risk without correction."
+      },
+      {
+        "id": "c11",
+        "claim": "GBD 2020 calculated population attributable fractions by setting the relative risk of alcohol consumption among abstainers and among drinkers consuming below the TMREL to 1, computing attributable fractions only for drinkers consuming in excess of the TMREL.",
+        "option": "GBD 2020 alcohol burden estimation",
+        "criterion": "treatment of consumption below the TMREL",
+        "scope": "GBD 2020 methods appendix",
+        "sources": [
+          "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf"
+        ],
+        "refs": [
+          "14.132",
+          "14.133"
+        ],
+        "status": "supported",
+        "note": "The source explicitly sets the relative risk to 1 for abstainers and below-TMREL drinkers, and calculates PAFs for drinkers above the TMREL.",
+        "value": "1"
+      },
+      {
+        "id": "c12",
+        "claim": "The 2022 Lancet paper is 'Population-level risks of alcohol consumption by amount, geography, age, sex, and year' by the GBD 2020 Alcohol Collaborators, dated 16 July 2022, reporting estimates for 2020 by GBD super-region, age and sex.",
+        "option": "2022 GBD 2020 alcohol study",
+        "criterion": "study identity and scope",
+        "scope": "GBD 2020; estimates for 2020; retrieved as snippet only",
+        "sources": [
+          "https://www.thelancet.com/article/S0140-6736(22)00847-9/fulltext",
+          "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736(22)00847-9.pdf",
+          "https://www.thelancet.com/article/S0140-6736(22)00847-9/full"
+        ],
+        "refs": [
+          "5.1",
+          "6.1",
+          "10.1"
+        ],
+        "status": "partial",
+        "note": "The snippets confirm the 16 July 2022 date and GBD 2020 estimates for 2020 by GBD super-region, age, and sex, but do not establish the GBD 2020 Alcohol Collaborators authorship, and the full title is not present in the retrieved body snippet."
+      },
+      {
+        "id": "c13",
+        "claim": "Among individuals aged 15–39 years in 2020, the GBD 2020 alcohol analysis found the TMREL varied between 0 (95% uncertainty interval 0–0) and 0·603 (0·400–1·00) standard drinks (unit truncated in the retrieved snippet).",
+        "option": "2022 GBD 2020 alcohol study",
+        "criterion": "revised safe level for ages 15–39",
+        "scope": "Individuals aged 15–39 years, 2020; snippet truncated immediately after 'standard drinks per'",
+        "sources": [
+          "https://www.thelancet.com/article/S0140-6736(22)00847-9/full"
+        ],
+        "refs": [
+          "10.1"
+        ],
+        "status": "supported",
+        "note": "The body snippet directly gives the stated 2020 range for ages 15–39 years, ending at 'standard drinks per', and the companion snippet identifies the analysis as GBD 2020.",
+        "qualifier": "varied between"
+      },
+      {
+        "id": "c14",
+        "claim": "The 2022 GBD 2020 paper explicitly refers back to the 2018 GBD 2016 Alcohol Collaborators publication in The Lancet as having reported 'the level of' consumption in question, marking the point it revises; the retrieved snippet is truncated.",
+        "option": "2022 GBD 2020 alcohol study",
+        "criterion": "relation to the 2018 conclusion",
+        "scope": "Introduction of the 2022 paper; snippet only",
+        "sources": [
+          "https://www.thelancet.com/article/S0140-6736(22)00847-9/fulltext"
+        ],
+        "refs": [
+          "5.1"
+        ],
+        "status": "partial",
+        "note": "The snippet supports a back-reference to the 2018 GBD 2016 Alcohol Collaborators Lancet publication and the words 'the level of', but it is truncated and does not establish that the paper describes this as the point it revises."
+      },
+      {
+        "id": "c15",
+        "claim": "A WHO statement published in The Lancet Public Health, reported by WHO Europe on 4 January 2023, states that currently available evidence cannot indicate the existence of a threshold at which the carcinogenic effects of alcohol 'switch on' and start to manifest in the human body.",
+        "option": "WHO statement on alcohol and cancer risk",
+        "criterion": "existence of a safe threshold",
+        "scope": "WHO statement in The Lancet Public Health, reported 4 January 2023",
+        "sources": [
+          "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health"
+        ],
+        "refs": [
+          "4.11",
+          "4.17",
+          "4.18"
+        ],
+        "status": "supported",
+        "note": "The WHO Europe article dated 4 January 2023 reports the WHO statement in The Lancet Public Health and reproduces its statement about the absence of a threshold for carcinogenic effects."
+      },
+      {
+        "id": "c16",
+        "claim": "The same WHO statement says there are no studies demonstrating that potential beneficial effects of light and moderate drinking on cardiovascular diseases and type 2 diabetes outweigh the cancer risk associated with those same levels of consumption for individual consumers.",
+        "option": "WHO statement on alcohol and cancer risk",
+        "criterion": "benefits versus cancer risk at low levels",
+        "scope": "WHO statement in The Lancet Public Health, reported 4 January 2023",
+        "sources": [
+          "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health"
+        ],
+        "refs": [
+          "4.19"
+        ],
+        "status": "supported",
+        "note": "The article states exactly that no studies demonstrate that the potential beneficial effects for cardiovascular diseases and type 2 diabetes outweigh the cancer risk for individual consumers at the same consumption levels.",
+        "value": "2"
+      },
+      {
+        "id": "c17",
+        "claim": "WHO Regional Office for Europe official Dr Carina Ferreira-Borges is quoted that 'we cannot talk about a so-called safe level of alcohol use' and that the risk to the drinker's health starts from the first drop of any alcoholic beverage.",
+        "option": "WHO statement on alcohol and cancer risk",
+        "criterion": "safe level of consumption",
+        "scope": "WHO Europe news item, 4 January 2023; attributed statement of a WHO official",
+        "sources": [
+          "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health"
+        ],
+        "refs": [
+          "4.20"
+        ],
+        "status": "supported",
+        "note": "The article quotes Dr Carina Ferreira-Borges, identified as a WHO Regional Office for Europe official, saying that there is no so-called safe level of alcohol use and that risk starts from the first drop."
+      },
+      {
+        "id": "c18",
+        "claim": "WHO adviser Dr Jürgen Rehm is quoted that potential protective effects of alcohol suggested by some studies are tightly connected with the comparison groups chosen and the statistical methods used and may not consider other relevant factors.",
+        "option": "WHO statement on alcohol and cancer risk",
+        "criterion": "reliability of evidence for protective effects",
+        "scope": "WHO Europe news item, 4 January 2023; attributed statement of a WHO adviser",
+        "sources": [
+          "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health"
+        ],
+        "refs": [
+          "4.21",
+          "4.22"
+        ],
+        "status": "supported",
+        "note": "The article attributes the quoted statement to Dr Jürgen Rehm and identifies him as a member of the WHO Regional Director for Europe’s Advisory Council for Noncommunicable Diseases."
+      },
+      {
+        "id": "c19",
+        "claim": "The WHO Europe article states that around half of all alcohol-attributable cancers in the WHO European Region occur among people whose alcohol consumption does not meet the definition of heavy drinking; a paragraph of the article was amended on 17 September 2026 to correct the description of consumption levels associated with alcohol-attributable cancers in the Region, without affecting its central conclusion on alcohol and cancer risk.",
+        "option": "WHO Europe article on alcohol and cancer",
+        "criterion": "low-level drinking and cancer burden; text correction",
+        "scope": "WHO European Region; paragraph as amended 17 September 2026",
+        "sources": [
+          "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health"
+        ],
+        "refs": [
+          "4.15",
+          "4.28"
+        ],
+        "status": "contradicted",
+        "note": "cross-source sweep: The claim presents the pre-amendment formulation that around half of alcohol-attributable cancers occur among people whose consumption does not meet the definition of heavy drinking as a current statement of the WHO Europe article. The article's own correction notice states that the relevant paragraph was amended to correct the description of consumption levels associated with alcohol-attributable cancers and notes that definitions of drinking levels vary; the current supplied body no longer carries the 'around half' formulation. This official correction supersedes that description."
+      }
+    ],
+    "conclusions": [
+      {
+        "statement": "The 2018 GBD 2016 study, under the Lancet headline 'No level of alcohol consumption improves health', estimated the level minimising health loss from weighted relative risk curves over the whole exposure range.",
+        "claims": [
+          "c2",
+          "c4",
+          "c5"
+        ],
+        "blocked": "c2 partial: The page-title metadata carries the claimed title, but the retrieved body snippets only show that the Lancet item concerns the GBD 2016 Alcohol Collaborators analysis; the title itself is not repeated in the body text.",
+        "failed": [
+          "c2"
+        ]
+      },
+      {
+        "statement": "The 2022 GBD 2020 study revised this by estimating the theoretical minimum risk exposure level separately by region, age, sex and year, ranging for ages 15–39 in 2020 from 0 to 0·603 standard drinks.",
+        "claims": [
+          "c7",
+          "c8",
+          "c13"
+        ]
+      },
+      {
+        "statement": "Consumption below that level is treated as carrying no attributable burden, while the WHO still states that no safe level or carcinogenic threshold can be identified.",
+        "claims": [
+          "c11",
+          "c15"
+        ],
+        "blocked": "it does not follow from its claims: c11 supports treating consumption below the TMREL as carrying no attributable fraction in GBD 2020, but c15 supports only that WHO said the evidence cannot indicate a carcinogenic threshold. The conclusion additionally requires a WHO statement that no safe level can be identified; that is a missing premise and cannot be added from the clarifying source passage."
+      },
+      {
+        "statement": "The 2018 GBD 2016 alcohol study derived its estimate of the level minimising alcohol-related health loss from weighted relative risk curves for each associated health outcome; the retrieved text is truncated before stating that level.",
+        "claims": [
+          "c4"
+        ],
+        "revises": "k1"
+      },
+      {
+        "statement": "GBD 2020 set relative risk 1 for abstainers and below-TMREL drinkers, counting attributable fractions only above it; a WHO official said no safe level can be talked about and evidence cannot indicate a carcinogenic threshold.",
+        "claims": [
+          "c11",
+          "c15",
+          "c17"
+        ],
+        "revises": "k3"
+      }
+    ],
+    "conflicts": [
+      {
+        "claims": [
+          "c13",
+          "c15"
+        ],
+        "resolution": "Both can hold: the 2022 TMREL is a population-level exposure level that minimises all-cause DALYs for a given region, age, sex and year, not a claim of a threshold below which individual cancer risk is zero, which is what the WHO statement addresses.",
+        "why": "The GBD appendix defines the TMREL from DALY-weighted relative risk curves (c8) and treats consumption below it as carrying no attributable burden (c11); the WHO statement concerns the absence of a demonstrated threshold for carcinogenic effects. They are different metrics and scopes, so the WHO statement does not overturn the GBD TMREL figures, nor do the TMREL figures establish a safe individual level."
+      }
+    ],
+    "labels": {
+      "answer": "Answer",
+      "computed": "Key figures",
+      "contradicted": "contradicted",
+      "disputed": "disputed",
+      "does_not_follow": "does not follow from its claims",
+      "figure": "Figure",
+      "formula": "Formula",
+      "inputs": "Inputs",
+      "insufficient": "insufficient",
+      "limits_notice": "Some parts of the question remain unresolved; see the limits below.",
+      "no_approval_evidence": "The sources found do not support a firm answer.",
+      "no_approval_no_sources": "No sources could be found to answer this.",
+      "no_approval_unchecked": "These conclusions could not be checked against the sources.",
+      "no_conclusion": "No conclusion could be drawn from the sources.",
+      "not_established": "Not confirmed by the sources",
+      "not_shown": "Not shown, for want of a confirmed figure",
+      "partial": "partial",
+      "supported_facts": "What the sources do support",
+      "unsourced": "unsourced",
+      "value": "Value"
+    }
+  },
+  "fact_check": {
+    "verified": [
+      {
+        "claim": "The 2018 Lancet analysis is the GBD 2016 Alcohol Collaborators' systematic analysis 'Alcohol use and burden for 195 countries and territories, 1990–2016', covering 195 countries and territories for 1990–2016.",
+        "verified": false,
+        "evidence": "partial: The body snippets support a 2018 Lancet publication by the GBD 2016 Alcohol Collaborators that is the systematic analysis for 195 countries and territories over the stated period, but the exact article title appears only in page-title metadata, not in the retrieved body text."
+      },
+      {
+        "claim": "The Lancet item accompanying the GBD 2016 alcohol analysis carried the title 'No level of alcohol consumption improves health'.",
+        "verified": false,
+        "evidence": "partial: The page-title metadata carries the claimed title, but the retrieved body snippets only show that the Lancet item concerns the GBD 2016 Alcohol Collaborators analysis; the title itself is not repeated in the body text."
+      },
+      {
+        "claim": "The Lancet item states that the GBD 2016 Alcohol Collaborators 'clearly demonstrate the substantial, and larger than previously estimated, contribution of alcohol to death'.",
+        "verified": true,
+        "evidence": "The provided Lancet page snippet contains the attributed statement that the GBD 2016 Alcohol Collaborators clearly demonstrate the substantial and larger-than-previously-estimated contribution of alcohol to death."
+      },
+      {
+        "claim": "The GBD 2016 alcohol study derived its estimate of the level of consumption that minimises health loss due to alcohol from weighted relative risk curves for each health outcome associated with alcohol use; the retrieved text is truncated before that level is stated.",
+        "verified": true,
+        "evidence": "The body snippet states that the level was based on weighted relative risk curves for each health outcome associated with alcohol use, and the excerpt stops there without stating the level."
+      },
+      {
+        "claim": "Before GBD 2020, the risk factor was simply 'Alcohol use' and quantified the burden of alcohol consumption over the entire exposure range.",
+        "verified": true,
+        "evidence": "The source directly states the pre-GBD 2020 name and the quantification over the entire exposure range."
+      },
+      {
+        "claim": "In GBD 2020 the risk factor was defined as 'High alcohol use': alcohol consumption in excess of the theoretical minimum risk exposure level (TMREL), the level of alcohol consumption at which all-cause risk is minimised.",
+        "verified": true,
+        "evidence": "The source gives the exact GBD 2020 definition and defines the TMREL as the level at which all-cause risk is minimised."
+      },
+      {
+        "claim": "Previously one global estimate of the alcohol TMREL was calculated; in GBD 2020 the TMREL was estimated individually for each region, age, sex and year.",
+        "verified": true,
+        "evidence": "The source contrasts the previous single global TMREL estimate with the GBD 2020 individual estimates by region, age, sex and year."
+      },
+      {
+        "claim": "For each region, age, sex and year, GBD 2020 computed the TMREL by weighting each relative risk curve by the share of overall DALYs for a given cause and taking the minimum of the resulting overall-risk curve.",
+        "verified": true,
+        "evidence": "The source describes the same weighting by cause-specific shares of overall DALYs and taking the minimum of the overall-risk curve."
+      },
+      {
+        "claim": "GBD 2020 updated the relative risk curves using MR-BRT for six high-burden risk-outcome pairs (ischaemic heart disease, ischaemic stroke, intracerebral haemorrhage, diabetes mellitus type II, lower respiratory infection, tuberculosis), from a review of studies published 01/01/1970 to 12/31/2019, replacing DisMod ODE for those pairs.",
+        "verified": true,
+        "evidence": "The source identifies the six pairs, the 1970-2019 review period and the switch from DisMod ODE to MR-BRT for those GBD 2020 pairs."
+      },
+      {
+        "claim": "The GBD 2020 MR-BRT relative risk approach accounts for the risk of bias in relative risk estimation and incorporates unexplained between-study heterogeneity into the uncertainty of the estimates, and flags risk-outcome pairs at significant risk of publication bias without correcting for it.",
+        "verified": true,
+        "evidence": "The source confirms bias handling, incorporation of unexplained between-study heterogeneity, and flagging of significant publication-bias risk without correction."
+      },
+      {
+        "claim": "GBD 2020 calculated population attributable fractions by setting the relative risk of alcohol consumption among abstainers and among drinkers consuming below the TMREL to 1, computing attributable fractions only for drinkers consuming in excess of the TMREL.",
+        "verified": true,
+        "evidence": "The source explicitly sets the relative risk to 1 for abstainers and below-TMREL drinkers, and calculates PAFs for drinkers above the TMREL."
+      },
+      {
+        "claim": "The 2022 Lancet paper is 'Population-level risks of alcohol consumption by amount, geography, age, sex, and year' by the GBD 2020 Alcohol Collaborators, dated 16 July 2022, reporting estimates for 2020 by GBD super-region, age and sex.",
+        "verified": false,
+        "evidence": "partial: The snippets confirm the 16 July 2022 date and GBD 2020 estimates for 2020 by GBD super-region, age, and sex, but do not establish the GBD 2020 Alcohol Collaborators authorship, and the full title is not present in the retrieved body snippet."
+      },
+      {
+        "claim": "Among individuals aged 15–39 years in 2020, the GBD 2020 alcohol analysis found the TMREL varied between 0 (95% uncertainty interval 0–0) and 0·603 (0·400–1·00) standard drinks (unit truncated in the retrieved snippet).",
+        "verified": true,
+        "evidence": "The body snippet directly gives the stated 2020 range for ages 15–39 years, ending at 'standard drinks per', and the companion snippet identifies the analysis as GBD 2020."
+      },
+      {
+        "claim": "The 2022 GBD 2020 paper explicitly refers back to the 2018 GBD 2016 Alcohol Collaborators publication in The Lancet as having reported 'the level of' consumption in question, marking the point it revises; the retrieved snippet is truncated.",
+        "verified": false,
+        "evidence": "partial: The snippet supports a back-reference to the 2018 GBD 2016 Alcohol Collaborators Lancet publication and the words 'the level of', but it is truncated and does not establish that the paper describes this as the point it revises."
+      },
+      {
+        "claim": "A WHO statement published in The Lancet Public Health, reported by WHO Europe on 4 January 2023, states that currently available evidence cannot indicate the existence of a threshold at which the carcinogenic effects of alcohol 'switch on' and start to manifest in the human body.",
+        "verified": true,
+        "evidence": "The WHO Europe article dated 4 January 2023 reports the WHO statement in The Lancet Public Health and reproduces its statement about the absence of a threshold for carcinogenic effects."
+      },
+      {
+        "claim": "The same WHO statement says there are no studies demonstrating that potential beneficial effects of light and moderate drinking on cardiovascular diseases and type 2 diabetes outweigh the cancer risk associated with those same levels of consumption for individual consumers.",
+        "verified": true,
+        "evidence": "The article states exactly that no studies demonstrate that the potential beneficial effects for cardiovascular diseases and type 2 diabetes outweigh the cancer risk for individual consumers at the same consumption levels."
+      },
+      {
+        "claim": "WHO Regional Office for Europe official Dr Carina Ferreira-Borges is quoted that 'we cannot talk about a so-called safe level of alcohol use' and that the risk to the drinker's health starts from the first drop of any alcoholic beverage.",
+        "verified": true,
+        "evidence": "The article quotes Dr Carina Ferreira-Borges, identified as a WHO Regional Office for Europe official, saying that there is no so-called safe level of alcohol use and that risk starts from the first drop."
+      },
+      {
+        "claim": "WHO adviser Dr Jürgen Rehm is quoted that potential protective effects of alcohol suggested by some studies are tightly connected with the comparison groups chosen and the statistical methods used and may not consider other relevant factors.",
+        "verified": true,
+        "evidence": "The article attributes the quoted statement to Dr Jürgen Rehm and identifies him as a member of the WHO Regional Director for Europe’s Advisory Council for Noncommunicable Diseases."
+      }
+    ],
+    "unverified": null,
+    "contradictions": [
+      {
+        "claim": "The WHO Europe article states that around half of all alcohol-attributable cancers in the WHO European Region occur among people whose alcohol consumption does not meet the definition of heavy drinking; a paragraph of the article was amended on 17 September 2026 to correct the description of consumption levels associated with alcohol-attributable cancers in the Region, without affecting its central conclusion on alcohol and cancer risk.",
+        "sources": [
+          "contradicted: cross-source sweep: The claim presents the pre-amendment formulation that around half of alcohol-attributable cancers occur among people whose consumption does not meet the definition of heavy drinking as a current statement of the WHO Europe article. The article's own correction notice states that the relevant paragraph was amended to correct the description of consumption levels associated with alcohol-attributable cancers and notes that definitions of drinking levels vary; the current supplied body no longer carries the 'around half' formulation. This official correction supersedes that description."
+        ]
+      }
+    ],
+    "verdicts": [
+      {
+        "id": "c5",
+        "status": "supported",
+        "reason": "The source directly states the pre-GBD 2020 name and the quantification over the entire exposure range.",
+        "evidence": [
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "Prior to GBD 2020, this risk factor was simply \"Alcohol use\" and quantified the burden of alcohol consumption over the entire exposure range."
+          }
+        ]
+      },
+      {
+        "id": "c6",
+        "status": "supported",
+        "reason": "The source gives the exact GBD 2020 definition and defines the TMREL as the level at which all-cause risk is minimised.",
+        "evidence": [
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "High alcohol use is defined as alcohol consumption in excess of the theoretical minimum risk exposure level (TMREL), the level of alcohol consumption at which all-cause risk is minimised."
+          }
+        ]
+      },
+      {
+        "id": "c7",
+        "status": "supported",
+        "reason": "The source contrasts the previous single global TMREL estimate with the GBD 2020 individual estimates by region, age, sex and year.",
+        "evidence": [
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "Previously, one global estimate of the TMREL was calculated."
+          },
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "For this reason, in GBD 2020 we estimated an individual TMREL for each region, age, sex, and year."
+          }
+        ]
+      },
+      {
+        "id": "c8",
+        "status": "supported",
+        "reason": "The source describes the same weighting by cause-specific shares of overall DALYs and taking the minimum of the overall-risk curve.",
+        "evidence": [
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "For each region, age, sex, and year, we calculated TMREL by first calculating the overall risk attributable to alcohol."
+          },
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "We did this by weighting each relative risk curve by the share of overall DALYs for a given cause."
+          },
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "We then took the minimum of this overall-risk curve as the TMREL of alcohol use."
+          }
+        ]
+      },
+      {
+        "id": "c9",
+        "status": "supported",
+        "reason": "The source identifies the six pairs, the 1970-2019 review period and the switch from DisMod ODE to MR-BRT for those GBD 2020 pairs.",
+        "evidence": [
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "In GBD 2020, we undertook an effort to update the relative risk curves, beginning with six risk-outcome pairs that were among those associated with the greatest burden: ischaemic heart disease, ischaemic stroke, intracerebral haemorrhage, diabetes mellitus type II, lower respiratory infection, and tuberculosis."
+          },
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "Studies published between 01/01/1970 and 12/31/2019 were reviewed."
+          },
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "For GBD 2016 through 2019, we used the studies identified through a systematic review to calculate a dose-response, modelled using DisMod ODE."
+          },
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "For GBD 2020, we used the studies identified through the updated systematic review to estimate new dose-response curves using MR-BRT for six outcomes among those associated with the greatest burden: ischaemic heart disease, ischaemic stroke, intracerebral haemorrhage, diabetes mellitus type II, lower respiratory infection, and tuberculosis."
+          },
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "The relative risk curves for the remaining outcomes will be modelled using MR-BRT instead of DisMod ODE in the coming GBD rounds."
+          }
+        ]
+      },
+      {
+        "id": "c10",
+        "status": "supported",
+        "reason": "The source confirms bias handling, incorporation of unexplained between-study heterogeneity, and flagging of significant publication-bias risk without correction.",
+        "evidence": [
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "Importantly, this new method takes into account the risk of biases in the relative risk estimation and incorporates unexplained between-study heterogeneity into the uncertainty of the relative risk estimates."
+          },
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "We have also added methodology that can detect and flag publication bias."
+          },
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "In the current implementation, we do not correct for publication bias, but flag the risk-outcome pairs where the risk for publication bias is significant."
+          }
+        ]
+      },
+      {
+        "id": "c11",
+        "status": "supported",
+        "reason": "The source explicitly sets the relative risk to 1 for abstainers and below-TMREL drinkers, and calculates PAFs for drinkers above the TMREL.",
+        "evidence": [
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "We calculated population attributable fractions (PAFs) by setting the relative risk of alcohol consumption among abstainers and drinkers consuming alcohol below the TMREL to be 1."
+          },
+          {
+            "source": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+            "quote": "We then calculated PAFs for drinkers consuming alcohol in excess of the TMREL as we have previously."
+          }
+        ]
+      },
+      {
+        "id": "c15",
+        "status": "supported",
+        "reason": "The WHO Europe article dated 4 January 2023 reports the WHO statement in The Lancet Public Health and reproduces its statement about the absence of a threshold for carcinogenic effects.",
+        "evidence": [
+          {
+            "source": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+            "quote": "The World Health Organization has now published a statement in The Lancet Public Health: when it comes to alcohol consumption, there is no safe amount that does not affect health."
+          },
+          {
+            "source": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+            "quote": "The new WHO statement clarifies: currently available evidence cannot indicate the existence of a threshold at which the carcinogenic effects of alcohol “switch on” and start to manifest in the human body."
+          },
+          {
+            "source": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+            "quote": "4 January 2023"
+          }
+        ]
+      },
+      {
+        "id": "c16",
+        "status": "supported",
+        "reason": "The article states exactly that no studies demonstrate that the potential beneficial effects for cardiovascular diseases and type 2 diabetes outweigh the cancer risk for individual consumers at the same consumption levels.",
+        "evidence": [
+          {
+            "source": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+            "quote": "Moreover, there are no studies that would demonstrate that the potential beneficial effects of light and moderate drinking on cardiovascular diseases and type 2 diabetes outweigh the cancer risk associated with these same levels of alcohol consumption for individual consumers."
+          }
+        ]
+      },
+      {
+        "id": "c17",
+        "status": "supported",
+        "reason": "The article quotes Dr Carina Ferreira-Borges, identified as a WHO Regional Office for Europe official, saying that there is no so-called safe level of alcohol use and that risk starts from the first drop.",
+        "evidence": [
+          {
+            "source": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+            "quote": "“We cannot talk about a so-called safe level of alcohol use."
+          },
+          {
+            "source": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+            "quote": "It doesn’t matter how much you drink – the risk to the drinker’s health starts from the first drop of any alcoholic beverage."
+          },
+          {
+            "source": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+            "quote": "explains Dr Carina Ferreira-Borges, acting Unit Lead for Noncommunicable Disease Management and Regional Advisor for Alcohol and Illicit Drugs in the WHO Regional Office for Europe."
+          }
+        ]
+      },
+      {
+        "id": "c18",
+        "status": "supported",
+        "reason": "The article attributes the quoted statement to Dr Jürgen Rehm and identifies him as a member of the WHO Regional Director for Europe’s Advisory Council for Noncommunicable Diseases.",
+        "evidence": [
+          {
+            "source": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+            "quote": "“Potential protective effects of alcohol consumption, suggested by some studies, are tightly connected with the comparison groups chosen and the statistical methods used, and may not consider other relevant factors”"
+          },
+          {
+            "source": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+            "quote": "clarifies Dr Jürgen Rehm, member of the WHO Regional Director for Europe’s Advisory Council for Noncommunicable Diseases"
+          }
+        ]
+      },
+      {
+        "id": "c19",
+        "status": "contradicted",
+        "reason": "cross-source sweep: The claim presents the pre-amendment formulation that around half of alcohol-attributable cancers occur among people whose consumption does not meet the definition of heavy drinking as a current statement of the WHO Europe article. The article's own correction notice states that the relevant paragraph was amended to correct the description of consumption levels associated with alcohol-attributable cancers and notes that definitions of drinking levels vary; the current supplied body no longer carries the 'around half' formulation. This official correction supersedes that description.",
+        "evidence": [
+          {
+            "source": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+            "quote": "A paragraph in this article was amended on 17 September 2026 to correct the description of alcohol consumption levels associated with alcohol-attributable cancers in the WHO European Region and prevent misinterpretation of the underlying findings, particularly given that definitions of drinking levels vary across studies and settings."
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "status": "supported",
+        "reason": "The provided Lancet page snippet contains the attributed statement that the GBD 2016 Alcohol Collaborators clearly demonstrate the substantial and larger-than-previously-estimated contribution of alcohol to death.",
+        "evidence": [
+          {
+            "source": "https://www.thelancet.com/article/S0140-6736(18)31571-X/pdf",
+            "quote": "The GBD 2016 Alcohol. Collaborators clearly demonstrate the substantial, and larger than previously estimated, contribution of alcohol to death"
+          }
+        ]
+      },
+      {
+        "id": "c1",
+        "status": "partial",
+        "reason": "The body snippets support a 2018 Lancet publication by the GBD 2016 Alcohol Collaborators that is the systematic analysis for 195 countries and territories over the stated period, but the exact article title appears only in page-title metadata, not in the retrieved body text.",
+        "evidence": [
+          {
+            "source": "https://www.thelancet.com/article/S0140-6736(22)00847-9/fulltext",
+            "quote": "However, other studies, including a publication by the GBD 2016 Alcohol Collaborators in The Lancet in 2018, have reported that the level of"
+          },
+          {
+            "source": "https://www.thelancet.com/article/S0140-6736(18)31571-X/fulltext",
+            "quote": "the systematic analysis from the Global Burden of Diseases, Injuries, and Risk Factors Study (GBD) 2016 for 195 countries and territories, 1990–"
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "status": "supported",
+        "reason": "The body snippet states that the level was based on weighted relative risk curves for each health outcome associated with alcohol use, and the excerpt stops there without stating the level.",
+        "evidence": [
+          {
+            "source": "https://www.thelancet.com/article/S0140-6736(18)31310-2/fulltext",
+            "quote": "Based on weighted relative risk curves for each health outcome associated with alcohol use, the level of consumption that minimises health loss due to alcohol"
+          }
+        ]
+      },
+      {
+        "id": "c12",
+        "status": "partial",
+        "reason": "The snippets confirm the 16 July 2022 date and GBD 2020 estimates for 2020 by GBD super-region, age, and sex, but do not establish the GBD 2020 Alcohol Collaborators authorship, and the full title is not present in the retrieved body snippet.",
+        "evidence": [
+          {
+            "source": "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736(22)00847-9.pdf",
+            "quote": "Jul 16, 2022"
+          },
+          {
+            "source": "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736(22)00847-9.pdf",
+            "quote": "In the most recent revision, GBD 2020, estimates were"
+          },
+          {
+            "source": "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736(22)00847-9.pdf",
+            "quote": "associated with alcohol by GBD super-region, age, and sex for 2020"
+          }
+        ]
+      },
+      {
+        "id": "c14",
+        "status": "partial",
+        "reason": "The snippet supports a back-reference to the 2018 GBD 2016 Alcohol Collaborators Lancet publication and the words 'the level of', but it is truncated and does not establish that the paper describes this as the point it revises.",
+        "evidence": [
+          {
+            "source": "https://www.thelancet.com/article/S0140-6736(22)00847-9/fulltext",
+            "quote": "However, other studies, including a publication by the GBD 2016 Alcohol Collaborators in The Lancet in 2018, have reported that the level of"
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "status": "partial",
+        "reason": "The page-title metadata carries the claimed title, but the retrieved body snippets only show that the Lancet item concerns the GBD 2016 Alcohol Collaborators analysis; the title itself is not repeated in the body text.",
+        "evidence": [
+          {
+            "source": "https://www.thelancet.com/article/S0140-6736(18)31571-X/fulltext",
+            "quote": "the systematic analysis from the Global Burden of Diseases, Injuries, and Risk Factors Study (GBD) 2016 for 195 countries and territories, 1990–"
+          },
+          {
+            "source": "https://www.thelancet.com/article/S0140-6736(18)31571-X/pdf",
+            "quote": "The GBD 2016 Alcohol. Collaborators clearly demonstrate the substantial, and larger than previously estimated, contribution of alcohol to death"
+          }
+        ]
+      },
+      {
+        "id": "c13",
+        "status": "supported",
+        "reason": "The body snippet directly gives the stated 2020 range for ages 15–39 years, ending at 'standard drinks per', and the companion snippet identifies the analysis as GBD 2020.",
+        "evidence": [
+          {
+            "source": "https://www.thelancet.com/article/S0140-6736(22)00847-9/full",
+            "quote": "Among individuals aged 15–39 years in 2020, the TMREL varied between 0 (95% uncertainty interval 0–0) and 0·603 (0·400–1·00) standard drinks per"
+          },
+          {
+            "source": "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736(22)00847-9.pdf",
+            "quote": "In the most recent revision, GBD 2020, estimates were"
+          }
+        ]
+      }
+    ],
+    "inferences": [
+      {
+        "id": "k1",
+        "follows": true,
+        "reason": "c2 identifies the Lancet headline with the GBD 2016 analysis; c4 states that GBD 2016 derived its estimate of the minimising level from weighted relative risk curves for alcohol outcomes (its truncation only withholds the value, not the fact of the estimate); and c5 places that pre-GBD 2020 risk factor over the entire exposure range."
+      },
+      {
+        "id": "k2",
+        "follows": true,
+        "reason": "c7 states that, whereas previously one global TMREL was calculated, GBD 2020 estimated TMREL separately by region, age, sex and year; c13 supplies the stated range of 0 to 0·603 standard drinks among ages 15–39 in 2020. c8 supplies the weighting method and does not conflict."
+      },
+      {
+        "id": "k3",
+        "follows": false,
+        "reason": "c11 supports treating consumption below the TMREL as carrying no attributable fraction in GBD 2020, but c15 supports only that WHO said the evidence cannot indicate a carcinogenic threshold. The conclusion additionally requires a WHO statement that no safe level can be identified; that is a missing premise and cannot be added from the clarifying source passage."
+      },
+      {
+        "id": "k4",
+        "follows": true,
+        "reason": "It restates premise c4 without adding or changing anything; the premise already states the derivation method and that the retrieved text is truncated before giving the level."
+      },
+      {
+        "id": "k5",
+        "follows": true,
+        "reason": "Premises c11, c15 and c17 together state each component: GBD 2020 assigned relative risk 1 to abstainers and below-TMREL drinkers and computed attributable fractions only for consumption above the TMREL; the WHO official's quoted statement denies a safe level; and the WHO statement says available evidence cannot indicate a carcinogenic threshold."
+      }
+    ]
+  },
+  "citations": [
+    {
+      "query": "2018 Lancet GBD alcohol safe level zero conclusion",
+      "title": "pmc.ncbi.nlm.nih.gov",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11830546/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "pmc.ncbi.nlm.nih.gov",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "GBD 2016 vs GBD 2020 alcohol risk curve abstainer bias methods",
+      "title": "pmc.ncbi.nlm.nih.gov",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13533843/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "pmc.ncbi.nlm.nih.gov",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "GBD 2016 vs GBD 2020 alcohol risk curve abstainer bias methods",
+      "title": "High alcohol use",
+      "url": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.healthdata.org",
+      "cited": true,
+      "reader": "liteparse"
+    },
+    {
+      "query": "2022 Lancet GBD alcohol consumption revision age risk",
+      "title": "Journal of Health Monitoring | 3/2025 | Alcohol consumption - RKI",
+      "url": "https://www.rki.de/EN/News/Publications/Journal-of-Health-Monitoring/GBEDownloadsJ/Focus_en/JHealthMonit_2025_03_Reassessment_alcohol_consumption.pdf?__blob=publicationFile&v=2",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.rki.de",
+      "cited": false
+    },
+    {
+      "query": "GBD 2016 vs GBD 2020 alcohol risk curve abstainer bias methods",
+      "title": "Alcohol use: less is better. An umbrella systematic review of clinical ...",
+      "url": "https://www.sciencedirect.com/science/article/pii/S0953620526001421",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.sciencedirect.com",
+      "cited": false
+    },
+    {
+      "query": "site:thelancet.com GBD 2016 alcohol safest level zero uncertainty fulltext",
+      "title": "a systematic analysis for the Global Burden of Disease Study 2016",
+      "url": "https://www.thelancet.com/article/S0140-6736(17)32366-8/fulltext",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.thelancet.com",
+      "cited": false
+    },
+    {
+      "query": "site:thelancet.com GBD 2016 alcohol safest level zero uncertainty fulltext",
+      "title": "Alcohol use and burden for 195 countries and territories, 1990–2016",
+      "url": "https://www.thelancet.com/article/S0140-6736(18)31310-2/fulltext",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.thelancet.com",
+      "cited": true
+    },
+    {
+      "query": "2018 Lancet GBD alcohol safe level zero conclusion",
+      "title": "No level of alcohol consumption improves health - The Lancet",
+      "url": "https://www.thelancet.com/article/S0140-6736(18)31571-X/fulltext",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.thelancet.com",
+      "cited": false
+    },
+    {
+      "query": "2018 Lancet GBD alcohol safe level zero conclusion",
+      "title": "No level of alcohol consumption improves health - The Lancet",
+      "url": "https://www.thelancet.com/article/S0140-6736(18)31571-X/pdf",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.thelancet.com",
+      "cited": true
+    },
+    {
+      "query": "site:thelancet.com GBD 2016 alcohol safest level zero uncertainty fulltext",
+      "title": "Population-level risks of alcohol consumption by amount, geography ...",
+      "url": "https://www.thelancet.com/article/S0140-6736(22)00847-9/full",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.thelancet.com",
+      "cited": true
+    },
+    {
+      "query": "2022 Lancet GBD alcohol consumption revision age risk",
+      "title": "Population-level risks of alcohol consumption by amount, geography ...",
+      "url": "https://www.thelancet.com/article/S0140-6736(22)00847-9/fulltext",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.thelancet.com",
+      "cited": false
+    },
+    {
+      "query": "site:thelancet.com GBD 2020 alcohol risk 15-39 1-2 drinks fulltext",
+      "title": "Global, regional, and national comparative risk assessment of 84 ...",
+      "url": "https://www.thelancet.com/journals/lancet/article/PIIS0140-6736(18)32225-6/fulltext",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.thelancet.com",
+      "cited": false
+    },
+    {
+      "query": "2022 Lancet GBD alcohol consumption revision age risk",
+      "title": "National, regional, and global statistics on alcohol consumption and ...",
+      "url": "https://www.thelancet.com/journals/lanpub/article/PIIS2468-2667(25)00174-4/fulltext",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.thelancet.com",
+      "cited": false
+    },
+    {
+      "query": "site:thelancet.com GBD 2020 alcohol risk 15-39 1-2 drinks fulltext",
+      "title": "Global, regional, and national comparative risk assessment",
+      "url": "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736%2817%2932366-8.pdf",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.thelancet.com",
+      "cited": false
+    },
+    {
+      "query": "2022 Lancet GBD alcohol consumption revision age risk",
+      "title": "Population-level risks of alcohol consumption by amount, geography ...",
+      "url": "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736(22)00847-9.pdf",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.thelancet.com",
+      "cited": false
+    },
+    {
+      "query": "2018 Lancet GBD alcohol safe level zero conclusion",
+      "title": "\n\tNo level of alcohol consumption is safe for our health\n",
+      "url": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.who.int",
+      "cited": true,
+      "reader": "firecrawl"
+    }
+  ],
+  "source_clusters": {
+    "claims": [
+      {
+        "id": "c1",
+        "count": 1,
+        "clusters": [
+          "thelancet.com"
+        ]
+      },
+      {
+        "id": "c2",
+        "count": 1,
+        "clusters": [
+          "thelancet.com"
+        ]
+      },
+      {
+        "id": "c3",
+        "count": 1,
+        "clusters": [
+          "thelancet.com"
+        ]
+      },
+      {
+        "id": "c4",
+        "count": 1,
+        "clusters": [
+          "thelancet.com"
+        ]
+      },
+      {
+        "id": "c5",
+        "count": 1,
+        "clusters": [
+          "healthdata.org"
+        ]
+      },
+      {
+        "id": "c6",
+        "count": 1,
+        "clusters": [
+          "healthdata.org"
+        ]
+      },
+      {
+        "id": "c7",
+        "count": 1,
+        "clusters": [
+          "healthdata.org"
+        ]
+      },
+      {
+        "id": "c8",
+        "count": 1,
+        "clusters": [
+          "healthdata.org"
+        ]
+      },
+      {
+        "id": "c9",
+        "count": 1,
+        "clusters": [
+          "healthdata.org"
+        ]
+      },
+      {
+        "id": "c10",
+        "count": 1,
+        "clusters": [
+          "healthdata.org"
+        ]
+      },
+      {
+        "id": "c11",
+        "count": 1,
+        "clusters": [
+          "healthdata.org"
+        ]
+      },
+      {
+        "id": "c12",
+        "count": 1,
+        "clusters": [
+          "thelancet.com"
+        ]
+      },
+      {
+        "id": "c13",
+        "count": 1,
+        "clusters": [
+          "thelancet.com"
+        ]
+      },
+      {
+        "id": "c14",
+        "count": 1,
+        "clusters": [
+          "thelancet.com"
+        ]
+      },
+      {
+        "id": "c15",
+        "count": 1,
+        "clusters": [
+          "who.int"
+        ]
+      },
+      {
+        "id": "c16",
+        "count": 1,
+        "clusters": [
+          "who.int"
+        ]
+      },
+      {
+        "id": "c17",
+        "count": 1,
+        "clusters": [
+          "who.int"
+        ]
+      },
+      {
+        "id": "c18",
+        "count": 1,
+        "clusters": [
+          "who.int"
+        ]
+      },
+      {
+        "id": "c19",
+        "count": 1,
+        "clusters": [
+          "who.int"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "k2",
+        "count": 2,
+        "clusters": [
+          "healthdata.org",
+          "thelancet.com"
+        ]
+      },
+      {
+        "id": "k4",
+        "count": 1,
+        "clusters": [
+          "thelancet.com"
+        ]
+      },
+      {
+        "id": "k5",
+        "count": 2,
+        "clusters": [
+          "healthdata.org",
+          "who.int"
+        ]
+      }
+    ]
+  },
+  "passages": [
+    {
+      "verdict": 0,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "Prior to GBD 2020, this risk factor was simply \"Alcohol use\" and quantified the burden of alcohol consumption over the entire exposure range.",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "High alcohol use is defined as alcohol consumption in excess of the theoretical minimum risk exposure level (TMREL), the level of alcohol consumption at which all-cause risk is minimised.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "Previously, one global estimate of the TMREL was calculated.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "For this reason, in GBD 2020 we estimated an individual TMREL for each region, age, sex, and year.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "For each region, age, sex, and year, we calculated TMREL by first calculating the overall risk attributable to alcohol.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "We did this by weighting each relative risk curve by the share of overall DALYs for a given cause.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "We then took the minimum of this overall-risk curve as the TMREL of alcohol use.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "In GBD 2020, we undertook an effort to update the relative risk curves, beginning with six risk-outcome pairs that were among those associated with the greatest burden: ischaemic heart disease, ischaemic stroke, intracerebral haemorrhage, diabetes mellitus type II, lower respiratory infection, and tuberculosis.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "Studies published between 01/01/1970 and 12/31/2019 were reviewed.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "For GBD 2016 through 2019, we used the studies identified through a systematic review to calculate a dose-response, modelled using DisMod ODE.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "For GBD 2020, we used the studies identified through the updated systematic review to estimate new dose-response curves using MR-BRT for six outcomes among those associated with the greatest burden: ischaemic heart disease, ischaemic stroke, intracerebral haemorrhage, diabetes mellitus type II, lower respiratory infection, and tuberculosis.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "The relative risk curves for the remaining outcomes will be modelled using MR-BRT instead of DisMod ODE in the coming GBD rounds.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "Importantly, this new method takes into account the risk of biases in the relative risk estimation and incorporates unexplained between-study heterogeneity into the uncertainty of the relative risk estimates.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "We have also added methodology that can detect and flag publication bias.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "In the current implementation, we do not correct for publication bias, but flag the risk-outcome pairs where the risk for publication bias is significant.",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "We calculated population attributable fractions (PAFs) by setting the relative risk of alcohol consumption among abstainers and drinkers consuming alcohol below the TMREL to be 1.",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "quote": "We then calculated PAFs for drinkers consuming alcohol in excess of the TMREL as we have previously.",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+      "quote": "The World Health Organization has now published a statement in The Lancet Public Health: when it comes to alcohol consumption, there is no safe amount that does not affect health.",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+      "quote": "The new WHO statement clarifies: currently available evidence cannot indicate the existence of a threshold at which the carcinogenic effects of alcohol “switch on” and start to manifest in the human body.",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+      "quote": "4 January 2023",
+      "located": true
+    },
+    {
+      "verdict": 8,
+      "page": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+      "quote": "Moreover, there are no studies that would demonstrate that the potential beneficial effects of light and moderate drinking on cardiovascular diseases and type 2 diabetes outweigh the cancer risk associated with these same levels of alcohol consumption for individual consumers.",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+      "quote": "“We cannot talk about a so-called safe level of alcohol use.",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+      "quote": "It doesn’t matter how much you drink – the risk to the drinker’s health starts from the first drop of any alcoholic beverage.",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+      "quote": "explains Dr Carina Ferreira-Borges, acting Unit Lead for Noncommunicable Disease Management and Regional Advisor for Alcohol and Illicit Drugs in the WHO Regional Office for Europe.",
+      "located": true
+    },
+    {
+      "verdict": 10,
+      "page": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+      "quote": "“Potential protective effects of alcohol consumption, suggested by some studies, are tightly connected with the comparison groups chosen and the statistical methods used, and may not consider other relevant factors”",
+      "located": true
+    },
+    {
+      "verdict": 10,
+      "page": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+      "quote": "clarifies Dr Jürgen Rehm, member of the WHO Regional Director for Europe’s Advisory Council for Noncommunicable Diseases",
+      "located": true
+    },
+    {
+      "verdict": 11,
+      "page": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+      "quote": "A paragraph in this article was amended on 17 September 2026 to correct the description of alcohol consumption levels associated with alcohol-attributable cancers in the WHO European Region and prevent misinterpretation of the underlying findings, particularly given that definitions of drinking levels vary across studies and settings.",
+      "located": true
+    },
+    {
+      "verdict": 12,
+      "page": "https://www.thelancet.com/article/S0140-6736(18)31571-X/pdf",
+      "quote": "The GBD 2016 Alcohol. Collaborators clearly demonstrate the substantial, and larger than previously estimated, contribution of alcohol to death",
+      "located": true
+    },
+    {
+      "verdict": 13,
+      "page": "https://www.thelancet.com/article/S0140-6736(22)00847-9/fulltext",
+      "quote": "However, other studies, including a publication by the GBD 2016 Alcohol Collaborators in The Lancet in 2018, have reported that the level of",
+      "located": true
+    },
+    {
+      "verdict": 13,
+      "page": "https://www.thelancet.com/article/S0140-6736(18)31571-X/fulltext",
+      "quote": "the systematic analysis from the Global Burden of Diseases, Injuries, and Risk Factors Study (GBD) 2016 for 195 countries and territories, 1990–",
+      "located": true
+    },
+    {
+      "verdict": 14,
+      "page": "https://www.thelancet.com/article/S0140-6736(18)31310-2/fulltext",
+      "quote": "Based on weighted relative risk curves for each health outcome associated with alcohol use, the level of consumption that minimises health loss due to alcohol",
+      "located": true
+    },
+    {
+      "verdict": 15,
+      "page": "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736(22)00847-9.pdf",
+      "quote": "Jul 16, 2022",
+      "located": true
+    },
+    {
+      "verdict": 15,
+      "page": "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736(22)00847-9.pdf",
+      "quote": "In the most recent revision, GBD 2020, estimates were",
+      "located": true
+    },
+    {
+      "verdict": 15,
+      "page": "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736(22)00847-9.pdf",
+      "quote": "associated with alcohol by GBD super-region, age, and sex for 2020",
+      "located": true
+    },
+    {
+      "verdict": 16,
+      "page": "https://www.thelancet.com/article/S0140-6736(22)00847-9/fulltext",
+      "quote": "However, other studies, including a publication by the GBD 2016 Alcohol Collaborators in The Lancet in 2018, have reported that the level of",
+      "located": true
+    },
+    {
+      "verdict": 17,
+      "page": "https://www.thelancet.com/article/S0140-6736(18)31571-X/fulltext",
+      "quote": "the systematic analysis from the Global Burden of Diseases, Injuries, and Risk Factors Study (GBD) 2016 for 195 countries and territories, 1990–",
+      "located": true
+    },
+    {
+      "verdict": 17,
+      "page": "https://www.thelancet.com/article/S0140-6736(18)31571-X/pdf",
+      "quote": "The GBD 2016 Alcohol. Collaborators clearly demonstrate the substantial, and larger than previously estimated, contribution of alcohol to death",
+      "located": true
+    },
+    {
+      "verdict": 18,
+      "page": "https://www.thelancet.com/article/S0140-6736(22)00847-9/full",
+      "quote": "Among individuals aged 15–39 years in 2020, the TMREL varied between 0 (95% uncertainty interval 0–0) and 0·603 (0·400–1·00) standard drinks per",
+      "located": true
+    },
+    {
+      "verdict": 18,
+      "page": "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736(22)00847-9.pdf",
+      "quote": "In the most recent revision, GBD 2020, estimates were",
+      "located": true
+    }
+  ],
+  "sub_agent_notes": [
+    {
+      "sub_id": "2",
+      "sub_name": "2022 GBD Alcohol Risk Revision",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "1",
+      "sub_name": "2018 GBD Safe Alcohol Level Conclusion",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f3",
+      "sub_name": "Revision methods difference",
+      "state": "done",
+      "sources": 3,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f1",
+      "sub_name": "Zero-drink uncertainty",
+      "state": "done",
+      "sources": 3,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f2",
+      "sub_name": "Age-specific risk thresholds",
+      "state": "done",
+      "sources": 2,
+      "progress": 100,
+      "last_line": "complete"
+    }
+  ],
+  "stages": [
+    {
+      "name": "Plan",
+      "wall_ms": 10968,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 10296,
+      "input_tokens": 1752,
+      "output_tokens": 2045,
+      "reasoning_tokens": 1740,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00023954,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Research",
+      "wall_ms": 21040,
+      "model_calls": 0,
+      "attempts": 0,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "wasted_tokens": 0,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0
+    },
+    {
+      "name": "Follow-ups",
+      "wall_ms": 11023,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 6845,
+      "input_tokens": 4052,
+      "output_tokens": 1239,
+      "reasoning_tokens": 1136,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00020494000000000003,
+      "searches": 3,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Analyze",
+      "wall_ms": 53100,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 53098,
+      "input_tokens": 8389,
+      "output_tokens": 13990,
+      "reasoning_tokens": 9192,
+      "cached_tokens": 3328,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00156678,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Fact-Check",
+      "wall_ms": 54219,
+      "model_calls": 5,
+      "attempts": 5,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 166443,
+      "input_tokens": 21097,
+      "output_tokens": 47401,
+      "reasoning_tokens": 42575,
+      "cached_tokens": 1152,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00516204,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Revise",
+      "wall_ms": 39965,
+      "model_calls": 2,
+      "attempts": 2,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 39962,
+      "input_tokens": 7932,
+      "output_tokens": 11363,
+      "reasoning_tokens": 11048,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00129494,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Summarize",
+      "wall_ms": 33954,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 33940,
+      "input_tokens": 8732,
+      "output_tokens": 7947,
+      "reasoning_tokens": 6407,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0009693400000000001,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    }
+  ],
+  "timeline": [
+    {
+      "type": "plan",
+      "time": "2026-12-28T00:52:35.217996023-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Plan",
+      "detail": "Planning research scope",
+      "time": "2026-12-28T00:52:35.218053903-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Running sub-agents",
+      "time": "2026-12-28T00:52:35.218054504-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:35.2181-03:00",
+      "sub_id": "2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:35.218109689-03:00",
+      "sub_id": "2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:35.218132121-03:00",
+      "query": "2022 Lancet GBD alcohol consumption revision age risk",
+      "terms": [
+        "alcohol consumption",
+        "GBD 2020 Alcohol Collaborators",
+        "15-39 years",
+        "Lancet 2022"
+      ],
+      "sub_id": "2",
+      "line": "Searching: 2022 Lancet GBD alcohol consumption revision age risk"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:35.218205071-03:00",
+      "sub_id": "1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:35.218237973-03:00",
+      "sub_id": "1",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:35.218276667-03:00",
+      "query": "2018 Lancet GBD alcohol safe level zero conclusion",
+      "terms": [
+        "alcohol consumption",
+        "GBD 2018",
+        "zero safe level",
+        "Lancet"
+      ],
+      "sub_id": "1",
+      "line": "Searching: 2018 Lancet GBD alcohol safe level zero conclusion"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T00:52:35.701791164-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:35.701883409-03:00",
+      "url": "https://www.rki.de/EN/News/Publications/Journal-of-Health-Monitoring/GBEDownloadsJ/Focus_en/JHealthMonit_2025_03_Reassessment_alcohol_consumption.pdf?__blob=publicationFile&v=2",
+      "sub_id": "2",
+      "line": "read www.rki.de"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:35.70192391-03:00",
+      "url": "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736(22)00847-9.pdf",
+      "sub_id": "2",
+      "line": "read www.thelancet.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:35.701939334-03:00",
+      "url": "https://www.thelancet.com/journals/lanpub/article/PIIS2468-2667(25)00174-4/fulltext",
+      "sub_id": "2",
+      "line": "read www.thelancet.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:35.702016941-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(22)00847-9/fulltext",
+      "sub_id": "2",
+      "line": "read www.thelancet.com"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T00:52:36.261062933-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:36.261133076-03:00",
+      "url": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+      "sub_id": "1",
+      "line": "read www.who.int"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:36.26119494-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(18)31571-X/pdf",
+      "sub_id": "1",
+      "line": "read www.thelancet.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:36.261258922-03:00",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11830546/",
+      "sub_id": "1",
+      "line": "read pmc.ncbi.nlm.nih.gov"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:36.261342985-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(18)31571-X/fulltext",
+      "sub_id": "1",
+      "line": "read www.thelancet.com"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:40.633334472-03:00",
+      "url": "https://newsroom.uw.edu/news-releases/no-safe-level-alcohol-scientific-study-concludes",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:40.633335874-03:00",
+      "url": "https://www.sciencedaily.com/releases/2018/08/180824103018.htm",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:40.633336065-03:00",
+      "url": "https://www.thelancet.com/journals/lanam/article/PIIS2667-193X(26)00254-1/fulltext",
+      "sub_id": "1"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "3 of 7 results off-topic: newsroom.uw.edu, www.sciencedaily.com, www.thelancet.com",
+      "time": "2026-12-28T00:52:40.633347797-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:40.633355031-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(18)31571-X/fulltext",
+      "sub_id": "1",
+      "line": "! www.thelancet.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:40.633361232-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "No level of alcohol consumption improves health - The Lancet",
+      "time": "2026-12-28T00:52:40.633361954-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(18)31571-X/fulltext",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:40.633362234-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:40.633364058-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(18)31571-X/pdf",
+      "sub_id": "1",
+      "line": "! www.thelancet.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:40.633371001-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "No level of alcohol consumption improves health - The Lancet",
+      "time": "2026-12-28T00:52:40.633371081-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(18)31571-X/pdf",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:40.633371161-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:40.633371953-03:00",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11830546/",
+      "sub_id": "1",
+      "line": "✓ pmc.ncbi.nlm.nih.gov 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:40.633373616-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "pmc.ncbi.nlm.nih.gov",
+      "time": "2026-12-28T00:52:40.633373696-03:00",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11830546/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:40.633373776-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:40.633374989-03:00",
+      "url": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+      "sub_id": "1",
+      "line": "✓ www.who.int 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:40.633376231-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "\n\tNo level of alcohol consumption is safe for our health\n",
+      "time": "2026-12-28T00:52:40.633376311-03:00",
+      "url": "https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:40.633387082-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:40.633390799-03:00",
+      "sub_id": "1",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.258416011-03:00",
+      "url": "https://www.thelancet.com/pdfs/journals/lanpub/PIIS2468-2667(23)00217-7.pdf",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.258416962-03:00",
+      "url": "https://discovery.ucl.ac.uk/id/eprint/10226836/1/george-et-al-2026-alcohol-intake-and-health-study-no-protective-effect-at-low-levels-with-mortality-increasing-to-1-in.pdf",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.258417063-03:00",
+      "url": "https://www.ovid.com/01817247-202409000-00025",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.258417193-03:00",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12899845/",
+      "sub_id": "2"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "4 of 8 results off-topic: www.thelancet.com, discovery.ucl.ac.uk, www.ovid.com, pmc.ncbi.nlm.nih.gov",
+      "time": "2026-12-28T00:52:56.258422954-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.258427212-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(22)00847-9/fulltext",
+      "sub_id": "2",
+      "line": "! www.thelancet.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.258429857-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Population-level risks of alcohol consumption by amount, geography ...",
+      "time": "2026-12-28T00:52:56.258430027-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(22)00847-9/fulltext",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.258430268-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.25843165-03:00",
+      "url": "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736(22)00847-9.pdf",
+      "sub_id": "2",
+      "line": "! www.thelancet.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.258432462-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Population-level risks of alcohol consumption by amount, geography ...",
+      "time": "2026-12-28T00:52:56.258432552-03:00",
+      "url": "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736(22)00847-9.pdf",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.258432632-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.258433263-03:00",
+      "url": "https://www.thelancet.com/journals/lanpub/article/PIIS2468-2667(25)00174-4/fulltext",
+      "sub_id": "2",
+      "line": "! www.thelancet.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.258433895-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "National, regional, and global statistics on alcohol consumption and ...",
+      "time": "2026-12-28T00:52:56.258433985-03:00",
+      "url": "https://www.thelancet.com/journals/lanpub/article/PIIS2468-2667(25)00174-4/fulltext",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.258434235-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.258434876-03:00",
+      "url": "https://www.rki.de/EN/News/Publications/Journal-of-Health-Monitoring/GBEDownloadsJ/Focus_en/JHealthMonit_2025_03_Reassessment_alcohol_consumption.pdf?__blob=publicationFile&v=2",
+      "sub_id": "2",
+      "line": "! www.rki.de snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.258435698-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Journal of Health Monitoring | 3/2025 | Alcohol consumption - RKI",
+      "time": "2026-12-28T00:52:56.258435778-03:00",
+      "url": "https://www.rki.de/EN/News/Publications/Journal-of-Health-Monitoring/GBEDownloadsJ/Focus_en/JHealthMonit_2025_03_Reassessment_alcohol_consumption.pdf?__blob=publicationFile&v=2",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.258435858-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:52:56.258437271-03:00",
+      "sub_id": "2",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Finding what the evidence leaves open",
+      "time": "2026-12-28T00:52:56.259044473-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Following up 3 open questions",
+      "time": "2026-12-28T00:53:03.106634389-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.106677851-03:00",
+      "sub_id": "f3",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.106687169-03:00",
+      "sub_id": "f3",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.106693601-03:00",
+      "query": "GBD 2016 vs GBD 2020 alcohol risk curve abstainer bias methods",
+      "sub_id": "f3",
+      "line": "Searching: GBD 2016 vs GBD 2020 alcohol risk curve abstainer bias methods"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.106733028-03:00",
+      "sub_id": "f1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.106739751-03:00",
+      "sub_id": "f2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.106743248-03:00",
+      "sub_id": "f1",
+      "line": "starting"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.106746514-03:00",
+      "sub_id": "f2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.106751764-03:00",
+      "query": "site:thelancet.com GBD 2016 alcohol safest level zero uncertainty fulltext",
+      "sub_id": "f1",
+      "line": "Searching: site:thelancet.com GBD 2016 alcohol safest level zero uncertainty fulltext"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.10675519-03:00",
+      "query": "site:thelancet.com GBD 2020 alcohol risk 15-39 1-2 drinks fulltext",
+      "sub_id": "f2",
+      "line": "Searching: site:thelancet.com GBD 2020 alcohol risk 15-39 1-2 drinks fulltext"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T00:53:03.482700797-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.482758877-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(17)32366-8/fulltext",
+      "sub_id": "f1",
+      "line": "read www.thelancet.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.482804409-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(18)31310-2/fulltext",
+      "sub_id": "f1",
+      "line": "read www.thelancet.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.482844584-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(22)00847-9/full",
+      "sub_id": "f1",
+      "line": "read www.thelancet.com"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   5 results from localhost:8888",
+      "time": "2026-12-28T00:53:03.542626887-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.542715195-03:00",
+      "url": "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736%2817%2932366-8.pdf",
+      "sub_id": "f2",
+      "line": "read www.thelancet.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.542715876-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(22)00847-9/fulltext",
+      "sub_id": "f2",
+      "line": "read www.thelancet.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.542746474-03:00",
+      "url": "https://www.thelancet.com/journals/lancet/article/PIIS0140-6736(18)32225-6/fulltext",
+      "sub_id": "f2",
+      "line": "read www.thelancet.com"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T00:53:03.548460708-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.548523116-03:00",
+      "url": "https://www.sciencedirect.com/science/article/pii/S0953620526001421",
+      "sub_id": "f3",
+      "line": "read www.sciencedirect.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.548542694-03:00",
+      "url": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "sub_id": "f3",
+      "line": "read www.healthdata.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:03.548607863-03:00",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13533843/",
+      "sub_id": "f3",
+      "line": "read pmc.ncbi.nlm.nih.gov"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:05.496911835-03:00",
+      "url": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "sub_id": "f3",
+      "line": "✓ www.healthdata.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:05.496919128-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "High alcohol use",
+      "time": "2026-12-28T00:53:05.496919269-03:00",
+      "url": "https://www.healthdata.org/sites/default/files/files/policy_report/2022/GBD_2020_methods_alcohol.pdf",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:05.496919399-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:05.496920221-03:00",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13533843/",
+      "sub_id": "f3",
+      "line": "✓ pmc.ncbi.nlm.nih.gov 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:05.496921663-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "pmc.ncbi.nlm.nih.gov",
+      "time": "2026-12-28T00:53:05.496921774-03:00",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13533843/",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:05.496921884-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:05.496923056-03:00",
+      "url": "https://www.sciencedirect.com/science/article/pii/S0953620526001421",
+      "sub_id": "f3",
+      "line": "! www.sciencedirect.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:05.496937063-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Alcohol use: less is better. An umbrella systematic review of clinical ...",
+      "time": "2026-12-28T00:53:05.496937153-03:00",
+      "url": "https://www.sciencedirect.com/science/article/pii/S0953620526001421",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:05.496937233-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:05.496938926-03:00",
+      "sub_id": "f3",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.063329108-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(18)31310-2/fulltext",
+      "sub_id": "f1",
+      "line": "! www.thelancet.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.063332565-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Alcohol use and burden for 195 countries and territories, 1990–2016",
+      "time": "2026-12-28T00:53:07.063332715-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(18)31310-2/fulltext",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.063332855-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.063333757-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(22)00847-9/full",
+      "sub_id": "f1",
+      "line": "! www.thelancet.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.063353064-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Population-level risks of alcohol consumption by amount, geography ...",
+      "time": "2026-12-28T00:53:07.063353154-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(22)00847-9/full",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.063353254-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.063354086-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(17)32366-8/fulltext",
+      "sub_id": "f1",
+      "line": "! www.thelancet.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.063355148-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "a systematic analysis for the Global Burden of Disease Study 2016",
+      "time": "2026-12-28T00:53:07.063355228-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(17)32366-8/fulltext",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.063355318-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.063357432-03:00",
+      "sub_id": "f1",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.279832566-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(22)00847-9/fulltext",
+      "sub_id": "f2",
+      "line": "! www.thelancet.com snippet only"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.281830466-03:00",
+      "url": "https://www.thelancet.com/article/S0140-6736(22)00847-9/fulltext",
+      "sub_id": "f2",
+      "line": "= www.thelancet.com already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.28183786-03:00",
+      "url": "https://www.thelancet.com/journals/lancet/article/PIIS0140-6736(18)32225-6/fulltext",
+      "sub_id": "f2",
+      "line": "! www.thelancet.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.281848931-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Global, regional, and national comparative risk assessment of 84 ...",
+      "time": "2026-12-28T00:53:07.281849141-03:00",
+      "url": "https://www.thelancet.com/journals/lancet/article/PIIS0140-6736(18)32225-6/fulltext",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.281849652-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.281851045-03:00",
+      "url": "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736%2817%2932366-8.pdf",
+      "sub_id": "f2",
+      "line": "! www.thelancet.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.281852598-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Global, regional, and national comparative risk assessment",
+      "time": "2026-12-28T00:53:07.281852688-03:00",
+      "url": "https://www.thelancet.com/pdfs/journals/lancet/PIIS0140-6736%2817%2932366-8.pdf",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.281852788-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:53:07.281858128-03:00",
+      "sub_id": "f2",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Analyze",
+      "detail": "Synthesizing findings into an answer",
+      "time": "2026-12-28T00:53:07.282077645-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "19 claims, 0 recommendations, 3 conclusions, confidence medium; 6 gaps left open",
+      "time": "2026-12-28T00:54:00.383027098-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Verifying claims against sources",
+      "time": "2026-12-28T00:54:00.383029222-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "checking 19 claims and 3 recommendations and conclusions in 5 calls at once",
+      "time": "2026-12-28T00:54:00.403214416-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:54:00.40321637-03:00",
+      "part": "claims c5-c11",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 7
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:54:00.403216971-03:00",
+      "part": "claims c15-c3",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 6
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:54:00.403217241-03:00",
+      "part": "claims c1-c13",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 6
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:54:00.403217311-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 19
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:54:00.403217622-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:54:15.590218429-03:00",
+      "part": "claims c15-c3",
+      "call": {
+        "state": "done",
+        "judged": 6,
+        "asked": 6
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:54:19.923571105-03:00",
+      "part": "claims c5-c11",
+      "call": {
+        "state": "done",
+        "judged": 7,
+        "asked": 7
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:54:34.800509962-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "done",
+        "judged": 3,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:54:43.562579157-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "done",
+        "asked": 19
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:54:54.588533628-03:00",
+      "part": "claims c1-c13",
+      "call": {
+        "state": "done",
+        "judged": 6,
+        "asked": 6
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "cross-source sweep surfaced 1 contradiction",
+      "time": "2026-12-28T00:54:54.5928444-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "14 of 19 claims supported (0 with no located quote); 1 of 3 recommendations and conclusions approved",
+      "time": "2026-12-28T00:54:54.602316837-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Revising 2 statements the check did not approve",
+      "time": "2026-12-28T00:54:54.602333629-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "2 of 2 revisions approved",
+      "time": "2026-12-28T00:55:34.566492736-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Summarize",
+      "detail": "Writing the report",
+      "time": "2026-12-28T00:55:34.56670551-03:00"
+    },
+    {
+      "type": "report",
+      "phase": "Report",
+      "detail": "Research complete",
+      "time": "2026-12-28T00:56:08.527012812-03:00"
+    }
+  ]
+}

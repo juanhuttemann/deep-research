@@ -42,7 +42,7 @@ for (const start of ["/", "/docs/"]) {
 
 test("fact-checking guide, sample Article JSON-LD, links and mobile layout", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const path of ["/", "/docs/", "/docs/fact-checking/", "/examples/copilot-55-percent/", "/examples/moe/", "/examples/gpt4-bar-exam/"]) {
+  for (const path of ["/", "/docs/", "/docs/fact-checking/", "/examples/fact-check-test/", "/examples/copilot-55-percent/", "/examples/moe/", "/examples/gpt4-bar-exam/"]) {
     await page.goto(origin + path);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(overflow, `horizontal overflow on ${path}`).toBe(false);
@@ -53,16 +53,23 @@ test("fact-checking guide, sample Article JSON-LD, links and mobile layout", asy
   const crumbs = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
   expect(crumbs["@type"]).toBe("BreadcrumbList");
   const wantPublished = {
+    "fact-check-test": "2026-12-28T12:00:00-03:00",
     "copilot-55-percent": "2026-12-27T23:30:00-03:00",
     moe: "2026-12-22T01:52:29-03:00",
     "gpt4-bar-exam": "2026-12-22T02:21:26-03:00",
   };
-  for (const slug of ["copilot-55-percent", "moe", "gpt4-bar-exam"]) {
+  const wantModified = {
+    "fact-check-test": "2026-12-28",
+    "copilot-55-percent": "2026-12-28",
+    moe: "2026-12-27",
+    "gpt4-bar-exam": "2026-12-27",
+  };
+  for (const slug of ["fact-check-test", "copilot-55-percent", "moe", "gpt4-bar-exam"]) {
     await page.goto(origin + `/examples/${slug}/`);
     const article = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
     expect(article["@type"]).toBe("Article");
     expect(article.author?.name).toBe("Juan Huttemann");
     expect(article.datePublished).toBe(wantPublished[slug]);
-    expect(article.dateModified).toBe("2026-12-27");
+    expect(article.dateModified).toBe(wantModified[slug]);
   }
 });

@@ -1,0 +1,2295 @@
+{
+  "version": "1",
+  "question": "Did GPT-4 really score in the 90th percentile on the bar exam?",
+  "title": "GPT-4 Bar Exam Percentile Claim",
+  "timestamp": "2026-12-27T22:47:07.207071834-03:00",
+  "depth": "standard",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "provider": "openrouter.ai",
+  "served_by": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "confidence": "high",
+  "tokens": 159179,
+  "cost_usd": 0.008331500000000002,
+  "sources": 11,
+  "executive_summary": "- The 90th-percentile figure was OpenAI's estimate for a simulated Uniform Bar Exam (298/400), not an official percentile; the NCBE does not release UBE percentiles.\n- The percentile depends on the comparison population; Martinez successfully replicated the MBE score but found MEE/MPT grading questionable and placed that component about 15th among qualified attorneys.\n- Martinez's re-analysis concludes OpenAI's estimate is overinflated: a UBE score of 298 is approximately the 62nd percentile among first-time takers, and GPT-4's aggregate UBE score about the 45th among qualified attorneys.",
+  "report": "## Answer\n\n- The 90th-percentile figure was OpenAI's estimate for a simulated Uniform Bar Exam (298/400), not an official percentile; the NCBE does not release UBE percentiles.\n- The percentile depends on the comparison population; Martinez successfully replicated the MBE score but found MEE/MPT grading questionable and placed that component about 15th among qualified attorneys.\n- Martinez's re-analysis concludes OpenAI's estimate is overinflated: a UBE score of 298 is approximately the 62nd percentile among first-time takers, and GPT-4's aggregate UBE score about the 45th among qualified attorneys.\n\n## How the bar-exam figure was generated and what it measures\n\nOpenAI’s GPT-4 technical report and launch page list a simulated Uniform Bar Exam (MBE+MEE+MPT) result of 298/400 and label it approximately the 90th percentile ([technical report](https://cdn.openai.com/papers/gpt-4.pdf); [OpenAI launch page](https://openai.com/index/gpt-4-research/)). The technical report describes these as simulations of the real exam’s conditions and scoring, with the final score graded under exam-specific rubrics, and overall scores formed by combining multiple-choice and free-response results using publicly available methodologies ([technical report](https://cdn.openai.com/papers/gpt-4.pdf)). Epistemedia describes the documented result as one historical simulated-UBE run assembled from multiple score components ([Epistemedia](https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/)).\n\nThe percentile had a thin public trail. The technical report gives no direct citation for how the UBE percentile was computed, unlike its documentation for other exams, and Martinez found that although the report said other percentiles were based on official score distributions, its cited sources contained no UBE information ([Martinez, “Re-Evaluating GPT-4’s Bar Exam Performance”](https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/)). An early draft of “GPT-4 Passes the Bar Exam” focused on GPT-4’s scaled score against the average test taker using public NCBE data, not on percentiles; the percentile statement appeared in a footnote using a percentile chart from a recent administration and said GPT-4’s combined score would approach the 90th percentile ([Martinez](https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/)). Crucially, the National Conference of Bar Examiners, which writes the UBE, does not release UBE percentiles, so there is no official UBE percentile chart and generally available online estimates are unofficial ([Martinez](https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/); [Martinez paper](https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf)). The widely publicized figure was therefore OpenAI’s estimate for a simulated exam, not an official percentile.\n\n## Why a single percentile does not settle the result\n\nA percentile is not a property of the score alone: it depends on the administration, comparison population, cutoff, interpolation, and model assumptions ([Epistemedia](https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/)). A score of 298 on the UBE scale therefore does not carry one fixed rank without naming the group being compared.\n\nMartinez’s paper presents four sets of findings indicating that OpenAI’s estimates of GPT-4’s UBE percentile are overinflated ([Martinez](https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/)). It also examined the underlying 298 score: Martinez reports successfully replicating the MBE score but identifies methodological issues in grading the MPT and MEE components that call into question the validity of the reported essay score ([Martinez paper](https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf)).\n\nUnder Martinez’s modeled assumptions, the estimates depend sharply on the comparison group. “Qualified attorneys” here means those who achieved a passing score ([Martinez paper](https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf)).\n\n| Comparison group | Measure | Estimated percentile | Source |\n|---|---|---:|---|\n| First-time takers | Aggregate UBE | ~62nd | [Epistemedia](https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/) |\n| Qualified attorneys | Aggregate UBE | ~45th | [Martinez paper](https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf) |\n| Qualified attorneys | MBE | ~69th | [Martinez paper](https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf) |\n| Qualified attorneys | MEE+MPT | ~15th | [Martinez paper](https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf) |\n\nThe component estimates are not uniform: the MBE estimate is about the 69th percentile among qualified attorneys, while the MEE+MPT estimate is about the 15th ([Martinez paper](https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf)). That split matters because the essay components are where Martinez questions the grading methodology ([Martinez paper](https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf)).\n\n## Limits\n\nThe exact derivation of OpenAI’s approximately 90th-percentile UBE estimate—its comparison population, administration, interpolation, and calculation—remains undocumented in the report as summarized, leaving the original estimate unverifiable rather than confirmed ([Martinez](https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/)). Because the NCBE does not release UBE percentiles, no official percentile exists to resolve the estimates, and Martinez’s figures rely on modeled normal distributions, so the actual percentile remains model-dependent ([Martinez paper](https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf); [Epistemedia](https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/)). A corrected essay score under official NCBE grading and any OpenAI response to Martinez would further settle how much of the 298/400 result survives scrutiny.",
+  "pdf_pages": 2,
+  "replay": false,
+  "analysis": {
+    "answer": "Not as a verified, official percentile. OpenAI's GPT-4 Technical Report reported 298/400 and an estimated ~90th percentile on a simulated Uniform Bar Exam; the CodeX/Casetext study reported GPT-4 passed the multiple-choice and both written portions. But the NCBE does not release UBE percentiles; OpenAI gave no direct citation for its UBE percentile calculation, and the original study's percentile reference was a footnote using a percentile chart from a recent administration. Martinez's re-analysis concludes OpenAI's estimate is overinflated and comparison-dependent: under modeled assumptions, 298 is approximately the 62nd percentile among first-time takers and about the 45th percentile among qualified attorneys, with MEE+MPT about the 15th percentile; he replicated the MBE score but questioned essay grading. The 90th figure is therefore a reported estimate, not an established actual percentile.",
+    "topics": null,
+    "gaps": [
+      "The exact derivation of OpenAI's ~90th-percentile UBE estimate—comparison population, administration, interpolation and calculation—is undocumented in the report as summarized; this leaves the original estimate unverifiable rather than confirmed.",
+      "The findings do not supply a corrected essay score under official NCBE grading or an OpenAI response to Martinez; this qualifies the essay-validity finding, not the conclusion that the 90th figure is unverified.",
+      "No official UBE percentile exists to resolve the estimates, and Martinez's figures rely on modeled normal distributions; the actual percentile remains a model-dependent estimate."
+    ],
+    "confidence": "high",
+    "follow_up": [
+      "OpenAI GPT-4 Technical Report UBE percentile Appendix A calculation",
+      "NCBE Uniform Bar Exam official percentile release policy",
+      "Re-Evaluating GPT-4's Bar Exam Performance journal peer review Martinez",
+      "OpenAI response Martinez GPT-4 bar exam 90th percentile critique",
+      "GPT-4 bar exam essay grading NCBE protocol replication Martinez"
+    ],
+    "follow_up_names": {
+      "GPT-4 bar exam essay grading NCBE protocol replication Martinez": "Official essay grading",
+      "NCBE Uniform Bar Exam official percentile release policy": "NCBE percentile policy",
+      "OpenAI GPT-4 Technical Report UBE percentile Appendix A calculation": "OpenAI UBE percentile method",
+      "OpenAI response Martinez GPT-4 bar exam 90th percentile critique": "OpenAI response",
+      "Re-Evaluating GPT-4's Bar Exam Performance journal peer review Martinez": "Martinez peer review"
+    },
+    "interpretation": "Read 'really score in the 90th percentile' as asking whether the widely publicized figure is an accurate, verifiable percentile on the bar exam, not merely whether OpenAI or its collaborators said it. A literal reading—sitting an official bar examination—would be no: the evidence concerns a simulated Uniform Bar Exam assembled by researchers. The answer distinguishes the reported ~90th estimate from later modeled percentiles by comparison population.",
+    "claims": [
+      {
+        "id": "c1",
+        "claim": "OpenAI's GPT-4 Technical Report reported a simulated Uniform Bar Exam (MBE+MEE+MPT) score of 298/400 and an estimated ~90th percentile for GPT-4.",
+        "option": "GPT-4",
+        "criterion": "Reported simulated UBE score and percentile",
+        "scope": "OpenAI GPT-4 Technical Report and launch materials; simulated UBE",
+        "sources": [
+          "https://cdn.openai.com/papers/gpt-4.pdf",
+          "https://openai.com/index/gpt-4-research/"
+        ],
+        "refs": [
+          "10.88",
+          "11.50"
+        ],
+        "status": "supported",
+        "note": "The GPT-4 Technical Report's Table 1 row reports GPT-4's simulated UBE (MBE+MEE+MPT) score as 298/400 and its estimated percentile as ~90th.",
+        "value": "298",
+        "unit": "points out of 400"
+      },
+      {
+        "id": "c2",
+        "claim": "The CodeX/Casetext study 'GPT-4 Passes the Bar Exam,' by Pablo Arredondo with Daniel Katz and Michael Bommarito, reported that GPT-4 passed the UBE's multiple-choice portion and both written components.",
+        "option": "GPT-4",
+        "criterion": "Original study reported passing result",
+        "scope": "CodeX/Casetext 'GPT-4 Passes the Bar Exam' study; simulated UBE",
+        "sources": [
+          "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/"
+        ],
+        "refs": [
+          "1.3",
+          "1.6"
+        ],
+        "status": "insufficient",
+        "note": "quote_not_located: a quoted passage is not in the page it cites; The page reports that GPT-4 took and passed the UBE, including the multiple-choice portion and both written components, and identifies the paper title and the collaborators Arredondo, Katz, and Bommarito in the CodeX/Casetext context."
+      },
+      {
+        "id": "c3",
+        "claim": "Martinez's review states that an early draft of 'GPT-4 Passes the Bar Exam' focused on GPT-4's scaled score against the average test taker using public NCBE data, not on percentiles.",
+        "option": "GPT-4 Passes the Bar Exam study",
+        "criterion": "Focus of the original analysis",
+        "scope": "Early draft examined by Martinez",
+        "sources": [
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/"
+        ],
+        "refs": [
+          "6.32"
+        ],
+        "status": "supported",
+        "note": "The source states that the early draft of “GPT-4 passes the bar exam” focused not on percentiles but on the model’s scaled score compared to the average test taker, using publicly available NCBE data."
+      },
+      {
+        "id": "c4",
+        "claim": "In that paper, the percentile statement appeared in a footnote using a percentile chart from a recent exam administration and said GPT-4's combined score would approach the 90th percentile.",
+        "option": "GPT-4 Passes the Bar Exam study",
+        "criterion": "Basis of the study's percentile reference",
+        "scope": "Early draft footnote examined by Martinez",
+        "sources": [
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/"
+        ],
+        "refs": [
+          "6.32"
+        ],
+        "status": "supported",
+        "note": "The passage directly confirms that the percentile statement appeared in a footnote, relied on a percentile chart from a recent exam administration, and said GPT-4’s combined score would approach the 90th percentile."
+      },
+      {
+        "id": "c5",
+        "claim": "OpenAI's GPT-4 Technical Report provides no direct citation for how the UBE percentile was computed, unlike its documentation for other exams.",
+        "option": "OpenAI GPT-4 Technical Report",
+        "criterion": "UBE percentile methodology",
+        "scope": "GPT-4 Technical Report, Uniform Bar Exam evaluation",
+        "sources": [
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/"
+        ],
+        "refs": [
+          "6.18"
+        ],
+        "status": "supported",
+        "note": "The source explicitly states that, unlike its documentation for other exams, the GPT-4 Technical Report provides no direct citation for how the UBE percentile was computed."
+      },
+      {
+        "id": "c6",
+        "claim": "Martinez found that the GPT-4 Technical Report said other percentiles were based on official score distributions, but its cited sources contained no Uniform Bar Exam information.",
+        "option": "OpenAI GPT-4 Technical Report",
+        "criterion": "Cited sources for percentiles",
+        "scope": "UBE percentile references in the technical report",
+        "sources": [
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/"
+        ],
+        "refs": [
+          "6.28",
+          "6.29"
+        ],
+        "status": "supported",
+        "note": "The source states that the report said other percentiles were based on official score distributions and that its cited sources contained no Uniform Bar Exam information."
+      },
+      {
+        "id": "c7",
+        "claim": "The National Conference of Bar Examiners, which writes the Uniform Bar Exam, does not release UBE percentiles, so there is no official UBE percentile chart and generally available online estimates are unofficial.",
+        "option": "NCBE",
+        "criterion": "Official UBE percentile data",
+        "scope": "Uniform Bar Exam percentile information, as reported in Martinez's analysis",
+        "sources": [
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+          "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf"
+        ],
+        "refs": [
+          "6.34",
+          "9.59"
+        ],
+        "status": "supported",
+        "note": "The paper directly reports that the NCBE does not release UBE percentiles, that there is no official UBE percentile chart, and that generally available online estimates are unofficial."
+      },
+      {
+        "id": "c8",
+        "claim": "Martinez's paper concludes that four sets of findings indicate OpenAI's estimates of GPT-4's UBE percentile are overinflated.",
+        "option": "GPT-4",
+        "criterion": "Validity of OpenAI's percentile estimate",
+        "scope": "Martinez re-analysis",
+        "sources": [
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+          "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf"
+        ],
+        "refs": [
+          "6.5",
+          "9.6"
+        ],
+        "status": "supported",
+        "note": "The paper’s abstract states that it presents four sets of findings indicating that OpenAI’s estimates of GPT-4’s UBE percentile are overinflated."
+      },
+      {
+        "id": "c9",
+        "claim": "Epistemedia says percentile is not a property of the score alone and depends on the administration, population, cutoff, interpolation and model assumptions.",
+        "option": "Percentile interpretation",
+        "criterion": "Dependencies of percentile estimates",
+        "scope": "UBE percentile estimates",
+        "sources": [
+          "https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/"
+        ],
+        "refs": [
+          "2.23"
+        ],
+        "status": "supported",
+        "note": "Epistemedia states that percentile is not a property of the score alone and lists the administration, population, cutoff, interpolation, and model assumptions as dependencies."
+      },
+      {
+        "id": "c10",
+        "claim": "Epistemedia describes the documented GPT-4 result as one historical simulated-UBE run assembled from multiple score components.",
+        "option": "GPT-4",
+        "criterion": "Nature of documented result",
+        "scope": "Simulated UBE",
+        "sources": [
+          "https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/"
+        ],
+        "refs": [
+          "2.6"
+        ],
+        "status": "supported",
+        "note": "Epistemedia directly describes the documented result as one historical simulated-UBE run assembled from multiple score components."
+      },
+      {
+        "id": "c11",
+        "claim": "Martinez argues that measuring GPT-4 against February test takers gave it an unfair advantage because February test takers are mostly repeaters who tend to score lower than first-timers.",
+        "option": "GPT-4 comparison group",
+        "criterion": "February-test-taker comparison",
+        "scope": "Martinez critique of OpenAI's percentile estimate",
+        "refs": [
+          "3.18"
+        ],
+        "status": "unsourced",
+        "note": "no page the run fetched states it"
+      },
+      {
+        "id": "c12",
+        "claim": "Martinez said the most accurate comparison would be against first-time test takers or those who pass the exam.",
+        "option": "GPT-4 comparison group",
+        "criterion": "Preferred comparison population",
+        "scope": "Martinez critique of OpenAI's percentile estimate",
+        "refs": [
+          "3.19"
+        ],
+        "status": "unsourced",
+        "note": "no page the run fetched states it"
+      },
+      {
+        "id": "c13",
+        "claim": "Under Martinez's modeled assumptions, a UBE score of 298 is approximately the 62nd percentile among first-time takers.",
+        "option": "GPT-4",
+        "criterion": "Estimated percentile among first-time takers",
+        "scope": "Modeled normal distribution; first-time UBE takers",
+        "sources": [
+          "https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/"
+        ],
+        "refs": [
+          "2.142"
+        ],
+        "status": "supported",
+        "note": "Epistemedia reports that under Martínez's modeled assumptions, a score of 298 is approximately the 62nd percentile among first-time takers.",
+        "qualifier": "approximately",
+        "value": "62",
+        "unit": "percentile"
+      },
+      {
+        "id": "c14",
+        "claim": "In Martinez's paper, GPT-4's aggregate UBE score was about the 45th percentile among qualified attorneys.",
+        "option": "GPT-4",
+        "criterion": "Aggregate UBE percentile among qualified attorneys",
+        "scope": "Qualified attorneys defined as those who achieved a passing score; modeled distribution",
+        "sources": [
+          "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf"
+        ],
+        "refs": [
+          "9.70",
+          "9.111"
+        ],
+        "status": "supported",
+        "note": "The paper's section on performance against qualified attorneys (defined as those above the passing threshold, i.e. licensed or license-pending attorneys) states GPT-4's aggregate UBE score was in the ~45th percentile, matching the claim and its 'about' qualifier.",
+        "qualifier": "about",
+        "value": "45",
+        "unit": "percentile"
+      },
+      {
+        "id": "c15",
+        "claim": "In Martinez's paper, GPT-4's MBE score was about the 69th percentile among qualified attorneys.",
+        "option": "GPT-4",
+        "criterion": "MBE percentile among qualified attorneys",
+        "scope": "Qualified attorneys defined as those who achieved a passing score; modeled distribution",
+        "sources": [
+          "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf"
+        ],
+        "refs": [
+          "9.70",
+          "9.111"
+        ],
+        "status": "supported",
+        "note": "The same section (performance against qualified attorneys) states GPT-4's MBE score was in the ~69th percentile, matching the claim.",
+        "qualifier": "about",
+        "value": "69",
+        "unit": "percentile"
+      },
+      {
+        "id": "c16",
+        "claim": "In Martinez's paper, GPT-4's MEE+MPT score was about the 15th percentile among qualified attorneys.",
+        "option": "GPT-4",
+        "criterion": "MEE+MPT percentile among qualified attorneys",
+        "scope": "Qualified attorneys defined as those who achieved a passing score; modeled distribution",
+        "sources": [
+          "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf"
+        ],
+        "refs": [
+          "9.70",
+          "9.111"
+        ],
+        "status": "supported",
+        "note": "The paper states GPT-4's MEE + MPT score was in the ~15th percentile against qualified attorneys, matching the claim.",
+        "qualifier": "about",
+        "value": "15",
+        "unit": "percentile"
+      },
+      {
+        "id": "c17",
+        "claim": "Martinez's paper says it successfully replicated the MBE score but identified methodological issues in grading the MPT and MEE components that call into question the validity of the reported essay score.",
+        "option": "GPT-4 bar exam score",
+        "criterion": "Replication of score components",
+        "scope": "Martinez re-analysis",
+        "sources": [
+          "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf"
+        ],
+        "refs": [
+          "9.8"
+        ],
+        "status": "supported",
+        "note": "The abstract states this almost verbatim; the introduction repeats it (replicates the MBE score of 158, questions the essay score of 140)."
+      },
+      {
+        "id": "c18",
+        "claim": "Examining the latest available percentile chart for the July exam, Martinez estimated GPT-4's UBE score at approximately the 68th percentile.",
+        "option": "GPT-4",
+        "criterion": "Percentile on a July administration chart",
+        "scope": "Latest available July-exam percentile chart examined by Martinez",
+        "sources": [
+          "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/"
+        ],
+        "refs": [
+          "6.37"
+        ],
+        "status": "supported",
+        "note": "The source states that examining the latest available percentile chart for the July exam estimates GPT-4’s UBE score at approximately the 68th percentile, matching the claim and its numeric qualifier.",
+        "qualifier": "approximately",
+        "value": "68",
+        "unit": "percentile"
+      },
+      {
+        "id": "c19",
+        "claim": "OpenAI's Technical Report Table 1 states that it simulated the conditions and scoring of the real exam and graded GPT-4's final score according to exam-specific rubrics.",
+        "option": "GPT-4",
+        "criterion": "Simulation and grading method",
+        "scope": "Simulated academic and professional exams in GPT-4 Technical Report Table 1",
+        "sources": [
+          "https://cdn.openai.com/papers/gpt-4.pdf"
+        ],
+        "refs": [
+          "10.90"
+        ],
+        "status": "supported",
+        "note": "The Table 1 caption states that the report simulates the real exam's conditions and scoring and grades GPT-4's final score according to exam-specific rubrics."
+      },
+      {
+        "id": "c20",
+        "claim": "OpenAI's GPT-4 Technical Report says overall exam scores were determined by combining multiple-choice and free-response scores using publicly available methodologies for each exam.",
+        "option": "OpenAI GPT-4 Technical Report",
+        "criterion": "General exam scoring method",
+        "scope": "Simulated exams described in the report",
+        "sources": [
+          "https://cdn.openai.com/papers/gpt-4.pdf"
+        ],
+        "refs": [
+          "10.82"
+        ],
+        "status": "supported",
+        "note": "The report states exactly that overall exam scores combined multiple-choice and free-response question scores using publicly available methodologies for each exam."
+      }
+    ],
+    "conclusions": [
+      {
+        "statement": "The 90th-percentile figure was OpenAI's estimate for a simulated Uniform Bar Exam (298/400), not an official percentile; the NCBE does not release UBE percentiles.",
+        "claims": [
+          "c1",
+          "c7"
+        ]
+      },
+      {
+        "statement": "Martinez's re-analysis concludes OpenAI's estimate is overinflated, putting 298 at about 62nd percentile among first-time takers and about 45th among qualified attorneys.",
+        "claims": [
+          "c8",
+          "c13",
+          "c14"
+        ],
+        "blocked": "it does not follow from its claims: Premise c8 supports that Martinez found OpenAI's estimates overinflated and c13 supports 298 being about the 62nd percentile among first-time takers. But c14 says only that GPT-4's aggregate UBE score was about the 45th percentile among qualified attorneys; no premise states that GPT-4's aggregate score was 298. Thus the conclusion's assertion that 298 itself is about the 45th percentile among qualified attorneys needs a missing premise."
+      },
+      {
+        "statement": "The percentile depends on the comparison population; Martinez successfully replicated the MBE score but found MEE/MPT grading questionable and placed that component about 15th among qualified attorneys.",
+        "claims": [
+          "c9",
+          "c17",
+          "c16"
+        ]
+      },
+      {
+        "statement": "Martinez's re-analysis concludes OpenAI's estimate is overinflated: a UBE score of 298 is approximately the 62nd percentile among first-time takers, and GPT-4's aggregate UBE score about the 45th among qualified attorneys.",
+        "claims": [
+          "c8",
+          "c13",
+          "c14"
+        ],
+        "revises": "k2"
+      }
+    ],
+    "conflicts": [
+      {
+        "claims": [
+          "c1",
+          "c8",
+          "c13"
+        ],
+        "resolution": "c1 records OpenAI's reported estimate; c8 and c13 are a later methodological re-analysis finding it overinflated and placing the same score at about the 62nd percentile among first-time takers. They are compatible as report versus evaluation, not two measurements of the same comparison group.",
+        "why": "OpenAI did not document its UBE comparison group or calculation (c5-c7), and percentile depends on the comparison population (c9)."
+      },
+      {
+        "claims": [
+          "c13",
+          "c18"
+        ],
+        "resolution": "c13 and c18 are different modeled or chart estimates for different comparison frames, not a single official percentile: c13 is specifically first-time takers under Martinez's model; c18 is the latest available July-administration chart examined by Martinez.",
+        "why": "Percentile varies by population and administration (c9), and no official UBE percentile exists (c7)."
+      }
+    ],
+    "labels": {
+      "answer": "Answer",
+      "computed": "Key figures",
+      "contradicted": "contradicted",
+      "disputed": "disputed",
+      "does_not_follow": "does not follow from its claims",
+      "figure": "Figure",
+      "formula": "Formula",
+      "inputs": "Inputs",
+      "insufficient": "insufficient",
+      "limits_notice": "Some parts of the question remain unresolved; see the limits below.",
+      "no_approval_evidence": "The sources found do not support a firm answer.",
+      "no_approval_no_sources": "No sources could be found to answer this.",
+      "no_approval_unchecked": "These conclusions could not be checked against the sources.",
+      "no_conclusion": "No conclusion could be drawn from the sources.",
+      "not_established": "Not confirmed by the sources",
+      "not_shown": "Not shown, for want of a confirmed figure",
+      "partial": "partial",
+      "supported_facts": "What the sources do support",
+      "unsourced": "unsourced",
+      "value": "Value"
+    }
+  },
+  "fact_check": {
+    "verified": [
+      {
+        "claim": "OpenAI's GPT-4 Technical Report reported a simulated Uniform Bar Exam (MBE+MEE+MPT) score of 298/400 and an estimated ~90th percentile for GPT-4.",
+        "verified": true,
+        "evidence": "The GPT-4 Technical Report's Table 1 row reports GPT-4's simulated UBE (MBE+MEE+MPT) score as 298/400 and its estimated percentile as ~90th."
+      },
+      {
+        "claim": "Martinez's review states that an early draft of 'GPT-4 Passes the Bar Exam' focused on GPT-4's scaled score against the average test taker using public NCBE data, not on percentiles.",
+        "verified": true,
+        "evidence": "The source states that the early draft of “GPT-4 passes the bar exam” focused not on percentiles but on the model’s scaled score compared to the average test taker, using publicly available NCBE data."
+      },
+      {
+        "claim": "In that paper, the percentile statement appeared in a footnote using a percentile chart from a recent exam administration and said GPT-4's combined score would approach the 90th percentile.",
+        "verified": true,
+        "evidence": "The passage directly confirms that the percentile statement appeared in a footnote, relied on a percentile chart from a recent exam administration, and said GPT-4’s combined score would approach the 90th percentile."
+      },
+      {
+        "claim": "OpenAI's GPT-4 Technical Report provides no direct citation for how the UBE percentile was computed, unlike its documentation for other exams.",
+        "verified": true,
+        "evidence": "The source explicitly states that, unlike its documentation for other exams, the GPT-4 Technical Report provides no direct citation for how the UBE percentile was computed."
+      },
+      {
+        "claim": "Martinez found that the GPT-4 Technical Report said other percentiles were based on official score distributions, but its cited sources contained no Uniform Bar Exam information.",
+        "verified": true,
+        "evidence": "The source states that the report said other percentiles were based on official score distributions and that its cited sources contained no Uniform Bar Exam information."
+      },
+      {
+        "claim": "The National Conference of Bar Examiners, which writes the Uniform Bar Exam, does not release UBE percentiles, so there is no official UBE percentile chart and generally available online estimates are unofficial.",
+        "verified": true,
+        "evidence": "The paper directly reports that the NCBE does not release UBE percentiles, that there is no official UBE percentile chart, and that generally available online estimates are unofficial."
+      },
+      {
+        "claim": "Martinez's paper concludes that four sets of findings indicate OpenAI's estimates of GPT-4's UBE percentile are overinflated.",
+        "verified": true,
+        "evidence": "The paper’s abstract states that it presents four sets of findings indicating that OpenAI’s estimates of GPT-4’s UBE percentile are overinflated."
+      },
+      {
+        "claim": "Epistemedia says percentile is not a property of the score alone and depends on the administration, population, cutoff, interpolation and model assumptions.",
+        "verified": true,
+        "evidence": "Epistemedia states that percentile is not a property of the score alone and lists the administration, population, cutoff, interpolation, and model assumptions as dependencies."
+      },
+      {
+        "claim": "Epistemedia describes the documented GPT-4 result as one historical simulated-UBE run assembled from multiple score components.",
+        "verified": true,
+        "evidence": "Epistemedia directly describes the documented result as one historical simulated-UBE run assembled from multiple score components."
+      },
+      {
+        "claim": "Under Martinez's modeled assumptions, a UBE score of 298 is approximately the 62nd percentile among first-time takers.",
+        "verified": true,
+        "evidence": "Epistemedia reports that under Martínez's modeled assumptions, a score of 298 is approximately the 62nd percentile among first-time takers."
+      },
+      {
+        "claim": "In Martinez's paper, GPT-4's aggregate UBE score was about the 45th percentile among qualified attorneys.",
+        "verified": true,
+        "evidence": "The paper's section on performance against qualified attorneys (defined as those above the passing threshold, i.e. licensed or license-pending attorneys) states GPT-4's aggregate UBE score was in the ~45th percentile, matching the claim and its 'about' qualifier."
+      },
+      {
+        "claim": "In Martinez's paper, GPT-4's MBE score was about the 69th percentile among qualified attorneys.",
+        "verified": true,
+        "evidence": "The same section (performance against qualified attorneys) states GPT-4's MBE score was in the ~69th percentile, matching the claim."
+      },
+      {
+        "claim": "In Martinez's paper, GPT-4's MEE+MPT score was about the 15th percentile among qualified attorneys.",
+        "verified": true,
+        "evidence": "The paper states GPT-4's MEE + MPT score was in the ~15th percentile against qualified attorneys, matching the claim."
+      },
+      {
+        "claim": "Martinez's paper says it successfully replicated the MBE score but identified methodological issues in grading the MPT and MEE components that call into question the validity of the reported essay score.",
+        "verified": true,
+        "evidence": "The abstract states this almost verbatim; the introduction repeats it (replicates the MBE score of 158, questions the essay score of 140)."
+      },
+      {
+        "claim": "Examining the latest available percentile chart for the July exam, Martinez estimated GPT-4's UBE score at approximately the 68th percentile.",
+        "verified": true,
+        "evidence": "The source states that examining the latest available percentile chart for the July exam estimates GPT-4’s UBE score at approximately the 68th percentile, matching the claim and its numeric qualifier."
+      },
+      {
+        "claim": "OpenAI's Technical Report Table 1 states that it simulated the conditions and scoring of the real exam and graded GPT-4's final score according to exam-specific rubrics.",
+        "verified": true,
+        "evidence": "The Table 1 caption states that the report simulates the real exam's conditions and scoring and grades GPT-4's final score according to exam-specific rubrics."
+      },
+      {
+        "claim": "OpenAI's GPT-4 Technical Report says overall exam scores were determined by combining multiple-choice and free-response scores using publicly available methodologies for each exam.",
+        "verified": true,
+        "evidence": "The report states exactly that overall exam scores combined multiple-choice and free-response question scores using publicly available methodologies for each exam."
+      }
+    ],
+    "unverified": [
+      "The CodeX/Casetext study 'GPT-4 Passes the Bar Exam,' by Pablo Arredondo with Daniel Katz and Michael Bommarito, reported that GPT-4 passed the UBE's multiple-choice portion and both written components. — insufficient: quote_not_located: a quoted passage is not in the page it cites; The page reports that GPT-4 took and passed the UBE, including the multiple-choice portion and both written components, and identifies the paper title and the collaborators Arredondo, Katz, and Bommarito in the CodeX/Casetext context.",
+      "Martinez argues that measuring GPT-4 against February test takers gave it an unfair advantage because February test takers are mostly repeaters who tend to score lower than first-timers. — unsourced: no page the run fetched states it",
+      "Martinez said the most accurate comparison would be against first-time test takers or those who pass the exam. — unsourced: no page the run fetched states it"
+    ],
+    "contradictions": null,
+    "verdicts": [
+      {
+        "id": "c3",
+        "status": "supported",
+        "reason": "The source states that the early draft of “GPT-4 passes the bar exam” focused not on percentiles but on the model’s scaled score compared to the average test taker, using publicly available NCBE data.",
+        "evidence": [
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "Another potential source of evidence for the 90th percentile claim comes from an early draft version of the paper, “GPT-4 passes the bar exam,” written by the administrators of the simulated bar exam referenced in OpenAI’s technical report [47]."
+          },
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "Unlike the GPT-4 technical report, however, the focus of the paper is not on percentiles but rather on the model’s scaled score compared to that of the average test taker, based on publicly available NCBE data."
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "status": "supported",
+        "reason": "The passage directly confirms that the percentile statement appeared in a footnote, relied on a percentile chart from a recent exam administration, and said GPT-4’s combined score would approach the 90th percentile.",
+        "evidence": [
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "In fact, one of the only mentions of percentiles is in a footnote, where the authors state, in passing: “Using a percentile chart from a recent exam administration (which is generally available online), ChatGPT would receive a score below the 10th percentile of test-takers while GPT-4 would receive a combined score approaching the 90th percentile of test-takers.”"
+          }
+        ]
+      },
+      {
+        "id": "c5",
+        "status": "supported",
+        "reason": "The source explicitly states that, unlike its documentation for other exams, the GPT-4 Technical Report provides no direct citation for how the UBE percentile was computed.",
+        "evidence": [
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "Furthermore, unlike its documentation for the other exams it tested [2, p. 25], OpenAI’s technical report provides no direct citation for how the UBE percentile was computed, creating further uncertainty over both the original source and validity of the 90th percentile claim."
+          }
+        ]
+      },
+      {
+        "id": "c6",
+        "status": "supported",
+        "reason": "The source states that the report said other percentiles were based on official score distributions and that its cited sources contained no Uniform Bar Exam information.",
+        "evidence": [
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "For example, after providing relatively detailed breakdowns of its methodology for scoring the SAT, GRE, SAT, AP, and AMC, the report states that “[o]ther percentiles were based on official score distributions,” followed by a string of references to relevant sources [2, p. 25]."
+          },
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "Examining these references, however, none of the sources contains any information regarding the Uniform Bar Exam, let alone its “official score distributions” [2, p. 22-23]."
+          }
+        ]
+      },
+      {
+        "id": "c7",
+        "status": "supported",
+        "reason": "The paper directly reports that the NCBE does not release UBE percentiles, that there is no official UBE percentile chart, and that generally available online estimates are unofficial.",
+        "evidence": [
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "As explained by [27], The National Conference of Bar Examiners (NCBE), the organization that writes the Uniform Bar Exam (UBE) does not release UBE percentiles."
+          },
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "Because there is no official percentile chart for UBE, all generally available online estimates are unofficial."
+          }
+        ]
+      },
+      {
+        "id": "c8",
+        "status": "supported",
+        "reason": "The paper’s abstract states that it presents four sets of findings indicating that OpenAI’s estimates of GPT-4’s UBE percentile are overinflated.",
+        "evidence": [
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "This paper begins by investigating the methodological challenges in documenting and verifying the 90th-percentile claim, presenting four sets of findings that indicate that OpenAI’s estimates of GPT-4’s UBE percentile are overinflated."
+          }
+        ]
+      },
+      {
+        "id": "c18",
+        "status": "supported",
+        "reason": "The source states that examining the latest available percentile chart for the July exam estimates GPT-4’s UBE score at approximately the 68th percentile, matching the claim and its numeric qualifier.",
+        "evidence": [
+          {
+            "source": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+            "quote": "Indeed, examining the latest available percentile chart for the July exam estimates GPT-4’s UBE score to be ~68th percentile, well below the 90th percentile figure cited by OpenAI [54]."
+          }
+        ]
+      },
+      {
+        "id": "c14",
+        "status": "supported",
+        "reason": "The paper's section on performance against qualified attorneys (defined as those above the passing threshold, i.e. licensed or license-pending attorneys) states GPT-4's aggregate UBE score was in the ~45th percentile, matching the claim and its 'about' qualifier.",
+        "evidence": [
+          {
+            "source": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+            "quote": "With regard to the aggregate UBE score, GPT-4 scored in the ∼45th percentile."
+          },
+          {
+            "source": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+            "quote": "what percentage of values above the passing threshold are lower than GPT's scores (to estimate the percentile against qualified attorneys)."
+          }
+        ]
+      },
+      {
+        "id": "c15",
+        "status": "supported",
+        "reason": "The same section (performance against qualified attorneys) states GPT-4's MBE score was in the ~69th percentile, matching the claim.",
+        "evidence": [
+          {
+            "source": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+            "quote": "With regard to MBE, GPT-4 scored in the ∼69th percentile, whereas for the MEE + MPT, GPT-4 scored in the ∼15th percentile."
+          },
+          {
+            "source": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+            "quote": "what percentage of values above the passing threshold are lower than GPT's scores (to estimate the percentile against qualified attorneys)."
+          }
+        ]
+      },
+      {
+        "id": "c16",
+        "status": "supported",
+        "reason": "The paper states GPT-4's MEE + MPT score was in the ~15th percentile against qualified attorneys, matching the claim.",
+        "evidence": [
+          {
+            "source": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+            "quote": "With regard to MBE, GPT-4 scored in the ∼69th percentile, whereas for the MEE + MPT, GPT-4 scored in the ∼15th percentile."
+          },
+          {
+            "source": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+            "quote": "what percentage of values above the passing threshold are lower than GPT's scores (to estimate the percentile against qualified attorneys)."
+          }
+        ]
+      },
+      {
+        "id": "c17",
+        "status": "supported",
+        "reason": "The abstract states this almost verbatim; the introduction repeats it (replicates the MBE score of 158, questions the essay score of 140).",
+        "evidence": [
+          {
+            "source": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+            "quote": "The paper successfully replicates the MBE score, but highlights several methodological issues in the grading of the MPT + MEE components of the exam, which call into question the validity of the reported essay score."
+          }
+        ]
+      },
+      {
+        "id": "c11",
+        "status": "partial",
+        "reason": "Although marked unsourced in the claim note, the Martinez paper is in the findings. It supports that the February-based estimates are biased toward repeat test-takers who score significantly lower than the general test-taking population and that OpenAI's percentile estimates are overinflated. It does not say February takers are 'mostly' repeaters (it says the estimates are 'heavily skewed' toward them) and does not use 'unfair advantage' framing. Partially supported.",
+        "evidence": [
+          {
+            "source": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+            "quote": "these estimates are heavily skewed towards repeat test-takers who failed the July administration and score significantly lower than the general test-taking population."
+          },
+          {
+            "source": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+            "quote": "presenting four sets of findings that indicate that OpenAI's estimates of GPT-4's UBE percentile are overinflated."
+          }
+        ]
+      },
+      {
+        "id": "c12",
+        "status": "partial",
+        "reason": "The paper does endorse first-timers as a more accurate comparison and those who achieved a passing score as more appropriate, but as criteria to be combined (first-timers who passed), not as alternatives ('or'); it also frames them as 'more accurate'/'more appropriate' rather than 'the most accurate'. Partially supported and slightly misstated.",
+        "evidence": [
+          {
+            "source": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+            "quote": "Limiting the comparison to first-timers would provide a more accurate comparison that avoids double-counting those who have taken the exam again after failing once or more."
+          },
+          {
+            "source": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+            "quote": "a more appropriate comparison would not only limit the sample to first-timers but also to those who achieved a passing score."
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "status": "supported",
+        "reason": "The page reports that GPT-4 took and passed the UBE, including the multiple-choice portion and both written components, and identifies the paper title and the collaborators Arredondo, Katz, and Bommarito in the CodeX/Casetext context.",
+        "evidence": [
+          {
+            "source": "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/",
+            "quote": "Research collaborators had deployed GPT-4, the latest generation Large Language Model (LLM), to take—and pass—the Uniform Bar Exam (UBE)."
+          },
+          {
+            "source": "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/",
+            "quote": "It passed the multiple-choice portion of the exam and both components of the written portion"
+          },
+          {
+            "source": "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/",
+            "quote": "Casetext’s Chief Innovation Officer and co-founder Pablo Arredondo, JD ’05, who is a Codex fellow, collaborated with CodeX-affiliated faculty Daniel Katz and Michael Bommarito to study GPT-4’s performance on the UBE."
+          },
+          {
+            "source": "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/",
+            "quote": "Their recently published paper, “GPT-4 Passes the Bar Exam” quickly caught the national attention."
+          }
+        ]
+      },
+      {
+        "id": "c1",
+        "status": "supported",
+        "reason": "The GPT-4 Technical Report's Table 1 row reports GPT-4's simulated UBE (MBE+MEE+MPT) score as 298/400 and its estimated percentile as ~90th.",
+        "evidence": [
+          {
+            "source": "https://cdn.openai.com/papers/gpt-4.pdf",
+            "quote": "| Uniform Bar Exam (MBE+MEE+MPT) | 298 / 400 (~90th) | 298 / 400 (~90th) | 213 / 400 (~10th) |"
+          }
+        ]
+      },
+      {
+        "id": "c19",
+        "status": "supported",
+        "reason": "The Table 1 caption states that the report simulates the real exam's conditions and scoring and grades GPT-4's final score according to exam-specific rubrics.",
+        "evidence": [
+          {
+            "source": "https://cdn.openai.com/papers/gpt-4.pdf",
+            "quote": "In each case, we simulate the conditions and scoring of the real exam."
+          },
+          {
+            "source": "https://cdn.openai.com/papers/gpt-4.pdf",
+            "quote": "We report GPT-4's final score graded according to examspecific rubrics, as well as the percentile of test-takers achieving GPT-4's score."
+          }
+        ]
+      },
+      {
+        "id": "c20",
+        "status": "supported",
+        "reason": "The report states exactly that overall exam scores combined multiple-choice and free-response question scores using publicly available methodologies for each exam.",
+        "evidence": [
+          {
+            "source": "https://cdn.openai.com/papers/gpt-4.pdf",
+            "quote": "Overall scores were determined by combining multiple-choice and free-response question scores using publicly available methodologies for each exam."
+          }
+        ]
+      },
+      {
+        "id": "c9",
+        "status": "supported",
+        "reason": "Epistemedia states that percentile is not a property of the score alone and lists the administration, population, cutoff, interpolation, and model assumptions as dependencies.",
+        "evidence": [
+          {
+            "source": "https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/",
+            "quote": "Percentile is not a property of the score alone. It depends on the administration, population, cutoff, interpolation, and model assumptions."
+          }
+        ]
+      },
+      {
+        "id": "c10",
+        "status": "supported",
+        "reason": "Epistemedia directly describes the documented result as one historical simulated-UBE run assembled from multiple score components.",
+        "evidence": [
+          {
+            "source": "https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/",
+            "quote": "The documented result concerns one historical simulated-UBE run assembled from multiple score components."
+          }
+        ]
+      },
+      {
+        "id": "c13",
+        "status": "supported",
+        "reason": "Epistemedia reports that under Martínez's modeled assumptions, a score of 298 is approximately the 62nd percentile among first-time takers.",
+        "evidence": [
+          {
+            "source": "https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/",
+            "quote": "Under Martínez's modeled assumptions, 298 is approximately 62nd percentile among first-time takers."
+          }
+        ]
+      }
+    ],
+    "inferences": [
+      {
+        "id": "k1",
+        "follows": true,
+        "reason": "Premise c1 states that OpenAI reported a simulated UBE score of 298/400 and an estimated ~90th percentile, and c7 states that the NCBE does not release UBE percentiles and that no official UBE percentile chart exists. Together these justify describing the 90th-percentile figure as OpenAI's estimate rather than an official percentile."
+      },
+      {
+        "id": "k2",
+        "follows": false,
+        "reason": "Premise c8 supports that Martinez found OpenAI's estimates overinflated and c13 supports 298 being about the 62nd percentile among first-time takers. But c14 says only that GPT-4's aggregate UBE score was about the 45th percentile among qualified attorneys; no premise states that GPT-4's aggregate score was 298. Thus the conclusion's assertion that 298 itself is about the 45th percentile among qualified attorneys needs a missing premise."
+      },
+      {
+        "id": "k3",
+        "follows": true,
+        "reason": "Premise c9 states that percentile depends on the population and other assumptions; c17 states that Martinez successfully replicated the MBE score but questioned the MPT/MEE grading and the reported essay score; and c16 states that GPT-4's MEE+MPT component was about the 15th percentile among qualified attorneys. The conclusion combines these premises without adding anything unsupported."
+      },
+      {
+        "id": "k4",
+        "follows": true,
+        "reason": "The three premises together directly support the conclusion: c8 establishes Martinez's finding that OpenAI's UBE-percentile estimates are overinflated; c13 supplies the approximately 62nd-percentile figure for a score of 298 among first-time takers under Martinez's modeled assumptions; and c14 supplies the approximately 45th-percentile figure for GPT-4's aggregate UBE score among qualified attorneys under the defined modeled distribution. The conclusion is a conjunction of those attributed findings, with no additional substantive claim."
+      }
+    ]
+  },
+  "citations": [
+    {
+      "query": "OpenAI GPT-4 Technical Report bar exam 90th percentile appendix methodology",
+      "title": "GPT-4 Technical Report",
+      "url": "https://cdn.openai.com/papers/gpt-4.pdf",
+      "confidence": "",
+      "status": "ok",
+      "domain": "cdn.openai.com",
+      "cited": true,
+      "reader": "liteparse"
+    },
+    {
+      "query": "GPT-4 Passes the Bar Exam 90th percentile methodology",
+      "title": "What GPT-4's 90th-percentile bar-exam claim compared · Epistemedia",
+      "url": "https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "epistemedia.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Re-Evaluating GPT-4 bar exam 90th percentile critique",
+      "title": "Re-Evaluating GPT-4's Bar Exam Performance - Institute for Law & AI",
+      "url": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "law-ai.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "GPT-4 Passes the Bar Exam 90th percentile methodology",
+      "title": "GPT-4 Passes the Bar Exam: What That Means for Artificial Intelligence Tools in the Legal Profession - Legal Aggregate - Stanford Law School",
+      "url": "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "law.stanford.edu",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Re-Evaluating GPT-4 bar exam 90th percentile critique",
+      "title": "Re-evaluating GPT-4's bar exam performance - Springer Nature",
+      "url": "https://link.springer.com/article/10.1007/s10506-024-09396-9",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "link.springer.com",
+      "cited": false
+    },
+    {
+      "query": "GPT-4 Passes the Bar Exam 90th percentile methodology",
+      "title": "Why ChatGPT-4’s Score on the Bar Exam May Not Be So Impressive - New York State Bar Association",
+      "url": "https://nysba.org/why-gpt-4s-score-on-the-bar-exam-may-not-be-so-impressive/?srsltid=AY6E961QPZ-2h68050Stq-1agxr0ar_YJSxtWCc89B0hqDVcoPBl4XK1",
+      "confidence": "",
+      "status": "ok",
+      "domain": "nysba.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Find the paper's section re-evaluating GPT-4's raw 298 score: whether the MBE scoring method inflates the score, the corrected component scores, and the final overall UBE percentile estimates against first-time takers and passing attorneys.",
+      "title": "Re-Evaluating GPT-4's Bar Exam Performance",
+      "url": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+      "confidence": "",
+      "status": "ok",
+      "domain": "nysba.org",
+      "cited": true,
+      "reader": "liteparse"
+    },
+    {
+      "query": "OpenAI GPT-4 Technical Report bar exam 90th percentile appendix methodology",
+      "title": "GPT-4 | OpenAI",
+      "url": "https://openai.com/index/gpt-4-research/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "openai.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Re-Evaluating GPT-4 bar exam 90th percentile critique",
+      "title": "Re-Evaluating GPT-4's Bar Exam Performance by Eric Martínez",
+      "url": "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4441311",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "papers.ssrn.com",
+      "cited": false
+    },
+    {
+      "query": "GPT-4 Passes the Bar Exam 90th percentile methodology",
+      "title": "pmc.ncbi.nlm.nih.gov",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10894685/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "pmc.ncbi.nlm.nih.gov",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Re-Evaluating GPT-4 bar exam 90th percentile critique",
+      "title": "GPT-4 didn't really score 90th percentile on the bar exam, MIT study finds : r/science",
+      "url": "https://www.reddit.com/r/science/comments/1d3ka9a/gpt4_didnt_really_score_90th_percentile_on_the/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.reddit.com",
+      "cited": false,
+      "reader": "firecrawl"
+    }
+  ],
+  "source_clusters": {
+    "claims": [
+      {
+        "id": "c1",
+        "count": 1,
+        "clusters": [
+          "openai.com"
+        ]
+      },
+      {
+        "id": "c2",
+        "count": 1,
+        "clusters": [
+          "stanford.edu"
+        ]
+      },
+      {
+        "id": "c3",
+        "count": 1,
+        "clusters": [
+          "law-ai.org"
+        ]
+      },
+      {
+        "id": "c4",
+        "count": 1,
+        "clusters": [
+          "law-ai.org"
+        ]
+      },
+      {
+        "id": "c5",
+        "count": 1,
+        "clusters": [
+          "law-ai.org"
+        ]
+      },
+      {
+        "id": "c6",
+        "count": 1,
+        "clusters": [
+          "law-ai.org"
+        ]
+      },
+      {
+        "id": "c7",
+        "count": 2,
+        "clusters": [
+          "law-ai.org",
+          "nysba.org"
+        ]
+      },
+      {
+        "id": "c8",
+        "count": 2,
+        "clusters": [
+          "law-ai.org",
+          "nysba.org"
+        ]
+      },
+      {
+        "id": "c9",
+        "count": 1,
+        "clusters": [
+          "epistemedia.org"
+        ]
+      },
+      {
+        "id": "c10",
+        "count": 1,
+        "clusters": [
+          "epistemedia.org"
+        ]
+      },
+      {
+        "id": "c11",
+        "count": 0,
+        "clusters": []
+      },
+      {
+        "id": "c12",
+        "count": 0,
+        "clusters": []
+      },
+      {
+        "id": "c13",
+        "count": 1,
+        "clusters": [
+          "epistemedia.org"
+        ]
+      },
+      {
+        "id": "c14",
+        "count": 1,
+        "clusters": [
+          "nysba.org"
+        ]
+      },
+      {
+        "id": "c15",
+        "count": 1,
+        "clusters": [
+          "nysba.org"
+        ]
+      },
+      {
+        "id": "c16",
+        "count": 1,
+        "clusters": [
+          "nysba.org"
+        ]
+      },
+      {
+        "id": "c17",
+        "count": 1,
+        "clusters": [
+          "nysba.org"
+        ]
+      },
+      {
+        "id": "c18",
+        "count": 1,
+        "clusters": [
+          "law-ai.org"
+        ]
+      },
+      {
+        "id": "c19",
+        "count": 1,
+        "clusters": [
+          "openai.com"
+        ]
+      },
+      {
+        "id": "c20",
+        "count": 1,
+        "clusters": [
+          "openai.com"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "k1",
+        "count": 3,
+        "clusters": [
+          "openai.com",
+          "law-ai.org",
+          "nysba.org"
+        ]
+      },
+      {
+        "id": "k3",
+        "count": 2,
+        "clusters": [
+          "epistemedia.org",
+          "nysba.org"
+        ]
+      },
+      {
+        "id": "k4",
+        "count": 3,
+        "clusters": [
+          "law-ai.org",
+          "nysba.org",
+          "epistemedia.org"
+        ]
+      }
+    ]
+  },
+  "passages": [
+    {
+      "verdict": 0,
+      "page": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+      "quote": "Another potential source of evidence for the 90th percentile claim comes from an early draft version of the paper, “GPT-4 passes the bar exam,” written by the administrators of the simulated bar exam referenced in OpenAI’s technical report [47].",
+      "located": true
+    },
+    {
+      "verdict": 0,
+      "page": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+      "quote": "Unlike the GPT-4 technical report, however, the focus of the paper is not on percentiles but rather on the model’s scaled score compared to that of the average test taker, based on publicly available NCBE data.",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+      "quote": "In fact, one of the only mentions of percentiles is in a footnote, where the authors state, in passing: “Using a percentile chart from a recent exam administration (which is generally available online), ChatGPT would receive a score below the 10th percentile of test-takers while GPT-4 would receive a combined score approaching the 90th percentile of test-takers.”",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+      "quote": "Furthermore, unlike its documentation for the other exams it tested [2, p. 25], OpenAI’s technical report provides no direct citation for how the UBE percentile was computed, creating further uncertainty over both the original source and validity of the 90th percentile claim.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+      "quote": "For example, after providing relatively detailed breakdowns of its methodology for scoring the SAT, GRE, SAT, AP, and AMC, the report states that “[o]ther percentiles were based on official score distributions,” followed by a string of references to relevant sources [2, p. 25].",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+      "quote": "Examining these references, however, none of the sources contains any information regarding the Uniform Bar Exam, let alone its “official score distributions” [2, p. 22-23].",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+      "quote": "As explained by [27], The National Conference of Bar Examiners (NCBE), the organization that writes the Uniform Bar Exam (UBE) does not release UBE percentiles.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+      "quote": "Because there is no official percentile chart for UBE, all generally available online estimates are unofficial.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+      "quote": "This paper begins by investigating the methodological challenges in documenting and verifying the 90th-percentile claim, presenting four sets of findings that indicate that OpenAI’s estimates of GPT-4’s UBE percentile are overinflated.",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+      "quote": "Indeed, examining the latest available percentile chart for the July exam estimates GPT-4’s UBE score to be ~68th percentile, well below the 90th percentile figure cited by OpenAI [54].",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+      "quote": "With regard to the aggregate UBE score, GPT-4 scored in the ∼45th percentile.",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+      "quote": "what percentage of values above the passing threshold are lower than GPT's scores (to estimate the percentile against qualified attorneys).",
+      "located": true
+    },
+    {
+      "verdict": 8,
+      "page": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+      "quote": "With regard to MBE, GPT-4 scored in the ∼69th percentile, whereas for the MEE + MPT, GPT-4 scored in the ∼15th percentile.",
+      "located": true
+    },
+    {
+      "verdict": 8,
+      "page": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+      "quote": "what percentage of values above the passing threshold are lower than GPT's scores (to estimate the percentile against qualified attorneys).",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+      "quote": "With regard to MBE, GPT-4 scored in the ∼69th percentile, whereas for the MEE + MPT, GPT-4 scored in the ∼15th percentile.",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+      "quote": "what percentage of values above the passing threshold are lower than GPT's scores (to estimate the percentile against qualified attorneys).",
+      "located": true
+    },
+    {
+      "verdict": 10,
+      "page": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+      "quote": "The paper successfully replicates the MBE score, but highlights several methodological issues in the grading of the MPT + MEE components of the exam, which call into question the validity of the reported essay score.",
+      "located": true
+    },
+    {
+      "verdict": 11,
+      "page": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+      "quote": "these estimates are heavily skewed towards repeat test-takers who failed the July administration and score significantly lower than the general test-taking population.",
+      "located": true
+    },
+    {
+      "verdict": 11,
+      "page": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+      "quote": "presenting four sets of findings that indicate that OpenAI's estimates of GPT-4's UBE percentile are overinflated.",
+      "located": true
+    },
+    {
+      "verdict": 12,
+      "page": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+      "quote": "Limiting the comparison to first-timers would provide a more accurate comparison that avoids double-counting those who have taken the exam again after failing once or more.",
+      "located": true
+    },
+    {
+      "verdict": 12,
+      "page": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+      "quote": "a more appropriate comparison would not only limit the sample to first-timers but also to those who achieved a passing score.",
+      "located": true
+    },
+    {
+      "verdict": 13,
+      "page": "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/",
+      "quote": "Research collaborators had deployed GPT-4, the latest generation Large Language Model (LLM), to take—and pass—the Uniform Bar Exam (UBE).",
+      "located": true
+    },
+    {
+      "verdict": 13,
+      "page": "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/",
+      "quote": "It passed the multiple-choice portion of the exam and both components of the written portion",
+      "located": true
+    },
+    {
+      "verdict": 13,
+      "page": "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/",
+      "quote": "Casetext’s Chief Innovation Officer and co-founder Pablo Arredondo, JD ’05, who is a Codex fellow, collaborated with CodeX-affiliated faculty Daniel Katz and Michael Bommarito to study GPT-4’s performance on the UBE.",
+      "located": true
+    },
+    {
+      "verdict": 13,
+      "page": "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/",
+      "quote": "Their recently published paper, “GPT-4 Passes the Bar Exam” quickly caught the national attention.",
+      "located": false
+    },
+    {
+      "verdict": 14,
+      "page": "https://cdn.openai.com/papers/gpt-4.pdf",
+      "quote": "| Uniform Bar Exam (MBE+MEE+MPT) | 298 / 400 (~90th) | 298 / 400 (~90th) | 213 / 400 (~10th) |",
+      "located": true
+    },
+    {
+      "verdict": 15,
+      "page": "https://cdn.openai.com/papers/gpt-4.pdf",
+      "quote": "In each case, we simulate the conditions and scoring of the real exam.",
+      "located": true
+    },
+    {
+      "verdict": 15,
+      "page": "https://cdn.openai.com/papers/gpt-4.pdf",
+      "quote": "We report GPT-4's final score graded according to examspecific rubrics, as well as the percentile of test-takers achieving GPT-4's score.",
+      "located": true
+    },
+    {
+      "verdict": 16,
+      "page": "https://cdn.openai.com/papers/gpt-4.pdf",
+      "quote": "Overall scores were determined by combining multiple-choice and free-response question scores using publicly available methodologies for each exam.",
+      "located": true
+    },
+    {
+      "verdict": 17,
+      "page": "https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/",
+      "quote": "Percentile is not a property of the score alone. It depends on the administration, population, cutoff, interpolation, and model assumptions.",
+      "located": true
+    },
+    {
+      "verdict": 18,
+      "page": "https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/",
+      "quote": "The documented result concerns one historical simulated-UBE run assembled from multiple score components.",
+      "located": true
+    },
+    {
+      "verdict": 19,
+      "page": "https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/",
+      "quote": "Under Martínez's modeled assumptions, 298 is approximately 62nd percentile among first-time takers.",
+      "located": true
+    }
+  ],
+  "sub_agent_notes": [
+    {
+      "sub_id": "2",
+      "sub_name": "Later Re-Evaluation of GPT-4's Bar Exam Percentile",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "1",
+      "sub_name": "Original GPT-4 Bar Exam Claim",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f3",
+      "sub_name": "OpenAI report methodology",
+      "state": "done",
+      "sources": 2,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f1",
+      "sub_name": "Raw-score re-evaluation results",
+      "state": "done",
+      "sources": 1,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f2",
+      "sub_name": "Original study methodology",
+      "state": "done",
+      "sources": 0,
+      "progress": 100,
+      "last_line": "no sources found"
+    }
+  ],
+  "stages": [
+    {
+      "name": "Plan",
+      "wall_ms": 7043,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 6565,
+      "input_tokens": 2055,
+      "output_tokens": 1442,
+      "reasoning_tokens": 1092,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0001853,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Research",
+      "wall_ms": 5775,
+      "model_calls": 0,
+      "attempts": 0,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "wasted_tokens": 0,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0
+    },
+    {
+      "name": "Follow-ups",
+      "wall_ms": 9087,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 3924,
+      "input_tokens": 12055,
+      "output_tokens": 1396,
+      "reasoning_tokens": 1140,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0003807,
+      "searches": 1,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Analyze",
+      "wall_ms": 50580,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 50574,
+      "input_tokens": 16620,
+      "output_tokens": 23932,
+      "reasoning_tokens": 19772,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0027256000000000003,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Fact-Check",
+      "wall_ms": 54679,
+      "model_calls": 6,
+      "attempts": 6,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 110107,
+      "input_tokens": 41648,
+      "output_tokens": 30412,
+      "reasoning_tokens": 25640,
+      "cached_tokens": 1168,
+      "wasted_tokens": 26663,
+      "cost_usd": 0.00387416,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Revise",
+      "wall_ms": 6720,
+      "model_calls": 2,
+      "attempts": 2,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 6713,
+      "input_tokens": 7334,
+      "output_tokens": 1625,
+      "reasoning_tokens": 1411,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00030918000000000005,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Summarize",
+      "wall_ms": 24744,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 24742,
+      "input_tokens": 15118,
+      "output_tokens": 5542,
+      "reasoning_tokens": 4222,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00085656,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    }
+  ],
+  "timeline": [
+    {
+      "type": "plan",
+      "time": "2026-12-27T22:44:35.618805904-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Plan",
+      "detail": "Planning research scope",
+      "time": "2026-12-27T22:44:35.61887236-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Running sub-agents",
+      "time": "2026-12-27T22:44:35.618872971-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:35.618949927-03:00",
+      "sub_id": "2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:35.618991186-03:00",
+      "sub_id": "1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:35.619007176-03:00",
+      "sub_id": "2",
+      "line": "starting"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:35.619007647-03:00",
+      "sub_id": "1",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:35.619020731-03:00",
+      "query": "Re-Evaluating GPT-4 bar exam 90th percentile critique",
+      "terms": [
+        "GPT-4",
+        "Re-Evaluating GPT-4's Bar Exam Performance",
+        "69th percentile",
+        "Eric Martínez"
+      ],
+      "sub_id": "2",
+      "line": "Searching: Re-Evaluating GPT-4 bar exam 90th percentile critique"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:35.619022095-03:00",
+      "query": "GPT-4 Passes the Bar Exam 90th percentile methodology",
+      "terms": [
+        "GPT-4",
+        "Uniform Bar Exam",
+        "90th percentile",
+        "GPT-4 Passes the Bar Exam"
+      ],
+      "sub_id": "1",
+      "line": "Searching: GPT-4 Passes the Bar Exam 90th percentile methodology"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-27T22:44:36.065074059-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:36.065178086-03:00",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10894685/",
+      "sub_id": "1",
+      "line": "read pmc.ncbi.nlm.nih.gov"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:36.065240441-03:00",
+      "url": "https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/",
+      "sub_id": "1",
+      "line": "read epistemedia.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:36.065267232-03:00",
+      "url": "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/",
+      "sub_id": "1",
+      "line": "read law.stanford.edu"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:36.065321935-03:00",
+      "url": "https://nysba.org/why-gpt-4s-score-on-the-bar-exam-may-not-be-so-impressive/?srsltid=AY6E961QPZ-2h68050Stq-1agxr0ar_YJSxtWCc89B0hqDVcoPBl4XK1",
+      "sub_id": "1",
+      "line": "read nysba.org"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-27T22:44:36.068650879-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:36.068748393-03:00",
+      "url": "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4441311",
+      "sub_id": "2",
+      "line": "read papers.ssrn.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:36.068753308-03:00",
+      "url": "https://www.reddit.com/r/science/comments/1d3ka9a/gpt4_didnt_really_score_90th_percentile_on_the/",
+      "sub_id": "2",
+      "line": "read www.reddit.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:36.068764174-03:00",
+      "url": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+      "sub_id": "2",
+      "line": "read law-ai.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:36.068853058-03:00",
+      "url": "https://link.springer.com/article/10.1007/s10506-024-09396-9",
+      "sub_id": "2",
+      "line": "read link.springer.com"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:40.982240011-03:00",
+      "url": "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/",
+      "sub_id": "1",
+      "line": "✓ law.stanford.edu 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:40.982247876-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "GPT-4 Passes the Bar Exam: What That Means for Artificial Intelligence Tools in the Legal Profession - Legal Aggregate - Stanford Law School",
+      "time": "2026-12-27T22:44:40.982248107-03:00",
+      "url": "https://law.stanford.edu/2023/04/19/gpt-4-passes-the-bar-exam-what-that-means-for-artificial-intelligence-tools-in-the-legal-industry/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:40.982248548-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:40.98224991-03:00",
+      "url": "https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/",
+      "sub_id": "1",
+      "line": "✓ epistemedia.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:40.982251393-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "What GPT-4's 90th-percentile bar-exam claim compared · Epistemedia",
+      "time": "2026-12-27T22:44:40.982251473-03:00",
+      "url": "https://epistemedia.org/how-we-know/gpt-4-bar-exam-percentile/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:40.982251694-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:40.982252956-03:00",
+      "url": "https://nysba.org/why-gpt-4s-score-on-the-bar-exam-may-not-be-so-impressive/?srsltid=AY6E961QPZ-2h68050Stq-1agxr0ar_YJSxtWCc89B0hqDVcoPBl4XK1",
+      "sub_id": "1",
+      "line": "✓ nysba.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:40.982256643-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Why ChatGPT-4’s Score on the Bar Exam May Not Be So Impressive - New York State Bar Association",
+      "time": "2026-12-27T22:44:40.982256723-03:00",
+      "url": "https://nysba.org/why-gpt-4s-score-on-the-bar-exam-may-not-be-so-impressive/?srsltid=AY6E961QPZ-2h68050Stq-1agxr0ar_YJSxtWCc89B0hqDVcoPBl4XK1",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:40.982256914-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:40.982259078-03:00",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10894685/",
+      "sub_id": "1",
+      "line": "✓ pmc.ncbi.nlm.nih.gov 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:40.982259789-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "pmc.ncbi.nlm.nih.gov",
+      "time": "2026-12-27T22:44:40.98226011-03:00",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10894685/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:40.98226032-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:40.982263195-03:00",
+      "sub_id": "1",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:41.393308175-03:00",
+      "url": "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4441311",
+      "sub_id": "2",
+      "line": "! papers.ssrn.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:41.393312243-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Re-Evaluating GPT-4's Bar Exam Performance by Eric Martínez",
+      "time": "2026-12-27T22:44:41.393325478-03:00",
+      "url": "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4441311",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:41.393325598-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:41.393327452-03:00",
+      "url": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+      "sub_id": "2",
+      "line": "✓ law-ai.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:41.393328734-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Re-Evaluating GPT-4's Bar Exam Performance - Institute for Law & AI",
+      "time": "2026-12-27T22:44:41.393328824-03:00",
+      "url": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:41.393328924-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:41.393329936-03:00",
+      "url": "https://link.springer.com/article/10.1007/s10506-024-09396-9",
+      "sub_id": "2",
+      "line": "! link.springer.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:41.393330377-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Re-evaluating GPT-4's bar exam performance - Springer Nature",
+      "time": "2026-12-27T22:44:41.393330457-03:00",
+      "url": "https://link.springer.com/article/10.1007/s10506-024-09396-9",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:41.393330537-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:41.39333165-03:00",
+      "url": "https://www.reddit.com/r/science/comments/1d3ka9a/gpt4_didnt_really_score_90th_percentile_on_the/",
+      "sub_id": "2",
+      "line": "✓ www.reddit.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:41.393332792-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "GPT-4 didn't really score 90th percentile on the bar exam, MIT study finds : r/science",
+      "time": "2026-12-27T22:44:41.393332872-03:00",
+      "url": "https://www.reddit.com/r/science/comments/1d3ka9a/gpt4_didnt_really_score_90th_percentile_on_the/",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:41.393332942-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:41.393335617-03:00",
+      "sub_id": "2",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Finding what the evidence leaves open",
+      "time": "2026-12-27T22:44:41.394385048-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Following up 3 open questions",
+      "time": "2026-12-27T22:44:45.324809455-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:45.324851094-03:00",
+      "sub_id": "f3",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:45.324858207-03:00",
+      "sub_id": "f3",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:45.324864209-03:00",
+      "query": "OpenAI GPT-4 Technical Report bar exam 90th percentile appendix methodology",
+      "sub_id": "f3",
+      "line": "Searching: OpenAI GPT-4 Technical Report bar exam 90th percentile appendix methodology"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:45.324893561-03:00",
+      "sub_id": "f1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:45.324894592-03:00",
+      "sub_id": "f2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:45.32491977-03:00",
+      "sub_id": "f2",
+      "line": "reading papers.ssrn.com"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:45.324920722-03:00",
+      "sub_id": "f1",
+      "line": "reading nysba.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:45.325001224-03:00",
+      "url": "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4389233",
+      "sub_id": "f2",
+      "line": "read papers.ssrn.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:45.325022936-03:00",
+      "url": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+      "sub_id": "f1",
+      "line": "read nysba.org"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "follow_up reading papers.ssrn.com",
+      "time": "2026-12-27T22:44:45.325023527-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "follow_up reading nysba.org",
+      "time": "2026-12-27T22:44:45.325029078-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-27T22:44:45.767543934-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:45.767601854-03:00",
+      "url": "https://openai.com/index/gpt-4-research/",
+      "sub_id": "f3",
+      "line": "read openai.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:45.76765055-03:00",
+      "url": "https://cdn.openai.com/papers/gpt-4.pdf",
+      "sub_id": "f3",
+      "line": "read cdn.openai.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:45.767659494-03:00",
+      "url": "https://link.springer.com/article/10.1007/s10506-024-09396-9",
+      "sub_id": "f3",
+      "line": "read link.springer.com"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:46.071300706-03:00",
+      "url": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+      "sub_id": "f1",
+      "line": "✓ nysba.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:46.071317057-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Re-Evaluating GPT-4's Bar Exam Performance",
+      "time": "2026-12-27T22:44:46.071317979-03:00",
+      "url": "https://nysba.org/wp-content/uploads/2024/04/Eric-Martinez-Paper-SSRN-id4441311.pdf",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:46.071318369-03:00",
+      "sub_id": "f1",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:46.25440789-03:00",
+      "url": "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4389233",
+      "sub_id": "f2",
+      "line": "✗ scraper_500 dropped"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:46.254416406-03:00",
+      "sub_id": "f2",
+      "line": "no sources found"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:50.482035073-03:00",
+      "url": "https://law-ai.org/re-evaluating-gpt-4s-bar-exam-performance/",
+      "sub_id": "f3",
+      "line": "= law-ai.org already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:50.482041986-03:00",
+      "url": "https://cdn.openai.com/papers/gpt-4.pdf",
+      "sub_id": "f3",
+      "line": "✓ cdn.openai.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:50.482044691-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "GPT-4 Technical Report",
+      "time": "2026-12-27T22:44:50.482044861-03:00",
+      "url": "https://cdn.openai.com/papers/gpt-4.pdf",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:50.482044971-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:50.482046174-03:00",
+      "url": "https://link.springer.com/article/10.1007/s10506-024-09396-9",
+      "sub_id": "f3",
+      "line": "! link.springer.com snippet only"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:50.482046765-03:00",
+      "url": "https://link.springer.com/article/10.1007/s10506-024-09396-9",
+      "sub_id": "f3",
+      "line": "= link.springer.com already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:50.482048187-03:00",
+      "url": "https://openai.com/index/gpt-4-research/",
+      "sub_id": "f3",
+      "line": "✓ openai.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:50.482053538-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "GPT-4 | OpenAI",
+      "time": "2026-12-27T22:44:50.482053638-03:00",
+      "url": "https://openai.com/index/gpt-4-research/",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:50.482054349-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:44:50.482055932-03:00",
+      "sub_id": "f3",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Analyze",
+      "detail": "Synthesizing findings into an answer",
+      "time": "2026-12-27T22:44:50.482183304-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "20 claims, 0 recommendations, 3 conclusions, confidence high; 3 gaps left open",
+      "time": "2026-12-27T22:45:41.06281474-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Verifying claims against sources",
+      "time": "2026-12-27T22:45:41.062816743-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "checking 20 claims and 3 recommendations and conclusions in 5 calls at once",
+      "time": "2026-12-27T22:45:41.130683826-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:45:41.130684848-03:00",
+      "part": "claims c3-c18",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 7
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:45:41.130685188-03:00",
+      "part": "claims c14-c2",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 7
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:45:41.130685679-03:00",
+      "part": "claims c1-c13",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 6
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:45:41.13068609-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 20
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:45:41.130686411-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:45:51.917509979-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "done",
+        "judged": 3,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:45:52.932329318-03:00",
+      "part": "claims c1-c13",
+      "call": {
+        "state": "done",
+        "judged": 6,
+        "asked": 6
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:45:56.21263358-03:00",
+      "part": "claims c3-c18",
+      "call": {
+        "state": "done",
+        "judged": 7,
+        "asked": 7
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:45:59.054469906-03:00",
+      "part": "claims c14-c2",
+      "call": {
+        "state": "done",
+        "judged": 7,
+        "asked": 7
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:46:30.123194881-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "done",
+        "asked": 20
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "17 of 20 claims supported (1 with no located quote); 2 of 3 recommendations and conclusions approved",
+      "time": "2026-12-27T22:46:30.21428937-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "re-checking 1 supported claim whose quote was not located verbatim",
+      "time": "2026-12-27T22:46:30.214295011-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "17 of 20 claims supported (1 with no located quote); 2 of 3 recommendations and conclusions approved",
+      "time": "2026-12-27T22:46:35.742069688-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Revising 1 statements the check did not approve",
+      "time": "2026-12-27T22:46:35.742082472-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "1 of 1 revisions approved",
+      "time": "2026-12-27T22:46:42.457171862-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Summarize",
+      "detail": "Writing the report",
+      "time": "2026-12-27T22:46:42.457735201-03:00"
+    },
+    {
+      "type": "report",
+      "phase": "Report",
+      "detail": "Research complete",
+      "time": "2026-12-27T22:47:07.210157546-03:00"
+    }
+  ]
+}

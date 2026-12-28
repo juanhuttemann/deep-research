@@ -29,7 +29,7 @@ On Windows, use the [PowerShell installer](#quick-install).
 
 </div>
 
-[Website](https://drsh.app/) · [Install](#quick-install) · [See a run](#what-a-run-looks-like) · [Fact-check catch](https://drsh.app/examples/copilot-55-percent/) · [Example report](https://drsh.app/examples/moe/) · [Use it from an agent](#use-it-from-an-agent) · [Documentation](#documentation)
+[Website](https://drsh.app/) · [Install](#quick-install) · [See a run](#what-a-run-looks-like) · [20-run fact-check test](https://drsh.app/examples/fact-check-test/) · [Example report](https://drsh.app/examples/moe/) · [Use it from an agent](#use-it-from-an-agent) · [Documentation](#documentation)
 
 ![How a run works: the question is planned into sub-topics, which you can refine, each a thread of pages read in parallel, with optional follow-up searches; the pages become claims, the fact-check marks each supported, partial or contradicted, and only what passed reaches the cited report. Saved runs form a knowledge base: drsh kb check and kb search look through them, and --revisit has a new run try the pages you pick again, live](docs/images/pipeline.svg)
 
@@ -126,7 +126,7 @@ The report opens with the answer. Below it are the reasoning with linked
 sources, the limits that could change the answer, a count of what the
 fact-check decided, and the sources, each marked if it was not read in full.
 
-Read a [fact-check catch example](https://drsh.app/examples/copilot-55-percent/) (a disputed claim caught against its source, with the unedited run JSON) or a [sample report on MoE models](https://drsh.app/examples/moe/), with how each was run and every claim's verdict and evidence.
+Read the [20-run fact-check test](https://drsh.app/examples/fact-check-test/) (all 20 public runs and 28 flagged items: 0 real catches, 7 minor catches, 4 unclear, 17 false alarms; labels were drafted with AI help and approved by the author, and full page text was removed from the published run JSONs), [what the fact-check missed](https://drsh.app/examples/copilot-55-percent/) on GitHub Copilot's 55% claim, or a [sample report on MoE models](https://drsh.app/examples/moe/).
 
 A run that fails late still saves what it gathered, marked incomplete. If most
 searches came back empty, the report says so at the top.
@@ -183,11 +183,14 @@ claims. Details:
 
 On drsh's 30-case frozen checker replay (3 repeats on
 `deepseek/deepseek-v4.1-flash-1214`, commit `c7ac95b`), 0/51 unsupported claims
-were wrongly accepted, 0/162 supported claims were wrongly rejected, 1/3 blocked
-conclusion revisions missed required premises, and 0 provider errors occurred
+were wrongly accepted (17 unsupported claims × 3 runs), 0/162 supported claims
+were wrongly rejected, 1/3 blocked conclusion revisions missed required
+premises, and 0 provider errors occurred
 ([full table and raw JSON](https://drsh.app/docs/evaluation/#results-fact-checker-replay-30-frozen-cases)).
 This is a small development set, some of it built from past failures, and is not
-a measure of general accuracy.
+a measure of general accuracy. Live runs had false alarms the frozen test set
+did not show ([20-run fact-check test](https://drsh.app/examples/fact-check-test/)),
+and `openrouter/free` was not tested.
 
 ## Knowledge base
 

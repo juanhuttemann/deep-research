@@ -22,41 +22,40 @@ import (
 type example struct {
 	slug, navLabel, title, headTitle, description, summary, note, published, modified, ogImage, omitted, drshVersion string
 	entered                                                                                                          []input
-	catch                                                                                                            *claimCatch
+	missed                                                                                                           *missedFailure
 }
 
 // input is one thing typed into drsh, and what it was for.
 type input struct{ text, where string }
 
-// claimCatch highlights one claim-level catch at the top of a sample page.
-// The claim, its verdict and its exact source passages come from report.json;
-// whyWrong, finalAnswer and trialNote provide the human-checked context.
-type claimCatch struct {
-	claimID, whyWrong, finalAnswer, trialNote string
+// missedFailure explains a known failure at the top of an example page where
+// claims matched the pages drsh read while the report still missed the point.
+type missedFailure struct {
+	summary, paperLabel, paperURL, otherFlags string
 }
 
 var examples = []example{
-	{"copilot-55-percent", "Fact-check catch",
-		"Fact-check catch: GitHub Copilot's 55% faster claim",
-		"Fact-check catch: GitHub Copilot 55% faster claim",
-		"A real drsh run where the fact-checker caught a 243-vs-202 developer count mismatch in GitHub's own Copilot study and kept it out of the answer.",
-		"A real catch: the fact-check flagged a 243-vs-202 count mismatch in GitHub's own study and blocked an unbacked conclusion.",
-		"This run also blocked one conclusion that added the unbacked superlative \"closest to real work\" and rewrote it without that phrase in Answer; report body prose is not re-checked claim by claim, so \"The closest evidence\" remained in the prose below.",
-		"2026-12-27T23:30:00-03:00", "2026-12-27", "",
-		"Nothing is left out: report.json, report.md and report.pdf are exact, unedited copies of the files drsh 0.87.0 saved, including all 11 fetched page texts and the run's timeline.",
+	{"copilot-55-percent", "What it missed",
+		"What the fact-check missed: GitHub Copilot's 55% claim",
+		"What the fact-check missed: Copilot's 55% claim",
+		"A real drsh run whose claims matched its fetched pages, yet missed that a 4,867-developer study tested Copilot by reading only a summary.",
+		"A known failure: claims matched the pages drsh read, but reading only a summary missed that the 4,867-developer field study tested GitHub Copilot.",
+		"This run is also part of the 20-run fact-check test (B1-Q4). Its two flags (c17, a 202-vs-243 internal inconsistency in GitHub's own blog post while c20 already recorded 243, and k2, which removed \"closest to real work\" from Answer while \"The closest evidence\" stayed in the body) were both minor catches that did not affect the answer to the 55% question. The saved report body also contains the typo \"measureagain\".",
+		"2026-12-27T23:30:00-03:00", "2026-12-28", "",
+		"Full scraped page text (pages) was removed from report.json; URLs, titles, verdicts, short quotes and the run's timeline are kept. report.md and report.pdf are the files drsh 0.87.0 saved.",
 		"0.87.0",
 		[]input{{`OPENAI_MODEL=deepseek/deepseek-v4.1-flash-1214 drsh --mode standard --clarify=off --silent -p "Does GitHub Copilot make developers 55% faster at real-world software engineering?"`, "exact command"}},
-		&claimCatch{
-			claimID:     "c17",
-			whyWrong:    "The introduction of GitHub's blog post says \"we recruited 202 developers\", which the analyzer copied as a claim, but the Methodology section later on the same page states 243 developers were recruited and 202 submitted valid entries (104 with Copilot and 98 without). The cross-source sweep caught the mismatch inside the source page. Claims are never rewritten; the claim stayed in the audit as disputed.",
-			finalAnswer: "Neither the Answer section nor the report body repeated the disputed \"recruited 202 developers\" claim. Answer reported only the supported findings: the controlled 95-developer HTTP-server study (55.8% faster), GitHub's developer survey, and the 4,867-developer field experiments (26.08% increase in completed tasks).",
-			trialNote:   "From 10 public test runs on drsh 0.87.0 with deepseek/deepseek-v4.1-flash-1214 (--mode standard --clarify=off), which produced 8 flagged claims and blocked conclusions: 5 real catches and 3 false alarms.",
+		&missedFailure{
+			summary:    "Every supported claim in this run matched the pages drsh fetched, and the report still gave high confidence. Yet the report states that the 4,867-developer field study cannot be tied to GitHub Copilot because drsh read only a summary page instead of the primary paper.",
+			paperLabel: "Cui, Demirer, Jaffe, Musolff, Peng & Salz — The Effects of Generative AI on High-Skilled Work: Evidence from Three Field Experiments with Software Developers (PDF)",
+			paperURL:   "https://demirermert.github.io/Papers/Demirer_AI_productivity.pdf",
+			otherFlags: "The full paper explicitly states the three field experiments evaluated GitHub Copilot. A claim can match the text drsh fetched while the report still misses the point. See all 20 test runs on the 20-run fact-check test page (labels were drafted with AI help and approved by the author).",
 		}},
 	{"moe", "Sample report", "Mixture-of-experts vs. quantization for LLM inference",
 		"Sample drsh report: MoE vs. quantization",
 		"A cited drsh research report on mixture-of-experts and quantization for LLM inference, with every claim's verdict and evidence.",
 		"A research report with its run details and claim verdicts.", "", "2026-12-22T01:52:29-03:00", "2026-12-27", "",
-		"The JSON download leaves out two fields of the run's saved file: pages (the text of each page it fetched) and timeline (its event log). Everything else is as saved. The Markdown and PDF downloads are exact copies of the files drsh saved.",
+		"The JSON download leaves out two fields of the run's saved file: pages (the full text of each page it fetched) and timeline (its event log). Everything else is as saved. The Markdown and PDF downloads are the files drsh saved.",
 		"",
 		[]input{{"drsh", "in the shell"}, {"/mode quick", "on the start screen"}, {"How do mixture-of-experts LLMs cut inference cost?", "the question"}, {"compare with quantization too", "as a change to the plan"}},
 		nil},
@@ -66,7 +65,7 @@ var examples = []example{
 		"An example of strict checking: the fact-check blocked two conclusions, one of them a false alarm.",
 		"This run shows how strict the check is, and where it was too strict. The first block was a false alarm: the source says the estimate in dispute is the 90th-percentile one, and another claim gives the author's first name, but the check saw only the text of the claims the conclusion cited. The second conclusion left out claims it needed. Both rewrites dropped the 90th-percentile figure the question asks about. From the release after 0.69.0, the check also sees the source passage behind a claim when the analysis recorded one, and rewrites are asked to keep that figure. This page keeps the original run.",
 		"2026-12-22T02:21:26-03:00", "2026-12-27", "",
-		"The JSON download is a shortened copy. It has the question, date, depth, model, confidence, source count, report, citations, claims, conclusions and fact-check, and no page texts, event log or stage times. The run's original file is no longer available, so what else was left out, and whether the report is unedited, can't be fully confirmed.",
+		"The JSON download is a shortened copy. It has the question, date, depth, model, confidence, source count, report, citations, claims, conclusions and fact-check, with full page text, event log and stage times removed. The run's original file is no longer available, so what else was left out, and whether the report is unedited, can't be fully confirmed.",
 		"",
 		nil,
 		nil},
@@ -85,12 +84,17 @@ type sample struct {
 		WallMS int64 `json:"wall_ms"`
 	}
 	Analysis struct {
-		Claims      []struct{ ID, Claim string }
-		Conclusions []conclusion
+		Claims          []sampleClaim
+		Conclusions     []conclusion
+		Recommendations []conclusion
 	}
 	Check struct {
 		Verdicts []verdict
 	} `json:"fact_check"`
+}
+
+type sampleClaim struct {
+	ID, Claim, Status, Note string
 }
 
 type conclusion struct {
@@ -138,45 +142,20 @@ func (s sample) revision(i int) string {
 	return ""
 }
 
-// caughtClaim renders one highlighted claim catch in the required order:
-// claim, verdict, exact source passage, why wrong, and what the final answer said.
-func (s sample) caughtClaim(c *claimCatch) string {
-	if c == nil {
-		return ""
-	}
-	var claimText string
-	for _, cl := range s.Analysis.Claims {
-		if cl.ID == c.claimID {
-			claimText = cl.Claim
-			break
-		}
-	}
-	var v verdict
-	for _, item := range s.Check.Verdicts {
-		if item.ID == c.claimID {
-			v = item
-			break
-		}
-	}
-	if claimText == "" || v.Status == "" {
+// missedSection renders a known-failure notice at the top of a sample page.
+func missedSection(m *missedFailure, note string) string {
+	if m == nil {
 		return ""
 	}
 	esc := html.EscapeString
 	var b strings.Builder
-	b.WriteString(`<h2 id="caught">What the fact-check caught</h2>`)
-	if c.trialNote != "" {
-		fmt.Fprintf(&b, "<p>%s</p>", esc(c.trialNote))
+	b.WriteString(`<h2 id="missed">What the fact-check missed</h2>`)
+	fmt.Fprintf(&b, "<p>%s</p>", esc(m.summary))
+	fmt.Fprintf(&b, `<p><strong>Primary source:</strong> <a href="%s">%s</a></p>`, esc(m.paperURL), esc(m.paperLabel))
+	fmt.Fprintf(&b, `<p>%s <a href="%s">Read the 20-run fact-check test →</a></p>`, esc(m.otherFlags), evalTestURL)
+	if note != "" {
+		fmt.Fprintf(&b, "<p><strong>About the flags in this run:</strong> %s</p>", esc(note))
 	}
-	fmt.Fprintf(&b, "<p><strong>Claim:</strong> %s</p>", esc(claimText))
-	fmt.Fprintf(&b, "<p><strong>Verdict:</strong> <code>%s</code></p>", esc(v.Status))
-	b.WriteString("<p><strong>Exact source passage:</strong></p>")
-	for _, ev := range v.Evidence {
-		if webURL(ev.Source) {
-			fmt.Fprintf(&b, `<blockquote>%s<br><a href="%s">%s</a></blockquote>`, esc(ev.Quote), esc(ev.Source), esc(ev.Source))
-		}
-	}
-	fmt.Fprintf(&b, "<p><strong>Why the claim was wrong:</strong> %s</p>", esc(c.whyWrong))
-	fmt.Fprintf(&b, "<p><strong>What the final answer said instead:</strong> %s</p>", esc(c.finalAnswer))
 	return b.String()
 }
 
@@ -212,18 +191,14 @@ func (s sample) caught(note string) string {
 	return `<h2 id="caught">What the fact-check blocked</h2>` + note + `<p>The checked claims passed against their sources. The fact-check also asks whether each conclusion follows from its claims, and it judged that these did not.</p>` + blocks
 }
 
-// caughtSection renders the top-of-page catch/block summary for e.
+// caughtSection renders the top-of-page failure or block summary for e.
 func (s sample) caughtSection(e example) string {
-	if claimHTML := s.caughtClaim(e.catch); claimHTML != "" {
+	if mHTML := missedSection(e.missed, e.note); mHTML != "" {
 		blocks, n := s.caughtBlocks()
 		if n == 0 {
-			return claimHTML
+			return mHTML
 		}
-		note := ""
-		if e.note != "" {
-			note = "<p><strong>Note:</strong> " + html.EscapeString(e.note) + "</p>"
-		}
-		return claimHTML + note + blocks
+		return mHTML + blocks
 	}
 	return s.caught(e.note)
 }
@@ -369,8 +344,8 @@ func buildReport(home string, e example) error {
 	jump := ""
 	caught := s.caughtSection(e)
 	if caught != "" {
-		if e.catch != nil {
-			jump = `<a href="#caught">What the fact-check caught ↓</a>`
+		if e.missed != nil {
+			jump = `<a href="#missed">What the fact-check missed ↓</a>`
 		} else {
 			jump = `<a href="#caught">What the fact-check blocked ↓</a>`
 		}

@@ -1,0 +1,3660 @@
+{
+  "version": "1",
+  "question": "Is the \"70% of security vulnerabilities are memory safety issues\" figure true across all software?",
+  "title": "Memory Safety Vulnerability Share Across Software",
+  "timestamp": "2026-12-27T23:04:47.497722461-03:00",
+  "depth": "standard",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "provider": "openrouter.ai",
+  "served_by": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "confidence": "high",
+  "tokens": 151608,
+  "cost_usd": 0.008055439999999999,
+  "sources": 11,
+  "executive_summary": "- The share is not uniform: Google reported Android's memory safety vulnerabilities dropped alongside a shift of new code to memory-safe languages, with zero in its Rust code as of December 2022.\n- Even so, Google said memory safety vulnerabilities had consistently been more than 65% of vulnerabilities across products and industry for more than a decade.\n- The 70% figure is not an all-software measurement: it comes from Microsoft patches over 12 years and Chromium's 912 high or critical security bugs since 2015.",
+  "report": "## Answer\n\n- The share is not uniform: Google reported Android's memory safety vulnerabilities dropped alongside a shift of new code to memory-safe languages, with zero in its Rust code as of December 2022.\n- Even so, Google said memory safety vulnerabilities had consistently been more than 65% of vulnerabilities across products and industry for more than a decade.\n- The 70% figure is not an all-software measurement: it comes from Microsoft patches over 12 years and Chromium's 912 high or critical security bugs since 2015.\n\n## What the 70% figure actually counts\n\nThe most widely cited 70% figures are measurements of particular codebases, not of software generally. Microsoft security engineer Matt Miller said at the 2019 BlueHat conference in Israel that, over the previous 12 years, around 70 percent of all Microsoft patches were fixes for memory safety bugs ([ZDNet](https://www.zdnet.com/article/microsoft-70-percent-of-all-security-bugs-are-memory-safety-issues/)). The denominator is Microsoft patches over a 12-year period, and the figure is explicitly approximate.\n\nChromium has a separate estimate at the same level: the project reports that around 70% of its serious, high-severity security bugs are memory-unsafety problems, which it describes as “mistakes with C/C++ pointers” ([Chromium](https://www.chromium.org/Home/chromium-security/memory-safety/)). That calculation is based on 912 high or critical severity security bugs in Chrome’s Stable channel since 2015. It is a measure of Chromium bugs in one channel and severity band, not of vulnerabilities in all software.\n\nThe common element is language. ZDNet explains Microsoft’s high share by noting that Windows has largely been written in C and C++, which do not provide memory-safety guarantees ([ZDNet](https://www.zdnet.com/article/microsoft-70-percent-of-all-security-bugs-are-memory-safety-issues/)). That identifies the relevant population more precisely: vulnerable codebases with large amounts of memory-unsafe code, particularly code exposed to untrusted input.\n\n## Why the share can move\n\nGoogle’s December 2022 Android post shows that the ratio is not fixed even for a large, historically C/C++-heavy platform. It begins by stating that for more than a decade memory safety vulnerabilities consistently represented more than 65% of vulnerabilities “across products, and across the industry” ([Google Security Blog](https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html)). It then describes Android as different: Android had seen a significant drop in memory safety vulnerabilities and an associated drop in the severity of its vulnerabilities, coinciding with a shift in language use away from memory-unsafe languages.\n\nThe mechanism is visible in how new code is written. Google says Android 13 was the first Android release in which a majority of new code was in a memory-safe language, and that as of that post there had been zero memory safety vulnerabilities discovered in Android’s Rust code ([Google Security Blog](https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html)). Google added that it did not expect the number to stay zero forever. It also cautioned that correlation does not necessarily mean causation, and that other contributing factors or alternative explanations may exist.\n\nAndroid therefore demonstrates a documented departure from the prevailing high share as the language mix of new code changes. It does not supply a universal replacement percentage, and Google’s own statement that more than 65% had persisted across the industry for more than a decade shows why the Android result cannot be read as an industry-wide figure.\n\n## Other tallies share the same denominator problem\n\nThe prevalence of memory-safety problems appears in broader security assessments as well. CISA’s December 2023 report states that memory safety vulnerabilities are the most prevalent type of disclosed software vulnerability, and gives further examples: 32 of 34 critical or high-severity Mozilla bugs were memory safety vulnerabilities, and, according to Google Project Zero’s analysis, 67 percent of 2021 zero-day vulnerabilities were memory safety vulnerabilities ([CISA](https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf)).\n\nThose figures reinforce that memory safety is a major category of serious bugs, but each uses its own population—Mozilla’s critical and high bugs, or zero-days exploited in 2021—and its own severity and time boundary. They do not provide a common denominator across all software, and they should not be added to or averaged with the Microsoft and Chromium figures.\n\n## Limits\n\nThe evidence does not include a single dataset measuring the memory-safety share across all software, so no exact global percentage—whether 70% or another value—can be stated. For Microsoft, the exact original wording and counting methodology remain unverified; the figure is available here through ZDNet’s account of Miller’s presentation. Chromium’s page gives the sample size and describes the bug category but does not detail how bugs were classified. Android’s post reports a significant drop without giving its resulting memory-safety share or absolute vulnerability counts, so the exact size of its departure from the 70% level cannot be quantified.",
+  "pdf_pages": 2,
+  "replay": false,
+  "analysis": {
+    "answer": "The evidence does not support the figure as a universal property of all software. The documented 70% figures are vendor/project-specific: about 70% of Microsoft's 2006–2018 vulnerabilities/CVEs (reported by Microsoft's Matt Miller in 2019) and around 70% of Chromium's high or critical security bugs in a sample of 912 bugs since 2015. U.S. government guidance treats memory safety as the most prevalent class of disclosed vulnerability and cites other, differing shares (Mozilla: 32 of 34 critical/high bugs; Google Project Zero: 67% of 2021 zero-days). Google's December 2022 Android post still describes memory safety vulnerabilities as more than 65% of vulnerabilities across products and industry for more than a decade, but also reports a significant drop on Android after a shift of new code toward memory-safe languages, with zero memory-safety vulnerabilities found in Android's Rust code as of that post. The figure is therefore best read as a rough estimate for major memory-unsafe C/C++ codebases, not a constant across all software; the findings provide no global all-software measurement.",
+    "topics": null,
+    "gaps": [
+      "No finding provides a single dataset measuring the memory-safety share across all software; this prevents stating an exact global percentage and blocks any claim that the global share is or is not precisely 70%, though it does not block the finding that the documented 70% figures are vendor/project-specific.",
+      "The captured MSRC blog pages contain only site navigation, not the text of Microsoft's 2019 posts; Microsoft's 70% figure is known here through ZDNet and CISA/NSA summaries, leaving the original wording and exact counting methodology unverified.",
+      "Android's December 2022 post reports a significant drop without giving the resulting memory-safety share or absolute counts, so it cannot show the exact size of Android's departure from 70%.",
+      "Chromium's page gives the 912-bug sample and describes the bugs as mistakes with C/C++ pointers, but does not detail the classification methodology behind its 70% figure."
+    ],
+    "confidence": "high",
+    "follow_up": [
+      "Matt Miller BlueHat IL 2019 70 percent memory safety Microsoft",
+      "Android memory safety vulnerabilities percentage after Rust 2023 2024",
+      "memory safety share of all CVEs global study 2024 2025",
+      "Chromium memory safety 912 bugs high critical methodology"
+    ],
+    "follow_up_names": {
+      "Android memory safety vulnerabilities percentage after Rust 2023 2024": "Android post-shift share",
+      "Chromium memory safety 912 bugs high critical methodology": "Chromium methodology",
+      "Matt Miller BlueHat IL 2019 70 percent memory safety Microsoft": "Original Microsoft claim",
+      "memory safety share of all CVEs global study 2024 2025": "Global memory-safety share"
+    },
+    "interpretation": "The question asks whether the widely quoted statement '70% of security vulnerabilities are memory safety issues' is universally true across all software. I read 'across all software' as a claim about the share of vulnerabilities in any software, not merely a broad industry observation. A narrower reading is that it describes major memory-unsafe C/C++ codebases such as Microsoft's products and Chromium; under that reading it is a recurring reported estimate. The answer distinguishes vendor/project evidence from the universal claim.",
+    "claims": [
+      {
+        "id": "c1",
+        "claim": "Microsoft security engineer Matt Miller said at the 2019 BlueHat security conference in Israel that over the last 12 years, around 70 percent of all Microsoft patches were fixes for memory safety bugs.",
+        "option": "Microsoft 70% figure",
+        "criterion": "origin and scope",
+        "scope": "Microsoft patches, 12 years up to 2019; ZDNet report of Matt Miller's BlueHat IL presentation",
+        "sources": [
+          "https://www.zdnet.com/article/microsoft-70-percent-of-all-security-bugs-are-memory-safety-issues/"
+        ],
+        "refs": [
+          "6.10"
+        ],
+        "status": "supported",
+        "note": "ZDNet's report attributes to Microsoft security engineer Matt Miller, at the BlueHat conference in Israel, the statement that over the last 12 years around 70 percent of all Microsoft patches fixed memory safety bugs; the Wikipedia article in the findings (which cites that ZDNet report) places that Microsoft engineer's report in 2019.",
+        "qualifier": "around",
+        "value": "70",
+        "unit": "percent"
+      },
+      {
+        "id": "c2",
+        "claim": "CISA's December 2023 'The Case for Memory Safe Roadmaps' and NSA's 'Software Memory Safety' cybersecurity information sheet attribute a figure of about 70 percent to Microsoft's own vulnerabilities from 2006 to 2018.",
+        "option": "Microsoft 70% figure",
+        "criterion": "scope of dataset",
+        "scope": "Microsoft CVEs/vulnerabilities, 2006-2018, as summarized by CISA and NSA",
+        "sources": [
+          "https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf",
+          "https://media.defense.gov/2022/Nov/10/2003112742/-1/-1/0/CSI_SOFTWARE_MEMORY_SAFETY.PDF"
+        ],
+        "refs": [
+          "9.27",
+          "7.5"
+        ],
+        "status": "insufficient",
+        "note": "quote_not_located: a quoted passage is not in the page it cites; The CISA December 2023 document states that about 70 percent of Microsoft CVEs are memory safety vulnerabilities based on 2006-2018 CVEs. The NSA Software Memory Safety sheet similarly states that Microsoft revealed that from 2006 to 2018, 70 percent of its vulnerabilities were due to memory safety issues.",
+        "qualifier": "about",
+        "value": "70",
+        "unit": "percent"
+      },
+      {
+        "id": "c3",
+        "claim": "ZDNet explains Microsoft's high percentage by noting that Windows has been written mostly in C and C++, two memory-unsafe programming languages.",
+        "option": "Microsoft 70% figure",
+        "criterion": "language explanation",
+        "scope": "Windows codebase, as stated in ZDNet's account of Miller's presentation",
+        "sources": [
+          "https://www.zdnet.com/article/microsoft-70-percent-of-all-security-bugs-are-memory-safety-issues/"
+        ],
+        "refs": [
+          "6.11"
+        ],
+        "status": "supported",
+        "note": "ZDNet gives exactly this explanation for the high percentage, naming C and C++ as the two memory-unsafe languages in which Windows is mostly written."
+      },
+      {
+        "id": "c4",
+        "claim": "The Chromium project reports that around 70% of its serious (high severity) security bugs are memory safety problems, specifically mistakes with C/C++ pointers.",
+        "option": "Chromium 70% figure",
+        "criterion": "origin and scope",
+        "scope": "Chromium's own serious/high severity security bugs",
+        "sources": [
+          "https://www.chromium.org/Home/chromium-security/memory-safety/"
+        ],
+        "refs": [
+          "2.2",
+          "2.5"
+        ],
+        "status": "supported",
+        "note": "Chromium's own page states around 70% of its high severity security bugs are memory unsafety problems involving mistakes with C/C++ pointers. The figure is written as '70%' in the source and qualified with 'Around'.",
+        "qualifier": "around",
+        "value": "70",
+        "unit": "percent"
+      },
+      {
+        "id": "c5",
+        "claim": "Half of Chromium's high severity memory unsafety bugs are use-after-free bugs.",
+        "option": "Chromium memory-safety bugs",
+        "criterion": "composition",
+        "scope": "Chromium high severity memory unsafety bugs",
+        "sources": [
+          "https://www.chromium.org/Home/chromium-security/memory-safety/"
+        ],
+        "refs": [
+          "2.5"
+        ],
+        "status": "supported",
+        "note": "'Those' refers to the high severity memory unsafety bugs from the preceding sentence, so the source states half of Chromium's high severity memory unsafety bugs are use-after-free."
+      },
+      {
+        "id": "c6",
+        "claim": "Chromium's analysis is based on 912 high or critical severity security bugs since 2015, affecting the Stable channel.",
+        "option": "Chromium analysis",
+        "criterion": "dataset size and period",
+        "scope": "Chromium Stable channel, 912 high or critical severity security bugs since 2015",
+        "sources": [
+          "https://www.chromium.org/Home/chromium-security/memory-safety/"
+        ],
+        "refs": [
+          "2.7"
+        ],
+        "status": "supported",
+        "note": "Chromium's page states the analysis is based on 912 high or critical severity security bugs since 2015 affecting the Stable channel, matching the claim and writing the figure 912.",
+        "value": "912",
+        "unit": "security bugs"
+      },
+      {
+        "id": "c7",
+        "claim": "Wikipedia's memory safety article states that in 2019 a Microsoft security engineer reported that 70% of all security vulnerabilities were caused by memory safety issues.",
+        "option": "70% claim about all vulnerabilities",
+        "criterion": "secondary attribution",
+        "scope": "Wikipedia's secondary summary of a 2019 Microsoft engineer's statement",
+        "sources": [
+          "https://en.wikipedia.org/wiki/Memory_safety"
+        ],
+        "refs": [
+          "4.21"
+        ],
+        "status": "supported",
+        "note": "The claim is about what Wikipedia's memory safety article states, and the article states this sentence verbatim with the 2019 date and 70% figure.",
+        "value": "70",
+        "unit": "percent"
+      },
+      {
+        "id": "c8",
+        "claim": "Wikipedia's memory safety article states that in 2020 a Google team reported that 70% of all 'severe security bugs' in Chromium were caused by memory safety problems.",
+        "option": "Chromium 70% figure",
+        "criterion": "secondary attribution",
+        "scope": "Wikipedia's secondary summary of a 2020 Google report about Chromium severe security bugs",
+        "sources": [
+          "https://en.wikipedia.org/wiki/Memory_safety"
+        ],
+        "refs": [
+          "4.21"
+        ],
+        "status": "supported",
+        "note": "The Wikipedia article states exactly this, with the 2020 date, Google team attribution, 70% figure, and the quoted 'severe security bugs' qualifier for Chromium.",
+        "value": "70",
+        "unit": "percent"
+      },
+      {
+        "id": "c9",
+        "claim": "CISA's December 2023 'The Case for Memory Safe Roadmaps' states that memory safety vulnerabilities are the most prevalent type of disclosed software vulnerability.",
+        "option": "Memory safety vulnerabilities",
+        "criterion": "prevalence",
+        "scope": "Disclosed software vulnerabilities, as stated by CISA in December 2023",
+        "sources": [
+          "https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf"
+        ],
+        "refs": [
+          "9.8"
+        ],
+        "status": "supported",
+        "note": "The CISA December 2023 roadmap states exactly this in its Executive Summary."
+      },
+      {
+        "id": "c10",
+        "claim": "CISA's 'The Case for Memory Safe Roadmaps' reports that in an analysis of Mozilla vulnerabilities, 32 of 34 critical/high bugs were memory safety vulnerabilities.",
+        "option": "Mozilla vulnerabilities",
+        "criterion": "share of critical/high bugs",
+        "scope": "Mozilla vulnerability analysis cited by CISA, December 2023",
+        "sources": [
+          "https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf"
+        ],
+        "refs": [
+          "9.27"
+        ],
+        "status": "supported",
+        "note": "The CISA roadmap states the same Mozilla figures verbatim (32 of 34 critical/high bugs)."
+      },
+      {
+        "id": "c11",
+        "claim": "CISA's 'The Case for Memory Safe Roadmaps' reports that, based on Google Project Zero analysis, 67 percent of zero-day vulnerabilities in 2021 were memory safety vulnerabilities.",
+        "option": "2021 zero-day vulnerabilities",
+        "criterion": "memory-safety share",
+        "scope": "Google Project Zero analysis of 2021 zero-day vulnerabilities, cited by CISA",
+        "sources": [
+          "https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf"
+        ],
+        "refs": [
+          "9.27"
+        ],
+        "status": "supported",
+        "note": "The CISA roadmap states this figure, attributed to Google's Project Zero team, and the quote includes 67 percent.",
+        "value": "67",
+        "unit": "percent"
+      },
+      {
+        "id": "c12",
+        "claim": "Google's December 2022 Android post states that for more than a decade memory safety vulnerabilities have consistently represented more than 65% of vulnerabilities across products and across the industry.",
+        "option": "Memory safety vulnerabilities",
+        "criterion": "industry-wide prevalence",
+        "scope": "Across products and across the industry, more than a decade up to December 2022, as stated by Google",
+        "sources": [
+          "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html"
+        ],
+        "refs": [
+          "10.6"
+        ],
+        "status": "supported",
+        "note": "The Google December 2022 Android post states exactly this industry-wide figure with the same 'more than' qualifier and the same 'more than a decade' time span.",
+        "qualifier": "more than"
+      },
+      {
+        "id": "c13",
+        "claim": "Google's December 2022 Android post reports that Android has seen a significant drop in memory safety vulnerabilities and an associated drop in the severity of its vulnerabilities, coinciding with a shift in programming language usage away from memory unsafe languages.",
+        "option": "Android memory safety vulnerabilities",
+        "criterion": "change over time",
+        "scope": "Android, as of Google's December 2022 post",
+        "sources": [
+          "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html"
+        ],
+        "refs": [
+          "10.5",
+          "10.9"
+        ],
+        "status": "supported",
+        "note": "The post reports the significant drop in memory safety vulnerabilities and the associated drop in severity, and says the drop coincides with the shift away from memory-unsafe languages, exactly as claimed."
+      },
+      {
+        "id": "c14",
+        "claim": "Google's December 2022 Android post states that Android 13 is the first Android release in which a majority of new code added to the release is in a memory safe language.",
+        "option": "Android 13",
+        "criterion": "language of new code",
+        "scope": "Android 13, December 2022",
+        "sources": [
+          "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html"
+        ],
+        "refs": [
+          "10.9"
+        ],
+        "status": "supported",
+        "note": "The post states this verbatim, including the 'first Android release' and 'majority of new code' qualifiers."
+      },
+      {
+        "id": "c15",
+        "claim": "Google's December 2022 Android post reports that to date there have been zero memory safety vulnerabilities discovered in Android's Rust code.",
+        "option": "Android Rust code",
+        "criterion": "memory safety vulnerabilities",
+        "scope": "Android's Rust code, as of Google's December 2022 post",
+        "sources": [
+          "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html"
+        ],
+        "refs": [
+          "10.21"
+        ],
+        "status": "supported",
+        "note": "The post's Security impact section states this verbatim, with the same 'to date' scope."
+      },
+      {
+        "id": "c16",
+        "claim": "Google's December 2022 Android post notes that correlation does not necessarily mean causation when linking the drop in memory safety vulnerabilities to language use, and that other contributing factors or alternative explanations may exist.",
+        "option": "Android language shift",
+        "criterion": "causal caution",
+        "scope": "Google's December 2022 Android post",
+        "sources": [
+          "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html"
+        ],
+        "refs": [
+          "10.13"
+        ],
+        "status": "supported",
+        "note": "The post explicitly cautions that correlation does not necessarily mean causation and acknowledges possible other contributing factors or alternative explanations."
+      }
+    ],
+    "conclusions": [
+      {
+        "statement": "The 70% figure is not an all-software measurement: it comes from Microsoft's 2006–2018 vulnerabilities and Chromium's 912 high or critical bugs since 2015.",
+        "claims": [
+          "c2",
+          "c4",
+          "c6"
+        ],
+        "blocked": "c2 insufficient: quote_not_located: a quoted passage is not in the page it cites; The CISA December 2023 document states that about 70 percent of Microsoft CVEs are memory safety vulnerabilities based on 2006-2018 CVEs. The NSA Software Memory Safety sheet similarly states that Microsoft revealed that from 2006 to 2018, 70 percent of its vulnerabilities were due to memory safety issues.",
+        "failed": [
+          "c2"
+        ]
+      },
+      {
+        "statement": "The share is not uniform: Google reported Android's memory safety vulnerabilities dropped alongside a shift of new code to memory-safe languages, with zero in its Rust code as of December 2022.",
+        "claims": [
+          "c13",
+          "c14",
+          "c15"
+        ]
+      },
+      {
+        "statement": "Even so, Google said memory safety vulnerabilities had consistently been more than 65% of vulnerabilities across products and industry for more than a decade.",
+        "claims": [
+          "c12"
+        ]
+      },
+      {
+        "statement": "The 70% figure is not an all-software measurement: it comes from Microsoft patches over 12 years and Chromium's 912 high or critical security bugs since 2015.",
+        "claims": [
+          "c1",
+          "c4",
+          "c6"
+        ],
+        "revises": "k1"
+      }
+    ],
+    "conflicts": [
+      {
+        "claims": [
+          "c1",
+          "c2",
+          "c7"
+        ],
+        "resolution": "c1 and c2 hold; c7 is a secondary overgeneralization",
+        "why": "ZDNet directly reports Matt Miller's statement as about 70 percent of Microsoft patches, and CISA and NSA summarize the same 2019 Microsoft presentation as 70 percent of Microsoft's vulnerabilities/CVEs from 2006 to 2018. Wikipedia's phrasing '70% of all security vulnerabilities' drops that Microsoft-specific scope and is not supported by the original vendor/government characterizations."
+      }
+    ],
+    "labels": {
+      "answer": "Answer",
+      "computed": "Key figures",
+      "contradicted": "contradicted",
+      "disputed": "disputed",
+      "does_not_follow": "does not follow from its claims",
+      "figure": "Figure",
+      "formula": "Formula",
+      "inputs": "Inputs",
+      "insufficient": "insufficient",
+      "limits_notice": "Some parts of the question remain unresolved; see the limits below.",
+      "no_approval_evidence": "The sources found do not support a firm answer.",
+      "no_approval_no_sources": "No sources could be found to answer this.",
+      "no_approval_unchecked": "These conclusions could not be checked against the sources.",
+      "no_conclusion": "No conclusion could be drawn from the sources.",
+      "not_established": "Not confirmed by the sources",
+      "not_shown": "Not shown, for want of a confirmed figure",
+      "partial": "partial",
+      "supported_facts": "What the sources do support",
+      "unsourced": "unsourced",
+      "value": "Value"
+    }
+  },
+  "fact_check": {
+    "verified": [
+      {
+        "claim": "Microsoft security engineer Matt Miller said at the 2019 BlueHat security conference in Israel that over the last 12 years, around 70 percent of all Microsoft patches were fixes for memory safety bugs.",
+        "verified": true,
+        "evidence": "ZDNet's report attributes to Microsoft security engineer Matt Miller, at the BlueHat conference in Israel, the statement that over the last 12 years around 70 percent of all Microsoft patches fixed memory safety bugs; the Wikipedia article in the findings (which cites that ZDNet report) places that Microsoft engineer's report in 2019."
+      },
+      {
+        "claim": "ZDNet explains Microsoft's high percentage by noting that Windows has been written mostly in C and C++, two memory-unsafe programming languages.",
+        "verified": true,
+        "evidence": "ZDNet gives exactly this explanation for the high percentage, naming C and C++ as the two memory-unsafe languages in which Windows is mostly written."
+      },
+      {
+        "claim": "The Chromium project reports that around 70% of its serious (high severity) security bugs are memory safety problems, specifically mistakes with C/C++ pointers.",
+        "verified": true,
+        "evidence": "Chromium's own page states around 70% of its high severity security bugs are memory unsafety problems involving mistakes with C/C++ pointers. The figure is written as '70%' in the source and qualified with 'Around'."
+      },
+      {
+        "claim": "Half of Chromium's high severity memory unsafety bugs are use-after-free bugs.",
+        "verified": true,
+        "evidence": "'Those' refers to the high severity memory unsafety bugs from the preceding sentence, so the source states half of Chromium's high severity memory unsafety bugs are use-after-free."
+      },
+      {
+        "claim": "Chromium's analysis is based on 912 high or critical severity security bugs since 2015, affecting the Stable channel.",
+        "verified": true,
+        "evidence": "Chromium's page states the analysis is based on 912 high or critical severity security bugs since 2015 affecting the Stable channel, matching the claim and writing the figure 912."
+      },
+      {
+        "claim": "Wikipedia's memory safety article states that in 2019 a Microsoft security engineer reported that 70% of all security vulnerabilities were caused by memory safety issues.",
+        "verified": true,
+        "evidence": "The claim is about what Wikipedia's memory safety article states, and the article states this sentence verbatim with the 2019 date and 70% figure."
+      },
+      {
+        "claim": "Wikipedia's memory safety article states that in 2020 a Google team reported that 70% of all 'severe security bugs' in Chromium were caused by memory safety problems.",
+        "verified": true,
+        "evidence": "The Wikipedia article states exactly this, with the 2020 date, Google team attribution, 70% figure, and the quoted 'severe security bugs' qualifier for Chromium."
+      },
+      {
+        "claim": "CISA's December 2023 'The Case for Memory Safe Roadmaps' states that memory safety vulnerabilities are the most prevalent type of disclosed software vulnerability.",
+        "verified": true,
+        "evidence": "The CISA December 2023 roadmap states exactly this in its Executive Summary."
+      },
+      {
+        "claim": "CISA's 'The Case for Memory Safe Roadmaps' reports that in an analysis of Mozilla vulnerabilities, 32 of 34 critical/high bugs were memory safety vulnerabilities.",
+        "verified": true,
+        "evidence": "The CISA roadmap states the same Mozilla figures verbatim (32 of 34 critical/high bugs)."
+      },
+      {
+        "claim": "CISA's 'The Case for Memory Safe Roadmaps' reports that, based on Google Project Zero analysis, 67 percent of zero-day vulnerabilities in 2021 were memory safety vulnerabilities.",
+        "verified": true,
+        "evidence": "The CISA roadmap states this figure, attributed to Google's Project Zero team, and the quote includes 67 percent."
+      },
+      {
+        "claim": "Google's December 2022 Android post states that for more than a decade memory safety vulnerabilities have consistently represented more than 65% of vulnerabilities across products and across the industry.",
+        "verified": true,
+        "evidence": "The Google December 2022 Android post states exactly this industry-wide figure with the same 'more than' qualifier and the same 'more than a decade' time span."
+      },
+      {
+        "claim": "Google's December 2022 Android post reports that Android has seen a significant drop in memory safety vulnerabilities and an associated drop in the severity of its vulnerabilities, coinciding with a shift in programming language usage away from memory unsafe languages.",
+        "verified": true,
+        "evidence": "The post reports the significant drop in memory safety vulnerabilities and the associated drop in severity, and says the drop coincides with the shift away from memory-unsafe languages, exactly as claimed."
+      },
+      {
+        "claim": "Google's December 2022 Android post states that Android 13 is the first Android release in which a majority of new code added to the release is in a memory safe language.",
+        "verified": true,
+        "evidence": "The post states this verbatim, including the 'first Android release' and 'majority of new code' qualifiers."
+      },
+      {
+        "claim": "Google's December 2022 Android post reports that to date there have been zero memory safety vulnerabilities discovered in Android's Rust code.",
+        "verified": true,
+        "evidence": "The post's Security impact section states this verbatim, with the same 'to date' scope."
+      },
+      {
+        "claim": "Google's December 2022 Android post notes that correlation does not necessarily mean causation when linking the drop in memory safety vulnerabilities to language use, and that other contributing factors or alternative explanations may exist.",
+        "verified": true,
+        "evidence": "The post explicitly cautions that correlation does not necessarily mean causation and acknowledges possible other contributing factors or alternative explanations."
+      }
+    ],
+    "unverified": [
+      "CISA's December 2023 'The Case for Memory Safe Roadmaps' and NSA's 'Software Memory Safety' cybersecurity information sheet attribute a figure of about 70 percent to Microsoft's own vulnerabilities from 2006 to 2018. — insufficient: quote_not_located: a quoted passage is not in the page it cites; The CISA December 2023 document states that about 70 percent of Microsoft CVEs are memory safety vulnerabilities based on 2006-2018 CVEs. The NSA Software Memory Safety sheet similarly states that Microsoft revealed that from 2006 to 2018, 70 percent of its vulnerabilities were due to memory safety issues."
+    ],
+    "contradictions": null,
+    "verdicts": [
+      {
+        "id": "c12",
+        "status": "supported",
+        "reason": "The Google December 2022 Android post states exactly this industry-wide figure with the same 'more than' qualifier and the same 'more than a decade' time span.",
+        "evidence": [
+          {
+            "source": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+            "quote": "For more than a decade, memory safety vulnerabilities have consistently represented more than 65% of vulnerabilities across products, and across the industry."
+          }
+        ]
+      },
+      {
+        "id": "c13",
+        "status": "supported",
+        "reason": "The post reports the significant drop in memory safety vulnerabilities and the associated drop in severity, and says the drop coincides with the shift away from memory-unsafe languages, exactly as claimed.",
+        "evidence": [
+          {
+            "source": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+            "quote": "On Android, we’re now seeing something different - a significant drop in memory safety vulnerabilities and an associated drop in the severity of our vulnerabilities."
+          },
+          {
+            "source": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+            "quote": "This drop coincides with a shift in programming language usage away from memory unsafe languages."
+          }
+        ]
+      },
+      {
+        "id": "c14",
+        "status": "supported",
+        "reason": "The post states this verbatim, including the 'first Android release' and 'majority of new code' qualifiers.",
+        "evidence": [
+          {
+            "source": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+            "quote": "Android 13 is the first Android release where a majority of new code added to the release is in a memory safe language."
+          }
+        ]
+      },
+      {
+        "id": "c15",
+        "status": "supported",
+        "reason": "The post's Security impact section states this verbatim, with the same 'to date' scope.",
+        "evidence": [
+          {
+            "source": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+            "quote": "To date, there have been zero memory safety vulnerabilities discovered in Android’s Rust code."
+          }
+        ]
+      },
+      {
+        "id": "c16",
+        "status": "supported",
+        "reason": "The post explicitly cautions that correlation does not necessarily mean causation and acknowledges possible other contributing factors or alternative explanations.",
+        "evidence": [
+          {
+            "source": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+            "quote": "While correlation doesn’t necessarily mean causation, it’s interesting to note that the percent of vulnerabilities caused by memory safety issues seems to correlate rather closely with the development language that’s used for new code."
+          },
+          {
+            "source": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+            "quote": "Of course there may be other contributing factors or alternative explanations."
+          }
+        ]
+      },
+      {
+        "id": "c1",
+        "status": "supported",
+        "reason": "ZDNet's report attributes to Microsoft security engineer Matt Miller, at the BlueHat conference in Israel, the statement that over the last 12 years around 70 percent of all Microsoft patches fixed memory safety bugs; the Wikipedia article in the findings (which cites that ZDNet report) places that Microsoft engineer's report in 2019.",
+        "evidence": [
+          {
+            "source": "https://www.zdnet.com/article/microsoft-70-percent-of-all-security-bugs-are-memory-safety-issues/",
+            "quote": "Speaking at the BlueHat security conference in Israel last week, Microsoft security engineer Matt Miller said that over the last 12 years, around 70 percent of all Microsoft patches were fixes for memory safety bugs."
+          },
+          {
+            "source": "https://en.wikipedia.org/wiki/Memory_safety",
+            "quote": "In 2019, a Microsoft security engineer reported that 70% of all security vulnerabilities were caused by memory safety issues."
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "status": "supported",
+        "reason": "ZDNet gives exactly this explanation for the high percentage, naming C and C++ as the two memory-unsafe languages in which Windows is mostly written.",
+        "evidence": [
+          {
+            "source": "https://www.zdnet.com/article/microsoft-70-percent-of-all-security-bugs-are-memory-safety-issues/",
+            "quote": "The reason for this high percentage is because Windows has been written mostly in C and C++, two “memory-unsafe” programming languages that allow developers fine-grained control of the memory addresses where their code can be executed."
+          }
+        ]
+      },
+      {
+        "id": "c7",
+        "status": "supported",
+        "reason": "The claim is about what Wikipedia's memory safety article states, and the article states this sentence verbatim with the 2019 date and 70% figure.",
+        "evidence": [
+          {
+            "source": "https://en.wikipedia.org/wiki/Memory_safety",
+            "quote": "In 2019, a Microsoft security engineer reported that 70% of all security vulnerabilities were caused by memory safety issues."
+          }
+        ]
+      },
+      {
+        "id": "c8",
+        "status": "supported",
+        "reason": "The Wikipedia article states exactly this, with the 2020 date, Google team attribution, 70% figure, and the quoted 'severe security bugs' qualifier for Chromium.",
+        "evidence": [
+          {
+            "source": "https://en.wikipedia.org/wiki/Memory_safety",
+            "quote": "In 2020, a team at Google similarly reported that 70% of all \"severe security bugs\" in Chromium were caused by memory safety problems."
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "status": "supported",
+        "reason": "The CISA December 2023 document states that about 70 percent of Microsoft CVEs are memory safety vulnerabilities based on 2006-2018 CVEs. The NSA Software Memory Safety sheet similarly states that Microsoft revealed that from 2006 to 2018, 70 percent of its vulnerabilities were due to memory safety issues.",
+        "evidence": [
+          {
+            "source": "https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf",
+            "quote": "About 70 percent of Microsoft common vulnerabilities and exposures (CVEs) are memory safety vulnerabilities (based on 2006-2018 CVEs)."
+          },
+          {
+            "source": "https://media.defense.gov/2022/Nov/10/2003112742/-1/-1/0/CSI_SOFTWARE_MEMORY_SAFETY.PDF",
+            "quote": "Microsoft® revealed at a conference in 2019 that from 2006 to 2018 70 percent of their vulnerabilities were due to memory safety issues."
+          }
+        ]
+      },
+      {
+        "id": "c9",
+        "status": "supported",
+        "reason": "The CISA December 2023 roadmap states exactly this in its Executive Summary.",
+        "evidence": [
+          {
+            "source": "https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf",
+            "quote": "Memory safety vulnerabilities are the most prevalent type of disclosed software vulnerability."
+          }
+        ]
+      },
+      {
+        "id": "c10",
+        "status": "supported",
+        "reason": "The CISA roadmap states the same Mozilla figures verbatim (32 of 34 critical/high bugs).",
+        "evidence": [
+          {
+            "source": "https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf",
+            "quote": "In an analysis of Mozilla vulnerabilities, 32 of 34 critical/high bugs were memory safety vulnerabilities."
+          }
+        ]
+      },
+      {
+        "id": "c11",
+        "status": "supported",
+        "reason": "The CISA roadmap states this figure, attributed to Google's Project Zero team, and the quote includes 67 percent.",
+        "evidence": [
+          {
+            "source": "https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf",
+            "quote": "Based on analysis by Google's Project Zero team, 67 percent of zero-day vulnerabilities in 2021 were memory safety vulnerabilities."
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "status": "supported",
+        "reason": "Chromium's own page states around 70% of its high severity security bugs are memory unsafety problems involving mistakes with C/C++ pointers. The figure is written as '70%' in the source and qualified with 'Around'.",
+        "evidence": [
+          {
+            "source": "https://www.chromium.org/Home/chromium-security/memory-safety/",
+            "quote": "Around 70% of our high severity security bugs are memory unsafety problems (that is, mistakes with C/C++ pointers)."
+          }
+        ]
+      },
+      {
+        "id": "c5",
+        "status": "supported",
+        "reason": "'Those' refers to the high severity memory unsafety bugs from the preceding sentence, so the source states half of Chromium's high severity memory unsafety bugs are use-after-free.",
+        "evidence": [
+          {
+            "source": "https://www.chromium.org/Home/chromium-security/memory-safety/",
+            "quote": "Around 70% of our high severity security bugs are memory unsafety problems (that is, mistakes with C/C++ pointers)."
+          },
+          {
+            "source": "https://www.chromium.org/Home/chromium-security/memory-safety/",
+            "quote": "Half of those are use-after-free bugs."
+          }
+        ]
+      },
+      {
+        "id": "c6",
+        "status": "supported",
+        "reason": "Chromium's page states the analysis is based on 912 high or critical severity security bugs since 2015 affecting the Stable channel, matching the claim and writing the figure 912.",
+        "evidence": [
+          {
+            "source": "https://www.chromium.org/Home/chromium-security/memory-safety/",
+            "quote": "Analysis based on 912 high or critical severity security bugs since 2015, affecting the Stable channel."
+          }
+        ]
+      }
+    ],
+    "inferences": [
+      {
+        "id": "k1",
+        "follows": true,
+        "reason": "The premises identify the two specific bases for the roughly 70% figure: Microsoft vulnerabilities from 2006–2018 and Chromium's analysis of 912 high or critical severity security bugs since 2015. That supports the conclusion that it is not an all-software measurement."
+      },
+      {
+        "id": "k2",
+        "follows": true,
+        "reason": "The premises state that Android's memory safety vulnerabilities and their severity dropped while language usage shifted away from memory-unsafe languages, that Android 13 was the first release with most new code in a memory-safe language, and that no memory safety vulnerabilities had been found in Android's Rust code as of the December 2022 post. Together these support the stated non-uniformity and details."
+      },
+      {
+        "id": "k3",
+        "follows": true,
+        "reason": "Premise c12 directly states the conclusion: Google reported that for more than a decade memory safety vulnerabilities had consistently represented more than 65% of vulnerabilities across products and the industry."
+      },
+      {
+        "id": "k4",
+        "follows": true,
+        "reason": "The premises scope the two around-70% figures to specific populations: c1 to Microsoft patches over 12 years, and c4 and c6 to Chromium high or critical Stable-channel security bugs (912 since 2015). Combining them therefore supports k4's statement that the figure is not an all-software measurement and identifies those two product-specific bases."
+      }
+    ]
+  },
+  "citations": [
+    {
+      "query": "memory safety vulnerabilities percentage Java Python applications study",
+      "title": "CWE - \nCWE Top 25 Most Dangerous Software Weaknesses – 2024",
+      "url": "https://cwe.mitre.org/top25/archive/2024/2024_cwe_top25.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "cwe.mitre.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "memory safety vulnerabilities percentage by software type counterexamples",
+      "title": "Memory safety - Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/Memory_safety",
+      "confidence": "",
+      "status": "ok",
+      "domain": "en.wikipedia.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Matt Miller 70% Microsoft CVEs memory safety 2019",
+      "title": "National Security Agency | Cybersecurity Information Sheet",
+      "url": "https://media.defense.gov/2022/Nov/10/2003112742/-1/-1/0/CSI_SOFTWARE_MEMORY_SAFETY.PDF",
+      "confidence": "",
+      "status": "ok",
+      "domain": "media.defense.gov",
+      "cited": false,
+      "reader": "liteparse"
+    },
+    {
+      "query": "memory safety 70% Microsoft Chromium",
+      "title": "Blog MSRC | Microsoft Security Response Center ",
+      "url": "https://msrc.microsoft.com/blog/2019/07/a-proactive-approach-to-more-secure-code/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "msrc.microsoft.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "70% security vulnerabilities memory safety Microsoft Chromium",
+      "title": "Blog MSRC | Microsoft Security Response Center ",
+      "url": "https://msrc.microsoft.com/blog/2019/07/we-need-a-safer-systems-programming-language/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "msrc.microsoft.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "memory safety vulnerability statistics managed languages firmware",
+      "title": "\nGoogle Online Security Blog:  Rust in the Android platform \n",
+      "url": "https://security.googleblog.com/2021/04/rust-in-android-platform.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "security.googleblog.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "CVE root cause memory safety percentage across languages empirical study",
+      "title": "Google Online Security Blog: Memory Safe Languages in Android 13",
+      "url": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "security.googleblog.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "70% security vulnerabilities memory safety Microsoft Chromium",
+      "title": "Memory safety",
+      "url": "https://www.chromium.org/Home/chromium-security/memory-safety/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.chromium.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "CVE root cause memory safety percentage across languages empirical study",
+      "title": "The Case for Memory Safe Roadmaps | CISA",
+      "url": "https://www.cisa.gov/resources-tools/resources/case-memory-safe-roadmaps",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.cisa.gov",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "memory safety vulnerabilities percentage Java Python applications study",
+      "title": "The Case for Memory Safe Roadmaps",
+      "url": "https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.cisa.gov",
+      "cited": true,
+      "reader": "liteparse"
+    },
+    {
+      "query": "Matt Miller 70% Microsoft CVEs memory safety 2019",
+      "title": "Microsoft: 70 percent of all security bugs are memory safety issues - ZDNET",
+      "url": "https://www.zdnet.com/article/microsoft-70-percent-of-all-security-bugs-are-memory-safety-issues/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.zdnet.com",
+      "cited": true,
+      "reader": "firecrawl"
+    }
+  ],
+  "source_clusters": {
+    "claims": [
+      {
+        "id": "c1",
+        "count": 1,
+        "clusters": [
+          "zdnet.com"
+        ]
+      },
+      {
+        "id": "c2",
+        "count": 2,
+        "clusters": [
+          "cisa.gov",
+          "defense.gov"
+        ]
+      },
+      {
+        "id": "c3",
+        "count": 1,
+        "clusters": [
+          "zdnet.com"
+        ]
+      },
+      {
+        "id": "c4",
+        "count": 1,
+        "clusters": [
+          "chromium.org"
+        ]
+      },
+      {
+        "id": "c5",
+        "count": 1,
+        "clusters": [
+          "chromium.org"
+        ]
+      },
+      {
+        "id": "c6",
+        "count": 1,
+        "clusters": [
+          "chromium.org"
+        ]
+      },
+      {
+        "id": "c7",
+        "count": 1,
+        "clusters": [
+          "wikipedia.org"
+        ]
+      },
+      {
+        "id": "c8",
+        "count": 1,
+        "clusters": [
+          "wikipedia.org"
+        ]
+      },
+      {
+        "id": "c9",
+        "count": 1,
+        "clusters": [
+          "cisa.gov"
+        ]
+      },
+      {
+        "id": "c10",
+        "count": 1,
+        "clusters": [
+          "cisa.gov"
+        ]
+      },
+      {
+        "id": "c11",
+        "count": 1,
+        "clusters": [
+          "cisa.gov"
+        ]
+      },
+      {
+        "id": "c12",
+        "count": 1,
+        "clusters": [
+          "googleblog.com"
+        ]
+      },
+      {
+        "id": "c13",
+        "count": 1,
+        "clusters": [
+          "googleblog.com"
+        ]
+      },
+      {
+        "id": "c14",
+        "count": 1,
+        "clusters": [
+          "googleblog.com"
+        ]
+      },
+      {
+        "id": "c15",
+        "count": 1,
+        "clusters": [
+          "googleblog.com"
+        ]
+      },
+      {
+        "id": "c16",
+        "count": 1,
+        "clusters": [
+          "googleblog.com"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "k2",
+        "count": 1,
+        "clusters": [
+          "googleblog.com"
+        ]
+      },
+      {
+        "id": "k3",
+        "count": 1,
+        "clusters": [
+          "googleblog.com"
+        ]
+      },
+      {
+        "id": "k4",
+        "count": 2,
+        "clusters": [
+          "zdnet.com",
+          "chromium.org"
+        ]
+      }
+    ]
+  },
+  "passages": [
+    {
+      "verdict": 0,
+      "page": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+      "quote": "For more than a decade, memory safety vulnerabilities have consistently represented more than 65% of vulnerabilities across products, and across the industry.",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+      "quote": "On Android, we’re now seeing something different - a significant drop in memory safety vulnerabilities and an associated drop in the severity of our vulnerabilities.",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+      "quote": "This drop coincides with a shift in programming language usage away from memory unsafe languages.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+      "quote": "Android 13 is the first Android release where a majority of new code added to the release is in a memory safe language.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+      "quote": "To date, there have been zero memory safety vulnerabilities discovered in Android’s Rust code.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+      "quote": "While correlation doesn’t necessarily mean causation, it’s interesting to note that the percent of vulnerabilities caused by memory safety issues seems to correlate rather closely with the development language that’s used for new code.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+      "quote": "Of course there may be other contributing factors or alternative explanations.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://www.zdnet.com/article/microsoft-70-percent-of-all-security-bugs-are-memory-safety-issues/",
+      "quote": "Speaking at the BlueHat security conference in Israel last week, Microsoft security engineer Matt Miller said that over the last 12 years, around 70 percent of all Microsoft patches were fixes for memory safety bugs.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://en.wikipedia.org/wiki/Memory_safety",
+      "quote": "In 2019, a Microsoft security engineer reported that 70% of all security vulnerabilities were caused by memory safety issues.",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://www.zdnet.com/article/microsoft-70-percent-of-all-security-bugs-are-memory-safety-issues/",
+      "quote": "The reason for this high percentage is because Windows has been written mostly in C and C++, two “memory-unsafe” programming languages that allow developers fine-grained control of the memory addresses where their code can be executed.",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://en.wikipedia.org/wiki/Memory_safety",
+      "quote": "In 2019, a Microsoft security engineer reported that 70% of all security vulnerabilities were caused by memory safety issues.",
+      "located": true
+    },
+    {
+      "verdict": 8,
+      "page": "https://en.wikipedia.org/wiki/Memory_safety",
+      "quote": "In 2020, a team at Google similarly reported that 70% of all \"severe security bugs\" in Chromium were caused by memory safety problems.",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf",
+      "quote": "About 70 percent of Microsoft common vulnerabilities and exposures (CVEs) are memory safety vulnerabilities (based on 2006-2018 CVEs).",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://media.defense.gov/2022/Nov/10/2003112742/-1/-1/0/CSI_SOFTWARE_MEMORY_SAFETY.PDF",
+      "quote": "Microsoft® revealed at a conference in 2019 that from 2006 to 2018 70 percent of their vulnerabilities were due to memory safety issues.",
+      "located": false
+    },
+    {
+      "verdict": 10,
+      "page": "https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf",
+      "quote": "Memory safety vulnerabilities are the most prevalent type of disclosed software vulnerability.",
+      "located": true
+    },
+    {
+      "verdict": 11,
+      "page": "https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf",
+      "quote": "In an analysis of Mozilla vulnerabilities, 32 of 34 critical/high bugs were memory safety vulnerabilities.",
+      "located": true
+    },
+    {
+      "verdict": 12,
+      "page": "https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf",
+      "quote": "Based on analysis by Google's Project Zero team, 67 percent of zero-day vulnerabilities in 2021 were memory safety vulnerabilities.",
+      "located": true
+    },
+    {
+      "verdict": 13,
+      "page": "https://www.chromium.org/Home/chromium-security/memory-safety/",
+      "quote": "Around 70% of our high severity security bugs are memory unsafety problems (that is, mistakes with C/C++ pointers).",
+      "located": true
+    },
+    {
+      "verdict": 14,
+      "page": "https://www.chromium.org/Home/chromium-security/memory-safety/",
+      "quote": "Around 70% of our high severity security bugs are memory unsafety problems (that is, mistakes with C/C++ pointers).",
+      "located": true
+    },
+    {
+      "verdict": 14,
+      "page": "https://www.chromium.org/Home/chromium-security/memory-safety/",
+      "quote": "Half of those are use-after-free bugs.",
+      "located": true
+    },
+    {
+      "verdict": 15,
+      "page": "https://www.chromium.org/Home/chromium-security/memory-safety/",
+      "quote": "Analysis based on 912 high or critical severity security bugs since 2015, affecting the Stable channel.",
+      "located": true
+    }
+  ],
+  "sub_agent_notes": [
+    {
+      "sub_id": "2",
+      "sub_name": "Scope and Counterexamples Across Software",
+      "state": "done",
+      "sources": 2,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "1",
+      "sub_name": "Origin of the 70% Figure",
+      "state": "done",
+      "sources": 3,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f3",
+      "sub_name": "Broader CVE breakdown",
+      "state": "done",
+      "sources": 2,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f1",
+      "sub_name": "Microsoft figure derivation",
+      "state": "done",
+      "sources": 2,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f2",
+      "sub_name": "Non-C/C++ counterexamples",
+      "state": "done",
+      "sources": 2,
+      "progress": 100,
+      "last_line": "complete"
+    }
+  ],
+  "stages": [
+    {
+      "name": "Plan",
+      "wall_ms": 5861,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 5612,
+      "input_tokens": 805,
+      "output_tokens": 1051,
+      "reasoning_tokens": 869,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0001212,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Research",
+      "wall_ms": 67870,
+      "model_calls": 4,
+      "attempts": 4,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 52319,
+      "input_tokens": 1489,
+      "output_tokens": 8075,
+      "reasoning_tokens": 7048,
+      "cached_tokens": 768,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00083728,
+      "searches": 4,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Follow-ups",
+      "wall_ms": 30167,
+      "model_calls": 4,
+      "attempts": 4,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 48952,
+      "input_tokens": 10111,
+      "output_tokens": 8604,
+      "reasoning_tokens": 7749,
+      "cached_tokens": 1024,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00106262,
+      "searches": 3,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Analyze",
+      "wall_ms": 117648,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 117645,
+      "input_tokens": 15892,
+      "output_tokens": 20590,
+      "reasoning_tokens": 17011,
+      "cached_tokens": 3072,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00237684,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Fact-Check",
+      "wall_ms": 42294,
+      "model_calls": 5,
+      "attempts": 5,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 70182,
+      "input_tokens": 39024,
+      "output_tokens": 18064,
+      "reasoning_tokens": 15469,
+      "cached_tokens": 3584,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00258688,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Revise",
+      "wall_ms": 3971,
+      "model_calls": 2,
+      "attempts": 2,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 3967,
+      "input_tokens": 7193,
+      "output_tokens": 1289,
+      "reasoning_tokens": 1126,
+      "cached_tokens": 3456,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00027276000000000004,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Summarize",
+      "wall_ms": 22064,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 22058,
+      "input_tokens": 14303,
+      "output_tokens": 5118,
+      "reasoning_tokens": 4113,
+      "cached_tokens": 768,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00079786,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    }
+  ],
+  "timeline": [
+    {
+      "type": "plan",
+      "time": "2026-12-27T23:00:03.481736567-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Plan",
+      "detail": "Planning research scope",
+      "time": "2026-12-27T23:00:03.481810697-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Running sub-agents",
+      "time": "2026-12-27T23:00:03.481811228-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:03.481870481-03:00",
+      "sub_id": "2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:03.481881522-03:00",
+      "sub_id": "2",
+      "line": "starting"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:03.481884914-03:00",
+      "sub_id": "1",
+      "line": "queued"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:03.481904786-03:00",
+      "query": "memory safety vulnerabilities percentage by software type counterexamples",
+      "terms": [
+        "memory safety",
+        "vulnerability statistics",
+        "managed languages",
+        "firmware"
+      ],
+      "sub_id": "2",
+      "line": "Searching: memory safety vulnerabilities percentage by software type counterexamples"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:03.481906956-03:00",
+      "sub_id": "1",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:03.481934809-03:00",
+      "query": "70% security vulnerabilities memory safety Microsoft Chromium",
+      "terms": [
+        "memory safety",
+        "70%",
+        "Microsoft",
+        "Chromium"
+      ],
+      "sub_id": "1",
+      "line": "Searching: 70% security vulnerabilities memory safety Microsoft Chromium"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:00:03.634618113-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:03.634674059-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:00:03.636431495-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:03.63648672-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:04.048258494-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-27T23:00:04.048261049-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:04.13211246-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "We",
+      "time": "2026-12-27T23:00:04.132115326-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:05.071820521-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " query is: \"70% security vulnerabilities memory safety Microsoft Chromium\". Likely referring to Microsoft's blog post about memory safety, \"We need a safer systems programming language\" or the MSRC blog \"A proactive approach to more secure code\" (2019) saying ~70% of CVEs assigned by Microsoft are memory safety issues. Also Google Chromium's \"70% of serious security bugs are memory safety issues\" (2020 Chromium blog). Let me recall URLs.\n\nMicrosoft: \"We need a safer systems programming language\" by Matt Miller, MSRC blog, July 17, 2019: https://msrc.microsoft.com/blog/2019/07/we-need-a-safer-systems-programming-language/ — original was https://msrc-blog.microsoft.com/2019/07/17/we-need-a-safer-systems-programming-language/\n\nGoogle Chromium:",
+      "time": "2026-12-27T23:00:05.071822535-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:05.137346258-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " need answer JSON only. Need find source pages confident exist about memory safety vulnerabilities percentage by software type and counterexamples. Likely Microsoft MSRC blog \"We need a safer systems programming language\" by Matt Miller 2019: ~70% of CVEs assigned by Microsoft are memory safety issues. Google Chrome ~70% memory safety bugs. Project Zero? \"The Heart of a Champion\"? Also \"Memory safety\" Wikipedia. Query wants \"percentage by software type counterexamples\". Could be asking about claims that e.g. 70% of vulnerabilities are memory safety, with counterexamples by software type. There is a paper \"Memory Safety\" by Alex Gaynor? \"SoK: Practical Foundations for Software Spectre Defenses\"? Hmm.\n\nCounterexamples: \"memory safety vulnerabilities percentage by software type\" maybe from \"A Look at the Percentage of Memory Safety Vulnerabilities by Software Type\" by Google? There is Google security blog \"A new chapter in memory safety\" with data: 2024? Also \"Memory safety in Rust\" etc.\n\nNeed give up to 3 pages, confident exist. Pages likely:\n- Microsoft MSRC blog: \"We need a safer systems programming language",
+      "time": "2026-12-27T23:00:05.13735222-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:06.113852008-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " \"Memory safety\" Chromium security page: https://www.chromium.org/Home/chromium-security/memory-safety/ — the Chromium blog post \"An update on Memory Safety\" maybe. Also \"Chromium Security\" page says \"The Chromium project finds that around 70% of our serious security bugs are memory safety problems.\"\n\nAlso the USA memory safety ONCD report: \"Back to the Building Blocks\" (2022) citing 70%. And the 2024 \"Software Memory Safety\" ONCD report.\n\nLet me return three findings: Microsoft MSRC blog, Chromium memory safety page, and maybe the Chromium blog post by Google? Actually the \"70%\" from Chromium was in the 2020 blog \"Chromium's security: 70% of serious bugs are memory safety\". The URL: https://www.chromium.org/Home/chromium-security/memory-safety/ is the page.\n\nThe MSRC blog URL. I'm fairly confident about https://msrc.microsoft.com/blog/2019/07/we-need-a-safer-systems-programming-language/.\n\nThird",
+      "time": "2026-12-27T23:00:06.113853601-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:06.15371079-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "\" URL https://msrc.microsoft.com/blog/2019/07/we-need-a-safer-systems-programming-language/ (was msrc-blog.microsoft.com/2019/07/16/we-need-a-safer-systems-programming-language/). It says 70% of CVEs are memory safety issues. Covers Microsoft software, not by type.\n- Chromium security blog: \"Memory safety\" maybe https://www.chromium.org/Home/chromium-security/memory-safety/ (home-ish but page). It says 70% of serious security bugs are memory safety.\n- Wikipedia \"Memory safety\" https://en.wikipedia.org/wiki/Memory_safety maybe covers percentages and counterexamples? It has \"Most vulnerabilities...\"? Hmm.\n\n\"counterexamples\" maybe a specific blog by \"Greg Kroah-Hartman\"? Let's parse query: \"memory safety vulnerabilities percentage by software type counterexamples\". They search for data on percentage of memory safety vulnerabilities by software type and counterexamples. Could be a question about a source that analyzes \"percentage of memory safety vulnerabilities by software type\" and notes counterexamples to the 70% claim. Maybe a paper from \"Google Project Zero: The cognitive hazards of memory safety\"? Hmm.\n\nCould be \"Memory safety vulnerabilities are not the majority\" from \"The Cyberspace Administration\"? Let's recall.\n\nThere is a notable 2023 paper \"The Case for Memory Safe Road",
+      "time": "2026-12-27T23:00:06.153711732-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:06.638728566-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — 0 URLs · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": ": ONCD \"Back to the Building Blocks\" report: https://www.whitehouse.gov/wp-content/uploads/2022/11/Back-to-the-Building-Blocks-A-Path-to-More-Secure-Software.pdf — that's the PDF. Hmm. Or the \"Software Memory Safety\" ONCD report: https://www.whitehouse.gov/wp-content/uploads/2024/06/Software-Memory-Safety.pdf? Not sure. Better to use CISA's \"Software Memory Safety\" page: https://www.cisa.gov/resources-tools/resources/software-memory-safety.\n\nLet me return three.",
+      "time": "2026-12-27T23:00:07.135954552-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:07.184688064-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "maps\" (CISA). It cites percentages. There's a 2024 \"Memory Safety in Critical Open Source Projects\" by CISA? \"Exploring Memory Safety in Critical Open Source Projects\" (CISA, June 2024) found 52% of critical projects not memory safe. That's percentage by language/type, not vulnerabilities.\n\nA page \"Memory safety vulnerabilities in open source software\" maybe by \"GitHub Security Lab\" with percentages by software type. Counterexamples: some software types have low memory-safety vulnerability share, e.g., web apps, Java/Python projects.\n\nThere is \"A study of memory safety vulnerabilities in Android\"?\nLet's search memory internally: I recall an article by \"Robert N. M. Watson\" etc. \"Memory Safety for Embedded Software\" no.\n\nMaybe the query comes from a prompt asking: \"What percentage of vulnerabilities are memory safety by software type? Counterexamples?\" Could answer with pages that provide data:\n- Microsoft blog 70% for Microsoft CVEs.\n- Google/Chromium \"70% of all Chrome high-severity security bugs are memory management and memory safety issues.\"\n- \"Memory safety\" Wikipedia gives",
+      "time": "2026-12-27T23:00:07.184710987-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:07.660551246-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — 3 URLs (+3 in 1s) · 0:04"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T23:00:07.691720856-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:07.691764118-03:00",
+      "url": "https://www.cisa.gov/resources-tools/resources/software-memory-safety",
+      "sub_id": "1",
+      "line": "read www.cisa.gov"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:07.69181743-03:00",
+      "url": "https://msrc.microsoft.com/blog/2019/07/we-need-a-safer-systems-programming-language/",
+      "sub_id": "1",
+      "line": "read msrc.microsoft.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:07.691842146-03:00",
+      "url": "https://www.chromium.org/Home/chromium-security/memory-safety/",
+      "sub_id": "1",
+      "line": "read www.chromium.org"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:08.200940019-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " \"many critical vulnerabilities are memory-related\" and examples.\n\nCould include \"The Programming Languages Beacon\"? No.\n\nNeed only JSON, maybe 2-3 findings. Need not be exhaustive. We should not invent URLs. We can use known URLs. Ensure exact page addresses.\n\nMicrosoft page URL: I know the blog title \"We need a safer systems programming language\" at https://msrc.microsoft.com/blog/2019/07/we-need-a-safer-systems-programming-language/ . This is likely correct. Content: Matt Miller says ~70% of CVEs Microsoft addresses each year are memory safety issues; argues C/C++ memory safety issues; not by software type.\n\nChromium page: https://www.chromium.org/Home/chromium-security/memory-safety/ likely exists. It says memory safety bugs are ~70% of high-severity security bugs. Could be page \"Memory safety\" under Chromium Security. It likely covers \"Memory safety\" and links. Maybe exact URL includes trailing slash. I recall Chromium site: https://www.chromium.org/Home/chromium-security/memory-safety . Yes.\n\nAnother known page: \"Memory Safety\" from \"The White House ONCD Back to the Building Blocks: A Path Toward Secure and Meas",
+      "time": "2026-12-27T23:00:08.200942894-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:09.239771239-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:05"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "urable Software\" (Feb 2024) PDF not page. Not.\n\nCounterexamples: There is \"Memory safety: a guide for software developers\" maybe not.\n\nCould use Wikipedia \"Memory safety\" page. URL https://en.wikipedia.org/wiki/Memory_safety. It likely includes \"Most vulnerabilities are caused by memory safety errors\" and counterexamples. But content maybe not by software type. Still relevant. But user asks \"counterexamples\" maybe Wikipedia includes \"not all vulnerabilities\". Hmm.\n\nMaybe there is an article by \"Sean Gallagher\" Ars Technica \"Software developers: 70% of vulnerabilities are memory safety issues\" no.\n\nCould name \"CISA Memory Safety\" page? URL https://www.cisa.gov/resources-tools/resources/memory-safety-roadmaps maybe. But not percentage by software type.\n\nMaybe a paper: \"Memory Safety Vulnerabilities: A Systematic Literature Review\" not confident.\n\nNeed satisfy \"When query names sites, name pages on those sites only.\" No sites named. We can provide general.\n\nPotential finding titles:\n1. \"We need a safer systems programming language - Microsoft Security Response Center\" content: MSRC blog by Matt Miller stating about 70% of Microsoft CVEs are memory safety issues, with examples from Microsoft products; relevant baseline for percentage",
+      "time": "2026-12-27T23:00:09.239776319-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:10.248781634-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:06"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " claims.\n2. \"Memory safety - Chromium\" content: Chromium security page discussing memory safety and the high share (~70%) of serious Chrome security bugs that are memory safety issues; supports percentage claim for browser software.\n3. \"Memory safety - Wikipedia\" content: encyclopedic overview of memory safety errors, common examples (buffer overflows, use-after-free), and discussion of prevalence and mitigations. Maybe includes counterexamples/limitations? But not by software type.\n\nCould there be a specific \"counterexamples\" page? Maybe \"The 70% memory safety bug statistic is misleading\" by \"Daniel Stenberg\"? Let's recall.\n\nDaniel Stenberg (curl) wrote \"Memory safety in curl\" or \"curl is memory safe?\" He has blog \"The memory safety problem\" maybe says curl has had 0 memory safety vulnerabilities? Actually curl is C but has many buffer overflows. There is \"curl up 2024: memory safety\" no.\n\nCounterexamples by software type: For memory-safe languages (Java, Python, Go, Rust), memory safety vulnerabilities can still occur via unsafe code? Counterexamples: \"Java has no memory safety vulnerabilities\" but JVM bugs? \"Memory safety vulnerabilities in memory-safe languages\" e.g., Rust unsafe, Go data races not memory safety? \n\nThere is a well-known page \"Memory Safety - The",
+      "time": "2026-12-27T23:00:10.248783828-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:11.248830863-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:07"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Rust Programming Language\" no.\n\nMaybe \"counterexamples\" refers to \"Software type\" categorizations in a table: e.g., \"According to Microsoft, 70% of vulnerabilities are memory safety; however, this varies: for web applications, the percentage is much lower.\" The page \"Memory Safety in Software: A Survey\" perhaps.\n\nLet's search memory of URLs: \"https://docs.google.com/document/d/1...\" no.\n\nPaper \"Memory Safety: A Survey\" by \"S. Nagarakatte\"? There is \"Memory Safety: A Survey\" (2024?) by \"R. S. ...\". Not confident.\n\nMaybe \"SoK: Memory Safety\" at IEEE S&P? URL not known.\n\nCould answer with Microsoft and Chromium and Wikipedia. That is safe. Need JSON exactly. Ensure no other text. No markdown.\n\nLet's craft content carefully: not quotes. Mention relevance.\n\nNeed maybe title exact: Microsoft blog page title likely \"We need a safer systems programming language\". Chromium page title \"Memory safety\". Wikipedia title \"Memory safety\".\n\nCould there be issue: Microsoft blog URL maybe moved. Original: https://msrc-blog.microsoft.com/2019/07/16/we-need-a-safer-systems-programming-language/ . The new MSRC blog domain: https://msrc.microsoft.com/blog/2019/07/we-need-a-safer-systems",
+      "time": "2026-12-27T23:00:11.248833669-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:11.592362804-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — 0 URLs · 0:07"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "-programming-language/ . Which one loads? Likely new domain redirects? The old blog might still load? The instruction page's own address. The new one is official. I think msrc.microsoft.com/blog/... is correct.\n\nChromium URL: I recall \"https://www.chromium.org/Home/chromium-security/memory-safety/\" yes.\n\nWikipedia URL: https://en.wikipedia.org/wiki/Memory_safety.\n\nNeed maybe include only 2? Up to three; include 3. Findings content no quotes. Final JSON.",
+      "time": "2026-12-27T23:00:12.26469858-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T23:00:12.282146192-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:12.282204623-03:00",
+      "url": "https://en.wikipedia.org/wiki/Memory_safety",
+      "sub_id": "2",
+      "line": "read en.wikipedia.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:12.282244283-03:00",
+      "url": "https://msrc.microsoft.com/blog/2019/07/we-need-a-safer-systems-programming-language/",
+      "sub_id": "2",
+      "line": "read msrc.microsoft.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:12.282256078-03:00",
+      "url": "https://www.chromium.org/Home/chromium-security/memory-safety/",
+      "sub_id": "2",
+      "line": "read www.chromium.org"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.290861658-03:00",
+      "url": "https://msrc.microsoft.com/blog/2019/07/we-need-a-safer-systems-programming-language/",
+      "sub_id": "1",
+      "line": "✓ msrc.microsoft.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.290864904-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Blog MSRC | Microsoft Security Response Center ",
+      "time": "2026-12-27T23:00:34.290865024-03:00",
+      "url": "https://msrc.microsoft.com/blog/2019/07/we-need-a-safer-systems-programming-language/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.290865145-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.290865936-03:00",
+      "url": "https://www.chromium.org/Home/chromium-security/memory-safety/",
+      "sub_id": "1",
+      "line": "✓ www.chromium.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.290867098-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Memory safety",
+      "time": "2026-12-27T23:00:34.290867188-03:00",
+      "url": "https://www.chromium.org/Home/chromium-security/memory-safety/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.290867259-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.29086795-03:00",
+      "url": "https://www.cisa.gov/resources-tools/resources/software-memory-safety",
+      "sub_id": "1",
+      "line": "✗ 404 dropped"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.290869152-03:00",
+      "query": "memory safety 70% Microsoft Chromium",
+      "terms": [
+        "memory safety",
+        "70%",
+        "Microsoft",
+        "Chromium"
+      ],
+      "sub_id": "1",
+      "line": "Searching: memory safety 70% Microsoft Chromium"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.293768022-03:00",
+      "url": "https://msrc.microsoft.com/blog/2019/07/we-need-a-safer-systems-programming-language/",
+      "sub_id": "2",
+      "line": "✓ msrc.microsoft.com 200 OK"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.293771268-03:00",
+      "url": "https://msrc.microsoft.com/blog/2019/07/we-need-a-safer-systems-programming-language/",
+      "sub_id": "2",
+      "line": "= msrc.microsoft.com already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.293773031-03:00",
+      "url": "https://www.chromium.org/Home/chromium-security/memory-safety/",
+      "sub_id": "2",
+      "line": "✓ www.chromium.org 200 OK"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.293774414-03:00",
+      "url": "https://www.chromium.org/Home/chromium-security/memory-safety/",
+      "sub_id": "2",
+      "line": "= www.chromium.org already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.293775065-03:00",
+      "url": "https://en.wikipedia.org/wiki/Memory_safety",
+      "sub_id": "2",
+      "line": "✓ en.wikipedia.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.293776538-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Memory safety - Wikipedia",
+      "time": "2026-12-27T23:00:34.293776648-03:00",
+      "url": "https://en.wikipedia.org/wiki/Memory_safety",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.293776758-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.293780225-03:00",
+      "query": "memory safety vulnerability statistics managed languages firmware",
+      "terms": [
+        "memory safety",
+        "vulnerability statistics",
+        "managed languages",
+        "firmware"
+      ],
+      "sub_id": "2",
+      "line": "Searching: memory safety vulnerability statistics managed languages firmware"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:00:34.505097841-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.50515543-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:00:34.507159751-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.507221779-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.911560234-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-27T23:00:34.91156299-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:34.982263711-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-27T23:00:34.982265435-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:35.985427175-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " query: memory safety vulnerability statistics managed languages firmware. Need pages not in the tried list. We need pages with statistics on memory safety vulnerabilities, managed languages (Rust, Java, C#), firmware. Candidates:\n\n- Microsoft MSRC blog \"We need a safer systems programming language\" already tried.\n- Chromium memory safety already tried.\n- CISA memory safety already tried.\n- Wikipedia memory safety tried.\n\nOther pages:\n- Google security blog \"Rust in the Android platform\" or Android Rust adoption stats. Android security blog: \"Rust in Android: move fast",
+      "time": "2026-12-27T23:00:35.98542981-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:36.008151661-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " query: \"memory safety 70% Microsoft Chromium\" — likely about Microsoft saying 70% of CVEs are memory safety issues, and Chromium's memory safety page saying 70% of serious security bugs are memory safety issues. Need pages not in the list. Candidates:\n\n- Microsoft Security Response Center blog: \"We need a safer systems programming language\" is already tried. Another MSRC blog: \"A proactive approach to more secure code\" (2019) by Matt Miller — says ~70% of CVEs are memory safety issues",
+      "time": "2026-12-27T23:00:36.008155478-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:37.005510462-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " and fix things\" or \"Going Rust: Google's Android team...\" There's a page: https://security.googleblog.com/2021/04/rust-in-android.html? Actually \"Rust in Android\" April 2021. Also Android Developers blog \"Rust in Android\" 2021.\n- The \"Memory Safe Languages\" report by Consumer Reports? \n- \"Memory safety\" Wikipedia.\n- IETF RFC 9443? no.\n- NSA \"Software Memory Safety\" CSI: https://media.defense.gov/2022/Nov/10/2002313081/-1/-1/0/CSI-MEMORY-SAFETY-LANGUAGES-20221110.PDF\n- White House ONCD \"Back to the Building Blocks: A Path Toward",
+      "time": "2026-12-27T23:00:37.005515001-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:37.039928979-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": ". URL: https://msrc.microsoft.com/blog/2019/07/a-proactive-approach-to-more-secure",
+      "time": "2026-12-27T23:00:37.039931644-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:38.005859775-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Secure and Measurable Software\" Feb 2024.\n- Google \"Eliminating Memory Safety Vulnerabilities at the Source\" (Sep 2024?) Google Security Blog: \"Eliminating Memory Safety Vulnerabilities at the Source\" by Alex Rebert? There's a Google blog \"Forecasting the future of memory safety\" or \"The case for memory safe languages\". \n- \"Memory safety vulnerabilities in the wild\" by Matt Miller? MSRC blog already.\n- \"R",
+      "time": "2026-12-27T23:00:38.005871527-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:38.199739502-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "-code/\n- Chromium security: \"Memory safety\" page already tried. Maybe Chromium blog \"An",
+      "time": "2026-12-27T23:00:38.199742097-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:39.022788013-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "ust in the Linux kernel\" stats? \n- \"Chromium memory safety\" already.\n- \"Android memory safety\" blog.\n- Curated list: \"Memory Safe Languages: Reducing Vulnerabilities in Modern Software Development\" (Linux Foundation? OpenSSF).\n- \"The State of Memory Safety\" from Softwire? \n- Firmware: \"Firmware memory safety\" maybe \"CISA discourages C/C++\" or \"NSA and CISA recommend memory safe languages\".\n- \"Memory safety in embedded firmware\" maybe article by Memfault, Interrupt.\n- \"Managed languages\" statistics: \"Memory safety vulnerabilities accounted for 70% of CVEs at Microsoft\" — cited in the MSRC page. Other pages reporting statistics: \"Chrom",
+      "time": "2026-12-27T23:00:39.022791299-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:39.238459459-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " update on memory safety in Chrome\" (2024?) — https://security.googleblog.com/2024/09/an-update-on-memory-safety-in-chrome.html — that's Google Security Blog.",
+      "time": "2026-12-27T23:00:39.238462345-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:40.039182641-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:05"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "ium: 70% of vulnerabilities memory safety\" already. \"Apple: memory safety\" — Apple's Platform Security guide? \"Apple says memory safety vulnerabilities...\" In 2022 Apple published \"Memory safety\" in Platform Security Guide? Also Apple's \"Security of memory\" maybe.\n- \"The US Cybersecurity & Infrastructure Security Agency (CISA) Memory Safe Languages Roadmap\"?\n- \"2024 State of Rust survey\"? not exactly.\n\nQuery terms: memory safety vulnerability statistics",
+      "time": "2026-12-27T23:00:40.039184885-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:40.258265497-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:05"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " It mentions 70% of Chrome's high-severity vulnerabilities were memory safety issues.\n- Chromium \"Safety checking\" / \"MiraclePtr\" blog: \"Chromium's approach to memory safety\" maybe.\n- Google Security Blog \"Eliminating memory safety vulnerabilities\" — https://security.googleblog.com/2024/09/an-update-on-memory-safety-in-chrome.html\n- Also \"Software Memory Safety\" CISA already tried.\n- Maybe Chromium docs \"Memory safety\" at https://chromium.googlesource.com/chromium/src/+/main/docs/security/memory-safety.md? Hmm.\n- Android: \"Memory safety\" — Google security blog \"E",
+      "time": "2026-12-27T23:00:40.258302747-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:41.116781773-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:06"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " managed languages firmware. Could be seeking statistics like \"70% of vulnerabilities are memory safety\" and \"managed languages eliminate memory safety issues\", and firmware context. Good pages:\n\n1. Google Security Blog \"Eliminating Memory Safety Vulnerabilities at the Source\" — likely covers stats: 70% of severe vulnerabilities in Chrome and Android are memory safety, Rust adoption reduces. URL: https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities-1.html I think. Let me recall. Google Security Blog Sept 2024 \"Eliminating Memory Safety Vulnerabilities at the Source\" by Alex Rebert, Jeff Vander Stoep? URL format: https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities.html maybe. I'm not fully certain. There was a blog \"Eliminating Memory Safety Vulnerabilities at the Source\" posted September 26, 2024. URL likely https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities.html. Hmm. Another: \"Rust in Android: move fast and fix things\" https://security.googleblog.com/2021/04/rust-in-android.html? Actually Google security blog \"Rust in the Android platform\" April 6, 2021: https://security.googleblog.com/2021/04/rust",
+      "time": "2026-12-27T23:00:41.116785049-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:41.296052162-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:06"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "liminating Memory Safety Vulnerabilities at the Source\" (2024) about Android. https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities.html\n- Microsoft blog: \"A proactive approach to more secure code\" — yes.\n- Chromium blog: \"An update on memory safety in Chrome\" — security.googleblog.com.\n\nLet me give three: MSRC proactive approach, Google Security Blog update on memory safety in Chrome, Google Security Blog eliminating memory safety vulnerabilities (Android). Ensure URLs accurate.\n\nMSRC blog URL: https://msrc.microsoft.com/blog/2019/07/a-proactive-approach-to-more-secure-code/ — I recall this exists. Yes, Matt Miller's post \"A proactive approach to more secure code\" July 16, 2019.\n\nGoogle Security Blog: \"An update on memory safety in Chrome\" — I think published Sept 2024?",
+      "time": "2026-12-27T23:00:41.296054977-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:42.223611887-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:07"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "-in-android-platform.html. That page covers memory safety vulnerabilities percentage in Android (~76% of Android vulnerabilities are memory safety). \n\n2. Android Developers Blog \"Rust in Android\" maybe https://android-developers.googleblog.com/2021/04/rust-in-android.html? Let's not risk.\n\n3. NSA \"Software Memory Safety\" CSI PDF. URL from memory: https://media.defense.gov/2022/Nov/10/2002313081/-1/-1/0/CSI-MEMORY-SAFETY-LANGUAGES-20221110.PDF. It discusses memory safe languages and C/C++ vulnerabilities, not statistics per se. Relevant to managed languages/firmware? It mentions memory safe languages include C#, Go, Java, Ruby",
+      "time": "2026-12-27T23:00:42.223614492-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:42.338135699-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:07"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Actually there's \"An update on memory safety in Chrome\" on security.googleblog.com, 2024-09? Let me recall: Google Security Blog post \"Eliminating Memory Safety Vulnerabilities at the Source\" by Jeff Vander Stoep and Alex Rebert, September 26, 2024. And \"An update on memory safety in Chrome\" maybe from 2024? Hmm. There's a Chromium blog post \"An update on memory safety in Chrome\" (2024?) Actually I recall \"Google's approach to memory safety\" ... There's a post \"An update on memory safety in Chrome\" from",
+      "time": "2026-12-27T23:00:42.338137653-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:43.256477141-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:08"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": ", Rust, Swift; and firmware maybe embedded. Could be good.\n\n4. ONCD \"Back to the Building Blocks\" PDF: https://www.whitehouse.gov/wp-content/uploads/2024/02/Final-ONCD-Technical-Report.pdf. Covers memory safety, statistics, engineering. It mentions memory safety and manages languages. Firmware? maybe.\n\n5. \"The Linux Kernel Memory Safety\" maybe \"Rust in",
+      "time": "2026-12-27T23:00:43.256482722-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:43.429814949-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:08"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " security.googleblog.com dated 2024-09-? Possibly same date. I'm fairly confident the Android one exists. Chrome one: \"An update on memory safety in Chrome\" — I think it exists, maybe by \"Chrome Security Team\", 2024. Hmm, risky. Alternative: Chromium docs \"Memory safety\" page? Already tried chromium.org/Home/chromium-security/memory-safety. Another Chromium page: \"Chrome's approach to memory safety\" maybe.\n\nSafer third: CISA/NSA \"Memory Safe Languages\" already tried",
+      "time": "2026-12-27T23:00:43.429817214-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:44.298189605-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:09"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " the Linux kernel\" LWN.\n\n6. \"Memory safety in firmware\" — maybe \"Firmware Security: Memory Safety\" from Microsoft? \"Project Zero: firmware\" or \"A deep dive into firmware memory safety\"? There's \"Firmware memory safety\" from NCC Group? Hmm.\n\n7. There's a report \"Memory Safety: The Linchpin of Cybersecurity\" by the Aspen Institute? \"Memory Safety\" report.\n\n8. \"SILENT\"?? \n\n9. \"A Closer Look at Memory Safety Vulnerabilities\" from Veracode? Veracode State of Software Security includes CWE-119 stats. But query asks statistics managed languages firmware.\n\n10. \"",
+      "time": "2026-12-27T23:00:44.298191639-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:44.5079156-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:10"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": ". Maybe \"The White House ONCD Back",
+      "time": "2026-12-27T23:00:44.507919417-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:45.310771076-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:10"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "Curated list of memory safe languages\" from CISA: \"Memory Safe Languages\" page maybe https://www.cisa.gov/resources-tools/resources/memory-safe-languages. Hmm CISA has \"Software Memory Safety\" resource (tried) and maybe \"Memory Safe Languages\" list.\n\n11. \"Rust in Android: move fast and fix things\" (2022?) https://security.googleblog.com/2022/12/rust-in-android-move-fast-fix-things.html maybe. Let me recall exact: Android Developers Blog post \"Rust in Android\" by Jeff Vander Stoep, June 2021?",
+      "time": "2026-12-27T23:00:45.310789231-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:45.508244007-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:11"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " to the Building Blocks: A Path Toward Secure and Measurable Software\" (2024) — mentions memory safety, 70% of CVEs at Microsoft and Google. URL: https://www.whitehouse.gov/wp-content/uploads/2024/02/Final-ONCD-Technical-Report.pdf — that's a PDF, could be fetched. It's a report citing 70% figures. Good evidence.\n\nI'll include three: MSRC proactive approach, Google Security Blog Android memory safety, and ONCD report. Maybe also Chrome update. Limit three.\n\nLet me pick: \n1. MSRC \"A proactive approach to more secure code\"\n2. Google Security Blog \"Eliminating Memory",
+      "time": "2026-12-27T23:00:45.508247694-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:46.34585999-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:11"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " \"Rust in the Android platform\" on Google Security Blog April 2021: URL https://security.googleblog.com/2021/04/rust-in-android-platform.html. I'm somewhat confident.\n\n12. \"Google Online Security Blog: Memory safety\" maybe \"The path to memory safety\" — \"Charting a path to memory safety\" 2024? There's Google blog \"Eliminating Memory Safety Vulnerabilities at the Source\" and \"Memory safety in Android: a retrospective\" maybe.\n\n13. \"Apple Platform Security: Memory safety\" maybe https://support.apple.com/guide/security/memory-safety-sec4e8d0f1b3/web? Not sure.\n\n14. \"Memory safety vulnerabilities are the most common type of vulnerability\" from \"The state of memory safety\" by",
+      "time": "2026-12-27T23:00:46.345863546-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:46.54684135-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:12"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Safety Vulnerabilities at the Source\"\n3. White House ONCD \"Back to the Building Blocks\" report\n\nActually the query mentions Chromium specifically; the Google Security Blog Android post is about Android, not Chromium. The Chrome one would be better. Let me think harder about \"An update on memory safety in Chrome\". I believe there's a Chromium blog post: \"An update on memory safety in Chrome\" published... Hmm, I recall a security.googleblog.com post \"An update on memory safety in Chrome\" from 2024? There's also \"Memory safety in Chrome\" on chromium.org (tried). I think the blog post exists: \"An update on memory safety in Chrome\" — September 2024? Hmm, there's a post \"Chrome's approach to memory safety\" no.\n\nI'll include the ONCD",
+      "time": "2026-12-27T23:00:46.546845418-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:47.061752277-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — 0 URLs · 0:12"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:47.423488121-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:12"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Google? Actually Microsoft's MSRC blog already covers stats.\n\n15. \"Firmware memory safety\" maybe \"Embedded systems and memory safety\" — \"Memory Safety in Embedded Software\" article by Interrupt? Maybe \"Memfault: Memory Safety in Embedded Systems\".\n\n16. There is an excellent academic paper: \"SoK: Practical Foundations for Software Spectre Defenses\"? no. \"Memory safety: a survey\" or \"A Study of Memory Safety Vulnerabilities\" — \"Memory Safety Vulnerabilities in the Wild\" by Google? There's \"An Empirical Study of Memory Safety Vulnerabilities\" (USENIX Security",
+      "time": "2026-12-27T23:00:47.423491767-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " report and MSRC, plus Google Security Blog \"Eliminating Memory Safety Vulnerabilities at the Source\" (mentions 70%+ of Android's vulnerabilities are memory safety and cites Google's data). That's fine.\n\nActually maybe better: Chromium blog \"Memory safety\" ... I'll go with the three.",
+      "time": "2026-12-27T23:00:47.549285599-03:00",
+      "sub_id": "1",
+      "part": "Origin of the 70% Figure"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:48.085189945-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — 2 URLs (+2 in 1s) · 0:13"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:48.435443245-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:13"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "). \"How Dark is the Web?\" no.\n\n17. \"Rust in firmware\" — \"Rust for Embedded Systems\" maybe \"Rust in the Linux kernel\" — but statistics.\n\n18. \"Memory safe languages in firmware\" — \"Why firmware is still written in C\" maybe.\n\n19. \"The Open Source Security Foundation (OpenSSF) Memory Safety Special Interest Group\" page: https://openssf.org/community/memory-safety-sig/ maybe.\n\n20. \"Biden-Harris Administration Launches New Initiative to Secure Software\" etc.\n\nGiven instructions: return up to three high-confidence pages. Need not necessarily 3; only confident. Let's pick:\n\n- Google Security Blog \"Eliminating Memory",
+      "time": "2026-12-27T23:00:48.435445329-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T23:00:48.476008627-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:48.476061748-03:00",
+      "url": "https://www.whitehouse.gov/wp-content/uploads/2024/02/Final-ONCD-Technical-Report.pdf",
+      "sub_id": "1",
+      "line": "read www.whitehouse.gov"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:48.476080405-03:00",
+      "url": "https://msrc.microsoft.com/blog/2019/07/a-proactive-approach-to-more-secure-code/",
+      "sub_id": "1",
+      "line": "read msrc.microsoft.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:48.476152851-03:00",
+      "url": "https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities.html",
+      "sub_id": "1",
+      "line": "read security.googleblog.com"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:49.492476258-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:14"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Safety Vulnerabilities at the Source\" — high confidence exists, URL uncertainty. Need exact URL. Let me think. Google Online Security Blog URLs: https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities.html. I recall seeing \"Eliminating Memory Safety Vulnerabilities at the Source\" published Sept 26, 2024. The URL might be https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities.html. I think yes. It covers Google's data on memory safety bugs, Android Rust adoption, and how new code in Rust reduces vulnerabilities.\n\n- \"Rust in the Android platform\" Google Security Blog 2021. URL: https://security.googleblog.com/2021/04/rust-in-android-platform.html. I recall exact. It says Android memory safety vulnerabilities ~70% and Rust adoption. Good.\n\n- NSA \"Software Memory Safety\" CSI PDF. URL maybe exact: https://media.defense.gov/2022/Nov/10/2002313081/-1/-1/0/CSI-MEMORY-SAFETY-LANGUAGES-20221110.PDF. This is widely cited. Covers memory safe languages and software memory safety; may mention embedded/firmware? It does discuss using memory-safe languages in embedded? Not sure but relevant to managed languages.\n\nAlternatively ONCD technical",
+      "time": "2026-12-27T23:00:49.492497258-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:50.505754358-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:16"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " report. URL: https://www.whitehouse.gov/wp-content/uploads/2024/02/Final-ONCD-Technical-Report.pdf. This report \"Back to the Building Blocks: A Path Toward Secure and Measurable Software\" discusses memory safety and has stats. It's a strong source. But query includes firmware — does ONCD mention firmware? It mentions memory safety and formal methods; perhaps not firmware specifically. NSA CSI mentions \"memory-safe languages\" but firmware maybe not.\n\nMaybe there's a specific page on firmware memory safety: \"Firmware Is the Next Big Security Frontier\" no. \"The Memory Safety Problem in Firmware\" from \"Binarly\"? There is research on firmware vulnerabilities. The query likely comes from a research assignment where they want statistics on memory safety vulnerabilities and managed languages and firmware. Pages from CISA, Microsoft, Chromium. Need additional evidence",
+      "time": "2026-12-27T23:00:50.505758215-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:51.506399389-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:17"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": ". The Android blog is good: managed languages (Java/Kotlin? Actually Android uses Java/Kotlin but vulnerabilities",
+      "time": "2026-12-27T23:00:51.506404819-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:52.619015499-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:18"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " due to C/C++). Microsoft blog covered managed languages. Maybe a paper \"Memory Safety for Embedded Systems\" or \"Rust in firmware",
+      "time": "2026-12-27T23:00:52.619019146-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:53.654588777-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:19"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "\" from \"Embedded Rust\" working group.\n\nCould mention \"Memory Safety in Firmware: A Survey\" maybe not confident. Better to stick with confident pages.\n\nNeed exact title maybe. \"Rust in the Android platform\" — Google Security Blog, April 6, 2021. Content: explains Android's use of Rust, stats that ~70% of Android's high-severity security vulnerabilities were memory safety bugs, and how managed languages like Java/Kotlin are memory safe but Android's low-level code (media, Bluetooth, etc.) is C/C++. Relevant to managed languages and stats.\n\n\"Eliminating Memory Safety Vulnerabilities at the Source\" — likely covers new stats: at Google, 70% of severe vulnerabilities are memory safety; Android Rust rollout reduced memory safety vulnerability density; discusses \"proactive\" vs \"reactive\"; maybe firmware? Not sure.\n\nThird: NSA \"Software",
+      "time": "2026-12-27T23:00:53.654591221-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:54.700423555-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:20"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Memory Safety\" — discusses memory safe languages (Java, C#, Go, Rust, etc.) and recommends; mentions firmware? Possibly includes \"embedded systems\" section? Hmm. Or ONCD report is more about statistics. Let's consider \"The White House ONCD report\" mentions \"memory safety vulnerabilities can be eliminated by using memory safe languages\" and \"software measurement\". It includes stats: \"approximately 70 percent of CVEs at Microsoft and Google are memory safety.\" It doesn't discuss firmware specifically but \"software\" broadly includes firmware.\n\nAnother possibility: \"A path toward secure and measurable software\" — White House. URL maybe: https://www.whitehouse.gov/wp-content/uploads/",
+      "time": "2026-12-27T23:00:54.70042625-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:55.745240092-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:21"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "2024/02/Final-ONCD-Technical-Report.pdf. Yes I'm fairly confident. It exists and is widely cited. I'd choose it over NSA perhaps because it's a major report with statistics and managed languages. But NSA is also excellent.\n\nCould return three: Google Android blog, Google eliminating memory safety, ONCD report. Or NSA. The instruction \"Most of what you name must be pages not in this list\" — all three not in list.\n\nNeed exact URLs:\n\n1. https://security.googleblog.com/2021/04/rust-in-android-platform.html — I believe exact. Let me verify from memory: Google Security Blog post title \"Rust in the Android platform\" URL contains \"rust-in-android-platform.html\". Yes.\n\n2. https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities.html — I think I've seen this. Could it be \"eliminating-memory-safety-vulnerabilities-1.html\"? Hmm Blogger sometimes adds -1 if duplicate. Let's recall seeing references: \"https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities.html\". I think the blog title is \"Eliminating Memory Safety Vulnerabilities at the Source\" and URL exactly that. Good.\n\n3.",
+      "time": "2026-12-27T23:00:55.745242136-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:56.756324716-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:22"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " ONCD: https://www.whitehouse.gov/wp-content/uploads/2024/02/Final-ONCD-Technical-Report.pdf — yes.\n\nCould include NSA instead of ONCD? Maybe query asks firmware; ONCD report covers \"memory safety across the software lifecycle\" and mentions \"firmware\" maybe? The report has section on \"memory safety\" and \"software bill of materials\". Firmware could appear. NSA CSI likely mentions \"memory-safe languages\" and maybe embedded. I think ONCD is stronger for stats and managed languages.\n\nWait, maybe there's a specific stats page from \"Chromium\" other than tried page: \"The Chromium Projects: Memory safety\" tried; \"Chromium security",
+      "time": "2026-12-27T23:00:56.756330116-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:57.786988062-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:23"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": ": Rust\" maybe. But we shouldn't.\n\nCould there be a page \"Memory safety in firmware: A 2024 analysis\" from \"Eclypsium\"? Not confident, skip.\n\nLet's craft JSON only. Each content describes relevance from memory, no quotes. Keep up to three.\n\nNeed \"title\" exact-ish. For ONCD title \"Back to the Building Blocks: A Path Toward Secure and Measurable Software\" (ONCD Technical Report). Good.\n\nFor Google blog 2024 title \"Elim",
+      "time": "2026-12-27T23:00:57.786992159-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:58.891956753-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:24"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "inating Memory Safety Vulnerabilities at the Source\".\n\nContent descriptions:\n- Android blog: discusses Android's adoption of Rust and reports that roughly 70% of Android's high-severity vulnerabilities were memory safety issues, explaining role of managed languages vs C/C++ in platform code.\n- Google 2024: Google Security Blog post on reducing memory safety vulnerabilities by shifting new development to memory",
+      "time": "2026-12-27T23:00:58.892068495-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:00:59.206653287-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — 0 URLs · 0:24"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "-safe languages, with statistics from Chrome/Android and discussion of proactive vs reactive strategies.\n- ONCD report: White House cyber office technical report arguing for memory-safe languages and software measurement, citing memory safety vulnerability statistics across industry and addressing embedded/software supply chain.\n\nEnsure no quotation. Good.",
+      "time": "2026-12-27T23:00:59.927845676-03:00",
+      "sub_id": "2",
+      "part": "Scope and Counterexamples Across Software"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T23:01:00.156230763-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:00.156260249-03:00",
+      "url": "https://www.whitehouse.gov/wp-content/uploads/2024/02/Final-ONCD-Technical-Report.pdf",
+      "sub_id": "2",
+      "line": "read www.whitehouse.gov"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:00.156284485-03:00",
+      "url": "https://security.googleblog.com/2021/04/rust-in-android-platform.html",
+      "sub_id": "2",
+      "line": "read security.googleblog.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:00.15633152-03:00",
+      "url": "https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities.html",
+      "sub_id": "2",
+      "line": "read security.googleblog.com"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:02.147564527-03:00",
+      "url": "https://security.googleblog.com/2021/04/rust-in-android-platform.html",
+      "sub_id": "2",
+      "line": "✓ security.googleblog.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:02.147568825-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "\nGoogle Online Security Blog:  Rust in the Android platform \n",
+      "time": "2026-12-27T23:01:02.147569466-03:00",
+      "url": "https://security.googleblog.com/2021/04/rust-in-android-platform.html",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:02.147569716-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:02.14757188-03:00",
+      "url": "https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities.html",
+      "sub_id": "2",
+      "line": "✗ 404 dropped"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:02.147574165-03:00",
+      "url": "https://www.whitehouse.gov/wp-content/uploads/2024/02/Final-ONCD-Technical-Report.pdf",
+      "sub_id": "2",
+      "line": "✗ 404 dropped"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:02.147577681-03:00",
+      "sub_id": "2",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:11.351867364-03:00",
+      "url": "https://msrc.microsoft.com/blog/2019/07/a-proactive-approach-to-more-secure-code/",
+      "sub_id": "1",
+      "line": "✓ msrc.microsoft.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:11.351869989-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Blog MSRC | Microsoft Security Response Center ",
+      "time": "2026-12-27T23:01:11.351870119-03:00",
+      "url": "https://msrc.microsoft.com/blog/2019/07/a-proactive-approach-to-more-secure-code/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:11.351870229-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:11.351871151-03:00",
+      "url": "https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities.html",
+      "sub_id": "1",
+      "line": "✗ 404 dropped"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:11.351872083-03:00",
+      "url": "https://www.whitehouse.gov/wp-content/uploads/2024/02/Final-ONCD-Technical-Report.pdf",
+      "sub_id": "1",
+      "line": "✗ 404 dropped"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:11.351873255-03:00",
+      "sub_id": "1",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Finding what the evidence leaves open",
+      "time": "2026-12-27T23:01:11.352745429-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Following up 3 open questions",
+      "time": "2026-12-27T23:01:21.521965207-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:21.522004411-03:00",
+      "sub_id": "f3",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:21.522022015-03:00",
+      "sub_id": "f3",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:21.522028587-03:00",
+      "query": "CVE root cause memory safety percentage across languages empirical study",
+      "sub_id": "f3",
+      "line": "Searching: CVE root cause memory safety percentage across languages empirical study"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:21.522040415-03:00",
+      "sub_id": "f1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:21.522060503-03:00",
+      "sub_id": "f1",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:21.522067586-03:00",
+      "query": "Matt Miller 70% Microsoft CVEs memory safety 2019",
+      "sub_id": "f1",
+      "line": "Searching: Matt Miller 70% Microsoft CVEs memory safety 2019"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:21.522080279-03:00",
+      "sub_id": "f2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:21.522113432-03:00",
+      "sub_id": "f2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:21.522120426-03:00",
+      "query": "memory safety vulnerabilities percentage Java Python applications study",
+      "sub_id": "f2",
+      "line": "Searching: memory safety vulnerabilities percentage Java Python applications study"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:01:21.875918681-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:21.875981991-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:01:21.893634006-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:21.89370493-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:22.24768458-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "We",
+      "time": "2026-12-27T23:01:22.247688197-03:00",
+      "sub_id": "f3",
+      "part": "Broader CVE breakdown"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:01:22.302507233-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:22.302566275-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:22.428120718-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-27T23:01:22.428122572-03:00",
+      "sub_id": "f2",
+      "part": "Non-C/C++ counterexamples"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:22.838682552-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The query is about Matt Miller's 70% Microsoft",
+      "time": "2026-12-27T23:01:22.838686169-03:00",
+      "sub_id": "f1",
+      "part": "Microsoft figure derivation"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:23.262396862-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " need answer JSON only. Need find pages not in list, confident exist, relevant to CVE root cause memory safety percentage across languages empirical study. Need name up to three source pages. Think of empirical studies: \"Memory Safety Vulnerabilities in C and C++\" maybe \"A Study of Memory Safety Bugs in Android\" etc. Need URLs exact from memory. Must not invent. Need pages confident exist.\n\nQuery: CVE root cause memory safety percentage across languages empirical study. Could be academic papers. Pages: \"Memory Safety: CVE Analysis\" by Chromium? Already. \"An Empirical Study of Memory Safety Bugs in C/C++\" maybe NDSS? \"SoK: Memory Safety\" etc.\n\nNeed recall exact URLs. Could use arXiv abstract pages. Need confident exist. Papers:\n- \"Memory Safety Vulnerabilities in C and C++: A Comprehensive Study\"?\n- \"A Study of Memory Safety Bugs in Android\" by Google? \n-",
+      "time": "2026-12-27T23:01:23.262399307-03:00",
+      "sub_id": "f3",
+      "part": "Broader CVE breakdown"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:23.497568498-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " query is about memory safety vulnerabilities percentage in Java/Python applications study. Need pages not in the list. Think of studies: \"Memory safety vulnerabilities are ...\" There's a study by Microsoft (2019) saying ~70% of CVEs at Microsoft are memory safety. Chromium ~70%. But Java/Python are memory-safe languages. There might be research on \"memory safety vulnerabilities in Java/Python applications\" — maybe a study like \"An Empirical Study of Memory-Safety Vulnerabilities in ...\" Hmm.\n\nMaybe the relevant study is \"Characteristics of Memory Safety Vulnerabilities\" or \"Memory safety vulnerabilities in managed languages\"? There's the \"Cyber Safety Review Board\" report? Also \"Spracklen et al., On the Security of ...\"? Actually there's a paper \"SoK: Memory Safety\" or \"Memory Safety in the Wild",
+      "time": "2026-12-27T23:01:23.497570332-03:00",
+      "sub_id": "f2",
+      "part": "Non-C/C++ counterexamples"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:23.869722576-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " CVEs memory safety claim in 2019. The MSRC blog post from July 2019 \"We need a safer systems programming language\" is already tried. Other pages: there might be an MSRC blog post \"A proactive approach to more secure code\" (already tried). Perhaps the BlueHat IL 2019 talk \"Trends, challenges, and strategic shifts in the software vulnerability mitigation landscape\" — a presentation page. Maybe there's a Microsoft Security Response Center blog post. Alternatively, the BlueHat IL talk slides.\n\nOther pages not in list on same sites: msrc.microsoft.com blog \"A proactive approach to more secure code\" is in list. There might be a Microsoft blog post from 2019 by Matt Miller \"We need a safer systems programming language\" — in list.\n\nCould name a few non-listed pages: The BlueHat IL 2019 talk page (bluehatil.com?), the GitHub page for the talk, or \"Matt",
+      "time": "2026-12-27T23:01:23.869725312-03:00",
+      "sub_id": "f1",
+      "part": "Microsoft figure derivation"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:24.272734724-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " \"An Empirical Study on Memory Safety Bugs in C/C++\" maybe \"Memory Safety Bugs in C/C++: An Empirical Study\" at IEEE?\n- \"SoK: Memory Safety in the Wild\"?\n- \"How Memory Safety Violations Are Exploited\"?\n- \"A Large-Scale Empirical Study of Memory Safety Bugs\"?\n- \"CVE-2021...\" no.\n\nNeed source pages likely cover CVE root cause percentages across languages. There is \"Memory safety vulnerabilities\" report by \"The State of Memory Safety\" maybe \"Memory Safe Languages: A Survey\" etc.\n\nCould name pages from same sites: Microsoft MSRC blog \"We need a safer systems programming language\" already. Other MSRC page? \"A proactive approach...\" already. Chromium memory safety already. CISA memory safety already. Google security blog already. Maybe Google \"Memory safety in Chrome\" etc.\n\nNeed not necessarily exact query; add evidence. Could name \"Rust in the Android",
+      "time": "2026-12-27T23:01:24.272736989-03:00",
+      "sub_id": "f3",
+      "part": "Broader CVE breakdown"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:24.516510934-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "\" — a 2024/2025 study measuring memory safety bugs across languages?\n\nThere's a well-known study: \"Memory Safety Vulnerabilities: A Study of ...\" by Alex Gaynor? Actually, there's a paper \"Memory safety is not enough\"? Hmm.\n\nMaybe the actual thing: \"Microsoft: 70 percent of all security bugs are memory safety issues\" (ZDNet). But the query specifically mentions Java Python apps — maybe there's a study finding that most vulnerabilities in Java/Python apps are NOT memory safety (since those are memory-safe languages). Could be the \"Google's Safe Coding\" or \"Rust\" adoption.\n\nCould there be a 2024 study by \"National Cyber Security Centre\" or \"Trail of",
+      "time": "2026-12-27T23:01:24.516513909-03:00",
+      "sub_id": "f2",
+      "part": "Non-C/C++ counterexamples"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:24.884006985-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Miller - Trends, challenges, and strategic shifts in the software vulnerability mitigation landscape\" YouTube video. Also perhaps a ZDNet article about it, or The Register article \"Microsoft: 70 percent of all security bugs are memory safety issues\" (2019). Let me give pages that exist.\n\nPossible: https://www.zdnet.com/article/microsoft-70-percent-of-all-security-bugs-are-memory-safety-issues/ — ZDNet article by Catalin Cimpanu, February 2019? Actually that was about the 70% figure from the BlueHat IL talk. Yes, ZDNet article \"Microsoft: 70 percent of all security bugs are memory safety issues\" published February 2019.\n\nAlso The Register: \"Microsoft's 70% memory safety bug figure...\" Hmm. There's a The Register article \"Microsoft: memory safety bugs are 70% of our security issues\". Not sure exact URL.\n\nAlso the BlueHat IL 2019 agenda page: https://www",
+      "time": "2026-12-27T23:01:24.884010061-03:00",
+      "sub_id": "f1",
+      "part": "Microsoft figure derivation"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:25.298736849-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " platform\" already. Other pages: \"Android's memory safety journey\" maybe Google security blog. But need exact URL.\n\nLet's brainstorm known pages with exact URLs from memory.\n\nAcademic paper pages:\n- arXiv: \"Memory Safety for C and C++: A Survey\" maybe arXiv:2209.xxxxx. Not confident.\n- \"SoK: Practical Foundations for Software Spectre Defenses\" no.\n- \"An Empirical Study of Memory Safety Bugs in C and C++\" maybe USENIX Security 2021? Title \"An Empirical Study of Memory Safety Bugs in C/C++ Programs\"?\n- \"Memory Safety Bugs in C/C++: An Empirical Study\" by \"Zhenpeng Chen\"? Hmm.\n\nKnown paper: \"A Study of Memory Safety Bugs in Android\" by \"Yanick Fratantonio\"? Actually \"An Empirical Study of Memory Bugs in Android\"?\n- \"Memory Safety Bugs in Android: An Empirical Study\" maybe NDSS 2023? \n-",
+      "time": "2026-12-27T23:01:25.298739935-03:00",
+      "sub_id": "f3",
+      "part": "Broader CVE breakdown"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:25.562593847-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Bits\"?\n\nAlternatively, the \"Android\" one: Google reported 76% of Android vulnerabilities are memory safety. Java is used in Android...\n\nThere's a 2025 paper maybe: \"Memory Safety in Practice: An Empirical Study of Vulnerability Reports\"? Also \"An Empirical Study of Memory Bugs in C/C++ ...\" \n\nLet me think of \"Java\" and \"Python\" specifically: There's research showing that memory safety vulnerabilities can exist in managed languages via native libraries/JNI. E.g., \"Memory safety vulnerabilities in Java applications\" — CVEs in Java due to unsafe deserialization? Hmm.\n\nMaybe the query is trying to find a study like \"Large-scale study finds X% of vulnerabilities in Python/Java code are memory safety.\" Possibly the \"Veracode State of Software Security\"",
+      "time": "2026-12-27T23:01:25.562596683-03:00",
+      "sub_id": "f2",
+      "part": "Non-C/C++ counterexamples"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:25.939748206-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": ".bluehatil.com/ ... maybe not.\n\nAlso there's a Microsoft On the Issues blog? Or the MSRC blog post by Matt Miller titled \"A proactive approach to more secure code\" (in list). There's also a follow-up post \"We need a safer systems programming language\" (in list).\n\nCould also name the paper \"Memory Safety: Memory Safe Programming Languages\" from CISA (in list). Maybe the NSA CSI \"Software Memory Safety\" page: https://media.defense.gov/2022/Nov/10/2003112742/-1/-1/0/CSI_SOFTWARE_MEMORY_SAFETY.PDF — a government page. That adds evidence? It cites the 70% figure. Hmm, might be good.\n\nAlso the \"Microsoft Security Response Center\" blog category page for memory safety? Might not exist.\n\nLet me name ZDNet article, the NSA CSI PDF, and maybe a YouTube page for the BlueHat IL talk. YouTube",
+      "time": "2026-12-27T23:01:25.939751893-03:00",
+      "sub_id": "f1",
+      "part": "Microsoft figure derivation"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:26.311293039-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " \"An Empirical Study of Memory Safety Bugs in Android\" by \"Jie Zhang\"? Not.\n\nKnown: \"Memory Safety in Rust: A Case Study\" etc.\n\nCould use official docs/standards pages: CWE-119? CWE \"Memory Safety\" page? \"CWE-119: Improper Restriction of Operations within the Bounds of a Memory Buffer\" not empirical percentages. \"CWE Top 25\" includes memory safety. But query asks empirical study. Could name \"CWE-119\" page? Not best.\n\nMaybe \"NIST SP 800-...\"? No.\n\nNeed exact URLs. We can provide up to 3; fewer if uncertain. Need perhaps 1-2 confident.\n\nLet's recall specific article: \"Memory safety vulnerabilities are the most common type of vulnerability\" by \"Alex Gaynor\" maybe \"The Rust Programming",
+      "time": "2026-12-27T23:01:26.311295424-03:00",
+      "sub_id": "f3",
+      "part": "Broader CVE breakdown"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:26.593194567-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " report? Or \"Snyk\"?\n\nAnother candidate: \"The Chromium memory safety\" page mentions \"70% of our severe security bugs are memory safety problems.\" Microsoft blog: \"~70% of Microsoft CVEs.\"\n\nThere's also a 2024 paper from Google: \"Eliminating Memory Safety Vulnerabilities at the Source\" (blog already tried). And the \"Google Security Blog: Rust in Android\".\n\nCould be a paper: \"Memory Safety Vulnerabilities in the Wild: A Study of CVE Reports\" by ...?\n\nAlso there's \"Brian Kernighan\"? Hmm.\n\nLet me think of \"Census of memory safety bugs across languages\" — the \"Memory Safety\" project by \"Consumer Reports\"? no",
+      "time": "2026-12-27T23:01:26.593198244-03:00",
+      "sub_id": "f2",
+      "part": "Non-C/C++ counterexamples"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:26.970960281-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " URLs are hard to be confident about. Better: the BlueHat IL 2019 talk abstract page? Not sure.\n\nAnother candidate: the Wikipedia article on \"BlueHat\" — not confident.\n\nAnother candidate: \"Chromium\" memory safety is in list.\n\nMaybe the \"Rust in the Linux kernel\" ... not needed.\n\nCould name the MSRC blog post \"Microsoft's commitment to memory safety\" or something. Hmm.\n\nAlternatively, an article on \"The New Stack\" or \"InfoQ\": \"Microsoft: 70% of CVEs Are Memory Safety Issues\" — InfoQ article? There is one: https://www.infoq.com/news/2019/08/microsoft-memory-safety/ maybe. Not confident.\n\nI'll give the ZDNet article and the NSA CSI PDF, and maybe the BlueHat IL 2019 page: https://www.bluehatil.com/ — that's a home page-ish; but maybe the agenda page. Better to just give two.\n\nActually there's also a page on the Microsoft \"Security\" blog: \"We",
+      "time": "2026-12-27T23:01:26.970963918-03:00",
+      "sub_id": "f1",
+      "part": "Microsoft figure derivation"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:27.313693752-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:05"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Language\" no.\n\nThere is \"Memory Safety\" page by \"The Chromium Projects\" already. \"Google's memory safety\" blog. \"Android memory safety\" blog.\n\nOther empirical: \"A Retrospective on Memory Safety\" by \"Microsoft\" maybe \"We need a safer systems programming language\" already. \"Microsoft's Memory Safety\" blog \"A proactive approach...\" already.\n\nCould name \"CVE-2024-...\" no.\n\nMaybe use \"OpenSSF\" page \"Memory Safety\" with statistics? URL: https://openssf.org/blog/2023/... not confident.\n\nCould use \"Memory safety - Wikipedia\" already.\n\nNeed answer JSON exactly. We can return findings with pages we are confident exist. Maybe include \"CWE-119\" page and \"CWE-787\" page? But not empirical study. Yet query asks source pages confident exist. \"CWE-119",
+      "time": "2026-12-27T23:01:27.313696257-03:00",
+      "sub_id": "f3",
+      "part": "Broader CVE breakdown"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:27.64404008-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:05"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": ".\n\nThere's the \"2024 study by the University of ... 'Memory safety bugs in Python and Java applications'\"? Possibly \"An Empirical Study of Security Bugs in ...\".\n\nAnother recall: There's a paper \"A Study of Memory Safety in the Linux Kernel\"? no, that's C.\n\nThere's \"Memory-safe languages\" research: \"How safe is your language? A study of memory safety\" maybe \"Alexandru ...\"?\n\nActually maybe this: The 2023 \"Paper: 'Memory Safety in the Wild",
+      "time": "2026-12-27T23:01:27.644046122-03:00",
+      "sub_id": "f2",
+      "part": "Non-C/C++ counterexamples"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:28.021257969-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — thinking · 0:05"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Need a Safer Systems Programming Language\" — in list so no. There's also a Microsoft Research page? Hmm.\n\nAnother candidate: \"Matt Miller\" GitHub? No.\n\nLet me also consider the \"BlueHat IL 2019\" video on YouTube: \"Trends, challenges, and strategic shifts in the software vulnerability mitigation landscape\" — YouTube video ID unknown. Skip.\n\nFinal: ZDNet article and NSA CSI PDF. Maybe add the CISA \"Software Memory Safety\" is in list. There's also the \"White House ONCD\" in list.\n\nCould also add the MSRC blog post \"A proactive approach to more secure code\" - in list, skip.\n\nWhat about a Microsoft blog post by Matt Miller \"Memory safety\" from 2019 on the \"Microsoft Security\" blog: there's \"We need a safer systems programming language\" and \"A proactive approach to more secure code\" both listed, so both tried.\n\nOk, two findings.",
+      "time": "2026-12-27T23:01:28.021261355-03:00",
+      "sub_id": "f1",
+      "part": "Microsoft figure derivation"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:28.021309176-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — 0 URLs · 0:05"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:28.339351175-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:06"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "\" official page likely exists at https://cwe.mitre.org/data/definitions/119.html. Content: describes memory buffer errors, not empirical percentages. But adds evidence? Hmm.\n\nMaybe \"CWE Top 25 Most Dangerous Software Weaknesses\" page at https://cwe.mitre.org/top25/archive/2024/2024_cwe_top25.html. It includes out-of-bounds write etc. Not CVE root cause memory safety percentage across languages. Could be relevant but not empirical.\n\nNeed pages not in list, best pages for query. Maybe official \"Rust Security\" page? No.\n\nLet's identify actual empirical studies with URLs.\n\nSearch memory: Papers on memory safety:\n- \"Memory Safety: A Survey\" by \"S. Chong\"? \n- \"A Survey of Memory Safety\" by \"M. Payer\"? \n- \"SoK: Memory Safety\" by \"Nathan Burow, Scott A. Carr, Joseph Nash, Per Larsen, Michael Franz, Stefan",
+      "time": "2026-12-27T23:01:28.339354952-03:00",
+      "sub_id": "f3",
+      "part": "Broader CVE breakdown"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:28.644236063-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:06"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "' — researchers analyzed 1,000+ vulnerabilities and found ...\" Hmm. I recall \"Memory Safety: An Empirical Study\" maybe by \"NIST\"? \n\nAlso, the \"Cyber Safety Review Board's\" 2024 report on Microsoft? no.\n\nThere is a known dataset: \"The Memory Safety Vulnerabilities (MSV) dataset\"? Or the \"Jeffrey\" ... \n\nPerhaps more fruitful: a known study about",
+      "time": "2026-12-27T23:01:28.644241424-03:00",
+      "sub_id": "f2",
+      "part": "Non-C/C++ counterexamples"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 2 URLs",
+      "time": "2026-12-27T23:01:28.756501301-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:28.756530847-03:00",
+      "url": "https://media.defense.gov/2022/Nov/10/2003112742/-1/-1/0/CSI_SOFTWARE_MEMORY_SAFETY.PDF",
+      "sub_id": "f1",
+      "line": "read media.defense.gov"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:28.756657247-03:00",
+      "url": "https://www.zdnet.com/article/microsoft-70-percent-of-all-security-bugs-are-memory-safety-issues/",
+      "sub_id": "f1",
+      "line": "read www.zdnet.com"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:29.365854793-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:07"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Brunthaler, Mathias Payer\" maybe \"SoK: Shining Light on Shadow Stacks\" no.\n- \"Memory Safety for Embedded Devices with nesCheck\" etc.\n\nPaper: \"An Empirical Study of Memory Safety Bugs in C/C++\" maybe by \"Jie Zhang, ...\" in \"Proceedings of the 2021 ACM SIGSAC Conference\"? Let's see titles:\n- \"An Empirical Study of Memory Safety Bugs in C/C++ Programs\" maybe \"ASPLOS 2022\"? \n- \"Memory Safety Bugs in C/C++: An Empirical Study\" by \"Zhenpeng Chen, Jie Zhang, Xuanzhe Liu\"? Could be \"IEEE Transactions on Software Engineering\".\n\nKnown paper: \"An Empirical Study of Memory Bugs in Android\" maybe \"NDSS 2023\"? Actually there is \"An Empirical Study of Memory Safety Bugs in Android\" by \"Y. Chen et al.\"? URL maybe https://www.ndss-symposium.org/ndss-paper/an-empirical-study",
+      "time": "2026-12-27T23:01:29.365858751-03:00",
+      "sub_id": "f3",
+      "part": "Broader CVE breakdown"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:29.64464851-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:07"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " percentage of vulnerabilities that are memory-safety across different languages: \"CWE Top 25\" data. MITRE's CWE Top 25 includes out-of-bounds write/read, use-after-free, buffer overflow—many are memory safety, and they dominate. There's also \"CWE-119\". Perhaps \"The MITRE CWE Top 25 Most Dangerous Software Weaknesses\" page (2024/2025) — percentages of CVEs mapped to memory-safety CWEs. That's on cwe.mitre.org. That's a good source for proportion of vulnerabilities that are memory safety, but not specifically Java/Python.\n\nAlso \"NVD\" data.\n\nMaybe the intended finding is a 2025/2026 study. Since the prompt notes \"something dated after it but no later than today ... may well exist,\" maybe there's a 2026 study. I don't know it. Better to name pages I'm confident exist.\n\nConfident pages:\n1. ZDNet article \"Microsoft: 70 percent of all security bugs are memory safety issues\" (2019). URL: https://www.zdnet.com/article/microsoft-70-percent-of-all-security-bugs-are-memory-safety-issues/ — I",
+      "time": "2026-12-27T23:01:29.644651957-03:00",
+      "sub_id": "f2",
+      "part": "Non-C/C++ counterexamples"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:30.37687551-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:08"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "-of-memory-safety-bugs-in-android/ ? Not confident.\n\nKnown paper: \"A Large-Scale Empirical Study of Memory Safety Bugs in C/C++\" maybe \"ESEC/FSE 2023\"? Could be.\n\nCould name arXiv abstract for \"An Empirical Study of Memory Safety Bugs in C/C++\" if know arXiv ID? Not.\n\nMaybe use \"Google Project Zero\" blog \"Memory safety\" with stats? URL: https://googleprojectzero.blogspot.com/2019/... no.\n\nThere is \"Memory safety vulnerabilities in the wild\" by \"Google\" maybe \"https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities.html\" already. Another Google blog: \"A new path for memory-safe systems programming\" no.\n\nCould name \"Android Developers Blog: Memory safety in Android\" maybe URL: https://android-developers.googleblog.com/2024/... no.\n\nNeed not be perfect. But final must be JSON. Let's think of pages I know exact URLs.\n\nKnown official pages:\n- https://cwe.mitre.org/data/definitions/119.html\n- https://cwe.mitre.org/data/definitions/787.html\n- https://cwe.mitre.org/top25/archive/2024/2024_cwe_top25.html\n- https://nvd.nist.gov/vuln/categories\n- https://www.c",
+      "time": "2026-12-27T23:01:30.376879758-03:00",
+      "sub_id": "f3",
+      "part": "Broader CVE breakdown"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:30.894863416-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:09"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " recall this exists.\n2. \"CWE Top 25 Most Dangerous Software Weaknesses\" — https://cwe.mitre.org/top25/archive/2024/2024_cwe_top25.html (2024 version known). Maybe 2025 exists. I'd use 2024.\n3. A paper: \"SoK: (State of) The Art of War: Offensive Techniques...\" no.\n\nJava/Python specific: There's a paper \"An Empirical Study of Memory-Safety Bugs in Java and Python\"? Hmm. Maybe \"Taint\"? Let me think of the \"CVE\" data: Almost all memory-safety CVEs are in C/C++. For Java/Python, there's \"memory-safe\" but libraries.\n\nMaybe the query came from something like \"What percentage of vulnerabilities in Java or Python applications are memory safety?\" The answer could be low/zero, and the research is about verifying. Pages that could help: \"Rust in Android\" (tried), \"Chromium\" (tried). Another page: \"Android's Rust adoption: memory safety vulnerabilities dropped\" — Google blog already tried.\n\nAnother good page: \"NSA",
+      "time": "2026-12-27T23:01:30.894867403-03:00",
+      "sub_id": "f2",
+      "part": "Non-C/C++ counterexamples"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:31.43926918-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:09"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "isa.gov/resources-tools/resources/secure-by-design\n- https://www.cisa.gov/sites/default/files/2023-06/secure-by-design.pdf? Not sure.\n\nBut user asks \"CVE root cause memory safety percentage across languages empirical study\". Pages that directly address: \"Memory safety\" statistics from \"Microsoft\" and \"Chromium\" already. Other pages: \"The Case for Memory Safe Roadmaps\" CISA? URL: https://www.cisa.gov/resources-tools/resources/case-memory-safe-roadmaps maybe. It discusses memory safety vulnerabilities. But not empirical across languages. Could be relevant. Exact URL? CISA has \"The Case for Memory Safe Roadmaps\" at https://www.cisa.gov/resources-tools/resources/case-memory-safe-roadmaps. Lik",
+      "time": "2026-12-27T23:01:31.439272756-03:00",
+      "sub_id": "f3",
+      "part": "Broader CVE breakdown"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:32.132165814-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:10"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": ": Software Memory Safety\" (CISA already tried; NSA page: https://media.defense.gov/2022/Nov/10/2003112742/-1/-1/0/CSI_SOFTWARE_MEMORY_SAFETY.PDF). That's a PDF.\n\nAlso: \"Memory Safety in C++: ...\" no.\n\nAlso there's a 2024 \"Anthropic\"? no.\n\nAnother candidate from academia: \"The Memory Safety Problem in Managed Languages\" — maybe \"SoK: Memory Safety in Managed Languages\"? Hmm.\n\nI recall a 2023 paper: \"Memory Safety Neutralizes 70% of CVEs\"? Actually there's a \"2023 CISA/NSA\" report \"The Case for Memory Safe Roadmaps\" (Dec 2023). That page is on CISA already tried.\n\nA 2025 study: \"Sandbox\"? Let me consider \"Trail of Bits blog: Memory safety in ...\".\n\nCould name \"Java security: 'Java is memory safe, but ... JNI'\". Hmm.\n\nMaybe a relevant study: \"An Empirical Study of Memory Corruption Vulnerabilities in the Wild\" by ... There's \"D2A dataset\" (2024?) — \"D2A: A Dataset Built for AI-Based Vulnerability Detection Methods Using Differential Analysis\" — includes Java CVEs, but memory safety specific? Hmm. There's \"BigVul\" dataset",
+      "time": "2026-12-27T23:01:32.132169501-03:00",
+      "sub_id": "f2",
+      "part": "Non-C/C++ counterexamples"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:32.441819506-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:10"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "ely exists. But not empirical study.\n\n\"Software Memory Safety\" CISA already. \"The Case for Memory Safe Roadmaps\" is a page on same site, not in list. Could include.\n\n\"Memory Safety\" page by \"Rust Foundation\"? no.\n\nMaybe \"NSA: Software Memory Safety\" page? https://www.nsa.gov/Press-Room/News-Highlights/Article/Article/3148990/nsa-releases-guidance-on-software-memory-safety/ maybe. Not empirical.\n\nCould answer with CWE pages and CISA roadmap. But query specifically \"empirical study\"; maybe not.\n\nNeed maybe name \"An Empirical Study of Memory Safety Bugs in C and C++\" page. Let's try recall exact titles/URLs from arXiv.\n\nI remember a paper: \"Memory Safety Bugs in C/C++: An Empirical Study\" maybe arXiv:2308.??? There is \"An Empirical Study of Memory Safety Bugs in C/C++\" by \"Zhenpeng Chen, Jie Zhang, Xuanzhe Liu\" maybe in",
+      "time": "2026-12-27T23:01:32.44182183-03:00",
+      "sub_id": "f3",
+      "part": "Broader CVE breakdown"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:33.144815053-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:11"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " includes C/C++ only. \"Vul4J\" is Java but not memory safety.\n\nThere's \"CWE-119\" statistics.\n\nAlternatively, the study might be \"Memory safety vulnerabilities in Python: many Python CVEs are due to using ctypes / C extensions\". Not sure.\n\nGiven uncertainty, best to name:\n- ZDNet article on Microsoft 70% (adds evidence for context).\n- CWE Top 25 2024 page (memory safety weaknesses dominate).\n- Maybe a GitHub/blog: \"Rust in Android\"? tried. \"Google: Android memory safety vulnerabilities dropped from 76% to 24%\" — the blog tried. Maybe \"Android Developers Blog: Rust in Android\" different.\n\nAnother confident page: \"Chromium Security: Memory safety\" is tried; maybe \"Chromium docs: Rust",
+      "time": "2026-12-27T23:01:33.144818239-03:00",
+      "sub_id": "f2",
+      "part": "Non-C/C++ counterexamples"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:33.480228767-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:11"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " \"arXiv:2308.08985\"? Not confident. Don't invent.\n\nCould use \"Semantic Scholar\" page? Need exact URL? No.\n\nMaybe \"ACM Digital Library\" DOI page? Need DOI. Not.\n\nKnown paper \"A Study of Memory Safety Bugs in Android\" maybe DOI 10.1145/3576915.3623120? No.\n\nCould name \"USENIX Security 2024: An Empirical Study of Memory Safety Bugs\" maybe URL https://www.usenix.org/conference/usenixsecurity24/presentation/... Need exact presentation name. Not confident.\n\nAlternative: \"Google's memory safety\" blog posts. Known exact URLs:\n- https://security.googleblog.com/2022/12/memory-safe",
+      "time": "2026-12-27T23:01:33.480231563-03:00",
+      "sub_id": "f3",
+      "part": "Broader CVE breakdown"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:34.32853194-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:12"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "\" page? https://chromium.googlesource.com/chromium/src/+/main/docs/rust.md — not sure.\n\nCould name the \"NSA Software Memory Safety\" PDF? CISA tried, but NSA URL differs; it's a different page on a different site. The query names no sites. It does add evidence about memory safety. But maybe not Java/Python.\n\nHmm, perhaps a study specifically: \"Memory safety vulnerabilities constitute X% of vulnerabilities in Java libraries\"? There's \"A Study of Security Vulnerabilities in Java Libraries\" ... maybe \"A Study of Vulnerabilities in Java packages\" — not memory safety.\n\nI recall a paper: \"Do Memory-Safe Languages Prevent Memory Safety Bugs? An Empirical Study\" maybe 2024 by \"Rigger et al.\"? Manuel Rigger works on testing compilers (",
+      "time": "2026-12-27T23:01:34.328535847-03:00",
+      "sub_id": "f2",
+      "part": "Non-C/C++ counterexamples"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:34.485175363-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:12"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "-languages-in-android.html? Maybe \"Memory safe languages in Android 13\"?\nActually Google Security Blog has \"Memory Safe Languages in Android 13\" maybe at https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html. I recall article: \"Memory Safe Languages in Android 13\" published Dec 2022? It says Android 13 has 21% memory safety vulnerabilities? Let's recall. There is a Google Security Blog post \"Memory Safe Languages in Android 13\" by Jeffrey Vander Stoep, Dec 1, 2022. URL likely https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html. It discusses memory safety vulnerability percentage dropped from 76% in 2019 to 35% in 2022? This is highly relevant and not in list (they have Rust in Android platform 2021 and eliminating memory safety 2024). Could name this. Need exact URL confidence: Google blog URLs often use /YYYY/MM/slug.html. Slug \"memory-safe-languages-in-android-13\" yes. I think exists. Content: Android memory safety vulnerabilities percentage over time and Rust adoption. Good.\n\nAnother Google blog: \"E",
+      "time": "2026-12-27T23:01:34.485178408-03:00",
+      "sub_id": "f3",
+      "part": "Broader CVE breakdown"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:34.965220099-03:00",
+      "url": "https://www.zdnet.com/article/microsoft-70-percent-of-all-security-bugs-are-memory-safety-issues/",
+      "sub_id": "f1",
+      "line": "✓ www.zdnet.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:34.965223115-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Microsoft: 70 percent of all security bugs are memory safety issues - ZDNET",
+      "time": "2026-12-27T23:01:34.965223245-03:00",
+      "url": "https://www.zdnet.com/article/microsoft-70-percent-of-all-security-bugs-are-memory-safety-issues/",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:34.965223355-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:34.965224818-03:00",
+      "url": "https://media.defense.gov/2022/Nov/10/2003112742/-1/-1/0/CSI_SOFTWARE_MEMORY_SAFETY.PDF",
+      "sub_id": "f1",
+      "line": "✓ media.defense.gov 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:34.96522577-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "National Security Agency | Cybersecurity Information Sheet",
+      "time": "2026-12-27T23:01:34.96522586-03:00",
+      "url": "https://media.defense.gov/2022/Nov/10/2003112742/-1/-1/0/CSI_SOFTWARE_MEMORY_SAFETY.PDF",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:34.96522596-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:34.965227032-03:00",
+      "sub_id": "f1",
+      "line": "complete"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:35.389074256-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:13"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "Java, Python, C). E.g., \"Finding Broken Linux...\" no. There's a paper \"Memory Safety Bugs in ... \" Hmm.\n\nAlso \"The Rust Foundation's 'State of Rust'\"? no.\n\nMaybe \"Google's 2024 study: 'memory safety in Java and Python'\"? Not that I recall.\n\nWhat about \"Dependency\" studies: \"Endor Labs / Snyk: 60% of vulnerabilities ...\" Hmm.\n\nI think answer with three:\n1. ZDNet Microsoft 70 percent.\n2. CWE Top 25 2024.\n3. Maybe \"Wikipedia: Memory safety\" tried. Alternative: \"Microsoft's 'A proactive approach' blog\" tried. Alternative: \"CISA 'The Case for Memory Safe Roadmaps'\" — but CISA site is in the tried list; the instruction says other pages on same sites count. That PDF page: https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf — I believe that exists (Dec 2023). That's a CISA page not in the list. Good.\n\nAlso could include the NSA PDF: https://media.defense.gov/2022",
+      "time": "2026-12-27T23:01:35.389076441-03:00",
+      "sub_id": "f2",
+      "part": "Non-C/C++ counterexamples"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:35.507658849-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:13"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "liminating Memory Safety Vulnerabilities at the Source\" already. \"Rust in Android platform\" already. \"Memory Safe Languages in Android 13\" not in list. Great.\n\nAnother page: \"Android 14 memory safety\" maybe \"Memory Safe Languages in Android 14\"? Not sure.\n\nMicrosoft MSRC blog: \"We need a safer systems programming language\" already. \"A proactive approach...\" already. Other MSRC: \"Memory safety: A proactive approach\" no. Maybe \"Microsoft's memory safety journey\" not.\n\nCould name \"CISA The Case for Memory Safe Roadmaps\" as third. It likely exists. Content: guidance for memory safety roadmaps, cites vulnerability data. But not empirical across languages. Could be okay.\n\nNeed exact URL for CISA page: https://www.cisa.gov/resources-tools/resources/case-memory-safe-roadmaps. I think yes. There is a CISA resource \"The Case for Memory Safe Roadmaps: Why Both C-Suite Executives and Technical Experts Need to Take Memory Safe Coding Seriously\" published Dec 2023. URL maybe https://www.cisa.gov/resources-tools/resources/case-memory-safe-roadmaps. Good",
+      "time": "2026-12-27T23:01:35.507660963-03:00",
+      "sub_id": "f3",
+      "part": "Broader CVE breakdown"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:36.394923781-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:14"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "/Nov/10/2003112742/-1/-1/0/CSI_SOFTWARE_MEMORY_SAFETY.PDF — I'm fairly confident of that URL.\n\nMaybe the \"Java/Python\" angle: There's the \"Cloud Native Computing Foundation\"? Hmm.\n\nAnother known page: \"The White House ONCD report\" tried. \"Google's 2025 blog: 'Rust in Android: memory safety'\".\n\nLet me also consider \"Slashdot/ZDNet\" for the \"chromium 70%\".\n\nI'll go with:\n1. ZDNet Microsoft 70% article.\n2. CWE Top 25 2024.\n3. NSA Software Memory Safety PDF (or CISA roadmap PDF). CISA roadmap is stronger for \"memory safety\" policy. I'll pick the CISA PDF.\n\nMaybe include a 2025 CWE Top 25? I'm not confident about exact URL for 2025: https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html — plausibly exists since pattern is consistent (2024, 2023, 2022...). But if 2025 was released (it's typically released",
+      "time": "2026-12-27T23:01:36.394927027-03:00",
+      "sub_id": "f2",
+      "part": "Non-C/C++ counterexamples"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:36.51251522-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:14"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": ".\n\nCould also name \"CWE-119\" but less relevant. Third maybe \"CWE Top 25 2024\" to show memory safety weaknesses prevalence. But query empirical study. Hmm.\n\nNeed maybe include \"Memory Safe Languages in Android 13\" and \"The Case for Memory Safe Roadmaps\" and maybe \"CWE Top 25\". But final JSON.\n\nNeed ensure no other text. Use exact JSON. \"content\" describes relevance from memory, not quote. Good.\n\nCould include only two findings to avoid uncertain third. But user says up to three; fewer okay. Need \"Most of what you name must be pages not in list\" - both not in list. Good.\n\nLet's craft:\n1 title \"Memory Safe Languages in Android 13\" content \"Google Security Blog post reporting Android memory-safety vulnerability share over time and Rust adoption; relevant empirical evidence on memory safety as CVE root cause.\" URL https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+      "time": "2026-12-27T23:01:36.512517995-03:00",
+      "sub_id": "f3",
+      "part": "Broader CVE breakdown"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:36.682070885-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — 0 URLs · 0:14"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:37.380182912-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — 0 URLs · 0:15"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " in Nov/Dec? Actually CWE Top 25 released annually around... 2024 was released Nov 2024? 2023 in Dec?). Risky. Use 2024 which I'm confident about.",
+      "time": "2026-12-27T23:01:37.449978763-03:00",
+      "sub_id": "f2",
+      "part": "Non-C/C++ counterexamples"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "\n2 title \"The Case for Memory Safe Roadmaps\" content \"CISA resource arguing for memory-safe roadmaps and summarizing memory safety vulnerability data; relevant policy/evidence context.\" URL https://www.cisa.gov/resources-tools/resources/case-memory-safe-roadmaps\n3 maybe \"CWE Top 25 Most Dangerous Software Weaknesses\" content \"CWE ranking including out-of-bounds write and related memory-safety weaknesses; useful for CVE root-cause weakness categories.\" URL https://cwe.mitre.org/top25/archive/2024/2024_cwe_top25.html\n\nNeed check if CWE top25 URL exact. I think archive URL pattern: https://cwe.mitre.org/top25/archive/2024/2024_cwe_top25.html. Yes likely. But is it empirical study? It is ranking. Could be okay. However maybe not best. Maybe use \"CWE-119\" page? Top25 more relevant.\n\nCould there be issue \"CWE Top 25\" page not empirical across languages. But it adds evidence. Fine.\n\nNeed final exactly JSON. Ensure no markdown.",
+      "time": "2026-12-27T23:01:37.533766857-03:00",
+      "sub_id": "f3",
+      "part": "Broader CVE breakdown"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:37.706793838-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — 2 URLs (+2 in 1s) · 0:15"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T23:01:38.022037831-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:38.022065824-03:00",
+      "url": "https://cwe.mitre.org/top25/archive/2024/2024_cwe_top25.html",
+      "sub_id": "f3",
+      "line": "read cwe.mitre.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:38.022156096-03:00",
+      "url": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+      "sub_id": "f3",
+      "line": "read security.googleblog.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:38.02217358-03:00",
+      "url": "https://www.cisa.gov/resources-tools/resources/case-memory-safe-roadmaps",
+      "sub_id": "f3",
+      "line": "read www.cisa.gov"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 2 URLs",
+      "time": "2026-12-27T23:01:38.082322572-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:38.082355915-03:00",
+      "url": "https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf",
+      "sub_id": "f2",
+      "line": "read www.cisa.gov"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:38.082394694-03:00",
+      "url": "https://cwe.mitre.org/top25/archive/2024/2024_cwe_top25.html",
+      "sub_id": "f2",
+      "line": "read cwe.mitre.org"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.3027476-03:00",
+      "url": "https://www.zdnet.com/article/microsoft-70-percent-of-all-security-bugs-are-memory-safety-issues/",
+      "sub_id": "f2",
+      "line": "= www.zdnet.com already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.302753131-03:00",
+      "url": "https://cwe.mitre.org/top25/archive/2024/2024_cwe_top25.html",
+      "sub_id": "f2",
+      "line": "✓ cwe.mitre.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.302755195-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "CWE - \nCWE Top 25 Most Dangerous Software Weaknesses – 2024",
+      "time": "2026-12-27T23:01:41.302755315-03:00",
+      "url": "https://cwe.mitre.org/top25/archive/2024/2024_cwe_top25.html",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.302755435-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.302756768-03:00",
+      "url": "https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf",
+      "sub_id": "f2",
+      "line": "✓ www.cisa.gov 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.302759593-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "The Case for Memory Safe Roadmaps",
+      "time": "2026-12-27T23:01:41.302759683-03:00",
+      "url": "https://www.cisa.gov/sites/default/files/2023-12/The-Case-for-Memory-Safe-Roadmaps-508c.pdf",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.302760114-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.302778008-03:00",
+      "sub_id": "f2",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.519946358-03:00",
+      "url": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+      "sub_id": "f3",
+      "line": "✓ security.googleblog.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.519950566-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Google Online Security Blog: Memory Safe Languages in Android 13",
+      "time": "2026-12-27T23:01:41.519950856-03:00",
+      "url": "https://security.googleblog.com/2022/12/memory-safe-languages-in-android-13.html",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.519951027-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.51995253-03:00",
+      "url": "https://www.cisa.gov/resources-tools/resources/case-memory-safe-roadmaps",
+      "sub_id": "f3",
+      "line": "✓ www.cisa.gov 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.519953742-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "The Case for Memory Safe Roadmaps | CISA",
+      "time": "2026-12-27T23:01:41.519987195-03:00",
+      "url": "https://www.cisa.gov/resources-tools/resources/case-memory-safe-roadmaps",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.519987276-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.519988187-03:00",
+      "url": "https://cwe.mitre.org/top25/archive/2024/2024_cwe_top25.html",
+      "sub_id": "f3",
+      "line": "✓ cwe.mitre.org 200 OK"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.519990662-03:00",
+      "url": "https://cwe.mitre.org/top25/archive/2024/2024_cwe_top25.html",
+      "sub_id": "f3",
+      "line": "= cwe.mitre.org already cited"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:01:41.519993728-03:00",
+      "sub_id": "f3",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Analyze",
+      "detail": "Synthesizing findings into an answer",
+      "time": "2026-12-27T23:01:41.520082977-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "16 claims, 0 recommendations, 3 conclusions, confidence high; 4 gaps left open",
+      "time": "2026-12-27T23:03:39.168150072-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Verifying claims against sources",
+      "time": "2026-12-27T23:03:39.168151234-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "checking 16 claims and 3 recommendations and conclusions in 4 calls at once",
+      "time": "2026-12-27T23:03:39.193907434-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T23:03:39.193908897-03:00",
+      "part": "claims c12-c8",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 9
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T23:03:39.193909518-03:00",
+      "part": "claims c2-c6",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 7
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T23:03:39.193909598-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 16
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T23:03:39.193909848-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T23:03:45.466946027-03:00",
+      "part": "claims c12-c8",
+      "call": {
+        "state": "done",
+        "judged": 9,
+        "asked": 9
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T23:03:47.908745817-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "done",
+        "judged": 3,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T23:03:52.165051834-03:00",
+      "part": "claims c2-c6",
+      "call": {
+        "state": "done",
+        "judged": 7,
+        "asked": 7
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T23:04:04.973576386-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "done",
+        "asked": 16
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "15 of 16 claims supported (1 with no located quote); 2 of 3 recommendations and conclusions approved",
+      "time": "2026-12-27T23:04:05.012514427-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "re-checking 1 supported claim whose quote was not located verbatim",
+      "time": "2026-12-27T23:04:05.012519937-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "15 of 16 claims supported (1 with no located quote); 2 of 3 recommendations and conclusions approved",
+      "time": "2026-12-27T23:04:21.462579614-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Revising 1 statements the check did not approve",
+      "time": "2026-12-27T23:04:21.462585685-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "1 of 1 revisions approved",
+      "time": "2026-12-27T23:04:25.431304221-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Summarize",
+      "detail": "Writing the report",
+      "time": "2026-12-27T23:04:25.431747623-03:00"
+    },
+    {
+      "type": "report",
+      "phase": "Report",
+      "detail": "Research complete",
+      "time": "2026-12-27T23:04:47.499766267-03:00"
+    }
+  ]
+}

@@ -112,6 +112,12 @@ func TestExampleMetadataFitsASearchResult(t *testing.T) {
 			t.Errorf("%s: description is %d characters", e.slug, n)
 		}
 	}
+	if n := len([]rune(evalTestHeadTitle)); n > 60 {
+		t.Errorf("%s: title is %d characters", evalTestURL, n)
+	}
+	if n := len([]rune(evalTestDesc)); n > 155 {
+		t.Errorf("%s: description is %d characters", evalTestURL, n)
+	}
 }
 
 func TestReleaseVersionPrefersTheWorkflows(t *testing.T) {
@@ -257,41 +263,146 @@ func TestExampleDownloadsAgree(t *testing.T) {
 	if got := slices.Sorted(maps.Keys(fields["moe"])); !slices.Equal(got, want) {
 		t.Errorf("moe fields = %v, want %v", got, want)
 	}
-	// The real-catch sample keeps the original run JSON intact, including pages and timeline.
-	for _, keep := range []string{"pages", "timeline"} {
-		if _, ok := fields["copilot-55-percent"][keep]; !ok {
-			t.Errorf("copilot-55-percent report.json missing %q", keep)
+	// Full scraped page text is stripped from every published run JSON.
+	for _, slug := range []string{"copilot-55-percent", "moe", "gpt4-bar-exam"} {
+		if _, hasPages := fields[slug]["pages"]; hasPages {
+			t.Errorf("%s report.json still contains full page text (pages)", slug)
+		}
+	}
+	if _, ok := fields["copilot-55-percent"]["timeline"]; !ok {
+		t.Error("copilot-55-percent report.json missing timeline")
+	}
+	for _, r := range evalRuns {
+		got := map[string]json.RawMessage{}
+		if err := json.Unmarshal([]byte(read("site/eval/runs/"+r.file)), &got); err != nil {
+			t.Fatalf("%s: %v", r.file, err)
+		}
+		if _, hasPages := got["pages"]; hasPages {
+			t.Errorf("site/eval/runs/%s still contains full page text (pages)", r.file)
 		}
 	}
 }
 
-// TestCaughtClaimShowsRequiredOrder pins that a claim-level catch renders in
-// the exact order: claim, verdict, source passage, why wrong, final answer.
-func TestCaughtClaimShowsRequiredOrder(t *testing.T) {
+// TestMissedFailureShowsPrimaryPaper pins that the Copilot sample is labeled as
+// a known failure ("What the fact-check missed"), links the primary paper and
+// the 20-run test, and carries no "real catch" wording.
+func TestMissedFailureShowsPrimaryPaper(t *testing.T) {
 	t.Chdir("../..")
 	s, _, _, err := loadSample(examples[0])
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := s.caughtSection(examples[0])
-	markers := []string{
-		"10 public test runs",
-		"5 real catches and 3 false alarms",
-		"<strong>Claim:</strong>",
-		"<strong>Verdict:</strong> <code>disputed</code>",
-		"<strong>Exact source passage:</strong>",
-		"we recruited 243 developers",
-		"<strong>Why the claim was wrong:</strong>",
-		"<strong>What the final answer said instead:</strong>",
+	for _, want := range []string{
+		"What the fact-check missed",
+		"https://demirermert.github.io/Papers/Demirer_AI_productivity.pdf",
+		evalTestURL,
 		"Blocked conclusion 1",
-	}
-	pos := -1
-	for _, m := range markers {
-		idx := strings.Index(got, m)
-		if idx <= pos {
-			t.Errorf("marker %q missing or out of order (at %d after %d)", m, idx, pos)
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in copilot section", want)
 		}
-		pos = idx
+	}
+	for _, bad := range []string{"real catch", "5 real catches", "3 false alarms"} {
+		if strings.Contains(strings.ToLower(got), bad) {
+			t.Errorf("copilot section still contains %q", bad)
+		}
+	}
+}
+
+func TestRoundPct(t *testing.T) {
+	for _, tc := range [][3]int{{16, 23, 70}, {17, 28, 61}, {17, 24, 71}, {0, 28, 0}, {0, 0, 0}} {
+		if got := roundPct(tc[0], tc[1]); got != tc[2] {
+			t.Errorf("roundPct(%d, %d) = %d, want %d", tc[0], tc[1], got, tc[2])
+		}
+	}
+}
+
+// TestEvalTestTotalsAndCases pins the computed counts across all 20 runs and
+// 28 flagged items, the correction notice, and the SQLite and IARC walkthroughs.
+func TestEvalTestTotalsAndCases(t *testing.T) {
+	t.Chdir("../..")
+	c := computeEvalCounts()
+	want := evalCounts{runs: 20, total: 28, real: 0, minor: 7, unclear: 4, falseAlarms: 17}
+	if c != want {
+		t.Fatalf("eval counts = %+v, want %+v", c, want)
+	}
+	runs, err := loadEvalRuns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := renderFlaggedTable(runs); err != nil {
+		t.Fatal(err)
+	}
+	worse := renderWorseCases(runs)
+	for _, s := range []string{
+		"In at least four runs (B1-Q7, B2-Q1, B2-Q2 and B2-Q8)",
+		"two clearest examples",
+		"SQLite defaults",
+		"b2-q08.json",
+		"IARC processed meat risk",
+		"b2-q01.json",
+		"A secondary commentary",
+		"Some parts of the question remain unresolved",
+	} {
+		if !strings.Contains(worse, s) {
+			t.Errorf("worse cases missing %q", s)
+		}
+	}
+}
+
+// TestEvalItemsCoverEveryFlaggedItemInThe20Runs scans all 20 saved run JSONs
+// for every non-supported claim (by governed claim status or raw checker
+// verdict) and every blocked conclusion or recommendation, failing if any is
+// missing from evalItems or if evalItems lists an item not in the JSONs.
+func TestEvalItemsCoverEveryFlaggedItemInThe20Runs(t *testing.T) {
+	t.Chdir("../..")
+	runs, err := loadEvalRuns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]bool{}
+	for _, it := range evalItems {
+		k := it.runID + " " + it.kind + " " + it.itemID
+		if listed[k] {
+			t.Errorf("duplicate evalItem %q", k)
+		}
+		listed[k] = true
+	}
+	found := flaggedKeysInRuns(runs)
+	for k := range found {
+		if !listed[k] {
+			t.Errorf("missing from evalItems: %s", k)
+		}
+	}
+	for k := range listed {
+		if !found[k] {
+			t.Errorf("evalItems lists %q, which is not flagged in the 20 JSONs", k)
+		}
+	}
+}
+
+func flaggedKeysInRuns(runs map[string]evalRunData) map[string]bool {
+	found := map[string]bool{}
+	for _, m := range evalRuns {
+		r := runs[m.id]
+		for _, cl := range r.sample.Analysis.Claims {
+			v := r.verds[cl.ID]
+			if cl.Status != "supported" || (v.Status != "" && v.Status != "supported") {
+				found[m.id+" claim "+cl.ID] = true
+			}
+		}
+		collectBlockedKeys(found, m.id, "conclusion", "k", r.sample.Analysis.Conclusions)
+		collectBlockedKeys(found, m.id, "recommendation", "r", r.sample.Analysis.Recommendations)
+	}
+	return found
+}
+
+func collectBlockedKeys(out map[string]bool, runID, kind, prefix string, list []conclusion) {
+	for i, c := range list {
+		if c.Blocked != "" {
+			out[fmt.Sprintf("%s %s %s%d", runID, kind, prefix, i+1)] = true
+		}
 	}
 }
 
@@ -364,7 +475,7 @@ func TestReportArticleJSONLD(t *testing.T) {
 		"gpt4-bar-exam":      "2026-12-22T02:21:26-03:00",
 	}
 	wantModified := map[string]string{
-		"copilot-55-percent": "2026-12-27",
+		"copilot-55-percent": "2026-12-28",
 		"moe":                "2026-12-27",
 		"gpt4-bar-exam":      "2026-12-27",
 	}

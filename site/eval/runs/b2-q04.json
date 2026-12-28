@@ -1,0 +1,2124 @@
+{
+  "version": "1",
+  "question": "When did HTTP/3 become an official IETF RFC, which transport protocol does it use, and what RFC defines QUIC?",
+  "title": "HTTP/3 RFC, QUIC Transport, and RFC 9000",
+  "timestamp": "2026-12-28T01:01:37.367428188-03:00",
+  "depth": "standard",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "provider": "openrouter.ai",
+  "served_by": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "confidence": "high",
+  "tokens": 113751,
+  "cost_usd": 0.00420654,
+  "sources": 12,
+  "executive_summary": "- HTTP/3 became an official IETF RFC in June 2022 as RFC 9114, an IETF Standards Track (Proposed Standard) document; Wikipedia gives the exact date as 6 June 2022.\n- HTTP/3 uses QUIC instead of TCP as its transport protocol, with HTTP/3 requests carried on QUIC streams, and QUIC packets are encapsulated in UDP datagrams.\n- The core QUIC protocol, version 1, is defined by RFC 9000, 'QUIC: A UDP-Based Multiplexed and Secure Transport', dated May 2021 as an IETF Proposed Standard.",
+  "report": "## Answer\n\n- HTTP/3 became an official IETF RFC in June 2022 as RFC 9114, an IETF Standards Track (Proposed Standard) document; Wikipedia gives the exact date as 6 June 2022.\n- HTTP/3 uses QUIC instead of TCP as its transport protocol, with HTTP/3 requests carried on QUIC streams, and QUIC packets are encapsulated in UDP datagrams.\n- The core QUIC protocol, version 1, is defined by RFC 9000, 'QUIC: A UDP-Based Multiplexed and Secure Transport', dated May 2021 as an IETF Proposed Standard.\n\n## How the three specifications fit together\n\nHTTP/3 does not describe a transport of its own. It is the application protocol layered on QUIC, which in turn is carried inside UDP datagrams. RFC 9114 specifies that a client sends an HTTP request on a \"request stream\", which is a client-initiated bidirectional QUIC stream, so the HTTP message framing sits directly on QUIC's stream abstraction ([RFC 9114](https://datatracker.ietf.org/doc/html/rfc9114)). QUIC is a multiplexed transport protocol built on UDP ([Wikipedia](https://en.wikipedia.org/wiki/HTTP/3), [F5](https://www.f5.com/glossary/quic-http3)), and its own terms section fixes the encapsulation: one or more QUIC packets can be encapsulated in a single UDP datagram, which is in turn encapsulated in an IP packet ([RFC 9000](https://tzi.de/~cabo/rfc9000.pdf)). Earlier HTTP versions relied on TCP; HTTP/3 replaces that with QUIC ([Wikipedia](https://en.wikipedia.org/wiki/HTTP/3), [HAProxy](https://www.haproxy.com/glossary/what-is-http3)).\n\nThat layering is why the answer involves two documents published a year apart:\n\n| Document | RFC | Date | IETF status | What it specifies |\n| --- | --- | --- | --- | --- |\n| QUIC version 1 | RFC 9000 | May 2021 | Proposed Standard | Core QUIC transport: streams, connections, packets and frames |\n| HTTP/3 | RFC 9114 | June 2022 (6 June per Wikipedia) | Standards Track | HTTP message framing over QUIC request streams |\n\n## QUIC was standardized first\n\nThe transport specification preceded the application one. RFC 9000, \"QUIC: A UDP-Based Multiplexed and Secure Transport\", is dated May 2021, edited by J. Iyengar and M. Thomson, and is an IETF-stream Proposed Standard that began as the QUIC working group's draft-ietf-quic-transport ([Datatracker](https://datatracker.ietf.org/doc/rfc9000/), [QUIC WG](https://datatracker.ietf.org/wg/quic/)). Its Section 1 states that it defines version 1 of QUIC and describes the protocol as a secure, general-purpose, connection-oriented transport ([RFC 9000](https://datatracker.ietf.org/doc/rfc9000/)). It is the core document; the same May 2021 batch included companions on version-independent invariants ([RFC 8999](https://datatracker.ietf.org/wg/quic/)), TLS integration ([RFC 9001](https://datatracker.ietf.org/wg/quic/)) and loss detection and congestion control ([RFC 9002](https://datatracker.ietf.org/wg/quic/)), which Wikipedia likewise lists as supporting the standardized QUIC ([Wikipedia](https://en.wikipedia.org/wiki/QUIC)).\n\n## HTTP/3 followed in June 2022\n\nRFC 9114 is dated June 2022 on its IETF Datatracker record ([Datatracker](https://datatracker.ietf.org/doc/html/rfc9114)), and the QUIC working group's document list gives it the same 2022-06 date as a Proposed Standard ([QUIC WG](https://datatracker.ietf.org/wg/quic/)). Its status boilerplate describes it as an Internet Standards Track document, a product of the IETF that represents IETF community consensus and was approved for publication by the IESG ([RFC 9114](https://datatracker.ietf.org/doc/html/rfc9114)). Wikipedia's history section gives the day as 6 June 2022 and the status as Proposed Standard ([Wikipedia](https://en.wikipedia.org/wiki/HTTP/3)).\n\nHTTP/3 was specified against the already-published QUIC: its infobox notes that it uses the completed QUIC protocol described in RFC 9000 and related RFCs such as RFC 9001 ([Wikipedia](https://en.wikipedia.org/wiki/HTTP/3)). The field compression scheme built for it, QPACK, also appeared in June 2022 as RFC 9204 ([QUIC WG](https://datatracker.ietf.org/wg/quic/)). The core QUIC specification was later supplemented, not replaced, by QUIC version 2, RFC 9369 of May 2023, which Wikipedia describes as functionally identical to version 1 but using different wire-format values, with the stated purpose of combating protocol ossification and exercising version negotiation; it is not intended to replace version 1 ([Wikipedia](https://en.wikipedia.org/wiki/QUIC), [QUIC WG](https://datatracker.ietf.org/wg/quic/)). One terminology point worth keeping: RFC 9000 states that QUIC is a name, not an acronym, and Wikipedia records that although the name began as \"Quick UDP Internet Connections\", the IETF's use is simply the protocol's name ([RFC 9000](https://tzi.de/~cabo/rfc9000.pdf), [Wikipedia](https://en.wikipedia.org/wiki/QUIC)).\n\n## Limits\n\nThe month and year of HTTP/3's publication are fixed by the IETF's own record. The exact day, 6 June 2022, comes from Wikipedia's account rather than from the IETF Datatracker record for RFC 9114, which gives only the month; a direct rfc-editor.org publication record would settle the day.",
+  "pdf_pages": 2,
+  "replay": false,
+  "analysis": {
+    "answer": "HTTP/3 became an official IETF RFC in June 2022 as RFC 9114 ('HTTP/3'), a Standards Track / Proposed Standard document (Wikipedia and a 2022 Keysight blog give the exact date as 6 June 2022). It uses QUIC as its transport protocol instead of TCP, and QUIC itself is a multiplexed, encrypted transport built on UDP. The core QUIC protocol (QUIC version 1) is defined by RFC 9000, 'QUIC: A UDP-Based Multiplexed and Secure Transport', dated May 2021, a Proposed Standard on the IETF stream; RFC 8999, 9001 and 9002 support it, and QUIC version 2 was later published as RFC 9369 (May 2023).",
+    "topics": null,
+    "gaps": [
+      "The IETF Datatracker record for RFC 9114 is shown only to the month (June 2022); the exact day (6 June 2022) rests on Wikipedia and an unread Keysight snippet, so the day is stated as Wikipedia's date rather than confirmed against the rfc-editor publication record. This does not affect the month/year answer or the other two parts."
+    ],
+    "confidence": "high",
+    "follow_up": [
+      "rfc-editor RFC 9114 HTTP/3 publication date June 2022",
+      "rfc-editor.org info rfc9000 publication date May 2021 proposed standard"
+    ],
+    "follow_up_names": {
+      "rfc-editor RFC 9114 HTTP/3 publication date June 2022": "RFC 9114 exact publication date",
+      "rfc-editor.org info rfc9000 publication date May 2021 proposed standard": "RFC 9000 publication record"
+    },
+    "interpretation": "The question has three parts: (1) the date HTTP/3 became an IETF RFC, (2) the transport protocol HTTP/3 uses, and (3) the RFC that defines QUIC. 'Official IETF RFC' is read as an RFC published on the IETF stream; HTTP/3's defining RFC and QUIC's defining RFC are read as the base specifications (RFC 9114 and RFC 9000), with related RFCs (e.g., 9001, 9002, 8999, and version-2 RFC 9369) mentioned as companions rather than the defining document.",
+    "claims": [
+      {
+        "id": "c1",
+        "claim": "The IETF Datatracker record for RFC 9114, titled 'HTTP/3', gives its date as June 2022.",
+        "option": "HTTP/3 (RFC 9114)",
+        "criterion": "publication date",
+        "scope": "IETF Datatracker RFC record",
+        "sources": [
+          "https://datatracker.ietf.org/doc/html/rfc9114"
+        ],
+        "refs": [
+          "2.3",
+          "2.17",
+          "2.18"
+        ],
+        "status": "supported",
+        "note": "The Datatracker RFC 9114 page table row identifies RFC 9114 as HTTP/3 and gives June 2022."
+      },
+      {
+        "id": "c2",
+        "claim": "RFC 9114 is an Internet Standards Track document, of the type Standards Track on the IETF stream.",
+        "option": "HTTP/3 (RFC 9114)",
+        "criterion": "standards status",
+        "scope": "RFC 9114 as published",
+        "sources": [
+          "https://datatracker.ietf.org/doc/html/rfc9114"
+        ],
+        "refs": [
+          "2.3",
+          "2.24"
+        ],
+        "status": "supported",
+        "note": "The document states it is an Internet Standards Track document, and its Stream field is the Internet Engineering Task Force (IETF)."
+      },
+      {
+        "id": "c3",
+        "claim": "RFC 9114 is a product of the IETF, represents IETF community consensus, and was approved for publication by the IESG.",
+        "option": "HTTP/3 (RFC 9114)",
+        "criterion": "publisher and approval",
+        "scope": "RFC 9114 as published",
+        "sources": [
+          "https://datatracker.ietf.org/doc/html/rfc9114"
+        ],
+        "refs": [
+          "2.25"
+        ],
+        "status": "supported",
+        "note": "The RFC boilerplate states the IETF product, IETF community consensus, and IESG approval elements of the claim."
+      },
+      {
+        "id": "c4",
+        "claim": "Wikipedia states that on 6 June 2022 the IETF published HTTP/3 as a Proposed Standard in RFC 9114.",
+        "option": "HTTP/3 (RFC 9114)",
+        "criterion": "exact publication date and status",
+        "scope": "Wikipedia article 'HTTP/3', citing RFC 9114",
+        "sources": [
+          "https://en.wikipedia.org/wiki/HTTP/3"
+        ],
+        "refs": [
+          "1.25"
+        ],
+        "status": "supported",
+        "note": "The Wikipedia article states exactly that HTTP/3 was published on 6 June 2022 as a Proposed Standard in RFC 9114, matching the claim's date, status and RFC number."
+      },
+      {
+        "id": "c5",
+        "claim": "HTTP/3 uses QUIC as its transport protocol, unlike earlier HTTP versions which relied on TCP.",
+        "option": "HTTP/3",
+        "criterion": "transport protocol",
+        "scope": "HTTP/3 as specified",
+        "sources": [
+          "https://en.wikipedia.org/wiki/HTTP/3",
+          "https://www.haproxy.com/glossary/what-is-http3"
+        ],
+        "refs": [
+          "1.5",
+          "3.19"
+        ],
+        "status": "supported",
+        "note": "Both sources state HTTP/3 runs over QUIC rather than TCP, and Wikipedia explicitly contrasts it with previous HTTP versions that relied on TCP."
+      },
+      {
+        "id": "c6",
+        "claim": "QUIC is a multiplexed transport protocol built on UDP.",
+        "option": "QUIC",
+        "criterion": "underlying transport",
+        "scope": "IETF QUIC",
+        "sources": [
+          "https://en.wikipedia.org/wiki/HTTP/3",
+          "https://www.f5.com/glossary/quic-http3"
+        ],
+        "refs": [
+          "1.5",
+          "7.4"
+        ],
+        "status": "supported",
+        "note": "Wikipedia describes QUIC as a multiplexed transport protocol built on UDP, and F5 confirms QUIC uses UDP as its transport mechanism."
+      },
+      {
+        "id": "c7",
+        "claim": "RFC 9114 specifies that HTTP/3 requests are sent on request streams that are client-initiated bidirectional QUIC streams, so HTTP/3 message framing runs over QUIC streams.",
+        "option": "HTTP/3",
+        "criterion": "how it runs over QUIC",
+        "scope": "RFC 9114 Section 4.1",
+        "sources": [
+          "https://datatracker.ietf.org/doc/html/rfc9114"
+        ],
+        "refs": [
+          "2.135"
+        ],
+        "status": "supported",
+        "note": "Section 4.1, HTTP Message Framing, states that an HTTP request is sent on a request stream that is a client-initiated bidirectional QUIC stream."
+      },
+      {
+        "id": "c8",
+        "claim": "In QUIC, one or more QUIC packets can be encapsulated in a single UDP datagram, which is in turn encapsulated in an IP packet.",
+        "option": "QUIC",
+        "criterion": "how it runs over UDP",
+        "scope": "RFC 9000 terms and definitions",
+        "sources": [
+          "https://tzi.de/~cabo/rfc9000.pdf"
+        ],
+        "refs": [
+          "11.33",
+          "11.42"
+        ],
+        "status": "supported",
+        "note": "RFC 9000's terminology section states exactly that one or more QUIC packets can be encapsulated in a UDP datagram, which is in turn encapsulated in an IP packet."
+      },
+      {
+        "id": "c9",
+        "claim": "RFC 9000 is titled 'QUIC: A UDP-Based Multiplexed and Secure Transport'.",
+        "option": "QUIC (RFC 9000)",
+        "criterion": "title",
+        "scope": "RFC 9000 as published",
+        "sources": [
+          "https://datatracker.ietf.org/doc/rfc9000/",
+          "https://tzi.de/~cabo/rfc9000.pdf"
+        ],
+        "refs": [
+          "10.2",
+          "10.12",
+          "11.5"
+        ],
+        "status": "supported",
+        "note": "The RFC 9000 page gives the title as QUIC: A UDP-Based Multiplexed and Secure Transport."
+      },
+      {
+        "id": "c10",
+        "claim": "RFC 9000 is dated May 2021, with J. Iyengar and M. Thomson as editors.",
+        "option": "QUIC (RFC 9000)",
+        "criterion": "publication date and editors",
+        "scope": "RFC 9000 as published",
+        "sources": [
+          "https://datatracker.ietf.org/doc/rfc9000/",
+          "https://tzi.de/~cabo/rfc9000.pdf",
+          "https://datatracker.ietf.org/wg/quic/"
+        ],
+        "refs": [
+          "10.7",
+          "10.11",
+          "11.1",
+          "9.12"
+        ],
+        "status": "supported",
+        "note": "The RFC 9000 record gives May 2021 and lists J. Iyengar and M. Thomson as editors."
+      },
+      {
+        "id": "c11",
+        "claim": "RFC 9000 is an IETF-stream RFC of type 'RFC - Proposed Standard', formerly the Internet-Draft draft-ietf-quic-transport from the QUIC working group.",
+        "option": "QUIC (RFC 9000)",
+        "criterion": "standards status and stream",
+        "scope": "RFC 9000 as published",
+        "sources": [
+          "https://datatracker.ietf.org/doc/rfc9000/",
+          "https://datatracker.ietf.org/wg/quic/"
+        ],
+        "refs": [
+          "10.7",
+          "9.12"
+        ],
+        "status": "supported",
+        "note": "The record identifies RFC 9000 as RFC - Proposed Standard on the IETF stream and says it was draft-ietf-quic-transport from the quic WG."
+      },
+      {
+        "id": "c12",
+        "claim": "RFC 9000 defines version 1 of QUIC, described as a secure, general-purpose, connection-oriented transport protocol.",
+        "option": "QUIC (RFC 9000)",
+        "criterion": "what the RFC defines",
+        "scope": "RFC 9000 Section 1",
+        "sources": [
+          "https://datatracker.ietf.org/doc/rfc9000/"
+        ],
+        "refs": [
+          "10.25",
+          "10.26",
+          "10.59"
+        ],
+        "status": "supported",
+        "note": "RFC 9000 defines version 1 of QUIC and describes QUIC as a secure general-purpose transport protocol and a connection-oriented protocol."
+      },
+      {
+        "id": "c13",
+        "claim": "Wikipedia states the IETF standardized QUIC in RFC 9000 in May 2021, supported by RFC 8999, RFC 9001 and RFC 9002.",
+        "option": "QUIC",
+        "criterion": "defining and supporting RFCs",
+        "scope": "Wikipedia article 'QUIC'",
+        "sources": [
+          "https://en.wikipedia.org/wiki/QUIC"
+        ],
+        "refs": [
+          "12.9",
+          "12.4"
+        ],
+        "status": "supported",
+        "note": "The Wikipedia QUIC article states the IETF standardized QUIC in RFC 9000 in May 2021, supported by RFC 8999, 9001 and 9002."
+      },
+      {
+        "id": "c14",
+        "claim": "HTTP/3 uses the completed QUIC protocol described in RFC 9000 and related RFCs such as RFC 9001.",
+        "option": "HTTP/3",
+        "criterion": "supporting QUIC RFCs",
+        "scope": "Wikipedia article 'HTTP/3' infobox",
+        "sources": [
+          "https://en.wikipedia.org/wiki/HTTP/3"
+        ],
+        "refs": [
+          "1.6"
+        ],
+        "status": "supported",
+        "note": "The infobox states that HTTP/3 uses the completed QUIC protocol described in RFC 9000 and related RFCs such as RFC 9001."
+      },
+      {
+        "id": "c15",
+        "claim": "QUIC version 2 was published in May 2023 as RFC 9369; it is functionally identical to QUIC version 1 but uses different wire-format values and is not intended to replace version 1.",
+        "option": "QUIC",
+        "criterion": "later version RFC",
+        "scope": "Wikipedia article 'QUIC'",
+        "sources": [
+          "https://en.wikipedia.org/wiki/QUIC"
+        ],
+        "refs": [
+          "12.42"
+        ],
+        "status": "supported",
+        "note": "The article gives the May 2023 RFC 9369 publication and states version 2 is functionally identical to version 1 with different wire-format values and is not intended to replace version 1."
+      },
+      {
+        "id": "c16",
+        "claim": "Although 'Quick UDP Internet Connections' was the original Google expansion, the IETF's use of QUIC is not an acronym but simply the protocol's name.",
+        "option": "QUIC",
+        "criterion": "naming",
+        "scope": "IETF usage, as stated by Wikipedia and RFC 9000 terms",
+        "sources": [
+          "https://en.wikipedia.org/wiki/QUIC",
+          "https://tzi.de/~cabo/rfc9000.pdf"
+        ],
+        "refs": [
+          "12.6",
+          "11.30"
+        ],
+        "status": "supported",
+        "note": "Wikipedia notes the original proposed acronym expansion and that the IETF's QUIC is simply a name, while RFC 9000 explicitly states QUIC is a name, not an acronym."
+      }
+    ],
+    "conclusions": [
+      {
+        "statement": "HTTP/3 became an official IETF RFC in June 2022 as RFC 9114, an IETF Standards Track (Proposed Standard) document; Wikipedia gives the exact date as 6 June 2022.",
+        "claims": [
+          "c1",
+          "c2",
+          "c3",
+          "c4"
+        ]
+      },
+      {
+        "statement": "HTTP/3 uses QUIC instead of TCP as its transport protocol, with HTTP/3 requests carried on QUIC streams, and QUIC packets are encapsulated in UDP datagrams.",
+        "claims": [
+          "c5",
+          "c6",
+          "c7",
+          "c8"
+        ]
+      },
+      {
+        "statement": "The core QUIC protocol, version 1, is defined by RFC 9000, 'QUIC: A UDP-Based Multiplexed and Secure Transport', dated May 2021 as an IETF Proposed Standard.",
+        "claims": [
+          "c9",
+          "c10",
+          "c11",
+          "c12"
+        ]
+      }
+    ],
+    "conflicts": [
+      {
+        "claims": [
+          "c2",
+          "c11",
+          "c4"
+        ],
+        "resolution": "No real conflict: 'Standards Track' is the RFC stream/category, and 'Proposed Standard' is the status within it.",
+        "why": "The Datatracker record for RFC 9114 calls it a Standards Track document (RFC 9000's record states 'RFC - Proposed Standard'), and Wikipedia's 'Proposed Standard' wording for RFC 9114 is the status within that track, so the two descriptions are consistent."
+      }
+    ],
+    "labels": {
+      "answer": "Answer",
+      "computed": "Key figures",
+      "contradicted": "contradicted",
+      "disputed": "disputed",
+      "does_not_follow": "does not follow from its claims",
+      "figure": "Figure",
+      "formula": "Formula",
+      "inputs": "Inputs",
+      "insufficient": "insufficient",
+      "limits_notice": "Some parts of the question remain unresolved; see the limits below.",
+      "no_approval_evidence": "The sources found do not support a firm answer.",
+      "no_approval_no_sources": "No sources could be found to answer this.",
+      "no_approval_unchecked": "These conclusions could not be checked against the sources.",
+      "no_conclusion": "No conclusion could be drawn from the sources.",
+      "not_established": "Not confirmed by the sources",
+      "not_shown": "Not shown, for want of a confirmed figure",
+      "partial": "partial",
+      "supported_facts": "What the sources do support",
+      "unsourced": "unsourced",
+      "value": "Value"
+    }
+  },
+  "fact_check": {
+    "verified": [
+      {
+        "claim": "The IETF Datatracker record for RFC 9114, titled 'HTTP/3', gives its date as June 2022.",
+        "verified": true,
+        "evidence": "The Datatracker RFC 9114 page table row identifies RFC 9114 as HTTP/3 and gives June 2022."
+      },
+      {
+        "claim": "RFC 9114 is an Internet Standards Track document, of the type Standards Track on the IETF stream.",
+        "verified": true,
+        "evidence": "The document states it is an Internet Standards Track document, and its Stream field is the Internet Engineering Task Force (IETF)."
+      },
+      {
+        "claim": "RFC 9114 is a product of the IETF, represents IETF community consensus, and was approved for publication by the IESG.",
+        "verified": true,
+        "evidence": "The RFC boilerplate states the IETF product, IETF community consensus, and IESG approval elements of the claim."
+      },
+      {
+        "claim": "Wikipedia states that on 6 June 2022 the IETF published HTTP/3 as a Proposed Standard in RFC 9114.",
+        "verified": true,
+        "evidence": "The Wikipedia article states exactly that HTTP/3 was published on 6 June 2022 as a Proposed Standard in RFC 9114, matching the claim's date, status and RFC number."
+      },
+      {
+        "claim": "HTTP/3 uses QUIC as its transport protocol, unlike earlier HTTP versions which relied on TCP.",
+        "verified": true,
+        "evidence": "Both sources state HTTP/3 runs over QUIC rather than TCP, and Wikipedia explicitly contrasts it with previous HTTP versions that relied on TCP."
+      },
+      {
+        "claim": "QUIC is a multiplexed transport protocol built on UDP.",
+        "verified": true,
+        "evidence": "Wikipedia describes QUIC as a multiplexed transport protocol built on UDP, and F5 confirms QUIC uses UDP as its transport mechanism."
+      },
+      {
+        "claim": "RFC 9114 specifies that HTTP/3 requests are sent on request streams that are client-initiated bidirectional QUIC streams, so HTTP/3 message framing runs over QUIC streams.",
+        "verified": true,
+        "evidence": "Section 4.1, HTTP Message Framing, states that an HTTP request is sent on a request stream that is a client-initiated bidirectional QUIC stream."
+      },
+      {
+        "claim": "In QUIC, one or more QUIC packets can be encapsulated in a single UDP datagram, which is in turn encapsulated in an IP packet.",
+        "verified": true,
+        "evidence": "RFC 9000's terminology section states exactly that one or more QUIC packets can be encapsulated in a UDP datagram, which is in turn encapsulated in an IP packet."
+      },
+      {
+        "claim": "RFC 9000 is titled 'QUIC: A UDP-Based Multiplexed and Secure Transport'.",
+        "verified": true,
+        "evidence": "The RFC 9000 page gives the title as QUIC: A UDP-Based Multiplexed and Secure Transport."
+      },
+      {
+        "claim": "RFC 9000 is dated May 2021, with J. Iyengar and M. Thomson as editors.",
+        "verified": true,
+        "evidence": "The RFC 9000 record gives May 2021 and lists J. Iyengar and M. Thomson as editors."
+      },
+      {
+        "claim": "RFC 9000 is an IETF-stream RFC of type 'RFC - Proposed Standard', formerly the Internet-Draft draft-ietf-quic-transport from the QUIC working group.",
+        "verified": true,
+        "evidence": "The record identifies RFC 9000 as RFC - Proposed Standard on the IETF stream and says it was draft-ietf-quic-transport from the quic WG."
+      },
+      {
+        "claim": "RFC 9000 defines version 1 of QUIC, described as a secure, general-purpose, connection-oriented transport protocol.",
+        "verified": true,
+        "evidence": "RFC 9000 defines version 1 of QUIC and describes QUIC as a secure general-purpose transport protocol and a connection-oriented protocol."
+      },
+      {
+        "claim": "Wikipedia states the IETF standardized QUIC in RFC 9000 in May 2021, supported by RFC 8999, RFC 9001 and RFC 9002.",
+        "verified": true,
+        "evidence": "The Wikipedia QUIC article states the IETF standardized QUIC in RFC 9000 in May 2021, supported by RFC 8999, 9001 and 9002."
+      },
+      {
+        "claim": "HTTP/3 uses the completed QUIC protocol described in RFC 9000 and related RFCs such as RFC 9001.",
+        "verified": true,
+        "evidence": "The infobox states that HTTP/3 uses the completed QUIC protocol described in RFC 9000 and related RFCs such as RFC 9001."
+      },
+      {
+        "claim": "QUIC version 2 was published in May 2023 as RFC 9369; it is functionally identical to QUIC version 1 but uses different wire-format values and is not intended to replace version 1.",
+        "verified": true,
+        "evidence": "The article gives the May 2023 RFC 9369 publication and states version 2 is functionally identical to version 1 with different wire-format values and is not intended to replace version 1."
+      },
+      {
+        "claim": "Although 'Quick UDP Internet Connections' was the original Google expansion, the IETF's use of QUIC is not an acronym but simply the protocol's name.",
+        "verified": true,
+        "evidence": "Wikipedia notes the original proposed acronym expansion and that the IETF's QUIC is simply a name, while RFC 9000 explicitly states QUIC is a name, not an acronym."
+      }
+    ],
+    "unverified": null,
+    "contradictions": null,
+    "verdicts": [
+      {
+        "id": "c1",
+        "status": "supported",
+        "reason": "The Datatracker RFC 9114 page table row identifies RFC 9114 as HTTP/3 and gives June 2022.",
+        "evidence": [
+          {
+            "source": "https://datatracker.ietf.org/doc/html/rfc9114",
+            "quote": "| RFC 9114 | HTTP/3 | June 2022 |"
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "status": "supported",
+        "reason": "The document states it is an Internet Standards Track document, and its Stream field is the Internet Engineering Task Force (IETF).",
+        "evidence": [
+          {
+            "source": "https://datatracker.ietf.org/doc/html/rfc9114",
+            "quote": "This is an Internet Standards Track document."
+          },
+          {
+            "source": "https://datatracker.ietf.org/doc/html/rfc9114",
+            "quote": "Stream:\n\nInternet Engineering Task Force (IETF)"
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "status": "supported",
+        "reason": "The RFC boilerplate states the IETF product, IETF community consensus, and IESG approval elements of the claim.",
+        "evidence": [
+          {
+            "source": "https://datatracker.ietf.org/doc/html/rfc9114",
+            "quote": "This document is a product of the Internet Engineering Task Force (IETF)."
+          },
+          {
+            "source": "https://datatracker.ietf.org/doc/html/rfc9114",
+            "quote": "It represents the consensus of the IETF community."
+          },
+          {
+            "source": "https://datatracker.ietf.org/doc/html/rfc9114",
+            "quote": "It has received public review and has been approved for publication by the Internet Engineering Steering Group (IESG)."
+          }
+        ]
+      },
+      {
+        "id": "c7",
+        "status": "supported",
+        "reason": "Section 4.1, HTTP Message Framing, states that an HTTP request is sent on a request stream that is a client-initiated bidirectional QUIC stream.",
+        "evidence": [
+          {
+            "source": "https://datatracker.ietf.org/doc/html/rfc9114",
+            "quote": "A client sends an HTTP request on a request stream, which is a client-initiated bidirectional QUIC stream; see Section 6.1."
+          }
+        ]
+      },
+      {
+        "id": "c9",
+        "status": "supported",
+        "reason": "The RFC 9000 page gives the title as QUIC: A UDP-Based Multiplexed and Secure Transport.",
+        "evidence": [
+          {
+            "source": "https://datatracker.ietf.org/doc/rfc9000/",
+            "quote": "QUIC: A UDP-Based Multiplexed and Secure Transport"
+          }
+        ]
+      },
+      {
+        "id": "c10",
+        "status": "supported",
+        "reason": "The RFC 9000 record gives May 2021 and lists J. Iyengar and M. Thomson as editors.",
+        "evidence": [
+          {
+            "source": "https://datatracker.ietf.org/doc/rfc9000/",
+            "quote": "RFC - Proposed Standard (May 2021)"
+          },
+          {
+            "source": "https://datatracker.ietf.org/doc/rfc9000/",
+            "quote": "J. Iyengar, Ed."
+          },
+          {
+            "source": "https://datatracker.ietf.org/doc/rfc9000/",
+            "quote": "M. Thomson, Ed."
+          }
+        ]
+      },
+      {
+        "id": "c11",
+        "status": "supported",
+        "reason": "The record identifies RFC 9000 as RFC - Proposed Standard on the IETF stream and says it was draft-ietf-quic-transport from the quic WG.",
+        "evidence": [
+          {
+            "source": "https://datatracker.ietf.org/doc/rfc9000/",
+            "quote": "RFC - Proposed Standard (May 2021)"
+          },
+          {
+            "source": "https://datatracker.ietf.org/doc/rfc9000/",
+            "quote": "draft-ietf-quic-transport"
+          },
+          {
+            "source": "https://datatracker.ietf.org/doc/rfc9000/",
+            "quote": "quic WG"
+          },
+          {
+            "source": "https://datatracker.ietf.org/doc/rfc9000/",
+            "quote": "Internet Engineering Task Force (IETF)"
+          }
+        ]
+      },
+      {
+        "id": "c12",
+        "status": "supported",
+        "reason": "RFC 9000 defines version 1 of QUIC and describes QUIC as a secure general-purpose transport protocol and a connection-oriented protocol.",
+        "evidence": [
+          {
+            "source": "https://datatracker.ietf.org/doc/rfc9000/",
+            "quote": "QUIC is a secure general-purpose transport protocol."
+          },
+          {
+            "source": "https://datatracker.ietf.org/doc/rfc9000/",
+            "quote": "defines version 1 of QUIC"
+          },
+          {
+            "source": "https://datatracker.ietf.org/doc/rfc9000/",
+            "quote": "QUIC is a connection-oriented protocol"
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "status": "supported",
+        "reason": "The Wikipedia article states exactly that HTTP/3 was published on 6 June 2022 as a Proposed Standard in RFC 9114, matching the claim's date, status and RFC number.",
+        "evidence": [
+          {
+            "source": "https://en.wikipedia.org/wiki/HTTP/3",
+            "quote": "On 6 June 2022, IETF published HTTP/3 as a Proposed Standard in RFC 9114"
+          }
+        ]
+      },
+      {
+        "id": "c5",
+        "status": "supported",
+        "reason": "Both sources state HTTP/3 runs over QUIC rather than TCP, and Wikipedia explicitly contrasts it with previous HTTP versions that relied on TCP.",
+        "evidence": [
+          {
+            "source": "https://en.wikipedia.org/wiki/HTTP/3",
+            "quote": "Unlike previous versions which relied on the well-established TCP"
+          },
+          {
+            "source": "https://en.wikipedia.org/wiki/HTTP/3",
+            "quote": "HTTP/3 uses QUIC (officially introduced in 2021), a multiplexed transport protocol built on UDP."
+          },
+          {
+            "source": "https://www.haproxy.com/glossary/what-is-http3",
+            "quote": "It builds upon the performance and efficiency improvements added in HTTP/2, yet runs on the QUIC protocol instead of TCP."
+          }
+        ]
+      },
+      {
+        "id": "c6",
+        "status": "supported",
+        "reason": "Wikipedia describes QUIC as a multiplexed transport protocol built on UDP, and F5 confirms QUIC uses UDP as its transport mechanism.",
+        "evidence": [
+          {
+            "source": "https://en.wikipedia.org/wiki/HTTP/3",
+            "quote": "HTTP/3 uses QUIC (officially introduced in 2021), a multiplexed transport protocol built on UDP."
+          },
+          {
+            "source": "https://www.f5.com/glossary/quic-http3",
+            "quote": "QUIC uses User Datagram Protocol (UDP) as the low‑level transport mechanism for moving packets between client and server."
+          }
+        ]
+      },
+      {
+        "id": "c14",
+        "status": "supported",
+        "reason": "The infobox states that HTTP/3 uses the completed QUIC protocol described in RFC 9000 and related RFCs such as RFC 9001.",
+        "evidence": [
+          {
+            "source": "https://en.wikipedia.org/wiki/HTTP/3",
+            "quote": "(HTTP/3 also uses the completed QUIC protocol described in RFC 9000 and related RFCs such as RFC 9001)"
+          }
+        ]
+      },
+      {
+        "id": "c13",
+        "status": "supported",
+        "reason": "The Wikipedia QUIC article states the IETF standardized QUIC in RFC 9000 in May 2021, supported by RFC 8999, 9001 and 9002.",
+        "evidence": [
+          {
+            "source": "https://en.wikipedia.org/wiki/QUIC",
+            "quote": "In May 2021, the IETF standardized QUIC in RFC 9000, supported by RFC 8999, 9001 and 9002."
+          }
+        ]
+      },
+      {
+        "id": "c15",
+        "status": "supported",
+        "reason": "The article gives the May 2023 RFC 9369 publication and states version 2 is functionally identical to version 1 with different wire-format values and is not intended to replace version 1.",
+        "evidence": [
+          {
+            "source": "https://en.wikipedia.org/wiki/QUIC",
+            "quote": "QUIC version 2 was published in May 2023 as RFC 9369."
+          },
+          {
+            "source": "https://en.wikipedia.org/wiki/QUIC",
+            "quote": "It is functionally identical to the original QUIC version 1 but uses different wire-format values, with the stated purpose of combating protocol ossification and exercising the version-negotiation framework; it is not intended to replace version 1."
+          }
+        ]
+      },
+      {
+        "id": "c16",
+        "status": "supported",
+        "reason": "Wikipedia notes the original proposed acronym expansion and that the IETF's QUIC is simply a name, while RFC 9000 explicitly states QUIC is a name, not an acronym.",
+        "evidence": [
+          {
+            "source": "https://en.wikipedia.org/wiki/QUIC",
+            "quote": "Although its name was initially proposed as an acronym for Quick UDP Internet Connections, the IETF's use of the word QUIC is not an acronym; it is simply the name of the protocol."
+          },
+          {
+            "source": "https://tzi.de/~cabo/rfc9000.pdf",
+            "quote": "QUIC is a name, not an acronym."
+          }
+        ]
+      },
+      {
+        "id": "c8",
+        "status": "supported",
+        "reason": "RFC 9000's terminology section states exactly that one or more QUIC packets can be encapsulated in a UDP datagram, which is in turn encapsulated in an IP packet.",
+        "evidence": [
+          {
+            "source": "https://tzi.de/~cabo/rfc9000.pdf",
+            "quote": "That is, one or more QUIC packets can be encapsulated in a UDP datagram, which is in turn encapsulated in an IP packet."
+          }
+        ]
+      }
+    ],
+    "inferences": [
+      {
+        "id": "k1",
+        "follows": true,
+        "reason": "Premises c1–c4 jointly establish that RFC 9114, titled HTTP/3, was published by the IETF in June 2022 as a Standards Track (Proposed Standard) RFC, and that Wikipedia gives the exact date 6 June 2022. The conclusion merely combines those attributed facts."
+      },
+      {
+        "id": "k2",
+        "follows": true,
+        "reason": "c5 establishes QUIC instead of TCP, c7 establishes that HTTP/3 requests are sent on client-initiated bidirectional QUIC streams, and c6 and c8 establish that QUIC is built on UDP with QUIC packets encapsulated in UDP datagrams. The conclusion follows."
+      },
+      {
+        "id": "k3",
+        "follows": true,
+        "reason": "c9–c12 together establish RFC 9000's title, May 2021 date, IETF-stream Proposed Standard status, and that it defines QUIC version 1 as a secure, general-purpose, connection-oriented transport protocol. The conclusion follows."
+      }
+    ]
+  },
+  "citations": [
+    {
+      "query": "HTTP/3 RFC 9114 publication date",
+      "title": "\n            \n                RFC 9114 - HTTP/3\n            \n        ",
+      "url": "https://datatracker.ietf.org/doc/html/rfc9114",
+      "confidence": "",
+      "status": "ok",
+      "domain": "datatracker.ietf.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "QUIC RFC 9000 specification",
+      "title": "\n            \n        RFC 9000 - QUIC: A UDP-Based Multiplexed and Secure Transport\n\n        ",
+      "url": "https://datatracker.ietf.org/doc/rfc9000/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "datatracker.ietf.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "QUIC RFC 9000 specification",
+      "title": "\n            QUIC (quic)\n        ",
+      "url": "https://datatracker.ietf.org/wg/quic/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "datatracker.ietf.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "HTTP/3 RFC 9114 publication date",
+      "title": "HTTP/3 - Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/HTTP/3",
+      "confidence": "",
+      "status": "ok",
+      "domain": "en.wikipedia.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "QUIC RFC 9000 specification",
+      "title": "QUIC - Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/QUIC",
+      "confidence": "",
+      "status": "ok",
+      "domain": "en.wikipedia.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "HTTP/3 transport protocol QUIC",
+      "title": "A Closer Look at HTTP3 and  QUIC by Gowtham Tamilarasan | Medium",
+      "url": "https://medium.com/@gtamilarasan/a-closer-look-at-http3-quic-1b2b97a5cd50",
+      "confidence": "",
+      "status": "ok",
+      "domain": "medium.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "HTTP/3 transport protocol QUIC",
+      "title": "How to Implement HTTP/3 QUIC Protocol",
+      "url": "https://oneuptime.com/blog/post/2026-01-25-http3-quic-protocol/view",
+      "confidence": "",
+      "status": "ok",
+      "domain": "oneuptime.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "QUIC RFC 9000 specification",
+      "title": "RFC 9000: QUIC: A UDP-Based Multiplexed and Secure Transport",
+      "url": "https://tzi.de/~cabo/rfc9000.pdf",
+      "confidence": "",
+      "status": "ok",
+      "domain": "tzi.de",
+      "cited": true,
+      "reader": "liteparse"
+    },
+    {
+      "query": "HTTP/3 transport protocol QUIC",
+      "title": "What Are QUIC and HTTP/3? | F5",
+      "url": "https://www.f5.com/glossary/quic-http3",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.f5.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "HTTP/3 RFC 9114 publication date",
+      "title": "\n    HTTP/3\n    | HAProxy Technologies Glossary",
+      "url": "https://www.haproxy.com/glossary/what-is-http3",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.haproxy.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "HTTP/3 RFC 9114 publication date",
+      "title": "HTTP/3 and QUIC: Prepare your network for the most important ...",
+      "url": "https://www.keysight.com/blogs/en/tech/nwvs/2022/07/08/http3-and-quic-prepare-your-network-for-the-most-important-transport-change-in-decades",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.keysight.com",
+      "cited": false
+    },
+    {
+      "query": "HTTP/3 QUIC UDP",
+      "title": "If HTTP 3 (also known as QUIC) is based on UDP rather than TCP (and therefore has no TCP-like handshakes), what's there to prevent somebody from using a HTTP 3 server to make a DNS-reflection-like attack on steroids? Simply spoof your IP address and send a request to download a large binary file? : r/Network",
+      "url": "https://www.reddit.com/r/Network/comments/1jbc5u6/if_http_3_also_known_as_quic_is_based_on_udp/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.reddit.com",
+      "cited": false,
+      "reader": "firecrawl"
+    }
+  ],
+  "source_clusters": {
+    "claims": [
+      {
+        "id": "c1",
+        "count": 1,
+        "clusters": [
+          "ietf.org"
+        ]
+      },
+      {
+        "id": "c2",
+        "count": 1,
+        "clusters": [
+          "ietf.org"
+        ]
+      },
+      {
+        "id": "c3",
+        "count": 1,
+        "clusters": [
+          "ietf.org"
+        ]
+      },
+      {
+        "id": "c4",
+        "count": 1,
+        "clusters": [
+          "wikipedia.org"
+        ]
+      },
+      {
+        "id": "c5",
+        "count": 2,
+        "clusters": [
+          "wikipedia.org",
+          "haproxy.com"
+        ]
+      },
+      {
+        "id": "c6",
+        "count": 2,
+        "clusters": [
+          "wikipedia.org",
+          "f5.com"
+        ]
+      },
+      {
+        "id": "c7",
+        "count": 1,
+        "clusters": [
+          "ietf.org"
+        ]
+      },
+      {
+        "id": "c8",
+        "count": 1,
+        "clusters": [
+          "tzi.de"
+        ]
+      },
+      {
+        "id": "c9",
+        "count": 2,
+        "clusters": [
+          "ietf.org",
+          "tzi.de"
+        ]
+      },
+      {
+        "id": "c10",
+        "count": 2,
+        "clusters": [
+          "ietf.org",
+          "tzi.de"
+        ]
+      },
+      {
+        "id": "c11",
+        "count": 1,
+        "clusters": [
+          "ietf.org"
+        ]
+      },
+      {
+        "id": "c12",
+        "count": 1,
+        "clusters": [
+          "ietf.org"
+        ]
+      },
+      {
+        "id": "c13",
+        "count": 1,
+        "clusters": [
+          "wikipedia.org"
+        ]
+      },
+      {
+        "id": "c14",
+        "count": 1,
+        "clusters": [
+          "wikipedia.org"
+        ]
+      },
+      {
+        "id": "c15",
+        "count": 1,
+        "clusters": [
+          "wikipedia.org"
+        ]
+      },
+      {
+        "id": "c16",
+        "count": 2,
+        "clusters": [
+          "wikipedia.org",
+          "tzi.de"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "k1",
+        "count": 2,
+        "clusters": [
+          "ietf.org",
+          "wikipedia.org"
+        ]
+      },
+      {
+        "id": "k2",
+        "count": 5,
+        "clusters": [
+          "wikipedia.org",
+          "haproxy.com",
+          "f5.com",
+          "ietf.org",
+          "tzi.de"
+        ]
+      },
+      {
+        "id": "k3",
+        "count": 2,
+        "clusters": [
+          "ietf.org",
+          "tzi.de"
+        ]
+      }
+    ]
+  },
+  "passages": [
+    {
+      "verdict": 0,
+      "page": "https://datatracker.ietf.org/doc/html/rfc9114",
+      "quote": "| RFC 9114 | HTTP/3 | June 2022 |",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://datatracker.ietf.org/doc/html/rfc9114",
+      "quote": "This is an Internet Standards Track document.",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://datatracker.ietf.org/doc/html/rfc9114",
+      "quote": "Stream:\n\nInternet Engineering Task Force (IETF)",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://datatracker.ietf.org/doc/html/rfc9114",
+      "quote": "This document is a product of the Internet Engineering Task Force (IETF).",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://datatracker.ietf.org/doc/html/rfc9114",
+      "quote": "It represents the consensus of the IETF community.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://datatracker.ietf.org/doc/html/rfc9114",
+      "quote": "It has received public review and has been approved for publication by the Internet Engineering Steering Group (IESG).",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://datatracker.ietf.org/doc/html/rfc9114",
+      "quote": "A client sends an HTTP request on a request stream, which is a client-initiated bidirectional QUIC stream; see Section 6.1.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://datatracker.ietf.org/doc/rfc9000/",
+      "quote": "QUIC: A UDP-Based Multiplexed and Secure Transport",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://datatracker.ietf.org/doc/rfc9000/",
+      "quote": "RFC - Proposed Standard (May 2021)",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://datatracker.ietf.org/doc/rfc9000/",
+      "quote": "J. Iyengar, Ed.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://datatracker.ietf.org/doc/rfc9000/",
+      "quote": "M. Thomson, Ed.",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://datatracker.ietf.org/doc/rfc9000/",
+      "quote": "RFC - Proposed Standard (May 2021)",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://datatracker.ietf.org/doc/rfc9000/",
+      "quote": "draft-ietf-quic-transport",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://datatracker.ietf.org/doc/rfc9000/",
+      "quote": "quic WG",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://datatracker.ietf.org/doc/rfc9000/",
+      "quote": "Internet Engineering Task Force (IETF)",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://datatracker.ietf.org/doc/rfc9000/",
+      "quote": "QUIC is a secure general-purpose transport protocol.",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://datatracker.ietf.org/doc/rfc9000/",
+      "quote": "defines version 1 of QUIC",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://datatracker.ietf.org/doc/rfc9000/",
+      "quote": "QUIC is a connection-oriented protocol",
+      "located": true
+    },
+    {
+      "verdict": 8,
+      "page": "https://en.wikipedia.org/wiki/HTTP/3",
+      "quote": "On 6 June 2022, IETF published HTTP/3 as a Proposed Standard in RFC 9114",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://en.wikipedia.org/wiki/HTTP/3",
+      "quote": "Unlike previous versions which relied on the well-established TCP",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://en.wikipedia.org/wiki/HTTP/3",
+      "quote": "HTTP/3 uses QUIC (officially introduced in 2021), a multiplexed transport protocol built on UDP.",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://www.haproxy.com/glossary/what-is-http3",
+      "quote": "It builds upon the performance and efficiency improvements added in HTTP/2, yet runs on the QUIC protocol instead of TCP.",
+      "located": true
+    },
+    {
+      "verdict": 10,
+      "page": "https://en.wikipedia.org/wiki/HTTP/3",
+      "quote": "HTTP/3 uses QUIC (officially introduced in 2021), a multiplexed transport protocol built on UDP.",
+      "located": true
+    },
+    {
+      "verdict": 10,
+      "page": "https://www.f5.com/glossary/quic-http3",
+      "quote": "QUIC uses User Datagram Protocol (UDP) as the low‑level transport mechanism for moving packets between client and server.",
+      "located": true
+    },
+    {
+      "verdict": 11,
+      "page": "https://en.wikipedia.org/wiki/HTTP/3",
+      "quote": "(HTTP/3 also uses the completed QUIC protocol described in RFC 9000 and related RFCs such as RFC 9001)",
+      "located": true
+    },
+    {
+      "verdict": 12,
+      "page": "https://en.wikipedia.org/wiki/QUIC",
+      "quote": "In May 2021, the IETF standardized QUIC in RFC 9000, supported by RFC 8999, 9001 and 9002.",
+      "located": true
+    },
+    {
+      "verdict": 13,
+      "page": "https://en.wikipedia.org/wiki/QUIC",
+      "quote": "QUIC version 2 was published in May 2023 as RFC 9369.",
+      "located": true
+    },
+    {
+      "verdict": 13,
+      "page": "https://en.wikipedia.org/wiki/QUIC",
+      "quote": "It is functionally identical to the original QUIC version 1 but uses different wire-format values, with the stated purpose of combating protocol ossification and exercising the version-negotiation framework; it is not intended to replace version 1.",
+      "located": true
+    },
+    {
+      "verdict": 14,
+      "page": "https://en.wikipedia.org/wiki/QUIC",
+      "quote": "Although its name was initially proposed as an acronym for Quick UDP Internet Connections, the IETF's use of the word QUIC is not an acronym; it is simply the name of the protocol.",
+      "located": true
+    },
+    {
+      "verdict": 14,
+      "page": "https://tzi.de/~cabo/rfc9000.pdf",
+      "quote": "QUIC is a name, not an acronym.",
+      "located": true
+    },
+    {
+      "verdict": 15,
+      "page": "https://tzi.de/~cabo/rfc9000.pdf",
+      "quote": "That is, one or more QUIC packets can be encapsulated in a UDP datagram, which is in turn encapsulated in an IP packet.",
+      "located": true
+    }
+  ],
+  "sub_agent_notes": [
+    {
+      "sub_id": "3",
+      "sub_name": "QUIC Defining RFC",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "1",
+      "sub_name": "HTTP/3 RFC Publication Date",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "2",
+      "sub_name": "HTTP/3 Transport Protocol",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    }
+  ],
+  "stages": [
+    {
+      "name": "Plan",
+      "wall_ms": 12403,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 9389,
+      "input_tokens": 1553,
+      "output_tokens": 1489,
+      "reasoning_tokens": 1182,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00017996,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Research",
+      "wall_ms": 25159,
+      "model_calls": 0,
+      "attempts": 0,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "wasted_tokens": 0,
+      "searches": 4,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0
+    },
+    {
+      "name": "Follow-ups",
+      "wall_ms": 973,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 965,
+      "input_tokens": 15890,
+      "output_tokens": 67,
+      "reasoning_tokens": 55,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00032450000000000003,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Analyze",
+      "wall_ms": 17492,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 17487,
+      "input_tokens": 17212,
+      "output_tokens": 5120,
+      "reasoning_tokens": 2056,
+      "cached_tokens": 3456,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00085624,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Fact-Check",
+      "wall_ms": 24354,
+      "model_calls": 4,
+      "attempts": 4,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 48864,
+      "input_tokens": 38853,
+      "output_tokens": 14855,
+      "reasoning_tokens": 12304,
+      "cached_tokens": 4480,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0022625600000000003,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Summarize",
+      "wall_ms": 9126,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 9008,
+      "input_tokens": 16099,
+      "output_tokens": 2613,
+      "reasoning_tokens": 1427,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00058328,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    }
+  ],
+  "timeline": [
+    {
+      "type": "plan",
+      "time": "2026-12-28T01:00:20.260252395-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Plan",
+      "detail": "Planning research scope",
+      "time": "2026-12-28T01:00:20.26030281-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Running sub-agents",
+      "time": "2026-12-28T01:00:20.260303361-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:20.260361191-03:00",
+      "sub_id": "3",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:20.260367673-03:00",
+      "sub_id": "3",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:20.260383423-03:00",
+      "query": "QUIC RFC 9000 specification",
+      "terms": [
+        "QUIC",
+        "RFC 9000",
+        "IETF",
+        "UDP"
+      ],
+      "sub_id": "3",
+      "line": "Searching: QUIC RFC 9000 specification"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:20.260470906-03:00",
+      "sub_id": "1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:20.260479562-03:00",
+      "sub_id": "1",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:20.260504079-03:00",
+      "query": "HTTP/3 RFC 9114 publication date",
+      "terms": [
+        "HTTP/3",
+        "RFC 9114",
+        "IETF",
+        "standardization"
+      ],
+      "sub_id": "1",
+      "line": "Searching: HTTP/3 RFC 9114 publication date"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:20.260512039-03:00",
+      "sub_id": "2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:20.260528781-03:00",
+      "sub_id": "2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:20.260543268-03:00",
+      "query": "HTTP/3 transport protocol QUIC",
+      "terms": [
+        "HTTP/3",
+        "QUIC",
+        "UDP"
+      ],
+      "sub_id": "2",
+      "line": "Searching: HTTP/3 transport protocol QUIC"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T01:00:23.277158045-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:23.277301251-03:00",
+      "url": "https://www.haproxy.com/glossary/what-is-http3",
+      "sub_id": "1",
+      "line": "read www.haproxy.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:23.277304342-03:00",
+      "url": "https://en.wikipedia.org/wiki/HTTP/3",
+      "sub_id": "1",
+      "line": "read en.wikipedia.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:23.277336844-03:00",
+      "url": "https://datatracker.ietf.org/doc/html/rfc9114",
+      "sub_id": "1",
+      "line": "read datatracker.ietf.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:23.277350244-03:00",
+      "url": "https://www.keysight.com/blogs/en/tech/nwvs/2022/07/08/http3-and-quic-prepare-your-network-for-the-most-important-transport-change-in-decades",
+      "sub_id": "1",
+      "line": "read www.keysight.com"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T01:00:23.280399699-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:23.280450887-03:00",
+      "url": "https://www.f5.com/glossary/quic-http3",
+      "sub_id": "2",
+      "line": "read www.f5.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:23.280478913-03:00",
+      "url": "https://oneuptime.com/blog/post/2026-01-25-http3-quic-protocol/view",
+      "sub_id": "2",
+      "line": "read oneuptime.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:23.280538027-03:00",
+      "url": "https://en.wikipedia.org/wiki/HTTP/3",
+      "sub_id": "2",
+      "line": "read en.wikipedia.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:23.280595485-03:00",
+      "url": "https://medium.com/@gtamilarasan/a-closer-look-at-http3-quic-1b2b97a5cd50",
+      "sub_id": "2",
+      "line": "read medium.com"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T01:00:23.282539603-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:23.282586382-03:00",
+      "url": "https://en.wikipedia.org/wiki/QUIC",
+      "sub_id": "3",
+      "line": "read en.wikipedia.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:23.282608604-03:00",
+      "url": "https://datatracker.ietf.org/doc/rfc9000/",
+      "sub_id": "3",
+      "line": "read datatracker.ietf.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:23.28265071-03:00",
+      "url": "https://datatracker.ietf.org/wg/quic/",
+      "sub_id": "3",
+      "line": "read datatracker.ietf.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:23.282673152-03:00",
+      "url": "https://tzi.de/~cabo/rfc9000.pdf",
+      "sub_id": "3",
+      "line": "read tzi.de"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:30.517841557-03:00",
+      "url": "https://en.wikipedia.org/wiki/HTTP/3",
+      "sub_id": "1",
+      "line": "✓ en.wikipedia.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:30.517850864-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "HTTP/3 - Wikipedia",
+      "time": "2026-12-28T01:00:30.517851005-03:00",
+      "url": "https://en.wikipedia.org/wiki/HTTP/3",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:30.517851175-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:30.517851566-03:00",
+      "url": "https://datatracker.ietf.org/doc/html/rfc9114",
+      "sub_id": "1",
+      "line": "✓ datatracker.ietf.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:30.517852347-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "\n            \n                RFC 9114 - HTTP/3\n            \n        ",
+      "time": "2026-12-28T01:00:30.517852427-03:00",
+      "url": "https://datatracker.ietf.org/doc/html/rfc9114",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:30.517852507-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:30.517852918-03:00",
+      "url": "https://www.haproxy.com/glossary/what-is-http3",
+      "sub_id": "1",
+      "line": "✓ www.haproxy.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:30.517853469-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "\n    HTTP/3\n    | HAProxy Technologies Glossary",
+      "time": "2026-12-28T01:00:30.517853549-03:00",
+      "url": "https://www.haproxy.com/glossary/what-is-http3",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:30.51785938-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:30.517860513-03:00",
+      "url": "https://www.keysight.com/blogs/en/tech/nwvs/2022/07/08/http3-and-quic-prepare-your-network-for-the-most-important-transport-change-in-decades",
+      "sub_id": "1",
+      "line": "! www.keysight.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:30.517861254-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "HTTP/3 and QUIC: Prepare your network for the most important ...",
+      "time": "2026-12-28T01:00:30.517861334-03:00",
+      "url": "https://www.keysight.com/blogs/en/tech/nwvs/2022/07/08/http3-and-quic-prepare-your-network-for-the-most-important-transport-change-in-decades",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:30.517861414-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:30.517863037-03:00",
+      "sub_id": "1",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:32.428551928-03:00",
+      "url": "https://datatracker.ietf.org/wg/quic/",
+      "sub_id": "3",
+      "line": "✓ datatracker.ietf.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:32.428555745-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "\n            QUIC (quic)\n        ",
+      "time": "2026-12-28T01:00:32.428555855-03:00",
+      "url": "https://datatracker.ietf.org/wg/quic/",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:32.428556216-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:32.428557057-03:00",
+      "url": "https://datatracker.ietf.org/doc/rfc9000/",
+      "sub_id": "3",
+      "line": "✓ datatracker.ietf.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:32.428557769-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "\n            \n        RFC 9000 - QUIC: A UDP-Based Multiplexed and Secure Transport\n\n        ",
+      "time": "2026-12-28T01:00:32.428557849-03:00",
+      "url": "https://datatracker.ietf.org/doc/rfc9000/",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:32.428558099-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:32.428558761-03:00",
+      "url": "https://tzi.de/~cabo/rfc9000.pdf",
+      "sub_id": "3",
+      "line": "✓ tzi.de 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:32.428559201-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "RFC 9000: QUIC: A UDP-Based Multiplexed and Secure Transport",
+      "time": "2026-12-28T01:00:32.428559282-03:00",
+      "url": "https://tzi.de/~cabo/rfc9000.pdf",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:32.428559362-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:32.428560053-03:00",
+      "url": "https://en.wikipedia.org/wiki/QUIC",
+      "sub_id": "3",
+      "line": "✓ en.wikipedia.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:32.428560935-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "QUIC - Wikipedia",
+      "time": "2026-12-28T01:00:32.428561075-03:00",
+      "url": "https://en.wikipedia.org/wiki/QUIC",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:32.428561155-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:32.428564512-03:00",
+      "sub_id": "3",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:37.729083649-03:00",
+      "url": "https://medium.com/@gtamilarasan/a-closer-look-at-http3-quic-1b2b97a5cd50",
+      "sub_id": "2",
+      "line": "✓ medium.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:37.729089099-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "A Closer Look at HTTP3 and  QUIC by Gowtham Tamilarasan | Medium",
+      "time": "2026-12-28T01:00:37.72908926-03:00",
+      "url": "https://medium.com/@gtamilarasan/a-closer-look-at-http3-quic-1b2b97a5cd50",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:37.72908946-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:37.729090031-03:00",
+      "url": "https://oneuptime.com/blog/post/2026-01-25-http3-quic-protocol/view",
+      "sub_id": "2",
+      "line": "✓ oneuptime.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:37.729091704-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "How to Implement HTTP/3 QUIC Protocol",
+      "time": "2026-12-28T01:00:37.729091955-03:00",
+      "url": "https://oneuptime.com/blog/post/2026-01-25-http3-quic-protocol/view",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:37.729092045-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:37.729095602-03:00",
+      "url": "https://en.wikipedia.org/wiki/HTTP/3",
+      "sub_id": "2",
+      "line": "✓ en.wikipedia.org 200 OK"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:37.729097014-03:00",
+      "url": "https://en.wikipedia.org/wiki/HTTP/3",
+      "sub_id": "2",
+      "line": "= en.wikipedia.org already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:37.729098788-03:00",
+      "url": "https://www.f5.com/glossary/quic-http3",
+      "sub_id": "2",
+      "line": "✓ www.f5.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:37.729099509-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "What Are QUIC and HTTP/3? | F5",
+      "time": "2026-12-28T01:00:37.729099589-03:00",
+      "url": "https://www.f5.com/glossary/quic-http3",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:37.72909967-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:37.729111883-03:00",
+      "query": "HTTP/3 QUIC UDP",
+      "terms": [
+        "HTTP/3",
+        "QUIC",
+        "UDP"
+      ],
+      "sub_id": "2",
+      "line": "Searching: HTTP/3 QUIC UDP"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T01:00:40.734253563-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:40.734313547-03:00",
+      "url": "https://news.ycombinator.com/item?id=45936166",
+      "sub_id": "2",
+      "line": "read news.ycombinator.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:40.734340132-03:00",
+      "url": "https://docs.netscaler.com/us/en/citrix-adc/current-release/system/http3-over-quic-protocol.html",
+      "sub_id": "2",
+      "line": "read docs.netscaler.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:40.73442957-03:00",
+      "url": "https://www.chromium.org/quic/",
+      "sub_id": "2",
+      "line": "read www.chromium.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:40.734461192-03:00",
+      "url": "https://www.reddit.com/r/Network/comments/1jbc5u6/if_http_3_also_known_as_quic_is_based_on_udp/",
+      "sub_id": "2",
+      "line": "read www.reddit.com"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:45.415126624-03:00",
+      "url": "https://en.wikipedia.org/wiki/HTTP/3",
+      "sub_id": "2",
+      "line": "= en.wikipedia.org already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:45.415136863-03:00",
+      "url": "https://www.f5.com/glossary/quic-http3",
+      "sub_id": "2",
+      "line": "= www.f5.com already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:45.415139418-03:00",
+      "url": "https://medium.com/@gtamilarasan/a-closer-look-at-http3-quic-1b2b97a5cd50",
+      "sub_id": "2",
+      "line": "= medium.com already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:45.415148575-03:00",
+      "url": "https://www.reddit.com/r/Network/comments/1jbc5u6/if_http_3_also_known_as_quic_is_based_on_udp/",
+      "sub_id": "2",
+      "line": "✓ www.reddit.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:45.415152753-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "If HTTP 3 (also known as QUIC) is based on UDP rather than TCP (and therefore has no TCP-like handshakes), what's there to prevent somebody from using a HTTP 3 server to make a DNS-reflection-like attack on steroids? Simply spoof your IP address and send a request to download a large binary file? : r/Network",
+      "time": "2026-12-28T01:00:45.415152944-03:00",
+      "url": "https://www.reddit.com/r/Network/comments/1jbc5u6/if_http_3_also_known_as_quic_is_based_on_udp/",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:45.415153284-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:45.41515616-03:00",
+      "url": "https://docs.netscaler.com/us/en/citrix-adc/current-release/system/http3-over-quic-protocol.html",
+      "sub_id": "2",
+      "line": "✓ docs.netscaler.com 200 OK · not used: budget full"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:45.415157823-03:00",
+      "url": "https://www.chromium.org/quic/",
+      "sub_id": "2",
+      "line": "✓ www.chromium.org 200 OK · not used: budget full"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:45.415159135-03:00",
+      "url": "https://news.ycombinator.com/item?id=45936166",
+      "sub_id": "2",
+      "line": "✓ news.ycombinator.com 200 OK · not used: budget full"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:00:45.415163153-03:00",
+      "sub_id": "2",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Finding what the evidence leaves open",
+      "time": "2026-12-28T01:00:45.419411782-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Analyze",
+      "detail": "Synthesizing findings into an answer",
+      "time": "2026-12-28T01:00:46.392808493-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "16 claims, 0 recommendations, 3 conclusions, confidence high; 1 gap left open",
+      "time": "2026-12-28T01:01:03.885689525-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Verifying claims against sources",
+      "time": "2026-12-28T01:01:03.885692951-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "checking 16 claims and 3 recommendations and conclusions in 4 calls at once",
+      "time": "2026-12-28T01:01:03.945787024-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:01:03.945788668-03:00",
+      "part": "claims c1-c12",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 8
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:01:03.945789209-03:00",
+      "part": "claims c4-c8",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 8
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:01:03.945789549-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 16
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:01:03.94578976-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:01:09.85426317-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "done",
+        "judged": 3,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:01:10.612326269-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "done",
+        "asked": 16
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:01:15.998146752-03:00",
+      "part": "claims c4-c8",
+      "call": {
+        "state": "done",
+        "judged": 8,
+        "asked": 8
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:01:28.184934376-03:00",
+      "part": "claims c1-c12",
+      "call": {
+        "state": "done",
+        "judged": 8,
+        "asked": 8
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "16 of 16 claims supported (0 with no located quote); 3 of 3 recommendations and conclusions approved",
+      "time": "2026-12-28T01:01:28.234797381-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Summarize",
+      "detail": "Writing the report",
+      "time": "2026-12-28T01:01:28.23480741-03:00"
+    },
+    {
+      "type": "report",
+      "phase": "Report",
+      "detail": "Research complete",
+      "time": "2026-12-28T01:01:37.373641605-03:00"
+    }
+  ]
+}

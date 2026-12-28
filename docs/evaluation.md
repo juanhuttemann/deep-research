@@ -68,6 +68,12 @@ not dollar estimates, and timings vary with provider load and reasoning.
 This is a small 30-case development set, partly built from past failures, and
 not a measure of general accuracy. Labels, prompts and cases were not changed
 after seeing the output, and worse or mixed results are published as recorded.
+Live runs had false alarms the frozen test set did not show
+([20-run fact-check test](https://drsh.app/examples/fact-check-test/): 0 real
+catches, 7 minor catches, 4 unclear, 17 false alarms across 28 flagged items;
+labels were drafted with AI help and approved by the author),
+this score covers 17 unsupported claims × 3 runs (`0/51`), and `openrouter/free`
+was not tested.
 
 - **Model:** `deepseek/deepseek-v4.1-flash-1214` via OpenRouter (`provider: openai`)
 - **Reasoning effort (`fact_check`):** `default` (unset)

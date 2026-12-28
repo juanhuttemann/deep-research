@@ -1,0 +1,3150 @@
+{
+  "version": "1",
+  "question": "Does a ChatGPT query really use 10 times more electricity than a Google search?",
+  "title": "ChatGPT Versus Google Search Electricity",
+  "timestamp": "2026-12-27T22:50:22.984326889-03:00",
+  "depth": "standard",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "provider": "openrouter.ai",
+  "served_by": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "confidence": "medium",
+  "tokens": 163252,
+  "cost_usd": 0.00840376,
+  "sources": 18,
+  "executive_summary": "- Not for a typical query: OpenAI's 0.33 Wh median ChatGPT/Codex query is near the 0.3 Wh traditional Google-search estimate and above Google's 0.24 Wh median Gemini Apps prompt, not ten times above.\n- The near-10x result compares OpenAI's 2.9 Wh average ChatGPT/Codex query with the unmeasured 0.3 Wh Google-search estimate, and a small share of heavy queries pulls that average above the 2.7 Wh 90th percentile.\n- The claim traces to Alex de Vries's 2023 conversion of a 10x answer-cost remark, using an older 0.3 Wh Google-search estimate, into 3 Wh; a 2024 EPRI paper also put 2.9 Wh against 0.3 Wh.",
+  "report": "## Answer\n\n- Not for a typical query: OpenAI's 0.33 Wh median ChatGPT/Codex query is near the 0.3 Wh traditional Google-search estimate and above Google's 0.24 Wh median Gemini Apps prompt, not ten times above.\n- The near-10x result compares OpenAI's 2.9 Wh average ChatGPT/Codex query with the unmeasured 0.3 Wh Google-search estimate, and a small share of heavy queries pulls that average above the 2.7 Wh 90th percentile.\n- The claim traces to Alex de Vries's 2023 conversion of a 10x answer-cost remark, using an older 0.3 Wh Google-search estimate, into 3 Wh; a 2024 EPRI paper also put 2.9 Wh against 0.3 Wh.\n\n## Why the tenfold figure depends on the statistic\n\nOpenAI’s July 2026 study, based on real ChatGPT and Codex requests, reports a median of 0.33 Wh, an average of 2.9 Wh and a 90th percentile of 2.7 Wh per query ([OpenAI](https://openai.com/index/how-much-water-and-electricity-does-ai-use/)). A query there means one request plus everything needed to answer it—multiple steps, web searches, images and audio—and the cooling and spare equipment used to serve it ([OpenAI](https://openai.com/index/how-much-water-and-electricity-does-ai-use/)). The average exceeds even the 90th percentile because a small share of long, demanding jobs use much more power than the typical request ([OpenAI](https://openai.com/index/how-much-water-and-electricity-does-ai-use/)).\n\nAt the typical end, the tenfold gap disappears. OpenAI’s 0.33 Wh median sits near Epoch AI’s estimate of about 0.3 Wh for a typical GPT-4o query and above Google’s 0.24 Wh median for a Gemini Apps text prompt ([Epoch AI](https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use); [MIT Technology Review](https://www.technologyreview.com/2025/08/21/1122288/google-gemini-ai-energy/)). Google’s figure is for Gemini Apps, not Google Search, and Google describes it as a median that is not representative of all queries submitted to Gemini ([MIT Technology Review](https://www.technologyreview.com/2025/08/21/1122288/google-gemini-ai-energy/)). SOMA AI notes that the 0.24 Wh figure counts chips, host machines, idle capacity and data-centre overhead, so the two medians use different measurement boundaries ([SOMA AI](https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy)).\n\nEpoch’s 0.3 Wh is also a calculation rather than a measurement: it assumes one second of H100 GPU time per query, about 1,500 W per GPU including server and data-centre overhead, and 70% average power utilization ([Epoch AI](https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use)). Epoch calls that estimate relatively pessimistic and says queries with long inputs or longer outputs, such as reasoning-model queries, may be substantially more energy-intensive ([Epoch AI](https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use)).\n\n## Where the ten-times figure came from\n\nThe phrase has a narrower lineage than its repeated use suggests. ProjetCelsius traces it to a February 2023 statement by Alphabet’s chairman that an AI answer costs 10 times more than a conventional search; in October 2023 Alex de Vries applied that ratio to electricity, taking 10 times Google’s 0.3 Wh to reach 3 Wh per query ([ProjetCelsius](https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/)). Epoch AI likewise attributes the widely cited 3 Wh estimate to de Vries ([Epoch AI](https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use)). A contemporaneous estimate reached a similar figure while assuming answers of 1,500 words, much longer than an ordinary question ([ProjetCelsius](https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/)).\n\nA 2024 EPRI white paper then put a ChatGPT request at 2.9 Wh against 0.3 Wh for a traditional Google search, both as estimates with no stated method; SOMA AI notes that it gives no boundary, so it is unclear whether the 2.9 Wh covers only GPUs or the whole system ([SOMA AI](https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy)). That pairing resembles the later OpenAI average of 2.9 Wh, but it compares an average ChatGPT request with an older search estimate.\n\nThe search side is the weaker half of the comparison. SOMA AI traces the 0.3 Wh figure to a Google estimate from 2009 and says none of the 2025 sources it cites measured the energy use of a Google search, so the 2025 comparisons remain comparisons of estimates rather than a measured ratio ([SOMA AI](https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy)). ProjetCelsius reports a range of 0.04 to 0.3 Wh for Google search without AI, drawing on a 2024 researcher estimate and Google’s 2009 figure ([ProjetCelsius](https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/)). The near-tenfold result is therefore what appears when a current ChatGPT mean is set against an unmeasured, long-standing search estimate; for a typical ChatGPT query, the central estimates sit in the same sub-0.4 Wh band as the Google and Epoch figures.\n\n## What the comparison leaves open\n\nA measured current figure for traditional Google search would be needed to turn the 0.3 Wh estimate into a testable ratio, and a per-query figure for Google Search with AI Overviews or AI Mode would be needed to compare modern AI-enhanced search rather than Gemini Apps. A common measurement boundary, product mix and model mix would also be needed for a precise ChatGPT-to-Gemini ratio; Epoch’s 0.3 Wh figure is specifically for GPT-4o ([Epoch AI](https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use)). OpenAI’s headline per-query figures exclude training, API traffic, data-centre construction and chip manufacturing, and its separate estimate for pretraining one recent flagship model is 2.43 Wh per query so far, falling as the model serves more queries ([OpenAI](https://openai.com/index/how-much-water-and-electricity-does-ai-use/)).",
+  "pdf_pages": 2,
+  "replay": false,
+  "analysis": {
+    "answer": "No as a general claim, but the near-10x comparison is supported for one specific reading: OpenAI's average ChatGPT/Codex query versus an old 0.3 Wh estimate for traditional Google search. For a typical query, no: OpenAI's July 2026 median is 0.33 Wh, Google's median Gemini Apps prompt is 0.24 Wh, and the traditional-search estimate is 0.3 Wh within a reported range of 0.04 to 0.3 Wh. The 2.9 Wh average is not typical; a small share of heavy queries pulls it above the 2.7 Wh 90th percentile. The claim's origin is a 2023 3 Wh estimate by Alex de Vries, applying a 10x answer-cost remark to 0.3 Wh; a 2024 EPRI paper also put 2.9 Wh against 0.3 Wh. No reviewed source measured a Google search or gives a current Google-search figure, and no figure covers Google AI Overviews or AI Mode. The OpenAI and Gemini medians also come from different products and dates, so they are not a matched benchmark.",
+    "topics": null,
+    "gaps": [
+      "No measured current figure for a traditional Google search is supplied; the commonly used 0.3 Wh figure traces to 2009 and the reported no-AI range is 0.04 to 0.3 Wh. This blocks a definitive current ratio and a finding that the 10x comparison is true or false for today's Google search.",
+      "No per-query figure is supplied for Google Search with AI Overviews or AI Mode. Google's 0.24 Wh is for Gemini Apps, so this blocks a comparison with modern AI-enhanced Google search.",
+      "The OpenAI and Google medians are from different products and dates and use different definitions; no common benchmark is provided. This blocks a precise ChatGPT-versus-Gemini ratio.",
+      "OpenAI does not provide a per-model breakdown of its July 2026 figures, and Epoch AI models GPT-4o. This blocks model-specific comparisons across current ChatGPT models.",
+      "OpenAI's headline figures exclude training, API traffic, data-center construction and chip manufacturing; pretraining is separately estimated at 2.43 Wh per query for one flagship model and declines with use. This blocks a full life-cycle per-query conclusion."
+    ],
+    "confidence": "medium",
+    "follow_up": [
+      "Google search energy per query measured 2025",
+      "Google AI Overviews AI Mode energy per query study",
+      "EPRI white paper ChatGPT 2.9 Wh Google search methodology",
+      "ChatGPT energy per query by model reasoning 2026"
+    ],
+    "follow_up_names": {
+      "ChatGPT energy per query by model reasoning 2026": "Model-level ChatGPT energy",
+      "EPRI white paper ChatGPT 2.9 Wh Google search methodology": "EPRI origin and method",
+      "Google AI Overviews AI Mode energy per query study": "Google AI search energy",
+      "Google search energy per query measured 2025": "Current Google search baseline"
+    },
+    "interpretation": "I read 'a ChatGPT query' as any single ChatGPT request, while distinguishing the typical (median) query from the mean and from heavy-tail queries. I also distinguish a traditional Google search from Google's AI products: the only Google per-prompt figure in the findings is for Gemini Apps, not Google Search. The '10 times' claim is commonly 3 Wh for a ChatGPT query versus 0.3 Wh for a Google search. A second reading asks whether average ChatGPT use is about 10 times an old Google-search estimate; the answer differs between the median and average.",
+    "claims": [
+      {
+        "id": "c1",
+        "claim": "OpenAI's study of real ChatGPT and Codex requests in July 2026 reports a median electricity use of 0.33 watt-hours per query.",
+        "option": "ChatGPT query",
+        "criterion": "median electricity use",
+        "scope": "July 2026; ChatGPT and Codex requests; median",
+        "sources": [
+          "https://openai.com/index/how-much-water-and-electricity-does-ai-use/"
+        ],
+        "refs": [
+          "1.12",
+          "1.19"
+        ],
+        "status": "supported",
+        "note": "The OpenAI page, in its July 2026 ChatGPT and Codex query figures, explicitly reports a median of 0.33 watt-hours per query.",
+        "value": "0.33",
+        "unit": "watt-hours per query"
+      },
+      {
+        "id": "c2",
+        "claim": "OpenAI's study of real ChatGPT and Codex requests in July 2026 reports an average electricity use of 2.9 watt-hours per query.",
+        "option": "ChatGPT query",
+        "criterion": "average electricity use",
+        "scope": "July 2026; ChatGPT and Codex requests; mean",
+        "sources": [
+          "https://openai.com/index/how-much-water-and-electricity-does-ai-use/"
+        ],
+        "refs": [
+          "1.12",
+          "1.20"
+        ],
+        "status": "supported",
+        "note": "The page directly reports an average of 2.9 watt-hours per query for the July 2026 ChatGPT and Codex usage figures.",
+        "value": "2.9",
+        "unit": "watt-hours per query"
+      },
+      {
+        "id": "c3",
+        "claim": "OpenAI's study of real ChatGPT and Codex requests in July 2026 reports a 90th-percentile electricity use of 2.7 watt-hours per query.",
+        "option": "ChatGPT query",
+        "criterion": "90th-percentile electricity use",
+        "scope": "July 2026; ChatGPT and Codex requests; 90th percentile",
+        "sources": [
+          "https://openai.com/index/how-much-water-and-electricity-does-ai-use/"
+        ],
+        "refs": [
+          "1.12",
+          "1.21"
+        ],
+        "status": "supported",
+        "note": "The page directly reports a 90th-percentile electricity use of 2.7 watt-hours per query.",
+        "value": "2.7",
+        "unit": "watt-hours per query"
+      },
+      {
+        "id": "c4",
+        "claim": "OpenAI attributes the wide gap between its median and average to a small share of long, demanding jobs that use much more power, which can bring the average even above the 90th percentile.",
+        "option": "ChatGPT query",
+        "criterion": "distribution of electricity use",
+        "scope": "OpenAI July 2026 study",
+        "sources": [
+          "https://openai.com/index/how-much-water-and-electricity-does-ai-use/"
+        ],
+        "refs": [
+          "1.34"
+        ],
+        "status": "supported",
+        "note": "The page gives exactly this explanation for the gap and says the average can rise above the 90th percentile."
+      },
+      {
+        "id": "c5",
+        "claim": "OpenAI defines a query as one request plus everything needed to answer it—multiple steps, web searches, images and audio—and the cooling and spare equipment needed to serve it.",
+        "option": "ChatGPT query",
+        "criterion": "query boundary",
+        "scope": "OpenAI July 2026 study",
+        "sources": [
+          "https://openai.com/index/how-much-water-and-electricity-does-ai-use/"
+        ],
+        "refs": [
+          "1.17"
+        ],
+        "status": "supported",
+        "note": "The quoted definition matches the claim's scope and listed components."
+      },
+      {
+        "id": "c6",
+        "claim": "OpenAI's headline per-query figures exclude training, API traffic, building data centers and manufacturing chips.",
+        "option": "ChatGPT query",
+        "criterion": "excluded lifecycle stages",
+        "scope": "OpenAI July 2026 headline figures",
+        "sources": [
+          "https://openai.com/index/how-much-water-and-electricity-does-ai-use/"
+        ],
+        "refs": [
+          "1.57"
+        ],
+        "status": "supported",
+        "note": "The page explicitly lists each excluded category named in the claim as outside the headline numbers."
+      },
+      {
+        "id": "c7",
+        "claim": "OpenAI says pretraining one recent flagship model works out to about 2.43 watt-hours per query so far, a figure that falls as the model serves more queries.",
+        "option": "ChatGPT query",
+        "criterion": "allocated pretraining electricity",
+        "scope": "One recent flagship model; training excluded from headline query figures",
+        "sources": [
+          "https://openai.com/index/how-much-water-and-electricity-does-ai-use/"
+        ],
+        "refs": [
+          "1.57"
+        ],
+        "status": "supported",
+        "note": "The page states the 2.43 watt-hours per query figure for pretraining one recent flagship model and notes that it falls as more queries are served.",
+        "value": "2.43",
+        "unit": "watt-hours per query"
+      },
+      {
+        "id": "c8",
+        "claim": "OpenAI reports that average electricity per query fell 27% from March to July in its July 2026 study, even though the average query used more tokens.",
+        "option": "ChatGPT query",
+        "criterion": "change in average electricity use",
+        "scope": "March to July 2026; ChatGPT and Codex requests",
+        "sources": [
+          "https://openai.com/index/how-much-water-and-electricity-does-ai-use/"
+        ],
+        "refs": [
+          "1.61"
+        ],
+        "status": "supported",
+        "note": "The page reports the 27% fall in average electricity per query from March to July despite the average query using more tokens.",
+        "value": "27",
+        "unit": "percent"
+      },
+      {
+        "id": "c9",
+        "claim": "OpenAI says electricity use depends on the query, with overhauling code using far more resources than asking for recipe advice.",
+        "option": "ChatGPT query",
+        "criterion": "task dependence",
+        "scope": "ChatGPT and Codex requests",
+        "sources": [
+          "https://openai.com/index/how-much-water-and-electricity-does-ai-use/"
+        ],
+        "refs": [
+          "1.15"
+        ],
+        "status": "supported",
+        "note": "OpenAI's page states query dependence and uses the overhauling-code versus recipe-advice comparison."
+      },
+      {
+        "id": "c10",
+        "claim": "Epoch AI's analysis estimates that a typical GPT-4o query uses about 0.3 watt-hours.",
+        "option": "ChatGPT query",
+        "criterion": "modelled typical electricity use",
+        "scope": "Typical GPT-4o query; Epoch AI model",
+        "sources": [
+          "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use"
+        ],
+        "refs": [
+          "2.24",
+          "2.79"
+        ],
+        "status": "supported",
+        "note": "Epoch AI's own analysis states this estimate for a typical GPT-4o query, matching the attributed publisher, figure and scope.",
+        "value": "0.3",
+        "unit": "watt-hours per query"
+      },
+      {
+        "id": "c11",
+        "claim": "Epoch AI's 0.3 watt-hour calculation assumes one second of H100 GPU time per query, 1500 watts per H100 including server and data-center overhead, and 70% average power utilization.",
+        "option": "ChatGPT query",
+        "criterion": "modelling assumptions",
+        "scope": "Epoch AI GPT-4o estimate",
+        "sources": [
+          "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use"
+        ],
+        "refs": [
+          "2.20",
+          "2.23",
+          "2.24"
+        ],
+        "status": "supported",
+        "note": "The article explicitly lists the three modelling assumptions: one second of H100-time per query, 1500 W per H100 including server/data-center overhead, and 70% power utilization."
+      },
+      {
+        "id": "c12",
+        "claim": "Epoch AI describes its 0.3 watt-hour estimate as relatively pessimistic, with many or most queries possibly much cheaper.",
+        "option": "ChatGPT query",
+        "criterion": "direction of estimate",
+        "scope": "Epoch AI GPT-4o estimate",
+        "sources": [
+          "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use"
+        ],
+        "refs": [
+          "2.6"
+        ],
+        "status": "supported",
+        "note": "The source describes the 0.3 Wh estimate as relatively pessimistic and says many or most queries may be much cheaper.",
+        "value": "0.3"
+      },
+      {
+        "id": "c13",
+        "claim": "Epoch AI says queries with long inputs or longer outputs, such as reasoning-model queries, may be substantially more energy-intensive than 0.3 watt-hours.",
+        "option": "ChatGPT query",
+        "criterion": "task dependence",
+        "scope": "Long-input, long-output and reasoning-model queries",
+        "sources": [
+          "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use"
+        ],
+        "refs": [
+          "2.6"
+        ],
+        "status": "supported",
+        "note": "The source directly states this qualification for long-input or long-output (reasoning-model) queries."
+      },
+      {
+        "id": "c14",
+        "claim": "Honeyb's summary of Epoch AI says a 100,000-token input approaches 40 watt-hours, more than a hundred times the 0.3 watt-hour baseline.",
+        "option": "ChatGPT query",
+        "criterion": "very long-input electricity use",
+        "scope": "Honeyb's secondary summary of Epoch AI; 100,000-token input",
+        "sources": [
+          "https://www.honeyb.ai/blog/chatgpt-search-water-energy"
+        ],
+        "refs": [
+          "5.40"
+        ],
+        "status": "supported",
+        "note": "Honeyb's summary of Epoch AI states that a 100,000-token input approaches 40 watt-hours, over a hundred times the 0.3 Wh baseline, as claimed.",
+        "value": "40",
+        "unit": "watt-hours per query"
+      },
+      {
+        "id": "c15",
+        "claim": "Google's August 2025 technical report, as reported by MIT Technology Review and SOMA AI, gives a median of 0.24 watt-hours for a Gemini Apps text prompt.",
+        "option": "Google Gemini Apps query",
+        "criterion": "median electricity use",
+        "scope": "August 2025 Google technical report; median Gemini Apps text prompt",
+        "sources": [
+          "https://www.technologyreview.com/2025/08/21/1122288/google-gemini-ai-energy/",
+          "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy"
+        ],
+        "refs": [
+          "13.2",
+          "14.10"
+        ],
+        "status": "supported",
+        "note": "MIT Technology Review reports Google's technical report and the 0.24 Wh median prompt figure, while SOMA AI identifies the paper as August 2025 and as reporting 0.24 Wh for a median Gemini Apps text prompt.",
+        "value": "0.24",
+        "unit": "watt-hours per query"
+      },
+      {
+        "id": "c16",
+        "claim": "SOMA AI says Google's 0.24 watt-hour median counts chips, host machines, idle capacity and data-center overhead.",
+        "option": "Google Gemini Apps query",
+        "criterion": "measurement boundary",
+        "scope": "Google August 2025 Gemini estimate",
+        "sources": [
+          "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy"
+        ],
+        "refs": [
+          "14.10"
+        ],
+        "status": "supported",
+        "note": "The source directly states Google's 0.24 Wh median Gemini figure and the components it counts, matching the claim.",
+        "value": "0.24"
+      },
+      {
+        "id": "c17",
+        "claim": "Google says its 0.24 watt-hour estimate is a median and is not representative of all queries submitted to Gemini.",
+        "option": "Google Gemini Apps query",
+        "criterion": "representativeness",
+        "scope": "Google August 2025 Gemini estimate",
+        "sources": [
+          "https://www.technologyreview.com/2025/08/21/1122288/google-gemini-ai-energy/"
+        ],
+        "refs": [
+          "13.14"
+        ],
+        "status": "supported",
+        "note": "The source reports Google's 0.24 Wh figure as a median and explicitly says it is not representative of all queries submitted to Gemini.",
+        "value": "0.24"
+      },
+      {
+        "id": "c18",
+        "claim": "ProjetCelsius reports a range of 0.04 to 0.3 watt-hours per query for Google search without AI, drawing on a 2024 researcher estimate and Google's 2009 figure.",
+        "option": "Google search without AI",
+        "criterion": "electricity use per query",
+        "scope": "Traditional Google search without AI; range from sources dated 2009 and 2024",
+        "sources": [
+          "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/"
+        ],
+        "refs": [
+          "17.19"
+        ],
+        "status": "supported",
+        "note": "ProjetCelsius gives the 0.04 to 0.3 Wh range for Google search without AI, attributing the upper value to Google's 2009 figure and the lower value to a 2024 academic/researcher estimate.",
+        "unit": "watt-hours per query"
+      },
+      {
+        "id": "c19",
+        "claim": "SOMA AI says none of the 2025 sources it cites measured the energy use of a Google search.",
+        "option": "Google search",
+        "criterion": "measurement status",
+        "scope": "SOMA AI's review of 2025 estimates",
+        "sources": [
+          "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy"
+        ],
+        "refs": [
+          "14.12"
+        ],
+        "status": "supported",
+        "note": "The source explicitly says none of the cited sources measured a Google search, which supports the claim about the 2025 sources."
+      },
+      {
+        "id": "c20",
+        "claim": "SOMA AI says none of the sources it reviews gives a figure for a Google search today.",
+        "option": "Google search",
+        "criterion": "current figure availability",
+        "scope": "SOMA AI's reviewed sources",
+        "sources": [
+          "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy"
+        ],
+        "refs": [
+          "14.31"
+        ],
+        "status": "supported",
+        "note": "The source directly states that none of the reviewed sources published a current Google-search figure."
+      },
+      {
+        "id": "c21",
+        "claim": "SOMA AI says 2025 comparisons still use 0.3 watt-hours for a Google search, making them comparisons of estimates rather than a measured ratio.",
+        "option": "Google search",
+        "criterion": "comparison basis",
+        "scope": "2025 ChatGPT-versus-Google-search comparison",
+        "sources": [
+          "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy"
+        ],
+        "refs": [
+          "14.12"
+        ],
+        "status": "supported",
+        "note": "The source states that the 2025 comparison still uses 0.3 Wh for search and should be treated as a comparison of estimates, not a measured ratio.",
+        "value": "0.3"
+      },
+      {
+        "id": "c22",
+        "claim": "SOMA AI traces the 0.3 watt-hour search-side figure to a Google estimate from 2009.",
+        "option": "Google search",
+        "criterion": "provenance of estimate",
+        "scope": "0.3 watt-hour Google-search estimate",
+        "sources": [
+          "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy"
+        ],
+        "refs": [
+          "14.31"
+        ],
+        "status": "supported",
+        "note": "SOMA AI's page states that the 0.3 Wh search-side figure is traced to a 2009 Google estimate, crediting Epoch AI's note for the trace."
+      },
+      {
+        "id": "c23",
+        "claim": "Epoch AI attributes the widely cited 3 watt-hour estimate to Alex de Vries in 2023.",
+        "option": "10x claim",
+        "criterion": "origin",
+        "scope": "Widely cited 3 watt-hour ChatGPT estimate",
+        "sources": [
+          "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use"
+        ],
+        "refs": [
+          "2.28"
+        ],
+        "status": "supported",
+        "note": "Epoch AI explicitly attributes the widely cited 3 watt-hour estimate to Alex de Vries (2023)."
+      },
+      {
+        "id": "c24",
+        "claim": "ProjetCelsius says the '10 times' phrase comes from a February 2023 statement by Alphabet's chairman that an AI answer costs 10 times more than a conventional search.",
+        "option": "10x claim",
+        "criterion": "origin of phrasing",
+        "scope": "February 2023 statement about answer cost",
+        "sources": [
+          "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/"
+        ],
+        "refs": [
+          "17.34"
+        ],
+        "status": "supported",
+        "note": "The page attributes the \"10 times more\" claim to a 2023 statement about answer cost and identifies it as a February 2023 estimate by Alphabet's chairman that an AI answer costs 10 times more than a conventional search."
+      },
+      {
+        "id": "c25",
+        "claim": "ProjetCelsius says Alex de Vries applied that ratio to electricity in October 2023, taking 10 times Google's 0.3 watt-hours to get 3 watt-hours per query.",
+        "option": "10x claim",
+        "criterion": "origin of electricity estimate",
+        "scope": "October 2023 application to electricity",
+        "sources": [
+          "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/"
+        ],
+        "refs": [
+          "17.41"
+        ],
+        "status": "supported",
+        "note": "ProjetCelsius states that in October 2023 Alex de Vries applied the 10-times ratio to electricity, multiplying Google's 0.3 Wh figure to reach 3 Wh per query."
+      },
+      {
+        "id": "c26",
+        "claim": "SOMA AI says a 2024 EPRI white paper put a ChatGPT request at 2.9 watt-hours against 0.3 watt-hours for a traditional Google search, both as estimates with no stated method.",
+        "option": "10x claim",
+        "criterion": "reported comparison",
+        "scope": "EPRI 2024 white paper",
+        "sources": [
+          "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy"
+        ],
+        "refs": [
+          "14.29",
+          "14.31"
+        ],
+        "status": "supported",
+        "note": "The source directly attributes the 2.9 Wh versus 0.3 Wh figures to the 2024 EPRI white paper and describes both as estimates with no stated method.",
+        "value": "2.9"
+      },
+      {
+        "id": "c27",
+        "claim": "SOMA AI says the EPRI white paper gives no boundary, so it is unclear whether its 2.9 watt-hours counts only GPUs or the whole system.",
+        "option": "10x claim",
+        "criterion": "methodological boundary",
+        "scope": "EPRI 2024 white paper",
+        "sources": [
+          "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy"
+        ],
+        "refs": [
+          "14.31"
+        ],
+        "status": "supported",
+        "note": "The source directly states that EPRI gives no boundary and that it is unclear whether its 2.9 Wh figure covers only GPUs or the whole system.",
+        "value": "2.9"
+      },
+      {
+        "id": "c28",
+        "claim": "SOMA AI says Alex de Vries estimated in Joule in October 2023 that if every Google search used generative AI, electricity use would be about 29.2 TWh a year.",
+        "option": "Google search",
+        "criterion": "hypothetical annual electricity use",
+        "scope": "Scenario in which every Google search used generative AI; October 2023",
+        "sources": [
+          "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy"
+        ],
+        "refs": [
+          "14.17",
+          "14.35"
+        ],
+        "status": "supported",
+        "note": "The source directly reports the October 2023 Joule estimate of about 29.2 TWh a year under the stated scenario.",
+        "value": "29.2",
+        "unit": "TWh per year"
+      },
+      {
+        "id": "c29",
+        "claim": "SOMA AI says de Vries built that 29.2 TWh-a-year figure as a scenario from SemiAnalysis's server count, not as a measurement, and that it is a 2023 hypothetical rather than a forecast.",
+        "option": "Google search",
+        "criterion": "method and status",
+        "scope": "De Vries October 2023 Joule scenario",
+        "sources": [
+          "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy"
+        ],
+        "refs": [
+          "14.35"
+        ],
+        "status": "supported",
+        "note": "SOMA AI describes de Vries's 29.2 TWh-a-year figure as a scenario built from SemiAnalysis's server count rather than a measurement and as a 2023 hypothetical rather than a forecast.",
+        "value": "29.2",
+        "unit": "TWh"
+      },
+      {
+        "id": "c30",
+        "claim": "ProjetCelsius says another contemporaneous estimate assumed answers of 1,500 words, far longer than an ordinary question.",
+        "option": "10x claim",
+        "criterion": "modelling assumption",
+        "scope": "Other estimate from the same period",
+        "sources": [
+          "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/"
+        ],
+        "refs": [
+          "17.41"
+        ],
+        "status": "supported",
+        "note": "The source directly says a contemporaneous estimate assumed 1,500-word answers, described as far longer than answers to an ordinary question.",
+        "value": "1,500"
+      }
+    ],
+    "conclusions": [
+      {
+        "statement": "Not for a typical query: OpenAI's 0.33 Wh median ChatGPT/Codex query is near the 0.3 Wh traditional Google-search estimate and above Google's 0.24 Wh median Gemini Apps prompt, not ten times above.",
+        "claims": [
+          "c1",
+          "c15",
+          "c21",
+          "c22"
+        ]
+      },
+      {
+        "statement": "The near-10x result compares OpenAI's 2.9 Wh average ChatGPT/Codex query with the unmeasured 0.3 Wh Google-search estimate, and a small share of heavy queries pulls that average above the 2.7 Wh 90th percentile.",
+        "claims": [
+          "c2",
+          "c3",
+          "c4",
+          "c19",
+          "c21"
+        ]
+      },
+      {
+        "statement": "The claim traces to Alex de Vries's 2023 conversion of a 10x answer-cost remark, using an older 0.3 Wh Google-search estimate, into 3 Wh; a 2024 EPRI paper also put 2.9 Wh against 0.3 Wh.",
+        "claims": [
+          "c22",
+          "c23",
+          "c24",
+          "c25",
+          "c26"
+        ]
+      }
+    ],
+    "conflicts": [
+      {
+        "claims": [
+          "c23",
+          "c26"
+        ],
+        "resolution": "Alex de Vries's 2023 estimate is the earlier origin; the 2024 EPRI white paper is best treated as a later repetition or popularization.",
+        "why": "Epoch AI dates the widely cited 3 Wh estimate to de Vries in 2023, and ProjetCelsius describes de Vries applying the ratio in October 2023. SOMA AI says the EPRI white paper cites de Vries, so its statement that the ten-times claim 'comes from' EPRI is imprecise about origin."
+      }
+    ],
+    "labels": {
+      "answer": "Answer",
+      "computed": "Key figures",
+      "contradicted": "contradicted",
+      "disputed": "disputed",
+      "does_not_follow": "does not follow from its claims",
+      "figure": "Figure",
+      "formula": "Formula",
+      "inputs": "Inputs",
+      "insufficient": "insufficient",
+      "limits_notice": "Some parts of the question remain unresolved; see the limits below.",
+      "no_approval_evidence": "The sources found do not support a firm answer.",
+      "no_approval_no_sources": "No sources could be found to answer this.",
+      "no_approval_unchecked": "These conclusions could not be checked against the sources.",
+      "no_conclusion": "No conclusion could be drawn from the sources.",
+      "not_established": "Not confirmed by the sources",
+      "not_shown": "Not shown, for want of a confirmed figure",
+      "partial": "partial",
+      "supported_facts": "What the sources do support",
+      "unsourced": "unsourced",
+      "value": "Value"
+    }
+  },
+  "fact_check": {
+    "verified": [
+      {
+        "claim": "OpenAI's study of real ChatGPT and Codex requests in July 2026 reports a median electricity use of 0.33 watt-hours per query.",
+        "verified": true,
+        "evidence": "The OpenAI page, in its July 2026 ChatGPT and Codex query figures, explicitly reports a median of 0.33 watt-hours per query."
+      },
+      {
+        "claim": "OpenAI's study of real ChatGPT and Codex requests in July 2026 reports an average electricity use of 2.9 watt-hours per query.",
+        "verified": true,
+        "evidence": "The page directly reports an average of 2.9 watt-hours per query for the July 2026 ChatGPT and Codex usage figures."
+      },
+      {
+        "claim": "OpenAI's study of real ChatGPT and Codex requests in July 2026 reports a 90th-percentile electricity use of 2.7 watt-hours per query.",
+        "verified": true,
+        "evidence": "The page directly reports a 90th-percentile electricity use of 2.7 watt-hours per query."
+      },
+      {
+        "claim": "OpenAI attributes the wide gap between its median and average to a small share of long, demanding jobs that use much more power, which can bring the average even above the 90th percentile.",
+        "verified": true,
+        "evidence": "The page gives exactly this explanation for the gap and says the average can rise above the 90th percentile."
+      },
+      {
+        "claim": "OpenAI defines a query as one request plus everything needed to answer it—multiple steps, web searches, images and audio—and the cooling and spare equipment needed to serve it.",
+        "verified": true,
+        "evidence": "The quoted definition matches the claim's scope and listed components."
+      },
+      {
+        "claim": "OpenAI's headline per-query figures exclude training, API traffic, building data centers and manufacturing chips.",
+        "verified": true,
+        "evidence": "The page explicitly lists each excluded category named in the claim as outside the headline numbers."
+      },
+      {
+        "claim": "OpenAI says pretraining one recent flagship model works out to about 2.43 watt-hours per query so far, a figure that falls as the model serves more queries.",
+        "verified": true,
+        "evidence": "The page states the 2.43 watt-hours per query figure for pretraining one recent flagship model and notes that it falls as more queries are served."
+      },
+      {
+        "claim": "OpenAI reports that average electricity per query fell 27% from March to July in its July 2026 study, even though the average query used more tokens.",
+        "verified": true,
+        "evidence": "The page reports the 27% fall in average electricity per query from March to July despite the average query using more tokens."
+      },
+      {
+        "claim": "OpenAI says electricity use depends on the query, with overhauling code using far more resources than asking for recipe advice.",
+        "verified": true,
+        "evidence": "OpenAI's page states query dependence and uses the overhauling-code versus recipe-advice comparison."
+      },
+      {
+        "claim": "Epoch AI's analysis estimates that a typical GPT-4o query uses about 0.3 watt-hours.",
+        "verified": true,
+        "evidence": "Epoch AI's own analysis states this estimate for a typical GPT-4o query, matching the attributed publisher, figure and scope."
+      },
+      {
+        "claim": "Epoch AI's 0.3 watt-hour calculation assumes one second of H100 GPU time per query, 1500 watts per H100 including server and data-center overhead, and 70% average power utilization.",
+        "verified": true,
+        "evidence": "The article explicitly lists the three modelling assumptions: one second of H100-time per query, 1500 W per H100 including server/data-center overhead, and 70% power utilization."
+      },
+      {
+        "claim": "Epoch AI describes its 0.3 watt-hour estimate as relatively pessimistic, with many or most queries possibly much cheaper.",
+        "verified": true,
+        "evidence": "The source describes the 0.3 Wh estimate as relatively pessimistic and says many or most queries may be much cheaper."
+      },
+      {
+        "claim": "Epoch AI says queries with long inputs or longer outputs, such as reasoning-model queries, may be substantially more energy-intensive than 0.3 watt-hours.",
+        "verified": true,
+        "evidence": "The source directly states this qualification for long-input or long-output (reasoning-model) queries."
+      },
+      {
+        "claim": "Honeyb's summary of Epoch AI says a 100,000-token input approaches 40 watt-hours, more than a hundred times the 0.3 watt-hour baseline.",
+        "verified": true,
+        "evidence": "Honeyb's summary of Epoch AI states that a 100,000-token input approaches 40 watt-hours, over a hundred times the 0.3 Wh baseline, as claimed."
+      },
+      {
+        "claim": "Google's August 2025 technical report, as reported by MIT Technology Review and SOMA AI, gives a median of 0.24 watt-hours for a Gemini Apps text prompt.",
+        "verified": true,
+        "evidence": "MIT Technology Review reports Google's technical report and the 0.24 Wh median prompt figure, while SOMA AI identifies the paper as August 2025 and as reporting 0.24 Wh for a median Gemini Apps text prompt."
+      },
+      {
+        "claim": "SOMA AI says Google's 0.24 watt-hour median counts chips, host machines, idle capacity and data-center overhead.",
+        "verified": true,
+        "evidence": "The source directly states Google's 0.24 Wh median Gemini figure and the components it counts, matching the claim."
+      },
+      {
+        "claim": "Google says its 0.24 watt-hour estimate is a median and is not representative of all queries submitted to Gemini.",
+        "verified": true,
+        "evidence": "The source reports Google's 0.24 Wh figure as a median and explicitly says it is not representative of all queries submitted to Gemini."
+      },
+      {
+        "claim": "ProjetCelsius reports a range of 0.04 to 0.3 watt-hours per query for Google search without AI, drawing on a 2024 researcher estimate and Google's 2009 figure.",
+        "verified": true,
+        "evidence": "ProjetCelsius gives the 0.04 to 0.3 Wh range for Google search without AI, attributing the upper value to Google's 2009 figure and the lower value to a 2024 academic/researcher estimate."
+      },
+      {
+        "claim": "SOMA AI says none of the 2025 sources it cites measured the energy use of a Google search.",
+        "verified": true,
+        "evidence": "The source explicitly says none of the cited sources measured a Google search, which supports the claim about the 2025 sources."
+      },
+      {
+        "claim": "SOMA AI says none of the sources it reviews gives a figure for a Google search today.",
+        "verified": true,
+        "evidence": "The source directly states that none of the reviewed sources published a current Google-search figure."
+      },
+      {
+        "claim": "SOMA AI says 2025 comparisons still use 0.3 watt-hours for a Google search, making them comparisons of estimates rather than a measured ratio.",
+        "verified": true,
+        "evidence": "The source states that the 2025 comparison still uses 0.3 Wh for search and should be treated as a comparison of estimates, not a measured ratio."
+      },
+      {
+        "claim": "SOMA AI traces the 0.3 watt-hour search-side figure to a Google estimate from 2009.",
+        "verified": true,
+        "evidence": "SOMA AI's page states that the 0.3 Wh search-side figure is traced to a 2009 Google estimate, crediting Epoch AI's note for the trace."
+      },
+      {
+        "claim": "Epoch AI attributes the widely cited 3 watt-hour estimate to Alex de Vries in 2023.",
+        "verified": true,
+        "evidence": "Epoch AI explicitly attributes the widely cited 3 watt-hour estimate to Alex de Vries (2023)."
+      },
+      {
+        "claim": "ProjetCelsius says the '10 times' phrase comes from a February 2023 statement by Alphabet's chairman that an AI answer costs 10 times more than a conventional search.",
+        "verified": true,
+        "evidence": "The page attributes the \"10 times more\" claim to a 2023 statement about answer cost and identifies it as a February 2023 estimate by Alphabet's chairman that an AI answer costs 10 times more than a conventional search."
+      },
+      {
+        "claim": "ProjetCelsius says Alex de Vries applied that ratio to electricity in October 2023, taking 10 times Google's 0.3 watt-hours to get 3 watt-hours per query.",
+        "verified": true,
+        "evidence": "ProjetCelsius states that in October 2023 Alex de Vries applied the 10-times ratio to electricity, multiplying Google's 0.3 Wh figure to reach 3 Wh per query."
+      },
+      {
+        "claim": "SOMA AI says a 2024 EPRI white paper put a ChatGPT request at 2.9 watt-hours against 0.3 watt-hours for a traditional Google search, both as estimates with no stated method.",
+        "verified": true,
+        "evidence": "The source directly attributes the 2.9 Wh versus 0.3 Wh figures to the 2024 EPRI white paper and describes both as estimates with no stated method."
+      },
+      {
+        "claim": "SOMA AI says the EPRI white paper gives no boundary, so it is unclear whether its 2.9 watt-hours counts only GPUs or the whole system.",
+        "verified": true,
+        "evidence": "The source directly states that EPRI gives no boundary and that it is unclear whether its 2.9 Wh figure covers only GPUs or the whole system."
+      },
+      {
+        "claim": "SOMA AI says Alex de Vries estimated in Joule in October 2023 that if every Google search used generative AI, electricity use would be about 29.2 TWh a year.",
+        "verified": true,
+        "evidence": "The source directly reports the October 2023 Joule estimate of about 29.2 TWh a year under the stated scenario."
+      },
+      {
+        "claim": "SOMA AI says de Vries built that 29.2 TWh-a-year figure as a scenario from SemiAnalysis's server count, not as a measurement, and that it is a 2023 hypothetical rather than a forecast.",
+        "verified": true,
+        "evidence": "SOMA AI describes de Vries's 29.2 TWh-a-year figure as a scenario built from SemiAnalysis's server count rather than a measurement and as a 2023 hypothetical rather than a forecast."
+      },
+      {
+        "claim": "ProjetCelsius says another contemporaneous estimate assumed answers of 1,500 words, far longer than an ordinary question.",
+        "verified": true,
+        "evidence": "The source directly says a contemporaneous estimate assumed 1,500-word answers, described as far longer than answers to an ordinary question."
+      }
+    ],
+    "unverified": null,
+    "contradictions": null,
+    "verdicts": [
+      {
+        "id": "c1",
+        "status": "supported",
+        "reason": "The OpenAI page, in its July 2026 ChatGPT and Codex query figures, explicitly reports a median of 0.33 watt-hours per query.",
+        "evidence": [
+          {
+            "source": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+            "quote": "**Median:** 0.33 watt-hours, about as much as a TV uses in 15 seconds."
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "status": "supported",
+        "reason": "The page directly reports an average of 2.9 watt-hours per query for the July 2026 ChatGPT and Codex usage figures.",
+        "evidence": [
+          {
+            "source": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+            "quote": "**Average:** 2.9 watt-hours, a little over two minutes of TV."
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "status": "supported",
+        "reason": "The page directly reports a 90th-percentile electricity use of 2.7 watt-hours per query.",
+        "evidence": [
+          {
+            "source": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+            "quote": "**90th percentile:** 2.7 watt-hours, about two minutes of TV."
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "status": "supported",
+        "reason": "The page gives exactly this explanation for the gap and says the average can rise above the 90th percentile.",
+        "evidence": [
+          {
+            "source": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+            "quote": "The median and average electricity numbers are far apart because a small share of long, demanding jobs, like asking Codex to select a leading drug candidate based on lab data, use a lot more power than the typical query."
+          },
+          {
+            "source": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+            "quote": "This brings the average up, in some cases even above the 90th percentile."
+          }
+        ]
+      },
+      {
+        "id": "c5",
+        "status": "supported",
+        "reason": "The quoted definition matches the claim's scope and listed components.",
+        "evidence": [
+          {
+            "source": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+            "quote": "A query counts as one request and everything it takes to answer it (i.e., multiple steps, web searches, images, audio) plus the cooling and spare equipment needed to serve it."
+          }
+        ]
+      },
+      {
+        "id": "c6",
+        "status": "supported",
+        "reason": "The page explicitly lists each excluded category named in the claim as outside the headline numbers.",
+        "evidence": [
+          {
+            "source": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+            "quote": "The headline numbers don’t include training (for one recent flagship model, pretraining works out to about 2.43 watt-hours per query so far, a figure that falls as the model serves more queries), API traffic, building data centers, or manufacturing chips."
+          }
+        ]
+      },
+      {
+        "id": "c7",
+        "status": "supported",
+        "reason": "The page states the 2.43 watt-hours per query figure for pretraining one recent flagship model and notes that it falls as more queries are served.",
+        "evidence": [
+          {
+            "source": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+            "quote": "for one recent flagship model, pretraining works out to about 2.43 watt-hours per query so far, a figure that falls as the model serves more queries"
+          }
+        ]
+      },
+      {
+        "id": "c8",
+        "status": "supported",
+        "reason": "The page reports the 27% fall in average electricity per query from March to July despite the average query using more tokens.",
+        "evidence": [
+          {
+            "source": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+            "quote": "From March to July, average electricity per query fell 27% and average water at the data center fell 49%, even though the average query used more tokens."
+          }
+        ]
+      },
+      {
+        "id": "c16",
+        "status": "supported",
+        "reason": "The source directly states Google's 0.24 Wh median Gemini figure and the components it counts, matching the claim.",
+        "evidence": [
+          {
+            "source": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+            "quote": "Google's paper of August 2025 reports 0.24 Wh for a median Gemini Apps text prompt, counting chips, host machines, idle capacity and data-centre overhead."
+          }
+        ]
+      },
+      {
+        "id": "c19",
+        "status": "supported",
+        "reason": "The source explicitly says none of the cited sources measured a Google search, which supports the claim about the 2025 sources.",
+        "evidence": [
+          {
+            "source": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+            "quote": "None of these sources measured a Google search, so the 2025 comparison still uses 0.3 Wh for search."
+          }
+        ]
+      },
+      {
+        "id": "c20",
+        "status": "supported",
+        "reason": "The source directly states that none of the reviewed sources published a current Google-search figure.",
+        "evidence": [
+          {
+            "source": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+            "quote": "Nobody in the sources on this page has published a current figure for a Google search."
+          }
+        ]
+      },
+      {
+        "id": "c21",
+        "status": "supported",
+        "reason": "The source states that the 2025 comparison still uses 0.3 Wh for search and should be treated as a comparison of estimates, not a measured ratio.",
+        "evidence": [
+          {
+            "source": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+            "quote": "None of these sources measured a Google search, so the 2025 comparison still uses 0.3 Wh for search."
+          },
+          {
+            "source": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+            "quote": "Treat the result as a comparison of two estimates, not a measured ratio."
+          }
+        ]
+      },
+      {
+        "id": "c22",
+        "status": "supported",
+        "reason": "SOMA AI's page states that the 0.3 Wh search-side figure is traced to a 2009 Google estimate, crediting Epoch AI's note for the trace.",
+        "evidence": [
+          {
+            "source": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+            "quote": "Epoch AI traces the 0.3 Wh search side further back, to a Google estimate from 2009"
+          }
+        ]
+      },
+      {
+        "id": "c26",
+        "status": "supported",
+        "reason": "The source directly attributes the 2.9 Wh versus 0.3 Wh figures to the 2024 EPRI white paper and describes both as estimates with no stated method.",
+        "evidence": [
+          {
+            "source": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+            "quote": "The \"ten times\" claim comes from a 2024 EPRI white paper, which put a ChatGPT request at 2.9 Wh against 0.3 Wh for a traditional Google search, both as estimates with no stated method."
+          }
+        ]
+      },
+      {
+        "id": "c27",
+        "status": "supported",
+        "reason": "The source directly states that EPRI gives no boundary and that it is unclear whether its 2.9 Wh figure covers only GPUs or the whole system.",
+        "evidence": [
+          {
+            "source": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+            "quote": "The white paper states no method and no boundary, so it is not clear whether 2.9 Wh counts only the GPUs or the whole system."
+          }
+        ]
+      },
+      {
+        "id": "c28",
+        "status": "supported",
+        "reason": "The source directly reports the October 2023 Joule estimate of about 29.2 TWh a year under the stated scenario.",
+        "evidence": [
+          {
+            "source": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+            "quote": "Alex de Vries estimated in Joule in October 2023 that if every Google search used generative AI, the electricity would be about 29.2 TWh a year."
+          }
+        ]
+      },
+      {
+        "id": "c10",
+        "status": "supported",
+        "reason": "Epoch AI's own analysis states this estimate for a typical GPT-4o query, matching the attributed publisher, figure and scope.",
+        "evidence": [
+          {
+            "source": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+            "quote": "We find that typical ChatGPT queries using GPT-4o likely consume roughly 0.3 watt-hours"
+          }
+        ]
+      },
+      {
+        "id": "c11",
+        "status": "supported",
+        "reason": "The article explicitly lists the three modelling assumptions: one second of H100-time per query, 1500 W per H100 including server/data-center overhead, and 70% power utilization.",
+        "evidence": [
+          {
+            "source": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+            "quote": "Putting this together: one second of H100-time per query, 1500 watts per H100, and a 70% factor for power utilization gets us 1050 watt-seconds of energy, which is around 0.3 watt-hours per query."
+          },
+          {
+            "source": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+            "quote": "H100 clusters can consume up to ~1500 W per GPU due to the overhead costs of servers and data centers."
+          }
+        ]
+      },
+      {
+        "id": "c12",
+        "status": "supported",
+        "reason": "The source describes the 0.3 Wh estimate as relatively pessimistic and says many or most queries may be much cheaper.",
+        "evidence": [
+          {
+            "source": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+            "quote": "This estimate of 0.3 watt-hours is actually relatively pessimistic (i.e. erring towards high energy costs), and it is possible that many or most queries are actually much cheaper still."
+          }
+        ]
+      },
+      {
+        "id": "c13",
+        "status": "supported",
+        "reason": "The source directly states this qualification for long-input or long-output (reasoning-model) queries.",
+        "evidence": [
+          {
+            "source": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+            "quote": "queries with long input lengths or with longer outputs (e.g. using reasoning models) may be substantially more energy-intensive than 0.3 watt-hours."
+          }
+        ]
+      },
+      {
+        "id": "c23",
+        "status": "supported",
+        "reason": "Epoch AI explicitly attributes the widely cited 3 watt-hour estimate to Alex de Vries (2023).",
+        "evidence": [
+          {
+            "source": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+            "quote": "The original three watt-hour estimate, which has been widely cited by many different researchers and media outlets, comes from Alex de Vries (2023)."
+          }
+        ]
+      },
+      {
+        "id": "c9",
+        "status": "supported",
+        "reason": "OpenAI's page states query dependence and uses the overhauling-code versus recipe-advice comparison.",
+        "evidence": [
+          {
+            "source": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+            "quote": "It may sound obvious, but the amount of water and power it takes to answer a ChatGPT or Codex query depends on the query. If you're overhauling code, you're going to use far more resources than if you're asking ChatGPT for recipe advice."
+          }
+        ]
+      },
+      {
+        "id": "c14",
+        "status": "supported",
+        "reason": "Honeyb's summary of Epoch AI states that a 100,000-token input approaches 40 watt-hours, over a hundred times the 0.3 Wh baseline, as claimed.",
+        "evidence": [
+          {
+            "source": "https://www.honeyb.ai/blog/chatgpt-search-water-energy",
+            "quote": "Push to a very long input of 100,000 tokens and it approaches 40 watt-hours, more than a hundred times the baseline"
+          }
+        ]
+      },
+      {
+        "id": "c18",
+        "status": "supported",
+        "reason": "ProjetCelsius gives the 0.04 to 0.3 Wh range for Google search without AI, attributing the upper value to Google's 2009 figure and the lower value to a 2024 academic/researcher estimate.",
+        "evidence": [
+          {
+            "source": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+            "quote": "In January 2009, Google gave a figure of 0.3 Wh per search, including the work of building the index (the catalogue of web pages)."
+          },
+          {
+            "source": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+            "quote": "Between 0.04 and 0.3 Wh, or 15 seconds to 2 minutes of a 10 W LED bulb. The upper value is the official figure from 2009, the lower value an academic estimate from 2024."
+          }
+        ]
+      },
+      {
+        "id": "c24",
+        "status": "supported",
+        "reason": "The page attributes the \"10 times more\" claim to a 2023 statement about answer cost and identifies it as a February 2023 estimate by Alphabet's chairman that an AI answer costs 10 times more than a conventional search.",
+        "evidence": [
+          {
+            "source": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+            "quote": "The \"10 times more\" claim comes from a 2023 statement about the cost of an answer, later applied to electricity."
+          },
+          {
+            "source": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+            "quote": "In February 2023, the chairman of Alphabet, Google's parent company, estimated that an AI answer costs 10 times more than a conventional search."
+          }
+        ]
+      },
+      {
+        "id": "c25",
+        "status": "supported",
+        "reason": "ProjetCelsius states that in October 2023 Alex de Vries applied the 10-times ratio to electricity, multiplying Google's 0.3 Wh figure to reach 3 Wh per query.",
+        "evidence": [
+          {
+            "source": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+            "quote": "In October 2023, the researcher Alex de Vries applied this ratio to electricity"
+          },
+          {
+            "source": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+            "quote": "10 times Google's 0.3 Wh, or 3 Wh per query."
+          }
+        ]
+      },
+      {
+        "id": "c30",
+        "status": "supported",
+        "reason": "The source directly says a contemporaneous estimate assumed 1,500-word answers, described as far longer than answers to an ordinary question.",
+        "evidence": [
+          {
+            "source": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+            "quote": "Another estimate from the same period gave a similar result, but it assumed answers of 1,500 words, far longer than those to an ordinary question."
+          }
+        ]
+      },
+      {
+        "id": "c15",
+        "status": "supported",
+        "reason": "MIT Technology Review reports Google's technical report and the 0.24 Wh median prompt figure, while SOMA AI identifies the paper as August 2025 and as reporting 0.24 Wh for a median Gemini Apps text prompt.",
+        "evidence": [
+          {
+            "source": "https://www.technologyreview.com/2025/08/21/1122288/google-gemini-ai-energy/",
+            "quote": "Google has just released a technical report detailing how much energy its Gemini apps use for each query."
+          },
+          {
+            "source": "https://www.technologyreview.com/2025/08/21/1122288/google-gemini-ai-energy/",
+            "quote": "In total, the median prompt—one that falls in the middle of the range of energy demand—consumes 0.24 watt-hours of electricity, the equivalent of running a standard microwave for about one second."
+          },
+          {
+            "source": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+            "quote": "Google's paper of August 2025 reports 0.24 Wh for a median Gemini Apps text prompt, counting chips, host machines, idle capacity and data-centre overhead."
+          }
+        ]
+      },
+      {
+        "id": "c17",
+        "status": "supported",
+        "reason": "The source reports Google's 0.24 Wh figure as a median and explicitly says it is not representative of all queries submitted to Gemini.",
+        "evidence": [
+          {
+            "source": "https://www.technologyreview.com/2025/08/21/1122288/google-gemini-ai-energy/",
+            "quote": "In total, the median prompt—one that falls in the middle of the range of energy demand—consumes 0.24 watt-hours of electricity, the equivalent of running a standard microwave for about one second."
+          },
+          {
+            "source": "https://www.technologyreview.com/2025/08/21/1122288/google-gemini-ai-energy/",
+            "quote": "Google’s figure, however, is not representative of all queries submitted to Gemini: The company handles a huge variety of requests, and this estimate is calculated from a median energy demand, one that falls in the middle of the range of possible queries."
+          }
+        ]
+      },
+      {
+        "id": "c29",
+        "status": "supported",
+        "reason": "SOMA AI describes de Vries's 29.2 TWh-a-year figure as a scenario built from SemiAnalysis's server count rather than a measurement and as a 2023 hypothetical rather than a forecast.",
+        "evidence": [
+          {
+            "source": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+            "quote": "Alex de Vries estimated in Joule in October 2023 that if every Google search used generative AI, the electricity would be about 29.2 TWh a year."
+          },
+          {
+            "source": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+            "quote": "He built it as a scenario from SemiAnalysis's server count, not from a measurement, and New Street Research gives a lower figure of 22.8 TWh."
+          },
+          {
+            "source": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+            "quote": "It is a hypothetical from 2023, not a forecast and not a measurement."
+          }
+        ]
+      }
+    ],
+    "inferences": [
+      {
+        "id": "k1",
+        "follows": true,
+        "reason": "The named premises give a median of 0.33 Wh for ChatGPT/Codex queries, 0.24 Wh for a median Gemini Apps text prompt, and 0.3 Wh used for a Google search only as an older estimate. Arithmetic confirms 0.33 Wh is near 0.3 Wh, above 0.24 Wh, and nowhere near ten times either figure."
+      },
+      {
+        "id": "k2",
+        "follows": true,
+        "reason": "The premises give an average of 2.9 Wh and a 90th percentile of 2.7 Wh, so the average is numerically above that percentile, and they attribute the gap to a small share of unusually demanding queries. The 0.3 Wh search figure is identified as an unmeasured estimate, making 2.9 against 0.3 a near-10x comparison of estimates."
+      },
+      {
+        "id": "k3",
+        "follows": true,
+        "reason": "The premises link the widely cited 3 Wh figure to Alex de Vries in 2023, the 10x statement to a February 2023 Alphabet chairman remark about answer cost, and de Vries's October 2023 conversion of ten times the older 0.3 Wh Google-search estimate into 3 Wh. They also state that a 2024 EPRI white paper used estimates of 2.9 Wh and 0.3 Wh with no stated method."
+      }
+    ]
+  },
+  "citations": [
+    {
+      "query": "ChatGPT 10 times Google search energy claim origin",
+      "title": "Misinformation by Omission: The Need for More Environmental Transparency in AI",
+      "url": "https://arxiv.org/html/2506.15572v1",
+      "confidence": "",
+      "status": "ok",
+      "domain": "arxiv.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "ChatGPT 10 times Google search energy claim origin",
+      "title": "The environment is a terrible reason to avoid ChatGPT",
+      "url": "https://benjamintodd.org/p/the-environment-is-a-terrible-reason",
+      "confidence": "",
+      "status": "ok",
+      "domain": "benjamintodd.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Google search electricity per query watt-hours estimate",
+      "title": "One moment, please...",
+      "url": "https://digitalenergyby5.com/blog/how-much-energy-does-a-chatgpt-query-use/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "digitalenergyby5.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "ChatGPT query electricity use watt-hours estimate",
+      "title": "How much energy does ChatGPT use? | Epoch AI",
+      "url": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+      "confidence": "",
+      "status": "ok",
+      "domain": "epoch.ai",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Google search electricity per query watt-hours estimate",
+      "title": "The Electricity Footprint of our Study - Global Footprint Network",
+      "url": "https://footprintnetwork.org/calculation-electricity-ai/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "footprintnetwork.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "IEA Electricity 2024 ChatGPT 2.9 Wh Google search 0.3 Wh",
+      "title": "Electricity",
+      "url": "https://iea.blob.core.windows.net/assets/ddd078a8-422b-44a9-a668-52355f24133b/Electricity2024-Analysisandforecastto2026.pdf",
+      "confidence": "",
+      "status": "ok",
+      "domain": "iea.blob.core.windows.net",
+      "cited": false,
+      "reader": "liteparse"
+    },
+    {
+      "query": "ChatGPT query electricity use watt-hours estimate",
+      "title": "OpenAI estimates typical ChatGPT query uses 0.33 watt-hours of ...",
+      "url": "https://indiantelevision.com/mam/openai-estimates-typical-chatgpt-query-uses-0-33-watt-hours-of-electricity/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "indiantelevision.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "ChatGPT 10 times Google search energy claim origin",
+      "title": "Eco-Footprint of AI: Is it destroying the planet? | by Grace May | Medium",
+      "url": "https://medium.com/@gracimay/eco-footprint-of-ai-is-it-destroying-the-planet-d73cbeafb0fe",
+      "confidence": "",
+      "status": "ok",
+      "domain": "medium.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "ChatGPT query electricity use watt-hours estimate",
+      "title": "How much water and electricity does AI use? | OpenAI",
+      "url": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "openai.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "IEA Electricity 2024 ChatGPT 2.9 Wh Google search 0.3 Wh",
+      "title": "ChatGPT vs Google search: which uses more energy per query?",
+      "url": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "projetcelsius.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Google search electricity per query 2025 AI Overviews estimate",
+      "title": "AI search vs Google search: energy use per query, with sources",
+      "url": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "confidence": "",
+      "status": "ok",
+      "domain": "somaai.earth",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Google search electricity per query 2025 AI Overviews estimate",
+      "title": "Google AI Search Uses 10x More Energy Than Standard Searches | Sustainability Magazine",
+      "url": "https://sustainabilitymag.com/news/google-ai-search-uses-10x-more-energy-than-standard-searches",
+      "confidence": "",
+      "status": "ok",
+      "domain": "sustainabilitymag.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "ChatGPT 10 times Google search energy claim origin",
+      "title": "Does using ChatGPT really take 10x more energy than Googling?",
+      "url": "https://technical.ly/civics/chatgpt-vs-google-energy-use/",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "technical.ly",
+      "cited": false
+    },
+    {
+      "query": "ChatGPT watt-hours Epoch AI OpenAI energy per query",
+      "title": "How Much Water Does One ChatGPT Search Use? | Honeyb Blog",
+      "url": "https://www.honeyb.ai/blog/chatgpt-search-water-energy",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.honeyb.ai",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Google search electricity per query watt-hours estimate",
+      "title": "Understanding Power Consumption in AI Queries",
+      "url": "https://www.linkedin.com/top-content/artificial-intelligence/understanding-ai-systems/understanding-power-consumption-in-ai-queries/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.linkedin.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "ChatGPT query electricity use watt-hours estimate",
+      "title": "We finally know officially how much energy and water a ChatGPT ...",
+      "url": "https://www.reddit.com/r/energy/comments/1l9372g/we_finally_know_officially_how_much_energy_and/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.reddit.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "IEA Electricity 2024 ChatGPT 2.9 Wh Google search 0.3 Wh",
+      "title": "Electricity demand and grid impacts of AI data centers: Challenges ...",
+      "url": "https://www.sciencedirect.com/science/article/pii/S2950160126000458",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.sciencedirect.com",
+      "cited": false
+    },
+    {
+      "query": "Google search electricity per query 2025 AI Overviews estimate",
+      "title": "In a first, Google has released data on how much energy an AI prompt uses | MIT Technology Review",
+      "url": "https://www.technologyreview.com/2025/08/21/1122288/google-gemini-ai-energy/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.technologyreview.com",
+      "cited": true,
+      "reader": "firecrawl"
+    }
+  ],
+  "source_clusters": {
+    "claims": [
+      {
+        "id": "c1",
+        "count": 1,
+        "clusters": [
+          "openai.com"
+        ]
+      },
+      {
+        "id": "c2",
+        "count": 1,
+        "clusters": [
+          "openai.com"
+        ]
+      },
+      {
+        "id": "c3",
+        "count": 1,
+        "clusters": [
+          "openai.com"
+        ]
+      },
+      {
+        "id": "c4",
+        "count": 1,
+        "clusters": [
+          "openai.com"
+        ]
+      },
+      {
+        "id": "c5",
+        "count": 1,
+        "clusters": [
+          "openai.com"
+        ]
+      },
+      {
+        "id": "c6",
+        "count": 1,
+        "clusters": [
+          "openai.com"
+        ]
+      },
+      {
+        "id": "c7",
+        "count": 1,
+        "clusters": [
+          "openai.com"
+        ]
+      },
+      {
+        "id": "c8",
+        "count": 1,
+        "clusters": [
+          "openai.com"
+        ]
+      },
+      {
+        "id": "c9",
+        "count": 1,
+        "clusters": [
+          "openai.com"
+        ]
+      },
+      {
+        "id": "c10",
+        "count": 1,
+        "clusters": [
+          "epoch.ai"
+        ]
+      },
+      {
+        "id": "c11",
+        "count": 1,
+        "clusters": [
+          "epoch.ai"
+        ]
+      },
+      {
+        "id": "c12",
+        "count": 1,
+        "clusters": [
+          "epoch.ai"
+        ]
+      },
+      {
+        "id": "c13",
+        "count": 1,
+        "clusters": [
+          "epoch.ai"
+        ]
+      },
+      {
+        "id": "c14",
+        "count": 1,
+        "clusters": [
+          "honeyb.ai"
+        ]
+      },
+      {
+        "id": "c15",
+        "count": 2,
+        "clusters": [
+          "technologyreview.com",
+          "somaai.earth"
+        ]
+      },
+      {
+        "id": "c16",
+        "count": 1,
+        "clusters": [
+          "somaai.earth"
+        ]
+      },
+      {
+        "id": "c17",
+        "count": 1,
+        "clusters": [
+          "technologyreview.com"
+        ]
+      },
+      {
+        "id": "c18",
+        "count": 1,
+        "clusters": [
+          "projetcelsius.com"
+        ]
+      },
+      {
+        "id": "c19",
+        "count": 1,
+        "clusters": [
+          "somaai.earth"
+        ]
+      },
+      {
+        "id": "c20",
+        "count": 1,
+        "clusters": [
+          "somaai.earth"
+        ]
+      },
+      {
+        "id": "c21",
+        "count": 1,
+        "clusters": [
+          "somaai.earth"
+        ]
+      },
+      {
+        "id": "c22",
+        "count": 1,
+        "clusters": [
+          "somaai.earth"
+        ]
+      },
+      {
+        "id": "c23",
+        "count": 1,
+        "clusters": [
+          "epoch.ai"
+        ]
+      },
+      {
+        "id": "c24",
+        "count": 1,
+        "clusters": [
+          "projetcelsius.com"
+        ]
+      },
+      {
+        "id": "c25",
+        "count": 1,
+        "clusters": [
+          "projetcelsius.com"
+        ]
+      },
+      {
+        "id": "c26",
+        "count": 1,
+        "clusters": [
+          "somaai.earth"
+        ]
+      },
+      {
+        "id": "c27",
+        "count": 1,
+        "clusters": [
+          "somaai.earth"
+        ]
+      },
+      {
+        "id": "c28",
+        "count": 1,
+        "clusters": [
+          "somaai.earth"
+        ]
+      },
+      {
+        "id": "c29",
+        "count": 1,
+        "clusters": [
+          "somaai.earth"
+        ]
+      },
+      {
+        "id": "c30",
+        "count": 1,
+        "clusters": [
+          "projetcelsius.com"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "k1",
+        "count": 3,
+        "clusters": [
+          "openai.com",
+          "technologyreview.com",
+          "somaai.earth"
+        ]
+      },
+      {
+        "id": "k2",
+        "count": 2,
+        "clusters": [
+          "openai.com",
+          "somaai.earth"
+        ]
+      },
+      {
+        "id": "k3",
+        "count": 3,
+        "clusters": [
+          "somaai.earth",
+          "epoch.ai",
+          "projetcelsius.com"
+        ]
+      }
+    ]
+  },
+  "passages": [
+    {
+      "verdict": 0,
+      "page": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+      "quote": "**Median:** 0.33 watt-hours, about as much as a TV uses in 15 seconds.",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+      "quote": "**Average:** 2.9 watt-hours, a little over two minutes of TV.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+      "quote": "**90th percentile:** 2.7 watt-hours, about two minutes of TV.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+      "quote": "The median and average electricity numbers are far apart because a small share of long, demanding jobs, like asking Codex to select a leading drug candidate based on lab data, use a lot more power than the typical query.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+      "quote": "This brings the average up, in some cases even above the 90th percentile.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+      "quote": "A query counts as one request and everything it takes to answer it (i.e., multiple steps, web searches, images, audio) plus the cooling and spare equipment needed to serve it.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+      "quote": "The headline numbers don’t include training (for one recent flagship model, pretraining works out to about 2.43 watt-hours per query so far, a figure that falls as the model serves more queries), API traffic, building data centers, or manufacturing chips.",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+      "quote": "for one recent flagship model, pretraining works out to about 2.43 watt-hours per query so far, a figure that falls as the model serves more queries",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+      "quote": "From March to July, average electricity per query fell 27% and average water at the data center fell 49%, even though the average query used more tokens.",
+      "located": true
+    },
+    {
+      "verdict": 8,
+      "page": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "quote": "Google's paper of August 2025 reports 0.24 Wh for a median Gemini Apps text prompt, counting chips, host machines, idle capacity and data-centre overhead.",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "quote": "None of these sources measured a Google search, so the 2025 comparison still uses 0.3 Wh for search.",
+      "located": true
+    },
+    {
+      "verdict": 10,
+      "page": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "quote": "Nobody in the sources on this page has published a current figure for a Google search.",
+      "located": true
+    },
+    {
+      "verdict": 11,
+      "page": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "quote": "None of these sources measured a Google search, so the 2025 comparison still uses 0.3 Wh for search.",
+      "located": true
+    },
+    {
+      "verdict": 11,
+      "page": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "quote": "Treat the result as a comparison of two estimates, not a measured ratio.",
+      "located": true
+    },
+    {
+      "verdict": 12,
+      "page": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "quote": "Epoch AI traces the 0.3 Wh search side further back, to a Google estimate from 2009",
+      "located": true
+    },
+    {
+      "verdict": 13,
+      "page": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "quote": "The \"ten times\" claim comes from a 2024 EPRI white paper, which put a ChatGPT request at 2.9 Wh against 0.3 Wh for a traditional Google search, both as estimates with no stated method.",
+      "located": true
+    },
+    {
+      "verdict": 14,
+      "page": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "quote": "The white paper states no method and no boundary, so it is not clear whether 2.9 Wh counts only the GPUs or the whole system.",
+      "located": true
+    },
+    {
+      "verdict": 15,
+      "page": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "quote": "Alex de Vries estimated in Joule in October 2023 that if every Google search used generative AI, the electricity would be about 29.2 TWh a year.",
+      "located": true
+    },
+    {
+      "verdict": 16,
+      "page": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+      "quote": "We find that typical ChatGPT queries using GPT-4o likely consume roughly 0.3 watt-hours",
+      "located": true
+    },
+    {
+      "verdict": 17,
+      "page": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+      "quote": "Putting this together: one second of H100-time per query, 1500 watts per H100, and a 70% factor for power utilization gets us 1050 watt-seconds of energy, which is around 0.3 watt-hours per query.",
+      "located": true
+    },
+    {
+      "verdict": 17,
+      "page": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+      "quote": "H100 clusters can consume up to ~1500 W per GPU due to the overhead costs of servers and data centers.",
+      "located": true
+    },
+    {
+      "verdict": 18,
+      "page": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+      "quote": "This estimate of 0.3 watt-hours is actually relatively pessimistic (i.e. erring towards high energy costs), and it is possible that many or most queries are actually much cheaper still.",
+      "located": true
+    },
+    {
+      "verdict": 19,
+      "page": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+      "quote": "queries with long input lengths or with longer outputs (e.g. using reasoning models) may be substantially more energy-intensive than 0.3 watt-hours.",
+      "located": true
+    },
+    {
+      "verdict": 20,
+      "page": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+      "quote": "The original three watt-hour estimate, which has been widely cited by many different researchers and media outlets, comes from Alex de Vries (2023).",
+      "located": true
+    },
+    {
+      "verdict": 21,
+      "page": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+      "quote": "It may sound obvious, but the amount of water and power it takes to answer a ChatGPT or Codex query depends on the query. If you're overhauling code, you're going to use far more resources than if you're asking ChatGPT for recipe advice.",
+      "located": true
+    },
+    {
+      "verdict": 22,
+      "page": "https://www.honeyb.ai/blog/chatgpt-search-water-energy",
+      "quote": "Push to a very long input of 100,000 tokens and it approaches 40 watt-hours, more than a hundred times the baseline",
+      "located": true
+    },
+    {
+      "verdict": 23,
+      "page": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+      "quote": "In January 2009, Google gave a figure of 0.3 Wh per search, including the work of building the index (the catalogue of web pages).",
+      "located": true
+    },
+    {
+      "verdict": 23,
+      "page": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+      "quote": "Between 0.04 and 0.3 Wh, or 15 seconds to 2 minutes of a 10 W LED bulb. The upper value is the official figure from 2009, the lower value an academic estimate from 2024.",
+      "located": true
+    },
+    {
+      "verdict": 24,
+      "page": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+      "quote": "The \"10 times more\" claim comes from a 2023 statement about the cost of an answer, later applied to electricity.",
+      "located": true
+    },
+    {
+      "verdict": 24,
+      "page": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+      "quote": "In February 2023, the chairman of Alphabet, Google's parent company, estimated that an AI answer costs 10 times more than a conventional search.",
+      "located": true
+    },
+    {
+      "verdict": 25,
+      "page": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+      "quote": "In October 2023, the researcher Alex de Vries applied this ratio to electricity",
+      "located": true
+    },
+    {
+      "verdict": 25,
+      "page": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+      "quote": "10 times Google's 0.3 Wh, or 3 Wh per query.",
+      "located": true
+    },
+    {
+      "verdict": 26,
+      "page": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+      "quote": "Another estimate from the same period gave a similar result, but it assumed answers of 1,500 words, far longer than those to an ordinary question.",
+      "located": true
+    },
+    {
+      "verdict": 27,
+      "page": "https://www.technologyreview.com/2025/08/21/1122288/google-gemini-ai-energy/",
+      "quote": "Google has just released a technical report detailing how much energy its Gemini apps use for each query.",
+      "located": true
+    },
+    {
+      "verdict": 27,
+      "page": "https://www.technologyreview.com/2025/08/21/1122288/google-gemini-ai-energy/",
+      "quote": "In total, the median prompt—one that falls in the middle of the range of energy demand—consumes 0.24 watt-hours of electricity, the equivalent of running a standard microwave for about one second.",
+      "located": true
+    },
+    {
+      "verdict": 27,
+      "page": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "quote": "Google's paper of August 2025 reports 0.24 Wh for a median Gemini Apps text prompt, counting chips, host machines, idle capacity and data-centre overhead.",
+      "located": true
+    },
+    {
+      "verdict": 28,
+      "page": "https://www.technologyreview.com/2025/08/21/1122288/google-gemini-ai-energy/",
+      "quote": "In total, the median prompt—one that falls in the middle of the range of energy demand—consumes 0.24 watt-hours of electricity, the equivalent of running a standard microwave for about one second.",
+      "located": true
+    },
+    {
+      "verdict": 28,
+      "page": "https://www.technologyreview.com/2025/08/21/1122288/google-gemini-ai-energy/",
+      "quote": "Google’s figure, however, is not representative of all queries submitted to Gemini: The company handles a huge variety of requests, and this estimate is calculated from a median energy demand, one that falls in the middle of the range of possible queries.",
+      "located": true
+    },
+    {
+      "verdict": 29,
+      "page": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "quote": "Alex de Vries estimated in Joule in October 2023 that if every Google search used generative AI, the electricity would be about 29.2 TWh a year.",
+      "located": true
+    },
+    {
+      "verdict": 29,
+      "page": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "quote": "He built it as a scenario from SemiAnalysis's server count, not from a measurement, and New Street Research gives a lower figure of 22.8 TWh.",
+      "located": true
+    },
+    {
+      "verdict": 29,
+      "page": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "quote": "It is a hypothetical from 2023, not a forecast and not a measurement.",
+      "located": true
+    }
+  ],
+  "sub_agent_notes": [
+    {
+      "sub_id": "3",
+      "sub_name": "Origin and Measurement of the 10x Claim",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "1",
+      "sub_name": "ChatGPT Query Energy Estimates",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "2",
+      "sub_name": "Google Search Energy Estimates",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f2",
+      "sub_name": "IEA claim context",
+      "state": "done",
+      "sources": 3,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f1",
+      "sub_name": "Modern Google search energy",
+      "state": "done",
+      "sources": 3,
+      "progress": 100,
+      "last_line": "complete"
+    }
+  ],
+  "stages": [
+    {
+      "name": "Plan",
+      "wall_ms": 7575,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 6733,
+      "input_tokens": 1980,
+      "output_tokens": 1489,
+      "reasoning_tokens": 1105,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00018850000000000003,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Research",
+      "wall_ms": 23335,
+      "model_calls": 0,
+      "attempts": 0,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "wasted_tokens": 0,
+      "searches": 4,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0
+    },
+    {
+      "name": "Follow-ups",
+      "wall_ms": 19468,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 14194,
+      "input_tokens": 15301,
+      "output_tokens": 1809,
+      "reasoning_tokens": 1749,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00048692,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Analyze",
+      "wall_ms": 99755,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 99748,
+      "input_tokens": 16805,
+      "output_tokens": 28541,
+      "reasoning_tokens": 23196,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0031902000000000007,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Fact-Check",
+      "wall_ms": 28009,
+      "model_calls": 7,
+      "attempts": 7,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 93647,
+      "input_tokens": 48892,
+      "output_tokens": 26034,
+      "reasoning_tokens": 21005,
+      "cached_tokens": 3456,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0035812400000000007,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Summarize",
+      "wall_ms": 17122,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 17118,
+      "input_tokens": 16040,
+      "output_tokens": 6361,
+      "reasoning_tokens": 5048,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0009569,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    }
+  ],
+  "timeline": [
+    {
+      "type": "plan",
+      "time": "2026-12-27T22:47:15.29216496-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Plan",
+      "detail": "Planning research scope",
+      "time": "2026-12-27T22:47:15.292211919-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Running sub-agents",
+      "time": "2026-12-27T22:47:15.29221246-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.292251795-03:00",
+      "sub_id": "3",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.292258447-03:00",
+      "sub_id": "3",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.292272825-03:00",
+      "query": "ChatGPT 10 times Google search energy claim origin",
+      "terms": [
+        "ChatGPT",
+        "10x claim",
+        "Alex de Vries",
+        "Google search",
+        "energy estimate"
+      ],
+      "sub_id": "3",
+      "line": "Searching: ChatGPT 10 times Google search energy claim origin"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.292291537-03:00",
+      "sub_id": "1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.29230388-03:00",
+      "sub_id": "1",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.292316635-03:00",
+      "query": "ChatGPT query electricity use watt-hours estimate",
+      "terms": [
+        "ChatGPT",
+        "watt-hours",
+        "Epoch AI",
+        "OpenAI",
+        "energy per query"
+      ],
+      "sub_id": "1",
+      "line": "Searching: ChatGPT query electricity use watt-hours estimate"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.292325757-03:00",
+      "sub_id": "2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.292349692-03:00",
+      "sub_id": "2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.292365232-03:00",
+      "query": "Google search electricity per query watt-hours estimate",
+      "terms": [
+        "ChatGPT",
+        "Google search",
+        "watt-hours",
+        "energy per query"
+      ],
+      "sub_id": "2",
+      "line": "Searching: Google search electricity per query watt-hours estimate"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-27T22:47:15.685038072-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.685115559-03:00",
+      "url": "https://arxiv.org/html/2506.15572v1",
+      "sub_id": "3",
+      "line": "read arxiv.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.685150754-03:00",
+      "url": "https://benjamintodd.org/p/the-environment-is-a-terrible-reason",
+      "sub_id": "3",
+      "line": "read benjamintodd.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.685187332-03:00",
+      "url": "https://technical.ly/civics/chatgpt-vs-google-energy-use/",
+      "sub_id": "3",
+      "line": "read technical.ly"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.68521509-03:00",
+      "url": "https://medium.com/@gracimay/eco-footprint-of-ai-is-it-destroying-the-planet-d73cbeafb0fe",
+      "sub_id": "3",
+      "line": "read medium.com"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-27T22:47:15.803159088-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.803238077-03:00",
+      "url": "https://www.reddit.com/r/energy/comments/1l9372g/we_finally_know_officially_how_much_energy_and/",
+      "sub_id": "1",
+      "line": "read www.reddit.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.803326093-03:00",
+      "url": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+      "sub_id": "1",
+      "line": "read epoch.ai"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.803327577-03:00",
+      "url": "https://indiantelevision.com/mam/openai-estimates-typical-chatgpt-query-uses-0-33-watt-hours-of-electricity/",
+      "sub_id": "1",
+      "line": "read indiantelevision.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.803411436-03:00",
+      "url": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+      "sub_id": "1",
+      "line": "read openai.com"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-27T22:47:15.845338563-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.845403066-03:00",
+      "url": "https://footprintnetwork.org/calculation-electricity-ai/",
+      "sub_id": "2",
+      "line": "read footprintnetwork.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.845445292-03:00",
+      "url": "https://digitalenergyby5.com/blog/how-much-energy-does-a-chatgpt-query-use/",
+      "sub_id": "2",
+      "line": "read digitalenergyby5.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.845500375-03:00",
+      "url": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+      "sub_id": "2",
+      "line": "read epoch.ai"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:15.845567257-03:00",
+      "url": "https://www.linkedin.com/top-content/artificial-intelligence/understanding-ai-systems/understanding-power-consumption-in-ai-queries/",
+      "sub_id": "2",
+      "line": "read www.linkedin.com"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:25.516158316-03:00",
+      "url": "https://www.linkedin.com/top-content/artificial-intelligence/understanding-ai-systems/understanding-power-consumption-in-ai-queries/",
+      "sub_id": "2",
+      "line": "✓ www.linkedin.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:25.516164898-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Understanding Power Consumption in AI Queries",
+      "time": "2026-12-27T22:47:25.516165139-03:00",
+      "url": "https://www.linkedin.com/top-content/artificial-intelligence/understanding-ai-systems/understanding-power-consumption-in-ai-queries/",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:25.516165329-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:25.516166471-03:00",
+      "url": "https://digitalenergyby5.com/blog/how-much-energy-does-a-chatgpt-query-use/",
+      "sub_id": "2",
+      "line": "✓ digitalenergyby5.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:25.516168405-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "One moment, please...",
+      "time": "2026-12-27T22:47:25.516168505-03:00",
+      "url": "https://digitalenergyby5.com/blog/how-much-energy-does-a-chatgpt-query-use/",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:25.516168675-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:25.516170258-03:00",
+      "url": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+      "sub_id": "2",
+      "line": "✓ epoch.ai 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:25.516171611-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "How much energy does ChatGPT use? | Epoch AI",
+      "time": "2026-12-27T22:47:25.516171771-03:00",
+      "url": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:25.516184776-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:25.516188443-03:00",
+      "url": "https://footprintnetwork.org/calculation-electricity-ai/",
+      "sub_id": "2",
+      "line": "✓ footprintnetwork.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:25.516190106-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "The Electricity Footprint of our Study - Global Footprint Network",
+      "time": "2026-12-27T22:47:25.516190196-03:00",
+      "url": "https://footprintnetwork.org/calculation-electricity-ai/",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:25.516190286-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:25.516193843-03:00",
+      "sub_id": "2",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:26.999610687-03:00",
+      "url": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+      "sub_id": "1",
+      "line": "✓ openai.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:26.999614584-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "How much water and electricity does AI use? | OpenAI",
+      "time": "2026-12-27T22:47:26.999614695-03:00",
+      "url": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:26.999615256-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:26.999616788-03:00",
+      "url": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+      "sub_id": "1",
+      "line": "✓ epoch.ai 200 OK"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:26.999618412-03:00",
+      "url": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+      "sub_id": "1",
+      "line": "= epoch.ai already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:26.999621878-03:00",
+      "url": "https://indiantelevision.com/mam/openai-estimates-typical-chatgpt-query-uses-0-33-watt-hours-of-electricity/",
+      "sub_id": "1",
+      "line": "✓ indiantelevision.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:26.99962311-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "OpenAI estimates typical ChatGPT query uses 0.33 watt-hours of ...",
+      "time": "2026-12-27T22:47:26.999623291-03:00",
+      "url": "https://indiantelevision.com/mam/openai-estimates-typical-chatgpt-query-uses-0-33-watt-hours-of-electricity/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:26.999623371-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:26.999624854-03:00",
+      "url": "https://www.reddit.com/r/energy/comments/1l9372g/we_finally_know_officially_how_much_energy_and/",
+      "sub_id": "1",
+      "line": "✓ www.reddit.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:26.999625936-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "We finally know officially how much energy and water a ChatGPT ...",
+      "time": "2026-12-27T22:47:26.999626016-03:00",
+      "url": "https://www.reddit.com/r/energy/comments/1l9372g/we_finally_know_officially_how_much_energy_and/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:26.999626126-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:26.99963319-03:00",
+      "query": "ChatGPT watt-hours Epoch AI OpenAI energy per query",
+      "terms": [
+        "ChatGPT",
+        "watt-hours",
+        "Epoch AI",
+        "OpenAI",
+        "energy per query"
+      ],
+      "sub_id": "1",
+      "line": "Searching: ChatGPT watt-hours Epoch AI OpenAI energy per query"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-27T22:47:27.308967808-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.309037811-03:00",
+      "url": "https://academy.openai.com/public/clubs/higher-education-05x4z/resources/environmental-impact-of-ai",
+      "sub_id": "1",
+      "line": "read academy.openai.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.309071625-03:00",
+      "url": "https://crbonfree.com/blog/how-much-energy-does-ai-use",
+      "sub_id": "1",
+      "line": "read crbonfree.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.309118387-03:00",
+      "url": "https://globaloilshock.com/en/ai-security/how-much-energy-does-ai-use/",
+      "sub_id": "1",
+      "line": "read globaloilshock.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.309786035-03:00",
+      "url": "https://www.honeyb.ai/blog/chatgpt-search-water-energy",
+      "sub_id": "1",
+      "line": "read www.honeyb.ai"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.381131414-03:00",
+      "url": "https://technical.ly/civics/chatgpt-vs-google-energy-use/",
+      "sub_id": "3",
+      "line": "! technical.ly snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.381140542-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Does using ChatGPT really take 10x more energy than Googling?",
+      "time": "2026-12-27T22:47:27.381140762-03:00",
+      "url": "https://technical.ly/civics/chatgpt-vs-google-energy-use/",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.381140993-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.381142716-03:00",
+      "url": "https://benjamintodd.org/p/the-environment-is-a-terrible-reason",
+      "sub_id": "3",
+      "line": "✓ benjamintodd.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.38115037-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "The environment is a terrible reason to avoid ChatGPT",
+      "time": "2026-12-27T22:47:27.381150451-03:00",
+      "url": "https://benjamintodd.org/p/the-environment-is-a-terrible-reason",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.381150721-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.381152094-03:00",
+      "url": "https://medium.com/@gracimay/eco-footprint-of-ai-is-it-destroying-the-planet-d73cbeafb0fe",
+      "sub_id": "3",
+      "line": "✓ medium.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.381154959-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Eco-Footprint of AI: Is it destroying the planet? | by Grace May | Medium",
+      "time": "2026-12-27T22:47:27.381155039-03:00",
+      "url": "https://medium.com/@gracimay/eco-footprint-of-ai-is-it-destroying-the-planet-d73cbeafb0fe",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.381173234-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.381174135-03:00",
+      "url": "https://arxiv.org/html/2506.15572v1",
+      "sub_id": "3",
+      "line": "✓ arxiv.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.381174747-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Misinformation by Omission: The Need for More Environmental Transparency in AI",
+      "time": "2026-12-27T22:47:27.381174827-03:00",
+      "url": "https://arxiv.org/html/2506.15572v1",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.381174897-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:27.381177943-03:00",
+      "sub_id": "3",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:38.625698532-03:00",
+      "url": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+      "sub_id": "1",
+      "line": "= epoch.ai already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:38.625704023-03:00",
+      "url": "https://www.reddit.com/r/energy/comments/1l9372g/we_finally_know_officially_how_much_energy_and/",
+      "sub_id": "1",
+      "line": "= www.reddit.com already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:38.62570809-03:00",
+      "url": "https://www.honeyb.ai/blog/chatgpt-search-water-energy",
+      "sub_id": "1",
+      "line": "✓ www.honeyb.ai 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:38.625710756-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "How Much Water Does One ChatGPT Search Use? | Honeyb Blog",
+      "time": "2026-12-27T22:47:38.625710916-03:00",
+      "url": "https://www.honeyb.ai/blog/chatgpt-search-water-energy",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:38.625711076-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:38.625712609-03:00",
+      "url": "https://crbonfree.com/blog/how-much-energy-does-ai-use",
+      "sub_id": "1",
+      "line": "✓ crbonfree.com 200 OK · not used: budget full"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:38.625714122-03:00",
+      "url": "https://globaloilshock.com/en/ai-security/how-much-energy-does-ai-use/",
+      "sub_id": "1",
+      "line": "! globaloilshock.com snippet only · not used: budget full"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:38.625715044-03:00",
+      "url": "https://academy.openai.com/public/clubs/higher-education-05x4z/resources/environmental-impact-of-ai",
+      "sub_id": "1",
+      "line": "✓ academy.openai.com 200 OK · not used: budget full"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:38.625717128-03:00",
+      "sub_id": "1",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Finding what the evidence leaves open",
+      "time": "2026-12-27T22:47:38.628113544-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Following up 2 open questions",
+      "time": "2026-12-27T22:47:52.831093717-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:52.83114773-03:00",
+      "sub_id": "f2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:52.831156847-03:00",
+      "sub_id": "f2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:52.831166034-03:00",
+      "query": "IEA Electricity 2024 ChatGPT 2.9 Wh Google search 0.3 Wh",
+      "sub_id": "f2",
+      "line": "Searching: IEA Electricity 2024 ChatGPT 2.9 Wh Google search 0.3 Wh"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:52.831184139-03:00",
+      "sub_id": "f1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:52.831190511-03:00",
+      "sub_id": "f1",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:52.831198516-03:00",
+      "query": "Google search electricity per query 2025 AI Overviews estimate",
+      "sub_id": "f1",
+      "line": "Searching: Google search electricity per query 2025 AI Overviews estimate"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-27T22:47:53.156095948-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:53.156163807-03:00",
+      "url": "https://www.sciencedirect.com/science/article/pii/S2950160126000458",
+      "sub_id": "f2",
+      "line": "read www.sciencedirect.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:53.15621802-03:00",
+      "url": "https://iea.blob.core.windows.net/assets/ddd078a8-422b-44a9-a668-52355f24133b/Electricity2024-Analysisandforecastto2026.pdf",
+      "sub_id": "f2",
+      "line": "read iea.blob.core.windows.net"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:53.156251284-03:00",
+      "url": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+      "sub_id": "f2",
+      "line": "read projetcelsius.com"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-27T22:47:53.275478421-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:53.275537012-03:00",
+      "url": "https://sustainabilitymag.com/news/google-ai-search-uses-10x-more-energy-than-standard-searches",
+      "sub_id": "f1",
+      "line": "read sustainabilitymag.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:53.275613262-03:00",
+      "url": "https://www.technologyreview.com/2025/08/21/1122288/google-gemini-ai-energy/",
+      "sub_id": "f1",
+      "line": "read www.technologyreview.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:53.27562774-03:00",
+      "url": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "sub_id": "f1",
+      "line": "read somaai.earth"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:57.576192572-03:00",
+      "url": "https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use",
+      "sub_id": "f2",
+      "line": "= epoch.ai already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:57.576201639-03:00",
+      "url": "https://iea.blob.core.windows.net/assets/ddd078a8-422b-44a9-a668-52355f24133b/Electricity2024-Analysisandforecastto2026.pdf",
+      "sub_id": "f2",
+      "line": "✓ iea.blob.core.windows.net 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:57.576205456-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Electricity",
+      "time": "2026-12-27T22:47:57.576205576-03:00",
+      "url": "https://iea.blob.core.windows.net/assets/ddd078a8-422b-44a9-a668-52355f24133b/Electricity2024-Analysisandforecastto2026.pdf",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:57.576205687-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:57.576207169-03:00",
+      "url": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+      "sub_id": "f2",
+      "line": "✓ projetcelsius.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:57.576208191-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "ChatGPT vs Google search: which uses more energy per query?",
+      "time": "2026-12-27T22:47:57.576208272-03:00",
+      "url": "https://projetcelsius.com/en/blog/chatgpt-vs-google-search-energy/",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:57.576208352-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:57.576209303-03:00",
+      "url": "https://www.sciencedirect.com/science/article/pii/S2950160126000458",
+      "sub_id": "f2",
+      "line": "! www.sciencedirect.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:57.5762129-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Electricity demand and grid impacts of AI data centers: Challenges ...",
+      "time": "2026-12-27T22:47:57.57621298-03:00",
+      "url": "https://www.sciencedirect.com/science/article/pii/S2950160126000458",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:57.576213061-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:57.576215205-03:00",
+      "sub_id": "f2",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:58.096269801-03:00",
+      "url": "https://openai.com/index/how-much-water-and-electricity-does-ai-use/",
+      "sub_id": "f1",
+      "line": "= openai.com already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:58.096292885-03:00",
+      "url": "https://www.technologyreview.com/2025/08/21/1122288/google-gemini-ai-energy/",
+      "sub_id": "f1",
+      "line": "✓ www.technologyreview.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:58.096300048-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "In a first, Google has released data on how much energy an AI prompt uses | MIT Technology Review",
+      "time": "2026-12-27T22:47:58.096300579-03:00",
+      "url": "https://www.technologyreview.com/2025/08/21/1122288/google-gemini-ai-energy/",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:58.09630081-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:58.096303645-03:00",
+      "url": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "sub_id": "f1",
+      "line": "✓ somaai.earth 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:58.096318674-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "AI search vs Google search: energy use per query, with sources",
+      "time": "2026-12-27T22:47:58.096319155-03:00",
+      "url": "https://somaai.earth/ai-footprint/answers/ai-vs-google-search-energy",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:58.096319886-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:58.096321449-03:00",
+      "url": "https://sustainabilitymag.com/news/google-ai-search-uses-10x-more-energy-than-standard-searches",
+      "sub_id": "f1",
+      "line": "✓ sustainabilitymag.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:58.096324875-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Google AI Search Uses 10x More Energy Than Standard Searches | Sustainability Magazine",
+      "time": "2026-12-27T22:47:58.096325126-03:00",
+      "url": "https://sustainabilitymag.com/news/google-ai-search-uses-10x-more-energy-than-standard-searches",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:58.096325326-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T22:47:58.096328482-03:00",
+      "sub_id": "f1",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Analyze",
+      "detail": "Synthesizing findings into an answer",
+      "time": "2026-12-27T22:47:58.096481262-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "30 claims, 0 recommendations, 3 conclusions, confidence medium; 5 gaps left open",
+      "time": "2026-12-27T22:49:37.852248135-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Verifying claims against sources",
+      "time": "2026-12-27T22:49:37.852250259-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "checking 30 claims and 3 recommendations and conclusions in 6 calls at once",
+      "time": "2026-12-27T22:49:37.93809948-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:49:37.938101123-03:00",
+      "part": "claims c1-c8",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 8
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:49:37.938101684-03:00",
+      "part": "claims c16-c28",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 8
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:49:37.938101925-03:00",
+      "part": "claims c10-c14",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 7
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:49:37.938102005-03:00",
+      "part": "claims c18-c29",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 7
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:49:37.938102085-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 30
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:49:37.938102276-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:49:44.193711036-03:00",
+      "part": "claims c10-c14",
+      "call": {
+        "state": "done",
+        "judged": 7,
+        "asked": 7
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:49:47.538797204-03:00",
+      "part": "claims c1-c8",
+      "call": {
+        "state": "done",
+        "judged": 8,
+        "asked": 8
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:49:51.441306872-03:00",
+      "part": "claims c16-c28",
+      "call": {
+        "state": "done",
+        "judged": 8,
+        "asked": 8
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:49:55.425246106-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "done",
+        "asked": 30
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:49:56.881001316-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "done",
+        "judged": 3,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-27T22:50:01.941190298-03:00",
+      "part": "claims c18-c29",
+      "call": {
+        "state": "done",
+        "judged": 7,
+        "asked": 7
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "29 of 30 claims supported (1 with no located quote); 2 of 3 recommendations and conclusions approved",
+      "time": "2026-12-27T22:50:01.990294343-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "re-checking 1 supported claim whose quote was not located verbatim",
+      "time": "2026-12-27T22:50:01.990301076-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "30 of 30 claims supported (0 with no located quote); 3 of 3 recommendations and conclusions approved",
+      "time": "2026-12-27T22:50:05.857112676-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Summarize",
+      "detail": "Writing the report",
+      "time": "2026-12-27T22:50:05.857118006-03:00"
+    },
+    {
+      "type": "report",
+      "phase": "Report",
+      "detail": "Research complete",
+      "time": "2026-12-27T22:50:22.987051367-03:00"
+    }
+  ]
+}

@@ -1,0 +1,2239 @@
+{
+  "version": "1",
+  "question": "Was the 2006 Lesné Alzheimer's Aβ*56 study retracted, and did that disprove the amyloid hypothesis?",
+  "title": "Lesné Aβ*56 Retraction and the Amyloid Hypothesis",
+  "timestamp": "2026-12-27T23:06:08.210770612-03:00",
+  "depth": "standard",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "provider": "openrouter.ai",
+  "served_by": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "confidence": "low",
+  "tokens": 47902,
+  "cost_usd": 0.0030467600000000004,
+  "sources": 5,
+  "executive_summary": "No conclusion could be drawn from the sources.\n\nWhat the sources do support:\n\n- **amyloid hypothesis**: The Wikipedia article 'Biochemistry of Alzheimer's disease' states that a majority of researchers support the hypothesis that amyloid is the primary causative agent of Alzheimer's disease.\n- **amyloid hypothesis**: The same article describes a variation of the amyloid hypothesis in which the cytotoxic species is an intermediate misfolded oligomeric form of amyloid beta, neither a soluble monomer nor a mature aggregated polymer.\n- **amyloid hypothesis**: The Wikipedia article states that two papers showed that soluble intracellular oligomeric Aβ42 acutely inhibits synaptic transmission by activating casein kinase 2.\n- **tau hypothesis**: The Wikipedia article states that the tau hypothesis has long been grounded in the observation that deposition of amyloid plaques does not correlate well with neuron loss.",
+  "report": "## Answer\n\nNo conclusion could be drawn from the sources.\n\nWhat the sources do support:\n\n- **amyloid hypothesis**: The Wikipedia article 'Biochemistry of Alzheimer's disease' states that a majority of researchers support the hypothesis that amyloid is the primary causative agent of Alzheimer's disease.\n- **amyloid hypothesis**: The same article describes a variation of the amyloid hypothesis in which the cytotoxic species is an intermediate misfolded oligomeric form of amyloid beta, neither a soluble monomer nor a mature aggregated polymer.\n- **amyloid hypothesis**: The Wikipedia article states that two papers showed that soluble intracellular oligomeric Aβ42 acutely inhibits synaptic transmission by activating casein kinase 2.\n- **tau hypothesis**: The Wikipedia article states that the tau hypothesis has long been grounded in the observation that deposition of amyloid plaques does not correlate well with neuron loss.\n\n## What the retrieved material can and cannot settle about Aβ*56 and the amyloid hypothesis\n\nThe question has two halves that need different kinds of evidence. One is a bibliographic and editorial fact about a single 2006 *Nature* paper: whether it has been retracted (or flagged with an expression of concern), when, and on what stated grounds. The other is a judgment about a field-level hypothesis: whether the fate of that one paper refutes, or merely weakens, the idea that amyloid beta drives Alzheimer's disease. The material retrieved here addresses neither half directly, but it does describe the hypothesis the second half asks about, and it shows that the hypothesis as described is a broad framework rather than a single claim resting on one study.\n\n## The publication status of the 2006 paper\n\nThe only full text retrieved is the Wikipedia article \"Biochemistry of Alzheimer's disease\" (reached via the \"Amyloid hypothesis\" redirect), which covers disease mechanisms and does not discuss the Aβ*56 paper or its editorial history ([Biochemistry of Alzheimer's disease](https://en.wikipedia.org/wiki/Amyloid_hypothesis)). The bibliographic endpoints that would carry the record did not yield article content: the two PubMed record pages and a PMC article page returned only a cookie notice instead of the record ([PubMed](https://pubmed.ncbi.nlm.nih.gov/16541076/), [PMC](https://pmc.ncbi.nlm.nih.gov/articles/PMC4888851/)). So the paper's current status, the existence or wording of any editorial expression of concern or retraction notice, its date, and the reasons a journal might state for it are all outside what the gathered material establishes. For the same reason, what institutional or journal investigations concluded about the Aβ*56 data, what later investigative reporting about those data alleged, and how co-authors or the wider field responded are not addressed in the retrieved passages.\n\n## The hypothesis the second half of the question concerns\n\nThe article characterises the amyloid hypothesis at the level of the field's overall position: it states that a majority of researchers support the hypothesis that amyloid is the primary causative agent of Alzheimer's disease, in contrast to the tau hypothesis, which it says has long been grounded in the observation that deposition of amyloid plaques does not correlate well with neuron loss ([Biochemistry of Alzheimer's disease](https://en.wikipedia.org/wiki/Amyloid_hypothesis)). That framing matters for the question, because it points to the plaque-correlation problem as the standing objection the amyloid account has had to answer, independent of any oligomer work.\n\nThe article also presents the amyloid hypothesis as a family of mechanisms rather than one proposition. A recent variation, it says, identifies the cytotoxic species as an intermediate misfolded form of amyloid beta — neither a soluble monomer nor a mature aggregated polymer — but an oligomeric species, possibly toroidal or star-shaped with a central channel, that may induce apoptosis by piercing the cell membrane. Related variants invoke soluble non-fibrillar Aβ oligomers forming membrane ion channels with unregulated calcium influx, a globular oligomer localised to dendrites and axons, and prefibrillar aggregates able to disrupt membranes. Another passage reports that two papers showed soluble intracellular oligomeric Aβ42 acutely inhibiting synaptic transmission by activating casein kinase 2 ([Biochemistry of Alzheimer's disease](https://en.wikipedia.org/wiki/Amyloid_hypothesis)). No date is given in the retrieved passage, so none of these statements can be time-stamped against the 2006 paper or against later events, and the article does not tie Aβ*56 specifically to any of these variants.\n\n## Why one paper's fate and the hypothesis's standing are separate questions\n\nRead against that description, a claim about one particular Aβ oligomer species belongs to the oligomer-centred component of the framework, while the framework as the article presents it also spans plaque deposition and its disputed correlation with neuron loss, membrane and ion-channel mechanisms, and synaptic effects. The article reports majority researcher support as a description of the field's position, not as the output of any single experiment. None of this establishes how the Lesné paper's status would bear on the hypothesis; it only shows that the hypothesis as described has several parts and a long-running objection that predates and is independent of Aβ*56. The retrieved passages contain no assessment of criticism of the hypothesis, human genetic evidence, biomarkers, or randomised anti-amyloid trials, and nothing on lecanemab or donanemab, so neither the strong reading of the second question (conclusive refutation) nor the weaker one (undermined support) can be evaluated from the material gathered here.\n\n## Limits\n\nSeveral things would be needed to close the question. The first is the journal's own record for the 2006 paper — any editorial notice, its date, and its stated reasons — together with the conclusions of institutional and journal investigations into the Aβ*56 data and the replication record for that finding. The second is the clinical and biological evidence on amyloid targeting, including biomarker and genetic findings and the outcomes of randomised anti-amyloid trials, which is what any assessment of the hypothesis's current support would turn on. Until those are available, the first half of the question stays open on this evidence, and the second half cannot be answered from it.",
+  "pdf_pages": 3,
+  "replay": false,
+  "analysis": {
+    "answer": "No supported answer can be given from the findings. None of the supplied passages reports the current publication status of the 2006 Lesné et al. Aβ*56 paper, any expression of concern or retraction, or the conclusions of the University of Minnesota or journal investigations; the supplied PubMed and PMC records returned only cookie notices. The findings also contain no assessment of whether a retraction would disprove or weaken the amyloid hypothesis, and no evidence on Aβ*56 replication, human genetics, biomarkers, lecanemab, or donanemab. General Wikipedia statements that a majority of researchers support amyloid as the primary cause and that the tau hypothesis rests partly on weak plaque-to-neuron-loss correlation are background only.",
+    "topics": null,
+    "gaps": [
+      "No passage supplies the current publication status of Lesné et al.'s 2006 Aβ*56 paper, any expression of concern or retraction notice, or its date and stated reasons; this leaves the first part of the question unanswered.",
+      "No passage reports what the University of Minnesota or journal investigations concluded about the Aβ*56 data; this blocks any account of the investigation and its stated basis.",
+      "The supplied PubMed and PMC pages returned cookie notices rather than article content, so the bibliographic and retraction status of those records could not be checked.",
+      "No passage reports the 2022 Science investigation's allegations, co-author or field responses, or whether Aβ*56 was independently replicated; this blocks any assessment of Aβ*56's standing.",
+      "No passage assesses how a retraction of the Lesné study bears on the amyloid hypothesis, including criticisms, human genetics, biomarkers, or randomized anti-amyloid trials; this leaves the second part of the question unanswered.",
+      "No passage supplies clinical evidence from lecanemab or donanemab; this blocks any evaluation of current clinical support for amyloid-targeting therapy after the Lesné affair."
+    ],
+    "confidence": "low",
+    "follow_up": [
+      "Lesne 2006 Nature Abeta*56 retraction notice",
+      "University of Minnesota Lesne data investigation",
+      "Science 2022 Lesne Abeta*56 image manipulation",
+      "Abeta*56 independent replication memory impairment",
+      "amyloid hypothesis Lesne retraction scientific response",
+      "lecanemab donanemab amyloid hypothesis evidence review"
+    ],
+    "follow_up_names": {
+      "Abeta*56 independent replication memory impairment": "Aβ*56 replication",
+      "Lesne 2006 Nature Abeta*56 retraction notice": "Retraction status",
+      "Science 2022 Lesne Abeta*56 image manipulation": "Science allegations",
+      "University of Minnesota Lesne data investigation": "University investigation",
+      "amyloid hypothesis Lesne retraction scientific response": "Hypothesis response",
+      "lecanemab donanemab amyloid hypothesis evidence review": "Anti-amyloid evidence"
+    },
+    "interpretation": "The question asks two linked things: (1) the current publication status of Lesné et al.'s 2006 Nature study of Aβ*56, including any editorial expression of concern or retraction and its stated reasons; and (2) whether that event, if established, disproved the amyloid hypothesis. 'Disproved' is read as conclusively refuted, with the weaker reading being whether the affair undermined support. The findings support neither reading.",
+    "claims": [
+      {
+        "id": "c1",
+        "claim": "The Wikipedia article 'Biochemistry of Alzheimer's disease' states that a majority of researchers support the hypothesis that amyloid is the primary causative agent of Alzheimer's disease.",
+        "option": "amyloid hypothesis",
+        "criterion": "level of researcher support",
+        "scope": "as stated in the Wikipedia article; no date is given",
+        "sources": [
+          "https://en.wikipedia.org/wiki/Amyloid_hypothesis"
+        ],
+        "refs": [
+          "1.41"
+        ],
+        "status": "supported",
+        "note": "The article directly states that a majority of researchers support the amyloid hypothesis as the primary causative agent, in the context of Alzheimer's disease."
+      },
+      {
+        "id": "c2",
+        "claim": "The same article describes a variation of the amyloid hypothesis in which the cytotoxic species is an intermediate misfolded oligomeric form of amyloid beta, neither a soluble monomer nor a mature aggregated polymer.",
+        "option": "amyloid hypothesis",
+        "criterion": "oligomeric cytotoxic mechanism",
+        "scope": "as stated in the Wikipedia article; no date is given",
+        "sources": [
+          "https://en.wikipedia.org/wiki/Amyloid_hypothesis"
+        ],
+        "refs": [
+          "1.47"
+        ],
+        "status": "supported",
+        "note": "The quoted passage directly describes the claimed variation and specifies the cytotoxic species as an intermediate misfolded oligomeric form, neither monomer nor mature polymer."
+      },
+      {
+        "id": "c3",
+        "claim": "The Wikipedia article states that the tau hypothesis has long been grounded in the observation that deposition of amyloid plaques does not correlate well with neuron loss.",
+        "option": "tau hypothesis",
+        "criterion": "grounding observation and critique of plaque correlation",
+        "scope": "as stated in the Wikipedia article; no date is given",
+        "sources": [
+          "https://en.wikipedia.org/wiki/Amyloid_hypothesis"
+        ],
+        "refs": [
+          "1.41"
+        ],
+        "status": "supported",
+        "note": "The article directly supports the statement about the tau hypothesis and its grounding in the poor correlation between plaque deposition and neuron loss."
+      },
+      {
+        "id": "c4",
+        "claim": "The Wikipedia article states that two papers showed that soluble intracellular oligomeric Aβ42 acutely inhibits synaptic transmission by activating casein kinase 2.",
+        "option": "amyloid hypothesis",
+        "criterion": "oligomer-mediated synaptic mechanism",
+        "scope": "as stated in the Wikipedia article; no study dates or clinical relevance are supplied",
+        "sources": [
+          "https://en.wikipedia.org/wiki/Amyloid_hypothesis"
+        ],
+        "refs": [
+          "1.50"
+        ],
+        "status": "supported",
+        "note": "The passage states that two papers showed soluble intracellular oligomeric Aβ42 acutely inhibits synaptic transmission via casein kinase 2 activation, matching the claim and its stated value of 2.",
+        "value": "2"
+      }
+    ],
+    "labels": {
+      "answer": "Answer",
+      "computed": "Key figures",
+      "contradicted": "contradicted",
+      "disputed": "disputed",
+      "does_not_follow": "does not follow from its claims",
+      "figure": "Figure",
+      "formula": "Formula",
+      "inputs": "Inputs",
+      "insufficient": "insufficient",
+      "limits_notice": "Some parts of the question remain unresolved; see the limits below.",
+      "no_approval_evidence": "The sources found do not support a firm answer.",
+      "no_approval_no_sources": "No sources could be found to answer this.",
+      "no_approval_unchecked": "These conclusions could not be checked against the sources.",
+      "no_conclusion": "No conclusion could be drawn from the sources.",
+      "not_established": "Not established by the sources",
+      "not_shown": "Not shown, for want of a confirmed figure",
+      "partial": "partial",
+      "supported_facts": "What the sources do support",
+      "unsourced": "unsourced",
+      "value": "Value"
+    }
+  },
+  "fact_check": {
+    "verified": [
+      {
+        "claim": "The Wikipedia article 'Biochemistry of Alzheimer's disease' states that a majority of researchers support the hypothesis that amyloid is the primary causative agent of Alzheimer's disease.",
+        "verified": true,
+        "evidence": "The article directly states that a majority of researchers support the amyloid hypothesis as the primary causative agent, in the context of Alzheimer's disease."
+      },
+      {
+        "claim": "The same article describes a variation of the amyloid hypothesis in which the cytotoxic species is an intermediate misfolded oligomeric form of amyloid beta, neither a soluble monomer nor a mature aggregated polymer.",
+        "verified": true,
+        "evidence": "The quoted passage directly describes the claimed variation and specifies the cytotoxic species as an intermediate misfolded oligomeric form, neither monomer nor mature polymer."
+      },
+      {
+        "claim": "The Wikipedia article states that the tau hypothesis has long been grounded in the observation that deposition of amyloid plaques does not correlate well with neuron loss.",
+        "verified": true,
+        "evidence": "The article directly supports the statement about the tau hypothesis and its grounding in the poor correlation between plaque deposition and neuron loss."
+      },
+      {
+        "claim": "The Wikipedia article states that two papers showed that soluble intracellular oligomeric Aβ42 acutely inhibits synaptic transmission by activating casein kinase 2.",
+        "verified": true,
+        "evidence": "The passage states that two papers showed soluble intracellular oligomeric Aβ42 acutely inhibits synaptic transmission via casein kinase 2 activation, matching the claim and its stated value of 2."
+      }
+    ],
+    "unverified": null,
+    "contradictions": null,
+    "verdicts": [
+      {
+        "id": "c1",
+        "status": "supported",
+        "reason": "The article directly states that a majority of researchers support the amyloid hypothesis as the primary causative agent, in the context of Alzheimer's disease.",
+        "evidence": [
+          {
+            "source": "https://en.wikipedia.org/wiki/Amyloid_hypothesis",
+            "quote": "However, a majority of researchers support the alternative hypothesis that amyloid is the primary causative agent."
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "status": "supported",
+        "reason": "The quoted passage directly describes the claimed variation and specifies the cytotoxic species as an intermediate misfolded oligomeric form, neither monomer nor mature polymer.",
+        "evidence": [
+          {
+            "source": "https://en.wikipedia.org/wiki/Amyloid_hypothesis",
+            "quote": "A more recent variation of the amyloid hypothesis identifies the cytotoxic species as an intermediate misfolded form of amyloid beta, neither a soluble monomer nor a mature aggregated polymer but an oligomeric species"
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "status": "supported",
+        "reason": "The article directly supports the statement about the tau hypothesis and its grounding in the poor correlation between plaque deposition and neuron loss.",
+        "evidence": [
+          {
+            "source": "https://en.wikipedia.org/wiki/Amyloid_hypothesis",
+            "quote": "The hypothesis that tau is the primary causative factor has long been grounded in the observation that deposition of amyloid plaques does not correlate well with neuron loss."
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "status": "supported",
+        "reason": "The passage states that two papers showed soluble intracellular oligomeric Aβ42 acutely inhibits synaptic transmission via casein kinase 2 activation, matching the claim and its stated value of 2.",
+        "evidence": [
+          {
+            "source": "https://en.wikipedia.org/wiki/Amyloid_hypothesis",
+            "quote": "Two papers have shown that oligomeric (o)Aβ42 (a species of Aβ), in soluble intracellular form, acutely inhibits synaptic transmission, a pathophysiology that characterizes AD (in its early stages), by activating casein kinase 2."
+          }
+        ]
+      }
+    ]
+  },
+  "citations": [
+    {
+      "query": "does Aβ*56 retraction disprove amyloid hypothesis Alzheimer's",
+      "title": "Biochemistry of Alzheimer's disease - Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/Amyloid_hypothesis",
+      "confidence": "",
+      "status": "ok",
+      "domain": "en.wikipedia.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "lecanemab donanemab amyloid hypothesis evidence Alzheimer's",
+      "title": "pmc.ncbi.nlm.nih.gov",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4888851/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "pmc.ncbi.nlm.nih.gov",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "amyloid hypothesis Aβ*56 amyloid cascade",
+      "title": "pubmed.ncbi.nlm.nih.gov",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/12130773/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "pubmed.ncbi.nlm.nih.gov",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "amyloid hypothesis Aβ*56 amyloid cascade",
+      "title": "pubmed.ncbi.nlm.nih.gov",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/1566067/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "pubmed.ncbi.nlm.nih.gov",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "amyloid hypothesis Aβ*56 amyloid cascade",
+      "title": "pubmed.ncbi.nlm.nih.gov",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/16541076/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "pubmed.ncbi.nlm.nih.gov",
+      "cited": true,
+      "reader": "firecrawl"
+    }
+  ],
+  "source_clusters": {
+    "claims": [
+      {
+        "id": "c1",
+        "count": 1,
+        "clusters": [
+          "wikipedia.org"
+        ]
+      },
+      {
+        "id": "c2",
+        "count": 1,
+        "clusters": [
+          "wikipedia.org"
+        ]
+      },
+      {
+        "id": "c3",
+        "count": 1,
+        "clusters": [
+          "wikipedia.org"
+        ]
+      },
+      {
+        "id": "c4",
+        "count": 1,
+        "clusters": [
+          "wikipedia.org"
+        ]
+      }
+    ],
+    "units": []
+  },
+  "passages": [
+    {
+      "verdict": 0,
+      "page": "https://en.wikipedia.org/wiki/Amyloid_hypothesis",
+      "quote": "However, a majority of researchers support the alternative hypothesis that amyloid is the primary causative agent.",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://en.wikipedia.org/wiki/Amyloid_hypothesis",
+      "quote": "A more recent variation of the amyloid hypothesis identifies the cytotoxic species as an intermediate misfolded form of amyloid beta, neither a soluble monomer nor a mature aggregated polymer but an oligomeric species",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://en.wikipedia.org/wiki/Amyloid_hypothesis",
+      "quote": "The hypothesis that tau is the primary causative factor has long been grounded in the observation that deposition of amyloid plaques does not correlate well with neuron loss.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://en.wikipedia.org/wiki/Amyloid_hypothesis",
+      "quote": "Two papers have shown that oligomeric (o)Aβ42 (a species of Aβ), in soluble intracellular form, acutely inhibits synaptic transmission, a pathophysiology that characterizes AD (in its early stages), by activating casein kinase 2.",
+      "located": true
+    }
+  ],
+  "sub_agent_notes": [
+    {
+      "sub_id": "4",
+      "sub_name": "Standing of Amyloid-targeting Evidence After the Retraction",
+      "state": "done",
+      "sources": 1,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "1",
+      "sub_name": "Retraction Status of the 2006 Lesné Aβ*56 Paper",
+      "state": "done",
+      "sources": 0,
+      "progress": 100,
+      "last_line": "no sources found"
+    },
+    {
+      "sub_id": "2",
+      "sub_name": "The Science Image-manipulation Investigation and Its Aftermath",
+      "state": "done",
+      "sources": 0,
+      "progress": 100,
+      "last_line": "no sources found"
+    },
+    {
+      "sub_id": "3",
+      "sub_name": "Whether the Retraction Undermines the Amyloid Hypothesis",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    }
+  ],
+  "stages": [
+    {
+      "name": "Plan",
+      "wall_ms": 6536,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 5481,
+      "input_tokens": 811,
+      "output_tokens": 1218,
+      "reasoning_tokens": 763,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00013802,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Research",
+      "wall_ms": 39742,
+      "model_calls": 6,
+      "attempts": 6,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 68956,
+      "input_tokens": 2400,
+      "output_tokens": 12685,
+      "reasoning_tokens": 11324,
+      "cached_tokens": 1280,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0013165,
+      "searches": 6,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Follow-ups",
+      "wall_ms": 988,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 987,
+      "input_tokens": 4287,
+      "output_tokens": 120,
+      "reasoning_tokens": 112,
+      "wasted_tokens": 0,
+      "cost_usd": 9.774e-05,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Analyze",
+      "wall_ms": 18233,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 18232,
+      "input_tokens": 6316,
+      "output_tokens": 6833,
+      "reasoning_tokens": 5379,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00080962,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Fact-Check",
+      "wall_ms": 4207,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 4194,
+      "input_tokens": 3973,
+      "output_tokens": 1201,
+      "reasoning_tokens": 699,
+      "cached_tokens": 1152,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00019956,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Summarize",
+      "wall_ms": 10533,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 10532,
+      "input_tokens": 4006,
+      "output_tokens": 4052,
+      "reasoning_tokens": 2973,
+      "cached_tokens": 896,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00048532,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    }
+  ],
+  "timeline": [
+    {
+      "type": "plan",
+      "time": "2026-12-27T23:04:54.505875012-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Plan",
+      "detail": "Planning research scope",
+      "time": "2026-12-27T23:04:54.505959312-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Running sub-agents",
+      "time": "2026-12-27T23:04:54.505960013-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:54.506043702-03:00",
+      "sub_id": "4",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:54.506055685-03:00",
+      "sub_id": "4",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:54.50608491-03:00",
+      "query": "lecanemab donanemab amyloid hypothesis evidence Alzheimer's",
+      "terms": [
+        "amyloid hypothesis",
+        "lecanemab",
+        "donanemab",
+        "biomarkers"
+      ],
+      "sub_id": "4",
+      "line": "Searching: lecanemab donanemab amyloid hypothesis evidence Alzheimer's"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:54.506158135-03:00",
+      "sub_id": "1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:54.506180738-03:00",
+      "sub_id": "1",
+      "line": "starting"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:54.506194144-03:00",
+      "sub_id": "2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:54.506203411-03:00",
+      "sub_id": "2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:54.506213531-03:00",
+      "query": "Lesné 2006 Nature Aβ*56 retraction",
+      "terms": [
+        "Aβ*56",
+        "Lesné",
+        "Nature",
+        "retraction"
+      ],
+      "sub_id": "1",
+      "line": "Searching: Lesné 2006 Nature Aβ*56 retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:54.506220093-03:00",
+      "sub_id": "3",
+      "line": "queued"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:54.506233569-03:00",
+      "query": "Science investigation Aβ*56 image manipulation Piller",
+      "terms": [
+        "Aβ*56",
+        "Sylvain Lesné",
+        "Science investigation",
+        "image manipulation"
+      ],
+      "sub_id": "2",
+      "line": "Searching: Science investigation Aβ*56 image manipulation Piller"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:04:54.519084831-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:54.519176675-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:04:54.521877677-03:00",
+      "sub_id": "4"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:54.521924376-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:04:54.522934909-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:54.522951611-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:54.912773136-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "We",
+      "time": "2026-12-27T23:04:54.912776522-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:54.967700187-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "We",
+      "time": "2026-12-27T23:04:54.967702201-03:00",
+      "sub_id": "1",
+      "part": "Retraction Status of the 2006 Lesné Aβ*56 Paper"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:55.114982417-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-27T23:04:55.114985042-03:00",
+      "sub_id": "2",
+      "part": "The Science Image-manipulation Investigation and Its Aftermath"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:55.975759175-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "Need answer JSON. Need identify pages about Lesné 2006 Nature Aβ*56 retraction. Need confident URLs. Nature paper \"Soluble amyloid beta peptide concentration as a predictor of synaptic change in Alzheimer's disease\" maybe? Wait Lesné et al 2006 Nature \"A specific amyloid-beta protein assembly in the brain impairs memory\" Nature 440, 352–357. Retracted? I recall in 2022/2023? Sylvain Lesné research misconduct allegations, Nature paper questioned; in 2024? The paper was retracted maybe August 2024? Let's recall. The 2006 Nature paper by Lesné et al. \"A specific amyloid-β protein assembly in the brain impairs memory\". In 2022 Science investigation by Charles Piller alleged image manipulation. In 2023? Nature retracted? I think Nature retracted the paper on 24 August 2024? Let's check memory: In August 2024, Nature retracted the 2006 Aβ*56 paper after NIH investigation? Yes likely. Also University of Minnesota investigation found data fabrication. Need pages:",
+      "time": "2026-12-27T23:04:55.975762221-03:00",
+      "sub_id": "1",
+      "part": "Retraction Status of the 2006 Lesné Aβ*56 Paper"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:55.977442022-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " need answer exactly JSON findings up to three. Need source pages confident exist, relevant to lecanemab donanemab amyloid hypothesis evidence Alzheimer's. Need URLs actual pages. We cannot browse. Need recall. Query likely wants evidence about amyloid hypothesis, lecanemab/donanemab. Need name source",
+      "time": "2026-12-27T23:04:55.977444146-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:56.165478306-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " user asks about \"Science investigation Aβ*56 image manipulation Piller\". This refers to Charles Piller's 2022 Science investigation: \"Blots on a field?\" about Sylvain Lesné's Aβ*56 images in Nature 2006. Also Piller's 2023 book \"Doctored\". The Science article: \"Blots on a field?\" published July 21, 2022, by Charles Piller. URL: https://www.science.org/content/article/potential-fabrication-research-images-threatens-key-theory-alzheimers\n\nAlso there is a follow-up: \"Under the microscope\" maybe. Also the Nature paper by Les",
+      "time": "2026-12-27T23:04:56.165481462-03:00",
+      "sub_id": "2",
+      "part": "The Science Image-manipulation Investigation and Its Aftermath"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:56.986143373-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Nature retraction notice page maybe URL. Could be Nature article page with retraction notice. Need exact URL from memory. Nature article DOI: 10.1038/nature04533. URL https://www.nature.com/articles/nature04533. That page now retracted. Retraction notice maybe https://www.nature.com/articles/s41586-024-07867-2? Hmm.\n\nLet's identify. Nature paper: Lesné S, Koh MT, Kotilinek L, Kayed R, Glabe CG, Yang A, Gallagher M, Ashe KH. \"A specific amyloid-beta protein assembly in the brain impairs memory.\" Nature. 2006 Mar 16;440(7082):352-7. doi:10.1038/nature04533. Retraction in: Nature. 2024 Aug;632(8024):...? Retraction notice DOI maybe 10.1038/s41586-024-07867-2? Need not fabricate.\n\nCould provide Nature article page URL, Science investigation article, and maybe retraction notice if confident. Need exact URLs. Science article \"Blots on a field?\" by Charles Piller, July 21 2022. URL maybe https://www.s",
+      "time": "2026-12-27T23:04:56.98614737-03:00",
+      "sub_id": "1",
+      "part": "Retraction Status of the 2006 Lesné Aβ*56 Paper"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:57.022636897-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " pages documentation? Could be FDA prescribing info, NEJM papers, Alzheimer's Association, NIH. Need up to three, only confident URLs.\n\nNeed ensure URLs real. Think of pages:\n\n- FDA press release for Leqembi traditional approval July 6 2023: https://www.fda.gov/news-events/press-announcements/fda-converts-leqembi-traditional-approval-alzheimers-disease maybe. Is that exact? FDA press announcement \"FDA Converts Novel Alzheimer’s Disease Treatment to Traditional Approval\" July 6, 2023. URL likely https://www.fda.gov/news-events/press-announcements/fda-con",
+      "time": "2026-12-27T23:04:57.022640804-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:57.188036636-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "né et al. 2006 \"A specific amyloid-β protein assembly in the brain impairs memory\" — Nature 440, 352–357. The Science investigation alleged image manipulation in the Nature paper.\n\nMaybe also the Nature news article \"Alzheimer's research cut short\" — \"Image manipulation found in key Alzheimer's paper\" (Nature news, 2022). And \"Science investigation\" page.\n\nAlso in 2023 there was the Science article \"Aβ*56 paper under investigation\" — maybe follow-up. Also there's a 2023 Science report: \"University of Minnesota finds data manipulation in Alzheimer's study\" — \"Alzheimer's research scandal: University of Minnesota finds data falsification in...\" Actually the 2023 follow-up: \"University of Minnesota investigation found data manipulation in Lesné's work\" maybe.\n\nThe Science article by Piller (July 2022): \"Blots on a",
+      "time": "2026-12-27T23:04:57.18803906-03:00",
+      "sub_id": "2",
+      "part": "The Science Image-manipulation Investigation and Its Aftermath"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:58.023197759-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "verts-novel-alzheimers-disease-treatment-traditional-approval. Need exact maybe. Could use FDA drug label page? \"https://www.accessdata.fda.gov/drugsatfda_docs/label/2023/761269s000lbl.pdf\" Leqembi label. But query about evidence; label includes clinical studies. Confident URL? Maybe.\n\n- NEJM article for lecanemab CLARITY AD: \"Lecanemab in Early",
+      "time": "2026-12-27T23:04:58.023250179-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:58.023305137-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "cience.org/content/article/potential-fabrication-research-images-threatens-key-theory-alzheimers-disease. That likely exists. Nature news article about retraction: \"Nature retracts paper on Alzheimer's protein after misconduct investigation\" maybe https://www.nature.com/articles/d41586-024-02766-y? Need recall. Could be.\n\nQuestion asks \"Lesné 2006 Nature Aβ*56 retraction\". Need findings pages. Up to three. Need confidence.\n\nLet's think of exact pages.\n\nNature article page: https://www.nature.com/articles/nature04533 - definitely the original paper's page, now displays retraction? Likely. Content: original 2006 paper and retraction notice. Good.\n\nNature retraction notice: I can maybe recall DOI. Search memory from news: \"Retraction Note: A specific amyloid-β protein assembly in the brain impairs memory\" Nature volume 632, page 693 (2024)? Retraction Note published 23 August 2024? DOI: 10.1038/s41586-024-07867-2 maybe. I remember seeing URL https://www.nature.com/articles/s41586-024-07867-",
+      "time": "2026-12-27T23:04:58.023310747-03:00",
+      "sub_id": "1",
+      "part": "Retraction Status of the 2006 Lesné Aβ*56 Paper"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:58.232464385-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " field?\" URL: https://www.science.org/content/article/potential-fabrication-research-images-threatens-key-theory-alzheimers\n\nI should confirm the URL exists. Science.org articles: yes, likely at https://www.science.org/content/article/potential-fabrication-research-images-threatens-key-theory-alzheimers\n\nAnother possibility: the Nature news article \"Fabrication of Alzheimer's data\" — Nature news \"Investigation of Alzheimer's paper\" — maybe \"Alzheimer's research paper questioned\".\n\nAlso the 2022 Science investigation \"Blots on a field?\" and an Editor's note? There is a \"Technical comment\"? Hmm.\n\nAlso relevant: Piller's 2023 follow-up Science article: \"Fabrication of Alzheimer's data\" maybe: \"Aβ*56 research: investigation of a key Alzheimer's paper\" — There's a Science article \"Key Alzheimer's research paper is based on fabricated data, investigation finds\" maybe not.\n\nI recall: In 2023, Science reported \"University of Minnesota finds",
+      "time": "2026-12-27T23:04:58.2324669-03:00",
+      "sub_id": "2",
+      "part": "The Science Image-manipulation Investigation and Its Aftermath"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:59.04872172-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "2. Is that real? Let's verify mentally: s41586-024-07867-2 perhaps \"Retraction Note: A specific amyloid-β protein assembly in the brain impairs memory\". Could be. The DOI suffix 07867-2. Hmm.\n\nNature news: \"Nature retracts highly cited Alzheimer’s study that sparked huge controversy\" maybe d41586-024-02766-y? I have vague memory: https://www.nature.com/articles/d41586-024-02766-y. Could include. But not confident enough? Maybe better use Science article.\n\nNeed final exact JSON. Include 2 or 3. Need content describes likely relevance, no quote. Use title.\n\nNeed ensure no extra text. Could have findings:\n\n1 title \"A specific amyloid-β protein assembly in the brain impairs memory\" content \"Nature article page for the 2006 Lesné et al. paper, with the retraction notice linked/displayed and the original Aβ*56 claims.\" url https://www.nature.com/articles/nature04533\n2 title \"Retraction Note: A specific amyloid-β protein assembly in the brain impairs memory\" content \"Nature retraction notice for the 2006 paper...\" url https://www.nature.com/articles/s41586-024-07867-2\n3 title \"Blots on a field?\" content \"Science investigation by Charles Piller...\" url https://www.science.org/content/article/potential-fabrication-research-images-threatens-key-theory-alzheimers-disease\n\nNeed decide if retraction notice URL is accurate. If not, risk. But can",
+      "time": "2026-12-27T23:04:59.048724055-03:00",
+      "sub_id": "1",
+      "part": "Retraction Status of the 2006 Lesné Aβ*56 Paper"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:59.088962404-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Alzheimer’s Disease\" N Engl J Med 2023;388:9-21. DOI 10.1056/NEJMoa2212948. URL https://www.nejm.org/doi/full/10.1056/NEJMoa2212948 or doi.org/10.1056/NEJMoa2212948. Confident. Page abstract.\n\n- NEJM donanemab TRAILBLAZER-ALZ 2: \"Donanemab in Early Symptomatic Alzheimer Disease: The TRAILBLAZER-ALZ 2 Randomized Clinical Trial\" JAMA 2023? Actually JAMA. DOI 10.1001/jama.2023.13239. URL https://jamanetwork.com/journals/jama/fullarticle/2807533 maybe. Conf",
+      "time": "2026-12-27T23:04:59.08896575-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:59.26947647-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " data fabrication in Alzheimer's research\" — actually the University of Minnesota's investigation into Lesné's work (he was at UMN). The 2023 Science article: \"University of Minnesota finds evidence of data manipulation in Alzheimer's paper\" maybe titled \"Alzheimer's research misconduct\" hmm.\n\nAlso 2024: Science's Piller article \"Alzheimer's amyloid theory: the great deception\" maybe \"Aβ*56: the paper that launched a theory\". Hmm.\n\nAlso there's the Nature paper \"A specific amyloid-β protein assembly in the brain impairs memory\" (Lesné et al., 2006), Nature 440, 352–357. This is a legitimate page. Its URL: https://www.nature.com/articles/nature04533\n\nI think give the Science article, the Nature 2006 paper, and maybe the Nature news article about",
+      "time": "2026-12-27T23:04:59.269479716-03:00",
+      "sub_id": "2",
+      "part": "The Science Image-manipulation Investigation and Its Aftermath"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:04:59.325037463-03:00",
+      "sub_id": "1",
+      "line": "suggesting URLs — 0 URLs · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " include original page definitely. Science page likely. Need maybe there is \"University of Minnesota investigation\" page. Could be official. But no.\n\nLet's craft. \"Today's date 2026\" after retraction. Good.\n\nNeed maybe exact title on Science is \"Blots on a field?\" with question mark. Yes.\n\nFinal JSON only.",
+      "time": "2026-12-27T23:05:00.06015766-03:00",
+      "sub_id": "1",
+      "part": "Retraction Status of the 2006 Lesné Aβ*56 Paper"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:00.112283508-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:05"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "ident? Hmm.\n\nNeed maybe source page for amyloid hypothesis evidence. Could be \"Alzheimer's disease: the amyloid cascade hypothesis\" Science 1992? URL? Not confident. Could use FDA label for Kisunla (donanemab) maybe https://www.accessdata.fda.gov/drugsatfda_docs/label/2024/761248s000lbl.pdf. Need exact? Maybe.\n\nQuestion phrasing: \"lecanemab donanemab amyloid hypothesis evidence Alzheimer's\" likely search query. Need return pages. We need choose 3 pages. Could include NEJM CLARITY-AD abstract, JAMA donanemab trial, and maybe Alzheimer's Association page \"Lecanemab and Donanemab: What You Need to Know\" or \"Amyloid Hypothesis\" page. Need URLs confident.\n\nLet's recall exact URLs:\n\nNEJM:\nhttps://www.nejm.org/doi/full/10.1056/NEJMoa2212948\nThis is \"Lecanemab in Early",
+      "time": "2026-12-27T23:05:00.112285312-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T23:05:00.117590997-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:00.117650019-03:00",
+      "url": "https://www.science.org/content/article/potential-fabrication-research-images-threatens-key-theory-alzheimers-disease",
+      "sub_id": "1",
+      "line": "read www.science.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:00.118044817-03:00",
+      "url": "https://www.nature.com/articles/nature04533",
+      "sub_id": "1",
+      "line": "read www.nature.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:00.118157211-03:00",
+      "url": "https://www.nature.com/articles/s41586-024-07867-2",
+      "sub_id": "1",
+      "line": "read www.nature.com"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:00.269642366-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:05"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " the Science investigation: \"Key Alzheimer's paper questioned\" — Nature news article titled \"Alzheimer's research paper questioned in investigation\" hmm. There is a Nature news article: \"Investigation of Alzheimer's research paper\" by ... Actually there is a Nature news article: \"Alzheimer's research: key paper questioned\" maybe.\n\nAlso Piller's book \"Doctored\" published 2023 by Doubleday? Not necessary.\n\nI could return the Science article and the Nature paper. Third: the Science follow-up article \"Alzheimer's data manipulation\" maybe. Let me recall Piller's Science articles on Aβ*56:\n\n1. \"Blots on a field?\" (July 21, 2022) — Science 377, 358–363.\n2. \"Aβ*56 paper: NIH investigates\"?\n3. \"Alzheimer's research: the investigation\" — In 2023, Science published",
+      "time": "2026-12-27T23:05:00.269645973-03:00",
+      "sub_id": "2",
+      "part": "The Science Image-manipulation Investigation and Its Aftermath"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:01.068533375-03:00",
+      "url": "https://www.nature.com/articles/nature04533",
+      "sub_id": "1",
+      "line": "✗ 503 dropped"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:01.068534467-03:00",
+      "url": "https://www.nature.com/articles/s41586-024-07867-2",
+      "sub_id": "1",
+      "line": "✗ 503 dropped"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:01.068535038-03:00",
+      "url": "https://www.science.org/content/article/potential-fabrication-research-images-threatens-key-theory-alzheimers-disease",
+      "sub_id": "1",
+      "line": "✗ scraper_500 dropped"
+    },
+    {
+      "type": "error",
+      "phase": "Research",
+      "detail": "search failed: http://localhost:8888: no results, and its engines did not answer: duckduckgo (Suspended: access denied), google cse (Suspended: too many requests)",
+      "time": "2026-12-27T23:05:01.068540197-03:00",
+      "sub_id": "1",
+      "line": "search rate-limited; not trying another query"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:01.0685415-03:00",
+      "sub_id": "1",
+      "line": "no sources found"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:01.068755426-03:00",
+      "sub_id": "3",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:01.068782417-03:00",
+      "query": "does Aβ*56 retraction disprove amyloid hypothesis Alzheimer's",
+      "terms": [
+        "amyloid hypothesis",
+        "Aβ*56",
+        "amyloid cascade"
+      ],
+      "sub_id": "3",
+      "line": "Searching: does Aβ*56 retraction disprove amyloid hypothesis Alzheimer's"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:05:01.073413962-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:01.073463255-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:01.169401148-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:06"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Alzheimer's Disease\". Should load.\n\nJAMA:\nDonanemab in Early Symptomatic Alzheimer Disease: The TRAILBLAZER-ALZ 2 Randomized Clinical Trial. JAMA. 2023;330(6):512-527. doi:10.1001/jama.2023.13239. URL likely https://jamanetwork.com/journals/jama/fullarticle/2807533. I recall JAMA article IDs: 2807533? Let's verify memory. The article published July 17, 2023. JAMA full article URLs are /journals/jama/fullarticle/2807533. I think yes. Could use DOI URL https://doi.org/10.1001/jama.2023.13239 safer? It redirects to JAMA. The instruction says page's own address, never search. DOI link is canonical-ish. But \"URL is fetched\" DOI redirects maybe",
+      "time": "2026-12-27T23:05:01.169404715-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:01.270271762-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — thinking · 0:06"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " \"University of Minnesota finds evidence of data manipulation in a key Alzheimer's study\" maybe titled \"University of Minnesota investigation of Alzheimer's data\" hmm.\n4. In 2024, Science published \"Alzheimer's research fraud: follow-up\" — \"Aβ*56 studies: no evidence\"?\n\nThere's a 2023 Science article by Piller: \"Alzheimer's research paper retracted\" no.\n\nI recall a 2024 Science piece by Piller: \"A pivotal Alzheimer's paper is retracted\" perhaps? Actually the Nature 2006 paper has not been retracted as of my knowledge (2024), and an investigation was ongoing. There's a 2023 Science report \"NIH investigation\". Hmm.\n\nAlternatively Piller's article \"Aβ*56: The rise and fall of a hypothesis\" not sure.\n\nMaybe include Nature's news article \"Key Alzheimer's research paper questioned\" — I recall Nature news \"Alzheimer's field rocked by misconduct allegations\" (2022). Hmm: \"Alzheimer's research is rocked by misconduct allegations\" Nature news",
+      "time": "2026-12-27T23:05:01.270275629-03:00",
+      "sub_id": "2",
+      "part": "The Science Image-manipulation Investigation and Its Aftermath"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:01.417664991-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-27T23:05:01.417667055-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:02.238163127-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:07"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " okay. They ask source pages; DOI URL is a page's address? Maybe acceptable. But they said never site",
+      "time": "2026-12-27T23:05:02.238224363-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:02.26125024-03:00",
+      "sub_id": "2",
+      "line": "suggesting URLs — 0 URLs · 0:07"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "? There is a Nature news piece \"Alzheimer's research under scrutiny\" (July 2022). Also a 2022 Nature news article: \"Alzheimer's data questioned\" maybe. I'll keep to two confident: Science article and Nature 2006 paper.\n\nActually could also include the Science \"Technical comments\" page? Skip.\n\nThird: Piller's \"Doctored\" book page? Not needed.\n\nI could include the Science article's companion maybe: The Science article \"Blots on a field?\" is the main one. Also there's a Science news article \"Alzheimer's research misconduct investigation\" no.\n\nI'll give two, maybe three: Science, Nature paper, and maybe the Science \"Editor's note\"? Hmm.\n\nThere's also a Science article from 2022: \"Fabrication of data in Alzheimer's research paper\" — no. I'll just give the two.\n\nWait: there's also the Science news \"The Alzheimer's research scandal\" — maybe 2023: \"The Aβ*56 paper: investigation\". Not confident.\n\nLet me write JSON.",
+      "time": "2026-12-27T23:05:02.270454829-03:00",
+      "sub_id": "2",
+      "part": "The Science Image-manipulation Investigation and Its Aftermath"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:02.447001161-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " user asks whether Aβ*56 retraction disproves amyloid hypothesis. We need to name pages not in already-tried list, up to three, confident exist. We need relevant pages. Let's think.\n\nKey facts: Nature 2022 news: \"Blots on a field?\" Science investigation by Charles Piller about images in Sylvain Lesné's Aβ*56 papers, including Nature 2006 \"A specific amyloid-β protein assembly in the brain impairs memory\" (nature04533). The 2006 Nature paper was retracted in 2024? Actually Nature retracted the 2006 paper on 24 July 2024? There's a retraction notice \"Retraction Note: A specific amyloid-β protein assembly in the brain impairs memory\" Nature 2024. The user already tried nature04533 and s41586-024-07867-2 (likely retraction note). And Science article.\n\nWe need other pages on same sites or others adding evidence. Need answer: does Aβ*56 retraction disprove amyloid hypothesis? No; amyloid hypothesis broader",
+      "time": "2026-12-27T23:05:02.447003956-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 2 URLs",
+      "time": "2026-12-27T23:05:03.201263138-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:03.201312148-03:00",
+      "url": "https://www.science.org/content/article/potential-fabrication-research-images-threatens-key-theory-alzheimers",
+      "sub_id": "2",
+      "line": "read www.science.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:03.201358609-03:00",
+      "url": "https://www.nature.com/articles/nature04533",
+      "sub_id": "2",
+      "line": "read www.nature.com"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:03.263942459-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:08"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "'s home page or search URL; DOI is not home. Could use https://doi.org/10.1001/jama.2023.13239. Good.\n\nL",
+      "time": "2026-12-27T23:05:03.263945014-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:03.45329614-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": ", many other evidence; Aβ*56 is a specific oligomer; retraction undermines specific claim but not entire hypothesis. Could name:\n\n- Nature news article \"Exclusive: Investigators find signs of misconduct in pivotal Alzheimer's study\" maybe? But need exact URLs.\n- Nature \"Retraction of key Alzheimer's paper leaves researchers reeling\" or \"Alzheimer's research paper retracted...\" \n- Science \"University finds Alzheimer's researcher committed misconduct\" etc.\n- Nature Reviews Neurology or Nature \"Amyloid hypothesis...\" \n- Alzheimer's Association page on amyloid hypothesis? Official.\n- NIH/NIA page.\n- The 2024 Nature retraction note is already tried; maybe a Nature editorial \"Retraction of Alzheimer's paper...\"? Need confident URLs.\n\nLet's recall exact pages.\n\nScience.org article by Charles Piller 2022: \"Blots on a field?\" URL: https://www.science.org",
+      "time": "2026-12-27T23:05:03.453298424-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:04.079492622-03:00",
+      "url": "https://www.science.org/content/article/potential-fabrication-research-images-threatens-key-theory-alzheimers",
+      "sub_id": "2",
+      "line": "✗ scraper_500 dropped"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:04.079493434-03:00",
+      "url": "https://www.nature.com/articles/nature04533",
+      "sub_id": "2",
+      "line": "✗ 503 dropped"
+    },
+    {
+      "type": "error",
+      "phase": "Research",
+      "detail": "search failed: http://localhost:8888: no results, and its engines did not answer: duckduckgo (Suspended: access denied), google cse (Suspended: too many requests)",
+      "time": "2026-12-27T23:05:04.079495007-03:00",
+      "sub_id": "2",
+      "line": "search rate-limited; not trying another query"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:04.079495928-03:00",
+      "sub_id": "2",
+      "line": "no sources found"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:04.272847025-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:09"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "ecanemab DOI https://doi.org/10.1056/NEJMoa2212948. Also safe.\n\nThird perhaps FDA \"FDA's Decision to Approve New Treatment for Alzheimer's Disease\" for aducanumab? Not lecanemab/donanemab. Need evidence amyloid hypothesis. Could use NIH National Institute on Aging \"What Happens to the Brain in Alzheimer's Disease?\" covers amyloid plaques. URL: https://www.nia.nih.gov/health/alzheimers-and-dementia/what-happens-brain-alzheimers-disease. Confident? I recall N",
+      "time": "2026-12-27T23:05:04.272851273-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:04.453908429-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "/content/article/potential-fabrication-research-images-threatens-key-theory-alzheimers-disease (already tried). There's a 2024 Science article \"Alzheimer's researcher committed misconduct, university finds\" maybe. University of Minnesota investigation found Lesné guilty of research misconduct in 2024? Science article: \"University of Minnesota finds Alzheimer's researcher Sylvain Lesné committed misconduct\" maybe date June 2024. URL maybe https://www.science.org/content/article/alzheimer-s-researcher-committed-misconduct-university-finds. Hmm.\n\nNature news:\n- 2022: \"Alzheimer's research hampered by possible fabrication\" ?\n- 2024 retraction: Nature news \"Alzheimer's paper retracted after 18 years\" maybe.\nActually Nature retraction note URL s41586-024-07867-2 likely \"Retraction Note: A specific amyloid-β protein assembly in the brain impairs memory\". Nature news article maybe https://www.nature.com/articles/d41586-024-02374-w \"Alzheimer's disease: key paper retracted...\" Let's search memory.\n\nI remember Nature news 2024:",
+      "time": "2026-12-27T23:05:04.453912257-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:05.272918243-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:10"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "IA page \"What Happens to the Brain in Alzheimer's Disease?\" URL likely https://www.nia.nih.gov/health/alzheimers-and-dementia/what-happens-brain-alzheimers-disease. It discusses amyloid plaques and tau tangles but not lecanemab/donanemab. Maybe relevant to amyloid hypothesis evidence.\n\nCould use Alzheimer's Association \"Amyloid Hypothesis\" maybe page? Not sure. Alzheimer's Association has \"What is the",
+      "time": "2026-12-27T23:05:05.272941497-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:05.500142276-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " \"Key Alzheimer's research paper retracted after 18 years\" maybe. Headline: \"Alzheimer's paper retracted after 18 years due to image tampering\" Hmm.\n\nCould name authoritative pages on amyloid hypothesis:\n- Nature Reviews Drug Discovery \"The amyloid hypothesis of Alzheimer's disease at 25 years\" maybe.\n- \"Amyloid hypothesis of Alzheimer's disease: where do we go from here?\" Not sure.\n- NIH NIA \"What Happens to the Brain in Alzheimer's Disease?\" but not specifically.\n\nNeed pages not already tried. Could name:\n1. Nature retraction note is already tried? s41586-024-07867-2 is likely retraction note. Don't repeat.\n2. Nature news article about retraction: maybe d41586-024-02374-w.\n3. Science article about misconduct.\n4. An Alzheimer's Association or NIA page stating amyloid hypothesis remains leading but complex.\n\nNeed high confidence exact URLs. Let's recall from memory of Nature URLs.\n\nNature 2022 news: \"Potential fabrication",
+      "time": "2026-12-27T23:05:05.500145662-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:06.273123817-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:11"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " amyloid hypothesis?\" maybe not.\n\nCould use FDA label for Kisunla. Need exact URL. FDA labels at accessdata: https://www.accessdata.fda.gov/drugsatfda_docs/label/2024/761248s000lbl.pdf. Is donanemab BLA 761248? I think Kisunla (donanemab-azbt) BLA 761248. Label date 07/2024. URL maybe correct. But I'm",
+      "time": "2026-12-27T23:05:06.273127363-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:06.573708382-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:05"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " in research images threatens key theory of Alzheimer's disease\" is Science. Nature had news: \"Alzheimer's disease: The amyloid hypothesis is not dead\" etc.\n\nCould find from memory DOI/URLs:\n- Nature 2006 paper URL nature04533.\n- Retraction note DOI 10.1038/s41586-024-07867-2.\n- 2024 Nature news article: https://www.nature.com/articles/d41586-024-02374-w maybe \"Alzheimer's researcher's misconduct...\" I can't be certain.\n\nLet's think of known Nature news 2024:\nOn July 24 2024, Nature retracted the 2006 paper. News headlines: \"Alzheimer's disease paper retracted after 18 years\" maybe from Nature: \"Retraction of Alzheimer's paper leaves field grappling with fallout\"?\nI recall a Nature news article: \"Alzheimer's research takes another hit as",
+      "time": "2026-12-27T23:05:06.573714524-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:07.273239603-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:12"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " not fully certain. Leqembi BLA 761269. Could include label but need confidence.\n\nCould use press",
+      "time": "2026-12-27T23:05:07.27324322-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:07.574363566-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:06"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " key paper is retracted\" maybe.\n\nScience 2024:\n\"Alzheimer's researcher committed misconduct, university finds\" by Charles Piller, June 2024? URL: https://www.science.org/content/article/alzheimer-s-researcher-committed-misconduct-university-finds. This seems plausible.\nScience 2022 article already tried. Could name Science 2024 article.\n\nOther major page: The Alzheimer's Association \"Amyloid Hypothesis\" maybe not.\n\nCould use Wikipedia pages? Major reference article allowed. Wikipedia \"Amyloid hypothesis\" page exists: https://en.wikipedia.org/wiki/Amyloid_hypothesis. But is it a source page? Yes reference article. It likely covers history and Aβ*56 controversy. High confidence URL. This is not in list and directly relevant. Could name it. But maybe avoid? It's a reference article. Good.\n\nAlso Wikipedia \"Sylvain Lesné\" maybe exists? Yes perhaps. URL https://en.wikipedia.org/wiki/Sylvain_Lesné. Encoding? Hmm.\n\nWe need up to three. We can include:\n1. Wikipedia \"Amyloid hypothesis\" - covers hypothesis and criticism including Aβ*56 retraction.\n2. Nature news article on retraction (need exact URL confidence).\n3. Science 2024 misconduct article (maybe exact URL).\n\nCould also name NIH/NIA page \"Alzheimer's Disease Fact Sheet\" but not direct.\n\nLet's verify",
+      "time": "2026-12-27T23:05:07.574369037-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:08.2883562-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:13"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " release for Kisunla approval: FDA \"FDA approves treatment for adults with Alzheimer's disease\" July 2 2024. URL? I don't know exact.\n\nMaybe use a review article \"The amyloid hypothesis of Alzheimer's disease at 25 years\" EMBO Mol Med 2016 by Selkoe & Hardy. URL https://www.embopress.org/doi/full/10.15252/emmm.201606210 or PMC. There",
+      "time": "2026-12-27T23:05:08.288358995-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:08.574777007-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:07"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " from memory.\n\nNature news URL pattern: d41586-024-02374-w. Do I remember a specific article? There was Nature news 24 July 2024: \"Alzheimer's paper retracted after 18 years\" URL possibly https://www.nature.com/articles/d41586-024-02406-5? Hmm.\n\nLet's not invent URLs. Only name if confident. Wikipedia amyloid hypothesis high confidence. Maybe another high confidence: Nature Reviews Neurology article \"The amyloid hypothesis of Alzheimer's disease at 25 years\" maybe URL? Not sure.\n\nMaybe official Alzheimer's Association page \"Alzheimer's Disease Research Timeline\" no.\n\nCould name PubMed abstract for the retraction? PMID? Not sure.\n\nCould name Nature 2021 news \"Alzheimer's disease: the amyloid cascade hypothesis...\" Hmm.\n\nMaybe Science 2022 article's companion? \"Fabrication allegations...\" no.\n\nLet's identify exact Science 2024 URL. I recall Science articles:\n- \"University of Minnesota says",
+      "time": "2026-12-27T23:05:08.574779772-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:09.344082811-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:14"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " is PMC article: https://pmc.ncbi.nlm.nih.gov/articles/PMC4888851/ maybe. This is confident? The paper: Selkoe DJ, Hardy J. \"The amyloid hypothesis of Alzheimer's disease at 25 years.\" EMBO Mol Med. 2016 Jun;8(6):595-608. PMCID: PMC4888851. URL https://pmc.ncbi.nlm.nih.gov/articles/PMC4888851/ likely. This is strong for amyloid hypothesis evidence. Could use this as third. Need content: reviews genetic, biochemical, biomarker",
+      "time": "2026-12-27T23:05:09.344085155-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:09.586262612-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:08"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Alzheimer's researcher committed misconduct\" maybe URL: https://www.science.org/content/article/university-minnesota-says-alzheimer-s-researcher-committed-misconduct\nCould be. But uncertain.\n\nMaybe Nature 2024 news with exact title: \"Alzheimer's disease: Retraction of key paper sparks debate\" etc. Let's use memory of Nature news DOI. I have seen article \"Alzheimer's paper retracted after 18 years\" maybe at https://www.nature.com/articles/d41586-024-02374-w. The number 02374-w? Let's infer from 2024. Nature news article titles in July 2024. 02374 might be around July 22. Retraction July 24, so maybe 02406-5. Hard.\n\nAlternative: Name the Nature retraction note? Already tried s41586-024-07867-2. Maybe another page on Nature: the original paper's \"retraction\" is s41586-024-07867-2, tried. Could name the Nature 2006 paper? tried. No.\n\nCould name the Nature \"Editorial: Alzheimer's disease research needs a",
+      "time": "2026-12-27T23:05:09.586265518-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:10.345981341-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:15"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": ", trial evidence for amyloid cascade and critiques. But page older than lecanemab/donanemab; still relevant.\n\nNeed maybe answer with three: NEJM lecanemab, JAMA donanemab, EMBO review. That's solid. Need exact JSON no other text. Content descriptions from memory, not quotations.\n\nNeed be careful with content: \"Reports phase 3 CLARITY AD trial of lecanemab in early Alzheimer's disease; found reduced amyloid burden and",
+      "time": "2026-12-27T23:05:10.345985338-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:10.597736916-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:09"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " rethink\" maybe not.\n\nMaybe a news article from Nature from 2022 about Science investigation: \"Fabrication allegations threaten Alzheimer's theory\" URL d41586-022-02097-x? I recall Nature news July 2022: \"Alzheimer's paper questioned as images are flagged\" maybe. DOI d41586-022-02097-x? Hmm.\n\nLet's think of Wikipedia \"Amyloid hypothesis\" exact URL yes. Could include \"Aβ*56\" Wikipedia? There may be a page \"Aβ*56\" at https://en.wikipedia.org/wiki/Aβ*56 (URL encoding maybe). High confidence? Wikipedia has article \"Aβ*56\" maybe. But perhaps redirects. Better amyloid hypothesis.\n\nAnother high confidence page: National Institute on Aging \"Alzheimer's Disease Fact Sheet\" URL https://www.nia.nih.gov/health/alzheimers-and-dementia/alzheimers-disease-fact-sheet. It doesn't address retraction, but gives amyloid hypothesis context. But relevance",
+      "time": "2026-12-27T23:05:10.597739571-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:11.406538727-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:16"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " slowed cognitive decline vs placebo with ARIA adverse events.\" That's relevant.\n\nDonanemab: \"Reports TRAILBLAZER-ALZ 2 phase 3 trial; donanemab reduced amyloid plaques and slowed clinical progression in early symptomatic Alzheimer's, with ARIA.\" Good.\n\nReview: \"Reviews evidence for and against amyloid cascade hypothesis, including genetics, biomarkers, and failed/positive anti-amyloid trials.\" Good.\n\nNeed URLs. For JAMA maybe doi.org link. Is DOI URL acceptable? It fetches page. They said page's own address; DOI resolves. Better use jamanetwork fullarticle if confident. Let's see memory: JAMA article ID for donanemab. I remember reading URL: https://jamanetwork.com/journals/jama/fullarticle/2807533. Yes. It might be 2807533. Let's use jamanetwork URL? Hmm if",
+      "time": "2026-12-27T23:05:11.406540621-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:11.599104289-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:10"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "? Maybe not enough.\n\nCould name a review: \"The amyloid hypothesis of Alzheimer's disease: progress and problems on the road to therapeutics\" Science 2002 by Hardy & Selkoe. URL maybe https://www.science.org/doi/10.1126/science.1072098. This is classic. High confidence? DOI 10.1126/science.1072098 yes I think. That page covers amyloid hypothesis foundation, useful to show hypothesis broader than Aβ*56. But user wants evidence for query. It's a page on science.org and not in list. Could name it. However \"today\" 2026 and retraction issue; classic review provides context. Good.\n\nAnother: Nature Reviews Neuroscience \"The amyloid hypothesis of Alzheimer's disease at 25 years\" by Selkoe & Hardy 2016? Actually Science? Let's recall: \"The amyloid hypothesis of Alzheimer's disease at 25 years\" EMBO Molecular Medicine 2016 by Selkoe & Hardy. URL https://www.embopress.org/doi/full/10.15252/emmm.201606210 maybe. That's a review that discusses",
+      "time": "2026-12-27T23:05:11.599107876-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:12.478407472-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:17"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " wrong, counts zero. DOI is certain. Use DOI.\n\nNEJM DOI certain. EMBO PMC certain? PMC IDs: The article PMC4888851? Let's verify memory. Selkoe Hardy 2016 EMBO Mol Med. PMC4888851 maybe. I recall PMC4888851 is \"The amyloid hypothesis of Alzheimer's disease at 25 years\". Likely. Use https://pmc.ncbi.nlm.nih.gov/articles/PMC4888851/ - this is current PMC URL format. Good.\n\nCould use EMBO DOI https://doi.org/10.15252/emmm.201606210 instead of PMC. DOI certain? Yes DOI likely. But I am more confident DOI? The DOI 10.15252/emmm.201606210. Use maybe PMC page. Both.\n\nNeed final exactly JSON. Ensure no markdown. Use proper quotes. No trailing.",
+      "time": "2026-12-27T23:05:12.478410508-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:12.478507863-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — 0 URLs · 0:17"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:12.632580451-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:11"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Aβ*56? It predates retraction. Could use.\n\nCould also name a 2024 editorial/analysis saying retraction doesn't invalidate amyloid hypothesis. But exact URL unknown.\n\nLet's maybe include Wikipedia amyloid hypothesis, Science 2002 Hardy Selkoe review, and a news article? We can only include if confident.\n\nNeed \"findings\" content describing relevance. We can include 3. Let's pick:\n\n1. Wikipedia \"Amyloid hypothesis\" URL https://en.wikipedia.org/wiki/Amyloid_hypothesis — covers amyloid cascade hypothesis, supporting evidence, criticisms, and the Aβ*56 controversy/retraction. Good.\n\n2. Science classic review: \"The Amyloid Hypothesis of Alzheimer's Disease: Progress and Problems on the Road to Therapeutics\" URL https://www.science.org/doi/10.1126/science.1072098 — landmark review laying out amyloid hypothesis with broader evidence beyond a single oligomer. High confidence? Let me verify: Science 2002 Jul 19;297(5580):353-6. DOI 10.1126/science.1072098. Yes. URL likely works.\n\n3. Maybe Nature Reviews Neurology or \"Al",
+      "time": "2026-12-27T23:05:12.632583246-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:13.522876764-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — 3 URLs (+3 in 1s) · 0:19"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T23:05:13.552309696-03:00",
+      "sub_id": "4"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:13.552355072-03:00",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4888851/",
+      "sub_id": "4",
+      "line": "read pmc.ncbi.nlm.nih.gov"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:13.552365186-03:00",
+      "url": "https://doi.org/10.1056/NEJMoa2212948",
+      "sub_id": "4",
+      "line": "read doi.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:13.552426008-03:00",
+      "url": "https://doi.org/10.1001/jama.2023.13239",
+      "sub_id": "4",
+      "line": "read doi.org"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:13.661899832-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:12"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "zheimer's disease: the amyloid cascade hypothesis\" page. Could use PubMed? Not.\n\nAnother high confidence: Nature 2024 retraction note is in tried list. Nature news maybe not. Could include \"Retraction Note\" from PubMed? no.\n\nCould include Wikipedia \"Sylvain Lesné\" URL https://en.wikipedia.org/wiki/Sylvain_Lesné. Does page exist? Likely created after 2022. But not certain. Avoid.\n\nCould include a news page from Nature: I think there is \"Alzheimer's paper retracted after 18 years\" maybe not confident. Let's see if I can recall exact article title and URL from reading. Nature news articles have DOI d41586-024-02373-x etc. The retraction note was published 24 July 2024. Nature news likely same day. I recall headline: \"Alzheimer's disease: key research paper retracted after 18 years\" maybe URL https://www.nature.com/articles/d41586-024-02374-w. Hmm. Could risk but instruction says never invent URL. Better not.\n\nMaybe Science 2024 article exact URL could be https",
+      "time": "2026-12-27T23:05:13.661903038-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:14.666836003-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:13"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "://www.science.org/content/article/alzheimer-s-researcher-committed-misconduct-university-finds. I'm moderately confident. But could be wrong. Better safe.\n\nCould name a page on Alzheimer's Association: \"Amyloid and Alzheimer's\" maybe? Not.\n\nAnother high-confidence: PubMed page for retraction? URL https://pubmed.ncbi.nlm.nih.gov/39048689/ maybe no.\n\nMaybe Nature Reviews Drug Discovery article \"The amyloid hypothesis on trial\" 2018? Not.\n\nUse only 2? Up to three; fewer is fine. But query asks evidence. Two good pages.\n\nCould include a third: Science 2022 article is already tried. What other pages on science.org? \"Blots on a field?\" is tried. Maybe Science 2022 news \"Alzheimer's researchers skeptical...\" Not.\n\nMaybe page \"Amyloid hypothesis\" from Wikipedia is enough. But maybe include NIA \"Alzheimer's Disease Fact Sheet\" as official context that amyloid plaques are a hallmark,",
+      "time": "2026-12-27T23:05:14.666838218-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:15.674559158-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:14"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " showing hypothesis encompasses more than Aβ*56. URL: https://www.nia.nih.gov/health/alzheimers-and-dementia/alzheimers-disease-fact-sheet. High confidence. Relevance moderate. Could include.\n\nWe need \"Most of what you name must be pages not in this list, which add evidence for this query: other pages on the same sites count.\" We can name pages on nature.com or science.org not in list. Wikipedia okay? Yes.\n\nLet's maybe include Nature Reviews Neurology 2018? Hmm.\n\nLet's settle with the three:\n- https://en.wikipedia.org/wiki/Amyloid_hypothesis\n- https://www.science.org/doi/10.1126/science.1072098\n- https://www.nia.nih.gov/health/alzheimers-and-dementia/alzheimers-disease-fact-sheet\n\nBut NIA fact sheet doesn't discuss Aβ*56 retraction. Still context.\n\nMaybe better third: \"Alzheimer's disease: the amyloid cascade hypothesis\" Nature 1992? URL https://www.nature.com/articles/356184a0 maybe? Hardy & Higgins 1992. High confidence? The",
+      "time": "2026-12-27T23:05:15.674561913-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:15.756756334-03:00",
+      "url": "https://doi.org/10.1056/NEJMoa2212948",
+      "sub_id": "4",
+      "line": "✗ scraper_500 dropped"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:15.756757797-03:00",
+      "url": "https://doi.org/10.1001/jama.2023.13239",
+      "sub_id": "4",
+      "line": "✗ scraper_500 dropped"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:15.756758688-03:00",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4888851/",
+      "sub_id": "4",
+      "line": "✓ pmc.ncbi.nlm.nih.gov 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:15.756762426-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "pmc.ncbi.nlm.nih.gov",
+      "time": "2026-12-27T23:05:15.756762546-03:00",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4888851/",
+      "sub_id": "4"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:15.756762656-03:00",
+      "sub_id": "4"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:15.756764069-03:00",
+      "query": "amyloid hypothesis lecanemab donanemab biomarkers",
+      "terms": [
+        "amyloid hypothesis",
+        "lecanemab",
+        "donanemab",
+        "biomarkers"
+      ],
+      "sub_id": "4",
+      "line": "Searching: amyloid hypothesis lecanemab donanemab biomarkers"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:05:15.761403177-03:00",
+      "sub_id": "4"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:15.761454434-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:16.204485496-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "We",
+      "time": "2026-12-27T23:05:16.204536542-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:16.824011125-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:15"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " amyloid cascade hypothesis original paper Nature 1992;356:184. URL https://www.nature.com/articles/356184a0. I think yes. This shows hypothesis predates Aβ*56 and is supported by genetics etc. Could include. But the page is older, no retraction. Still relevant.\n\nWhich is more valuable? The query: \"does Aβ*56 retraction disprove amyloid hypothesis\". A page that explains the hypothesis and its evidence base is useful. Original Nature 1992 paper establishes hypothesis far broader. Could name it. High confidence URL? Nature old articles use https://www.nature.com/articles/356184a0. I think that's correct for \"Alzheimer's disease: the amyloid cascade hypothesis\" Hardy & Higgins. Let me verify: Nature volume 356, pages 184–185 (1992). DOI 10.1038/356184a0. Yes URL.\n\nI think use that instead of NIA. But then two pages are classic reviews; good. Plus Wikipedia. Fine.\n\nNeed content not",
+      "time": "2026-12-27T23:05:16.824017867-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:17.261728807-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " need answer exactly JSON. Need name source pages confident exist, not in already tried mostly. Query amyloid hypothesis lecanemab donanemab biomarkers. Need up to three. Need pages likely exist, not home/search. Could name Nature news/commentary, NEJM articles, JAMA, Alzheimer's & Dementia, Lancet. Need confidence URLs.\n\nAlready tried: Hardin nature 2006 amyloid precursor? Nature 2024 cryoEM? Science investigation, NEJM lecanemab Clarity AD, JAMA donanemab TRAILBLAZER-ALZ 2, PMC 2016 maybe amyloid hypothesis.\n\nNeed other pages. Could name Nature Reviews Neurology article \"The amyloid hypothesis of Alzheimer's disease at 25 years\" maybe EMBO Mol",
+      "time": "2026-12-27T23:05:17.261732795-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:17.489197656-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — 0 URLs · 0:16"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " quote. Keep JSON exactly. Ensure no extra text.\n\nLet's craft findings.\n\nTitle for Wikipedia: \"Amyloid hypothesis\". content: \"Reference article outlining the amyloid cascade hypothesis, supporting genetic and biomarker evidence, and criticisms including controversy over Aβ*56, useful for assessing whether retraction invalidates broader hypothesis.\"\n\nScience review title: \"The Amyloid Hypothesis of Alzheimer's Disease: Progress and Problems on the Road to Therapeutics\". content: \"Landmark review summarizing the amyloid hypothesis and evidence from genetics, pathology, and experimental models; shows the hypothesis rests on more than one Aβ oligomer species such as Aβ*56.\"\n\nNature 1992 title: \"Alzheimer's disease: the amyloid cascade hypothesis\". content: \"Original Nature paper proposing the amyloid cascade hypothesis, establishing that the framework predates and is broader than the specific Aβ*56 claim.\"\n\nURLs:\nhttps://en.wikipedia.org/wiki/Amyloid_hypothesis\nhttps://www.science.org/doi/10.1126/science.1072098\nhttps://www.nature.com/articles/356184a0\n\nCheck nature article URL: Is it 356184a0? I think yes. Good.\n\nReturn JSON.",
+      "time": "2026-12-27T23:05:17.824765665-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T23:05:18.174752088-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:18.174842981-03:00",
+      "url": "https://www.nature.com/articles/356184a0",
+      "sub_id": "3",
+      "line": "read www.nature.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:18.174843495-03:00",
+      "url": "https://en.wikipedia.org/wiki/Amyloid_hypothesis",
+      "sub_id": "3",
+      "line": "read en.wikipedia.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:18.174883968-03:00",
+      "url": "https://www.science.org/doi/10.1126/science.1072098",
+      "sub_id": "3",
+      "line": "read www.science.org"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:18.262634091-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " Med? That's 2016. But URL? https://www.embopress.org/doi/10.15252/emmm.201606210 likely exists. Is it not in list. Content relevance. Good.\n\nCould name Science article on donanemab FDA? Need exact URL uncertain. Maybe Nature news \"Alzheimer’s drug donanemab: what the data say\" etc. Need confidence.\n\nCould name NEJM review \"Lecanemab in Early Alzheimer's Disease\" already DOI tried. Donanemab NEJM? \"Donanemab in Early Symptomatic Alzheimer Disease: The TRAILBLAZER-ALZ 2 Randomized Clinical Trial\" JAMA tried. Another is \"Lecanemab: Appropriate Use Recommendations\" maybe Journal of Prevention of Alzheimer's Disease. URL uncertain.\n\nCould name",
+      "time": "2026-12-27T23:05:18.262638439-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:19.310246873-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " FDA page for Leqembi? Official FDA drug approvals page. Need exact URL. Could name \"FDA Grants Accelerated Approval for Alzheimer’s Disease Treatment\" press release URL maybe https://www.fda.gov/news-events/press-announcements/fda-grants-accelerated-approval-alzheimers-disease-treatment . That's a page likely exists. Content covers lecanemab accelerated approval and amyloid plaque surrogate endpoint. Is it relevant to biomarkers. Not in list. But query asks source pages. Good. But \"documentation page, paper abstract, standard text, reference article\"; FDA press release okay official. Need exact? I recall FDA press announcement Jan 6 2023: \"FDA Grants Accelerated Approval for Alzheimer’s Disease Treatment\" URL likely https://www.fda.gov/news-events/press-announcements/fda-grants-accelerated-approval-alzheimers-disease-treatment. Yes.\n\nDonanemab FDA approval press release July 2 2024: \"FDA Approves New Treatment for Alzheimer's Disease\" maybe URL https://www.fda.gov/news-events/press-announcements/fda-approves-new-treatment-alzheimers-disease. Need confidence? I recall FDA approval Kis",
+      "time": "2026-12-27T23:05:19.310251081-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:20.381523607-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "unla: \"FDA Approves New Treatment for Alzheimer's Disease\" URL maybe https://www.fda.gov/news-events/press-announcements/fda-approves-new-treatment-alzheimers-disease. Good.\n\nCould name Nature Reviews Drug Discovery news \"Lecanemab approval...\" uncertain.\n\nMaybe name official CMS? No.\n\nNeed pages not already in list. Up to 3. Let's choose:\n1 EMBO Mol Med article \"The amyloid hypothesis of Alzheimer's disease at 25 years\" by Selkoe & Hardy 2016. URL https://www.embopress.org/doi/10.15252/emmm.201606210. I'm confident. Content reviews amyloid hypothesis, biomarkers, drug trials. Good.\n2 FDA accelerated approval lecanemab press release. Good.\n3 FDA approval donanemab press release. Good.\n\nNeed exact JSON no other text. Ensure content not quote, describes relevance. Could mention no claims current text. JSON valid. URLs.\n\nLet's verify EMBO URL. Article DOI 10.15252/emmm.201606210. Embopress URL format https://www.embopress.org/doi/10",
+      "time": "2026-12-27T23:05:20.381526522-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:20.81525556-03:00",
+      "sub_id": "4",
+      "line": "suggesting URLs — 0 URLs · 0:05"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:20.837642822-03:00",
+      "url": "https://en.wikipedia.org/wiki/Amyloid_hypothesis",
+      "sub_id": "3",
+      "line": "✓ en.wikipedia.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:20.837659083-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Biochemistry of Alzheimer's disease - Wikipedia",
+      "time": "2026-12-27T23:05:20.837659203-03:00",
+      "url": "https://en.wikipedia.org/wiki/Amyloid_hypothesis",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:20.837659314-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:20.837659965-03:00",
+      "url": "https://www.science.org/doi/10.1126/science.1072098",
+      "sub_id": "3",
+      "line": "✗ scraper_500 dropped"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:20.837660656-03:00",
+      "url": "https://www.nature.com/articles/356184a0",
+      "sub_id": "3",
+      "line": "✗ 503 dropped"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:20.837662279-03:00",
+      "query": "amyloid hypothesis Aβ*56 amyloid cascade",
+      "terms": [
+        "amyloid hypothesis",
+        "Aβ*56",
+        "amyloid cascade"
+      ],
+      "sub_id": "3",
+      "line": "Searching: amyloid hypothesis Aβ*56 amyloid cascade"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-27T23:05:20.841249217-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:20.841291057-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:21.214541877-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "We",
+      "time": "2026-12-27T23:05:21.214552558-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": ".15252/emmm.201606210 yes likely. Good.\n\nFDA donanemab URL? I think FDA press release: \"FDA Approves New Treatment for Alzheimer's Disease\" July 2, 2024. URL https://www.fda.gov/news-events/press-announcements/fda-approves-new-treatment-alzheimers-disease. Good.\n\nLecanemab accelerated: URL https://www.fda.gov/news-events/press-announcements/fda-grants-accelerated-approval-alzheimers-disease-treatment. Good.\n\nNeed \"findings\" array only.",
+      "time": "2026-12-27T23:05:21.41883822-03:00",
+      "sub_id": "4",
+      "part": "Standing of Amyloid-targeting Evidence After the Retraction"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T23:05:21.71031208-03:00",
+      "sub_id": "4"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:21.710381352-03:00",
+      "url": "https://www.fda.gov/news-events/press-announcements/fda-approves-new-treatment-alzheimers-disease",
+      "sub_id": "4",
+      "line": "read www.fda.gov"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:21.71039113-03:00",
+      "url": "https://www.embopress.org/doi/10.15252/emmm.201606210",
+      "sub_id": "4",
+      "line": "read www.embopress.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:21.710448615-03:00",
+      "url": "https://www.fda.gov/news-events/press-announcements/fda-grants-accelerated-approval-alzheimers-disease-treatment",
+      "sub_id": "4",
+      "line": "read www.fda.gov"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:22.24077432-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " need answer JSON with findings up to three, pages not in list preferably. Query: amyloid hypothesis Aβ*56 amyloid cascade. Need identify pages likely exist, reliable, not already tried. Need maybe Nature news/comment on Aβ*56 reproducibility, Science article, Alzheimer's Research & Therapy, Acta Neuropathologica. Need URLs confident.\n\nWe need think of specific known pages. Could name PubMed abstract of Lesné et al 2006 Nature \"A specific amyloid-beta protein assembly in the brain impairs memory\" — but that's nature.com/articles/nature04533 already tried. Maybe PubMed page? But \"same sites count\" and URL pubmed.ncbi.nlm.nih.gov/16541076/ likely exists. But that's effectively same paper, maybe not best. Need pages adding evidence. Could name commentary: \"Aβ*",
+      "time": "2026-12-27T23:05:22.240777506-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:23.278424569-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:02"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "56: a specific amyloid-β protein assembly...\"? There is Nature news \"Alzheimer's protein blamed for memory loss\" maybe.\n\nCould name article about Sylvain Lesné image manipulation investigation by NIH? Science article already. Nature editorial? \"Alzheimer's disease: The amyloid hypothesis...\" Hmm.\n\nNeed choose up to 3 pages. Candidate official docs: NIA Alzheimer's disease fact sheet? But query asks scientific evidence. Could name review article in Journal of Neuroscience? Need exact URL. Maybe PMC articles known.\n\nKnown PMC:\n- \"The amyloid hypothesis of Alzheimer's disease: progress and problems on the road to therapeutics\" Hardy & Selkoe 2002 Science, DOI 10.1126/science.1072241 maybe not tried (tried ",
+      "time": "2026-12-27T23:05:23.278428106-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:24.342516114-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "1072098 maybe a different paper). PubMed page? Could name DOI URL https://doi.org/10.1126/science.1072241. Is it a page? Yes DOI redirects to Science. But maybe \"never invent a URL\"; this DOI is memorable? Hardy and Selkoe 2002 Science 297:353-356, DOI 10.1126/science.1072241. I am fairly confident. It's classic amyloid cascade hypothesis. But maybe not about Aβ*56. Would add evidence. The tried nature 2002? They tried science 1072098 (maybe Hardy & Selkoe? Wait Science",
+      "time": "2026-12-27T23:05:24.342519961-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:25.385488999-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " 2002 paper DOI maybe 10.1126/science.1072098? Let's check. Hardy & Selkoe \"The amyloid hypothesis of Alzheimer's disease: progress and problems on the road to therapeutics\" Science 297, 353 (2002); DOI: 10.1126/science.1072098? Could be 1072098. Hmm maybe they tried that page. Need avoid.\n\nKnown paper: Selkoe & Hardy 2016 \"The amyloid hypothesis of Alzheimer's disease at 25 years\" EMBO Molecular Medicine. PMC4888851 is that—already tried. So avoid.\n\nAβ*56 specific. Key critiques:\n- \"Aβ*56 is not a reliable biomarker...\"? There was 2022 Nature news by Aschwanden? Science investigation.\n- PubMed \"Sylvain Lesné and Aβ*56\" maybe.\n- 2022 \"Questions raised over Aβ*56...\" by Derek Lowe? Not official.\n- Article in Nature: \"Alzheimer's research suspect: what the investigation means\" etc.\n\nNeed pages that likely exist and are robust. We can use PubMed Central article that reviews Aβ*56 and reproducibility. Need exact URL? Could provide PMC IDs from memory only if confident. Uncertain.\n\nMaybe use PubMed pages with stable IDs. Query says source pages confident exist; can name PubMed abstract",
+      "time": "2026-12-27T23:05:25.385492376-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:26.592467781-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:05"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " pages if know PMIDs. Need not exact? We must never invent. I know PMIDs? Lesné 2006 PMID 16541076 maybe. Let's verify mentally: Nature 440, 352–357 (2006), \"A specific amyloid-β protein assembly in the brain impairs memory\", PMID 16541076. This is likely. But it's same paper in tried list; maybe okay but not \"new\". They already have nature page; PubMed page would not add much. Better maybe later paper by Lesné: \"Alzheimer's disease: Aβ*56...\"? Hmm.\n\nCould name \"Tau protein and amyloid beta...\"? Need confidence.\n\nMaybe official Alzheimer's Association page on amyloid hypothesis. But query likely looking for evidence on controversy. Could name \"Alzheimer's Association: Amyloid hypothesis\" maybe page exists. But exact URL hard.\n\nLet's parse query: \"amyloid hypothesis Aβ*56 amyloid cascade\" They have tried key pages:",
+      "time": "2026-12-27T23:05:26.592474083-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:27.605324781-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:06"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " nature 2006 paper, nature 2024 maybe \"Highly pathogenic soluble tau...\"? Science investigation, NEJM lecanemab, JAMA paper, EMBO review, Wikipedia, Science 2002 maybe, Nature 1992 Hardy? They seek more evidence maybe about Aβ*56 and cascade. Need output probably 2-3 pages.\n\nWe can provide pages from:\n- PubMed abstract of \"A specific amyloid-beta protein assembly in the brain impairs memory\" (PMID 16541076). URL https://pubmed.ncbi.nlm.nih.gov/16541076/\n- Science commentary? They already tried Science news. Maybe another Science page: \"Do these data explain Alzheimer's?\" Hmm.\n\nCould mention \"Nature news: Alzheimer's disease research needs to change...\" unknown URL.\n\nCould mention \"Alzforum: Aβ*56\" page maybe exists. Alzforum has \"Aβ*56\" research center? They have news articles. Exact URLs uncertain.\n\nNeed not hallucinate. Could return few with strong confidence. Maybe just 2.\n\nNeed pages not in list. Candidate 1: PubMed 16541076 (abstract of original Aβ*56 paper). It's not",
+      "time": "2026-12-27T23:05:27.605327005-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:28.648530948-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:07"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " same URL. It is likely best page for specific Aβ*56. Adds bibliographic and abstract evidence. Though same underlying paper.\n\nCandidate 2: PubMed for critique/commentary? \"Rebalancing the amyloid hypothesis\" unknown.\n\nCould name Nature 2022 \"Alzheimer's disease affecting...\" Not exact.\n\nCould name \"2024 Nature paper\" maybe already tried. s41586-024-07867-2 perhaps is \"The amyloid hypothesis...\"? Hmm. I can infer? Nature article 2024 may be about \"Tau pathology...\"? Let's think: DOI s41586-024-07867-2. Could be \"Aβ-induced...\" Not needed.\n\nCould name \"Alzheimer's disease: the amyloid cascade hypothesis\" PubMed? Original Hardy & Higgins 1992 Science. URL https://doi.org/10.1126/science.1566067 maybe. They tried nature 356184a0 (Hardy & Higgins? Actually Nature 1992 \"Alzheimer's disease: the amyloid cascade hypothesis\" Science",
+      "time": "2026-12-27T23:05:28.648551157-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:29.689571498-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:08"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " 256:184? Wait Nature 356, 184? Let's see: \"Alzheimer's disease: the amyloid cascade hypothesis\" by Hardy and Higgins, Science 256 (5054), 184-185, 1992. DOI 10.1126/science.1566067. The tried URL nature.com/articles/356184a0 is Nature 1992 \"Amyloid plaque core protein...\"? Hmm.)\n\nThey tried Science 10.1126/science.1072098 maybe Hardy & Selkoe? I think yes.\n\nCould name PubMed for Hardy & Higgins 1992: https://pubmed.ncbi.nlm.nih.gov/1566067/ maybe. Strong? PMID 1566067 yes likely. This would add original cascade hypothesis. But page maybe abstract only. Good.\n\nCandidate 3: PubMed for Karran et al? \"The amyloid cascade hypothesis for Alzheimer's disease: an appraisal for the development of therapeutics\" Nature Reviews Drug Discovery 2011. DOI 10.1038/nrd3505. PubMed PMID 21852788? Could name DOI URL. But uncertain.\n\nCould name \"The amyloid",
+      "time": "2026-12-27T23:05:29.689574123-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:30.6915731-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:09"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " cascade hypothesis: are we poised for success or failure?\" J Neurochem 2016? Not confident.\n\nCould name \"Amyloid-β and Alzheimer's disease: the basics\" from NIA? URL uncertain.\n\nMaybe answer with 3 confident:\n1. https://pubmed.ncbi.nlm.nih.gov/16541076/ (Lesné et al. Aβ*56)\n2. https://pubmed.ncbi.nlm.nih.gov/1566067/ (Hardy & Higgins 1992 original cascade)\n3. Maybe https://pubmed.ncbi.nlm.nih.gov/12130773/ ? Need know. Could be Hardy & Selkoe 2002? Let's check PMIDs. Science 2002 \"The amyloid hypothesis of Alzheimer's disease: progress and problems on the road to therapeutics\" PMID 12130773 maybe. I recall PubMed PMID 12130773 indeed. DOI 10.1126/science.1072241. Wait they tried Science DOI 10.1126/science.1072098 maybe maybe another paper. If I name PubMed 12130773 (Hardy & Selkoe), likely okay. But if DOI is tried",
+      "time": "2026-12-27T23:05:30.691576416-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:31.014875657-03:00",
+      "url": "https://www.embopress.org/doi/10.15252/emmm.201606210",
+      "sub_id": "4",
+      "line": "✗ 503 dropped"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:31.014876759-03:00",
+      "url": "https://www.fda.gov/news-events/press-announcements/fda-grants-accelerated-approval-alzheimers-disease-treatment",
+      "sub_id": "4",
+      "line": "✗ 404 dropped"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:31.014876879-03:00",
+      "url": "https://www.fda.gov/news-events/press-announcements/fda-approves-new-treatment-alzheimers-disease",
+      "sub_id": "4",
+      "line": "✗ 404 dropped"
+    },
+    {
+      "type": "error",
+      "phase": "Research",
+      "detail": "search failed: http://localhost:8888: no results, and its engines did not answer: duckduckgo (Suspended: access denied), google cse (Suspended: too many requests)",
+      "time": "2026-12-27T23:05:31.014879484-03:00",
+      "sub_id": "4",
+      "line": "search rate-limited; not trying another query"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:31.014891287-03:00",
+      "sub_id": "4",
+      "line": "complete"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:31.744593966-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — thinking · 0:10"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "? They tried 1072098, and my memory of DOI maybe 1072241. Let's see: Hardy & Selkoe Science 2002;297(5580):353-6. DOI 10.1126/science.1072241. I think yes. So 1072098 is \"Alzheimer's disease: the amyloid cascade hypothesis\"?? No. Maybe \"Aβ immunotherapy...\"? Hmm.\n\nCould name PubMed 12130773. It is a classic review. It might be considered same paper as Science URL if they tried wrong DOI? But not in list. Adds evidence. But if they tried science 1072098 perhaps that might be \"Alzheimer's disease: the amyloid cascade hypothesis\" by Selkoe? Let's check: Science 2002 DOI 10.1126/science.1072098 might be \"Decoding the amyloid cascade\"? Hmm.\n\nLet's not worry; output can include PubMed page.\n\nNeed content descriptions not quote. \"PubMed abstract page for the 2006 Nature study by Lesné and colleagues reporting that a 56-k",
+      "time": "2026-12-27T23:05:31.744598434-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:32.631130522-03:00",
+      "sub_id": "3",
+      "line": "suggesting URLs — 0 URLs · 0:11"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "Da soluble Aβ assembly, Aβ*56, impairs memory in transgenic mice; foundational evidence for the specific oligomer version of the amyloid hypothesis.\" Not a quote.\n\n\"PubMed abstract for Hardy and Higgins' 1992 Science paper that proposed the amyloid cascade hypothesis, linking Aβ deposition to tau pathology and dementia.\" Good.\n\n\"PubMed abstract for Hardy and Selkoe's 2002 Science review summarizing the amyloid hypothesis and therapeutic implications.\" Good.\n\nNeed exact JSON no other text. Ensure URLs valid. Are PubMed URLs definitely? https://pubmed.ncbi.nlm.nih.gov/16541076/ yes. 1566067 yes. 12130773 yes. Could be strong.\n\nNeed maybe avoid same paper? They said name one again only if among best; not fetched. We name PubMed variants not same URL; likely allowed. Most not in list, all not. Good.\n\nReturn exact JSON with findings array.",
+      "time": "2026-12-27T23:05:32.764582917-03:00",
+      "sub_id": "3",
+      "part": "Whether the Retraction Undermines the Amyloid Hypothesis"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 3 URLs",
+      "time": "2026-12-27T23:05:33.44340459-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:33.443429658-03:00",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/12130773/",
+      "sub_id": "3",
+      "line": "read pubmed.ncbi.nlm.nih.gov"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:33.443472719-03:00",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/16541076/",
+      "sub_id": "3",
+      "line": "read pubmed.ncbi.nlm.nih.gov"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:33.443477355-03:00",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/1566067/",
+      "sub_id": "3",
+      "line": "read pubmed.ncbi.nlm.nih.gov"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:34.247414095-03:00",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/16541076/",
+      "sub_id": "3",
+      "line": "✓ pubmed.ncbi.nlm.nih.gov 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:34.247428873-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "pubmed.ncbi.nlm.nih.gov",
+      "time": "2026-12-27T23:05:34.247429004-03:00",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/16541076/",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:34.247429154-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:34.247430456-03:00",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/1566067/",
+      "sub_id": "3",
+      "line": "✓ pubmed.ncbi.nlm.nih.gov 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:34.247431178-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "pubmed.ncbi.nlm.nih.gov",
+      "time": "2026-12-27T23:05:34.247431258-03:00",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/1566067/",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:34.247431338-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:34.24743244-03:00",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/12130773/",
+      "sub_id": "3",
+      "line": "✓ pubmed.ncbi.nlm.nih.gov 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:34.247433182-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "pubmed.ncbi.nlm.nih.gov",
+      "time": "2026-12-27T23:05:34.247438842-03:00",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/12130773/",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:34.247438912-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-27T23:05:34.247440866-03:00",
+      "sub_id": "3",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Finding what the evidence leaves open",
+      "time": "2026-12-27T23:05:34.248071542-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Analyze",
+      "detail": "Synthesizing findings into an answer",
+      "time": "2026-12-27T23:05:35.236985487-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "4 claims, 0 recommendations, 0 conclusions, confidence low; 6 gaps left open",
+      "time": "2026-12-27T23:05:53.469986712-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Verifying claims against sources",
+      "time": "2026-12-27T23:05:53.469988355-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "4 of 4 claims supported (0 with no located quote); 0 of 0 recommendations and conclusions approved",
+      "time": "2026-12-27T23:05:57.6768292-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Summarize",
+      "detail": "Writing the report",
+      "time": "2026-12-27T23:05:57.676835452-03:00"
+    },
+    {
+      "type": "report",
+      "phase": "Report",
+      "detail": "Research complete",
+      "time": "2026-12-27T23:06:08.213343096-03:00"
+    }
+  ]
+}

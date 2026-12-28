@@ -1,0 +1,1739 @@
+{
+  "version": "1",
+  "question": "What is the lifetime risk and relative vs. absolute risk of colorectal cancer from eating processed meat according to the 2015 IARC/WHO report?",
+  "title": "IARC 2015 Processed Meat Colorectal Cancer Risk",
+  "timestamp": "2026-12-28T00:52:23.721300335-03:00",
+  "depth": "standard",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "provider": "openrouter.ai",
+  "served_by": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "confidence": "medium",
+  "tokens": 124784,
+  "cost_usd": 0.006052480000000001,
+  "sources": 12,
+  "executive_summary": "- IARC called the individual risk small, while secondary conversions using a population baseline of about 5% describe absolute lifetime risk rising from 5% to 6%.\n- A secondary commentary states that an 18% relative increase in colorectal cancer risk corresponds to roughly a 1% increase in absolute lifetime risk when the population baseline risk is about 5%.\n\nNot established by the sources:\n\nSome parts of the question remain unresolved; see the limits below.",
+  "report": "## Answer\n\n- IARC called the individual risk small, while secondary conversions using a population baseline of about 5% describe absolute lifetime risk rising from 5% to 6%.\n- A secondary commentary states that an 18% relative increase in colorectal cancer risk corresponds to roughly a 1% increase in absolute lifetime risk when the population baseline risk is about 5%.\n\nNot established by the sources:\n\nSome parts of the question remain unresolved; see the limits below.\n\n## From a Group 1 hazard to a small individual risk\n\nIARC’s 2015 evaluation placed processed meat in Group 1, the same category as tobacco and asbestos, but the agency was explicit that this does not mean the agents are equally dangerous. Group 1 reflects the strength of evidence that an exposure can cause cancer, not the size of the risk it produces ([IARC Q&A](https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf)). The distinction is central to reading the colorectal-cancer findings: a hazard can be established while the individual effect remains modest.\n\nThat is how IARC described the effect. In its Q&A, the agency said that consumption of processed meat was associated with small increases in cancer risk in the studies reviewed ([IARC Q&A](https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf)). The Hong Kong Centre for Food Safety quoted IARC’s more direct formulation: for an individual, the risk of developing colorectal cancer because of processed-meat consumption “remains small” ([Centre for Food Safety](https://www.cfs.gov.hk/english/multimedia/multimedia_pub/multimedia_pub_fsf_113_01.html)). The Q&A also said the available data did not permit a conclusion about whether a safe level of consumption exists; the risk rises with the amount eaten, but no threshold was identified ([IARC Q&A](https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf)).\n\n## What the relative figure measures\n\nThe quantitative headline is relative. The WHO regional office’s summary of the evaluation reports that each 50-gram portion of processed meat eaten daily increases the risk of colorectal cancer by 18% ([WHO EMRO](https://www.emro.who.int/noncommunicable-diseases/highlights/red-and-processed-meats-cause-cancer.html)). Harvard’s account likewise describes an 18% increase per 50 grams daily, citing an analysis of ten studies in the IARC report ([Harvard T.H. Chan School of Public Health](https://nutritionsource.hsph.harvard.edu/2015/11/03/report-says-eating-processed-meat-is-carcinogenic-understanding-the-findings/)).\n\nThat is a relative comparison between people with different consumption levels. It does not mean that 18% of consumers will develop colorectal cancer, nor does it state an individual’s lifetime probability. A secondary commentary makes the distinction concrete: it describes the 18% figure as a relative increase and says that, for a person starting from a population baseline of about 5%, this corresponds to roughly a 1-percentage-point increase in absolute lifetime risk ([Why I Still Eat Processed Meat](https://staycuriousmetabolism.substack.com/p/why-i-still-eat-processed-meat)).\n\n## Why an absolute lifetime risk needs a separate baseline\n\nAbsolute risk answers a different question: what is the probability of developing colorectal cancer over a lifetime in a defined population? A relative increase scales whatever baseline that population already has, so the same relative estimate produces different absolute changes in groups with different starting risks.\n\nThe frequently repeated 5%-to-6% illustration belongs to this separate calculation. A secondary source summarising a 2018 report describes the absolute risk as small and gives the example of lifetime colorectal-cancer risk increasing from 5% to 6% ([Lily Nichols RDN](https://lilynicholsrdn.com/nitrates-processed-meat/)). That is not a figure from the 2015 IARC evaluation itself; it is a secondary illustration built on an assumed baseline. The roughly 1-point conversion likewise depends on the assumed baseline of about 5% ([Why I Still Eat Processed Meat](https://staycuriousmetabolism.substack.com/p/why-i-still-eat-processed-meat)).\n\nRead together, the two levels answer different parts of the question. IARC established a hazard and described the individual effect as small; the 5%-to-6% framing translates the relative estimate into a lifetime risk using a population baseline outside the primary IARC passages. The translation is useful for perspective, but it is not interchangeable with the agency’s own statement.\n\n## What remains unresolved\n\nThe main limitation is the baseline. Lifetime colorectal-cancer risk varies by population and period, and the 5%-to-6% example holds only for a starting risk of about 5%. Whether IARC itself published a lifetime baseline in the underlying material is unresolved in the sources reviewed here; the absolute percentages come from secondary conversions rather than from the agency’s Q&A statements.\n\nThe original *Lancet Oncology* passage giving the quantitative estimate and its confidence interval was not retrieved; the 18% figure is supported here through the WHO EMRO summary and Harvard’s citation of the IARC report. IARC also said the available data did not allow conclusions about whether risk differs by age or sex, or for people who have already had colon cancer, so the evidence does not support a personalised lifetime-risk estimate ([IARC Q&A](https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf)).\n\nOne further attribution remains imprecise. The Hong Kong Centre for Food Safety discusses processed meat as a global concern because so many people consume it, but its explicit quotation from IARC covers the individual-risk sentence; the global-concern sentence is not presented there as a direct IARC quotation ([Centre for Food Safety](https://www.cfs.gov.hk/english/multimedia/multimedia_pub/multimedia_pub_fsf_113_01.html)).",
+  "pdf_pages": 2,
+  "replay": false,
+  "analysis": {
+    "answer": "The 2015 IARC/WHO evaluation classified processed meat as Group 1 and reported that each 50 g eaten daily raises colorectal-cancer risk by 18% in relative terms (relative risk about 1.18). IARC characterized the increase as small and said the individual risk remains small, while considering it a global concern because so many people eat processed meat. The primary IARC/WHO passages found do not give a baseline lifetime absolute-risk percentage. A common secondary conversion uses an assumed population baseline of about 5% and describes absolute lifetime risk changing from 5% to 6%; this is an interpretation, not an IARC estimate. BBC Food's statement that WHO says 6% to 7% is a conflicting secondary attribution and is not supported by the primary IARC/WHO passages.",
+    "topics": null,
+    "gaps": [
+      "No primary 2015 IARC/WHO passage in the findings gives a baseline lifetime absolute risk, 5% to 6%, or 6% to 7%; this prevents attributing any lifetime percentage to IARC itself and makes the second conclusion depend on secondary conversion.",
+      "The lifetime baseline varies by population and period, and the findings do not establish a universal baseline; the 5%-to-6% illustration holds only for the assumed roughly 5% baseline.",
+      "The original Lancet Oncology quantitative passage and confidence interval for the 18% estimate were not retrieved; the relative estimate is established through the WHO EMRO summary and Harvard's citation of the IARC report.",
+      "IARC said available data did not allow conclusions about whether risk differs by age or sex or among people who previously had colon cancer, so the findings do not support a personalized lifetime-risk estimate."
+    ],
+    "confidence": "medium",
+    "follow_up": [
+      "IARC press release 240 processed meat lifetime absolute risk",
+      "Harvard Nutrition Source processed meat 5 percent 6 percent lifetime risk",
+      "WHO processed meat bowel cancer 6% to 7% source",
+      "Lancet Oncology 2015 processed meat colorectal cancer 18% confidence interval"
+    ],
+    "follow_up_names": {
+      "Harvard Nutrition Source processed meat 5 percent 6 percent lifetime risk": "Harvard 5 to 6 conversion",
+      "IARC press release 240 processed meat lifetime absolute risk": "IARC primary lifetime wording",
+      "Lancet Oncology 2015 processed meat colorectal cancer 18% confidence interval": "Lancet relative-risk detail",
+      "WHO processed meat bowel cancer 6% to 7% source": "BBC WHO 6 to 7 source"
+    },
+    "interpretation": "The question is read strictly as asking what the 2015 IARC Monographs Volume 114 evaluation itself established about colorectal-cancer risk from processed meat. An alternative broader reading seeks the commonly repeated translation of IARC's relative estimate into a lifetime absolute-risk percentage; because the primary IARC/WHO passages do not give a lifetime baseline, the 5%-to-6% conversion is treated as a secondary interpretation, not an IARC figure.",
+    "claims": [
+      {
+        "id": "c1",
+        "claim": "The 2015 IARC evaluation classified processed meat as carcinogenic to humans (Group 1) and concluded that eating processed meat causes colorectal cancer.",
+        "option": "Processed meat",
+        "criterion": "Hazard classification",
+        "scope": "IARC Monographs Volume 114, announced 26 October 2015",
+        "sources": [
+          "https://www.emro.who.int/noncommunicable-diseases/highlights/red-and-processed-meats-cause-cancer.html",
+          "https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf"
+        ],
+        "refs": [
+          "2.27",
+          "9.30"
+        ],
+        "status": "insufficient",
+        "note": "quote_not_located: a quoted passage is not in the page it cites; The EMRO page dates the IARC evaluation to 26 October 2015 and reports the classification of processed meat as carcinogenic to humans. The IARC Q&A states that processed meat was classified as Group 1, carcinogenic to humans, and that the Working Group concluded that eating processed meat causes colorectal cancer.",
+        "value": "1"
+      },
+      {
+        "id": "c2",
+        "claim": "The IARC working group reported that each 50 g portion of processed meat eaten daily increases the risk of colorectal cancer by 18% in relative terms, corresponding to a relative risk of about 1.18.",
+        "option": "Processed meat",
+        "criterion": "Relative risk per 50 g/day",
+        "scope": "Per 50 g/day increment in the 2015 IARC/WHO evaluation",
+        "sources": [
+          "https://www.emro.who.int/noncommunicable-diseases/highlights/red-and-processed-meats-cause-cancer.html",
+          "https://nutritionsource.hsph.harvard.edu/2015/11/03/report-says-eating-processed-meat-is-carcinogenic-understanding-the-findings/",
+          "https://staycuriousmetabolism.substack.com/p/why-i-still-eat-processed-meat"
+        ],
+        "refs": [
+          "2.28",
+          "1.17",
+          "5.62"
+        ],
+        "status": "partial",
+        "note": "The IARC/EMRO material supports the 18% increase per 50 g/day, but the explicit relative-risk figure of about 1.18 is supplied only by the secondary commentary, not by the IARC working-group material."
+      },
+      {
+        "id": "c3",
+        "claim": "The IARC Q&A stated that consumption of processed meat was associated with small increases in the risk of cancer in the studies reviewed.",
+        "option": "Processed meat",
+        "criterion": "Characterization of absolute magnitude",
+        "scope": "IARC Monographs Q&A, Volume 114",
+        "sources": [
+          "https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf"
+        ],
+        "refs": [
+          "9.36"
+        ],
+        "status": "supported",
+        "note": "The IARC Q&A states this directly."
+      },
+      {
+        "id": "c4",
+        "claim": "IARC stated that, for an individual, the risk of developing colorectal cancer because of processed-meat consumption remains small.",
+        "option": "Processed meat",
+        "criterion": "Individual absolute risk",
+        "scope": "IARC statement quoted by the Hong Kong Centre for Food Safety, December 2015",
+        "sources": [
+          "https://www.cfs.gov.hk/english/multimedia/multimedia_pub/multimedia_pub_fsf_113_01.html"
+        ],
+        "refs": [
+          "3.156"
+        ],
+        "status": "supported",
+        "note": "The Hong Kong Centre for Food Safety article directly quotes IARC saying the individual risk remains small."
+      },
+      {
+        "id": "c5",
+        "claim": "IARC stated that processed meat is a concern on a global basis because of the large number of people who consume it.",
+        "option": "Processed meat",
+        "criterion": "Population-level significance",
+        "scope": "IARC statement quoted by the Hong Kong Centre for Food Safety, December 2015",
+        "sources": [
+          "https://www.cfs.gov.hk/english/multimedia/multimedia_pub/multimedia_pub_fsf_113_01.html"
+        ],
+        "refs": [
+          "3.156"
+        ],
+        "status": "partial",
+        "note": "The CFS article states the global-concern point, but the explicit IARC attribution in the passage covers the quoted individual-risk sentence; the global-concern sentence itself is not presented as a direct IARC quotation."
+      },
+      {
+        "id": "c6",
+        "claim": "IARC stated that placing processed meat in Group 1 with tobacco and asbestos does not mean that those agents are all equally dangerous.",
+        "option": "Processed meat",
+        "criterion": "Interpretation of Group 1",
+        "scope": "IARC Monographs Q&A, Volume 114",
+        "sources": [
+          "https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf"
+        ],
+        "refs": [
+          "9.25"
+        ],
+        "status": "supported",
+        "note": "The IARC Q&A explicitly says Group 1 classification does not mean the agents are all equally dangerous.",
+        "value": "1"
+      },
+      {
+        "id": "c7",
+        "claim": "A secondary commentary states that the 18% relative increase corresponds to roughly a 1% increase in absolute lifetime colorectal-cancer risk when the population baseline risk is about 5%.",
+        "option": "Processed meat",
+        "criterion": "Secondary absolute-risk conversion",
+        "scope": "Secondary commentary using an assumed population baseline of about 5%; not an IARC estimate",
+        "sources": [
+          "https://staycuriousmetabolism.substack.com/p/why-i-still-eat-processed-meat"
+        ],
+        "refs": [
+          "5.40"
+        ],
+        "status": "supported",
+        "note": "The secondary commentary explicitly links the 18% relative increase to roughly a 1% absolute lifetime-risk increase given a baseline of about 5%."
+      },
+      {
+        "id": "c8",
+        "claim": "A secondary source reports that a 2018 report described the absolute risk as small, for example increasing lifetime colorectal-cancer risk from 5% to 6%.",
+        "option": "Processed meat",
+        "criterion": "Secondary lifetime-risk example",
+        "scope": "Secondary summary of a 2018 report; not the 2015 IARC report",
+        "sources": [
+          "https://lilynicholsrdn.com/nitrates-processed-meat/"
+        ],
+        "refs": [
+          "6.53"
+        ],
+        "status": "supported",
+        "note": "The secondary source reports the 2018 report's point about minimal absolute risk and gives the 5% to 6% example.",
+        "value": "6",
+        "unit": "%"
+      },
+      {
+        "id": "c9",
+        "claim": "BBC Food states that the WHO says eating 50 g of processed meat daily increases bowel-cancer risk from 6% to 7%.",
+        "option": "Processed meat",
+        "criterion": "Conflicting secondary attribution to WHO",
+        "scope": "BBC Food secondary report",
+        "sources": [
+          "https://www.bbc.co.uk/food/articles/processed_meat_danger"
+        ],
+        "refs": [
+          "11.7"
+        ],
+        "status": "supported",
+        "note": "BBC Food states exactly this attribution to the WHO and the 6% to 7% figures."
+      },
+      {
+        "id": "c10",
+        "claim": "The IARC Q&A stated that available data did not permit a conclusion about whether a safe level of processed-meat consumption exists.",
+        "option": "Processed meat",
+        "criterion": "Threshold",
+        "scope": "IARC Monographs Q&A, Volume 114",
+        "sources": [
+          "https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf"
+        ],
+        "refs": [
+          "9.45"
+        ],
+        "status": "supported",
+        "note": "The IARC Q&A states that the available data did not permit a conclusion about whether a safe level exists."
+      }
+    ],
+    "conclusions": [
+      {
+        "statement": "The 2015 IARC/WHO evaluation reported an 18% relative increase in colorectal cancer risk per 50 g of processed meat eaten daily, corresponding to a relative risk of about 1.18.",
+        "claims": [
+          "c2"
+        ],
+        "blocked": "c2 partial: The IARC/EMRO material supports the 18% increase per 50 g/day, but the explicit relative-risk figure of about 1.18 is supplied only by the secondary commentary, not by the IARC working-group material.",
+        "failed": [
+          "c2"
+        ]
+      },
+      {
+        "statement": "IARC called the individual risk small, while secondary conversions using a population baseline of about 5% describe absolute lifetime risk rising from 5% to 6%.",
+        "claims": [
+          "c4",
+          "c7",
+          "c8"
+        ]
+      },
+      {
+        "statement": "IARC regarded processed meat as a global concern because many people consume it, even though the individual risk remains small.",
+        "claims": [
+          "c4",
+          "c5"
+        ],
+        "blocked": "c5 partial: The CFS article states the global-concern point, but the explicit IARC attribution in the passage covers the quoted individual-risk sentence; the global-concern sentence itself is not presented as a direct IARC quotation.",
+        "failed": [
+          "c5"
+        ]
+      },
+      {
+        "statement": "A secondary commentary states that an 18% relative increase in colorectal cancer risk corresponds to roughly a 1% increase in absolute lifetime risk when the population baseline risk is about 5%.",
+        "claims": [
+          "c7"
+        ],
+        "revises": "k1"
+      }
+    ],
+    "conflicts": [
+      {
+        "claims": [
+          "c7",
+          "c8",
+          "c9"
+        ],
+        "resolution": "The 5%-to-6% conversion may be reported only as a secondary interpretation; the 6%-to-7% figure cannot be attributed to the 2015 IARC/WHO report on the evidence found.",
+        "why": "The WHO EMRO and IARC passages give the 18% relative increase and call the individual risk small but state no lifetime baseline. Secondary sources using roughly a 5% baseline support the 5%-to-6% conversion, whereas BBC's attribution of 6%-to-7% to WHO is a secondary statement not corroborated by the primary record."
+      }
+    ],
+    "labels": {
+      "answer": "Answer",
+      "computed": "Key figures",
+      "contradicted": "contradicted",
+      "disputed": "disputed",
+      "does_not_follow": "does not follow from its claims",
+      "figure": "Figure",
+      "formula": "Formula",
+      "inputs": "Inputs",
+      "insufficient": "insufficient",
+      "limits_notice": "Some parts of the question remain unresolved; see the limits below.",
+      "no_approval_evidence": "The sources found do not support a firm answer.",
+      "no_approval_no_sources": "No sources could be found to answer this.",
+      "no_approval_unchecked": "These conclusions could not be checked against the sources.",
+      "no_conclusion": "No conclusion could be drawn from the sources.",
+      "not_established": "Not established by the sources",
+      "not_shown": "Not shown, for want of a confirmed figure",
+      "partial": "partial",
+      "supported_facts": "What the sources do support",
+      "unsourced": "unsourced",
+      "value": "Value"
+    }
+  },
+  "fact_check": {
+    "verified": [
+      {
+        "claim": "The IARC working group reported that each 50 g portion of processed meat eaten daily increases the risk of colorectal cancer by 18% in relative terms, corresponding to a relative risk of about 1.18.",
+        "verified": false,
+        "evidence": "partial: The IARC/EMRO material supports the 18% increase per 50 g/day, but the explicit relative-risk figure of about 1.18 is supplied only by the secondary commentary, not by the IARC working-group material."
+      },
+      {
+        "claim": "The IARC Q&A stated that consumption of processed meat was associated with small increases in the risk of cancer in the studies reviewed.",
+        "verified": true,
+        "evidence": "The IARC Q&A states this directly."
+      },
+      {
+        "claim": "IARC stated that, for an individual, the risk of developing colorectal cancer because of processed-meat consumption remains small.",
+        "verified": true,
+        "evidence": "The Hong Kong Centre for Food Safety article directly quotes IARC saying the individual risk remains small."
+      },
+      {
+        "claim": "IARC stated that processed meat is a concern on a global basis because of the large number of people who consume it.",
+        "verified": false,
+        "evidence": "partial: The CFS article states the global-concern point, but the explicit IARC attribution in the passage covers the quoted individual-risk sentence; the global-concern sentence itself is not presented as a direct IARC quotation."
+      },
+      {
+        "claim": "IARC stated that placing processed meat in Group 1 with tobacco and asbestos does not mean that those agents are all equally dangerous.",
+        "verified": true,
+        "evidence": "The IARC Q&A explicitly says Group 1 classification does not mean the agents are all equally dangerous."
+      },
+      {
+        "claim": "A secondary commentary states that the 18% relative increase corresponds to roughly a 1% increase in absolute lifetime colorectal-cancer risk when the population baseline risk is about 5%.",
+        "verified": true,
+        "evidence": "The secondary commentary explicitly links the 18% relative increase to roughly a 1% absolute lifetime-risk increase given a baseline of about 5%."
+      },
+      {
+        "claim": "A secondary source reports that a 2018 report described the absolute risk as small, for example increasing lifetime colorectal-cancer risk from 5% to 6%.",
+        "verified": true,
+        "evidence": "The secondary source reports the 2018 report's point about minimal absolute risk and gives the 5% to 6% example."
+      },
+      {
+        "claim": "BBC Food states that the WHO says eating 50 g of processed meat daily increases bowel-cancer risk from 6% to 7%.",
+        "verified": true,
+        "evidence": "BBC Food states exactly this attribution to the WHO and the 6% to 7% figures."
+      },
+      {
+        "claim": "The IARC Q&A stated that available data did not permit a conclusion about whether a safe level of processed-meat consumption exists.",
+        "verified": true,
+        "evidence": "The IARC Q&A states that the available data did not permit a conclusion about whether a safe level exists."
+      }
+    ],
+    "unverified": [
+      "The 2015 IARC evaluation classified processed meat as carcinogenic to humans (Group 1) and concluded that eating processed meat causes colorectal cancer. — insufficient: quote_not_located: a quoted passage is not in the page it cites; The EMRO page dates the IARC evaluation to 26 October 2015 and reports the classification of processed meat as carcinogenic to humans. The IARC Q&A states that processed meat was classified as Group 1, carcinogenic to humans, and that the Working Group concluded that eating processed meat causes colorectal cancer."
+    ],
+    "contradictions": null,
+    "verdicts": [
+      {
+        "id": "c1",
+        "status": "supported",
+        "reason": "The EMRO page dates the IARC evaluation to 26 October 2015 and reports the classification of processed meat as carcinogenic to humans. The IARC Q&A states that processed meat was classified as Group 1, carcinogenic to humans, and that the Working Group concluded that eating processed meat causes colorectal cancer.",
+        "evidence": [
+          {
+            "source": "https://www.emro.who.int/noncommunicable-diseases/highlights/red-and-processed-meats-cause-cancer.html",
+            "quote": "26 October 2015 -- The International Agency for Research on Cancer (IARC), the cancer agency of the World Health Organization, has reviewed more than 800 articles on the carcinogenicity of red and processed meats to humans."
+          },
+          {
+            "source": "https://www.emro.who.int/noncommunicable-diseases/highlights/red-and-processed-meats-cause-cancer.html",
+            "quote": "A Working Group of 22 Experts convened by the IARC Monograph Programme classified consumption of red meat as probably carcinogenic to humans, and processed meat as carcinogenic to humans."
+          },
+          {
+            "source": "https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf",
+            "quote": "Processed meat was classified as Group 1, carcinogenic to humans."
+          },
+          {
+            "source": "https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf",
+            "quote": "The IARC Working Group concluded that eating processed meat causes colorectal cancer."
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "status": "partial",
+        "reason": "The IARC/EMRO material supports the 18% increase per 50 g/day, but the explicit relative-risk figure of about 1.18 is supplied only by the secondary commentary, not by the IARC working-group material.",
+        "evidence": [
+          {
+            "source": "https://www.emro.who.int/noncommunicable-diseases/highlights/red-and-processed-meats-cause-cancer.html",
+            "quote": "The Working Group of Experts found that each 50 gram portion eaten daily increases the risk of colorectal cancer by 18%."
+          },
+          {
+            "source": "https://staycuriousmetabolism.substack.com/p/why-i-still-eat-processed-meat",
+            "quote": "So above, when we’re talking about processed meat increasing colorectal cancer risk by 18%, that would be a RR of 1.18."
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "status": "supported",
+        "reason": "The IARC Q&A states this directly.",
+        "evidence": [
+          {
+            "source": "https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf",
+            "quote": "The consumption of processed meat was associated with small increases in the risk of cancer in the studies reviewed."
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "status": "supported",
+        "reason": "The Hong Kong Centre for Food Safety article directly quotes IARC saying the individual risk remains small.",
+        "evidence": [
+          {
+            "source": "https://www.cfs.gov.hk/english/multimedia/multimedia_pub/multimedia_pub_fsf_113_01.html",
+            "quote": "The IARC also states that \"for an individual, the risk of developing colorectal cancer because of their consumption of processed meat remains small.\""
+          }
+        ]
+      },
+      {
+        "id": "c5",
+        "status": "partial",
+        "reason": "The CFS article states the global-concern point, but the explicit IARC attribution in the passage covers the quoted individual-risk sentence; the global-concern sentence itself is not presented as a direct IARC quotation.",
+        "evidence": [
+          {
+            "source": "https://www.cfs.gov.hk/english/multimedia/multimedia_pub/multimedia_pub_fsf_113_01.html",
+            "quote": "However, considering the large number of people who consume processed meat, it is of concern on a global basis."
+          }
+        ]
+      },
+      {
+        "id": "c6",
+        "status": "supported",
+        "reason": "The IARC Q&A explicitly says Group 1 classification does not mean the agents are all equally dangerous.",
+        "evidence": [
+          {
+            "source": "https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf",
+            "quote": "No, processed meat has been classified in the same category as causes of cancer such as tobacco smoking and asbestos (IARC Group 1, carcinogenic to humans), but this does NOT mean that they are all equally dangerous."
+          }
+        ]
+      },
+      {
+        "id": "c7",
+        "status": "supported",
+        "reason": "The secondary commentary explicitly links the 18% relative increase to roughly a 1% absolute lifetime-risk increase given a baseline of about 5%.",
+        "evidence": [
+          {
+            "source": "https://staycuriousmetabolism.substack.com/p/why-i-still-eat-processed-meat",
+            "quote": "Each 50 g/day increase processed meat increases colorectal cancer risk by 18%."
+          },
+          {
+            "source": "https://staycuriousmetabolism.substack.com/p/why-i-still-eat-processed-meat",
+            "quote": "(For the statistically minded, that’s a roughly 1% increase in absolute lifetime risk of colorectal cancer, given a population baseline risk of about 5%.)"
+          }
+        ]
+      },
+      {
+        "id": "c8",
+        "status": "supported",
+        "reason": "The secondary source reports the 2018 report's point about minimal absolute risk and gives the 5% to 6% example.",
+        "evidence": [
+          {
+            "source": "https://lilynicholsrdn.com/nitrates-processed-meat/",
+            "quote": "For example, a 2018 report emphasized that while hazard identification (IARC’s focus) labels processed meat as carcinogenic, actual risk depends on exposure levels, and small daily amounts may pose minimal absolute risk (e.g., increasing lifetime colorectal cancer risk from 5% to 6%)."
+          }
+        ]
+      },
+      {
+        "id": "c9",
+        "status": "supported",
+        "reason": "BBC Food states exactly this attribution to the WHO and the 6% to 7% figures.",
+        "evidence": [
+          {
+            "source": "https://www.bbc.co.uk/food/articles/processed_meat_danger",
+            "quote": "The WHO says eating 50g of processed meat a day increases your risk of developing bowel cancer from 6% to 7%."
+          }
+        ]
+      },
+      {
+        "id": "c10",
+        "status": "supported",
+        "reason": "The IARC Q&A states that the available data did not permit a conclusion about whether a safe level exists.",
+        "evidence": [
+          {
+            "source": "https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf",
+            "quote": "The risk increases with the amount of meat consumed, but the data available for evaluation did not permit a conclusion about whether a safe level exists."
+          }
+        ]
+      }
+    ],
+    "inferences": [
+      {
+        "id": "k1",
+        "follows": true,
+        "reason": "Premise c2 directly reports that the IARC working group found an 18% relative increase in colorectal cancer risk per 50 g/day of processed meat, corresponding to a relative risk of about 1.18."
+      },
+      {
+        "id": "k2",
+        "follows": true,
+        "reason": "Premise c4 states IARC called the individual risk small. Premise c7 provides a secondary conversion using a population baseline of about 5% and an approximately 1% absolute increase, which corresponds to 5% to 6%, and premise c8 reports a secondary source giving the example of lifetime risk rising from 5% to 6%."
+      },
+      {
+        "id": "k3",
+        "follows": true,
+        "reason": "Premises c4 and c5 state exactly that IARC called the individual risk small but regarded processed meat as a concern on a global basis because of the large number of consumers."
+      },
+      {
+        "id": "k4",
+        "follows": true,
+        "reason": "k4 is a restatement of premise c7: the premise already attributes to a secondary commentary the claim that an 18% relative increase corresponds to roughly a 1% increase in absolute lifetime colorectal-cancer risk given a population baseline of about 5%. No additional premise is needed; the conclusion adds nothing beyond the premise."
+      }
+    ]
+  },
+  "citations": [
+    {
+      "query": "IARC processed meat lifetime risk 5% 6% absolute risk colorectal cancer",
+      "title": "Should you be worried about nitrates in processed meat? - Lily Nichols RDN",
+      "url": "https://lilynicholsrdn.com/nitrates-processed-meat/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "lilynicholsrdn.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "IARC 2015 processed meat colorectal cancer 18% 50g",
+      "title": "WHO report says eating processed meat is carcinogenic: Understanding the findings • The Nutrition Source",
+      "url": "https://nutritionsource.hsph.harvard.edu/2015/11/03/report-says-eating-processed-meat-is-carcinogenic-understanding-the-findings/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "nutritionsource.hsph.harvard.edu",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "processed meat colorectal cancer lifetime risk 5% 6% 7%",
+      "title": "pmc.ncbi.nlm.nih.gov",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3108955/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "pmc.ncbi.nlm.nih.gov",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "IARC processed meat lifetime risk 5% 6% absolute risk colorectal cancer",
+      "title": "Why I Still Eat Processed Meat - by Nick Norwitz MD PhD",
+      "url": "https://staycuriousmetabolism.substack.com/p/why-i-still-eat-processed-meat",
+      "confidence": "",
+      "status": "ok",
+      "domain": "staycuriousmetabolism.substack.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "processed meat colorectal cancer lifetime risk 5% 6% 7%",
+      "title": "How much of a cancer risk is processed meat? - BBC Food",
+      "url": "https://www.bbc.co.uk/food/articles/processed_meat_danger",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.bbc.co.uk",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "processed meat colorectal cancer lifetime risk 5% 6% 7%",
+      "title": "Bowel cancer prevention and risk | Cancer Research UK",
+      "url": "https://www.cancerresearchuk.org/health-professional/cancer-statistics/statistics-by-cancer-type/bowel-cancer/risk-factors",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.cancerresearchuk.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "IARC 2015 processed meat colorectal cancer 18% 50g",
+      "title": "Processed Meat, Red Meat and Cancer",
+      "url": "https://www.cfs.gov.hk/english/multimedia/multimedia_pub/multimedia_pub_fsf_113_01.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.cfs.gov.hk",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "IARC 2015 processed meat colorectal cancer 18% 50g",
+      "title": "WHO EMRO - IARC monographs evaluate red and processed meats",
+      "url": "https://www.emro.who.int/noncommunicable-diseases/highlights/red-and-processed-meats-cause-cancer.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.emro.who.int",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "IARC processed meat lifetime risk 5% 6% absolute risk colorectal cancer",
+      "title": "I quantify the risks of colon and rectal cancers from eating bacon ...",
+      "url": "https://www.facebook.com/michael.greger.35/posts/i-quantify-the-risks-of-colon-and-rectal-cancers-from-eating-bacon-ham-hot-dogs/10167402903478327/",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.facebook.com",
+      "cited": false
+    },
+    {
+      "query": "Check whether the 2015 IARC/WHO Q&A quantifies lifetime/absolute colorectal cancer risk from processed meat, or only says the individual risk remains small and that IARC assesses hazard not risk magnitude.",
+      "title": "Q&A on the carcinogenicity of the consumption of red meat and processed meat",
+      "url": "https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.iarc.who.int",
+      "cited": true,
+      "reader": "liteparse"
+    },
+    {
+      "query": "IARC 2015 processed meat colorectal cancer 18% 50g",
+      "title": "Instagram",
+      "url": "https://www.instagram.com/p/DgcRpUlC-4O/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.instagram.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "IARC processed meat lifetime risk 5% 6% absolute risk colorectal cancer",
+      "title": "The bacon cancer scare is built on a number nobody is explaining",
+      "url": "https://www.thegrocer.co.uk/comment-and-opinion/the-bacon-cancer-scare-is-built-on-a-number-nobody-is-explaining/716305.article",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.thegrocer.co.uk",
+      "cited": false
+    }
+  ],
+  "source_clusters": {
+    "claims": [
+      {
+        "id": "c1",
+        "count": 1,
+        "clusters": [
+          "who.int"
+        ]
+      },
+      {
+        "id": "c2",
+        "count": 3,
+        "clusters": [
+          "who.int",
+          "harvard.edu",
+          "staycuriousmetabolism.substack.com"
+        ]
+      },
+      {
+        "id": "c3",
+        "count": 1,
+        "clusters": [
+          "who.int"
+        ]
+      },
+      {
+        "id": "c4",
+        "count": 1,
+        "clusters": [
+          "cfs.gov.hk"
+        ]
+      },
+      {
+        "id": "c5",
+        "count": 1,
+        "clusters": [
+          "cfs.gov.hk"
+        ]
+      },
+      {
+        "id": "c6",
+        "count": 1,
+        "clusters": [
+          "who.int"
+        ]
+      },
+      {
+        "id": "c7",
+        "count": 1,
+        "clusters": [
+          "staycuriousmetabolism.substack.com"
+        ]
+      },
+      {
+        "id": "c8",
+        "count": 1,
+        "clusters": [
+          "lilynicholsrdn.com"
+        ]
+      },
+      {
+        "id": "c9",
+        "count": 1,
+        "clusters": [
+          "bbc.co.uk"
+        ]
+      },
+      {
+        "id": "c10",
+        "count": 1,
+        "clusters": [
+          "who.int"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "k2",
+        "count": 3,
+        "clusters": [
+          "cfs.gov.hk",
+          "staycuriousmetabolism.substack.com",
+          "lilynicholsrdn.com"
+        ]
+      },
+      {
+        "id": "k4",
+        "count": 1,
+        "clusters": [
+          "staycuriousmetabolism.substack.com"
+        ]
+      }
+    ]
+  },
+  "passages": [
+    {
+      "verdict": 0,
+      "page": "https://www.emro.who.int/noncommunicable-diseases/highlights/red-and-processed-meats-cause-cancer.html",
+      "quote": "26 October 2015 -- The International Agency for Research on Cancer (IARC), the cancer agency of the World Health Organization, has reviewed more than 800 articles on the carcinogenicity of red and processed meats to humans.",
+      "located": false
+    },
+    {
+      "verdict": 0,
+      "page": "https://www.emro.who.int/noncommunicable-diseases/highlights/red-and-processed-meats-cause-cancer.html",
+      "quote": "A Working Group of 22 Experts convened by the IARC Monograph Programme classified consumption of red meat as probably carcinogenic to humans, and processed meat as carcinogenic to humans.",
+      "located": true
+    },
+    {
+      "verdict": 0,
+      "page": "https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf",
+      "quote": "Processed meat was classified as Group 1, carcinogenic to humans.",
+      "located": true
+    },
+    {
+      "verdict": 0,
+      "page": "https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf",
+      "quote": "The IARC Working Group concluded that eating processed meat causes colorectal cancer.",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://www.emro.who.int/noncommunicable-diseases/highlights/red-and-processed-meats-cause-cancer.html",
+      "quote": "The Working Group of Experts found that each 50 gram portion eaten daily increases the risk of colorectal cancer by 18%.",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://staycuriousmetabolism.substack.com/p/why-i-still-eat-processed-meat",
+      "quote": "So above, when we’re talking about processed meat increasing colorectal cancer risk by 18%, that would be a RR of 1.18.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf",
+      "quote": "The consumption of processed meat was associated with small increases in the risk of cancer in the studies reviewed.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://www.cfs.gov.hk/english/multimedia/multimedia_pub/multimedia_pub_fsf_113_01.html",
+      "quote": "The IARC also states that \"for an individual, the risk of developing colorectal cancer because of their consumption of processed meat remains small.\"",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://www.cfs.gov.hk/english/multimedia/multimedia_pub/multimedia_pub_fsf_113_01.html",
+      "quote": "However, considering the large number of people who consume processed meat, it is of concern on a global basis.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf",
+      "quote": "No, processed meat has been classified in the same category as causes of cancer such as tobacco smoking and asbestos (IARC Group 1, carcinogenic to humans), but this does NOT mean that they are all equally dangerous.",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://staycuriousmetabolism.substack.com/p/why-i-still-eat-processed-meat",
+      "quote": "Each 50 g/day increase processed meat increases colorectal cancer risk by 18%.",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://staycuriousmetabolism.substack.com/p/why-i-still-eat-processed-meat",
+      "quote": "(For the statistically minded, that’s a roughly 1% increase in absolute lifetime risk of colorectal cancer, given a population baseline risk of about 5%.)",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://lilynicholsrdn.com/nitrates-processed-meat/",
+      "quote": "For example, a 2018 report emphasized that while hazard identification (IARC’s focus) labels processed meat as carcinogenic, actual risk depends on exposure levels, and small daily amounts may pose minimal absolute risk (e.g., increasing lifetime colorectal cancer risk from 5% to 6%).",
+      "located": true
+    },
+    {
+      "verdict": 8,
+      "page": "https://www.bbc.co.uk/food/articles/processed_meat_danger",
+      "quote": "The WHO says eating 50g of processed meat a day increases your risk of developing bowel cancer from 6% to 7%.",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf",
+      "quote": "The risk increases with the amount of meat consumed, but the data available for evaluation did not permit a conclusion about whether a safe level exists.",
+      "located": true
+    }
+  ],
+  "sub_agent_notes": [
+    {
+      "sub_id": "2",
+      "sub_name": "Lifetime and Absolute Risk Interpretation",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "1",
+      "sub_name": "IARC 2015 Relative Risk Estimate",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f3",
+      "sub_name": "Resolve baseline-risk discrepancy",
+      "state": "done",
+      "sources": 3,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f2",
+      "sub_name": "Lancet relative-risk detail",
+      "state": "done",
+      "sources": 0,
+      "progress": 100,
+      "last_line": "no sources found"
+    },
+    {
+      "sub_id": "f1",
+      "sub_name": "IARC absolute-risk stance",
+      "state": "done",
+      "sources": 1,
+      "progress": 100,
+      "last_line": "complete"
+    }
+  ],
+  "stages": [
+    {
+      "name": "Plan",
+      "wall_ms": 5893,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 5131,
+      "input_tokens": 1976,
+      "output_tokens": 865,
+      "reasoning_tokens": 620,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00012602000000000002,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Research",
+      "wall_ms": 31189,
+      "model_calls": 0,
+      "attempts": 0,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "wasted_tokens": 0,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0
+    },
+    {
+      "name": "Follow-ups",
+      "wall_ms": 10610,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 5793,
+      "input_tokens": 11748,
+      "output_tokens": 1139,
+      "reasoning_tokens": 911,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00034886,
+      "searches": 1,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Analyze",
+      "wall_ms": 73133,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 73129,
+      "input_tokens": 16097,
+      "output_tokens": 19282,
+      "reasoning_tokens": 16647,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0022501400000000003,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Fact-Check",
+      "wall_ms": 49618,
+      "model_calls": 4,
+      "attempts": 4,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 69680,
+      "input_tokens": 30409,
+      "output_tokens": 17550,
+      "reasoning_tokens": 15236,
+      "cached_tokens": 2048,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00236318,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Revise",
+      "wall_ms": 4778,
+      "model_calls": 2,
+      "attempts": 2,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 4775,
+      "input_tokens": 6205,
+      "output_tokens": 1328,
+      "reasoning_tokens": 1165,
+      "cached_tokens": 1040,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0002569,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Summarize",
+      "wall_ms": 20549,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 20547,
+      "input_tokens": 13889,
+      "output_tokens": 4296,
+      "reasoning_tokens": 3098,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0007073800000000001,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    }
+  ],
+  "timeline": [
+    {
+      "type": "plan",
+      "time": "2026-12-28T00:49:13.840650543-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Plan",
+      "detail": "Planning research scope",
+      "time": "2026-12-28T00:49:13.84069648-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Running sub-agents",
+      "time": "2026-12-28T00:49:13.840697091-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:13.840731827-03:00",
+      "sub_id": "2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:13.840746615-03:00",
+      "sub_id": "2",
+      "line": "starting"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:13.840748743-03:00",
+      "sub_id": "1",
+      "line": "queued"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:13.84076482-03:00",
+      "query": "IARC processed meat lifetime risk 5% 6% absolute risk colorectal cancer",
+      "terms": [
+        "processed meat",
+        "absolute risk",
+        "lifetime risk",
+        "colorectal cancer"
+      ],
+      "sub_id": "2",
+      "line": "Searching: IARC processed meat lifetime risk 5% 6% absolute risk colorectal cancer"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:13.84076822-03:00",
+      "sub_id": "1",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:13.840800582-03:00",
+      "query": "IARC 2015 processed meat colorectal cancer 18% 50g",
+      "terms": [
+        "processed meat",
+        "IARC",
+        "colorectal cancer",
+        "50g/day"
+      ],
+      "sub_id": "1",
+      "line": "Searching: IARC 2015 processed meat colorectal cancer 18% 50g"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T00:49:14.244742424-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:14.244837455-03:00",
+      "url": "https://www.instagram.com/p/DgcRpUlC-4O/",
+      "sub_id": "1",
+      "line": "read www.instagram.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:14.244848731-03:00",
+      "url": "https://www.emro.who.int/noncommunicable-diseases/highlights/red-and-processed-meats-cause-cancer.html",
+      "sub_id": "1",
+      "line": "read www.emro.who.int"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:14.244878427-03:00",
+      "url": "https://nutritionsource.hsph.harvard.edu/2015/11/03/report-says-eating-processed-meat-is-carcinogenic-understanding-the-findings/",
+      "sub_id": "1",
+      "line": "read nutritionsource.hsph.harvard.edu"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:14.244920438-03:00",
+      "url": "https://www.cfs.gov.hk/english/multimedia/multimedia_pub/multimedia_pub_fsf_113_01.html",
+      "sub_id": "1",
+      "line": "read www.cfs.gov.hk"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T00:49:14.321359304-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:14.32142567-03:00",
+      "url": "https://www.facebook.com/michael.greger.35/posts/i-quantify-the-risks-of-colon-and-rectal-cancers-from-eating-bacon-ham-hot-dogs/10167402903478327/",
+      "sub_id": "2",
+      "line": "read www.facebook.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:14.321486104-03:00",
+      "url": "https://lilynicholsrdn.com/nitrates-processed-meat/",
+      "sub_id": "2",
+      "line": "read lilynicholsrdn.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:14.321601872-03:00",
+      "url": "https://www.thegrocer.co.uk/comment-and-opinion/the-bacon-cancer-scare-is-built-on-a-number-nobody-is-explaining/716305.article",
+      "sub_id": "2",
+      "line": "read www.thegrocer.co.uk"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:14.321630156-03:00",
+      "url": "https://staycuriousmetabolism.substack.com/p/why-i-still-eat-processed-meat",
+      "sub_id": "2",
+      "line": "read staycuriousmetabolism.substack.com"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:22.965772422-03:00",
+      "url": "https://nutritionsource.hsph.harvard.edu/2015/11/03/report-says-eating-processed-meat-is-carcinogenic-understanding-the-findings/",
+      "sub_id": "1",
+      "line": "✓ nutritionsource.hsph.harvard.edu 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:22.965779376-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "WHO report says eating processed meat is carcinogenic: Understanding the findings • The Nutrition Source",
+      "time": "2026-12-28T00:49:22.965779666-03:00",
+      "url": "https://nutritionsource.hsph.harvard.edu/2015/11/03/report-says-eating-processed-meat-is-carcinogenic-understanding-the-findings/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:22.965780037-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:22.96578171-03:00",
+      "url": "https://www.emro.who.int/noncommunicable-diseases/highlights/red-and-processed-meats-cause-cancer.html",
+      "sub_id": "1",
+      "line": "✓ www.emro.who.int 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:22.965783012-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "WHO EMRO - IARC monographs evaluate red and processed meats",
+      "time": "2026-12-28T00:49:22.965783263-03:00",
+      "url": "https://www.emro.who.int/noncommunicable-diseases/highlights/red-and-processed-meats-cause-cancer.html",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:22.965783493-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:22.965784074-03:00",
+      "url": "https://www.cfs.gov.hk/english/multimedia/multimedia_pub/multimedia_pub_fsf_113_01.html",
+      "sub_id": "1",
+      "line": "✓ www.cfs.gov.hk 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:22.965785557-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Processed Meat, Red Meat and Cancer",
+      "time": "2026-12-28T00:49:22.965785768-03:00",
+      "url": "https://www.cfs.gov.hk/english/multimedia/multimedia_pub/multimedia_pub_fsf_113_01.html",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:22.965785928-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:22.9657868-03:00",
+      "url": "https://www.instagram.com/p/DgcRpUlC-4O/",
+      "sub_id": "1",
+      "line": "✓ www.instagram.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:22.965787912-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Instagram",
+      "time": "2026-12-28T00:49:22.965788142-03:00",
+      "url": "https://www.instagram.com/p/DgcRpUlC-4O/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:22.965788413-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:22.965791278-03:00",
+      "sub_id": "1",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:45.029431669-03:00",
+      "url": "https://staycuriousmetabolism.substack.com/p/why-i-still-eat-processed-meat",
+      "sub_id": "2",
+      "line": "✓ staycuriousmetabolism.substack.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:45.029434805-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Why I Still Eat Processed Meat - by Nick Norwitz MD PhD",
+      "time": "2026-12-28T00:49:45.029443341-03:00",
+      "url": "https://staycuriousmetabolism.substack.com/p/why-i-still-eat-processed-meat",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:45.029443461-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:45.029444082-03:00",
+      "url": "https://lilynicholsrdn.com/nitrates-processed-meat/",
+      "sub_id": "2",
+      "line": "✓ lilynicholsrdn.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:45.029444854-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Should you be worried about nitrates in processed meat? - Lily Nichols RDN",
+      "time": "2026-12-28T00:49:45.029444944-03:00",
+      "url": "https://lilynicholsrdn.com/nitrates-processed-meat/",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:45.029445044-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:45.029445866-03:00",
+      "url": "https://www.thegrocer.co.uk/comment-and-opinion/the-bacon-cancer-scare-is-built-on-a-number-nobody-is-explaining/716305.article",
+      "sub_id": "2",
+      "line": "! www.thegrocer.co.uk snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:45.029446457-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "The bacon cancer scare is built on a number nobody is explaining",
+      "time": "2026-12-28T00:49:45.029446537-03:00",
+      "url": "https://www.thegrocer.co.uk/comment-and-opinion/the-bacon-cancer-scare-is-built-on-a-number-nobody-is-explaining/716305.article",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:45.02944791-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:45.029448621-03:00",
+      "url": "https://www.facebook.com/michael.greger.35/posts/i-quantify-the-risks-of-colon-and-rectal-cancers-from-eating-bacon-ham-hot-dogs/10167402903478327/",
+      "sub_id": "2",
+      "line": "! www.facebook.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:45.029449252-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "I quantify the risks of colon and rectal cancers from eating bacon ...",
+      "time": "2026-12-28T00:49:45.029449332-03:00",
+      "url": "https://www.facebook.com/michael.greger.35/posts/i-quantify-the-risks-of-colon-and-rectal-cancers-from-eating-bacon-ham-hot-dogs/10167402903478327/",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:45.029449402-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:45.029451266-03:00",
+      "sub_id": "2",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Finding what the evidence leaves open",
+      "time": "2026-12-28T00:49:45.030328109-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Following up 3 open questions",
+      "time": "2026-12-28T00:49:50.828410728-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:50.828508233-03:00",
+      "sub_id": "f3",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:50.828537859-03:00",
+      "sub_id": "f2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:50.828549351-03:00",
+      "sub_id": "f3",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:50.828559229-03:00",
+      "query": "processed meat colorectal cancer lifetime risk 5% 6% 7%",
+      "sub_id": "f3",
+      "line": "Searching: processed meat colorectal cancer lifetime risk 5% 6% 7%"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:50.82858542-03:00",
+      "sub_id": "f2",
+      "line": "reading www.thelancet.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:50.828637418-03:00",
+      "url": "http://www.thelancet.com/journals/lanonc/article/PIIS1470-2045%2815%2900444-1/fulltext",
+      "sub_id": "f2",
+      "line": "read www.thelancet.com"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "follow_up reading www.thelancet.com",
+      "time": "2026-12-28T00:49:50.828647117-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:50.828701154-03:00",
+      "sub_id": "f1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:50.828725561-03:00",
+      "sub_id": "f1",
+      "line": "reading www.iarc.fr"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:50.828743495-03:00",
+      "url": "http://www.iarc.fr/en/media-centre/iarcnews/pdf/Monographs-Q&A_Vol114.pdf",
+      "sub_id": "f1",
+      "line": "read www.iarc.fr"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "follow_up reading www.iarc.fr",
+      "time": "2026-12-28T00:49:50.828748795-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T00:49:51.164988073-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:51.165056372-03:00",
+      "url": "https://www.cancerresearchuk.org/health-professional/cancer-statistics/statistics-by-cancer-type/bowel-cancer/risk-factors",
+      "sub_id": "f3",
+      "line": "read www.cancerresearchuk.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:51.165089601-03:00",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3108955/",
+      "sub_id": "f3",
+      "line": "read pmc.ncbi.nlm.nih.gov"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:51.165130221-03:00",
+      "url": "https://www.bbc.co.uk/food/articles/processed_meat_danger",
+      "sub_id": "f3",
+      "line": "read www.bbc.co.uk"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:52.107336607-03:00",
+      "url": "http://www.thelancet.com/journals/lanonc/article/PIIS1470-2045%2815%2900444-1/fulltext",
+      "sub_id": "f2",
+      "line": "✗ scraper_500 dropped"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:52.10733782-03:00",
+      "sub_id": "f2",
+      "line": "no sources found"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:54.124488988-03:00",
+      "url": "http://www.iarc.fr/en/media-centre/iarcnews/pdf/Monographs-Q&A_Vol114.pdf",
+      "sub_id": "f1",
+      "line": "✓ www.iarc.fr 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:54.124500169-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Q&A on the carcinogenicity of the consumption of red meat and processed meat",
+      "time": "2026-12-28T00:49:54.12450053-03:00",
+      "url": "https://www.iarc.who.int/wp-content/uploads/2018/11/Monographs-QA_Vol114.pdf",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:54.124509507-03:00",
+      "sub_id": "f1",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:55.640951151-03:00",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3108955/",
+      "sub_id": "f3",
+      "line": "✓ pmc.ncbi.nlm.nih.gov 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:55.640956882-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "pmc.ncbi.nlm.nih.gov",
+      "time": "2026-12-28T00:49:55.640957013-03:00",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3108955/",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:55.640957293-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:55.640958636-03:00",
+      "url": "https://www.bbc.co.uk/food/articles/processed_meat_danger",
+      "sub_id": "f3",
+      "line": "✓ www.bbc.co.uk 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:55.64096114-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "How much of a cancer risk is processed meat? - BBC Food",
+      "time": "2026-12-28T00:49:55.640961221-03:00",
+      "url": "https://www.bbc.co.uk/food/articles/processed_meat_danger",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:55.640961371-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:55.640962373-03:00",
+      "url": "https://www.cancerresearchuk.org/health-professional/cancer-statistics/statistics-by-cancer-type/bowel-cancer/risk-factors",
+      "sub_id": "f3",
+      "line": "✓ www.cancerresearchuk.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:55.640963315-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Bowel cancer prevention and risk | Cancer Research UK",
+      "time": "2026-12-28T00:49:55.640963395-03:00",
+      "url": "https://www.cancerresearchuk.org/health-professional/cancer-statistics/statistics-by-cancer-type/bowel-cancer/risk-factors",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:55.640963475-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:49:55.640964727-03:00",
+      "sub_id": "f3",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Analyze",
+      "detail": "Synthesizing findings into an answer",
+      "time": "2026-12-28T00:49:55.641032035-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "10 claims, 0 recommendations, 3 conclusions, confidence medium; 4 gaps left open",
+      "time": "2026-12-28T00:51:08.77479048-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Verifying claims against sources",
+      "time": "2026-12-28T00:51:08.774793145-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "checking 10 claims and 3 recommendations and conclusions in 3 calls at once",
+      "time": "2026-12-28T00:51:08.795209473-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:51:08.795210885-03:00",
+      "part": "claims c1-c10",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 10
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:51:08.795211516-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 10
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:51:08.795211877-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:51:13.801218448-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "done",
+        "judged": 3,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:51:23.906386479-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "done",
+        "asked": 10
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:51:50.899781111-03:00",
+      "part": "claims c1-c10",
+      "call": {
+        "state": "done",
+        "judged": 10,
+        "asked": 10
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "7 of 10 claims supported (1 with no located quote); 1 of 3 recommendations and conclusions approved",
+      "time": "2026-12-28T00:51:50.930186116-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "re-checking 1 supported claim whose quote was not located verbatim",
+      "time": "2026-12-28T00:51:50.93019344-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "7 of 10 claims supported (1 with no located quote); 1 of 3 recommendations and conclusions approved",
+      "time": "2026-12-28T00:51:58.393149086-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Revising 2 statements the check did not approve",
+      "time": "2026-12-28T00:51:58.393157542-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "1 of 1 revisions approved",
+      "time": "2026-12-28T00:52:03.169729186-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Summarize",
+      "detail": "Writing the report",
+      "time": "2026-12-28T00:52:03.170061536-03:00"
+    },
+    {
+      "type": "report",
+      "phase": "Report",
+      "detail": "Research complete",
+      "time": "2026-12-28T00:52:23.724078806-03:00"
+    }
+  ]
+}

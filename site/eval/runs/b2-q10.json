@@ -1,0 +1,1808 @@
+{
+  "version": "1",
+  "question": "What share of global electricity consumption did data centers account for in 2022 and 2024 according to the IEA, and what did the IEA project for 2026 and 2030?",
+  "title": "IEA data centre electricity share",
+  "timestamp": "2026-12-28T01:18:35.005749928-03:00",
+  "depth": "standard",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "provider": "openrouter.ai",
+  "served_by": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "confidence": "medium",
+  "tokens": 117450,
+  "cost_usd": 0.00553484,
+  "sources": 11,
+  "executive_summary": "- The IEA's Energy and AI report put data centres at around 1.5% of global electricity consumption in 2024 (415 TWh) and, in its Base Case, just under 3% in 2030 (around 945 TWh).\n- For 2022, the available IEA-derived figure is 2% but covers data centres, AI and cryptocurrencies together; Electricity 2024 separately estimated data-centre use at 460 TWh.\n- For 2026, the IEA's Electricity 2024 projected that data centre electricity use could reach more than 1 000 TWh, while the combined data centres, AI and cryptocurrencies 2% share may double.",
+  "report": "## Answer\n\n- The IEA's Energy and AI report put data centres at around 1.5% of global electricity consumption in 2024 (415 TWh) and, in its Base Case, just under 3% in 2030 (around 945 TWh).\n- For 2022, the available IEA-derived figure is 2% but covers data centres, AI and cryptocurrencies together; Electricity 2024 separately estimated data-centre use at 460 TWh.\n- For 2026, the IEA's Electricity 2024 projected that data centre electricity use could reach more than 1 000 TWh, while the combined data centres, AI and cryptocurrencies 2% share may double.\n\n## How the IEA’s figures are framed\n\nThe four years sit in two different reporting frames, which matters more than the year labels. The IEA’s *Electricity 2024* is a market report with a forecast horizon to 2026. Its executive summary puts global data-centre electricity consumption at 460 TWh in 2022 and says it could exceed 1,000 TWh in 2026 ([Electricity 2024](https://www.iea.org/reports/electricity-2024/executive-summary)). The IAEA, summarising the IEA, gives the 2022-to-2026 comparison in a wider category: data centres, AI and cryptocurrencies together accounted for 2% of global electricity consumption in 2022, a figure that may double by 2026 ([IAEA](http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs)). The IAEA article also repeats the 460 TWh and 1,000 TWh figures for data centres. The 2% share therefore covers more than data centres, while the TWh figures are labelled as data-centre consumption.\n\nThe 2024 and 2030 figures come from the IEA’s *Energy and AI* report. Its category is data centres: around 1.5% of world electricity consumption and 415 TWh in 2024, and in the Base Case around 945 TWh, or just under 3% of global electricity consumption, in 2030 ([Energy and AI executive summary](https://www.iea.org/reports/energy-and-ai/executive-summary); [Energy demand from AI](https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai)). That analysis rests on a new global model and a comprehensive dataset of data-centre electricity demand ([Energy and AI executive summary](https://www.iea.org/reports/energy-and-ai/executive-summary)). This is why the dates should not be treated as one unbroken series: the 2024 and 2030 statements are data-centre shares, whereas the 2022 percentage available in the material reviewed is the broader combined share. A precise data-centre-only percentage for 2022, and one for 2026, remain unresolved.\n\n## Why a small share can still be a growth problem\n\n*Energy and AI* gives a useful sense of scale behind the percentages. It estimates that data-centre electricity consumption has grown by around 12% per year since 2017, more than four times faster than total electricity consumption ([Energy and AI executive summary](https://www.iea.org/reports/energy-and-ai/executive-summary)). In the Base Case, consumption grows by around 15% per year from 2024 to 2030, more than four times faster than total electricity consumption from all other sectors ([Energy demand from AI](https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai)). Yet data centres account for around one-tenth of global electricity demand growth to 2030—less than the share from industrial motors, air conditioning, or electric vehicles. In advanced economies, data centres account for more than 20% of demand growth to 2030; in emerging and developing economies, the figure is around 5% ([Energy and AI executive summary](https://www.iea.org/reports/energy-and-ai/executive-summary)). The report describes the 2030 Base Case share as still limited in the context of global electricity demand ([Energy demand from AI](https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai)).\n\nThe global percentage also sits alongside a sharper local effect. Nearly half of US data-centre capacity is concentrated in five regional clusters, and the IEA estimates that around 20% of planned data-centre projects could face delays unless grid risks are addressed ([Energy and AI executive summary](https://www.iea.org/reports/energy-and-ai/executive-summary)). A small national or global share can therefore coexist with substantial pressure on particular grids and regions.\n\n## What the 2030 projection assumes\n\nThe 2030 figure is a Base Case rather than a single forecast. The report says uncertainty about current and future data-centre consumption is substantial and uses scenarios for that reason ([Energy demand from AI](https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai)). The Base Case reaches around 945 TWh and just under 3% in 2030; for 2035, the Lift-Off Case exceeds 1,700 TWh and reaches around 4.4% of global electricity demand, the High Efficiency Case reaches around 970 TWh and 2.6%, and the Headwinds Case plateaus around 700 TWh at below 2% ([Energy demand from AI](https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai)). The Base Case also sees global data-centre electricity consumption rising to around 1,200 TWh by 2035, with uncertainty widening after 2030 ([Energy and AI executive summary](https://www.iea.org/reports/energy-and-ai/executive-summary)). The projected share is therefore sensitive to AI adoption, efficiency gains, supply-chain constraints, grid connection, and where capacity is deployed.\n\n## Limits\n\nThe main limit is comparability. A data-centre-only IEA share for 2022 or 2026 remains unresolved in the material reviewed: the 2022 percentage is the combined 2% for data centres, AI and cryptocurrencies, while 2026 has the more than 1,000 TWh data-centre projection and the combined 2% that may double ([IAEA](http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs); [Electricity 2024](https://www.iea.org/reports/electricity-2024/executive-summary)). In addition, *Electricity 2024* and *Energy and AI* draw on different report vintages and modelling, and the material reviewed does not reconcile them into one series. A precise data-centre-only 2022 and 2026 percentage, and a consistent 2022–2030 series, would require an IEA figure using the same data-centre scope as *Energy and AI* or a documented conversion from the combined category.",
+  "pdf_pages": 2,
+  "replay": false,
+  "analysis": {
+    "answer": "According to the IEA's Energy and AI report, data centres accounted for around 1.5% of global electricity consumption in 2024 (415 TWh), and its Base Case projects just under 3% in 2030 (around 945 TWh). For 2022, an IAEA summary of the IEA reports 2%, but explicitly for data centres, AI and cryptocurrencies together; IEA Electricity 2024 separately estimated data-centre consumption at 460 TWh. For 2026, Electricity 2024 projected more than 1 000 TWh for data centres, and the combined 2% share may double, but no standalone data-centre share is stated. These figures come from different IEA reports and models and should not be combined into a single trajectory.",
+    "topics": null,
+    "gaps": [
+      "No standalone IEA percentage share for data centres alone in 2022 is stated; the 2% figure is for data centres, AI and cryptocurrencies together. This blocks a precise data-centre-only 2022 share.",
+      "No standalone IEA percentage share for data centres in 2026 is stated; the findings give more than 1 000 TWh and a combined 2% share that may double. This blocks a precise 2026 percentage.",
+      "The findings do not reconcile the Electricity 2024 figures/projections with the Energy and AI 2025 model and dataset, so the 2022, 2024, 2026 and 2030 figures cannot be read as one consistent time series."
+    ],
+    "confidence": "medium",
+    "follow_up": [
+      "IEA Electricity 2024 data centres share global electricity 2022 2026",
+      "IEA data centre electricity 460 TWh 2022 415 TWh 2024 revision",
+      "IEA Key Questions on Energy and AI data centre share 2024 2030"
+    ],
+    "follow_up_names": {
+      "IEA Electricity 2024 data centres share global electricity 2022 2026": "Standalone 2022 and 2026 shares",
+      "IEA Key Questions on Energy and AI data centre share 2024 2030": "Latest IEA data centre shares",
+      "IEA data centre electricity 460 TWh 2022 415 TWh 2024 revision": "Reconcile IEA data centre estimates"
+    },
+    "interpretation": "The question asks for the IEA's percentage shares of global electricity consumption attributable to data centres for 2022 and 2024, and its projected shares for 2026 and 2030. I read 'share' as a percentage of total global electricity consumption, not as a share of demand growth. Because the findings span IEA Electricity 2024 and IEA Energy and AI (2025), I report each figure from the report that states it and flag where the 2022/2026 wording covers data centres, AI and cryptocurrencies together rather than data centres alone.",
+    "claims": [
+      {
+        "id": "c1",
+        "claim": "The IEA's Electricity 2024 estimated that data centres globally consumed 460 TWh of electricity in 2022.",
+        "option": "data centres",
+        "criterion": "electricity consumption, 2022",
+        "scope": "global; IEA Electricity 2024 estimate",
+        "sources": [
+          "https://www.iea.org/reports/electricity-2024/executive-summary",
+          "http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs"
+        ],
+        "refs": [
+          "1.38",
+          "3.21"
+        ],
+        "status": "supported",
+        "note": "The IEA Electricity 2024 executive summary directly states the 2022 estimate of 460 TWh for data centres globally.",
+        "value": "460",
+        "unit": "TWh"
+      },
+      {
+        "id": "c2",
+        "claim": "The IEA's Electricity 2024 projected that data centres' total electricity consumption could reach more than 1 000 TWh in 2026.",
+        "option": "data centres",
+        "criterion": "electricity consumption, 2026 projection",
+        "scope": "global; IEA Electricity 2024 projection",
+        "sources": [
+          "https://www.iea.org/reports/electricity-2024/executive-summary",
+          "http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs"
+        ],
+        "refs": [
+          "1.38",
+          "3.21"
+        ],
+        "status": "supported",
+        "note": "The same IEA Electricity 2024 passage states that data centres’ total electricity consumption could reach more than 1 000 TWh in 2026.",
+        "qualifier": "more than"
+      },
+      {
+        "id": "c3",
+        "claim": "According to the IAEA's summary of the IEA, data centres, artificial intelligence and cryptocurrencies together accounted for 2% of global electricity consumption in 2022.",
+        "option": "data centres, AI and cryptocurrencies (combined)",
+        "criterion": "share of global electricity consumption, 2022",
+        "scope": "global; combined category as reported by IAEA citing IEA",
+        "sources": [
+          "http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs"
+        ],
+        "refs": [
+          "3.18"
+        ],
+        "status": "supported",
+        "note": "The IAEA article identifies data centres, AI and cryptocurrencies as the group and attributes the 2% 2022 figure to the IEA.",
+        "value": "2",
+        "unit": "%"
+      },
+      {
+        "id": "c4",
+        "claim": "The same IAEA summary reports that this 2% share for data centres, AI and cryptocurrencies may double by 2026, according to the IEA.",
+        "option": "data centres, AI and cryptocurrencies (combined)",
+        "criterion": "projected share of global electricity consumption, 2026",
+        "scope": "global; combined category; IAEA citing IEA",
+        "sources": [
+          "http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs"
+        ],
+        "refs": [
+          "3.18"
+        ],
+        "status": "supported",
+        "note": "The IAEA summary states that the 2% figure may double by 2026, attributing that assessment to the IEA.",
+        "qualifier": "may",
+        "value": "2",
+        "unit": "%"
+      },
+      {
+        "id": "c5",
+        "claim": "The IEA's Energy and AI report estimated that data centres accounted for around 1.5% of the world's electricity consumption in 2024.",
+        "option": "data centres",
+        "criterion": "share of global electricity consumption, 2024",
+        "scope": "global; IEA Energy and AI (2025) estimate",
+        "sources": [
+          "https://www.iea.org/reports/energy-and-ai/executive-summary",
+          "https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai"
+        ],
+        "refs": [
+          "2.49",
+          "8.60"
+        ],
+        "status": "supported",
+        "note": "The IEA Energy and AI executive summary states that data centres accounted for around 1.5% of world electricity consumption in 2024.",
+        "qualifier": "around",
+        "value": "1.5",
+        "unit": "%"
+      },
+      {
+        "id": "c6",
+        "claim": "The IEA's Energy and AI report estimated data centre electricity consumption at 415 TWh in 2024.",
+        "option": "data centres",
+        "criterion": "electricity consumption, 2024",
+        "scope": "global; IEA Energy and AI (2025) estimate",
+        "sources": [
+          "https://www.iea.org/reports/energy-and-ai/executive-summary",
+          "https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai"
+        ],
+        "refs": [
+          "2.49",
+          "8.60"
+        ],
+        "status": "supported",
+        "note": "The IEA Energy and AI report estimates data centre electricity consumption at around 415 TWh in 2024.",
+        "value": "415",
+        "unit": "TWh"
+      },
+      {
+        "id": "c7",
+        "claim": "The IEA's Energy and AI Base Case projected global data centre electricity consumption to reach around 945 TWh by 2030.",
+        "option": "data centres",
+        "criterion": "electricity consumption, 2030 Base Case projection",
+        "scope": "global; IEA Energy and AI Base Case",
+        "sources": [
+          "https://www.iea.org/reports/energy-and-ai/executive-summary",
+          "https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai"
+        ],
+        "refs": [
+          "2.51",
+          "8.65"
+        ],
+        "status": "supported",
+        "note": "The IEA Energy and AI Base Case projects around 945 TWh of global data centre electricity consumption by 2030.",
+        "qualifier": "around",
+        "value": "945",
+        "unit": "TWh"
+      },
+      {
+        "id": "c8",
+        "claim": "The IEA's Energy and AI Base Case projected data centre electricity consumption to represent just under 3% of total global electricity consumption in 2030.",
+        "option": "data centres",
+        "criterion": "share of global electricity consumption, 2030 Base Case projection",
+        "scope": "global; IEA Energy and AI Base Case",
+        "sources": [
+          "https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai"
+        ],
+        "refs": [
+          "8.65"
+        ],
+        "status": "supported",
+        "note": "The same Base Case sentence states that the projected 2030 data centre consumption represents just under 3% of total global electricity consumption.",
+        "qualifier": "just under",
+        "value": "3",
+        "unit": "%"
+      },
+      {
+        "id": "c9",
+        "claim": "The IEA's Energy and AI analysis was based on a new global model and a comprehensive dataset of data centre electricity demand.",
+        "option": "IEA Energy and AI",
+        "criterion": "modelling basis",
+        "scope": "IEA Energy and AI (2025)",
+        "sources": [
+          "https://www.iea.org/reports/energy-and-ai/executive-summary"
+        ],
+        "refs": [
+          "2.46"
+        ],
+        "status": "supported",
+        "note": "The IEA Energy and AI executive summary directly states that the analysis was based on a new global model and comprehensive dataset of data centre electricity demand."
+      }
+    ],
+    "conclusions": [
+      {
+        "statement": "The IEA's Energy and AI report put data centres at around 1.5% of global electricity consumption in 2024 (415 TWh) and, in its Base Case, just under 3% in 2030 (around 945 TWh).",
+        "claims": [
+          "c5",
+          "c6",
+          "c7",
+          "c8"
+        ]
+      },
+      {
+        "statement": "For 2022, the available IEA-derived figure is 2% but covers data centres, AI and cryptocurrencies together; Electricity 2024 separately estimated data-centre use at 460 TWh.",
+        "claims": [
+          "c1",
+          "c3"
+        ]
+      },
+      {
+        "statement": "For 2026, Electricity 2024 projected more than 1 000 TWh for data centres, and the combined 2% share may double; no standalone 2026 share is stated.",
+        "claims": [
+          "c2",
+          "c4"
+        ],
+        "blocked": "it does not follow from its claims: c2 supports the projected more than 1 000 TWh for data centres in 2026, and c4 supports the statement that the combined 2% share may double by 2026. But the further assertion that no standalone 2026 share is stated is a negative claim not entailed by those premises: they do not exclude the report's having stated one elsewhere, and the clarifying source passages add no finding. At most, the listed premises contain no standalone share, which is weaker than the conclusion."
+      },
+      {
+        "statement": "For 2026, the IEA's Electricity 2024 projected that data centre electricity use could reach more than 1 000 TWh, while the combined data centres, AI and cryptocurrencies 2% share may double.",
+        "claims": [
+          "c2",
+          "c4"
+        ],
+        "revises": "k3"
+      }
+    ],
+    "conflicts": [
+      {
+        "claims": [
+          "c1",
+          "c6"
+        ],
+        "resolution": "c1 holds for 2022 as estimated in Electricity 2024 and c6 holds for 2024 as estimated in Energy and AI; they are not a like-for-like time series and do not establish a decline.",
+        "why": "The two figures come from different IEA reports, and the later Energy and AI analysis uses a new global model and dataset (c9)."
+      },
+      {
+        "claims": [
+          "c2",
+          "c7"
+        ],
+        "resolution": "c2 holds as Electricity 2024's 2026 projection and c7 holds as Energy and AI's 2030 Base Case; both are report-specific and cannot be combined into one trajectory.",
+        "why": "They come from different IEA report vintages and modelling exercises, and the findings provide no common-basis reconciliation."
+      },
+      {
+        "claims": [
+          "c3",
+          "c5"
+        ],
+        "resolution": "c3's 2% is for data centres, AI and cryptocurrencies together, while c5's 1.5% is for data centres in 2024; both stand within their stated scopes and are not directly comparable.",
+        "why": "The definitions and years differ."
+      }
+    ],
+    "labels": {
+      "answer": "Answer",
+      "computed": "Key figures",
+      "contradicted": "contradicted",
+      "disputed": "disputed",
+      "does_not_follow": "does not follow from its claims",
+      "figure": "Figure",
+      "formula": "Formula",
+      "inputs": "Inputs",
+      "insufficient": "insufficient",
+      "limits_notice": "Some parts of the question remain unresolved; see the limits below.",
+      "no_approval_evidence": "The sources found do not support a firm answer.",
+      "no_approval_no_sources": "No sources could be found to answer this.",
+      "no_approval_unchecked": "These conclusions could not be checked against the sources.",
+      "no_conclusion": "No conclusion could be drawn from the sources.",
+      "not_established": "Not confirmed by the sources",
+      "not_shown": "Not shown, for want of a confirmed figure",
+      "partial": "partial",
+      "supported_facts": "What the sources do support",
+      "unsourced": "unsourced",
+      "value": "Value"
+    }
+  },
+  "fact_check": {
+    "verified": [
+      {
+        "claim": "The IEA's Electricity 2024 estimated that data centres globally consumed 460 TWh of electricity in 2022.",
+        "verified": true,
+        "evidence": "The IEA Electricity 2024 executive summary directly states the 2022 estimate of 460 TWh for data centres globally."
+      },
+      {
+        "claim": "The IEA's Electricity 2024 projected that data centres' total electricity consumption could reach more than 1 000 TWh in 2026.",
+        "verified": true,
+        "evidence": "The same IEA Electricity 2024 passage states that data centres’ total electricity consumption could reach more than 1 000 TWh in 2026."
+      },
+      {
+        "claim": "According to the IAEA's summary of the IEA, data centres, artificial intelligence and cryptocurrencies together accounted for 2% of global electricity consumption in 2022.",
+        "verified": true,
+        "evidence": "The IAEA article identifies data centres, AI and cryptocurrencies as the group and attributes the 2% 2022 figure to the IEA."
+      },
+      {
+        "claim": "The same IAEA summary reports that this 2% share for data centres, AI and cryptocurrencies may double by 2026, according to the IEA.",
+        "verified": true,
+        "evidence": "The IAEA summary states that the 2% figure may double by 2026, attributing that assessment to the IEA."
+      },
+      {
+        "claim": "The IEA's Energy and AI report estimated that data centres accounted for around 1.5% of the world's electricity consumption in 2024.",
+        "verified": true,
+        "evidence": "The IEA Energy and AI executive summary states that data centres accounted for around 1.5% of world electricity consumption in 2024."
+      },
+      {
+        "claim": "The IEA's Energy and AI report estimated data centre electricity consumption at 415 TWh in 2024.",
+        "verified": true,
+        "evidence": "The IEA Energy and AI report estimates data centre electricity consumption at around 415 TWh in 2024."
+      },
+      {
+        "claim": "The IEA's Energy and AI Base Case projected global data centre electricity consumption to reach around 945 TWh by 2030.",
+        "verified": true,
+        "evidence": "The IEA Energy and AI Base Case projects around 945 TWh of global data centre electricity consumption by 2030."
+      },
+      {
+        "claim": "The IEA's Energy and AI Base Case projected data centre electricity consumption to represent just under 3% of total global electricity consumption in 2030.",
+        "verified": true,
+        "evidence": "The same Base Case sentence states that the projected 2030 data centre consumption represents just under 3% of total global electricity consumption."
+      },
+      {
+        "claim": "The IEA's Energy and AI analysis was based on a new global model and a comprehensive dataset of data centre electricity demand.",
+        "verified": true,
+        "evidence": "The IEA Energy and AI executive summary directly states that the analysis was based on a new global model and comprehensive dataset of data centre electricity demand."
+      }
+    ],
+    "unverified": null,
+    "contradictions": null,
+    "verdicts": [
+      {
+        "id": "c1",
+        "status": "supported",
+        "reason": "The IEA Electricity 2024 executive summary directly states the 2022 estimate of 460 TWh for data centres globally.",
+        "evidence": [
+          {
+            "source": "https://www.iea.org/reports/electricity-2024/executive-summary",
+            "quote": "After globally consuming an estimated 460 terawatt-hours (TWh) in 2022, data centres’ total electricity consumption could reach more than 1 000 TWh in 2026."
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "status": "supported",
+        "reason": "The same IEA Electricity 2024 passage states that data centres’ total electricity consumption could reach more than 1 000 TWh in 2026.",
+        "evidence": [
+          {
+            "source": "https://www.iea.org/reports/electricity-2024/executive-summary",
+            "quote": "After globally consuming an estimated 460 terawatt-hours (TWh) in 2022, data centres’ total electricity consumption could reach more than 1 000 TWh in 2026."
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "status": "supported",
+        "reason": "The IAEA article identifies data centres, AI and cryptocurrencies as the group and attributes the 2% 2022 figure to the IEA.",
+        "evidence": [
+          {
+            "source": "http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs",
+            "quote": "Data centres (which house the servers and computing equipment needed to store digital information), AI and cryptocurrencies are driving an increase in electricity demand in several regions."
+          },
+          {
+            "source": "http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs",
+            "quote": "Together, they accounted for 2% of global electricity consumption in 2022, a figure that may double by 2026, according to the International Energy Agency (IEA)."
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "status": "supported",
+        "reason": "The IAEA summary states that the 2% figure may double by 2026, attributing that assessment to the IEA.",
+        "evidence": [
+          {
+            "source": "http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs",
+            "quote": "Data centres (which house the servers and computing equipment needed to store digital information), AI and cryptocurrencies are driving an increase in electricity demand in several regions."
+          },
+          {
+            "source": "http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs",
+            "quote": "Together, they accounted for 2% of global electricity consumption in 2022, a figure that may double by 2026, according to the International Energy Agency (IEA)."
+          }
+        ]
+      },
+      {
+        "id": "c5",
+        "status": "supported",
+        "reason": "The IEA Energy and AI executive summary states that data centres accounted for around 1.5% of world electricity consumption in 2024.",
+        "evidence": [
+          {
+            "source": "https://www.iea.org/reports/energy-and-ai/executive-summary",
+            "quote": "Data centres accounted for around 1.5% of the world’s electricity consumption in 2024, or 415 terawatt-hours (TWh)."
+          }
+        ]
+      },
+      {
+        "id": "c6",
+        "status": "supported",
+        "reason": "The IEA Energy and AI report estimates data centre electricity consumption at around 415 TWh in 2024.",
+        "evidence": [
+          {
+            "source": "https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai",
+            "quote": "Today, electricity consumption from data centres is estimated to amount to around 415 terawatt hours (TWh), or about 1.5% of global electricity consumption in 2024."
+          }
+        ]
+      },
+      {
+        "id": "c7",
+        "status": "supported",
+        "reason": "The IEA Energy and AI Base Case projects around 945 TWh of global data centre electricity consumption by 2030.",
+        "evidence": [
+          {
+            "source": "https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai",
+            "quote": "global electricity consumption for data centres is projected to double to reach around 945 TWh by 2030 in the Base Case, representing just under 3% of total global electricity consumption in 2030."
+          }
+        ]
+      },
+      {
+        "id": "c8",
+        "status": "supported",
+        "reason": "The same Base Case sentence states that the projected 2030 data centre consumption represents just under 3% of total global electricity consumption.",
+        "evidence": [
+          {
+            "source": "https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai",
+            "quote": "global electricity consumption for data centres is projected to double to reach around 945 TWh by 2030 in the Base Case, representing just under 3% of total global electricity consumption in 2030."
+          }
+        ]
+      },
+      {
+        "id": "c9",
+        "status": "supported",
+        "reason": "The IEA Energy and AI executive summary directly states that the analysis was based on a new global model and comprehensive dataset of data centre electricity demand.",
+        "evidence": [
+          {
+            "source": "https://www.iea.org/reports/energy-and-ai/executive-summary",
+            "quote": "Based on a new global model and comprehensive dataset of data centre electricity demand, its analysis was also enriched by an in-depth process of consultation with policy makers, the tech sector, the energy industry and other experts."
+          }
+        ]
+      }
+    ],
+    "inferences": [
+      {
+        "id": "k1",
+        "follows": true,
+        "reason": "The premises directly supply every element: c5 and c6 give around 1.5% and 415 TWh for 2024, while c7 and c8 give the Base Case values of around 945 TWh and just under 3% in 2030. The conclusion merely combines them with the same qualifiers, geography and scenario."
+      },
+      {
+        "id": "k2",
+        "follows": true,
+        "reason": "c3 states that, according to the IAEA summary of the IEA, data centres, AI and cryptocurrencies together accounted for 2% of global electricity consumption in 2022; c1 separately attributes a 460 TWh data-centre estimate for 2022 to Electricity 2024. The conclusion preserves both the combined-category scope of the 2% figure and the separate 460 TWh estimate."
+      },
+      {
+        "id": "k3",
+        "follows": false,
+        "reason": "c2 supports the projected more than 1 000 TWh for data centres in 2026, and c4 supports the statement that the combined 2% share may double by 2026. But the further assertion that no standalone 2026 share is stated is a negative claim not entailed by those premises: they do not exclude the report's having stated one elsewhere, and the clarifying source passages add no finding. At most, the listed premises contain no standalone share, which is weaker than the conclusion."
+      },
+      {
+        "id": "k4",
+        "follows": true,
+        "reason": "Premise c2 directly supports the first part: the IEA's Electricity 2024 projected that data centres' total electricity consumption could reach more than 1 000 TWh in 2026. Premise c4 supports the second part: according to the IEA, the combined data centres, AI and cryptocurrencies 2% share may double by 2026. The conclusion merely combines these two attributed projections for 2026."
+      }
+    ]
+  },
+  "citations": [
+    {
+      "query": "IEA data centres share global electricity consumption 2022 2024",
+      "title": "Data Centres, Artificial Intelligence and Cryptocurrencies Eye Advanced Nuclear to Meet Growing Power Needs | International Atomic Energy Agency",
+      "url": "http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.iaea.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "IEA data centre electricity consumption projection 2026 2030",
+      "title": "“In 2030, we expect that the electricity consumption of data centres ...",
+      "url": "https://www.facebook.com/internationalenergyagency/videos/thomas-clip-1mp4/2333652423707259/",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.facebook.com",
+      "cited": false
+    },
+    {
+      "query": "IEA data centre electricity consumption projection 2026 2030",
+      "title": "Global data centre electricity consumption, by equipment, Base Case, 2020-2030 - IEA",
+      "url": "https://www.iea.org/data-and-statistics/charts/global-data-centre-electricity-consumption-by-equipment-base-case-2020-2030",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.iea.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "IEA data centres share global electricity consumption 2022 2024",
+      "title": "Data centres - Electricity consumption - IEA",
+      "url": "https://www.iea.org/energy-system/buildings/data-centres-and-data-transmission-networks",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.iea.org",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "IEA data centres 460 TWh 2022 share global electricity",
+      "title": "Electricity 2024 - IEA",
+      "url": "https://www.iea.org/reports/electricity-2024",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.iea.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "IEA data centres share global electricity consumption 2022 2024",
+      "title": "Executive summary - Electricity 2024 - IEA",
+      "url": "https://www.iea.org/reports/electricity-2024/executive-summary",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.iea.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "IEA data centres 460 TWh 2022 share global electricity",
+      "title": "Energy and AI: Data Centres and Electricity Demand - IEA - IEA",
+      "url": "https://www.iea.org/reports/energy-and-ai",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.iea.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "IEA data centre electricity consumption projection 2026 2030",
+      "title": "Energy demand from AI - Energy and AI - IEA",
+      "url": "https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.iea.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "IEA data centres share global electricity consumption 2022 2024",
+      "title": "Executive summary - Energy and AI - IEA",
+      "url": "https://www.iea.org/reports/energy-and-ai/executive-summary",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.iea.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Find the latest IEA data-centre electricity consumption and share for 2022, 2024, 2026 and 2030, including revised historical totals or scope changes.",
+      "title": "Key Questions on Energy and AI - IEA",
+      "url": "https://www.iea.org/reports/key-questions-on-energy-and-ai",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.iea.org",
+      "cited": false,
+      "reader": "direct/3"
+    },
+    {
+      "query": "IEA data centre electricity consumption projection 2026 2030",
+      "title": "AI boom set to double data center power demand by 2030: IEA",
+      "url": "https://www.spglobal.com/energy/en/news-research/latest-news/electric-power/111926-ai-boom-set-to-double-data-center-power-demand-by-2030-iea",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.spglobal.com",
+      "cited": false
+    }
+  ],
+  "source_clusters": {
+    "claims": [
+      {
+        "id": "c1",
+        "count": 2,
+        "clusters": [
+          "iea.org",
+          "iaea.org"
+        ]
+      },
+      {
+        "id": "c2",
+        "count": 2,
+        "clusters": [
+          "iea.org",
+          "iaea.org"
+        ]
+      },
+      {
+        "id": "c3",
+        "count": 1,
+        "clusters": [
+          "iaea.org"
+        ]
+      },
+      {
+        "id": "c4",
+        "count": 1,
+        "clusters": [
+          "iaea.org"
+        ]
+      },
+      {
+        "id": "c5",
+        "count": 1,
+        "clusters": [
+          "iea.org"
+        ]
+      },
+      {
+        "id": "c6",
+        "count": 1,
+        "clusters": [
+          "iea.org"
+        ]
+      },
+      {
+        "id": "c7",
+        "count": 1,
+        "clusters": [
+          "iea.org"
+        ]
+      },
+      {
+        "id": "c8",
+        "count": 1,
+        "clusters": [
+          "iea.org"
+        ]
+      },
+      {
+        "id": "c9",
+        "count": 1,
+        "clusters": [
+          "iea.org"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "k1",
+        "count": 1,
+        "clusters": [
+          "iea.org"
+        ]
+      },
+      {
+        "id": "k2",
+        "count": 2,
+        "clusters": [
+          "iea.org",
+          "iaea.org"
+        ]
+      },
+      {
+        "id": "k4",
+        "count": 2,
+        "clusters": [
+          "iea.org",
+          "iaea.org"
+        ]
+      }
+    ]
+  },
+  "passages": [
+    {
+      "verdict": 0,
+      "page": "https://www.iea.org/reports/electricity-2024/executive-summary",
+      "quote": "After globally consuming an estimated 460 terawatt-hours (TWh) in 2022, data centres’ total electricity consumption could reach more than 1 000 TWh in 2026.",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://www.iea.org/reports/electricity-2024/executive-summary",
+      "quote": "After globally consuming an estimated 460 terawatt-hours (TWh) in 2022, data centres’ total electricity consumption could reach more than 1 000 TWh in 2026.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs",
+      "quote": "Data centres (which house the servers and computing equipment needed to store digital information), AI and cryptocurrencies are driving an increase in electricity demand in several regions.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs",
+      "quote": "Together, they accounted for 2% of global electricity consumption in 2022, a figure that may double by 2026, according to the International Energy Agency (IEA).",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs",
+      "quote": "Data centres (which house the servers and computing equipment needed to store digital information), AI and cryptocurrencies are driving an increase in electricity demand in several regions.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs",
+      "quote": "Together, they accounted for 2% of global electricity consumption in 2022, a figure that may double by 2026, according to the International Energy Agency (IEA).",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://www.iea.org/reports/energy-and-ai/executive-summary",
+      "quote": "Data centres accounted for around 1.5% of the world’s electricity consumption in 2024, or 415 terawatt-hours (TWh).",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai",
+      "quote": "Today, electricity consumption from data centres is estimated to amount to around 415 terawatt hours (TWh), or about 1.5% of global electricity consumption in 2024.",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai",
+      "quote": "global electricity consumption for data centres is projected to double to reach around 945 TWh by 2030 in the Base Case, representing just under 3% of total global electricity consumption in 2030.",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai",
+      "quote": "global electricity consumption for data centres is projected to double to reach around 945 TWh by 2030 in the Base Case, representing just under 3% of total global electricity consumption in 2030.",
+      "located": true
+    },
+    {
+      "verdict": 8,
+      "page": "https://www.iea.org/reports/energy-and-ai/executive-summary",
+      "quote": "Based on a new global model and comprehensive dataset of data centre electricity demand, its analysis was also enriched by an in-depth process of consultation with policy makers, the tech sector, the energy industry and other experts.",
+      "located": true
+    }
+  ],
+  "sub_agent_notes": [
+    {
+      "sub_id": "2",
+      "sub_name": "Projected Data Centre Electricity Share",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "1",
+      "sub_name": "Historical Data Centre Electricity Share",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f3",
+      "sub_name": "2026 projected share",
+      "state": "done",
+      "sources": 0,
+      "progress": 100,
+      "last_line": "no new sources — already cited"
+    },
+    {
+      "sub_id": "f1",
+      "sub_name": "Latest IEA figures and revisions",
+      "state": "done",
+      "sources": 1,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f2",
+      "sub_name": "2022 share and scope",
+      "state": "done",
+      "sources": 2,
+      "progress": 100,
+      "last_line": "complete"
+    }
+  ],
+  "stages": [
+    {
+      "name": "Plan",
+      "wall_ms": 6678,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 3664,
+      "input_tokens": 1986,
+      "output_tokens": 801,
+      "reasoning_tokens": 565,
+      "cached_tokens": 512,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00011982,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Research",
+      "wall_ms": 5943,
+      "model_calls": 0,
+      "attempts": 0,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "wasted_tokens": 0,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0
+    },
+    {
+      "name": "Follow-ups",
+      "wall_ms": 18350,
+      "model_calls": 3,
+      "attempts": 3,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 13644,
+      "input_tokens": 12713,
+      "output_tokens": 3745,
+      "reasoning_tokens": 3093,
+      "cached_tokens": 512,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0006287600000000001,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Analyze",
+      "wall_ms": 79892,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 79890,
+      "input_tokens": 17531,
+      "output_tokens": 16218,
+      "reasoning_tokens": 13400,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0019724200000000003,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Fact-Check",
+      "wall_ms": 17958,
+      "model_calls": 3,
+      "attempts": 3,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 31696,
+      "input_tokens": 23810,
+      "output_tokens": 9572,
+      "reasoning_tokens": 7860,
+      "cached_tokens": 3328,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0014334,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Revise",
+      "wall_ms": 11607,
+      "model_calls": 2,
+      "attempts": 2,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 11603,
+      "input_tokens": 6760,
+      "output_tokens": 2810,
+      "reasoning_tokens": 2619,
+      "cached_tokens": 4224,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00041620000000000003,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Summarize",
+      "wall_ms": 24990,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 24989,
+      "input_tokens": 14827,
+      "output_tokens": 6677,
+      "reasoning_tokens": 5297,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0009642400000000001,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    }
+  ],
+  "timeline": [
+    {
+      "type": "plan",
+      "time": "2026-12-28T01:15:56.261077536-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Plan",
+      "detail": "Planning research scope",
+      "time": "2026-12-28T01:15:56.26112697-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Running sub-agents",
+      "time": "2026-12-28T01:15:56.261127511-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:15:56.261176284-03:00",
+      "sub_id": "2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:15:56.261183477-03:00",
+      "sub_id": "2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:15:56.261200109-03:00",
+      "query": "IEA data centre electricity consumption projection 2026 2030",
+      "terms": [
+        "IEA",
+        "data centres",
+        "electricity consumption",
+        "2026",
+        "2030"
+      ],
+      "sub_id": "2",
+      "line": "Searching: IEA data centre electricity consumption projection 2026 2030"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:15:56.261248836-03:00",
+      "sub_id": "1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:15:56.26125624-03:00",
+      "sub_id": "1",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:15:56.261284033-03:00",
+      "query": "IEA data centres share global electricity consumption 2022 2024",
+      "terms": [
+        "IEA",
+        "data centres",
+        "electricity consumption",
+        "2022",
+        "2024"
+      ],
+      "sub_id": "1",
+      "line": "Searching: IEA data centres share global electricity consumption 2022 2024"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T01:15:56.581114125-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:15:56.581227631-03:00",
+      "url": "https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai",
+      "sub_id": "2",
+      "line": "read www.iea.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:15:56.581232774-03:00",
+      "url": "https://www.facebook.com/internationalenergyagency/videos/thomas-clip-1mp4/2333652423707259/",
+      "sub_id": "2",
+      "line": "read www.facebook.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:15:56.581260045-03:00",
+      "url": "https://www.spglobal.com/energy/en/news-research/latest-news/electric-power/111926-ai-boom-set-to-double-data-center-power-demand-by-2030-iea",
+      "sub_id": "2",
+      "line": "read www.spglobal.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:15:56.581310178-03:00",
+      "url": "https://www.iea.org/data-and-statistics/charts/global-data-centre-electricity-consumption-by-equipment-base-case-2020-2030",
+      "sub_id": "2",
+      "line": "read www.iea.org"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T01:15:56.697844766-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:15:56.697943283-03:00",
+      "url": "https://www.iea.org/energy-system/buildings/data-centres-and-data-transmission-networks",
+      "sub_id": "1",
+      "line": "read www.iea.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:15:56.697987356-03:00",
+      "url": "https://www.iea.org/reports/energy-and-ai/executive-summary",
+      "sub_id": "1",
+      "line": "read www.iea.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:15:56.698000418-03:00",
+      "url": "http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs",
+      "sub_id": "1",
+      "line": "read www.iaea.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:15:56.698048399-03:00",
+      "url": "https://www.iea.org/reports/electricity-2024/executive-summary",
+      "sub_id": "1",
+      "line": "read www.iea.org"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:01.883237938-03:00",
+      "url": "https://www.iea.org/reports/electricity-2024/executive-summary",
+      "sub_id": "1",
+      "line": "✓ www.iea.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:01.883242056-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Executive summary - Electricity 2024 - IEA",
+      "time": "2026-12-28T01:16:01.883242206-03:00",
+      "url": "https://www.iea.org/reports/electricity-2024/executive-summary",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:01.883242387-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:01.883243509-03:00",
+      "url": "https://www.iea.org/reports/energy-and-ai/executive-summary",
+      "sub_id": "1",
+      "line": "✓ www.iea.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:01.883247206-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Executive summary - Energy and AI - IEA",
+      "time": "2026-12-28T01:16:01.883247286-03:00",
+      "url": "https://www.iea.org/reports/energy-and-ai/executive-summary",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:01.883247366-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:01.883248869-03:00",
+      "url": "http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs",
+      "sub_id": "1",
+      "line": "✓ www.iaea.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:01.883249851-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Data Centres, Artificial Intelligence and Cryptocurrencies Eye Advanced Nuclear to Meet Growing Power Needs | International Atomic Energy Agency",
+      "time": "2026-12-28T01:16:01.883250051-03:00",
+      "url": "http://www.iaea.org/bulletin/data-centres-artificial-intelligence-and-cryptocurrencies-eye-advanced-nuclear-to-meet-growing-power-needs",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:01.883250131-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:01.883251885-03:00",
+      "url": "https://www.iea.org/energy-system/buildings/data-centres-and-data-transmission-networks",
+      "sub_id": "1",
+      "line": "✓ www.iea.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:01.883252676-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Data centres - Electricity consumption - IEA",
+      "time": "2026-12-28T01:16:01.883252766-03:00",
+      "url": "https://www.iea.org/energy-system/buildings/data-centres-and-data-transmission-networks",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:01.883252837-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:01.883253969-03:00",
+      "sub_id": "1",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:02.203279752-03:00",
+      "url": "https://www.spglobal.com/energy/en/news-research/latest-news/electric-power/111926-ai-boom-set-to-double-data-center-power-demand-by-2030-iea",
+      "sub_id": "2",
+      "line": "! www.spglobal.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:02.203282337-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "AI boom set to double data center power demand by 2030: IEA",
+      "time": "2026-12-28T01:16:02.203289521-03:00",
+      "url": "https://www.spglobal.com/energy/en/news-research/latest-news/electric-power/111926-ai-boom-set-to-double-data-center-power-demand-by-2030-iea",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:02.203289641-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:02.203291615-03:00",
+      "url": "https://www.facebook.com/internationalenergyagency/videos/thomas-clip-1mp4/2333652423707259/",
+      "sub_id": "2",
+      "line": "! www.facebook.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:02.203292196-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "“In 2030, we expect that the electricity consumption of data centres ...",
+      "time": "2026-12-28T01:16:02.203292276-03:00",
+      "url": "https://www.facebook.com/internationalenergyagency/videos/thomas-clip-1mp4/2333652423707259/",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:02.203292356-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:02.203293148-03:00",
+      "url": "https://www.iea.org/data-and-statistics/charts/global-data-centre-electricity-consumption-by-equipment-base-case-2020-2030",
+      "sub_id": "2",
+      "line": "✓ www.iea.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:02.20329431-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Global data centre electricity consumption, by equipment, Base Case, 2020-2030 - IEA",
+      "time": "2026-12-28T01:16:02.20329439-03:00",
+      "url": "https://www.iea.org/data-and-statistics/charts/global-data-centre-electricity-consumption-by-equipment-base-case-2020-2030",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:02.20329447-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:02.203295412-03:00",
+      "url": "https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai",
+      "sub_id": "2",
+      "line": "✓ www.iea.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:02.203297125-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Energy demand from AI - Energy and AI - IEA",
+      "time": "2026-12-28T01:16:02.203297206-03:00",
+      "url": "https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:02.203297286-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:02.203300281-03:00",
+      "sub_id": "2",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Finding what the evidence leaves open",
+      "time": "2026-12-28T01:16:02.205093052-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Following up 3 open questions",
+      "time": "2026-12-28T01:16:10.964899523-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:10.964939579-03:00",
+      "sub_id": "f3",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:10.964954828-03:00",
+      "sub_id": "f3",
+      "line": "starting"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:10.964972472-03:00",
+      "sub_id": "f1",
+      "line": "queued"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:10.964985506-03:00",
+      "query": "IEA data centres 2026 share global electricity 1000 TWh",
+      "sub_id": "f3",
+      "line": "Searching: IEA data centres 2026 share global electricity 1000 TWh"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:10.965003709-03:00",
+      "sub_id": "f2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:10.965016516-03:00",
+      "sub_id": "f1",
+      "line": "reading www.iea.org"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:10.965031973-03:00",
+      "sub_id": "f2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:10.965044517-03:00",
+      "query": "IEA data centres 460 TWh 2022 share global electricity",
+      "sub_id": "f2",
+      "line": "Searching: IEA data centres 460 TWh 2022 share global electricity"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:10.96505562-03:00",
+      "url": "https://www.iea.org/reports/key-questions-on-energy-and-ai",
+      "sub_id": "f1",
+      "line": "read www.iea.org"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "follow_up reading www.iea.org",
+      "time": "2026-12-28T01:16:10.965063605-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:12.453434126-03:00",
+      "url": "https://www.iea.org/reports/key-questions-on-energy-and-ai",
+      "sub_id": "f1",
+      "line": "✓ www.iea.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:12.453452611-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Key Questions on Energy and AI - IEA",
+      "time": "2026-12-28T01:16:12.453452962-03:00",
+      "url": "https://www.iea.org/reports/key-questions-on-energy-and-ai",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:12.453453182-03:00",
+      "sub_id": "f1",
+      "line": "complete"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-28T01:16:13.974169525-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:13.974226974-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   rate-limited · model suggesting URLs to fetch",
+      "time": "2026-12-28T01:16:13.97986542-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:13.979921376-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:14.346761645-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-28T01:16:14.346763388-03:00",
+      "sub_id": "f3",
+      "part": "2026 projected share"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:14.412952945-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — thinking · 0:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-28T01:16:14.412955801-03:00",
+      "sub_id": "f2",
+      "part": "2022 share and scope"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:15.359900442-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — thinking · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " user asks about IEA data centres 2026 share global electricity 1000 TWh. I need to find source pages from memory. IEA has reports: \"Energy and AI\" (April 2025), \"Electricity 2026\" report maybe. IEA's \"Energy and AI\" report says data centres consumed ~415 TWh in 2024, ~1.5% of global electricity, projected to reach ~945 TWh by 2030. The query mentions 1000 TWh in 2026 — possibly IEA Electricity 2026 report? Hmm. Actually IEA's \"Energy and AI\" report: data centres expected to double to about 945 TWh by 2030. Some reports say data centres could exceed 1000 TWh by 2026? There's an IEA \"Electricity 2024\" report saying data centres 460 TWh in 2022, could reach 1000 TWh by 2026. Yes! IEA Electricity 2024 report: \"Data centres consumed 460 TWh in 2022... could reach more than 1,000 TWh in 2026.\" That's the match. So the page is IEA Electricity 2024 report, or its executive summary.\n\nURLs: https://www.iea.org/reports/electricity-2024/executive-summary — likely exists. Also https://www.iea.org/reports/electricity-",
+      "time": "2026-12-28T01:16:15.359903598-03:00",
+      "sub_id": "f3",
+      "part": "2026 projected share"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:15.410243554-03:00",
+      "sub_id": "f2",
+      "line": "suggesting URLs — 0 URLs · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " user asks about IEA data centres 460 TWh 2022 share global electricity. Relevant IEA report: \"Electricity 2024: Analysis and forecast to 2026\" — has a section on data centres, claiming global data centre electricity consumption was 460 TWh in 2022, and could reach 620-1050 TWh by 2026. Also IEA \"Energy and AI\" report (April 2025).\n\nPages:\n- IEA Electricity 2024 report page: https://www.iea.org/reports/electricity-2024\n- Possibly specific \"Data centres and data transmission networks\" topic page: https://www.iea.org/energy-system/buildings/data-centres-and-data-transmission-networks\n- IEA \"Energy and AI\": https://www.iea.org/reports/energy-and-ai\n\nThe 460 TWh figure: \"Data centres consumed about 460 TWh in 2022, around 2% of global electricity\" — actually the IEA Electricity 2024 report says data centres consumed 460 TWh in 2022, and that's about 2% of global electricity demand.\n\nLet me return those pages.",
+      "time": "2026-12-28T01:16:15.456942273-03:00",
+      "sub_id": "f2",
+      "part": "2022 share and scope"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:15.638558573-03:00",
+      "sub_id": "f3",
+      "line": "suggesting URLs — 0 URLs · 0:01"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "2024 (report landing page). Also IEA \"Energy and AI\" report: https://www.iea.org/reports/energy-and-ai\n\nLet me return up to three: Electricity 2024 executive summary, Electricity 2024 report page, Energy and AI.\n\nContent descriptions.",
+      "time": "2026-12-28T01:16:16.363598223-03:00",
+      "sub_id": "f3",
+      "part": "2026 projected share"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 2 URLs",
+      "time": "2026-12-28T01:16:16.395962208-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:16.395988137-03:00",
+      "url": "https://www.iea.org/reports/energy-and-ai",
+      "sub_id": "f2",
+      "line": "read www.iea.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:16.396049705-03:00",
+      "url": "https://www.iea.org/reports/electricity-2024",
+      "sub_id": "f2",
+      "line": "read www.iea.org"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 2 URLs",
+      "time": "2026-12-28T01:16:16.44750585-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:16.447540065-03:00",
+      "url": "https://www.iea.org/reports/energy-and-ai",
+      "sub_id": "f3",
+      "line": "read www.iea.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:16.447547829-03:00",
+      "url": "https://www.iea.org/reports/electricity-2024",
+      "sub_id": "f3",
+      "line": "read www.iea.org"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:20.55457182-03:00",
+      "url": "https://www.iea.org/energy-system/buildings/data-centres-and-data-transmission-networks",
+      "sub_id": "f2",
+      "line": "= www.iea.org already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:20.554577772-03:00",
+      "url": "https://www.iea.org/reports/electricity-2024",
+      "sub_id": "f2",
+      "line": "✓ www.iea.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:20.554580397-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Electricity 2024 - IEA",
+      "time": "2026-12-28T01:16:20.554580597-03:00",
+      "url": "https://www.iea.org/reports/electricity-2024",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:20.554580717-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:20.554581639-03:00",
+      "url": "https://www.iea.org/reports/energy-and-ai",
+      "sub_id": "f2",
+      "line": "✓ www.iea.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:20.554584294-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Energy and AI: Data Centres and Electricity Demand - IEA - IEA",
+      "time": "2026-12-28T01:16:20.554584464-03:00",
+      "url": "https://www.iea.org/reports/energy-and-ai",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:20.554584645-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:20.554585656-03:00",
+      "sub_id": "f2",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:20.555603167-03:00",
+      "url": "https://www.iea.org/reports/electricity-2024/executive-summary",
+      "sub_id": "f3",
+      "line": "= www.iea.org already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:20.555608887-03:00",
+      "url": "https://www.iea.org/reports/electricity-2024",
+      "sub_id": "f3",
+      "line": "✓ www.iea.org 200 OK"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:20.555611272-03:00",
+      "url": "https://www.iea.org/reports/electricity-2024",
+      "sub_id": "f3",
+      "line": "= www.iea.org already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:20.555611843-03:00",
+      "url": "https://www.iea.org/reports/energy-and-ai",
+      "sub_id": "f3",
+      "line": "✓ www.iea.org 200 OK"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:20.555612925-03:00",
+      "url": "https://www.iea.org/reports/energy-and-ai",
+      "sub_id": "f3",
+      "line": "= www.iea.org already cited"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:16:20.555613777-03:00",
+      "sub_id": "f3",
+      "line": "no new sources — already cited"
+    },
+    {
+      "type": "phase",
+      "phase": "Analyze",
+      "detail": "Synthesizing findings into an answer",
+      "time": "2026-12-28T01:16:20.555676065-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "9 claims, 0 recommendations, 3 conclusions, confidence medium; 3 gaps left open",
+      "time": "2026-12-28T01:17:40.448476271-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Verifying claims against sources",
+      "time": "2026-12-28T01:17:40.448477673-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "checking 9 claims and 3 recommendations and conclusions in 3 calls at once",
+      "time": "2026-12-28T01:17:40.456787312-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:17:40.456789136-03:00",
+      "part": "claims c1-c9",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 9
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:17:40.456789907-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 9
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:17:40.456790108-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:17:45.685434311-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "done",
+        "asked": 9
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:17:48.995402456-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "done",
+        "judged": 3,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:17:58.38750093-03:00",
+      "part": "claims c1-c9",
+      "call": {
+        "state": "done",
+        "judged": 9,
+        "asked": 9
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "9 of 9 claims supported (0 with no located quote); 2 of 3 recommendations and conclusions approved",
+      "time": "2026-12-28T01:17:58.407046489-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Revising 1 statements the check did not approve",
+      "time": "2026-12-28T01:17:58.407059935-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "1 of 1 revisions approved",
+      "time": "2026-12-28T01:18:10.011348038-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Summarize",
+      "detail": "Writing the report",
+      "time": "2026-12-28T01:18:10.012239589-03:00"
+    },
+    {
+      "type": "report",
+      "phase": "Report",
+      "detail": "Research complete",
+      "time": "2026-12-28T01:18:35.01055656-03:00"
+    }
+  ]
+}

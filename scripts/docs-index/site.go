@@ -78,13 +78,16 @@ func releaseVersion() string {
 	return strings.TrimPrefix(v, "v")
 }
 
-func build() error {
+func copyAssets() error {
 	// Copy only public assets. A local site build must never pick up unrelated files.
 	assets := []string{"apple-touch-icon.png", "demo.mp4", "eval/checker-replay-2026-12-27.json", "favicon.ico", "favicon.svg", "fonts/Geist.woff2", "fonts/GeistMono.woff2", "fonts/OFL.txt", "og.png", "og.svg", "poster.jpg", "robots.txt", "web-audit.webp", "web-live.webp", "web-plan.webp"}
 	for _, e := range examples {
 		for _, ext := range []string{"pdf", "json", "md"} {
 			assets = append(assets, "examples/"+e.slug+"/report."+ext)
 		}
+	}
+	for _, r := range evalRuns {
+		assets = append(assets, "eval/runs/"+r.file)
 	}
 	for _, file := range assets {
 		if err := write(file, read("site/"+file)); err != nil {
@@ -95,6 +98,13 @@ func build() error {
 		if err := write(file, read("scripts/"+file)); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func build() error {
+	if err := copyAssets(); err != nil {
+		return err
 	}
 	home := read("site/index.html")
 	version := releaseVersion()
@@ -114,6 +124,9 @@ func build() error {
 		if err := buildReport(home, e); err != nil {
 			return err
 		}
+	}
+	if err := buildEvalTest(home); err != nil {
+		return err
 	}
 	if err := buildNotFound(home); err != nil {
 		return err
@@ -153,6 +166,8 @@ func metadata() error {
 		fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", d.title, origin, d.url, d.description)
 	}
 	llms.WriteString("\n## Examples\n\n")
+	add(evalTestURL, "site/eval/runs")
+	fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", evalTestTitle, origin, evalTestURL, evalTestDesc)
 	for _, e := range examples {
 		add(e.url(), e.source())
 		fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", e.title, origin, e.url(), e.summary)
@@ -253,6 +268,7 @@ func document(home, url, head, body string) string {
 	for _, d := range guides {
 		item(d.url, d.title)
 	}
+	item(evalTestURL, evalTestNavLabel)
 	for _, e := range examples {
 		item(e.url(), e.navLabel)
 	}

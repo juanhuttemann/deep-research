@@ -1,0 +1,1673 @@
+{
+  "version": "1",
+  "question": "When did Docker Desktop stop being free for large enterprises, what are the exact company size and revenue thresholds, and does that license change apply to Docker Engine on Linux?",
+  "title": "Docker Desktop Enterprise Licensing and Engine Scope",
+  "timestamp": "2026-12-28T01:15:49.102267353-03:00",
+  "depth": "standard",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "provider": "openrouter.ai",
+  "served_by": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "confidence": "high",
+  "tokens": 101151,
+  "cost_usd": 0.0041819000000000005,
+  "sources": 12,
+  "executive_summary": "- Docker announced on 31 August 2021 that large-enterprise use of Docker Desktop would require a paid subscription, effective that day with a grace period until 31 January 2022.\n- Docker Desktop's free small-business tier requires fewer than 250 employees and less than $10 million in annual revenue; larger enterprises need a paid Pro, Team, or Business subscription.\n- The change does not apply to standalone Docker Engine on Linux, which remains Apache-2.0 open source and free for commercial use at any company size.",
+  "report": "## Answer\n\n- Docker announced on 31 August 2021 that large-enterprise use of Docker Desktop would require a paid subscription, effective that day with a grace period until 31 January 2022.\n- Docker Desktop's free small-business tier requires fewer than 250 employees and less than $10 million in annual revenue; larger enterprises need a paid Pro, Team, or Business subscription.\n- The change does not apply to standalone Docker Engine on Linux, which remains Apache-2.0 open source and free for commercial use at any company size.\n\n## How the Docker Desktop licensing change works\n\nDocker announced the commercial-licensing change for Docker Desktop on 31 August 2021 ([Docker announcement](https://www.docker.com/press-release/docker-updates-product-subscriptions/), [Docker Community Forums](https://forums.docker.com/t/docker-desktop-is-no-longer-free-for-large-organisations/114598)). The updated subscription terms carried that same effective date, 31 August 2021, but Docker added a grace period until 31 January 2022 for organisations that would need to buy a paid subscription ([Docker announcement](https://www.docker.com/press-release/docker-updates-product-subscriptions/), [Docker solution brief](https://www.docker.com/app/uploads/2022/03/Docker_Solution_Brief_v6.pdf)). That distinction matters in practice: the contractual date on which the new terms applied was August 2021, while the period before enforcement for newly paying organisations ran to the end of January 2022.\n\n## Who crosses the threshold\n\nThe test separates a free small-business tier from organisations that need paid Docker Desktop seats. Docker’s documentation says Docker Desktop is free for small businesses with fewer than 250 employees **and** less than $10 million in annual revenue ([Docker Docs](https://docs.docker.com/subscription-billing/desktop-license/)). Both conditions must therefore be met. A company with fewer than 250 employees but $12 million in revenue falls outside the free tier, as does a larger employer with modest revenue ([ReleaseTeam](https://www.releaseteam.com/docker-licensing-comparison/), [Runkiri](https://runkiri.com/blog/posts/docker-desktop-license-2026/)).\n\nOn the paying side, Docker’s 2021 announcement describes professional use in larger enterprises as employment of **more than 250 employees or more than $10 million in annual revenue**, with a required Pro, Team or Business subscription ([Docker announcement](https://www.docker.com/press-release/docker-updates-product-subscriptions/)). Docker’s documentation likewise lists larger organisations, beyond the free-tier limits, among those requiring a paid subscription ([Docker Docs](https://docs.docker.com/subscription-billing/desktop-license/)). The practical shape is a conjunctive test for free eligibility and a disjunctive test for the paid requirement: failing either threshold puts the organisation into the paid category ([ReleaseTeam](https://www.releaseteam.com/docker-licensing-comparison/)).\n\nThe thresholds describe the organisation, not the number of developers using Docker. A large company does not buy one seat per employee; it buys seats for the people authorised to use Docker Desktop. The employee count is an eligibility test, not a seat count ([ReleaseTeam](https://www.releaseteam.com/docker-licensing-comparison/)).\n\n## Why standalone Docker Engine on Linux is outside the change\n\nThe licensing change attaches to Docker Desktop, the application. Docker states that the licensing and distribution terms for Docker and Moby open-source projects, including Docker Engine, are not changing ([Docker Docs](https://docs.docker.com/subscription-billing/desktop-license/), [Docker announcement](https://www.docker.com/press-release/docker-updates-product-subscriptions/)). Docker Engine is built from the Moby project and is licensed under Apache License 2.0 ([SSD Nodes](https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop), [Runkiri](https://runkiri.com/blog/posts/docker-desktop-license-2026/)). That permissive licence allows commercial use without a fee or a company-size test; standalone Docker Engine on Linux can be used commercially at any company size, with no user-count or company-size restriction ([SSD Nodes](https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop), [ReleaseTeam](https://www.releaseteam.com/docker-licensing-comparison/), [Runkiri](https://runkiri.com/blog/posts/docker-desktop-license-2026/)).\n\nThe important qualification is that “Linux” is not the dividing line. Docker Desktop for Linux is still Docker Desktop and remains licensed under the Docker Subscription Service Agreement, not under the standalone Engine’s Apache licence ([ReleaseTeam](https://www.releaseteam.com/docker-licensing-comparison/), [Docker Docs](https://docs.docker.com/subscription-billing/desktop-license/)). The distinction is Desktop versus Engine—not desktop operating systems versus Linux. A developer running Docker Engine directly on a Linux server, virtual machine or CI runner is outside the Desktop licence; a developer running Docker Desktop on Linux is not ([ReleaseTeam](https://www.releaseteam.com/docker-licensing-comparison/)).\n\nWhat remains unsettled is the exact treatment of a company sitting precisely on a boundary: 250 employees or exactly $10 million in annual revenue. Docker’s announcement uses “more than” for the paid trigger and “fewer than” and “less than” for the free tier, and the available material does not expressly resolve those exact values ([Docker announcement](https://www.docker.com/press-release/docker-updates-product-subscriptions/), [Docker Docs](https://docs.docker.com/subscription-billing/desktop-license/)). Reading the full Subscription Service Agreement for those boundary cases would settle the point; it does not affect organisations clearly below or clearly above the lines.",
+  "pdf_pages": 2,
+  "replay": false,
+  "analysis": {
+    "answer": "Docker announced the change on 31 August 2021. The updated Docker Desktop terms had an effective date of 31 August 2021, with a grace period until 31 January 2022 for organizations that required a paid subscription. Thus the answer is 31 August 2021 if 'stopped being free' means the operative terms; compliance without a paid subscription was allowed only through the grace period ending 31 January 2022. Docker Desktop is free for a small business only when it has fewer than 250 employees AND less than $10 million in annual revenue; both conditions must hold. Docker described the paid requirement for larger enterprises as professional use by an organization with more than 250 employees OR more than $10 million in annual revenue, requiring a Pro, Team, or Business subscription. The change does not apply to standalone Docker Engine on Linux: Docker says the licensing and distribution terms for Docker Engine and the upstream Docker/Moby open-source projects are not changing. Docker Engine is Apache-2.0 open source and can be used commercially at any company size without a user or company-size limit. Docker Desktop for Linux is still Docker Desktop and remains under the Docker Subscription Service Agreement, so replacing Desktop with standalone Engine is the material distinction. Docker's 2021 wording uses 'more than 250'/'more than $10 million' for the paid trigger while the free tier uses 'fewer than'/'less than'; the findings do not expressly discuss a company sitting exactly on either boundary.",
+    "topics": null,
+    "gaps": [
+      "Docker's 2021 announcement phrases the paid trigger as 'more than 250 employees OR more than $10 million', while the free-tier wording is strictly 'fewer than 250' and 'less than $10 million'. The findings do not expressly address a company exactly at 250 employees or exactly at $10 million in annual revenue; this does not affect organizations clearly below or above those lines.",
+      "The underlying Docker Subscription Service Agreement page was not directly included among the findings; the current agreement wording is quoted by a secondary source and summarized by Docker Docs, so the exact-agreement text should be checked for edge cases."
+    ],
+    "confidence": "high",
+    "follow_up": [
+      "site:docker.com legal docker subscription service agreement Docker Desktop 250 employees",
+      "Docker updating product subscriptions August 31 2021 Docker Desktop",
+      "site:docs.docker.com Docker Engine Apache License 2.0 commercial use"
+    ],
+    "follow_up_names": {
+      "Docker updating product subscriptions August 31 2021 Docker Desktop": "Primary announcement date",
+      "site:docker.com legal docker subscription service agreement Docker Desktop 250 employees": "Agreement boundary wording",
+      "site:docs.docker.com Docker Engine Apache License 2.0 commercial use": "Engine license documentation"
+    },
+    "interpretation": "The question is read as asking for (1) the operative date the Docker Desktop commercial-license change took effect for large enterprises, separately from its grace period, (2) the employee and revenue thresholds, and (3) whether that Desktop licensing change reaches standalone Docker Engine on Linux. 'Stopped being free' could mean the contractual effective date or the end of the grace period; both are given.",
+    "claims": [
+      {
+        "id": "c1",
+        "claim": "Docker's updated Docker Desktop subscription terms had an effective date of August 31, 2021, with a grace period until January 31, 2022 for organizations requiring a paid subscription.",
+        "option": "Docker Desktop",
+        "criterion": "effective date and grace period of paid-license terms",
+        "scope": "Docker Subscription Service Agreement, professional use in larger enterprises, 2021 announcement",
+        "sources": [
+          "https://www.docker.com/press-release/docker-updates-product-subscriptions/",
+          "https://www.docker.com/app/uploads/2022/03/Docker_Solution_Brief_v6.pdf",
+          "https://forums.docker.com/t/docker-desktop-is-no-longer-free-for-large-organisations/114598"
+        ],
+        "refs": [
+          "4.11",
+          "2.33",
+          "3.24"
+        ],
+        "status": "supported",
+        "note": "Docker's press release directly states both the effective date and the grace-period end date for organizations requiring a paid Docker Desktop subscription."
+      },
+      {
+        "id": "c2",
+        "claim": "Docker announced the Docker Desktop commercial-licensing change on 31 August 2021.",
+        "option": "Docker Desktop",
+        "criterion": "announcement date",
+        "scope": "Docker Desktop licensing announcement, 2021",
+        "sources": [
+          "https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop",
+          "https://forums.docker.com/t/docker-desktop-is-no-longer-free-for-large-organisations/114598"
+        ],
+        "refs": [
+          "11.51",
+          "3.18",
+          "3.24"
+        ],
+        "status": "supported",
+        "note": "The source directly dates Docker's announcement of the Docker Desktop paid-subscription change to 31 August 2021."
+      },
+      {
+        "id": "c3",
+        "claim": "Under Docker's published terms, Docker Desktop is free for a small business only if it has fewer than 250 employees AND less than $10 million in annual revenue; both conditions must hold.",
+        "option": "Docker Desktop",
+        "criterion": "free small-business eligibility thresholds",
+        "scope": "Commercial small-business use under the Docker Subscription Service Agreement; current Docker documentation and agreement as reported in November 2026",
+        "sources": [
+          "https://docs.docker.com/subscription-billing/desktop-license/",
+          "https://www.docker.com/press-release/docker-updates-product-subscriptions/",
+          "https://runkiri.com/blog/posts/docker-desktop-license-2026/"
+        ],
+        "refs": [
+          "5.21",
+          "4.11",
+          "8.12"
+        ],
+        "status": "supported",
+        "note": "Docker's documentation lists the small-business free-use condition with both thresholds joined by AND, and the reported 2026 summary expressly confirms that both conditions must hold."
+      },
+      {
+        "id": "c4",
+        "claim": "Docker stated that professional use of Docker Desktop in larger enterprises—more than 250 employees OR more than $10 million in annual revenue—requires a paid Pro, Team, or Business subscription.",
+        "option": "Docker Desktop",
+        "criterion": "paid-subscription trigger for large enterprises",
+        "scope": "Docker's 2021 Docker Desktop licensing announcement for professional use",
+        "sources": [
+          "https://www.docker.com/press-release/docker-updates-product-subscriptions/",
+          "https://docs.docker.com/subscription-billing/desktop-license/"
+        ],
+        "refs": [
+          "4.11",
+          "5.21"
+        ],
+        "status": "supported",
+        "note": "Docker's own solution brief states the paid-subscription requirement for professional use in larger enterprises and gives the thresholds as an OR condition."
+      },
+      {
+        "id": "c5",
+        "claim": "Docker states that the licensing and distribution terms for Docker and Moby open-source projects, such as Docker Engine, are not changing.",
+        "option": "Docker Engine",
+        "criterion": "effect of the Docker Desktop licensing change",
+        "scope": "Docker Engine and upstream Docker/Moby open-source projects",
+        "sources": [
+          "https://docs.docker.com/subscription-billing/desktop-license/",
+          "https://www.docker.com/press-release/docker-updates-product-subscriptions/"
+        ],
+        "refs": [
+          "5.27",
+          "4.12"
+        ],
+        "status": "supported",
+        "note": "Docker's documentation directly states that the licensing and distribution terms for Docker and Moby open-source projects, including Docker Engine, are unchanged."
+      },
+      {
+        "id": "c6",
+        "claim": "Docker Engine, which is built from the Moby project, is licensed under the Apache License 2.0.",
+        "option": "Docker Engine",
+        "criterion": "open-source license",
+        "scope": "Standalone Docker Engine/Moby project",
+        "sources": [
+          "https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop",
+          "https://runkiri.com/blog/posts/docker-desktop-license-2026/",
+          "https://www.reddit.com/r/docker/comments/xe4u9n/where_is_stated_that_docker_engine_not_docker/"
+        ],
+        "refs": [
+          "11.11",
+          "8.52",
+          "10.29"
+        ],
+        "status": "supported",
+        "note": "The source directly states both that Docker Engine is built from the Moby project and that it is published under the Apache License 2.0.",
+        "value": "2"
+      },
+      {
+        "id": "c7",
+        "claim": "Standalone Docker Engine on Linux can be used commercially for free at any company size, with no user count or company-size restriction.",
+        "option": "Docker Engine on Linux",
+        "criterion": "commercial-use cost and company-size restrictions",
+        "scope": "Standalone Docker Engine on Linux servers or CI, not Docker Desktop; as reported in November 2026",
+        "sources": [
+          "https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop",
+          "https://www.releaseteam.com/docker-licensing-comparison/",
+          "https://runkiri.com/blog/posts/docker-desktop-license-2026/"
+        ],
+        "refs": [
+          "11.11",
+          "11.63",
+          "11.64",
+          "7.15",
+          "7.48",
+          "8.52"
+        ],
+        "status": "supported",
+        "note": "The sources directly support free commercial use of standalone Docker Engine on Linux at any company size, with no user or company-size restriction."
+      },
+      {
+        "id": "c8",
+        "claim": "Docker Desktop for Linux remains Docker Desktop under the Docker Subscription Service Agreement, rather than standalone Docker Engine.",
+        "option": "Docker Desktop for Linux",
+        "criterion": "license coverage",
+        "scope": "Docker Desktop application running on Linux",
+        "sources": [
+          "https://docs.docker.com/subscription-billing/desktop-license/",
+          "https://www.releaseteam.com/docker-licensing-comparison/"
+        ],
+        "refs": [
+          "5.19",
+          "7.17",
+          "7.48"
+        ],
+        "status": "supported",
+        "note": "Docker's documentation places Docker Desktop under the Docker Subscription Service Agreement, and the licensing comparison expressly distinguishes Docker Desktop for Linux from the free Docker Engine."
+      }
+    ],
+    "conclusions": [
+      {
+        "statement": "Docker announced on 31 August 2021 that large-enterprise use of Docker Desktop would require a paid subscription, effective that day with a grace period until 31 January 2022.",
+        "claims": [
+          "c1",
+          "c2",
+          "c4"
+        ]
+      },
+      {
+        "statement": "Docker Desktop's free small-business tier requires fewer than 250 employees and less than $10 million in annual revenue; larger enterprises need a paid Pro, Team, or Business subscription.",
+        "claims": [
+          "c3",
+          "c4"
+        ]
+      },
+      {
+        "statement": "The change does not apply to standalone Docker Engine on Linux, which remains Apache-2.0 open source and free for commercial use at any company size.",
+        "claims": [
+          "c5",
+          "c6",
+          "c7"
+        ]
+      }
+    ],
+    "conflicts": [
+      {
+        "claims": [
+          "c1",
+          "c2"
+        ],
+        "resolution": "c1 and c2 hold",
+        "why": "A Reddit comment in the findings says the new arrangement took effect on March 1, 2022, but Docker's own press release, solution brief, and Docker Community announcement give August 31, 2021 as the effective date and January 31, 2022 as the grace-period end. The company's own statements are better placed to establish the contractual dates than an unsourced forum comment."
+      }
+    ],
+    "labels": {
+      "answer": "Answer",
+      "computed": "Key figures",
+      "contradicted": "contradicted",
+      "disputed": "disputed",
+      "does_not_follow": "does not follow from its claims",
+      "figure": "Figure",
+      "formula": "Formula",
+      "inputs": "Inputs",
+      "insufficient": "insufficient",
+      "limits_notice": "Some parts of the question remain unresolved; see the limits below.",
+      "no_approval_evidence": "The sources found do not support a firm answer.",
+      "no_approval_no_sources": "No sources could be found to answer this.",
+      "no_approval_unchecked": "These conclusions could not be checked against the sources.",
+      "no_conclusion": "No conclusion could be drawn from the sources.",
+      "not_established": "Not confirmed by the sources",
+      "not_shown": "Not shown, for want of a confirmed figure",
+      "partial": "partial",
+      "supported_facts": "What the sources do support",
+      "unsourced": "unsourced",
+      "value": "Value"
+    }
+  },
+  "fact_check": {
+    "verified": [
+      {
+        "claim": "Docker's updated Docker Desktop subscription terms had an effective date of August 31, 2021, with a grace period until January 31, 2022 for organizations requiring a paid subscription.",
+        "verified": true,
+        "evidence": "Docker's press release directly states both the effective date and the grace-period end date for organizations requiring a paid Docker Desktop subscription."
+      },
+      {
+        "claim": "Docker announced the Docker Desktop commercial-licensing change on 31 August 2021.",
+        "verified": true,
+        "evidence": "The source directly dates Docker's announcement of the Docker Desktop paid-subscription change to 31 August 2021."
+      },
+      {
+        "claim": "Under Docker's published terms, Docker Desktop is free for a small business only if it has fewer than 250 employees AND less than $10 million in annual revenue; both conditions must hold.",
+        "verified": true,
+        "evidence": "Docker's documentation lists the small-business free-use condition with both thresholds joined by AND, and the reported 2026 summary expressly confirms that both conditions must hold."
+      },
+      {
+        "claim": "Docker stated that professional use of Docker Desktop in larger enterprises—more than 250 employees OR more than $10 million in annual revenue—requires a paid Pro, Team, or Business subscription.",
+        "verified": true,
+        "evidence": "Docker's own solution brief states the paid-subscription requirement for professional use in larger enterprises and gives the thresholds as an OR condition."
+      },
+      {
+        "claim": "Docker states that the licensing and distribution terms for Docker and Moby open-source projects, such as Docker Engine, are not changing.",
+        "verified": true,
+        "evidence": "Docker's documentation directly states that the licensing and distribution terms for Docker and Moby open-source projects, including Docker Engine, are unchanged."
+      },
+      {
+        "claim": "Docker Engine, which is built from the Moby project, is licensed under the Apache License 2.0.",
+        "verified": true,
+        "evidence": "The source directly states both that Docker Engine is built from the Moby project and that it is published under the Apache License 2.0."
+      },
+      {
+        "claim": "Standalone Docker Engine on Linux can be used commercially for free at any company size, with no user count or company-size restriction.",
+        "verified": true,
+        "evidence": "The sources directly support free commercial use of standalone Docker Engine on Linux at any company size, with no user or company-size restriction."
+      },
+      {
+        "claim": "Docker Desktop for Linux remains Docker Desktop under the Docker Subscription Service Agreement, rather than standalone Docker Engine.",
+        "verified": true,
+        "evidence": "Docker's documentation places Docker Desktop under the Docker Subscription Service Agreement, and the licensing comparison expressly distinguishes Docker Desktop for Linux from the free Docker Engine."
+      }
+    ],
+    "unverified": null,
+    "contradictions": null,
+    "verdicts": [
+      {
+        "id": "c1",
+        "status": "supported",
+        "reason": "Docker's press release directly states both the effective date and the grace-period end date for organizations requiring a paid Docker Desktop subscription.",
+        "evidence": [
+          {
+            "source": "https://www.docker.com/press-release/docker-updates-product-subscriptions/",
+            "quote": "While the effective date of these terms is August 31, 2021, there is a grace period until January 31, 2022 for those organizations that require a paid subscription to use Docker Desktop."
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "status": "supported",
+        "reason": "The source directly dates Docker's announcement of the Docker Desktop paid-subscription change to 31 August 2021.",
+        "evidence": [
+          {
+            "source": "https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop",
+            "quote": "On 31 August 2021 Docker announced that Desktop would need a paid subscription in larger companies, with a grace period until 31 January 2022."
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "status": "supported",
+        "reason": "Docker's documentation lists the small-business free-use condition with both thresholds joined by AND, and the reported 2026 summary expressly confirms that both conditions must hold.",
+        "evidence": [
+          {
+            "source": "https://docs.docker.com/subscription-billing/desktop-license/",
+            "quote": "Small businesses (fewer than 250 employees AND less than $10 million in annual revenue)"
+          },
+          {
+            "source": "https://runkiri.com/blog/posts/docker-desktop-license-2026/",
+            "quote": "Both conditions in the small-business test have to hold."
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "status": "supported",
+        "reason": "Docker's own solution brief states the paid-subscription requirement for professional use in larger enterprises and gives the thresholds as an OR condition.",
+        "evidence": [
+          {
+            "source": "https://www.docker.com/app/uploads/2022/03/Docker_Solution_Brief_v6.pdf",
+            "quote": "The use of Docker Desktop now requires a paid subscription (Pro, Team, or Business), for as little as $5 a month, for professional use in larger enterprises (more than 250 employees OR more than $10 million in annual revenue)."
+          }
+        ]
+      },
+      {
+        "id": "c5",
+        "status": "supported",
+        "reason": "Docker's documentation directly states that the licensing and distribution terms for Docker and Moby open-source projects, including Docker Engine, are unchanged.",
+        "evidence": [
+          {
+            "source": "https://docs.docker.com/subscription-billing/desktop-license/",
+            "quote": "The licensing and distribution terms for Docker and Moby open-source projects, such as Docker Engine, aren't changing."
+          }
+        ]
+      },
+      {
+        "id": "c6",
+        "status": "supported",
+        "reason": "The source directly states both that Docker Engine is built from the Moby project and that it is published under the Apache License 2.0.",
+        "evidence": [
+          {
+            "source": "https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop",
+            "quote": "Docker Engine is built from the Moby project, which Docker, Inc. publishes under the Apache License 2.0."
+          }
+        ]
+      },
+      {
+        "id": "c7",
+        "status": "supported",
+        "reason": "The sources directly support free commercial use of standalone Docker Engine on Linux at any company size, with no user or company-size restriction.",
+        "evidence": [
+          {
+            "source": "https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop",
+            "quote": "Standalone Docker Engine is free for commercial use of any size; commercial Engine use obtained through Desktop in larger enterprises requires a paid subscription."
+          },
+          {
+            "source": "https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop",
+            "quote": "Standalone Engine is Apache 2.0 open source, and no user count or company size applies, so a business may run it on as many servers as it likes."
+          },
+          {
+            "source": "https://runkiri.com/blog/posts/docker-desktop-license-2026/",
+            "quote": "Docker Engine on Linux, the docker CLI and Compose are Apache-2.0 and free at any size."
+          }
+        ]
+      },
+      {
+        "id": "c8",
+        "status": "supported",
+        "reason": "Docker's documentation places Docker Desktop under the Docker Subscription Service Agreement, and the licensing comparison expressly distinguishes Docker Desktop for Linux from the free Docker Engine.",
+        "evidence": [
+          {
+            "source": "https://docs.docker.com/subscription-billing/desktop-license/",
+            "quote": "Docker Desktop is licensed under the Docker Subscription Service Agreement."
+          },
+          {
+            "source": "https://www.releaseteam.com/docker-licensing-comparison/",
+            "quote": "Docker Desktop for Linux is still Docker Desktop. It is the licensed application, not the free Engine."
+          }
+        ]
+      }
+    ],
+    "inferences": [
+      {
+        "id": "k1",
+        "follows": true,
+        "reason": "c2 places the announcement on 31 August 2021; c4 states the paid Pro, Team or Business subscription requirement for professional use in larger enterprises; and c1 gives that same date as the effective date with a grace period to 31 January 2022. Together they support the conclusion as stated."
+      },
+      {
+        "id": "k2",
+        "follows": true,
+        "reason": "c3 states that small-business eligibility requires both fewer than 250 employees and less than $10 million in annual revenue, while c4 states that the complementary larger-enterprise case—more than 250 employees or more than $10 million revenue—requires a paid Pro, Team or Business subscription for professional use."
+      },
+      {
+        "id": "k3",
+        "follows": true,
+        "reason": "c5 states that Docker/Moby open-source projects such as Docker Engine are not changing; c6 identifies Docker Engine as Apache-2.0; and c7 states that standalone Docker Engine on Linux is free for commercial use at any company size without user or size limits. These premises directly support the conclusion."
+      }
+    ]
+  },
+  "citations": [
+    {
+      "query": "Docker Desktop 250 employees $10 million commercial use",
+      "title": "Pricing | Docker",
+      "url": "https://docker.p2hp.com/pricing/index.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "docker.p2hp.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Docker Desktop commercial license 250 employees $10 million revenue threshold",
+      "title": "Docker Desktop license agreement | Docker Docs",
+      "url": "https://docs.docker.com/subscription-billing/desktop-license/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "docs.docker.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Docker Engine Linux Apache 2.0 license commercial use Docker Desktop change",
+      "title": "Docker community version for Linux - General - Docker Community Forums",
+      "url": "https://forums.docker.com/t/docker-community-version-for-linux/144467",
+      "confidence": "",
+      "status": "ok",
+      "domain": "forums.docker.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Docker Desktop licensing change date large enterprises January 2022",
+      "title": "Docker Desktop is no longer free for large organisations - Announcements - Docker Community Forums",
+      "url": "https://forums.docker.com/t/docker-desktop-is-no-longer-free-for-large-organisations/114598",
+      "confidence": "",
+      "status": "ok",
+      "domain": "forums.docker.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Docker Desktop commercial license 250 employees $10 million revenue threshold",
+      "title": "Yet another question about licensing. Big company and PRO license - Support / Billing and Subscriptions - Docker Community Forums",
+      "url": "https://forums.docker.com/t/yet-another-question-about-licensing-big-company-and-pro-license/142728",
+      "confidence": "",
+      "status": "ok",
+      "domain": "forums.docker.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Docker Desktop commercial license 250 employees $10 million revenue threshold",
+      "title": "Docker Desktop license 2026: who pays, and free options",
+      "url": "https://runkiri.com/blog/posts/docker-desktop-license-2026/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "runkiri.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Docker Desktop licensing change date large enterprises January 2022",
+      "title": "Build, share, and run any app, anywhere.",
+      "url": "https://www.docker.com/app/uploads/2022/03/Docker_Solution_Brief_v6.pdf",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.docker.com",
+      "cited": true,
+      "reader": "liteparse"
+    },
+    {
+      "query": "Docker Desktop licensing change date large enterprises January 2022",
+      "title": "Docker Updates Product Subscriptions to Deliver Speed, Scale and Security | Docker",
+      "url": "https://www.docker.com/press-release/docker-updates-product-subscriptions/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.docker.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Docker Engine Linux Apache 2.0 license commercial use Docker Desktop change",
+      "title": "Where is stated that docker engine (not docker desktop) is free for commercial use and big companies? : r/docker",
+      "url": "https://www.reddit.com/r/docker/comments/xe4u9n/where_is_stated_that_docker_engine_not_docker/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.reddit.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Docker Desktop commercial license 250 employees $10 million revenue threshold",
+      "title": "Docker Licensing Explained 2026 | Tiers & Hub Limits",
+      "url": "https://www.releaseteam.com/docker-licensing-comparison/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.releaseteam.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Docker Engine Linux Apache 2.0 license commercial use Docker Desktop change",
+      "title": "Is Docker free? Engine vs Desktop vs Hub · SSD Nodes",
+      "url": "https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.ssdnodes.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Docker Desktop licensing change date large enterprises January 2022",
+      "title": "Businesses can no longer access Docker Desktop for free | TechRadar",
+      "url": "https://www.techradar.com/news/businesses-can-no-longer-access-docker-desktop-for-free",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.techradar.com",
+      "cited": false,
+      "reader": "firecrawl"
+    }
+  ],
+  "source_clusters": {
+    "claims": [
+      {
+        "id": "c1",
+        "count": 1,
+        "clusters": [
+          "docker.com"
+        ]
+      },
+      {
+        "id": "c2",
+        "count": 2,
+        "clusters": [
+          "ssdnodes.com",
+          "docker.com"
+        ]
+      },
+      {
+        "id": "c3",
+        "count": 2,
+        "clusters": [
+          "docker.com",
+          "runkiri.com"
+        ]
+      },
+      {
+        "id": "c4",
+        "count": 1,
+        "clusters": [
+          "docker.com"
+        ]
+      },
+      {
+        "id": "c5",
+        "count": 1,
+        "clusters": [
+          "docker.com"
+        ]
+      },
+      {
+        "id": "c6",
+        "count": 3,
+        "clusters": [
+          "ssdnodes.com",
+          "runkiri.com",
+          "reddit.com"
+        ]
+      },
+      {
+        "id": "c7",
+        "count": 3,
+        "clusters": [
+          "ssdnodes.com",
+          "releaseteam.com",
+          "runkiri.com"
+        ]
+      },
+      {
+        "id": "c8",
+        "count": 2,
+        "clusters": [
+          "docker.com",
+          "releaseteam.com"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "k1",
+        "count": 2,
+        "clusters": [
+          "docker.com",
+          "ssdnodes.com"
+        ]
+      },
+      {
+        "id": "k2",
+        "count": 2,
+        "clusters": [
+          "docker.com",
+          "runkiri.com"
+        ]
+      },
+      {
+        "id": "k3",
+        "count": 5,
+        "clusters": [
+          "docker.com",
+          "ssdnodes.com",
+          "runkiri.com",
+          "reddit.com",
+          "releaseteam.com"
+        ]
+      }
+    ]
+  },
+  "passages": [
+    {
+      "verdict": 0,
+      "page": "https://www.docker.com/press-release/docker-updates-product-subscriptions/",
+      "quote": "While the effective date of these terms is August 31, 2021, there is a grace period until January 31, 2022 for those organizations that require a paid subscription to use Docker Desktop.",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop",
+      "quote": "On 31 August 2021 Docker announced that Desktop would need a paid subscription in larger companies, with a grace period until 31 January 2022.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://docs.docker.com/subscription-billing/desktop-license/",
+      "quote": "Small businesses (fewer than 250 employees AND less than $10 million in annual revenue)",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://runkiri.com/blog/posts/docker-desktop-license-2026/",
+      "quote": "Both conditions in the small-business test have to hold.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://www.docker.com/app/uploads/2022/03/Docker_Solution_Brief_v6.pdf",
+      "quote": "The use of Docker Desktop now requires a paid subscription (Pro, Team, or Business), for as little as $5 a month, for professional use in larger enterprises (more than 250 employees OR more than $10 million in annual revenue).",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://docs.docker.com/subscription-billing/desktop-license/",
+      "quote": "The licensing and distribution terms for Docker and Moby open-source projects, such as Docker Engine, aren't changing.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop",
+      "quote": "Docker Engine is built from the Moby project, which Docker, Inc. publishes under the Apache License 2.0.",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop",
+      "quote": "Standalone Docker Engine is free for commercial use of any size; commercial Engine use obtained through Desktop in larger enterprises requires a paid subscription.",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop",
+      "quote": "Standalone Engine is Apache 2.0 open source, and no user count or company size applies, so a business may run it on as many servers as it likes.",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://runkiri.com/blog/posts/docker-desktop-license-2026/",
+      "quote": "Docker Engine on Linux, the docker CLI and Compose are Apache-2.0 and free at any size.",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://docs.docker.com/subscription-billing/desktop-license/",
+      "quote": "Docker Desktop is licensed under the Docker Subscription Service Agreement.",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://www.releaseteam.com/docker-licensing-comparison/",
+      "quote": "Docker Desktop for Linux is still Docker Desktop. It is the licensed application, not the free Engine.",
+      "located": true
+    }
+  ],
+  "sub_agent_notes": [
+    {
+      "sub_id": "3",
+      "sub_name": "Docker Engine on Linux License Scope",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "1",
+      "sub_name": "Docker Desktop Licensing Change Date",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "2",
+      "sub_name": "Enterprise Size and Revenue Thresholds",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    }
+  ],
+  "stages": [
+    {
+      "name": "Plan",
+      "wall_ms": 10906,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 6656,
+      "input_tokens": 1990,
+      "output_tokens": 1298,
+      "reasoning_tokens": 815,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0001696,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Research",
+      "wall_ms": 32849,
+      "model_calls": 0,
+      "attempts": 0,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "wasted_tokens": 0,
+      "searches": 4,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0
+    },
+    {
+      "name": "Follow-ups",
+      "wall_ms": 3865,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 3858,
+      "input_tokens": 15164,
+      "output_tokens": 730,
+      "reasoning_tokens": 720,
+      "cached_tokens": 512,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00037628,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Analyze",
+      "wall_ms": 53602,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 53597,
+      "input_tokens": 16563,
+      "output_tokens": 12071,
+      "reasoning_tokens": 9469,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0015383600000000003,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Fact-Check",
+      "wall_ms": 15791,
+      "model_calls": 3,
+      "attempts": 3,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 30773,
+      "input_tokens": 26201,
+      "output_tokens": 10441,
+      "reasoning_tokens": 8982,
+      "cached_tokens": 3200,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00156812,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Summarize",
+      "wall_ms": 9981,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 9980,
+      "input_tokens": 14247,
+      "output_tokens": 2446,
+      "reasoning_tokens": 1268,
+      "cached_tokens": 896,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00052954,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    }
+  ],
+  "timeline": [
+    {
+      "type": "plan",
+      "time": "2026-12-28T01:13:53.011478626-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Plan",
+      "detail": "Planning research scope",
+      "time": "2026-12-28T01:13:53.011527349-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Running sub-agents",
+      "time": "2026-12-28T01:13:53.01152796-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:53.011561624-03:00",
+      "sub_id": "3",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:53.011567976-03:00",
+      "sub_id": "3",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:53.01158576-03:00",
+      "query": "Docker Engine Linux Apache 2.0 license commercial use Docker Desktop change",
+      "terms": [
+        "Docker Desktop",
+        "Docker Engine",
+        "Linux",
+        "Apache 2.0"
+      ],
+      "sub_id": "3",
+      "line": "Searching: Docker Engine Linux Apache 2.0 license commercial use Docker Desktop change"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:53.011639573-03:00",
+      "sub_id": "1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:53.011644923-03:00",
+      "sub_id": "1",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:53.011660974-03:00",
+      "query": "Docker Desktop licensing change date large enterprises January 2022",
+      "terms": [
+        "Docker Desktop",
+        "licensing change",
+        "January 2022",
+        "subscription"
+      ],
+      "sub_id": "1",
+      "line": "Searching: Docker Desktop licensing change date large enterprises January 2022"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:53.011669645-03:00",
+      "sub_id": "2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:53.011685675-03:00",
+      "sub_id": "2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:53.011704732-03:00",
+      "query": "Docker Desktop commercial license 250 employees $10 million revenue threshold",
+      "terms": [
+        "Docker Desktop",
+        "250 employees",
+        "$10 million",
+        "commercial use"
+      ],
+      "sub_id": "2",
+      "line": "Searching: Docker Desktop commercial license 250 employees $10 million revenue threshold"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T01:13:56.024240177-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:56.024318716-03:00",
+      "url": "https://forums.docker.com/t/docker-community-version-for-linux/144467",
+      "sub_id": "3",
+      "line": "read forums.docker.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:56.024336074-03:00",
+      "url": "https://www.reddit.com/r/docker/comments/xe4u9n/where_is_stated_that_docker_engine_not_docker/",
+      "sub_id": "3",
+      "line": "read www.reddit.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:56.024386589-03:00",
+      "url": "https://runkiri.com/blog/posts/docker-desktop-license-2026/",
+      "sub_id": "3",
+      "line": "read runkiri.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:56.024463179-03:00",
+      "url": "https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop",
+      "sub_id": "3",
+      "line": "read www.ssdnodes.com"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T01:13:56.026676433-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:56.02674343-03:00",
+      "url": "https://runkiri.com/blog/posts/docker-desktop-license-2026/",
+      "sub_id": "2",
+      "line": "read runkiri.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:56.026769399-03:00",
+      "url": "https://forums.docker.com/t/yet-another-question-about-licensing-big-company-and-pro-license/142728",
+      "sub_id": "2",
+      "line": "read forums.docker.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:56.026773265-03:00",
+      "url": "https://docs.docker.com/subscription-billing/desktop-license/",
+      "sub_id": "2",
+      "line": "read docs.docker.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:56.026813722-03:00",
+      "url": "https://www.releaseteam.com/docker-licensing-comparison/",
+      "sub_id": "2",
+      "line": "read www.releaseteam.com"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T01:13:56.029737388-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:56.02980685-03:00",
+      "url": "https://www.docker.com/press-release/docker-updates-product-subscriptions/",
+      "sub_id": "1",
+      "line": "read www.docker.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:56.029819144-03:00",
+      "url": "https://www.docker.com/app/uploads/2022/03/Docker_Solution_Brief_v6.pdf",
+      "sub_id": "1",
+      "line": "read www.docker.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:56.029908935-03:00",
+      "url": "https://www.techradar.com/news/businesses-can-no-longer-access-docker-desktop-for-free",
+      "sub_id": "1",
+      "line": "read www.techradar.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:13:56.029918658-03:00",
+      "url": "https://forums.docker.com/t/docker-desktop-is-no-longer-free-for-large-organisations/114598",
+      "sub_id": "1",
+      "line": "read forums.docker.com"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.044043143-03:00",
+      "url": "https://runkiri.com/blog/posts/docker-desktop-license-2026/",
+      "sub_id": "3",
+      "line": "✓ runkiri.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.044058442-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Docker Desktop license 2026: who pays, and free options",
+      "time": "2026-12-28T01:14:10.044058613-03:00",
+      "url": "https://runkiri.com/blog/posts/docker-desktop-license-2026/",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.044058803-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.044061478-03:00",
+      "url": "https://www.reddit.com/r/docker/comments/xe4u9n/where_is_stated_that_docker_engine_not_docker/",
+      "sub_id": "3",
+      "line": "✓ www.reddit.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.044063522-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Where is stated that docker engine (not docker desktop) is free for commercial use and big companies? : r/docker",
+      "time": "2026-12-28T01:14:10.044063692-03:00",
+      "url": "https://www.reddit.com/r/docker/comments/xe4u9n/where_is_stated_that_docker_engine_not_docker/",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.044063802-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.044064945-03:00",
+      "url": "https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop",
+      "sub_id": "3",
+      "line": "✓ www.ssdnodes.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.044066367-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Is Docker free? Engine vs Desktop vs Hub · SSD Nodes",
+      "time": "2026-12-28T01:14:10.044066447-03:00",
+      "url": "https://www.ssdnodes.com/learn/is-docker-free-engine-vs-desktop",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.044080865-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.044081837-03:00",
+      "url": "https://forums.docker.com/t/docker-community-version-for-linux/144467",
+      "sub_id": "3",
+      "line": "✓ forums.docker.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.044083129-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Docker community version for Linux - General - Docker Community Forums",
+      "time": "2026-12-28T01:14:10.044083219-03:00",
+      "url": "https://forums.docker.com/t/docker-community-version-for-linux/144467",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.044083299-03:00",
+      "sub_id": "3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.044087888-03:00",
+      "sub_id": "3",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.526825456-03:00",
+      "url": "https://docs.docker.com/subscription-billing/desktop-license/",
+      "sub_id": "2",
+      "line": "✓ docs.docker.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.526828782-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Docker Desktop license agreement | Docker Docs",
+      "time": "2026-12-28T01:14:10.526828913-03:00",
+      "url": "https://docs.docker.com/subscription-billing/desktop-license/",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.526829404-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.526830586-03:00",
+      "url": "https://forums.docker.com/t/yet-another-question-about-licensing-big-company-and-pro-license/142728",
+      "sub_id": "2",
+      "line": "✓ forums.docker.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.526831678-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Yet another question about licensing. Big company and PRO license - Support / Billing and Subscriptions - Docker Community Forums",
+      "time": "2026-12-28T01:14:10.526831758-03:00",
+      "url": "https://forums.docker.com/t/yet-another-question-about-licensing-big-company-and-pro-license/142728",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.526831838-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.5268328-03:00",
+      "url": "https://www.releaseteam.com/docker-licensing-comparison/",
+      "sub_id": "2",
+      "line": "✓ www.releaseteam.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.526833521-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Docker Licensing Explained 2026 | Tiers & Hub Limits",
+      "time": "2026-12-28T01:14:10.526833602-03:00",
+      "url": "https://www.releaseteam.com/docker-licensing-comparison/",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.526833682-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.526834684-03:00",
+      "url": "https://runkiri.com/blog/posts/docker-desktop-license-2026/",
+      "sub_id": "2",
+      "line": "✓ runkiri.com 200 OK"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.526836607-03:00",
+      "url": "https://runkiri.com/blog/posts/docker-desktop-license-2026/",
+      "sub_id": "2",
+      "line": "= runkiri.com already cited"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:10.526840525-03:00",
+      "query": "Docker Desktop 250 employees $10 million commercial use",
+      "terms": [
+        "Docker Desktop",
+        "250 employees",
+        "$10 million",
+        "commercial use"
+      ],
+      "sub_id": "2",
+      "line": "Searching: Docker Desktop 250 employees $10 million commercial use"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T01:14:13.532658208-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:13.532722019-03:00",
+      "url": "https://www.reddit.com/r/devops/comments/pf847j/docker_to_start_charging_for_docker_desktop_in/",
+      "sub_id": "2",
+      "line": "read www.reddit.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:13.532802992-03:00",
+      "url": "https://www.techtarget.com/news/Docker-Desktop-pricing-changes-in-bid-to-boost-revenue/862194/",
+      "sub_id": "2",
+      "line": "read www.techtarget.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:13.532824613-03:00",
+      "url": "https://docker.p2hp.com/pricing/index.html",
+      "sub_id": "2",
+      "line": "read docker.p2hp.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:13.532857424-03:00",
+      "url": "https://vendorbenchmark.com/vendors/docker-docker-business-pricing",
+      "sub_id": "2",
+      "line": "read vendorbenchmark.com"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.646182772-03:00",
+      "url": "https://docs.docker.com/subscription-billing/desktop-license/",
+      "sub_id": "2",
+      "line": "= docs.docker.com already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.646187952-03:00",
+      "url": "https://forums.docker.com/t/yet-another-question-about-licensing-big-company-and-pro-license/142728",
+      "sub_id": "2",
+      "line": "= forums.docker.com already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.646188934-03:00",
+      "url": "https://runkiri.com/blog/posts/docker-desktop-license-2026/",
+      "sub_id": "2",
+      "line": "= runkiri.com already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.646190076-03:00",
+      "url": "https://www.releaseteam.com/docker-licensing-comparison/",
+      "sub_id": "2",
+      "line": "= www.releaseteam.com already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.646194254-03:00",
+      "url": "https://docker.p2hp.com/pricing/index.html",
+      "sub_id": "2",
+      "line": "✓ docker.p2hp.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.64619761-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Pricing | Docker",
+      "time": "2026-12-28T01:14:25.64619774-03:00",
+      "url": "https://docker.p2hp.com/pricing/index.html",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.646197861-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.646200596-03:00",
+      "url": "https://www.techtarget.com/news/Docker-Desktop-pricing-changes-in-bid-to-boost-revenue/862194/",
+      "sub_id": "2",
+      "line": "✓ www.techtarget.com 200 OK · not used: budget full"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.646201608-03:00",
+      "url": "https://vendorbenchmark.com/vendors/docker-docker-business-pricing",
+      "sub_id": "2",
+      "line": "✓ vendorbenchmark.com 200 OK · not used: budget full"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.64620296-03:00",
+      "url": "https://www.reddit.com/r/devops/comments/pf847j/docker_to_start_charging_for_docker_desktop_in/",
+      "sub_id": "2",
+      "line": "✓ www.reddit.com 200 OK · not used: budget full"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.646215594-03:00",
+      "sub_id": "2",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.858522422-03:00",
+      "url": "https://www.docker.com/pricing/",
+      "sub_id": "1"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "1 of 5 results off-topic: www.docker.com",
+      "time": "2026-12-28T01:14:25.858540777-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.858548642-03:00",
+      "url": "https://www.techradar.com/news/businesses-can-no-longer-access-docker-desktop-for-free",
+      "sub_id": "1",
+      "line": "✓ www.techradar.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.858560414-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Businesses can no longer access Docker Desktop for free | TechRadar",
+      "time": "2026-12-28T01:14:25.858561085-03:00",
+      "url": "https://www.techradar.com/news/businesses-can-no-longer-access-docker-desktop-for-free",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.858561326-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.858562478-03:00",
+      "url": "https://www.docker.com/app/uploads/2022/03/Docker_Solution_Brief_v6.pdf",
+      "sub_id": "1",
+      "line": "✓ www.docker.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.858564271-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Build, share, and run any app, anywhere.",
+      "time": "2026-12-28T01:14:25.858564612-03:00",
+      "url": "https://www.docker.com/app/uploads/2022/03/Docker_Solution_Brief_v6.pdf",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.858564722-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.858565804-03:00",
+      "url": "https://forums.docker.com/t/docker-desktop-is-no-longer-free-for-large-organisations/114598",
+      "sub_id": "1",
+      "line": "✓ forums.docker.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.858567327-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Docker Desktop is no longer free for large organisations - Announcements - Docker Community Forums",
+      "time": "2026-12-28T01:14:25.858567417-03:00",
+      "url": "https://forums.docker.com/t/docker-desktop-is-no-longer-free-for-large-organisations/114598",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.858567497-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.858568149-03:00",
+      "url": "https://www.docker.com/press-release/docker-updates-product-subscriptions/",
+      "sub_id": "1",
+      "line": "✓ www.docker.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.858569972-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Docker Updates Product Subscriptions to Deliver Speed, Scale and Security | Docker",
+      "time": "2026-12-28T01:14:25.858570122-03:00",
+      "url": "https://www.docker.com/press-release/docker-updates-product-subscriptions/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.858570283-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T01:14:25.8585741-03:00",
+      "sub_id": "1",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Finding what the evidence leaves open",
+      "time": "2026-12-28T01:14:25.861298317-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Analyze",
+      "detail": "Synthesizing findings into an answer",
+      "time": "2026-12-28T01:14:29.726810362-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "8 claims, 0 recommendations, 3 conclusions, confidence high; 2 gaps left open",
+      "time": "2026-12-28T01:15:23.328957307-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Verifying claims against sources",
+      "time": "2026-12-28T01:15:23.32895913-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "checking 8 claims and 3 recommendations and conclusions in 3 calls at once",
+      "time": "2026-12-28T01:15:23.346087307-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:15:23.34608916-03:00",
+      "part": "claims c1-c8",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 8
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:15:23.346089641-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 8
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:15:23.346089952-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:15:30.750741398-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "done",
+        "asked": 8
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:15:30.961339156-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "done",
+        "judged": 3,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T01:15:39.101959937-03:00",
+      "part": "claims c1-c8",
+      "call": {
+        "state": "done",
+        "judged": 8,
+        "asked": 8
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "8 of 8 claims supported (0 with no located quote); 3 of 3 recommendations and conclusions approved",
+      "time": "2026-12-28T01:15:39.118092127-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Summarize",
+      "detail": "Writing the report",
+      "time": "2026-12-28T01:15:39.118100412-03:00"
+    },
+    {
+      "type": "report",
+      "phase": "Report",
+      "detail": "Research complete",
+      "time": "2026-12-28T01:15:49.105090018-03:00"
+    }
+  ]
+}

@@ -1,0 +1,2190 @@
+{
+  "version": "1",
+  "question": "What are the default max_connections and shared_buffers in PostgreSQL 17, and what changed for vacuum memory management in PostgreSQL 17?",
+  "title": "PostgreSQL 17 Defaults and Vacuum Memory Changes",
+  "timestamp": "2026-12-28T01:00:07.197553698-03:00",
+  "depth": "standard",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "provider": "openrouter.ai",
+  "served_by": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "confidence": "medium",
+  "tokens": 132044,
+  "cost_usd": 0.0062684,
+  "sources": 13,
+  "executive_summary": "- PostgreSQL 17's max_connections defaults to typically 100 connections, though initdb may set it lower if kernel settings cannot support that many.\n- PostgreSQL 17's new TIDStore-based VACUUM memory management reduces dead-TID memory use and makes repeated index passes rarer, with vacuum no longer silently limited to one gigabyte when work-memory settings are higher.\n- Vacuum's dead-TID store is bounded by maintenance_work_mem (64MB default) or autovacuum_work_mem (-1, falling back to maintenance_work_mem); PostgreSQL 17 raised vacuum_buffer_usage_limit's default to 2MB, and multiple passes remain possible if work memory fills.",
+  "report": "## Answer\n\n- PostgreSQL 17's max_connections defaults to typically 100 connections, though initdb may set it lower if kernel settings cannot support that many.\n- PostgreSQL 17's new TIDStore-based VACUUM memory management reduces dead-TID memory use and makes repeated index passes rarer, with vacuum no longer silently limited to one gigabyte when work-memory settings are higher.\n- Vacuum's dead-TID store is bounded by maintenance_work_mem (64MB default) or autovacuum_work_mem (-1, falling back to maintenance_work_mem); PostgreSQL 17 raised vacuum_buffer_usage_limit's default to 2MB, and multiple passes remain possible if work memory fills.\n\n## Connection and buffer defaults as shipped\n\nPostgreSQL 17's documented default for `max_connections` is \"typically 100 connections\", with the explicit caveat that the value may end up lower if the kernel's settings cannot support that many, as determined during `initdb` ([PostgreSQL 17 documentation](https://www.postgresql.org/docs/17/runtime-config-connection.html)). The parameter can only be set at server start, and the server sizes several resources — shared memory among them — directly from its value, so raising it is as much a shared-memory decision as a connection-count decision.\n\nA figure that causes confusion is 3. One PostgreSQL 17 administration write-up displays a \"Default Value\" of 3 in its connection discussion and ties it to the three slots PostgreSQL keeps for superusers ([Medium article](https://medium.com/@jramcloud1/postgresql-17-database-administration-mastering-max-connections-and-connection-management-a8c28db60aad)), while its own `max_connections` details list gives 100. The official manual assigns the default of three connections to `superuser_reserved_connections`, the emergency reserve for superusers, and is clear that the three are subtracted from the `max_connections` slots rather than being the cap itself ([PostgreSQL 17 documentation](https://www.postgresql.org/docs/17/runtime-config-connection.html)).\n\nThe `shared_buffers` default for version 17 is the unresolved half of the pair. The 128MB figure appears in two places: a sizing article that describes \"a default PostgreSQL 18 instance (shared_buffers = 128MB)\" ([Percona](https://www.percona.com/blog/pre-calculating-hugepages-for-postgresql/)), and a 2023 Stack Overflow question that calls 128MB \"the default\" without naming a server version ([Stack Overflow](https://stackoverflow.com/questions/75732057/shared-buffers-settings-for-postgresql)). Neither attaches the value to PostgreSQL 17, so it should not be repeated as the 17 out-of-box setting.\n\n## What changed inside vacuum memory\n\nVacuum walks the heap, decides which row versions are dead (deleted or updated and no longer visible to any running transaction), and has to remember their tuple identifiers until it can revisit the indexes and clean up the heap. Up to PostgreSQL 16, those dead TIDs were kept in a sorted `ItemPointer` array with a hard 1 GB cap ([Percona Community](https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/)). PostgreSQL 17 replaced that storage with `TidStore`, a compact adaptive-radix-tree structure keyed by block number, described by pganalyze as building on an earlier adaptive radix tree implementation ([Percona Community](https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/); [pganalyze](https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees)). The release notes list this as a new memory management system for `VACUUM` that reduces memory consumption and can improve overall vacuuming performance ([PostgreSQL 17 release notes](https://www.postgresql.org/docs/release/17.0/)), and the release announcement puts the consumption reduction at up to 20x less memory ([PostgreSQL 17 release announcement](https://www.postgresql.org/about/news/postgresql-17-released-2936/)).\n\nTwo practical effects follow. First, the old ceiling disappeared: the release notes state that vacuum is no longer silently limited to one gigabyte of memory when `maintenance_work_mem` or `autovacuum_work_mem` are set higher ([PostgreSQL 17 release notes](https://www.postgresql.org/docs/release/17.0/)). Second, the tighter packing pushes the point where work memory runs out much further away, so repeated index passes become much rarer — Percona Community reports the multi-pass case is far rarer than in previous versions, and thebuild.com writes that on 17 and later the TIDStore needs so little that memory is rarely the reason for a second pass ([Percona Community](https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/); [thebuild.com](https://thebuild.com/blog/all-your-gucs-in-a-row-maintenance_work_mem/)).\n\n## The settings that bound that memory\n\nThe dead-TID store's size is governed by work-memory settings rather than by anything vacuum-specific. `maintenance_work_mem` defaults to 64MB ([PostgreSQL 17 documentation](https://www.postgresql.org/docs/17/runtime-config-resource.html)), and `autovacuum_work_mem` defaults to `-1`, meaning the value of `maintenance_work_mem` is used instead ([PostgreSQL 17 documentation](https://www.postgresql.org/docs/17/runtime-config-resource.html)). For manual `VACUUM`, `maintenance_work_mem` applies directly; autovacuum workers are bounded by `autovacuum_work_mem` when it is set, otherwise by `maintenance_work_mem` ([Percona Community](https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/)). Because each worker carries its own allocation, the manual notes that up to `autovacuum_max_workers` times `maintenance_work_mem` may be allocated while autovacuum runs — which is why a separate `autovacuum_work_mem` is worth setting ([PostgreSQL 17 documentation](https://www.postgresql.org/docs/17/runtime-config-resource.html)).\n\nPostgreSQL 17 also raised the default of `vacuum_buffer_usage_limit` to 2MB ([PostgreSQL 17 release notes](https://www.postgresql.org/docs/release/17.0/)). The note records the changed default; how that setting limits vacuum's buffer usage sits in descriptive documentation for the parameter rather than in the release-note entry, so the excerpts available here establish the new default without spelling out the limiting behavior.\n\n## Where multiple index passes still happen\n\nThe rework reduces how often vacuum runs out of room, not whether it can. If the dead-TID store fills before the table has been fully scanned, the worker pauses the heap scan, pushes the accumulated dead tuples through index and heap cleanup, then resumes scanning from where it stopped — so a single vacuum of a large, heavily updated table may still make several passes over the indexes ([Percona Community](https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/)). Each pass re-reads every index, which is the expensive part; raising `autovacuum_work_mem` or `maintenance_work_mem` for vacuum-heavy workloads is the lever, and autovacuum logs recording `index scans` are the signal that it is happening ([Percona Community](https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/)). A 64MB default budget therefore remains a real limit on very large tables; what changed in 17 is how many dead TIDs that budget can hold.\n\n## Limits\n\nThe `shared_buffers` default for PostgreSQL 17 remains unsettled: the available sources scope 128MB to PostgreSQL 18 or to an unversioned report, and a version-specific confirmation is needed. The evidence also says nothing about whether packaged or distribution builds override either default, so no claim is made about packaged behaviour. The precise limiting role of `vacuum_buffer_usage_limit` is not described in the supplied PostgreSQL 17 parameter text. Finally, the material covers TIDStore, the work-memory bounds and the changed buffer-usage default, but a fuller account of PostgreSQL 17's vacuum memory accounting would need the internal implementation details.",
+  "pdf_pages": 3,
+  "replay": false,
+  "analysis": {
+    "answer": "In PostgreSQL 17, max_connections defaults to typically 100 connections, although initdb may set a lower value when kernel settings cannot support that many. The findings do not confirm the PostgreSQL 17 default for shared_buffers: Percona states shared_buffers = 128MB for a default PostgreSQL 18 instance, and a 2023 Stack Overflow post calls 128MB the default without specifying PostgreSQL 17. PostgreSQL 17 introduced a new VACUUM memory-management system built around TIDStore, an adaptive-radix-tree dead-TID store that replaced the old sorted ItemPointer array. The release notes say vacuum is no longer silently limited to one gigabyte when maintenance_work_mem or autovacuum_work_mem are higher, and the default vacuum_buffer_usage_limit was increased to 2MB. The announcement claims up to 20x less vacuum memory, and analyses report that multi-pass index vacuuming is much rarer, though it remains possible if work memory fills. maintenance_work_mem defaults to 64MB; autovacuum_work_mem defaults to -1, which falls back to maintenance_work_mem.",
+    "topics": null,
+    "gaps": [
+      "The supplied PostgreSQL 17 documentation passage for shared_buffers does not state its default value. Percona's 128MB figure is scoped to PostgreSQL 18, and the 2023 Stack Overflow figure lacks a PostgreSQL 17 scope; this blocks any conclusion that PostgreSQL 17's shared_buffers default is 128MB.",
+      "The findings show no packaging or distribution-specific overrides for PostgreSQL 17's max_connections or shared_buffers defaults, blocking a conclusion about whether packaged builds change them.",
+      "The supplied PostgreSQL 17 resource documentation omits the descriptive text under vacuum_buffer_usage_limit; the release notes establish its 2MB default but not its precise limiting role here.",
+      "No supplied passage details additional internal memory accounting or release mechanics in PostgreSQL 17's vacuum system beyond TIDStore, work-memory bounds, and the changed buffer-usage-limit default; this limits a fuller internal account but does not negate those established changes."
+    ],
+    "confidence": "medium",
+    "follow_up": [
+      "PostgreSQL 17 shared_buffers default 128MB official documentation",
+      "PostgreSQL 17 vacuum_buffer_usage_limit documentation buffer ring default 2MB",
+      "PostgreSQL 17 TIDStore vacuum memory accounting release mechanism",
+      "PostgreSQL 17 packages max_connections shared_buffers default overrides"
+    ],
+    "follow_up_names": {
+      "PostgreSQL 17 TIDStore vacuum memory accounting release mechanism": "TIDStore memory accounting",
+      "PostgreSQL 17 packages max_connections shared_buffers default overrides": "Package default overrides",
+      "PostgreSQL 17 shared_buffers default 128MB official documentation": "PG17 shared_buffers default",
+      "PostgreSQL 17 vacuum_buffer_usage_limit documentation buffer ring default 2MB": "PG17 vacuum_buffer_usage_limit role"
+    },
+    "interpretation": "Read \"default\" as the documented out-of-box PostgreSQL 17 value before local tuning. The shared_buffers default is treated as unconfirmed for PostgreSQL 17 because the findings state 128MB only for PostgreSQL 18 or without a PostgreSQL 17 scope. For vacuum, the question is read as asking about memory-management changes from earlier releases, their governing settings, and remaining multi-pass behavior, not every PostgreSQL 17 vacuum feature.",
+    "claims": [
+      {
+        "id": "c1",
+        "claim": "In PostgreSQL 17, max_connections defaults to typically 100 connections, but might be less if kernel settings will not support it, as determined during initdb.",
+        "option": "PostgreSQL 17",
+        "criterion": "default max_connections",
+        "scope": "PostgreSQL 17 server configuration as documented in the official manual",
+        "sources": [
+          "https://www.postgresql.org/docs/17/runtime-config-connection.html"
+        ],
+        "refs": [
+          "9.20",
+          "9.21"
+        ],
+        "status": "supported",
+        "note": "The PostgreSQL 17 documentation entry for max_connections contains the stated typical default of 100 connections and the kernel-setting qualification determined during initdb.",
+        "qualifier": "typically",
+        "value": "100",
+        "unit": "connections"
+      },
+      {
+        "id": "c2",
+        "claim": "A Medium article's max_connections section states a \"Default Value\" of 3 and explains that PostgreSQL sets aside three connections for superusers by default.",
+        "option": "Medium article",
+        "criterion": "reported max_connections default",
+        "scope": "PostgreSQL 17 database administration article by Jeyaram Ayyalusamy",
+        "sources": [
+          "https://medium.com/@jramcloud1/postgresql-17-database-administration-mastering-max-connections-and-connection-management-a8c28db60aad"
+        ],
+        "refs": [
+          "2.58",
+          "2.59"
+        ],
+        "status": "partial",
+        "note": "The article does say a 'Default Value' of 3 and that PostgreSQL sets aside three connections for superusers by default, but that passage is in the superuser_reserved_connections section, not the max_connections section; the max_connections 'Key Details' list states a Default Value of 100. So the claim is only partly supported as written.",
+        "value": "3",
+        "unit": "connections"
+      },
+      {
+        "id": "c3",
+        "claim": "Percona describes a default PostgreSQL 18 instance as using shared_buffers = 128MB.",
+        "option": "PostgreSQL 18",
+        "criterion": "default shared_buffers as described by Percona",
+        "scope": "PostgreSQL 18 default instance",
+        "sources": [
+          "https://www.percona.com/blog/pre-calculating-hugepages-for-postgresql/"
+        ],
+        "refs": [
+          "1.72"
+        ],
+        "status": "supported",
+        "note": "Percona's article explicitly describes a default PostgreSQL 18 instance with shared_buffers = 128MB.",
+        "value": "128",
+        "unit": "MB"
+      },
+      {
+        "id": "c4",
+        "claim": "A March 2023 Stack Overflow question reports shared_buffers = 128MB as \"the default\", without specifying PostgreSQL 17 in the available excerpt.",
+        "option": "Stack Overflow post",
+        "criterion": "reported shared_buffers default",
+        "scope": "March 2023 Stack Overflow snippet; PostgreSQL version not stated in the excerpt",
+        "sources": [
+          "https://stackoverflow.com/questions/75732057/shared-buffers-settings-for-postgresql"
+        ],
+        "refs": [
+          "4.1"
+        ],
+        "status": "supported",
+        "note": "The provided Stack Overflow excerpt, dated March 14, 2023, reports shared_buffers = 128MB as the default and contains no reference to PostgreSQL 17, exactly as the claim (scoped to the available excerpt) describes.",
+        "value": "128",
+        "unit": "MB"
+      },
+      {
+        "id": "c5",
+        "claim": "The PostgreSQL 17 release notes overview lists a new memory management system for VACUUM that reduces memory consumption and can improve overall vacuuming performance.",
+        "option": "PostgreSQL 17",
+        "criterion": "VACUUM memory-management change",
+        "scope": "PostgreSQL 17.0 release notes overview",
+        "sources": [
+          "https://www.postgresql.org/docs/release/17.0/"
+        ],
+        "refs": [
+          "5.22",
+          "5.23"
+        ],
+        "status": "supported",
+        "note": "The PostgreSQL 17.0 release notes Overview section lists exactly this item under new features and enhancements."
+      },
+      {
+        "id": "c6",
+        "claim": "The PostgreSQL 17 release announcement states that the new internal memory structure for vacuum consumes up to 20x less memory.",
+        "option": "PostgreSQL 17",
+        "criterion": "vacuum memory reduction",
+        "scope": "PostgreSQL 17 release announcement by the PostgreSQL Global Development Group",
+        "sources": [
+          "https://www.postgresql.org/about/news/postgresql-17-released-2936/"
+        ],
+        "refs": [
+          "8.24",
+          "8.25"
+        ],
+        "status": "supported",
+        "note": "The PostgreSQL Global Development Group's PostgreSQL 17 release announcement states the up-to-20x memory reduction exactly as claimed.",
+        "qualifier": "up to",
+        "value": "20"
+      },
+      {
+        "id": "c7",
+        "claim": "PostgreSQL 17's dead-tuple identifier store is a TIDStore based on an adaptive radix tree; Percona Community describes it as compact and keyed by block number.",
+        "option": "PostgreSQL 17",
+        "criterion": "dead-TID storage structure",
+        "scope": "PostgreSQL 17 TIDStore implementation for vacuum",
+        "sources": [
+          "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+          "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/"
+        ],
+        "refs": [
+          "11.30",
+          "11.85",
+          "11.86",
+          "12.42"
+        ],
+        "status": "supported",
+        "note": "pganalyze identifies the PostgreSQL 17 dead-tuple storage as TIDStore based on adaptive radix trees, and Percona describes it as compact and keyed by block number."
+      },
+      {
+        "id": "c8",
+        "claim": "PostgreSQL 17's TidStore replaced the old sorted ItemPointer array used to store dead tuple identifiers.",
+        "option": "PostgreSQL 17",
+        "criterion": "replacement of prior dead-TID storage",
+        "scope": "PostgreSQL 17 autovacuum and vacuum dead-TID storage",
+        "sources": [
+          "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/"
+        ],
+        "refs": [
+          "12.42"
+        ],
+        "status": "supported",
+        "note": "The Percona Community article directly states that PostgreSQL 17's TidStore replaced the old sorted ItemPointer array used for dead tuples."
+      },
+      {
+        "id": "c9",
+        "claim": "PostgreSQL 17's release notes state that vacuum is no longer silently limited to one gigabyte of memory when maintenance_work_mem or autovacuum_work_mem are higher.",
+        "option": "PostgreSQL 17",
+        "criterion": "removal of one-gigabyte vacuum memory limit",
+        "scope": "PostgreSQL 17 release notes, General Performance changes",
+        "sources": [
+          "https://www.postgresql.org/docs/release/17.0/"
+        ],
+        "refs": [
+          "5.89",
+          "5.92"
+        ],
+        "status": "supported",
+        "note": "The PostgreSQL 17.0 release notes, General Performance subsection, state this verbatim, including the one-gigabyte limit and both GUCs."
+      },
+      {
+        "id": "c10",
+        "claim": "pganalyze reports that the PostgreSQL 17 TIDStore change significantly reduces autovacuum memory consumption and avoids the need for multiple index vacuum phases.",
+        "option": "PostgreSQL 17",
+        "criterion": "TIDStore effect on autovacuum memory and index phases",
+        "scope": "pganalyze analysis of a PostgreSQL 17 development-branch change and test",
+        "sources": [
+          "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees"
+        ],
+        "refs": [
+          "11.10"
+        ],
+        "status": "supported",
+        "note": "pganalyze directly reports that the PostgreSQL 17 TIDStore change significantly reduces autovacuum memory consumption and avoids multiple index vacuum phases."
+      },
+      {
+        "id": "c11",
+        "claim": "PostgreSQL 17 increased the default value of vacuum_buffer_usage_limit to 2MB.",
+        "option": "PostgreSQL 17",
+        "criterion": "default vacuum_buffer_usage_limit",
+        "scope": "PostgreSQL 17 release notes, General Performance changes",
+        "sources": [
+          "https://www.postgresql.org/docs/release/17.0/"
+        ],
+        "refs": [
+          "5.94"
+        ],
+        "status": "supported",
+        "note": "The PostgreSQL 17.0 release notes General Performance list explicitly states the default was increased to 2MB, matching the claimed value.",
+        "value": "2",
+        "unit": "MB"
+      },
+      {
+        "id": "c12",
+        "claim": "In PostgreSQL 17, maintenance_work_mem defaults to 64MB.",
+        "option": "PostgreSQL 17",
+        "criterion": "default maintenance_work_mem",
+        "scope": "PostgreSQL 17 official documentation, Resource Consumption",
+        "sources": [
+          "https://www.postgresql.org/docs/17/runtime-config-resource.html"
+        ],
+        "refs": [
+          "13.45"
+        ],
+        "status": "supported",
+        "note": "In the PostgreSQL 17 Resource Consumption documentation, the maintenance_work_mem entry states it defaults to 64 megabytes (64MB), matching the claimed value.",
+        "value": "64",
+        "unit": "MB"
+      },
+      {
+        "id": "c13",
+        "claim": "In PostgreSQL 17, autovacuum_work_mem defaults to -1, indicating that the value of maintenance_work_mem should be used instead.",
+        "option": "PostgreSQL 17",
+        "criterion": "default autovacuum_work_mem",
+        "scope": "PostgreSQL 17 official documentation, Resource Consumption",
+        "sources": [
+          "https://www.postgresql.org/docs/17/runtime-config-resource.html"
+        ],
+        "refs": [
+          "13.47",
+          "13.48"
+        ],
+        "status": "supported",
+        "note": "The PostgreSQL 17 documentation entry for autovacuum_work_mem states the default -1 and its meaning exactly as claimed.",
+        "value": "-1",
+        "unit": "unitless integer"
+      },
+      {
+        "id": "c14",
+        "claim": "PostgreSQL 17's documentation notes that when autovacuum runs, up to autovacuum_max_workers times maintenance_work_mem may be allocated.",
+        "option": "PostgreSQL 17",
+        "criterion": "autovacuum aggregate memory exposure",
+        "scope": "PostgreSQL 17 official documentation, maintenance_work_mem note",
+        "sources": [
+          "https://www.postgresql.org/docs/17/runtime-config-resource.html"
+        ],
+        "refs": [
+          "13.45",
+          "13.46"
+        ],
+        "status": "supported",
+        "note": "This note appears within the maintenance_work_mem entry, so 'this memory' refers to maintenance_work_mem; the 'up to' qualifier and the autovacuum_max_workers multiplier are preserved in the claim.",
+        "qualifier": "up to"
+      },
+      {
+        "id": "c15",
+        "claim": "Percona Community states that the dead-TID store's size is bounded by autovacuum_work_mem, or by maintenance_work_mem for manual VACUUM.",
+        "option": "PostgreSQL 17",
+        "criterion": "settings bounding dead-TID storage",
+        "scope": "PostgreSQL 17 vacuum and autovacuum behavior described by Percona Community",
+        "sources": [
+          "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/"
+        ],
+        "refs": [
+          "12.42"
+        ],
+        "status": "supported",
+        "note": "The article explicitly gives autovacuum_work_mem as the bound and maintenance_work_mem for manual VACUUM."
+      },
+      {
+        "id": "c16",
+        "claim": "Percona Community states that if vacuum work memory fills before a table is fully scanned, the worker pauses the heap scan, processes accumulated dead tuples through index and heap cleanup, and then resumes, so a single vacuum may involve multiple index passes.",
+        "option": "PostgreSQL 17",
+        "criterion": "remaining multi-pass vacuum behavior when work memory fills",
+        "scope": "PostgreSQL 17 autovacuum worker scan process",
+        "sources": [
+          "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/"
+        ],
+        "refs": [
+          "12.42"
+        ],
+        "status": "supported",
+        "note": "Both the pause/resume behavior and the possibility of multiple index passes are stated directly."
+      },
+      {
+        "id": "c17",
+        "claim": "Percona Community reports that PostgreSQL 17's TidStore packs far more dead TIDs into the same memory, making the multi-pass index vacuum case much rarer than in previous versions; thebuild.com likewise says memory is rarely the reason for a second pass on PostgreSQL 17 and later.",
+        "option": "PostgreSQL 17",
+        "criterion": "frequency of multi-pass index vacuum",
+        "scope": "PostgreSQL 17 and later compared with earlier versions in practitioner analyses",
+        "sources": [
+          "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+          "https://thebuild.com/blog/all-your-gucs-in-a-row-maintenance_work_mem/"
+        ],
+        "refs": [
+          "12.70",
+          "10.16"
+        ],
+        "status": "supported",
+        "note": "Percona Community says the multi-pass case is much rarer under PG17, and The Build separately says memory is rarely the reason for a second pass on 17 and later."
+      }
+    ],
+    "conclusions": [
+      {
+        "statement": "PostgreSQL 17's max_connections defaults to typically 100 connections, though initdb may set it lower if kernel settings cannot support that many.",
+        "claims": [
+          "c1"
+        ]
+      },
+      {
+        "statement": "PostgreSQL 17's new TIDStore-based VACUUM memory management reduces dead-TID memory use and makes repeated index passes rarer, with vacuum no longer silently limited to one gigabyte when work-memory settings are higher.",
+        "claims": [
+          "c5",
+          "c7",
+          "c17",
+          "c9"
+        ]
+      },
+      {
+        "statement": "Vacuum's dead-TID store is bounded by maintenance_work_mem (64MB default) or autovacuum_work_mem (-1, falling back to maintenance_work_mem); PostgreSQL 17 raised vacuum_buffer_usage_limit's default to 2MB, and multiple passes remain possible if work memory fills.",
+        "claims": [
+          "c15",
+          "c12",
+          "c13",
+          "c11",
+          "c16"
+        ]
+      }
+    ],
+    "conflicts": [
+      {
+        "claims": [
+          "c1",
+          "c2"
+        ],
+        "resolution": "c1 holds; c2 conflates max_connections with superuser_reserved_connections.",
+        "why": "The official PostgreSQL 17 documentation gives max_connections a typical default of 100 and separately gives superuser_reserved_connections a default of 3. The Medium passage's value of 3 and its explanation about superusers match the latter setting, not max_connections."
+      },
+      {
+        "claims": [
+          "c10",
+          "c16",
+          "c17"
+        ],
+        "resolution": "c16 and c17 qualify c10; they are not incompatible.",
+        "why": "pganalyze describes the typical effect of TIDStore on index vacuum phases, while Percona Community specifies that multiple passes still occur when work memory fills before the heap scan completes; c17 establishes that this case became much rarer."
+      }
+    ],
+    "labels": {
+      "answer": "Answer",
+      "computed": "Key figures",
+      "contradicted": "contradicted",
+      "disputed": "disputed",
+      "does_not_follow": "does not follow from its claims",
+      "figure": "Figure",
+      "formula": "Formula",
+      "inputs": "Inputs",
+      "insufficient": "insufficient",
+      "limits_notice": "Some parts of the question remain unresolved; see the limits below.",
+      "no_approval_evidence": "The sources found do not support a firm answer.",
+      "no_approval_no_sources": "No sources could be found to answer this.",
+      "no_approval_unchecked": "These conclusions could not be checked against the sources.",
+      "no_conclusion": "No conclusion could be drawn from the sources.",
+      "not_established": "Not confirmed by the sources",
+      "not_shown": "Not shown, for want of a confirmed figure",
+      "partial": "partial",
+      "supported_facts": "What the sources do support",
+      "unsourced": "unsourced",
+      "value": "Value"
+    }
+  },
+  "fact_check": {
+    "verified": [
+      {
+        "claim": "In PostgreSQL 17, max_connections defaults to typically 100 connections, but might be less if kernel settings will not support it, as determined during initdb.",
+        "verified": true,
+        "evidence": "The PostgreSQL 17 documentation entry for max_connections contains the stated typical default of 100 connections and the kernel-setting qualification determined during initdb."
+      },
+      {
+        "claim": "A Medium article's max_connections section states a \"Default Value\" of 3 and explains that PostgreSQL sets aside three connections for superusers by default.",
+        "verified": false,
+        "evidence": "partial: The article does say a 'Default Value' of 3 and that PostgreSQL sets aside three connections for superusers by default, but that passage is in the superuser_reserved_connections section, not the max_connections section; the max_connections 'Key Details' list states a Default Value of 100. So the claim is only partly supported as written."
+      },
+      {
+        "claim": "Percona describes a default PostgreSQL 18 instance as using shared_buffers = 128MB.",
+        "verified": true,
+        "evidence": "Percona's article explicitly describes a default PostgreSQL 18 instance with shared_buffers = 128MB."
+      },
+      {
+        "claim": "A March 2023 Stack Overflow question reports shared_buffers = 128MB as \"the default\", without specifying PostgreSQL 17 in the available excerpt.",
+        "verified": true,
+        "evidence": "The provided Stack Overflow excerpt, dated March 14, 2023, reports shared_buffers = 128MB as the default and contains no reference to PostgreSQL 17, exactly as the claim (scoped to the available excerpt) describes."
+      },
+      {
+        "claim": "The PostgreSQL 17 release notes overview lists a new memory management system for VACUUM that reduces memory consumption and can improve overall vacuuming performance.",
+        "verified": true,
+        "evidence": "The PostgreSQL 17.0 release notes Overview section lists exactly this item under new features and enhancements."
+      },
+      {
+        "claim": "The PostgreSQL 17 release announcement states that the new internal memory structure for vacuum consumes up to 20x less memory.",
+        "verified": true,
+        "evidence": "The PostgreSQL Global Development Group's PostgreSQL 17 release announcement states the up-to-20x memory reduction exactly as claimed."
+      },
+      {
+        "claim": "PostgreSQL 17's dead-tuple identifier store is a TIDStore based on an adaptive radix tree; Percona Community describes it as compact and keyed by block number.",
+        "verified": true,
+        "evidence": "pganalyze identifies the PostgreSQL 17 dead-tuple storage as TIDStore based on adaptive radix trees, and Percona describes it as compact and keyed by block number."
+      },
+      {
+        "claim": "PostgreSQL 17's TidStore replaced the old sorted ItemPointer array used to store dead tuple identifiers.",
+        "verified": true,
+        "evidence": "The Percona Community article directly states that PostgreSQL 17's TidStore replaced the old sorted ItemPointer array used for dead tuples."
+      },
+      {
+        "claim": "PostgreSQL 17's release notes state that vacuum is no longer silently limited to one gigabyte of memory when maintenance_work_mem or autovacuum_work_mem are higher.",
+        "verified": true,
+        "evidence": "The PostgreSQL 17.0 release notes, General Performance subsection, state this verbatim, including the one-gigabyte limit and both GUCs."
+      },
+      {
+        "claim": "pganalyze reports that the PostgreSQL 17 TIDStore change significantly reduces autovacuum memory consumption and avoids the need for multiple index vacuum phases.",
+        "verified": true,
+        "evidence": "pganalyze directly reports that the PostgreSQL 17 TIDStore change significantly reduces autovacuum memory consumption and avoids multiple index vacuum phases."
+      },
+      {
+        "claim": "PostgreSQL 17 increased the default value of vacuum_buffer_usage_limit to 2MB.",
+        "verified": true,
+        "evidence": "The PostgreSQL 17.0 release notes General Performance list explicitly states the default was increased to 2MB, matching the claimed value."
+      },
+      {
+        "claim": "In PostgreSQL 17, maintenance_work_mem defaults to 64MB.",
+        "verified": true,
+        "evidence": "In the PostgreSQL 17 Resource Consumption documentation, the maintenance_work_mem entry states it defaults to 64 megabytes (64MB), matching the claimed value."
+      },
+      {
+        "claim": "In PostgreSQL 17, autovacuum_work_mem defaults to -1, indicating that the value of maintenance_work_mem should be used instead.",
+        "verified": true,
+        "evidence": "The PostgreSQL 17 documentation entry for autovacuum_work_mem states the default -1 and its meaning exactly as claimed."
+      },
+      {
+        "claim": "PostgreSQL 17's documentation notes that when autovacuum runs, up to autovacuum_max_workers times maintenance_work_mem may be allocated.",
+        "verified": true,
+        "evidence": "This note appears within the maintenance_work_mem entry, so 'this memory' refers to maintenance_work_mem; the 'up to' qualifier and the autovacuum_max_workers multiplier are preserved in the claim."
+      },
+      {
+        "claim": "Percona Community states that the dead-TID store's size is bounded by autovacuum_work_mem, or by maintenance_work_mem for manual VACUUM.",
+        "verified": true,
+        "evidence": "The article explicitly gives autovacuum_work_mem as the bound and maintenance_work_mem for manual VACUUM."
+      },
+      {
+        "claim": "Percona Community states that if vacuum work memory fills before a table is fully scanned, the worker pauses the heap scan, processes accumulated dead tuples through index and heap cleanup, and then resumes, so a single vacuum may involve multiple index passes.",
+        "verified": true,
+        "evidence": "Both the pause/resume behavior and the possibility of multiple index passes are stated directly."
+      },
+      {
+        "claim": "Percona Community reports that PostgreSQL 17's TidStore packs far more dead TIDs into the same memory, making the multi-pass index vacuum case much rarer than in previous versions; thebuild.com likewise says memory is rarely the reason for a second pass on PostgreSQL 17 and later.",
+        "verified": true,
+        "evidence": "Percona Community says the multi-pass case is much rarer under PG17, and The Build separately says memory is rarely the reason for a second pass on 17 and later."
+      }
+    ],
+    "unverified": null,
+    "contradictions": null,
+    "verdicts": [
+      {
+        "id": "c8",
+        "status": "supported",
+        "reason": "The Percona Community article directly states that PostgreSQL 17's TidStore replaced the old sorted ItemPointer array used for dead tuples.",
+        "evidence": [
+          {
+            "source": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+            "quote": "Dead tuples are collected into an in-memory **dead-TID store**, since PG17 a `TidStore`, a compact adaptive-radix-tree keyed by block number that replaced the old sorted `ItemPointer` array and its hard 1 GB cap."
+          }
+        ]
+      },
+      {
+        "id": "c15",
+        "status": "supported",
+        "reason": "The article explicitly gives autovacuum_work_mem as the bound and maintenance_work_mem for manual VACUUM.",
+        "evidence": [
+          {
+            "source": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+            "quote": "Its size is bounded by `autovacuum_work_mem` (default -1, which falls back to `maintenance_work_mem`, default 64MB)."
+          },
+          {
+            "source": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+            "quote": "For manual `VACUUM`, `maintenance_work_mem` is used directly."
+          }
+        ]
+      },
+      {
+        "id": "c16",
+        "status": "supported",
+        "reason": "Both the pause/resume behavior and the possibility of multiple index passes are stated directly.",
+        "evidence": [
+          {
+            "source": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+            "quote": "If the work memory fills up before the table is fully scanned, the worker pauses the heap scan, processes the accumulated dead tuples (index cleanup + heap cleanup), then resumes the heap scan from where it stopped."
+          },
+          {
+            "source": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+            "quote": "This means a single vacuum of a large, heavily updated table may involve multiple passes through the indexes."
+          }
+        ]
+      },
+      {
+        "id": "c17",
+        "status": "supported",
+        "reason": "Percona Community says the multi-pass case is much rarer under PG17, and The Build separately says memory is rarely the reason for a second pass on 17 and later.",
+        "evidence": [
+          {
+            "source": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+            "quote": "(PG17’s `TidStore` packs far more dead TIDs into the same memory, so this multi-pass case is much rarer than it was in previous versions.)"
+          },
+          {
+            "source": "https://thebuild.com/blog/all-your-gucs-in-a-row-maintenance_work_mem/",
+            "quote": "on 17 and later the TIDStore needs so much less that memory is rarely the reason for a second pass anymore."
+          }
+        ]
+      },
+      {
+        "id": "c7",
+        "status": "supported",
+        "reason": "pganalyze identifies the PostgreSQL 17 dead-tuple storage as TIDStore based on adaptive radix trees, and Percona describes it as compact and keyed by block number.",
+        "evidence": [
+          {
+            "source": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+            "quote": "In today’s E109 of “5mins of Postgres” we discuss a recently committed change to the Postgres 17 development branch that introduces an improved dead tuple storage for autovacuum based on adaptive radix trees."
+          },
+          {
+            "source": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+            "quote": "Masahiko added the “TIDStore” based on this radix tree implementation."
+          },
+          {
+            "source": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+            "quote": "Dead tuples are collected into an in-memory **dead-TID store**, since PG17 a `TidStore`, a compact adaptive-radix-tree keyed by block number that replaced the old sorted `ItemPointer` array and its hard 1 GB cap."
+          }
+        ]
+      },
+      {
+        "id": "c10",
+        "status": "supported",
+        "reason": "pganalyze directly reports that the PostgreSQL 17 TIDStore change significantly reduces autovacuum memory consumption and avoids multiple index vacuum phases.",
+        "evidence": [
+          {
+            "source": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+            "quote": "In today’s E109 of “5mins of Postgres” we discuss a recently committed change to the Postgres 17 development branch that introduces an improved dead tuple storage for autovacuum based on adaptive radix trees."
+          },
+          {
+            "source": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+            "quote": "This significantly reduces autovacuum memory consumption and avoids the need for multiple index vacuum phases."
+          },
+          {
+            "source": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+            "quote": "Masahiko added the “TIDStore” based on this radix tree implementation."
+          }
+        ]
+      },
+      {
+        "id": "c1",
+        "status": "supported",
+        "reason": "The PostgreSQL 17 documentation entry for max_connections contains the stated typical default of 100 connections and the kernel-setting qualification determined during initdb.",
+        "evidence": [
+          {
+            "source": "https://www.postgresql.org/docs/17/runtime-config-connection.html",
+            "quote": "Determines the maximum number of concurrent connections to the database server. The default is typically 100 connections, but might be less if your kernel settings will not support it (as determined during initdb)."
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "status": "supported",
+        "reason": "Percona's article explicitly describes a default PostgreSQL 18 instance with shared_buffers = 128MB.",
+        "evidence": [
+          {
+            "source": "https://www.percona.com/blog/pre-calculating-hugepages-for-postgresql/",
+            "quote": "On a default PostgreSQL 18 instance (shared\\_buffers = 128MB) the segment is 149.8 MB and breaks down like this:"
+          }
+        ]
+      },
+      {
+        "id": "c6",
+        "status": "supported",
+        "reason": "The PostgreSQL Global Development Group's PostgreSQL 17 release announcement states the up-to-20x memory reduction exactly as claimed.",
+        "evidence": [
+          {
+            "source": "https://www.postgresql.org/about/news/postgresql-17-released-2936/",
+            "quote": "PostgreSQL 17 introduces a new internal memory structure for vacuum that consumes up to 20x less memory."
+          }
+        ]
+      },
+      {
+        "id": "c5",
+        "status": "supported",
+        "reason": "The PostgreSQL 17.0 release notes Overview section lists exactly this item under new features and enhancements.",
+        "evidence": [
+          {
+            "source": "https://www.postgresql.org/docs/release/17.0/",
+            "quote": "New memory management system for `VACUUM`, which reduces memory consumption and can improve overall vacuuming performance."
+          }
+        ]
+      },
+      {
+        "id": "c9",
+        "status": "supported",
+        "reason": "The PostgreSQL 17.0 release notes, General Performance subsection, state this verbatim, including the one-gigabyte limit and both GUCs.",
+        "evidence": [
+          {
+            "source": "https://www.postgresql.org/docs/release/17.0/",
+            "quote": "Additionally, vacuum is no longer silently limited to one gigabyte of memory when maintenance_work_mem or autovacuum_work_mem are higher."
+          }
+        ]
+      },
+      {
+        "id": "c11",
+        "status": "supported",
+        "reason": "The PostgreSQL 17.0 release notes General Performance list explicitly states the default was increased to 2MB, matching the claimed value.",
+        "evidence": [
+          {
+            "source": "https://www.postgresql.org/docs/release/17.0/",
+            "quote": "Increase default vacuum_buffer_usage_limit to 2MB (Thomas Munro)"
+          }
+        ]
+      },
+      {
+        "id": "c12",
+        "status": "supported",
+        "reason": "In the PostgreSQL 17 Resource Consumption documentation, the maintenance_work_mem entry states it defaults to 64 megabytes (64MB), matching the claimed value.",
+        "evidence": [
+          {
+            "source": "https://www.postgresql.org/docs/17/runtime-config-resource.html",
+            "quote": "It defaults to 64 megabytes (`64MB`)."
+          }
+        ]
+      },
+      {
+        "id": "c13",
+        "status": "supported",
+        "reason": "The PostgreSQL 17 documentation entry for autovacuum_work_mem states the default -1 and its meaning exactly as claimed.",
+        "evidence": [
+          {
+            "source": "https://www.postgresql.org/docs/17/runtime-config-resource.html",
+            "quote": "It defaults to -1, indicating that the value of maintenance_work_mem should be used instead."
+          }
+        ]
+      },
+      {
+        "id": "c14",
+        "status": "supported",
+        "reason": "This note appears within the maintenance_work_mem entry, so 'this memory' refers to maintenance_work_mem; the 'up to' qualifier and the autovacuum_max_workers multiplier are preserved in the claim.",
+        "evidence": [
+          {
+            "source": "https://www.postgresql.org/docs/17/runtime-config-resource.html",
+            "quote": "Note that when autovacuum runs, up to autovacuum_max_workers times this memory may be allocated, so be careful not to set the default value too high."
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "status": "partial",
+        "reason": "The article does say a 'Default Value' of 3 and that PostgreSQL sets aside three connections for superusers by default, but that passage is in the superuser_reserved_connections section, not the max_connections section; the max_connections 'Key Details' list states a Default Value of 100. So the claim is only partly supported as written.",
+        "evidence": [
+          {
+            "source": "https://medium.com/@jramcloud1/postgresql-17-database-administration-mastering-max-connections-and-connection-management-a8c28db60aad",
+            "quote": "The article does not state a Default Value of 3 for max_connections; its max_connections section gives `100`."
+          },
+          {
+            "source": "https://medium.com/@jramcloud1/postgresql-17-database-administration-mastering-max-connections-and-connection-management-a8c28db60aad",
+            "quote": "PostgreSQL sets aside three connections for superusers by default."
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "status": "supported",
+        "reason": "The provided Stack Overflow excerpt, dated March 14, 2023, reports shared_buffers = 128MB as the default and contains no reference to PostgreSQL 17, exactly as the claim (scoped to the available excerpt) describes.",
+        "evidence": [
+          {
+            "source": "https://stackoverflow.com/questions/75732057/shared-buffers-settings-for-postgresql",
+            "quote": "Mar 14, 2023 ... My shared_buffers = 128MB , i.e., the default."
+          }
+        ]
+      }
+    ],
+    "inferences": [
+      {
+        "id": "k1",
+        "follows": true,
+        "reason": "Premise c1 directly states the default is typically 100 connections but might be less if kernel settings will not support it, as determined during initdb, and k1 preserves that condition and scope."
+      },
+      {
+        "id": "k2",
+        "follows": true,
+        "reason": "The premises jointly establish the TIDStore-based VACUUM memory system, its reduced dead-TID memory use, the rarity of repeated index passes, and the removal of the silent 1GB vacuum cap when either work-memory setting is higher."
+      },
+      {
+        "id": "k3",
+        "follows": true,
+        "reason": "The premises state the dead-TID store's bounding settings, the 64MB default for maintenance_work_mem, the -1 fallback default for autovacuum_work_mem, the 2MB default for vacuum_buffer_usage_limit in PostgreSQL 17, and that multiple index passes remain possible when work memory fills."
+      }
+    ]
+  },
+  "citations": [
+    {
+      "query": "PostgreSQL 17 default max_connections shared_buffers",
+      "title": "The \"default\" postgresql.conf - Part 1 - Data Egret",
+      "url": "https://dataegret.com/2026/11/default-postgresql-conf-part-1-connection-settings/",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "dataegret.com",
+      "cited": false
+    },
+    {
+      "query": "PostgreSQL 17 default max_connections shared_buffers",
+      "title": "Medium",
+      "url": "https://medium.com/@jramcloud1/postgresql-17-database-administration-mastering-max-connections-and-connection-management-a8c28db60aad",
+      "confidence": "",
+      "status": "ok",
+      "domain": "medium.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "PostgreSQL 17 vacuum memory management changes",
+      "title": "PostgreSQL 17 | Hacker News",
+      "url": "https://news.ycombinator.com/item?id=41657986",
+      "confidence": "",
+      "status": "ok",
+      "domain": "news.ycombinator.com",
+      "cited": false,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "PostgreSQL 17 TidStore vacuum memory maintenance_work_mem",
+      "title": "PostgreSQL Autovacuum Internals and Benchmark | Percona Community",
+      "url": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "percona.community",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "PostgreSQL 17 TidStore vacuum memory maintenance_work_mem",
+      "title": "Waiting for Postgres 17: Faster VACUUM with Adaptive Radix Trees",
+      "url": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "confidence": "",
+      "status": "ok",
+      "domain": "pganalyze.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "PostgreSQL 17 default max_connections shared_buffers",
+      "title": "shared_buffers settings for PostgreSQL - Stack Overflow",
+      "url": "https://stackoverflow.com/questions/75732057/shared-buffers-settings-for-postgresql",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "stackoverflow.com",
+      "cited": true
+    },
+    {
+      "query": "PostgreSQL 17 TidStore vacuum memory maintenance_work_mem",
+      "title": "All Your GUCs in a Row: maintenance_work_mem — The Build",
+      "url": "https://thebuild.com/blog/all-your-gucs-in-a-row-maintenance_work_mem/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "thebuild.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "PostgreSQL 17 default max_connections shared_buffers",
+      "title": "Pre-Calculating HugePages for PostgreSQL - Percona",
+      "url": "https://www.percona.com/blog/pre-calculating-hugepages-for-postgresql/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.percona.com",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "PostgreSQL 17 vacuum memory management changes",
+      "title": "PostgreSQL: PostgreSQL 17 Released!",
+      "url": "https://www.postgresql.org/about/news/postgresql-17-released-2936/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.postgresql.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "site:postgresql.org/docs/17 max_connections shared_buffers default",
+      "title": "PostgreSQL: Documentation: 17: 19.3. Connections and Authentication",
+      "url": "https://www.postgresql.org/docs/17/runtime-config-connection.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.postgresql.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "Find the documented defaults and behavior of shared_buffers, maintenance_work_mem, autovacuum_work_mem, and vacuum_buffer_usage_limit, especially how they govern VACUUM memory use in PostgreSQL 17.",
+      "title": "PostgreSQL: Documentation: 17: 19.4. Resource Consumption",
+      "url": "https://www.postgresql.org/docs/17/runtime-config-resource.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.postgresql.org",
+      "cited": true,
+      "reader": "direct/3"
+    },
+    {
+      "query": "PostgreSQL 17 vacuum memory management changes",
+      "title": "PostgreSQL: Release Notes",
+      "url": "https://www.postgresql.org/docs/release/17.0/",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.postgresql.org",
+      "cited": true,
+      "reader": "firecrawl"
+    },
+    {
+      "query": "PostgreSQL 17 vacuum memory management changes",
+      "title": "How PostgreSQL 17 optimized VACUUM operations - YouTube",
+      "url": "https://www.youtube.com/watch?v=i12uM6w-F9A",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "www.youtube.com",
+      "cited": false
+    }
+  ],
+  "source_clusters": {
+    "claims": [
+      {
+        "id": "c1",
+        "count": 1,
+        "clusters": [
+          "postgresql.org"
+        ]
+      },
+      {
+        "id": "c2",
+        "count": 1,
+        "clusters": [
+          "medium.com/@jramcloud1"
+        ]
+      },
+      {
+        "id": "c3",
+        "count": 1,
+        "clusters": [
+          "percona.com"
+        ]
+      },
+      {
+        "id": "c4",
+        "count": 1,
+        "clusters": [
+          "stackoverflow.com"
+        ]
+      },
+      {
+        "id": "c5",
+        "count": 1,
+        "clusters": [
+          "postgresql.org"
+        ]
+      },
+      {
+        "id": "c6",
+        "count": 1,
+        "clusters": [
+          "postgresql.org"
+        ]
+      },
+      {
+        "id": "c7",
+        "count": 2,
+        "clusters": [
+          "pganalyze.com",
+          "percona.community"
+        ]
+      },
+      {
+        "id": "c8",
+        "count": 1,
+        "clusters": [
+          "percona.community"
+        ]
+      },
+      {
+        "id": "c9",
+        "count": 1,
+        "clusters": [
+          "postgresql.org"
+        ]
+      },
+      {
+        "id": "c10",
+        "count": 1,
+        "clusters": [
+          "pganalyze.com"
+        ]
+      },
+      {
+        "id": "c11",
+        "count": 1,
+        "clusters": [
+          "postgresql.org"
+        ]
+      },
+      {
+        "id": "c12",
+        "count": 1,
+        "clusters": [
+          "postgresql.org"
+        ]
+      },
+      {
+        "id": "c13",
+        "count": 1,
+        "clusters": [
+          "postgresql.org"
+        ]
+      },
+      {
+        "id": "c14",
+        "count": 1,
+        "clusters": [
+          "postgresql.org"
+        ]
+      },
+      {
+        "id": "c15",
+        "count": 1,
+        "clusters": [
+          "percona.community"
+        ]
+      },
+      {
+        "id": "c16",
+        "count": 1,
+        "clusters": [
+          "percona.community"
+        ]
+      },
+      {
+        "id": "c17",
+        "count": 2,
+        "clusters": [
+          "percona.community",
+          "thebuild.com"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "k1",
+        "count": 1,
+        "clusters": [
+          "postgresql.org"
+        ]
+      },
+      {
+        "id": "k2",
+        "count": 4,
+        "clusters": [
+          "postgresql.org",
+          "pganalyze.com",
+          "percona.community",
+          "thebuild.com"
+        ]
+      },
+      {
+        "id": "k3",
+        "count": 2,
+        "clusters": [
+          "percona.community",
+          "postgresql.org"
+        ]
+      }
+    ]
+  },
+  "passages": [
+    {
+      "verdict": 0,
+      "page": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+      "quote": "Dead tuples are collected into an in-memory **dead-TID store**, since PG17 a `TidStore`, a compact adaptive-radix-tree keyed by block number that replaced the old sorted `ItemPointer` array and its hard 1 GB cap.",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+      "quote": "Its size is bounded by `autovacuum_work_mem` (default -1, which falls back to `maintenance_work_mem`, default 64MB).",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+      "quote": "For manual `VACUUM`, `maintenance_work_mem` is used directly.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+      "quote": "If the work memory fills up before the table is fully scanned, the worker pauses the heap scan, processes the accumulated dead tuples (index cleanup + heap cleanup), then resumes the heap scan from where it stopped.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+      "quote": "This means a single vacuum of a large, heavily updated table may involve multiple passes through the indexes.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+      "quote": "(PG17’s `TidStore` packs far more dead TIDs into the same memory, so this multi-pass case is much rarer than it was in previous versions.)",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://thebuild.com/blog/all-your-gucs-in-a-row-maintenance_work_mem/",
+      "quote": "on 17 and later the TIDStore needs so much less that memory is rarely the reason for a second pass anymore.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "quote": "In today’s E109 of “5mins of Postgres” we discuss a recently committed change to the Postgres 17 development branch that introduces an improved dead tuple storage for autovacuum based on adaptive radix trees.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "quote": "Masahiko added the “TIDStore” based on this radix tree implementation.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+      "quote": "Dead tuples are collected into an in-memory **dead-TID store**, since PG17 a `TidStore`, a compact adaptive-radix-tree keyed by block number that replaced the old sorted `ItemPointer` array and its hard 1 GB cap.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "quote": "In today’s E109 of “5mins of Postgres” we discuss a recently committed change to the Postgres 17 development branch that introduces an improved dead tuple storage for autovacuum based on adaptive radix trees.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "quote": "This significantly reduces autovacuum memory consumption and avoids the need for multiple index vacuum phases.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "quote": "Masahiko added the “TIDStore” based on this radix tree implementation.",
+      "located": true
+    },
+    {
+      "verdict": 6,
+      "page": "https://www.postgresql.org/docs/17/runtime-config-connection.html",
+      "quote": "Determines the maximum number of concurrent connections to the database server. The default is typically 100 connections, but might be less if your kernel settings will not support it (as determined during initdb).",
+      "located": true
+    },
+    {
+      "verdict": 7,
+      "page": "https://www.percona.com/blog/pre-calculating-hugepages-for-postgresql/",
+      "quote": "On a default PostgreSQL 18 instance (shared\\_buffers = 128MB) the segment is 149.8 MB and breaks down like this:",
+      "located": true
+    },
+    {
+      "verdict": 8,
+      "page": "https://www.postgresql.org/about/news/postgresql-17-released-2936/",
+      "quote": "PostgreSQL 17 introduces a new internal memory structure for vacuum that consumes up to 20x less memory.",
+      "located": true
+    },
+    {
+      "verdict": 9,
+      "page": "https://www.postgresql.org/docs/release/17.0/",
+      "quote": "New memory management system for `VACUUM`, which reduces memory consumption and can improve overall vacuuming performance.",
+      "located": true
+    },
+    {
+      "verdict": 10,
+      "page": "https://www.postgresql.org/docs/release/17.0/",
+      "quote": "Additionally, vacuum is no longer silently limited to one gigabyte of memory when maintenance_work_mem or autovacuum_work_mem are higher.",
+      "located": true
+    },
+    {
+      "verdict": 11,
+      "page": "https://www.postgresql.org/docs/release/17.0/",
+      "quote": "Increase default vacuum_buffer_usage_limit to 2MB (Thomas Munro)",
+      "located": true
+    },
+    {
+      "verdict": 12,
+      "page": "https://www.postgresql.org/docs/17/runtime-config-resource.html",
+      "quote": "It defaults to 64 megabytes (`64MB`).",
+      "located": true
+    },
+    {
+      "verdict": 13,
+      "page": "https://www.postgresql.org/docs/17/runtime-config-resource.html",
+      "quote": "It defaults to -1, indicating that the value of maintenance_work_mem should be used instead.",
+      "located": true
+    },
+    {
+      "verdict": 14,
+      "page": "https://www.postgresql.org/docs/17/runtime-config-resource.html",
+      "quote": "Note that when autovacuum runs, up to autovacuum_max_workers times this memory may be allocated, so be careful not to set the default value too high.",
+      "located": true
+    },
+    {
+      "verdict": 15,
+      "page": "https://medium.com/@jramcloud1/postgresql-17-database-administration-mastering-max-connections-and-connection-management-a8c28db60aad",
+      "quote": "The article does not state a Default Value of 3 for max_connections; its max_connections section gives `100`.",
+      "located": false
+    },
+    {
+      "verdict": 15,
+      "page": "https://medium.com/@jramcloud1/postgresql-17-database-administration-mastering-max-connections-and-connection-management-a8c28db60aad",
+      "quote": "PostgreSQL sets aside three connections for superusers by default.",
+      "located": true
+    },
+    {
+      "verdict": 16,
+      "page": "https://stackoverflow.com/questions/75732057/shared-buffers-settings-for-postgresql",
+      "quote": "Mar 14, 2023 ... My shared_buffers = 128MB , i.e., the default.",
+      "located": true
+    }
+  ],
+  "sub_agent_notes": [
+    {
+      "sub_id": "2",
+      "sub_name": "Vacuum Memory Management Changes",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "1",
+      "sub_name": "Connection and Buffer Defaults",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f3",
+      "sub_name": "Vacuum memory settings",
+      "state": "done",
+      "sources": 1,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f1",
+      "sub_name": "PostgreSQL 17 defaults",
+      "state": "done",
+      "sources": 1,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f2",
+      "sub_name": "Vacuum memory mechanism",
+      "state": "done",
+      "sources": 3,
+      "progress": 100,
+      "last_line": "complete"
+    }
+  ],
+  "stages": [
+    {
+      "name": "Plan",
+      "wall_ms": 37819,
+      "model_calls": 1,
+      "attempts": 2,
+      "retries": 1,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 36735,
+      "input_tokens": 1959,
+      "output_tokens": 1209,
+      "reasoning_tokens": 981,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00016008,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Research",
+      "wall_ms": 25565,
+      "model_calls": 0,
+      "attempts": 0,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "wasted_tokens": 0,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0
+    },
+    {
+      "name": "Follow-ups",
+      "wall_ms": 46980,
+      "model_calls": 2,
+      "attempts": 3,
+      "retries": 1,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 41048,
+      "input_tokens": 13959,
+      "output_tokens": 1306,
+      "reasoning_tokens": 1027,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00040978000000000005,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Analyze",
+      "wall_ms": 69485,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 69476,
+      "input_tokens": 17406,
+      "output_tokens": 17057,
+      "reasoning_tokens": 13179,
+      "cached_tokens": 3456,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00205382,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Fact-Check",
+      "wall_ms": 37276,
+      "model_calls": 4,
+      "attempts": 4,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 80321,
+      "input_tokens": 37503,
+      "output_tokens": 20422,
+      "reasoning_tokens": 17478,
+      "cached_tokens": 4096,
+      "wasted_tokens": 0,
+      "cost_usd": 0.0027922600000000004,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Summarize",
+      "wall_ms": 21052,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 20830,
+      "input_tokens": 15873,
+      "output_tokens": 5350,
+      "reasoning_tokens": 3595,
+      "wasted_tokens": 0,
+      "cost_usd": 0.00085246,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    }
+  ],
+  "timeline": [
+    {
+      "type": "plan",
+      "time": "2026-12-28T00:56:46.836811766-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Plan",
+      "detail": "Planning research scope",
+      "time": "2026-12-28T00:56:46.836857343-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Running sub-agents",
+      "time": "2026-12-28T00:56:46.836857854-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:46.836891367-03:00",
+      "sub_id": "2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:46.83689833-03:00",
+      "sub_id": "2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:46.83691383-03:00",
+      "query": "PostgreSQL 17 vacuum memory management changes",
+      "terms": [
+        "PostgreSQL 17",
+        "VACUUM",
+        "TidStore",
+        "maintenance_work_mem",
+        "vacuum memory"
+      ],
+      "sub_id": "2",
+      "line": "Searching: PostgreSQL 17 vacuum memory management changes"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:46.83700473-03:00",
+      "sub_id": "1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:46.837022503-03:00",
+      "sub_id": "1",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:46.837045146-03:00",
+      "query": "PostgreSQL 17 default max_connections shared_buffers",
+      "terms": [
+        "PostgreSQL 17",
+        "max_connections",
+        "shared_buffers",
+        "postgresql.conf"
+      ],
+      "sub_id": "1",
+      "line": "Searching: PostgreSQL 17 default max_connections shared_buffers"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T00:56:49.84504505-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:49.845126655-03:00",
+      "url": "https://www.postgresql.org/about/news/postgresql-17-released-2936/",
+      "sub_id": "2",
+      "line": "read www.postgresql.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:49.845141914-03:00",
+      "url": "https://www.youtube.com/watch?v=i12uM6w-F9A",
+      "sub_id": "2",
+      "line": "read www.youtube.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:49.84516057-03:00",
+      "url": "https://www.postgresql.org/docs/release/17.0/",
+      "sub_id": "2",
+      "line": "read www.postgresql.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:49.845200511-03:00",
+      "url": "https://news.ycombinator.com/item?id=41657986",
+      "sub_id": "2",
+      "line": "read news.ycombinator.com"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T00:56:49.852276092-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:49.852457365-03:00",
+      "url": "https://stackoverflow.com/questions/75732057/shared-buffers-settings-for-postgresql",
+      "sub_id": "1",
+      "line": "read stackoverflow.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:49.852487222-03:00",
+      "url": "https://medium.com/@jramcloud1/postgresql-17-database-administration-mastering-max-connections-and-connection-management-a8c28db60aad",
+      "sub_id": "1",
+      "line": "read medium.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:49.852490904-03:00",
+      "url": "https://www.percona.com/blog/pre-calculating-hugepages-for-postgresql/",
+      "sub_id": "1",
+      "line": "read www.percona.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:49.852523586-03:00",
+      "url": "https://dataegret.com/2026/11/default-postgresql-conf-part-1-connection-settings/",
+      "sub_id": "1",
+      "line": "read dataegret.com"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:54.908274816-03:00",
+      "url": "https://www.postgresql.org/docs/release/17.0/",
+      "sub_id": "2",
+      "line": "✓ www.postgresql.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:54.908278473-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PostgreSQL: Release Notes",
+      "time": "2026-12-28T00:56:54.908278603-03:00",
+      "url": "https://www.postgresql.org/docs/release/17.0/",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:54.908278794-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:54.908279525-03:00",
+      "url": "https://www.youtube.com/watch?v=i12uM6w-F9A",
+      "sub_id": "2",
+      "line": "! www.youtube.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:54.908280056-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "How PostgreSQL 17 optimized VACUUM operations - YouTube",
+      "time": "2026-12-28T00:56:54.908280146-03:00",
+      "url": "https://www.youtube.com/watch?v=i12uM6w-F9A",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:54.908280227-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:54.908280647-03:00",
+      "url": "https://news.ycombinator.com/item?id=41657986",
+      "sub_id": "2",
+      "line": "✓ news.ycombinator.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:54.908281208-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PostgreSQL 17 | Hacker News",
+      "time": "2026-12-28T00:56:54.908281289-03:00",
+      "url": "https://news.ycombinator.com/item?id=41657986",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:54.908281369-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:54.908281779-03:00",
+      "url": "https://www.postgresql.org/about/news/postgresql-17-released-2936/",
+      "sub_id": "2",
+      "line": "✓ www.postgresql.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:54.908282671-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PostgreSQL: PostgreSQL 17 Released!",
+      "time": "2026-12-28T00:56:54.908282751-03:00",
+      "url": "https://www.postgresql.org/about/news/postgresql-17-released-2936/",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:54.908282831-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:56:54.908284054-03:00",
+      "sub_id": "2",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:12.399416805-03:00",
+      "url": "https://www.percona.com/blog/pre-calculating-hugepages-for-postgresql/",
+      "sub_id": "1",
+      "line": "✓ www.percona.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:12.399420392-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Pre-Calculating HugePages for PostgreSQL - Percona",
+      "time": "2026-12-28T00:57:12.399426223-03:00",
+      "url": "https://www.percona.com/blog/pre-calculating-hugepages-for-postgresql/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:12.399426343-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:12.399429178-03:00",
+      "url": "https://medium.com/@jramcloud1/postgresql-17-database-administration-mastering-max-connections-and-connection-management-a8c28db60aad",
+      "sub_id": "1",
+      "line": "✓ medium.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:12.399430241-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Medium",
+      "time": "2026-12-28T00:57:12.399430331-03:00",
+      "url": "https://medium.com/@jramcloud1/postgresql-17-database-administration-mastering-max-connections-and-connection-management-a8c28db60aad",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:12.399430421-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:12.399431082-03:00",
+      "url": "https://dataegret.com/2026/11/default-postgresql-conf-part-1-connection-settings/",
+      "sub_id": "1",
+      "line": "! dataegret.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:12.399431573-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "The \"default\" postgresql.conf - Part 1 - Data Egret",
+      "time": "2026-12-28T00:57:12.399431653-03:00",
+      "url": "https://dataegret.com/2026/11/default-postgresql-conf-part-1-connection-settings/",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:12.399431733-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:12.399432274-03:00",
+      "url": "https://stackoverflow.com/questions/75732057/shared-buffers-settings-for-postgresql",
+      "sub_id": "1",
+      "line": "! stackoverflow.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:12.399432775-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "shared_buffers settings for PostgreSQL - Stack Overflow",
+      "time": "2026-12-28T00:57:12.399432876-03:00",
+      "url": "https://stackoverflow.com/questions/75732057/shared-buffers-settings-for-postgresql",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:12.399432956-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:12.399434108-03:00",
+      "sub_id": "1",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Finding what the evidence leaves open",
+      "time": "2026-12-28T00:57:12.402697581-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Following up 3 open questions",
+      "time": "2026-12-28T00:57:49.239702469-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:49.239762062-03:00",
+      "sub_id": "f3",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:49.239800514-03:00",
+      "sub_id": "f1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:49.239805405-03:00",
+      "sub_id": "f3",
+      "line": "reading www.postgresql.org"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:49.239821143-03:00",
+      "sub_id": "f1",
+      "line": "starting"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:49.239828729-03:00",
+      "sub_id": "f2",
+      "line": "queued"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:49.239838025-03:00",
+      "query": "site:postgresql.org/docs/17 max_connections shared_buffers default",
+      "sub_id": "f1",
+      "line": "Searching: site:postgresql.org/docs/17 max_connections shared_buffers default"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:49.239838648-03:00",
+      "sub_id": "f2",
+      "line": "starting"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:49.23984004-03:00",
+      "url": "https://www.postgresql.org/docs/17/runtime-config-resource.html",
+      "sub_id": "f3",
+      "line": "read www.postgresql.org"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "follow_up reading www.postgresql.org",
+      "time": "2026-12-28T00:57:49.239844699-03:00",
+      "sub_id": "f3"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:49.23985024-03:00",
+      "query": "PostgreSQL 17 TidStore vacuum memory maintenance_work_mem",
+      "sub_id": "f2",
+      "line": "Searching: PostgreSQL 17 TidStore vacuum memory maintenance_work_mem"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:50.435308344-03:00",
+      "url": "https://www.postgresql.org/docs/17/runtime-config-resource.html",
+      "sub_id": "f3",
+      "line": "✓ www.postgresql.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:50.435325316-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PostgreSQL: Documentation: 17: 19.4. Resource Consumption",
+      "time": "2026-12-28T00:57:50.435325717-03:00",
+      "url": "https://www.postgresql.org/docs/17/runtime-config-resource.html",
+      "sub_id": "f3"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:50.435325948-03:00",
+      "sub_id": "f3",
+      "line": "complete"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   unavailable · model suggesting URLs to fetch",
+      "time": "2026-12-28T00:57:52.246784781-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:52.246872317-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — waiting for the model to start (0s)"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "searxng   10 results from localhost:8888",
+      "time": "2026-12-28T00:57:52.253336863-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:52.253390074-03:00",
+      "url": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+      "sub_id": "f2",
+      "line": "read percona.community"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:52.253456471-03:00",
+      "url": "https://thebuild.com/blog/all-your-gucs-in-a-row-maintenance_work_mem/",
+      "sub_id": "f2",
+      "line": "read thebuild.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:52.253507288-03:00",
+      "url": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "sub_id": "f2",
+      "line": "read pganalyze.com"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:53.247672825-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — waiting for the model to start (1s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:54.498041455-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — waiting for the model to start (2s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:55.498121716-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — waiting for the model to start (3s)"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:56.19409404-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — thinking · 0:03"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "The",
+      "time": "2026-12-28T00:57:56.194096816-03:00",
+      "sub_id": "f1",
+      "part": "PostgreSQL 17 defaults"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:56.616344944-03:00",
+      "sub_id": "f1",
+      "line": "suggesting URLs — 0 URLs · 0:04"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " user asks for site:postgresql.org/docs/17 max_connections shared_buffers default. We need to return JSON with findings, pages on postgresql.org docs 17 only. Likely pages: \"Connections and Authentication\" (runtime config connections) documenting max_connections default 100, and \"Resource Configuration - Memory\" documenting shared_buffers default 128MB. URLs:\n\nhttps://www.postgresql.org/docs/17/runtime-config-connection.html\nhttps://www.postgresql.org/docs/17/runtime-config-resource.html\n\nMaybe also \"Server Configuration\" chapter. Up to three. Give two.",
+      "time": "2026-12-28T00:57:56.968166619-03:00",
+      "sub_id": "f1",
+      "part": "PostgreSQL 17 defaults"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "model     suggested 1 URL",
+      "time": "2026-12-28T00:57:56.968278512-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:56.968316534-03:00",
+      "url": "https://www.postgresql.org/docs/17/runtime-config-connection.html",
+      "sub_id": "f1",
+      "line": "read www.postgresql.org"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:59.073307285-03:00",
+      "url": "https://www.postgresql.org/docs/17/runtime-config-resource.html",
+      "sub_id": "f1",
+      "line": "= www.postgresql.org already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:59.073322043-03:00",
+      "url": "https://www.postgresql.org/docs/17/runtime-config-connection.html",
+      "sub_id": "f1",
+      "line": "✓ www.postgresql.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:59.073326161-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PostgreSQL: Documentation: 17: 19.3. Connections and Authentication",
+      "time": "2026-12-28T00:57:59.073326472-03:00",
+      "url": "https://www.postgresql.org/docs/17/runtime-config-connection.html",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:59.073326652-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:59.073328235-03:00",
+      "sub_id": "f1",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:59.383196068-03:00",
+      "url": "https://thebuild.com/blog/all-your-gucs-in-a-row-maintenance_work_mem/",
+      "sub_id": "f2",
+      "line": "✓ thebuild.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:59.383200447-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "All Your GUCs in a Row: maintenance_work_mem — The Build",
+      "time": "2026-12-28T00:57:59.383200948-03:00",
+      "url": "https://thebuild.com/blog/all-your-gucs-in-a-row-maintenance_work_mem/",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:59.383201058-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:59.383202761-03:00",
+      "url": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "sub_id": "f2",
+      "line": "✓ pganalyze.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:59.383209804-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Waiting for Postgres 17: Faster VACUUM with Adaptive Radix Trees",
+      "time": "2026-12-28T00:57:59.383210055-03:00",
+      "url": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:59.383210325-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:59.383211137-03:00",
+      "url": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+      "sub_id": "f2",
+      "line": "✓ percona.community 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:59.383212059-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PostgreSQL Autovacuum Internals and Benchmark | Percona Community",
+      "time": "2026-12-28T00:57:59.383212139-03:00",
+      "url": "https://percona.community/blog/2026/07/01/postgresql-autovacuum-internals-benchmark/",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:59.38321264-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-28T00:57:59.383214914-03:00",
+      "sub_id": "f2",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Analyze",
+      "detail": "Synthesizing findings into an answer",
+      "time": "2026-12-28T00:57:59.383294896-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "17 claims, 0 recommendations, 3 conclusions, confidence medium; 4 gaps left open",
+      "time": "2026-12-28T00:59:08.868370332-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Verifying claims against sources",
+      "time": "2026-12-28T00:59:08.868372096-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "checking 17 claims and 3 recommendations and conclusions in 4 calls at once",
+      "time": "2026-12-28T00:59:08.949154478-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:59:08.949155841-03:00",
+      "part": "claims c8-c6",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 9
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:59:08.949156301-03:00",
+      "part": "claims c5-c4",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 8
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:59:08.949156372-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 17
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:59:08.949156462-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:59:12.766076825-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "done",
+        "judged": 3,
+        "asked": 3
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:59:25.565097265-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "done",
+        "asked": 17
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:59:31.753120651-03:00",
+      "part": "claims c5-c4",
+      "call": {
+        "state": "done",
+        "judged": 8,
+        "asked": 8
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-28T00:59:46.03678655-03:00",
+      "part": "claims c8-c6",
+      "call": {
+        "state": "done",
+        "judged": 9,
+        "asked": 9
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "16 of 17 claims supported (0 with no located quote); 3 of 3 recommendations and conclusions approved",
+      "time": "2026-12-28T00:59:46.13866563-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Summarize",
+      "detail": "Writing the report",
+      "time": "2026-12-28T00:59:46.138673124-03:00"
+    },
+    {
+      "type": "report",
+      "phase": "Report",
+      "detail": "Research complete",
+      "time": "2026-12-28T01:00:07.201715212-03:00"
+    }
+  ]
+}
