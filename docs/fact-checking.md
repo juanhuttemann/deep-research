@@ -89,8 +89,8 @@ the model cannot override:
    parallel calls check whether each conclusion and recommendation follows
    from the claims it cites. Alongside each cited claim, the check sees
    length-capped passages from the analyzer's page references to clarify what
-   a phrase refers to (without adding new findings), plus a first-name quote
-   from the fetched pages when a conclusion uses a first name its cited claims
+   a phrase refers to (without adding new findings), plus a quote of the name
+   from the fetched pages when a conclusion uses a full name its cited claims
    leave out. Code approves a statement only when every cited claim is
    `supported` and the check confirms it follows.
 5. **Missing-premise recovery, one repair pass, and conditional re-check.**

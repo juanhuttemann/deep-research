@@ -9,6 +9,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - `drsh doctor --only model` checks the model alone, and the context of a local server, without a search, a page read or model tokens. Broken search settings or a locked search key do not stop it.
 - A question typed without `-p`, such as `drsh "your question"`, still starts no run, but the error now says how to ask it: `drsh -p "your question"`.
 - When no passage of a long page matches the search that found it, the check of a conclusion now gets the passage each claim was taken from, instead of often only the page's heading.
+- The check of a conclusion that names a person by full name is now shown where a source gives that name even when the cited claims contain the first name as another word, such as the month in "May Smith".
 
 ## [0.90.0] - 2026-12-28
 

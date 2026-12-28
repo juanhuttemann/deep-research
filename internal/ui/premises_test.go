@@ -177,6 +177,74 @@ func TestNameNotes(t *testing.T) {
 	}
 }
 
+// The month in "published in May" counted as the first name of May Smith, so
+// the check was not told that another source gives the author's full name.
+func TestNameNoteIsNotSuppressedByTheWordAlone(t *testing.T) {
+	const author = "May Smith, author of the review."
+	for _, tc := range []struct {
+		name, claim, page, statement string
+		want                         bool
+	}{
+		{"a month", "Smith's review was published in May.", "Smith published the review in May.", "May Smith's review was published in May.", true},
+		{"another person", "Smith's review answers May Okafor.", "Smith answers Okafor.", "May Smith's review answers Okafor.", true},
+		{"an ordinary word", "Smith's review may be revised.", "Smith may revise it.", "May Smith's review may be revised.", true},
+		{"only in the passage", "Smith's review is out.", "Smith thanks May Okafor.", "May Smith's review is out.", true},
+		{"full name in the premise", "May Smith's review is out.", "Smith's review is out.", "May Smith's review is out.", false},
+		{"full name in its passage", "Smith's review is out.", "The review by May K. Smith is out.", "May Smith's review is out.", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			findings := []agent.Finding{
+				{URL: "https://a.example", Status: "ok", Content: tc.page},
+				{URL: "https://b.example", Status: "ok", Content: author}}
+			a := &agent.Analysis{
+				Claims: []agent.Claim{
+					{ID: "c1", Text: tc.claim, Refs: []string{"1.1"}, Sources: []string{"https://a.example"}},
+					{ID: "c2", Text: "The review names its author.", Refs: []string{"2.1"}, Sources: []string{"https://b.example"}}},
+				Conclusions: []agent.Recommendation{{Statement: tc.statement, Claims: []string{"c1"}}}}
+			p := packet(t, inferencePrompts(a, findings, true), "k1")
+			note := "[name note: the name May Smith is stated in the run, by a source passage of c2: \"" + author + "\"]"
+			if got := strings.Contains(p, note); got != tc.want {
+				t.Errorf("name note given: %v, want %v\n%s", got, tc.want, p)
+			}
+			if !tc.want && strings.Contains(p, "name note") {
+				t.Errorf("a redundant note:\n%s", p)
+			}
+		})
+	}
+}
+
+// The re-check of a revision reads the same names from the located quotes.
+func TestRevisionNameNoteIsNotSuppressedByTheWordAlone(t *testing.T) {
+	a := &agent.Analysis{Claims: []agent.Claim{
+		{ID: "c1", Text: "Smith's review was published in May.", Status: statusSupported},
+		{ID: "c2", Text: "May Smith wrote the review.", Status: statusSupported}},
+		Conclusions: []agent.Recommendation{{Statement: "May Smith's review was published in May.", Claims: []string{"c1"}}}}
+	fc := &agent.FactCheckResult{Verdicts: []agent.Verdict{verdict("c1", "supported", "1", "Smith published it in May")}}
+	if p := inferencePrompt(a, []string{"k1"}, locatedQuotes(a, fc)); !strings.Contains(p, "the name May Smith is stated in the run, by supported claim c2") {
+		t.Errorf("the re-check has no name note:\n%s", p)
+	}
+}
+
+// A first name can be spelled like a preposition or a conjunction, such as On
+// or Or: that word in the cited claim hid the note on who the person is.
+func TestAFunctionWordCanBeAFirstName(t *testing.T) {
+	for _, first := range []string{"On", "Or", "In", "An", "Will", "Thế"} {
+		author := first + " Okafor, author of the review."
+		findings := []agent.Finding{
+			{URL: "https://a.example", Status: "ok", Content: "Okafor wrote the review."},
+			{URL: "https://b.example", Status: "ok", Content: author}}
+		a := &agent.Analysis{
+			Claims: []agent.Claim{
+				{ID: "c1", Text: "Okafor wrote " + strings.ToLower(first) + " the review.", Refs: []string{"1.1"}, Sources: []string{"https://a.example"}},
+				{ID: "c2", Text: "The review names its author.", Refs: []string{"2.1"}, Sources: []string{"https://b.example"}}},
+			Conclusions: []agent.Recommendation{{Statement: first + " Okafor wrote the review.", Claims: []string{"c1"}}}}
+		p := packet(t, inferencePrompts(a, findings, true), "k1")
+		if note := "[name note: the name " + first + " Okafor is stated in the run, by a source passage of c2: \"" + author + "\"]"; !strings.Contains(p, note) {
+			t.Errorf("%s: no name note:\n%s", first, p)
+		}
+	}
+}
+
 // recheckAssistant answers the repair pass with revision and its check with
 // follows, keeping the prompt the revision was checked with.
 type recheckAssistant struct {

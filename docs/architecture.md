@@ -146,7 +146,9 @@ eight independent calls that run at once (`ui/factcheck.go`, `MaxCheckCalls`):
 up to four judging claims against cited excerpts, one cross-source
 contradiction sweep over uncited excerpts, and up to three judging whether
 each conclusion and recommendation follows from its cited claims (with
-clarifying passages from `refs` and first-name lookups in `ui/premises.go`).
+clarifying passages from `refs` and name lookups in `ui/premises.go`: a full
+name that neither those claims nor their passages state is looked up in the
+rest of the run, even where they contain the first name as another word).
 
 Code then enforces rules the model cannot override (`govern` in
 `ui/decision.go`): missing or duplicate verdicts become `insufficient`,

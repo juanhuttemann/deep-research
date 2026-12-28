@@ -144,7 +144,7 @@ func (s premiseSources) of(claims []string) []passage {
 }
 
 // writeUnitSources adds to a unit's packet the passages of its premises and
-// where the run states a first name none of them does.
+// where the run states a full name none of them does.
 func writeUnitSources(sb *strings.Builder, r *agent.Recommendation, byID map[string]agent.Claim, src premiseSources) {
 	var stated []string
 	for _, id := range r.Claims {
@@ -160,9 +160,13 @@ func writeUnitSources(sb *strings.Builder, r *agent.Recommendation, byID map[str
 	}
 }
 
-// nameNotes says, for each first name in text that nothing in stated gives,
-// where the run states it before the same surname. A conclusion was blocked
-// for a first name the run's own source gives, in a claim it did not cite.
+// nameNotes says, for each full name in text that nothing in stated gives,
+// where the run states it. A conclusion was blocked for a first name the
+// run's own source gives, in a claim it did not cite. Only the full name
+// settles who is meant: a premise that has the first name's word elsewhere, as
+// a month or another person, does not. Words such as "on" and "or" get no
+// exception, as On and Or are first names too: a sentence opening "In Kenya"
+// may get a note it does not need, which costs less than a missing one.
 // Only a word before a name already stated counts: one after it ("Alpha Pro"
 // for "Alpha") names something else.
 func (s premiseSources) nameNotes(text string, stated []string) []string {
@@ -174,7 +178,7 @@ func (s premiseSources) nameNotes(text string, stated []string) []string {
 	}
 	var out []string
 	for _, n := range fullNames(nameWords(text)) {
-		if known[n.first.key] || !known[n.last.key] {
+		if !known[n.last.key] || slices.ContainsFunc(stated, func(t string) bool { return nameIn(t, n) != "" }) {
 			continue
 		}
 		if where := s.stating(n); where != "" {
