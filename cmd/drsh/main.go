@@ -25,7 +25,7 @@ func main() {
 	// SIGINT or SIGTERM with a done line (see cli.TopLevel), and then the
 	// process ends by that signal, before an error could exit 1 instead.
 	ctx := cli.TopLevel(context.Background())
-	err := root.ExecuteContext(ctx)
+	err := cli.Execute(ctx, root, os.Args[1:])
 	// Before either exit below: neither runs a defer.
 	ui.RestoreConsole()
 	cli.ExitBySignal(ctx)

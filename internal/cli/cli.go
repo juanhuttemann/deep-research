@@ -204,6 +204,24 @@ func New(load func() (Deps, error)) *cobra.Command {
 	return root
 }
 
+// Execute runs root on args. Cobra reads a question typed without -p as a
+// command it does not know, so that refusal is followed by where a question
+// goes. It is said after cobra's own error, not through root.Args: that is
+// checked only once the flags parse, and "drsh docter --only model" would
+// fail on the flag and lose cobra's suggestion.
+func Execute(ctx context.Context, root *cobra.Command, args []string) error {
+	root.SetArgs(args)
+	err := root.ExecuteContext(ctx)
+	if err == nil {
+		return nil
+	}
+	// Find fails only on a word at the root that names no command.
+	if _, _, unknown := root.Find(args); unknown != nil {
+		root.PrintErrln(`To ask a question, put it in quotes after -p: drsh -p "your question"`)
+	}
+	return err
+}
+
 // Cobra checks flag groups after PreRunE, before RunE can write a done event.
 func validateResearchFlags(cmd *cobra.Command, _ []string) error {
 	jsonl, _ := cmd.Flags().GetBool("jsonl")

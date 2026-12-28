@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -56,6 +57,52 @@ func TestCommandsWithoutArgumentsRefuseOne(t *testing.T) {
 			}
 			if entries, err := os.ReadDir(work); err != nil || len(entries) > 0 {
 				t.Errorf("files written to the working folder: %v (%v)", entries, err)
+			}
+		})
+	}
+}
+
+// A question typed without -p was refused as an unknown command, with no word
+// on how to ask it. It must still start nothing: a mistyped command would
+// otherwise be a paid run.
+func TestQuestionWithoutPromptFlagSaysHowToAsk(t *testing.T) {
+	const hint = `drsh -p "your question"`
+	for _, tc := range []struct {
+		name string
+		args []string
+		want []string
+		hint bool
+	}{
+		{"quoted", []string{"How do ocean tides work?"}, []string{"unknown command"}, true},
+		{"unquoted", []string{"how", "do", "tides", "work"}, []string{`unknown command "how" for "drsh"`}, true},
+		{"after a flag", []string{"--mode", "quick", "how do tides work"}, []string{"unknown command"}, true},
+		{"mistyped command", []string{"docter"}, []string{"Did you mean this?", "\tdoctor\n"}, true},
+		{"mistyped command with a flag", []string{"docter", "--only", "model"}, []string{"Did you mean this?", "\tdoctor\n"}, true},
+		{"a command's own argument", []string{"doctor", "x"}, []string{`unknown command "x" for "drsh doctor"`}, false},
+		{"unknown flag", []string{"--nope"}, []string{"unknown flag: --nope"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := New(func() (Deps, error) {
+				t.Error("the config was loaded")
+				return Deps{}, errors.New("loaded")
+			})
+			var out, errOut bytes.Buffer
+			root.SetOut(&out)
+			root.SetErr(&errOut)
+
+			if err := Execute(t.Context(), root, tc.args); err == nil {
+				t.Error("no error, so drsh would exit 0")
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(errOut.String(), want) {
+					t.Errorf("stderr = %q, want it to contain %q", errOut.String(), want)
+				}
+			}
+			if got := strings.Contains(errOut.String(), hint); got != tc.hint {
+				t.Errorf("stderr names %s: %t, want %t\n%s", hint, got, tc.hint, errOut.String())
+			}
+			if out.Len() > 0 {
+				t.Errorf("stdout = %q, want nothing", out.String())
 			}
 		})
 	}
