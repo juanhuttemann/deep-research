@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.90.0] - 2026-12-28
+
 - `drsh setup`, `login`, `model` and `doctor` now fail the model check when a server on your machine or local network does not list the chosen model, and name the ones it has. Where a list does not settle it, as with hosted providers, the check passes and says that only the endpoint and key were checked.
 - `drsh doctor`, the README, the configuration guide and `drsh.app` now give the right number of model requests a run can take: at most 17 with web search, plus one per failed search, and at most 35, 39 or 47 (quick, standard, deep) without it.
 - Reports no longer chart parts of calendar dates, such as the day of the month of a release date, as if they were quantities.
