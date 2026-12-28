@@ -5,6 +5,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- Added a fact-check catch example on `drsh.app` (`/examples/copilot-55-percent/`) showing a disputed developer-count claim caught against its source along with the unedited run JSON, and linked it first from the homepage and README while keeping the bar exam example live.
 - The Audit view in `drsh serve` can search the open run's sources by title, address and saved text, together with the cited and not read in full filters. Opening a source from the search marks the matches in its saved text.
 - When an analysis states no claims, a prose claim the checker marks verified without a quote is now passed to the report writer as unverified. This also applies when a saved run's report is written again.
 

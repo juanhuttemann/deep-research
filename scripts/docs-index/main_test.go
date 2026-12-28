@@ -257,13 +257,49 @@ func TestExampleDownloadsAgree(t *testing.T) {
 	if got := slices.Sorted(maps.Keys(fields["moe"])); !slices.Equal(got, want) {
 		t.Errorf("moe fields = %v, want %v", got, want)
 	}
+	// The real-catch sample keeps the original run JSON intact, including pages and timeline.
+	for _, keep := range []string{"pages", "timeline"} {
+		if _, ok := fields["copilot-55-percent"][keep]; !ok {
+			t.Errorf("copilot-55-percent report.json missing %q", keep)
+		}
+	}
+}
+
+// TestCaughtClaimShowsRequiredOrder pins that a claim-level catch renders in
+// the exact order: claim, verdict, source passage, why wrong, final answer.
+func TestCaughtClaimShowsRequiredOrder(t *testing.T) {
+	t.Chdir("../..")
+	s, _, _, err := loadSample(examples[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := s.caughtSection(examples[0])
+	markers := []string{
+		"10 public test runs",
+		"5 real catches and 3 false alarms",
+		"<strong>Claim:</strong>",
+		"<strong>Verdict:</strong> <code>disputed</code>",
+		"<strong>Exact source passage:</strong>",
+		"we recruited 243 developers",
+		"<strong>Why the claim was wrong:</strong>",
+		"<strong>What the final answer said instead:</strong>",
+		"Blocked conclusion 1",
+	}
+	pos := -1
+	for _, m := range markers {
+		idx := strings.Index(got, m)
+		if idx <= pos {
+			t.Errorf("marker %q missing or out of order (at %d after %d)", m, idx, pos)
+		}
+		pos = idx
+	}
 }
 
 // TestRunDetailsComeFromTheRun pins what each sample page says of its run, and
 // that a value the run lacks is said to be missing.
 func TestRunDetailsComeFromTheRun(t *testing.T) {
 	t.Chdir("../..")
-	missing := map[string]int{"moe": 1, "gpt4-bar-exam": 4}
+	missing := map[string]int{"copilot-55-percent": 0, "moe": 1, "gpt4-bar-exam": 4}
 	for _, e := range examples {
 		s, _, _, err := loadSample(e)
 		if err != nil {
@@ -275,6 +311,18 @@ func TestRunDetailsComeFromTheRun(t *testing.T) {
 		}
 		if clean := s.clean() != ""; clean != (e.slug == "moe") {
 			t.Errorf("%s: says nothing was rejected or blocked = %v", e.slug, clean)
+		}
+		if e.slug == "copilot-55-percent" {
+			for _, want := range []string{
+				"<td>2 min 51 s, ",
+				"<td>0.87.0</td>",
+				"<td>deepseek/deepseek-v4.1-flash-1214</td>",
+				"<code>OPENAI_MODEL=deepseek/deepseek-v4.1-flash-1214 drsh --mode standard --clarify=off --silent -p",
+			} {
+				if !strings.Contains(got, want) {
+					t.Errorf("copilot-55-percent details miss %q: %s", want, got)
+				}
+			}
 		}
 		if e.slug != "moe" {
 			continue
@@ -311,12 +359,14 @@ func TestCleanNeedsEveryClaimSupported(t *testing.T) {
 func TestReportArticleJSONLD(t *testing.T) {
 	t.Chdir("../..")
 	wantPublished := map[string]string{
-		"moe":           "2026-12-22T01:52:29-03:00",
-		"gpt4-bar-exam": "2026-12-22T02:21:26-03:00",
+		"copilot-55-percent": "2026-12-27T23:30:00-03:00",
+		"moe":                "2026-12-22T01:52:29-03:00",
+		"gpt4-bar-exam":      "2026-12-22T02:21:26-03:00",
 	}
 	wantModified := map[string]string{
-		"moe":           "2026-12-27",
-		"gpt4-bar-exam": "2026-12-27",
+		"copilot-55-percent": "2026-12-27",
+		"moe":                "2026-12-27",
+		"gpt4-bar-exam":      "2026-12-27",
 	}
 	for _, e := range examples {
 		s, _, _, err := loadSample(e)

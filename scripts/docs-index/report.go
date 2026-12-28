@@ -20,27 +20,55 @@ import (
 // run's saved file. entered is what was typed into drsh, from the run's terminal
 // recording; empty when nobody recorded it.
 type example struct {
-	slug, title, headTitle, description, summary, note, published, modified, ogImage, omitted string
-	entered                                                                                   []input
+	slug, navLabel, title, headTitle, description, summary, note, published, modified, ogImage, omitted, drshVersion string
+	entered                                                                                                          []input
+	catch                                                                                                            *claimCatch
 }
 
 // input is one thing typed into drsh, and what it was for.
 type input struct{ text, where string }
 
+// claimCatch highlights one claim-level catch at the top of a sample page.
+// The claim, its verdict and its exact source passages come from report.json;
+// whyWrong, finalAnswer and trialNote provide the human-checked context.
+type claimCatch struct {
+	claimID, whyWrong, finalAnswer, trialNote string
+}
+
 var examples = []example{
-	{"moe", "Mixture-of-experts vs. quantization for LLM inference",
+	{"copilot-55-percent", "Fact-check catch",
+		"Fact-check catch: GitHub Copilot's 55% faster claim",
+		"Fact-check catch: GitHub Copilot 55% faster claim",
+		"A real drsh run where the fact-checker caught a 243-vs-202 developer count mismatch in GitHub's own Copilot study and kept it out of the answer.",
+		"A real catch: the fact-check flagged a 243-vs-202 count mismatch in GitHub's own study and blocked an unbacked conclusion.",
+		"This run also blocked one conclusion that added the unbacked superlative \"closest to real work\" and rewrote it without that phrase in Answer; report body prose is not re-checked claim by claim, so \"The closest evidence\" remained in the prose below.",
+		"2026-12-27T23:30:00-03:00", "2026-12-27", "",
+		"Nothing is left out: report.json, report.md and report.pdf are exact, unedited copies of the files drsh 0.87.0 saved, including all 11 fetched page texts and the run's timeline.",
+		"0.87.0",
+		[]input{{`OPENAI_MODEL=deepseek/deepseek-v4.1-flash-1214 drsh --mode standard --clarify=off --silent -p "Does GitHub Copilot make developers 55% faster at real-world software engineering?"`, "exact command"}},
+		&claimCatch{
+			claimID:     "c17",
+			whyWrong:    "The introduction of GitHub's blog post says \"we recruited 202 developers\", which the analyzer copied as a claim, but the Methodology section later on the same page states 243 developers were recruited and 202 submitted valid entries (104 with Copilot and 98 without). The cross-source sweep caught the mismatch inside the source page. Claims are never rewritten; the claim stayed in the audit as disputed.",
+			finalAnswer: "Neither the Answer section nor the report body repeated the disputed \"recruited 202 developers\" claim. Answer reported only the supported findings: the controlled 95-developer HTTP-server study (55.8% faster), GitHub's developer survey, and the 4,867-developer field experiments (26.08% increase in completed tasks).",
+			trialNote:   "From 10 public test runs on drsh 0.87.0 with deepseek/deepseek-v4.1-flash-1214 (--mode standard --clarify=off), which produced 8 flagged claims and blocked conclusions: 5 real catches and 3 false alarms.",
+		}},
+	{"moe", "Sample report", "Mixture-of-experts vs. quantization for LLM inference",
 		"Sample drsh report: MoE vs. quantization",
 		"A cited drsh research report on mixture-of-experts and quantization for LLM inference, with every claim's verdict and evidence.",
 		"A research report with its run details and claim verdicts.", "", "2026-12-22T01:52:29-03:00", "2026-12-27", "",
 		"The JSON download leaves out two fields of the run's saved file: pages (the text of each page it fetched) and timeline (its event log). Everything else is as saved. The Markdown and PDF downloads are exact copies of the files drsh saved.",
-		[]input{{"drsh", "in the shell"}, {"/mode quick", "on the start screen"}, {"How do mixture-of-experts LLMs cut inference cost?", "the question"}, {"compare with quantization too", "as a change to the plan"}}},
-	{"gpt4-bar-exam", "A strict fact-check of GPT-4's bar exam score",
+		"",
+		[]input{{"drsh", "in the shell"}, {"/mode quick", "on the start screen"}, {"How do mixture-of-experts LLMs cut inference cost?", "the question"}, {"compare with quantization too", "as a change to the plan"}},
+		nil},
+	{"gpt4-bar-exam", "Strict checking", "A strict fact-check of GPT-4's bar exam score",
 		"Strict fact-checking example: GPT-4's bar exam score",
 		"A real drsh run where a strict fact-check blocked two conclusions, one of them a false alarm, and what that shows about its limits.",
 		"An example of strict checking: the fact-check blocked two conclusions, one of them a false alarm.",
 		"This run shows how strict the check is, and where it was too strict. The first block was a false alarm: the source says the estimate in dispute is the 90th-percentile one, and another claim gives the author's first name, but the check saw only the text of the claims the conclusion cited. The second conclusion left out claims it needed. Both rewrites dropped the 90th-percentile figure the question asks about. From the release after 0.69.0, the check also sees the source passage behind a claim when the analysis recorded one, and rewrites are asked to keep that figure. This page keeps the original run.",
 		"2026-12-22T02:21:26-03:00", "2026-12-27", "",
 		"The JSON download is a shortened copy. It has the question, date, depth, model, confidence, source count, report, citations, claims, conclusions and fact-check, and no page texts, event log or stage times. The run's original file is no longer available, so what else was left out, and whether the report is unedited, can't be fully confirmed.",
+		"",
+		nil,
 		nil},
 }
 
@@ -110,10 +138,50 @@ func (s sample) revision(i int) string {
 	return ""
 }
 
-// caught is what the fact-check blocked, for the top of the page: the
-// conclusion as drafted, the passages behind it and what drsh did. A run that
-// blocked nothing has no such section.
-func (s sample) caught(note string) string {
+// caughtClaim renders one highlighted claim catch in the required order:
+// claim, verdict, exact source passage, why wrong, and what the final answer said.
+func (s sample) caughtClaim(c *claimCatch) string {
+	if c == nil {
+		return ""
+	}
+	var claimText string
+	for _, cl := range s.Analysis.Claims {
+		if cl.ID == c.claimID {
+			claimText = cl.Claim
+			break
+		}
+	}
+	var v verdict
+	for _, item := range s.Check.Verdicts {
+		if item.ID == c.claimID {
+			v = item
+			break
+		}
+	}
+	if claimText == "" || v.Status == "" {
+		return ""
+	}
+	esc := html.EscapeString
+	var b strings.Builder
+	b.WriteString(`<h2 id="caught">What the fact-check caught</h2>`)
+	if c.trialNote != "" {
+		fmt.Fprintf(&b, "<p>%s</p>", esc(c.trialNote))
+	}
+	fmt.Fprintf(&b, "<p><strong>Claim:</strong> %s</p>", esc(claimText))
+	fmt.Fprintf(&b, "<p><strong>Verdict:</strong> <code>%s</code></p>", esc(v.Status))
+	b.WriteString("<p><strong>Exact source passage:</strong></p>")
+	for _, ev := range v.Evidence {
+		if webURL(ev.Source) {
+			fmt.Fprintf(&b, `<blockquote>%s<br><a href="%s">%s</a></blockquote>`, esc(ev.Quote), esc(ev.Source), esc(ev.Source))
+		}
+	}
+	fmt.Fprintf(&b, "<p><strong>Why the claim was wrong:</strong> %s</p>", esc(c.whyWrong))
+	fmt.Fprintf(&b, "<p><strong>What the final answer said instead:</strong> %s</p>", esc(c.finalAnswer))
+	return b.String()
+}
+
+// caughtBlocks lists every blocked conclusion with its source quotes and rewrite.
+func (s sample) caughtBlocks() (string, int) {
 	var b strings.Builder
 	esc := html.EscapeString
 	n := 0
@@ -127,13 +195,37 @@ func (s sample) caught(note string) string {
 			fmt.Fprintf(&b, `<p><strong>Rewritten as:</strong> %s</p>`, esc(to))
 		}
 	}
+	return b.String(), n
+}
+
+// caught is what the fact-check blocked, for the top of the page: the
+// conclusion as drafted, the passages behind it and what drsh did. A run that
+// blocked nothing has no such section.
+func (s sample) caught(note string) string {
+	blocks, n := s.caughtBlocks()
 	if n == 0 {
 		return ""
 	}
 	if note != "" {
-		note = "<p><strong>Known limitation:</strong> " + esc(note) + "</p>"
+		note = "<p><strong>Known limitation:</strong> " + html.EscapeString(note) + "</p>"
 	}
-	return `<h2 id="caught">What the fact-check blocked</h2>` + note + `<p>The checked claims passed against their sources. The fact-check also asks whether each conclusion follows from its claims, and it judged that these did not.</p>` + b.String()
+	return `<h2 id="caught">What the fact-check blocked</h2>` + note + `<p>The checked claims passed against their sources. The fact-check also asks whether each conclusion follows from its claims, and it judged that these did not.</p>` + blocks
+}
+
+// caughtSection renders the top-of-page catch/block summary for e.
+func (s sample) caughtSection(e example) string {
+	if claimHTML := s.caughtClaim(e.catch); claimHTML != "" {
+		blocks, n := s.caughtBlocks()
+		if n == 0 {
+			return claimHTML
+		}
+		note := ""
+		if e.note != "" {
+			note = "<p><strong>Note:</strong> " + html.EscapeString(e.note) + "</p>"
+		}
+		return claimHTML + note + blocks
+	}
+	return s.caught(e.note)
 }
 
 const notRecorded = "not recorded"
@@ -173,7 +265,7 @@ func (s sample) details(e example) string {
 		{"Models that answered", esc(cmp.Or(strings.Join(s.ServedBy, ", "), notRecorded))},
 		{"Date", s.Timestamp.Format(time.DateOnly)},
 		{"Run time", s.runTime()},
-		{"drsh version", notRecorded},
+		{"drsh version", esc(cmp.Or(e.drshVersion, notRecorded))},
 	} {
 		fmt.Fprintf(&b, "<tr><th>%s</th><td>%s</td></tr>", row[0], row[1])
 	}
@@ -275,9 +367,13 @@ func buildReport(home string, e example) error {
 		return err
 	}
 	jump := ""
-	caught := s.caught(e.note)
+	caught := s.caughtSection(e)
 	if caught != "" {
-		jump = `<a href="#caught">What the fact-check blocked ↓</a>`
+		if e.catch != nil {
+			jump = `<a href="#caught">What the fact-check caught ↓</a>`
+		} else {
+			jump = `<a href="#caught">What the fact-check blocked ↓</a>`
+		}
 	}
 	question := html.EscapeString(s.Question)
 	subtitle := ""

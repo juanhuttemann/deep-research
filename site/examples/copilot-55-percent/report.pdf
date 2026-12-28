@@ -1,0 +1,342 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [18 0 R 30 0 R 40 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-BoldOblique /Encoding /WinAnsiEncoding >>
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+8 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>
+endobj
+9 0 obj
+<< /Length 6742 >>
+stream
+BT /F2 20 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 717 Tm (GitHub Copilot Developer Speed Claim) Tj ET
+q 0.75 G 0.6 w 54 709 m 558 709 l S Q
+BT /F3 11.5 Tf 0.42 0.42 0.42 rg 1 0 0 1 54 687.35 Tm (Does GitHub Copilot make developers 55% faster at real-world software engineering?) Tj ET
+BT /F2 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 663.6 Tm (Confidence:) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 117.59 663.6 Tm (high) Tj ET
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 625.7 Tm (Answer) Tj ET
+q 0.75 G 0.6 w 54 619.08 m 558 619.08 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 64.33 600.68 Tm (\225) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 600.68 Tm (No: the 55% figure comes from a controlled experiment in which recruited developers wrote an HTTP) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 586.18 Tm (server in JavaScript as quickly as possible, not from measured real-world software engineering.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 64.33 568.68 Tm (\225) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 568.68 Tm (GitHub restates the result as 'up to 55% faster', while its over-90% faster-completion finding comes from) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 554.18 Tm (developer surveys, not timed real-world work.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 64.33 536.68 Tm (\225) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 536.68 Tm (Three randomized field experiments across 4,867 developers found a 26.08% increase in completed) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 72 522.18 Tm (tasks with an AI-based coding assistant whose public summary does not name GitHub Copilot.) Tj ET
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 484.28 Tm (The task behind the number) Tj ET
+q 0.75 G 0.6 w 54 477.65 m 558 477.65 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 459.25 Tm (The figure traces to a February 2023 paper by Peng, Kalliamvakou, Cihon and Demirer, which describes a) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 444.75 Tm (controlled experiment with GitHub Copilot. Recruited software developers were asked to implement an) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 430.25 Tm (HTTP server in JavaScript \223as quickly as possible\224) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 290.89 430.25 Tm (arXiv paper) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 344.58 430.25 Tm (. The treatment group had Copilot access; the) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 415.75 Tm (control group had no Copilot but could use internet search and Stack Overflow) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 420.51 415.75 Tm (arXiv PDF) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 468.35 415.75 Tm (. GitHub's account) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 401.25 Tm (says 95 professional developers were recruited, randomly split into two groups and timed on the) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 386.75 Tm (HTTP-server task) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 139.18 386.75 Tm (GitHub research post) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 238.38 386.75 Tm (.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 365.25 Tm (The treatment group completed the task 55.8% faster. Developers using Copilot averaged 1 hour 11) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 350.75 Tm (minutes, against 2 hours 41 minutes for those without it; GitHub reports the difference as statistically) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 336.25 Tm (significant \(P=.0017\)) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 152.92 336.25 Tm (GitHub research post) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 252.12 336.25 Tm (. The estimate is imprecise: the paper gives a 95% confidence) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 321.75 Tm (interval of 21% to 89%, so the data are compatible with gains well below 55% as well as above it) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 505.12 321.75 Tm (arXiv PDF) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 552.96 321.75 Tm (.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 307.25 Tm (Completion also differed modestly\22778% with Copilot versus 70% without\227so the headline speed) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 292.75 Tm (comparison concerns those who finished a prescribed exercise) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 349.28 292.75 Tm (GitHub research post) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 448.49 292.75 Tm (.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 271.25 Tm (The design matters for interpreting the result. Participants were timed to finish one specified artifact under) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 256.75 Tm (instructions to prioritise speed, rather than observed across the changing requirements, debugging, review,) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 242.25 Tm (integration and coordination that fill ordinary engineering work. The paper itself treats the task as a) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 227.75 Tm (controlled trial and frames its heterogeneous results around helping people enter software-development) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 213.25 Tm (careers) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 91.93 213.25 Tm (arXiv paper) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 145.61 213.25 Tm (. The 55.8% therefore describes performance on that scripted HTTP-server task\227not a) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 198.75 Tm (general rate at which Copilot accelerates software engineering.) Tj ET
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 160.85 Tm (How the result became a general claim) Tj ET
+q 0.75 G 0.6 w 54 154.23 m 558 154.23 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 135.83 Tm (GitHub's 2024 code-quality post says Copilot has \223helped developers code up to 55% faster\224 and links to the) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 121.33 Tm (earlier productivity post) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 164.87 121.33 Tm (GitHub code-quality post) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 279.83 121.33 Tm (. The qualifier \223up to\224 is doing real work: the cited) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 106.83 Tm (experimental estimate is 55.8%, with a confidence interval reaching 89%, and the experiment gave one) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 92.33 Tm (treatment group a scripted task. The marketing shorthand drops the setting and the uncertainty.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 70.83 Tm (A separate, much larger number is often conflated with it. GitHub surveyed more than 2,000 developers) Tj ET
+BT /F1 8 Tf 0.42 0.42 0.42 rg 1 0 0 1 298.22 27 Tm (1 / 3) Tj ET
+
+endstream
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Link /Rect [290.89 427.63 344.58 439.18] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2302.06590) >> >>
+endobj
+11 0 obj
+<< /Type /Annot /Subtype /Link /Rect [420.51 413.13 468.35 424.68] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/pdf/2302.06590) >> >>
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Link /Rect [139.18 384.13 238.38 395.68] /Border [0 0 0] /A << /S /URI /URI (https://github.blog/2022-09-07-research-quantifying-github-copilots-impact-on-developer-productivity-and-happiness/) >> >>
+endobj
+13 0 obj
+<< /Type /Annot /Subtype /Link /Rect [152.92 333.63 252.12 345.18] /Border [0 0 0] /A << /S /URI /URI (https://github.blog/2022-09-07-research-quantifying-github-copilots-impact-on-developer-productivity-and-happiness/) >> >>
+endobj
+14 0 obj
+<< /Type /Annot /Subtype /Link /Rect [505.12 319.13 552.96 330.68] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/pdf/2302.06590) >> >>
+endobj
+15 0 obj
+<< /Type /Annot /Subtype /Link /Rect [349.28 290.13 448.49 301.68] /Border [0 0 0] /A << /S /URI /URI (https://github.blog/2022-09-07-research-quantifying-github-copilots-impact-on-developer-productivity-and-happiness/) >> >>
+endobj
+16 0 obj
+<< /Type /Annot /Subtype /Link /Rect [91.93 210.63 145.61 222.18] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2302.06590) >> >>
+endobj
+17 0 obj
+<< /Type /Annot /Subtype /Link /Rect [164.87 118.7 279.83 130.25] /Border [0 0 0] /A << /S /URI /URI (https://github.blog/news-insights/research/does-github-copilot-improve-code-quality-heres-what-the-data-says/) >> >>
+endobj
+18 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R /F5 7 0 R /F6 8 0 R >> >> /Contents 9 0 R /Annots [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R] >>
+endobj
+19 0 obj
+<< /Length 7751 >>
+stream
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 726.13 Tm (about using Copilot; over 90% agreed it helped them complete tasks faster) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 403.59 726.13 Tm (GitHub research post) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 502.79 726.13 Tm (. That is a) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 711.63 Tm (perception measure\227useful for understanding developer experience, but not a timed comparison of work) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 697.13 Tm (completed. The timed result and the survey result come from different instruments and answer different) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 682.63 Tm (questions.) Tj ET
+q 0.93 g 54 653.5 504 17.5 re f Q
+BT /F2 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 658.75 Tm (Evidence) Tj ET
+BT /F2 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 160.78 658.75 Tm (Setting and task) Tj ET
+BT /F2 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 313.32 658.75 Tm (Sample) Tj ET
+BT /F2 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 400.6 658.75 Tm (Reported outcome) Tj ET
+q 0.55 G 0.8 w 54 653.5 m 558 653.5 l S Q
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 641.25 Tm (GitHub controlled) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 629.75 Tm (experiment) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 160.78 641.25 Tm (Scripted HTTP server in JavaScript,) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 160.78 629.75 Tm (timed) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 313.32 641.25 Tm (95 professional) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 313.32 629.75 Tm (developers) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 400.6 641.25 Tm (55.8% faster; 95% CI 21\22689%) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 523.67 641.25 Tm (GitHub) Tj ET
+q 0.82 G 0.5 w 54 624.5 m 558 624.5 l S Q
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 612.25 Tm (GitHub survey) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 160.78 612.25 Tm (Self-reported experience using) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 160.78 600.75 Tm (Copilot) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 313.32 612.25 Tm (More than 2,000) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 313.32 600.75 Tm (developers) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 400.6 612.25 Tm (Over 90% agreed Copilot helps them) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 400.6 600.75 Tm (complete tasks faster) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 488.13 600.75 Tm (GitHub) Tj ET
+q 0.82 G 0.5 w 54 595.5 m 558 595.5 l S Q
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 583.25 Tm (Three randomized field) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 58 571.75 Tm (experiments) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 160.78 583.25 Tm (Company work, randomized access) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 160.78 571.75 Tm (to an AI coding assistant) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 313.32 583.25 Tm (4,867 developers) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 313.32 571.75 Tm (combined) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 400.6 583.25 Tm (26.08% increase in completed tasks) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 400.6 571.75 Tm (\(SE 10.3%\)) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 449.12 571.75 Tm (Microsoft Research) Tj ET
+q 0.82 G 0.5 w 54 566.5 m 558 566.5 l S Q
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 528.23 Tm (What in-company experiments show) Tj ET
+q 0.75 G 0.6 w 54 521.6 m 558 521.6 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 503.2 Tm (The closest evidence from working developers comes from Cui, Demirer, Jaffe, Musolff, Peng and Salz,) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 488.7 Tm (whose June 2025 study reports three randomized field experiments at Microsoft, Accenture and an) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 474.2 Tm (anonymous Fortune 100 company, run as part of those companies' ordinary business. Combining the three) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 459.7 Tm (experiments and 4,867 developers, the analysis finds a 26.08% increase in completed tasks among) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 445.2 Tm (developers given the AI tool, with a standard error of 10.3%; each individual experiment was noisy) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 512.13 445.2 Tm (Microsoft) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 54 430.7 Tm (Research) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 98.93 430.7 Tm (.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 409.2 Tm (That is a different kind of outcome\227tasks actually completed in company settings\227and it is far below the) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 394.7 Tm (controlled experiment's speed difference, with enough uncertainty that the combined estimate could) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 380.2 Tm (accommodate a much smaller or larger effect. The public summary describes the tool only as \223an AI-based) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 365.7 Tm (coding assistant suggesting intelligent code completions\224 and does not name GitHub Copilot, so the result) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 351.2 Tm (cannot be assigned specifically to Copilot from the summary alone) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 365.04 351.2 Tm (Microsoft Research) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 455.48 351.2 Tm (.) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 329.7 Tm (A usage study of 934,533 Copilot users adds a different measureagain: users accepted nearly 30% of) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 315.2 Tm (suggested code on average, with acceptance rising over time and particularly high among less experienced) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 300.7 Tm (developers) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 108.27 300.7 Tm (arXiv paper) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 161.96 300.7 Tm (. Acceptance says how often suggestions are taken, not how much faster a project) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 286.2 Tm (moves. Across the evidence, however, a consistent pattern recurs: less experienced developers show) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 271.7 Tm (higher adoption and larger gains, in both the HTTP-server experiment and the company field experiments) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 54 257.2 Tm (arXiv PDF) Tj ET
+BT /F1 10.5 Tf 0.1 0.33 0.66 rg 1 0 0 1 104.76 257.2 Tm (Microsoft Research) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 195.19 257.2 Tm (.) Tj ET
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 219.3 Tm (Limits) Tj ET
+q 0.75 G 0.6 w 54 212.68 m 558 212.68 l S Q
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 194.28 Tm (What remains unmeasured is sustained engineering work: multi-file changes, maintenance, debugging,) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 179.78 Tm (review and team coordination. The field experiments cover completed tasks in company settings, but they) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 165.28 Tm (do not locate Copilot specifically, and no independent, non-GitHub/Microsoft field evidence on Copilot's) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 150.78 Tm (effect on real-world engineering productivity appears in this evidence base. A credible real-world speedup) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 136.28 Tm (figure would require independent field measurement of Copilot on extended project work, with a clear) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 121.78 Tm (identification of the deployed tool.) Tj ET
+BT /F2 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 100.28 Tm (Fact-check:) Tj ET
+BT /F1 10.5 Tf 0.13 0.13 0.13 rg 1 0 0 1 115.27 100.28 Tm (21 supported \267 1 sources disagree) Tj ET
+BT /F1 8 Tf 0.42 0.42 0.42 rg 1 0 0 1 298.22 27 Tm (2 / 3) Tj ET
+
+endstream
+endobj
+20 0 obj
+<< /Type /Annot /Subtype /Link /Rect [403.59 723.5 502.79 735.05] /Border [0 0 0] /A << /S /URI /URI (https://github.blog/2022-09-07-research-quantifying-github-copilots-impact-on-developer-productivity-and-happiness/) >> >>
+endobj
+21 0 obj
+<< /Type /Annot /Subtype /Link /Rect [523.67 639 551.67 648.9] /Border [0 0 0] /A << /S /URI /URI (https://github.blog/2022-09-07-research-quantifying-github-copilots-impact-on-developer-productivity-and-happiness/) >> >>
+endobj
+22 0 obj
+<< /Type /Annot /Subtype /Link /Rect [488.13 598.5 516.14 608.4] /Border [0 0 0] /A << /S /URI /URI (https://github.blog/2022-09-07-research-quantifying-github-copilots-impact-on-developer-productivity-and-happiness/) >> >>
+endobj
+23 0 obj
+<< /Type /Annot /Subtype /Link /Rect [449.12 569.5 526.64 579.4] /Border [0 0 0] /A << /S /URI /URI (https://www.microsoft.com/en-us/research/publication/the-effects-of-generative-ai-on-high-skilled-work-evidence-from-three-field-experiments-with-software-developers/) >> >>
+endobj
+24 0 obj
+<< /Type /Annot /Subtype /Link /Rect [512.13 442.58 554.71 454.13] /Border [0 0 0] /A << /S /URI /URI (https://www.microsoft.com/en-us/research/publication/the-effects-of-generative-ai-on-high-skilled-work-evidence-from-three-field-experiments-with-software-developers/) >> >>
+endobj
+25 0 obj
+<< /Type /Annot /Subtype /Link /Rect [54 428.08 98.93 439.63] /Border [0 0 0] /A << /S /URI /URI (https://www.microsoft.com/en-us/research/publication/the-effects-of-generative-ai-on-high-skilled-work-evidence-from-three-field-experiments-with-software-developers/) >> >>
+endobj
+26 0 obj
+<< /Type /Annot /Subtype /Link /Rect [365.04 348.58 455.48 360.13] /Border [0 0 0] /A << /S /URI /URI (https://www.microsoft.com/en-us/research/publication/the-effects-of-generative-ai-on-high-skilled-work-evidence-from-three-field-experiments-with-software-developers/) >> >>
+endobj
+27 0 obj
+<< /Type /Annot /Subtype /Link /Rect [108.27 298.08 161.96 309.63] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2306.15033) >> >>
+endobj
+28 0 obj
+<< /Type /Annot /Subtype /Link /Rect [54 254.58 101.84 266.13] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/pdf/2302.06590) >> >>
+endobj
+29 0 obj
+<< /Type /Annot /Subtype /Link /Rect [104.76 254.58 195.19 266.13] /Border [0 0 0] /A << /S /URI /URI (https://www.microsoft.com/en-us/research/publication/the-effects-of-generative-ai-on-high-skilled-work-evidence-from-three-field-experiments-with-software-developers/) >> >>
+endobj
+30 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R /F5 7 0 R /F6 8 0 R >> >> /Contents 19 0 R /Annots [20 0 R 21 0 R 22 0 R 23 0 R 24 0 R 25 0 R 26 0 R 27 0 R 28 0 R 29 0 R] >>
+endobj
+31 0 obj
+<< /Length 2322 >>
+stream
+BT /F2 14.5 Tf 0.08 0.15 0.27 rg 1 0 0 1 54 722.78 Tm (Citations \(6\)) Tj ET
+q 0.75 G 0.6 w 54 716.15 m 558 716.15 l S Q
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 699.38 Tm (1.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 699.38 Tm ([2302.06590] The Impact of AI on Developer Productivity: Evidence from GitHub Copilot) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 424.16 699.38 Tm (\227 arxiv.org) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 685.88 Tm (2.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 685.88 Tm ([2306.15033] Sea Change in Software Development: Economic and Productivity Analysis of the AI-Powered Developer) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 673.38 Tm (Lifecycle) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 109.51 673.38 Tm (\227 arxiv.org) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 659.88 Tm (3.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 659.88 Tm (Quantifying GitHub Copilot\222s impact on developer productivity and happiness \(PDF\)) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 406.63 659.88 Tm (\227 arxiv.org) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 646.38 Tm (4.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 646.38 Tm (Research: quantifying GitHub Copilot\222s impact on developer productivity and happiness - The GitHub Blog) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 496.18 646.38 Tm (\227 github.blog) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 632.88 Tm (5.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 632.88 Tm (Does GitHub Copilot improve code quality? Here\222s what the data says - The GitHub Blog) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 427.14 632.88 Tm (\227 github.blog) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 60.49 619.38 Tm (6.) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 619.38 Tm (The Effects of Generative AI on High-Skilled Work: Evidence from Three Field Experiments with Software Developers -) Tj ET
+BT /F1 9 Tf 0.1 0.33 0.66 rg 1 0 0 1 72 606.88 Tm (Microsoft Research) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 152.02 606.88 Tm (\227 microsoft.com) Tj ET
+BT /F2 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 54 589.38 Tm (Model:) Tj ET
+BT /F1 9 Tf 0.13 0.13 0.13 rg 1 0 0 1 85.5 589.38 Tm (deepseek/deepseek-v4.1-flash-1214 via openrouter.ai) Tj ET
+BT /F1 8 Tf 0.42 0.42 0.42 rg 1 0 0 1 298.22 27 Tm (3 / 3) Tj ET
+
+endstream
+endobj
+32 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 697.13 421.66 707.03] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2302.06590) >> >>
+endobj
+33 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 683.63 545.22 693.53] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2306.15033) >> >>
+endobj
+34 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 671.13 107.01 681.03] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/abs/2306.15033) >> >>
+endobj
+35 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 657.63 404.13 667.53] /Border [0 0 0] /A << /S /URI /URI (https://arxiv.org/pdf/2302.06590) >> >>
+endobj
+36 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 644.13 493.68 654.03] /Border [0 0 0] /A << /S /URI /URI (https://github.blog/2022-09-07-research-quantifying-github-copilots-impact-on-developer-productivity-and-happiness/) >> >>
+endobj
+37 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 630.63 424.64 640.53] /Border [0 0 0] /A << /S /URI /URI (https://github.blog/news-insights/research/does-github-copilot-improve-code-quality-heres-what-the-data-says/) >> >>
+endobj
+38 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 617.13 544.66 627.03] /Border [0 0 0] /A << /S /URI /URI (https://www.microsoft.com/en-us/research/publication/the-effects-of-generative-ai-on-high-skilled-work-evidence-from-three-field-experiments-with-software-developers/) >> >>
+endobj
+39 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 604.63 149.52 614.53] /Border [0 0 0] /A << /S /URI /URI (https://www.microsoft.com/en-us/research/publication/the-effects-of-generative-ai-on-high-skilled-work-evidence-from-three-field-experiments-with-software-developers/) >> >>
+endobj
+40 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R /F5 7 0 R /F6 8 0 R >> >> /Contents 31 0 R /Annots [32 0 R 33 0 R 34 0 R 35 0 R 36 0 R 37 0 R 38 0 R 39 0 R] >>
+endobj
+xref
+0 41
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000136 00000 n 
+0000000233 00000 n 
+0000000335 00000 n 
+0000000440 00000 n 
+0000000549 00000 n 
+0000000644 00000 n 
+0000000711 00000 n 
+0000007505 00000 n 
+0000007664 00000 n 
+0000007823 00000 n 
+0000008065 00000 n 
+0000008307 00000 n 
+0000008466 00000 n 
+0000008708 00000 n 
+0000008866 00000 n 
+0000009101 00000 n 
+0000009344 00000 n 
+0000017148 00000 n 
+0000017389 00000 n 
+0000017627 00000 n 
+0000017867 00000 n 
+0000018158 00000 n 
+0000018451 00000 n 
+0000018739 00000 n 
+0000019032 00000 n 
+0000019191 00000 n 
+0000019346 00000 n 
+0000019639 00000 n 
+0000019897 00000 n 
+0000022272 00000 n 
+0000022427 00000 n 
+0000022582 00000 n 
+0000022737 00000 n 
+0000022892 00000 n 
+0000023130 00000 n 
+0000023362 00000 n 
+0000023651 00000 n 
+0000023940 00000 n 
+trailer
+<< /Size 41 /Root 1 0 R >>
+startxref
+24184
+%%EOF

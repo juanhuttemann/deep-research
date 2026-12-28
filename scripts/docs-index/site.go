@@ -253,8 +253,9 @@ func document(home, url, head, body string) string {
 	for _, d := range guides {
 		item(d.url, d.title)
 	}
-	item(examples[0].url(), "Sample report")
-	item(examples[1].url(), "Strict checking")
+	for _, e := range examples {
+		item(e.url(), e.navLabel)
+	}
 	head = between(home, "<!doctype html>", "<title>") + head + `<link rel="icon" href="/favicon.svg">
 `
 	head += strings.ReplaceAll(between(home, "<style>", "<main"), "url(fonts", "url(/fonts")
