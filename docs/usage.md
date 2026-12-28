@@ -1521,7 +1521,7 @@ fact-check, and listed under **Key figures**. Operations: `sum`,
 `difference`, `product`, `ratio`, `share`, `percent_change`, `mean`, `min`,
 `max` and `cagr`, with no unit conversion. Series become charts (lines over
 years, bars across subjects), saved as `chart-<digest>.svg` and followed by
-a table.
+a table. Parts of a calendar date, such as the 12 of June 12, are not charted.
 
 ### The `.json` artifact
 

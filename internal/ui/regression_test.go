@@ -9604,3 +9604,106 @@ func TestLocateHandlesGluedMetadataBoundariesWithoutWeakeningNumbers(t *testing.
 		}
 	}
 }
+
+// releaseRun is three subjects each with one figure under criterion, unit and
+// a text, supported on a page that says the same.
+func releaseRun(criterion, unit string, rows ...[2]string) (*agent.Analysis, []agent.Finding, *agent.FactCheckResult) {
+	a, fc := &agent.Analysis{}, &agent.FactCheckResult{}
+	var findings []agent.Finding
+	for i, r := range rows {
+		id := "c" + strconv.Itoa(i+1)
+		url := "https://releases.example/" + id
+		findings = append(findings, agent.Finding{URL: url, Title: id, Content: r[1], Status: "ok"})
+		a.Claims = append(a.Claims, agent.Claim{ID: id, Text: r[1], Option: "Product " + id, Criterion: criterion,
+			Scope: "2023", Value: r[0], Unit: unit, Sources: []string{url}})
+		fc.Verdicts = append(fc.Verdicts, agent.Verdict{ID: id, Status: statusSupported,
+			Evidence: []agent.Evidence{{Source: url, Quote: r[1]}}})
+	}
+	return a, findings, fc
+}
+
+func chartOfClaims(a *agent.Analysis) agent.Chart {
+	ch := agent.Chart{ID: "g1", Title: "Chart", Kind: "bar"}
+	for _, c := range a.Claims {
+		ch.Points = append(ch.Points, agent.ChartPoint{Label: c.Option, Ref: c.ID})
+	}
+	return ch
+}
+
+// DRS-393: a release timeline was charted by the day of the month, June 12 a
+// bar three times October 4, by the analyzer's chart or the program's own.
+func TestPartsOfADateAreNotCharted(t *testing.T) {
+	dates := [][2]string{{"12", "Alpha was released on June 12, 2023."}, {"4", "Beta was released on October 4, 2023."}}
+	unvalued := [][2]string{{"", dates[0][1]}, {"", dates[1][1]}}
+	months := [][2]string{{"6", "Alpha came out in month 6 of 2023."}, {"10", "Beta came out in month 10 of 2023."}}
+	for _, tc := range []struct {
+		name, criterion, unit string
+		rows                  [][2]string
+	}{
+		{"unit", "Release date", "day of month", dates},
+		{"hyphenated unit", "Release", "Day-of-the-month", dates},
+		{"no unit", "Release date", "", dates},
+		{"no value", "Release date", "", unvalued},
+		{"only the text says date", "Launch", "", dates},
+		{"month number", "Release", "month number", months},
+		{"month of year", "Release", "month of the year", months},
+	} {
+		for _, asked := range []bool{false, true} {
+			a, findings, fc := releaseRun(tc.criterion, tc.unit, tc.rows...)
+			if asked {
+				a.Charts = []agent.Chart{chartOfClaims(a)}
+			}
+			checkAnalysis(a, findings)
+			governAll(a, fc, nil, findings)
+			for _, ch := range a.Charts {
+				if ch.File != "" || !strings.Contains(ch.Reason, "calendar date") {
+					t.Errorf("%s, asked %v: drawn or no reason: %+v", tc.name, asked, ch)
+				}
+			}
+			if s := figuresSection(a); s != "" {
+				t.Errorf("%s, asked %v: the report shows:\n%s", tc.name, asked, s)
+			}
+		}
+	}
+}
+
+// Small whole numbers that count something are still drawn, durations in days
+// and months among them.
+func TestQuantitiesThatResembleDatePartsAreCharted(t *testing.T) {
+	for _, tc := range []struct {
+		criterion, unit string
+		rows            [][2]string
+	}{
+		{"Time to release", "days", [][2]string{{"12", "Alpha took 12 days."}, {"4", "Beta took 4 days."}}},
+		{"Support period", "months", [][2]string{{"12", "Alpha has 12 months of support."}, {"6", "Beta has 6 months of support."}}},
+		{"Rain", "days of the month", [][2]string{{"12", "It rained 12 days."}, {"4", "It rained 4 days."}}},
+		{"Releases to date", "", [][2]string{{"12", "Alpha has had 12 releases."}, {"4", "Beta has had 4 releases."}}},
+		{"Days until release date", "", [][2]string{{"12", "Alpha is 12 days away."}, {"4", "Beta is 4 days away."}}},
+		{"Releases", "", [][2]string{{"12", "Alpha had 12 May releases."}, {"4", "Beta had 4 May releases."}}},
+		{"Releases", "", [][2]string{{"12", "By June 2023 Alpha had 12 releases."}, {"4", "By June 2023 Beta had 4 releases."}}},
+	} {
+		for _, asked := range []bool{false, true} {
+			a, findings, fc := releaseRun(tc.criterion, tc.unit, tc.rows...)
+			if asked {
+				a.Charts = []agent.Chart{chartOfClaims(a)}
+			}
+			checkAnalysis(a, findings)
+			governAll(a, fc, nil, findings)
+			if len(a.Charts) != 1 || a.Charts[0].File == "" {
+				t.Errorf("%s (%s), asked %v: not drawn: %+v", tc.criterion, tc.unit, asked, a.Charts)
+			}
+		}
+	}
+}
+
+// A saved run's chart of days is not drawn again in a report rewritten from it.
+func TestReshapeLeavesOutAChartOfDays(t *testing.T) {
+	a, _, _ := releaseRun("Release date", "day of month", [2]string{"12", "Alpha was released on June 12, 2023."},
+		[2]string{"4", "Beta was released on October 4, 2023."})
+	ch := chartOfClaims(a)
+	ch.Unit, ch.File, ch.Points[0].Value, ch.Points[1].Value = "day of month", "chart-0123456789abcdef.svg", "12", "4"
+	a.Charts = []agent.Chart{ch}
+	if got := redrawnCharts(&Meta{Analysis: a}); got[0].File != "" {
+		t.Errorf("redrawn: %+v", got[0])
+	}
+}

@@ -155,7 +155,7 @@ func pointReason(p *agent.ChartPoint, e *evaluator, ch *agent.Chart, lost map[st
 	if why != "" {
 		return why
 	}
-	if why := overruledPoint(p.Ref, e, lost); why != "" {
+	if why := cmp.Or(overruledPoint(p.Ref, e, lost), datePoint(p.Ref, e, in.Unit)); why != "" {
 		return why
 	}
 	switch {
@@ -355,8 +355,9 @@ func chartOf(ch agent.Chart) compute.Chart {
 // redrawnCharts are a saved run's charts as this version draws them, for a
 // report written again from it. A chart's file is named by its drawing: one
 // saved by a version that drew it another way did not match its name, and the
-// new report had no chart. A figure the saved answer was decided against, which
-// an older version drew, is left out. The saved run keeps its own.
+// new report had no chart. A figure the saved answer was decided against, or a
+// part of a date, which an older version drew, is left out. The saved run keeps
+// its own.
 func redrawnCharts(m *Meta) []agent.Chart {
 	a := figuresSourced(m.Analysis, m.figureSource)
 	e, lost := newEvaluator(a, func(*agent.Claim) string { return "" }), overruled(a)
@@ -373,7 +374,8 @@ func redrawnCharts(m *Meta) []agent.Chart {
 		for j := range ch.Points {
 			p := &ch.Points[j]
 			p.Given = nil // the saved label is the one to name it from
-			if why := overruledPoint(p.Ref, e, lost); p.Value != "" && why != "" {
+			why := cmp.Or(overruledPoint(p.Ref, e, lost), datePoint(p.Ref, e, ch.Unit))
+			if p.Value != "" && why != "" {
 				p.Value, p.Reason, dropped = "", why, true
 			}
 		}
@@ -465,7 +467,7 @@ func chartable(c agent.Claim) bool {
 		return false
 	}
 	_, ok := compute.ParseValue(c.Value)
-	return ok && !isRank(c)
+	return ok && !isRank(c) && !isDatePart(c)
 }
 
 // What an automatic chart's points are labelled by.
@@ -795,6 +797,62 @@ func isRank(c agent.Claim) bool {
 		}
 	}
 	return false
+}
+
+// datePartUnit is a unit that names a place in the calendar. The singular is
+// what tells it from a count ("days of the month with rain").
+var datePartUnit = regexp.MustCompile(`^(?:(?:day|week|month)(?: number)? of (?:the |a )?(?:week|month|year)|month number)\b`)
+
+func namesDatePart(s string) bool {
+	return datePartUnit.MatchString(oneLine(strings.NewReplacer("-", " ", "(", " ", ")", " ").Replace(strings.ToLower(s))))
+}
+
+// isDatePart reports whether a claim's figure is a piece of a calendar date,
+// not a quantity: a run's chart of release dates drew the 12 of June 12 as a
+// bar three times the 4 of October 4. The unit may say so, or there is none
+// and the value was read from the date in the claim's own words.
+func isDatePart(c agent.Claim) bool {
+	if namesDatePart(c.Unit) {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(c.Unit)) {
+	case "", "day", "month", "date":
+	default:
+		return false
+	}
+	n, ok := compute.ParseValue(c.Value)
+	return ok && compute.CouldBeDay(n) && (namesDatePart(c.Criterion) || isDateCriterion(c.Criterion) || compute.DayInDate(c.Text, n))
+}
+
+// isDateCriterion reports whether a criterion is itself a date ("Release
+// date, 2023", "Date of birth"), not a quantity up to or by one ("Sales to
+// date", "Days until the release date").
+func isDateCriterion(criterion string) bool {
+	words := strings.Fields(quantityKey(criterion))
+	if len(words) == 0 {
+		return false
+	}
+	if words[0] == "date" {
+		return true
+	}
+	return words[len(words)-1] == "date" && !slices.ContainsFunc(words, func(w string) bool {
+		return slices.Contains([]string{"to", "by", "per", "until", "till", "at", "since", "before", "after", "from", "on", "of"}, w)
+	})
+}
+
+// datePoint is why ref, in unit, cannot be drawn when it is a part of a date
+// or worked out from one.
+func datePoint(ref string, e *evaluator, unit string) string {
+	const reason = " is part of a calendar date, not a quantity"
+	if namesDatePart(unit) {
+		return ref + reason
+	}
+	for _, id := range e.leafClaims(ref, map[string]bool{}) {
+		if isDatePart(*e.claims[id]) {
+			return id + reason
+		}
+	}
+	return ""
 }
 
 // seriesOf are the subjects of a group with figures for two or more years,

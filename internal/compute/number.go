@@ -994,3 +994,77 @@ var moneyWords = map[string]bool{"usd": true, "eur": true, "gbp": true, "jpy": t
 
 var months = map[string]bool{"january": true, "february": true, "march": true, "april": true, "may": true, "june": true,
 	"july": true, "august": true, "september": true, "october": true, "november": true, "december": true}
+
+// shortMonths are the abbreviations a date is written with.
+var shortMonths = map[string]bool{"jan": true, "feb": true, "mar": true, "apr": true, "jun": true, "jul": true,
+	"aug": true, "sep": true, "sept": true, "oct": true, "nov": true, "dec": true}
+
+// isMonthName reports whether w is a month written as a name: capitalized, so
+// that "4 may attend" is no date.
+func isMonthName(w string) bool {
+	k := strings.ToLower(w)
+	return (months[k] || shortMonths[k]) && unicode.IsUpper([]rune(w)[0])
+}
+
+// CouldBeDay reports whether n is a whole number a month has a day for.
+func CouldBeDay(n Number) bool {
+	r := n.Rat()
+	return r.IsInt() && r.Sign() > 0 && r.Cmp(big.NewRat(31, 1)) <= 0
+}
+
+// DayInDate reports whether text writes n only as the day of a date: "June 12,
+// 2023", "12 June". A date with a word after it may be a count beside a month
+// ("in June 12 ships arrived", "12 May releases"), and is not taken for one.
+func DayInDate(text string, n Number) bool {
+	if !CouldBeDay(n) {
+		return false
+	}
+	rs, found := []rune(text), false
+	for _, t := range tokensAt(rs) {
+		if !containsRat(t.readings, n.Rat()) {
+			continue
+		}
+		if !dayBeforeMonth(rs, t.end) && !dayAfterMonth(rs, t) {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+func dayBeforeMonth(rs []rune, end int) bool {
+	for end < len(rs) && rs[end] == ' ' {
+		end++
+	}
+	i := end
+	for i < len(rs) && unicode.IsLetter(rs[i]) {
+		i++
+	}
+	if i == end || !isMonthName(string(rs[end:i])) {
+		return false
+	}
+	// "12 Dec. releases": a point the sentence goes on after abbreviates the
+	// month, and ends nothing.
+	if rest := strings.TrimLeft(strings.TrimPrefix(string(rs[i:]), "."), " "); rest != "" && unicode.IsLower([]rune(rest)[0]) {
+		return false
+	}
+	return dateEnds(rs, i)
+}
+
+func dayAfterMonth(rs []rune, t positioned) bool {
+	before := strings.TrimRight(string(rs[:t.start]), " ")
+	before = strings.TrimSuffix(before, ".")
+	word := before[strings.LastIndexFunc(before, func(r rune) bool { return !unicode.IsLetter(r) })+1:]
+	return word != "" && isMonthName(word) && dateEnds(rs, t.end)
+}
+
+// dateEnds reports whether a day and month ending at i are followed by the end
+// of the text, punctuation or a year.
+func dateEnds(rs []rune, i int) bool {
+	rest := strings.TrimLeft(string(rs[i:]), " ")
+	if rest == "" || strings.ContainsRune(",.;:)", rune(rest[0])) {
+		return true
+	}
+	next := tokensAt([]rune(rest))
+	return len(next) > 0 && next[0].start == 0 && isYear(next[0].token)
+}

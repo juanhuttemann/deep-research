@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- Reports no longer chart parts of calendar dates, such as the day of the month of a release date, as if they were quantities.
+
 ## [0.89.0] - 2026-12-28
 
 - Published all 20 fact-check test runs (28 flagged items) at `/eval/fact-check-test/` on `drsh.app` and relabelled `/examples/copilot-55-percent/` as a known failure case rather than a real catch.

@@ -473,3 +473,29 @@ func TestSoleFigureSkipsANumberThatNamesSomething(t *testing.T) {
 		}
 	}
 }
+
+func TestDayInDateTellsADayFromACount(t *testing.T) {
+	for _, tc := range []struct {
+		text, n string
+		want    bool
+	}{
+		{"Alpha was released on June 12, 2023.", "12", true},
+		{"Alpha was released on 12 June 2023.", "12", true},
+		{"Alpha was released on Oct. 4", "4", true},
+		{"Alpha was released June 12 2023", "12", true},
+		{"In June 12 ships arrived.", "12", false},
+		{"Alpha had 12 May releases.", "12", false},
+		{"Alpha had 12 Dec. releases.", "12", false},
+		{"Alpha was released on 12 June.", "12", true},
+		{"Alpha was released on 4 Oct. 2023", "4", true},
+		{"Of the members, 4 may vote.", "4", false},
+		{"On June 12, 2023 the port had 12 cranes.", "12", false},
+		{"The port has 12 cranes.", "12", false},
+		{"Imports rose in June 45.", "45", false},
+	} {
+		n, _ := ParseValue(tc.n)
+		if got := DayInDate(tc.text, n); got != tc.want {
+			t.Errorf("DayInDate(%q, %s) = %v, want %v", tc.text, tc.n, got, tc.want)
+		}
+	}
+}
