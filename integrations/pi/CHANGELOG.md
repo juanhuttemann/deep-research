@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-28
+
 ### Added
 
 - `/research-audit` and the `research_audit` tool show a finished run's fact-check offline: verdicts, quotes, sources, and what was blocked and why. Filter with `--claims` and `--sources`, and pick a saved report when the session has none.
