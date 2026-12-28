@@ -8,6 +8,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- `/research-audit` and the `research_audit` tool show a finished run's fact-check offline: verdicts, quotes, sources, and what was blocked and why. Filter with `--claims` and `--sources`, and pick a saved report when the session has none.
+
 ### Fixed
 
 - When a run's analysis lists no claims, Pi no longer counts a statement as supported if its quote is missing or was not found in the page it cites. It is shown as insufficient, with the reason.

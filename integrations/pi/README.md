@@ -26,9 +26,9 @@ iex (irm https://drsh.app/install.ps1)
 
 It needs drsh 0.30.0 or newer, 0.44.0 to search earlier runs or read their
 pages again, 0.46.0 to refine a plan, 0.56.0 to reshape a report (0.66.0 by
-PDF pages), 0.63.0 to cap a run's spending, 0.76.0 to list saved runs or pick
-one to reshape, and 0.77.0 to watch a run in the
-browser.
+PDF pages), 0.58.0 to audit one, 0.63.0 to cap a run's spending, 0.76.0 to
+list saved runs or pick one from a list, and 0.77.0 to watch a run in the
+browser or filter an audit.
 
 ## Use
 
@@ -106,6 +106,7 @@ fact-checked. The depth's help says what a run does at each depth.
 | `/research-model` | Picks the model runs use: Pi's current one (the default), another of Pi's, or drsh's own. |
 | `/research-confirm` | Picks when a run the agent starts asks you first. |
 | `/research-kb [flags] [query]` | Searches what earlier runs saved ([filters](#earlier-research)), or lists and searches one run with `--run`. Also `show <id>`, `check <question>` and [`list`](#earlier-research). |
+| `/research-audit [flags] [run-folder | run.json]` | Shows a finished run's fact-check: the session's last one, or one you pick from a list ([below](#auditing-a-report)). |
 | `/research-doctor` | Checks the model, search and the scraper. |
 
 ## Deleting a run
@@ -216,6 +217,33 @@ changed, and follow-up questions then go to the new report. `/research-stop`
 stops it. It is written on your `/research-model` choice; if the agent names
 another model, Pi asks you first. Instant runs cannot be reshaped.
 
+## Auditing a report
+
+`/research-audit` shows the fact-check of a finished run, from its saved
+file. Nothing is searched and no model is called. It lists:
+
+- the conclusions and recommendations that passed, and those blocked, with
+  the reason;
+- each claim's verdict, the checker's reason and its quotes, marked found or
+  not in the saved text;
+- each source: read in full, seen only as a search snippet or never fetched,
+  and whether the report cites it;
+- the further searches the analysis suggested.
+
+Without a path it shows the session's last report or, when there is none,
+lists the newest 100 finished reports to pick from. For another run, give its
+folder or `.json` path, as `/research-kb list` prints it.
+`--claims unconfirmed|supported` and `--sources cited|unread` shorten those
+two lists: `/research-audit --claims unconfirmed reports/ice/`.
+
+You can also ask Pi ("why was that recommendation blocked?"): its
+`research_audit` tool reads the same audit. The audit joins the conversation,
+so it counts toward the context of later turns. One over 40,000 characters is
+cut, and says so.
+
+The audit needs drsh 0.58.0 or newer, its filters 0.77.0 and the list of
+reports 0.76.0.
+
 ## When the agent asks first
 
 On the first research call in an interactive session, Pi asks when you want to
@@ -254,7 +282,7 @@ prompts for a single run.
 
 When a run records its model, Pi shows it in `research_kb` and `/research-kb`
 list and check results, the plan review's earlier runs and the report pickers
-for `/research-reshape` and `/research-watch`.
+for `/research-reshape`, `/research-watch` and `/research-audit`.
 
 - **Before a new run**, Pi is told to look for an earlier one that covers
   the question, and to ask whether to use it or research afresh.

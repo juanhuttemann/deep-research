@@ -1,8 +1,8 @@
 // deep-research in Pi: the deep_research, research_confirm, research_ask,
-// research_reshape, research_kb and research_doctor tools, and the /research,
-// /research-reshape, /research-delete, /research-kb, /research-model,
-// /research-confirm, /research-watch, /research-doctor and /research-stop
-// commands.
+// research_reshape, research_kb, research_audit and research_doctor tools, and
+// the /research, /research-reshape, /research-delete, /research-kb,
+// /research-audit, /research-model, /research-confirm, /research-watch,
+// /research-doctor and /research-stop commands.
 // drsh does the research; Pi's model answers its model calls through a local
 // bridge (bridge.ts), so a run needs no model setup in drsh and its usage is
 // counted in the session.
@@ -16,6 +16,7 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { type AgentToolResult, type ExtensionAPI, type ExtensionContext, ExtensionEditorComponent, type Theme } from "@earendil-works/pi-coding-agent";
 import { Box, CancellableLoader, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type, type TSchema } from "typebox";
+import { auditArgs, auditClaims, auditSources, auditText, auditUsage, parseAudit, type AuditFilter } from "./audit.ts";
 import { Refs, kbArgs, listLimit, listText, parseList, parseSearch, readKB, rereadPositions, rereadTargets, shownPages, searchText, showText, runModes, runConfidences, runStates, type KBList, type KBRequest, type ListResult, type RunState, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
 import { askChoices, askDefault, askExceptions, askHelp, askLabels, footerLabels, readAskFirst, requestsConfirmationChange, skips, startScreen, stepAskFirst, writeAskFirst, type AskFirst } from "./confirm.ts";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, maxRevisits, type Answer, type NewRun } from "./args.ts";
@@ -27,7 +28,7 @@ import type { Question } from "./events.ts";
 import { perTopic, planLines, planRows, planView, subTopicNames, tooMany, withSubTopics, type Plan } from "./plan.ts";
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
 import { declined, ownUsage, research, runInFolder, settingUpSearch, stoppedRows, stoppedRuns, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
-import { checkShape, parseReshapeArgs, reshape, reshapeSettings, reshapeUsage, runShape, savedReports, shapeChanges, withShape } from "./reshape.ts";
+import { checkShape, parseReshapeArgs, reshape, reshapeSettings, reshapeUsage, runShape, savedReports, shapeChanges, withShape, type ReportPurpose } from "./reshape.ts";
 import { runPlain } from "./runner.ts";
 import { accept, changeEngine, configuredSearxng, doctorText, hasHosted, hasSearchOnly, neverAgain, offerText, parseSearchFallback, parseSearchSource, parseVersion, publicSearxng, refusedEngines, refusedNotice, refusedQuestion, runAnyway, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
 import {
@@ -260,6 +261,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// plan, before which drsh shows nothing of it.
 	const pages = new RunPages();
 	let watchRequests = new AbortController();
+	// sessionEnd stops an audit, or its picker, left open as the session ends.
+	let sessionEnd = new AbortController();
 	let watched: { reports: string; searching: boolean } | undefined;
 	const canWatch = () => runPages && !optedOut();
 	let loadError = "";
@@ -1684,9 +1687,9 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	// pickReport is the finished run the user picks among those in the runs
 	// folder, whichever session ran them; undefined when they closed the list,
 	// or there is none to pick, which a notice says.
-	async function pickReport(ctx: ExtensionContext, signal: AbortSignal, purpose: "reshape" | "watch" = "reshape"): Promise<string | undefined> {
+	async function pickReport(ctx: ExtensionContext, signal: AbortSignal, purpose: ReportPurpose = "reshape"): Promise<string | undefined> {
 		const none = purpose === "watch" ? "No research run in this session yet" : "No research run in this session has written a report yet";
-		const usage = purpose === "watch" ? watchUsage : reshapeUsage;
+		const usage = { reshape: reshapeUsage, watch: watchUsage, audit: auditUsage }[purpose];
 		let saved;
 		try {
 			saved = await savedReports(bin(), reportsRoot(), signal, purpose);
@@ -1808,6 +1811,15 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		return box;
 	});
 
+	// An audit is drawn as it is: Pi's default reads a message as Markdown,
+	// which drops characters such as backticks from the quotes it shows.
+	pi.registerMessageRenderer("deep-research-audit", (message, { outputPad }, theme) => {
+		if (typeof message.content !== "string") return undefined;
+		const box = new Box(outputPad, 1, (t) => theme.bg("customMessageBg", t));
+		box.addChild(new Text(theme.fg("customMessageText", message.content), 0, 0));
+		return box;
+	});
+
 	// nestedCalls are the deep_research and research_reshape calls another tool made, by id, from
 	// the tool_call event Pi sends before running one: Pi draws no row for
 	// them (see toolWithUI).
@@ -1824,6 +1836,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		session++;
 		watchRequests = new AbortController();
 		searchOffered = false;
+		sessionEnd = new AbortController();
 		closing = false;
 		restoreBranch(ctx);
 		showAskFirst(ctx, askFirst());
@@ -1860,6 +1873,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		// Pi exits after this, and the installer runs in a process group of
 		// its own, which Pi's exit does not end: it is stopped, and waited
 		// for, the runner killing it if it does not stop.
+		sessionEnd.abort();
 		closing = true;
 		watchRequests.abort();
 		const op = installing;
@@ -2787,6 +2801,18 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		},
 	});
 
+	// runOffline runs a drsh command that only reads saved runs, and says how
+	// to install drsh where it is missing.
+	async function runOffline(args: string[], signal?: AbortSignal) {
+		try {
+			// bin() itself throws ENOENT where drsh is not found, before any spawn.
+			return await runPlain(bin(), args, { signal });
+		} catch (err) {
+			const e = err as NodeJS.ErrnoException;
+			throw e.code === "ENOENT" ? new Error(`drsh was not found${binOverride ? ` (${binOverride})` : ""}.\n${installHelp}`) : e;
+		}
+	}
+
 	// kb runs drsh kb on the runs under root (Pi's own by
 	// default). It needs neither settings nor a model: it is registered at
 	// load, and works while the rest waits on a drsh that cannot start runs.
@@ -2796,14 +2822,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		// A search ends the last one's offer as it begins, failed or not.
 		const gen = r.action === "search" ? endOffer() : 0;
 		const turn = userTurn;
-		let res;
-		try {
-			// bin() itself throws ENOENT where drsh is not found, before any spawn.
-			res = await runPlain(bin(), kbArgs(r, root || reportsRoot()), { signal });
-		} catch (err) {
-			const e = err as NodeJS.ErrnoException;
-			throw e.code === "ENOENT" ? new Error(`drsh was not found${binOverride ? ` (${binOverride})` : ""}.\n${installHelp}`) : e;
-		}
+		const res = await runOffline(kbArgs(r, root || reportsRoot()), signal);
 		// readKB checks the shape the formatters walk; a field of the
 		// wrong type below that is still drsh's answer gone wrong, not a crash.
 		try {
@@ -2907,6 +2926,51 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				pi.sendMessage({ customType: "deep-research-kb", content: await kb(r, undefined), display: true });
 			} catch (err) {
 				ctx.ui.notify((err as Error).message, "error");
+			}
+		},
+	});
+
+	// audit is the audit of the finished run at path, a folder or its .json.
+	// Like kb it needs neither settings nor a model.
+	async function audit(path: string, f: AuditFilter, signal?: AbortSignal): Promise<{ run: string; text: string }> {
+		const run = (await runInFolder(path)) ?? path;
+		return { run, text: auditText(await runOffline(auditArgs(run, f), signal), run) };
+	}
+
+	pi.registerTool({
+		name: "research_audit",
+		label: "Audit a research run",
+		description:
+			"Read a finished deep_research run's fact-check audit, offline (no new search, no model): which conclusions and recommendations passed, which were blocked and why; each claim's verdict, the checker's reason and its quotes, marked found or not in the saved text; whether each source was read in full, only seen as a search snippet or never fetched, and whether the report cites it; and the further searches the analysis suggested. A long audit is cut, and says so: narrow it with claims and sources.",
+		promptSnippet: "Why a research run's claims were confirmed or blocked, with quotes and source status (offline)",
+		parameters: Type.Object({
+			run: Type.Optional(Type.String({ description: "The finished run folder or its .json artifact path, as research_kb list gives it. Default: the last report in this session." })),
+			claims: Type.Optional(StringEnum(auditClaims, { description: "Claims to list (default all). unconfirmed: every claim not supported." })),
+			sources: Type.Optional(StringEnum(auditSources, { description: "Sources to list (default all). cited: those the report cites; unread: those not read in full." })),
+		}),
+		async execute(_id, params, signal) {
+			const path = params.run || lastReport?.json;
+			if (!path) {
+				throw new Error("no research run in this session has written a report yet: pass run with a folder or .json path, which research_kb with action list gives");
+			}
+			const { run, text } = await audit(path, { claims: params.claims as AuditFilter["claims"], sources: params.sources as AuditFilter["sources"] }, signal);
+			return { content: [{ type: "text", text }], details: { run } };
+		},
+	});
+
+	pi.registerCommand("research-audit", {
+		description: "Show a finished run's fact-check: verdicts, quotes, sources, and what was blocked and why",
+		handler: async (args, ctx) => {
+			const { signal } = sessionEnd;
+			try {
+				const { run, ...filter } = parseAudit(args);
+				const last = lastReport?.json;
+				const path = run || (last && existsSync(last) ? last : await pickReport(ctx, signal, "audit"));
+				if (!path) return;
+				const { text } = await audit(path, filter, signal);
+				if (!signal.aborted) pi.sendMessage({ customType: "deep-research-audit", content: text, display: true });
+			} catch (err) {
+				if (!signal.aborted) ctx.ui.notify((err as Error).message, "error");
 			}
 		},
 	});

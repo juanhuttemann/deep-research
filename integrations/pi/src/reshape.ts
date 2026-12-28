@@ -74,8 +74,11 @@ export interface SavedReports {
 	note: string;
 }
 
+// ReportPurpose is what a report is picked for.
+export type ReportPurpose = "reshape" | "watch" | "audit";
+
 // Only reshape needs to read each file to check whether drsh can reshape it.
-export async function savedReports(bin: string, root: string, signal: AbortSignal, purpose: "reshape" | "watch" = "reshape"): Promise<SavedReports> {
+export async function savedReports(bin: string, root: string, signal: AbortSignal, purpose: ReportPurpose = "reshape"): Promise<SavedReports> {
 	const none = (note: string): SavedReports => ({ paths: [], rows: [], note });
 	const r = await runPlain(bin, kbArgs({ action: "list", state: "complete", limit: listLimit }, root), { signal });
 	if (r.aborted || signal.aborted) return none("");
@@ -84,12 +87,12 @@ export async function savedReports(bin: string, root: string, signal: AbortSigna
 	const found: { path: string; run: Asked }[] = [];
 	for (const run of res.runs) {
 		const path = join(root, run.path);
-		if (purpose === "watch" || (await runShape([], path))) found.push({ path, run });
+		if (purpose !== "reshape" || (await runShape([], path))) found.push({ path, run });
 		if (signal.aborted) return none("");
 	}
 	const older = res.total > res.runs.length ? `only the newest ${res.runs.length} were checked, older ones need a path` : "";
 	if (!found.length) {
-		const report = purpose === "watch" ? "saved report" : "saved report that can be reshaped";
+		const report = purpose === "reshape" ? "saved report that can be reshaped" : "saved report";
 		return none([`no ${report} was found in ${root}`, older, unreadNote(res)].filter(Boolean).join("; "));
 	}
 	return { paths: found.map((f) => f.path), rows: datedRows(found.map((f) => ({ at: ranAt(f.run), text: savedText(f.run) }))), note: older };

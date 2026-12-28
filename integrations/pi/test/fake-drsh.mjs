@@ -164,6 +164,20 @@ if (args[0] === "kb") {
 	process.stdout.write(JSON.stringify(search));
 	process.exit(0);
 }
+// audit prints which run it was given. FAKE_AUDIT=old is a drsh without the
+// command, unfiltered one before 0.77.0, whose audit has no filters, and long
+// an audit over the extension's cap.
+if (args[0] === "audit") {
+	const mode = process.env.FAKE_AUDIT;
+	const filter = args.find((a) => /^--(claims|sources)=/.test(a));
+	if (mode === "old" || (mode === "unfiltered" && filter)) {
+		process.stderr.write(mode === "old" ? 'Error: unknown command "audit" for "drsh"\n' : `Error: unknown flag: ${filter.split("=")[0]}\n`);
+		process.exit(1);
+	}
+	const lines = Array.from({ length: mode === "long" ? 1000 : 1 }, (_, i) => `  Claim #${i + 1} ${"x".repeat(50)}`);
+	process.stdout.write(`AUDIT\n  ${args.at(-1)}\n${lines.join("\n")}\n`);
+	process.exit(0);
+}
 // serve is serve --managed: its address on stdout, then /api/open, until its
 // stdin closes. It logs its start and end with its pid, and each folder asked
 // for. FAKE_OPEN is what it answers: gone (no such run), late (none the first

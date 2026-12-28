@@ -6,10 +6,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { checkAnswers, maxAnswerChars, maxAnswers, type Answer } from "../src/args.ts";
+import { auditArgs, auditClaims, auditSources, auditText, type AuditFilter } from "../src/audit.ts";
 import { startBridge } from "../src/bridge.ts";
 import { kbArgs, listText, parseList, parseSearch, readKB, searchText, type ListResult, type SearchResult } from "../src/kb.ts";
 import { planLines } from "../src/plan.ts";
 import { savedReports } from "../src/reshape.ts";
+import { runPlain } from "../src/runner.ts";
 import type { Setting } from "../src/settings.ts";
 import { normalizeContext, type AssistantMessageEvent, type Model } from "@earendil-works/pi-ai";
 import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
@@ -696,6 +698,37 @@ drshTest("drsh lists the finished runs a report can be reshaped from, newest fir
 		for (const k of Object.keys(env)) if (!(k in was)) delete process.env[k];
 		Object.assign(process.env, was);
 	}
+});
+
+drshTest("drsh prints a run's audit offline, with the filters the extension passes", async () => {
+	const url = "https://ice.example/fjord";
+	const run = checkedRun({
+		citations: [
+			{ title: "Fjords", url, status: "ok", cited: true },
+			{ title: "Moraines", url: "https://ice.example/moraine", status: "snippet", cited: false },
+		],
+		analysis: {
+			answer: "By erosion.",
+			claims: [
+				{ id: "c1", claim: "A glacier carves a fjord.", status: "supported", sources: [url] },
+				{ id: "c2", claim: "Every fjord is a mile deep.", status: "insufficient", sources: [url] },
+			],
+			conclusions: [{ statement: "Glaciers carve fjords.", claims: ["c1"] }],
+			recommendations: [{ choose: "Sound the deepest fjord", claims: ["c2"], blocked: "c2 is not supported" }],
+		},
+	});
+	const audit = async (f: AuditFilter) => auditText(await runPlain(drsh, auditArgs(run, f), { env: isolated() as Record<string, string> }), run);
+	const all = await audit({});
+	for (const said of [`Fact-check audit of ${run}`, "A glacier carves a fjord.", "Every fjord is a mile deep.", "Sound the deepest fjord", "is not supported", "Fjords", "Moraines"]) {
+		assert.ok(all.includes(said), `${said}\n${all}`);
+	}
+	assert.doesNotMatch(all, /\x1b/);
+	assert.match(await audit({ claims: "unconfirmed" }), /CLAIMS \(1 of 2\)/);
+	assert.match(await audit({ sources: "unread" }), /SOURCES \(1 of 2\)/);
+	for (const claims of auditClaims) for (const sources of auditSources) await audit({ claims, sources });
+	const gone = join(tempDir("drsh-audit-"), "gone.json");
+	const missing = await runPlain(drsh, auditArgs(gone, {}), { env: isolated() as Record<string, string> });
+	assert.throws(() => auditText(missing, gone), /^Error: drsh audit: .*gone\.json/);
 });
 
 // The whole of research_reshape on a real drsh: the flags it passes are ones
