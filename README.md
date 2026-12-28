@@ -93,7 +93,12 @@ drsh -p "Can AI agents do real software engineering work yet?"
 
 `drsh setup` asks for a model, a web search and a page reader, and saves
 nothing until you confirm. A free OpenRouter key (no card) is at
-<https://openrouter.ai/keys>. The default [search](#search) needs no setup.
+<https://openrouter.ai/keys> ([50 requests/day and 20/min](https://openrouter.ai/docs/api_reference/limits),
+or 1,000/day after buying 10 credits — about 3 runs/day at the 15-request
+planned maximum, fewer with retries). The default [search](#search) goes to
+public SearXNG servers whose operators can see your queries; to avoid
+third-party instances, [run your own SearXNG](https://drsh.app/docs/services/)
+(it still queries upstream search engines).
 
 Something off? `drsh doctor` checks the model, search, and what reads pages and PDFs.
 
@@ -249,11 +254,14 @@ your Claude subscription through Claude Code,
 web searches and page downloads still leave your machine.
 
 The default, `openrouter/free`, costs nothing and picks a free model per
-request, so every report records which model answered. Free models are capped
-per minute and per day. The planned steps of a run with web search, including
-one repair pass, take at most 15 model requests. A run can go over that: failed
-searches (the model then suggests pages), a second look for a quote, retries
-and [report images](docs/usage.md#report-images) each add requests.
+request, so every report records which model answered.
+[OpenRouter's free models](https://openrouter.ai/docs/api_reference/limits) are
+capped at 20 requests a minute and 50 a day, or 1,000 a day after buying 10
+credits (checked December 2026). The planned steps of a run with web search,
+including one repair pass, take at most 15 model requests — about 3 runs a day
+at the 50-request cap. A run can go over that: failed searches (the model then
+suggests pages), a second look for a quote, retries and
+[report images](docs/usage.md#report-images) each add requests.
 `drsh doctor` shows how many free requests your OpenRouter key has left today.
 
 ## Common commands

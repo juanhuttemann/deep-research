@@ -233,10 +233,13 @@ per request, so runs are not reproducible model for model. Artifacts record
 the model's first segment, plus `harness`) and `served_by`, the models that
 answered.
 
-Free models are capped: 20 requests a minute and 50 a day, or 1000 after
-buying 10 credits (OpenRouter's docs, September 2026). The planned steps of a
-run with web search, including one repair pass, take at most 15 requests, up
-to 8 at once in the fact-check. Without web search they take at most 27 in
+Free models are capped at 20 requests a minute and 50 a day, or 1,000 a day
+after buying 10 credits
+([OpenRouter's limits docs](https://openrouter.ai/docs/api_reference/limits),
+checked December 2026). The planned steps of a run with web search, including
+one repair pass, take at most 15 requests (about 3 runs a day at the
+50-request cap), up to 8 at once in the fact-check. Without web search they
+take at most 27 in
 quick, 29 in standard and 33 in deep. A run can go over that: failed searches
 (the model then suggests pages), a second look for a quote, retries and
 [report images](usage.md#report-images) each add requests. `drsh doctor`

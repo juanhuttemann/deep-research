@@ -5,6 +5,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- Documented OpenRouter's free-tier limits (50 requests/day, 20/min, 1,000/day after buying 10 credits; about 3 runs/day at the 15-request planned maximum) and public SearXNG query visibility beside the install command on `drsh.app`, in the FAQ, and in the README and configuration guide.
 - Published 3-repeat fact-checker `eval-replay` results across all 30 frozen cases (`deepseek/deepseek-v4.1-flash-1214`) in `docs/evaluation.md` with the audited raw results JSON, and added a short summary with caveats to the README and fact-checking guide.
 - Added a fact-check catch example on `drsh.app` (`/examples/copilot-55-percent/`) showing a disputed developer-count claim caught against its source along with the unedited run JSON, and linked it first from the homepage and README while keeping the bar exam example live.
 - The Audit view in `drsh serve` can search the open run's sources by title, address and saved text, together with the cited and not read in full filters. Opening a source from the search marks the matches in its saved text.
