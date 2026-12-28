@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.89.0] - 2026-12-28
+
 - Published all 20 fact-check test runs (28 flagged items) at `/eval/fact-check-test/` on `drsh.app` and relabelled `/examples/copilot-55-percent/` as a known failure case rather than a real catch.
 - Improved fact-checker quote matching, source recovery, and answer repair: quotes now match across inline HTML formatting tags, Markdown images abutting text, blockquote continuation markers, glued date/version metadata boundaries, and scraper line breaks before closing quotes, and tracked-parameter URLs or ref-only claims recover their fetched source pages. Cross-source sweeps now require a located quote from a different fetched page before overriding a supported claim, recorded page titles can back publication-title claims, mathematically equivalent relative-risk forms (such as an 18% increase and RR 1.18) match, missing supported premises are attached before blocking a conclusion, blocked conclusions keep supported facts and flag unanswered parts in `Answer`, and parameter-definition excerpts keep their following paragraph.
 - Recognized spelled-out English compound numbers (such as "twenty-four") in both computation inputs and the conclusion figure gate, matched version wildcards like `2.x` against full versions in cited claims, and preserved whitespace after `<time>` metadata tags in direct HTML extraction.
