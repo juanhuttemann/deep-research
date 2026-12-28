@@ -526,3 +526,114 @@ for (const width of [1200, 390]) {
     await page.locator(".audit").screenshot({ path: info.outputPath(`filters-${width}.png`) });
   });
 }
+
+// Sources searched by title, address and saved text.
+const searched = { ...mixed, analysis: { claims: [mixedClaims[0]] },
+  citations: [
+    { title: "Limpet survey", url: "https://www.tides.example/north", status: "ok", cited: true },
+    { title: "Storm log", url: "https://www.tides.example/esp%C3%A8ces", status: "ok", cited: false },
+    { title: "Harbour notes", url: "https://www.tides.example/harbour", status: "degraded", cited: true },
+    { title: "Lost page", url: "https://www.tides.example/lost", status: "unverified", cited: false },
+  ],
+  fact_check: { verdicts: [{ id: "c1", status: "supported", reason: "The page says so." }] },
+  passages: [{ verdict: 0, quote: "Kelp regrew by 40% (est.) in spring.", page: "https://www.tides.example/north", located: true }],
+  pages: {
+    "https://www.tides.example/north": "\u0130zmir bay. " + "Rock and sand.\n".repeat(200) + "Kelp regrew by 40% (est.) in spring. KELP held.",
+    "https://www.tides.example/esp%C3%A8ces": "Kelp was torn out by the storm.",
+    "https://www.tides.example/harbour": "A snippet on harbour seaweed.",
+  } };
+const search = page => page.getByRole("searchbox", { name: "Search sources" });
+const found = page => page.locator("#srcs .row:visible .txt").evaluateAll(ns => ns.map(n => n.firstChild.textContent));
+
+test("the audit's sources are searched by title, address and saved text, with the filter", async ({ page }) => {
+  await openAudit(page, searched);
+  const count = page.locator("#c-srcs");
+  for (const [text, want] of [
+    ["kelp", ["Limpet survey", "Storm log"]],
+    ["  SURVEY regr ", ["Limpet survey"]], // title and part of a word in the text
+    ["kelp seaweed", []],
+    ["seaweed", ["Harbour notes"]], // a snippet
+    ["/lost", ["Lost page"]],
+    ["ESP%c3", ["Storm log"]],
+    ["40% (est.)", ["Limpet survey"]], // not a pattern
+    [".*", []],
+  ]) {
+    await search(page).fill(text);
+    expect(await found(page), text).toEqual(want);
+    await expect(count).toHaveText(want.length + " of 4");
+  }
+  await search(page).fill("kelp");
+  await pick(page, "srcs-cited");
+  expect(await found(page)).toEqual(["Limpet survey"]);
+  await expect(count).toHaveText("1 of 4");
+  await pick(page, "srcs-unread");
+  await expect(page.locator("#srcs li:visible")).toHaveText(["No source matches \u201ckelp\u201d (only not read in full)."]);
+  await pick(page, "srcs-all");
+  await search(page).fill("plankton");
+  await expect(page.locator("#srcs li:visible")).toHaveText(["No source matches \u201cplankton\u201d."]);
+  await search(page).fill("   ");
+  await expect(count).toHaveText("4");
+  // The claims are not searched.
+  await expect(page.locator("#claims .claim-row:visible")).toHaveCount(1);
+});
+
+test("a source opened from the search has every match marked, at the first", async ({ page }) => {
+  await openAudit(page, searched);
+  const marks = page.locator("#inspector pre mark"), text = page.locator("#inspector pre");
+  await search(page).fill("kelp elp regrew");
+  await page.locator("#srcs .row:visible").first().click();
+  // Overlapping matches are one mark, and a letter that lowers to two moves none.
+  await expect(marks).toHaveText(["Kelp", "regrew", "KELP"]);
+  await expect(marks.first()).toBeInViewport();
+  expect(await text.textContent()).toBe(searched.pages["https://www.tides.example/north"]);
+  // A quote opened from its claim is the only mark, whatever is searched.
+  await page.locator("#claims .claim-row").click();
+  await page.getByRole("button", { name: "view saved page text" }).click();
+  await expect(marks).toHaveText(["Kelp regrew by 40% (est.) in spring."]);
+  // Found by its title alone: the text opens with no mark.
+  await search(page).fill("log");
+  await page.locator("#srcs .row:visible").click();
+  await expect(text).toHaveText("Kelp was torn out by the storm.");
+  await expect(marks).toHaveCount(0);
+});
+
+test("the source search clears on Esc, on another run and on the way back to a hidden row", async ({ page }) => {
+  await openAudit(page, searched);
+  const box = search(page), row = page.locator("#srcs .row").first(), back = page.locator("#inspector .back");
+  await box.fill("kelp");
+  await box.press("Escape");
+  await expect(box).toHaveValue("");
+  await expect(page.locator("#c-srcs")).toHaveText("4");
+
+  await box.fill("limpet");
+  await row.click();
+  await back.click();
+  // Its row is shown: the search stays.
+  await expect(row).toBeFocused();
+  await expect(box).toHaveValue("limpet");
+  await box.fill("storm");
+  await expect(row).toBeHidden();
+  await back.click();
+  await expect(row).toBeFocused();
+  await expect(box).toHaveValue("");
+
+  await box.fill("storm");
+  await openRun(page, mixed);
+  await expect(page.locator("#srcs .row:visible")).toHaveCount(5);
+  await expect(box).toHaveValue("");
+  await openRun(page, { ...mixed, citations: [] });
+  await expect(page.locator("#srcs-search")).toBeHidden();
+});
+
+for (const width of [1200, 390]) {
+  test(`the source search fits at ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openAudit(page, searched);
+    await search(page).fill("kelp");
+    await page.locator("#srcs .row:visible").first().click();
+    await expect(page.locator("#inspector pre mark").first()).toBeInViewport();
+    expect(await page.locator(".list-tools").evaluate(n => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: info.outputPath(`search-${width}.png`) });
+    await page.locator(".list-tools").screenshot({ path: info.outputPath(`tools-${width}.png`) });
+  });
+}

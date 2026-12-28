@@ -134,7 +134,11 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
   supported, cited or not read in full), and `drsh audit` does the same with
   `--claims` and `--sources` (`claimFilters` and `sourceFilters`,
   `audit_filter.go`). `/audit` takes no filter: it always prints the whole
-  audit, and `drsh audit` is the one to narrow. The
+  audit, and `drsh audit` is the one to narrow. Only the page searches its
+  Sources by words in their title, address or saved text (`sourceHas`) and
+  marks them in the source opened: the terminal's audit does not print the
+  saved text, and `drsh kb search --run` searches one run's.
+  `audit.spec.js` tests the page's. The
   page's Figures (how each key figure was worked out) are not in the
   terminal's audit, nor is its Time and tokens (`auditStages`, what each
   stage took and cost, its estimated dollars included, from the `.json`'s

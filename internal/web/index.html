@@ -286,10 +286,13 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
             </div>
             <ul id="claims" class="list card"></ul>
             <h2>Sources <span id="c-srcs" class="count"></span></h2>
+            <div class="list-tools">
             <div id="srcs-filter" class="segmented list-filter" role="radiogroup" aria-label="Sources to show" hidden>
               <input type="radio" name="srcs-filter" id="srcs-all" value="all" checked><label for="srcs-all">all</label>
               <input type="radio" name="srcs-filter" id="srcs-cited" value="cited"><label for="srcs-cited">cited</label>
               <input type="radio" name="srcs-filter" id="srcs-unread" value="unread"><label for="srcs-unread">not read in full</label>
+            </div>
+            <input type="search" id="srcs-search" aria-label="Search sources" placeholder="search saved text" title="Every word must appear in a source's title, address or saved text" autocomplete="off" spellcheck="false" hidden>
             </div>
             <ul id="srcs" class="list card"></ul>
             <div id="revisits-wrap" hidden>

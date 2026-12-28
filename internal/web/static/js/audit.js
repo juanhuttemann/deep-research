@@ -78,26 +78,59 @@ const AUDIT_FILTERS = {
 };
 // auditItems is what the rows of a filtered list show, in the rows' order.
 function auditItems(list) { return (list === "claims" ? (meta.analysis || {}).claims : meta.citations) || []; }
-// filterAudit shows the rows of a list its filter keeps. It hides the others
-// rather than drawing the list again, so the row open in the inspector stays
-// marked and is still there to go back to.
+// wordRanges is where each of words is in text, whatever its case, as sorted
+// [start, end] pairs. Overlapping matches are one pair, so that each can be a
+// mark. It matches on the text itself: lowering its case can move offsets.
+function wordRanges(text, words) {
+  const all = words.flatMap(w => [...text.matchAll(wordPattern(w))].map(m => [m.index, m.index + m[0].length]));
+  const out = [];
+  for (const [from, to] of all.sort((a, b) => a[0] - b[0])) {
+    const last = out.at(-1);
+    if (last && from < last[1]) last[1] = Math.max(last[1], to);
+    else out.push([from, to]);
+  }
+  return out;
+}
+function wordPattern(word) { return new RegExp(word.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"), "giu"); }
+// searchedWords are the words typed over a list; only Sources has a search.
+function searchedWords(list) { return list === "srcs" ? $("srcs-search").value.split(/\s+/).filter(Boolean) : []; }
+// sourceHas is whether every word is in a source's title, address or saved text.
+function sourceHas(c, words) {
+  if (!words.length) return true;
+  const fields = [c.title || "", c.url, (meta.pages || {})[c.url] || ""];
+  return words.every(w => { const re = wordPattern(w); return fields.some(f => f.search(re) >= 0); });
+}
+// filterAudit shows the rows of a list its filter and its search keep. It
+// hides the others rather than drawing the list again, so the row open in the
+// inspector stays marked and is still there to go back to.
 function filterAudit(list) {
   const items = auditItems(list), box = $(list);
-  const filter = AUDIT_FILTERS[list][document.querySelector(`input[name=${list}-filter]:checked`).value];
+  const choice = document.querySelector(`input[name=${list}-filter]:checked`), words = searchedWords(list);
+  const filter = AUDIT_FILTERS[list][choice.value];
   const [keep, none] = filter || [() => true, ""];
   let shown = 0;
-  items.forEach((c, i) => { const on = keep(c); box.children[i].hidden = !on; if (on) shown++; });
+  items.forEach((c, i) => { const on = keep(c) && sourceHas(c, words); box.children[i].hidden = !on; if (on) shown++; });
   box.querySelector(".no-match")?.remove();
-  if (items.length && !shown) box.append(el("li", "empty no-match", none));
-  $("c-" + list).textContent = filter ? shown + " of " + items.length : shown;
+  const says = words.length ? "No source matches “" + words.join(" ") + "”" + (filter ? " (only " + choice.labels[0].textContent + ")" : "") + "." : none;
+  if (items.length && !shown) box.append(el("li", "empty no-match", says));
+  $("c-" + list).textContent = filter || words.length ? shown + " of " + items.length : shown;
 }
-// resetFilter shows all of a list again, with no filter over an empty one.
+// resetFilter shows all of a list again, with no filter or search over an
+// empty one.
 function resetFilter(list) {
   $(list + "-all").checked = true;
   $(list + "-filter").hidden = !auditItems(list).length;
+  if (list === "srcs") { $("srcs-search").value = ""; $("srcs-search").hidden = $("srcs-filter").hidden; }
   filterAudit(list);
 }
 for (const list of Object.keys(AUDIT_FILTERS)) $(list + "-filter").onchange = () => filterAudit(list);
+$("srcs-search").oninput = () => filterAudit("srcs");
+$("srcs-search").addEventListener("keydown", ev => {
+  if (ev.key !== "Escape") return;
+  ev.preventDefault();
+  $("srcs-search").value = "";
+  filterAudit("srcs");
+});
 // watched is that the run is a harness's, shown read-only.
 function renderAudit(watched) {
   const a = meta.analysis || {};
@@ -146,7 +179,7 @@ function renderAudit(watched) {
     const b = el("button", "row"); b.dataset.page = c.url; b.title = c.url;
     const txt = el("span", "txt"); txt.append(c.title || c.url, el("span", "sub addr", [sourceAddress(c.url), c.cited ? "" : "not cited in the report"].filter(Boolean).join(" · ")));
     b.append(provenanceTag(c.status), txt);
-    b.onclick = () => showPage(c.url, null, false, b);
+    b.onclick = () => showPage(c.url, null, false, b, searchedWords("srcs"));
     const li = el("li"); li.append(b); srcs.append(li);
   }
   resetFilter("srcs");
@@ -470,7 +503,9 @@ async function offerRevisit(box, url, title) {
   box.append(btn, note);
   syncAuditRevisit();
 }
-function showPage(url, quote, located, origin = document.activeElement) {
+// showPage opens a source's saved text with the quote marked in it, or, from
+// a searched list, every match of the words, and scrolls to the first mark.
+function showPage(url, quote, located, origin = document.activeElement, words = []) {
   highlight("page", url);
   const v = inspector(origin);
   if (quote && selected) {
@@ -488,17 +523,18 @@ function showPage(url, quote, located, origin = document.activeElement) {
   v.append(el("h3", "", c.status === "degraded" ? "Saved search snippet" : "Saved page text"));
   const pre = el("pre", "page");
   const q = quote ? quote.trim() : "", at = q ? text.indexOf(q) : -1;
-  if (at < 0) {
-    pre.textContent = text;
-    // ponytail: exact-substring highlight only; locate() also matches across
-    // markup, entities and line hyphens. Export match spans if this misleads.
-    if (q) v.append(el("p", "page-note", located
-      ? "The check found this quote after normalising markup and whitespace, so its exact position is not highlighted."
-      : "This quote was not found in the saved text."));
-  } else {
-    const mark = el("mark", "", text.slice(at, at + q.length));
-    pre.append(text.slice(0, at), mark, text.slice(at + q.length));
-    requestAnimationFrame(() => mark.scrollIntoView({ block: "center" }));
+  // ponytail: exact-substring highlight only; locate() also matches across
+  // markup, entities and line hyphens. Export match spans if this misleads.
+  if (q && at < 0) v.append(el("p", "page-note", located
+    ? "The check found this quote after normalising markup and whitespace, so its exact position is not highlighted."
+    : "This quote was not found in the saved text."));
+  let end = 0;
+  for (const [from, to] of at < 0 ? wordRanges(text, words) : [[at, at + q.length]]) {
+    pre.append(text.slice(end, from), el("mark", "", text.slice(from, to)));
+    end = to;
   }
+  pre.append(text.slice(end));
+  const first = pre.querySelector("mark");
+  if (first) requestAnimationFrame(() => first.scrollIntoView({ block: "center" }));
   v.append(pre);
 }

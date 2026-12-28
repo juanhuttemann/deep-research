@@ -5,6 +5,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- The Audit view in `drsh serve` can search the open run's sources by title, address and saved text, together with the cited and not read in full filters. Opening a source from the search marks the matches in its saved text.
 - When an analysis states no claims, a prose claim the checker marks verified without a quote is now passed to the report writer as unverified. This also applies when a saved run's report is written again.
 
 ## [0.87.0] - 2026-12-27

@@ -655,7 +655,11 @@ full report address and `opened` says whether the browser opened it.
   how key figures were computed, sites behind each statement, time, tokens
   and estimated cost per stage), where Claims can be filtered to
   **unconfirmed** or **supported** and Sources to **cited** or **not read in
-  full**; Copy report; questions and edits
+  full**. The search box beside the Sources filter narrows them further: each
+  word must appear in a source's title, address or saved text, ignoring case,
+  and part of a word counts. A source opened from the search has every match
+  in its saved text marked and opens at the first. Esc clears the box. The
+  report also has Copy report; questions and edits
   ([Editing the report](#editing-the-report)); **reshape**
   ([`reshape`](#reshape)); **compare** with any other finished report with a
   body, including incomplete reports and replays (`drsh serve --reports <dir>/replay`

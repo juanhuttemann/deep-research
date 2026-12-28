@@ -494,6 +494,9 @@ button.step:hover, button.step.open { text-decoration: underline; text-underline
 .audit h2 { margin: 28px 0 8px; display: flex; gap: 1ch; font-weight: 700; color: var(--cyan); letter-spacing: .04em; text-transform: uppercase; }
 .audit h2:first-of-type { margin-top: 4px; }
 .list-filter { margin-bottom: 8px; }
+.list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2ch; }
+#srcs-search { flex: 1 1 18ch; min-width: 0; margin-bottom: 8px; background: transparent; border: 1px solid var(--rule); border-radius: 0; padding: 3px 1ch; }
+#srcs-search:focus { outline: none; border-color: var(--cyan); }
 .audit h2 .count { color: var(--dim); font-weight: 400; letter-spacing: 0; text-transform: none; }
 .interp { color: var(--dim); margin: 0 0 20px; }
 .interp:empty { display: none; }
