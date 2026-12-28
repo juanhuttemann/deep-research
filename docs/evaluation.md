@@ -100,6 +100,32 @@ was not tested.
 
 - `repair-keeps-figure` (`k2 revision`, repeat 3 of 3): the repair pass kept the `85 percent` figure and cited `c6`, but dropped the overall `61 percent` premise (`c2`) and handwritten/scanned-form details (`c3`/`c4`) expected by the case (`cites none of c2`).
 
+## Measure the fact-checker on whole runs
+
+`scripts/fact-check-eval` runs 20 fixed public questions once each, then asks
+a second model whether it agrees with a random sample of what drsh kept and
+dropped. The questions, sample sizes, seed, error definitions and budget are in
+its [method](../scripts/fact-check-eval/METHOD.md), and were fixed before any
+run. `run` and `review` spend provider requests, up to $20 in total; `sample`
+and `score` are offline.
+
+It needs SearXNG and Firecrawl running locally ([services.md](services.md)) and
+an [OpenRouter key](https://openrouter.ai/settings/keys) made for it, with a
+total credit limit of $20 or less that never resets; it refuses any other. From
+the repository root:
+
+```sh
+export FACT_CHECK_EVAL_KEY=sk-or-...
+go run ./scripts/fact-check-eval run -drsh /path/to/drsh-0.89.0
+go run ./scripts/fact-check-eval sample
+go run ./scripts/fact-check-eval review
+go run ./scripts/fact-check-eval score
+```
+
+Each step keeps its state under the user cache directory (`-work` changes it)
+and continues where it stopped; a question is never launched twice. `score` writes the data to publish, without
+page text, to `site/eval/fact-check-results` (`-out` changes it).
+
 ## Find the responsible layer
 
 1. Read the expected label and source context. If relevant evidence was never

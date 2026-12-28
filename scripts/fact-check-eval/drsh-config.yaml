@@ -1,0 +1,7 @@
+# The configuration every measured run uses, in place of the maintainer's own.
+# Everything not set here is drsh's built-in default. The search and scraper
+# are the self-hosted ones of docs/services.md.
+search_engine: searxng
+searxng_url: http://localhost:8888
+scraper: firecrawl
+firecrawl_url: http://localhost:3002

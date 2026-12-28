@@ -411,6 +411,12 @@ func (p *pageText) locate(quote string) bool {
 	return p.title != nil && p.title.locateOwn(quote)
 }
 
+// QuoteOnPage reports whether quote is a passage of page or of its title, by
+// the rule the fact-check's own quotes are held to (locate).
+func QuoteOnPage(quote, page, title string) bool {
+	return newPageTextWithTitle(page, title).locate(quote)
+}
+
 func (p *pageText) locateOwn(quote string) bool {
 	q := strings.TrimSpace(plainChars(quote))
 	if q == "" {
