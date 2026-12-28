@@ -8,6 +8,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Fixed
+
+- When a run's analysis lists no claims, Pi no longer counts a statement as supported if its quote is missing or was not found in the page it cites. It is shown as insufficient, with the reason.
+
 ## [0.33.0] - 2026-12-27
 
 - List or search all captures from a single finished run in `research_kb` (`action: "search"`, `run`) and `/research-kb --run <run-folder | run.json> [query]` with drsh 0.86.0 or newer.

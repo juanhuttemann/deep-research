@@ -128,8 +128,11 @@ interface RunJSON {
 		gaps?: string[] | null;
 	};
 	fact_check?: {
-		verdicts?: { id: string; claim?: string; status: string; reason?: string }[];
+		verdicts?: Verdict[] | null;
 	} | null;
+	// passages are the verdicts' quotes, each with whether drsh found it in
+	// the page it cites; verdict indexes fact_check.verdicts.
+	passages?: { verdict: number; located?: boolean }[] | null;
 	citations?: Citation[];
 	// pdf_pages is the .pdf's page count, report_spec.pages the target it
 	// was written to, report_cut_off a report the provider cut off.
@@ -138,6 +141,14 @@ interface RunJSON {
 	images?: Digest["images"];
 	report_cut_off?: boolean;
 	source_clusters?: { units?: { id: string; count: number; clusters: string[] }[] | null } | null;
+}
+
+interface Verdict {
+	id: string;
+	claim?: string;
+	status: string;
+	reason?: string;
+	evidence?: unknown[] | null;
 }
 
 interface Rec {
@@ -176,18 +187,35 @@ function recText(r: Rec): string {
 	return [r.choose, r.when && `when ${r.when}`].filter(Boolean).join(" ");
 }
 
+// decidedProse is a verdict on a claim the checker split out of prose, held
+// to drsh's quote check (proseEntries, internal/ui/decision.go): no claim of
+// the analysis carries the outcome, and the verdict keeps the checker's own
+// status, so one drsh had turned down was counted as supported. A run that
+// saved no lookup for a quote does not show it was found.
+function decidedProse(v: Verdict, lookups: { located?: boolean }[]): Unconfirmed {
+	const out = { id: v.id, claim: v.claim ?? "", status: v.status, reason: v.reason, checkerInsufficient: v.status === "insufficient" || undefined };
+	if (v.status !== "supported") return out;
+	const quotes = v.evidence?.length ?? 0;
+	const missing = !quotes || lookups.some((p) => !p.located);
+	if (!missing && lookups.length >= quotes) return out;
+	const why = missing ? "quote_not_located" : "the run saved no check of its quotes";
+	return { ...out, status: "insufficient", reason: v.reason ? `${why}: ${v.reason}` : why };
+}
+
 // decided is each claim as the run concluded it: the claim's own status,
 // which drsh sets after the fact-check, its governance included (a quote the
 // checker gave that is not in the page makes a supported verdict
 // insufficient; a computed claim is decided by the program). The verdicts
 // are the checker's answers before that: counted, they called claims drsh
 // had made insufficient supported, beside the conclusions they had failed. A claim with no status (an older run) takes its verdict's.
+// An analysis with no claims is counted by its prose verdicts (decidedProse).
 function decided(j: RunJSON): Unconfirmed[] {
 	const verdicts = j.fact_check?.verdicts ?? [];
 	const byId = new Map(verdicts.map((v) => [v.id, v]));
 	const claims = j.analysis?.claims ?? [];
 	if (!claims.length) {
-		return verdicts.map((v) => ({ id: v.id, claim: v.claim ?? "", status: v.status, reason: v.reason, checkerInsufficient: v.status === "insufficient" || undefined }));
+		const passages = j.passages ?? [];
+		return verdicts.map((v, i) => decidedProse(v, passages.filter((p) => p.verdict === i)));
 	}
 	const out: Unconfirmed[] = [];
 	for (const c of claims) {

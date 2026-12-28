@@ -82,8 +82,71 @@ test("a run whose claims carry no status is counted by its verdicts", () => {
 	const j = load("run.json");
 	for (const c of j.analysis.claims) delete c.status;
 	assert.deepEqual(digest(j).verdicts, { supported: 2, partial: 1, insufficient: 1 });
-	delete j.analysis.claims;
-	assert.deepEqual(digest(j).verdicts, { supported: 2, partial: 1, insufficient: 1 });
+});
+
+// With no claims in the analysis, drsh turns down a supported prose verdict
+// whose quote is not in its page, but the verdict in the .json keeps the
+// checker's status: Pi counted it as supported.
+const prose = (evidence: string[], located?: boolean[]) => ({
+	question: "Does ice float?",
+	depth: "quick",
+	confidence: "low",
+	analysis: { answer: "Ice floats." },
+	fact_check: {
+		unverified: ["Ice floats. — insufficient: quote_not_located: Confirmed"],
+		verdicts: [
+			{ id: "p1", claim: "Ice floats.", status: "supported", reason: "Confirmed", evidence: evidence.map((quote) => ({ source: "https://ice.example/", quote })) },
+		],
+	},
+	pages: { "https://ice.example/": "Water freezes." },
+	passages: located?.map((l, i) => ({ verdict: 0, page: "https://ice.example/", quote: evidence[i], located: l })),
+});
+
+test("a prose verdict whose quote is not in its page is insufficient", () => {
+	const d = digest(prose(["Ice floats."], [false]));
+	assert.deepEqual(d.verdicts, { insufficient: 1 });
+	assert.deepEqual(d.supported, []);
+	assert.deepEqual(d.unconfirmed, [
+		{ id: "p1", claim: "Ice floats.", status: "insufficient", reason: "quote_not_located: Confirmed", checkerInsufficient: undefined },
+	]);
+	const text = content({ status: "complete", artifacts: [], digest: d, report: "# R" });
+	assert.match(text, /after the fact-check: 1 insufficient\./);
+	assert.match(text, /- p1 insufficient: Ice floats\. \(quote_not_located: Confirmed\)/);
+});
+
+test("a prose verdict is supported only when every quote was found", () => {
+	const ok = digest(prose(["Ice floats.", "It is less dense."], [true, true]));
+	assert.deepEqual([ok.verdicts, ok.supported, ok.unconfirmed], [{ supported: 1 }, ["Ice floats."], []]);
+
+	for (const [name, run] of [
+		["one quote of two not found", prose(["Ice floats.", "It sinks."], [true, false])],
+		["no quote", prose([], [])],
+	] as const) {
+		const d = digest(run);
+		assert.deepEqual([d.verdicts, d.supported], [{ insufficient: 1 }, []], name);
+		assert.match(d.unconfirmed[0].reason ?? "", /^quote_not_located: Confirmed$/, name);
+	}
+	// No lookup saved for a quote: not said to be missing from its page.
+	for (const run of [prose(["Ice floats."]), prose(["Ice floats.", "It is less dense."], [true])]) {
+		const d = digest(run);
+		assert.deepEqual([d.verdicts, d.supported], [{ insufficient: 1 }, []]);
+		assert.equal(d.unconfirmed[0].reason, "the run saved no check of its quotes: Confirmed");
+	}
+});
+
+test("each prose verdict is held to its own quotes", () => {
+	const j = prose(["Ice floats."], [true]);
+	j.fact_check.verdicts.push(
+		{ id: "p2", claim: "Ice sinks.", status: "supported", reason: "Confirmed", evidence: [{ source: "#1", quote: "Ice sinks." }] },
+		{ id: "p3", claim: "Ice is warm.", status: "contradicted", reason: "It is cold", evidence: [] },
+	);
+	j.passages?.push({ verdict: 1, page: "https://ice.example/", quote: "Ice sinks.", located: false });
+	const d = digest(j);
+	assert.deepEqual(d.supported, ["Ice floats."]);
+	assert.deepEqual(d.unconfirmed.map((u) => [u.id, u.status, u.reason]), [
+		["p2", "insufficient", "quote_not_located: Confirmed"],
+		["p3", "contradicted", "It is cold"],
+	]);
 });
 
 test("an instant run is said to be not fact-checked", () => {
