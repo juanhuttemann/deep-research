@@ -80,7 +80,7 @@ func releaseVersion() string {
 
 func build() error {
 	// Copy only public assets. A local site build must never pick up unrelated files.
-	assets := []string{"apple-touch-icon.png", "demo.mp4", "favicon.ico", "favicon.svg", "fonts/Geist.woff2", "fonts/GeistMono.woff2", "fonts/OFL.txt", "og.png", "og.svg", "poster.jpg", "robots.txt", "web-audit.webp", "web-live.webp", "web-plan.webp"}
+	assets := []string{"apple-touch-icon.png", "demo.mp4", "eval/checker-replay-2026-12-27.json", "favicon.ico", "favicon.svg", "fonts/Geist.woff2", "fonts/GeistMono.woff2", "fonts/OFL.txt", "og.png", "og.svg", "poster.jpg", "robots.txt", "web-audit.webp", "web-live.webp", "web-plan.webp"}
 	for _, e := range examples {
 		for _, ext := range []string{"pdf", "json", "md"} {
 			assets = append(assets, "examples/"+e.slug+"/report."+ext)

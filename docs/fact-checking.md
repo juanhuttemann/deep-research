@@ -191,8 +191,13 @@ drsh audit "$RUN_JSON"
   checks can produce false alarms when a cited claim leaves out a label or
   context, as in the
   [GPT-4 bar exam run](https://drsh.app/examples/gpt4-bar-exam/), and subtle
-  errors can still slip past. [Evaluation](evaluation.md) documents how drsh
-  measures checker accuracy on frozen cases.
+  errors can still slip past. On the 30-case frozen checker replay (3 repeats on
+  `deepseek/deepseek-v4.1-flash-1214`, commit `c7ac95b`), 0/51 unsupported
+  claims were wrongly accepted, 0/162 supported claims were wrongly rejected,
+  1/3 blocked-conclusion revisions missed required premises, and 0 provider
+  errors occurred ([full results and raw JSON](evaluation.md#results-fact-checker-replay-30-frozen-cases)).
+  This is a small development set, some of it built from past failures, and is
+  not a measure of general accuracy.
 - **Passage context depends on analyzer references.** In the first inference
   check, clarifying passages come from the analyzer's `refs`; claims without
   `refs` are judged on their claim text alone, except for first-name lookup on

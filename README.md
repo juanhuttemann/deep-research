@@ -176,6 +176,14 @@ sound conclusion blocked, and prose only instructed—not forced—to omit faile
 claims. Details:
 [How drsh fact-checks AI research](https://drsh.app/docs/fact-checking/).
 
+On drsh's 30-case frozen checker replay (3 repeats on
+`deepseek/deepseek-v4.1-flash-1214`, commit `c7ac95b`), 0/51 unsupported claims
+were wrongly accepted, 0/162 supported claims were wrongly rejected, 1/3 blocked
+conclusion revisions missed required premises, and 0 provider errors occurred
+([full table and raw JSON](https://drsh.app/docs/evaluation/#results-fact-checker-replay-30-frozen-cases)).
+This is a small development set, some of it built from past failures, and is not
+a measure of general accuracy.
+
 ## Knowledge base
 
 Every saved run stays searchable, offline, with no key and no model:

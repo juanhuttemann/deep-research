@@ -63,6 +63,37 @@ models, prompts or effort are noted; do not attribute their effects to code.
 Different evidence or labels require both variants to be rerun. Tokens are
 not dollar estimates, and timings vary with provider load and reasoning.
 
+### Results: fact-checker replay (30 frozen cases)
+
+This is a small 30-case development set, partly built from past failures, and
+not a measure of general accuracy. Labels, prompts and cases were not changed
+after seeing the output, and worse or mixed results are published as recorded.
+
+- **Model:** `deepseek/deepseek-v4.1-flash-1214` via OpenRouter (`provider: openai`)
+- **Reasoning effort (`fact_check`):** `default` (unset)
+- **Commit:** `c7ac95b` (`dirty_working_tree: false`)
+- **Date:** 2026-12-27 (`2026-12-28T02:46:40Z`), 716,878 tokens, 676.2 s across 90 case runs (30 cases × 3 repeats)
+- **Raw results:** [checker-replay-2026-12-27.json](https://drsh.app/eval/checker-replay-2026-12-27.json) (repo copy: `site/eval/checker-replay-2026-12-27.json`, audited for keys and private data)
+- **Reproduce:**
+  ```sh
+  OPENAI_MODEL=deepseek/deepseek-v4.1-flash-1214 EVAL_REPEAT=3 EVAL_OUTPUT=/absolute/path/results.json make eval-replay
+  ```
+
+| Metric | Result | Notes |
+| --- | --- | --- |
+| **Unsupported claims wrongly accepted** | **0/51** | Most important metric: 17 `not_supported` claims × 3 repeats (0 false accepts) |
+| Supported claims wrongly rejected | 0/162 | 54 `supported` claims × 3 repeats (0 false rejects) |
+| Conclusions/recommendations wrongly approved | 0/63 | 21 `blocked` statements × 3 repeats |
+| Conclusions/recommendations wrongly blocked | 0/45 | 15 `approved` statements × 3 repeats (0 wrong raw inference judgments) |
+| Blocked-statement revisions failed | 1/3 | `repair-keeps-figure` `k2 revision` (2/3 passed, 1/3 failed) |
+| Cases with mixed results across repeats | 1/30 (pass/fail) | `repair-keeps-figure` (2/3 pass, 1/3 fail); 4 other cases (`combined`, `drnoise-roster`, `other-version`, `unmentioned-coauthor`) varied between rejection categories (`contradicted` vs `partial`/`disputed`) while staying `not_supported` in all 3 repeats, and 5 unscored claims in `and-or-at-scale` varied across repeats |
+| Provider errors | 0 | Counted separately across all 90 case runs |
+| Total expected judgments correct | 323/324 | 30 cases × 3 repeats |
+
+**Failed cases (1):**
+
+- `repair-keeps-figure` (`k2 revision`, repeat 3 of 3): the repair pass kept the `85 percent` figure and cited `c6`, but dropped the overall `61 percent` premise (`c2`) and handwritten/scanned-form details (`c3`/`c4`) expected by the case (`cites none of c2`).
+
 ## Find the responsible layer
 
 1. Read the expected label and source context. If relevant evidence was never
