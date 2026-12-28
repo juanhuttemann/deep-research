@@ -203,21 +203,88 @@ func TestANumberWordStatesItsDigit(t *testing.T) {
 		}
 	}
 	// "one" is mostly a pronoun, "zero" is left out with it, a compound
-	// ("twenty-five") states neither of its parts, and a word in another
-	// language states nothing.
+	// ("twenty-five") states its total (25) rather than either part (20 or 5),
+	// and a word in another language states nothing.
 	for _, tc := range []struct{ text, source, want string }{
 		{"It is 1 of the fastest.", "It is one of the fastest.", "1"},
 		{"It has 0 faults.", "It has zero faults.", "0"},
 		{"It has 5 slots.", "It has twenty-five slots.", "5"},
-		{"It has 25 slots.", "It has twenty-five slots.", "25"},
 		{"It has 20 options.", "It has twenty-one options.", "20"},
 		{"It lasts 30 days.", "It lasts thirty-one days.", "30"},
 		{"It has 1 option.", "It has twenty-one options.", "1"},
+		{"It has 26 slots.", "It has twenty-five slots.", "26"},
 		{"Tiene 9 niveles.", "Tiene nueve niveles.", "9"},
 		{"It has 10 slots.", "It has nine slots.", "10"},
 	} {
 		if got := strings.Join(Unstated(tc.text, tc.source), " "); got != tc.want {
 			t.Errorf("Unstated(%q, %q) = %q, want %q", tc.text, tc.source, got, tc.want)
+		}
+	}
+}
+
+// DRS-394: spelled-out compound English numbers ("Twenty-four") failed both
+// InText (blocking computed claims that used the claim as an input) and
+// Unstated (blocking conclusions that wrote "24").
+func TestCompoundNumberWordsStateTheirDigit(t *testing.T) {
+	for _, tc := range []struct {
+		text, source string
+		n            string
+	}{
+		{"The 24 volunteers were split equally.", "Twenty-four volunteers were selected.", "24"},
+		{"It has 25 slots.", "It has twenty-five slots.", "25"},
+		{"It has 21 options.", "It has twenty-one options.", "21"},
+		{"Up to 99 retries in a 24-hour window.", "Ninety-nine retries in a twenty-four-hour window.", "99"},
+	} {
+		if got := Unstated(tc.text, tc.source); len(got) != 0 {
+			t.Errorf("Unstated(%q, %q) = %v, want compound number word accepted", tc.text, tc.source, got)
+		}
+		if !InText(tc.source, mustValue(t, tc.n)) {
+			t.Errorf("InText(%q, %s) = false, want true", tc.source, tc.n)
+		}
+	}
+	if !InText("The role split used two groups.", mustValue(t, "2")) {
+		t.Error("InText(two groups, 2) = false, want true")
+	}
+	// Controls: wrong number, parts of a compound, standalone "one", and scaled words stay rejected.
+	for _, tc := range []struct {
+		source string
+		n      string
+	}{
+		{"Twenty-four volunteers were selected.", "25"},
+		{"Twenty-four volunteers were selected.", "20"},
+		{"Twenty-four volunteers were selected.", "4"},
+		{"It is one of the fastest.", "1"},
+		{"Two hundred slots are open.", "2"},
+		{"Two-thirds of the slots are open.", "2"},
+	} {
+		if InText(tc.source, mustValue(t, tc.n)) {
+			t.Errorf("control: InText(%q, %s) = true, want false", tc.source, tc.n)
+		}
+	}
+}
+
+// DRS-397: version wildcards like "2.x" were tokenized as bare integer "2"
+// and blocked when cited claims stated a full version like "2.98.0".
+func TestVersionWildcardMatchesFullVersionInUnstated(t *testing.T) {
+	for _, tc := range []struct{ text, source string }{
+		{"In stock Foo 2.x releases, the default is main.", "The Foo 2.98.0 manual states the default is main."},
+		{"Foo 2.28.x keeps the legacy setting.", "Foo 2.28.1 keeps the legacy setting."},
+		{"Series 2.X remains supported.", "Release v2.14.0 remains supported."},
+	} {
+		if got := Unstated(tc.text, tc.source); len(got) != 0 {
+			t.Errorf("Unstated(%q, %q) = %v, want version wildcard accepted", tc.text, tc.source, got)
+		}
+	}
+	// Controls: mismatched major/minor wildcard, boundary collision (12.98.0 vs 2.x),
+	// and non-version bare integer ("2 releases") must still be rejected.
+	for _, tc := range []struct{ text, source, want string }{
+		{"In stock Foo 3.x releases, the default changed.", "The Foo 2.98.0 manual states the default.", "3.x"},
+		{"Foo 2.29.x fixed the parser.", "Foo 2.28.1 fixed the parser.", "2.29.x"},
+		{"Foo 2.x supports the flag.", "Foo 12.98.0 supports the flag.", "2.x"},
+		{"Foo 2.x supports the flag.", "There were 2 releases this year.", "2.x"},
+	} {
+		if got := strings.Join(Unstated(tc.text, tc.source), " "); got != tc.want {
+			t.Errorf("control: Unstated(%q, %q) = %q, want %q", tc.text, tc.source, got, tc.want)
 		}
 	}
 }

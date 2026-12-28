@@ -9550,3 +9550,57 @@ type premiseRecheckAssistant struct {
 func (p *premiseRecheckAssistant) FactCheck(_ context.Context, prompt string) (*agent.FactCheckResult, error) {
 	return p.reply(prompt), nil
 }
+
+// DRS-395: Markdown blockquote prefixes ("> ") on continuation lines after a
+// link left a literal ">" between the link label and the next word, rejecting
+// exact verbatim quotes from documentation pages.
+func TestLocateStripsBlockquotePrefixesAndLinkContinuationBreaks(t *testing.T) {
+	page := "> The compile-time default may be overridden at runtime by the [PRAGMA page\\_size](https://example.org/pragma)\n>  command.\n\n> This macro determines whether enforcement of [foreign key constraints](https://example.org/fk)\n>  is enabled by default.\n\n1.  Adding the OSI-approved [License](https://example.org/lic)\n     as an additional option.\n\nValue check: a > b and \\> 5 stay literal."
+	p := newPageText(page)
+	for _, q := range []string{
+		"The compile-time default may be overridden at runtime by the PRAGMA page_size command.",
+		"This macro determines whether enforcement of foreign key constraints is enabled by default.",
+		"Adding the OSI-approved License as an additional option.",
+		"a > b",
+		"> 5 stay literal.",
+	} {
+		if !p.locate(q) {
+			t.Errorf("locate(%q) = false, want true", q)
+		}
+	}
+	// Controls: inline ">" must not vanish, and wrong text must still fail.
+	if p.locate("a b and") {
+		t.Error("control: inline '>' was wrongly stripped")
+	}
+	if p.locate("The compile-time default cannot be overridden at runtime by the PRAGMA page_size command.") {
+		t.Error("control: contradicted quote was wrongly accepted")
+	}
+}
+
+// DRS-396: Scraped Markdown sometimes glues a publication date onto "N minute
+// read" or a semver onto a following UI heading ("v16.15.0History"), causing
+// locate's word-boundary check to reject exact dates and versions.
+func TestLocateHandlesGluedMetadataBoundariesWithoutWeakeningNumbers(t *testing.T) {
+	page := "March 20, 202416 minute read\n\nMay 01, 20252 minute read\n\nAdded in: v17.5.0, v16.15.0History\n\nLimits: 106 items, 20201 records, 10GB cap, 1.5MHz clock."
+	p := newPageText(page)
+	for _, q := range []string{
+		"March 20, 2024",
+		"May 01, 2025",
+		"Added in: v17.5.0, v16.15.0",
+	} {
+		if !p.locate(q) {
+			t.Errorf("locate(%q) = false, want true", q)
+		}
+	}
+	// Controls: plain numbers and numbers with units must NEVER match prefixes.
+	for _, bad := range []string{
+		"Limits: 10",
+		"2020",
+		"10",
+		"1.5",
+	} {
+		if p.locate(bad) {
+			t.Errorf("control: locate(%q) = true, want false", bad)
+		}
+	}
+}

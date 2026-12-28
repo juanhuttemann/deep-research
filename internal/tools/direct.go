@@ -381,8 +381,30 @@ func (pagePlugin) Init(conv *converter.Converter) error {
 		ctx.RenderChildNodes(ctx, w, n)
 		return converter.RenderSuccess
 	}, converter.PriorityEarly)
+	conv.Register.RendererFor("time", converter.TagTypeInline, func(ctx converter.Context, w converter.Writer, n *html.Node) converter.RenderStatus {
+		ctx.RenderChildNodes(ctx, w, n)
+		if nextNeedsSpace(n.NextSibling) {
+			_, _ = w.WriteString(" ")
+		}
+		return converter.RenderSuccess
+	}, converter.PriorityEarly)
 	conv.Register.TagType("img", converter.TagTypeRemove, converter.PriorityEarly)
 	return nil
+}
+
+// nextNeedsSpace reports whether an adjacent sibling element after a metadata
+// tag (<time>) starts with word text rather than whitespace or punctuation,
+// preventing scraped bylines like "<time>March 20, 2024</time><span>16 minute
+// read</span>" from gluing together.
+func nextNeedsSpace(next *html.Node) bool {
+	if next == nil || next.Type != html.ElementNode {
+		return false
+	}
+	text := nodeText(next)
+	if text == "" {
+		return false
+	}
+	return !strings.ContainsRune(" \t\r\n,.;:!?)]}", rune(text[0]))
 }
 
 // prunePage removes what is not the page's text (scripts, navigation, hidden

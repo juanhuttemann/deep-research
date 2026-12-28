@@ -119,6 +119,32 @@ func TestDirectRedirectCannotReadPrivateService(t *testing.T) {
 	}
 }
 
+// DRS-396: adjacent metadata/disclosure elements (<time><span>, <span><details><summary>)
+// must not glue together without whitespace in converted Markdown, while inline
+// formatting inside words (<b>foo</b>bar, Brand<sup>®</sup>) stays intact.
+func TestHTMLExtractionPreservesSpaceBetweenMetadataElements(t *testing.T) {
+	raw := `<html><head><title>Release Notes</title></head><body><main>` +
+		`<div><time>March 20, 2024</time><span>16 minute read</span></div>` +
+		`<div><span>Added in: v17.5.0, v16.15.0</span><details><summary>History</summary><p>v21.0.0 stable.</p></details></div>` +
+		`<p>Inline <b>foo</b>bar and Acme<sup>®</sup> stay joined.</p>` +
+		`</main></body></html>`
+	p, err := extractHTML(raw, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(p.Content, "202416") {
+		t.Errorf("<time> and <span> glued together: %q", p.Content)
+	}
+	if strings.Contains(p.Content, "v16.15.0History") {
+		t.Errorf("<span> and <details><summary> glued together: %q", p.Content)
+	}
+	for _, want := range []string{"March 20, 2024", "16 minute read", "v16.15.0", "History", "**foo**bar", "Acme®"} {
+		if !strings.Contains(p.Content, want) {
+			t.Errorf("missing %q in %q", want, p.Content)
+		}
+	}
+}
+
 func TestExtractedCorrectionSurvivesQueryExcerpt(t *testing.T) {
 	body := `<title>SQLite WAL</title><main>` + strings.Repeat(`<p>Unrelated introductory material about databases and applications.</p>`, 100) + `<p><s>For transactions in excess of a gigabyte, WAL mode may fail with an I/O or disk-full error.</s> Beginning with version 3.11.0, WAL mode works as efficiently with large transactions as does rollback mode.</p></main>`
 	p, err := extractHTML(body, nil)

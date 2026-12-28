@@ -126,6 +126,11 @@ func InText(text string, n Number) bool {
 			return true
 		}
 	}
+	for _, v := range numberWordsIn(text) {
+		if v.Cmp(want) == 0 {
+			return true
+		}
+	}
 	return false
 }
 
@@ -172,15 +177,44 @@ func Unstated(text string, sources ...string) []string {
 	}
 	var out []string
 	for _, t := range tokens(withoutIdioms(text)) {
-		// A token that reads as no number ("1.2.3") is an identifier, stated
-		// when a source writes it as it is.
+		// A token that reads as no number ("1.2.3", "2.x") is an identifier,
+		// stated when a source writes it verbatim or (for a version wildcard)
+		// writes a full version under the same prefix.
 		stated := slices.ContainsFunc(t.readings, func(v *big.Rat) bool { return containsRat(known, v) }) ||
-			len(t.readings) == 0 && slices.ContainsFunc(sources, func(s string) bool { return strings.Contains(s, t.text) })
+			len(t.readings) == 0 && identifierStated(t.text, sources)
 		if !stated {
 			out = append(out, t.text)
 		}
 	}
 	return out
+}
+
+func identifierStated(tok string, sources []string) bool {
+	if slices.ContainsFunc(sources, func(s string) bool { return strings.Contains(s, tok) }) {
+		return true
+	}
+	if !strings.HasSuffix(tok, ".x") && !strings.HasSuffix(tok, ".X") {
+		return false
+	}
+	prefix := tok[:len(tok)-1]
+	return slices.ContainsFunc(sources, func(s string) bool { return versionPrefixIn(prefix, s) })
+}
+
+func versionPrefixIn(prefix, s string) bool {
+	for off := 0; off < len(s); {
+		idx := strings.Index(s[off:], prefix)
+		if idx < 0 {
+			return false
+		}
+		pos := off + idx
+		after := pos + len(prefix)
+		prevOK := pos == 0 || !isDigit(rune(s[pos-1])) && s[pos-1] != '.'
+		if prevOK && after < len(s) && isDigit(rune(s[after])) {
+			return true
+		}
+		off = pos + 1
+	}
+	return false
 }
 
 // numberWords are the English words a claim may write a small number in, so
@@ -233,22 +267,40 @@ func numberWordsIn(text string) []*big.Rat {
 	return out
 }
 
-// loneNumberWord is the value of chunk when it holds exactly one number word
-// and no other part of a number (see numberWordsIn).
+var tensWords = map[string]int64{
+	"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+	"sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}
+
+var onesWords = map[string]int64{
+	"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+	"six": 6, "seven": 7, "eight": 8, "nine": 9,
+}
+
+// loneNumberWord is the value of chunk when it holds one number word ("nine",
+// "nine-level") or one hyphenated tens-ones compound ("twenty-four",
+// "twenty-four-hour") and no scale, fraction, or zero part.
 func loneNumberWord(chunk string) (int64, bool) {
-	var found []int64
-	words := 0
-	for _, part := range strings.Split(chunk, "-") {
-		v, ok := numberWords[part]
-		if ok {
-			found = append(found, v)
+	parts := strings.Split(chunk, "-")
+	var pos []int
+	for i, part := range parts {
+		if part == "zero" || numberScaleWords[part] || fractionWords[part] {
+			return 0, false
 		}
-		if ok || part == "zero" || part == "one" || numberScaleWords[part] || fractionWords[part] {
-			words++
+		if _, ok := numberWords[part]; ok || part == "one" {
+			pos = append(pos, i)
 		}
 	}
-	if len(found) == 1 && words == 1 {
-		return found[0], true
+	if len(pos) == 1 {
+		v, ok := numberWords[parts[pos[0]]]
+		return v, ok
+	}
+	if len(pos) == 2 && pos[1] == pos[0]+1 {
+		tens, ok1 := tensWords[parts[pos[0]]]
+		ones, ok2 := onesWords[parts[pos[1]]]
+		if ok1 && ok2 {
+			return tens + ones, true
+		}
 	}
 	return 0, false
 }
@@ -321,6 +373,13 @@ func tokens(text string) []token {
 		}
 		start := i
 		end := tokenEnd(rs, i)
+		if wEnd := versionWildcardEnd(rs, start, end); wEnd > end {
+			i = wEnd
+			if !joinedBefore(rs, start) {
+				out = append(out, token{text: string(rs[start:wEnd])})
+			}
+			continue
+		}
 		i = end
 		// A digit run inside a word ("Q1", "H2O", "v3") is part of a name,
 		// and one before an exponent ("3e6") is not the number it writes.
@@ -328,25 +387,33 @@ func tokens(text string) []token {
 			i = e // the exponent's digits are not a number either
 			continue
 		}
-		if start > 0 && (isWordRune(rs[start-1]) || rs[start-1] == '.' || rs[start-1] == ',') || inName(rs, start, end) {
+		if joinedBefore(rs, start) || inName(rs, start, end) {
 			continue
 		}
-		t := token{text: string(rs[start:end]), readings: readings(string(rs[start:end]))}
-		switch neg, either := negative(rs, start); {
-		case either:
-			// Both signs: the reading the claim means is the checker's call.
-			for _, v := range t.readings {
-				t.readings = append(t.readings, new(big.Rat).Neg(v))
-			}
-		case neg:
-			t.text = "-" + t.text
-			for _, v := range t.readings {
-				v.Neg(v)
-			}
-		}
-		out = append(out, t)
+		out = append(out, signedToken(rs, start, end))
 	}
 	return out
+}
+
+func joinedBefore(rs []rune, start int) bool {
+	return start > 0 && (isWordRune(rs[start-1]) || rs[start-1] == '.' || rs[start-1] == ',')
+}
+
+func signedToken(rs []rune, start, end int) token {
+	t := token{text: string(rs[start:end]), readings: readings(string(rs[start:end]))}
+	switch neg, either := negative(rs, start); {
+	case either:
+		// Both signs: the reading the claim means is the checker's call.
+		for _, v := range t.readings {
+			t.readings = append(t.readings, new(big.Rat).Neg(v))
+		}
+	case neg:
+		t.text = "-" + t.text
+		for _, v := range t.readings {
+			v.Neg(v)
+		}
+	}
+	return t
 }
 
 // negative reports whether the token at start is signed: a minus right
@@ -445,6 +512,23 @@ func digitRun(rs []rune, i int) int {
 		n++
 	}
 	return n
+}
+
+// versionWildcardEnd extends a version token ending at end across a trailing
+// ".x" or ".X" wildcard ("2.x", "2.28.x"), or returns end when none follows.
+func versionWildcardEnd(rs []rune, start, end int) int {
+	if end+2 > len(rs) || rs[end] != '.' || rs[end+1] != 'x' && rs[end+1] != 'X' {
+		return end
+	}
+	if end+2 < len(rs) && isWordRune(rs[end+2]) {
+		return end
+	}
+	for _, r := range rs[start:end] {
+		if !isDigit(r) && r != '.' {
+			return end
+		}
+	}
+	return end + 2
 }
 
 // readings are the values a token can be read as. Thousands grouped by a

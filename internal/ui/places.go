@@ -156,10 +156,13 @@ func (t placed) replaced(with func(i int, r rune) (string, bool)) placed {
 
 // entity is an HTML entity; html.UnescapeString knows which there are.
 var (
-	entity     = regexp.MustCompile(`&#?[a-zA-Z0-9]+;?`)
-	htmlSupNum = regexp.MustCompile(`(?i)<sup(?:\s[^>]*)?>([0-9+\-−n]+)</sup>`)
-	htmlSubNum = regexp.MustCompile(`(?i)<sub(?:\s[^>]*)?>([0-9+\-−]+)</sub>`)
-	htmlInline = regexp.MustCompile(`(?i)</?(?:sup|sub|em|strong|b|i|u|span|small|mark|cite|abbr|code|kbd|var|samp|time|a|wbr)(?:\s[^>]*)?/?>`)
+	entity          = regexp.MustCompile(`&#?[a-zA-Z0-9]+;?`)
+	htmlSupNum      = regexp.MustCompile(`(?i)<sup(?:\s[^>]*)?>([0-9+\-−n]+)</sup>`)
+	htmlSubNum      = regexp.MustCompile(`(?i)<sub(?:\s[^>]*)?>([0-9+\-−]+)</sub>`)
+	htmlInline      = regexp.MustCompile(`(?i)</?(?:sup|sub|em|strong|b|i|u|span|small|mark|cite|abbr|code|kbd|var|samp|time|a|wbr)(?:\s[^>]*)?/?>`)
+	mdQuotePrefix   = regexp.MustCompile(`(?m)^[ \t]*(?:>[ \t]?)+`)
+	gluedDateRead   = regexp.MustCompile(`((?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2},\s+\d{4})(\d+\s+min(?:ute)?s?\s+read\b)`)
+	gluedSemverWord = regexp.MustCompile(`(\bv?\d+\.\d+\.\d+)([A-Z][a-z]{2,}\b)`)
 )
 
 // stripInlineHTML removes inline HTML formatting tags ("Microsoft<sup>®</sup>"
@@ -210,6 +213,9 @@ func (t placed) decoded() placed {
 // shown is the rest of the way to visible text, of t decoded; empty when its
 // emphasis does not settle (stripEmphasis).
 func (t placed) shown() placed {
+	// Strip Markdown blockquote prefixes at line starts before unescaping so
+	// literal "\>" stays untouched while "> " continuations vanish.
+	t = t.stripQuotePrefixes()
 	// NFKC also makes a PDF's ligature characters ("ﬁ") the letters they are.
 	t = t.keep(mdEscape, 1).composedForm()
 	t = t.edited(linkBreaks(t.s))
@@ -218,11 +224,36 @@ func (t placed) shown() placed {
 	if !settled {
 		return placed{}
 	}
+	t = t.separateGluedMetadata()
 	t = t.plainSpaces().replaced(func(_ int, r rune) (string, bool) {
 		plain, ok := plainPunct[r]
 		return plain, ok
 	})
 	return t.collapsed()
+}
+
+func (t placed) stripQuotePrefixes() placed {
+	if !strings.Contains(t.s, ">") {
+		return t
+	}
+	var edits []edit
+	for _, m := range mdQuotePrefix.FindAllStringIndex(t.s, -1) {
+		edits = append(edits, edit{from: m[0], to: m[1]})
+	}
+	return t.edited(edits)
+}
+
+func (t placed) separateGluedMetadata() placed {
+	t = t.insertSpaceBetween(gluedDateRead)
+	return t.insertSpaceBetween(gluedSemverWord)
+}
+
+func (t placed) insertSpaceBetween(re *regexp.Regexp) placed {
+	var edits []edit
+	for _, m := range re.FindAllStringSubmatchIndex(t.s, -1) {
+		edits = append(edits, edit{from: m[3], to: m[3], with: " "})
+	}
+	return t.edited(edits)
 }
 
 // composedForm is t in NFKC.
