@@ -9707,3 +9707,28 @@ func TestReshapeLeavesOutAChartOfDays(t *testing.T) {
 		t.Errorf("redrawn: %+v", got[0])
 	}
 }
+
+// The analyzer read a fact in the second paragraph of a long page no block of
+// which matched its search, and the conclusion check was given the page's
+// heading as that claim's source, because the whole excerpt had one tag.
+func TestInferenceCheckGetsThePassageOfAnUnmatchedPage(t *testing.T) {
+	const fact = "The unit supports 4096 concurrent connections."
+	f := agent.Finding{Query: "operating limits", Title: "Widget guide", URL: "https://widgets.example/guide", Status: "ok",
+		Content: "# Widget guide\n\n" + fact + "\n\n" + strings.Repeat("The box is grey and has a round lid.\n\n", 300)}
+	shown := analyzePrompt("How many connections can the unit hold?", []agent.Finding{f}, nil)
+	before, _, ok := strings.Cut(shown, "] "+fact)
+	if !ok {
+		t.Fatalf("the analyzer is not shown the fact under a tag of its own:\n%.300s", shown)
+	}
+	ref := before[strings.LastIndex(before, "[")+1:]
+	a := &agent.Analysis{
+		Question:    "How many connections can the unit hold?",
+		Claims:      []agent.Claim{{ID: "c1", Text: "The unit supports 4096 concurrent connections", Sources: []string{f.URL}, Refs: []string{ref}}},
+		Conclusions: []agent.Recommendation{{Statement: "The unit can hold 4096 connections", Claims: []string{"c1"}}},
+	}
+	checkAnalysis(a, []agent.Finding{f})
+	p := packet(t, inferencePrompts(a, []agent.Finding{f}, true), "k1")
+	if !strings.Contains(p, "source passage of c1") || !strings.Contains(p, `"`+fact+`"`) {
+		t.Errorf("ref %s: the packet lacks the claim's passage:\n%s", ref, p)
+	}
+}

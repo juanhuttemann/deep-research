@@ -20,11 +20,13 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // Live Firecrawl returned HTTP 200 and success:true for a target page that
@@ -2330,5 +2332,54 @@ func TestExcerptWithRefsFindsMorphologicalVariantOfQueryTerm(t *testing.T) {
 	// Control: unrelated appendix noise must not displace the supporting passage and limit holds.
 	if len(got) > 2050 {
 		t.Errorf("control: excerpt exceeded limit: %d bytes", len(got))
+	}
+}
+
+// A long page none of whose blocks matched was shown to the analyzer under
+// one [source.1] tag, so a claim taken from its second paragraph named the
+// page's heading. Every tag must name the block it stands before.
+func TestExcerptNumberedTagsEachBlockWhenNoneMatches(t *testing.T) {
+	lead := "The unit supports 4096 concurrent connections. " + strings.Repeat("It ships in a plain grey box. ", 12)
+	page := "# Widget guide\n\n" + lead + "\n \n\n\n" + strings.Repeat("The box is grey and has a round lid – nothing else.\n\n", 300)
+	for _, limit := range []int{0, 5, 40, 1500, 1501, 1502, 1503, 8000} {
+		got := ExcerptNumbered(page, []string{"operating limits"}, nil, limit, 7)
+		if len(got) > limit || !utf8.ValidString(got) {
+			t.Errorf("limit %d: %d bytes, valid UTF-8 %v", limit, len(got), utf8.ValidString(got))
+		}
+		if limit < 1500 {
+			continue
+		}
+		if len(got) < limit-20 {
+			t.Errorf("limit %d: only %d bytes of the page's start shown", limit, len(got))
+		}
+		parts := strings.Split(got, "[7.")[1:]
+		if len(parts) < 5 {
+			t.Fatalf("limit %d: %d tagged blocks:\n%s", limit, len(parts), got)
+		}
+		for i, part := range parts {
+			num, text, _ := strings.Cut(part, "] ")
+			n, err := strconv.Atoi(num)
+			if err != nil {
+				t.Fatalf("limit %d: tag %q", limit, num)
+			}
+			text = strings.TrimSpace(text)
+			want := BlockPassage(page, n, "", len(page))
+			// Only the last block shown may be clipped.
+			if text == "" || text != want && (i < len(parts)-1 || !strings.HasPrefix(want, text)) {
+				t.Errorf("limit %d: [7.%d] shows %q, resolves to %q", limit, n, text, want)
+			}
+		}
+		if !strings.HasPrefix(got, "[7.1] # Widget guide\n\n[7.2] The unit supports 4096 concurrent connections.") {
+			t.Errorf("limit %d: starts %q", limit, got[:100])
+		}
+	}
+}
+
+// A page that is one long block keeps its start under its only tag.
+func TestExcerptNumberedTagsAnUnbrokenPageThatDoesNotMatch(t *testing.T) {
+	page := strings.Repeat("The box is grey. ", 100)
+	got := ExcerptNumbered(page, []string{"operating limits"}, nil, 200, 2)
+	if len(got) != 200 || got != "[2.1] "+page[:194] {
+		t.Errorf("excerpt = %q", got)
 	}
 }

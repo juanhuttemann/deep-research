@@ -1339,7 +1339,7 @@ func ExcerptNumbered(content string, first, second []string, limit, sourceNum in
 	compactTables(blocks, visible, append(slices.Clone(first), second...))
 	keep := pickBlocks(blocks, kinds, scores, limit, visible)
 	if keep == nil {
-		return fmt.Sprintf("[%d.1] %s", sourceNum, truncateUTF8Bare(content, limit))
+		return taggedPrefix(blocks, limit, sourceNum)
 	}
 	tagged := make([]string, len(visible))
 	for i, v := range visible {
@@ -1348,6 +1348,35 @@ func ExcerptNumbered(content string, first, second []string, limit, sourceNum in
 		}
 	}
 	return truncateUTF8Bare(selectedText(tagged, keep), limit+len(blocks)*8)
+}
+
+// taggedPrefix is the start of a page no block of which scored, each block
+// under its own tag. Under one tag for the whole prefix, a claim taken from
+// its second paragraph named the first block, and the conclusion check was
+// given the page's heading as the claim's source. The tags count against
+// limit, since a page's opening can be menu entries shorter than their tags;
+// the last block is clipped to what is left, and never its tag.
+func taggedPrefix(blocks []string, limit, sourceNum int) string {
+	var sb strings.Builder
+	for i, b := range blocks {
+		if strings.TrimSpace(b) == "" {
+			continue
+		}
+		tag := fmt.Sprintf("[%d.%d] ", sourceNum, i+1)
+		if sb.Len() > 0 {
+			tag = "\n\n" + tag
+		}
+		text := truncateUTF8Bare(b, limit-sb.Len()-len(tag))
+		if strings.TrimSpace(text) == "" {
+			break
+		}
+		sb.WriteString(tag)
+		sb.WriteString(text)
+		if len(text) < len(b) {
+			break
+		}
+	}
+	return sb.String()
 }
 
 func joinTaggedBlocks(blocks []string, sourceNum int) string {

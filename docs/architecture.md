@@ -72,7 +72,11 @@ cited with its full text, later searches skip it and read something else.
 
 Prompts carry excerpts, not whole pages. An excerpt is the set of passages
 that match the queries, each with the heading above it, because the opening of
-a page is mostly navigation (`tools.ExcerptFor`).
+a page is mostly navigation (`tools.ExcerptFor`). When no passage matches, the
+excerpt is the start of the page. The analyzer's excerpts tag each block with
+its number on the whole page (`tools.ExcerptNumbered`), in that case too, so
+that a claim's `refs` lead back to the text it was taken from
+(`tools.BlockPassage`).
 
 `--domains` is checked before planning. Each site is searched and its first
 page read. If none passes, the run stops before it spends a planner call.
