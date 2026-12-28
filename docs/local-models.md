@@ -68,7 +68,8 @@ drsh doctor
 These work in PowerShell too. In cmd, leave out the `#` lines and replace
 `echo "" |` with `echo. |`: cmd would send the quotes as the key.
 
-`drsh doctor` should show `✓ model … via localhost answers`. With Ollama,
+The login and `drsh doctor` both check that the server lists the model, without
+running it. `drsh doctor` should show `✓ model … via localhost answers`. With Ollama,
 llama.cpp, or a model loaded in LM Studio, a [`context` line](usage.md#the-context-line)
 shows the context in use, and warns below 16,384 tokens. With LM Studio it also
 warns when parallel calls may share that context: set `concurrency: 1`.
@@ -107,6 +108,13 @@ concurrency: 1             # one model call at a time
 
 **`doctor` cannot reach the model.** Check the server is running, the port is
 right and the base URL ends in `/v1`.
+
+**The model `is not in the model list of` the server.** Check the ID against the
+ones the message names. With LM Studio, load the model first if just-in-time
+loading is off: it then lists only loaded models. Some proxies, such as LiteLLM,
+can serve models they do not list. For those, set the
+three variables below instead of logging in: a run uses them without this check.
+`drsh doctor` still shows `✗` for the model.
 
 **drsh still uses another provider.** Environment variables win over what
 `setup` saved. Unset `OPENAI_BASE_URL`, `OPENAI_MODEL` and `OPENAI_API_KEY`,

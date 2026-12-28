@@ -38,7 +38,7 @@ func loginEnv(t *testing.T, key string) (dir, base string) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		_, _ = w.Write([]byte(`{"data":[{"id":"qwen"}]}`))
+		_, _ = w.Write([]byte(`{"data":[{"id":"qwen"},{"id":"other"}]}`))
 	}))
 	t.Cleanup(srv.Close)
 	return dir, srv.URL + "/v1"
@@ -173,6 +173,89 @@ func TestScriptedSwitchUsesTheStoredKey(t *testing.T) {
 	}
 }
 
+// TestScriptedLoginRefusesAnUnlistedModel: any model ID was saved once the
+// endpoint answered, over a selection that worked.
+func TestScriptedLoginRefusesAnUnlistedModel(t *testing.T) {
+	dir, base := loginEnv(t, setup.NoKey)
+	login := func(model string) error {
+		_, err := runLoginCLI(t, "\n", "login", "--provider", "custom", "--base-url", base, "--model", model, "--key-stdin")
+		return err
+	}
+	if err := login("qwen"); err != nil {
+		t.Fatal(err)
+	}
+	before, _, _ := auth.LoadSelection(dir)
+	err := login("missing-model")
+	if err == nil || !strings.Contains(err.Error(), "check failed, nothing saved: missing-model is not in the model list of 127.0.0.1, which has qwen, other;"+
+		" pull or load the model on that server, or pick another with: drsh model") {
+		t.Errorf("err = %v", err)
+	}
+	if after, ok, _ := auth.LoadSelection(dir); !ok || after != before {
+		t.Errorf("selection = %+v, want %+v kept", after, before)
+	}
+}
+
+// TestPickerCheckMarksAMissingModel: the picker offers to save after a
+// failed check unless the error says the model is not there.
+func TestPickerCheckMarksAMissingModel(t *testing.T) {
+	_, base := loginEnv(t, "sk-good")
+	st, err := loadLoginState(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := pickerOptions(st, setup.Result{}).Check
+	sel := auth.Selection{Provider: "custom", Transport: "openai", BaseURL: base, Model: "missing-model"}
+	if err := check(context.Background(), sel, "sk-good"); !errors.Is(err, setup.ErrModelMissing) {
+		t.Errorf("missing model: err = %v", err)
+	}
+	if err := check(context.Background(), sel, "sk-bad"); err == nil || errors.Is(err, setup.ErrModelMissing) {
+		t.Errorf("rejected key: err = %v", err)
+	}
+}
+
+// TestDoctorAfterTheModelIsRemoved: a model removed from its server after
+// login still got "answers" from doctor.
+func TestDoctorAfterTheModelIsRemoved(t *testing.T) {
+	loginEnv(t, "")
+	var removed atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/completions"):
+			t.Errorf("asked %s, want no completion", r.URL.Path)
+		case r.URL.Path != "/v1/models":
+			http.NotFound(w, r)
+		case removed.Load():
+			_, _ = w.Write([]byte(`{"data":[{"id":"other"}]}`))
+		default:
+			_, _ = w.Write([]byte(`{"data":[{"id":"qwen"},{"id":"other"}]}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	if out, err := runLoginCLI(t, "\n", "login", "--provider", "custom", "--base-url", srv.URL+"/v1", "--model", "qwen", "--key-stdin"); err != nil {
+		t.Fatalf("login: %v\n%s", err, out)
+	}
+	sel, key := auth.Selection{Transport: "openai", BaseURL: srv.URL + "/v1", Model: "qwen"}, setup.NoKey
+	doctor := func() (string, error) {
+		cfg := selectionConfig(sel, key)
+		cfg.SearchEngine, cfg.Scraper = "off", "none"
+		cmd := doctorOn(t, func() (Deps, error) { return Deps{Config: config.Config{Config: cfg}}, nil })
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(io.Discard)
+		cmd.SetArgs([]string{"doctor"})
+		err := cmd.Execute()
+		return out.String(), err
+	}
+	if out, err := doctor(); err != nil || !strings.Contains(out, "✓ model    qwen via 127.0.0.1 answers") {
+		t.Errorf("listed: err = %v\n%s", err, out)
+	}
+	removed.Store(true)
+	out, err := doctor()
+	if err == nil || !strings.Contains(out, "✗ model    qwen is not in the model list of 127.0.0.1, which has other") || !strings.Contains(out, "drsh model") {
+		t.Errorf("removed: err = %v\n%s", err, out)
+	}
+}
+
 // ollamaAt puts the Ollama preset at base, the test server, in place of the
 // port a developer's own Ollama may be using.
 func ollamaAt(t *testing.T, base string) {
@@ -298,7 +381,7 @@ func TestModelListUsesTheStoredKey(t *testing.T) {
 	}
 	for _, key := range []string{"", "!printf sk-proxy"} {
 		ids, err := modelLister(st)(context.Background(), auth.Selection{Provider: "ollama", Transport: "openai", BaseURL: base}, key)
-		if err != nil || len(ids) != 1 || ids[0] != "qwen" {
+		if err != nil || strings.Join(ids, ",") != "qwen,other" {
 			t.Errorf("key %q: models = %v, %v", key, ids, err)
 		}
 	}

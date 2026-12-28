@@ -38,6 +38,9 @@ type Check struct {
 	// opposed to one that refused or failed the search: setup expects it of a
 	// local one it has yet to say how to start.
 	Unreachable bool
+	// Missing is set when a local server's model list does not have the model:
+	// no run could use it, so setup does not offer to save it anyway.
+	Missing bool
 	// Down is a fallback engine that did not answer while an engine before or
 	// after it does: a warning for a run, which goes on without it, and a
 	// failure for setup, which was asked to add it.
@@ -248,6 +251,8 @@ func DiagnoseDomains(ctx context.Context, cfg Config, domains []string) []Check 
 // checkModel lists the provider's models with the key: it proves the host
 // answers and, on providers that check keys there, that the key is accepted.
 // OpenRouter lists models for anyone, so there the key endpoint is asked too.
+// The list also says whether a local server has the model (modelListed): a
+// server that only answered passed for a model it had never heard of.
 func checkModel(ctx context.Context, cfg Config) Check {
 	if cfg.Provider == "claude" {
 		return checkClaude(ctx, cfg)
@@ -267,6 +272,7 @@ func checkModel(ctx context.Context, cfg Config) Check {
 		paths = append(paths, "/key")
 	}
 	var tier string
+	var models []listedModel
 	for _, p := range paths {
 		body, err := getJSON(ctx, cfg.Env, base+p, cfg.OpenAIAPIKey)
 		if err != nil {
@@ -275,9 +281,21 @@ func checkModel(ctx context.Context, cfg Config) Check {
 		}
 		if p == "/key" {
 			tier = keyTier(body, cfg.OpenAIModel)
+		} else {
+			models = parseModels(body)
 		}
 	}
-	c.OK, c.Detail = true, fmt.Sprintf("%s via %s answers%s%s", cfg.OpenAIModel, host, tier, keyFrom(cfg))
+	listed, missing := modelListed(ctx, cfg, models)
+	if missing {
+		c.Missing = true
+		c.Detail, c.Fix = notListed(cfg.OpenAIModel, host, models), unlistedFix
+		return c
+	}
+	answer := fmt.Sprintf("%s via %s answers", cfg.OpenAIModel, host)
+	if !listed {
+		answer = fmt.Sprintf("%s answers, but does not list %s; only the endpoint and key were checked", host, cfg.OpenAIModel)
+	}
+	c.OK, c.Detail = true, answer+tier+keyFrom(cfg)
 	return c
 }
 
@@ -465,8 +483,8 @@ func excuseFallbacks(checks []Check, errs []error, engines []tools.Searcher) {
 // CheckScraper is doctor's scraper check alone: one page read through it.
 func CheckScraper(ctx context.Context, cfg Config) Check { return checkScraper(ctx, cfg) }
 
-// CheckModel is doctor's model check alone: one free request that proves the
-// endpoint answers and accepts the key. `drsh login` runs it on a
+// CheckModel is doctor's model check alone: free requests that prove the
+// endpoint answers, accepts the key and, on a local server, has the model. `drsh login` runs it on a
 // pasted key before saving it.
 func CheckModel(ctx context.Context, cfg Config) Check { return checkModel(ctx, cfg) }
 

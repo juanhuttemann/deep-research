@@ -3,6 +3,7 @@ package setup
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -318,6 +319,39 @@ func TestOllamaNotRunning(t *testing.T) {
 	}
 }
 
+// TestMissingModelCannotBeSavedAnyway: a typed ID the server does not have
+// was saved with "s", in place of a model that worked. Other failures keep it.
+func TestMissingModelCannotBeSavedAnyway(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err   error
+		saves bool
+	}{
+		"missing model": {fmt.Errorf("qwen-typo: %w", ErrModelMissing), false},
+		"server down":   {errors.New("connection refused"), true},
+	} {
+		m := New(Options{Providers: providers,
+			ListModels: func(context.Context, auth.Selection, string) ([]string, error) { return []string{"qwen"}, nil },
+			Check:      func(context.Context, auth.Selection, string) error { return tc.err }})
+		m = drive(t, m, steps(typed("custom"), one(enterKey), typed("http://gpu:8000/v1"), one(enterKey), one(enterKey),
+			typed("qwen-typo"), one(enterKey))...)
+		if m.step != stepCheckFailed || m.model != "qwen-typo" {
+			t.Fatalf("%s: step = %d, model %q; want the failed check", name, m.step, m.model)
+		}
+		if offered := strings.Contains(m.render(), "save anyway"); offered != tc.saves {
+			t.Errorf("%s: save anyway offered = %v:\n%s", name, offered, m.render())
+		}
+		m = drive(t, m, typed("s")...)
+		if _, ok := m.Result(); ok != tc.saves {
+			t.Errorf("%s: s saves = %v, want %v", name, ok, tc.saves)
+		}
+		if !tc.saves {
+			if m = drive(t, m, typed("m")...); m.step != stepModel {
+				t.Errorf("%s: m leads to step %d, want the models", name, m.step)
+			}
+		}
+	}
+}
+
 func TestFailedCheckOffersRetry(t *testing.T) {
 	fail := true
 	m := New(Options{Providers: providers, Check: func(context.Context, auth.Selection, string) error {
@@ -530,7 +564,7 @@ func TestModelScreensFit80Columns(t *testing.T) {
 	listFits(t, "custom models", m, width)
 	checking := m
 	checking.step, checking.model = stepCheck, longModel
-	fits(t, "checking", checking.render(), width, "checking Custom endpoint · "+longModel+" with one request…")
+	fits(t, "checking", checking.render(), width, "checking Custom endpoint · "+longModel+" with a free check…")
 	m = drive(t, m, enterKey)
 	if m.step != stepCheckFailed {
 		t.Fatalf("step = %d, want the failed check", m.step)

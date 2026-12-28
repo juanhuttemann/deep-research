@@ -169,7 +169,7 @@ func isTerminal(v any) bool {
 	return ok && term.IsTerminal(f.Fd())
 }
 
-// checkSelection makes doctor's model check for sel: one free request with
+// checkSelection makes doctor's model check for sel, free requests with
 // the new key, or the one a run would use — stored, else the environment's
 // when it is for that endpoint.
 func checkSelection(ctx context.Context, st loginState, sel auth.Selection, key string) error {
@@ -178,6 +178,9 @@ func checkSelection(ctx context.Context, st loginState, sel auth.Selection, key 
 		return err
 	}
 	c := agent.CheckModel(ctx, selectionConfig(sel, key))
+	if c.Missing {
+		return missingModel{reason: c.Detail + "; " + c.Fix}
+	}
 	if !c.OK {
 		return errors.New(c.Detail)
 	}
@@ -188,6 +191,13 @@ func checkSelection(ctx context.Context, st loginState, sel auth.Selection, key 
 	}
 	return err
 }
+
+// missingModel is a check that found the server does not have the model. It
+// reads as the reason and the way out, and is setup.ErrModelMissing.
+type missingModel struct{ reason string }
+
+func (e missingModel) Error() string { return e.reason }
+func (missingModel) Unwrap() error   { return setup.ErrModelMissing }
 
 // errNoOllamaModels is an Ollama that runs but has nothing to run.
 var errNoOllamaModels = errors.New("no models installed in Ollama; pull one first: ollama pull <model>")

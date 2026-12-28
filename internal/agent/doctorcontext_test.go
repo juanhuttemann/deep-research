@@ -349,7 +349,7 @@ func TestLlamaCppFixNamesTheLimitPerSlot(t *testing.T) {
 // llama-server caps a slot at the context the model was trained with, so for a
 // model of 2048 no -c it was told to restart with changed anything.
 func TestDoctorSendsACappedLlamaCppModelElsewhere(t *testing.T) {
-	const small = `{"id":"%s","aliases":["%s"],"meta":{"n_ctx_train":%d}}`
+	const small = `{"id":"%s","aliases":["%s"],"owned_by":"llamacpp","meta":{"n_ctx_train":%d}}`
 	one := func(id string, trained int) string { return fmt.Sprintf(small, id, "", trained) }
 	for name, tc := range map[string]struct {
 		models string
@@ -359,7 +359,7 @@ func TestDoctorSendsACappedLlamaCppModelElsewhere(t *testing.T) {
 		"served under a file name": {one("/models/small.gguf", 2048), true},
 		"by its alias":             {one("other", 131072) + "," + fmt.Sprintf(small, "x", "small:3b", 2048), true},
 		"larger model":             {one("small:3b", 131072), false},
-		"another model's maximum":  {one("other", 2048) + "," + one("another", 2048), false},
+		"another model's maximum":  {one("other", 2048) + `,{"id":"small:3b","meta":null}`, false},
 		"not said":                 {`{"id":"small:3b","meta":null}`, false},
 	} {
 		cfg, _ := modelServer(t, map[string]string{"GET /v1/models": `{"data":[` + tc.models + `]}`,

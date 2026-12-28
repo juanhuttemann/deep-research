@@ -1115,7 +1115,7 @@ or `too_large`. An error exits 1.
 Each step starts on your current choice. Nothing is saved until you confirm
 the review, which warns about overriding environment variables.
 
-- **Model**: any provider's model; the key is checked with one free request.
+- **Model**: any provider's model; a free check of the key and [the model](#the-model-line) follows.
 - **Web search**: public SearXNG (default), local SearXNG in Docker, your
   own SearXNG, your own degoog, your own OpenSERP, Exa, Tavily, Brave, or none
   (the model suggests URLs; see
@@ -1190,8 +1190,8 @@ drsh logout exa         # or a search service's
 ```
 
 Pick a provider, then a model (type to filter, Esc to go back, "other model
-ID…" for an unlisted one). A missing key is asked for, and one free request
-checks it before saving. "Ollama" lists the models of the Ollama at
+ID…" for an unlisted one). A missing key is asked for, and a free check of the
+key and [the model](#the-model-line) comes before saving. "Ollama" lists the models of the Ollama at
 `http://localhost:11434/v1` and needs no key; a key already stored or set for
 that address is used. "Custom endpoint" takes a base URL and lists its
 `/models`. `logout` alone removes the only key or lists them.
@@ -1305,6 +1305,26 @@ SearXNG, degoog, OpenSERP or Brave, about public SearXNG (which often refuses la
 searches), about a local model's context, and about a stale `config/config.yaml` or `.env` in the working
 directory. A search engine that fails while a fallback answers is a warning
 too. It ends with `ready to run`, or exits non-zero.
+
+### The `model` line
+
+Doctor, `setup`, `login` and `model` read the endpoint's `/models` list, which
+spends no tokens and does not run the model:
+
+- `<model> via <host> answers`: the endpoint lists the model.
+- `<host> answers, but does not list <model>; only the endpoint and key were
+  checked`: the list does not settle it. Hosted providers can take names they
+  do not list, and so can some local servers: one whose list is empty or has a
+  wildcard, a llama.cpp server with one model, Ollama for its cloud models, and
+  LM Studio for a model's key.
+- `✗ <model> is not in the model list of <host>`: a server on this machine or a
+  local network (as for the [`context` line](#the-context-line)) lists other
+  models only. Pull or load the model, or pick another with `drsh model`. Nothing
+  is saved and the previous model stays; the menus do not offer to save it
+  anyway, as they do after other failures.
+
+With `provider: claude`, doctor checks the subscription, or looks the model up
+with the key.
 
 ### The `context` line
 

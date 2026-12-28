@@ -242,7 +242,7 @@ func ollamaContext(ctx context.Context, cfg Config) (servedContext, bool) {
 	name := ollamaName(model)
 	// A cloud model runs on ollama.com: nothing to load, no context to raise.
 	// Ollama can pass even /api/show on to it, so it is not asked.
-	if tag := name[strings.LastIndex(name, ":")+1:]; tag == "cloud" || strings.HasSuffix(tag, "-cloud") {
+	if ollamaCloud(model) {
 		return servedContext{}, false
 	}
 	show, ok := showOllama(ctx, cfg, model)
@@ -398,6 +398,13 @@ func ollamaName(name string) string {
 		name += ":latest"
 	}
 	return name
+}
+
+// ollamaCloud reports whether name is tagged as one of Ollama's cloud models.
+func ollamaCloud(name string) bool {
+	name = ollamaName(name)
+	tag := name[strings.LastIndex(name, ":")+1:]
+	return tag == "cloud" || strings.HasSuffix(tag, "-cloud")
 }
 
 // ollamaMaximum is the most the model supports: "<architecture>.context_length".

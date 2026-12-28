@@ -151,6 +151,10 @@ With the model made in step 2:
 drsh login --provider ollama --model qwen3.5:4b-32k
 ```
 
+Either way drsh first checks that Ollama has the model. If not, nothing is
+saved, and the menus let you pick another. The check uses no tokens and does not
+load the model.
+
 If Ollama listens on another host or port, add
 `--base-url http://<host>:<port>/v1` to that command, or choose **Custom
 endpoint** in the menus and enter the address.
@@ -193,6 +197,9 @@ Look for these lines:
 ✓ context  32768 tokens in Ollama
 ✓ scraper  direct scraped a page
 ```
+
+The `model` line shows `✗` if Ollama no longer has the model. It does not run
+the model.
 
 The `context` line loads the model, which can take up to a minute. If it starts
 with `!`, the context is too small for a fact-checked run: do what the line
@@ -266,6 +273,11 @@ drsh audit reports/<run>/<run>.json
 
 **`doctor` cannot reach the model.** Check that Ollama is running and that the
 address ends in `/v1`.
+
+**drsh says the model `is not in the model list of localhost`.** The name is
+wrong, or the model was removed. The message names up to five models Ollama has.
+Pull the one you want ([step 1](#1-pull-a-model)), or pick another with
+`drsh model`.
 
 **The model list shows `connection refused`.** Ollama is not running. Start it
 and choose Ollama again.

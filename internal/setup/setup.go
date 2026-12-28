@@ -2,7 +2,7 @@
 // `drsh model`. The model picker is two steps: a searchable list of the
 // providers, each saying where its key comes from, then that provider's
 // models; then the key, behind a mask of asterisks, when that provider has
-// none; then one free request to check it.
+// none; then a free check of it.
 //
 // It decides nothing about where a key is stored; the caller gets a Result
 // and saves it.
@@ -10,6 +10,7 @@ package setup
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -33,7 +34,8 @@ type Options struct {
 	// ("openai", "claude") goes to; ok is false when there is no such key.
 	// OPENAI_API_KEY set for OpenRouter is no key for DeepSeek.
 	EnvEndpoint func(transport string) (baseURL string, ok bool)
-	// Check validates a selection and key with one request; nil skips it.
+	// Check validates a selection and key for free; nil skips it. An
+	// error that wraps ErrModelMissing cannot be saved over.
 	Check func(ctx context.Context, sel auth.Selection, key string) error
 	// ListModels lists the models of a local server (catalog.Provider.Local).
 	// sel has no model yet; key is empty when none was typed, and a stored or
@@ -50,6 +52,11 @@ type Options struct {
 	// environment, so highlighting alone could not offer to keep those.
 	Keep string
 }
+
+// ErrModelMissing marks a check that found the server does not have the
+// model. Other failures can pass, a server being down, and the pick be saved
+// anyway; this one would replace a model that works with one that cannot.
+var ErrModelMissing = errors.New("model not on the server")
 
 // Result is what the user picked. Key is empty when no new key was entered
 // (a stored or environment one is used, or the provider needs none: Ollama
@@ -484,7 +491,7 @@ func price(v float64) string { return fmt.Sprintf("%.3g", v) }
 
 type checkedMsg struct{ err error }
 
-// check validates the pick with one request before anything is saved.
+// check validates the pick, for free, before anything is saved.
 func (m Model) check() (tea.Model, tea.Cmd) {
 	if m.opts.Check == nil {
 		m.step = stepDone
@@ -504,6 +511,9 @@ func (m Model) checked(msg checkedMsg) (tea.Model, tea.Cmd) {
 	return m, tea.Quit
 }
 
+// canSaveAnyway reports whether the failed check may be overruled.
+func (m Model) canSaveAnyway() bool { return !errors.Is(m.checkErr, ErrModelMissing) }
+
 func (m Model) updateCheckFailed(msg tea.Msg) (tea.Model, tea.Cmd) {
 	k, ok := msg.(tea.KeyPressMsg)
 	if !ok {
@@ -511,8 +521,10 @@ func (m Model) updateCheckFailed(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	switch k.String() {
 	case "s":
-		m.step = stepDone
-		return m, tea.Quit
+		if m.canSaveAnyway() {
+			m.step = stepDone
+			return m, tea.Quit
+		}
 	case "m":
 		// Back to the provider's models; a new key stays for it, and Esc
 		// there goes on to the other providers.
@@ -576,7 +588,7 @@ func (m Model) body() string {
 	case stepLoadModels:
 		return fit("listing models at "+m.baseURL+"…", m.width, 0) + "\n"
 	case stepCheck:
-		return fit("checking "+m.provider.Name+" · "+m.model+" with one request…", m.width, 0) + "\n"
+		return fit("checking "+m.provider.Name+" · "+m.model+" with a free check…", m.width, 0) + "\n"
 	case stepCheckFailed:
 		return styleLines(m.st.err, fit("check failed: "+m.checkErr.Error(), m.width, 0)) + "\n"
 	}
@@ -628,7 +640,10 @@ func (m Model) help() string {
 	case stepModel:
 		return "type to search · ↑/↓ move · enter select · esc back to providers"
 	case stepCheckFailed:
-		h := "s save anyway · m pick another model · "
+		h := "m pick another model · "
+		if m.canSaveAnyway() {
+			h = "s save anyway · " + h
+		}
 		if !m.provider.NoKey {
 			h += "k enter the key again · "
 		}
