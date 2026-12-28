@@ -94,8 +94,8 @@ drsh -p "Can AI agents do real software engineering work yet?"
 `drsh setup` asks for a model, a web search and a page reader, and saves
 nothing until you confirm. A free OpenRouter key (no card) is at
 <https://openrouter.ai/keys> ([50 requests/day and 20/min](https://openrouter.ai/docs/api_reference/limits),
-or 1,000/day after buying 10 credits — about 3 runs/day at the 15-request
-planned maximum, fewer with retries). The default [search](#search) goes to
+or 1,000/day after buying 10 credits — about 2 to 3 runs/day at the
+17-request planned maximum, fewer with failed searches or retries). The default [search](#search) goes to
 public SearXNG servers whose operators can see your queries; to avoid
 third-party instances, [run your own SearXNG](https://drsh.app/docs/services/)
 (it still queries upstream search engines).
@@ -261,10 +261,10 @@ request, so every report records which model answered.
 [OpenRouter's free models](https://openrouter.ai/docs/api_reference/limits) are
 capped at 20 requests a minute and 50 a day, or 1,000 a day after buying 10
 credits (checked December 2026). The planned steps of a run with web search,
-including one repair pass, take at most 15 model requests — about 3 runs a day
-at the 50-request cap. A run can go over that: failed searches (the model then
-suggests pages), a second look for a quote, retries and
-[report images](docs/usage.md#report-images) each add requests.
+including every recheck and one repair pass, take at most 17 model requests —
+about 2 to 3 runs a day at the 50-request cap. A run can go over that: each
+failed search adds one (the model then suggests pages), and retries,
+[report images](docs/usage.md#report-images) and more sub-topics add others.
 `drsh doctor` shows how many free requests your OpenRouter key has left today.
 
 ## Common commands

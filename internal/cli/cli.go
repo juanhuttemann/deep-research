@@ -2394,41 +2394,31 @@ func configSource() string {
 
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
-// checkedRunCalls is the most model requests a checked run with web search
-// makes before retries: clarify, plan, follow-ups, analyze, summarize, the
-// repair pass's analyze and fact-check, and the fact-check's own calls.
-const checkedRunCalls = 7 + ui.MaxCheckCalls
-
 // callBudget is how many model requests one run spends per --mode tier, which
-// is what a free model's per-day cap is counted in. With web search a run is
-// the clarifying check, plan, follow-ups, analyze, fact-check (up to
-// ui.MaxCheckCalls calls at once) and summarize, plus an analyze and a
-// fact-check when the repair pass revises a blocked recommendation; LLM
-// search adds up to two calls per sub-topic and per follow-up. The clarifying
-// check is on by default and runs wherever someone can answer it (the
-// terminal, the serve page): left out, the budget was one short of what a
-// terminal run spends.
+// is what a free model's per-day cap is counted in. With web search every
+// checked tier makes the same calls (ui.MaxRunCalls) and one more for each
+// search that fails, whose URLs the model then suggests: that part is said
+// apart, since a run whose searches work spends none of it. With web search
+// off each search is a call, and a second replaces the pages that could not
+// be read, so they are in the figure. An instant run is one search and one
+// answer.
 func callBudget(webSearch bool) string {
-	var parts []string
+	const more = "; retries, report images and more sub-topics add to it"
+	var names, extra, totals []string
 	for _, m := range ui.DepthModes {
 		// An instant run is refused without web search (checkInstant).
 		if m.IsInstant() {
 			continue
 		}
-		n := checkedRunCalls
-		if !webSearch {
-			n += 2 * (m.SubTopics + ui.MaxFollowUps)
-		}
-		parts = append(parts, fmt.Sprintf("%s %d", m.Key, n))
+		names = append(names, m.Key)
+		extra = append(extra, strconv.Itoa(m.MaxSearches()))
+		totals = append(totals, fmt.Sprintf("%d in %s", ui.MaxRunCalls+2*m.MaxSearches(), m.Key))
 	}
-	// With web search every checked tier spends the same: they differ in
-	// searches, not model calls. "quick 7, standard 7, deep 7" read as a
-	// bug, so a uniform budget is said once. Instant is its one answer call.
 	if webSearch {
-		return fmt.Sprintf("model requests per run: at most %d in quick, standard and deep (they differ in searches); 1 in instant",
-			checkedRunCalls)
+		return fmt.Sprintf("model requests per run: at most %d in %s, plus 1 per failed search (up to %s); 1 in instant, 2 if its search fails",
+			ui.MaxRunCalls, ui.JoinList(names, "and"), ui.JoinList(extra, "and")) + more
 	}
-	return "model requests per run: " + strings.Join(parts, ", ") + "; instant needs web search"
+	return "model requests per run: at most " + ui.JoinList(totals, "and") + more + "; instant needs web search"
 }
 
 // checkStart checks the run before the assistant is built, so a typo is

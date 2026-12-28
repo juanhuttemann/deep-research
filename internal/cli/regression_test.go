@@ -292,7 +292,7 @@ func TestDoctorReportsProblemsAndBudget(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "1 problem") {
 		t.Errorf("err = %v, want one problem (the missing key)", err)
 	}
-	for _, want := range []string{"config", "embedded defaults", "✗ model", "openrouter.ai/keys", "✓ search", "budget", "quick 27", "deep 33"} {
+	for _, want := range []string{"config", "embedded defaults", "✗ model", "openrouter.ai/keys", "✓ search", "budget", "35 in quick", "47 in deep"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("doctor output lacks %q:\n%s", want, out.String())
 		}
@@ -562,9 +562,7 @@ func TestResumedDomainListIsParsedLikeATypedOne(t *testing.T) {
 }
 
 // doctor printed what broke and stopped; the next step now follows a failed
-// line, and a doctor that passes says the run is ready. The budget read
-// "quick 7, standard 7, deep 7", which looked like a bug, so a budget that is
-// the same in every mode is said once.
+// line, and a doctor that passes says the run is ready.
 func TestDoctorSaysWhatToDoNext(t *testing.T) {
 	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", t.TempDir())
 	deps := Deps{Config: config.Config{Config: agent.Config{OpenAIModel: "m", ModelCallTimeout: time.Second}}}
@@ -577,11 +575,24 @@ func TestDoctorSaysWhatToDoNext(t *testing.T) {
 	if strings.Contains(out.String(), "ready to run") {
 		t.Errorf("a doctor with a problem said ready:\n%s", out.String())
 	}
-	if got := callBudget(true); !strings.Contains(got, "at most 15 in quick, standard and deep") || !strings.Contains(got, "1 in instant") {
-		t.Errorf("web-search budget = %q", got)
-	}
 	if got := configSource(); !strings.Contains(got, "drsh init") {
 		t.Errorf("no config found, and no word on how to make one: %q", got)
+	}
+}
+
+// The budget read "quick 7, standard 7, deep 7", which looked like a bug, so
+// what is the same in every mode is said once. It then said "at most 15" to a
+// run that could take 17, and nothing of the requests failed searches add.
+func TestCallBudget(t *testing.T) {
+	const more = "; retries, report images and more sub-topics add to it"
+	for webSearch, want := range map[bool]string{
+		true: "model requests per run: at most 17 in quick, standard and deep, plus 1 per failed search (up to 9, 11 and 15); " +
+			"1 in instant, 2 if its search fails" + more,
+		false: "model requests per run: at most 35 in quick, 39 in standard and 47 in deep" + more + "; instant needs web search",
+	} {
+		if got := callBudget(webSearch); got != want {
+			t.Errorf("callBudget(%v) = %q\nwant %q", webSearch, got, want)
+		}
 	}
 }
 

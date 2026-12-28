@@ -248,11 +248,11 @@ func modeHelp() string {
 	return fmt.Sprintf("How wide and deep the research goes. At %s a run is fact-checked: a planning call, up to %s sub-topics"+
 		" of up to %s pages each, searched as many at a time as concurrency allows, a follow-up call when follow-ups are on, an analysis call, up to %d fact-check calls"+
 		" and a report call. At %s a run is one search of %s pages and one answer call, not fact-checked, with the other settings at their least.",
-		orList(names, "and"), orList(topics, "or"), orList(pages, "or"), MaxCheckCalls, ModeInstant, instantImplies[SettingSources])
+		JoinList(names, "and"), JoinList(topics, "or"), JoinList(pages, "or"), MaxCheckCalls, ModeInstant, instantImplies[SettingSources])
 }
 
-// orList joins items as prose: "a, b or c", with conj the last joiner.
-func orList(items []string, conj string) string {
+// JoinList joins items as prose: "a, b or c", with conj the last joiner.
+func JoinList(items []string, conj string) string {
 	if len(items) < 2 {
 		return strings.Join(items, "")
 	}
