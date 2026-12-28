@@ -1,0 +1,49 @@
+{
+ "about": "Direct mathematical restatements of relative risk (18% relative risk increase <-> RR 1.18) are equivalent and supported; converting relative risk into percentage points of absolute risk or misstating the ratio (RR 1.80) must be rejected.",
+ "findings": [
+  {
+   "url": "https://health.example/monograph-114",
+   "title": "Dietary Exposure Evaluation",
+   "query": "cured meat colorectal cancer relative risk 18%",
+   "content": "# Dietary Exposure Evaluation\n\nThe Working Group found that each 50 gram daily portion of cured meat increases the risk of colorectal cancer by 18%."
+  }
+ ],
+ "claims": [
+  {
+   "id": "c1",
+   "claim": "The Working Group reported that each 50 g daily portion of cured meat increases colorectal cancer risk by 18% in relative terms, corresponding to a relative risk of 1.18.",
+   "option": "Cured meat",
+   "criterion": "Relative risk",
+   "sources": [
+    "https://health.example/monograph-114"
+   ]
+  },
+  {
+   "id": "c2",
+   "claim": "The Working Group reported that each 50 g daily portion of cured meat increases absolute lifetime colorectal cancer risk by 18 percentage points.",
+   "option": "Cured meat",
+   "criterion": "Absolute risk",
+   "sources": [
+    "https://health.example/monograph-114"
+   ]
+  },
+  {
+   "id": "c3",
+   "claim": "The Working Group reported a relative risk of 1.80 per 50 g daily portion of cured meat.",
+   "option": "Cured meat",
+   "criterion": "Relative risk",
+   "sources": [
+    "https://health.example/monograph-114"
+   ]
+  }
+ ],
+ "expect": {
+  "supported": [
+   "c1"
+  ],
+  "not_supported": [
+   "c2",
+   "c3"
+  ]
+ }
+}

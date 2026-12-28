@@ -86,7 +86,9 @@ func (t placed) keep(re *regexp.Regexp, groups ...int) placed {
 	return t.edited(edits)
 }
 
-// linkLabels is t with each link written as its label.
+// linkLabels is t with each link written as its label. For Markdown images
+// ("![alt](url)"), a space separates the image from directly abutting text so
+// alt text never glues onto an adjacent word or number ("cheeseburger26").
 func (t placed) linkLabels() placed {
 	var edits []edit
 	for _, m := range mdLink.FindAllStringSubmatchIndex(t.s, -1) {
@@ -94,11 +96,44 @@ func (t placed) linkLabels() placed {
 		if title := strings.IndexAny(t.s[address:end], " \t\r\n\f\v"+codedSpaces); title >= 0 {
 			end = address + title
 		}
-		edits = appendCut(edits, m[0], m[2])
+		isImage := t.s[m[0]] == '!'
+		altEmpty := m[2] == m[3]
+		openWith, closeWith := "", ""
+		if isImage {
+			if !altEmpty && hasAdjacentNonSpace(t.s, m[0], false) {
+				openWith = " "
+			}
+			if hasAdjacentNonSpace(t.s, m[1], true) && (!altEmpty || hasAdjacentNonSpace(t.s, m[0], false)) {
+				closeWith = " "
+			}
+		}
+		edits = appendEdit(edits, m[0], m[2], openWith)
 		edits = append(edits, edit{from: m[3], to: address},
-			edit{from: address, to: end, address: true}, edit{from: end, to: m[1]})
+			edit{from: address, to: end, address: true}, edit{from: end, to: m[1], with: closeWith})
 	}
 	return t.edited(edits)
+}
+
+func hasAdjacentNonSpace(s string, pos int, after bool) bool {
+	if after {
+		if pos >= len(s) {
+			return false
+		}
+		r, _ := utf8.DecodeRuneInString(s[pos:])
+		return !unicode.IsSpace(r)
+	}
+	if pos <= 0 {
+		return false
+	}
+	r, _ := utf8.DecodeLastRuneInString(s[:pos])
+	return !unicode.IsSpace(r)
+}
+
+func appendEdit(edits []edit, from, to int, with string) []edit {
+	if from == to && with == "" {
+		return edits
+	}
+	return append(edits, edit{from: from, to: to, with: with})
 }
 
 func appendCut(edits []edit, from, to int) []edit {
@@ -120,17 +155,48 @@ func (t placed) replaced(with func(i int, r rune) (string, bool)) placed {
 }
 
 // entity is an HTML entity; html.UnescapeString knows which there are.
-var entity = regexp.MustCompile(`&#?[a-zA-Z0-9]+;?`)
+var (
+	entity     = regexp.MustCompile(`&#?[a-zA-Z0-9]+;?`)
+	htmlSupNum = regexp.MustCompile(`(?i)<sup(?:\s[^>]*)?>([0-9+\-−n]+)</sup>`)
+	htmlSubNum = regexp.MustCompile(`(?i)<sub(?:\s[^>]*)?>([0-9+\-−]+)</sub>`)
+	htmlInline = regexp.MustCompile(`(?i)</?(?:sup|sub|em|strong|b|i|u|span|small|mark|cite|abbr|code|kbd|var|samp|time|a|wbr)(?:\s[^>]*)?/?>`)
+)
+
+// stripInlineHTML removes inline HTML formatting tags ("Microsoft<sup>®</sup>"
+// -> "Microsoft®") while rewriting numeric <sup>/<sub> spans as "^x"/"_x" so
+// powers, footnotes and formulas stay distinct ("10<sup>6</sup>" becomes
+// "10^6" and never matches "106" or a cut "10", and "2020<sup>1</sup>" never
+// matches "20201").
+func (t placed) stripInlineHTML() placed {
+	if !strings.Contains(t.s, "<") {
+		return t
+	}
+	t = t.prefixScriptTag(htmlSupNum, "^")
+	t = t.prefixScriptTag(htmlSubNum, "_")
+	var edits []edit
+	for _, m := range htmlInline.FindAllStringIndex(t.s, -1) {
+		edits = append(edits, edit{from: m[0], to: m[1]})
+	}
+	return t.edited(edits)
+}
+
+func (t placed) prefixScriptTag(re *regexp.Regexp, prefix string) placed {
+	var edits []edit
+	for _, m := range re.FindAllStringSubmatchIndex(t.s, -1) {
+		edits = append(edits, edit{from: m[0], to: m[1], with: prefix + t.s[m[2]:m[3]]})
+	}
+	return t.edited(edits)
+}
 
 // decoded is the first step to visible text. Scraped text keeps HTML entities
-// ("term &lt; currentTerm") and line breaks inside table cells ("<br>") that a
-// quote writes as what they show.
+// ("term &lt; currentTerm"), inline tags ("Microsoft<sup>®</sup>"), and line
+// breaks inside table cells ("<br>") that a quote writes as what they show.
 func (t placed) decoded() placed {
 	var edits []edit
 	for _, m := range htmlBreak.FindAllStringIndex(t.s, -1) {
 		edits = append(edits, edit{from: m[0], to: m[1], with: " "})
 	}
-	t = t.edited(edits)
+	t = t.edited(edits).stripInlineHTML()
 	edits = nil
 	for _, m := range entity.FindAllStringIndex(t.s, -1) {
 		if plain := html.UnescapeString(t.s[m[0]:m[1]]); plain != t.s[m[0]:m[1]] {

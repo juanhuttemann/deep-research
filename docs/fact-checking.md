@@ -43,11 +43,15 @@ the model cannot override:
    four parallel calls. Each call reads bounded excerpts of the pages a claim
    cites (up to 10,000 characters per cited page and 28,000 per call, or the
    full page when shorter) and returns a verdict and exact quotes from the
-   page body. When accepting a `supported` verdict, code verifies that at
-   least one quote is given and every quote appears in the stored text of the
-   fetched page it names; if only quote matching fails, one re-check call
-   asks the model to supply verbatim quotes from the cited excerpts or
-   downgrade the verdict (for example to `partial` or `insufficient`).
+   page (recorded page-title metadata may back claims about the page's own
+   title or publication identity, never substantive body findings). When
+   accepting a `supported` verdict, code verifies that at least one quote is
+   given and every quote appears in the stored text (or recorded title) of the
+   fetched page it names (ignoring inline HTML formatting markup while keeping
+   numeric superscript/subscript safety); if only quote matching fails, one
+   re-check call asks the model to supply verbatim quotes from the cited
+   excerpts or downgrade the verdict (for example to `partial` or
+   `insufficient`).
    Governance then evaluates that replacement: it can recover `supported`
    with valid located quotes, adopt a downgraded verdict such as `partial`, or
    fall back to `insufficient` (`quote_not_located`) if `supported` still
@@ -66,8 +70,10 @@ the model cannot override:
    characters per page and 48,000 total) to surface contradictions across
    sources; otherwise, the sweep call is skipped. A `contradicted` or
    `disputed` verdict from the sweep overrides a `supported` verdict only
-   when code locates its quotes in the stored text of the named fetched pages;
-   unlocated sweep overrides are ignored.
+   when code locates its quotes in the stored text of the named fetched pages
+   and at least one located quote comes from a fetched page other than the
+   page(s) the `supported` verdict already located its quotes on; unlocated or
+   same-page sweep overrides are ignored.
 3. **Computed figures settled in code.** Claims that state an arithmetic
    result (such as sums, shares, differences or growth rates) are settled by
    the program rather than the model. The computed result itself does not
@@ -87,17 +93,26 @@ the model cannot override:
    from the fetched pages when a conclusion uses a first name its cited claims
    leave out. Code approves a statement only when every cited claim is
    `supported` and the check confirms it follows.
-5. **One repair pass and conditional re-check.** When a statement is blocked
-   and some claims passed, one repair call rewrites blocked statements from
-   `supported` claims only; the prompt *asks* rewrites to keep figures the
-   question asks about when supported claims state them, though code does not
-   verify they were retained. Code then prefilters the proposed revisions,
-   blocking any that repeat an already-approved statement or introduce an
-   unstated non-question figure. Only if at least one revision clears that
-   prefilter does one re-check call judge those remaining revisions against
-   the located quotes of their supported claims. Re-checked revisions that
-   pass replace blocked originals in the report's `Answer`; blocked originals
-   remain in the audit.
+5. **Missing-premise recovery, one repair pass, and conditional re-check.**
+   Before repairing a statement blocked only because its inference did not
+   follow from its cited claims (all of which are already `supported`), code
+   looks for matching already-`supported` claims in the same run (never adding
+   any claim not marked `supported`), attaches them, and re-checks the
+   statement; if it still fails, its original claim list is restored. When a
+   statement remains blocked and some claims passed, one repair call rewrites
+   blocked statements from `supported` claims only; the prompt *asks* rewrites
+   to keep figures the question asks about, primary source attributions, and
+   explicit prerequisites when supported claims state them, though code does
+   not verify every wording detail was retained. Code then prefilters the
+   proposed revisions, blocking any that repeat an already-approved statement
+   or introduce an unstated non-question figure. Only if at least one revision
+   clears that prefilter does one re-check call judge those remaining
+   revisions against the located quotes of their supported claims. Re-checked
+   revisions that pass replace blocked originals in the report's `Answer`;
+   blocked originals remain in the audit. When a blocked conclusion has no
+   passing revision, `Answer` names the unanswered aspect(s) under `Not
+   confirmed by the sources` and lists the verified `supported` facts behind
+   them rather than dropping them silently.
 6. **Report writing and quotation check.** Whenever the analysis contains
    claims, conclusions or recommendations, the program writes the `Answer`
    section from approved statements (or notes none stood and lists a few

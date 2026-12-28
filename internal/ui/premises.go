@@ -282,7 +282,8 @@ type fullName struct {
 
 func fullNames(ws []nameWord) []fullName {
 	var out []fullName
-	for i, w := range ws {
+	for i := 0; i < len(ws); i++ {
+		w := ws[i]
 		if !w.capital || w.initial() || w.ends {
 			continue
 		}
@@ -295,4 +296,101 @@ func fullNames(ws []nameWord) []fullName {
 		}
 	}
 	return out
+}
+
+// maxRecoveredPremises bounds how many already-supported claims may be
+// attached to one inference-blocked unit for re-checking.
+const maxRecoveredPremises = 2
+
+// missingPremiseCandidates finds already-supported claims in the same run that
+// may supply a premise omitted by an inference-blocked unit. Claims that are
+// not marked supported (or are part of an unresolved conflict) are never added.
+// Matching requires stopword-filtered content words of the unit's statement
+// that its currently cited claims do not cover, so unrelated claims sharing
+// ordinary function words never trigger spurious re-checks.
+func missingPremiseCandidates(u unit, a *agent.Analysis) []string {
+	cited := map[string]bool{}
+	citedWords := map[string]bool{}
+	byID := map[string]agent.Claim{}
+	for _, c := range a.Claims {
+		byID[c.ID] = c
+	}
+	for _, id := range u.r.Claims {
+		cited[id] = true
+		for _, w := range contentTerms(byID[id].Text + " " + byID[id].Scope) {
+			citedWords[w] = true
+		}
+	}
+	uncovered := map[string]bool{}
+	for _, w := range contentTerms(statement(*u.r)) {
+		if !citedWords[w] {
+			uncovered[w] = true
+		}
+	}
+	if len(uncovered) == 0 {
+		return nil
+	}
+	reason := strings.TrimPrefix(u.r.Blocked, followPrefix)
+	reasonWords := map[string]bool{}
+	for _, w := range contentTerms(reason) {
+		reasonWords[w] = true
+	}
+	disputed := disputedClaims(a)
+	type cand struct {
+		id    string
+		score int
+	}
+	var cands []cand
+	for _, c := range a.Claims {
+		if c.Status != statusSupported || cited[c.ID] || disputed[c.ID] {
+			continue
+		}
+		if score := candidatePremiseScore(c, uncovered, reasonWords, reason); score > 0 {
+			cands = append(cands, cand{c.ID, score})
+		}
+	}
+	slices.SortStableFunc(cands, func(x, y cand) int { return y.score - x.score })
+	var out []string
+	for _, c := range cands {
+		if len(out) >= maxRecoveredPremises {
+			break
+		}
+		out = append(out, c.id)
+	}
+	return out
+}
+
+func contentTerms(s string) []string {
+	terms := tools.QuestionTerms(s)
+	out := make([]string, 0, len(terms))
+	for _, t := range terms {
+		out = append(out, tools.Fold(t))
+	}
+	return out
+}
+
+func candidatePremiseScore(c agent.Claim, uncovered, reasonWords map[string]bool, reason string) int {
+	uncoveredHits, reasonHits := 0, 0
+	seen := map[string]bool{}
+	for _, w := range contentTerms(c.Text + " " + c.Option + " " + c.Criterion + " " + c.Scope) {
+		if seen[w] {
+			continue
+		}
+		seen[w] = true
+		if uncovered[w] {
+			uncoveredHits++
+		}
+		if reasonWords[w] {
+			reasonHits++
+		}
+	}
+	mentioned := strings.Contains(reason, c.ID)
+	if uncoveredHits == 0 || (uncoveredHits < 2 && !mentioned) {
+		return 0
+	}
+	score := uncoveredHits*3 + reasonHits
+	if mentioned {
+		score += 6
+	}
+	return score
 }

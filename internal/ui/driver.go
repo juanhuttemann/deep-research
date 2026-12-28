@@ -587,6 +587,7 @@ func (d *Driver) run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 	}
 	d.applyVerdicts(analysis, fc, checkErr, findings, pages)
 	d.rescueQuotes(fcCtx, analysis, fc, checkErr, findings, pages)
+	d.recoverMissingPremises(fcCtx, analysis, fc)
 	d.repairAndRedraw(fcCtx, question, analysis, fc, findings, pages)
 
 	budget := pageBudgetFor(plan, analysis, fc, findings, d.expectedImages(plan, findings, checkErr))
@@ -883,7 +884,7 @@ func replaceVerdicts(fc *agent.FactCheckResult, rescued []agent.Verdict, target 
 func quoteRescuePrompt(missed []agent.Claim, prior []agent.Verdict, findings []agent.Finding, analyzerBudget int) string {
 	priorQuote := priorQuotesByID(prior)
 	var sb strings.Builder
-	sb.WriteString("You judged the following claim(s) supported, but one or more of your quotes could not be found verbatim in the cited page body (a page title alone is not body text).\n")
+	sb.WriteString("You judged the following claim(s) supported, but one or more of your quotes could not be found verbatim in the cited page (recorded page titles may back title or publication-identity claims only, never substantive body findings).\n")
 	sb.WriteString("For each claim below, inspect the cited source text carefully: if the page body genuinely supports the whole claim, copy short, exact, contiguous verbatim quote(s) directly from the source text (split separate facts into separate evidence items; never elide or stitch words). Otherwise downgrade the status to partial or insufficient.\n")
 	sb.WriteString("Return JSON with \"verdicts\" for these claim IDs only and an empty \"inferences\" list.\n\nClaims:\n")
 	writeClaims(&sb, missed)
@@ -907,6 +908,81 @@ func priorQuotesByID(prior []agent.Verdict) map[string][]string {
 		}
 	}
 	return out
+}
+
+// recoverMissingPremises checks whether any unit blocked only for an inference
+// failure (all cited claims already supported) omitted another supported claim
+// already in the run. When candidates exist, it attaches only supported claims
+// and re-checks the unit; units that still fail revert to their original claims.
+func (d *Driver) recoverMissingPremises(ctx context.Context, a *agent.Analysis, fc *agent.FactCheckResult) bool {
+	if fc == nil || ctx.Err() != nil {
+		return false
+	}
+	var ids []string
+	origClaims := map[string][]string{}
+	origBlocked := map[string]string{}
+	for _, u := range blockedUnits(a) {
+		if !strings.HasPrefix(u.r.Blocked, followPrefix) {
+			continue
+		}
+		cands := missingPremiseCandidates(u, a)
+		if len(cands) == 0 {
+			continue
+		}
+		origClaims[u.id] = slices.Clone(u.r.Claims)
+		origBlocked[u.id] = u.r.Blocked
+		u.r.Claims = append(slices.Clone(u.r.Claims), cands...)
+		ids = append(ids, u.id)
+	}
+	if len(ids) == 0 {
+		return false
+	}
+	d.emit(Event{Type: Info, Phase: "Fact-Check", Detail: fmt.Sprintf(
+		"re-checking %d %s with additional supported premises from this run",
+		len(ids), plural(len(ids), "statement", "statements"))})
+	recheck, err := d.factCheck(agent.WithPart(ctx, "premise recheck"), inferencePrompt(a, ids, locatedQuotes(a, fc)), true)
+	if err != nil || recheck == nil {
+		restoreRecoveredPremises(a, ids, origClaims, origBlocked)
+		return false
+	}
+	return applyRecoveredPremises(a, fc, recheck, ids, origClaims, origBlocked)
+}
+
+func restoreRecoveredPremises(a *agent.Analysis, ids []string, origClaims map[string][]string, origBlocked map[string]string) {
+	for _, id := range ids {
+		if u, ok := unitByID(a, id); ok {
+			u.r.Claims = origClaims[id]
+			u.r.Blocked = origBlocked[id]
+		}
+	}
+}
+
+func applyRecoveredPremises(a *agent.Analysis, fc, recheck *agent.FactCheckResult, ids []string,
+	origClaims map[string][]string, origBlocked map[string]string) bool {
+	by := map[string][]agent.Inference{}
+	for _, inf := range recheck.Inferences {
+		by[inf.ID] = append(by[inf.ID], inf)
+	}
+	claims := map[string]agent.Claim{}
+	for _, c := range a.Claims {
+		claims[c.ID] = c
+	}
+	recovered := false
+	for _, id := range ids {
+		u, ok := unitByID(a, id)
+		if !ok {
+			continue
+		}
+		if len(unstatedNonQuestionFigures(u.r, a, claims, a.Question)) == 0 && len(inferenceFailure(by[id])) == 0 {
+			u.r.Blocked = ""
+			fc.Inferences = append(fc.Inferences, by[id]...)
+			recovered = true
+			continue
+		}
+		u.r.Claims = origClaims[id]
+		u.r.Blocked = origBlocked[id]
+	}
+	return recovered
 }
 
 // repairAndRedraw runs the repair pass, and draws the charts again when it
@@ -2368,7 +2444,8 @@ func isContradictionSweepPrompt(prompt string) bool {
 func contradictionSweepPrompt(claimsText, sweepEvidence string) string {
 	var sb strings.Builder
 	sb.WriteString(contradictionSweepPrefix + " Scan the research findings below ONLY for passages that directly and factually CONTRADICT or DISPUTE a claim listed afterward (incompatible numbers or measurements, opposite technical capabilities or defaults, official deprecations/corrections, or mutually exclusive statements).\n")
-	sb.WriteString("Do NOT flag mild differences in subjective advice, rough sizing heuristics, or complementary framing. Be conservative: return a verdict ONLY when the conflicting passage directly undermines the claim as stated, with an exact short verbatim quote from the conflicting page body.\n")
+	sb.WriteString("Findings below are bounded excerpts (…[truncated] marks omitted passages), not full pages. NEVER mark a claim contradicted or disputed because a phrase, figure, or caveat is absent from an excerpt; absence from an excerpt is never a contradiction.\n")
+	sb.WriteString("Do NOT flag mild differences in subjective advice, rough sizing heuristics, or complementary framing. Be conservative: return a verdict ONLY when an explicit passage in the excerpt directly undermines the claim as stated, with an exact short verbatim quote from the conflicting page body.\n")
 	sb.WriteString("Leave uncontradicted claims out and return an empty \"inferences\" list. If nothing conflicts, return {\"inferences\":[],\"verdicts\":[]}.\n\n")
 	sb.WriteString("Research findings (title, URL, source material):\n")
 	sb.WriteString(sweepEvidence)

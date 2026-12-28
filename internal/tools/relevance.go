@@ -621,6 +621,7 @@ func ExcerptFor(content string, first, second []string, limit int) string {
 	}
 	scores := bestScores(blocks, first, second, limit)
 	headedTables(blocks, kinds, scores)
+	headedBodies(blocks, kinds, scores)
 	visible := slices.Clone(blocks)
 	for i, b := range blocks {
 		if len(b) > limit {
@@ -745,17 +746,27 @@ var blockBreak = regexp.MustCompile(`\n[ \t]*\n`)
 const elision = "\n[…]\n"
 
 // queryWords are the distinct folded words of a query worth matching; under
-// three bytes a word sits inside too many others (see judgeable). f folds
-// them (see newFolder).
+// three bytes a word sits inside too many others (see judgeable). Snake-case
+// identifiers (e.g. "shared_buffers") are kept whole alongside their parts so
+// rare config/API names do not dissolve into generic words. f folds them.
 func queryWords(f transform.Transformer, query string) []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, w := range strings.FieldsFunc(foldWith(f, query), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-	}) {
+	add := func(w string) {
 		if len(w) >= 3 && !seen[w] {
 			seen[w] = true
 			out = append(out, w)
+		}
+	}
+	for _, tok := range strings.FieldsFunc(foldWith(f, query), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_'
+	}) {
+		whole := strings.Trim(tok, "_")
+		add(whole)
+		if strings.Contains(whole, "_") {
+			for _, part := range strings.Split(whole, "_") {
+				add(part)
+			}
 		}
 	}
 	return out
@@ -1009,6 +1020,10 @@ func pickBlocks(blocks []string, kinds []int, scores []float64, limit int, visib
 // kinds is each block's headingKind.
 func sectionContext(blocks []string, kinds []int, i int) []int {
 	var ctx []int
+	if i > 0 && kinds[i] == notHeading && isTermHeading(blocks[i-1]) {
+		ctx = append(ctx, i-1)
+		i--
+	}
 	for h := i - 1; h >= 0; h-- {
 		kind := kinds[h]
 		if kind == notHeading || (len(ctx) > 0 && kind == subHeading) {
@@ -1236,6 +1251,36 @@ func headedTables(blocks []string, kinds []int, scores []float64) {
 	}
 }
 
+// isTermHeading reports whether block is a short single-line definition or
+// parameter term (such as "`shared_buffers` (`integer`) #" in PostgreSQL docs)
+// whose following paragraph states its value without repeating the identifier.
+func isTermHeading(block string) bool {
+	t := strings.TrimSpace(block)
+	if len(t) == 0 || len(t) > 140 || strings.Contains(t, "\n") {
+		return false
+	}
+	last := t[len(t)-1]
+	if last == '.' || last == '?' || last == '!' {
+		return false
+	}
+	return strings.HasPrefix(t, "`") || strings.HasSuffix(t, " #") || strings.HasSuffix(t, `\#`) || strings.HasSuffix(t, " ¶")
+}
+
+// headedBodies lifts the body paragraph immediately following a matching
+// heading or definition-term line just above that line's score, so selecting
+// the paragraph brings its heading along as section context instead of keeping
+// an orphaned parameter name without its default value or description.
+func headedBodies(blocks []string, kinds []int, scores []float64) {
+	for i := 1; i < len(blocks); i++ {
+		if scores[i-1] <= 0 || kinds[i] != notHeading || isTermHeading(blocks[i]) {
+			continue
+		}
+		if kinds[i-1] != notHeading || isTermHeading(blocks[i-1]) {
+			scores[i] = max(scores[i], math.Nextafter(scores[i-1], math.Inf(1)))
+		}
+	}
+}
+
 // isSeparator reports whether a line is a table's header separator, "| --- |".
 func isSeparator(line string) bool {
 	t := strings.TrimSpace(line)
@@ -1289,6 +1334,7 @@ func ExcerptNumbered(content string, first, second []string, limit, sourceNum in
 	kinds := blockKinds(blocks)
 	scores := bestScores(blocks, first, second, limit)
 	headedTables(blocks, kinds, scores)
+	headedBodies(blocks, kinds, scores)
 	visible := visibleBlocks(blocks, first, second, limit)
 	compactTables(blocks, visible, append(slices.Clone(first), second...))
 	keep := pickBlocks(blocks, kinds, scores, limit, visible)
@@ -1329,6 +1375,7 @@ func ExcerptWithRefs(content, analyzerQuery string, analyzerBudget int, citing [
 	scores := citingScores(blocks, analyzerKeep, citing, limit)
 	pinBlocks(scores, pinnedBlocks)
 	headedTables(blocks, kinds, scores)
+	headedBodies(blocks, kinds, scores)
 	visible := visibleBlocks(blocks, citing, nil, limit)
 	compactTables(blocks, visible, citing)
 	keep := pickBlocks(blocks, kinds, scores, limit, visible)
@@ -1366,6 +1413,7 @@ func analyzerKeptBlocks(blocks []string, kinds []int, query string, budget int) 
 	qs := []string{query}
 	scores := bestScores(blocks, qs, nil, budget)
 	headedTables(blocks, kinds, scores)
+	headedBodies(blocks, kinds, scores)
 	visible := visibleBlocks(blocks, qs, nil, budget)
 	compactTables(blocks, visible, qs)
 	return pickBlocks(blocks, kinds, scores, budget, visible)

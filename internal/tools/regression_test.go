@@ -2268,3 +2268,67 @@ func TestEnginesDownNamesTheEnginesAndTheNextStep(t *testing.T) {
 		})
 	}
 }
+
+// A documentation page structured as parameter term headings (`name` (`type`) #)
+// followed by description paragraphs that do not repeat the identifier (such as
+// PostgreSQL 17's runtime-config-resource.html for shared_buffers and
+// vacuum_buffer_usage_limit) kept only the bare parameter line and dropped its
+// default value ("128MB") from the excerpt because queryWords split snake_case
+// identifiers on '_' and term headings did not lift their following definition.
+func TestExcerptKeepsDefinitionParagraphAfterTermHeading(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString("# Server Configuration: Resource Consumption\n\n## 19.4.1. Memory\n\n")
+	sb.WriteString("`shared_buffers` (`integer`) #\n\n")
+	sb.WriteString("Sets the amount of memory the database server uses for shared memory buffers. The default is typically 128 megabytes (`128MB`), but might be less if your kernel settings will not support it.\n\n")
+	for i := range 25 {
+		fmt.Fprintf(&sb, "`pg_cache_%d_buffers` (`integer`) #\n\n", i)
+		fmt.Fprintf(&sb, "Specifies the amount of shared memory to use to cache buffer contents for subsystem %d during vacuum maintenance operations, with documented defaults and behavior.\n\n", i)
+	}
+	sb.WriteString("`vacuum_buffer_usage_limit` (`integer`) #\n\n")
+	sb.WriteString("Specifies the size of the Buffer Access Strategy used by the `VACUUM` and `ANALYZE` commands. The default value is `2MB`.\n\n")
+	sb.WriteString("`huge_pages` (`enum`) #\n\n")
+	sb.WriteString("Enables or disables the use of huge pages on operating systems that support them.\n")
+
+	query := "Find the documented defaults and behavior of shared_buffers and vacuum_buffer_usage_limit in PostgreSQL 17"
+	got := ExcerptNumbered(sb.String(), []string{query}, nil, 1600, 11)
+	if !strings.Contains(got, "128 megabytes (`128MB`)") {
+		t.Errorf("excerpt dropped shared_buffers default paragraph:\n%s", got)
+	}
+	if !strings.Contains(got, "Buffer Access Strategy used by the `VACUUM`") {
+		t.Errorf("excerpt dropped vacuum_buffer_usage_limit description paragraph:\n%s", got)
+	}
+	// Control: unqueried parameter must not enter the tight excerpt, and budget stays bounded.
+	if strings.Contains(got, "huge pages") {
+		t.Errorf("control: unqueried huge_pages definition entered tight excerpt:\n%s", got)
+	}
+	if len(got) > 2100 {
+		t.Errorf("control: excerpt exceeded reasonable tagged budget: %d bytes", len(got))
+	}
+}
+
+// When a claim paraphrases a plural/agent noun ("repeaters") while the long
+// fetched paper uses the root ("repeat takers"), lexical excerpting missed the
+// supporting passage deep in the paper because "repeaters" is not a substring
+// of "repeat takers".
+func TestExcerptWithRefsFindsMorphologicalVariantOfQueryTerm(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString("# Bar Exam Re-Evaluation\n\n")
+	sb.WriteString("Abstract: February estimates are heavily skewed toward test-takers who failed earlier administrations.\n\n")
+	for i := range 45 {
+		fmt.Fprintf(&sb, "Section %d discusses general psychometric scaling, February bar administration dates, and examinee score distributions across jurisdictions without addressing who retakes the test.\n\n", i)
+	}
+	sb.WriteString("This bias arises because the majority of those who take the February exam are repeat takers who failed the July exam, and repeat takers score much lower than first-timers.\n\n")
+	for i := range 25 {
+		fmt.Fprintf(&sb, "Appendix %d lists supplementary tables of essay grading rubrics and test taker counts by state.\n\n", i)
+	}
+
+	claim := "Martinez argues that measuring against February test takers gave an unfair advantage because February test takers are mostly repeaters who tend to score lower than first-timers."
+	got := ExcerptWithRefs(sb.String(), "GPT-4 bar exam percentile", 2000, []string{claim}, nil, 2000)
+	if !strings.Contains(got, "majority of those who take the February exam are repeat takers") {
+		t.Errorf("excerpt omitted supporting 'repeat takers' passage:\n%s", got)
+	}
+	// Control: unrelated appendix noise must not displace the supporting passage and limit holds.
+	if len(got) > 2050 {
+		t.Errorf("control: excerpt exceeded limit: %d bytes", len(got))
+	}
+}

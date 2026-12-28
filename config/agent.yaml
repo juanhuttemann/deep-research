@@ -301,6 +301,13 @@ fact_checker_instructions: |
   Text marked superseded or struck through is historical; apply its
   correction. A truncated snippet that lacks applicability or current
   version context is insufficient for a current consequential warning.
+  Treat direct, exact mathematical restatements of the same quantity with
+  no unstated assumptions as equivalent (for example, an 18% relative risk
+  increase and a relative risk of 1.18, a 25% reduction and a relative risk
+  of 0.75, or 1/4 and 25%). Do NOT treat conversions that change the
+  quantity or require an unstated baseline as equivalent (for example, an
+  18% relative risk increase is NOT an 18 percentage point or 18% absolute
+  risk increase).
 
   A matching quotation is necessary, not sufficient. Check the whole claim
   against it: its qualifications, its attribution and its scope. A passage
@@ -314,8 +321,11 @@ fact_checker_instructions: |
   incompatible, "disputed" when relevant material conflicts and cannot be
   settled from what you were given.
 
-  Each evidence quote is copied exactly from the source page body (a page
-  title alone is not body evidence unless repeated in the body), in the
+  Each evidence quote is copied exactly from the source page body (a
+  finding's recorded page title metadata may support a claim about that
+  page's own title, headline or publication identity, but a title alone
+  cannot support substantive empirical findings, numbers or conclusions not
+  stated in the body), in the
   source's own language and wording: one short contiguous passage (a single
   sentence, clause or table row per fact), no ellipses, no rewording, no
   translation (a translation goes in "reason"). Keep the words that carry

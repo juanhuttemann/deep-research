@@ -3,6 +3,7 @@ package ui
 import (
 	"cmp"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -50,6 +51,9 @@ func checkAnalysis(a *agent.Analysis, findings []agent.Finding) {
 	for i := range a.Claims {
 		c := &a.Claims[i]
 		c.Sources = claimSources(c.Sources, findings, evidence)
+		if len(c.Sources) == 0 && c.Computed == "" {
+			c.Sources = refSources(c.Refs, findings, evidence)
+		}
 		// A computed claim cites its inputs' pages, worked out below.
 		if len(c.Sources) == 0 && c.Computed == "" {
 			c.Status, c.Note = statusUnsourced, "no page the run fetched states it"
@@ -94,13 +98,97 @@ func evidenceURLs(findings []agent.Finding) map[string]string {
 // claimSources keeps the sources that are evidence, in order and once each,
 // as the finding's own URL: the model's "https://x/a/" for the page fetched as
 // "https://x/a" listed one page twice, and matched no citation, so the audit
-// page badged a fetched page as never fetched.
+// page badged a fetched page as never fetched. When a finding URL carries only
+// search/ad tracking parameters (such as ?srsltid=...) that the model omitted,
+// a unique tracking-stripped match resolves it too.
 func claimSources(srcs []string, findings []agent.Finding, evidence map[string]string) []string {
+	byClean := evidenceTrackingIndex(evidence)
 	var out []string
 	for _, s := range srcs {
-		if u := evidence[tools.CanonicalURL(resolveSource(s, findings))]; u != "" && !slices.Contains(out, u) {
+		canon := tools.CanonicalURL(resolveSource(s, findings))
+		u := evidence[canon]
+		if u == "" {
+			u = byClean[stripTrackingQuery(canon)]
+		}
+		if u != "" && !slices.Contains(out, u) {
 			out = append(out, u)
 		}
+	}
+	return out
+}
+
+// refSources resolves valid fetched finding URLs from a claim's "[source.block]"
+// refs when the analyzer omitted or mangled the claim's sources list.
+func refSources(refs []string, findings []agent.Finding, evidence map[string]string) []string {
+	var out []string
+	for _, ref := range refs {
+		page, _, ok := strings.Cut(strings.Trim(strings.TrimSpace(ref), "[]"), ".")
+		if !ok {
+			continue
+		}
+		n, err := strconv.Atoi(page)
+		if err != nil || n < 1 || n > len(findings) {
+			continue
+		}
+		if u := evidence[tools.CanonicalURL(findings[n-1].URL)]; u != "" && !slices.Contains(out, u) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// trackingParams are search and marketing click-tracking query parameters that
+// identify no distinct page content.
+var trackingParams = map[string]bool{
+	"srsltid": true, "fbclid": true, "gclid": true, "dclid": true,
+	"msclkid": true, "mc_cid": true, "mc_eid": true, "_hsenc": true, "_hsmi": true,
+}
+
+func isTrackingParam(name string) bool {
+	lower := strings.ToLower(name)
+	return trackingParams[lower] || strings.HasPrefix(lower, "utm_")
+}
+
+// stripTrackingQuery removes only known click-tracking parameters from a
+// canonical URL, preserving all functional query parameters.
+func stripTrackingQuery(canon string) string {
+	u, err := url.Parse(canon)
+	if err != nil || u.RawQuery == "" {
+		return canon
+	}
+	q := u.Query()
+	changed := false
+	for k := range q {
+		if isTrackingParam(k) {
+			q.Del(k)
+			changed = true
+		}
+	}
+	if !changed {
+		return canon
+	}
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+// evidenceTrackingIndex maps tracking-stripped canonical URLs to their finding
+// URLs, omitting any key that collides across two different findings.
+func evidenceTrackingIndex(evidence map[string]string) map[string]string {
+	out := map[string]string{}
+	ambig := map[string]bool{}
+	for canon, raw := range evidence {
+		clean := stripTrackingQuery(canon)
+		if clean == canon {
+			continue
+		}
+		if prev, ok := out[clean]; ok && prev != raw {
+			ambig[clean] = true
+			continue
+		}
+		out[clean] = raw
+	}
+	for k := range ambig {
+		delete(out, k)
 	}
 	return out
 }
@@ -229,7 +317,7 @@ func fetchedPages(findings []agent.Finding) map[string]*pageText {
 	pages := map[string]*pageText{}
 	saved := savedPages(findings)
 	for c, u := range savedByCanon(findings) {
-		pages[c] = newPageText(saved[u].Content)
+		pages[c] = newPageTextWithTitle(saved[u].Content, saved[u].Title)
 	}
 	return pages
 }
@@ -242,12 +330,30 @@ func fetchedPages(findings []agent.Finding) map[string]*pageText {
 // checker's judgement.
 func quotesLocated(evidence []agent.Evidence, findings []agent.Finding, pages map[string]*pageText) bool {
 	for _, e := range evidence {
-		page, ok := pages[tools.CanonicalURL(resolveSource(e.Source, findings))]
+		page, ok := lookupPage(tools.CanonicalURL(resolveSource(e.Source, findings)), pages)
 		if !ok || !page.locate(e.Quote) {
 			return false
 		}
 	}
 	return len(evidence) > 0
+}
+
+func lookupPage(canon string, pages map[string]*pageText) (*pageText, bool) {
+	if p, ok := pages[canon]; ok {
+		return p, true
+	}
+	want := stripTrackingQuery(canon)
+	var match *pageText
+	for k, p := range pages {
+		if stripTrackingQuery(k) != want {
+			continue
+		}
+		if match != nil {
+			return nil, false
+		}
+		match = p
+	}
+	return match, match != nil
 }
 
 // pageText is a fetched page and the forms of it locate compares quotes
@@ -257,7 +363,8 @@ func quotesLocated(evidence []agent.Evidence, findings []agent.Finding, pages ma
 // seconds on a wide fact-check, recomputing a pure function of the page.
 // It is not safe for concurrent use.
 type pageText struct {
-	text string // plainChars
+	text  string // plainChars
+	title *pageText
 	// visible and joined are valid once their flags are set: either can
 	// legitimately be empty.
 	visible    textForm
@@ -273,6 +380,14 @@ type pageText struct {
 }
 
 func newPageText(page string) *pageText { return &pageText{text: plainChars(page)} }
+
+func newPageTextWithTitle(page, title string) *pageText {
+	p := newPageText(page)
+	if t := strings.TrimSpace(title); t != "" {
+		p.title = newPageText(t)
+	}
+	return p
+}
 
 // locate reports whether quote is a contiguous passage of the page, both
 // compared as the text a reader sees: link targets, emphasis and code
@@ -290,6 +405,13 @@ func newPageText(page string) *pageText { return &pageText{text: plainChars(page
 // A quote with invisible characters is tried as given first, whatever the rest
 // finds: it may be code, and not say so, where the page keeps them.
 func (p *pageText) locate(quote string) bool {
+	if p.locateOwn(quote) {
+		return true
+	}
+	return p.title != nil && p.title.locateOwn(quote)
+}
+
+func (p *pageText) locateOwn(quote string) bool {
 	q := strings.TrimSpace(plainChars(quote))
 	if q == "" {
 		return false
@@ -307,7 +429,10 @@ func (p *pageText) locate(quote string) bool {
 // applySweepContradictions lets a located contradicted/disputed verdict from
 // the global cross-source contradiction sweep override a supported support-call
 // verdict. Unlocated sweep claims are ignored so hallucinated contradictions
-// cannot knock out supported claims.
+// cannot knock out supported claims. Because the cross-source sweep excerpts
+// each page without the citing claim's query terms, a sweep override must cite
+// at least one located quote from a different fetched page than the page(s)
+// the supported verdict already located its quotes on.
 func applySweepContradictions(fc *agent.FactCheckResult, findings []agent.Finding, pages map[string]*pageText) int {
 	if fc == nil || len(fc.SweepVerdicts) == 0 {
 		return 0
@@ -320,14 +445,36 @@ func applySweepContradictions(fc *agent.FactCheckResult, findings []agent.Findin
 	applied := 0
 	for i := range fc.Verdicts {
 		v := &fc.Verdicts[i]
-		if sv, ok := overrides[v.ID]; ok && v.Status == statusSupported {
-			v.Status = sv.Status
-			v.Reason = "cross-source sweep: " + sv.Reason
-			v.Evidence = sv.Evidence
-			applied++
+		sv, ok := overrides[v.ID]
+		if !ok || v.Status != statusSupported {
+			continue
 		}
+		if quotesLocated(v.Evidence, findings, pages) && !hasCrossSourceQuote(sv.Evidence, v.Evidence, findings) {
+			continue
+		}
+		v.Status = sv.Status
+		v.Reason = "cross-source sweep: " + sv.Reason
+		v.Evidence = sv.Evidence
+		applied++
 	}
 	return applied
+}
+
+// hasCrossSourceQuote reports whether sweepEvidence cites at least one fetched
+// page different from the page(s) already cited by supportEvidence.
+func hasCrossSourceQuote(sweepEvidence, supportEvidence []agent.Evidence, findings []agent.Finding) bool {
+	cited := map[string]bool{}
+	for _, e := range supportEvidence {
+		if k := stripTrackingQuery(tools.CanonicalURL(resolveSource(e.Source, findings))); k != "" {
+			cited[k] = true
+		}
+	}
+	for _, e := range sweepEvidence {
+		if k := stripTrackingQuery(tools.CanonicalURL(resolveSource(e.Source, findings))); k != "" && !cited[k] {
+			return true
+		}
+	}
+	return false
 }
 
 // sweepBill takes the bill of fc's sweep answers that were kept by their
@@ -413,10 +560,10 @@ var (
 	// A link's target may hold one level of parentheses (a_(b)), and its
 	// label one pair of brackets: a citation link is "[[43]](...)".
 	mdLink = regexp.MustCompile(`!?\[((?:[^\[\]]|\[[^\]]*\])*)\]\((?:[^()\s` + codedSpaces + `]|\([^()\s` + codedSpaces + `]*\))*(?:[\s` + codedSpaces + `]+"[^"]*")?\)`)
-	// mdLinkBreak is a link and the whitespace after it up to punctuation
-	// or an emphasis marker; linkBreaks decides whether that whitespace
-	// is the scraper's line break, to drop.
-	mdLinkBreak = regexp.MustCompile(mdLink.String() + `([\s` + codedSpaces + `]+)([,.;:!?)]|[_*]+)`)
+	// mdLinkBreak is a link and the whitespace after it up to punctuation,
+	// a closing quotation mark, or an emphasis marker; linkBreaks decides
+	// whether that whitespace is the scraper's line break, to drop.
+	mdLinkBreak = regexp.MustCompile(mdLink.String() + `([\s` + codedSpaces + `]+)([,.;:!?)\x{201d}\x{2019}\x{00bb}"']|[_*]+)`)
 	htmlBreak   = regexp.MustCompile(`(?i)<br\s*/?>`)
 	// A numbered citation marker ("[43]") sits inside the sentence it cites,
 	// and a quote of that sentence leaves it out.
@@ -459,6 +606,9 @@ func breakJoins(s string, start, end int, mark string) bool {
 	}
 	if mark == "!" && strings.HasPrefix(next, "[") {
 		return false // an image, not the end of a sentence
+	}
+	if mark == `"` || mark == `'` {
+		return strings.HasSuffix(s[:start], mark)
 	}
 	if mark[0] != '_' && mark[0] != '*' {
 		return next == "" || next[0] < '0' || next[0] > '9'
@@ -954,6 +1104,16 @@ func writeDecided(sb *strings.Builder, a *agent.Analysis) {
 		}
 		sb.WriteString("\n")
 	}
+	if revisedOut := replacedBlockedUnits(a); len(revisedOut) > 0 {
+		sb.WriteString("Revised out of the answer: the blocked statements below were replaced by narrower" +
+			" approved versions above. Do not reintroduce their unsupported wording, superlatives or extra" +
+			" assertions in the report body; never mention the fact-check, claims, premises or the run, and" +
+			" never quote the reasons given here:\n")
+		for _, r := range revisedOut {
+			fmt.Fprintf(sb, "  - %s — %s\n", statement(r), r.Blocked)
+		}
+		sb.WriteString("\n")
+	}
 }
 
 // renderAnswer is the report's answer section, written from the checked
@@ -997,23 +1157,62 @@ func renderAnswer(a *agent.Analysis) string {
 		// keeps the candidate and its rejection reason. An option approved
 		// above on other terms is not named: its bare name here read as the
 		// answer withdrawing what it had just recommended.
-		seen := map[string]bool{}
-		for _, r := range ok {
-			seen[wordKey(r.Choose)] = true
-		}
-		named := false
-		for _, r := range blocked {
-			if name := readerText(r.Choose); name != "" && !seen[wordKey(name)] {
-				fmt.Fprintf(&sb, "- %s\n", name)
-				seen[wordKey(name)], named = true, true
-			}
-		}
+		named := writeNotEstablishedItems(&sb, a, ok, blocked)
 		if !named {
 			sb.WriteString(label(a, "limits_notice") + "\n")
 		}
 	}
 	writeSupportedFacts(&sb, a)
 	return sb.String()
+}
+
+func writeNotEstablishedItems(sb *strings.Builder, a *agent.Analysis, ok, blocked []agent.Recommendation) bool {
+	seen := map[string]bool{}
+	for _, r := range ok {
+		seen[wordKey(r.Choose)] = true
+	}
+	byID := map[string]agent.Claim{}
+	for _, c := range a.Claims {
+		byID[c.ID] = c
+	}
+	usedApproved := approvedClaims(a)
+	named := false
+	for _, r := range blocked {
+		if name := readerText(r.Choose); name != "" {
+			if !seen[wordKey(name)] {
+				fmt.Fprintf(sb, "- %s\n", name)
+				seen[wordKey(name)], named = true, true
+			}
+			continue
+		}
+		for _, topic := range blockedConclusionTopics(r, byID, usedApproved) {
+			if !seen[wordKey(topic)] {
+				fmt.Fprintf(sb, "- %s\n", topic)
+				seen[wordKey(topic)], named = true, true
+			}
+		}
+	}
+	return named
+}
+
+// blockedConclusionTopics names the specific aspects of the question left
+// unanswered by a blocked conclusion (preferring its failed claims' criteria,
+// then its cited claims' criteria not already covered by approved units).
+func blockedConclusionTopics(r agent.Recommendation, byID map[string]agent.Claim, usedApproved map[string]bool) []string {
+	ids := r.Failed
+	if len(ids) == 0 {
+		ids = r.Claims
+	}
+	var out []string
+	for _, id := range ids {
+		if usedApproved[id] {
+			continue
+		}
+		if crit := factText(byID[id].Criterion); crit != "" {
+			out = append(out, crit)
+		}
+	}
+	return out
 }
 
 // maxSupportedFacts keeps the fallback list an opening, not a dump of every
@@ -1046,14 +1245,22 @@ func writeSupportedFacts(sb *strings.Builder, a *agent.Analysis) {
 	}
 }
 
-// supportedFacts are the facts writeSupportedFacts lists, none unless the
-// evidence approved nothing. They are taken one from each group in turn, so
-// an option with many claims does not crowd out the others.
+// supportedFacts are the facts writeSupportedFacts lists: when nothing was
+// approved, standalone supported claims; when some units passed and another
+// blocked conclusion was not replaced, supported claims cited by the unreplaced
+// blocked unit that are not already covered by an approved unit, so blocking
+// does not silently drop verified facts from Answer.
 func supportedFacts(a *agent.Analysis) []factGroup {
-	if len(approvedUnits(a)) > 0 || noApproval(a) != noApprovalEvidence {
+	if noApproval(a) != noApprovalEvidence {
 		return nil
 	}
-	all := factGroups(standaloneClaims(a))
+	var pool []agent.Claim
+	if len(approvedUnits(a)) == 0 {
+		pool = standaloneClaims(a)
+	} else {
+		pool = blockedUnitSupportedClaims(a)
+	}
+	all := factGroups(pool)
 	out := make([]factGroup, len(all))
 	for round, n := 0, 0; n < maxSupportedFacts; round++ {
 		before := n
@@ -1069,6 +1276,33 @@ func supportedFacts(a *agent.Analysis) []factGroup {
 		}
 	}
 	return slices.DeleteFunc(out, func(g factGroup) bool { return len(g.facts) == 0 })
+}
+
+func blockedUnitSupportedClaims(a *agent.Analysis) []agent.Claim {
+	blocked := notEstablishedUnits(a)
+	if len(blocked) == 0 {
+		return nil
+	}
+	wanted := map[string]bool{}
+	for _, r := range blocked {
+		if r.Choose != "" {
+			continue
+		}
+		for _, id := range r.Claims {
+			wanted[id] = true
+		}
+	}
+	if len(wanted) == 0 {
+		return nil
+	}
+	used := approvedClaims(a)
+	var out []agent.Claim
+	for _, c := range standaloneClaims(a) {
+		if wanted[c.ID] && !used[c.ID] {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // factGroups groups claims by option, or by criterion when none has an
@@ -1140,6 +1374,19 @@ func notEstablishedUnits(a *agent.Analysis) []agent.Recommendation {
 	var out []agent.Recommendation
 	for _, u := range units(a) {
 		if u.r.Blocked != "" && u.r.Revises == "" && !replaced(a, u.id) {
+			out = append(out, *u.r)
+		}
+	}
+	return out
+}
+
+// replacedBlockedUnits are the analyzer's own blocked units that an approved
+// revision replaced: Answer omits them, while checkedSummarizePrompt warns the
+// summarizer not to reintroduce the unsupported phrasing that was removed.
+func replacedBlockedUnits(a *agent.Analysis) []agent.Recommendation {
+	var out []agent.Recommendation
+	for _, u := range units(a) {
+		if u.r.Blocked != "" && u.r.Revises == "" && replaced(a, u.id) {
 			out = append(out, *u.r)
 		}
 	}
@@ -1811,7 +2058,11 @@ func repairPrompt(question string, a *agent.Analysis) string {
 		" figure keeps it and cites the claim that states it: do not drop it for being absent from the claims the" +
 		" original cited. A comparison (\"further\", \"lower than\") cites the claims for both sides." +
 		" For every figure, specification or scope a revision keeps, cite the claim above that states it, even if the" +
-		" original did not; drop the detail when none does. Cite only the claims above, every one a" +
+		" original did not; drop the detail when none does. Keep every supported fact and its correct primary source" +
+		" attribution (never downgrade an authoritative source attribution to a secondary commentary when a supported" +
+		" claim establishes it). Preserve every explicit prerequisite or scope condition stated by its cited claims" +
+		" (such as a required compile-time or runtime condition) so the revision follows cleanly without overreaching." +
+		" Cite only the claims above, every one a" +
 		" revision needs; give in \"revises\" the ID it replaces, a recommendation's (r...) as a recommendation," +
 		" a conclusion's (k...) as a conclusion. Leave out one nothing above can replace." +
 		" Each revision is one sentence of at most 35 words, preserving necessary conditions." +

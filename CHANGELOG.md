@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- Improved fact-checker quote matching, source recovery, and answer repair: quotes now match across inline HTML formatting tags, Markdown images abutting text, and scraper line breaks before closing quotes, and tracked-parameter URLs or ref-only claims recover their fetched source pages. Cross-source sweeps now require a located quote from a different fetched page before overriding a supported claim, recorded page titles can back publication-title claims, mathematically equivalent relative-risk forms (such as an 18% increase and RR 1.18) match, missing supported premises are attached before blocking a conclusion, blocked conclusions keep supported facts and flag unanswered parts in `Answer`, and parameter-definition excerpts keep their following paragraph.
+
 ## [0.88.0] - 2026-12-28
 
 - Documented OpenRouter's free-tier limits (50 requests/day, 20/min, 1,000/day after buying 10 credits; about 3 runs/day at the 15-request planned maximum) and public SearXNG query visibility beside the install command on `drsh.app`, in the FAQ, and in the README and configuration guide.

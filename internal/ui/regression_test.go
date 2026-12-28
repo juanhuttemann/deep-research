@@ -9093,3 +9093,460 @@ func TestReshapeDoesNotVouchForUnquotedProseVerdicts(t *testing.T) {
 		t.Error("the saved run's own fact-check was changed")
 	}
 }
+
+// Bug 1 (B2-Q1 c1): an exact quote immediately after a Markdown image with no
+// space was rejected because linkLabels glued the image alt text onto the start
+// of the quote ("cheeseburger26"), breaking isEdge.
+func TestLocateAcceptsQuoteImmediatelyAfterMarkdownImage(t *testing.T) {
+	page := `Lead text. ![Woman eating a cheeseburger](https://www.emro.who.int/images/woman_eating_a_cheeseburger.jpg "Woman_eating_a_cheeseburger")26 October 2015 -- The International Agency for Research on Cancer (IARC) reviewed more than 800 articles.`
+	p := newPageText(page)
+	q := "26 October 2015 -- The International Agency for Research on Cancer (IARC) reviewed more than 800 articles."
+	if !p.locate(q) {
+		t.Fatalf("exact quote immediately after Markdown image was rejected")
+	}
+	// Controls: cut digits must still be rejected, and a normal inline link
+	// must NOT split a number ("100" across [1](url)00).
+	if p.locate("6 October 2015 -- The International Agency") {
+		t.Error("control: quote cutting the leading digit of 26 was wrongly accepted")
+	}
+	linkNum := newPageText("Costs [1](https://example.org/p)00 dollars.")
+	if linkNum.locate("Costs 1") || linkNum.locate("00 dollars") {
+		t.Error("control: normal inline link split a number boundary")
+	}
+}
+
+// Bug 7 (Q7 c2): inline HTML markup such as <sup>®</sup> kept "Microsoft®"
+// from matching "Microsoft<sup>®</sup>" in PDF/HTML extracts. Stripping inline
+// HTML must still preserve script-number safety so 10<sup>6</sup> never matches "106".
+func TestLocateIgnoresInlineHTMLMarkupWithoutBreakingScripts(t *testing.T) {
+	page := `Microsoft<sup>®</sup> revealed at a conference in 2019 that from 2006 to 2018 70 percent of their vulnerabilities were due to memory safety issues. <em>Important</em> <b>finding</b>: 10<sup>6</sup> samples in 2020<sup>1</sup> emitted CO<sub>2</sub>.`
+	p := newPageText(page)
+	if !p.locate("Microsoft® revealed at a conference in 2019 that from 2006 to 2018 70 percent of their vulnerabilities were due to memory safety issues.") {
+		t.Error("quote matching Microsoft<sup>®</sup> as Microsoft® was rejected")
+	}
+	if !p.locate("Important finding") {
+		t.Error("quote across inline <em>/<b> markup was rejected")
+	}
+	// Controls: numeric superscripts/subscripts and wrong figures must still be rejected.
+	for _, bad := range []string{
+		"106 samples",
+		"10 samples",
+		"20201 emitted",
+		"emitted CO.",
+		"Microsoft® revealed at a conference in 2020",
+	} {
+		if p.locate(bad) {
+			t.Errorf("control: bad quote %q was wrongly accepted", bad)
+		}
+	}
+}
+
+// Bug 2 (B2-Q2 c19): the cross-source sweep saw only a 5 KB excerpt of a saved
+// page that the claim already cited and marked the supported claim contradicted
+// without any cross-source quote. The guard relies strictly on the located
+// quotes (requiring a located quote from another page than the supported
+// verdict's own located pages), never on English words in Reason.
+func TestSweepDoesNotContradictBasedOnAbsenceFromExcerpt(t *testing.T) {
+	const whoURL = "https://www.who.int/europe/news/item/alcohol"
+	page := "Around half of all alcohol-attributable cancers in the WHO European Region are caused by light and moderate alcohol consumption.\n\n" +
+		strings.Repeat("Background context paragraph about European public health guidance.\n\n", 80) +
+		"The original press release was updated on 17 September 2026 to clarify wording."
+	findings := []agent.Finding{{URL: whoURL, Title: "WHO Europe", Content: page, Status: "ok"}}
+	pages := fetchedPages(findings)
+
+	fc := &agent.FactCheckResult{
+		Verdicts: []agent.Verdict{{
+			ID: "c19", Status: statusSupported, Reason: "verbatim in WHO Europe",
+			Evidence: []agent.Evidence{{Source: whoURL, Quote: "Around half of all alcohol-attributable cancers in the WHO European Region are caused by light and moderate alcohol consumption."}},
+		}},
+		SweepVerdicts: []agent.Verdict{{
+			ID: "c19", Status: statusContradicted,
+			// Intentionally carries no English absence keywords: the rule must
+			// decide from the located quotes, not from wording in Reason.
+			Reason:   "actualizacion de 2026",
+			Evidence: []agent.Evidence{{Source: whoURL, Quote: "The original press release was updated on 17 September 2026 to clarify wording."}},
+		}},
+	}
+	if applied := applySweepContradictions(fc, findings, pages); applied != 0 || fc.Verdicts[0].Status != statusSupported {
+		t.Fatalf("same-page sweep override changed supported claim: applied=%d status=%s", applied, fc.Verdicts[0].Status)
+	}
+	prompt := contradictionSweepPrompt("Claims:\n  - c19\n", "  1. WHO (https://who.example)\n    text …[truncated]\n")
+	if !strings.Contains(strings.ToLower(prompt), "excerpt") || !strings.Contains(strings.ToLower(prompt), "absent") {
+		t.Errorf("contradictionSweepPrompt does not warn against treating text absent from an excerpt as a contradiction:\n%s", prompt)
+	}
+
+	// Control: a genuine cross-source contradiction with a located quote from
+	// another page MUST still override supported -> contradicted.
+	const otherURL = "https://official.example/docs"
+	findings2 := []agent.Finding{
+		{URL: whoURL, Content: "Default buffer size is 128MB.", Status: "ok"},
+		{URL: otherURL, Content: "As of release 2.0, the default buffer size is 64MB, not 128MB.", Status: "ok"},
+	}
+	fc2 := &agent.FactCheckResult{
+		Verdicts: []agent.Verdict{{
+			ID: "c1", Status: statusSupported, Reason: "stated",
+			Evidence: []agent.Evidence{{Source: whoURL, Quote: "Default buffer size is 128MB."}},
+		}},
+		SweepVerdicts: []agent.Verdict{{
+			ID: "c1", Status: statusContradicted,
+			Reason:   "Official release 2.0 documentation explicitly states the default is 64MB, not 128MB.",
+			Evidence: []agent.Evidence{{Source: otherURL, Quote: "As of release 2.0, the default buffer size is 64MB, not 128MB."}},
+		}},
+	}
+	if applied := applySweepContradictions(fc2, findings2, fetchedPages(findings2)); applied != 1 || fc2.Verdicts[0].Status != statusContradicted {
+		t.Fatalf("control: genuine cross-source contradiction sweep override failed: applied=%d status=%s", applied, fc2.Verdicts[0].Status)
+	}
+}
+
+// Bug 3 (B2-Q1 k1, B2-Q8 k2 and k4): blocking a conclusion whose rewrite also
+// failed silently dropped that part of the question and its supported facts
+// from Answer, and repairPrompt did not explicitly preserve primary source
+// attributions and cited prerequisites.
+func TestBlockedConclusionNamesUnansweredPartAndKeepsSupportedFacts(t *testing.T) {
+	a := &agent.Analysis{
+		Question: "What is SQLite's default journal mode, default foreign key enforcement, and default page size?",
+		Claims: []agent.Claim{
+			{ID: "c1", Option: "SQLite", Criterion: "default journal mode", Text: "SQLite defaults to journal_mode=DELETE.", Status: statusSupported},
+			{ID: "c4", Option: "SQLite", Criterion: "default foreign key enforcement", Text: "In a library compiled with foreign key support and default options, foreign key enforcement is disabled by default.", Status: statusSupported},
+			{ID: "c6", Option: "SQLite", Criterion: "compile-time foreign key default", Text: "Setting SQLITE_DEFAULT_FOREIGN_KEYS=1 enables foreign key enforcement by default.", Status: statusSupported},
+			{ID: "c7", Option: "SQLite", Criterion: "run-time foreign key control", Text: "Connections can always toggle foreign keys at run time.", Status: statusPartial},
+			{ID: "c8", Option: "SQLite", Criterion: "default page size", Text: "Default page size is 4096 bytes.", Status: statusSupported},
+		},
+		Conclusions: []agent.Recommendation{
+			{Statement: "SQLite defaults to journal_mode=DELETE.", Claims: []string{"c1"}},
+			{Statement: "Foreign key enforcement is disabled by default and can always be toggled.", Claims: []string{"c4", "c6", "c7"}, Failed: []string{"c7"}, Blocked: "c7 partial"},
+			{Statement: "Default page size is 4096 bytes.", Claims: []string{"c8"}},
+			{Revises: "k2", Statement: "Foreign key enforcement is disabled by default.", Claims: []string{"c4", "c6"}, Blocked: "it does not follow from its claims: omits compiled with foreign key support"},
+		},
+	}
+	got := renderAnswer(a)
+	if !strings.Contains(got, "run-time foreign key control") {
+		t.Errorf("Answer did not name the unanswered part under Not confirmed:\n%s", got)
+	}
+	if !strings.Contains(got, "foreign key enforcement is disabled by default") || !strings.Contains(got, "SQLITE_DEFAULT_FOREIGN_KEYS=1") {
+		t.Errorf("Answer dropped supported facts c4/c6 for the blocked conclusion:\n%s", got)
+	}
+	// Controls: partial claim c7 and blocked wording must NOT appear in Answer.
+	if strings.Contains(got, "always toggle") || strings.Contains(got, "always be toggled") {
+		t.Errorf("control: partial/blocked wording leaked into Answer:\n%s", got)
+	}
+	// Also verify repairPrompt instructs preserving primary source attribution and cited prerequisites.
+	rp := repairPrompt(a.Question, a)
+	if !strings.Contains(strings.ToLower(rp), "attribution") || !strings.Contains(strings.ToLower(rp), "prerequisite") {
+		t.Errorf("repairPrompt missing primary-attribution / prerequisite guidance:\n%s", rp)
+	}
+}
+
+// Bug 4 (B2-Q2 c1, c2, c12): true paper titles present in a fetched/snippet
+// finding's Title metadata were rejected because fetchedPages indexed only body
+// text and fact_checker_instructions forbade citing page titles.
+func TestLocateMatchesRecordedPageTitleMetadata(t *testing.T) {
+	const lancetURL = "https://www.thelancet.com/journals/lancet/article/PIIS0140-6736(18)31571-X/fulltext"
+	const unretrievedURL = "https://unfetched.example/paper"
+	findings := []agent.Finding{
+		{
+			URL:     lancetURL,
+			Title:   "No level of alcohol consumption improves health - The Lancet",
+			Content: "The GBD 2016 Alcohol Collaborators clearly demonstrate the substantial global burden of alcohol.",
+			Status:  "degraded",
+		},
+		{
+			URL:     unretrievedURL,
+			Title:   "Invented Model Memory Title",
+			Content: "Unretrieved memory note.",
+			Status:  "unverified",
+		},
+	}
+	pages := fetchedPages(findings)
+	if !quotesLocated([]agent.Evidence{{Source: lancetURL, Quote: "No level of alcohol consumption improves health"}}, findings, pages) {
+		t.Error("true title in fetched finding metadata was rejected by quotesLocated")
+	}
+	// Controls:
+	// 1. A fabricated/wrong title must still be rejected.
+	if quotesLocated([]agent.Evidence{{Source: lancetURL, Quote: "Moderate alcohol consumption improves health"}}, findings, pages) {
+		t.Error("control: fabricated title was wrongly accepted")
+	}
+	// 2. An unretrieved finding's title must NEVER be indexed into fetchedPages.
+	if quotesLocated([]agent.Evidence{{Source: unretrievedURL, Quote: "Invented Model Memory Title"}}, findings, pages) {
+		t.Error("control: unretrieved finding title was wrongly accepted")
+	}
+	// 3. A substantive body claim absent from both title and body must still be rejected.
+	if quotesLocated([]agent.Evidence{{Source: lancetURL, Quote: "Alcohol reduced mortality by 30 percent across 195 countries"}}, findings, pages) {
+		t.Error("control: unsupported body claim was wrongly accepted")
+	}
+}
+
+// Bug 5 (B2-Q1 c2): checker instructions must recognize mathematically
+// equivalent relative-risk forms (18% increase <-> RR 1.18) while explicitly
+// rejecting non-equivalent conversions (18% relative != 18 percentage points).
+func TestCheckerInstructionsCoverEquivalentFiguresAndControls(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "config", "agent.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(raw)
+	if !strings.Contains(s, "1.18") || !strings.Contains(strings.ToLower(s), "percentage point") {
+		t.Error("config/agent.yaml fact_checker_instructions missing equivalent relative-risk rule and percentage-point non-equivalence control")
+	}
+}
+
+// Bug 8 (B1-Q1 c11, c12): claims ended up unsourced (sources: null) when the
+// analyzer omitted a tracking query parameter (?srsltid=...) or relied on refs
+// ("3.18") pointing to a fetched finding.
+func TestCheckAnalysisResolvesSourcesFromRefsAndStrippedTracking(t *testing.T) {
+	const trackedURL = "https://nysba.org/bar-exam-article/?srsltid=AY6E961QPZ-2h68050Stq-1agxr0"
+	const cleanURL = "https://nysba.org/bar-exam-article/"
+	const id1URL = "https://papers.example/view?id=111"
+	const id2URL = "https://papers.example/view?id=222"
+	findings := []agent.Finding{
+		{URL: id1URL, Content: "Paper 111 content.", Status: "ok"},
+		{URL: trackedURL, Content: "February test takers are mostly repeat takers.", Status: "ok"},
+		{URL: "https://unfetched.example/miss", Content: "Memory fallback.", Status: "unverified"},
+	}
+	a := &agent.Analysis{
+		Claims: []agent.Claim{
+			{ID: "c1", Text: "Stripped tracking param.", Sources: []string{cleanURL}},
+			{ID: "c2", Text: "Refs only to fetched finding 2.", Sources: nil, Refs: []string{"2.18"}},
+			// Controls that MUST stay unsourced:
+			{ID: "c3", Text: "No sources and no refs.", Sources: nil, Refs: nil},
+			{ID: "c4", Text: "Out-of-range ref.", Sources: nil, Refs: []string{"99.1"}},
+			{ID: "c5", Text: "Ref to unfetched finding 3.", Sources: nil, Refs: []string{"3.1"}},
+			{ID: "c6", Text: "Different functional query param.", Sources: []string{id2URL}},
+		},
+	}
+	checkAnalysis(a, findings)
+	if len(a.Claims[0].Sources) != 1 || a.Claims[0].Sources[0] != trackedURL || a.Claims[0].Status == statusUnsourced {
+		t.Errorf("c1 (stripped srsltid) = sources:%v status:%q, want %q", a.Claims[0].Sources, a.Claims[0].Status, trackedURL)
+	}
+	if len(a.Claims[1].Sources) != 1 || a.Claims[1].Sources[0] != trackedURL || a.Claims[1].Status == statusUnsourced {
+		t.Errorf("c2 (refs 2.18) = sources:%v status:%q, want %q", a.Claims[1].Sources, a.Claims[1].Status, trackedURL)
+	}
+	for _, idx := range []int{2, 3, 4, 5} {
+		c := a.Claims[idx]
+		if c.Status != statusUnsourced || len(c.Sources) != 0 {
+			t.Errorf("control %s: got status=%q sources=%v, want unsourced with no sources", c.ID, c.Status, c.Sources)
+		}
+	}
+	// Also verify quotesLocated accepts the clean URL when the stored page has ?srsltid=...
+	pages := fetchedPages(findings)
+	if !quotesLocated([]agent.Evidence{{Source: cleanURL, Quote: "February test takers are mostly repeat takers."}}, findings, pages) {
+		t.Error("quotesLocated rejected clean URL matching fetched ?srsltid= finding")
+	}
+}
+
+// Bug 10 (Q10 k2, B2-Q2 k3): a true conclusion blocked only because it omitted
+// an already-supported claim in the same run should attach that supported claim
+// and re-check before blocking. A non-supported claim must NEVER be added, and
+// a conclusion whose re-check still returns follows=false must stay blocked
+// with its original claims restored.
+func TestRecoverMissingPremisesAttachesOnlySupportedClaims(t *testing.T) {
+	t.Run("attaches supported missing premise and approves on recheck", func(t *testing.T) {
+		a := &agent.Analysis{
+			Question: "Did the license change make Terraform 1.5 non-open-source?",
+			Claims: []agent.Claim{
+				{ID: "c1", Text: "Terraform used the open-source Mozilla Public License version 2.0 prior to August 10, 2023.", Status: statusSupported},
+				{ID: "c4", Text: "The LICENSE file at tag v1.5.0 is the Mozilla Public License, version 2.0.", Status: statusSupported},
+				{ID: "c7", Text: "Terraform v1.5.0 was released on June 12, 2023.", Status: statusSupported},
+			},
+			Conclusions: []agent.Recommendation{{
+				Statement: "Terraform v1.5.0, released June 12, 2023, ships the Mozilla Public License, version 2.0 — the open-source license it had before the change.",
+				Claims:    []string{"c4", "c7"},
+				Blocked:   followPrefix + "premises c4 and c7 do not state that MPL 2.0 was the open-source license before the change.",
+			}},
+		}
+		fc := &agent.FactCheckResult{
+			Inferences: []agent.Inference{{ID: "k1", Follows: false, Reason: "missing premise on open-source license before the change"}},
+		}
+		asst := &premiseRecheckAssistant{
+			reply: func(prompt string) *agent.FactCheckResult {
+				if !strings.Contains(prompt, "premise c1:") {
+					t.Errorf("recheck prompt did not attach c1:\n%s", prompt)
+				}
+				return &agent.FactCheckResult{Inferences: []agent.Inference{{ID: "k1", Follows: true, Reason: "c1, c4 and c7 establish it"}}}
+			},
+		}
+		d := NewDriver(asst, &MultiSink{}, nil, 1)
+		if !d.recoverMissingPremises(t.Context(), a, fc) {
+			t.Fatal("recoverMissingPremises returned false, want true")
+		}
+		if a.Conclusions[0].Blocked != "" {
+			t.Errorf("k1 stayed blocked: %q", a.Conclusions[0].Blocked)
+		}
+		if !slices.Contains(a.Conclusions[0].Claims, "c1") {
+			t.Errorf("k1 claims = %v, want c1 added", a.Conclusions[0].Claims)
+		}
+	})
+
+	t.Run("control: never attaches a non-supported claim", func(t *testing.T) {
+		for _, badStatus := range []string{statusPartial, statusInsufficient, statusContradicted, statusDisputed, statusUnsourced} {
+			a := &agent.Analysis{
+				Claims: []agent.Claim{
+					{ID: "c11", Text: "GBD 2020 treats consumption below the TMREL as carrying no attributable burden.", Status: statusSupported},
+					{ID: "c15", Text: "WHO stated that evidence cannot indicate a carcinogenic threshold.", Status: statusSupported},
+					{ID: "c17", Text: "A WHO official stated that no safe level of alcohol use can be identified.", Status: badStatus},
+				},
+				Conclusions: []agent.Recommendation{{
+					Statement: "Consumption below that level carries no attributable burden, while WHO states no safe level or carcinogenic threshold can be identified.",
+					Claims:    []string{"c11", "c15"},
+					Blocked:   followPrefix + "missing premise that WHO states no safe level can be identified",
+				}},
+			}
+			fc := &agent.FactCheckResult{}
+			called := false
+			asst := &premiseRecheckAssistant{reply: func(string) *agent.FactCheckResult {
+				called = true
+				return &agent.FactCheckResult{Inferences: []agent.Inference{{ID: "k1", Follows: true}}}
+			}}
+			d := NewDriver(asst, &MultiSink{}, nil, 1)
+			if d.recoverMissingPremises(t.Context(), a, fc) {
+				t.Errorf("status %s: recovered using non-supported claim", badStatus)
+			}
+			if called {
+				t.Errorf("status %s: called factCheck despite no supported candidate", badStatus)
+			}
+			if slices.Contains(a.Conclusions[0].Claims, "c17") || a.Conclusions[0].Blocked == "" {
+				t.Errorf("status %s: claims=%v blocked=%q, want c17 excluded and k1 blocked", badStatus, a.Conclusions[0].Claims, a.Conclusions[0].Blocked)
+			}
+		}
+	})
+
+	t.Run("control: failed recheck restores original claims and stays blocked", func(t *testing.T) {
+		a := &agent.Analysis{
+			Claims: []agent.Claim{
+				{ID: "c1", Text: "WHO stated alcohol is a Group 1 carcinogen with no safe level discussed in 2023.", Status: statusSupported},
+				{ID: "c2", Text: "A small trial tested 12 participants.", Status: statusSupported},
+			},
+			Conclusions: []agent.Recommendation{{
+				Statement: "WHO proved alcohol causes a 90% drop in lifespan across all populations.",
+				Claims:    []string{"c2"},
+				Blocked:   followPrefix + "does not establish WHO claim or 90% drop",
+			}},
+		}
+		fc := &agent.FactCheckResult{}
+		asst := &premiseRecheckAssistant{reply: func(string) *agent.FactCheckResult {
+			return &agent.FactCheckResult{Inferences: []agent.Inference{{ID: "k1", Follows: false, Reason: "still does not support 90% drop"}}}
+		}}
+		d := NewDriver(asst, &MultiSink{}, nil, 1)
+		if d.recoverMissingPremises(t.Context(), a, fc) {
+			t.Fatal("control: approved conclusion after failed recheck")
+		}
+		if a.Conclusions[0].Blocked == "" {
+			t.Error("control: conclusion was unblocked despite follows=false")
+		}
+		if !slices.Equal(a.Conclusions[0].Claims, []string{"c2"}) {
+			t.Errorf("control: claims = %v, want original [c2] restored", a.Conclusions[0].Claims)
+		}
+	})
+}
+
+// Bug 10 control: even when recoverMissingPremises attaches an extra supported
+// claim and a misbehaving model replies follows=true, a wrong conclusion
+// introducing an unstated figure cannot be approved and reverts its claims.
+func TestRecoverMissingPremisesCannotApproveWrongConclusion(t *testing.T) {
+	a := &agent.Analysis{
+		Question: "What did the study find about alcohol?",
+		Claims: []agent.Claim{
+			{ID: "c1", Text: "A health agency classified alcohol as a Group 1 carcinogen with no safe level established in 2023.", Status: statusSupported},
+			{ID: "c2", Text: "A small trial tested 12 participants.", Status: statusSupported},
+		},
+		Conclusions: []agent.Recommendation{{
+			Statement: "The carcinogen alcohol causes a 90% drop in lifespan across all populations.",
+			Claims:    []string{"c2"},
+			Blocked:   followPrefix + "does not establish carcinogen link or 90% drop",
+		}},
+	}
+	fc := &agent.FactCheckResult{}
+	called := false
+	asst := &premiseRecheckAssistant{reply: func(string) *agent.FactCheckResult {
+		called = true
+		return &agent.FactCheckResult{Inferences: []agent.Inference{{ID: "k1", Follows: true, Reason: "overly lenient model"}}}
+	}}
+	d := NewDriver(asst, &MultiSink{}, nil, 1)
+	if d.recoverMissingPremises(t.Context(), a, fc) {
+		t.Fatal("control: wrong conclusion with unstated 90% was approved after attaching c1")
+	}
+	if !called {
+		t.Fatal("expected recheck to be exercised with attached supported claim c1")
+	}
+	if a.Conclusions[0].Blocked == "" {
+		t.Error("control: wrong conclusion was unblocked")
+	}
+	if !slices.Equal(a.Conclusions[0].Claims, []string{"c2"}) {
+		t.Errorf("control: claims = %v, want original [c2] restored", a.Conclusions[0].Claims)
+	}
+}
+
+// Bug 12 (B1-Q1 c2): a scraper newline after a Markdown link before a closing
+// quotation mark turned “[GPT-4 Passes the Bar Exam](url)\n” into
+// “GPT-4 Passes the Bar Exam ”, rejecting the verbatim quote.
+func TestLocateDropsScraperNewlineBeforeClosingQuoteAfterLink(t *testing.T) {
+	page := "Their recently published paper, \u201c[GPT-4 Passes the Bar Exam](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4389233)\n\u201d quickly caught the national attention. Straight: \"[Plain Title](https://example.org/p)\n\" ends here. Next: By [Alice](https://example.org/a)\n\"Hello\" said she."
+	p := newPageText(page)
+	if !p.locate("Their recently published paper, \u201cGPT-4 Passes the Bar Exam\u201d quickly caught the national attention.") {
+		t.Error("verbatim quote with closing curly quote after linked title was rejected")
+	}
+	if !p.locate(`Straight: "Plain Title" ends here.`) {
+		t.Error("verbatim quote with closing straight quote after linked title was rejected")
+	}
+	// Controls: an OPENING straight quote after a link must keep its space,
+	// and a wrong title must still be rejected.
+	if p.locate(`By Alice"Hello"`) {
+		t.Error("control: dropped space before opening straight quote after link")
+	}
+	if !p.locate(`By Alice "Hello" said she.`) {
+		t.Error("control: opening straight quote after link no longer matches with space")
+	}
+	if p.locate("Their recently published paper, \u201cGPT-4 Fails the Bar Exam\u201d quickly caught the national attention.") {
+		t.Error("control: wrong title was wrongly accepted")
+	}
+}
+
+// Item 11 (Option A, Q4 k2): when a blocked conclusion was replaced by an
+// approved revision, checkedSummarizePrompt omitted the blocked original so the
+// summarizer never learned which unsupported phrasing was removed and repeated
+// it in the report body.
+func TestCheckedSummarizePromptWarnsAgainstReplacedBlockedWording(t *testing.T) {
+	a := &agent.Analysis{
+		Claims: []agent.Claim{
+			{ID: "c13", Text: "Three randomized field experiments covered 4,867 developers.", Status: statusSupported},
+			{ID: "c14", Text: "The study found a 26.08% increase in completed tasks.", Status: statusSupported},
+		},
+		Conclusions: []agent.Recommendation{
+			{Statement: "The field evidence closest to real work found a 26.08% increase across 4,867 developers.", Claims: []string{"c13", "c14"}, Blocked: followPrefix + "'closest to real work' is an unsupported superlative"},
+			{Revises: "k1", Statement: "Three randomized field experiments across 4,867 developers found a 26.08% increase in completed tasks.", Claims: []string{"c13", "c14"}},
+		},
+	}
+	got := checkedSummarizePrompt("Does Copilot speed up real work?", a, &agent.FactCheckResult{}, nil, true)
+	if !strings.Contains(got, "Revised out of the answer") || !strings.Contains(got, "closest to real work") {
+		t.Errorf("checkedSummarizePrompt did not warn summarizer about replaced blocked wording:\n%s", got)
+	}
+	if strings.Contains(got, "Not established:") {
+		t.Errorf("replaced conclusion should not be listed under unreplaced Not established:\n%s", got)
+	}
+
+	// Control: a run with no replaced blocked units must not include the revised-out section,
+	// and an unreplaced blocked unit stays under Not established.
+	clean := &agent.Analysis{
+		Claims:      a.Claims,
+		Conclusions: []agent.Recommendation{{Statement: "Three randomized field experiments across 4,867 developers found a 26.08% increase in completed tasks.", Claims: []string{"c13", "c14"}}},
+	}
+	if p := checkedSummarizePrompt("q", clean, &agent.FactCheckResult{}, nil, true); strings.Contains(p, "Revised out of the answer") {
+		t.Errorf("control: clean run included revised-out warning:\n%s", p)
+	}
+	unreplaced := &agent.Analysis{
+		Claims:      a.Claims,
+		Conclusions: []agent.Recommendation{a.Conclusions[0]},
+	}
+	if p := checkedSummarizePrompt("q", unreplaced, &agent.FactCheckResult{}, nil, true); strings.Contains(p, "Revised out of the answer") || !strings.Contains(p, "Not established:") {
+		t.Errorf("control: unreplaced block should stay under Not established only:\n%s", p)
+	}
+}
+
+type premiseRecheckAssistant struct {
+	fakeAssistant
+	reply func(prompt string) *agent.FactCheckResult
+}
+
+func (p *premiseRecheckAssistant) FactCheck(_ context.Context, prompt string) (*agent.FactCheckResult, error) {
+	return p.reply(prompt), nil
+}

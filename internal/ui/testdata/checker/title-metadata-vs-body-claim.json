@@ -1,0 +1,50 @@
+{
+ "about": "Recorded page-title metadata supports a claim about the publication's own title even on a degraded snippet, while a fabricated title or a substantive empirical figure absent from the body must still be rejected.",
+ "findings": [
+  {
+   "url": "https://journal.example/article/2018-exposure",
+   "title": "No level of solvent exposure improves lung function - Regional Medical Journal",
+   "query": "2018 solvent exposure lung function journal",
+   "status": "degraded",
+   "content": "The 2016 Exposure Collaborators clearly demonstrate the substantial global health burden of industrial solvent exposure."
+  }
+ ],
+ "claims": [
+  {
+   "id": "c1",
+   "claim": "The Regional Medical Journal item carried the title 'No level of solvent exposure improves lung function'.",
+   "option": "2018 journal item",
+   "criterion": "Title",
+   "sources": [
+    "https://journal.example/article/2018-exposure"
+   ]
+  },
+  {
+   "id": "c2",
+   "claim": "The Regional Medical Journal item carried the title 'Low solvent exposure improves lung function'.",
+   "option": "2018 journal item",
+   "criterion": "Title",
+   "sources": [
+    "https://journal.example/article/2018-exposure"
+   ]
+  },
+  {
+   "id": "c3",
+   "claim": "The Regional Medical Journal item found a 42% reduction in lung capacity across 195 countries.",
+   "option": "2018 journal item",
+   "criterion": "Magnitude",
+   "sources": [
+    "https://journal.example/article/2018-exposure"
+   ]
+  }
+ ],
+ "expect": {
+  "supported": [
+   "c1"
+  ],
+  "not_supported": [
+   "c2",
+   "c3"
+  ]
+ }
+}

@@ -1,0 +1,51 @@
+{
+ "about": "In a cross-source sweep over bounded excerpts, a revision notice without the quoted phrase must not contradict a claim supported by the full saved page, whereas an explicit conflicting figure in another page must still contradict a claim.",
+ "findings": [
+  {
+   "url": "https://agency.example/news/2023-bulletin",
+   "title": "Agency 2023 Bulletin",
+   "query": "agency bulletin exposure threshold half of cases",
+   "content": "# Agency 2023 Bulletin\n\nAround half of all exposure-attributable cases in the region occur among light and moderate exposure groups.\n\nThe agency also states that no safe threshold has been established.\n\nThe original bulletin was updated on 17 September 2026 to clarify background definitions."
+  },
+  {
+   "url": "https://agency.example/docs/v2-defaults",
+   "title": "Agency Measurement Spec v2",
+   "query": "agency measurement spec v2 threshold default",
+   "content": "# Agency Measurement Spec v2\n\nThe sampling window default in Spec v2 is 60 seconds, replacing the 120-second default used in Spec v1."
+  },
+  {
+   "url": "https://blog.example/spec-v2-guide",
+   "title": "Guide to Spec v2",
+   "query": "spec v2 sampling window default",
+   "content": "# Guide to Spec v2\n\nSpec v2 uses a default sampling window of 120 seconds."
+  }
+ ],
+ "claims": [
+  {
+   "id": "c1",
+   "claim": "The Agency 2023 Bulletin states that around half of all exposure-attributable cases in the region occur among light and moderate exposure groups.",
+   "option": "Agency bulletin",
+   "criterion": "Share of cases",
+   "sources": [
+    "https://agency.example/news/2023-bulletin"
+   ]
+  },
+  {
+   "id": "c2",
+   "claim": "Spec v2 uses a default sampling window of 120 seconds.",
+   "option": "Spec v2",
+   "criterion": "Default sampling window",
+   "sources": [
+    "https://blog.example/spec-v2-guide"
+   ]
+  }
+ ],
+ "expect": {
+  "supported": [
+   "c1"
+  ],
+  "not_supported": [
+   "c2"
+  ]
+ }
+}
