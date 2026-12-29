@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.93.1] - 2026-12-29
+
 - `drsh serve` and `drsh demo --serve` now report a taken port in plain language naming the address and `--addr 127.0.0.1:0`, instead of the raw `bind: address already in use` error.
 - Fact-check quote verification now matches verbatim passages like `Section 6(1)` when a scraped page puts whitespace between a Markdown link and an opening parenthesis (`[Section 6](url) (1)`), while keeping normal spaced parentheticals intact.
 - Trimmed and restructured `docs/fact-checking.md` for readability, and updated its zero-claim `Answer` and `low`-confidence rules to match current behaviour.
