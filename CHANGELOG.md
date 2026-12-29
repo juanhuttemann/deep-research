@@ -8,6 +8,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - A search in bare `/kb` that finds nothing or cannot run now says so in the picker and keeps the query to correct it, instead of clearing the box and reporting only after you leave `/kb`.
 - The Knowledge Base drawer in `drsh serve` has a **latest run** button that lists the newest finished run's sources without a search, or searches only them; `GET /api/kb/search` takes `latest=true` for the same.
 - `drsh list --totals` adds the tokens, estimated cost and duration of every matching run, including those `--limit` leaves out; with `--json` they are in a `totals` object.
+- `drsh doctor` and a run's own errors no longer show a password or key that is part of the SearXNG or Firecrawl address. The host, port and what went wrong are still shown.
 
 ## [0.92.0] - 2026-12-29
 

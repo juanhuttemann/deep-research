@@ -2383,3 +2383,46 @@ func TestExcerptNumberedTagsAnUnbrokenPageThatDoesNotMatch(t *testing.T) {
 		t.Errorf("excerpt = %q", got)
 	}
 }
+
+// A pool's errors, which a run writes to its events and its saved record,
+// named each instance with the password in its address.
+func TestSearXNGPoolErrorsCarryNoCredentials(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "no "+r.RequestURI, http.StatusBadGateway)
+	}))
+	defer srv.Close()
+	host := srv.Listener.Addr().String()
+	c := NewSearXNGClient("http://annuser:dummy-pw@"+host+",http://"+host+"/sk-dummy-pw-1234,http://annuser:dummy-pw@127.0.0.1:1", time.Second)
+	for range 2 { // the second finds them resting
+		_, err := c.Search(context.Background(), "q")
+		pe, ok := errors.AsType[*poolError](err)
+		if !ok {
+			t.Fatalf("err = %v, want a pool's", err)
+		}
+		all := pe.Error() + " " + errors.Join(pe.errs...).Error()
+		if strings.Contains(all, "dummy") || strings.Contains(all, "annuser") || !strings.Contains(all, "http://"+host+": ") {
+			t.Errorf("errors = %s", all)
+		}
+	}
+	if got := c.Preferred(); got != "http://"+host {
+		t.Errorf("Preferred() = %q", got)
+	}
+}
+
+// A server's answer is read only so far, which can cut the key it repeats.
+func TestWithoutSecretsTakesOutAKeyCutShort(t *testing.T) {
+	const at = "http://sx.example/sk-dummy-1234567"
+	for text, want := range map[string]string{
+		"Cannot GET /sk-dummy-1234567/search": "Cannot GET /redacted/search",
+		"Cannot GET /sk-dummy-12":             "Cannot GET /redacted",
+		"Cannot GET /search":                  "Cannot GET /search",
+	} {
+		if got := withoutSecrets(at, text); got != want {
+			t.Errorf("withoutSecrets(%q) = %q, want %q", text, got, want)
+		}
+	}
+	const digits = "http://sx.example/12345678901234567890"
+	if got := withoutSecrets(digits, "Cannot GET /1234567"); got != "Cannot GET redacted" {
+		t.Errorf("a cut path of digits: %q", got)
+	}
+}

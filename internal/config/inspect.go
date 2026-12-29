@@ -148,16 +148,16 @@ func configKeys() []configKey {
 	keys := []configKey{
 		{key: "provider", value: func(c Config) any { return c.Provider }, saved: func(s auth.Selection) string { return s.Transport }},
 		{key: "openai_base_url", kind: kindAddress, env: []string{"OPENAI_BASE_URL", "OPENROUTER_BASE_URL"},
-			value: func(c Config) any { return safeAddress(c.OpenAIBaseURL) }, saved: func(s auth.Selection) string { return openai(s).BaseURL }},
+			value: func(c Config) any { return tools.SafeAddress(c.OpenAIBaseURL) }, saved: func(s auth.Selection) string { return openai(s).BaseURL }},
 		{key: "openai_model", kind: kindExact, env: []string{"OPENAI_MODEL", "OPENROUTER_MODEL"},
 			value: func(c Config) any { return c.OpenAIModel }, saved: func(s auth.Selection) string { return openai(s).Model }},
 		{key: "openai_api_key", kind: kindSecret, env: []string{"OPENAI_API_KEY", "OPENROUTER_API_KEY"}},
 		{key: "anthropic_base_url", kind: kindAddress, env: []string{"ANTHROPIC_BASE_URL"},
-			value: func(c Config) any { return safeAddress(c.AnthropicBaseURL) }, saved: func(s auth.Selection) string { return claude(s).BaseURL }},
+			value: func(c Config) any { return tools.SafeAddress(c.AnthropicBaseURL) }, saved: func(s auth.Selection) string { return claude(s).BaseURL }},
 		{key: "claude_model", kind: kindExact, value: func(c Config) any { return c.ClaudeModel }, saved: func(s auth.Selection) string { return claude(s).Model }},
 		{key: "anthropic_api_key", kind: kindSecret, env: []string{"ANTHROPIC_API_KEY"}},
 		{key: "harness", kind: kindExact, value: func(c Config) any { return c.Harness }},
-		{key: "upstream_endpoint", kind: kindAddress, value: func(c Config) any { return safeAddress(c.UpstreamEndpoint) }},
+		{key: "upstream_endpoint", kind: kindAddress, value: func(c Config) any { return tools.SafeAddress(c.UpstreamEndpoint) }},
 		{key: "upstream_transport", kind: kindExact, value: func(c Config) any { return c.UpstreamTransport }},
 
 		{key: "search_engine", group: GroupSearch, value: func(c Config) any { return c.Search().Engine }},
@@ -165,14 +165,14 @@ func configKeys() []configKey {
 		{key: "searxng_url", group: GroupSearch, kind: kindAddresses, env: []string{"SEARXNG_URL"},
 			value: func(c Config) any { return cmp.Or(safeAddresses(c.SearXNGURL), "off") }},
 		{key: "degoog_url", group: GroupSearch, kind: kindAddress, env: []string{"DEGOOG_URL"},
-			value: func(c Config) any { return safeAddress(c.DegoogURL) }},
+			value: func(c Config) any { return tools.SafeAddress(c.DegoogURL) }},
 		{key: "openserp_url", group: GroupSearch, kind: kindAddress, env: []string{"OPENSERP_URL"},
-			value: func(c Config) any { return safeAddress(c.OpenSERPURL) }},
+			value: func(c Config) any { return tools.SafeAddress(c.OpenSERPURL) }},
 		{key: "openserp_engines", group: GroupSearch, kind: kindList,
 			value: func(c Config) any { return splitList(cmp.Or(c.OpenSERPEngines, tools.DefaultOpenSERPEngines), ",") }},
 		{key: "scraper", group: GroupSearch, value: func(c Config) any { return effectiveScraper(c) }},
 		{key: "firecrawl_url", group: GroupSearch, kind: kindAddress, env: []string{"FIRECRAWL_URL"},
-			value: func(c Config) any { return safeAddress(c.FirecrawlURL) }},
+			value: func(c Config) any { return tools.SafeAddress(c.FirecrawlURL) }},
 		{key: "exa_api_key", kind: kindSecret, env: []string{"EXA_API_KEY"}},
 		{key: "tavily_api_key", kind: kindSecret, env: []string{"TAVILY_API_KEY"}},
 		{key: "brave_api_key", kind: kindSecret, env: []string{"BRAVE_API_KEY"}},
@@ -280,9 +280,9 @@ func Inspect() (Inspection, error) {
 		return Inspection{}, withoutValue(err)
 	}
 	in := Inspection{Unread: nonNil(StrayFiles()), Harness: safeText(cfg.Harness), Provider: cfg.Provider,
-		Endpoint: safeAddress(cfg.OpenAIBaseURL), Model: safeText(cfg.OpenAIModel)}
+		Endpoint: tools.SafeAddress(cfg.OpenAIBaseURL), Model: safeText(cfg.OpenAIModel)}
 	if cfg.Provider == "claude" {
-		in.Endpoint, in.Model = safeAddress(cfg.AnthropicBaseURL), safeText(cfg.ClaudeModel)
+		in.Endpoint, in.Model = tools.SafeAddress(cfg.AnthropicBaseURL), safeText(cfg.ClaudeModel)
 	}
 	store, sel, file := auth.Empty(), auth.Selection{}, viper.New()
 	for _, dir := range Dirs() {
@@ -530,7 +530,7 @@ func (k valueKind) shown(v string) string {
 	case kindSecret:
 		return ""
 	case kindAddress:
-		return safeAddress(v)
+		return tools.SafeAddress(v)
 	case kindAddresses:
 		return safeAddresses(v)
 	}
@@ -632,43 +632,17 @@ func nonNil(s []string) []string {
 	return s
 }
 
-// badAddress stands for an address whose credentials cannot be told apart.
-const badAddress = "[invalid endpoint URL]"
-
-// safeAddress is one address without credentials. agent.SafeEndpoint reads a
-// comma as the end of an address and needs a scheme to find the userinfo:
-// a password with a comma, or user:password@host, came through it whole.
-func safeAddress(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return ""
-	}
-	full, bare := raw, !strings.Contains(raw, "://")
-	if bare {
-		full = "http://" + raw
-	}
-	out := agent.SafeEndpoint(strings.ReplaceAll(full, ",", "%2C"))
-	// An @ left over is a userinfo that was not read as one.
-	if strings.Contains(out, "@") {
-		return badAddress
-	}
-	if bare {
-		out = strings.TrimPrefix(out, "http://")
-	}
-	return out
-}
-
-// safeAddresses is safeAddress for a comma-separated list. A comma can also
-// be part of a password or a query: unless every part is an address of its
+// safeAddresses is tools.SafeAddress for a comma-separated list. A comma can
+// also be part of a password or a query: unless every part is an address of its
 // own, a list with either is read as one address.
 func safeAddresses(raw string) string {
 	parts := splitList(raw, ",")
 	bare := slices.ContainsFunc(parts, func(p string) bool { return !strings.Contains(p, "://") })
 	if bare && strings.ContainsAny(raw, "@?") {
-		return safeAddress(raw)
+		return tools.SafeAddress(raw)
 	}
 	for i, p := range parts {
-		parts[i] = safeAddress(p)
+		parts[i] = tools.SafeAddress(p)
 	}
 	return strings.Join(parts, ",")
 }

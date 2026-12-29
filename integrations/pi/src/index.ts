@@ -30,7 +30,7 @@ import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs 
 import { declined, ownUsage, readJSON, research, runInFolder, settingUpSearch, stoppedRows, stoppedRuns, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
 import { checkShape, parseReshapeArgs, reshape, reshapeSettings, reshapeUsage, runShape, savedReports, shapeChanges, withShape, type ReportPurpose } from "./reshape.ts";
 import { runPlain } from "./runner.ts";
-import { accept, changeEngine, configuredSearxng, doctorText, hasHosted, hasSearchOnly, neverAgain, offerText, parseSearchFallback, parseSearchSource, parseVersion, publicSearxng, refusedEngines, refusedNotice, refusedQuestion, runAnyway, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
+import { accept, changeEngine, configuredSearxng, doctorText, hasHosted, hasSearchOnly, neverAgain, offerText, parseSearchFallback, parseSearchSource, parseVersion, publicSearxng, refusedEngines, refusedNotice, refusedQuestion, runAnyway, searchProblem, setupPrompt, sourceProblem, withoutURLSecrets } from "./services.ts";
 import {
 	completions,
 	describe,
@@ -3101,7 +3101,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			ctx.ui.setStatus("deep-research", "checking drsh…");
 			try {
 				const { r, text } = await runDoctor(ctx, model);
-				pi.sendMessage({ customType: "deep-research-doctor", content: text, display: true });
+				pi.sendMessage({ customType: "deep-research-doctor", content: withoutURLSecrets(text), display: true });
 				// What it found wanting in search, the agent can set up; engines
 				// refusing the user's SearXNG are explained.
 				await offerLocalSearch(ctx, undefined, undefined, { always: true, doctor: r.stdout });

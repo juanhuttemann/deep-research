@@ -3350,3 +3350,100 @@ func TestDoctorSaysWhatToDoWhenTheEnginesRefuse(t *testing.T) {
 		}
 	}
 }
+
+// doctor printed a SearXNG's and a Firecrawl's address as configured, so the
+// password or key in it reached the terminal, a CI log and, through Pi, the
+// model provider.
+func TestDoctorPrintsNoCredentialsOfSearchOrScraper(t *testing.T) {
+	for name, h := range map[string]http.HandlerFunc{
+		"answers": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"results":[{"title":"t","url":"https://a.example/x","content":"c"}],"success":true,"data":{"markdown":"text"}}`))
+		},
+		// As Express does, which Firecrawl is served with.
+		"echoes the path": func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "Cannot "+r.Method+" "+r.RequestURI, http.StatusNotFound)
+		},
+		"another page": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte("<title>Router</title><p>Welcome to the router's page</p>"))
+		},
+		"hangs up": func(w http.ResponseWriter, _ *http.Request) {
+			c, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				_ = c.Close()
+			}
+		},
+	} {
+		srv := httptest.NewServer(h)
+		t.Cleanup(srv.Close)
+		checkNoCredentials(t, name, srv.Listener.Addr().String(), name == "answers")
+	}
+	gone := httptest.NewServer(http.NotFoundHandler())
+	addr := gone.Listener.Addr().String()
+	gone.Close()
+	checkNoCredentials(t, "refuses", addr, false)
+}
+
+// checkNoCredentials runs both checks against the service at addr with a
+// credential in each part of its address, and in ones that are no valid URL.
+func checkNoCredentials(t *testing.T, name, addr string, ok bool) {
+	t.Helper()
+	valid := []string{
+		"http://annuser:dummy-pw@" + addr,
+		"http://annuser:du%40mmy-pw@" + addr,
+		"http://" + addr + "/sk-dummy-pw-1234",
+		// Keys no rule tells from a word or a number, and a short one.
+		"http://" + addr + "/12345678901234567890123456789012",
+		"http://" + addr + "/dummytoken/api",
+		"http://" + addr + "/sk-abc",
+		"http://" + addr + "/?key=dummy-pw",
+		"http://" + addr + "/?k=dummy",
+	}
+	invalid := []string{
+		"http://annuser:dummy/pw@" + addr,
+		"http://annuser:dummy pw@" + addr,
+		"http://annuser:dummy,pw@" + addr,
+		"http://annuser:1#dummy-pw@" + addr,
+		"http://annuser:1/dummy-pw@" + addr,
+		"annuser:dummy-pw@" + addr,
+		"firecrawl/dummytoken",
+		"localhost?key=dummytoken",
+	}
+	for i, raw := range append(valid, invalid...) {
+		for _, fallback := range []string{"", "exa"} {
+			cfg := Config{SearXNGURL: raw, SearchFallback: fallback, Scraper: "firecrawl", FirecrawlURL: raw, ModelCallTimeout: time.Second}
+			search, scraper := CheckSearch(context.Background(), cfg)[0], CheckScraper(context.Background(), cfg)
+			for _, c := range []Check{search, scraper} {
+				line := c.Detail + " " + c.Fix
+				for _, secret := range []string{"annuser", "dummy", "mmy-pw", "pw@", "123456789", "sk-abc"} {
+					if strings.Contains(line, secret) {
+						t.Errorf("%s, %s: %q in %q", name, raw, secret, line)
+					}
+				}
+			}
+			// The scraper's line always names the address.
+			if i < len(valid) && !strings.Contains(scraper.Detail, addr) {
+				t.Errorf("%s, %s: no host and port in %q", name, raw, scraper.Detail)
+			}
+			if i < 6 && fallback == "" && (search.OK != ok || scraper.OK != ok || !strings.Contains(search.Detail, addr)) {
+				t.Errorf("%s, %s: search %+v, scraper %+v", name, raw, search, scraper)
+			}
+		}
+	}
+}
+
+// The brief and a run's saved record named user:password@host, an address
+// with no scheme, whole.
+func TestShownHostHasNoCredentials(t *testing.T) {
+	for raw, want := range map[string]string{
+		"annuser:dummy-pw@sx.example:8888": "sx.example:8888",
+		"http://ann:dummy-pw@sx.example":   "sx.example",
+		"localhost:8888":                   "localhost:8888",
+		"":                                 "[unset]",
+	} {
+		if got := host(raw); got != want {
+			t.Errorf("host(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}

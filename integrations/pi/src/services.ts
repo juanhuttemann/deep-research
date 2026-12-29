@@ -137,7 +137,8 @@ export function searchProblem(doctor: string): string | undefined {
 	if (mark === "!" && /^✓ fallback\b/m.test(doctor)) return undefined;
 	if (mark === "!" && /public instance/.test(detail)) return "it uses public SearXNG instances, which often refuse a run's searches";
 	if (ownEngineLine.test(detail)) return undefined;
-	return `search does not work (${detail})`;
+	// The whole line: its mark tells whose addresses are on it.
+	return `search does not work (${withoutURLSecrets(m[0]).replace(/^. search[ \t]*/, "")})`;
 }
 
 // offerText is the question. "Not now" goes first, as the install's does:
@@ -185,15 +186,16 @@ export function setupPrompt(drsh: string, o: { version?: string; searchOnly: boo
 // withoutURLSecrets is text with what a URL in it can carry of a credential
 // taken out: the userinfo, the query, and a path segment that reads as a
 // key, the parts drsh's own SafeEndpoint redacts. Host, port and the rest of
-// the message stay, as they are what the answer needs. drsh doctor prints a
-// SearXNG's or Firecrawl's address as configured, its password included, and
-// the drsh installed may be any release, so it is done here.
+// the message stay, as they are what the answer needs. A drsh up to 0.92.0
+// prints a SearXNG's or Firecrawl's address as configured, its password
+// included, and the drsh installed may be any release, so it is done here.
 export function withoutURLSecrets(text: string): string {
 	return (
-		text
+		withoutServicePaths(
 			// An address Go could not parse: what is wrong with it can quote a
 			// piece of the password (invalid port ":pa…"), so all of it goes.
-			.replace(/parse "(?:[^"\\\n]|\\.)*".*/g, "the address is not a valid URL")
+			text.replace(/parse "(?:[^"\\\n]|\\.)*".*/g, "the address is not a valid URL"),
+		)
 			// A password with a raw /, ?, # or space in it. A port is not one.
 			.replace(/(:\/\/)[^\s"/@:]*:(?!\s|\d+(?:[\s/?#),"]|$))[^"\n@]*@/gm, "$1")
 			.replace(/(:\/\/)[^\s"/?#]*@/g, "$1")
@@ -202,6 +204,79 @@ export function withoutURLSecrets(text: string): string {
 			.replace(/([a-z][a-z\d+.-]*:\/\/[^\s"?#]*)[?#][^\s"]*/gi, "$1?redacted")
 			.replace(/([a-z][a-z\d+.-]*:\/\/[^\s"/?]*)(\/[^\s"?]*)/gi, (_m, origin: string, path: string) => origin + path.replace(/[^/),:;]+/g, (s) => (keyLike(s) ? "redacted" : s)))
 	);
+}
+
+// badAddress is drsh's own word for an address whose credentials cannot be
+// told apart.
+const badAddress = "[invalid endpoint URL]";
+
+// withoutServicePaths leaves only the host and port of the addresses on the
+// doctor's search, fallback and scraper lines, down to the next check or the
+// arrow of their own fix: a gateway's key in the path can look like anything.
+// The other lines, the model's and the guides' links, keep theirs.
+function withoutServicePaths(text: string): string {
+	let service = false;
+	let paths: string[] = [];
+	return text
+		.split("\n")
+		.map((line) => {
+			if (/^[✓✗!] /.test(line)) {
+				service = /^. (search|fallback|scraper)\b/.test(line);
+				paths = [];
+			} else if (/^\s*→/.test(line)) service = false;
+			return service ? withoutPaths(line, paths) : line;
+		})
+		.join("\n");
+}
+
+// withoutPaths reads an address by its place on the line, not by its looks:
+// firecrawl/key and localhost?key=… are configured too, and drsh prints them
+// as they are. paths gets the path of each, which a server's answer repeats,
+// on this line or a later one of the same check.
+function withoutPaths(line: string, paths: string[]): string {
+	const named = (_m: string, before: string, address: string) => {
+		const path = address.replace(/^[a-z][a-z\d+.-]*:\/\//i, "").match(/^[^/?#]*(\/[^?#]*[^/?#])/)?.[1];
+		if (path) paths.push(path);
+		return before + hostOf(address);
+	};
+	line = line
+		// What Go says of an address it cannot use quotes pieces of it.
+		.replace(/(unsupported protocol scheme) "[^"]*"/g, "$1")
+		.replace(/\blookup \S+?(?= on |: )/g, "lookup")
+		.replace(/^(. scraper\s+)(.+?)(?=: | scraped a page)/, named)
+		.replace(/^(. (?:search|fallback)\s+(?:[a-z]+ (?=[a-z-]+: ))?(?:(?:unreachable|unavailable|challenge|blocked|rate-limited|unauthorized|quota): )?)(?!cannot reach |(?:SearXNG|degoog|OpenSERP) at )(.+?)(?=: | answered \()/, named)
+		.replace(/(\b(?:SearXNG|degoog|OpenSERP) at )(.+?)(?=: | \(| answered \()/g, named)
+		.replace(/\b((?:Get|Post) ")((?:[^"\\]|\\.)*)/g, (_m, before: string, address: string) => before + hostOf(address));
+	for (const path of paths) line = line.replaceAll(path, "/redacted");
+	return (
+		line
+			// An address in a server's own answer.
+			.replace(/([a-z][a-z\d+.-]*:\/\/[^\s"/?#,]*)\/[^\s"?#]*?(?=[:,;)]*(?:[\s"?#]|$)|,[a-z][a-z\d+.-]*:\/\/)/gi, "$1")
+			// Its 404, which repeats the path asked for.
+			.replace(/\b(GET|POST) \/[^\s"'<]*/g, "$1 /redacted")
+			.replace(/(^|[\s"'(>])\/[^\s"'<>]+?\/(search|v2\/scrape)\b[^\s"'<]*/g, "$1/redacted/$2")
+	);
+}
+
+// hostOf is an address, or a list of them, down to its scheme, host and port.
+// Text with nothing after a host is left as it is.
+function hostOf(address: string): string {
+	return address
+		.split(/,(?=[a-z][a-z\d+.-]*:\/\/)/i)
+		.map((one) => {
+			const scheme = one.match(/^[a-z][a-z\d+.-]*:\/\//i)?.[0] ?? "";
+			const rest = one.slice(scheme.length);
+			const end = rest.search(/[/?#]/);
+			const head = end < 0 ? rest : rest.slice(0, end);
+			if (end >= 0 && rest.slice(end).includes("@")) {
+				// A password with a raw /, ? or # in it (user:pa/ss@host), unless
+				// what comes before that can be a host and port of its own.
+				if (!/^[^@:]*:(?!\d*$)[^@]*$/.test(head)) return badAddress;
+				return scheme + rest.slice(rest.lastIndexOf("@") + 1).replace(/[/?#].*$/, "");
+			}
+			return scheme + head.slice(head.lastIndexOf("@") + 1);
+		})
+		.join(",");
 }
 
 // keyLike is drsh's own reading of a path segment as a key: a known prefix,

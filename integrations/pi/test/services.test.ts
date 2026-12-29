@@ -77,22 +77,39 @@ test("no address in the agent's check keeps its credentials", () => {
 	const cases: [string, string][] = [
 		["✓ search   http://ann:dummy-pw@sx.example:8888 answered (9 results)", "✓ search   http://sx.example:8888 answered (9 results)"],
 		["✗ search   unreachable: cannot reach SearXNG at http://ann:dummy-pw@sx.example:8888 (connection refused)", "✗ search   unreachable: cannot reach SearXNG at http://sx.example:8888 (connection refused)"],
-		['✗ scraper  http://dummy-pw@fc.example: scrape request failed: Post "http://ann:***@fc.example/v2/scrape": EOF', '✗ scraper  http://fc.example: scrape request failed: Post "http://fc.example/v2/scrape": EOF'],
+		['✗ scraper  http://dummy-pw@fc.example: scrape request failed: Post "http://ann:***@fc.example/v2/scrape": EOF', '✗ scraper  http://fc.example: scrape request failed: Post "http://fc.example": EOF'],
 		["http://ann:dummy%40pw@a.example,http://bob:dummy-pw@b.example", "http://a.example,http://b.example"],
 		['http://ann:dum/my-pw@sx.example: create search request: parse "http://ann:dum/my-pw@sx.example/search": invalid port ":dum" after host', "http://sx.example: create search request: the address is not a valid URL"],
 		["http://ann:dummy pw@sx.example: failed", "http://sx.example: failed"],
 		["ann:dummy-pw@sx.example:8888: failed", "sx.example:8888: failed"],
 		["at http://sx.example/?key=dummy-pw (connection refused)", "at http://sx.example/?redacted (connection refused)"],
 		["at http://sx.example/sk-dummy-pw/v1 (connection refused)", "at http://sx.example/redacted/v1 (connection refused)"],
+		// A path key of any form goes, whether a rule tells it for one or not.
+		["✓ search   http://sx.example:8888/12345678901234567890123456789012 answered (9 results)", "✓ search   http://sx.example:8888 answered (9 results)"],
+		["✗ search   unreachable: cannot reach SearXNG at http://sx.example:8888/dummytoken/api (connection refused)", "✗ search   unreachable: cannot reach SearXNG at http://sx.example:8888 (connection refused)"],
+		["✗ fallback searxng unavailable: http://a.example/dummytoken,http://b.example/dummytoken: status 502", "✗ fallback searxng unavailable: http://a.example,http://b.example: status 502"],
+		['✗ scraper  http://fc.example/dummytoken: scrape request failed: Post "http://fc.example/dummytoken/v2/scrape": EOF', '✗ scraper  http://fc.example: scrape request failed: Post "http://fc.example": EOF'],
+		["✗ scraper  localhost:3002/dummytoken: scrape request failed", "✗ scraper  localhost:3002: scrape request failed"],
+		// Addresses with no scheme, and a space, as drsh 0.92.0 prints them.
+		['✗ scraper  firecrawl/dummytoken: scrape request failed: Post "firecrawl/dummytoken/v2/scrape": unsupported protocol scheme ""', '✗ scraper  firecrawl: scrape request failed: Post "firecrawl": unsupported protocol scheme'],
+		['✗ scraper  localhost?key=dummytoken: scrape request failed: Post "localhost?key=dummytoken/v2/scrape": unsupported protocol scheme ""', '✗ scraper  localhost: scrape request failed: Post "localhost": unsupported protocol scheme'],
+		['✗ search   unavailable: searxng/dummytoken: search request failed: Get "searxng/dummytoken/search?q=a": unsupported protocol scheme ""', '✗ search   unavailable: searxng: search request failed: Get "searxng": unsupported protocol scheme'],
+		["✓ scraper  http://fc.example/dummy token scraped a page", "✓ scraper  http://fc.example scraped a page"],
+		["✗ scraper  http://fc.example/dummytoken: scrape failed: status 502: no route for /dummytoken here", "✗ scraper  http://fc.example: scrape failed: status 502: no route for /redacted here"],
+		["✗ scraper  http://fc.example/sk-abc: scrape failed: status 404: Cannot POST /sk-abc/v2/scrape?key=dummy", "✗ scraper  http://fc.example: scrape failed: status 404: Cannot POST /redacted"],
+		["✗ scraper  http://fc.example/dummytoken: scrape failed: status 404: <html>\n<pre>Cannot POST /dummytoken/v2/scrape</pre>\nThe URL /dummytoken/v2/scrape was not found", "✗ scraper  http://fc.example: scrape failed: status 404: <html>\n<pre>Cannot POST /redacted</pre>\nThe URL /redacted/v2/scrape was not found"],
 	];
 	for (const [line, want] of cases) {
 		assert.equal(withoutURLSecrets(line), want);
-		assert.doesNotMatch(doctorText(line), /dummy|dum\b|my-pw/, line);
+		assert.doesNotMatch(doctorText(line), /dummy|dum\b|my-pw|sk-abc|123456789/, line);
 	}
 	// What carries none is left as it was.
 	for (const line of [
 		"✗ search   unreachable: cannot reach SearXNG at http://localhost:8888 (connection refused)",
 		"http://localhost:8888 refused; write to help@example.com",
+		"✗ model    x-1 via http://localhost:1234/v1: connection refused",
+		"✗ search   unreachable: cannot reach SearXNG at http://localhost:8888 (connection refused)\n           → see https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md",
+		"✓ scraper  http://localhost:3002 scraped a page\n✓ pdf      LiteParse (optional): https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md",
 		"           → drsh setup search sets it up (https://github.com/juanhuttemann/deep-research/blob/main/docs/services.md). Without Docker",
 	]) assert.equal(withoutURLSecrets(line), line);
 });

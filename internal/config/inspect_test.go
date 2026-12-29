@@ -12,6 +12,7 @@ import (
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/auth"
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // inspectDir is an empty config directory in a clean environment.
@@ -217,18 +218,18 @@ func TestSafeAddressDropsCredentials(t *testing.T) {
 		"https://user:hu,sh@h.example/v1":  "https://h.example/v1",
 		"https://user:1,hush@h.example/v1": "https://h.example/v1",
 		"user:hush@h.example:8888":         "h.example:8888",
-		"https:/user:hush@h.example":       badAddress,
+		"https:/user:hush@h.example":       tools.BadAddress,
 		"https://h.example/v1?key=hush,sh": "https://h.example/v1?redacted",
 	} {
-		if got := safeAddress(raw); got != want {
-			t.Errorf("safeAddress(%q) = %q, want %q", raw, got, want)
+		if got := tools.SafeAddress(raw); got != want {
+			t.Errorf("tools.SafeAddress(%q) = %q, want %q", raw, got, want)
 		}
 	}
 	for raw, want := range map[string]string{
 		"http://a:1, http://u:hush@b:2":   "http://a:1,http://b:2",
 		"a:1,b:2":                         "a:1,b:2",
 		"http://u:hu,sh@b:2":              "http://b:2",
-		"http://a:1,http://b:2?k=hu,hush": badAddress,
+		"http://a:1,http://b:2?k=hu,hush": tools.BadAddress,
 	} {
 		if got := safeAddresses(raw); got != want {
 			t.Errorf("safeAddresses(%q) = %q, want %q", raw, got, want)

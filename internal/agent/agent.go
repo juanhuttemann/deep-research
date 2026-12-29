@@ -1652,10 +1652,10 @@ func providerUnreachable(baseURL, setting string, err error) error {
 	if endpoint == "" {
 		endpoint = "the configured provider"
 	}
-	return &endpointFailure{
-		detail: fmt.Sprintf("cannot reach the model provider at %s (%s) — "+
+	return &tools.EndpointFailure{
+		Detail: fmt.Sprintf("cannot reach the model provider at %s (%s) — "+
 			"check %s and that the server is running", endpoint, reason, setting),
-		cause: err,
+		Cause: err,
 	}
 }
 

@@ -259,7 +259,7 @@ func (c *FirecrawlClient) ScrapeURL(ctx context.Context, fetchURL string) (*Scra
 	body, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+"/v2/scrape", bytes.NewReader(body))
 	if err != nil {
-		return nil, fmt.Errorf("create scrape request: %w", err)
+		return nil, fmt.Errorf("create scrape request: %w", requestError(c.BaseURL, ServiceAddress(c.BaseURL), err))
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if key := strings.TrimSpace(c.APIKey); key != "" {
@@ -268,13 +268,13 @@ func (c *FirecrawlClient) ScrapeURL(ctx context.Context, fetchURL string) (*Scra
 
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("scrape request failed: %w", err)
+		return nil, fmt.Errorf("scrape request failed: %w", requestError(c.BaseURL, ServiceAddress(c.BaseURL), err))
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return nil, fmt.Errorf("scrape failed: %w", &httpError{Code: resp.StatusCode, Body: string(b), Service: true})
+		return nil, fmt.Errorf("scrape failed: %w", &httpError{Code: resp.StatusCode, Body: withoutSecrets(c.BaseURL, string(b)), Service: true})
 	}
 
 	// Firecrawl v2 reports the page title under data.metadata.title; older

@@ -17,8 +17,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/juanhuttemann/deep-research/internal/limit"
-
 	"golang.org/x/net/html"
 )
 
@@ -73,6 +71,10 @@ type SearXNGClient struct {
 	// refusal the run explains differently from the reader's own servers
 	// failing. "auto" sets it.
 	Public bool
+
+	// badList is set when the address reads as one that a comma in its
+	// password or query cut into pieces (splitList).
+	badList bool
 
 	mu        sync.Mutex
 	instances []*searxInstance
@@ -146,12 +148,37 @@ func NewSearXNGClient(baseURL string, timeout time.Duration) *SearXNGClient {
 		}
 		return c
 	}
+	c.badList = splitList(baseURL)
 	for u := range strings.SplitSeq(baseURL, ",") {
 		if u = strings.TrimRight(strings.TrimSpace(u), "/"); u != "" {
 			c.instances = append(c.instances, &searxInstance{url: u})
 		}
 	}
 	return c
+}
+
+// splitList reports whether baseURL reads as one address whose password or
+// query holds a comma, not as a list: a part is no address of its own.
+func splitList(baseURL string) bool {
+	if !strings.ContainsAny(baseURL, "@?") {
+		return false
+	}
+	for u := range strings.SplitSeq(baseURL, ",") {
+		if u = strings.TrimSpace(u); u != "" && !strings.Contains(u, "://") {
+			return strings.Contains(baseURL, ",")
+		}
+	}
+	return false
+}
+
+// shown is the instance at u as messages name it, without the credentials
+// its address can carry, or its path: they reach the terminal, a CI log and a run's saved
+// record.
+func (c *SearXNGClient) shown(u string) string {
+	if c.badList {
+		return BadAddress
+	}
+	return ServiceAddress(u)
 }
 
 // Search runs query on the first instance that answers.
@@ -175,11 +202,11 @@ func (c *SearXNGClient) Search(ctx context.Context, query string) ([]SearchResul
 	for _, in := range insts {
 		if why := in.resting(c.clock()); pool && why != nil {
 			failed.skipped++
-			failed.errs = append(failed.errs, fmt.Errorf("%s: %w", in.url, why))
+			failed.errs = append(failed.errs, fmt.Errorf("%s: %w", c.shown(in.url), why))
 			continue
 		}
 		res, err := c.searchOne(c.readyFor(ctx, in, pool), in, query)
-		if failed.benched(in, err) {
+		if failed.benched(c.shown(in.url), err) {
 			continue
 		}
 		if err == nil && (len(res) > 0 || !pool) {
@@ -199,7 +226,7 @@ func (c *SearXNGClient) Search(ctx context.Context, query string) ([]SearchResul
 		}
 		if ctx.Err() != nil {
 			// The query's deadline, not the instance's answer.
-			failed.errs = append(failed.errs, fmt.Errorf("%s: %w", in.url, err))
+			failed.errs = append(failed.errs, fmt.Errorf("%s: %w", c.shown(in.url), err))
 			break
 		}
 		failed.errs = append(failed.errs, c.failed(ctx, in, pool, err))
@@ -287,18 +314,18 @@ type restedAlready struct{ err error }
 func (e *restedAlready) Error() string { return e.err.Error() }
 func (e *restedAlready) Unwrap() error { return e.err }
 
-// benched records err, when another query benched in while this one waited
-// to send to it, and reports whether it did: as a skip if this query sent
-// it nothing, else as this query's failure, without resting in again.
-func (e *poolError) benched(in *searxInstance, err error) bool {
+// benched records err, when another query benched the instance shown as at
+// while this one waited to send to it, and reports whether it did: as a skip
+// if this query sent it nothing, else as this query's failure, without resting it again.
+func (e *poolError) benched(at string, err error) bool {
 	if ab, ok := errors.AsType[*restedAlready](err); ok {
-		e.errs = append(e.errs, fmt.Errorf("%s: %w", in.url, ab.err))
+		e.errs = append(e.errs, fmt.Errorf("%s: %w", at, ab.err))
 		return true
 	}
 	be, ok := errors.AsType[*benchedError](err)
 	if ok {
 		e.skipped++
-		e.errs = append(e.errs, fmt.Errorf("%s: %w", in.url, be.why))
+		e.errs = append(e.errs, fmt.Errorf("%s: %w", at, be.why))
 	}
 	return ok
 }
@@ -332,7 +359,7 @@ func (c *SearXNGClient) failed(ctx context.Context, in *searxInstance, pool bool
 	}
 	// An unreachable instance already names itself.
 	if _, named := errors.AsType[*unreachableError](err); !named {
-		err = fmt.Errorf("%s: %w", in.url, err)
+		err = fmt.Errorf("%s: %w", c.shown(in.url), err)
 	}
 	return err
 }
@@ -608,14 +635,14 @@ func (c *SearXNGClient) runDiscovery(ctx context.Context, d *discovery) {
 func (c *SearXNGClient) Name() string { return EngineSearXNG }
 
 // Preferred is the instance the next query goes to first: after a success,
-// the one that answered.
+// the one that answered. It is for display, without credentials.
 func (c *SearXNGClient) Preferred() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if len(c.instances) == 0 {
 		return ""
 	}
-	return c.instances[0].url
+	return c.shown(c.instances[0].url)
 }
 
 // prefer moves the instance that just answered to the front, so the next
@@ -713,7 +740,7 @@ func (c *SearXNGClient) get(ctx context.Context, base, query string, asJSON bool
 	}
 	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
-		return nil, fmt.Errorf("create search request: %w", err)
+		return nil, fmt.Errorf("create search request: %w", requestError(base, c.shown(base), err))
 	}
 	// An honest, stable User-Agent; the Accept headers are what SearXNG's bot
 	// detection checks a browser-like request for.
@@ -732,9 +759,9 @@ func (c *SearXNGClient) get(ctx context.Context, base, query string, asJSON bool
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
 		if reason, ok := DialFailure(err); ok {
-			return nil, &unreachableError{url: base, reason: reason, err: err}
+			return nil, &unreachableError{url: c.shown(base), reason: reason, err: err}
 		}
-		return nil, fmt.Errorf("search request failed: %w", err)
+		return nil, fmt.Errorf("search request failed: %w", requestError(base, c.shown(base), err))
 	}
 	// Before the limiter is told (its save and event can wait) and before
 	// the body is read; a JSON page's 429 still leaves the instance's HTML
@@ -745,7 +772,7 @@ func (c *SearXNGClient) get(ctx context.Context, base, query string, asJSON bool
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		resp.Body.Close()
-		var err error = &httpError{Code: resp.StatusCode, Body: strings.TrimSpace(string(body))}
+		var err error = &httpError{Code: resp.StatusCode, Body: withoutSecrets(base, strings.TrimSpace(string(body)))}
 		if rested {
 			err = &restedAlready{err: err}
 		}
@@ -771,7 +798,7 @@ func (c *SearXNGClient) searchJSON(ctx context.Context, base, query string) ([]S
 	b, err := readJSON(resp.Body, maxJSONString, 2*1024*1024, &data)
 	if err != nil {
 		m := &misread{err: fmt.Errorf("decode search response: %w", err), kind: kindOfBody(b, err)}
-		return nil, m.at("SearXNG at "+limit.Endpoint(base), m.err, errNotSearXNG)
+		return nil, m.at("SearXNG at "+c.shown(base), m.err, errNotSearXNG)
 	}
 	// The instance answered, even if its own engines did not.
 	if hasResults(b) {
@@ -780,7 +807,7 @@ func (c *SearXNGClient) searchJSON(ctx context.Context, base, query string) ([]S
 		// Another server's JSON. A search of one engine takes it as an empty
 		// answer; here that kept the wrong address from ever being said.
 		m := &misread{err: errNotSearXNG, kind: othersAnswer}
-		return nil, m.at("SearXNG at "+limit.Endpoint(base), errNotSearXNG, errNotSearXNG)
+		return nil, m.at("SearXNG at "+c.shown(base), errNotSearXNG, errNotSearXNG)
 	}
 	if len(data.Results) == 0 && len(data.Unresponsive) > 0 {
 		return nil, newEnginesDown(data.Unresponsive)
@@ -882,7 +909,7 @@ func (c *SearXNGClient) notResults(b []byte, base string) error {
 	kind := kindOfPage(b)
 	if kind == outageAnswer || kind == othersAnswer && !c.Public && !searxngPage(b) {
 		m := &misread{kind: kind}
-		return m.at("SearXNG at "+limit.Endpoint(base), errChallenge, errNotSearXNG)
+		return m.at("SearXNG at "+c.shown(base), errChallenge, errNotSearXNG)
 	}
 	return errChallenge
 }

@@ -750,10 +750,10 @@ func checkScraper(ctx context.Context, cfg Config) Check {
 }
 
 // scraperName is the scraper's name, or for Firecrawl, which runs anywhere,
-// its address.
+// its address, without credentials or path.
 func scraperName(cfg Config, s tools.Scraper) string {
 	if s.Name() == tools.ScraperFirecrawl {
-		return cfg.FirecrawlURL
+		return tools.ServiceAddress(cfg.FirecrawlURL)
 	}
 	return s.Name()
 }

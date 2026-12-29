@@ -1447,6 +1447,23 @@ test("engines refusing: /research cancelled starts nothing, and /research-doctor
 	}
 });
 
+// The command's message goes to the model with the conversation: a drsh up to
+// 0.92.0 prints a SearXNG's address as configured, and its password went along.
+test("/research-doctor's message and offer keep no credentials from the doctor's lines", async () => {
+	const line = "✗ search   unreachable: cannot reach SearXNG at http://ann:dummy-pw@sx.example:8888/dummytoken/?key=dummy (connection refused)";
+	await withEnv({ FAKE_SEARCH: "broken", FAKE_SEARCH_LINE: line }, async () => {
+		const f = await load(fakeDrsh);
+		const sent: string[] = [];
+		f.pi.sendMessage = (m: unknown) => void sent.push((m as { content: string }).content);
+		const { ctx, seen } = uiCtx(f, () => "Not now");
+		await f.commands.get("research-doctor")!.handler("", ctx);
+		assert.equal(sent.length, 1);
+		assert.match(sent[0], /cannot reach SearXNG at http:\/\/sx\.example:8888 \(connection refused\)/);
+		assert.match(seen.titles[0], /sx\.example:8888/);
+		assert.doesNotMatch([...sent, ...seen.titles, ...f.notes].join("\n"), /dummy|ann:/);
+	});
+});
+
 // Where discovery leaves one public instance, its line reads as the user's own
 // SearXNG refused: /research-doctor said theirs was running and dropped the
 // offer. drsh settings says whose it is; a drsh that does not, keeps the offer.

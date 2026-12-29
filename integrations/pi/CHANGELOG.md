@@ -12,6 +12,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 - `/research-kb --latest [query]`, and `latest` on `research_kb`, list or search the sources of the session's last finished run, or of the newest saved one, without a path.
 
+### Fixed
+
+- `/research-doctor` no longer puts a password or key from the SearXNG or Firecrawl address in the conversation, which goes to the model, with any `drsh` version.
+
 ## [0.34.1] - 2026-12-28
 
 - Locating `drsh` after installation now honours `DEEP_RESEARCH_BIN_DIR` when running as root or on Termux, matching `install.sh`.

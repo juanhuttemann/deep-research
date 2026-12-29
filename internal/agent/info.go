@@ -149,7 +149,7 @@ func shownScraper(c Config, s tools.Scraper) string {
 
 // host is the address's host for display, never its userinfo.
 func host(raw string) string {
-	return cmp.Or(tools.DomainOf(strings.TrimSpace(raw)), "[unset]")
+	return cmp.Or(tools.DomainOf(tools.SafeAddress(raw)), "[unset]")
 }
 
 func hosts(list string) string {
